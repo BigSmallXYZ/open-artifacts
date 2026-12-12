@@ -35,8 +35,8 @@ each change and change only what you mean to.
   it for a new folder.
 - `title` names the design.
 - `launch` is what opens first: `{"view": "canvas", "page": "<id>"}` or
-  `{"view": "focused", "file": "<board path>"}` (one artboard full size,
-  for a prototype).
+  `{"view": "focused", "file": "<board path>"}` (one artboard full window).
+  **Fit** preserves the layout and lets the person zoom and pan without changing `w` or `h`.
 - `pages`: at most 40, `id` matching `[A-Za-z0-9_-]{1,40}`. With no pages,
   everything is on one canvas. A board or note without `page` is on the
   first page.
@@ -55,7 +55,7 @@ The key is the artboard path under `project/`. Fields:
 | `title` | Label above the frame; defaults to the file's `<title>`. |
 | `page` | Page id. |
 | `is_interactive` | It has working controls: the frame gets a Play button that hands clicks to the artboard. |
-| `expand: "fill"` | The artboard fills the window in the focused view instead of keeping its size. |
+| `expand: "fill"` | Start in **Fill** to lay out the artboard at the window width. A saved **Fill** or **Fit** choice takes precedence. |
 | `print: "flow"`, `paper: "letter" \| "a4"` | Marks a document-like artboard for paginated printing. Share → Export → PDF in the frame shell paginates the artboard at the chosen paper width. |
 | `frameless` | Drawn without a frame, name or white page: a piece (below). Set by the page; leave it. |
 | `locked` | `true`: the person locked the frame in the editor, so it can't be moved, resized or deleted there until they unlock it (that removes the key). Leave it. |

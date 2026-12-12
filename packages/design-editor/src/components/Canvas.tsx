@@ -63,7 +63,8 @@ import { followScreenLink, shownBoards, shownNotes } from '../services/prototype
 import { shownOnCanvas } from '../lib/prototype-screens.ts';
 import { dashArray, noteBounds, noteFontSize } from '../lib/notes.ts';
 import { noteRect } from '../lib/scene.ts';
-import { BoardFrame } from './BoardFrame.tsx';
+import { BoardFrame, BoardViewport } from './BoardFrame.tsx';
+import { viewportInput } from '../services/viewport-input.ts';
 import { NoteView } from './NoteView.tsx';
 import { Overlay } from './Overlay.tsx';
 import { CommentCapture, CommentPins } from './comments/CommentPins.tsx';
@@ -72,7 +73,7 @@ import { CursorChat } from './CursorChat.tsx';
 import { CanvasMenu } from './CanvasMenu.tsx';
 import { setMenuPoint } from '../services/clipboard.ts';
 import { isLive, liveAll, startLive, useLive } from '../services/live.ts';
-import { activeEngine, engineEnabled, engineMotion, itemAt, liveCamera, measuredNoteSize, onCameraFrame, registerLiveBoard, startEngine, startEngineMove, WHEEL_ZOOM_MAX, WHEEL_ZOOM_SPEED } from '../services/engine.ts';
+import { activeEngine, engineEnabled, engineMotion, itemAt, liveCamera, measuredNoteSize, onCameraFrame, registerLiveBoard, startEngine, startEngineMove } from '../services/engine.ts';
 import { useLiveCamera } from '../services/camera-frame.ts';
 import { projectBox } from '../lib/overlay.ts';
 import { bezierPathData, relativeNodes, sampleBezier, type BezierNode } from '../lib/bezier.ts';
@@ -94,7 +95,7 @@ import { boundsOf } from '../lib/paste-layers.ts';
 import { NodeEditor } from './NodeEditor.tsx';
 import { announce } from '../services/announce.ts';
 import { endsMode } from '../lib/mode-keys.ts';
-import { installRightDragPan, isTextField, wheelZooms } from '@openartifactsai/editor-kit';
+import { installRightDragPan, isTextField } from '@openartifactsai/editor-kit';
 import { elementsIn, selectedBoardsOf, selectedNotesOf, withBoardElements, withObjects, type Selection } from '../lib/selection.ts';
 import { isFragmentBoard, shiftBoard, shiftElement, shiftNotes } from '../services/selecting.ts';
 import { PictureBrush } from './PictureBrush.tsx';
@@ -610,6 +611,8 @@ export function Canvas() {
     return () => observer.disconnect();
   }, []);
 
+  const input = useMemo(() => viewportInput(root), []);
+
   // Wheel: pan, or zoom around the pointer with Ctrl/⌘ (and pinch, which browsers report as Ctrl+wheel),
   // or without a key when "Scroll to zoom" is on.
   // The engine takes the wheel on its canvas, and is handed it over labels and note text.
@@ -638,50 +641,18 @@ export function Canvas() {
       const engine = activeEngine();
       if (engine && event.target === engine.canvas) return;
       event.preventDefault();
-      const view = useView.getState();
-      const bounds = element.getBoundingClientRect();
-      if (engine) {
-        const unit = event.deltaMode === 1 ? 16 : 1;
-        engine.input.wheel({
-          x: event.clientX - bounds.left,
-          y: event.clientY - bounds.top,
-          dx: event.deltaX * unit,
-          dy: event.deltaY * unit,
-          ctrl: event.ctrlKey,
-          meta: event.metaKey,
-          shift: event.shiftKey,
-        });
-      } else if (event.ctrlKey || event.metaKey || wheelZooms()) {
-        const unit = event.deltaMode === 1 ? 16 : 1;
-        const factor = Math.min(WHEEL_ZOOM_MAX, Math.max(1 / WHEEL_ZOOM_MAX, Math.exp(-event.deltaY * unit * WHEEL_ZOOM_SPEED)));
-        view.setCamera(zoomAt(view.camera, view.camera.zoom * factor, event.clientX - bounds.left, event.clientY - bounds.top));
-      } else {
-        const scale = event.deltaMode === 1 ? 16 : 1;
-        const dx = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
-        const dy = event.shiftKey && !event.deltaX ? 0 : event.deltaY;
-        view.setCamera({ ...view.camera, x: view.camera.x - dx * scale, y: view.camera.y - dy * scale });
-      }
+      input.wheel(event, event.clientX, event.clientY);
     };
     element.addEventListener('wheel', onWheel, { passive: false, capture: true });
     return () => element.removeEventListener('wheel', onWheel, true);
-  }, []);
+  }, [input]);
 
   // Right-button drag pans, leaving the selection alone; a right-click without travel opens the menu as before.
   useEffect(() => {
     const element = root.current;
     if (!element) return;
-    return installRightDragPan(element, {
-      pan(dx, dy) {
-        const engine = activeEngine();
-        if (engine) {
-          engine.panBy(-dx, -dy);
-          return;
-        }
-        const view = useView.getState();
-        view.setCamera({ ...view.camera, x: view.camera.x + dx, y: view.camera.y + dy });
-      },
-    });
-  }, []);
+    return installRightDragPan(element, input);
+  }, [input]);
 
   /** Screen point relative to the canvas element. */
   const local = (event: { clientX: number; clientY: number }) => {
@@ -1681,15 +1652,17 @@ export function Canvas() {
       }}
       onDrop={onDrop}
     >
-      {renderer === 'engine' ? (
-        <>
-          <LiveBoards boards={boards} />
-          <canvas ref={engineCanvas} data-canvas-engine="" className="absolute inset-0 z-[1] size-full" />
-          <NoteText notes={notes} />
-        </>
-      ) : (
-        <DomWorld boards={boards} notes={notes} />
-      )}
+      <BoardViewport.Provider value={input}>
+        {renderer === 'engine' ? (
+          <>
+            <LiveBoards boards={boards} />
+            <canvas ref={engineCanvas} data-canvas-engine="" className="absolute inset-0 z-[1] size-full" />
+            <NoteText notes={notes} />
+          </>
+        ) : (
+          <DomWorld boards={boards} notes={notes} />
+        )}
+      </BoardViewport.Provider>
       <CommentCapture />
       <div className="pointer-events-none absolute inset-0 z-[3]">
         <Overlay boards={boards} engine={renderer === 'engine'} renamingBoard={renamingBoard} onRenameDone={() => useView.getState().setRenamingBoard(null)} />

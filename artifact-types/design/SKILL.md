@@ -71,6 +71,7 @@ the end of an exported page, or for a page at another screen width or a screensh
     (`reference/format.md`, A child DC on the canvas). An entry needs its file: write it.
   - Optional `pages` `[{"id","name"}]` (≤40; ids `[A-Za-z0-9_-]{1,40}`) and `launch`: `{"view":"canvas"}`
     (optionally `"page"`: a listed page id) or `{"view":"focused","file":"Main.dc.html"}`.
+    Keep the intended frame size for large artboards. The person can zoom and pan in **Fit** while the prototype runs.
   - `notes` `{"<id>":{"x":0,"y":-300,"text":"Flows","kind":"title1","maxW":1840}}`: `x` and `y` required, plus `text` for stickies and titles;
     no limit on how many, but keep the whole index under 1 MiB; ids as for pages. `kind` `title1` = a title for
     SEVERAL artboards, never for one (a frame's name strip shows its `title` or filename): one bold 72 px line; set `maxW` (its row's width; `maxH` if tight):
