@@ -7,7 +7,7 @@ import { type Block, type DocState, findBlock, walk } from '@openartifactsai/doc
 import type { Node as PMNode } from 'prosemirror-model';
 import type { Transaction } from 'prosemirror-state';
 import { blockToJson, type PageNode } from '../sync/page.ts';
-import { REFUSALS, type Plan, type PlanContext } from './typing.ts';
+import { hasTextInDeletion, REFUSALS, type Plan, type PlanContext } from './typing.ts';
 
 type Json = Record<string, unknown>;
 
@@ -133,6 +133,7 @@ export function planTableShape(ctx: PlanContext, tr: Transaction): Plan | null {
     const parts = ids.map(bid => findBlock(ctx.shadow, bid)?.block);
     if (parts.some(part => !part)) return { kind: 'refuse', why: REFUSALS.notYet };
     if (parts.some(part => othersIn(ctx, part!))) return { kind: 'refuse', why: REFUSALS.peer };
+    if (parts.some(part => hasTextInDeletion(part!))) return { kind: 'refuse', why: REFUSALS.typedInDeletion };
     const left = ids.filter((_bid, at) => parts[at]!.suggest?.op !== 'del');
     if (!left.length) return { kind: 'move', caret: { stay: true } };
     const id = suggestionFor(ctx, table);

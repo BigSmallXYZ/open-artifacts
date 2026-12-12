@@ -85,6 +85,8 @@ function decorate(doc: PMNode, ranges: readonly MarkedRange[], active: string | 
       if (range.to > range.from) decorations.push(Decoration.inline(range.from, range.to, { class: words, ...attrs }, { range }));
     } else if (range.kind === 'cell') {
       decorations.push(Decoration.node(range.from, range.to, { class: on ? 'doc-comment-cell doc-comment-cell-active' : 'doc-comment-cell', ...attrs }, { range }));
+    } else if (range.to === range.from + 1 && doc.nodeAt(range.from)?.type.name === 'embed') {
+      decorations.push(Decoration.node(range.from, range.to, { class: on ? 'doc-comment-block doc-comment-block-active' : 'doc-comment-block', ...attrs }, { range }));
     } else if (range.to >= range.from && range.from >= 1) {
       decorations.push(Decoration.node(range.from - 1, range.to + 1, { class: on ? 'doc-comment-block doc-comment-block-active' : 'doc-comment-block', ...attrs }, { range }));
     }

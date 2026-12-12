@@ -313,6 +313,9 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - A refresh the agent took and never answered (Chrome only, about a minute): a second tab's press is turned away with "Couldn’t refresh right now", and 61 s after the first request a press reaches the agent again. Before, the server held every press back for 15 minutes after an agent that ended its turn without records or `failed`.
 - `comments` lists no threads on a new Sheet; `stop` stops the server.
 
+**Docs writing and review** (`docs-writing.test.mjs`, Chrome) exercises permission, cancellation, outdated replies, rewriting and undo with a local test model.
+**Docs collaboration and visuals** (`docs.test.mjs`) checks a rewrite by a second writer, words added inside a deletion, folding and keyboard access, chart source rows, a label change and the confirmation before a proposed diagram is shown.
+
 **Docs: writing in a second tab** (`docs.test.mjs`, one case, Chrome only)
 
 - A doc with two tabs is opened on the first. Three characters are typed there, one at a time, and each reaches the disk (`export --tab`). The second tab is chosen from the tab list in the page bar, and four characters are typed at the end of its line: each reaches the disk, and 400 ms later the editor still shows it. Before the fix for issue #25, every tab's sync counted its calls from 1 under the page's one session, so the second tab's first three writes went out under the first tab's opIds; the server answered them as replays, landed nothing, and the page read the tab back over the typing.

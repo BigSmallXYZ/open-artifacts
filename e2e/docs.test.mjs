@@ -1402,7 +1402,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
         return Array.isArray(read) ? read : read.suggestions ?? [];
       };
       assert.ok(await until(async () => JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8')).blocks[2]).includes('-big'), 8000), 'the words were not saved');
-      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label="Accept suggestion"]')`);
+      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label^="Accept suggestion:"]')`);
       assert.ok(
         await until(async () => (await page.evaluateAll(notice)).some(text => text.includes('Someone changed some crossed-out content, so it wasn’t removed. Compare it with what replaced it before you delete any.')), 8000),
         `not said: ${await page.evaluateAll(notice)}`,
@@ -1443,7 +1443,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
         return true;
       })()`);
       await clickInEditor(page, `document.querySelector('[data-suggest-card]')`);
-      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label="Reject suggestion"]')`);
+      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label^="Reject suggestion:"]')`);
       assert.ok(await until(async () => (await page.evaluateAll(`window.__holdDecide?.count() ?? 0`)).some(n => n > 0), 5000), 'the decision did not go out');
       // Meanwhile the agent takes its suggestion back.
       const listed = JSON.parse((await ctx.cli.run(['read', root, tab, '--suggestions'])).stdout);
@@ -1578,6 +1578,53 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
+  it('in Suggesting, words typed inside a proposed deletion stay when another page rejects the deletion', T, async () => {
+    const root = path.join(tmpDir('docs-rejected-deletion'), 'plan');
+    const source = path.join(tmpDir('docs-rejected-deletion-src'), 'plan.md');
+    fs.writeFileSync(source, '# Plan\n\nInstructions.\n\n```txt\nSample\n```\n\nAfter the example.\n');
+    const tab = (await ctx.cli.json(['create', root, '--markdown', source, '--name', 'Plan'])).lids.f;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    const item = word => `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.trim().startsWith(${JSON.stringify(word)}))`;
+    const mode = `document.querySelector('[data-doc-page-card="view"] button[aria-label$=", mode"]')`;
+    const notice = `document.querySelector('[data-suggest-notice]')?.textContent ?? ''`;
+    const saved = async () => (await ctx.cli.run(['export', root, '--tab', tab])).stdout;
+    try {
+      const page = await browser.load(url, { ready: textIn('Instructions.'), ignore: [/\/favicon\.ico$/] });
+      await clickInEditor(page, mode);
+      await clickInEditor(page, item('Suggesting'));
+      // A separate suggestion makes Reject all available to the second page of the same person.
+      await clickInEditor(page, `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent === 'Instructions.')`);
+      await page.press('End');
+      await page.cdp('Input.insertText', { text: ' Draft.' });
+      assert.ok(await page.waitFor(`document.querySelector('[data-suggest-card]')`, 5000), 'the first suggestion has no card');
+      await clickInEditor(page, `document.querySelector('.code-block .code-block-bar button[aria-label="More actions"]')`);
+      assert.ok(await page.waitFor(item('Delete code block'), 5000), 'the block menu did not open');
+      await clickInEditor(page, item('Delete code block'));
+      assert.ok(await page.waitFor(`document.querySelector('.code-block[data-suggest-op="del"]')`, 5000), 'the code block was not struck');
+      await clickInEditor(page, `document.querySelector('.code-block pre code')`);
+      await page.press('End');
+      await page.cdp('Input.insertText', { text: ' revised' });
+      assert.ok(await until(async () => (await ctx.cli.run(['read', root, tab])).stdout.includes('revised'), 8000), 'the new words were not proposed');
+      assert.doesNotMatch(await saved(), /revised/);
+      const other = await browser.load(url, { ready: `document.querySelector('.code-block pre code')?.textContent === 'Sample revised'`, ignore: [/\/favicon\.ico$/] });
+      await clickInEditor(other, mode);
+      assert.ok(await other.waitFor(item('Reject all 2'), 5000), 'the words should belong to the same deletion');
+      const reject = item('Reject all 2');
+      assert.ok(await other.waitFor(`(${reject})?.matches(':not([aria-disabled=true])')`, 20000), 'the last agent read still holds the menu');
+      await clickInEditor(other, reject);
+      assert.ok(await until(async () => (await saved()).includes('Sample revised'), 8000),
+        `reject did not reach disk: ${await saved()} / ${await other.evaluateAll(notice)}`);
+      assert.ok(await until(async () => (await page.evaluateAll(notice)).includes('Text you suggested is now part of the document, because the deletion around it is no longer pending. To remove it, suggest deleting it.'), 8000), `no notice: ${await page.evaluateAll(notice)}`);
+      assert.doesNotMatch(await saved(), /Draft\./);
+      assert.deepEqual(page.problems, []);
+      assert.deepEqual(other.problems, []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
   it('in Suggesting, Undo does not take back the person’s suggestion once another page has added to it, and says so', T, async () => {
     const root = path.join(tmpDir('docs-shared-undo'), 'shared');
     const source = path.join(tmpDir('docs-shared-undo-src'), 'shared.md');
@@ -1631,6 +1678,119 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
+  it('Undo passes a rewrite by the agent, and Redo takes only the earlier typing back to disk', T, async () => {
+    const root = path.join(tmpDir('docs-rewritten'), 'plan');
+    const tab = (await ctx.cli.json(['create', root, JSON.stringify({ name: 'Plan', doc: { markdown: '# Plan\n\nFirst line.\n\nLast line.' } })])).lids.f;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    const mod = process.platform === 'darwin' ? { meta: true } : { ctrl: true };
+    const saved = async () => (await ctx.cli.run(['export', root, '--tab', tab])).stdout;
+    try {
+      const page = await browser.load(url, { ready: textIn('Last line.'), ignore: [/\/favicon\.ico$/] });
+      const line = word => `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('${word}'))`;
+      const append = async (where, text) => {
+        await clickInEditor(page, line(where));
+        await page.press('End');
+        await page.cdp('Input.insertText', { text });
+        assert.ok(await until(async () => (await saved()).includes(text), 8000), await saved());
+      };
+      await append('First', ' Prior.');
+      await append('Last', ' Firm.');
+      await ctx.cli.json(['update', root, JSON.stringify({ tab, ops: [{ op: 'replace', target: { kind: 'find', text: 'Firm' }, source: { text: 'Solid' } }] })]);
+      assert.ok(await page.waitFor(`(${line('Last')})?.textContent.endsWith(' Solid.')`, 8000));
+      await clickInEditor(page, line('Last'));
+      await page.press('z', mod);
+      assert.ok(await page.waitFor(`document.querySelector('[data-suggest-notice]')?.textContent.includes('Undo skipped')`, 5000), await saved());
+      assert.ok(await until(async () => !(await saved()).includes('Prior'), 8000));
+      assert.match(await saved(), /Last line\. Solid\./);
+      await page.press('z', { ...mod, shift: true });
+      assert.ok(await until(async () => (await saved()).includes('Prior.'), 8000));
+      assert.match(await saved(), /Last line\. Solid\./);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
+  it('a suggested toggle waits for a decision and the card actions name the change', T, async () => {
+    const root = path.join(tmpDir('docs-toggle-setting'), 'notes');
+    const tab = (await ctx.cli.json(['create', root, JSON.stringify({ name: 'Notes', doc: { markdown: '# Notes\n\n- One\n- Two' } })])).lids.f;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    try {
+      const page = await browser.load(url, { ready: textIn('One'), ignore: [/\/favicon\.ico$/] });
+      const menu = word => `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.trim().startsWith('${word}'))`;
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label$=", mode"]')`);
+      await clickInEditor(page, menu('Suggesting'));
+      await clickInEditor(page, `[...document.querySelectorAll('.doc-text li p')].find(item => item.textContent === 'One')`);
+      await clickInEditor(page, `document.querySelector('[data-testid="doc-foot-list"]')`);
+      await clickInEditor(page, menu('Toggle list'));
+      const button = `document.querySelector('[data-suggest-card] button[aria-label="Accept suggestion: format: Make toggle"]')`;
+      assert.ok(await page.waitFor(button, 5000), JSON.stringify(await page.evaluateAll(`document.querySelector('[data-suggest-card]')?.innerText`)));
+      assert.doesNotMatch((await ctx.cli.run(['export', root, '--tab', tab])).stdout, /<details>/);
+      await page.evaluateAll(`${button}?.focus()`);
+      await page.press('ArrowRight');
+      assert.ok(await page.waitFor(`document.activeElement.getAttribute('aria-label') === 'Withdraw suggestion'`, 5000));
+      await page.press('ArrowLeft');
+      await page.press('Enter');
+      assert.ok(await page.waitFor(`document.querySelector('.doc-toggle-face')`, 5000));
+      assert.ok(await until(async () => (await ctx.cli.run(['export', root, '--tab', tab])).stdout.includes('<details>'), 8000));
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
+  it('a chart links its bars to rows, saves a title edit and reviews a proposed drawing before rendering it', T, async () => {
+    const root = path.join(tmpDir('docs-drawing-page'), 'report');
+    const widget = (id, tab, visual) => ({ verb: 'create', object: 'node', engine: 'widget', $lid: id, payload: { parent: { object: 'file', id: tab }, visual } });
+    const embed = name => ({ type: 'embed', ref: 'node/$lid:' + name, caption: 'Review log' });
+    const chart = {
+      definition: { kind: 'chart', source: 'rows', title: 'Review hours', axes: { x: [{ type: 'band', column: 'team' }] }, marks: [{ type: 'bar', y: 'hours' }] },
+      sources: { rows: { kind: 'data', data: [{ team: 'East', hours: 12 }, { team: 'West', hours: 8 }] } },
+    };
+    const birth = { name: 'Report', batch: [widget('hours', '$lid:f', chart)], doc: { markdown: '# Report\n\n<?oa block hours?>', blocks: { hours: embed('hours') } } };
+    const { f: tab, hours } = (await ctx.cli.json(['create', root, JSON.stringify(birth)])).lids;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    const title = `document.querySelector('.doc-embed svg [data-text-id="title"]')`;
+    try {
+      const page = await browser.load(url, { ready: title, ignore: [/\/favicon\.ico$/] });
+      assert.equal(await inEditor(page, `${title}?.textContent`), 'Review hours');
+      await clickInEditor(page, `document.querySelector('.doc-embed rect[data-column="hours"][data-row="0"]')`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-visual-bar]')?.textContent.includes('Row 1 · hours · 12')`, 5000));
+      await clickInEditor(page, title);
+      await clickInEditor(page, `document.querySelector('[data-visual-bar] button[aria-label="Edit text"]')`);
+      assert.ok(await page.waitFor(`document.activeElement?.matches('input[aria-label="Label text"]')`, 5000));
+      await page.press('a', process.platform === 'darwin' ? { meta: true } : { ctrl: true });
+      await page.cdp('Input.insertText', { text: 'Review hours by team' });
+      await page.press('Enter');
+      assert.ok(await page.waitFor(`${title}?.textContent === 'Review hours by team'`, 8000));
+      const read = await ctx.cli.json(['read', root, JSON.stringify({ engine: 'widget', ref: { object: 'node', id: hours } }), '--json']);
+      assert.equal(read.visual.definition.title, 'Review hours by team');
+      const svg = '<svg viewBox="0 0 360 90" role="img" aria-label="Process"><text data-text-id="stage" x="20" y="35">Read it first</text></svg>';
+      const request = [widget('process', tab, { svg }), {
+        verb: 'update', ref: { object: 'node', id: tab }, payload: { suggest: true, ops: [
+          { op: 'insert', target: { kind: 'root' }, side: 'end', source: { markdown: '<?oa block process?>', blocks: { process: embed('process') } } },
+        ] },
+      }];
+      await ctx.cli.json(['batch', root, JSON.stringify(request)]);
+      const accept = `document.querySelector('[data-suggest-card] button[aria-label^="Accept suggestion:"]')`;
+      assert.ok(await page.waitFor(accept, 8000));
+      await clickInEditor(page, accept);
+      assert.ok(await page.waitFor(`document.querySelector('[data-visual-review] pre')?.textContent.includes('Read it first')`, 8000));
+      assert.equal(await inEditor(page, `document.querySelector('.doc-text')?.querySelectorAll('.doc-embed svg').length`), 1);
+      await clickInEditor(page, `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent === 'Accept')`);
+      assert.ok(await page.waitFor(`document.querySelector('.doc-embed [data-text-id="stage"]')?.textContent === 'Read it first'`, 10000));
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
   it('the undo keys take back an Accept and the redo keys make it again; once its line has changed since, the undo says it couldn’t be made', T, async () => {
     const root = path.join(tmpDir('docs-decision-keys'), 'keys');
     const source = path.join(tmpDir('docs-decision-keys-src'), 'keys.md');
@@ -1647,7 +1807,8 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       return (Array.isArray(listed) ? listed : listed.suggestions ?? []).length;
     };
     const accept = async page => {
-      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label="Accept suggestion"]')`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-suggest-card] button[aria-label="Accept suggestion: replace “Monday” with “Tuesday”"]')`, 5000));
+      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label^="Accept suggestion:"]')`);
       assert.ok(await until(async () => (await open()) === 0, 8000), 'the Accept did not reach the disk');
       await clickInEditor(page, meet);
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -1704,8 +1865,8 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await page.type(' Firm.');
       assert.ok(await until(async () => /<ins [^>]*>[^<]*Firm/.test(await onDisk()), 8000), `not suggested: ${await onDisk()}`);
       // Another page accepts it.
-      const other = await browser.load(url, { ready: `document.querySelector('[data-suggest-card] button[aria-label="Accept suggestion"]')`, ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(other, `document.querySelector('[data-suggest-card] button[aria-label="Accept suggestion"]')`);
+      const other = await browser.load(url, { ready: `document.querySelector('[data-suggest-card] button[aria-label^="Accept suggestion:"]')`, ignore: [/\/favicon\.ico$/] });
+      await clickInEditor(other, `document.querySelector('[data-suggest-card] button[aria-label^="Accept suggestion:"]')`);
       assert.ok(await until(async () => !/<ins /.test(await onDisk()), 8000), `not accepted: ${await onDisk()}`);
       assert.ok(await page.waitFor(`!document.querySelector('.doc-text ins[data-suggest-id]')`, 8000), 'the first page did not read it in');
       await page.press('z', mod);
@@ -1926,7 +2087,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const said = async text => (await page.evaluateAll(`[...document.querySelectorAll('[aria-live]')].some(e => e.textContent.includes(${JSON.stringify(text)}))`)).includes(true);
     try {
       page = await browser.load(url, { ready: `document.querySelector('[data-suggest-card]')`, ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label="Accept suggestion"]')`);
+      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label^="Accept suggestion:"]')`);
       assert.ok(await page.waitFor(undoButton, 5000), 'the notice offers no Undo');
       await clickInEditor(page, `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('Bring'))`);
       await page.press('End');
@@ -2427,7 +2588,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       assert.ok(await page.waitFor(`document.querySelector('.doc-text blockquote[data-suggest-op="wrap"]')?.textContent === 'The budget is firm.'`, 3000), `the page does not show the suggested quote round the line: ${await page.evaluateAll(`document.querySelector('.doc-text blockquote')?.outerHTML`)}`);
       // Until it is accepted, the export keeps the line as it was.
       assert.doesNotMatch(await onDisk(), /> The budget/);
-      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label="Accept suggestion"]')`);
+      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label^="Accept suggestion:"]')`);
       assert.ok(await until(async () => /> The budget is firm\./.test(await onDisk()), 8000), `the accepted quote is not on disk: ${await onDisk()}`);
       assert.ok(await page.waitFor(`!document.querySelector('[data-suggest-card]') && !!document.querySelector('.doc-text blockquote') && !document.querySelector('.doc-text [data-suggest-op]')`, 5000), 'the page does not show a plain quote');
       assert.deepEqual(page.problems, []);
@@ -2478,7 +2639,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       assert.ok(await page.waitFor(`!document.querySelector('.doc-image-pending') && !!document.querySelector('.doc-text .doc-media')`, 5000), 'the upload box stays on the page');
       // Until it is accepted, the export has no picture.
       assert.doesNotMatch(await onDisk(), /!\[/);
-      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label="Accept suggestion"]')`);
+      await clickInEditor(page, `document.querySelector('[data-suggest-card] button[aria-label^="Accept suggestion:"]')`);
       assert.ok(await until(async () => /!\[[^\]]*\]\(/.test(await onDisk()), 8000), `the accepted picture is not on disk: ${await onDisk()}`);
       assert.deepEqual(page.problems, []);
     } finally {
@@ -2517,7 +2678,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       assert.ok(await page.waitFor(`${card}?.textContent.includes('Normal text') && ${card}?.textContent.includes('Heading 2')`, 8000), `no setting card: ${await page.evaluateAll(`${card}?.textContent ?? document.querySelector('[role="status"]')?.textContent`)}`);
       assert.ok(await page.evaluateAll(`!![...document.querySelectorAll('.doc-text p[data-suggest-op^="set:"]')].find(p => p.textContent.startsWith('The budget'))`), 'the line is not marked as holding a setting');
       assert.doesNotMatch(await onDisk(), /## The budget/);
-      await clickInEditor(page, `${card}.querySelector('button[aria-label="Accept suggestion"]')`);
+      await clickInEditor(page, `${card}.querySelector('button[aria-label^="Accept suggestion:"]')`);
       assert.ok(await until(async () => /## The budget is firm\./.test(await onDisk()), 8000), `the heading is not on disk: ${await onDisk()}`);
       // The code block's More actions menu: in Suggesting, Delete code block strikes it until accepted.
       await page.evaluateAll(`(() => { document.querySelector('.code-block')?.scrollIntoView({ block: 'center' }); return true; })()`);
@@ -2526,7 +2687,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await clickInEditor(page, item('Delete code block'));
       assert.ok(await page.waitFor(`document.querySelector('.code-block')?.getAttribute('data-suggest-op') === 'del'`, 8000), `the code block is not struck: ${await page.evaluateAll(`document.querySelector('[role="status"]')?.textContent ?? ''`)}`);
       assert.match(await onDisk(), /const total = 1;/);
-      await clickInEditor(page, `${card}.querySelector('button[aria-label="Accept suggestion"]')`);
+      await clickInEditor(page, `${card}.querySelector('button[aria-label^="Accept suggestion:"]')`);
       assert.ok(await until(async () => !/const total/.test(await onDisk()), 8000), `the code block is still on disk: ${await onDisk()}`);
       assert.deepEqual(page.problems, []);
     } finally {
@@ -2559,7 +2720,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await clickInEditor(page, item('Insert row below'));
       assert.ok(await page.waitFor(`${card}?.textContent.includes('Add row')`, 8000), `no Add row card: ${await page.evaluateAll(`${card}?.textContent ?? document.querySelector('[data-suggest-notice]')?.textContent`)}`);
       assert.equal((await onDisk()).match(/^\|/gm)?.length, 4, 'the row is on disk before it is accepted');
-      await clickInEditor(page, `${card}.querySelector('button[aria-label="Accept suggestion"]')`);
+      await clickInEditor(page, `${card}.querySelector('button[aria-label^="Accept suggestion:"]')`);
       assert.ok(await until(async () => (await onDisk()).match(/^\|/gm)?.length === 5, 8000), `the accepted row is not on disk: ${await onDisk()}`);
       await page.hover(...await page.evaluate(placeOf(cell('9'))));
       assert.ok(await page.waitFor(grip('col'), 5000), 'no column grip');
@@ -2568,7 +2729,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await clickInEditor(page, item('Delete column'));
       assert.ok(await page.waitFor(`${card}?.textContent.includes('Delete column')`, 8000), `no Delete column card: ${await page.evaluateAll(`${card}?.textContent ?? document.querySelector('[data-suggest-notice]')?.textContent`)}`);
       assert.match(await onDisk(), /Cost/);
-      await clickInEditor(page, `${card}.querySelector('button[aria-label="Accept suggestion"]')`);
+      await clickInEditor(page, `${card}.querySelector('button[aria-label^="Accept suggestion:"]')`);
       assert.ok(await until(async () => !/Cost/.test(await onDisk()), 8000), `the column is still on disk: ${await onDisk()}`);
       assert.deepEqual(page.problems, []);
     } finally {
@@ -2780,7 +2941,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
         const card = `document.querySelector('[data-suggest-card]')`;
         assert.ok(await page.waitFor(`${card}?.textContent.includes('Format: Align: none \u2192 center')`, 8000), `no Format card: ${await page.evaluateAll(`${card}?.textContent ?? ''`)}`);
         assert.doesNotMatch(await doc.view(), /<cell id='[^']+' h='[^']+' align='center'>/);
-        await clickInEditor(page, `${card}.querySelector('button[aria-label="Accept suggestion"]')`);
+        await clickInEditor(page, `${card}.querySelector('button[aria-label^="Accept suggestion:"]')`);
         assert.ok(await until(async () => /<cell id='[^']+' h='[^']+' align='center'>/.test(await doc.view()), 8000), `the alignment is not saved: ${await doc.view()}`);
         assert.deepEqual(page.problems, []);
       } finally {
@@ -2804,7 +2965,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     try {
       const page = await browser.load(url, { ready: textIn('More below'), ignore: [/\/favicon\.ico$/] });
       assert.ok(await page.waitFor(card, 8000), 'no card');
-      await clickInEditor(page, `${card}.querySelector('button[aria-label="Accept suggestion"]')`);
+      await clickInEditor(page, `${card}.querySelector('button[aria-label^="Accept suggestion:"]')`);
       assert.ok(await page.waitFor(`document.querySelector('[data-suggest-notice]')?.textContent.includes('remove the list item\u2019s first line')`, 8000), `no reason given: ${await page.evaluateAll(`[...document.querySelectorAll('[role="status"]')].map(node => node.textContent).join(' | ')`)}`);
       assert.ok(await page.evaluateAll(`!!${card}`), 'the card went');
       assert.match((await ctx.cli.run(['export', root, '--tab', tab])).stdout, /First line/);
@@ -3045,6 +3206,8 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
+  const sectionButton = (title, action) => `[...document.querySelectorAll('.doc-heading')].find(node => node.textContent === ${JSON.stringify(title)})?.querySelector('button[aria-label="${action} section"]')`;
+
   it('suggestions in a folded section gather at its heading, and choosing them unfolds it', T, async () => {
     const root = path.join(tmpDir('docs-fold'), 'notes');
     const source = path.join(tmpDir('docs-fold-src'), 'notes.md');
@@ -3055,7 +3218,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await ctx.cli.json(['update', root, JSON.stringify({ tab, suggest: true, ops: [{ op: 'replace', target: { kind: 'find', text }, source: { text: by } }] })]);
     const { url } = await ctx.cli.json(['open', root, '--json']);
     const browser = await launch();
-    const folded = "document.querySelector('[aria-label=\"Expand section, Plan\"]')";
+    const folded = sectionButton('Plan', 'Expand');
     const group = '[data-folded-suggestions]';
     const atHeading = selector => `(() => {
       const item = document.querySelector(${JSON.stringify(selector)});
@@ -3066,7 +3229,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     try {
       const page = await browser.load(url, { ready: textIn('An opening line.'), settle: 1500, ignore: [/\/favicon\.ico$/] });
       // The heading's own button folds it (folding is not what's tested here).
-      const fold = name => inEditor(page, `(() => { const button = ${buttonNamed(`Collapse section, ${name}`)}; button?.click(); return button ? true : null; })()`);
+      const fold = name => inEditor(page, `(() => { const button = ${sectionButton(name, 'Collapse')}; button?.click(); return button ? true : null; })()`);
       assert.ok(await page.waitFor("document.querySelectorAll('[data-suggest-card]').length === 2", 10000), 'no cards for the two suggestions');
 
       // Wide: the column holds one card for the folded section, level with its heading.
@@ -3078,7 +3241,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       assert.equal(await inEditor(page, "document.querySelectorAll('[data-suggest-card]').length"), 0);
       assert.equal(await inEditor(page, `document.querySelector('${group}').getAttribute('aria-label')`), '2 suggestions in the section “Plan”: show them');
       await clickStill(page, `document.querySelector('${group}')`);
-      assert.ok(await page.waitFor(`!${folded} && document.querySelector('[aria-label="Collapse section, Plan"]')`, 5000), 'the card did not unfold the section');
+      assert.ok(await page.waitFor(`!${folded} && ${sectionButton('Plan', 'Collapse')}`, 5000), 'the card did not unfold the section');
       assert.ok(await page.waitFor("document.querySelectorAll('[data-suggest-card]').length === 2", 5000), 'the two cards did not come back');
 
       // Narrow (no room for the column's cards): one marker by the heading counts both and unfolds the section.
@@ -3090,7 +3253,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
         `no marker by the folded heading: ${JSON.stringify(await inEditor(page, "[...document.querySelectorAll('[data-margin-marker]')].map(m => m.outerHTML)"))}`);
       assert.deepEqual(await inEditor(page, `(button => button && [button.getAttribute('aria-label'), button.textContent.trim()])(document.querySelector('${marker} button'))`), ['2 suggestions in the section “Plan”', '2']);
       await clickStill(page, `document.querySelector('${marker} button')`);
-      assert.ok(await page.waitFor(`!${folded} && document.querySelector('[aria-label="Collapse section, Plan"]')`, 5000), 'the marker did not unfold the section');
+      assert.ok(await page.waitFor(`!${folded} && ${sectionButton('Plan', 'Collapse')}`, 5000), 'the marker did not unfold the section');
       await page.cdp('Emulation.clearDeviceMetricsOverride', {});
       assert.deepEqual(page.problems, []);
       const { suggestions } = await ctx.cli.json(['read', root, tab, '--suggestions']);
@@ -3118,8 +3281,8 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     try {
       const page = await browser.load(url, { ready: textIn('An opening line.'), settle: 1500, ignore: [/\/favicon\.ico$/] });
       assert.ok(await page.waitFor("document.querySelectorAll('[data-suggest-card]').length === 1", 10000), 'no card for the suggestion');
-      assert.ok(await inEditor(page, `(() => { const button = ${buttonNamed('Collapse section, Plan')}; button?.click(); return button ? true : null; })()`));
-      assert.ok(await page.waitFor("document.querySelector('[aria-label=\"Expand section, Plan\"]')", 5000), 'the section did not fold');
+      assert.ok(await inEditor(page, `(() => { const button = ${sectionButton('Plan', 'Collapse')}; button?.click(); return button ? true : null; })()`));
+      assert.ok(await page.waitFor(sectionButton('Plan', 'Expand'), 5000), 'the section did not fold');
       assert.ok(await until(async () => (await inEditor(page, placed))?.gap <= 24, 5000), `the card is not by the words in sight: ${JSON.stringify(await inEditor(page, placed))}`);
       assert.equal((await inEditor(page, placed)).cards, 1);
       assert.equal(await inEditor(page, "document.querySelector('[data-folded-suggestions]') ? true : null"), null);
@@ -3229,8 +3392,17 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
 
       // The real mouse on the fold button folds the section, and no menu opens.
       await page.click(...await page.evaluate(placeOf(`(${heading})?.querySelector('.doc-fold-button')`)));
-      assert.ok(await page.waitFor("document.querySelector('[aria-label=\"Expand section, Action items\"]')", 5000), 'the fold button did not fold the section');
+      assert.ok(await page.waitFor(sectionButton('Action items', 'Expand'), 5000), 'the fold button did not fold the section');
       assert.equal(await inEditor(page, "document.querySelector('[role=menu]') ? true : null"), null, 'a menu opened');
+      const control = `(${heading})?.querySelector('.doc-fold-button')`;
+      assert.match(await inEditor(page, `${control}?.getAttribute('aria-keyshortcuts')`), /^(Meta|Control)\+Alt\+Enter$/);
+      await page.evaluateAll(`${control}?.focus()`);
+      await page.press('Enter');
+      assert.ok(await page.waitFor(`document.activeElement === ${sectionButton('Action items', 'Collapse')}`, 5000));
+      await page.press(' ');
+      assert.ok(await page.waitFor(`document.activeElement === ${sectionButton('Action items', 'Expand')}`, 5000));
+      await page.press('Tab');
+      assert.ok(await page.waitFor(`document.activeElement.matches('.doc-text') && getSelection().focusNode.parentElement.closest('h2') === ${heading}`, 5000));
       assert.deepEqual(page.problems, []);
     } finally {
       await Promise.all([browser.close(), ctx.cli.run(['stop', root])]);
@@ -5252,7 +5424,7 @@ describe(`${TYPE} in Chrome: the comments button's news, refused replies on sugg
       assert.ok(await page.waitFor(card(talk.id), 5000), 'no card for the talk');
       assert.ok(await page.evaluateAll(`!${line}`).then(all => all.every(Boolean)), 'a pending suggestion’s talk says it is closed');
 
-      await clickInEditor(page, `${suggestion}.querySelector('button[aria-label="Accept suggestion"]')`);
+      await clickInEditor(page, `${suggestion}.querySelector('button[aria-label^="Accept suggestion:"]')`);
       assert.ok(await page.waitFor(`${line}?.textContent.trim() === 'Accepted by E2E'`, 10000), 'the talk does not say who accepted it');
       assert.ok(await until(() => saved().closed?.gone === 'accepted', 5000), 'the thread does not keep how it went');
 

@@ -5,7 +5,7 @@
  */
 import { lightTextOn } from '@openartifactsai/docs-core';
 import { announce } from '@openartifactsai/editor-kit';
-import { redo } from 'prosemirror-history';
+import { redo } from '../editor/edit-history.ts';
 import { keymap } from 'prosemirror-keymap';
 import type { Node as PMNode } from 'prosemirror-model';
 import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from 'prosemirror-state';

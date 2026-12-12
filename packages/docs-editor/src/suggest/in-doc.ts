@@ -241,6 +241,17 @@ function deletePlan(state: EditorState, ctx: PlanContext, event: KeyboardEvent, 
   return planDeleteChar(ctx, selection.head, dir);
 }
 
+export function suggestionHistory(state: EditorState, redo: boolean, checkOnly = false): boolean {
+  if ((redo ? redoDecisionByKeys : undoDecisionByKeys)(state, checkOnly)) return true;
+  const { view, tab } = useEditor.getState();
+  if (!suggestingNow() || !view || !tab || undoing || getSuggest().busy) return false;
+  const open = openOf(view);
+  if (!open) return false;
+  if (redo ? withdrawn?.tab !== tab || withdrawn.id !== getSuggest().last?.ids[0] : !recent.get(tab)?.length) return false;
+  if (!checkOnly) (redo ? redoSuggestion : undoSuggestion)(open);
+  return true;
+}
+
 function handleKey(view: EditorView, event: KeyboardEvent): boolean {
   if (!suggestingNow() || view.composing || isComposingKey(event)) return false;
   const open = openOf(view);
@@ -250,9 +261,7 @@ function handleKey(view: EditorView, event: KeyboardEvent): boolean {
   const key = event.key;
   if (mod && !event.altKey && (key === 'z' || key === 'Z' || key === 'y')) {
     const redo = key === 'y' || event.shiftKey;
-    if (redo) {
-      if (!redoDecisionByKeys(state)) redoSuggestion(open);
-    } else if (!undoDecisionByKeys(state)) undoSuggestion(open);
+    suggestionHistory(state, redo);
     return true;
   }
   if (key === 'Backspace' || key === 'Delete') {

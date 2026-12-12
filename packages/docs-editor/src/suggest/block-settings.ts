@@ -19,7 +19,7 @@ const WATCHED: Readonly<Record<string, readonly string[]>> = {
   paragraph: ['heading'],
   codeBlock: ['language'],
   list: ['kind', 'start', 'numbering'],
-  listItem: ['checked'],
+  listItem: ['checked', 'toggle'],
   cell: ['header', 'align', 'background', 'colwidth'],
 };
 
@@ -41,7 +41,7 @@ function settingsChanged(was: PMNode, now: PMNode): Json | null {
   const keys = new Set([...Object.keys(was.attrs), ...Object.keys(now.attrs)]);
   const attrs: Json = retyped ? { type: now.type.name } : {};
   for (const key of keys) {
-    const plain = now.type.name === 'cell' ? CELL_PLAIN[key] : undefined;
+    const plain = key === 'toggle' ? false : now.type.name === 'cell' ? CELL_PLAIN[key] : undefined;
     if (key === 'bid' || key === 'suggestId' || key === 'suggestOp' || same(was.attrs[key] ?? plain, now.attrs[key] ?? plain)) continue;
     if (!WATCHED[now.type.name]?.includes(key)) {
       if (retyped) continue;
@@ -74,10 +74,10 @@ export function planBlockSettings(ctx: PlanContext, tr: Transaction): Plan | nul
     if (!now || typeof bid !== 'string' || (now.attrs.bid !== bid && !retyped) || (now.type === node.type && now.sameMarkup(node))) return true;
     const attrs = settingsChanged(node, now);
     if (!attrs) return false;
-    // A list's new kind brings its items' ticks along: they are the list's change, not each item's.
-    if (node.type.name === 'listItem' && Object.keys(attrs).every(key => key === 'checked') && listKinds.has(tr.before.resolve(pos).parent.attrs.bid)) {
-      replay.setNodeMarkup(pos, undefined, now.attrs, now.marks);
-      return true;
+    // Changing list kind already sets the ticks and clears toggles. Turning a new bullet into a toggle is a separate change.
+    if (node.type.name === 'listItem' && listKinds.has(tr.before.resolve(pos).parent.attrs.bid)) {
+      delete attrs.checked;
+      if (!attrs.toggle) delete attrs.toggle;
     }
     if (node.type.name === 'list' && 'kind' in attrs) listKinds = new Set([...listKinds, bid]);
     if (node.type !== now.type) replay.replaceWith(pos, pos + node.nodeSize, now);

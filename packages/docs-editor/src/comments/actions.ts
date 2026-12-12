@@ -6,7 +6,8 @@
 import type { CommentReplyOptions, CommentThread } from '@openartifactsai/runtime';
 import { COMMENT_TEXT_BYTES, COMMENT_TOO_LONG, announce, commentTextBytes } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
-import type { EditorState } from 'prosemirror-state';
+import { type EditorState, NodeSelection } from 'prosemirror-state';
+import { views as visuals } from '../visuals/view.ts';
 import { CellSelection } from 'prosemirror-tables';
 import type { EditorView } from 'prosemirror-view';
 import { docClient, maybeDocClient } from '../app/doc-client.ts';
@@ -245,6 +246,15 @@ function selectionComposer(): Picked | undefined {
   const { view, tab } = found;
   const { selection } = view.state;
   if (selection instanceof CellSelection) return cellComposer(tab, selection);
+  if (selection instanceof NodeSelection && selection.node.type.name === 'embed') {
+    const block = selection.node.attrs.bid;
+    const dom = view.nodeDOM(selection.from);
+    if (!(dom instanceof HTMLElement) || !block) return null;
+    const drawing = visuals.get(dom)?.store.getState();
+    const anchor: DocAnchor = { kind: 'block', tab, block, visual: drawing?.part };
+    const label = drawing?.label || drawing?.title || 'Widget';
+    return { anchor, label: quoteLabel(label), detail: quoteDetail(label, drawing?.title ?? ''), text: '', location: anchorLocation(anchor, block) };
+  }
   if (selection.empty) return blockComposer(view, tab, selection.from);
   if (mixesCellsAndText(view.state.doc, selection.from, selection.to)) return CELLS_AND_TEXT;
   return wordsComposer(view, tab, selection.from, selection.to);

@@ -8,7 +8,7 @@ import { type Command, type EditorState, Plugin, PluginKey, TextSelection, type 
 import { NodeRange } from 'prosemirror-model';
 import { splitListItem } from 'prosemirror-schema-list';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
-import { inTable, listAround, splitKeepingStyles, toggleList } from './commands.ts';
+import { inTable, listAround, outdent, selectedListItems, splitKeepingStyles, toggleList } from './commands.ts';
 import { schema } from './schema.ts';
 import { suggesting } from './style-keys.ts';
 
@@ -229,22 +229,6 @@ export const flipToggleHere: Command = (state, dispatch) => {
   return true;
 };
 
-/** The list items whose first line the selection touches, in the selection's own list. */
-function selectedItems(state: EditorState): { node: PMNode; pos: number }[] {
-  const { $from, $to } = state.selection;
-  const around = listAround($from);
-  if (!around) return [];
-  // In an item's later blocks the selection is not on the item's own line.
-  if ($from.depth > around.depth + 1 && $from.index(around.depth + 1) > 0) return [];
-  const items: { node: PMNode; pos: number }[] = [];
-  around.node.forEach((item, offset) => {
-    const pos = around.pos + 1 + offset;
-    const firstEnd = pos + 1 + (item.firstChild?.nodeSize ?? 0);
-    if (firstEnd > $from.pos && pos < $to.pos) items.push({ node: item, pos });
-  });
-  return items;
-}
-
 /**
  * Toggle list: an empty line becomes a new toggle, open, where it stands (in a toggle's body too); other lines become
  * toggles in a bulleted list; when they are all toggles already, they go back to plain lines. Not in a table.
@@ -257,22 +241,21 @@ export const toggleToggleList: Command = (state, dispatch) => {
     const inItem = $from.depth > 1 && $from.node(-1).type === nodes.listItem;
     if (!inItem || $from.index(-1) > 0) {
       if (!dispatch) return true;
-      const list = nodes.list!.create({ kind: 'bullet' }, nodes.listItem!.create({ toggle: true }, nodes.paragraph!.create()));
+      const list = nodes.list!.create({ kind: 'bullet' }, nodes.listItem!.create({ toggle: true }, suggesting() ? line : nodes.paragraph!.create()));
       const tr = state.tr.replaceWith($from.before(), $from.after(), list);
       dispatch(tr.setSelection(TextSelection.create(tr.doc, $from.before() + 3)).scrollIntoView());
       return true;
     }
   }
-  const items = selectedItems(state);
+  const items = selectedListItems(state);
   const around = listAround($from);
-  if (items.length && around?.node.attrs.kind === 'bullet' && items.every(item => isToggle(item.node))) return toggleList('bullet')(state, dispatch);
+  if (items.length && around?.node.attrs.kind === 'bullet' && items.every(item => isToggle(item.node))) return outdent(state, dispatch);
   let tr = state.tr;
   const inBullets = around?.node.attrs.kind === 'bullet' && items.length > 0;
   if (!inBullets && !toggleList('bullet')(state, next => (tr = next))) return false;
   if (!dispatch) return true;
-  const after = state.apply(tr);
   const opened: string[] = [];
-  for (const item of selectedItems(after)) {
+  for (const item of selectedListItems(tr)) {
     if (!isToggle(item.node)) tr.setNodeMarkup(item.pos, undefined, { ...item.node.attrs, toggle: true });
     if (item.node.attrs.bid) opened.push(item.node.attrs.bid as string);
   }

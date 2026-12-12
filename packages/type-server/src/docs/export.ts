@@ -5,6 +5,7 @@
 import path from 'node:path';
 import { committed, type DocFont, type ExportNote, isDocFont, ExportNotes, ExportRefusal, type ExportSource, footnotesForPrint, languageOf, linkAnchors, type Paper } from '@openartifactsai/docs-core';
 import { readDocBlob } from './blobs.ts';
+import { publishedVisuals } from './export-visuals.ts';
 import { type DocPerson, exportMarkdown } from './calls.ts';
 import { DOCX_MIME, renderDocx } from './docx.ts';
 import { printHtml, renderPdf } from './print.ts';
@@ -71,6 +72,7 @@ function sourceOf(store: DocStore, person: DocPerson, tabId: string | undefined,
     anchors,
     enums: Object.fromEntries(Object.entries(store.manifest.enums).map(([id, def]) => [id, def.options.map(option => option.name)])),
     names: { [person.id]: person.name },
+    visual: publishedVisuals(store),
     // The doc is the artifact's `doc/` folder; its images are the artifact's uploads.
     blob: ref => readDocBlob(path.dirname(store.root), ref),
     refs: Object.fromEntries(store.tabIds().map(id => [`file/${id}`, store.tab(id).name])),
@@ -79,7 +81,7 @@ function sourceOf(store: DocStore, person: DocPerson, tabId: string | undefined,
   };
 }
 
-export async function exportFile(store: DocStore, person: DocPerson, request: ExportRequest): Promise<ExportFile> {
+export async function exportFile(store: DocStore, person: DocPerson, request: ExportRequest, allowBrowser = true): Promise<ExportFile> {
   let tabId: string | undefined;
   try {
     if (request.tab) tabId = store.findTab(request.tab);
@@ -102,7 +104,7 @@ export async function exportFile(store: DocStore, person: DocPerson, request: Ex
     return done(Buffer.from(html, 'utf8'), notes.list());
   }
   if (format === 'docx') {
-    const { bytes, notes } = await renderDocx(source);
+    const { bytes, notes } = await renderDocx(source, allowBrowser);
     return done(bytes, notes);
   }
   const { bytes, notes, pages } = await renderPdf(source);

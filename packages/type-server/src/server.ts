@@ -1493,7 +1493,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         if (hosting && url.searchParams.get('format') === 'pdf') throw unsupported('A PDF export');
         const owner = ownerOf(artifact.id);
         doc.store.sync();
-        const file = await exportDocFile(doc.store, { id: owner.id, name: owner.name }, url.searchParams);
+        const file = await exportDocFile(doc.store, { id: owner.id, name: owner.name }, url.searchParams, !hosting);
         return send(res, 200, file.bytes, file.mime, {
           'content-disposition': `attachment; filename="${file.name.replace(/[^\x20-\x7e]|"/g, '_')}"; filename*=UTF-8''${encodeURIComponent(file.name)}`,
           'x-doc-export-notes': encodeURIComponent(JSON.stringify(file.notes)),
@@ -2100,13 +2100,15 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       // Server paths (import's file, export's out), Chrome (a PDF), and a copy beside the folder (no artifact of the host's).
       if (name === 'import' || (name === 'export' && args.out !== undefined)) throw unsupported(`A file path in the doc's ${name}`);
       if (name === 'export' && args.format === 'pdf') throw unsupported('A PDF export');
+      const call = args.call as { engine?: unknown; payload?: { kind?: unknown } } | undefined;
+      if (name === 'read' && call?.engine === 'widget' && call.payload?.kind === 'screenshot') throw unsupported('A drawing screenshot');
       if (name === 'duplicate') throw unsupported("The doc's duplicate");
     }
     const named = ownerOf(open?.id ?? (typeof body.id === 'string' ? body.id : undefined));
     const owner = { id: named.id, name: named.name };
     const answer = open?.doc
-      ? await open.run(async () => runDocAction(name, args, { root, owner, host: open.doc!, workspace: open.workspace }))
-      : await runDocAction(name, args, { root, owner, workspace: open?.workspace });
+      ? await open.run(async () => runDocAction(name, args, { root, owner, host: open.doc!, workspace: open.workspace, hosted: !!hosting }))
+      : await runDocAction(name, args, { root, owner, workspace: open?.workspace, hosted: !!hosting });
     if (open?.doc) {
       open.externalAt = Date.now();
       void refreshStatus(open).catch(() => undefined);

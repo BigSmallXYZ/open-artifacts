@@ -88,3 +88,55 @@ test('a bulleted list with a toggle in it reads back as one list', () => {
   );
   assert.equal(blocksToMarkdown(blocks), '- Plain\n<details><summary>Folded</summary>\n\nInside.\n\n</details>\n- After');
 });
+
+test('a proposed toggle or plain bullet waits for its decision and keeps the item and its body', () => {
+  const session = { sess: 'propose', next: 1 };
+  const doc: DocState = { rev: 1, blocks: parseMarkdown('- Detail\n\n  Still here.\n\n1. Numbered', idsFor(session)) };
+  const first = (doc: DocState) => doc.blocks[0]!.children![0]!;
+  const change = (doc: DocState, toggle: true | null, item = first(doc)) =>
+    applyOps(doc, [{ op: 'set', target: { kind: 'blocks', ids: [item.id] }, attrs: { toggle } }], session, {
+      guards: true, suggest: { id: 'sg_toggle', info: { by: 'user', via: 'agent', at: '2026-01-01T00:00:00Z' } },
+    }).doc;
+  const decide = (doc: DocState, verdict: 'accept' | 'reject') => applyOps(doc, [{ op: 'decide', suggestId: 'sg_toggle', verdict }], session).doc;
+  const on = change(doc, true);
+  assert.equal(first(on).suggest?.op, 'set:{"toggle":true}');
+  assert.equal(first(on).attrs?.toggle, undefined);
+  assert.deepEqual(first(decide(on, 'reject')), first(doc));
+  const turned = decide(on, 'accept');
+  assert.equal(first(turned).attrs?.toggle, true);
+  assert.deepEqual(first(turned).children, first(doc).children);
+  const off = change(turned, null);
+  assert.equal(first(off).suggest?.op, 'set:{"toggle":null}');
+  assert.equal(first(off).attrs?.toggle, true);
+  assert.deepEqual(first(decide(off, 'reject')), first(turned));
+  assert.deepEqual(first(decide(off, 'accept')), first(doc));
+  assert.throws(() => change(doc, true, doc.blocks[1]!.children![0]!), (error: Refusal) => error.code === 'bad_target');
+});
+
+test('markdown replacement follows a toggle by its title, then by position only in a list of the same length', () => {
+  const session = { sess: 'titles', next: 1 };
+  const doc: DocState = { rev: 1, blocks: parseMarkdown('<details><summary>Alpha</summary>\n\nFirst.\n\n</details>\n- Beta', idsFor(session)) };
+  const replace = (markdown: string, suggest = false) => {
+    const command = { op: 'replace', target: { kind: 'blocks', ids: [doc.blocks[0]!.id] }, with: { markdown } };
+    const pending = applyOps(doc, [suggest ? { ...command, suggest: 'sg_list' } : command], session).doc;
+    const result = suggest ? applyOps(pending, [{ op: 'decide', suggestId: 'sg_list', verdict: 'accept' }], session).doc : pending;
+    return result.blocks[0]!.children!.map(item => !!item.attrs?.toggle);
+  };
+  assert.deepEqual(replace('- Beta\n- **Alpha**'), [false, true]);
+  assert.deepEqual(replace('- Reworded\n- Beta'), [true, false]);
+  assert.deepEqual(replace('- Reworded\n- Beta\n- New'), [false, false, false]);
+  assert.deepEqual(replace('- New\n- Alpha\n- Beta', true), [false, true, false]);
+  assert.deepEqual(replace('1. Alpha\n2. Beta'), [false, false]);
+});
+
+test('a markdown replacement of one list item preserves a toggle on it and a matching nested bullet', () => {
+  const session = { sess: 'nest', next: 1 };
+  const old = '<details><summary>Outer</summary>\n\n<details><summary>Inner</summary>\n\nOld.\n\n</details>\n\n</details>';
+  const doc: DocState = { rev: 1, blocks: parseMarkdown(old, idsFor(session)) };
+  const item = doc.blocks[0]!.children![0]!;
+  const next = applyOps(doc, [{ op: 'replace', target: { kind: 'blocks', ids: [item.id] }, with: { markdown: '- Changed\n  - Inner\n  - More' } }], session).doc;
+  const changed = next.blocks[0]!.children![0]!;
+  assert.equal(changed.attrs?.toggle, true);
+  assert.equal(changed.children![1]!.children![0]!.attrs?.toggle, true);
+  assert.equal(changed.children![1]!.children![1]!.attrs?.toggle, undefined);
+});

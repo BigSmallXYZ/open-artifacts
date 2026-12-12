@@ -6,7 +6,7 @@
 import { type Block, findBlock, walk } from '@openartifactsai/docs-core';
 import type { Node as PMNode } from 'prosemirror-model';
 import { liveKind } from '../code/languages.ts';
-import { REFUSALS, type Plan, type PlanContext, splitHalf, useMenu } from './typing.ts';
+import { hasTextInDeletion, REFUSALS, type Plan, type PlanContext, splitHalf, useMenu } from './typing.ts';
 
 /** Set on the transaction a block's menu deletes it with. */
 export const FROM_BLOCK_MENU = 'docDeleteFromBlockMenu';
@@ -48,6 +48,7 @@ export function planBlockDelete(ctx: PlanContext, from: number, to: number, from
     if (!place) return { kind: 'refuse', why: REFUSALS.notYet };
     if (othersIn(ctx, place.block)) return { kind: 'refuse', why: REFUSALS.peer };
     if (splitHalf(ctx.shadow, place.block.id)) return { kind: 'refuse', why: REFUSALS.splitHome };
+    if (hasTextInDeletion(place.block)) return { kind: 'refuse', why: REFUSALS.typedInDeletion };
     if (place.block.suggest?.op === 'del') continue;
     if (place.block.suggest && ctx.mine(place.block.suggest.id) && place.block.suggest.op === 'ins') id ??= place.block.suggest.id;
     ids.push(place.block.id);

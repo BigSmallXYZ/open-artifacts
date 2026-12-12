@@ -5,6 +5,8 @@
 import type { DocState, Session as WriteSession } from '@openartifactsai/docs-core';
 import { type DocCapability, isArtifactError } from '@openartifactsai/runtime';
 import type { DocCallAnswer, DocEnum, DocFile, DocFrame, DocMember, DocProject, DocSessionResponse } from '@openartifactsai/runtime/doc-api';
+import { announce } from '@openartifactsai/editor-kit';
+import { showNotice } from '../suggest/store.ts';
 import { TabBinding } from '../editor/binding.ts';
 import { type DocTransport, type ShadowCause, TabSync } from '../sync/tab-sync.ts';
 import { type OwnRun, type PutBack, ownRuns, putBackOps, takenRuns } from '../sync/kept-text.ts';
@@ -189,7 +191,16 @@ export class DocClient {
       },
       read,
     );
-    binding = new TabBinding(sync, { writable: this.writable });
+    binding = new TabBinding(sync, {
+      writable: this.writable,
+      events: {
+        failed() {
+          const line = 'That isn’t supported yet, so it wasn’t saved.';
+          showNotice(line);
+          announce(line);
+        },
+      },
+    });
     const open = { id, sync, binding };
     this.open.set(id, open);
     return open;

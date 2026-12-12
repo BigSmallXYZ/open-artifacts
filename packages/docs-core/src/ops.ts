@@ -15,6 +15,7 @@ import { applyMark, atomTypeOf, blocksFromJson, inlineFromJson, type IdSource, t
 import { footnoteAtomKey, footnoteKeysIn, footnoteNumberCounts, settleFootnotes, settleProposedNotes } from './footnotes.ts';
 import { MarkdownError, type MarkdownContext, parseMarkdown, parseMarkdownInline, type Chips } from './markdown.ts';
 import { blockStyleValue, isParagraphStyle, isTableStyle, PARAGRAPH_STYLES, StyleError } from './styles.ts';
+import { keepToggles } from './toggle-rewrite.ts';
 import { breaksKeptApart, leadsHeld } from './decide-rules.ts';
 import { afterDecide, beforeDecide, type Decision, type Undecided, undoDecision } from './decisions.ts';
 import {
@@ -438,10 +439,12 @@ class Writer {
   }
 
   run(): OpResult {
-    // An agent's plain edit leaves open suggestions as they are: their words and blocks wait for the person's decision.
+    // Only the agent which proposed an addition can revise it without a new suggestion.
     const watch = this.options.guards && !this.options.suggest && this.op.op !== 'decide' && this.op.op !== 'undecide' ? proposalSnapshot(this.doc.blocks) : null;
+    const revision = watch?.size ? this.revising() : null;
     const changed = this.dispatch();
-    if (watch?.size) this.leftAlone(watch);
+    if (revision && changed) this.tagMinted(revision);
+    if (watch?.size) this.leftAlone(watch, revision);
     const result: OpResult = { changed };
     if (this.ids.minted.length) result.minted = this.ids.minted;
     if (this.retired.length) result.retired = this.retired;
@@ -1013,6 +1016,7 @@ class Writer {
     if (!blocks.length) throw new Refusal('empty_source', 'replace with nothing is refused; delete the block instead');
     const first = places[0]!;
     const fitted = first.parent ? this.fitChildren(first.parent, blocks) : blocks;
+    if (this.sourceAs(source) === 'markdown') keepToggles(places.map(place => place.block), fitted);
     first.siblings.splice(first.index, 0, ...fitted);
     for (const place of places) {
       const current = findBlock(this.doc, place.block.id);
@@ -1206,6 +1210,10 @@ class Writer {
         continue;
       }
       // A paragraph's and a table's own styles come first; an alignment on anything else is its cell's.
+      if (block.type === 'embed' && key === 'align') {
+        put(block, key, value);
+        continue;
+      }
       if (block.type === 'paragraph' && isParagraphStyle(key)) {
         put(block, key, blockStyleValue('paragraph', key, value));
         continue;
@@ -1285,10 +1293,11 @@ class Writer {
     } else if (['list', 'bulletList', 'orderedList', 'taskList', 'ul', 'ol'].includes(name)) {
       const kind = String(attrs.kind ?? (name === 'orderedList' || name === 'ol' ? 'ordered' : name === 'taskList' ? 'check' : 'bullet'));
       wrapper = newBlock('list', this.ids.take(), { kind, ...(attrs.start && attrs.start !== 1 ? { start: attrs.start } : {}) });
+      const itemAttrs = kind === 'check' ? { checked: false } : kind === 'bullet' && attrs.toggle === true ? { toggle: true } : undefined;
       wrapper.children = members.flatMap(block => {
         if (block.type === 'listItem') return [block];
         if (block.type === 'list') return block.children ?? [];
-        const item = newBlock('listItem', this.ids.take(), kind === 'check' ? { checked: false } : undefined);
+        const item = newBlock('listItem', this.ids.take(), itemAttrs && { ...itemAttrs });
         item.children = [block];
         return [item];
       });
@@ -1558,6 +1567,7 @@ class Writer {
     if (target.kind === 'cell') {
       const cell = places[0]!.block;
       const old = (cell.children ?? []).map(child => findBlock(this.doc, child.id)!);
+      if (this.sourceAs(source) === 'markdown') keepToggles(cell.children ?? [], blocks);
       cell.children!.push(...blocks);
       this.tagMinted();
       this.strikeBlocks(old);
@@ -1566,6 +1576,7 @@ class Writer {
     // The new blocks go after the last one replaced, then the replaced ones are struck.
     const last = places[places.length - 1]!;
     const fitted = last.parent ? this.fitChildren(last.parent, blocks) : blocks;
+    if (this.sourceAs(source) === 'markdown') keepToggles(places.map(place => place.block), fitted);
     last.siblings.splice(last.index + 1, 0, ...fitted);
     this.tagMinted();
     this.strikeBlocks(places);
@@ -1601,7 +1612,8 @@ class Writer {
       return false;
     }
     if (this.options.guards) {
-      if (verdict !== 'withdraw' || this.doc.suggestions?.[id]?.via !== 'agent')
+      const info = this.doc.suggestions?.[id];
+      if (verdict !== 'withdraw' || info?.via !== 'agent' || (this.options.author !== undefined && info.by !== this.options.author))
         throw new Refusal('decide_needs_a_person', `accepting or rejecting ${id} is the person's call; an agent withdraws only its own suggestion`, { suggestId: id });
       const asOf = suggestionAsOf(this.doc.blocks, id);
       if (this.op.asOf !== asOf) throw new Refusal('suggestion_changed', `${id} is not as it was read (or asOf is missing); read it again`, { suggestId: id, asOf });
@@ -1662,10 +1674,34 @@ class Writer {
     return true;
   }
 
-  /** Refuses an agent's plain edit that changed an open suggestion's parts or wrote inside one. */
-  private leftAlone(before: Map<string, ProposalPart[]>): void {
+  /** A plain edit confined to one of the agent's additions keeps that addition pending. */
+  private revising(): string | null {
+    if (!['replace', 'insert', 'delete', 'set', 'format'].includes(String(this.op.op)) || !this.options.author) return null;
+    const target = this.target();
+    let parts: Array<Block | Inline>;
+    if (target.kind === 'find' || target.kind === 'chars') {
+      const [first, last] = this.charRange(target);
+      if (first.block !== last.block) return null;
+      const line = first.block.inline!;
+      if (this.op.op === 'insert') {
+        const at = this.op.side === 'before' ? first.index : last.index + 1;
+        // A plain insertion at an outside edge is ordinary text.
+        if (!at || at === line.length) return null;
+        parts = [line[at - 1]!, line[at]!];
+      } else parts = line.slice(first.index, last.index + 1);
+    } else if (target.kind === 'blocks' && this.op.op !== 'insert') {
+      parts = this.targetBlocks(target).map(place => place.block);
+    } else return null;
+    const id = parts[0]?.suggest?.id;
+    const info = id && this.doc.suggestions?.[id];
+    if (!id || !info || info.via !== 'agent' || info.by !== this.options.author) return null;
+    return parts.every(part => part.suggest?.id === id && part.suggest.op === 'ins') ? id : null;
+  }
+
+  private leftAlone(before: Map<string, ProposalPart[]>, revision: string | null): void {
     const after = proposalSnapshot(this.doc.blocks);
     for (const [suggestId, parts] of before) {
+      if (suggestId === revision) continue;
       const now = after.get(suggestId) ?? [];
       const index = parts.findIndex((part, at) => part.sig !== now[at]?.sig);
       if (index < 0 && now.length === parts.length) continue;
@@ -1674,16 +1710,16 @@ class Writer {
     }
     const minted = new Set(this.ids.minted);
     for (const { block, parent } of walk(this.doc.blocks)) {
-      if (minted.has(block.id) && parent?.suggest && !minted.has(parent.id)) throw this.inSuggestion(parent.id, parent.suggest.id);
+      if (minted.has(block.id) && parent?.suggest && parent.suggest.id !== revision && !minted.has(parent.id)) throw this.inSuggestion(parent.id, parent.suggest.id);
       const inline = block.inline ?? [];
       for (let index = 0; index < inline.length; index++) {
         if (!minted.has(inline[index]!.id)) continue;
-        if (block.suggest && !minted.has(block.id)) throw this.inSuggestion(block.id, block.suggest.id);
+        if (block.suggest && block.suggest.id !== revision && !minted.has(block.id)) throw this.inSuggestion(block.id, block.suggest.id);
         let end = index;
         while (end < inline.length && minted.has(inline[end]!.id)) end++;
         const prior = inline[index - 1]?.suggest;
         const next = inline[end]?.suggest;
-        if (prior && next && prior.id === next.id) throw this.inSuggestion(inline[index - 1]!.id, prior.id);
+        if (prior && next && prior.id !== revision && prior.id === next.id) throw this.inSuggestion(inline[index - 1]!.id, prior.id);
         index = end;
       }
     }
@@ -1760,10 +1796,15 @@ class Writer {
     return first.block === last.block ? first.block.inline!.slice(first.index, last.index + 1) : [];
   }
 
-  /** A block words may be added to or struck in: plain, or this suggestion's own addition or join. */
+  /** Only a person's own pending deletion of a text block can take further proposed words inside it. */
   private openHost(block: Block): void {
     const held = block.suggest;
-    if (held && !(held.id === this.mine && (held.op === 'ins' || held.op === 'join' || held.op === 'wrap'))) throw this.inSuggestion(block.id, held.id);
+    if (!held) return;
+    if (held.id === this.mine) {
+      if (held.op === 'ins' || held.op === 'join' || held.op === 'wrap') return;
+      if (held.op === 'del' && isText(block) && this.proposed.has(held.id)) return;
+    }
+    throw this.inSuggestion(block.id, held.id);
   }
 
   /**
@@ -1975,6 +2016,7 @@ class Writer {
     // Several blocks in one set: only cells (a column's or a selection's), each with its own proposal.
     if (named.length > 1 && !named.every(place => place.block.type === 'cell')) throw new Refusal('op_not_proposable', 'a suggested setting changes one block, or several cells: a set for each other block');
     const values = Object.fromEntries(Object.entries(asked).map(([key, value]) => [key, (key === 'heading' || key === 'header') && !value ? null : value]));
+    if (values.toggle === false) values.toggle = null;
     let changed = false;
     for (const place of named) if (this.proposeOneSetting(place.block, values)) changed = true;
     return changed;
@@ -1982,6 +2024,12 @@ class Writer {
 
   private proposeOneSetting(target: Block, values: Record<string, unknown>): boolean {
     const block = this.settingHolder(target, Object.keys(values));
+    if (values.toggle != null) {
+      if (values.toggle !== true) throw new Refusal('bad_attr', 'a toggle takes true or null');
+      const list = findBlock(this.doc, block.id)?.parent;
+      const proposed = list?.suggest?.id === this.mine ? readSettingChanges(list.suggest.op) : null;
+      if ((proposed?.kind ?? list?.attrs?.kind) !== 'bullet') throw new Refusal('bad_target', 'a toggle needs a bulleted list');
+    }
     const held = block.suggest;
     if (held && held.id !== this.mine) throw this.pending(block.id, held.id);
     if (held?.op === 'ins') return this.setBlock(block, values);
@@ -1993,7 +2041,7 @@ class Writer {
     const shown = attrsWithSettings(own, already);
     const carried = Object.fromEntries(Object.keys(already).map(key => [key, shown[key] ?? null]));
     const changes = settingChanges(own, { ...carried, ...values });
-    if (!changes) throw new Refusal('op_not_proposable', 'a suggested setting is a heading level, a code block, a list\'s kind or numbering, a task\'s tick, a code block\'s language or a cell\'s header, alignment, colour or width');
+    if (!changes) throw new Refusal('op_not_proposable', 'a suggested setting is a heading level, a code block, a list\'s kind or numbering, a task\'s tick, a toggle, a code block\'s language or a cell\'s header, alignment, colour or width');
     const op = settingOp(changes);
     if (op === (held?.op ?? null)) return false;
     if (op) block.suggest = { id: this.mine, op };
@@ -2008,7 +2056,7 @@ class Writer {
     if (keys.length && holds(block)) return block;
     const chain = ancestors(this.doc, block.id);
     for (let at = chain.length - 1; at >= 0; at--) if (keys.length && holds(chain[at]!)) return chain[at]!;
-    throw new Refusal('op_not_proposable', 'a suggested setting is a heading level, a code block, a list\'s kind or numbering, a task\'s tick, a code block\'s language or a cell\'s header, alignment, colour or width, all on one block');
+    throw new Refusal('op_not_proposable', 'a suggested setting is a heading level, a code block, a list\'s kind or numbering, a task\'s tick, a toggle, a code block\'s language or a cell\'s header, alignment, colour or width, all on one block');
   }
 
   /** The text block right before this one, reading the tab in order. */
@@ -2036,8 +2084,12 @@ class Writer {
     const written = accept ? marked.filter(part => part.op === 'del' && part.written).map(part => part.block) : [];
     if (written.length) this.notices.push({ code: 'accept_kept', suggestId: id, ids: written.map(block => block.id), rows: written.every(block => block.type === 'tableRow') ? written.length : 0 });
     const keptWhole = new Set(written.flatMap(block => [...walk([block])].map(({ block: inner }) => inner.id)));
-    for (const { block } of walk(this.doc.blocks))
-      if (block.inline) block.inline = block.inline.filter(item => this.settleWord(item, id, accept && !captions.has(block.id) && !keptWhole.has(block.id)));
+    for (const { block } of walk(this.doc.blocks)) {
+      if (!block.inline) continue;
+      const keepTyped = verdict === 'reject' && block.suggest?.id === id && block.suggest.op === 'del';
+      const take = accept && !captions.has(block.id) && !keptWhole.has(block.id);
+      block.inline = block.inline.filter(item => this.settleWord(item, id, take, keepTyped));
+    }
     const emptied: Block[] = [];
     const rejoin: Block[] = [];
     for (const { block, op, broke } of marked) {
@@ -2093,10 +2145,11 @@ class Writer {
   }
 
   /** A word of a suggestion being settled; false when it goes. */
-  private settleWord(word: Inline, id: string, accept: boolean): boolean {
+  private settleWord(word: Inline, id: string, accept: boolean, keepTyped: boolean): boolean {
     if (word.suggest?.id !== id) return true;
     const { op } = word.suggest;
     delete word.suggest;
+    if (keepTyped && op === 'ins') return true;
     if (op === (accept ? 'del' : 'ins')) {
       this.retired.push(word.id);
       return false;
@@ -2155,7 +2208,13 @@ function struckWords(blocks: Block[]): Map<string, string> {
   const held = new Map<string, string>();
   for (const { block } of walk(blocks)) {
     if (block.suggest?.op !== 'del' || block.suggest.written) continue;
-    held.set(block.id, JSON.stringify([...walk([block])].map(({ block: inner }) => [inner.id, inner.type, inner.attrs, inner.inline])));
+    // Adding words to the deletion itself is still a proposal, not a plain edit that protects the block.
+    const deletion = block.suggest.id;
+    const parts = [...walk([block])].map(({ block: inner }) => {
+      const visible = inner.inline?.filter(item => item.suggest?.id !== deletion || item.suggest.op !== 'ins');
+      return [inner.id, inner.type, inner.attrs, visible];
+    });
+    held.set(block.id, JSON.stringify(parts));
   }
   return held;
 }

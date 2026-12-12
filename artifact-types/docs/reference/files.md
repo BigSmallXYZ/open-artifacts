@@ -52,6 +52,9 @@ menu asks for every format. PDF offers A4 and US Letter. The same panel includes
   `exports/`, named after the doc. Several tabs are one file, each tab on its own page; `--tab` takes one. The
   paper defaults to this computer's region. Pictures go in; links inside the doc jump to their heading or tab. A
   video can't play in a file: Word, PDF, the print page and plain text show `[video: its file name]` where it stood.
+- Published charts and diagrams appear in HTML, PDF and Word. Word uses SVG and also supplies a PNG for older
+  readers when a local browser is available. Markdown and plain text retain the title and caption. Drafts and
+  proposed additions stay out. See `reference/charts.md` to inspect a picture before publishing.
 - **Plain text** (`text`, a `.txt` file): the words only, with no styles or pictures. A list item starts with its
   bullet, number or box, a table row is its cells with a tab between, and a footnote is `[n]` with its note under
   the tab's words.

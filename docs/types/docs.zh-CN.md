@@ -16,7 +16,7 @@
 - **划词评论、表态、查找替换与分标签版本历史**：评论可精准锚定到具体字词或修订建议，支持查找替换以及每个标签页独立的版本回溯。
 - **多格式导入与导出**：
   - **导入**：Markdown（`.md`）、纯文本、**Word（`.docx`）** 和 **PDF**（可新建文档，也可作为新标签页导入到已有文档）。
-  - **导出**：在 **Share → Export** 或命令行导出 **Markdown**、**Word（`.docx`）**、**PDF**（Letter / A4）与 **HTML**，并支持整包 `.zip` 归档。
+  - **导出**：在 **Share → Export** 或命令行导出 **Markdown**、**纯文本**、**Word（`.docx`）**、**PDF**（Letter / A4）与 **HTML**，并支持整包 `.zip` 归档。
 
 ## 用户怎么用
 
@@ -30,6 +30,11 @@
 也可以不用 Agent 直接开始：在首页「新建」下面点 **文档**（Docs）图块（名字以后可以在卡片上改），就会打开一份空白文档的编辑器，自己动手写。在这里点 **Send to agent** 发出的评论会先等着，直到有会话接手这份文档（它调了 `adopt`，或你在 Ask 面板里选了一个会话），那个会话再收到它，只收到一次。
 
 ### 编辑、审阅建议与导出
+
+- **折叠与审阅**。在标题中按 ⌘/Ctrl+Alt+Enter 折叠或展开这一节。用 Tab 或 Esc 从箭头按钮回到标题。列表里的 **Toggle list** 也可以作为建议提交。建议卡片的操作按钮会读出具体改动，用左右方向键切换，用 **More → Copy link** 分享这条建议。撤销会跳过已被其他人改写的文字。
+- **图表和图示**。让 agent 根据表格或上传的 CSV 画图，或用带可编辑标签的 SVG 说明流程。点数据标记看来源，点标签选 **Edit text**，也可以给某一处加评论。接受新图时先检查内容并再次确认。版本历史保留已发布的图。Word、PDF 和 HTML 显示图片，纯文本和 Markdown 保留标题和图注。
+- **写作和审阅**。宿主提供模型时，本机所有者可选中文字后点 **Ask Agent about the selection**，或打开 **Review**。首次调用需要授权。确认后才替换原文。**Facts to check** 依据本页文字检查，外部事实需要另行核实。**Catch me up** 和 **Whose turn** 使用本地版本和讨论记录。
+
 - **直接撰写与组织**：在编辑器中直接输入与排版，在侧边栏增删标签页/子标签页，插入日期、下拉状态或任务清单。
 要给整份文档改名，在标题菜单里选 **Rename**，直接在标题位置输入新名字。作品库的卡片也会显示新名字。文档锁定时，所有者要先解锁，之后才能从文档内或作品库改名。
 
@@ -47,7 +52,7 @@
 - **评论**：用 `@` 提及某个人或 Agent（提及 Agent 的评论会发给它），中文里写“请@宝玉看一下”“@Agent，帮我改”也能识别。可以在评论串的菜单里指派负责人，评论只提及一个人时也可以勾选 **Assign to** 直接指派。评论列表能按 **Open**、**Involving you**、**Resolved**、**All** 筛选，并标出你还没读的回复。
 - **导入已有文件**：让 Agent 将本地 `.md`、`.docx` 或 `.pdf` 导入为新标签页。
 - **把 Claude 文档搬过来**：claude.ai 上的文档不能从链接复制（它的正文留在 Claude Docs 里）。从它的 Export 菜单把每个 tab 导出成 Word 或 Markdown，再把这些文件导入这里的同一个文档，每个文件成为一个标签页。
-- **导出**：打开 **Share → Export** 下载 Markdown、Word（`.docx`）、PDF 或 HTML。文档有多个标签页时，导出 Word 和 PDF 会先问只导出当前标签页还是全部标签页。
+- **导出**：打开 **Share → Export** 下载 Markdown、纯文本、Word（`.docx`）、PDF 或 HTML。文档有多个标签页时，导出 Word 和 PDF 会先问只导出当前标签页还是全部标签页。
 
 ## Agent 怎么用
 
@@ -64,7 +69,7 @@
 | 修改 / 提修订建议 | `Artifact {action: "call", url, name: "update", args: {call: {ref, payload: {ops: [...], ifRev?, suggest?: true}}}}` | `open-artifacts update <root> '{"tab":"<tab>","ops":[...],"suggest":true}'` |
 | 批量建标签页 / 下拉列表 | `Artifact {action: "call", url, name: "batch", args: {call: ...}}` | `open-artifacts batch <root> <call>` |
 | 上传图片 | `Artifact {action: "call", url, name: "upload", args: {file: "<绝对路径>"}}` | `open-artifacts upload <root> <file>...` |
-| 导出 | `Artifact {action: "call", url, name: "export", args: {format: "md" \| "docx" \| "pdf" \| "html", tab?, paper?, out?}}` | `open-artifacts export <root> --format docx\|pdf\|html [--tab t] [--paper a4\|letter] [--out file]` |
+| 导出 | `Artifact {action: "call", url, name: "export", args: {format: "md" \| "text" \| "docx" \| "pdf" \| "html", tab?, paper?, out?}}` | `open-artifacts export <root> --format docx\|pdf\|html\|text [--tab t] [--paper a4\|letter] [--out file]` |
 | 校验 | `Artifact {action: "call", url, name: "check"}` | `open-artifacts check <root>` |
 
 ### Agent 关键规则

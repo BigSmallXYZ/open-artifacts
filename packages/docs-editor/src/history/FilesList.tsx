@@ -23,10 +23,10 @@ import {
   fileKind,
   fileLine,
   fileSections,
-  mayDelete,
+  bulkChoice,
+  mayFeedChart,
   nextSettle,
   readListing,
-  settled,
   verdictOf,
 } from './doc-files.ts';
 
@@ -138,6 +138,17 @@ export function FilesList(): ReactNode {
         tally.stopped = 'unsaved';
         break;
       }
+      if (chosen.length > 1) {
+        const fresh = await readFiles().catch(() => null);
+        if (!fresh) {
+          tally.stopped = 'failed';
+          break;
+        }
+        if (mayFeedChart(file, fresh)) {
+          tally.inUse++;
+          continue;
+        }
+      }
       const verdict = verdictOf(await deleteOne(file.id));
       if (verdict === 'deleted') {
         tally.deleted++;
@@ -197,7 +208,7 @@ export function FilesList(): ReactNode {
     );
   } else {
     const { notIn, inDoc } = fileSections(shown.files);
-    const ready = notIn.filter(file => mayDelete(file, shown) && settled(file, shown));
+    const { ready } = bulkChoice(shown);
     if (progress) {
       deleteAll = (
         <span className="text-xs text-chrome-muted" data-testid="files-deleting">
@@ -233,6 +244,11 @@ export function FilesList(): ReactNode {
     );
   }
 
+  const question = () => {
+    if (!asking || shown.at !== 'ready') return null;
+    if (asking.length === 1) return mayFeedChart(asking[0]!, shown) ? FILES_WORDS.explainData : FILES_WORDS.explainOne;
+    return bulkChoice(shown).skippedData ? FILES_WORDS.explainMany + ' ' + FILES_WORDS.exceptData : FILES_WORDS.explainMany;
+  };
   return (
     <div ref={list} role="group" aria-label="Files" className="min-h-0 flex-1 overflow-y-auto px-2 pt-4 pb-3" data-testid="files-list">
       {body}
@@ -244,7 +260,7 @@ export function FilesList(): ReactNode {
           }}
           initialFocus={cancel}
           title={asking.length === 1 ? FILES_WORDS.confirmOne : FILES_WORDS.confirmMany(asking.length)}
-          description={asking.length === 1 ? FILES_WORDS.explainOne : FILES_WORDS.explainMany}
+          description={question()}
           footer={
             <>
               <Button ref={cancel} onClick={() => setAsking(null)}>

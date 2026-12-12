@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { type DocFile, type FilesListing, addedWords, binState, deleteToasts, fileKind, fileLine, fileSections, nextSettle, readListing, sizeWords, verdictOf } from '../src/history/doc-files.ts';
+import { type DocFile, type FilesListing, addedWords, binState, bulkChoice, deleteToasts, fileKind, fileLine, fileSections, nextSettle, readListing, sizeWords, verdictOf } from '../src/history/doc-files.ts';
 
 const file = (over: Partial<DocFile> = {}): DocFile => ({ id: 'a'.repeat(32), contentType: 'image/png', bytes: 12_000, by: 'me', addedAt: null, use: 'none', settlesAt: 0, ...over });
 const listing = (files: DocFile[], over: Partial<FilesListing> = {}): FilesListing => ({ files, viewer: 'me', owner: false, edit: true, ahead: 0, ...over });
@@ -53,6 +53,18 @@ describe('the doc’s files panel', () => {
     assert.equal(binState(gone, list, false, now), 'ready');
     assert.equal(binState(gone, { ...list, edit: false, owner: true }, false, now), undefined);
     assert.equal(nextSettle(list, now), now + 5000);
+  });
+
+  it('keeps possible chart sources out of bulk deletes and lets the owner review them individually', () => {
+    const image = file();
+    const movie = file({ id: 'v', contentType: 'video/mp4' });
+    const csv = file({ id: 'c', contentType: 'text/csv; charset=utf-8' });
+    const used = file({ id: 'u', contentType: 'text/csv', use: 'in' });
+    const withCharts = readListing({ viewer: 'me', edit: true, charts: true, files: [image, movie, csv, used] });
+    assert.deepEqual(bulkChoice(withCharts), { ready: [image, movie], skippedData: true });
+    assert.deepEqual(bulkChoice({ ...withCharts, charts: false }), { ready: [image, movie, csv], skippedData: false });
+    assert.equal(binState(csv, withCharts, false), 'ready');
+    assert.equal(binState(used, withCharts, false), undefined);
   });
 
   it('says how a run of deletes went', () => {

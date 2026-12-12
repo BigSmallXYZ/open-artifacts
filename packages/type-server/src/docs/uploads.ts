@@ -9,6 +9,7 @@ import { BLOB_ID } from '@openartifactsai/docs-core';
 import type { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
 import { mimeOf } from '../http.ts';
 import { blobFilenames } from '../store.ts';
+import { drawingIds } from './visuals.ts';
 import type { DocStore } from './store.ts';
 
 export const UPLOADS_FILE = '.uploads.json';
@@ -92,7 +93,13 @@ function storedUploads(files: WorkspaceDirectory): Map<string, string> {
 /** Every text that may name an upload, by where it is: the tabs as they are, and the deleted tabs. */
 function namedIn(store: DocStore, files: WorkspaceDirectory): { live: string; deleted: string } {
   const live: string[] = [];
-  for (const tab of store.tabIds()) live.push(JSON.stringify(store.doc(tab).blocks));
+  const withDrawings = (blocks: ReturnType<DocStore['doc']>['blocks']) => {
+    const text = JSON.stringify(blocks);
+    const ids = drawingIds(blocks);
+    const charts = Object.values(store.manifest.visuals ?? {}).filter(item => ids.has(item?.id));
+    return [text, ...charts.map(item => item.code), ...charts.map(item => item.draft?.code)].join('\n');
+  };
+  for (const tab of store.tabIds()) live.push(withDrawings(store.doc(tab).blocks));
   // Comments and the artifact's own record keep what they name.
   for (const name of ['comments.json', '.artifact.json']) {
     try {
@@ -102,7 +109,7 @@ function namedIn(store: DocStore, files: WorkspaceDirectory): { live: string; de
   const deleted: string[] = [];
   for (const tab of store.deletedTabIds()) {
     try {
-      deleted.push(JSON.stringify(store.deletedSnapshot(tab).blocks));
+      deleted.push(withDrawings(store.deletedSnapshot(tab).blocks));
     } catch {}
   }
   return { live: live.join('\n'), deleted: deleted.join('\n') };

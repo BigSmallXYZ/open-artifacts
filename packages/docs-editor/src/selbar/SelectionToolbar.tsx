@@ -12,6 +12,7 @@ import { type SelectionAction, type SelectionActionKey, useSelectionActions } fr
 import { useDocs } from '../app/store.ts';
 import { cellSelected, indent, outdent, selectedMedia } from '../editor/commands.ts';
 import { readFormat, useEditor } from '../editor/format.ts';
+import { WritingMenu } from '../writing/Tools.tsx';
 import { schema } from '../editor/schema.ts';
 import { formatChord } from './chords.ts';
 import { FormatControls, type MenuHold } from './FormatControls.tsx';
@@ -148,6 +149,7 @@ function SelectionBar({ view, state, offered, formatting, onMenu, onFocusChange,
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onFocusChange(false);
       }}
     >
+      {formatting && <WritingMenu hold={hold} />}
       {formatting ? (
         <FormatControls format={format} hold={hold} inList={inList} canIndent={indent(state)} canOutdent={outdent(state)} divider={divider} />
       ) : null}

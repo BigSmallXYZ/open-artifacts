@@ -148,6 +148,34 @@ export function listKind(state: EditorState): ListKind | null {
   return (listAround(state.selection.$from)?.node.attrs.kind as ListKind | undefined) ?? null;
 }
 
+/** The list items whose first line the selection touches, in the selection's own list. */
+export function selectedListItems({ selection }: Pick<EditorState, 'selection'>): { node: PMNode; pos: number }[] {
+  const { $from, $to } = selection;
+  const around = listAround($from);
+  if (!around) return [];
+  // In an item's later blocks the selection is not on the item's own line.
+  if ($from.depth > around.depth + 1 && $from.index(around.depth + 1) > 0) return [];
+  const items: { node: PMNode; pos: number }[] = [];
+  around.node.forEach((item, offset) => {
+    const pos = around.pos + 1 + offset;
+    const firstEnd = pos + 1 + (item.firstChild?.nodeSize ?? 0);
+    if (firstEnd > $from.pos && pos < $to.pos) items.push({ node: item, pos });
+  });
+  return items;
+}
+
+/** Choosing bullets on a toggle keeps the list and its contents in place. */
+export const makePlainBullets: Command = (state, dispatch) => {
+  const toggles = selectedListItems(state).filter(({ node }) => node.attrs.toggle);
+  if (!toggles.length) return false;
+  if (dispatch) {
+    const tr = state.tr;
+    for (const { pos } of toggles) tr.setNodeAttribute(pos, 'toggle', false);
+    dispatch(tr);
+  }
+  return true;
+};
+
 /** Sets a list's kind, and its items' check boxes to match. */
 function setListKind(tr: Transaction, pos: number, kind: ListKind): void {
   const list = tr.doc.nodeAt(pos);
@@ -165,6 +193,7 @@ export function toggleList(kind: ListKind): Command {
   return (state, dispatch) => {
     const around = listAround(state.selection.$from);
     if (around) {
+      if (kind === 'bullet' && around.node.attrs.kind === kind && makePlainBullets(state, dispatch)) return true;
       if (around.node.attrs.kind === kind) return liftListItem(nodes.listItem!)(state, dispatch);
       if (dispatch) {
         const tr = state.tr;

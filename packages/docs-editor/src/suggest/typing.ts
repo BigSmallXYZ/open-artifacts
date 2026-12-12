@@ -23,6 +23,7 @@ export const REFUSALS = {
   notYet: 'That change can’t be made as a suggestion yet.',
   uploads: 'Images and files couldn’t be added. To suggest them, upload them.',
   uploadsLeftOut: 'Images and files were left out. To suggest them, upload them.',
+  typedInDeletion: 'This is already suggested for deletion and has text added to it. To bring it back, you can remove that text and try again, or undo your changes.',
   itemBreak: 'A list item can’t be split in two as a suggestion yet.',
   flattened: 'The line breaks in that paste can’t be kept in a suggestion, so the pasted text stays in this line, joined together.',
   peer: 'That’s someone else’s suggestion: to remove it, reject it from its card or ask an editor.',
@@ -143,7 +144,19 @@ const ownBlock = (ctx: PlanContext, block: Block) => (block.suggest?.op === 'ins
 /** An item of someone else's suggestion among `items`. */
 const foreign = (ctx: PlanContext, items: readonly Inline[]) => items.some(item => item.suggest && !ctx.mine(item.suggest.id));
 
-/** A block that is part of someone else's suggestion, or struck: nothing is added to or struck in it. */
+/** Words may join the person's own proposed deletion. A change across blocks or a change of shape may not. */
+const ownDeletion = (ctx: PlanContext, block: Block) => block.suggest?.op === 'del' ? ownOf(ctx, block.suggest) : null;
+
+/** A second request to remove this block would lose words already proposed inside it. */
+export function hasTextInDeletion(part: Block): boolean {
+  if (part.suggest?.op !== 'del') return false;
+  const deletion = part.suggest.id;
+  for (const { block } of walk([part])) {
+    if (block.inline?.some(item => item.suggest?.id === deletion && item.suggest.op === 'ins')) return true;
+  }
+  return false;
+}
+
 const closedBlock = (ctx: PlanContext, block: Block) => !!block.suggest && !ownBlock(ctx, block);
 
 /**
@@ -165,8 +178,10 @@ export function planInsert(ctx: PlanContext, from: number, to: number, content: 
   // Not over someone else's suggestion, nor in the middle of one.
   const left = inline[a - 1]?.suggest;
   const inside = b <= a && !!left && left.id === inline[a]?.suggest?.id && !ctx.mine(left.id);
-  if (closedBlock(ctx, block) || foreign(ctx, over) || inside) return refuse(REFUSALS.peer);
+  const deletion = ownDeletion(ctx, block);
+  if ((!deletion && closedBlock(ctx, block)) || foreign(ctx, over) || inside) return refuse(REFUSALS.peer);
   const id =
+    deletion ??
     ownBlock(ctx, block) ??
     over.map(item => ownOf(ctx, item.suggest)).find(Boolean) ??
     ownOf(ctx, inline[a - 1]?.suggest) ??
@@ -250,8 +265,10 @@ function strike(ctx: PlanContext, place: TextPlace, a: number, b: number, dir: -
   const items = inline.slice(a, b);
   const before = a > 0 ? inline[a - 1]!.id : null;
   if (items.every(item => item.suggest?.op === 'del')) return { kind: 'move', caret: { bid: block.id, after: dir < 0 ? before : items[items.length - 1]!.id } };
-  if (closedBlock(ctx, block) || foreign(ctx, items)) return refuse(REFUSALS.peer);
+  const deletion = ownDeletion(ctx, block);
+  if ((!deletion && closedBlock(ctx, block)) || foreign(ctx, items)) return refuse(REFUSALS.peer);
   const id =
+    deletion ??
     items.map(item => ownOf(ctx, item.suggest)).find(Boolean) ??
     ownOf(ctx, inline[a - 1]?.suggest) ??
     ownOf(ctx, inline[b]?.suggest) ??
@@ -666,7 +683,11 @@ export function planShape(ctx: PlanContext, tr: Transaction): Plan | null {
   const id = held.map(block => (block!.suggest ? ownOf(ctx, block!.suggest) : null)).find(Boolean) ?? ctx.fresh();
   const items = isList ? members.filter(bid => findBlock(ctx.shadow, bid)?.block.type !== 'listItem').length : 0;
   const ids = ctx.take(1 + items + lines.length);
-  const into = isList ? { type: 'list', kind: String(wrapper.node.attrs.kind ?? 'bullet') } : { type: wrapper.node.type.name };
+  const into: Json = { type: wrapper.node.type.name };
+  if (isList) {
+    into.kind = wrapper.node.attrs.kind ?? 'bullet';
+    if (wrapper.node.children.every(item => item.attrs.toggle === true)) into.toggle = true;
+  }
   const ops: Json[] = [{ op: 'wrap', target: blocks(...members), in: into, ids: { from: ids[0], count: 1 + items }, suggest: id }];
   if (lines.length)
     ops.push({

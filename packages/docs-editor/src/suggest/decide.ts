@@ -15,6 +15,7 @@ import { markDecidedHere } from './focused-card.ts';
 import { firstPosOf } from './positions.ts';
 import { editSerialOf } from './plugin.ts';
 import { getSuggest, setSuggest, showNotice, type Verdict } from './store.ts';
+import { reviewVisuals } from '../visuals/review.ts';
 import { closeTalks, reopenTalks } from './talks.ts';
 
 type Json = Record<string, unknown>;
@@ -113,6 +114,16 @@ export async function decide(tab: string, ids: readonly string[], verdict: Verdi
     if (!taken.length) {
       showNotice(ITEM_LEAD_HELD);
       return;
+    }
+    if (verdict === 'accept') {
+      const approved = reviewVisuals(shadow, taken);
+      if (approved !== true) {
+        if (!await approved) return;
+        if (!getDocs().writable || open.sync.shadow !== shadow || tab !== getDocs().activeTab) {
+          sayKeys('This suggestion changed. Have another look.');
+          return;
+        }
+      }
     }
     const apart = verdict === 'accept' && taken.some(id => breaksKeptApart(shadow.blocks, id).length > 0);
     const written = verdict === 'accept' ? keptWritten(shadow.blocks, taken) : null;
@@ -251,9 +262,10 @@ export async function undoLastDecision(byKeys = false): Promise<void> {
 }
 
 /** The undo keys: take back the decision made right before, while the person has not edited since. */
-export function undoDecisionByKeys(state: Parameters<typeof editSerialOf>[0]): boolean {
+export function undoDecisionByKeys(state: Parameters<typeof editSerialOf>[0], checkOnly = false): boolean {
   const { last, busy } = getSuggest();
   if (!last || busy || last.tab !== useEditor.getState().tab || last.editSerial !== editSerialOf(state)) return false;
+  if (checkOnly) return true;
   redoable = null;
   void undoLastDecision(true);
   return true;
@@ -322,9 +334,10 @@ function keepForRedo(tab: string, ids: string[], verdict: Verdict): void {
 }
 
 /** The redo keys right after the undo keys took a decision back: the same decision again. */
-export function redoDecisionByKeys(state: Parameters<typeof editSerialOf>[0]): boolean {
+export function redoDecisionByKeys(state: Parameters<typeof editSerialOf>[0], checkOnly = false): boolean {
   const kept = redoable;
   if (!kept || getSuggest().busy || kept.tab !== useEditor.getState().tab || kept.editSerial !== editSerialOf(state)) return false;
+  if (checkOnly) return true;
   redoable = null;
   const open = new Set(proposalIds(docClient().openTabOf(kept.tab)?.sync.shadow.blocks ?? []));
   const still = kept.ids.filter(id => open.has(id));

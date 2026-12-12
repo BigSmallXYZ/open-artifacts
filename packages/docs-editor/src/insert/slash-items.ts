@@ -7,7 +7,7 @@ import { setBlockType } from 'prosemirror-commands';
 import type { EditorState } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { insertContents } from '../code/contents.ts';
-import { type BlockStyle, type ListKind, inTable, insertBlocks, insertRule, insertTable, listKind, setBlockStyle, toggleList, toggleQuote } from '../editor/commands.ts';
+import { type BlockStyle, type ListKind, inTable, insertBlocks, insertRule, insertTable, listKind, makePlainBullets, setBlockStyle, toggleList, toggleQuote } from '../editor/commands.ts';
 import { canInsertFootnote, footnoteCommand } from '../editor/footnotes.ts';
 import { schema } from '../editor/schema.ts';
 import { TOGGLE_WORDS, toggleToggleList } from '../editor/toggles.ts';
@@ -72,7 +72,7 @@ const heading = (level: 1 | 2 | 3): SlashItem => ({
 const makeList =
   (kind: ListKind): Edit =>
   (state, dispatch) =>
-    listKind(state) === kind ? false : toggleList(kind)(state, dispatch);
+    listKind(state) === kind ? kind === 'bullet' && makePlainBullets(state, dispatch) : toggleList(kind)(state, dispatch);
 
 const inQuote = (state: EditorState) => {
   const { $from } = state.selection;

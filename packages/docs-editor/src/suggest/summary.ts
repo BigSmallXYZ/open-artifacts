@@ -37,6 +37,14 @@ export function sentenceText(sentence: Sentence): string {
     .replace(/ ,/g, ',');
 }
 
+export function decisionLabel(action: 'Accept' | 'Reject', sentence: Sentence): string {
+  const line = sentenceText(sentence.map((part, index) => {
+    if (part.quote || (index && !part.text.startsWith(', '))) return part;
+    return { text: part.text.replace(/^(, )?([A-Z])/, prefix => prefix.toLowerCase()) };
+  }));
+  return `${action} suggestion: ${line}`;
+}
+
 // ---- quoting ---------------------------------------------------------------------------------------------------
 
 const QUOTE_LIMIT = 80;
@@ -197,7 +205,8 @@ export function suggestionParts(doc: DocState, id: string): SuggestionParts {
       if (inColumns.has(block.id)) continue;
       if (block.suggest?.id === id) {
         const inline = block.inline ?? [];
-        const listKind = typeof block.attrs?.kind === 'string' ? block.attrs.kind : undefined;
+        const toggles = block.type === 'list' && block.children?.length && block.children.every(item => item.attrs?.toggle === true);
+        const listKind = toggles ? 'toggle' : typeof block.attrs?.kind === 'string' ? block.attrs.kind : undefined;
         const heading = headingOf(block);
         if (block.suggest.op.startsWith('set:')) {
           parts.blocks.push({ op: 'set', name: blockName(block), text: textOf(block), isBreak: false, change: block.suggest.op, was: { ...(block.attrs ?? {}), type: block.type } });
@@ -291,7 +300,7 @@ const MARK_LABEL: Record<Exclude<MarkName, 'link'>, string> = {
 };
 
 function markLabel(name: Exclude<MarkName, 'link'>, marks: Marks): string {
-  if (name === 'textColor' && marks.textColor) return `Text color (${marks.textColor})`;
+  if ((name === 'highlight' || name === 'textColor') && marks[name]) return `${MARK_LABEL[name]} (${marks[name]})`;
   return MARK_LABEL[name];
 }
 
@@ -346,7 +355,7 @@ function formatSentence(old: Marks | undefined, next: Marks | undefined, text: s
     if (name === 'link') continue;
     if (before[name] === after[name]) continue;
     if (after[name] !== undefined) added.push(markLabel(name, after));
-    if (before[name] !== undefined && (after[name] === undefined || name !== 'textColor')) removed.push(markLabel(name, before));
+    if (before[name] !== undefined && (after[name] === undefined || (name !== 'textColor' && name !== 'highlight'))) removed.push(markLabel(name, before));
   }
   const linkChanged = before.link !== after.link;
   if (linkChanged && !added.length && !removed.length) {
@@ -462,7 +471,7 @@ const sameName = (parts: BlockPart[]): BlockName | null => {
   return names.size === 1 ? parts[0]!.name : null;
 };
 
-const LIST_KIND: Record<string, string> = { bullet: 'bulleted list', ordered: 'numbered list', check: 'checklist' };
+const LIST_KIND: Record<string, string> = { bullet: 'bulleted list', ordered: 'numbered list', check: 'checklist', toggle: 'toggle list' };
 
 /** One block struck and the same words added back in a new style: a change of block style. */
 function blockFormat(old: BlockPart, next: BlockPart): string | null {
@@ -530,7 +539,7 @@ function shapeSentence(parts: BlockPart[]): Sentence {
   if (all(wraps, 'figure')) said.push(wraps.every(part => part.caption?.added || !part.caption?.words) ? 'Add caption area' : 'Make caption');
   else if (wraps.length && wraps.every(part => part.name === 'quote' || part.name === 'list')) {
     if (wraps.some(part => part.name === 'quote')) said.push('Make quote');
-    if (wraps.some(part => part.name === 'list')) said.push('Make list');
+    if (wraps.some(part => part.name === 'list')) said.push(wraps.some(part => part.listKind === 'toggle') ? 'Make toggle list' : 'Make list');
   } else if (wraps.length) said.push(phrase('Add', wraps));
   if (all(unwraps, 'figure')) said.push(unwraps.some(part => part.caption?.words) ? 'Detach caption' : 'Remove caption area');
   else if (all(unwraps, 'quote')) said.push('Remove quote');
@@ -581,6 +590,12 @@ export function describeSuggestion(doc: DocState, id: string): Sentence {
   const moved = movedInTables(doc, id);
   if (moved) return words(moved);
   const said = describeParts(suggestionParts(doc, id));
+  const inside = [...walk(doc.blocks)].flatMap(({ block }) =>
+    block.suggest?.id === id && block.suggest.op === 'del'
+      ? (block.inline ?? []).filter(item => item.suggest?.id === id && item.suggest.op === 'ins')
+      : [],
+  );
+  if (inside.length) return andThen(said, withQuote('Reject keeps', inside.map(itemText).join('')));
   const captions = captionsKept(doc, id);
   return captions ? andThen(said, words(captions > 1 ? `${captions} captions stay as text` : 'Caption stays as text')) : said;
 }
@@ -689,6 +704,7 @@ function cellSettingWords(changes: Record<string, unknown>, was: Record<string, 
 function blockSettingSentence(part: BlockPart): Sentence {
   const changes = readSettingChanges(part.change) ?? {};
   const was = part.was ?? {};
+  if (part.name === 'list item' && 'toggle' in changes) return words(changes.toggle ? 'Format: Make toggle' : 'Format: Make bullet');
   const cell = part.name === 'cell' ? cellSettingWords(changes, was) : null;
   if (cell) return words(`Format: ${cell}`);
   const type = String(was.type ?? '');

@@ -21,7 +21,7 @@ import { refreshOpenSuggestions, useOpenSuggestions } from './model.ts';
 import { showUi, suggestPlugins } from './plugin.ts';
 import { getSuggest, showNotice, useSuggest } from './store.ts';
 import { mineIn } from './mode.ts';
-import { OWN_PART_GONE, ownAdded, partlyGone } from './own-part.ts';
+import { OWN_PART_GONE, OWN_WORDS_SAVED, noLongerProposed, ownAdded, partlyGone, typedInDeletions } from './own-part.ts';
 import { SuggestionColumnFeed } from './SuggestionColumnFeed.tsx';
 import { SuggestionFloat } from './SuggestionFloat.tsx';
 import { SuggestionMargin } from './SuggestionMargin.tsx';
@@ -81,16 +81,17 @@ function listen(): void {
   docClient().onShadow(tab => {
     if (tab === useEditor.getState().tab) queueMicrotask(refreshOpenSuggestions);
   });
-  // The person's own suggested words, per tab, to tell when a change from elsewhere took some of them.
-  const added = new Map<string, Map<string, Set<string>>>();
-  docClient().onShadow((tab, doc, cause) => {
+  const words = new Map<string, { added: Map<string, Set<string>>; typed: Set<string> }>();
+  const client = docClient();
+  client.onShadow((tab, doc, cause) => {
     const me = getDocs().me?.id ?? null;
-    const before = added.get(tab);
-    added.set(tab, ownAdded(doc, id => mineIn(doc, me, id)));
-    if (cause !== 'remote' || !before?.size || !getDocs().writable) return;
-    if (partlyGone(before, doc).length) {
-      showNotice(OWN_PART_GONE);
-      announce(OWN_PART_GONE);
+    const before = words.get(tab);
+    words.set(tab, { added: ownAdded(doc, id => mineIn(doc, me, id)), typed: typedInDeletions(doc, id => client.wroteHere(id)) });
+    if (cause !== 'remote' || !before || !getDocs().writable) return;
+    const message = noLongerProposed(before.typed, doc) ? OWN_WORDS_SAVED : before.added.size && partlyGone(before.added, doc).length ? OWN_PART_GONE : null;
+    if (message) {
+      showNotice(message);
+      announce(message);
     }
   });
 }

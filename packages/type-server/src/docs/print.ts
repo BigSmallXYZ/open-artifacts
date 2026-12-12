@@ -17,6 +17,7 @@ import {
   DEVICE_FONTS,
   type DocFont,
   type DocLanguage,
+  embedOf,
   escapeAttr,
   escapeXml,
   type ExportNote,
@@ -118,6 +119,8 @@ a { color: #1a5fb4; }
 mark { color: inherit; }
 img { max-width: 100%; height: auto; }
 figure { margin: 0 0 8pt; break-inside: avoid; }
+figure.visual img { width: 100%; max-height: 225mm; object-fit: contain; vertical-align: top; }
+figure.visual figcaption { margin-top: 4pt; color: #565654; font-size: 10pt; }
 .chip { padding: .1em .45em; background: #f0efea; border-radius: 3pt; font-size: .84em; }
 section + section { break-before: page; }
 `;
@@ -207,9 +210,17 @@ function blockHtml(block: Block, source: ExportSource, notes: ExportNotes): stri
     case 'pending':
       notePending(notes);
       return '';
-    case 'embed':
-      noteEmbed(notes);
-      return '';
+    case 'embed': {
+      const { drawing, caption, align, pixels, ratio } = embedOf(block, source);
+      if (!drawing) {
+        noteEmbed(notes);
+        return caption || id ? `<p${id}>${escapeXml(caption)}</p>` : '';
+      }
+      const width = pixels ? `${pixels}px` : `${ratio * 100}%`;
+      const picture = imageHtml({ mime: 'image/svg+xml', bytes: Buffer.from(drawing.svg), alt: drawing.title });
+      const label = caption ? `<figcaption>${escapeXml(caption)}</figcaption>` : '';
+      return `<figure${id} class="visual" style="text-align:${align}"><div style="display:inline-block;width:${width};max-width:100%">${picture}</div>${label}</figure>`;
+    }
     case 'blockquote':
       return `<blockquote${id}>${children()}</blockquote>`;
     case 'figure':
@@ -311,7 +322,7 @@ export function printHtml(source: ExportSource, notes: ExportNotes): string {
 
 // Chrome is the slow part of an export, and one is enough.
 let printing: Promise<unknown> = Promise.resolve();
-function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
+export function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
   const run = printing.then(job, job);
   printing = run.catch(() => undefined);
   return run;

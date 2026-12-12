@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type Block, type DocState, applyOps, isAtom, walk } from '@openartifactsai/docs-core';
-import { describeParts, describeSuggestion, quote, sentenceText, suggestionParts } from '../src/suggest/summary.ts';
+import { decisionLabel, describeParts, describeSuggestion, quote, sentenceText, suggestionParts } from '../src/suggest/summary.ts';
 
 const session = { sess: 's1', next: 1 };
 const info = { by: 'agent', at: '2026-11-18T00:00:00Z', via: 'agent' };
@@ -82,6 +82,15 @@ describe('format from parts', () => {
   it('removes a mark', () => assert.equal(said({ italic: true }), 'Remove format: Italic “word”'));
   it('adds and removes marks at once', () => assert.equal(said({ italic: true }, { bold: true }), 'Format: +Bold, −Italic “word”'));
   it('names a text color', () => assert.equal(said(undefined, { textColor: 'red' }), 'Format: Text color (red) “word”'));
+  it('identifies the highlight color on a change and removal', () => {
+    assert.equal(said({ highlight: 'red' }, { highlight: 'green' }), 'Format: Highlight (green) “word”');
+    assert.equal(said({ highlight: 'pink' }), 'Remove format: Highlight (pink) “word”');
+  });
+
+  it('labels a decision with each change, preserving quoted capitals and punctuation', () => {
+    assert.equal(decisionLabel('Reject', [{ text: 'Add' }, { text: 'NY, USA', quote: true }, { text: ', Format: Bold' }]), 'Reject suggestion: add “NY, USA”, format: Bold');
+  });
+
   it('adds a link by its host', () => assert.equal(said(undefined, { link: 'https://example.com/a' }), 'Add link (example.com) “word”'));
   it('removes a link', () => assert.equal(said({ link: 'https://example.com' }), 'Remove link “word”'));
   it('changes a link', () => assert.equal(said({ link: 'https://a.example' }, { link: 'https://b.example' }), 'Change link: a.example → b.example “word”'));

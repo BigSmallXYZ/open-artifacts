@@ -6,12 +6,15 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { ChromeButton, ChromeMenu, ChromeMenuIconItem, ChromeMenuItem, ChromeMenuSeparator, MOD, SHIFT } from '@openartifactsai/editor-kit/react';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
-import { redo, undo, undoDepth, redoDepth } from 'prosemirror-history';
+import { undoDepth, redoDepth } from 'prosemirror-history';
+import { redo, undo } from '../editor/edit-history.ts';
 import { type ReactNode, useEffect, useId } from 'react';
 import { maybeSession } from '../app/session.ts';
 import { useDisplay, useDocs } from '../app/store.ts';
 import { runOnEditor, useEditor } from '../editor/format.ts';
-import { undoDecisionByKeys } from '../suggest/decide.ts';
+import { suggestionHistory } from '../suggest/in-doc.ts';
+import { useSuggestMode } from '../suggest/mode.ts';
+import { useSuggest } from '../suggest/store.ts';
 import { openFind } from '../find/controller.ts';
 import { writeDisplay } from './display.ts';
 import { WideTip } from './WideTip.tsx';
@@ -110,8 +113,14 @@ function PageWidthRow(): ReactNode {
 /** Undo and Redo, said why when there is nothing to take back. */
 function UndoRows(): ReactNode {
   const state = useEditor(hold => hold.state);
-  const canUndo = !!state && undoDepth(state) > 0;
-  const canRedo = !!state && redoDepth(state) > 0;
+  const suggesting = useSuggestMode(value => value.suggesting);
+  const busy = useSuggest(value => value.busy);
+  useSuggest(value => value.last);
+  const canUndo = !!state && !busy && (suggestionHistory(state, false, true) || (!suggesting && undoDepth(state) > 0));
+  const canRedo = !!state && !busy && (suggestionHistory(state, true, true) || (!suggesting && redoDepth(state) > 0));
+  const replay = (again: boolean) => runOnEditor((current, dispatch) =>
+    suggestionHistory(current, again) || (!suggesting && (again ? redo : undo)(current, dispatch)),
+  );
   return (
     <>
       <ChromeMenuSeparator />
@@ -119,11 +128,11 @@ function UndoRows(): ReactNode {
         disabled={!canUndo}
         reason={canUndo ? undefined : 'Nothing to undo yet'}
         shortcut={`${MOD}Z`}
-        onSelect={() => runOnEditor((state, dispatch) => undoDecisionByKeys(state) || undo(state, dispatch))}
+        onSelect={() => replay(false)}
       >
         Undo
       </ChromeMenuItem>
-      <ChromeMenuItem disabled={!canRedo} reason={canRedo ? undefined : 'Nothing to redo'} shortcut={`${SHIFT}${MOD}Z`} onSelect={() => runOnEditor(redo)}>
+      <ChromeMenuItem disabled={!canRedo} reason={canRedo ? undefined : 'Nothing to redo'} shortcut={`${SHIFT}${MOD}Z`} onSelect={() => replay(true)}>
         Redo
       </ChromeMenuItem>
     </>

@@ -1,5 +1,7 @@
 /** The panel's Files: the doc's uploads as the server lists them, their words, and which of them may be deleted. */
 
+import { IMAGE_TYPES } from '../images/geometry.ts';
+
 /** `in`: a tab shows it; `deleted-tab`: only a deleted tab does; `none`: nothing does. */
 export type FileUse = 'in' | 'deleted-tab' | 'none';
 
@@ -16,6 +18,7 @@ export interface DocFile {
 
 export interface FilesListing {
   files: DocFile[];
+  charts?: boolean;
   /** Who is asking, and whether they may delete anyone's file (else only their own). */
   viewer: string;
   owner: boolean;
@@ -38,6 +41,8 @@ export const FILES_WORDS = {
   confirmMany: (n: number) => `Delete ${n} files?`,
   explainOne: 'This deletes it for everyone and can’t be undone. Earlier versions and deleted tabs that used it will show a placeholder.',
   explainMany: 'This deletes them for everyone and can’t be undone. Earlier versions and deleted tabs that used them will show a placeholder.',
+  exceptData: 'Files that a chart or widget could use aren’t included.',
+  explainData: 'This deletes it for everyone and can’t be undone. Charts, widgets, earlier versions, and deleted tabs that use it will lose it.',
   toDelete: 'Files to delete',
   deleting: 'Deleting…',
   deletingNth: (nth: number, n: number) => `Deleting ${nth} of ${n}…`,
@@ -109,6 +114,18 @@ export function addedWords(at: string | null, who: string | null, now: Date = ne
 
 /** Whether this person may delete the file at all: nothing shows it, and it is theirs unless they may delete anyone's. */
 export const mayDelete = (file: DocFile, listing: Pick<FilesListing, 'viewer' | 'owner' | 'edit'>): boolean => listing.edit && file.use !== 'in' && (listing.owner || file.by === listing.viewer);
+
+export function mayFeedChart(file: DocFile, listing: FilesListing): boolean {
+  const mime = file.contentType.toLowerCase().split(';')[0]!.trim();
+  return !!listing.charts && !IMAGE_TYPES.has(mime) && !mime.startsWith('video/');
+}
+
+/** Data files can still be removed individually after the reader has seen the warning. */
+export function bulkChoice(listing: FilesListing, now = Date.now()): { ready: DocFile[]; skippedData: boolean } {
+  const eligible = listing.files.filter(file => mayDelete(file, listing) && settled(file, listing, now));
+  const ready = eligible.filter(file => !mayFeedChart(file, listing));
+  return { ready, skippedData: ready.length !== eligible.length };
+}
 
 /** Whether the file has waited long enough since it was added. */
 export const settled = (file: DocFile, listing: Pick<FilesListing, 'ahead'>, now = Date.now()): boolean => now + listing.ahead >= file.settlesAt;
@@ -188,6 +205,7 @@ export function readListing(answer: Record<string, unknown>, pageNow = Date.now(
   }
   return {
     files: out,
+    charts: answer.charts === true,
     viewer: typeof answer.viewer === 'string' ? answer.viewer : '',
     owner: answer.owner === true,
     edit: answer.edit === true,

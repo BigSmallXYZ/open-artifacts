@@ -10,6 +10,7 @@
 import { BLOB_REF } from './blobs.ts';
 import { type IdSource, textToInline } from './content.ts';
 import { isContents } from './contents.ts';
+import { embedText, type ExportSource } from './export-source.ts';
 import { footnoteAtomKey, footnoteKeyFrom, footnoteNumbers, noteKeyOf } from './footnotes.ts';
 import { type Atom, type Block, footnoteKeyOf, type Inline, type Marks, isAtom, newBlock, textColorOf } from './model.ts';
 
@@ -785,7 +786,7 @@ function findClose(text: string, open: number, delimiter: string): number {
 
 // ---- out -------------------------------------------------------------------------------------------------------
 
-export interface ExportContext {
+export interface ExportContext extends Pick<ExportSource, 'visual'> {
   /** Enum id → option names, for dropdown chips. */
   enums?: Record<string, string[]>;
   /** Principal → display name, for mentions. */
@@ -940,8 +941,12 @@ function blockToMarkdown(block: Block, context: ExportContext): string | null {
       return '---';
     case 'pending':
       return `<!-- pending: ${String(attrs.intent ?? '')} -->`;
-    case 'embed':
-      return `<!-- embed ${String(attrs.ref ?? '')} -->`;
+    case 'embed': {
+      const words = embedText(block, context);
+      if (words) return `_${escapeMarkdown(words.replace(/\s+/g, ' '))}_`;
+      const safe = typeof attrs.ref === 'string' && /^[\w./-]+$/.test(attrs.ref) && !attrs.ref.includes('--');
+      return safe ? `<!-- embed ${attrs.ref} -->` : '<!-- embed -->';
+    }
     case 'blockquote':
       return blocksToMarkdown(block.children ?? [], context)
         .split('\n')

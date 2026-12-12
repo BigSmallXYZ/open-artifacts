@@ -4,6 +4,7 @@
  * column or the whole table: `{tab, table, cells: [ids]}`), or a block with no words yet (an empty paragraph).
  */
 import type { JsonRecord } from '@openartifactsai/runtime';
+import { type VisualPart, visualPart } from '../visuals/model.ts';
 
 /** Another place of a thread's words: a copy pasted elsewhere in the same tab. */
 export interface AnchorPlace {
@@ -25,7 +26,7 @@ export type DocAnchor = (
   | { kind: 'cell'; tab: string; cell: string }
   /** Several cells of one table (`table`: its block id, when known), in the table's order. */
   | { kind: 'cells'; tab: string; cells: string[]; table?: string }
-  | { kind: 'block'; tab: string; block: string }
+  | { kind: 'block'; tab: string; block: string; visual?: VisualPart }
   /** Nothing readable: shown as a comment on the whole doc. */
   | { kind: 'doc'; tab: string | null }
 ) & { talk?: AnchorTalk };
@@ -82,7 +83,10 @@ function parsePlace(text: string): DocAnchor {
     const cells = [...new Set(record.cells.filter(isId))].slice(0, CELLS_MAX);
     if (cells.length) return { kind: 'cells', tab, cells, ...(isId(record.table) ? { table: record.table } : {}) };
   }
-  if (isId(record.block)) return { kind: 'block', tab, block: record.block };
+  if (isId(record.block)) {
+    const visual = visualPart(record.visual);
+    return { kind: 'block', tab, block: record.block, ...(visual ? { visual } : {}) };
+  }
   return { kind: 'doc', tab };
 }
 
@@ -101,7 +105,7 @@ function serializePlace(anchor: DocAnchor): string {
     case 'cells':
       return JSON.stringify(anchor.table ? { tab: anchor.tab, table: anchor.table, cells: anchor.cells } : { tab: anchor.tab, cells: anchor.cells });
     case 'block':
-      return JSON.stringify({ tab: anchor.tab, block: anchor.block });
+      return JSON.stringify(anchorLocation(anchor, anchor.block));
     case 'doc':
       return JSON.stringify(anchor.tab ? { tab: anchor.tab } : {});
   }
@@ -115,7 +119,7 @@ export function anchorLocation(anchor: DocAnchor, block: string | null): JsonRec
   if (!anchor.tab) return {};
   if (anchor.kind === 'cell') return { tab: anchor.tab, block: anchor.cell };
   if (anchor.kind === 'cells') return { tab: anchor.tab, block: anchor.table ?? anchor.cells[0]!, cells: [...anchor.cells] };
-  if (anchor.kind === 'block') return { tab: anchor.tab, block: anchor.block };
+  if (anchor.kind === 'block') return { tab: anchor.tab, block: anchor.block, ...(anchor.visual ? { visual: anchor.visual } : {}) };
   return block ? { tab: anchor.tab, block } : { tab: anchor.tab };
 }
 

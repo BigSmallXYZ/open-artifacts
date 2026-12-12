@@ -16,7 +16,7 @@
 - **Comments, reactions, find & replace, per-tab history**: Anchor comments to specific words or suggestions, react inline, search/replace across the tab, and inspect or restore per-tab version history.
 - **Imports & exports**:
   - **Import**: Markdown (`.md`), plain text, **Word (`.docx`)**, and **PDF** (as a new doc or a new tab in an existing doc).
-  - **Export**: **Markdown**, **Word (`.docx`)**, **PDF** (Letter or A4), and **HTML** from **Share → Export** or CLI, plus portable `.zip` archives.
+  - **Export**: **Markdown**, **plain text**, **Word (`.docx`)**, **PDF** (Letter or A4), and **HTML** from **Share → Export** or CLI, plus portable `.zip` archives.
 
 ## How to use (for users)
 
@@ -30,6 +30,11 @@
 Or start with no agent: on the home page, click the **Docs** tile under **Make something new** (rename it later from its card). A blank doc opens in its editor and you write in it yourself. A comment you **Send to agent** there waits until a session takes the doc (it calls `adopt`, or you pick one in the Ask pane), and that session then gets it once.
 
 ### Edit, review suggestions & export
+
+- **Folding and review**. Press ⌘/Ctrl+Alt+Enter in a heading to fold or expand its section. Tab or Esc on the arrow returns to the heading. You can suggest turning a bullet into a toggle. Suggestion buttons describe the change to screen readers. Use the arrow keys to move between actions and **More → Copy link** to share a card. Undo skips text another writer has replaced.
+- **Charts and diagrams**. Ask the agent to chart rows or an uploaded CSV, or draw a diagram with editable SVG labels. Select a mark to inspect its source or leave a comment. Select a label and choose **Edit text** to rename it. Review a proposed drawing before confirming acceptance. History keeps published pictures. Word, PDF and HTML show the picture. Plain text and Markdown keep its title and caption.
+- **Writing with a model**. When the host provides a model, the local owner can select text and choose **Ask Agent about the selection**, or open **Review**. The first request asks for permission. Check the response before applying it. **Facts to check** uses evidence in the current tab. Verify external claims separately. **Catch me up** and **Whose turn** use the local history and discussions.
+
 - **Write & organize**: Edit directly in the rich-text editor, add tabs/subtabs in the sidebar, insert dates, dropdowns, or checklists.
 To rename the whole document, choose **Rename** from its title menu and type in place. The library card
 shows the same name. While the document is locked, the owner must unlock it before anyone can rename it,
@@ -49,7 +54,7 @@ including from the library.
 - **Comments**: `@` mentions a person or the agent (a comment that mentions the agent goes to it). Assign a thread from its menu, or check **Assign to** when your comment mentions one person. The comments list filters by **Open**, **Involving you**, **Resolved** and **All**, and marks replies you haven't read.
 - **Import files**: Ask your agent to import an existing `.md`, `.docx`, or `.pdf` as a new tab.
 - **Bring a Claude doc over**: A doc on claude.ai cannot be copied from its link (its text stays in Claude Docs). Export each tab from its Export menu as Word or Markdown, then import the files into one doc here: each becomes a tab.
-- **Export**: Open **Share → Export** to download Markdown, Word (`.docx`), PDF, or HTML. In a doc with several tabs, Word and PDF ask whether to export the open tab or all tabs.
+- **Export**: Open **Share → Export** to download Markdown, plain text, Word (`.docx`), PDF, or HTML. In a doc with several tabs, Word and PDF ask whether to export the open tab or all tabs.
 
 ## How to use (for agents)
 
@@ -66,7 +71,7 @@ including from the library.
 | Edit / propose suggestions | `Artifact {action: "call", url, name: "update", args: {call: {ref, payload: {ops: [...], ifRev?, suggest?: true}}}}` | `open-artifacts update <root> '{"tab":"<tab>","ops":[...],"suggest":true}'` |
 | Batch tabs / enums | `Artifact {action: "call", url, name: "batch", args: {call: ...}}` | `open-artifacts batch <root> <call>` |
 | Upload picture | `Artifact {action: "call", url, name: "upload", args: {file: "<abs path>"}}` | `open-artifacts upload <root> <file>...` |
-| Export | `Artifact {action: "call", url, name: "export", args: {format: "md" \| "docx" \| "pdf" \| "html", tab?, paper?, out?}}` | `open-artifacts export <root> --format docx\|pdf\|html [--tab t] [--paper a4\|letter] [--out file]` |
+| Export | `Artifact {action: "call", url, name: "export", args: {format: "md" \| "text" \| "docx" \| "pdf" \| "html", tab?, paper?, out?}}` | `open-artifacts export <root> --format docx\|pdf\|html\|text [--tab t] [--paper a4\|letter] [--out file]` |
 | Validate | `Artifact {action: "call", url, name: "check"}` | `open-artifacts check <root>` |
 
 ### Key rules for agents

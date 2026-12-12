@@ -2,7 +2,9 @@
 import { baseKeymap, chainCommands, createParagraphNear, liftEmptyBlock, newlineInCode } from 'prosemirror-commands';
 import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
-import { history, redo, undo } from 'prosemirror-history';
+import { announce } from '@openartifactsai/editor-kit';
+import { showNotice } from '../suggest/store.ts';
+import { editHistory, redo, undo } from './edit-history.ts';
 import { keymap } from 'prosemirror-keymap';
 import { splitListItem } from 'prosemirror-schema-list';
 import { type Command, NodeSelection, Plugin, type Transaction } from 'prosemirror-state';
@@ -31,6 +33,8 @@ import {
   lineBelowPlaceholder,
   titleToBody,
 } from './commands.ts';
+import { maybeSession } from '../app/session.ts';
+import { suggestingNow } from '../suggest/mode.ts';
 import { leaveText } from './focus-keys.ts';
 import { foldPlugin, toggleFoldHere } from './fold.ts';
 import { FOOTNOTE_CHORD, footnoteCommand, footnotesPlugin } from './footnotes.ts';
@@ -114,7 +118,8 @@ function emptyLineHint(text: string): Plugin {
         if (!empty || $from.parent.type !== nodes.paragraph || $from.parent.content.size || $from.parent.attrs.heading) return null;
         const doc = state.doc;
         const only = doc.childCount === 1;
-        const label = only ? 'Start writing, or type / for more' : text;
+        const draft = maybeSession()?.sample && !suggestingNow() && !$from.parent.attrs.suggestId;
+        const label = draft ? '/ to insert, Space to draft' : only ? 'Start writing, or type / for more' : text;
         return DecorationSet.create(doc, [Decoration.node($from.before(), $from.after(), { class: 'doc-empty-hint', 'data-hint': label })]);
       },
     },
@@ -173,7 +178,10 @@ export function docPlugins(actions: EditorActions, options: { writable: boolean 
     keymap(keys),
     keymap(baseKeymap),
     keymap({ Escape: (_state, _dispatch, view) => !!view && leaveText(view) }),
-    history(),
+    ...editHistory(text => {
+      showNotice(text);
+      announce(text);
+    }),
     dropCursor({ color: 'color-mix(in srgb, var(--doc-accent) 50%, transparent)', width: 4 }),
     gapCursor(),
     foldPlugin(),

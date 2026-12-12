@@ -105,7 +105,7 @@ function blockAttrsOf(block: Block): PageAttrs {
       out.intent = String(a.intent ?? '');
       break;
     case 'embed':
-      // An embed is drawn from what it holds, never edited on the page: its attrs ride as one value.
+      // The view keeps an embed’s content reference and layout together.
       out.data = Object.fromEntries(Object.entries(a).filter(([, value]) => present(value)));
       break;
     default:

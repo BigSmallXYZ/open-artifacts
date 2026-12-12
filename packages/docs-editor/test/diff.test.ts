@@ -482,3 +482,15 @@ describe('words moved within a line past a suggestion', () => {
     assert.ok(diff.shadow.suggestions?.sg_day, 'the suggestion is gone');
   });
 });
+
+it('typing an identical letter at the start of a deletion leaves the struck letter with its own id', () => {
+  const doc: DocState = {
+    rev: 1,
+    blocks: [{ id: 'b.0', type: 'paragraph', inline: [{ id: 'b.1', ch: 'a', suggest: { id: 'sg_a', op: 'del' } }] }],
+    suggestions: { sg_a: { by: 'owner', at: '2026-12-10T00:00:00Z' } },
+  };
+  const page = docToPage(doc);
+  page.content![0]!.content!.unshift({ type: 'text', text: 'a' });
+  const { shadow } = diffPage(doc, page, { sess: 'writer', next: 1 });
+  assert.deepEqual(shadow.blocks[0]!.inline, [{ id: 'writer.1', ch: 'a' }, doc.blocks[0]!.inline![0]]);
+});

@@ -3,10 +3,10 @@ name: docs
 description: >-
   Make and revise a living doc in the Docs format as a local folder: doc/doc.json names the doc, its tabs and
   its dropdown lists, and each tab is a tree of blocks (headings, paragraphs, lists and checklists, tables,
-  code, quotes, pictures) whose characters carry ids, with chips for dates, @-mentions, links to tabs and
+  code, quotes, pictures, charts and diagrams) whose characters carry ids, with chips for dates, @-mentions, links to tabs and
   dropdowns. This skill's script creates the doc (from markdown or a skeleton), imports a Markdown, Word
   (.docx) or PDF file as a new doc or a new tab, reads it, edits it in place block by block or as suggestions
-  the person accepts or rejects, and exports it as Markdown, Word, PDF or HTML; a local page shows it where
+  the person accepts or rejects, and exports it as Markdown, text, Word, PDF or HTML; a local page shows it where
   people type, comment, react and look back through each tab's versions, shared on the local network by
   link when asked. Use when someone asks for a document, report, plan, proposal, brief, memo, spec,
   handbook, guide or meeting notes to keep, share, comment on or revise together (even one they will send
@@ -110,15 +110,21 @@ is the first tab, `lids.n` its body, and `xml` is its outline. A doc that alread
 again: `create` refuses a folder that holds one (`exists`), except the blank doc `open` made for an empty folder,
 which it fills.
 
-When a section's point is a shape rather than a story (choices that branch, a loop, work handed from one team to
-the next, how parts connect, a hierarchy, a timeline), say in its pending block's `intent` that it will be a
-diagram, and fill it with a fenced `mermaid` block, which the page draws. Five or more values to compare go in a
-table; steps that happen in a set order go in a numbered list; a couple of figures stay in the sentence that needs
-them.
+When a visual helps the reader decide, describe it in the pending block's `intent`. Read
+`reference/charts.md` before placing a visual, revising one or using an uploaded CSV. Pick
+`reference/chart-definition.md` for comparisons, trends and data tables, or `reference/diagram.md` for an
+SVG diagram with labels people can edit. A fenced `mermaid` block also works for a flow or sequence.
+Use a numbered list for a fixed sequence of steps and a table when readers need to look up individual values.
+
+For questions about the page's **Review** menu, writing with a model or catching up on discussions, read
+`reference/model.md`. The agent can still write and suggest edits through the calls below without a model on the page.
 
 A long tab that a reader will jump around in can take a table of contents: an empty fenced `toc` block, usually
 right after the title, which the page and every export draw from the tab's headings. Never write the list of
-headings yourself (`reference/writing.md`, A table of contents).
+headings yourself (`reference/writing.md`, A table of contents). Detail most readers can skip, when someone asks
+for parts that fold, goes in toggles: `<details><summary>Title</summary>`, the body, `</details>` (`reference/writing.md`,
+Toggles). A source or an aside that would break the sentence goes in a footnote: `[^1]` after the words and a line
+`[^1]: The note.`, which the page numbers (`reference/writing.md`, Footnotes).
 
 `batch` in the birth runs its members too: new tabs, and dropdown lists a chip can name (`reference/tabs.md`, In
 the birth).
@@ -132,6 +138,7 @@ refused (`chip_place`).
 | `type` | Where | Fields |
 |---|---|---|
 | `pending` | alone on its line | `intent`: what the section will hold. Shown as a placeholder until replaced; an export leaves it out and counts it in `notes`. |
+| `embed` | alone on its line | `ref` is `node/<id>` or `node/$lid:<alias>` for a chart or diagram, with an optional `caption`. See `reference/charts.md`. |
 | `paragraph` | alone on its line | An empty paragraph whose id you want (`keys`). |
 | `date` | in text | `value`: `YYYY-MM-DD`. |
 | `mention` | in text | `user: "me"` (the person at this computer, for whom you act), or `ref: "file/<tab id>"`, a link to a tab (`file/$lid:<alias>` at birth). Read back, a chip a person put in carries the name it showed as `label`; a link chip always shows its tab's current name. |
@@ -213,7 +220,8 @@ the whole update one suggestion; its rules (what can be suggested, how it reads 
 `reference/suggestions.md`: read it before your first suggestion. The person can suggest too (Suggesting mode in
 the page): theirs read back without `via='agent'`, and are theirs to accept, reject or withdraw. Besides words and
 blocks, theirs can restyle words (`<fmt s change>`), break a paragraph in two (a `suggest='ins'` block whose words
-are unmarked) or take a break out (`suggest='join'`); the reference says how each reads.
+are unmarked) or take a break out (`suggest='join'`). Edits within your own added words keep the suggestion
+open. For a proposed chart or drawing, read `reference/charts.md` before creating the node and suggesting its embed.
 
 ## Tabs and the doc
 
@@ -282,9 +290,7 @@ everyone's edits since, not just yours.
 
 Some of what the page offers reaches nothing from the script: @-mentions of other people in the text (a chip names
 only `me` or a tab), what changed since a rev (`--since` gives the whole tab again),
-charts and drawings, footnotes (put a source in its sentence, or list them at the tab's end), toggles (bullets
-that fold away: `<details>` stays plain text here, so write plain bullets), a
-column added to every row of a table by one op (insert a cell per row instead), sharing with accounts or
+a column added to every row of a table by one op (insert a cell per row instead), sharing with accounts or
 by email (here: a link per role on the local network), and export to other services. Make a copy to send with
 `export`.
 
@@ -292,10 +298,14 @@ by email (here: a link per role on the local network), and export to other servi
 
 | Read | Before |
 |---|---|
-| `reference/writing.md` | your first write beyond filling a pending block; styling words or paragraphs; a table's widths, fills or merged cells; changing a block's kind; a table of contents; a `doc_too_large` or `locked` refusal |
+| `reference/writing.md` | your first write beyond filling a pending block; styling words or paragraphs; a table's widths, fills or merged cells; changing a block's kind; a table of contents; toggles (folding bullets); footnotes; a `doc_too_large` or `locked` refusal |
 | `reference/suggestions.md` | your first suggestion; reading or withdrawing one |
+| `reference/charts.md` | creating, updating or suggesting an embedded visual, uploading data or checking a screenshot |
+| `reference/chart-definition.md` | choosing axes, marks, series or data for a chart, statistic or table |
+| `reference/diagram.md` | drawing a diagram with editable SVG labels and comment targets |
+| `reference/model.md` | helping someone use the page’s model tools, Review or Catch me up |
 | `reference/tabs.md` | a second tab, nesting, renaming the doc or a tab, moving tabs, dropdown lists, the lock |
-| `reference/files.md` | importing a Markdown, Word or PDF file; exporting Markdown, Word, PDF or HTML |
+| `reference/files.md` | importing a Markdown, Word or PDF file; exporting Markdown, plain text, Word, PDF or HTML |
 | `reference/comments.md` | answering a comment or a request sent from the page; commenting on the doc yourself; what the person has open or selected |
 | `reference/versions.md` | looking back through a tab's versions; restoring one |
 | `reference/cli.md` | working standalone; an archive, what the folder holds, keeping it in git |

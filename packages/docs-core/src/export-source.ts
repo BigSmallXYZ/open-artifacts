@@ -9,6 +9,7 @@ import { imageInfo, isVideoMime } from './blobs.ts';
 import { CONTENTS_PER_FILE, contentsGrouped, contentsOf, isContents } from './contents.ts';
 import { type Atom, type Block, HIGHLIGHT_COLORS, type Inline, isAtom, type Marks, sameMarks, walk } from './model.ts';
 import type { DocFont } from './styles.ts';
+import type { RenderedVisual } from './visual-svg.ts';
 
 export type Paper = 'a4' | 'letter';
 /** The languages with their own fonts and line breaking in a printed file. */
@@ -34,6 +35,8 @@ export interface ExportSource {
   names: Record<string, string>;
   /** An image's bytes, by its `blob/<id>`. */
   blob?: (ref: string) => Uint8Array | null;
+  /** The last published drawing, by its node reference. */
+  visual?: (ref: string) => RenderedVisual | null;
   /** Tabs a chip can name (`file/<id>`). */
   refs: Record<string, string>;
   /** The doc's fonts (`display` in doc.json), as the page reads them: serif headings and sans text unless it says. */
@@ -75,9 +78,6 @@ export interface FileContentsLine {
   anchor: Anchor | null;
 }
 
-/** Blocks a file holds nothing of: nowhere for a link to land. */
-const PRINTS_NOTHING = new Set(['pending', 'embed']);
-
 /**
  * The tabs again, with each link inside the doc (`#<block id>~<slug>`, `#<slug>`, `#<tab id>`, as the page writes and
  * follows them: anchors.ts) pointing at an anchor of the file, `#<anchor id>`; one to nothing the file holds loses its
@@ -96,7 +96,7 @@ export function linkAnchors(tabs: ExportTab[]): { tabs: ExportTab[]; anchors: Ex
   };
   const anchorOf = (target: LinkTarget): Anchor | null => {
     if (!target.block) return (anchors.tabs[target.tab] ??= make(tabs[target.tab]!.name, 'tab'));
-    if (PRINTS_NOTHING.has(target.block.type)) return null;
+    if (target.block.type === 'pending') return null;
     let anchor = anchors.blocks.get(target.block.id);
     if (!anchor) {
       anchor = make(headingOf(target.block) ? plainText(target.block) : '', 'block');
@@ -178,7 +178,23 @@ export class ExportNotes {
   }
 }
 
-/** Charts and drawings can't be made here (SKILL.md): the page's message counts them as left out. */
+/** A chart or drawing and its source line. Captions belong to the placement, even when the drawing is unavailable. */
+export function embedOf(block: Block, source: Pick<ExportSource, 'visual'>) {
+  const { ref, caption, width, align } = block.attrs ?? {};
+  const drawing = typeof ref === 'string' ? source.visual?.(ref) ?? null : null;
+  const words = typeof caption === 'string' ? caption.trim() : '';
+  const ratio = width === 'small' ? 1 / 3 : width === 'medium' ? 0.5 : width === 'large' ? 0.75 : 1;
+  const pixels = typeof width === 'number' && Number.isFinite(width) && width >= 1 ? width : null;
+  return { drawing, caption: words, ratio, pixels, align: imageAlignOf(align) ?? 'left' };
+}
+
+export function embedText(block: Block, source: Pick<ExportSource, 'visual'>): string {
+  const { drawing, caption } = embedOf(block, source);
+  const title = drawing?.title;
+  return [title, caption === title ? '' : caption].filter(Boolean).join(' — ');
+}
+
+/** A missing drawing: the page counts it as left out. */
 export const noteEmbed = (notes: ExportNotes) => notes.add('kept_as_text', 'embed snapshot (not drawn here)');
 /** An image whose bytes aren't in the doc's folder. */
 const noteImage = (notes: ExportNotes) => notes.add('kept_as_text', 'image (not available here)');

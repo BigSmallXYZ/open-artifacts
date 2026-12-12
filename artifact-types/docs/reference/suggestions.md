@@ -20,7 +20,7 @@ suggestions", "so I can review"); otherwise write directly.
   cell are refused with `op_not_proposable`. It takes no `ifHash` or `force` (`bad_op`); `ifRev` is its only guard.
 - A setting: `{"op": "set", "target": {"kind": "blocks", "ids": ["…"]}, "attrs": {"heading": 2}}` in a suggesting
   call. It takes a heading level (1–6, `null` for body text), a list's `kind` (`bullet`, `ordered`, `check`),
-  `start` or `numbering`, an item's `checked`, a code block's `language`, and `type` (`paragraph` or `codeBlock`)
+  `start` or `numbering`, an item's `checked` or its `toggle` (true or null on a bullet), a code block's `language`, and `type` (`paragraph` or `codeBlock`)
   to turn one into the other; a cell's `header` (`true`, `null` for off), `align`, `background` or `colwidth`
   (several cells in one `set`: all their ids); at a picture (`chars`), its `align`, `width`, `dims` or `crop`. The block keeps its
   look until the person accepts. A block takes one open change: another of yours of a different kind on it is
@@ -55,9 +55,14 @@ suggestions", "so I can review"); otherwise write directly.
   "suggestId": "sg_…", "verdict": "withdraw", "asOf": "<its asOf from your last read>"}`, the only op in its call.
   `suggestion_changed`: it changed since you read it (the person typed in it), so read again; its `data.asOf` is
   the one now. One already decided answers `noop` with the notice `nothing_open`.
-- Plain writes stay out of open suggestions: words one strikes or adds are `in_suggestion`, a block it adds or
-  deletes `others_pending` (and so is suggesting into someone else's). Write before or after it, or leave it to the person. A `suggest` mark or attribute in an op is
-  refused with `suggest_not_here`: use `"suggest"` on the call.
+- To revise the wording of a pending addition you made, use a plain `replace` on just those words. It keeps
+  the suggestion id and updates its `asOf`. A plain insertion between two characters of the addition joins
+  it. At its outer edge, use `"suggest": "<suggestId>"` to include new words in the suggestion. Leave text
+  and blocks in other people's suggestions alone (`in_suggestion` or `others_pending`).
+- To suggest an embedded chart or diagram, read `reference/charts.md`. Make its node with inline data and
+  propose the embed in one batch. The page asks a person to review its source before accepting it.
+- In Suggesting a person may add words inside a block they proposed deleting. Rejecting the deletion keeps
+  the words. Accepting removes the block with them. Withdrawing takes the proposed words back.
 - What the person types inside words or blocks a suggestion adds joins it, and goes with it when they accept or
   reject it.
 - The person can take an accept or reject back (undo in the page): the suggestion is open again with the same

@@ -19,6 +19,7 @@ import {
   blockToPage,
   canonical,
   docToPage,
+  isRecordAttrs,
   itemKey,
   itemOf,
   itemsText,
@@ -113,6 +114,10 @@ export function diffTop(shadow: DocState, window: TopWindow, session: Session): 
 /** Words this many squared and over are not lined up item by item: the line is rewritten whole, as before. */
 const ALIGN_LIMIT = 4_000_000;
 
+function sameItem(a: PageItem, b: PageItem): boolean {
+  return a.suggest?.op === b.suggest?.op && a.suggest?.id === b.suggest?.id && itemKey(a) === itemKey(b);
+}
+
 /**
  * The longest run of `have`'s items that `want` keeps in order, as [index in have, index in want] pairs; a word in a
  * suggestion only lines up with the same word of the same suggestion. Null when the two are too long to line up.
@@ -121,19 +126,18 @@ function alignItems(have: readonly PageItem[], want: readonly PageItem[]): Array
   const rows = have.length;
   const cols = want.length;
   if ((rows + 1) * (cols + 1) > ALIGN_LIMIT) return null;
-  const same = (a: PageItem, b: PageItem) => itemKey(a) === itemKey(b) && a.suggest?.id === b.suggest?.id && a.suggest?.op === b.suggest?.op;
   const width = cols + 1;
   const best = new Uint32Array((rows + 1) * width);
   for (let row = rows - 1; row >= 0; row--) {
     for (let col = cols - 1; col >= 0; col--) {
-      best[row * width + col] = same(have[row]!, want[col]!) ? best[(row + 1) * width + col + 1]! + 1 : Math.max(best[(row + 1) * width + col]!, best[row * width + col + 1]!);
+      best[row * width + col] = sameItem(have[row]!, want[col]!) ? best[(row + 1) * width + col + 1]! + 1 : Math.max(best[(row + 1) * width + col]!, best[row * width + col + 1]!);
     }
   }
   const pairs: Array<[number, number]> = [];
   let row = 0;
   let col = 0;
   while (row < rows && col < cols) {
-    if (same(have[row]!, want[col]!)) pairs.push([row++, col++]);
+    if (sameItem(have[row]!, want[col]!)) pairs.push([row++, col++]);
     else if (best[(row + 1) * width + col]! >= best[row * width + col + 1]!) row++;
     else col++;
   }
@@ -426,9 +430,9 @@ class Stepper {
       const want = pageItems(node);
       const haveItems = have.map(itemOf);
       let head = 0;
-      while (head < have.length && head < want.length && itemKey(haveItems[head]!) === itemKey(want[head]!)) head++;
+      while (head < have.length && head < want.length && sameItem(haveItems[head]!, want[head]!)) head++;
       let tail = 0;
-      while (tail < have.length - head && tail < want.length - head && itemKey(haveItems[have.length - 1 - tail]!) === itemKey(want[want.length - 1 - tail]!)) tail++;
+      while (tail < have.length - head && tail < want.length - head && sameItem(haveItems[have.length - 1 - tail]!, want[want.length - 1 - tail]!)) tail++;
       const kept: Array<[string, PageItem, PageItem]> = [];
       for (let index = 0; index < head; index++) kept.push([have[index]!.id, haveItems[index]!, want[index]!]);
       const middle = haveItems.slice(head, have.length - tail);
@@ -565,7 +569,8 @@ class Stepper {
 /** A block's own attrs, as the page and the shadow are compared on them. */
 function ownAttrs(node: PageNode): PageAttrs {
   const attrs = canonical({ ...node, content: [] }).attrs ?? {};
-  return Object.fromEntries(Object.entries(attrs).filter(([key]) => !BLOCK_ONLY.has(key)));
+  const values = node.type === 'embed' && isRecordAttrs(attrs.data) ? attrs.data : attrs;
+  return Object.fromEntries(Object.entries(values).filter(([key]) => !BLOCK_ONLY.has(key)));
 }
 
 const withoutSuggest = (item: PageItem): PageItem => {

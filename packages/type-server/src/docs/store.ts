@@ -19,6 +19,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
+import { type DocVisual, drawingIds, keptDrawings, publishedAt, restoredDrawings } from './visuals.ts';
 import { takeWriteLock } from '../write-lock.ts';
 import {
   type Block,
@@ -86,6 +87,7 @@ export interface Manifest {
   head: number;
   tabs: Record<string, Tab>;
   enums: Record<string, EnumDef>;
+  visuals?: Record<string, DocVisual>;
   /** How the page shows the doc: fonts (headingFont, textFont), where the tabs go (tabsLocation) and the like. The page owns the keys. */
   display?: Record<string, unknown>;
   /** Deleted tabs that can be restored, by id: their content waits in tabs/.deleted/. */
@@ -643,7 +645,7 @@ export class DocStore {
   }
 
   /** Stores a tab's new content (and the counters of the session that wrote it); `writer` gets the version. */
-  putDoc(tabId: string, doc: DocState, writer: Writer): void {
+  putDoc(tabId: string, doc: DocState, writer: Writer, drawings = this.manifest.visuals): void {
     this.tab(tabId);
     this.assertUnlocked();
     const file = path.join(this.root, TABS_DIR, `${tabId}.json`);
@@ -655,7 +657,8 @@ export class DocStore {
     } catch {}
     const recorded = recordWrite(this.history(tabId), before, beforeAt, doc, writer, new Date());
     const dir = this.historyDir(tabId);
-    for (const [rev, state] of recorded.write) this.writeTab(path.join(dir, `${rev}.json`), docToDisk(state));
+    for (const [rev, state] of recorded.write)
+      this.writeTab(path.join(dir, `${rev}.json`), { ...docToDisk(state), ...keptDrawings(drawings, state.blocks) });
     for (const rev of recorded.remove) {
       const old = path.join(dir, `${rev}.json`);
       this.remember(old);
@@ -688,12 +691,32 @@ export class DocStore {
     return index;
   }
 
+  private savedVersion(tabId: string, rev: number): unknown {
+    if (!Number.isSafeInteger(rev) || rev < 1 || !this.tabIds().includes(tabId)) return null;
+    try {
+      return JSON.parse(fs.readFileSync(this.files.resolve(path.join(this.historyDir(tabId), `${rev}.json`)), 'utf8'));
+    } catch {
+      return null;
+    }
+  }
+
+  /** A drawing from a kept tab version. Neither a current draft nor a pending proposal is part of the picture. */
+  drawingAt(tabId: string, rev: number, id: string): DocVisual | null {
+    if (!this.tabIds().includes(tabId)) return null;
+    const now = this.doc(tabId);
+    if (rev === now.rev) {
+      const item = this.manifest.visuals?.[id];
+      return item?.pub && drawingIds(now.blocks).has(id) ? { ...item, draft: undefined } : null;
+    }
+    return publishedAt(this.savedVersion(tabId, rev), id, tabId);
+  }
+
   /** The tab as it stood at `rev`: the tab now, or a kept version's snapshot (null: not kept). */
   snapshot(tabId: string, rev: number): DocState | null {
     const now = this.doc(tabId);
     if (rev === now.rev) return now;
     try {
-      return docFromDisk(JSON.parse(fs.readFileSync(this.files.resolve(path.join(this.historyDir(tabId), `${rev}.json`)), 'utf8')) as DiskDoc);
+      return docFromDisk(this.savedVersion(tabId, rev) as DiskDoc);
     } catch {
       return null;
     }
@@ -707,9 +730,32 @@ export class DocStore {
     const old = this.snapshot(tabId, rev);
     if (!old) throw new StoreError('NO_VERSION', `Tab ${tabId} keeps no version at rev ${rev}.`);
     const now = this.doc(tabId);
-    if (JSON.stringify(docToDisk(old).blocks) === JSON.stringify(docToDisk(now).blocks)) return { restored: false, rev: now.rev };
+    const prior = this.manifest.visuals;
+    let restored = prior;
+    if (prior && now.rev !== rev) {
+      const refs = drawingIds(old.blocks);
+      for (const id of refs) {
+        if (Object.hasOwn(prior, id) && prior[id]?.proposal && !prior[id]?.pub)
+          throw new StoreError('WIDGET_PENDING', "This version includes a widget that hasn't been accepted, so it can't be restored. If its suggestion is still open, accept it, then try again.");
+      }
+      if (refs.size) {
+        try {
+          restored = restoredDrawings(prior, tabId, refs, this.savedVersion(tabId, rev));
+        } catch {
+          throw new StoreError('WIDGET_INVALID', 'A drawing in this version cannot be restored.');
+        }
+      }
+    }
+    const changed = restored && prior && Object.keys(prior).some(id => restored[id] !== prior[id]);
+    if (!changed && JSON.stringify(docToDisk(old).blocks) === JSON.stringify(docToDisk(now).blocks)) return { restored: false, rev: now.rev };
     const doc: DocState = { rev: now.rev + 1, blocks: structuredClone(old.blocks), ...(old.suggestions ? { suggestions: structuredClone(old.suggestions) } : {}) };
-    this.putDoc(tabId, doc, { ...writer, restoredFrom: rev });
+    if (changed) this.manifest.visuals = restored;
+    try {
+      this.putDoc(tabId, doc, { ...writer, restoredFrom: rev }, prior);
+    } catch (error) {
+      if (changed) this.manifest.visuals = prior;
+      throw error;
+    }
     return { restored: true, rev: doc.rev };
   }
 

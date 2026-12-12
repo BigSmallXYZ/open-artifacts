@@ -43,6 +43,7 @@ import type {
 } from '@openartifactsai/runtime/doc-api';
 import { type CallOutcome, type Changes, type DocPerson, rebirth, runCall, runPageBatch, runPageMember } from './calls.ts';
 import { type DocLockMode, type OutsideWrite, DocStore, LOCKED_WORDS, StoreError, docDirOf } from './store.ts';
+import { decideVisuals, VisualError } from './visuals.ts';
 import { deleteUpload, listFiles, noteUpload } from './uploads.ts';
 
 /** Why a file was not deleted, by the code the page gets. */
@@ -397,11 +398,11 @@ export class DocHost {
     try {
       result = this.store.restoreTab(tabId, rev, { by: 'human', user: viewer.id, sess: 'restore' });
     } catch (error) {
-      if (error instanceof StoreError && (error.code === 'DOC_TOO_LARGE' || error.code === 'LOCKED')) throw new DocRequestError(409, error.code.toLowerCase(), error.message);
+      if (error instanceof StoreError && ['DOC_TOO_LARGE', 'LOCKED', 'WIDGET_PENDING', 'WIDGET_INVALID'].includes(error.code)) throw new DocRequestError(409, error.code.toLowerCase(), error.message);
       if (error instanceof StoreError) throw new DocRequestError(404, 'not_found', error.message);
       throw error;
     }
-    if (result.restored) this.announce({ tabs: [tabId] }, { by: 'person' });
+    if (result.restored) this.announce({ tabs: [tabId], project: !!this.store.manifest.visuals }, { by: 'person' });
     return { ...result, before };
   }
 
@@ -444,12 +445,20 @@ export class DocHost {
     const object = member.ref?.object ?? member.object;
     const id = typeof member.ref?.id === 'string' ? member.ref.id : '';
     const payload = isRecord(member.payload) ? member.payload : {};
-    if (member.verb === 'read' && object === 'node') return this.readNode(id, payload, viewer);
+    if (member.verb === 'read' && object === 'node' && member.engine !== 'widget') return this.readNode(id, payload, viewer);
     // The deleted tabs (`payload.kind: 'deleted'`) are for those who can restore them.
     if (member.verb === 'read' && object === 'project' && payload.kind === 'deleted' && !canEdit(viewer.role)) return deny('not_writer', 'Only editors can see and restore deleted tabs.');
     // The doc's files, and taking one nothing uses out for everyone.
     if (member.verb === 'read' && object === 'project' && payload.kind === 'files')
-      return { verdict: 'allow', files: listFiles(this.store, this.files()) as unknown as DocJsonObject[], viewer: viewer.id, owner: viewer.role === 'owner', edit: canEdit(viewer.role), now: Date.now() } as unknown as DocCallAnswer;
+      return {
+        verdict: 'allow',
+        files: listFiles(this.store, this.files()).map(file => ({ ...file })),
+        charts: Object.keys(this.store.manifest.visuals ?? {}).length > 0,
+        viewer: viewer.id,
+        owner: viewer.role === 'owner',
+        edit: canEdit(viewer.role),
+        now: Date.now(),
+      };
     if (member.verb === 'update' && object === 'project' && payload.kind === 'delete-file') {
       if (!canEdit(viewer.role)) return deny('not_writer', 'This link cannot edit the doc.');
       const result = deleteUpload(this.store, this.files(), typeof payload.file === 'string' ? payload.file : '', { id: viewer.id, owner: viewer.role === 'owner' });
@@ -458,12 +467,12 @@ export class DocHost {
       return { verdict: 'allow' } as DocCallAnswer;
     }
     if (member.verb === 'read' && object === 'project' && payload.kind !== 'deleted') return { verdict: 'allow', value: this.projectNow() as unknown as DocJsonObject };
-    if (member.verb === 'update' && object === 'node') return this.writeNode(id, payload, request.sess, client, viewer, opId);
+    if (member.verb === 'update' && object === 'node' && member.engine !== 'widget') return this.writeNode(id, payload, request.sess, client, viewer, opId);
     if (!canEdit(viewer.role) && member.verb !== 'read') return deny('not_writer', 'This link cannot edit the doc.');
     const session = this.sessionFor(request.sess, client, viewer) ?? (member.verb === 'read' ? { sess: 'read', next: 0 } : null);
     if (!session) return deny('not_your_session', 'Take a session first.');
     const { $lid: _alias, ...rest } = member as DocMember;
-    const outcome = runPageMember(this.store, rest, person, session, { owner: viewer.role === 'owner' });
+    const outcome = runPageMember(this.store, rest, person, session, { owner: viewer.role === 'owner', editor: canEdit(viewer.role) });
     if (outcome.changes) this.announce(outcome.changes, { by: 'person', except: client });
     return outcome.body as DocCallAnswer;
   }
@@ -552,10 +561,20 @@ export class DocHost {
       this.options.log(`refused ${error.code} at op ${error.opIndex ?? 0}: ${error.message}`);
       return deny(error.code, error.message, { index: error.opIndex ?? 0, data: error.extra as DocJsonObject });
     }
+    let changedDrawing = false;
     if (result.changed) {
+      const deciding = this.store.manifest.visuals && result.results.some(op => op.decided || op.undecided);
+      if (deciding) this.store.begin();
       try {
+        if (deciding) changedDrawing = decideVisuals(this.store.manifest.visuals, tabId, result.results, result.doc.blocks);
         this.store.putDoc(tabId, result.doc, { by: 'human', user: viewer.id, sess: session.sess });
+        if (deciding) this.store.commit();
       } catch (error) {
+        if (deciding) this.store.rollback();
+        if (error instanceof VisualError) {
+          session.next = startNext;
+          return deny(error.code, error.message);
+        }
         if (!(error instanceof StoreError) || (error.code !== 'DOC_TOO_LARGE' && error.code !== 'LOCKED')) throw error;
         // Nothing of the write stays: the ids it took are given back.
         session.next = startNext;
@@ -567,7 +586,7 @@ export class DocHost {
     for (const [suggestId, info] of Object.entries(result.erased)) this.erased.put(tabId, suggestId, info);
     for (const op of result.results) if (op.revived) this.erased.drop(tabId, op.revived);
     const rev = result.doc.rev;
-    if (result.changed) this.announce({ tabs: [tabId] }, { by: 'person', except: client, sess: session.sess, ...(opId ? { opId } : {}) });
+    if (result.changed) this.announce({ tabs: [tabId], project: changedDrawing }, { by: 'person', except: client, sess: session.sess, ...(opId ? { opId } : {}) });
     const decided = result.results.find((op) => op.decided)?.decided;
     const found = result.results.find((op) => op.undecided)?.undecided;
     const undecided = found ? { ...found, rev } : undefined;
