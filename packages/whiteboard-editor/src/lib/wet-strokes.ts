@@ -63,6 +63,6 @@ export function wetPointsKey(points: readonly number[]): string {
 }
 
 /** The cache key of one wet painting: the stroke, its points, width, color and brush, the scheme and the paint scale. */
-export function wetStrokeKey(stroke: WetStrokeFields, scheme: ColorScheme, scale: number): string {
-  return `${stroke.id}|${wetPointsKey(stroke.points)}|${String(stroke.width)}|${stroke.color}|${stroke.brush}|${scheme}|${String(scale)}`;
+export function wetStrokeKey(stroke: WetStrokeFields, scheme: ColorScheme, scale: number, seed?: number): string {
+  return `${stroke.id}|${wetPointsKey(stroke.points)}|${String(stroke.width)}|${stroke.color}|${stroke.brush}|${scheme}|${String(scale)}${seed === undefined ? '' : `|${seed}`}`;
 }

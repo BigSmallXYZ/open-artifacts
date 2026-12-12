@@ -36,6 +36,7 @@ describe('wet brush strokes on the board', () => {
   it('keys a painting by the stroke, its points, width, color and brush, the scheme and the scale', () => {
     const stroke = { id: 'a', points: [0, 0, 10, 4], width: 8, color: 'blue', brush: 'marker' as const };
     const key = wetStrokeKey(stroke, 'light', 2);
+    assert.notEqual(wetStrokeKey(stroke, 'light', 2, 12), wetStrokeKey(stroke, 'light', 2, 42));
     assert.equal(wetStrokeKey({ ...stroke, points: [0, 0, 10, 4] }, 'light', 2), key);
     for (const other of [
       wetStrokeKey({ ...stroke, id: 'b' }, 'light', 2),

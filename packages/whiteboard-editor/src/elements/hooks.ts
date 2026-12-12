@@ -15,9 +15,10 @@
  */
 
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { elementBoundsWithTitle, type BoardElement, type ElementId, type ElementMeasures, type ImageElement } from '@openartifactsai/whiteboard-core';
+import { elementBoundsWithTitle, type BoardElement, type Box, type ElementId, type ElementMeasures, type ImageElement } from '@openartifactsai/whiteboard-core';
 import { drawnImagePen, drawnImagePenFor, type DrawnPen } from '../export/drawn-svg.ts';
 import { boardToScreen, type Rect } from '../lib/camera.ts';
+import { overlapsAnyBox, styledDrawingBoxes } from '../lib/line-edges.ts';
 import { useBoard, type BoardState } from '../state/board.ts';
 import { useCamera } from '../state/camera.ts';
 import { reportMeasure, useMeasures } from '../state/measures.ts';
@@ -196,4 +197,10 @@ export function useElementScreenRect(id: ElementId | null): Rect | undefined {
 export function useDrawnPen(image: ImageElement | undefined): DrawnPen {
   const scheme = useColorScheme();
   return useBoard((state) => (image === undefined ? drawnImagePen(scheme) : drawnImagePenFor(image, state.board.content.elements, scheme)));
+}
+
+/** Whether a line lying in `box` gets a paper edge: it is on a dark board, over a styled drawing. */
+export function useLineEdged(box: Box | undefined): boolean {
+  const scheme = useColorScheme();
+  return useBoard((state) => box !== undefined && overlapsAnyBox(box, styledDrawingBoxes(state.board.content.elements, scheme)));
 }

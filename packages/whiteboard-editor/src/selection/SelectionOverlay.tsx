@@ -100,7 +100,9 @@ import { closeSizeFields, openCropFields, useSizeFields } from '../services/size
 import { dropCropAfterChange } from '../services/crop.ts';
 import { inkPaintsWet } from '../services/wet-ink.ts';
 import { driveFromHandle, surfaceOf } from './drive.ts';
-import { registerInkPath, useInteraction, type ArrowDraft, type GuideLine, type InkLook } from './store.ts';
+import { registerInkEdgePath, registerInkPath, useInteraction, type ArrowDraft, type GuideLine, type InkLook } from './store.ts';
+import { LINE_EDGE, edgesLinesInHand } from '../lib/line-edges.ts';
+import { useDrawingPaint } from '../state/drawing-paint.ts';
 import {
   arrowEndGesture,
   arrowLegGesture,
@@ -272,6 +274,8 @@ interface MarksProps {
   lasso: readonly Point[] | null;
   /** Where a long press on empty board is held. */
   holdRing: Point | null;
+  /** The line being drawn gets a paper edge (see `lib/line-edges.ts`). */
+  edged: boolean;
 }
 
 /** What a click on the hovered side dot would add: the faint item. */
@@ -280,7 +284,7 @@ interface DotOffer {
 }
 
 /** The passive marks: guides, rubber band, outlines, the pen stroke and the arrow being drawn. */
-function Marks({ camera, scheme, marquee, guides, hover, section, connect, hairlines, groups, arrowLines, draft, ink, offer, lasso, holdRing }: MarksProps): ReactNode {
+function Marks({ camera, scheme, marquee, guides, hover, section, connect, hairlines, groups, arrowLines, draft, ink, offer, lasso, holdRing, edged }: MarksProps): ReactNode {
   const zoom = camera.zoom;
   const draftLook = draft ? draftArrowLook(draft.from, draft.to, draft.bow, draft.weight) : undefined;
   return (
@@ -325,6 +329,12 @@ function Marks({ camera, scheme, marquee, guides, hover, section, connect, hairl
         {marquee ? <AreaMarquee className="wb-sel-marquee" box={marquee} zoom={zoom} /> : null}
         {lasso ? <path className="wb-sel-lasso" d={lassoPath(lasso)} strokeWidth={2 / zoom} strokeDasharray={`${6 / zoom} ${6 / zoom}`} /> : null}
         {holdRing ? <circle className="wb-sel-hold-ring" cx={holdRing.x} cy={holdRing.y} r={HOLD_RING_PX / 2 / zoom} vectorEffect="non-scaling-stroke" /> : null}
+        {draftLook && draft && edged ? (
+          <g className="wb-line-edge" strokeWidth={draftLook.width + 2 * LINE_EDGE}>
+            <path d={draftLook.line} />
+            {draftLook.head !== undefined ? <path d={draftLook.head} /> : null}
+          </g>
+        ) : null}
         {draftLook && draft ? (
           <g className="wb-sel-draft" stroke={inkPaint(draft.color, scheme)} strokeWidth={draftLook.width}>
             <path d={draftLook.line} />
@@ -333,8 +343,11 @@ function Marks({ camera, scheme, marquee, guides, hover, section, connect, hairl
         ) : null}
         {ink?.brush !== undefined && ink.points !== undefined && !inkPaintsWet(ink.brush) ? (
           <g className="wb-sel-brush">
-            <BrushPaint stroke={{ points: ink.points, width: ink.width, color: ink.color, brush: ink.brush }} scheme={scheme} />
+            <BrushPaint stroke={{ points: ink.points, width: ink.width, color: ink.color, brush: ink.brush }} scheme={scheme} edged={edged} />
           </g>
+        ) : null}
+        {edged && ink !== null && ink.brush === undefined ? (
+          <path ref={registerInkEdgePath} className="wb-line-edge" strokeWidth={(ink.filled ? 0 : ink.width) + 2 * LINE_EDGE} style={ink.filled ? { fill: 'var(--wb-paper)' } : undefined} />
         ) : null}
         {/* The pen preview: its `d` is written straight from the pen gesture (no render per sample). */}
         <path
@@ -827,6 +840,8 @@ export function SelectionOverlay(): ReactNode {
   const lasso = useInteraction((state) => state.lasso);
   const holdRing = useInteraction((state) => state.holdRing);
   const scheme = useColorScheme();
+  const painting = useDrawingPaint((state) => state.on !== null);
+  const edged = useBoard((state) => edgesLinesInHand(state.board.content.elements, scheme)) && !painting;
   const coarse = useCoarsePointer();
 
   // Crop mode ends when the image is no longer the selection.
@@ -994,6 +1009,7 @@ export function SelectionOverlay(): ReactNode {
         offer={offer}
         lasso={lasso}
         holdRing={holdRing}
+        edged={edged}
       />
       {screen && croppingImage === undefined && !titling ? (
         <div className="wb-sel-frame" data-locked={locked || undefined} data-thin={typing || pickedLayer !== undefined || undefined} data-sides={handles.length === 2 || undefined} data-bare={opened || undefined} style={{ ...frameStyle(screen), ...(lone?.type === 'table' ? { borderRadius: TABLE_RADIUS * camera.zoom } : {}) }}>

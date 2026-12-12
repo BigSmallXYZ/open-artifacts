@@ -12,6 +12,9 @@ flowing arrows, and the portable board file. There is no PDF export: print or co
 **Sharing and copies.** Share, in the title menu, decides who can open the board and how. Copy link to item, section or
 group (⌥⌘L), on the right-click menu, gives a link that opens the board on that thing. Duplicate, in the title menu, makes a copy.
 
+Copying a single drawing also puts a PNG on the clipboard when the browser allows it. That image includes the
+visible brushwork, new colours and erasures. Pasting on the board keeps the drawing editable.
+
 **Going back.** Undo (⌘Z) takes back only that person's own changes: never yours, never a colleague's. When they want
 something of yours gone, remove it yourself. Version history, in the title menu, shows the board as it was and puts back
 the whole board or the items they pick.
@@ -28,6 +31,12 @@ Table), Media, Stickers and Comment. Pictures and videos come in by Media or by 
 are dropped or pasted; a video over the limit is made smaller first where the browser can, otherwise refused. Rows
 and columns copied out of a spreadsheet come in as a table when pasted. Connect to…, on an item's right-click menu,
 draws an arrow from it to another item.
+
+**Drawing on a picture.** Select a styled drawing, or double-click to pick a layer, then choose Draw. Drag to draw.
+Click a filled shape with Marker (Brush in watercolour) to change its colour, except on blueprints. From the keyboard,
+Tab to Shapes to color, move with the arrows and press Enter. With Single-key shortcuts on, P opens Draw for the
+selection, W picks Eraser and `[` and `]` change size. Layers offers Hide edits and Show edits. Eraser → Clear edits
+removes changes on the chosen layer, or on the entire drawing if no layer was selected.
 
 **Changing things.** Text size takes any size from 8 to 400 pixels in its Custom row, and so does `size`. A table cell
 has Fill color, which also turns on a Heat map for its column or row, as the right-click menu does. Group is ⌘G and Lock

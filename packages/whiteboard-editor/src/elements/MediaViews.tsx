@@ -13,7 +13,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent a
 import { flushSync } from 'react-dom';
 import { ArrowUpRight, Play } from 'lucide-react';
 import { FACE_STICKER_ART, IMAGE_FRAME_PADDING, elementTurn, imageAltText, imageCropCss, imageDrawingLook, isSvgBase64DataUrl, rotatedBoundingBox, stickerDrawingOf, stickerLabel, type ColorScheme, type ElementId, type ImageElement, type StickerElement } from '@openartifactsai/whiteboard-core';
-import { drawnImageSrc, drawnPenScheme } from '../export/drawn-svg.ts';
+import { drawnImageSrc, drawnPenScheme, type DrawnPen } from '../export/drawn-svg.ts';
 import { isRasterLook } from '../lib/drawing-looks.ts';
 import { lookRequestKey, requestDrawingLook, retainDrawingLook, type LookRequest } from '../services/drawing-looks.ts';
 import { announce, notify } from '../services/announce.ts';
@@ -50,6 +50,7 @@ import {
   videoPressAction,
   type VideoPlayMode,
 } from './video-playback.ts';
+import { PaintingFrame, useDrawingEdits, useEditsDescription, type DrawingUnder } from './DrawingEdits.tsx';
 
 /** Whether a picture is a drawing (shown without a frame). */
 function isDrawing(src: string): boolean {
@@ -112,6 +113,19 @@ function usePaintedLook(request: LookRequest | undefined, view: RefObject<HTMLDi
 /* Picture and video                                                        */
 /* ------------------------------------------------------------------------ */
 
+/** The drawing without a layer rubbed out on its own, in the drawing's look, where that layer was rubbed out. */
+function LayerUnderView({ look, under, pen, crop }: { look: ImageElement; under: DrawingUnder; pen: DrawnPen; crop: ViewStyle | undefined }) {
+  const view = useRef<HTMLDivElement>(null);
+  const scale = useDrawingLooks((state) => state.scale);
+  const shown = { ...look, src: under.src };
+  const { url, dropKept } = usePaintedLook(textureRequest(shown, drawnPenScheme(pen), scale), view);
+  return (
+    <div ref={view} className="wb-image-clip wb-under" style={under.style} aria-hidden="true">
+      <img src={url ?? drawnImageSrc(shown, pen)} alt="" draggable={false} style={crop} {...(url !== undefined ? { onError: () => dropKept(url) } : {})} />
+    </div>
+  );
+}
+
 /** A picture or video, framed and taped unless it is a drawing; optionally linked. */
 export const ImageView = memo(function ImageView({ element }: { element: ImageElement }) {
   const pen = useDrawnPen(element);
@@ -126,6 +140,9 @@ export const ImageView = memo(function ImageView({ element }: { element: ImageEl
   const src = painted ?? (plain ? drawnImageSrc(look, pen) : resolveAssetUrl(element.src));
   const style: ViewStyle = { left: element.x, top: element.y, width: element.w, height: element.h, ...rotationStyle(element), ...(plain ? {} : { padding: IMAGE_FRAME_PADDING }) };
   const crop = element.crop ? (imageCropCss(element.crop) as ViewStyle) : undefined;
+  const edits = useDrawingEdits(element, pen);
+  const editsWords = useEditsDescription(element);
+  const editsId = editsWords !== '' ? `${element.id}-edits` : undefined;
   const media =
     element.video !== undefined ? (
       <BoardVideo id={element.id} src={resolveAssetUrl(element.video)} poster={src} crop={crop} />
@@ -140,7 +157,7 @@ export const ImageView = memo(function ImageView({ element }: { element: ImageEl
   const current = useCurrentItemHints((state) => state.id === element.id);
   const parts = current ? screenSketchSummary(element) : '';
   const partsId = parts !== '' ? sketchPartsId(element.id) : undefined;
-  const describedBy = [partsId, item['aria-describedby'], askId].filter((id) => id !== undefined).join(' ');
+  const describedBy = [partsId, editsId, item['aria-describedby'], askId].filter((id) => id !== undefined).join(' ');
   return (
     <div
       {...item}
@@ -150,7 +167,19 @@ export const ImageView = memo(function ImageView({ element }: { element: ImageEl
       style={style}
       {...(element.video !== undefined ? { onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => watchVideoPress(event, element.id) } : {})}
     >
-      <div className="wb-image-clip">{media}</div>
+      {edits.unders.map((under) => (
+        <LayerUnderView key={under.layer} look={look} under={under} pen={pen} crop={crop} />
+      ))}
+      <div className="wb-image-clip" style={edits.clipStyle}>
+        {media}
+      </div>
+      {edits.over}
+      {editsId !== undefined ? (
+        <span id={editsId} hidden>
+          {editsWords}
+        </span>
+      ) : null}
+      {plain ? <PaintingFrame element={element} /> : null}
       {element.sketch !== undefined ? <SketchWords element={element} style={look.style} scheme={scheme} /> : null}
       {partsId !== undefined ? <span id={partsId} hidden>{parts}</span> : null}
       {notDrawn !== undefined ? (

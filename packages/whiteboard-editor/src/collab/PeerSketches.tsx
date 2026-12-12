@@ -12,13 +12,14 @@ import { FIRST_PAGE_ID, type ColorScheme } from '@openartifactsai/whiteboard-cor
 import { BrushPaint } from '../elements/BrushPaint.tsx';
 import { elementInkColor } from '../export/look.ts';
 import { draftArrowLook } from '../lib/arrow-draft.ts';
+import { LINE_EDGE, edgesLinesInHand } from '../lib/line-edges.ts';
 import { useColorScheme } from '../state/theme.ts';
 import { useBoard } from '../state/board.ts';
 import { usePeerGestures } from './live-gestures.ts';
 import { handSketches, type PeerHand } from './peer-hands.ts';
 import { useCollabPeers } from './peers.ts';
 
-const PeerSketch = memo(function PeerSketch({ hand, scheme }: { hand: PeerHand; scheme: ColorScheme }) {
+const PeerSketch = memo(function PeerSketch({ hand, scheme, edged }: { hand: PeerHand; scheme: ColorScheme; edged: boolean }) {
   const sketches = useMemo(() => handSketches(hand.frame), [hand.frame]);
   if (sketches.length === 0) return null;
   return (
@@ -26,14 +27,29 @@ const PeerSketch = memo(function PeerSketch({ hand, scheme }: { hand: PeerHand; 
       {sketches.map((sketch) => {
         const ink = elementInkColor(sketch, scheme);
         if (sketch.kind === 'ink' && sketch.brush !== undefined)
-          return <BrushPaint key="ink" stroke={{ points: sketch.points, width: sketch.width, color: sketch.color, brush: sketch.brush }} scheme={scheme} />;
-        if (sketch.kind === 'ink')
-          return sketch.filled ? <path key="ink" d={sketch.d} style={{ fill: ink, stroke: 'none' }} /> : <path key="ink" d={sketch.d} stroke={ink} strokeWidth={sketch.width} />;
+          return <BrushPaint key="ink" stroke={{ points: sketch.points, width: sketch.width, color: sketch.color, brush: sketch.brush }} scheme={scheme} edged={edged} />;
+        if (sketch.kind === 'ink') {
+          const edge = edged ? <path className="wb-line-edge" d={sketch.d} strokeWidth={(sketch.filled ? 0 : sketch.width) + 2 * LINE_EDGE} style={sketch.filled ? { fill: 'var(--wb-paper)' } : undefined} /> : null;
+          return (
+            <g key="ink">
+              {edge}
+              {sketch.filled ? <path d={sketch.d} style={{ fill: ink, stroke: 'none' }} /> : <path d={sketch.d} stroke={ink} strokeWidth={sketch.width} />}
+            </g>
+          );
+        }
         const look = draftArrowLook({ x: sketch.x1, y: sketch.y1 }, { x: sketch.x2, y: sketch.y2 }, sketch.bow, undefined);
         return (
-          <g key="draft" stroke={ink} strokeWidth={look.width}>
-            <path d={look.line} />
-            {look.head !== undefined ? <path d={look.head} /> : null}
+          <g key="draft">
+            {edged ? (
+              <g className="wb-line-edge" strokeWidth={look.width + 2 * LINE_EDGE}>
+                <path d={look.line} />
+                {look.head !== undefined ? <path d={look.head} /> : null}
+              </g>
+            ) : null}
+            <g stroke={ink} strokeWidth={look.width}>
+              <path d={look.line} />
+              {look.head !== undefined ? <path d={look.head} /> : null}
+            </g>
           </g>
         );
       })}
@@ -47,6 +63,7 @@ export function PeerSketches() {
   const peers = useCollabPeers((state) => state.peers);
   const page = useBoard((state) => state.page);
   const scheme = useColorScheme();
+  const edged = useBoard((state) => edgesLinesInHand(state.board.content.elements, scheme));
   const here = [...hands.values()].filter((hand) => {
     const peer = peers.get(hand.peer);
     return peer === undefined || (peer.page ?? FIRST_PAGE_ID) === page;
@@ -55,7 +72,7 @@ export function PeerSketches() {
   return (
     <>
       {here.map((hand) => (
-        <PeerSketch key={hand.peer} hand={hand} scheme={scheme} />
+        <PeerSketch key={hand.peer} hand={hand} scheme={scheme} edged={edged} />
       ))}
     </>
   );

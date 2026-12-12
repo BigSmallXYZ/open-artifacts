@@ -17,7 +17,8 @@ import { toast } from '@openartifactsai/ui';
 import { PAGE_CARD_TOP_LEVEL, boardPages, hasFlowingArrow, pageAncestors, pageContent, pagePicture, type BoardElement, type ColorScheme, type PageId } from '@openartifactsai/whiteboard-core';
 import { boardPngFilename, EXPORT_MAX_PX, exportFrameFor } from '../export/frame.ts';
 import type { PageCardFace } from '../export/paint.ts';
-import { exportBoardFile } from '../export/board-file.ts';
+import { exportBoardFile, type BoardFileDownload } from '../export/board-file.ts';
+import { BOARD_FILE_IMAGE_MAX_SCALE } from '../export/file-budget.ts';
 import { exportBoardGif } from '../export/gif.ts';
 import { FLOW_GIF_MAX_PX, FLOW_VIDEO_MAX_PX } from '../export/flow-frames.ts';
 import { canEncodeBoardVideo, exportBoardMp4 } from '../export/mp4.ts';
@@ -232,6 +233,18 @@ export async function renderBoardMp4(options: RenderBoardPngOptions = {}): Promi
   }
 }
 
+/** Keeps a drawing's texture in both the preview and its embedded picture. */
+export async function renderBoardFile(title?: string): Promise<BoardFileDownload> {
+  const { board, page } = useBoard.getState();
+  const measures = currentMeasures();
+  const painted = await paintLooksForExport(board.content.elements, 'light', BOARD_FILE_IMAGE_MAX_SCALE);
+  try {
+    return await exportBoardFile({ board: title === undefined ? board : { ...board, title }, page, measures, looks: painted.looks });
+  } finally {
+    painted.release();
+  }
+}
+
 /** What is known of the host's own name for the board (see `lib/export-title.ts`). */
 let hostName: HostName | null = null;
 
@@ -270,7 +283,7 @@ async function produce(format: ExportFormat): Promise<{ name: string; data: Blob
     const data = await renderBoardMp4({ title });
     return data ? { name: boardPngFilename(title, 'mp4'), data } : undefined;
   }
-  const { name, data } = await exportBoardFile({ board: { ...board, title }, page: useBoard.getState().page, measures: currentMeasures() });
+  const { name, data } = await renderBoardFile(title);
   return { name, data };
 }
 

@@ -44,12 +44,16 @@ import { ShapesButton, ShapesTray } from './ShapesChoices.tsx';
 import { StickerPicker } from './StickerPicker.tsx';
 import { FoldDivider, FoldGroup, FoldToolbar } from '@openartifactsai/editor-kit/react';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromePopover, Tip, TipGroup, ToolButton } from './chrome.tsx';
+import { pickWhilePainting } from '../services/drawing-paint.ts';
+import { useDrawingPaint } from '../state/drawing-paint.ts';
+import { PaintTray } from './PaintTray.tsx';
 
 /** File types the picture picker accepts. */
 export const PICTURE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/avif,image/bmp,image/heic,image/heif,image/tiff,video/mp4,video/webm,video/quicktime';
 
 /** Picks a tool from a toolbar button: the active tool again goes back to Select. */
 function pickFromButton(next: ToolPick): void {
+  if (pickWhilePainting(next, 'button')) return;
   const state = useTool.getState();
   const shown = state.handOverride ? 'hand' : state.tool;
   if (next.tool !== 'select' && next.tool === state.tool && next.tool === shown && (next.tool !== 'shape' || next.kind === state.shapeKind) && (next.pen === undefined || next.pen === state.kit.pen)) {
@@ -70,11 +74,12 @@ export function BoardFoot() {
   const lingering = useLingering(drawing, CASE_LEAVE_MS);
   const caseShown = drawing || (lingering && canEdit && caseLeavesSlowly(tool, reducedMotion));
   const trayShapes = canEdit && touch && shapesButtonTools(phone).includes(tool);
+  const painting = useDrawingPaint((state) => state.on !== null) && drawing;
   return (
     <div className="wb-foot" data-wb-chrome="" data-wb-region="toolbar">
       <TipGroup>
         <JumpBack />
-        {caseShown ? <PencilCase leaving={!drawing} /> : null}
+        {painting ? <PaintTray /> : caseShown ? <PencilCase leaving={!drawing} /> : null}
         {canEdit && tool === 'arrow' ? <DrawTray /> : null}
         {trayShapes ? <ShapesTray phone={phone} /> : null}
         <BoardToolbar touch={touch} phone={phone} />

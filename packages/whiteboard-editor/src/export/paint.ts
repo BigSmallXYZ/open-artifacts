@@ -97,6 +97,8 @@ import {
   brushStrokeDrawing,
   strokeDrawing,
   strokePointsToPath,
+  arrowLineBounds,
+  elementBounds,
   tableCellPaints,
   tableCellTextAlign,
   tableColumnIds,
@@ -134,9 +136,12 @@ import { emojiArtKey } from '../lib/noto-emoji.ts';
 import { paintPictureMarks, stickerPicture } from '../lib/sticker-picture.ts';
 import { sketchWordInk } from '../lib/screen-sketch.ts';
 import { embedPageBox, EMBED_PAGE_INSET } from '../lib/embed-shots.ts';
-import { pencilGrainTile } from '../lib/pencil-grain.ts';
 import type { ExportFrame } from './frame.ts';
 import { wetStrokePictures, type WetStrokePictures } from './wet-strokes.ts';
+import { layBrushLayers, paintEditedDrawing, paintsDrawingEdits, type DrawPicture } from './drawing-edits.ts';
+import { drawingSize, layerCoverKey, layerUnderKey } from '../lib/drawing-paint.ts';
+import { LINE_EDGE, overlapsAnyBox, styledDrawingBoxes } from '../lib/line-edges.ts';
+import { drawnImagePenFor } from './drawn-svg.ts';
 import {
   EXPORT_CARD_COLORS,
   FACE_STICKER_RING_COLOR,
@@ -294,6 +299,8 @@ interface PaintScope {
   dark: boolean;
   palette: (typeof BOARD_THEME_COLORS)[ColorScheme];
   wet: WetStrokePictures;
+  /** Bounds of the styled drawings lines get a paper edge over. */
+  edgeBoxes: readonly Box[];
 }
 
 /** Paints an arrow: its line (knocked out under text it crosses), heads and label. */
@@ -311,27 +318,42 @@ function paintArrow(scope: PaintScope, el: ArrowElement): void {
   ctx.lineJoin = 'round';
   if (el.dash) ctx.setLineDash([...fittedArrowDash(line, heads, look)]);
   if (el.dash && el.flow) ctx.lineDashOffset = arrowFlowDashOffset(options.flowPhase ?? 0, arrowFlowsBackward(el));
-  ctx.save();
-  for (const knockout of arrowTextKnockouts(el, placedLine, byId, options.measures)) ctx.clip(new Path2D(rectPathData(options.frame.board) + rectPathData(knockout)), 'evenodd');
-  ctx.stroke(new Path2D(arrowPathData(line, heads)));
-  ctx.restore();
+  const bounds = arrowLineBounds(placedLine);
+  const edged = overlapsAnyBox({ x: bounds.x0, y: bounds.y0, w: bounds.x1 - bounds.x0, h: bounds.y1 - bounds.y0 }, scope.edgeBoxes);
+  const dash = ctx.getLineDash();
+  const strokeArrow = (): void => {
+    ctx.save();
+    for (const knockout of arrowTextKnockouts(el, placedLine, byId, options.measures)) ctx.clip(new Path2D(rectPathData(options.frame.board) + rectPathData(knockout)), 'evenodd');
+    ctx.stroke(new Path2D(arrowPathData(line, heads)));
+    ctx.restore();
+    ctx.setLineDash([]);
+    (['from', 'to'] as const).forEach((end, index) => {
+      const kind = heads[index];
+      const endLook = ends[index]!;
+      const tip = end === 'from' ? { x: line.x1, y: line.y1 } : { x: line.x2, y: line.y2 };
+      const from = arrowEndNeighbor(line, end);
+      if (kind === 'arrow') ctx.stroke(new Path2D(arrowHeadPathData(tip, from, endLook, el.dash)));
+      if (kind === 'circle') {
+        const dot = arrowRingCenter(tip, from, endLook.ring);
+        ctx.beginPath();
+        ctx.arc(dot.x, dot.y, endLook.ring, 0, 2 * Math.PI);
+        ctx.fillStyle = palette.paper;
+        ctx.fill();
+        ctx.stroke();
+      }
+    });
+    ctx.setLineDash(dash);
+  };
+  if (edged) {
+    ctx.save();
+    ctx.strokeStyle = palette.paper;
+    ctx.lineWidth = look.width + 2 * LINE_EDGE;
+    strokeArrow();
+    ctx.restore();
+  }
+  strokeArrow();
   ctx.setLineDash([]);
   ctx.lineDashOffset = 0;
-  (['from', 'to'] as const).forEach((end, index) => {
-    const kind = heads[index];
-    const endLook = ends[index]!;
-    const tip = end === 'from' ? { x: line.x1, y: line.y1 } : { x: line.x2, y: line.y2 };
-    const from = arrowEndNeighbor(line, end);
-    if (kind === 'arrow') ctx.stroke(new Path2D(arrowHeadPathData(tip, from, endLook, el.dash)));
-    if (kind === 'circle') {
-      const dot = arrowRingCenter(tip, from, endLook.ring);
-      ctx.beginPath();
-      ctx.arc(dot.x, dot.y, endLook.ring, 0, 2 * Math.PI);
-      ctx.fillStyle = palette.paper;
-      ctx.fill();
-      ctx.stroke();
-    }
-  });
   paintArrowLabel(scope, el, placedLine, heads);
   ctx.restore();
 }
@@ -796,17 +818,53 @@ export function drawSketchWords(ctx: Ctx, el: ImageElement, scheme: ColorScheme)
   ctx.restore();
 }
 
+interface DrawingPaint extends Pick<PaintOptions, 'images' | 'imageSources'> {
+  scale: number;
+  wet: WetStrokePictures;
+  chalk?: boolean;
+}
+
+/** Paints the drawing in its own box, leaving position and rotation to the caller. */
+export function drawDrawing(ctx: Ctx, el: ImageElement, img: HTMLImageElement, options: DrawingPaint): boolean {
+  const draw = croppedDrawing(el, img);
+  if (!paintsDrawingEdits(el)) {
+    draw(ctx);
+    return true;
+  }
+  const size = drawingSize(el.src);
+  const edited = size && paintEditedDrawing(el, size, options.scale, options.chalk === true, options.wet, draw, {
+    under: (layer) => loadedPicture(options, el, layerUnderKey(el.id, layer)),
+    cover: (layer) => loadedPicture(options, el, layerCoverKey(el.id, layer)),
+  });
+  if (!edited) {
+    // Never substitute the uncut original for a drawing with parts erased.
+    if (Object.values(el.brushed ?? {}).some((stroke) => stroke.tool === 'away' && !stroke.spares)) return false;
+    draw(ctx);
+    return true;
+  }
+  ctx.drawImage(edited, 0, 0, el.w, el.h);
+  edited.width = 0;
+  return true;
+}
+
 /** Paints a picture (white frame, crop, tape) or a drawing (as is, cropped). */
 function paintImage(scope: PaintScope, el: ImageElement, turn: number): void {
   const { ctx, options } = scope;
   const img = options.images.get(options.imageSources.get(el.id) ?? el.src);
   const natural = img ? { w: img.naturalWidth, h: img.naturalHeight } : undefined;
   if (isSvgBase64DataUrl(el.src)) {
-    if (!img || !natural) return;
-    const view = el.crop ? imageCropNormalizedViewport(el, natural, el.crop) : undefined;
-    if (view) ctx.drawImage(img, view.x * natural.w, view.y * natural.h, view.w * natural.w, view.h * natural.h, el.x, el.y, el.w, el.h);
-    else ctx.drawImage(img, el.x, el.y, el.w, el.h);
-    drawSketchWords(ctx, el, options.scheme);
+    if (!img) return;
+    ctx.save();
+    ctx.translate(el.x, el.y);
+    const shown = drawDrawing(ctx, el, img, {
+      images: options.images,
+      imageSources: options.imageSources,
+      scale: options.frame.scale,
+      wet: scope.wet,
+      chalk: paintsDrawingEdits(el) && drawnImagePenFor(el, options.elements, options.scheme) === 'chalk',
+    });
+    ctx.restore();
+    if (shown) drawSketchWords(ctx, el, options.scheme);
     return;
   }
   ctx.save();
@@ -836,6 +894,22 @@ function paintImage(scope: PaintScope, el: ImageElement, turn: number): void {
   ctx.restore();
 }
 
+function loadedPicture(options: DrawingPaint, el: ImageElement, key: string): DrawPicture | undefined {
+  const source = options.imageSources.get(key);
+  const img = source === undefined ? undefined : options.images.get(source);
+  return img && img.naturalWidth > 0 ? croppedDrawing(el, img) : undefined;
+}
+
+/** The picture and every layer used with it share the same crop. */
+function croppedDrawing(el: ImageElement, img: HTMLImageElement): DrawPicture {
+  const [w, h] = [img.naturalWidth, img.naturalHeight];
+  const cut = el.crop ? imageCropNormalizedViewport(el, { w, h }, el.crop) : undefined;
+  return (at) => {
+    if (cut) at.drawImage(img, cut.x * w, cut.y * h, cut.w * w, cut.h * h, 0, 0, el.w, el.h);
+    else at.drawImage(img, 0, 0, el.w, el.h);
+  };
+}
+
 /** Paints a brush stroke: in wet paint for the crayon, the marker and the brush (`wet-strokes.ts`), else as its vector layers (see `brush-strokes.ts`). */
 function paintBrushStroke(scope: PaintScope, el: StrokeElement, brush: StrokeBrush): void {
   const { ctx } = scope;
@@ -848,26 +922,10 @@ function paintBrushStroke(scope: PaintScope, el: StrokeElement, brush: StrokeBru
     ctx.restore();
     return;
   }
-  const drawing = brushStrokeDrawing({ points: el.points, width: el.width, color: el.color, brush }, scope.options.scheme);
   ctx.save();
   ctx.translate(el.x, el.y);
-  ctx.scale(drawing.scale, drawing.scale);
   if (!scope.dark) ctx.globalCompositeOperation = 'multiply';
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const layer of drawing.layers) {
-    ctx.globalAlpha = layer.opacity;
-    const path = new Path2D(layer.d);
-    if (layer.kind === 'fill') {
-      ctx.fillStyle = layer.color;
-      ctx.fill(path, 'nonzero');
-      continue;
-    }
-    const grain = layer.grain === true ? pencilGrainTile(layer.color) : undefined;
-    ctx.strokeStyle = (grain !== undefined ? ctx.createPattern(grain, 'repeat') : null) ?? layer.color;
-    ctx.lineWidth = layer.width;
-    ctx.stroke(path);
-  }
+  layBrushLayers(ctx, brushStrokeDrawing({ points: el.points, width: el.width, color: el.color, brush }, scope.options.scheme));
   ctx.restore();
 }
 
@@ -887,12 +945,31 @@ function paintElement(scope: PaintScope, el: BoardElement, turn: number): void {
     case 'text':
       return paintText(scope, el);
     case 'stroke': {
+      const box = elementBounds(el);
+      const edged = box !== undefined && (el.brush === undefined || el.brush === 'pencil') && overlapsAnyBox(box, scope.edgeBoxes);
+      const drawing = strokeDrawing(el);
+      if (edged) {
+        ctx.save();
+        ctx.translate(el.x, el.y);
+        ctx.strokeStyle = scope.palette.paper;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (el.brush === undefined && drawing.filled) {
+          ctx.fillStyle = scope.palette.paper;
+          ctx.lineWidth = 2 * LINE_EDGE;
+          ctx.fill(new Path2D(drawing.d), 'nonzero');
+          ctx.stroke(new Path2D(drawing.d));
+        } else {
+          ctx.lineWidth = el.width + 2 * LINE_EDGE;
+          ctx.stroke(new Path2D(strokePointsToPath(el.points)));
+        }
+        ctx.restore();
+      }
       if (el.brush !== undefined) return paintBrushStroke(scope, el, el.brush);
       ctx.save();
       ctx.translate(el.x, el.y);
       ctx.globalAlpha = scope.dark ? 0.95 : 0.92;
       if (!scope.dark) ctx.globalCompositeOperation = 'multiply';
-      const drawing = strokeDrawing(el);
       if (drawing.filled) {
         ctx.fillStyle = themedInkColor(el.color, options.scheme);
         ctx.fill(new Path2D(drawing.d), 'nonzero');
@@ -998,6 +1075,7 @@ export function drawBoardCanvas(options: PaintOptions): HTMLCanvasElement {
     dark: scheme === 'dark',
     palette,
     wet: options.wetStrokes ?? wetStrokePictures(),
+    edgeBoxes: styledDrawingBoxes(elements, scheme),
   };
 
   const items = options.itemsOnly;

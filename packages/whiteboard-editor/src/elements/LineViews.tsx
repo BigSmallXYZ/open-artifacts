@@ -23,6 +23,7 @@ import {
   arrowStrokeLook,
   arrowTextKnockouts,
   cachedStrokePath,
+  elementBounds,
   fittedArrowDash,
   getTextMetricsEpoch,
   layoutBoxResolver,
@@ -49,7 +50,8 @@ import { isRightToLeftText } from '../export/text-layout.ts';
 import { reportMeasure } from '../state/measures.ts';
 import { useColorScheme } from '../state/theme.ts';
 import { editTextActionLabel } from './describe.ts';
-import { useBoardDerived } from './hooks.ts';
+import { useBoardDerived, useLineEdged } from './hooks.ts';
+import { LINE_EDGE } from '../lib/line-edges.ts';
 import { useItemProps } from './item.tsx';
 import { rotationStyle, type ViewStyle } from './style.ts';
 import { TextEditor, useEditing, writeArrowLabel } from './TextEditor.tsx';
@@ -75,10 +77,14 @@ export const StrokeView = memo(function StrokeView({ element }: { element: Strok
   const style: ViewStyle = { left: bounds.x, top: bounds.y, width: bounds.w, height: bounds.h, transformOrigin: '50% 50%', ...rotationStyle(element) };
   const hitWidth = element.width * strokeWidestFactor(element);
   const { brush } = element;
+  const edged = useLineEdged(elementBounds(element));
   return (
     <svg {...item} className="wb-el wb-stroke" data-wb-brush={brush} style={style} viewBox={`${bounds.x - element.x} ${bounds.y - element.y} ${bounds.w} ${bounds.h}`}>
+      {edged && brush === undefined ? (
+        <path className="wb-line-edge" d={drawing.filled ? drawing.d : d} strokeWidth={(drawing.filled ? 0 : element.width) + 2 * LINE_EDGE} style={drawing.filled ? { fill: 'var(--wb-paper)' } : undefined} />
+      ) : null}
       {brush !== undefined ? (
-        <WetStrokePaint element={element} brush={brush} scheme={scheme} />
+        <WetStrokePaint element={element} brush={brush} scheme={scheme} edged={edged} />
       ) : drawing.filled ? (
         <path className="wb-stroke-ink" d={drawing.d} style={{ fill: color, stroke: 'none' }} />
       ) : (
@@ -120,15 +126,15 @@ function sameDrawing(a: ArrowDrawing | undefined, b: ArrowDrawing | undefined): 
 }
 
 /** The head at one end of an arrow. */
-function ArrowHead({ kind, line, end, color, look, dashed }: { kind: ArrowHeadKind; line: ArrowGeometry; end: 'from' | 'to'; color: string; look: ArrowStrokeLook; dashed: boolean }) {
+function ArrowHead({ kind, line, end, color, look, dashed, width = look.width }: { kind: ArrowHeadKind; line: ArrowGeometry; end: 'from' | 'to'; color: string; look: ArrowStrokeLook; dashed: boolean; width?: number }) {
   if (kind === 'none') return null;
   const tip = end === 'from' ? { x: line.x1, y: line.y1 } : { x: line.x2, y: line.y2 };
   const from = arrowEndNeighbor(line, end);
   if (kind === 'circle') {
     const center = arrowRingCenter(tip, from, look.ring);
-    return <circle cx={center.x} cy={center.y} r={look.ring} fill="var(--wb-paper)" stroke={color} strokeWidth={look.width} />;
+    return <circle cx={center.x} cy={center.y} r={look.ring} fill="var(--wb-paper)" stroke={color} strokeWidth={width} />;
   }
-  return <path d={arrowHeadPathData(tip, from, look, dashed)} fill="none" stroke={color} strokeWidth={look.width} strokeLinecap="round" strokeLinejoin="round" />;
+  return <path d={arrowHeadPathData(tip, from, look, dashed)} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />;
 }
 
 /** Keeps an arrow's label measure in the measures store (and re-measures when fonts load). */
@@ -163,6 +169,8 @@ export const ArrowView = memo(function ArrowView({ element }: { element: ArrowEl
     const arrow = state.byId.get(element.id);
     return arrow?.type === 'arrow' ? arrowDrawing(arrow, editing !== null, state.byId, measures) : undefined;
   }, `${element.id}|${editing !== null}`, sameDrawing);
+  const lineBounds = drawing === undefined ? undefined : arrowLineBounds(drawing.line);
+  const edged = useLineEdged(lineBounds === undefined ? undefined : { x: lineBounds.x0, y: lineBounds.y0, w: lineBounds.x1 - lineBounds.x0, h: lineBounds.y1 - lineBounds.y0 });
   if (!drawing) return null;
   const { heads, knockouts, label } = drawing;
   const rightToLeft = label !== undefined && isRightToLeftText(label.lines.join(' '));
@@ -184,6 +192,8 @@ export const ArrowView = memo(function ArrowView({ element }: { element: ArrowEl
   const d = arrowPathData(line, heads);
   const hitD = arrowPathData(drawing.line, heads);
   const style: ViewStyle = { left: x0, top: y0, width: x1 - x0, height: y1 - y0 };
+  const dash = element.dash ? fittedArrowDash(line, heads, look).join(' ') : undefined;
+  const flow = element.dash && element.flow ? flowingLineProps(arrowFlowsBackward(element)) : {};
   return (
     <>
       <svg {...item} className="wb-el wb-arrow" style={style} viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`}>
@@ -196,6 +206,13 @@ export const ArrowView = memo(function ArrowView({ element }: { element: ArrowEl
           </mask>
         ) : null}
         <g mask={knockouts.length > 0 ? `url(#${maskId})` : undefined}>
+          {edged ? (
+            <g className="wb-line-edge" strokeWidth={look.width + 2 * LINE_EDGE}>
+              <path d={d} strokeDasharray={dash} {...flow} />
+              <ArrowHead kind={heads[0]} line={line} end="from" color="var(--wb-paper)" look={ends[0]} dashed={element.dash} width={look.width + 2 * LINE_EDGE} />
+              <ArrowHead kind={heads[1]} line={line} end="to" color="var(--wb-paper)" look={ends[1]} dashed={element.dash} width={look.width + 2 * LINE_EDGE} />
+            </g>
+          ) : null}
           <path
             d={d}
             fill="none"
@@ -203,8 +220,8 @@ export const ArrowView = memo(function ArrowView({ element }: { element: ArrowEl
             strokeWidth={look.width}
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeDasharray={element.dash ? fittedArrowDash(line, heads, look).join(' ') : undefined}
-            {...(element.dash && element.flow ? flowingLineProps(arrowFlowsBackward(element)) : {})}
+            strokeDasharray={dash}
+            {...flow}
           />
           <ArrowHead kind={heads[0]} line={line} end="from" color={color} look={ends[0]} dashed={element.dash} />
           <ArrowHead kind={heads[1]} line={line} end="to" color={color} look={ends[1]} dashed={element.dash} />

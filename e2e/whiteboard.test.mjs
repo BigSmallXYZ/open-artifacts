@@ -9154,6 +9154,27 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       } finally { await p.close(); }
     });
 
+    it('lets watercolor spread briefly after release unless reduced motion is requested', async () => {
+      const p = await fresh();
+      try {
+        const motion = value => p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+        await motion('no-preference');
+        await pick(p, 'watercolor');
+        await p.evaluate(`window.washes = 0;
+          new MutationObserver(changes => {
+            for (const change of changes) for (const child of change.addedNodes)
+              if (child.matches?.('.wb-watercolor-bloom')) window.washes++;
+          }).observe(document.querySelector('.wb-wet-ink'), { childList: true }); 1`);
+        await scribble(p, 460);
+        assert.ok(await p.waitFor('window.washes === 1', 3000));
+        await motion('reduce');
+        assert.ok(await p.waitFor("!document.querySelector('.wb-watercolor-bloom') && matchMedia('(prefers-reduced-motion: reduce)').matches", 3000));
+        await scribble(p, 470);
+        assert.equal(await p.evaluate('window.washes'), 1, 'the next stroke settles without a bloom');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
     it('lets go of the wet paint in hand on Escape, and of a drying stroke that is undone', { timeout: 60000 }, async () => {
       const p = await fresh();
       try {
@@ -9485,6 +9506,285 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await until(() => highlights().length === count + 1), `cut in two: ${highlights().length - count + 1}`);
         assert.ok(stored().some(el => el.id === 'n2' && el.type === 'note'), 'the note stays');
         await p.press('w');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+  });
+
+  describe('whiteboard draw tools: paint on drawings', { skip: noBrowser }, () => {
+    let board, boardUrl;
+    const mod = process.platform === 'darwin' ? { meta: true } : { ctrl: true };
+    const item = id => `document.querySelector('.wb-layer [data-wb-id="${id}"]')`;
+    const tray = '.wb-brush-tray';
+    const slot = name => `document.querySelector('${tray} [data-slot="${name}"]')`;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" stroke="currentColor" fill="none" stroke-width="3">'
+      + '<g id="sky"><rect width="400" height="120" fill="#bfdbfe"/></g>'
+      + '<g id="hill"><path d="M0 240 L0 140 Q200 40 400 140 L400 240 Z" fill="#16a34a"/></g>'
+      + '<g id="sun"><circle cx="300" cy="70" r="30" fill="#facc15"/></g></svg>';
+    const paintDocs = () => {
+      const dir = path.join(board, 'db/paint');
+      return fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => name.startsWith('d1~')).map(name => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))) : [];
+    };
+    const paint = () => Object.assign({}, ...paintDocs());
+    const strokes = () => Object.values(paint().brushed ?? {});
+    const stored = () => JSON.parse(fs.readFileSync(path.join(board, 'db/elements/d1.json'), 'utf8'));
+    const mouse = (p, type, x, y, buttons) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: 1 });
+    const tap = async (p, [x, y]) => {
+      await mouse(p, 'mouseMoved', x, y, 0);
+      await mouse(p, 'mousePressed', x, y, 1);
+      await mouse(p, 'mouseReleased', x, y, 0);
+    };
+    const drag = async (p, [x0, y0], [x1, y1], steps = 16) => {
+      await mouse(p, 'mouseMoved', x0, y0, 0);
+      await mouse(p, 'mousePressed', x0, y0, 1);
+      for (let i = 1; i <= steps; i++) await mouse(p, 'mouseMoved', x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps, 1);
+      await mouse(p, 'mouseReleased', x1, y1, 0);
+    };
+    const box = p => p.evaluate(`(() => { const r = ${item('d1')}.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`);
+    const at = ([x, y, w, h], u, v) => [x + w * u, y + h * v];
+    const fresh = async () => {
+      fs.rmSync(path.join(board, 'db/paint'), { recursive: true, force: true });
+      const first = await browser.load(boardUrl + '?open_artifacts_bench=1', { ready });
+      await first.evaluate("localStorage.setItem('open-artifacts-whiteboard-letter-keys', '1'); 1");
+      await first.close();
+      const p = await browser.load(boardUrl + '?open_artifacts_bench=1', { ready });
+      assert.ok(await p.waitFor(`${item('d1')} !== null && window.__openArtifactsWhiteboard !== undefined`, 10000));
+      return p;
+    };
+    /** Selects the drawing and opens it for drawing from the selection bar. */
+    const openDrawing = async p => {
+      const rect = await box(p);
+      await tap(p, at(rect, 0.2, 0.2));
+      assert.ok(await p.waitFor(`document.querySelector('[data-testid="wb-brush"]') !== null`, 5000), 'the selection bar offers Draw');
+      assert.equal(await p.evaluate(`document.querySelector('[data-testid="wb-brush"]').getAttribute('aria-label')`), 'Draw on this drawing');
+      await clickOn(p, `document.querySelector('[data-testid="wb-brush"]')`);
+      assert.ok(await p.waitFor(`document.querySelector('${tray}') !== null`, 5000), 'the tray shows');
+      return rect;
+    };
+
+    before(async () => {
+      board = tmpDir('whiteboard-paint-on-drawings');
+      for (const sub of ['db/elements', 'db/board']) fs.mkdirSync(path.join(board, sub), { recursive: true });
+      const elements = {
+        d1: { type: 'image', x: -200, y: -120, w: 400, h: 240, style: 'comic', src: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64') },
+        s1: { type: 'stroke', x: -260, y: 0, points: [0, 0, 520, 0], color: 'ink', width: 4 },
+        a1: { type: 'arrow', from: [-260, 60], to: [260, 60], head: 'end', dash: true, flow: true, color: 'ink' },
+        s2: { type: 'stroke', x: -260, y: 260, points: [0, 0, 200, 0], color: 'ink', width: 4 },
+      };
+      fs.writeFileSync(path.join(board, 'db/board/meta.json'), JSON.stringify({ v: 1, title: 'Paint on drawings', order: Object.keys(elements) }));
+      for (const [id, el] of Object.entries(elements)) fs.writeFileSync(path.join(board, 'db/elements', id + '.json'), JSON.stringify(el));
+      ({ url: boardUrl } = await run.json(['open', board, '--type', 'whiteboard', '--json']));
+    });
+
+    after(async () => {
+      await run?.run(['stop', board]);
+    });
+
+    it('opens a drawing from the selection bar, keeps a crayon stroke in its own document and leaves when pressed outside', async () => {
+      const p = await fresh();
+      try {
+        const rect = await openDrawing(p);
+        assert.deepEqual(await p.evaluate(`[...document.querySelectorAll('${tray} [data-slot]')].map(b => b.getAttribute('aria-label'))`), ['Pen', 'Crayon', 'Marker', 'Eraser']);
+        assert.equal(await p.evaluate(`${slot('fill')}.getAttribute('aria-pressed')`), 'true', 'the marker is in hand at first');
+        assert.ok(await p.evaluate(`[...document.querySelectorAll('${tray} [role="radiogroup"][aria-label="Color"] [role="radio"]')].map(r => r.getAttribute('aria-label')).includes('Green')`), 'the drawing\u2019s own colors');
+        assert.equal(await p.evaluate(`document.querySelector('.wb-brush-frame-label')?.textContent`), 'Edits');
+        await clickOn(p, slot('pencil'));
+        await drag(p, at(rect, 0.15, 0.6), at(rect, 0.7, 0.75));
+        assert.ok(await until(() => strokes().length === 1), 'the stroke is saved');
+        const [laid] = strokes();
+        assert.equal(laid.tool, 'pencil');
+        assert.equal(laid.style, 'comic');
+        assert.ok(laid.color.startsWith('#') && laid.color.length === 7, `a color of the drawing: ${laid.color}`);
+        const element = stored();
+        assert.equal(element.brushed, undefined, 'the strokes are not on the element\u2019s own document');
+        assert.ok(element.paint && Object.keys(element.paint).length > 0, 'it names its paint document');
+        assert.equal(element.edits?.[0]?.did, 'drew', 'the summary of its edits');
+        assert.ok(await p.waitFor(`document.getElementById('d1-edits')?.textContent === 'Edits: 1 stroke. At the bottom.'`, 3000), 'a screen reader hears the edits');
+        await tap(p, [rect[0] + rect[2] + 120, rect[1] + rect[3] + 60]);
+        assert.ok(await p.waitFor(`document.querySelector('${tray}') === null && document.querySelector('.wb-surface').classList.contains('wb-tool-select')`, 3000), 'pressing outside ends drawing');
+        assert.deepEqual(await p.evaluate('window.__openArtifactsWhiteboard.state().selection'), ['d1']);
+        await p.press('z', mod);
+        assert.ok(await until(() => strokes().length === 0), 'undo takes the stroke away');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('previews a mark on the drawing before release and discards it on Escape', async () => {
+      const p = await fresh();
+      try {
+        const rect = await openDrawing(p);
+        await clickOn(p, slot('line'));
+        const end = at(rect, 0.8, 0.7);
+        await mouse(p, 'mousePressed', ...at(rect, 0.2, 0.7), 1);
+        await mouse(p, 'mouseMoved', ...end, 1);
+        const line = "document.querySelector('#wb-d1 .wb-brushed .wb-edit-line')";
+        assert.ok(await p.waitFor(line + "?.getAttribute('d')?.includes('L')", 3000), 'the line follows the pointer before release');
+        assert.equal(strokes().length, 0);
+        await p.press('Escape');
+        await mouse(p, 'mouseReleased', ...end, 0);
+        assert.ok(await p.waitFor(line + ' === null', 3000), 'the preview is gone');
+        assert.equal(strokes().length, 0, 'the cancelled mark was never written');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('recolors a shape with a tap of the marker and from the list of shapes', async () => {
+      const p = await fresh();
+      try {
+        const rect = await openDrawing(p);
+        await tap(p, at(rect, 0.75, 0.29));
+        assert.ok(await until(() => Object.keys(paint().recolored ?? {}).length === 1), 'a tap recolors the sun');
+        const [change] = Object.values(paint().recolored);
+        const [before, now] = change.split(' ');
+        assert.equal(before, '#facc15', 'the sun\u2019s own yellow is kept');
+        assert.ok(now.startsWith('#') && now !== before, `its new fill: ${now}`);
+        await p.evaluate(`document.querySelector('[data-testid="wb-brush-shapes"]').focus(); 1`);
+        assert.ok(await p.waitFor(`document.querySelector('[data-testid="wb-brush-shapes"] [aria-selected="true"]')?.textContent.startsWith('Shape in ')`, 3000), 'the list names the shapes by layer');
+        assert.ok(await p.waitFor(`document.querySelector('.wb-brush-frame-label')?.textContent.includes('arrow keys')`, 3000), 'the frame says what the keys do');
+        const picked = `document.querySelector('[data-testid="wb-brush-shapes"] [aria-selected="true"]').textContent`;
+        await p.press('Home');
+        for (let i = 0; i < 5 && (await p.evaluate(picked)).endsWith(', Green'); i++) await p.press('ArrowDown');
+        assert.ok(!(await p.evaluate(picked)).endsWith(', Green'), 'a shape in another color');
+        await p.press('Enter');
+        assert.ok(await until(() => Object.keys(paint().recolored ?? {}).length === 2), 'Enter recolors the shape picked');
+        await p.press('z', mod);
+        assert.ok(await until(() => Object.keys(paint().recolored ?? {}).length === 1), 'undo puts its color back');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('takes the eraser with W, clears the edits, and ends drawing on another pen key', async () => {
+      const p = await fresh();
+      try {
+        const rect = await openDrawing(p);
+        await clickOn(p, slot('line'));
+        await drag(p, at(rect, 0.2, 0.5), at(rect, 0.8, 0.5));
+        assert.ok(await until(() => strokes().length === 1));
+        await p.evaluate(`${slot('line')}.focus(); 1`);
+        await p.press('w');
+        assert.ok(await p.waitFor(`${slot('away')}.getAttribute('aria-pressed') === 'true' && document.activeElement === ${slot('away')}`, 3000), 'W takes the tray\u2019s eraser, and the focus in the tray goes with it');
+        await drag(p, at(rect, 0.5, 0.3), at(rect, 0.5, 0.7));
+        assert.ok(await until(() => strokes().some(s => s.tool === 'away')), 'the eraser stroke is kept');
+        assert.ok(await p.waitFor(`!document.querySelector('[data-testid="wb-brush-clear"]').disabled`, 3000));
+        await clickOn(p, `document.querySelector('[data-testid="wb-brush-clear"]')`);
+        assert.ok(await until(() => strokes().length === 0), 'Clear edits takes them all');
+        await p.press('p');
+        assert.ok(await p.waitFor(`document.querySelector('${tray}') === null && document.querySelector('.wb-case') !== null`, 3000), 'P ends drawing and takes the pen');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('hides and shows a drawing\u2019s edits from its Layers menu', async () => {
+      const p = await fresh();
+      try {
+        const rect = await openDrawing(p);
+        await clickOn(p, slot('pencil'));
+        await drag(p, at(rect, 0.15, 0.6), at(rect, 0.7, 0.75));
+        assert.ok(await until(() => strokes().length === 1));
+        await tap(p, [rect[0] + rect[2] + 120, rect[1] + rect[3] + 60]);
+        assert.ok(await p.waitFor(`document.querySelector('[data-wb-layers]') !== null`, 3000), 'the drawing is selected again, with its layers');
+        await clickOn(p, `document.querySelector('[data-wb-layers]')`);
+        const rows = `[...document.querySelectorAll('[role="menu"] [role="menuitem"], [role="menu"] [role="menuitemradio"], [role="menu"] [role="menuitemcheckbox"]')]`;
+        assert.ok(await p.waitFor(`${rows}.some(r => r.textContent.trim() === 'Hide edits')`, 3000), 'the menu offers Hide edits');
+        assert.equal(await p.evaluate(`${rows}[0].textContent.trim()`), 'Edits');
+        await clickOn(p, `${rows}.find(r => r.textContent.trim() === 'Hide edits')`);
+        assert.ok(await until(() => paint().brushedOff === true), 'the edits are hidden');
+        assert.ok(await p.waitFor(`document.querySelector('#wb-d1 .wb-brushed') === null`, 3000), 'and not drawn');
+        await clickOn(p, `document.querySelector('[data-wb-layers]')`);
+        await clickOn(p, `${rows}.find(r => r.textContent.trim() === 'Show edits')`);
+        assert.ok(await until(() => paint().brushedOff === undefined), 'shown again');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('opens a picked layer with P, keeps its strokes on the layer under the ones above, and rubs out that layer alone', async () => {
+      const p = await fresh();
+      try {
+        const rect = await box(p);
+        await tap(p, at(rect, 0.2, 0.2));
+        await p.clickTimes(...at(rect, 0.25, 0.85), 2);
+        assert.ok(await p.waitFor("document.querySelector('[data-wb-layer-frame]') !== null", 3000), 'the hill is picked');
+        await p.press('p');
+        assert.ok(await p.waitFor(`document.querySelector('${tray}') !== null`, 3000), 'P opens the picked layer for drawing');
+        assert.equal(await p.evaluate(`document.querySelector('.wb-brush-frame-label')?.textContent`), 'Edits on hill');
+        assert.equal(await p.evaluate(`document.activeElement?.closest('${tray}') ?? null`), null, 'the focus stays where it was');
+        const sizeNow = `document.querySelector('[data-testid="wb-brush-size"] [aria-checked="true"]')?.getAttribute('aria-label')`;
+        const before = await p.evaluate(sizeNow);
+        await p.press(']');
+        assert.ok(await p.waitFor(`${sizeNow} !== ${JSON.stringify(before)}`, 3000), '] takes a thicker size');
+        await clickOn(p, slot('pencil'));
+        await drag(p, at(rect, 0.62, 0.05), at(rect, 0.88, 0.9));
+        assert.ok(await until(() => strokes().some(s => s.tool === 'pencil' && s.layer === 'hill')), 'the stroke is kept on the hill');
+        assert.ok(await p.waitFor(`document.querySelector('#wb-d1 [data-wb-edits-layer="hill"]')?.getAttribute('mask')?.startsWith('url(#wb-cover-') === true`, 5000), 'the sun above covers it');
+        await clickOn(p, slot('away'));
+        await drag(p, at(rect, 0.6, 0.85), at(rect, 0.95, 0.85));
+        assert.ok(await until(() => strokes().some(s => s.tool === 'away' && s.layer === 'hill')), 'the eraser stroke is kept on the hill');
+        assert.ok(await p.waitFor(`document.querySelectorAll('#wb-d1 .wb-under').length === 1`, 5000), 'the rest of the drawing shows where the hill was rubbed out');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('keeps the paint and the erased area in a cropped drawing in the board file and on the clipboard', async () => {
+      const p = await fresh();
+      try {
+        const bench = 'window.__openArtifactsWhiteboard';
+        // Three horizontal strokes from x=120 to x=280 in the drawing's units.
+        const stroke = (tool, y) => ({
+          tool, style: 'comic', size: 1, color: '#000000', unit: 0.5, zoom: 1, seed: 1,
+          points: `${(120 * 20).toString(36)},${(y * 20).toString(36)},0,0 ${(160 * 20).toString(36)},0,0,a`,
+        });
+        const image = {
+          type: 'image', id: 'painted', x: -200, y: -120, w: 400, h: 240, turn: 30, style: 'comic',
+          src: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64'),
+          crop: { zoom: 2, x: 0.5, y: 0.5 },
+          brushed: { '000000000001': stroke('line', 96), '000000000002': stroke('away', 144), '000000000003': { ...stroke('line', 84), color: '#ffffff' } },
+        };
+        assert.equal(await p.evaluate(`${bench}.show([${JSON.stringify(image)}])`), 1);
+        assert.ok(await p.waitFor(`${item('painted')} !== null`, 5000));
+        await p.evaluate(`navigator.clipboard.write = async ([item]) => { window.copiedDrawing = await item.getType('image/png'); };
+          document.querySelector('[data-testid="board-surface"]').focus(); 1`);
+        await p.press('a', mod);
+        assert.ok(await p.waitFor(`${bench}.state().selection.includes('painted')`, 3000));
+        await p.press('c', { ...mod, commands: ['copy'] });
+        assert.ok(await p.waitFor('window.copiedDrawing instanceof Blob', 8000), 'the copy includes a PNG');
+        const result = await p.evaluate(`(async () => {
+          const [picture] = JSON.parse(await ${bench}.boardFile()).items;
+          const img = new Image();
+          img.src = picture.src;
+          await img.decode();
+          const inspect = source => {
+            const ctx = Object.assign(document.createElement('canvas'), { width: 800, height: 480 }).getContext('2d');
+            ctx.drawImage(source, 0, 0, 800, 480);
+            const at = y => ctx.getImageData(240, y, 1, 1).data;
+            return { sky: at(72)[3], white: [...at(96)], line: [...at(144)], cut: at(336)[3] };
+          };
+          return { turn: picture.turn, file: inspect(img), clipboard: inspect(await createImageBitmap(window.copiedDrawing)) };
+        })()`, { timeout: 30000 });
+        assert.equal(result.turn, 30, 'the board file keeps rotation separate from the image pixels');
+        const expected = { sky: 255, white: [255, 255, 255, 255], line: [0, 0, 0, 255], cut: 0 };
+        assert.deepEqual(result.file, expected, 'the embedded image includes both edits');
+        assert.deepEqual(result.clipboard, expected, 'copying the drawing alone includes both edits');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('edges lines over a styled drawing with the paper on a dark board only', async () => {
+      const p = await fresh();
+      try {
+        assert.equal(await p.evaluate(`document.querySelectorAll('.wb-line-edge').length`), 0, 'none on a light board');
+        await p.evaluate(`document.documentElement.dataset.theme = 'dark'; 1`);
+        assert.ok(await p.waitFor(`document.querySelectorAll('.wb-layer .wb-line-edge').length === 2`, 3000), 'the stroke and the arrow over the drawing');
+        assert.equal(await p.evaluate("document.querySelectorAll('#wb-a1 .wb-arrow-flow').length"), 2, 'the edge follows the flowing dashes');
+        const rect = await box(p);
+        await p.press('p');
+        assert.ok(await p.waitFor(`document.querySelector('.wb-case') !== null`, 3000), 'the pen is in hand');
+        await mouse(p, 'mouseMoved', ...at(rect, 0.3, 0.3), 0);
+        await mouse(p, 'mousePressed', ...at(rect, 0.3, 0.3), 1);
+        for (let i = 1; i <= 6; i++) await mouse(p, 'mouseMoved', ...at(rect, 0.3 + i * 0.05, 0.3), 1);
+        assert.ok(await p.waitFor(`document.querySelector('.wb-sel-marks .wb-line-edge')?.getAttribute('d')?.length > 0`, 3000), 'the line being drawn has one too');
+        await mouse(p, 'mouseReleased', ...at(rect, 0.6, 0.3), 0);
+        assert.equal(await p.evaluate(`document.querySelector('#wb-s2 .wb-line-edge')`), null, 'not the stroke beside it');
+        assert.equal(await p.evaluate(`getComputedStyle(document.querySelector('.wb-line-edge')).stroke !== 'none'`), true);
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); }
     });

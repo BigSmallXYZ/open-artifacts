@@ -36,6 +36,8 @@ import { installToolbarDrag } from '../tools/toolbar-drag.ts';
 import { Grid } from './Grid.tsx';
 import { PlaceGhost } from './PlaceGhost.tsx';
 import { boardGestureCanceller, surfaceRef } from './surface.ts';
+import { paintCursor } from '../services/drawing-paint.ts';
+import { useDrawingPaint } from '../state/drawing-paint.ts';
 
 export { surfaceRef } from './surface.ts';
 
@@ -266,13 +268,18 @@ export function BoardSurface({ elements, children, overlay }: BoardSurfaceProps)
     let shown = '';
     const update = (): void => {
       const { kit } = useTool.getState();
-      const next = nibCursor(kit, useCamera.getState().camera.zoom, useTheme.getState().scheme);
+      const next = paintCursor() ?? nibCursor(kit, useCamera.getState().camera.zoom, useTheme.getState().scheme);
       if (next === shown) return;
       shown = next;
       element.style.setProperty('--wb-nib-cursor', next);
     };
     update();
-    const stops = [useTool.subscribe((state, previous) => state.kit !== previous.kit && update()), useCamera.subscribe((state, previous) => state.camera.zoom !== previous.camera.zoom && update()), useTheme.subscribe(update)];
+    const stops = [
+      useTool.subscribe((state, previous) => state.kit !== previous.kit && update()),
+      useCamera.subscribe((state, previous) => state.camera.zoom !== previous.camera.zoom && update()),
+      useTheme.subscribe(update),
+      useDrawingPaint.subscribe((state, previous) => (state.on !== previous.on || state.kit !== previous.kit || state.colors !== previous.colors) && update()),
+    ];
     return () => {
       for (const stop of stops) stop();
     };

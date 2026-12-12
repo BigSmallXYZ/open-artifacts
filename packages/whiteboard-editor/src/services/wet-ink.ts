@@ -8,9 +8,10 @@
  * the stroke was cancelled, undone or draws vector paint.
  */
 
-import { layWetPaint, wetLayout, wetLayoutBox, wetStrokeSeed, isWetBrush, type ColorScheme, type StrokeBrush, type WetBrush, type WetGrid, type WetLayout } from '@openartifactsai/whiteboard-core';
+import { layWetPaint, wetLayout, wetLayoutBox, wetStrokeSeed, isWetBrush, type ColorScheme, type StrokeBrush, type WetBrush, type WetGrid, type WetLayout, type StrokeElement } from '@openartifactsai/whiteboard-core';
 import { drawingLookScale } from '../lib/drawing-looks.ts';
-import { inFrameCapture, paintsWet } from '../lib/wet-strokes.ts';
+import { startsNearWash, washArea, watercolorBloom, type Wash } from '../lib/watercolor-bloom.ts';
+import { inFrameCapture, paintsWet, wetPointsKey } from '../lib/wet-strokes.ts';
 import { useBoard } from '../state/board.ts';
 import { useCamera } from '../state/camera.ts';
 import { useTheme } from '../state/theme.ts';
@@ -27,6 +28,7 @@ const MOST_CANVAS_PX = 4096;
 const DRYING_MS = 2500;
 /** Run points two frames' runs may differ by and still count as the same, pixels. */
 const SAME_POINT_PX = 0.01;
+const BLOOM_MS = 720;
 
 /** True when a stroke being drawn with `brush` is painted wet (else the selection layer draws its vector paint). */
 export function inkPaintsWet(brush: StrokeBrush | undefined): boolean {
@@ -46,6 +48,56 @@ interface WetCanvas {
   timer?: ReturnType<typeof setTimeout>;
   /** Its stroke shows on the board: it goes in two frames. */
   leaving?: boolean;
+  /** Watercolor still wet when this stroke started. */
+  touching?: DampStroke;
+}
+
+interface DampStroke {
+  stroke: StrokeElement;
+  wash: Wash;
+}
+
+/** Undo, a move or a repaint must take the wet fringe away with its stroke. */
+function stillThere(stroke: StrokeElement): boolean {
+  const now = useBoard.getState().byId.get(stroke.id);
+  return now === stroke || (now?.type === 'stroke' && now.brush === stroke.brush && now.x === stroke.x && now.y === stroke.y && now.turn === stroke.turn && now.width === stroke.width && now.color === stroke.color && wetPointsKey(now.points) === wetPointsKey(stroke.points));
+}
+
+/** A short-lived wash over the final painting. Only its opacity and softness animate. */
+function bloom(host: HTMLElement, wet: WetCanvas, layout: WetLayout, previous?: Wash): { wash: Wash; remove: () => void } | undefined {
+  const { grid } = wet;
+  const area = washArea(wetLayoutBox(layout), grid, wet.canvas, layout.brush.half);
+  if (!area) return;
+  const { x, y, w, h, wide, tall } = area;
+  const canvas = Object.assign(document.createElement('canvas'), { width: wide, height: tall, className: 'wb-wet-ink-paint wb-watercolor-bloom' });
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || !canvas.animate) return;
+  let image: ImageData;
+  try {
+    ctx.drawImage(wet.canvas, (x - grid.x) * grid.scale, (y - grid.y) * grid.scale, w * grid.scale, h * grid.scale, 0, 0, wide, tall);
+    image = ctx.getImageData(0, 0, wide, tall);
+  } catch {
+    return;
+  }
+  const half = layout.brush.half / grid.scale;
+  const wash = watercolorBloom(image.data, area, layout.rgb, half, previous);
+  ctx.putImageData(image, 0, 0);
+  Object.assign(canvas.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, opacity: '0' });
+  host.append(canvas);
+  const radius = Math.min(half * 0.24, 5 / grid.scale);
+  const effect = canvas.animate([
+    { opacity: 0, filter: 'blur(0)' },
+    { opacity: 0.65, filter: `blur(${radius * 0.4}px)`, offset: 0.23 },
+    { opacity: 0, filter: `blur(${radius}px)` },
+  ], { duration: BLOOM_MS });
+  return {
+    wash,
+    remove() {
+      effect.cancel();
+      canvas.remove();
+      canvas.width = 0;
+    },
+  };
 }
 
 /** Length along a run to each of its points. */
@@ -94,6 +146,15 @@ function paint(wet: WetCanvas, ink: InkLook & { brush: WetBrush; points: readonl
 export function startWetInk(host: HTMLElement): () => void {
   let current: WetCanvas | undefined;
   const drying = new Map<string, WetCanvas>();
+  const blooms = new Map<DampStroke, () => void>();
+  const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const clearBlooms = (): void => {
+    for (const remove of blooms.values()) remove();
+    if (current) current.touching = undefined;
+  };
+  reduced?.addEventListener('change', clearBlooms);
+  const offTheme = useTheme.subscribe(clearBlooms);
+  let stopped = false;
 
   const drop = (wet: WetCanvas): void => {
     clearTimeout(wet.timer);
@@ -125,15 +186,28 @@ export function startWetInk(host: HTMLElement): () => void {
 
   /** The stroke in hand is down or cancelled: its paint dries until the board shows the stroke's own. */
   const settle = (wet: WetCanvas): void => {
-    const element = useBoard.getState().board.content.elements.find((each) => each.id === wet.id);
+    const element = useBoard.getState().byId.get(wet.id);
     const stays = element?.type === 'stroke' && paintsWet({ brush: element.brush, place: 'board', paused: useBoardRecovery.getState().paused, capture: inFrameCapture(), engine: wetPaintReady() });
-    if (!stays) {
+    if (!stays || stopped) {
       drop(wet);
       return;
     }
     drying.set(wet.id, wet);
     setWetDrying(wet.id, true);
     wet.timer = setTimeout(() => drop(wet), DRYING_MS);
+    if (wet.painted?.look === 'watercolor' && element.brush === 'watercolor' && !reduced?.matches && wet.scheme === useTheme.getState().scheme) {
+      const film = bloom(host, wet, wet.painted, wet.touching?.wash);
+      if (film === undefined) return;
+      if (blooms.size >= 2) blooms.values().next().value?.();
+      const next = { stroke: element, wash: film.wash };
+      const remove = (): void => {
+        clearTimeout(timer);
+        blooms.delete(next);
+        film.remove();
+      };
+      const timer = setTimeout(remove, BLOOM_MS);
+      blooms.set(next, remove);
+    }
   };
 
   const follow = (ink: InkLook | null): void => {
@@ -150,7 +224,13 @@ export function startWetInk(host: HTMLElement): () => void {
       current = undefined;
       settle(done);
     }
-    current ??= begin(wet.id);
+    if (current === undefined) {
+      current = begin(wet.id);
+      if (current && wet.brush === 'watercolor') {
+        const last = [...blooms.keys()].at(-1);
+        if (last && startsNearWash(last.wash.area, wet.points, useCamera.getState().camera.zoom)) current.touching = last;
+      }
+    }
     if (current !== undefined) paint(current, wet);
   };
 
@@ -166,11 +246,16 @@ export function startWetInk(host: HTMLElement): () => void {
     }
   });
   const offBoard = useBoard.subscribe((state, previous) => {
-    if (state.board === previous.board || drying.size === 0) return;
-    const present = new Set(state.board.content.elements.map((element) => element.id));
-    for (const wet of [...drying.values()]) if (!present.has(wet.id)) drop(wet);
+    if (state.board === previous.board) return;
+    for (const wet of drying.values()) if (!state.byId.has(wet.id)) drop(wet);
+    for (const [damp, remove] of blooms) if (!stillThere(damp.stroke)) remove();
+    if (current?.touching && !stillThere(current.touching.stroke)) current.touching = undefined;
   });
   return () => {
+    stopped = true;
+    clearBlooms();
+    reduced?.removeEventListener('change', clearBlooms);
+    offTheme();
     offInk();
     offPainted();
     offBoard();

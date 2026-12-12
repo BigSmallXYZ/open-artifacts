@@ -24,11 +24,13 @@ import type { DocumentMap, DocumentValue } from '@openartifactsai/live-store/eng
 import { ELEMENT_ID_PATTERN, MAX_BOARD_ELEMENTS, type Board, type BoardContent, type BoardElement, type BoardInk, type ClaimedArea, type DrawingStyle, type ElementId, type HexColor, type StoredElement, type TimerFields } from './schema.ts';
 import { persistedElementByDerived, persistedElementOf } from './derived.ts';
 import { isDrawingStyle } from './drawn-svg/looks.ts';
-import { EMPTY_SVG_DATA_URL, normalizeImageSource, svgBase64ToTextDataUrl } from './image-source.ts';
+import { EMPTY_SVG_DATA_URL, decodeSvgDataUrl, normalizeImageSource, svgBase64ToTextDataUrl } from './image-source.ts';
 import { SCREEN_SKETCH_REASONS } from './screen-sketch/limits.ts';
 import { canonicalValuesEqual, escapedJsonByteLength, jsonValueDepth } from './json.ts';
 import { BOARD_PAGES_PATH, FIRST_PAGE_ID, isPageId, pagesFromRecord, pagesToRecord, type PageId } from './pages.ts';
-import { PAINT_COLLECTION, composeElementPaint, elementPaintKeys, namedPaintKeys, namedPaintPaths, paintPath, splitElementPaint, type SplitPaint } from './paint-docs.ts';
+import { PAINT_COLLECTION, composeElementPaint, namedPaintPaths, paintPath, splitElementPaint, type SplitPaint } from './paint-docs.ts';
+import { drawingEditSummaries, type DrawingEditSummary } from './drawing-edits.ts';
+import { drawingLayersOf } from './drawn-svg/layers.ts';
 
 /** The meta document: title and drawing order. */
 export const BOARD_META_PATH = 'board/meta';
@@ -165,22 +167,33 @@ function reuseUnchanged(previous: DocumentMap | undefined, path: string, data: D
 }
 
 /**
- * An element's document and paint documents. A stroke's paint is split off
- * ({@link splitElementPaint}); a picture keeps the paint documents it
- * names as they are, since the board does not paint pictures yet.
+ * What an edited drawing's document tells besides its paint: a summary of
+ * where it was drawn on (see {@link drawingEditSummaries}), while its
+ * strokes show.
+ */
+const editsCache = new WeakMap<BoardElement, DrawingEditSummary[] | undefined>();
+
+function drawingEdits(element: BoardElement): DrawingEditSummary[] | undefined {
+  if (element.type !== 'image' || element.brushed === undefined || element.brushedOff === true) return undefined;
+  if (editsCache.has(element)) return editsCache.get(element);
+  const svg = decodeSvgDataUrl(element.src);
+  const layerIds = (svg === undefined ? undefined : drawingLayersOf(svg))?.map((layer) => layer.id) ?? [];
+  const edits = drawingEditSummaries(element.brushed, layerIds);
+  editsCache.set(element, edits.length > 0 ? edits : undefined);
+  return editsCache.get(element);
+}
+
+/**
+ * An element's document and paint documents: a stroke's or picture's
+ * paint is split off ({@link splitElementPaint}).
  */
 function storedWithPaint(element: BoardElement, previous: DocumentMap | undefined, newPaintKey?: () => string): SplitPaint {
   const stored = toStoredElement(element) as DocumentValue;
   if (persistedElementByDerived.has(element)) return { element: stored, paints: new Map() };
-  if (element.type === 'stroke') return splitElementPaint(element.id, stored, previous, newPaintKey);
-  const before = previous?.get(elementPath(element.id));
-  if (element.type !== 'image' || before === undefined || previous === undefined || namedPaintKeys(before).length === 0) return { element: stored, paints: new Map() };
-  const keys = elementPaintKeys(element.id, before, previous);
-  const paints = new Map(keys.flatMap((key): [string, DocumentValue][] => {
-    const paint = previous.get(paintPath(element.id, key));
-    return paint === undefined ? [] : [[key, paint]];
-  }));
-  return { element: { ...stored, paint: Object.fromEntries(keys.map((key) => [key, true])) }, paints };
+  if (element.type !== 'stroke' && element.type !== 'image') return { element: stored, paints: new Map() };
+  const split = splitElementPaint(element.id, stored, previous, newPaintKey);
+  const edits = drawingEdits(element);
+  return edits === undefined ? split : { ...split, element: { ...split.element, edits: edits.map((edit) => ({ ...edit })) } };
 }
 
 /**

@@ -90,6 +90,7 @@ import { normalizeImageCrop } from './image-crop.ts';
 import { sanitizeAltText } from './alt-text.ts';
 import { normalizeStrokeWidths } from './stroke-widths.ts';
 import { normalizeStrokeReplay } from './stroke-replay.ts';
+import { normalizeDrawingStrokes, normalizeRecolored } from './drawing-edits.ts';
 import { normalizeImageHref, normalizeLinkFields, sanitizeShortLabel } from './links.ts';
 import { isStickerArt, normalizeStickerGlyph, stickerGlyphForArt } from './stickers.ts';
 import { normalizeTable } from './table.ts';
@@ -466,6 +467,8 @@ function normalizeElementFields(raw: unknown, takenIds: ReadonlySet<ElementId>):
       const video = typeof input.video === 'string' && isUploadedBlobSource(input.video) ? normalizeImageSource(input.video) : undefined;
       const href = video === undefined ? normalizeImageHref(input.href) : undefined;
       const style = isSvgImageSource(src) && typeof input.style === 'string' && DRAWING_STYLE_PATTERN.test(input.style) ? input.style : undefined;
+      const brushed = isSvgImageSource(src) ? normalizeDrawingStrokes(input.brushed) : undefined;
+      const recolored = isSvgImageSource(src) ? normalizeRecolored(input.recolored) : undefined;
       return {
         type: 'image',
         id,
@@ -481,6 +484,9 @@ function normalizeElementFields(raw: unknown, takenIds: ReadonlySet<ElementId>):
         ...(typeof input.alt === 'string' ? { alt: sanitizeAltText(input.alt) } : {}),
         ...(input.sketchWhy === SCREEN_SKETCH_REASONS.picture ? { sketchWhy: SCREEN_SKETCH_REASONS.picture } : {}),
         ...pickBy(input),
+        ...(brushed !== undefined ? { brushed } : {}),
+        ...(recolored !== undefined ? { recolored } : {}),
+        ...(input.brushedOff === true && (brushed ?? recolored) !== undefined ? { brushedOff: true as const } : {}),
       };
     }
     case 'sticker': {

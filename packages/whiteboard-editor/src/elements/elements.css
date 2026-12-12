@@ -501,6 +501,24 @@
   opacity: 0.92;
 }
 
+/* A band of paper around a line lying over a styled drawing on a dark board (or drawn while one is on it). */
+.wb-line-edge {
+  fill: none;
+  stroke: var(--wb-paper);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wb-wet-ink-edge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
 /* Wet brush paint covers its vector paint; that shows only after a short wait for the wet paint, or where it cannot be laid. */
 .wb-wet-vector[data-wb-wet="painted"],
 .wb-wet-vector[data-wb-wet="drying"] {
@@ -710,6 +728,58 @@ body:has([data-wb-find]:focus-within) .wb-image[data-wb-found][style*='rotate'] 
   width: 100%;
   height: 100%;
   overflow: hidden;
+}
+
+.wb-image-clip.wb-under {
+  position: absolute;
+  inset: 0;
+}
+
+.wb-brushed {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.wb-image-plain:has(.wb-brushed) {
+  isolation: isolate;
+}
+
+.wb-brush-frame {
+  position: absolute;
+  inset: calc(-3px / var(--wb-zoom, 1));
+  border: calc(2px / var(--wb-zoom, 1)) solid var(--wb-select);
+  border-radius: calc(4px / var(--wb-zoom, 1));
+  pointer-events: none;
+}
+
+.wb-brush-frame-label {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px / var(--wb-zoom, 1));
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--wb-select);
+  color: #fff;
+  font: 500 12px/18px var(--wb-font-ui, system-ui, sans-serif);
+  white-space: nowrap;
+  transform-origin: 0 100%;
+  scale: calc(1 / var(--wb-zoom, 1));
+}
+
+.wb-brush-shape {
+  position: absolute;
+  inset: calc(3px / var(--wb-zoom, 1));
+  overflow: visible;
+}
+
+.wb-brush-shape path {
+  fill: none;
+  stroke: var(--wb-select);
+  stroke-width: calc(3px / var(--wb-zoom, 1));
+  vector-effect: non-scaling-stroke;
+  paint-order: stroke;
 }
 
 .wb-image img,

@@ -55,6 +55,7 @@ import { startVersionHistory } from './version-history.ts';
 import { keepCameraRemembered, restoreCamera } from './viewport.ts';
 import { installPageNotices } from './pages.ts';
 import { trackHeldPointers } from '../lib/held-pointers.ts';
+import { startDrawingPaint } from './drawing-paint.ts';
 
 let shell: ShellConnection | null | undefined;
 
@@ -154,6 +155,7 @@ function startServices(stops: Array<() => void>): void {
   stops.push(startExport());
   stops.push(startDrawingLooks());
   stops.push(startWetStrokes());
+  stops.push(startDrawingPaint());
   stops.push(startDrawingLayers());
   stops.push(startScreenParts());
   stops.push(startLayerPlace());

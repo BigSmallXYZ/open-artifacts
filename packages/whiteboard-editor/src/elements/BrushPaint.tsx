@@ -5,7 +5,8 @@
  */
 
 import { useId } from 'react';
-import { PENCIL_GRAIN_TILE, cachedBrushStrokeDrawing, type ColorScheme, type StrokeBrush } from '@openartifactsai/whiteboard-core';
+import { PENCIL_GRAIN_TILE, cachedBrushStrokeDrawing, cachedStrokePath, type ColorScheme, type StrokeBrush } from '@openartifactsai/whiteboard-core';
+import { LINE_EDGE } from '../lib/line-edges.ts';
 import { pencilGrainUrl } from '../lib/pencil-grain.ts';
 
 /** The stroke fields a brush drawing reads. */
@@ -17,12 +18,12 @@ export interface BrushStrokeFields {
 }
 
 /** A brush stroke's layers, in the stroke's own coordinates. */
-export function BrushPaint({ stroke, scheme }: { stroke: BrushStrokeFields; scheme: ColorScheme }) {
+export function BrushPaint({ stroke, scheme, edged = false }: { stroke: BrushStrokeFields; scheme: ColorScheme; edged?: boolean }) {
   const grainId = `wb-grain-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   const drawing = cachedBrushStrokeDrawing(stroke, scheme);
   const grainColor = drawing.layers.find((layer) => layer.kind === 'line' && layer.grain === true)?.color;
   const grainUrl = grainColor === undefined ? undefined : pencilGrainUrl(grainColor);
-  return (
+  const paint = (
     <g transform={drawing.scale === 1 ? undefined : `scale(${drawing.scale})`}>
       {grainUrl !== undefined ? (
         <defs>
@@ -47,5 +48,12 @@ export function BrushPaint({ stroke, scheme }: { stroke: BrushStrokeFields; sche
         ),
       )}
     </g>
+  );
+  if (!edged || stroke.brush !== 'pencil') return paint;
+  return (
+    <>
+      <path className="wb-line-edge" d={cachedStrokePath(stroke.points)} strokeWidth={stroke.width + 2 * LINE_EDGE} />
+      {paint}
+    </>
   );
 }

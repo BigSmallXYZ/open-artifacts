@@ -9,7 +9,8 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { isWetBrush, type ColorScheme, type StrokeBrush, type StrokeElement, type WetBrush } from '@openartifactsai/whiteboard-core';
+import { cachedStrokePath, isWetBrush, type ColorScheme, type StrokeBrush, type StrokeElement, type WetBrush } from '@openartifactsai/whiteboard-core';
+import { LINE_EDGE } from '../lib/line-edges.ts';
 import { inFrameCapture, paintsWet, wetStrokeKey } from '../lib/wet-strokes.ts';
 import { useDrawingLooks } from '../state/drawing-looks.ts';
 import { useWetStrokes, type WetShown } from '../state/wet-strokes.ts';
@@ -62,12 +63,17 @@ function fitted(shown: WetShown, points: readonly number[]): { x: number; y: num
 }
 
 /** A board stroke's brush paint, in the stroke's own coordinates. */
-export function WetStrokePaint({ element, brush, scheme }: { element: StrokeElement; brush: StrokeBrush; scheme: ColorScheme }) {
+export function WetStrokePaint({ element, brush, scheme, edged = false }: { element: StrokeElement; brush: StrokeBrush; scheme: ColorScheme; edged?: boolean }) {
   const paused = useBoardRecovery((state) => state.paused);
   if (!isWetBrush(brush) || !paintsWet({ brush, place: 'board', paused, capture: inFrameCapture(), engine: wetPaintReady() })) {
-    return <BrushPaint stroke={{ points: element.points, width: element.width, color: element.color, brush }} scheme={scheme} />;
+    return <BrushPaint stroke={{ points: element.points, width: element.width, color: element.color, brush }} scheme={scheme} edged={edged} />;
   }
-  return <WetStroke element={element} brush={brush} scheme={scheme} />;
+  return (
+    <>
+      {edged && brush === 'pencil' ? <path className="wb-line-edge" d={cachedStrokePath(element.points)} strokeWidth={element.width + 2 * LINE_EDGE} /> : null}
+      <WetStroke element={element} brush={brush} scheme={scheme} />
+    </>
+  );
 }
 
 function WetStroke({ element, brush, scheme }: { element: StrokeElement; brush: WetBrush; scheme: ColorScheme }) {

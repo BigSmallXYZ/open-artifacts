@@ -53,6 +53,27 @@ export function decodeReplaySamples(text: string): number[][] | undefined {
   return samples;
 }
 
+/**
+ * Samples packed as text, the inverse of {@link decodeReplaySamples}: each
+ * value scaled and rounded, written as the step from the slot's previous
+ * rounded value, slots past the fourth left off while they do not move.
+ */
+export function encodeReplaySamples(samples: readonly (readonly number[])[]): string {
+  const totals = SAMPLE_SCALES.map(() => 0);
+  return samples
+    .map((sample) => {
+      const steps = SAMPLE_SCALES.map((scale, slot) => {
+        const rounded = Math.round((sample[slot] ?? 0) * scale);
+        const step = rounded - (totals[slot] ?? 0);
+        totals[slot] = rounded;
+        return step;
+      });
+      while (steps.length > 4 && steps[steps.length - 1] === 0) steps.pop();
+      return steps.map((step) => step.toString(36)).join(',');
+    })
+    .join(' ');
+}
+
 /** The extent `[minX, minY, maxX, maxY]` of a recipe's samples, or `undefined` when they do not decode. */
 export function replaySampleExtent(text: string): [number, number, number, number] | undefined {
   const samples = decodeReplaySamples(text);

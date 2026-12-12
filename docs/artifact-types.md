@@ -143,7 +143,7 @@ An export an agent makes (`export`, a snapshot) is not a page's: it goes where t
 - [Slides](types/slides.md) — 16:9 / 4:3 decks, speaker notes, builds, presenter mode, polygon clips on panels and photos, PDF/PPTX export
 - [Design](types/design.md) — Infinite canvas of live `.dc.html` artboards, prototypes, responsive & print export
 - [Design System](types/design-system.md) — Brand book, multi-theme tokens with contrast checks, live component previews, asset groups
-- [Whiteboard](types/whiteboard.md) — Shared infinite board with stickies, shapes, arrows, ink, tables, live embeds and cursors. Each tab remembers its open page and view on reload.
+- [Whiteboard](types/whiteboard.md) — Shared infinite board with stickies, shapes, arrows, ink, tables, live embeds and cursors. Draw on a picture or one of its layers, change fills and hide or clear edits. Each tab remembers its open page and view on reload.
 - [Sheets](types/sheets.md) — Multi-sheet workbook with Rust/WASM formula engine, tables, charts, interactive panels, XLSX/CSV
 - [Data](types/data.md) — Live dashboards & reports from MCP connectors, CSV/JSON uploads, calculations, Sources & Remix
 - [Docs](types/docs.md) — Tabbed living documents with smart chips, tracked suggestions, Mermaid diagrams, Word/PDF import & export

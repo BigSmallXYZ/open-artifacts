@@ -179,6 +179,23 @@ function paintedShapes(root: XmlElement, skip: ReadonlySet<XmlElement>): Array<{
   return found;
 }
 
+/** A shape of a drawing filled with one plain color: the element, its fill as drawn, and its outline in viewBox units. */
+export interface FilledDrawingShape {
+  element: XmlElement;
+  fill: { color: string; alpha: number };
+  contours: SvgPolyline[];
+}
+
+/** Each shape of a drawing filled with a plain color (no gradient), in drawing order. */
+export function filledDrawingShapes(root: XmlElement): FilledDrawingShape[] {
+  return paintedShapes(root, new Set()).flatMap(({ element, state }): FilledDrawingShape[] => {
+    if (element.localName === 'line' || state.at === undefined) return [];
+    const fill = paintColor(state.fill, new Map());
+    const contours = fill === undefined ? undefined : flattenSvgShape(element, state.at);
+    return fill === undefined || contours === undefined || contours.length === 0 ? [] : [{ element, fill, contours }];
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /* Draft and comic                                                            */
 /* -------------------------------------------------------------------------- */

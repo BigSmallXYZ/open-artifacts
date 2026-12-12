@@ -89,16 +89,21 @@ export function nibCursorSize(kind: PenKit['pen'], screenWidth: number): { r: nu
 /** The CSS `cursor` for the drawing tools in hand at a zoom, on a board in `scheme`. */
 export function nibCursor(kit: PenKit, zoom: number, scheme: ColorScheme): string {
   const nib = nibAtZoom(penNib(kit), zoom);
-  const kind = kit.pen;
   const screenWidth = nib.kind === 'ink' ? nib.width * zoom : nib.px;
-  const { r, half } = nibCursorSize(kind, screenWidth);
   const ink = nib.kind === 'ink' ? (nib.brush === undefined ? themedInkColor(nib.color, scheme) : brushInkColor(nib.brush, nib.color, scheme)) : ERASER_FILL;
-  const rim = nib.kind === 'ink' ? ink : ERASER_RIM;
+  return drawnNibCursor(kit.pen, screenWidth, ink, nib.kind === 'erase');
+}
+
+/** The CSS `cursor` of a pen of kind `kind` drawing `screenWidth` px wide in `ink` (the eraser's own colors for the eraser); `dashed` rims it as taking whole lines. */
+export function drawnNibCursor(kind: PenKit['pen'], screenWidth: number, ink: string, dashed = false): string {
+  const { r, half } = nibCursorSize(kind, screenWidth);
+  const fill = kind === 'eraser' ? ERASER_FILL : ink;
+  const rim = kind === 'eraser' ? ERASER_RIM : ink;
   const { name, shape } = outline(kind, r);
   const layers = [
     tag(name, { ...shape, stroke: '#000', 'stroke-opacity': 0.16, 'stroke-width': 3.8 }),
     tag(name, { ...shape, stroke: '#fff', 'stroke-opacity': 0.7, 'stroke-width': 2.8 }),
-    tag(name, { ...shape, fill: ink, 'fill-opacity': 0.26, stroke: rim, 'stroke-width': 1.4, ...(nib.kind === 'erase' ? { 'stroke-dasharray': '3 2.4' } : {}) }),
+    tag(name, { ...shape, fill, 'fill-opacity': 0.26, stroke: rim, 'stroke-width': 1.4, ...(dashed ? { 'stroke-dasharray': '3 2.4' } : {}) }),
   ];
   if (kind === 'pencil') layers.push(tag('path', { d: grain(r), stroke: ink, 'stroke-opacity': 0.5, 'stroke-width': 1.2, 'stroke-linecap': 'round' }));
   const size = 2 * half;

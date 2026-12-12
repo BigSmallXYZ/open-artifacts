@@ -6,13 +6,12 @@
  */
 
 import { measuredArrowGeometry, normalizeElement, type BoardElement, type ElementId } from '@openartifactsai/whiteboard-core';
-import { exportBoardFile } from '../export/board-file.ts';
 import { useBoard, setBoardSnapshot } from '../state/board.ts';
 import type { Camera } from '../lib/camera.ts';
 import { useCamera } from '../state/camera.ts';
 import { currentMeasures } from '../state/measures.ts';
 import { useSelection } from '../state/selection.ts';
-import { renderBoardGif, renderBoardMp4, renderBoardPng } from './export.ts';
+import { renderBoardFile, renderBoardGif, renderBoardMp4, renderBoardPng } from './export.ts';
 
 /** What `window.__openArtifactsWhiteboard` offers. */
 export interface WhiteboardBench {
@@ -84,8 +83,7 @@ export function installBenchHook(search: string = location.search): () => void {
       return btoa(binary);
     },
     async boardFile() {
-      const { board, page } = useBoard.getState();
-      const { data } = await exportBoardFile({ board, page, measures: currentMeasures() });
+      const { data } = await renderBoardFile();
       return data.text();
     },
   };

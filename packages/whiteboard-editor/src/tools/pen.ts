@@ -41,6 +41,8 @@ import { snapEndToFortyFiveDegrees } from './hit.ts';
 import { notePenStroke } from './pen-input.ts';
 import { ensureRoom } from './place.ts';
 import { forgetTap } from './select.ts';
+import { useDrawingPaint } from '../state/drawing-paint.ts';
+import { paintPress, stepPaintSize } from '../services/drawing-paint.ts';
 
 /** Samples closer than this (screen pixels) to the last one are skipped as jitter on touch. */
 export const POINTER_JITTER_PX = 4;
@@ -103,6 +105,7 @@ export function strokeFromSamples(samples: readonly number[], color: StrokeEleme
 
 /** Steps the pen in hand's size (`1`: thicker), saying the size it is at; `false` when it has none (the eraser taking whole lines). */
 export function stepPenSize(direction: 1 | -1): boolean {
+  if (stepPaintSize(direction)) return true;
   const { kit } = useTool.getState();
   if (!stepsSize(kit)) return false;
   const next = steppedSize(kit, direction);
@@ -114,6 +117,7 @@ export function stepPenSize(direction: 1 | -1): boolean {
 /** The Pen tool's press. */
 export function penPress(sample: PointerSample): Gesture | null {
   forgetTap();
+  if (useDrawingPaint.getState().on !== null) return paintPress(sample);
   const { kit } = useTool.getState();
   const nib = nibAtZoom(penNib(kit), useCamera.getState().camera.zoom);
   if (nib.kind === 'rub') return rubOutPress(sample, nib.px);

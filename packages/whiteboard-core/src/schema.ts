@@ -552,6 +552,46 @@ export interface ImageElement extends ElementBase, BoxGeometry {
   /** Why a sketch is not drawn, or (on a picture) that a sketch was dropped for it. */
   sketchWhy?: string;
   by?: ElementAuthor;
+  /** Strokes drawn on an SVG drawing, by key (see {@link DrawingStroke}); only SVG drawings carry them. */
+  brushed?: Readonly<Record<string, DrawingStroke>>;
+  /** Shapes of an SVG drawing given another fill: shape key to `"<fill before> <fill now>"`. */
+  recolored?: Readonly<Record<string, string>>;
+  /** The drawing's strokes and fills are kept but not shown; only with `brushed` or `recolored`. */
+  brushedOff?: true;
+}
+
+/** What a stroke on a drawing does: an ink line, a crayon line, a broad fill stroke, or rubbing out. */
+export const DRAWING_STROKE_TOOLS = ['line', 'pencil', 'fill', 'away'] as const;
+export type DrawingStrokeTool = (typeof DRAWING_STROKE_TOOLS)[number];
+
+/** The drawing styles a stroke on a drawing is drawn for. */
+export const DRAWING_STROKE_STYLES = ['watercolor', 'marker', 'draft', 'comic', 'paper', 'blueprint'] as const;
+export type DrawingStrokeStyle = (typeof DRAWING_STROKE_STYLES)[number];
+
+/**
+ * One stroke drawn on a drawing. Its samples (`points`, packed as a replay
+ * recipe's, see `stroke-replay.ts`) are in the drawing's viewBox units;
+ * `unit` is the drawing's longer side over 800 and `zoom` the screen pixels
+ * per viewBox unit it was drawn at. An `away` stroke rubs out the strokes
+ * before it, and the drawing itself unless it `spares` it; `layer` keeps a
+ * stroke to one layer of a layered drawing.
+ */
+export interface DrawingStroke {
+  tool: DrawingStrokeTool;
+  style: DrawingStrokeStyle;
+  /** Size step: 0 thin, 1 medium, 2 thick. */
+  size: 0 | 1 | 2;
+  /** `ink` (the drawing's pen) or `#rrggbb`. */
+  color: string;
+  unit: number;
+  zoom: number;
+  seed: number;
+  points: string;
+  pen?: true;
+  spares?: true;
+  behind?: string;
+  joins?: string;
+  layer?: string;
 }
 
 /**

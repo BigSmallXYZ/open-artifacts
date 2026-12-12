@@ -139,6 +139,7 @@ export const useInteraction = create<InteractionState>()((set, get) => ({
 /* ------------------------------------------------------------------------ */
 
 let inkPath: SVGPathElement | null = null;
+let inkEdgePath: SVGPathElement | null = null;
 let pendingInk = '';
 
 /** Registers the SVG path the pen preview draws into (`null` when it unmounts). */
@@ -147,10 +148,17 @@ export function registerInkPath(path: SVGPathElement | null): void {
   if (path) path.setAttribute('d', pendingInk);
 }
 
+/** Registers the paper edge drawn under the pen preview, when it has one (`null` when it unmounts). */
+export function registerInkEdgePath(path: SVGPathElement | null): void {
+  inkEdgePath = path;
+  if (path) path.setAttribute('d', pendingInk);
+}
+
 /** Sets the pen preview's path data (board units). */
 export function drawInkPreview(d: string): void {
   pendingInk = d;
   inkPath?.setAttribute('d', d);
+  inkEdgePath?.setAttribute('d', d);
 }
 
 /** Receives the pen stroke being drawn (flat x, y board points, and its widths with pressure), or `null` once it ends. */

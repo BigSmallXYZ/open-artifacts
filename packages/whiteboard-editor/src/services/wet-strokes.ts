@@ -26,6 +26,8 @@ export interface WetRequest {
   stroke: WetStrokeFields & { brush: WetBrush };
   scheme: ColorScheme;
   scale: number;
+  /** The paint's seed, when the stroke keeps its own (a stroke on a drawing). */
+  seed?: number;
 }
 
 /** A kept painting and the stroke it belongs to. */
@@ -196,7 +198,7 @@ function paint(id: string, key: string, request: WetRequest): void {
   running.add(key);
   const owner = generation;
   const { points, width, color, brush } = request.stroke;
-  const job: WetJob = { id: nextJobId++, stroke: { points: [...points], width, color, brush }, seed: wetStrokeSeed(id), scale: request.scale, scheme: request.scheme };
+  const job: WetJob = { id: nextJobId++, stroke: { points: [...points], width, color, brush }, seed: request.seed ?? wetStrokeSeed(id), scale: request.scale, scheme: request.scheme };
   void (async () => {
     try {
       const painting = await runJob(job);
@@ -229,7 +231,7 @@ function paint(id: string, key: string, request: WetRequest): void {
 
 /** Asks for a stroke's wet painting (once per key; a newer ask for the same stroke replaces one still waiting). */
 export function requestWetStroke(request: WetRequest): void {
-  const key = wetStrokeKey(request.stroke, request.scheme, request.scale);
+  const key = wetStrokeKey(request.stroke, request.scheme, request.scale, request.seed);
   const id = request.stroke.id;
   wanted.set(id, key);
   if (paintings.has(key)) {
@@ -283,7 +285,10 @@ export function setWetDrying(id: string, drying: boolean): void {
 /** Frees the paintings and requests of strokes no longer on the board. */
 function freeUnused(elements: readonly BoardElement[]): void {
   const present = new Set<string>();
-  for (const element of elements) if (element.type === 'stroke' && isWetBrush(element.brush)) present.add(element.id);
+  for (const element of elements) {
+    if (element.type === 'stroke' && isWetBrush(element.brush)) present.add(element.id);
+    if (element.type === 'image') for (const key of Object.keys(element.brushed ?? {})) present.add(`${element.id}~${key}`);
+  }
   for (const [id, { key }] of queued) {
     if (present.has(id)) continue;
     queued.delete(id);

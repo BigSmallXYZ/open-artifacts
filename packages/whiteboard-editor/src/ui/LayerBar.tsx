@@ -13,6 +13,7 @@ import { useDrawnPen } from '../elements/hooks.ts';
 import { LAYER_MESSAGES, layerLabel, layerNameLabel } from '../lib/layer-picking.ts';
 import { chooseLayer, layerActionRefusals, runLayerAction, type LayeredDrawing, type LayerAction, type PickedDrawingLayer } from '../services/drawing-layers.ts';
 import { ChromeButton, ChromeDivider, ChromeMenu, ChromeMenuItem, ToolButton, type ChromeSide } from './chrome.tsx';
+import { PaintEditsRows } from './PaintTray.tsx';
 
 const THUMB_PX = 16;
 
@@ -81,6 +82,7 @@ export function LayersMenuButton({ drawing, side, why }: { drawing: LayeredDrawi
         </ChromeButton>
       }
     >
+      <PaintEditsRows image={drawing.element} />
       <div role="group" aria-label={LAYER_MESSAGES.list}>
         <LayerRows drawing={drawing} layers={drawing.listed.toReversed()} picked={undefined} why={undefined} />
       </div>

@@ -458,6 +458,12 @@ body {
   margin-top: calc(var(--wb-case-u) * 57);
 }
 
+/* The tools for a drawing: the same case, shown at once with its options open under the tools. */
+.wb-tray.wb-case.wb-brush-tray {
+  opacity: 1;
+  animation: wb-tray-in 140ms ease-out;
+}
+
 .wb-case-box {
   position: relative;
   width: calc(var(--wb-case-u) * 400);

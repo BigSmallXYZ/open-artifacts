@@ -73,6 +73,8 @@ import { hitContext } from '../tools/hit.ts';
 import { boardSnaps, createNoteAt, createShapeAt, createTableAt, createTextAt, newItemBox, placeElement } from '../tools/place.ts';
 import { snappedNoteCenter } from '../tools/snap.ts';
 import { stepPenSize } from '../tools/pen.ts';
+import { pickWhilePainting } from './drawing-paint.ts';
+import { useDrawingPaint } from '../state/drawing-paint.ts';
 import { placeSticker } from '../tools/sticker.ts';
 import {
   alignSelectionTo,
@@ -1037,10 +1039,12 @@ export function installKeyboard(): () => void {
     const shortcut = toolShortcutOf(event, { enabled: keysOn, readOnly: !editable });
     if (shortcut) {
       run();
+      const painting = shortcut.tool === 'pen' && useDrawingPaint.getState().on !== null;
+      if (shortcut.tool === 'pen' && pickWhilePainting({ tool: 'pen', ...(shortcut.pen !== undefined ? { pen: shortcut.pen } : {}) }, 'keys')) return;
       const tool = useTool.getState();
       const same =
         tool.tool === shortcut.tool && (shortcut.tool !== 'shape' || shortcut.kind === undefined || shortcut.kind === tool.shapeKind) && (shortcut.pen === undefined || shortcut.pen === tool.kit.pen);
-      if (same && shortcut.tool !== 'select') {
+      if (same && shortcut.tool !== 'select' && !painting) {
         tool.pick({ tool: 'select' });
         announce(afterMoveCanceled(toolNameMessage('Select')));
         return;

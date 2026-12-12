@@ -38,7 +38,8 @@ import { BOARD_FILE_IMAGE_MAX_CHARS, BOARD_FILE_JPEG_QUALITY, BOARD_FILE_PREVIEW
 import { optimizePng } from '@openartifactsai/wasm-export';
 import { exportFrameFor } from './frame.ts';
 import { loadPictureAssets, RASTER_IMAGE_LOAD_TIMEOUT_MS, type ImageLoadTally, type PictureAssets } from './images.ts';
-import { canvasToPngBlob, drawBoardCanvas, drawSketchWords, layoutRasterTableCells } from './paint.ts';
+import { canvasToPngBlob, drawBoardCanvas, drawDrawing, drawSketchWords, layoutRasterTableCells } from './paint.ts';
+import { wetStrokePictures, type WetStrokePictures } from './wet-strokes.ts';
 
 /** What a board file is made from. */
 export interface BoardFileInput {
@@ -49,6 +50,8 @@ export interface BoardFileInput {
   measures?: ElementMeasures;
   /** How long pictures may take to load, ms. */
   timeoutMs?: number;
+  /** Rendered textures for drawings and the layers showing through their edits. */
+  looks?: ReadonlyMap<string, string>;
 }
 
 /** A board file ready to save. */
@@ -116,7 +119,7 @@ async function renderPreview(elements: readonly BoardElement[], title: string, m
  * crop (PNG), with the words of a sketch that keeps them drawn in. Shrunk
  * until it fits what one embedded picture may take.
  */
-function embedPicture(image: ImageElement, img: HTMLImageElement, withWords: boolean): string | undefined {
+function embedPicture(image: ImageElement, img: HTMLImageElement, withWords: boolean, assets: PictureAssets, wet: WetStrokePictures): string | undefined {
   const natural = { w: img.naturalWidth, h: img.naturalHeight };
   if (natural.w === 0 || natural.h === 0 || image.w <= 0 || image.h <= 0) return undefined;
   const vector = isSvgBase64DataUrl(image.src);
@@ -130,9 +133,7 @@ function embedPicture(image: ImageElement, img: HTMLImageElement, withWords: boo
     try {
       ctx.scale(size.w / image.w, size.h / image.h);
       if (vector) {
-        const view = image.crop ? imageCropNormalizedViewport(image, natural, image.crop) : undefined;
-        if (view) ctx.drawImage(img, view.x * natural.w, view.y * natural.h, view.w * natural.w, view.h * natural.h, 0, 0, image.w, image.h);
-        else ctx.drawImage(img, 0, 0, image.w, image.h);
+        if (!drawDrawing(ctx, image, img, { ...assets, scale: size.w / image.w, wet })) return undefined;
         if (withWords) {
           ctx.translate(-image.x, -image.y);
           drawSketchWords(ctx, image, 'light');
@@ -150,6 +151,7 @@ function embedPicture(image: ImageElement, img: HTMLImageElement, withWords: boo
       return undefined;
     } finally {
       canvas.width = 0;
+      wet.release();
     }
   }
   return undefined;
@@ -171,16 +173,17 @@ export async function exportBoardFile(input: BoardFileInput): Promise<BoardFileD
   // Scrub text before drawing the preview too. The live board keeps its working sharing links.
   const board: Board = JSON.parse(JSON.stringify(input.board, boardFileJsonReplacer));
   const elements = board.content.elements;
-  const assets = await loadPictureAssets(elements, 'light', input.timeoutMs ?? RASTER_IMAGE_LOAD_TIMEOUT_MS);
+  const assets = await loadPictureAssets(elements, 'light', input.timeoutMs ?? RASTER_IMAGE_LOAD_TIMEOUT_MS, input.looks);
   try {
     const preview = await renderPreview(elements, board.title, measures, assets);
     const keepingWords = sketchesKeepingWords(elements);
     const pictures = elements.filter((element): element is ImageElement => element.type === 'image');
     const loadedPicture = (image: ImageElement): HTMLImageElement | undefined => assets.images.get(assets.imageSources.get(image.id) ?? image.src);
     const embeds = new Map<string, string>();
+    const wet = wetStrokePictures();
     for (const image of pictures) {
       const img = loadedPicture(image);
-      const uri = img ? embedPicture(image, img, keepingWords.has(image.id)) : undefined;
+      const uri = img ? embedPicture(image, img, keepingWords.has(image.id), assets, wet) : undefined;
       if (uri !== undefined) embeds.set(image.id, uri);
       await yieldToPage();
     }

@@ -244,6 +244,19 @@ export function rebaseImageHref(next: BoardElement, current: BoardElement, base:
   return result;
 }
 
+/** Keeps a drawing's strokes, refills and whether they show as they are now: those have undo steps of their own. */
+export function keepDrawingEdits(next: BoardElement, current: BoardElement): BoardElement {
+  if (next.type !== 'image' || current.type !== 'image') return next;
+  if (canonicalValuesEqual([next.brushed, next.recolored, next.brushedOff], [current.brushed, current.recolored, current.brushedOff])) return next;
+  const { brushed: _brushed, recolored: _recolored, brushedOff: _brushedOff, ...rest } = next;
+  return {
+    ...rest,
+    ...(current.brushed !== undefined ? { brushed: current.brushed } : {}),
+    ...(current.recolored !== undefined ? { recolored: current.recolored } : {}),
+    ...(current.brushedOff === true ? { brushedOff: true as const } : {}),
+  };
+}
+
 /** Keeps a rotation someone else set when the step did not rotate. */
 export function rebaseTurn(next: BoardElement, current: BoardElement, base: BoardElement | undefined): BoardElement {
   if (!isRotatableElement(next) || base === undefined || elementTurn(next) !== elementTurn(base) || elementTurn(next) === elementTurn(current)) return next;
@@ -349,15 +362,18 @@ export function applyBoardDiff(content: BoardContent, diff: BoardDiff, direction
         : target;
     const rebased =
       target !== undefined && next !== undefined && current !== undefined
-        ? keepSketchMarkup(
-            rebaseStickerHost(
-              rebaseTurn(
-                rebaseImageHref(rebaseGroups(rebaseLock(mergeTableEdit(rebaseRedrawnDrawing(next, current, source), current, source), current, source), current), current, source),
+        ? keepDrawingEdits(
+            keepSketchMarkup(
+              rebaseStickerHost(
+                rebaseTurn(
+                  rebaseImageHref(rebaseGroups(rebaseLock(mergeTableEdit(rebaseRedrawnDrawing(next, current, source), current, source), current, source), current), current, source),
+                  current,
+                  source,
+                ),
                 current,
-                source,
+                target,
               ),
               current,
-              target,
             ),
             current,
           )

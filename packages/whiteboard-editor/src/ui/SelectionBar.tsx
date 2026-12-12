@@ -181,6 +181,7 @@ import { linkAction, selectionLinks } from './selection-links.ts';
 import { VideoControls } from './VideoControls.tsx';
 import { replaceImageFile } from '../services/files.ts';
 import { REPLACE_MEDIA_MESSAGES, VIDEO_FILE_ACCEPT } from '../lib/media.ts';
+import { DrawOnDrawingButton } from './PaintTray.tsx';
 
 /* ------------------------------------------------------------------------ */
 /* Placement                                                                */
@@ -1968,7 +1969,7 @@ export function SelectionBar(): ReactNode {
   if (!model.editable) {
     content = videoControl;
   } else if (pickedLayer !== undefined) {
-    content = withDividers([[<LayerToolbar key="layer" picked={pickedLayer} side={side} />], [commentButton, moreButton]]);
+    content = withDividers([[<LayerToolbar key="layer" picked={pickedLayer} side={side} />, coarse ? null : <DrawOnDrawingButton key="draw" image={pickedLayer.drawing.element} layer={pickedLayer.layer.id} side={side} />], [commentButton, moreButton]]);
   } else if (pickedPart !== undefined) {
     content = withDividers([[<ScreenPartToolbar key="part" picked={pickedPart} side={side} />], [moreButton]]);
   } else if (typing || model.textItem !== undefined) {
@@ -1986,6 +1987,7 @@ export function SelectionBar(): ReactNode {
     const styleControl = model.drawings ? <StyleMenuButton key="style" drawings={model.drawings.list} value={model.drawings.style} pinned={pinnedStyle} side={side} /> : null;
     const imageControls = model.image
       ? [
+          coarse ? null : <DrawOnDrawingButton key="draw" image={model.image} side={side} />,
           layered !== undefined ? <LayersMenuButton key="layers" drawing={layered} side={side} why={model.allLocked ? LOCKED_MESSAGE : undefined} /> : null,
           screen !== undefined ? <ScreenLayersMenuButton key="screen-layers" scene={screen} side={side} why={model.allLocked ? LOCKED_MESSAGE : undefined} /> : null,
           model.image.video === undefined && model.image.sketch === undefined ? (

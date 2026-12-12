@@ -168,7 +168,7 @@ describe('paint documents', () => {
     assert.equal(restored.has('paint/s1~k1'), false);
   });
 
-  it('leaves paint documents no element names as they are, and a picture\u2019s paint untouched', () => {
+  it('leaves paint documents no element names as they are, and writes a picture\u2019s paint back as the board reads it', () => {
     const stray: DocumentValue = { wet: RECIPE };
     const picturePaint: DocumentValue = { brushed: { a: { tool: 'x' } } };
     const previous = new Map<string, DocumentValue>([
@@ -179,7 +179,7 @@ describe('paint documents', () => {
     ]);
     const written = decomposeBoard(board(readBack(previous).elements), previous);
     assert.equal(written.get('paint/gone~k1'), stray);
-    assert.equal(written.get('paint/i1~p1'), picturePaint);
+    assert.deepEqual(written.get('paint/i1~p1'), { brushed: {} }, 'a picture that is no drawing keeps no strokes');
     assert.deepEqual(written.get('elements/i1')?.paint, { p1: true });
     assert.deepEqual(composeElementPaint('i1', previous.get('elements/i1')!, previous).brushed, picturePaint.brushed);
   });

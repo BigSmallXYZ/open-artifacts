@@ -148,4 +148,13 @@ that way (where a layer sits among the others, `opacity='0'`, a `transform` on i
 untouched. A `partId` in the view context means they selected a single layer of the selected drawing (`part` gives its
 position, 0 farthest back): "this" means that layer only, and the other layers are not to be touched.
 
-If a drawing's `src` comes back as `;base64,`, someone copied it on the board: you can move or resize it, or replace it with a fresh drawing.
+**Keeping people's marks.** Leave `paint` on the element and let the board manage the records it points to. In
+`edits`, each `box` bounds an area where someone drew or erased. Read its coordinates in the named `layer`'s local
+space, or in the SVG viewBox if there's no layer. Keep each named layer at the same position with the same id, even
+when redrawing. Leave erased details out of descriptions, even if their shapes remain in the SVG.
+
+If asked to bring back a detail erased on one layer, draw that detail in a separate group with a fresh id. For an
+erasure across the picture, the person needs to open **Draw** on the whole drawing and choose **Eraser → Clear edits**.
+That clears all their edits to this picture. To see the picture without losing those edits, use **Layers → Hide edits**.
+
+A drawing copied or recoloured on the board may have a base64-encoded `src`. You can move or resize it, or redraw it when asked.

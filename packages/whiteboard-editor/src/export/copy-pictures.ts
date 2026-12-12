@@ -8,7 +8,8 @@
 import { isSvgBase64DataUrl, type BoardElement, type ElementMeasures, type ImageElement, type PageId } from '@openartifactsai/whiteboard-core';
 import { pictureCopyArea, type ExportFrame } from './frame.ts';
 import { canReadImagePixels, loadBoardFontsWithTimeout, loadPictureAssets } from './images.ts';
-import { canvasToPngBlob, drawBoardCanvas, drawSketchWords, type PageCardFace } from './paint.ts';
+import { canvasToPngBlob, drawBoardCanvas, drawDrawing, drawSketchWords, type PageCardFace } from './paint.ts';
+import { wetStrokePictures } from './wet-strokes.ts';
 
 /** Encodes `canvas` as a PNG and frees it; `null` when the browser cannot encode it. */
 async function encoded(canvas: HTMLCanvasElement): Promise<Blob | null> {
@@ -27,6 +28,7 @@ async function encoded(canvas: HTMLCanvasElement): Promise<Blob | null> {
  */
 export async function drawPictureCopy(image: ImageElement, looks: ReadonlyMap<string, string>): Promise<Blob | null> {
   const assets = await loadPictureAssets([image], 'light', undefined, looks);
+  const wet = wetStrokePictures();
   try {
     const img = assets.images.get(assets.imageSources.get(image.id) ?? image.src);
     if (!img) return null;
@@ -39,11 +41,16 @@ export async function drawPictureCopy(image: ImageElement, looks: ReadonlyMap<st
     const canvas = Object.assign(document.createElement('canvas'), { width: area.width, height: area.height });
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    if (whole) {
+    if (drawing) {
       // A whole drawing keeps its own proportions inside the copy.
-      const fit = sized ? Math.min(area.width / natural.w, area.height / natural.h) : 0;
-      const [w, h] = sized ? [natural.w * fit, natural.h * fit] : [area.width, area.height];
-      ctx.drawImage(img, (area.width - w) / 2, (area.height - h) / 2, w, h);
+      const fit = whole && sized ? Math.min(area.width / natural.w, area.height / natural.h) : undefined;
+      const [w, h] = fit === undefined ? [area.width, area.height] : [natural.w * fit, natural.h * fit];
+      ctx.save();
+      ctx.translate((area.width - w) / 2, (area.height - h) / 2);
+      ctx.scale(w / image.w, h / image.h);
+      const shown = drawDrawing(ctx, image, img, { ...assets, scale: w / image.w, wet });
+      ctx.restore();
+      if (!shown) return null;
     } else {
       const { source } = area;
       ctx.drawImage(img, source.x, source.y, source.w, source.h, 0, 0, area.width, area.height);
@@ -56,6 +63,7 @@ export async function drawPictureCopy(image: ImageElement, looks: ReadonlyMap<st
     }
     return await encoded(canvas);
   } finally {
+    wet.release();
     assets.release();
   }
 }

@@ -150,7 +150,7 @@ it); `open-artifacts check` warns about a claim that still frames something afte
 
 **Read fresh, write only what changes.** Never rebuild a board: people may be working on it as you
 write, and a rewrite would lose what they did. Read it (`get` `board/meta`, `list` `elements`), then:
-- change an element with `update` of just its changed fields, keeping ids, `by`, `state` and `groups`
+- send only changed fields in `update`. Preserve the element id, `paint`, `state`, `by` and `groups`
   (the ids of the groups it is in: move a group together unless asked to part it);
 - add one with `set` `elements/<newId>` and nothing else (it draws on top; a new section goes behind
   all but other sections). Write `board/meta` `{order}` with every id, old and new, back to front, only
@@ -231,6 +231,9 @@ Four more are a file each, read before you write one:
 - An embed, `{"type": "html", …}`, a small working page for what must work rather than be read, and one that
   reads or changes the board (`"board"`): `reference/embeds.md`.
 - A link card, `{"type": "link", …}`: `reference/links.md`.
+
+Read `reference/drawing.md` before changing a drawing. Keep the layers named in `edits` in place. Leave out
+anything people erased when describing the picture.
 
 A pen line (`stroke`) and the fields left out above are in `reference/elements.md`.
 
