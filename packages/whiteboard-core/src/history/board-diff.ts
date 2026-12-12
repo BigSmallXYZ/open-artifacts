@@ -258,9 +258,10 @@ export function rebaseLock(next: BoardElement, current: BoardElement, base: Boar
   return tryNormalizeElement(relocked) ?? next;
 }
 
-/** Keeps a sticker's current host when the step moved the sticker. */
+/** Keeps a sticker's (or stroke's) current host when the step moved it. */
 export function rebaseStickerHost(next: BoardElement, current: BoardElement, base: BoardElement): BoardElement {
-  if (next.type !== 'sticker' || current.type !== 'sticker' || base.type !== 'sticker' || (next.x === base.x && next.y === base.y) || canonicalValuesEqual(next.on, current.on)) return next;
+  const recordsHost = (element: BoardElement): element is Extract<BoardElement, { type: 'sticker' | 'stroke' }> => element.type === 'sticker' || element.type === 'stroke';
+  if (!recordsHost(next) || !recordsHost(current) || !recordsHost(base) || (next.x === base.x && next.y === base.y) || canonicalValuesEqual(next.on, current.on)) return next;
   const { on: _on, ...rest } = next;
   return tryNormalizeElement(current.on === undefined ? rest : { ...rest, on: current.on }) ?? next;
 }

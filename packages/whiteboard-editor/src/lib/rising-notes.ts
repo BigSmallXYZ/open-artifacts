@@ -13,7 +13,7 @@ import {
   boxCenter,
   boxContainsBox,
   elementBounds,
-  findStickerHost,
+  findRiderHost,
   reorderElements,
   stickersOnHosts,
   type BoardContent,
@@ -83,7 +83,7 @@ export function notesThatRise(elements: readonly BoardElement[], picked: Readonl
     if (under.length === 0 || moving.has(element.id) || element.type === 'container') continue;
     const box = boundsOf(element, elements, measures);
     if (box === undefined) continue;
-    const host = findStickerHost(element, elements, measures)?.id;
+    const host = findRiderHost(element, elements, measures)?.id;
     const resting =
       host !== undefined ? rising.has(host) : under.some((below) => (isSolid(element) ? boxContainsBox(below, box) : boxContainsBox(below, { ...boxCenter(box), w: 0, h: 0 })));
     if (resting) rising.set(element.id, undefined);

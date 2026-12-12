@@ -132,6 +132,12 @@ export function chiselTip(width: number): LookPoint[] {
   return [...half, ...half.map(([x, y]): LookPoint => [-x, -y])].map(([x, y]): LookPoint => [x * cos - y * sin, x * sin + y * cos]);
 }
 
+/** Half the chisel tip's long side as it lies for a highlighter `width` wide drawn at `turn` degrees: from the middle of the tip to one end. */
+export function chiselHalf(width: number, turn: number): { x: number; y: number } {
+  const angle = ((CHISEL_SLANT + turn) * Math.PI) / 180;
+  return { x: (-Math.sin(angle) * width) / 2, y: (Math.cos(angle) * width) / 2 };
+}
+
 /** The convex hull of some points, counter-clockwise (monotone chain). */
 function convexHull(points: readonly LookPoint[]): LookPoint[] {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -155,13 +161,22 @@ function ringPath(ring: readonly LookPoint[]): string {
   return `M${ring.map(([x, y]) => `${tenth(x)} ${tenth(y)}`).join('L')}Z`;
 }
 
+/** The line a highlighter's chisel tip is swept along: smoothed, then thinned. */
+export function highlighterLine(points: readonly number[]): LookPoint[] {
+  return thinPoints(smoothStrokeLine(points), HIGHLIGHTER_THINNING);
+}
+
 /**
  * The filled outline a highlighter of `width` leaves along `points`: the
  * chisel tip swept along the smoothed line, as one ring per stretch (all
  * wound the same way, so they fill as one shape).
  */
 export function highlighterOutline(points: readonly number[], width: number): string {
-  const line = thinPoints(smoothStrokeLine(points), HIGHLIGHTER_THINNING);
+  return sweptHighlighterLine(highlighterLine(points), width);
+}
+
+/** The chisel tip of `width` swept along a highlighter's `line` (see {@link highlighterOutline}). */
+export function sweptHighlighterLine(line: readonly LookPoint[], width: number): string {
   const tip = chiselTip(width);
   const placed = (at: LookPoint): LookPoint[] => tip.map(([x, y]): LookPoint => [at[0] + x, at[1] + y]);
   if (line.length === 1) return ringPath(convexHull(placed(line[0]!)));

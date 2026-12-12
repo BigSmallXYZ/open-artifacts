@@ -13,6 +13,7 @@
  * hang on goes, so one never joins two pages.
  */
 
+import { ridesHost } from './attachments.ts';
 import { everyArrowEndId } from './groups.ts';
 import { clampFiniteNumber } from './normalize.ts';
 import { MAX_BOARD_ELEMENTS, arrowEndIds, type BoardContent, type BoardElement, type ClaimedArea, type ElementId } from './schema.ts';
@@ -153,19 +154,19 @@ export function pageOf(content: Pick<BoardContent, 'paged'>, id: ElementId): Pag
 
 /**
  * The element whose page another one goes with: an arrow goes with what
- * its first end is on, a sticker riding something with what it rides;
- * anything else with itself.
+ * its first end is on, a sticker or highlighter riding something with what
+ * it rides; anything else with itself.
  */
 export function pageAnchorId(element: BoardElement, byId: ReadonlyMap<ElementId, BoardElement>, seen: Set<ElementId> = new Set()): ElementId {
   seen.add(element.id);
   const hostId =
     element.type === 'arrow'
       ? arrowEndIds(element)[0]
-      : element.type === 'sticker' && element.on !== undefined && element.x === element.on[3] && element.y === element.on[4]
+      : ridesHost(element) && element.on !== undefined && element.x === element.on[3] && element.y === element.on[4]
         ? element.on[0]
         : undefined;
   const host = hostId === undefined ? undefined : byId.get(hostId);
-  if (host === undefined || host.type === 'arrow' || host.type === 'sticker' || seen.has(host.id)) return element.id;
+  if (host === undefined || host.type === 'arrow' || (ridesHost(host) && ridesHost(element)) || seen.has(host.id)) return element.id;
   return pageAnchorId(host, byId, seen);
 }
 

@@ -305,7 +305,7 @@ const elementText = (value: unknown): string => clampElementText(sliceChars(valu
 const fill = (value: unknown, fallback: (typeof NOTE_COLORS)[number]): FillColor => normalizePaletteColor(value, NOTE_COLORS, fallback);
 const ink = (value: unknown): InkColor => normalizePaletteColor(value, INK_COLOR_NAMES, 'ink');
 
-/** The sticker's host position, when valid. */
+/** A sticker's (or highlighter's) host position, when valid. */
 function normalizeStickerOn(on: unknown): { on?: StickerOn } {
   const parts: readonly unknown[] = Array.isArray(on) && (on.length === 5 || on.length === 7) ? on : [];
   const [hostId, hostX, hostY, stickerX, stickerY, offX, offY] = parts;
@@ -403,6 +403,7 @@ function normalizeElementFields(raw: unknown, takenIds: ReadonlySet<ElementId>):
         width: clampFiniteNumber(input.width, 1, maxStrokeWidth(brush)) ?? 4,
         ...(widths !== undefined ? { widths } : {}),
         ...(brush !== undefined ? { brush } : {}),
+        ...(brush === 'highlighter' ? normalizeStickerOn(input.on) : {}),
         ...(wet !== undefined ? { wet } : {}),
       };
     }

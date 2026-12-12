@@ -557,6 +557,33 @@ const HIGHLIGHTER_INK_COLORS: Readonly<Record<InkColorName, string>> = {
   purple: '#d7c6ff',
 };
 
+/** The bright highlighter inks of four tones: each stands in for its tone's tint in the palette while it is the current color. */
+const HIGHLIGHTER_BRIGHT_TONES: Readonly<Partial<Record<FillTone, string>>> = {
+  pink: HIGHLIGHTER_INK_COLORS.terracotta,
+  blue: HIGHLIGHTER_INK_COLORS.blue,
+  green: HIGHLIGHTER_INK_COLORS.green,
+  purple: HIGHLIGHTER_INK_COLORS.purple,
+};
+
+/** One tone of the highlighter palette and the color it writes. */
+export interface HighlighterPaletteEntry {
+  tone: FillTone;
+  ink: HexColor;
+}
+
+/**
+ * The highlighter palette: the nine tones as light tints, yellow as the
+ * bright highlighter yellow; a current color that is one of the bright
+ * pink, blue, green or purple inks stands in for its tone.
+ */
+export function highlighterPalette(current?: string): HighlighterPaletteEntry[] {
+  return FILL_TONES.map((tone) => {
+    const bright = HIGHLIGHTER_BRIGHT_TONES[tone];
+    const ink = current !== undefined && bright === current ? bright : tone === 'yellow' ? HIGHLIGHTER_INK_COLORS.ink : TABLE_TONE_FILLS.light[tone];
+    return { tone, ink: ink as HexColor };
+  });
+}
+
 /**
  * The color a stroke of `brush` draws `color` in. A pencil's default ink is
  * graphite on a light board; a highlighter's named inks are bright tints,

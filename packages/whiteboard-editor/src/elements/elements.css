@@ -209,6 +209,22 @@
   box-shadow: 0 2px 4px rgb(0 0 0 / 0.08), 0 12px 28px rgb(0 0 0 / 0.16);
 }
 
+/* Highlights drawn over a note, painted again on its paper under its words. */
+.wb-note-paper:has(> .wb-underlay) {
+  isolation: isolate;
+}
+
+.wb-underlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  z-index: -1;
+  pointer-events: none;
+}
+
 /* Items rising over the rest (a dragged note and what goes up with it, a note grown over something as typed). */
 .wb-el[data-wb-rising] {
   z-index: 2;
@@ -521,6 +537,11 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: stroke;
+}
+
+/* A highlight takes no presses itself: they reach the words and links under it (tools find it by where it lies). */
+.wb-stroke[data-wb-brush="highlighter"] .wb-hit {
+  pointer-events: none;
 }
 
 /* ---- Arrow ------------------------------------------------------------------ */

@@ -5,7 +5,7 @@
 
 import type { CSSProperties } from 'react';
 import { formatColor, mixedPair, parseColor } from '@openartifactsai/ui/color';
-import { capitalizeFirstLetter, inkColorHex, inkPalette, inkSwatchName, type BoardInk } from '@openartifactsai/whiteboard-core';
+import { INK_COLOR_NAMES, capitalizeFirstLetter, highlighterPalette, inkColorHex, inkPalette, inkSwatchName, type BoardInk } from '@openartifactsai/whiteboard-core';
 import { colorName } from './color-names.ts';
 
 /** One color of a color popover: a swatch, with `code` when its label is only the color's code. */
@@ -84,6 +84,16 @@ export function inkSwatches(current: string | undefined, added: readonly BoardIn
       .filter((entry) => !shown.has(inkSwatchName(entry.color)))
       .map((entry) => ({ name: entry.color, value: drawn(entry.color), label: entry.color.toUpperCase(), code: inkColorHex(entry.color) })),
   ];
+}
+
+/** The highlighter tones as rows, around a current color given as its light code; a row's name is the code it writes. */
+export function highlighterSwatches(current: string | undefined, drawn: (ink: string) => string): ColorRow[] {
+  return highlighterPalette(current).map(({ tone, ink }) => ({ name: ink, value: drawn(ink), label: capitalizeFirstLetter(tone) }));
+}
+
+/** The five named inks as rows (for highlighters picked with other lines: each draws them in its own way). */
+export function namedInkSwatches(drawn: (ink: string) => string): ColorRow[] {
+  return INK_COLOR_NAMES.map((name) => ({ name, value: drawn(name), label: name === 'ink' ? DEFAULT_INK_LABEL : capitalizeFirstLetter(name === 'terracotta' ? 'orange' : name) }));
 }
 
 /** The row a stored ink picks out. */

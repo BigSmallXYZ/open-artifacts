@@ -55,6 +55,7 @@ export const TOOL_SHORTCUTS: readonly ToolShortcut[] = [
   { key: 'shift+S', tool: 'container', label: 'Section' },
   { key: 'M', tool: 'pen', pen: 'pen', label: 'Pen' },
   { key: 'shift+P', tool: 'pen', pen: 'pen', label: 'Pen' },
+  { key: 'U', tool: 'pen', pen: 'highlighter', label: SLOT_NAMES.highlighter },
   { key: 'W', tool: 'pen', pen: 'eraser', label: SLOT_NAMES.eraser },
 ];
 

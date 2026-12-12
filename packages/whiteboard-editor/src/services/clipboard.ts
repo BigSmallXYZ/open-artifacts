@@ -77,6 +77,7 @@ import {
   hasBlankText,
   textWithListPrefixes,
   withoutLockedIds,
+  ridesHost,
   type ListedPage,
 } from '@openartifactsai/whiteboard-core';
 import { screenToBoard, visibleRect, type Point } from '../lib/camera.ts';
@@ -451,7 +452,7 @@ export async function pasteBoardElements(items: readonly BoardElement[], at?: Po
   const center = at ?? pointerOrCenter();
   const { kept, left } = await withoutForeignUploads(items);
   const leftVideos = left.filter((item) => item.type === 'image' && item.video !== undefined).length;
-  if (left.length === 1 && leftVideos === 0 && imageFile !== undefined && kept.every((item) => item.type === 'sticker')) {
+  if (left.length === 1 && leftVideos === 0 && imageFile !== undefined && kept.every(ridesHost)) {
     await insertMediaFiles([imageFile], center);
     return true;
   }

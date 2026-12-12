@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { findChrome, launch } from './lib/browser.mjs';
+import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { cli, run as runCli } from './lib/cli.mjs';
 import { checkFoldCard, clickOn, safariPinch } from './lib/editor.mjs';
 import { clickInFrame, inFrameLayer } from './lib/host-page.mjs';
@@ -9233,6 +9233,258 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
           assert.ok(shades[name].count > 500, `the ${name} stroke is in the picture: ${JSON.stringify(shades)}`);
           assert.ok(shades[name].levels > 10, `the ${name} stroke is wet paint: ${JSON.stringify(shades)}`);
         }
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+  });
+  describe('whiteboard draw tools: highlighter', { skip: noBrowser }, () => {
+    let board, boardUrl;
+    const shots = screenshots();
+    const tools = '[aria-label="Board tools"]';
+    const draw = `document.querySelector('${tools} button[aria-label="Draw"]')`;
+    const slot = name => `document.querySelector('.wb-case [data-slot="${name}"]')`;
+    const item = id => `document.querySelector('.wb-layer [data-wb-id="${id}"]')`;
+    const stored = () => fs.readdirSync(path.join(board, 'db/elements')).map(name => ({ id: name.replace(/\.json$/, ''), ...JSON.parse(fs.readFileSync(path.join(board, 'db/elements', name), 'utf8')) }));
+    const highlights = () => stored().filter(el => el.type === 'stroke' && el.brush === 'highlighter');
+    const selection = p => p.evaluate('window.__openArtifactsWhiteboard.state().selection');
+    const mouse = (p, type, x, y, buttons) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: 1 });
+    const click = async (p, [x, y]) => {
+      await mouse(p, 'mouseMoved', x, y, 0);
+      await mouse(p, 'mousePressed', x, y, 1);
+      await mouse(p, 'mouseReleased', x, y, 0);
+    };
+    const drag = async (p, [x0, y0], [x1, y1], steps = 16) => {
+      await mouse(p, 'mouseMoved', x0, y0, 0);
+      await mouse(p, 'mousePressed', x0, y0, 1);
+      for (let i = 1; i <= steps; i++) await mouse(p, 'mouseMoved', x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps, 1);
+      await mouse(p, 'mouseReleased', x1, y1, 0);
+    };
+    /** The first line of a note's words, as a client rect. */
+    const firstLine = (p, id) =>
+      p.evaluate(`(() => {
+        const walker = document.createTreeWalker(${item(id)}.querySelector('.wb-note-paper'), NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (node.textContent.trim() === '' || node.parentElement.closest('.wb-note-author')) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const r = range.getClientRects()[0];
+          return [r.left, r.top, r.width, r.height];
+        }
+        return null;
+      })()`);
+    const fresh = async () => {
+      const first = await browser.load(boardUrl + '?open_artifacts_bench=1', { ready });
+      await first.evaluate("localStorage.setItem('open-artifacts-whiteboard-letter-keys', '1'); 1");
+      await first.close();
+      const p = await browser.load(boardUrl + '?open_artifacts_bench=1', { ready });
+      assert.ok(await p.waitFor(`${item('n1')} !== null && window.__openArtifactsWhiteboard !== undefined`, 10000));
+      return p;
+    };
+    /** Draws a highlight along the first line of a note's words, a little off it and not quite level. */
+    const highlightLine = async (p, id) => {
+      const [x, y, w, h] = await firstLine(p, id);
+      const count = highlights().length;
+      await drag(p, [x + 6, y + h * 0.6], [x + w - 6, y + h * 0.7]);
+      assert.ok(await until(() => highlights().length === count + 1), 'the highlight is saved');
+      return highlights().find(el => el.on?.[0] === id) ?? highlights().at(-1);
+    };
+
+    before(async () => {
+      board = tmpDir('whiteboard-highlighter');
+      for (const sub of ['db/elements', 'db/board']) fs.mkdirSync(path.join(board, sub), { recursive: true });
+      const elements = {
+        n1: { type: 'note', x: -300, y: -140, w: 260, h: 110, color: 'yellow', text: 'Ship it on Friday', tilt: 0 },
+        n2: { type: 'note', x: 40, y: -140, w: 260, h: 110, color: 'blue', text: 'Plan the launch', tilt: 0 },
+        s1: { type: 'stroke', x: -300, y: 120, points: [0, 0, 200, 0], color: 'ink', width: 4 },
+        m1: { type: 'stroke', x: 40, y: 100, points: [0, 0, 200, 0], color: 'blue', width: 8, brush: 'marker' },
+        p1: { type: 'stroke', x: 40, y: 160, points: [0, 0, 200, 0], color: 'ink', width: 6, brush: 'pencil' },
+        n3: { type: 'note', x: -300, y: 200, w: 260, h: 110, color: 'green', text: 'Read [the plan](#element=n2)', tilt: 0 },
+      };
+      fs.writeFileSync(path.join(board, 'db/board/meta.json'), JSON.stringify({ v: 1, title: 'Highlighter', order: Object.keys(elements) }));
+      for (const [id, el] of Object.entries(elements)) fs.writeFileSync(path.join(board, 'db/elements', id + '.json'), JSON.stringify(el));
+      ({ url: boardUrl } = await run.json(['open', board, '--type', 'whiteboard', '--json']));
+    });
+
+    after(async () => {
+      await run?.run(['stop', board]);
+    });
+
+    it('takes the see-through marker with U and from the marker\u2019s options', async () => {
+      const p = await fresh();
+      try {
+        await p.press('u');
+        assert.ok(await p.waitFor(`document.querySelector('.wb-surface').classList.contains('wb-tool-pen')`, 3000), 'U takes a pen');
+        assert.ok(await p.waitFor(`${slot('marker')}?.getAttribute('aria-pressed') === 'true' && ${slot('marker')}.getAttribute('aria-keyshortcuts') === 'U'`, 3000), 'the marker\u2019s place holds it, under U');
+        await p.press('u');
+        assert.ok(await p.waitFor(`document.querySelector('.wb-surface').classList.contains('wb-tool-select')`, 3000), 'U again puts it down');
+        await clickOn(p, draw);
+        assert.ok(await p.waitFor(`${slot('marker')}?.getAttribute('aria-pressed') === 'true'`, 3000), 'the Draw button takes it up again');
+        await clickOn(p, slot('marker'));
+        assert.ok(await p.waitFor(`${slot('marker')}.getAttribute('aria-expanded') === 'true'`, 3000), 'a second press opens its options');
+        const toggle = `document.querySelector('.wb-case button[aria-label="See-through marker"]')`;
+        assert.ok(await p.waitFor(`${toggle}?.getAttribute('aria-pressed') === 'true'`, 3000), 'the switch shows the see-through marker in hand');
+        assert.ok(await p.evaluate(`[...document.querySelectorAll('.wb-case [role="radiogroup"][aria-label="Color"] [role="radio"]')].map(r => r.getAttribute('aria-label')).includes('Yellow')`), 'its light tones');
+        await clickOn(p, toggle);
+        assert.ok(await p.waitFor(`${toggle}?.getAttribute('aria-pressed') === 'false' && ${slot('marker')}.getAttribute('aria-keyshortcuts') !== 'U'`, 3000), 'pressed again, the opaque marker');
+        await clickOn(p, toggle);
+        assert.ok(await p.waitFor(`${toggle}?.getAttribute('aria-pressed') === 'true'`, 3000));
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('lays a highlight onto the line of words it was drawn along, on the note it rides', async () => {
+      const p = await fresh();
+      try {
+        await p.press('u');
+        assert.ok(await p.waitFor(`document.querySelector('.wb-surface').classList.contains('wb-tool-pen')`, 3000));
+        const laid = await highlightLine(p, 'n1');
+        const ys = laid.points.filter((_, index) => index % 2 === 1);
+        assert.ok(Math.max(...ys) - Math.min(...ys) < 0.01, `level: ${ys.join(', ')}`);
+        assert.equal(laid.on?.[0], 'n1', 'it rides the note');
+        assert.ok(await p.waitFor(`(() => { const r = ${item(laid.id)}?.getBoundingClientRect(); return r !== undefined && r.width > 0; })()`, 3000), 'it is drawn');
+        const out = await run.run(['check', board, '--type', 'whiteboard', '--json']);
+        assert.equal(out.code, 0, out.stdout + out.stderr);
+        assert.deepEqual(out.json.findings.filter(f => /elements/.test(f.file)), []);
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('picks the note under a highlight first, the highlight on a second press, and carries it with the note', async () => {
+      const p = await fresh();
+      try {
+        const laid = highlights().find(el => el.on?.[0] === 'n1');
+        assert.ok(laid, 'the highlight drawn before');
+        const [x, y, w, h] = await firstLine(p, 'n1');
+        const on = [x + w / 2, y + h * 0.53];
+        await click(p, on);
+        assert.ok(await p.waitFor(`JSON.stringify(window.__openArtifactsWhiteboard.state().selection) === '["n1"]'`, 3000), 'the note');
+        await new Promise(done => setTimeout(done, 700));
+        await click(p, on);
+        assert.ok(await p.waitFor(`JSON.stringify(window.__openArtifactsWhiteboard.state().selection) === ${JSON.stringify(JSON.stringify([laid.id]))}`, 3000), `then the highlight: ${JSON.stringify(await selection(p))}`);
+        const note = () => stored().find(el => el.id === 'n1');
+        const was = note();
+        const box = await p.evaluate(`(() => { const r = ${item('n1')}.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+        const grip = [box[0] + 12, box[1] + box[3] - 12];
+        await drag(p, grip, [grip[0] + 80, grip[1] + 40], 10);
+        assert.ok(await until(() => note().x !== was.x), 'the note moved');
+        const moved = () => highlights().find(el => el.id === laid.id);
+        const by = () => [moved().x - laid.x - (note().x - was.x), moved().y - laid.y - (note().y - was.y)];
+        assert.ok(await until(() => Math.abs(by()[0]) < 0.01 && Math.abs(by()[1]) < 0.01), `it went with the note: ${by()}`);
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('offers the line thickness for a highlight, a plain line and a crayon line, not for a marker', async () => {
+      const p = await fresh();
+      try {
+        const button = '[data-wb-bar="selection"] button[aria-label="Line thickness"]';
+        const laid = highlights().find(el => el.on?.[0] === 'n1');
+        assert.ok(laid, 'the highlight drawn before');
+        for (const [id, offered] of [[laid.id, true], ['s1', true], ['m1', false], ['p1', true]]) {
+          await p.press('Escape');
+          const [x, y] = await p.evaluate(`(() => { const r = ${item(id)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+          await click(p, [x, y]);
+          if (id === laid.id) {
+            await new Promise(done => setTimeout(done, 700));
+            await click(p, [x, y]);
+          }
+          assert.ok(await p.waitFor(`JSON.stringify(window.__openArtifactsWhiteboard.state().selection) === ${JSON.stringify(JSON.stringify([id]))}`, 3000), `${id} is picked: ${JSON.stringify(await selection(p))}`);
+          await new Promise(done => setTimeout(done, 300));
+          assert.equal(await p.evaluate(`document.querySelector('${button}') !== null`), offered, `${id}: ${offered ? 'a' : 'no'} Line thickness`);
+        }
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('leaves a press on a highlight to the words being typed under it', async () => {
+      const p = await fresh();
+      try {
+        const laid = highlights().find(el => el.on?.[0] === 'n1');
+        assert.ok(laid, 'the highlight drawn before');
+        const [x, y, w, h] = await firstLine(p, 'n1');
+        const on = [x + w / 2, y + h / 2];
+        for (const clickCount of [1, 2]) {
+          await p.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: on[0], y: on[1], button: 'left', buttons: 1, clickCount });
+          await p.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: on[0], y: on[1], button: 'left', buttons: 0, clickCount });
+        }
+        const typing = `document.activeElement?.closest('${'.wb-layer [data-wb-id="n1"]'}') !== null && document.activeElement?.isContentEditable === true`;
+        assert.ok(await p.waitFor(typing, 3000), 'the note\u2019s words are being typed');
+        await new Promise(done => setTimeout(done, 600));
+        await click(p, [x + w - 4, y + h / 2]);
+        await new Promise(done => setTimeout(done, 400));
+        assert.ok(await p.evaluate(typing), 'still typing');
+        const caret = await p.evaluate(`(() => { const s = getSelection(); return s.rangeCount === 0 ? null : [s.isCollapsed, s.getRangeAt(0).getBoundingClientRect().x]; })()`);
+        assert.ok(caret?.[0] === true && Math.abs(caret[1] - (x + w)) < 16, `the caret went to the end of the line: ${JSON.stringify(caret)}`);
+        assert.notDeepEqual(await selection(p), [laid.id], 'the highlight is not picked');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('leaves a link under a highlight to be shown and opened', async () => {
+      const p = await fresh();
+      try {
+        const link = `document.querySelector('.wb-layer [data-wb-id="n3"] [data-wb-link]')`;
+        const [lx, ly, lw, lh] = await p.evaluate(`(() => { const r = ${link}.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`);
+        const [nx] = await p.evaluate(`(() => { const r = ${item('n3')}.querySelector('.wb-note-paper').getBoundingClientRect(); return [r.x]; })()`);
+        await p.press('u');
+        assert.ok(await p.waitFor(`document.querySelector('.wb-surface').classList.contains('wb-tool-pen')`, 3000));
+        const count = highlights().length;
+        await drag(p, [nx + 14, ly + lh * 0.6], [lx + lw - 2, ly + lh * 0.65]);
+        assert.ok(await until(() => highlights().length === count + 1), 'the highlight is saved');
+        const laid = highlights().at(-1);
+        await p.press('u');
+        assert.ok(await p.waitFor(`document.querySelector('.wb-surface').classList.contains('wb-tool-select')`, 3000));
+        await new Promise(done => setTimeout(done, 400));
+        const at = [lx + lw / 2, ly + lh / 2];
+        await p.hover(at[0] - 4, at[1]);
+        await p.hover(...at);
+        assert.ok(await p.waitFor("document.querySelector('[data-wb-link-card]') !== null", 3000), 'the link shows its card through the highlight');
+        await click(p, at);
+        assert.ok(await p.waitFor("!!document.querySelector('[data-wb-jump-back]')", 4000), 'a click opens the link');
+        assert.notDeepEqual(await selection(p), [laid.id], 'the highlight is not picked');
+        await p.press('Escape');
+        await p.evaluate(`location.hash = '#element=n3'; 1`);
+        await new Promise(done => setTimeout(done, 800));
+        const [hx, hy] = await p.evaluate(`(() => { const r = ${item(laid.id)}.getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; })()`);
+        await p.rightClick(hx, hy);
+        assert.ok(await p.waitFor(`JSON.stringify(window.__openArtifactsWhiteboard.state().selection) === ${JSON.stringify(JSON.stringify([laid.id]))}`, 3000), `a right-click is for the highlight: ${JSON.stringify(await selection(p))}`);
+        await p.press('Escape');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('paints a highlight under the words of a note of another color, on light and dark boards', async () => {
+      const p = await fresh();
+      try {
+        await p.press('u');
+        assert.ok(await p.waitFor(`document.querySelector('.wb-surface').classList.contains('wb-tool-pen')`, 3000));
+        await highlightLine(p, 'n2');
+        const fills = id => `[...(${item(id)}?.querySelectorAll('.wb-underlay path') ?? [])].map(path => path.getAttribute('fill'))`;
+        assert.ok(await p.waitFor(`${fills('n2')}.length === 1 && ${fills('n2')}[0] === '#fff'`, 3000), 'a white patch on the blue note');
+        assert.deepEqual(await p.evaluate(fills('n1')), [], 'none on the yellow note under its own yellow');
+        await shots(p, 'highlighter-light.png');
+        await p.evaluate("document.documentElement.dataset.theme = 'dark'; 1");
+        assert.ok(await p.waitFor(`${fills('n1')}[0] === '#fff' && ${fills('n2')}[0] === '#ffe45c'`, 3000), 'on a dark board: white under its own color, the highlight under another');
+        await shots(p, 'highlighter-dark.png');
+        await p.evaluate("delete document.documentElement.dataset.theme; 1");
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('rubs a highlight on a note out with the eraser and leaves the note', async () => {
+      const p = await fresh();
+      try {
+        const onNote = () => highlights().filter(el => el.on?.[0] === 'n2');
+        const [laid] = onNote();
+        assert.ok(laid, 'the highlight drawn before');
+        const [x, y, w, h] = await p.evaluate(`(() => { const r = ${item(laid.id)}.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`);
+        await p.press('w');
+        assert.ok(await p.waitFor(`${slot('eraser')}?.getAttribute('aria-pressed') === 'true'`, 3000), 'W takes the eraser');
+        const count = highlights().length;
+        await drag(p, [x + w / 2, y - 20], [x + w / 2, y + h + 20], 10);
+        assert.ok(await until(() => highlights().length === count + 1), `cut in two: ${highlights().length - count + 1}`);
+        assert.ok(stored().some(el => el.id === 'n2' && el.type === 'note'), 'the note stays');
+        await p.press('w');
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); }
     });

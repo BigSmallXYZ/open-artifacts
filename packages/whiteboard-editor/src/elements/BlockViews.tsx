@@ -35,6 +35,7 @@ import {
   showsTextPlaceholder,
   textProfileForElement,
   type ContainerElement,
+  type ElementId,
   type NoteElement,
   type ShapeElement,
   type TextElement,
@@ -86,6 +87,19 @@ function useLineMarksHint(element: NoteElement | ShapeElement | TextElement, edi
   return { id, node: <span id={id} hidden aria-label={said} /> };
 }
 
+/** The highlights drawn over a note, painted again on its paper under its words. */
+function NoteUnderlayPaint({ id }: { id: ElementId }) {
+  const under = useElementView((state) => state.underlays.get(id));
+  if (under === undefined) return null;
+  return (
+    <svg className="wb-underlay" aria-hidden="true">
+      {under.map((each, index) => (
+        <path key={index} d={each.d} fill={each.fill} transform={`matrix(${each.at.join(' ')})`} />
+      ))}
+    </svg>
+  );
+}
+
 export const NoteView = memo(function NoteView({ element }: { element: NoteElement }) {
   const scheme = useColorScheme();
   const item = useItemProps(element);
@@ -128,6 +142,7 @@ export const NoteView = memo(function NoteView({ element }: { element: NoteEleme
         ) : (
           <RichText text={element.text} profile={TEXT_PROFILES.note} font={font} />
         )}
+        <NoteUnderlayPaint id={element.id} />
         {element.author ? (
           <div className="wb-note-author">
             <span className="wb-sr">Written by </span>

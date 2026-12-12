@@ -10,6 +10,7 @@
 import {
   MAX_STROKE_POINTS,
   boxCenter,
+  chiselHalf,
   decodeWidthCode,
   elementBounds,
   elementLayoutBox,
@@ -50,6 +51,17 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
   const projected = lengthSquared === 0 ? 0 : ((p.x - a.x) * run.x + (p.y - a.y) * run.y) / lengthSquared;
   const share = projected < 0 ? 0 : projected > 1 ? 1 : projected;
   return Math.hypot(a.x + share * run.x - p.x, a.y + share * run.y - p.y);
+}
+
+/** Which side of the line through `a` and `b` the point `p` is on (`0`: on it). */
+function sideOf(p: Point, a: Point, b: Point): number {
+  return Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+}
+
+/** How far apart the segments `a`–`b` and `c`–`d` are (`0` when they cross). */
+function distanceBetweenSegments(a: Point, b: Point, c: Point, d: Point): number {
+  if (sideOf(a, c, d) * sideOf(b, c, d) < 0 && sideOf(c, a, b) * sideOf(d, a, b) < 0) return 0;
+  return Math.min(distanceToSegment(a, c, d), distanceToSegment(b, c, d), distanceToSegment(c, a, b), distanceToSegment(d, a, b));
 }
 
 /** The box a move from `from` to `to` passes over, widened by `margin` all round. */
@@ -138,7 +150,12 @@ export function rubbedPieces(stroke: StrokeElement, from: Point, to: Point, reac
   const widest = Math.max(...points.map((point) => halfWidth(point.code)));
   const near = reach + widest + CROSSING_STEP;
   const box = sweptBox(from, to, near + CROSSING_STEP);
-  const kept = (point: CutPoint): boolean => distanceToSegment(point, from, to) >= reach + halfWidth(point.code);
+  // A highlighter's mark is its chisel tip's long side: what the eraser misses of that is kept.
+  const chisel = stroke.brush === 'highlighter' ? chiselHalf(stroke.width, elementTurn(stroke)) : undefined;
+  const kept = (point: CutPoint): boolean =>
+    chisel === undefined
+      ? distanceToSegment(point, from, to) >= reach + halfWidth(point.code)
+      : distanceBetweenSegments({ x: point.x - chisel.x, y: point.y - chisel.y }, { x: point.x + chisel.x, y: point.y + chisel.y }, from, to) >= reach + CROSSING_STEP;
   const pieces: CutPoint[][] = [[]];
   let rubbed = false;
   const take = (point: CutPoint): void => {

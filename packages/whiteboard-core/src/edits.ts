@@ -10,7 +10,7 @@
  */
 
 import { followPastedLinks, relinkCopies, type CopiedLinkBoards } from './anchors.ts';
-import { carriedArrowEnds, findStickerHost, gridArrangePositions, type CarriedArrowEnds } from './attachments.ts';
+import { carriedArrowEnds, findRiderHost, findStickerHost, gridArrangePositions, type CarriedArrowEnds } from './attachments.ts';
 import { normalizeElementOrKeep } from './derived.ts';
 import { elementLayoutBox, elementsBounds, rotatedBoundingBox, type Box, type ElementMeasures, type Point } from './geometry.ts';
 import { copiedGroupFate, everyArrowEndId, groupBoundsCells, remapCopiedGroups, withElementGroups } from './groups.ts';
@@ -45,6 +45,8 @@ import {
   type NoteElement,
   type ShapeElement,
   type StickerElement,
+  type StickerOn,
+  type StrokeElement,
   type TableElement,
   type TableFills,
   type TextElement,
@@ -517,8 +519,9 @@ export function stickersForPaste(
 }
 
 /**
- * Re-hosts copied stickers on the copies of their hosts (a sticker whose
- * host was not copied, or only sits on an arrow, loses its host record).
+ * Re-hosts copied stickers and highlighters on the copies of their hosts
+ * (one whose host was not copied, or only sits on an arrow, loses its host
+ * record).
  */
 export function reattachCopiedStickers(
   copies: readonly BoardElement[],
@@ -528,12 +531,21 @@ export function reattachCopiedStickers(
 ): BoardElement[] {
   const copyById = new Map(copies.map((copy) => [copy.id, copy]));
   const originalByCopy = new Map(originals.map((original) => [idMap.get(original.id), original]));
-  return copies.map((copy): BoardElement => {
-    if (copy.type !== 'sticker') return copy;
-    const { on: _oldHost, ...unhosted } = copy;
+  const hostRecord = (copy: StickerElement | StrokeElement): { on?: StickerOn } => {
     const original = originalByCopy.get(copy.id);
-    const host = original === undefined ? undefined : copyById.get(idMap.get(findStickerHost(original, originals, measures)?.id ?? '') ?? '');
-    return host === undefined || host.type === 'arrow' ? unhosted : { ...unhosted, on: [host.id, host.x, host.y, copy.x, copy.y] };
+    const host = original === undefined ? undefined : copyById.get(idMap.get(findRiderHost(original, originals, measures)?.id ?? '') ?? '');
+    return host === undefined || host.type === 'arrow' ? {} : { on: [host.id, host.x, host.y, copy.x, copy.y] };
+  };
+  return copies.map((copy): BoardElement => {
+    if (copy.type === 'sticker') {
+      const { on: _oldHost, ...unhosted } = copy;
+      return { ...unhosted, ...hostRecord(copy) };
+    }
+    if (copy.type === 'stroke') {
+      const { on: _oldHost, ...unhosted } = copy;
+      return { ...unhosted, ...hostRecord(copy) };
+    }
+    return copy;
   });
 }
 
@@ -774,7 +786,7 @@ export function reorderElements<T extends BoardContent>(content: T, ids: Readonl
 /**
  * Moves the selection one step forward or backward in the drawing order,
  * past the next element in its layer (sections and other elements are
- * separate layers). Stickers ride with their hosts.
+ * separate layers). Stickers and highlighters ride with their hosts.
  */
 export function stepElementOrder<T extends BoardContent>(
   content: T,
@@ -784,7 +796,7 @@ export function stepElementOrder<T extends BoardContent>(
 ): T {
   const hostOf = new Map(
     content.elements.flatMap((element): Array<[ElementId, ElementId]> => {
-      const hostId = findStickerHost(element, content.elements, measures)?.id;
+      const hostId = findRiderHost(element, content.elements, measures)?.id;
       return hostId === undefined || (ids.has(element.id) && !ids.has(hostId)) ? [] : [[element.id, hostId]];
     }),
   );

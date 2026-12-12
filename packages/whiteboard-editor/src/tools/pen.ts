@@ -27,13 +27,16 @@ import {
 } from '@openartifactsai/whiteboard-core';
 import { SIZE_NAMES, SLOT_ACTIONS, nibAtZoom, penNib, steppedSize, stepsSize } from '../lib/pen-kit.ts';
 import { SWELL, startSwell, steadySwell, swellTo, taperedEnd, type Swell } from '../lib/pen-swell.ts';
+import { smoothedHighlightPoint } from '../lib/highlight-snap.ts';
 import { addElements } from '../services/actions.ts';
 import { announce } from '../services/announce.ts';
 import { useCamera } from '../state/camera.ts';
+import { settleHighlight } from '../state/highlight-settle.ts';
 import { useTool } from '../state/tool.ts';
 import { drawInkPreview, reportInkTrail, useInteraction } from '../selection/store.ts';
 import { rubOutPress, wholeLinePress } from './eraser.ts';
 import type { Gesture, PointerSample } from './gesture.ts';
+import { highlightOnLine } from './highlight.ts';
 import { snapEndToFortyFiveDegrees } from './hit.ts';
 import { notePenStroke } from './pen-input.ts';
 import { ensureRoom } from './place.ts';
@@ -187,7 +190,8 @@ export function penPress(sample: PointerSample): Gesture | null {
           }
           const factor = swell ? swellTo(swell, next.event.clientX, next.event.clientY, next.event.timeStamp, zoom) : undefined;
           if (swell && factors.length === 1 && swell.gone > 0) factors[0] = SWELL.tip;
-          if (!appendPenPoint(samples, x, y)) return;
+          const at = brush === 'highlighter' ? smoothedHighlightPoint(samples, { x, y }) : { x, y };
+          if (!appendPenPoint(samples, at.x, at.y)) return;
           if (factor !== undefined) factors.push(factor);
         }
       }
@@ -198,11 +202,19 @@ export function penPress(sample: PointerSample): Gesture | null {
       ahead = predicted.flatMap((each) => [each.board.x, each.board.y]);
       schedule();
     },
-    up() {
+    up(end) {
       finish();
       if (pressure) notePenStroke();
-      const stroke = strokeFromSamples(samples, color, width, pressure ? factors : swell ? taperedEnd(factors, samples, swell) : undefined);
-      if (stroke) addElements([brush !== undefined ? { ...stroke, id, brush } : stroke], label, { select: false });
+      // A highlight ends where it was let go, and is laid onto the line of text it ran along.
+      if (brush === 'highlighter' && lock === null) appendPenPoint(samples, end.board.x, end.board.y);
+      const full = penNib(kit);
+      const laid = brush === 'highlighter' ? highlightOnLine(samples, width, full.kind === 'ink' ? full.width : width) : undefined;
+      const stroke = strokeFromSamples(laid?.points ?? samples, color, laid?.width ?? width, pressure ? factors : swell ? taperedEnd(factors, samples, swell) : undefined);
+      if (stroke) {
+        const placed = brush !== undefined ? { ...stroke, id, brush } : stroke;
+        if (addElements([placed], label, { select: false }) && laid !== undefined)
+          settleHighlight(placed.id, samples.map((value, index) => value - (index % 2 === 0 ? stroke.x : stroke.y)));
+      }
     },
     cancel() {
       finish();

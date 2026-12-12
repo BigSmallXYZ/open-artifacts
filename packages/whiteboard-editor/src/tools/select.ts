@@ -45,7 +45,7 @@ import {
 import type { Point, Rect } from '../lib/camera.ts';
 import { LOCKED_MESSAGE, announce, duplicatedMessage, movedMessage, refuse, selectionCountMessage } from '../services/announce.ts';
 import { boardElements, canEditBoard, duplicateIds, editContent, selectedIds } from '../services/actions.ts';
-import { cancelPendingLinkOpen, clickBoardLink, openLink } from '../services/link-card.ts';
+import { boardLinkNode, cancelPendingLinkOpen, clickBoardLink, openLink } from '../services/link-card.ts';
 import { enterLayerAt, pressWhilePicked } from '../services/drawing-layers.ts';
 import { layerDragGesture } from '../services/layer-place.ts';
 import { enterScreenPartAt, pressWhilePartPicked } from '../services/screen-parts.ts';
@@ -61,7 +61,7 @@ import { ARROW_LIFT_DISTANCE_PX, arrowLiftOnPress, liftedArrowAt, type LiftDrag 
 import { scrollAtEdges } from './edge-scroll.ts';
 import { gestureKey, pastThreshold, type Gesture, type PointerSample } from './gesture.ts';
 import { panGesture } from './hand.ts';
-import { containerAtPoint, hitContext, hitElementAt, pressTargetAt, type HitContext } from './hit.ts';
+import { containerAtPoint, hitContext, hitElementAt, pressTargetAt, secondPressPick, type HitContext } from './hit.ts';
 import { LASSO, isGathering, lassoPick, setGathering } from './lasso.ts';
 import { PEN_DOUBLE_TAP, isTouchScreenPen, pressKind } from './pen-input.ts';
 import { penPressWhileTyping } from './pen-text.ts';
@@ -621,10 +621,12 @@ export function selectPress(sample: PointerSample): Gesture | null {
     }
   }
 
-  if (isSecondTap(sample, hit?.id ?? null)) {
+  // A double press on a highlight opens what it is drawn on.
+  const opened = hit?.type === 'stroke' && hit.brush === 'highlighter' ? (hitElementAt(context, sample.board, pressKind(event), 'through') ?? hit) : hit;
+  if (isSecondTap(sample, opened?.id ?? null)) {
     lastTap = null;
     cancelPendingLinkOpen();
-    if (hit) openElement(hit, sample.node, { point: sample.board, pointerType: event.pointerType, client: { x: event.clientX, y: event.clientY } });
+    if (opened) openElement(opened, sample.node, { point: sample.board, pointerType: event.pointerType, client: { x: event.clientX, y: event.clientY } });
     else if (editable && event.timeStamp - touchClearedAt > NO_TEXT_AFTER_TOUCH_CLEAR_MS) placeElement(createTextAt(sample.board), { label: 'Add text', keepTool: true });
     return SWALLOW;
   }
@@ -651,7 +653,10 @@ export function selectPress(sample: PointerSample): Gesture | null {
         togglePicked(expandSelectionToGroups(boardElements(), new Set([pressed.id]), new Set()), selectedIds());
         rememberTap(end, pressed.id);
         return;
-      } else useSelection.getState().select([...expandSelectionToGroups(boardElements(), new Set([pressed.id]), useSelection.getState().ids)]);
+      } else {
+        const picked = event.altKey ? pressed : secondPressPick(context, pressed, sample.board, event.pointerType);
+        useSelection.getState().select([...expandSelectionToGroups(boardElements(), new Set([picked.id]), useSelection.getState().ids)]);
+      }
       rememberTap(end, pressed?.id ?? null);
       if (pressed !== null && isQuickTap(sample.screen, sample.event.timeStamp, end.screen, end.event.timeStamp) && clickStartsTyping(pressed)) {
         useSelection.getState().edit({ kind: 'element', id: pressed.id });
@@ -729,8 +734,11 @@ export function selectPress(sample: PointerSample): Gesture | null {
     },
     up(end) {
       if (move) return move.up?.(end);
+      const highlight =
+        fresh || event.altKey || editing?.id === hit.id || boardLinkNode(sample.node) !== null ? hit : secondPressPick(context, hit, sample.board, event.pointerType);
       if (event.shiftKey) shiftToggle(elements, hit.id, selection);
       else if (isGathering() && isTouchScreenPen(event)) togglePicked(expandSelectionToGroups(elements, new Set([hit.id]), new Set()), selection);
+      else if (highlight !== hit) useSelection.getState().select([highlight.id]);
       else {
         useSelection.getState().select([...expandSelectionToGroups(elements, new Set([hit.id]), useSelection.getState().ids)]);
         if (clickStartsTyping(hit)) useSelection.getState().edit({ kind: 'element', id: hit.id });

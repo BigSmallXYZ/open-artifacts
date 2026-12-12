@@ -314,7 +314,9 @@ export function deletedMessage(deleted: readonly BoardElement[], arrowCount = 0)
         ? 'Screen sketch'
         : first.type === 'image' && first.video !== undefined
           ? 'Video'
-          : ELEMENT_TYPE_LABELS[first.type];
+          : first.type === 'stroke' && first.brush === 'highlighter'
+            ? 'Highlight'
+            : ELEMENT_TYPE_LABELS[first.type];
   const arrows = arrowCount > 0 ? ' and ' + String(arrowCount) + (arrowCount === 1 ? ' arrow' : ' arrows') : '';
   return what + arrows + ' deleted';
 }

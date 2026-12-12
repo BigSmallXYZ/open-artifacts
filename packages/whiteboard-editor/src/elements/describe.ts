@@ -26,6 +26,7 @@ import {
   fillTone,
   htmlDocumentTitle,
   imageAltText,
+  highlightedItem,
   isSameBlockColor,
   isTimerRunning,
   linkKindLabel,
@@ -151,6 +152,7 @@ function tableHeatAxis(table: TableElement): TableAxis | undefined {
 
 /** The spoken kind of an element ("yellow sticky note", "large text", "video"…), lowercase. */
 export function describeElementKind(element: BoardElement): string {
+  if (element.type === 'stroke' && element.brush === 'highlighter') return 'highlight';
   const word = spokenFillWord(element);
   const color = word === '' ? '' : `${word} `;
   switch (element.type) {
@@ -205,6 +207,12 @@ function arrowKind(heads: readonly [string, string]): string {
   if (circles === 2) return 'line with circles at both ends';
   if (circles === 1) return `line with a circle at its ${heads[0] === 'circle' ? 'start' : 'end'}`;
   return 'line';
+}
+
+/** An item's words as spoken after its kind: its text, a picture's alt, or a screen sketch's words. */
+function spokenWordsOf(element: BoardElement): string | undefined {
+  if ('text' in element && typeof element.text === 'string') return quoteSpokenText(element.text, element);
+  return quoteImageAlt(element) ?? (element.type === 'image' && element.sketch !== undefined ? quoteSpokenText(sketchWordsText(element)) : undefined);
 }
 
 /** The spoken description of an element. */
@@ -264,8 +272,13 @@ export function describeElement(element: BoardElement, byId: ElementsById, measu
       }
       return alt ? `${kind}, ${alt}` : kind;
     }
+    case 'stroke': {
+      const host = highlightedItem(element, byId, measures);
+      if (host === undefined) return kind;
+      const words = spokenWordsOf(host);
+      return `Highlight on ${describeElementKind(host)}${words !== undefined ? `, ${words}` : ''}`;
+    }
     case 'sticker':
-    case 'stroke':
       return kind;
   }
 }

@@ -7,7 +7,7 @@
  * ({@link TextResizeFitting}), because it depends on text measurement.
  */
 
-import { carriedArrowEnds, containmentAnchor, findStickerHost, moveStickersWithHosts, stickersOnHosts, type CarriedArrowEnds } from './attachments.ts';
+import { carriedArrowEnds, containmentAnchor, findRiderHost, moveStickersWithHosts, ridesHost, stickersOnHosts, type CarriedArrowEnds } from './attachments.ts';
 import { mapArrowEnds, offsetArrowEnds, patchElement, translateElements, type ArrowEndMoves } from './edits.ts';
 import {
   boxCenter,
@@ -24,7 +24,9 @@ import {
   type Point,
 } from './geometry.ts';
 import { collectMovingSet, everyArrowEndId, selectionGroupCells } from './groups.ts';
+import { isSvgBase64DataUrl } from './image-source.ts';
 import {
+  IMAGE_FRAME_PADDING,
   MAX_PEN_WIDTH,
   MIN_ELEMENT_SIZE,
   arrowEndIds,
@@ -125,16 +127,16 @@ export function elementsMovingTogether(elements: readonly BoardElement[], ids: R
 }
 
 /**
- * The selected ids that are not riding on a selected host: a sticker whose
- * host is also selected drops out, unless it shares a group with another
- * selected element.
+ * The selected ids that are not riding on a selected host: a sticker (or
+ * highlighter) whose host is also selected drops out, unless it shares a
+ * group with another selected element.
  */
 export function topLevelSelectedIds(elements: readonly BoardElement[], ids: ReadonlySet<ElementId>, measures?: ElementMeasures): Set<ElementId> {
   const sharesSelectedGroup = (element: BoardElement): boolean =>
     elements.some((other) => other.id !== element.id && ids.has(other.id) && other.groups?.some((group) => element.groups?.includes(group)) === true);
   return new Set(
     elements.flatMap((element) =>
-      ids.has(element.id) && (!ids.has(findStickerHost(element, elements, measures)?.id ?? '') || sharesSelectedGroup(element)) ? [element.id] : [],
+      ids.has(element.id) && (!ids.has(findRiderHost(element, elements, measures)?.id ?? '') || sharesSelectedGroup(element)) ? [element.id] : [],
     ),
   );
 }
@@ -228,7 +230,7 @@ export function alignmentUnits(elements: readonly BoardElement[], selectedIds: R
   const byId = new Map(elements.map((element) => [element.id, element]));
   const stickerHosts = new Map(
     elements.flatMap((element): Array<[ElementId, ElementId | undefined]> =>
-      element.type === 'sticker' ? [[element.id, findStickerHost(element, elements, measures)?.id]] : [],
+      ridesHost(element) ? [[element.id, findRiderHost(element, elements, measures)?.id]] : [],
     ),
   );
   const hostIds = new Set(stickerHosts.values());
@@ -599,9 +601,9 @@ export function shrinkingSoloContainer(drag: ResizeDrag): ContainerElement | und
 const resizeStickerHostsCache = new WeakMap<object, Map<ElementId, ElementId>>();
 
 /**
- * Sticker id → resized host id for stickers (not resized themselves) that
- * sit on a resized element, found against the starting boxes (cached per
- * drag; `extraMembers` add boxes for host lookup).
+ * Sticker (or highlighter) id → resized host id for those (not resized
+ * themselves) that sit on a resized element, found against the starting
+ * boxes (cached per drag; `extraMembers` add boxes for host lookup).
  */
 export function resizeStickerHosts(drag: ResizeDrag, extraMembers?: ReadonlyMap<ElementId, Box>): Map<ElementId, ElementId> {
   const cached = resizeStickerHostsCache.get(drag.members);
@@ -610,13 +612,16 @@ export function resizeStickerHosts(drag: ResizeDrag, extraMembers?: ReadonlyMap<
     const member = drag.members.get(element.id);
     return member === undefined ? [] : [rotatedBoundingBox(member, elementTurn(element))];
   });
-  const overlapsMember = (box: Box): boolean =>
+  const overlapsMember = (box: Box | undefined): boolean =>
+    box !== undefined &&
     memberBoxes.some((member) => box.x <= member.x + member.w && member.x <= box.x + box.w && box.y <= member.y + member.h && member.y <= box.y + box.h);
   const members = extraMembers === undefined ? drag.members : new Map([...extraMembers, ...drag.members]);
   const hosts = new Map(
     drag.before.elements.flatMap((element): Array<[ElementId, ElementId]> => {
       const hostId =
-        element.type === 'sticker' && !drag.members.has(element.id) && overlapsMember(element) ? findStickerHost(element, drag.before.elements, members)?.id : undefined;
+        ridesHost(element) && !drag.members.has(element.id) && overlapsMember(element.type === 'sticker' ? element : elementBounds(element))
+          ? findRiderHost(element, drag.before.elements, members)?.id
+          : undefined;
       return hostId !== undefined && drag.members.has(hostId) ? [[element.id, hostId]] : [];
     }),
   );
@@ -702,7 +707,40 @@ export function applyResizeDrag(elements: readonly BoardElement[], drag: ResizeD
       ...fitted,
     };
   });
-  return moveStickersWithHosts(drag.before.elements, resized, drag.members, { stretch: true, hosts: resizeStickerHosts(drag), only: true });
+  const hosts = resizeStickerHosts(drag);
+  return scaleHighlightersOnPictures(moveStickersWithHosts(drag.before.elements, resized, drag.members, { stretch: true, hosts, only: true }), drag, hosts, solo);
+}
+
+/**
+ * Highlighters riding a resized picture (not a screen sketch) grow and
+ * shrink with it, about their own middle: points and line width scale by
+ * how much the picture's longer side changed (less its frame margins when
+ * it is resized alone), the width up to the brush's widest.
+ */
+function scaleHighlightersOnPictures(elements: BoardElement[], drag: ResizeDrag, hosts: ReadonlyMap<ElementId, ElementId>, solo: boolean): BoardElement[] {
+  if (hosts.size === 0) return elements;
+  const after = new Map(elements.map((element) => [element.id, element]));
+  const before = new Map(drag.before.elements.map((element) => [element.id, element]));
+  return elements.map((element) => {
+    const hostId = element.type === 'stroke' && ridesHost(element) ? hosts.get(element.id) : undefined;
+    if (element.type !== 'stroke' || hostId === undefined) return element;
+    const stroke = before.get(element.id);
+    const start = drag.members.get(hostId);
+    const picture = after.get(hostId) ?? before.get(hostId);
+    if (stroke?.type !== 'stroke' || picture?.type !== 'image' || picture.sketch !== undefined || start === undefined) return element;
+    const frame = solo && !isSvgBase64DataUrl(picture.src) && Math.min(start.w, start.h) > 2 * IMAGE_FRAME_PADDING ? 2 * IMAGE_FRAME_PADDING : 0;
+    const scale = (Math.max(picture.w, picture.h) - frame) / (Math.max(start.w, start.h) - frame);
+    const box = elementLayoutBox({ ...stroke, x: 0, y: 0 });
+    if (box === undefined) return element;
+    const middle = boxCenter(box);
+    return {
+      ...element,
+      x: element.x + middle.x * (1 - scale),
+      y: element.y + middle.y * (1 - scale),
+      points: scale === 1 ? stroke.points : stroke.points.map((value) => value * scale),
+      width: Math.min(maxStrokeWidth(element.brush), Math.max(1, stroke.width * scale)),
+    };
+  });
 }
 
 /* -------------------------------------------------------------------------- */

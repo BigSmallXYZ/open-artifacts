@@ -101,6 +101,7 @@ import {
   tableCellTextAlign,
   tableColumnIds,
   tableRowIds,
+  noteUnderlays,
   textBackdrops,
   textWithListPrefixes,
   themedInkColor,
@@ -122,6 +123,7 @@ import {
   type StrokeBrush,
   type StrokeElement,
   type TableElement,
+  type NoteUnderlays,
   type TextBackdrop,
   type TextElement,
 } from '@openartifactsai/whiteboard-core';
@@ -288,6 +290,7 @@ interface PaintScope {
   options: PaintOptions;
   byId: ElementsById;
   backdrops: ReadonlyMap<string, TextBackdrop>;
+  underlays: NoteUnderlays;
   dark: boolean;
   palette: (typeof BOARD_THEME_COLORS)[ColorScheme];
   wet: WetStrokePictures;
@@ -389,6 +392,21 @@ function paintNote(scope: PaintScope, el: NoteElement, turn: number): void {
     ctx.fillRect(0, 0, w, h);
   }
   ctx.shadowColor = 'transparent';
+  const under = scope.underlays.get(el.id);
+  if (under !== undefined) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.clip();
+    for (const each of under) {
+      ctx.save();
+      ctx.transform(...each.at);
+      ctx.fillStyle = each.fill;
+      ctx.fill(new Path2D(each.d));
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   if (showAuthor && el.author !== undefined) {
     ctx.save();
     ctx.fillStyle = contrastTextColorOn(el.color);
@@ -976,6 +994,7 @@ export function drawBoardCanvas(options: PaintOptions): HTMLCanvasElement {
     options,
     byId: new Map(elements.map((element) => [element.id, element])),
     backdrops: textBackdrops(withMeasuredNoteHeights(elements, measures), measures, scheme),
+    underlays: noteUnderlays(elements, scheme, measures),
     dark: scheme === 'dark',
     palette,
     wet: options.wetStrokes ?? wetStrokePictures(),

@@ -15,7 +15,7 @@
  */
 
 import { wbGeom } from '@openartifactsai/wasm-wb-geom';
-import { containmentAnchor } from './attachments.ts';
+import { containmentAnchor, ridesHost } from './attachments.ts';
 import {
   containerTitleBandHeight,
   containerTitleScaleForBand,
@@ -334,7 +334,7 @@ export function sectionsSmallestFirst(elements: readonly BoardElement[]): Contai
   return elements.filter((element): element is ContainerElement => element.type === 'container').sort((a, b) => a.w * a.h - b.w * b.h);
 }
 
-/** True when `element` is a sticker on a note that sits in `section`. */
+/** True when `element` is a sticker (or highlighter) on a note that sits in `section`. */
 export function isStickerOnNote(
   elements: readonly BoardElement[],
   section: Box,
@@ -343,7 +343,7 @@ export function isStickerOnNote(
   measures?: ElementMeasures,
 ): boolean {
   return (
-    element.type === 'sticker' &&
+    ridesHost(element) &&
     elements.some((candidate) => {
       if (candidate.type !== 'note') return false;
       const noteBox = elementLayoutBox(candidate, measures)!;
@@ -421,7 +421,7 @@ export function sectionGrowthForContents(
       )
         continue;
       if (
-        element.type === 'sticker' &&
+        ridesHost(element) &&
         inside.some(([candidate, candidateBox]) => candidate.type === 'note' && pointInBox(candidateBox, box.x + box.w / 2, box.y + box.h / 2))
       )
         continue;

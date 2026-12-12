@@ -55,6 +55,7 @@ export * from './stroke-widths.ts';
 export * from './stroke-replay.ts';
 export * from './brush-strokes.ts';
 export * from './wet-strokes.ts';
+export * from './note-underlays.ts';
 export * from './shadows.ts';
 export * from './arrows/routing.ts';
 export * from './arrows/layout.ts';

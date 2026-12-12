@@ -1,25 +1,33 @@
 /**
- * Sticker hosts on the stored board: a sticker records the host it sits on
- * and where both were (`on`: `[hostId, hostX, hostY, stickerX, stickerY,
- * offX?, offY?]`). When someone else moves the host and the sticker was not
- * moved, the sticker follows on load ({@link followStickerHosts}); after a
- * local edit the record is refreshed ({@link rebindStickersToHosts}).
+ * Sticker hosts on the stored board: a sticker (or an unlocked highlighter
+ * stroke) records the host it sits on and where both were (`on`: `[hostId,
+ * hostX, hostY, stickerX, stickerY, offX?, offY?]`). When someone else moves
+ * the host and the sticker was not moved, the sticker follows on load
+ * ({@link followStickerHosts}); after a local edit the record is refreshed
+ * ({@link rebindStickersToHosts}).
  *
  * A followed sticker is a derived element: it remembers its stored twin in
  * {@link persistedElementByDerived} so the shifted position is not written
  * back unless the sticker is edited.
  */
 
-import { canHostSticker, findStickerHost, moveStickersWithHosts } from './attachments.ts';
+import { canHostSticker, findRiderHost, moveStickersWithHosts, ridesHost } from './attachments.ts';
 import { normalizeElementOrKeep, persistedElementByDerived } from './derived.ts';
 import { elementLayoutBox, type ElementMeasures } from './geometry.ts';
-import { COORDINATE_LIMIT, elementTurn, type BoardElement, type ElementId, type StickerElement, type StickerOn } from './schema.ts';
+import { COORDINATE_LIMIT, elementTurn, isElementLocked, type BoardElement, type ElementId, type StickerElement, type StickerOn, type StrokeElement } from './schema.ts';
 
 let stickerRebindSuspended = false;
 
-/** The sticker without a recorded host. */
-export function withoutStickerHost(sticker: StickerElement): StickerElement {
-  const { on: _on, ...rest } = sticker;
+/** The sticker (or stroke) without a recorded host. */
+export function withoutStickerHost(element: StickerElement): StickerElement;
+export function withoutStickerHost(element: StrokeElement): StrokeElement;
+export function withoutStickerHost(element: StickerElement | StrokeElement): StickerElement | StrokeElement;
+export function withoutStickerHost(element: StickerElement | StrokeElement): StickerElement | StrokeElement {
+  if (element.type === 'stroke') {
+    const { on: _on, ...rest } = element;
+    return rest;
+  }
+  const { on: _on, ...rest } = element;
   return rest;
 }
 
@@ -57,10 +65,10 @@ export function hostShapeChanged(before: BoardElement, after: BoardElement, meas
  * array comes back when nothing follows.
  */
 export function followStickerHosts(elements: readonly BoardElement[], measures?: ElementMeasures): readonly BoardElement[] {
-  if (!elements.some((element) => element.type === 'sticker' && element.on !== undefined)) return elements;
+  if (!elements.some((element) => ridesHost(element) && element.on !== undefined)) return elements;
   const byId = new Map(elements.map((element) => [element.id, element]));
   const followed = elements.map((element): BoardElement => {
-    if (element.type !== 'sticker' || element.on === undefined) return element;
+    if (!ridesHost(element) || element.on === undefined) return element;
     const [hostId, hostX, hostY, stickerX, stickerY, offsetX, offsetY] = element.on;
     const host = byId.get(hostId);
     if (host === undefined || !canHostSticker(host)) return element;
@@ -73,22 +81,21 @@ export function followStickerHosts(elements: readonly BoardElement[], measures?:
       stickerUnmoved && !keptOffset
         ? [clampToBoardExtent(element.x + host.x - hostX), clampToBoardExtent(element.y + host.y - hostY)]
         : [element.x, element.y];
-    const nextHost = stickerUnmoved ? host : findStickerHost(element, elements, measures, '');
+    const nextHost = stickerUnmoved ? host : findRiderHost(element, elements, measures, '');
     if (nextHost === undefined) return withoutStickerHost(element);
     const offset: [number, number] | [] =
       hostUnmoved && nextHost === host ? [clampToBoardExtent(element.x - stickerX), clampToBoardExtent(element.y - stickerY)] : [];
-    const next: StickerElement = { ...element, x, y, on: [nextHost.id, nextHost.x, nextHost.y, x, y, ...offset] as StickerOn };
+    const next: BoardElement = { ...element, x, y, on: [nextHost.id, nextHost.x, nextHost.y, x, y, ...offset] as StickerOn };
     persistedElementByDerived.set(next, { ...element });
     return next;
   });
   return followed.some((element, index) => element !== elements[index]) ? followed : elements;
 }
 
-/** Copies followed stickers so they lose their derived mark (they will be stored as they are). */
+/** Copies followed stickers and highlighters so they lose their derived mark (they will be stored as they are). */
 export function unmarkFollowedStickers(elements: readonly BoardElement[]): readonly BoardElement[] {
-  return elements.some((element) => element.type === 'sticker' && persistedElementByDerived.has(element))
-    ? elements.map((element) => (element.type === 'sticker' && persistedElementByDerived.has(element) ? { ...element } : element))
-    : elements;
+  const followed = (element: BoardElement): boolean => ridesHost(element) && persistedElementByDerived.has(element);
+  return elements.some(followed) ? elements.map((element) => (followed(element) ? { ...element } : element)) : elements;
 }
 
 /** Runs `run` without moving stickers onto resized hosts (for edits that set stickers themselves). */
@@ -103,28 +110,31 @@ export function withStickerRebindSuspended(run: () => void): void {
 }
 
 /**
- * Refreshes stickers' host records after an edit (`before` → `after`):
+ * Refreshes stickers' (and highlighters') host records after an edit
+ * (`before` → `after`):
  * - a sticker left alone whose host was resized or moved by this edit
  *   moves with it (scaled to the new size);
  * - every sticker that moved, or whose host changed, records its current
- *   host (or drops the record when it sits on nothing).
+ *   host (or drops the record when it sits on nothing);
+ * - a locked stroke that was edited drops its record.
  * The same array comes back when nothing changes.
  */
 export function rebindStickersToHosts(before: readonly BoardElement[], after: readonly BoardElement[], measures?: ElementMeasures): readonly BoardElement[] {
-  if (!after.some((element) => element.type === 'sticker')) return after;
+  const lockedOnHost = (element: BoardElement): element is StrokeElement => element.type === 'stroke' && element.on !== undefined && isElementLocked(element);
+  if (!after.some((element) => ridesHost(element) || lockedOnHost(element))) return after;
   const beforeById = new Map(before.map((element) => [element.id, element]));
   const afterById = new Map(after.map((element) => [element.id, element]));
   const rehosts = new Map(
     (stickerRebindSuspended ? [] : after).flatMap((element): Array<[ElementId, ElementId]> => {
-      const hostId = element.type === 'sticker' && beforeById.get(element.id) === element ? element.on?.[0] : undefined;
+      const hostId = ridesHost(element) && beforeById.get(element.id) === element ? element.on?.[0] : undefined;
       if (hostId === undefined) return [];
       const hostBefore = beforeById.get(hostId);
       const hostAfter = afterById.get(hostId);
       if (hostBefore === undefined || hostAfter === undefined || hostBefore === hostAfter || !canHostSticker(hostBefore) || !canHostSticker(hostAfter)) return [];
       if (elementTurn(hostAfter) !== 0 && elementTurn(hostBefore) === elementTurn(hostAfter) && (hostAfter.type === 'note' || hostAfter.type === 'text')) return [];
       const reshaped = hostShapeChanged(hostBefore, hostAfter, measures);
-      if ((!reshaped && hostBefore.x === hostAfter.x && hostBefore.y === hostAfter.y) || findStickerHost(element, before, measures)?.id !== hostId) return [];
-      return !reshaped || (!(hostAfter.type === 'text' && hostAfter.wrap === undefined) && findStickerHost(element, after, measures)?.id !== hostId)
+      if ((!reshaped && hostBefore.x === hostAfter.x && hostBefore.y === hostAfter.y) || findRiderHost(element, before, measures)?.id !== hostId) return [];
+      return !reshaped || (!(hostAfter.type === 'text' && hostAfter.wrap === undefined) && findRiderHost(element, after, measures)?.id !== hostId)
         ? [[element.id, hostId]]
         : [];
     }),
@@ -133,31 +143,32 @@ export function rebindStickersToHosts(before: readonly BoardElement[], after: re
     rehosts.size === 0
       ? after
       : moveStickersWithHosts(before, [...after], measures, { hosts: rehosts, only: true, stretch: true }).map((element) =>
-          element.type === 'sticker' && rehosts.has(element.id) ? { ...element, x: clampToBoardExtent(element.x), y: clampToBoardExtent(element.y) } : element,
+          ridesHost(element) && rehosts.has(element.id) ? { ...element, x: clampToBoardExtent(element.x), y: clampToBoardExtent(element.y) } : element,
         );
   const rebound = rehosted.map((element): BoardElement => {
-    if (element.type !== 'sticker') return element;
     const previous = beforeById.get(element.id);
-    const hostId =
-      element.on?.[0] ?? (previous !== element && previous?.type === 'sticker' ? findStickerHost(previous, before, measures)?.id : undefined);
+    if (!ridesHost(element)) return previous !== element && lockedOnHost(element) ? withoutStickerHost(element) : element;
+    const hostId = element.on?.[0] ?? (previous !== undefined && previous !== element ? findRiderHost(previous, before, measures)?.id : undefined);
     const hostCandidate = hostId === undefined ? undefined : afterById.get(hostId);
     const host = hostCandidate !== undefined && canHostSticker(hostCandidate) ? hostCandidate : undefined;
     const hostBefore = host === undefined ? undefined : beforeById.get(host.id);
     if (previous === element && (host === undefined || hostBefore === host)) return element;
     const movedWithHost =
       host !== undefined &&
-      previous?.type === 'sticker' &&
+      (element.type === 'sticker' || hostBefore !== host) &&
+      previous?.type === element.type &&
       hostBefore !== undefined &&
       canHostSticker(hostBefore) &&
       sameDeclaredSize(hostBefore, host) &&
       nearlySameOffset(element.x - previous.x, host.x - hostBefore.x) &&
       nearlySameOffset(element.y - previous.y, host.y - hostBefore.y);
+    const standsAt = (x: number, y: number): boolean => element.x === x && element.y === y;
     const keepsRecordedHost =
       previous === undefined ||
-      (previous.type === 'sticker' && previous.x === element.x && previous.y === element.y) ||
-      (element.x === element.on?.[3] && element.y === element.on[4]) ||
+      (previous.type === element.type && standsAt(previous.x, previous.y)) ||
+      (element.on !== undefined && standsAt(element.on[3], element.on[4])) ||
       (hostBefore !== undefined && host !== undefined && (hostShapeChanged(hostBefore, host, measures) || elementTurn(hostBefore) !== elementTurn(host)));
-    const nextHost = movedWithHost ? host : findStickerHost(element, rehosted, measures, keepsRecordedHost ? hostId : '');
+    const nextHost = movedWithHost ? host : findRiderHost(element, rehosted, measures, keepsRecordedHost ? hostId : '');
     const record: StickerOn | undefined = nextHost === undefined ? undefined : [nextHost.id, nextHost.x, nextHost.y, element.x, element.y];
     const sameRecord = element.on !== undefined && String(record) === String(element.on.slice(0, 5));
     if (sameRecord && !persistedElementByDerived.has(element)) return element;

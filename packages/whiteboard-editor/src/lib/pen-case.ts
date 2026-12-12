@@ -4,7 +4,7 @@
  * functions; `ui/PencilCase.tsx` draws it.
  */
 
-import { capitalizeFirstLetter, inkColorHex, inkPalette, isCustomInkColor, type HexColor, type InkColor } from '@openartifactsai/whiteboard-core';
+import { capitalizeFirstLetter, highlighterPalette, inkColorHex, inkPalette, isCustomInkColor, type HexColor, type InkColor } from '@openartifactsai/whiteboard-core';
 import { DEFAULT_INK_LABEL } from './color-rows.ts';
 import { isMarkerSlot, readInk, type PenKit, type PenSlot } from './pen-kit.ts';
 import type { ToolName } from './tools.ts';
@@ -193,11 +193,21 @@ export interface CaseInk {
   label: string;
 }
 
-/** The colors laid out in a short case. */
-export const SHORT_CASE_INKS: readonly string[] = ['ink', 'orange', 'green', 'blue', 'purple'];
+/** The colors laid out in a short case: an opaque pen's, and the see-through marker's. */
+export const SHORT_CASE_INKS: Readonly<Record<'solid' | 'sheer', readonly string[]>> = {
+  solid: ['ink', 'orange', 'green', 'blue', 'purple'],
+  sheer: ['yellow', 'green', 'blue', 'purple', 'pink'],
+};
 
-/** The palette around a pen's color: the plain ink and the nine tones. */
-export function casePalette(current: string): CaseInk[] {
+/** How opaque a see-through marker's swatches are drawn, as the alpha of a `#rrggbbaa` code. */
+export const SHEER_SWATCH_ALPHA = 'b3';
+
+/**
+ * The palette around a pen's color: the plain ink and the nine tones; the
+ * see-through marker's (`sheer`) nine light tones.
+ */
+export function casePalette(current: string, sheer = false): CaseInk[] {
+  if (sheer) return highlighterPalette(current).map(({ tone, ink }) => ({ ink, name: tone, label: capitalizeFirstLetter(tone) }));
   return inkPalette(current).flatMap(({ ink, tone }) => {
     const stored = readInk(ink);
     return stored === undefined ? [] : [{ ink: stored, name: tone ?? 'ink', label: tone === undefined ? DEFAULT_INK_LABEL : capitalizeFirstLetter(tone) }];
@@ -205,8 +215,32 @@ export function casePalette(current: string): CaseInk[] {
 }
 
 /** The palette colors laid out: all of them in a wide case, five in a short one. */
-export function shownCaseInks(palette: readonly CaseInk[], wide: boolean): CaseInk[] {
-  return wide ? [...palette] : palette.filter((entry) => SHORT_CASE_INKS.includes(entry.name));
+export function shownCaseInks(palette: readonly CaseInk[], wide: boolean, sheer = false): CaseInk[] {
+  return wide ? [...palette] : palette.filter((entry) => SHORT_CASE_INKS[sheer ? 'sheer' : 'solid'].includes(entry.name));
+}
+
+/** A color picked for the see-through marker, made as light as its swatch looks: laid over white at the swatches' opacity. */
+export function sheerPickedInk(hex: HexColor): HexColor {
+  const alpha = parseInt(SHEER_SWATCH_ALPHA, 16) / 255;
+  const channel = (at: number): string =>
+    Math.round(255 - (255 - parseInt(hex.slice(at, at + 2), 16)) * alpha)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${channel(1)}${channel(3)}${channel(5)}`;
+}
+
+/**
+ * The color the other marker takes when the see-through switch is pressed
+ * (`sheer`: the see-through marker is in hand now): the same tone in the
+ * other palette when the color is one of this palette's tones, else the
+ * other marker's own color. A color the switch itself just gave (`given`)
+ * goes back to the other marker's own color.
+ */
+export function switchedMarkerInk(kit: PenKit, sheer: boolean, given: string | undefined): InkColor {
+  const current = kit.color[sheer ? 'highlighter' : 'marker'];
+  const other = kit.color[sheer ? 'marker' : 'highlighter'];
+  const tone = current === given ? undefined : casePalette(current, sheer).find((entry) => entry.ink === current)?.name;
+  return casePalette(other, !sheer).find((entry) => entry.name === tone)?.ink ?? other;
 }
 
 /**

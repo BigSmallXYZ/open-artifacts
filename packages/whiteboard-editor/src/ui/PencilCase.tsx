@@ -13,7 +13,7 @@
  * the pen is put down they drop before it goes.
  */
 
-import { Eraser, Spline, Trash2 } from 'lucide-react';
+import { Eraser, Highlighter, Spline, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { isComposingKey } from '@openartifactsai/ui';
 import { brushInkColor, isCustomInkColor, themedInkColor, type HexColor, type InkColor } from '@openartifactsai/whiteboard-core';
@@ -27,6 +27,7 @@ import {
   PEN_HEIGHTS,
   PRESS_AGAIN,
   RUB_OUT_LABEL,
+  SHEER_SWATCH_ALPHA,
   SIZE_LABEL,
   WHOLE_LINE_LABEL,
   casePalette,
@@ -36,11 +37,13 @@ import {
   moveCase,
   paletteInkFor,
   rollWheel,
+  sheerPickedInk,
   shownCaseInks,
+  switchedMarkerInk,
   wheelRoll,
   type CaseScene,
 } from '../lib/pen-case.ts';
-import { CASE_SLOTS, SIZE_NAMES, SIZE_STEPS, SLOT_NAMES, caseSlotOf, isMarkerSlot, stepsSize, withMarker, withSlotColor, withSlotSize, type InkSlot, type PenKit, type PenSlot } from '../lib/pen-kit.ts';
+import { CASE_SLOTS, SIZE_NAMES, SIZE_STEPS, SLOT_NAMES, caseSlotOf, isMarkerSlot, stepsSize, withMarker, withPen, withSlotColor, withSlotSize, type InkSlot, type PenKit, type PenSlot } from '../lib/pen-kit.ts';
 import { penShortcutKey } from '../lib/tools.ts';
 import { announce } from '../services/announce.ts';
 import { removeBoardInk } from '../services/commands.ts';
@@ -148,8 +151,8 @@ export function PencilCase({ leaving }: { leaving: boolean }) {
     animate();
   }, [slot, leaving, busy, open, optionsHeight, animate]);
 
-  // The pen in hand is flicked up when its color, size or way changes.
-  const looks = [slot !== 'eraser' ? kit.color[slot] : '', kit.size[slot], kit.rubs].join();
+  // The pen in hand is flicked up when its color, size or way changes, or the marker turns see-through.
+  const looks = [slot !== 'eraser' ? kit.color[kit.pen === 'highlighter' ? 'highlighter' : slot] : '', kit.size[slot], kit.rubs, kit.sheer].join();
   const seen = useRef({ slot, looks });
   useEffect(() => {
     if (seen.current.slot === slot && seen.current.looks !== looks && !mixing) {
@@ -426,15 +429,24 @@ function CaseColors({ pen, kit, wide, scheme, onKit, onMixing }: { pen: InkSlot;
   const added = useMemo(() => (inks ?? []).map((entry) => entry.color), [inks]);
   const color = kit.color[pen];
   const marker = isMarkerSlot(pen);
+  const sheer = pen === 'highlighter';
   const [picking, setPicking] = useState<HexColor | undefined>(undefined);
-  const palette = useMemo(() => casePalette(color), [color]);
-  const shown = useMemo(() => shownCaseInks(palette, wide), [palette, wide]);
+  const switched = useRef<string | undefined>(undefined);
+  const palette = useMemo(() => casePalette(color, sheer), [color, sheer]);
+  const shown = useMemo(() => shownCaseInks(palette, wide, sheer), [palette, wide, sheer]);
   const extras = extraCaseInks(pen, kit, added, own, palette);
   const offered = [...(wide ? [] : palette.map((entry) => ({ ink: entry.ink, label: entry.label }))), ...extras.map((hex) => ({ ink: hex, label: hex.toUpperCase() }))];
   const laidOut = shown.some((entry) => entry.ink === color);
-  const drawn = (ink: string): string => drawnInk(pen, ink, scheme);
+  const drawn = (ink: string): string => drawnInk(pen, ink, scheme) + (sheer ? SHEER_SWATCH_ALPHA : '');
   const pick = (ink: InkColor): void => onKit((current) => withSlotColor(current, pen, ink));
   const removable = added.find((hex) => hex === color);
+  const switchSheer = (): void =>
+    onKit((current) => {
+      const next = isMarkerSlot(current.pen) && current.pen === 'highlighter' ? 'marker' : 'highlighter';
+      const ink = switchedMarkerInk(current, next === 'marker', switched.current);
+      switched.current = ink;
+      return withPen(withSlotColor(current, next, ink), next);
+    });
   return (
     <>
       <div className="wb-case-inks">
@@ -460,13 +472,13 @@ function CaseColors({ pen, kit, wide, scheme, onKit, onMixing }: { pen: InkSlot;
           code={inkCode(color)}
           glyph={<ColorChip paint={laidOut ? ALL_HUES : drawn(color)} />}
           custom={{
-            start: inkCode(color),
+            start: picking ?? inkCode(color),
             live: true,
             onPick: (value) => {
               const hex = value.toLowerCase();
               if (!isCustomInkColor(hex)) return;
               setPicking(hex);
-              pick(paletteInkFor(hex, palette));
+              pick(sheer ? sheerPickedInk(hex) : paletteInkFor(hex, palette));
             },
           }}
           onPick={(ink) => {
@@ -485,6 +497,7 @@ function CaseColors({ pen, kit, wide, scheme, onKit, onMixing }: { pen: InkSlot;
           }}
         />
       </span>
+      {marker ? <ToolButton size="lg" label={SLOT_NAMES.highlighter} tipSide="top" icon={<Highlighter aria-hidden="true" />} pressed={sheer} onClick={switchSheer} /> : null}
       {!marker && added.length > 0 ? (
         <ToolButton
           size="lg"

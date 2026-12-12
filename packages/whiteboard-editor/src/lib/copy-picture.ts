@@ -6,7 +6,7 @@
  * picture follows a moment later (see `services/copy-picture.ts`).
  */
 
-import { escapeClipboardHtml, isSvgBase64DataUrl, isUploadedBlobSource, type BoardElement, type ElementId, type ImageElement } from '@openartifactsai/whiteboard-core';
+import { escapeClipboardHtml, isSvgBase64DataUrl, isUploadedBlobSource, ridesHost, type BoardElement, type ElementId, type ImageElement } from '@openartifactsai/whiteboard-core';
 
 /** What the picture shows. */
 export type CopiedPicture =
@@ -36,7 +36,7 @@ function croppedInBoard(element: BoardElement): element is ImageElement {
 
 /**
  * The one picture in `copied` when everything else just rides along with
- * it: stickers on it that were not picked themselves and, for a drawing,
+ * it: stickers and highlights that were not picked themselves and, for a drawing,
  * texts in one of its groups and arrows in one of its groups or not
  * picked themselves. `undefined` when the copy is more than a picture.
  */
@@ -47,7 +47,7 @@ export function lonePicture(copied: readonly BoardElement[], picked: ReadonlySet
   const ownGroups = new Set(picture.groups ?? []);
   const inItsGroup = (element: BoardElement): boolean => (element.groups ?? []).some((group) => ownGroups.has(group));
   const ridesAlong = (element: BoardElement): boolean => {
-    if (element.type === 'sticker') return !picked.has(element.id);
+    if (ridesHost(element)) return !picked.has(element.id);
     if (!drawing) return false;
     if (element.type === 'text') return inItsGroup(element);
     return element.type === 'arrow' && (inItsGroup(element) || !picked.has(element.id));
@@ -55,11 +55,11 @@ export function lonePicture(copied: readonly BoardElement[], picked: ReadonlySet
   return copied.every((element) => element === picture || ridesAlong(element)) ? picture : undefined;
 }
 
-/** Whether a copy is mostly drawn: it has an arrow, a picture, a pen stroke or a shape without words, or is all stickers. */
+/** Whether a copy is mostly drawn: it has an arrow, a picture, a pen stroke (not a highlight) or a shape without words, or is all stickers and highlights. */
 export function mostlyDrawn(copied: readonly BoardElement[]): boolean {
   const drawn = (element: BoardElement): boolean =>
-    element.type === 'arrow' || element.type === 'image' || element.type === 'stroke' || (element.type === 'shape' && element.text.trim() === '');
-  return copied.some(drawn) || copied.every((element) => element.type === 'sticker');
+    element.type === 'arrow' || element.type === 'image' || (element.type === 'stroke' && !ridesHost(element)) || (element.type === 'shape' && element.text.trim() === '');
+  return copied.some(drawn) || copied.every(ridesHost);
 }
 
 /**

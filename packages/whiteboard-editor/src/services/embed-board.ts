@@ -28,6 +28,7 @@ import {
   fitsInViewport,
   htmlDocumentTitle,
   panCameraToReveal,
+  ridesHost,
   type BoardElement,
   type ElementId,
 } from '@openartifactsai/whiteboard-core';
@@ -224,8 +225,8 @@ export function startEmbedBoard(): () => void {
 /* What an embed did                                                        */
 /* ------------------------------------------------------------------------ */
 
-/** Items whose change goes without saying unless the embed named them: stickers carried along. */
-const goesAlong = (element: BoardElement): boolean => element.type === 'sticker';
+/** Items whose change goes without saying unless the embed named them: stickers and highlights carried along. */
+const goesAlong = (element: BoardElement): boolean => ridesHost(element);
 
 const embedName = (id: ElementId): string => {
   const element = useBoard.getState().byId.get(id);

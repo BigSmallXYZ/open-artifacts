@@ -453,6 +453,8 @@ export interface StrokeElement extends ElementBase {
   widths?: string;
   /** What it was drawn with; none is a plain pen line. */
   brush?: StrokeBrush;
+  /** A highlighter's host and where both were, as a sticker's (see {@link StickerOn}). */
+  on?: StickerOn;
   /** How a pencil, marker or watercolor stroke's paint is laid down again (see `stroke-replay.ts`); kept as written, never made here. */
   wet?: StrokeReplay;
 }
@@ -553,7 +555,7 @@ export interface ImageElement extends ElementBase, BoxGeometry {
 }
 
 /**
- * Where a sticker sits on its host:
+ * Where a sticker (or a highlighter) sits on its host:
  * `[hostId, hostX, hostY, stickerX, stickerY, offX?, offY?]`. When the host
  * moved and the sticker did not, the sticker follows.
  */

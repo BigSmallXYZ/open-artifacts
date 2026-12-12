@@ -147,7 +147,9 @@ export function openContextMenuAt(client: Point, target: Element | null): void {
   }
   const selection = useSelection.getState();
   const byId = useBoard.getState().byId;
-  const pressed = elementIdAt(target);
+  // A highlight takes no presses itself: an editor's right-click on one is for it, a viewer's for what it is drawn on.
+  const top = board === null ? undefined : hitElementAt(hitContext(), board, 'mouse', canEditBoard() ? 'top' : 'host');
+  const pressed = top?.type === 'stroke' && top.brush === 'highlighter' ? top.id : elementIdAt(target);
   // A viewer right-clicking inside a section, off its title and edges, gets the board's menu (with a link to the section).
   const id =
     pressed !== null && board !== null && !canEditBoard() && byId.get(pressed)?.type === 'container' && hitElementAt(hitContext(), board, 'mouse')?.id !== pressed

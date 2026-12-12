@@ -27,6 +27,7 @@ import {
   elementLayoutBox,
   elementTurn,
   exportSectionColor,
+  highlightedItem,
   htmlDocumentTitle,
   inkColorHex,
   brushInkColor,
@@ -439,11 +440,16 @@ export function sketchesKeepingWords(elements: readonly BoardElement[]): Set<str
 /* The items                                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** Puts sections first, largest first, the rest in drawing order. */
-function sectionsFirst(items: readonly BoardFileItem[]): BoardFileItem[] {
+/**
+ * Puts sections first, largest first; then highlights drawn on nothing;
+ * then the rest in drawing order, each right after the highlights on it.
+ */
+function sectionsFirst(items: readonly BoardFileItem[], hostOf: (id: string) => string | undefined): BoardFileItem[] {
   const area = (item: BoardFileSection): number => item.w * item.h;
   const sections = items.filter((item): item is BoardFileSection => item.type === 'section').sort((a, b) => area(b) - area(a));
-  return [...sections, ...items.filter((item) => item.type !== 'section')];
+  const highlights = new Map(items.flatMap((item): Array<[BoardFileItem, string | undefined]> => (item.type === 'stroke' && item.brush === 'highlighter' ? [[item, hostOf(item.id)]] : [])));
+  const on = (id: string | undefined): BoardFileItem[] => [...highlights].flatMap(([item, host]) => (host === id ? [item] : []));
+  return [...sections, ...on(undefined), ...items.filter((item) => item.type !== 'section' && !highlights.has(item)).flatMap((item) => [...on(item.id), item])];
 }
 
 /** The items of a board file for these elements (in drawing order). */
@@ -489,5 +495,8 @@ export function boardFileItems(elements: readonly BoardElement[], context: Board
     const words = element.type === 'image' && !keepingWords.has(element.id) ? sketchWordItems(element) : [];
     return [{ ...item, ...grouped }, ...words.map((word) => ({ ...word, ...grouped }))];
   });
-  return sectionsFirst(items);
+  return sectionsFirst(items, (id) => {
+    const element = byId.get(id);
+    return element === undefined ? undefined : highlightedItem(element, byId, measures)?.id;
+  });
 }

@@ -58,6 +58,7 @@ import {
   noteFillColor,
   normalizeBoardTextSize,
   textStyleForSize,
+  brushInkColor,
   capitalizeFirstLetter,
   elementBoundsWithTitle,
   imageAltText,
@@ -147,7 +148,7 @@ import {
 } from '../services/actions.ts';
 import { ArrowRouteIcon } from './ArrowRouteIcon.tsx';
 import { ColorPopover, TextColorChip, hexOf, useInkSwatches } from './ColorPopover.tsx';
-import { currentInkSwatch, inkCode } from '../lib/color-rows.ts';
+import { currentInkSwatch, highlighterSwatches, inkCode, namedInkSwatches } from '../lib/color-rows.ts';
 import { CustomSizeRow, useInlineCustomSize } from './CustomTextSize.tsx';
 import { ALIGN_ACTION_LABELS, ALT_TEXT_MESSAGES, DISTRIBUTE_ACTION_LABELS, LOCKED_MESSAGE, TEXT_ALIGN_LABELS, announce, colorUpdatedMessage, refuse } from '../services/announce.ts';
 import { pickTableHeatColor, setTableCellFill, setTableColumnAligns, setTableLineHeat, tintPickedTableLines, toggleTableLineHeat } from '../services/table-edits.ts';
@@ -330,6 +331,8 @@ interface StrokeModel {
   targets: readonly ElementId[];
   /** Each item's line color (`undefined`: a shape without a border). */
   colors: readonly (string | undefined)[];
+  /** Which of those items are highlighter strokes. */
+  sheer: readonly boolean[];
 }
 
 /** A line thickness control: the thickness shared (`undefined`: mixed), the first one, the most it takes and the items it works on. */
@@ -503,10 +506,14 @@ function barModel(all: readonly BoardElement[], elements: readonly BoardElement[
             color: strokeKind === 'border' ? commonLineColor(shapes) : commonLineColor(strokable),
             targets: strokable.map((element) => element.id),
             colors: (strokeKind === 'border' ? shapes : strokable).map((element) => commonLineColor([element])),
+            sheer: (strokeKind === 'border' ? shapes : strokable).map((element) => element.type === 'stroke' && element.brush === 'highlighter'),
           }
         : undefined,
     thickness:
-      strokeKind !== 'border' && strokable.length > 0 && strokable.every((element) => element.type === 'stroke' || element.type === 'arrow') && lineWidths.length > 0
+      strokeKind !== 'border' &&
+      strokable.length > 0 &&
+      strokable.every((element) => element.type === 'arrow' || (element.type === 'stroke' && element.brush !== 'marker' && element.brush !== 'watercolor')) &&
+      lineWidths.length > 0
         ? {
             value: lineWidth,
             first: lineWidths[0]!,
@@ -1196,10 +1203,35 @@ function PickedLinesFillButton({ table, picked, tint, side }: SideProps & { tabl
   );
 }
 
-/** Drawing ink, for a selection of drawings (with whatever else takes a line color). */
+/**
+ * Drawing ink, for a selection of drawings (with whatever else takes a line
+ * color). Highlighters alone offer the highlighter tones; highlighters
+ * among other lines offer the named inks, which each draws its own way.
+ */
 function InkButton({ stroke, side }: SideProps & { stroke: StrokeModel }) {
   const scheme = useColorScheme();
   const swatches = useInkSwatches(stroke.color);
+  const allSheer = stroke.sheer.length > 0 && stroke.sheer.every(Boolean);
+  const someSheer = stroke.sheer.some(Boolean);
+  const drawnSheer = (ink: string): string => brushInkColor('highlighter', ink, scheme);
+  const mixed = stroke.colors.map((color, index) => (color === undefined ? null : stroke.sheer[index] === true ? drawnSheer(color) : themedInkColor(color, scheme)));
+  if (someSheer) {
+    const shown = allSheer ? stroke.color : undefined;
+    const light = shown === undefined ? undefined : brushInkColor('highlighter', shown, 'light');
+    return (
+      <ColorPopover
+        label="Ink color"
+        side={side}
+        rows={allSheer ? highlighterSwatches(light, drawnSheer) : namedInkSwatches((ink) => themedInkColor(ink, scheme))}
+        current={light}
+        paint={shown === undefined ? undefined : drawnSheer(shown)}
+        code={light}
+        mixed={mixed}
+        custom={{ start: light ?? inkCode('ink'), onPick: (hex) => paintLines(hex as InkColor, 'ink', false, stroke.targets) }}
+        onPick={(name) => paintLines(name as InkColor, 'ink', false, stroke.targets)}
+      />
+    );
+  }
   return (
     <ColorPopover
       label="Ink color"
@@ -1208,7 +1240,7 @@ function InkButton({ stroke, side }: SideProps & { stroke: StrokeModel }) {
       current={currentInkSwatch(stroke.color)}
       paint={stroke.color === undefined ? undefined : themedInkColor(stroke.color, scheme)}
       code={stroke.color === undefined ? undefined : inkCode(stroke.color)}
-      mixed={stroke.colors.map((color) => (color === undefined ? null : themedInkColor(color, scheme)))}
+      mixed={mixed}
       custom={{ start: inkCode('ink'), onPick: (hex) => paintLines(hex as InkColor, 'ink', false, stroke.targets) }}
       onPick={(name) => paintLines(toneInkFor(name) as InkColor, 'ink', false, stroke.targets)}
     />
