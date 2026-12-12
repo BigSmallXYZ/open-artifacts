@@ -32,6 +32,7 @@ import {
   asksAfterRequests,
   isAskPending,
   isAskSettled,
+  sendMayHaveArrived,
   type AskStatus,
 } from './ask-status.ts';
 import { askActivity } from './activity-labels.ts';
@@ -76,6 +77,8 @@ export interface LocalAsk {
   thread?: string;
   /** Put in the agent's conversation for the person to send there (a `delivered` that waits on them). */
   drafted?: boolean;
+  /** The send failed without a definite refusal. */
+  uncertain?: boolean;
   /** The id the host follows it by (the send's answer): the agent status says where it stands under this id. */
   requestId?: string;
 }
@@ -218,7 +221,7 @@ export async function askAgent(input: AskInput): Promise<AgentSendResult | undef
   // A claim may already have arrived while the send was in flight.
   if (current && current.status === 'sending') {
     const status = askStatusAfterSend(result);
-    patchAsk(key, { status, ...(result.status === 'delivered' && result.drafted ? { drafted: true } : {}), ...(result.id ? { requestId: result.id } : {}) });
+    patchAsk(key, { status, uncertain: result.uncertain, ...(result.status === 'delivered' && result.drafted ? { drafted: true } : {}), ...(result.id ? { requestId: result.id } : {}) });
     // The host may have said where it stands (a session took it already) before it answered the send.
     followRequests();
   }
@@ -273,7 +276,7 @@ export async function sendThreadToAgent(thread: CommentThread, target: AskTarget
     toast.add(agentResultMessage({ status: sent.agent?.status === 'delivered' ? 'delivered' : 'queued', ...(drafted ? { drafted: true as const } : {}) }, 'this board', useAgent.getState()));
     return true;
   } catch (error) {
-    patchAsk(key, { status: 'failed' });
+    patchAsk(key, { status: 'failed', uncertain: sendMayHaveArrived(error) });
     toast.add({ title: 'Could not reach the agent', description: error instanceof Error ? error.message : String(error) });
     return false;
   }

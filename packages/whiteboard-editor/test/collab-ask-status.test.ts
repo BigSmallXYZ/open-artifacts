@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { ArtifactError } from '@openartifactsai/runtime';
 import {
   ASK_STATUSES,
   ASK_STATUS_LABELS,
@@ -15,6 +16,7 @@ import {
   askStatusAfterSend,
   isAskPending,
   isAskSettled,
+  sendMayHaveArrived,
 } from '../src/collab/ask-status.ts';
 import {
   activityAnnouncement,
@@ -35,9 +37,31 @@ describe('ask statuses', () => {
 
   it('says a queued request waits for the next turn when the agent is not woken while it idles', () => {
     assert.equal(askStatusLabel('queued'), 'Queued');
-    assert.equal(askStatusLabel('queued', true), 'Queued');
-    assert.equal(askStatusLabel('queued', false), 'Queued for its next turn');
-    assert.equal(askStatusLabel('working', false), ASK_STATUS_LABELS.working);
+    assert.equal(askStatusLabel('queued', { wakesIdle: true }), 'Queued');
+    assert.equal(askStatusLabel('queued', { wakesIdle: false }), 'Queued for its next turn');
+    assert.equal(askStatusLabel('working', { wakesIdle: false }), ASK_STATUS_LABELS.working);
+  });
+
+  it('asks for a reply only on requests the agent has in hand', () => {
+    assert.equal(askStatusLabel('sending'), 'Sent to the agent');
+    assert.equal(askStatusLabel('working'), 'Working\u2026');
+    const waiting = { waitingForPerson: true };
+    assert.equal(askStatusLabel('delivered', waiting), 'The agent needs you in the chat.');
+    assert.equal(askStatusLabel('working', waiting), 'The agent needs you in the chat.');
+    assert.equal(askStatusLabel('queued', waiting), 'Queued');
+    assert.equal(askStatusLabel('done', waiting), 'The agent answered. Check the chat.');
+  });
+
+  it('distinguishes a refusal from a send that may have gone through', () => {
+    assert.equal(sendMayHaveArrived(new Error('connection lost')), true);
+    assert.equal(sendMayHaveArrived(new ArtifactError('unavailable', 'lost')), true);
+    assert.equal(sendMayHaveArrived(new ArtifactError('not_granted', 'denied')), false);
+    assert.equal(sendMayHaveArrived({ name: 'ArtifactError', code: 'invalid' }), false);
+    assert.equal(askStatusLabel('failed', { thread: 't' }), 'Not sent');
+    assert.equal(askStatusLabel('failed', { uncertain: true }), 'May not have sent.');
+    assert.equal(askStatusLabel('failed', { uncertain: true, thread: 't' }), 'May not have sent. Check the comments.');
+    assert.equal(askStatusLabel('stopped'), 'The agent couldn\u2019t finish.');
+    assert.equal(askStatusLabel('stopped', { thread: 't' }), 'The agent couldn\u2019t finish. Saved as a comment.');
   });
 
   it('settles on done, stopped and failed only', () => {
