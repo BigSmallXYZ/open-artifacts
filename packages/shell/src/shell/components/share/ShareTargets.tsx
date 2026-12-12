@@ -31,10 +31,10 @@ function LingeringRow({ line }: { line: LingeringLine }) {
       <div className={ROW}>
         <TriangleAlert className="size-4 shrink-0 text-warning" />
         <div className="min-w-0 flex-1">
-          <div className="truncate">{t('lingering', { site: line.name })}</div>
+          <div className="truncate">{t(line.sync === 'live' ? 'lingeringLive' : 'lingering', { site: line.name })}</div>
           {line.url ? <div className="truncate text-xs text-fg-muted">{line.url}</div> : null}
         </div>
-        {line.url ? <CopyButton which={which} url={line.url} onCopy={() => void copySiteLink(which, line.url!)} /> : null}
+        {line.url ? <CopyButton which={which} url={line.url} label={t(line.sync === 'live' ? 'copyArtifactAddress' : 'copyLink')} onCopy={() => void copySiteLink(which, line.url!)} /> : null}
         <Button
           size="lg"
           variant="ghost"

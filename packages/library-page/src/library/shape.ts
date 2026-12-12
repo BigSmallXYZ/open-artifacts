@@ -24,9 +24,9 @@ function sharesOf(shares: readonly unknown[]): PageShare[] {
   const out: PageShare[] = [];
   for (const raw of shares) {
     if (!raw || typeof raw !== 'object') continue;
-    const share = raw as { site?: unknown; sync?: unknown; url?: unknown };
+    const share = raw as { site?: unknown; sync?: unknown; url?: unknown; shared?: unknown };
     if (typeof share.site !== 'string' || !share.site) continue;
-    out.push({ site: share.site, sync: share.sync === 'snapshot' ? 'snapshot' : 'live', url: typeof share.url === 'string' && share.url ? share.url : null });
+    out.push({ site: share.site, ...(typeof share.shared === 'boolean' || share.shared === null ? { shared: share.shared } : {}), sync: share.sync === 'snapshot' ? 'snapshot' : 'live', url: typeof share.url === 'string' && share.url ? share.url : null });
   }
   return out;
 }

@@ -200,14 +200,21 @@ site you share to that takes folders.
 
 - **Share** on a card asks first, with what the command line says: **Live** or **Snapshots** when the site takes both,
   what is uploaded or published and what is used as it is, that its subfolders go with it, what is left out and why,
-  who can open it (on a live site, **General access** and the role the link gives), **Allow copies** and **Update
-  automatically** (snapshots), and how many of your shares on the site it uses. A computer not signed in to the site
+  who can open it (on a live site, **General access** and the role the link gives), **Allow copies** (snapshots) and **Update
+  automatically** (both ways), and how many of your shares on the site it uses. A computer not signed in to the site
   for that way signs in from there.
 - While it goes, the card shows the upload (**Uploading 1 of 3…**, then **Sending the folder…**). Shared, it has the
-  folder's link with **Copy link** and **Open**, when it was sent, whether it is **Up to date** or what is not sent
+  folder's address with **Copy folder address** (**Copy link** for a snapshot) and **Open**, when it was sent, whether it is **Up to date** or what is not sent
   yet with **Send now**, the switches, what did not go and why, what is **Not shared with the folder** (each with
   **Share with the folder**), and **Stop sharing**, which asks first. A share the site ended says so, and the card
   offers to share it again.
+- For a live folder, select a role when adding someone by email or change a member's role in the list.
+  Existing domain and group grants appear there too. **Copy viewer invitation** gives access to the whole folder.
+  Choose a higher role's invitation explicitly. **Update automatically** can send new artifacts filed by a
+  source set to `auto`. Choosing **Move only** still leaves the artifact waiting for you to send it.
+  For live folders, `folder share <id> --status` gives the address separately from a confirmed viewer invitation.
+  The role switches are independent. The initial `--role` selects the invitation to send. Both the text output
+  and `--json` omit the other roles' invitation URLs.
 - The folder's card and its page say **Shared**.
 - **Do not share with the folder** in the menu of an artifact on the folder's page leaves it out from the next send
   (its card is marked **Not shared**); **Share with the folder** puts it back. With more than one site, each has its
@@ -264,7 +271,7 @@ can be **shared**, and what is in a shared folder follows it.
   the top level of the site's list.
 - **Where things start.** **New** on the site has **New folder** only: an artifact comes onto a site by **Upload** (or
   by an agent publishing it), and it starts at the top level. Put it in a folder with **Move to** or by dragging.
-- **A folder's address** is `/f/<id>` on the site (`https://artifacts.example.com/f/fld_…`). **Copy link** in the
+- **A folder's address** is `/f/<id>` on the site (`https://artifacts.example.com/f/fld_…`). **Copy address** in the
   folder's menu copies it. Without a home page (below), the folder's page in the library opens there, a reload stays in
   it, and the browser's Back button goes back to the list. Someone who is not signed in and has no guest standing is
   taken to sign in first and comes back to it. Someone who has no access to the folder, or when there is no such
@@ -290,13 +297,13 @@ What the menu offers follows the person's role on the artifact:
 
 | Item | Who gets it |
 | --- | --- |
-| **Pin** / **Unpin**, **Copy link**, **Share…** | Everyone with a role on the artifact (pinning is each person's own). |
+| **Pin** / **Unpin**, **Copy address**, **Share…** | Everyone with a role on the artifact (pinning is each person's own). |
 | **Rename** | Editors and the owner. |
 | **Move to**, and dragging onto a folder | The owner. |
 | **Move to trash** | The owner. It asks first, then says it moved the artifact with an **Undo**; **Settings → Trash** restores it. |
 
 A folder's menu follows the role the same way: **Rename**, **Move to…** and **Delete** are the owner's, **Pin** and
-**Copy link** are everyone's, and **Share…** is there for the owner and for anyone a folder is shared with (who sees it
+**Copy address** are everyone's, and **Share…** is there for the owner and for anyone a folder is shared with (who sees it
 as words, below).
 
 ### Share a folder
@@ -311,13 +318,16 @@ Share panel, for a folder:
    by email address only, the field says so and refuses a whole domain before anything is sent; on one that names
    nobody, there is no field. Someone added before whose kind the site no longer allows is greyed, says they no longer
    have access, and offers only Remove.
-2. **General access.** **Restricted**: only the people added can open it. **Anyone with the link**: whoever opens one
+2. **General access.** **Restricted** turns off direct invitations. People added here or with access through a parent folder can still open it. **Anyone with the link**: whoever opens one
    of its links gets that link's role (see [Guests on a folder's link](#guests-on-a-folders-link)). There is no public
    access for a folder.
 3. **Invite links.** With **Anyone with the link**, each role (**Can view**, **Can comment**, **Can edit**) has a link:
    **Copy link**, and in its menu **Turn off link** / **Turn on link** and **Reset link**. Reset gives a new address;
    the old one stops working and the people who joined with it lose access. A link gives at most what the site's
    operator allows (`OA_LINK_MAX_ROLE`).
+
+**Copy folder address** is for people who already have access. **Copy viewer invitation** appears when
+you can pass on an active viewer link. That invitation grants access to the entire folder tree.
 
 Only the folder's owner (and the site's admins) changes this; anyone else who can open the folder sees who has access,
 and "Your role here: …". A signed-in person who opens a folder's link is taken to the folder's page (`/f/<id>`).

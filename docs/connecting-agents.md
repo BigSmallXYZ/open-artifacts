@@ -135,6 +135,10 @@ offered this keeps working for everything else, but it may not change sharing un
 and you approve it once more (the site answers it `scope_missing`). A token made in advance (`link-token`, below) does
 not carry it either.
 
+The panel can show inherited access without granting control of the parent folder. A live sync may be
+private. When sharing by link for the first time, the computer requests just the selected role (viewer by
+default). Check higher roles separately before sending an invitation.
+
 **Without a browser at all (tests only).** The approval is an ordinary form post, so a script that holds a session
 cookie of the person can approve the code. This is how the run for this guide approved it, with the owner key the
 site printed at start-up; it is for testing a site you run yourself, never for approving on someone's behalf:

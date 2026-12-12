@@ -1354,6 +1354,20 @@ artifact keeps its share (the record goes to the trash and can come back): the d
 
 ### Sites and an artifact's shares on them
 
+The site computes effective sharing from active direct and ancestor grants. The catalog batches those reads.
+`ShareCloudView.shared` is independent of direct `access`. The panel also receives caller-visible `inherited`
+sources without folder invitation URLs. Page hosts use a common named-member projection. The daemon tracks
+publication separately from confirmed access on each site. The library can mark unconfirmed access without
+classifying it as either private or shared.
+
+The daemon asks each connected site for `link.artifacts?sharing=1`. The optional `shared` flag covers
+only the token owner's own artifacts and requires the sharing scope. Older sites omit it. The list coalesces
+concurrent reads and can display an unconfirmed result while waiting. A fresh panel read (`shares?fresh=1`)
+obtains the details for one artifact.
+
+An address locates the artifact. The Share panel and `share --status` only offer a viewer invitation by default.
+The command filters role URLs in both text and JSON. An explicit role request must match the site's answer.
+
 Sharing is one model: an artifact is shared **to a site**, in a **sync mode** (`snapshot`: the folder here is the
 original, the share service's protocol above; `live`: the site's copy is the original, the Link, `link.ts`), with some
 **access**. `packages/protocol/src/sites.ts` holds it: the site names (`LOCAL_SITE` = `local`, `OFFICIAL_SITE` =

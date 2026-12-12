@@ -1284,7 +1284,7 @@ export class FrameCore {
   /** The people `user` answers about: those who can reach the artifact, and the viewer. */
   private async reachable(viewer: FrameViewer): Promise<Map<string, FramePerson>> {
     const out = new Map<string, FramePerson>();
-    for (const p of await this.env.people()) out.set(p.id, p);
+    for (const p of await this.env.people(viewer)) out.set(p.id, p);
     out.set(viewer.id, { id: viewer.id, name: viewer.name, email: viewer.email, avatarUrl: viewer.avatarUrl, color: viewer.color, level: viewer.level });
     return out;
   }

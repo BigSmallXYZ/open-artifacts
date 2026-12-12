@@ -1,3 +1,4 @@
+import { viewerInvite } from '@openartifactsai/protocol';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BUILTIN_START, builtinStartOf, NO_PROJECT, TAKE_OVER_OTHER_HOME, projectChoices, projectName, type AdapterInfo, type ArtifactView, type ShareView } from '@openartifactsai/protocol';
@@ -23,7 +24,6 @@ import {
   countText,
   deliveryOf,
   devBoot,
-  givenLink,
   isShared,
   isWorking,
   leastRole,
@@ -97,6 +97,12 @@ describe('shell model', () => {
     store.setReport({ ready: true, comments });
     assert.equal(useShell.getState().report.comments?.unread, true);
     assert.deepEqual(useShell.getState().rememberedChrome.comments, { available: true, pageButton: false, count: 1, on: false, open: false });
+  });
+
+  it('keeps a guest invitation out of ordinary document links', () => {
+    const boot = { id: 'doc', page: 'http://localhost:8000/', type: 'docs', typeServer: { role: 'editor' as const, invite: 'http://localhost:8100/s/edit' } };
+    const address = 'http://localhost:8100/docs/doc/';
+    assert.equal(new URL(pageAddress(boot, address + '?tab=notes#heading')!).searchParams.get('doc_link_base'), address);
   });
 
   it('opens the linked slide in the editor frame and scopes slide links to decks', () => {
@@ -255,7 +261,7 @@ describe('shell model', () => {
     assert.equal(isShared(null, {}, { shared: false }), false);
   });
 
-  it("gives out the least role's network link, not 127.0.0.1, for the title menu's Copy link as for the Export tab's", () => {
+  it('offers only an active viewer invitation as the sharing shortcut', () => {
     const off: ShareView = {
       lan: false,
       links: {
@@ -264,13 +270,13 @@ describe('shell model', () => {
         viewer: { on: false, url: 'http://192.168.1.5:4800/s/v' },
       },
     };
-    assert.deepEqual(givenLink(off), { which: 'commenter', url: 'http://192.168.1.5:4800/s/c' });
-    // Every link off: none to give, the Shell's own address is left.
-    assert.equal(givenLink({ lan: true, links: { editor: { on: false, url: 'http://x/s/e' } } }), null);
-    // A link that is on but has no address yet gives nothing either.
-    assert.equal(givenLink({ lan: true, links: { viewer: { on: true } } }), null);
-    const cloud = { url: 'https://oa.example/a/art_1', access: 'restricted', owner: { id: 'u', name: 'Ada' }, members: [], canManage: true, settings: { viewersCanExport: true, editorsCanAskAgent: true } } as unknown as NonNullable<ShareView['cloud']>;
-    assert.deepEqual(givenLink({ lan: false, links: off.links, cloud }), { which: 'cloud', url: 'https://oa.example/a/art_1' });
+    assert.equal(viewerInvite('link', off.links), null);
+    assert.equal(isShared({ lan: true, links: { viewer: { on: false } } }, {}, null), false);
+    const links = { ...off.links, viewer: { on: true, url: 'https://site.test/s/view' } };
+    assert.equal(viewerInvite('restricted', links), null);
+    assert.equal(viewerInvite('public', links), null);
+    assert.equal(viewerInvite('link', links), links.viewer.url);
+    assert.equal(viewerInvite('link', { viewer: { on: true } }), null);
   });
 
   it('tracks sent messages', () => {

@@ -38,6 +38,10 @@ import {
   AccessCache,
   checkPageToken,
   contentOriginOf,
+  frameColorOf,
+  frameLevelOf,
+  framePeople,
+  recoverPageReader,
   pageHostFits,
   pageHostMatches,
   pageHostOf,
@@ -69,8 +73,8 @@ import {
 import { isTypeName, readArtifactTitle, type TypeApiLike } from '@openartifactsai/type-server';
 import { shellPath } from '@openartifactsai/protocol';
 import type { RoomHost } from './room.ts';
-import { colorOf, frameLevelOf, PAGE_TYPE, pageNetworkPolicy, pageTitleOf, type PageNetwork, type PlacedPage, type RoomFrameTypes, type RoomPages } from './frames.ts';
-import type { FramePerson, FrameViewer } from '@openartifactsai/server-sdk/frame/env';
+import { PAGE_TYPE, pageNetworkPolicy, pageTitleOf, type PageNetwork, type PlacedPage, type RoomFrameTypes, type RoomPages } from './frames.ts';
+import type { FrameViewer } from '@openartifactsai/server-sdk/frame/env';
 
 /** Longest a role answer is kept in an object, ms. */
 export const ACCESS_MAX_AGE_MS = 2_000;
@@ -289,7 +293,7 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
       name: person.kind === 'anonymous' ? 'Anonymous' : person.name,
       email: person.kind === 'user' ? (person.email ?? null) : null,
       avatarUrl: person.kind === 'user' ? (person.avatar ?? null) : null,
-      color: colorOf(ref.id),
+      color: frameColorOf(ref.id),
       level,
       guest: person.kind === 'guest' || person.kind === 'anonymous',
       canComment,
@@ -311,7 +315,8 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
       ref,
       role: found.role,
       opaque,
-      artifact: { title: found.artifact.title, type: found.artifact.type },
+      artifact: found.artifact,
+      principal: found.principal,
     });
     return {
       types,
@@ -343,39 +348,16 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
       async placeReader(id, host, index) {
         const named = pageHostOf(config, host);
         if (!named || named.id !== id) return null;
-        let ref = index.get(named.opaque);
-        if (!ref) {
-          // Not made in this object (a lost index): the owner's and the user grants' are worked out.
-          const artifact = await catalog.getArtifact(id);
-          if (!artifact) return null;
-          const epoch = await catalog.siteEpoch();
-          const candidates: PrincipalRef[] = [{ kind: 'user', id: artifact.ownerUser }];
-          for (const g of await catalog.listGrants(id)) if (g.subjectKind === 'user') candidates.push({ kind: 'user', id: g.subject });
-          for (const c of candidates) if (await pageHostMatches(config.signingKeys, named.opaque, id, c, epoch)) ref = c;
-          if (!ref) return null;
-        }
+        const ref = index.get(named.opaque) ?? (await recoverPageReader(catalog, config, id, named.opaque));
+        if (!ref) return null;
         const found = await accessOf(id, ref);
         if (!found) return null;
         // The epoch moved (every session signed out): the old host names nobody.
         if (!(await pageHostMatches(config.signingKeys, named.opaque, id, ref, found.epoch))) return null;
+        index.set(named.opaque, ref);
         return placed(found, ref, named.opaque);
       },
-      async people(id) {
-        const artifact = await catalog.getArtifact(id);
-        if (!artifact) return [];
-        const at = now().getTime();
-        const grants = (await catalog.listGrants(id)).filter((g) => g.subjectKind === 'user' && (g.expiresAt === null || Date.parse(g.expiresAt) > at));
-        const users = await catalog.getUsers([artifact.ownerUser, ...grants.map((g) => g.subject)]);
-        const out: FramePerson[] = [];
-        const add = (userId: string, role: ArtifactRole): void => {
-          const user = users.get(userId);
-          if (!user || out.some((p) => p.id === userId)) return;
-          out.push({ id: userId, name: user.name, email: user.email ?? null, avatarUrl: user.avatar ?? null, color: colorOf(userId), level: frameLevelOf(role).level });
-        };
-        add(artifact.ownerUser, 'owner');
-        for (const g of grants) add(g.subject, g.role as ArtifactRole);
-        return out;
-      },
+      people: (access) => framePeople(catalog, config, access, now()),
     };
   }
 

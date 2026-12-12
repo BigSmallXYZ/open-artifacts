@@ -170,6 +170,8 @@ export interface CloudMember {
   role: ShareRole;
   /** An invited address nobody has signed in with yet. */
   pending?: boolean;
+  /** A manager may remove this entry, but it currently gives no access. */
+  inactive?: true;
 }
 
 /** {@link ShareView.cloud}: sharing on a cloud host. */
@@ -177,6 +179,15 @@ export interface ShareCloudView {
   /** The artifact's address on the host. */
   url: string;
   access: GeneralAccess;
+  /** Anyone besides the owner can have access, including through a folder. Absent on older sites. */
+  shared?: boolean;
+  /** Links require sign-in on this site. */
+  signIn?: boolean;
+  /**
+   * Where the artifact inherits access, nearest folder first. A single entry with no id or name stands for
+   * any sources the reader cannot see. No folder invitation is ever an artifact invitation.
+   */
+  inherited?: Array<{ id?: string; name?: string; members: CloudMember[]; link?: boolean; canManage?: boolean }>;
   owner: { id: string; name: string; email?: string; avatar?: string };
   members: CloudMember[];
   /** Whether this viewer may change sharing. */
@@ -451,4 +462,10 @@ export interface TypeApiTask {
   result?: unknown;
   /** With `done`: why it failed. */
   error?: string | { code: string; message: string; fix?: string };
+}
+
+/** The only invitation offered without an explicit role choice. Addresses never grant access. */
+export function viewerInvite(access: GeneralAccess, links: ShareView['links']): string | null {
+  const viewer = links.viewer;
+  return access === 'link' && viewer?.on && viewer.url ? viewer.url : null;
 }

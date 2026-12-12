@@ -200,11 +200,17 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - `deck.css` gives a `--cut` token to a `clip-path:polygon(…)` with `calc(100% - var(--cut))`; the presenter shows the photo with that clip.
 - The editable PowerPoint export draws two plain panels of different widths as custom shapes with the same 12px cut, a triangle and a concave arrow as custom shapes with their exact vertices, the clipped photo as a cropped picture cut to the polygon, and a clipped panel holding text as one picture (its text is not exported as text).
 
+**Sharing from local and hosted libraries** (`site-folders.test.mjs`, `home-folder-sharing.test.mjs`, `shell-share-live.test.mjs`)
+
+- The site lists inherited members separately. The artifact's address and its viewer invitation have distinct
+  actions. A viewer can forward an allowed invitation without access to editor links.
+- A live site card copies the same viewer invitation open or closed. Live folders let the owner change member
+  roles and automatic updates separately.
+
 **Slides: links from the Shell** (`slides.test.mjs`, a deck the daemon opens in the real Shell)
 
-- Copy link to slide (⌘⌥L) copies an invite link (`/s/…`) at the network address with the slide, not the `127.0.0.1`
-  page (`/a/…`), and the note says the deck is shared on the network now.
-- The title menu's Copy link and the Export tab's Copy link copy that same link, word for word.
+- Copy link to slide (⌘⌥L), **Copy artifact address** in the title menu and the Export tab copy the same
+  `/a/…` address with the slide. Network sharing stays off. A role link in Share explicitly offers to start it.
 
 **Slides: a refused drawing** (`slides.test.mjs`, a one-slide deck of its own, Chrome only)
 
@@ -873,7 +879,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - Each page gets a thumbnail (a 1200×630 JPEG, posted to `artifacts.thumbnail`) before the cases run. A folder's card that shows one is as tall as an artifact's card, picture and all (the cards themselves, not their grid cells, which the grid stretches to the row), in the light theme and the dark; in the list view a folder's row is as tall as an artifact's. In both, the folder's mark (the drawing itself, not only its box) is as big as an artifact's glyph.
 - `OA_E2E_SHOTS=<folder>` saves the home page, a folder's page, the Move to submenu, a drag, the list view and the dark theme.
 - **As a site's library hands it to a person** (no daemon): `fixtures/library-site/main.tsx`, bundled with esbuild and served on a free port, mounts the real page and store over routes kept in memory and shaped as a site answers (roles, folders shared with the person, a shared folder that answers a move with `move_preview_required` until it carries the preview's digest, a host with `shareFolder` and `folderLink`); `window.site` keeps what the page asked.
-  - A viewer's artifact has Pin, Copy link and Share… only (the owner's has Rename, Move to and Delete too); a viewer's and an editor's folder have Pin, Share… and Copy link only (the owner's: Rename, Edit description…, Move to…, Delete too). Neither the viewer's artifact nor folder can be dragged; the person's own artifact dragged onto the viewer's folder makes it `data-drop=shut` and asks nothing.
+  - A viewer's artifact has Pin, Copy address and Share… only (the owner's has Rename, Move to and Delete too); a viewer's and an editor's folder have Pin, Share… and Copy address only (the owner's: Rename, Edit description…, Move to…, Delete too). Neither the viewer's artifact nor folder can be dragged; the person's own artifact dragged onto the viewer's folder makes it `data-drop=shut` and asks nothing.
   - Someone else's folders say "Shared with you" on the home page; the person's shared folder has the Shared icon, the private one "Only you" for a screen reader. Move to lists Mine (Only you), Team (Shared), a rule, the "Shared with you" heading, then each shared folder with "By {name}", the viewer's one off.
   - Move to into the shared folder: "Change who can open My notes?" with what it gains, Cancel focused; Cancel moves nothing (one move asked, no `confirm`). A drag onto it asks again; **Move artifact** sends the move with the digest and the artifact is on the folder's page.
   - **Share…** in a folder's menu and **Share** on its page call the host; its page has "Only you" or "Shared" beside the title. The viewer's folder's page has no New button and an empty page that says only that it is empty.

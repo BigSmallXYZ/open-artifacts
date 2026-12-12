@@ -667,6 +667,7 @@ function Card({ artifact, opening, conversation, now, t, onOpen, onPin, menuOpen
           <span className="oa-text">
             <span className="oa-name">{artifact.title}</span>
             <span className="oa-meta">
+              <SharedMarks artifact={artifact} t={t} />
               <FolderItemMark mark={mark} t={t} />
               {place ? <span className="oa-place">{place} · </span> : null}
               {artifact.project ? <span className="oa-project" data-project={artifact.project}>{projectName(artifact.project)} · </span> : null}
@@ -726,6 +727,9 @@ function SharedMarks({ artifact, t }: { artifact: PageArtifact; t: Translate }) 
       : t('card.webShared');
   return (
     <>
+      {artifact.shares?.some((share) => share.shared === null) && (
+        <span className="oa-shared" data-share-unknown="" title={t('card.shareUnknown')} aria-label={t('card.shareUnknown')}>?</span>
+      )}
       {sites.includes('local') && (
         <span className="oa-shared" data-shared-on="local" title={t('card.shared')} aria-label={t('card.shared')}>
           <Icon d={ICON.people} />

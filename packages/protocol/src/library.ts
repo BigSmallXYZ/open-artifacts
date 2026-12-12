@@ -227,7 +227,7 @@ export interface ArtifactView {
   thumbnailDark?: boolean;
   /** Set by the daemon: what a page says it is (its `<meta name="description">`), which search matches besides the title. */
   description?: string;
-  /** Shared on the LAN. */
+  /** On a site: others can reach it directly or through a folder. On this computer: shared on the LAN. */
   shared: boolean;
   /** A type server has the page open. */
   open: boolean;

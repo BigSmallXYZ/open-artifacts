@@ -413,6 +413,52 @@ describe('page artifacts in an artifact\'s object', { skip: POSIX_ROOM }, () => 
     assert.equal((await at(page, host, `/_f/${ver}/app.js`)).status, 403);
   });
 
+  it('shows named folder members to people who can open their folder, combining direct and inherited roles', async () => {
+    const team = await catalog.createFolder({ name: 'Team', createdBy: ada.id });
+    const sub = await catalog.createFolder({ name: 'Project', parentId: team.id, createdBy: ada.id });
+    const art = await catalog.createArtifact({ type: 'page', title: 'People', ownerUser: ada.id });
+    await catalog.moveArtifactToFolder(art.id, sub.id);
+    await catalog.upsertFolderGrant({ folderId: team.id, subjectKind: 'user', subject: cam.id, role: 'editor', createdBy: ada.id });
+    await catalog.upsertFolderGrant({ folderId: team.id, subjectKind: 'user', subject: bob.id, role: 'editor', createdBy: ada.id });
+    await catalog.upsertGrant({ artifactId: art.id, subjectKind: 'user', subject: bob.id, role: 'viewer', createdBy: ada.id });
+    await catalog.upsertGrant({ artifactId: art.id, subjectKind: 'user', subject: eve.id, role: 'editor', createdBy: ada.id });
+    const files = pageFiles(art, 'members');
+    files['.artifact.json'] = JSON.stringify({ type: 'page', id: art.id, capabilities: { user: { scopes: ['profile'] } } });
+    await objectOf(art, files);
+
+    const access = async (who: UserRecord) => {
+      const path = `${await shellPath(art, user(who), 'editor')}api/frame/cap`;
+      const body = JSON.stringify({ cap: 'user', method: 'access', args: { ids: [bob.id, cam.id, eve.id] } });
+      const answer = await at(art, contentHost(art.id), path, { 'content-type': 'application/json' }, { method: 'POST', body });
+      assert.equal(answer.status, 200, answer.body);
+      return JSON.parse(answer.body).result;
+    };
+    assert.deepEqual(await access(cam), { [bob.id]: 'admin', [cam.id]: 'admin', [eve.id]: 'admin' });
+    assert.deepEqual(await access(eve), { [bob.id]: 'view', [cam.id]: null, [eve.id]: 'admin' });
+  });
+
+  it('recovers an unindexed page host for a named folder member only while access lasts', async () => {
+    const team = await catalog.createFolder({ name: 'Team', createdBy: ada.id });
+    const sub = await catalog.createFolder({ name: 'Project', parentId: team.id, createdBy: ada.id });
+    const member = await catalog.createUser({ name: 'Dana' });
+    await catalog.moveArtifactToFolder(page.id, sub.id);
+    try {
+      await catalog.upsertFolderGrant({ folderId: team.id, subjectKind: 'user', subject: member.id, role: 'editor', createdBy: ada.id });
+      // Simulate a lost index: this principal's shell has never placed the address here.
+      const opaque = await core.pageHostOpaque(KEYS, page.id, { kind: 'user', id: member.id }, await catalog.siteEpoch());
+      const host = new URL(core.pageOriginOf(config, page.id, opaque)).host;
+      const { ver } = await pageHostFor(page, user(ada), 'owner');
+      const read = () => at(page, host, `/_f/${ver}/app.js`);
+      assert.equal((await read()).status, 200);
+      await catalog.removeFolderGrant(team.id, 'user', member.id);
+      live.get(page.id)!.host.invalidate(page.id);
+      assert.equal((await read()).status, 403);
+    } finally {
+      await catalog.moveArtifactToFolder(page.id, null);
+      live.get(page.id)!.host.invalidate(page.id);
+    }
+  });
+
   it('a new site epoch retires every page host', async () => {
     const { host, ver } = await pageHostFor(page, user(eve), 'editor');
     assert.equal((await at(page, host, `/_f/${ver}/app.js`)).status, 200);

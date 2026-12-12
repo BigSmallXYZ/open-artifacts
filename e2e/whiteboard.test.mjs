@@ -7210,7 +7210,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         });
         try {
           const options = `document.querySelector('button[aria-label="Artifact options"]')`;
-          const copyRow = `[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.trim() === 'Copy link')`;
+          const copyRow = `[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.trim() === 'Copy artifact address')`;
           assert.ok(await p.waitFor(options, 10000), 'no options menu in the Shell');
           // Neither the clipboard nor the copy command takes the link.
           await p.evaluate(`navigator.clipboard.writeText = () => Promise.reject(new DOMException('Refused', 'NotAllowedError')); document.execCommand = () => false; 1`);
@@ -7237,7 +7237,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
           assert.ok(!(await toasts(p)).some(text => /Link copied/.test(text)), 'a frame said the link was copied');
 
           const sharing = await p.evaluate(`fetch('/api/open-artifacts.artifact.share?id=${shown.id}').then(r => r.json())`);
-          // The owner copies the invite link, which opens sharing on the network: not when the link was not copied.
+          // Copying the address must never open sharing on the network.
           assert.equal(sharing.lan, false, 'a link that was not copied opened sharing on the network');
           assert.deepEqual(p.problems, []);
         } finally { await p.close(); }
@@ -8510,7 +8510,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     /** Copy link in the Shell's artifact options; resolves once its toast shows. */
     const copyLink = async p => {
       await clickOn(p, `document.querySelector('header [aria-label="Artifact options"]')`, 'the artifact options');
-      const item = `[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.trim() === 'Copy link')`;
+      const item = `[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.trim() === 'Copy artifact address')`;
       assert.ok(await until(() => p.evaluate(`!!${item}`), 5000), 'no Copy link in the artifact options');
       await clickOn(p, item, 'Copy link');
       assert.ok(await until(async () => (await shellToasts(p))?.words.includes('Link copied'), 5000), `Copy link showed no toast: ${JSON.stringify(await shellToasts(p))}`);

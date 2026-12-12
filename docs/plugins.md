@@ -1141,6 +1141,9 @@ Every event also carries `event` (its name) and `at` (an ISO time). `artifact` i
 | `agent.requested` | `artifact`, `by`, `owner`, `text`, `label?` |
 | `audit` | `action`, `actor`, `artifact`, `detail`: every audit entry except the plugin's own |
 
+A change in inherited access can affect many artifacts at once. To follow those changes, watch folder audit
+events too. An artifact's direct settings can stay the same throughout a move or a change of folder membership.
+
 Library folders send no `share.changed` or `share.invited` event, and no invitation e-mail: those carry an artifact,
 and a folder's sharing is about a folder. A plugin that wants to know sees it in the `audit` event: `folder.create`,
 `folder.rename`, `folder.update` (a description or home page), `folder.delete` and `folder.join` (someone opened a

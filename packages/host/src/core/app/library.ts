@@ -58,15 +58,16 @@ export async function artifactsWithRoles(
   query: GrantSubjectQuery,
   options: { trashed?: boolean } = {},
 ): Promise<Array<{ row: ArtifactRow; role: ArtifactRole; pinned: boolean; shared: boolean; folderId: string | null }>> {
+  const now = ctx.now();
   const [listed, principal] = await Promise.all([
-    ctx.catalog.listArtifactsWithAccess(query, options),
+    ctx.catalog.listArtifactsWithAccess(query, { ...options, sharing: { config: ctx.config, at: now.toISOString() } }),
     loadPrincipal(ctx.catalog, ctx.config, ref, { groupsOf: (id) => ctx.catalog.userGroups(id) }),
   ]);
   if (!principal) return [];
   // A plugin with `authz.role` may change each role, and one with `authz.artifacts` may add artifacts: one more
   // read for the access generation and one for the added rows, whatever the list's length.
   const access = ctx.access?.hasPluginRoles ? ctx.access : undefined;
-  const rows: Array<ArtifactRow & { hasGrants: boolean; folderId?: string | null }> = [...listed.rows];
+  const rows: Array<ArtifactRow & { shared: boolean; folderId?: string | null }> = [...listed.rows];
   let generation = 1;
   if (ctx.plugins || access) {
     const [stamp, extra] = await Promise.all([
@@ -77,14 +78,13 @@ export async function artifactsWithRoles(
     const listedIds = new Set(rows.map((row) => row.id));
     const missing = extra.filter((id) => !listedIds.has(id));
     if (missing.length > 0) {
-      for (const row of (await ctx.catalog.getArtifacts(missing)).values()) rows.push({ ...row, hasGrants: true }); // a plugin shares it
+      for (const row of (await ctx.catalog.getArtifacts(missing)).values()) rows.push({ ...row, shared: true }); // a plugin shares it
     }
   }
-  const now = ctx.now();
   // The person's role on each folder, worked out once a folder from the same read.
   const folderRole = folderRoles(principal, listed.folders, ctx.config, now);
   const out: Array<{ row: ArtifactRow; role: ArtifactRole; pinned: boolean; shared: boolean; folderId: string | null }> = [];
-  for (const { hasGrants, folderId: filedIn, ...row } of rows) {
+  for (const { shared, folderId: filedIn, ...row } of rows) {
     // Shared through a link the person opened (decision 20): only while that link still works.
     const userLinks = listed.guests.filter((guest) => guest.artifactId === row.id).map((guest) => guest.linkId);
     const links = userLinks.length > 0 ? listed.links.filter((link) => link.artifactId === row.id) : [];
@@ -93,7 +93,7 @@ export async function artifactsWithRoles(
     if (!options.trashed && row.trashedAt !== null) continue;
     const role = access ? await access.pluginRole(principal, row, hostRole ?? null, generation) : hostRole;
     if (!role) continue;
-    out.push({ row, role, pinned: listed.pins.has(row.id), shared: row.generalAccess !== 'restricted' || hasGrants, folderId: folder?.role ? filedIn! : null });
+    out.push({ row, role, pinned: listed.pins.has(row.id), shared, folderId: folder?.role ? filedIn! : null });
   }
   if (rows.length > listed.rows.length) out.sort((a, b) => (a.row.updatedAt < b.row.updatedAt ? 1 : a.row.updatedAt > b.row.updatedAt ? -1 : 0));
   return out;

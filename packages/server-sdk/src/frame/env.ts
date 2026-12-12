@@ -212,10 +212,10 @@ export interface FrameEnv {
    */
   originsFor?(req: FrameRequest): FrameOrigins | null;
   /**
-   * The people who can reach this artifact (its owner, collaborators, …): all that `user.profiles` and `user.search`
-   * answer about. Local: the owner alone.
+   * People on this artifact whom the viewer may see in `user.profiles`, `user.search` and `user.access`.
+   * The core includes the viewer separately. Local: the owner alone.
    */
-  people(): readonly FramePerson[] | Promise<readonly FramePerson[]>;
+  people(viewer: FrameViewer): readonly FramePerson[] | Promise<readonly FramePerson[]>;
   /**
    * Whether the declaration's `user` scopes withhold identity from the page (a site: true, as the contract says): a
    * name and avatar only under `profile`, an email only under `email`, a room sender's id only when `user` is

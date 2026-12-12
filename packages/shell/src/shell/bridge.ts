@@ -36,7 +36,7 @@
  * read as `openArtifacts` (`legacy-wire.ts`).
  */
 
-import { copyGivenLink, frameDenied } from './actions.ts';
+import { copyShellLink, frameDenied } from './actions.ts';
 import { BOARD_PAGE_FRAGMENT, DESIGN_PLACE_FRAGMENT, DOC_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, HOST_PROTOCOL, MOMENT_FRAGMENT, PAGE_FRAGMENT, SLIDE_FRAGMENT, pinHostTheme } from '@openartifactsai/protocol';
 import type { ChromeCommand, ChromeExportItem, ChromeExportState, ChromeRenameState, PageToShell, ShellToHost, ShellToPage } from '@openartifactsai/protocol';
 import { CHROME_DRAWS, CHROME_READY_TIMEOUT_MS, adoptLegacyEnvelope, isShellMessage, withLegacyEnvelope } from '@openartifactsai/protocol';
@@ -400,35 +400,35 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
       break;
     case 'copy_slide_link':
       if (store.boot?.type === 'slides' && typeof message.hash === 'string' && SLIDE_FRAGMENT.test(message.hash)) {
-        void copyGivenLink(message.hash);
+        void copyShellLink(message.hash);
       }
       break;
     case 'copy_element_link':
       if (store.boot?.type === 'whiteboard' && typeof message.id === 'string' && ELEMENT_FRAGMENT.test('#element=' + message.id)) {
-        void copyGivenLink('#element=' + message.id);
+        void copyShellLink('#element=' + message.id);
       }
       break;
     case 'copy_group_link':
       if (store.boot?.type === 'whiteboard' && typeof message.group === 'string' && GROUP_FRAGMENT.test('#group=' + message.group)) {
-        void copyGivenLink('#group=' + message.group);
+        void copyShellLink('#group=' + message.group);
       }
       break;
     case 'copy_board_page_link':
       if (store.boot?.type === 'whiteboard' && typeof message.page === 'string' && BOARD_PAGE_FRAGMENT.test('#page-' + message.page)) {
-        void copyGivenLink('#page-' + message.page);
+        void copyShellLink('#page-' + message.page);
       } else if (store.boot?.type === 'design' && typeof message.page === 'string' && message.page.length > 0 && message.page.length <= 200) {
         // A design page's id is any text: the link carries it encoded (the canvas reads `#page-<id>`).
-        void copyGivenLink('#page-' + encodeURIComponent(message.page));
+        void copyShellLink('#page-' + encodeURIComponent(message.page));
       }
       break;
     case 'copy_design_place_link':
       if (store.boot?.type === 'design' && typeof message.hash === 'string' && DESIGN_PLACE_FRAGMENT.test(message.hash)) {
-        void copyGivenLink(message.hash);
+        void copyShellLink(message.hash);
       }
       break;
     case 'copy_moment_link':
       if (store.boot?.type === 'motion' && typeof message.hash === 'string' && MOMENT_FRAGMENT.test(message.hash)) {
-        void copyGivenLink(message.hash);
+        void copyShellLink(message.hash);
       }
       break;
     case 'host_sidebar':
@@ -444,7 +444,7 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
       break;
     case 'copy_sheet_link':
       if (store.boot?.type === 'sheets' && typeof message.page === 'string') {
-        void copyGivenLink('#' + new URLSearchParams({ page: message.page }).toString());
+        void copyShellLink('#' + new URLSearchParams({ page: message.page }).toString());
       }
       break;
     case 'sheet_page':
