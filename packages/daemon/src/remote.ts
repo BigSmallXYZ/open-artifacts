@@ -31,6 +31,8 @@ import {
   type LinkFilesResult,
   type LinkHello,
   type LinkManifest,
+  type LinkRenameRequest,
+  type LinkRenameResult,
   type LinkToken,
   type LinkTokenError,
   type LinkTokenRequest,
@@ -638,8 +640,12 @@ export class LinkClient {
   }
 
   /** `link.import`: the artifact's zip, under its own id. */
-  import(zip: Uint8Array, meta: { id: string; type: string; title: string }): Promise<LinkArtifact> {
+  import(zip: Uint8Array, meta: { id: string; type: string; title: string; manualTitle?: '1' }): Promise<LinkArtifact> {
     return this.json<LinkArtifact>(LINK_ROUTES.import, { method: 'POST', query: meta, body: { bytes: zip, type: 'application/zip' }, timeoutMs: 300_000 });
+  }
+
+  rename(request: LinkRenameRequest): Promise<LinkRenameResult> {
+    return this.json<LinkRenameResult>(LINK_ROUTES.rename, { method: 'POST', json: request });
   }
 
   manifest(id: string): Promise<LinkManifest> {

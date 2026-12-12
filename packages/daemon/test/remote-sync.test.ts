@@ -223,6 +223,21 @@ test('publish imports the folder; tools then give the cloud address', async () =
   host.artifacts.delete(other);
 });
 
+test('renaming a linked artifact goes to the site and rejects stale working copies', async () => {
+  const id = await create('Before');
+  assert.equal((await publish(id)).code, undefined);
+  const rename = (title: string) => api<{ title?: string; code?: string }>(state, 'artifacts.update', { id, title });
+  assert.equal((await rename('From here')).title, 'From here');
+  assert.equal(host.artifacts.get(id)?.title, 'From here');
+  await daemon.link.syncNow(id);
+  assert.equal(daemon.store.require(id).title, 'From here');
+  host.artifacts.get(id)!.title = 'From the site';
+  assert.equal((await rename('Stale')).code, 'conflict');
+  await daemon.link.syncNow(id);
+  assert.equal(daemon.store.require(id).title, 'From the site');
+  assert.equal(host.artifacts.get(id)?.title, 'From the site');
+});
+
 test('a page goes only to a site whose hello says it runs pages; its capabilities then travel both ways', async () => {
   const made = await tool('Artifact', { action: 'publish', type_url: 'open-artifacts://type/page', title: 'Linked page', open: 'never', capabilities: { db: true } });
   assert.equal(made.error, undefined, JSON.stringify(made.error));

@@ -1593,8 +1593,14 @@ then gives Edit details what that page keeps, and `saveDetails` saves through it
 its title in its own data, so `saveDetails` renames it through the page (`renameInPage` in `bridge.ts`): a
 `chrome_cmd rename` with a `request`, answered by `chrome_rename` (`done`, `refused` or `failed`; the page then shows
 no toast of its own). A page that does not answer within `RENAME_TIMEOUT_MS` (15 s) has saved it when the title it
-reports by then is the new one. A film keeps its title in `film/meta` as well as in the Library: `saveDetails` renames it through the page first
-(the motion editor writes `film/meta` and answers the same way), then in the Library.
+reports by then is the new one. A standalone type server also asks a board or a film to save its own title.
+
+For the eight editors, a Library rename uses the type server's private `POST /__open-artifacts/rename`.
+It updates the title in the live store, including for a document whose lock must be checked while writing.
+`ArtifactTitles` in the daemon serializes these changes and can finish an interrupted library write on restart.
+A published artifact uses `link.rename` on its site. The site's catalog reserves the change against its title
+version while the room writes the file. A page or custom type keeps a library name with the content title it
+replaced, so observing that title again on a save leaves the manual name alone.
 
 Between the Shell and its framed page, `bridge.ts` speaks the chrome messages of the same file (`chrome_hello`,
 `chrome_report`, `chrome_cmd`). The Shell covers the frame while its document loads and lifts the cover on the page's

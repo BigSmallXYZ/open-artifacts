@@ -66,7 +66,7 @@ import {
   type HostEventName,
   type PrincipalRef,
 } from '@openartifactsai/host';
-import { isTypeName, readArtifactTitle, type TypeApiLike } from '@openartifactsai/type-server';
+import { isTypeName, readArtifactTitle, TITLE_FROM, type TypeApiLike } from '@openartifactsai/type-server';
 import { shellPath } from '@openartifactsai/protocol';
 import type { RoomHost } from './room.ts';
 import { colorOf, frameLevelOf, PAGE_TYPE, pageNetworkPolicy, pageTitleOf, type PageNetwork, type PlacedPage, type RoomFrameTypes, type RoomPages } from './frames.ts';
@@ -215,12 +215,14 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
     recent.sort((a, b) => (b.usedAt ?? '').localeCompare(a.usedAt ?? ''));
     return recent[0];
   };
-  const contentTitle = async (artifact: ArtifactRow): Promise<string | undefined> => {
+  const contentTitle = async (artifact: ArtifactRow, paths: string[]): Promise<string | undefined> => {
+    const field = isTypeName(artifact.type) ? TITLE_FROM[artifact.type].split('#')[0] : artifact.type === PAGE_TYPE ? 'index.html' : undefined;
+    if (field && paths.length && !paths.includes(field)) return undefined;
     let title: string | undefined;
     if (isTypeName(artifact.type)) title = (await readArtifactTitle(options.rootOf(artifact.id), artifact.type).catch(() => undefined))?.slice(0, 200);
     else if (options.pages && artifact.type === PAGE_TYPE) title = pageTitleOf(options.rootOf(artifact.id));
     else if (options.pages?.types.catalog) title = await options.pages.types.catalog.contentTitle(artifact.type, options.rootOf(artifact.id));
-    return title && title !== artifact.title ? title : undefined;
+    return title;
   };
   const tellAwake = (id: string): void => {
     if (plugins?.hasRoleHook && !told.has(id) && hub.awake) {
@@ -268,11 +270,12 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
     async touch(id, { author, paths, title: reported }) {
       const artifact = await catalog.getArtifact(id);
       if (!artifact) return {};
-      const title = reported?.trim().slice(0, 200) || (await contentTitle(artifact));
-      const touched = await catalog.touchArtifact(id, title ? { title } : {});
-      if (touched) await hub.emit('artifact-touched', { id, author, paths, ...(title ? { title } : {}) }).catch(() => undefined);
+      const read = () => contentTitle(artifact, artifact.titlePending ? [] : paths);
+      const proposed = !!author && !paths.length && !isTypeName(artifact.type);
+      const title = await catalog.touchContent(artifact, read, { title: reported, proposed });
+      await hub.emit('artifact-touched', { id, author, paths, ...(title ? { title } : {}) }).catch(() => undefined);
       // Who wrote is known here only by the name the page gave (or `agent`).
-      if (touched && plugins?.listens('artifact.changed')) {
+      if (plugins?.listens('artifact.changed')) {
         emitEvent({ plugins }, 'artifact.changed', { artifact: artifactRef(title ? { ...artifact, title } : artifact), by: { kind: 'system', id: null, name: author }, changes: { files: paths, ...(title ? { title } : {}) } });
       }
       return {};

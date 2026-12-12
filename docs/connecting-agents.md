@@ -350,6 +350,12 @@ Inside an agent session (when `agentMayPublish` let the publish through) the lin
 publishes a dashboard's data." The dashboard lines are read from `packages/daemon/src/agent-session.ts`, not run (no
 dashboard with a live connector was published while writing this guide).
 
+### Rename a published artifact
+
+For a live copy, **Rename** on this computer asks the site to save the name and syncs the result back.
+If the site is offline, reconnect before renaming. If it runs an older version without this Link operation,
+open the artifact on the site to rename it there.
+
 ## The default site and publishing by itself
 
 - The **default site** is the one `publish` and the Share panel use when none is named. The first site you add is the

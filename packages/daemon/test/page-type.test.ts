@@ -232,3 +232,21 @@ test('Artifact share to a cloud remote: a page asks the site like any other type
   const shared = await tool('Artifact', { action: 'share', url, cloud: 'somewhere' });
   assert.equal((shared.error as { code: string }).code, 'not_granted');
 });
+
+test('a library title survives a rewrite of the same HTML until its title actually changes', async () => {
+  const { url, root } = await createPage('Initial');
+  const write = async (html: string) => {
+    const result = await tool('Artifact', { action: 'publish', url, files: { 'index.html': html } });
+    assert.equal(result.error, undefined);
+  };
+  const html = '<!doctype html><title>Old &amp; new</title><p>One</p>';
+  await write(html);
+  await api(state, 'artifacts.update', { id: artifactIdOf(url), title: 'Library' });
+  assert.equal(readFileSync(join(root, 'index.html'), 'utf8'), html);
+  await write(html.replace('One', 'Two'));
+  assert.equal(daemon.store.require(url).title, 'Library');
+  await write('<title>Next</title><p>Two</p>');
+  assert.equal(daemon.store.require(url).title, 'Next');
+  await write(html);
+  assert.equal(daemon.store.require(url).title, 'Old & new');
+});

@@ -447,6 +447,13 @@ artifact's `grants`, `links` and link members, so no query over those changes), 
 Migration 15 adds `folders.home_artifact` (the folder's home page) and `folders.link_key` (the id a linked computer
 knows the folder by, unique per owner).
 
+Renaming an artifact from a folder or the home page uses the same editor store as a rename in the artifact.
+Owners and editors can rename. A locked document refuses the change (HTTP 423) until its owner unlocks it.
+The owner's linked computer can also use `POST /api/open-artifacts.link.rename` with `{ id, title, expectedTitle? }`.
+A stale `expectedTitle` gets 409. A page's HTML and a published type's files stay as written. Their Library name
+persists until the content declares a different title. Link import with `manualTitle=1` keeps such a name across
+publication. Catalog migration 18 tracks title changes separately from other edits.
+
 The Library API's routes are the daemon's own names, answered per signed-in person (a session cookie, not the daemon's
 token; every write from the app origin only):
 

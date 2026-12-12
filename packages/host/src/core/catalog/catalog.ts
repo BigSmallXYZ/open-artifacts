@@ -18,6 +18,7 @@ import {
   FOLDER_ERRORS,
   FOLDER_LIMITS,
   MOVE_REFUSAL_ERRORS,
+  OpenArtifactsError,
   folderLevel,
   folderName,
   isRequestSettled,
@@ -174,6 +175,10 @@ interface ArtifactDbRow {
   type: string;
   type_release: string | null;
   title: string;
+  title_version: number;
+  title_source: string | null;
+  title_pending: string | null;
+  title_until: string | null;
   owner_user: string;
   workspace_id: string | null;
   general_access: string;
@@ -299,6 +304,9 @@ const toArtifact = (r: ArtifactDbRow): ArtifactRow => ({
   type: r.type,
   typeRelease: r.type_release,
   title: r.title,
+  ...(r.title_version ? { titleVersion: Number(r.title_version) } : {}),
+  ...(r.title_source ? { titleSource: r.title_source } : {}),
+  ...(r.title_pending && r.title_until ? { titlePending: { title: r.title_pending, until: r.title_until } } : {}),
   ownerUser: r.owner_user,
   workspaceId: r.workspace_id,
   generalAccess: (['restricted', 'link', 'public'].includes(r.general_access) ? r.general_access : 'restricted') as GeneralAccess,
@@ -717,6 +725,8 @@ export class Catalog {
     type: string;
     typeRelease?: string | null;
     title: string;
+    /** A hand-named page imported from a linked computer. */
+    titleSource?: string;
     ownerUser: string;
     workspaceId?: string | null;
     generalAccess?: GeneralAccess;
@@ -726,7 +736,7 @@ export class Catalog {
     if (!ARTIFACT_ID.test(id)) throw httpError('invalid_argument', `Not an artifact id: ${id}`);
     const now = this.#iso();
     await this.driver.run(
-      'INSERT INTO artifacts (id, type, type_release, title, owner_user, workspace_id, general_access, settings_json, grants_version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
+      'INSERT INTO artifacts (id, type, type_release, title, owner_user, workspace_id, general_access, settings_json, grants_version, created_at, updated_at, title_source, title_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)',
       [
         id,
         input.type,
@@ -738,6 +748,8 @@ export class Catalog {
         JSON.stringify({ ...DEFAULT_ARTIFACT_SETTINGS, ...input.settings }),
         now,
         now,
+        input.titleSource ?? null,
+        input.titleSource !== undefined ? 1 : 0,
       ],
     );
     return (await this.getArtifact(id))!;
@@ -877,10 +889,103 @@ export class Catalog {
   async touchArtifact(id: string, patch: { title?: string; typeRelease?: string | null } = {}): Promise<ArtifactRow | undefined> {
     const sets = ['updated_at = ?'];
     const params: SqlValue[] = [this.#iso()];
-    if (patch.title !== undefined) sets.push('title = ?'), params.push(patch.title);
+    if (patch.title !== undefined) {
+      sets.push('title = ?', 'title_version = title_version + 1', 'title_source = NULL', 'title_pending = NULL', 'title_until = NULL');
+      params.push(patch.title);
+    }
     if (patch.typeRelease !== undefined) sets.push('type_release = ?'), params.push(patch.typeRelease);
     await this.driver.run(`UPDATE artifacts SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
     return this.getArtifact(id);
+  }
+
+  /**
+   * Reserve a title change in the shared catalog. Separate Workers can try to rename the same artifact and a
+   * content notification can arrive before the write returns. Only the holder of this revision may commit it.
+   * After an interruption another request can take over the reservation, never an old callback.
+   */
+  async renameArtifact(
+    artifact: ArtifactRow,
+    title: string,
+    save: () => Promise<{ title: string; path?: string; source?: string }>,
+    read?: () => Promise<string | undefined>,
+  ): Promise<{ title: string; path?: string }> {
+    const version = artifact.titleVersion ?? 0;
+    const conflict = () => httpError('conflict', 'The title changed or a rename is in progress. Refresh and try again.', { status: 409 });
+    const reserved = await this.driver.run(
+      `UPDATE artifacts SET title_version = title_version + 1, title_pending = ?, title_until = ?
+       WHERE id = ? AND title_version = ? AND grants_version = ? AND trashed_at IS NULL AND (title_until IS NULL OR title_until <= ?)`,
+      [title, this.#iso(60_000), artifact.id, version, artifact.grantsVersion, this.#iso()],
+    );
+    if (!reserved.changes) throw conflict();
+    let saved;
+    try {
+      saved = await save();
+    } catch (error) {
+      await this.driver.run('UPDATE artifacts SET title_pending = NULL, title_until = NULL WHERE id = ? AND title_version = ?', [artifact.id, version + 1]);
+      if (read && error instanceof OpenArtifactsError && error.code === 'conflict') {
+        // The edit that prevented the rename may have notified us while the name was reserved.
+        const current = await this.getArtifact(artifact.id);
+        if (current) await this.touchContent(current, read);
+      }
+      throw error;
+    }
+    // A failed database write leaves the pending title in place. A subsequent content report can confirm a
+    // successful file write; a retry after expiry re-reads the latest file, never writes a previous snapshot.
+    const result = await this.driver.run(
+      `UPDATE artifacts SET title = ?, title_source = ?, title_version = title_version + 1, title_pending = NULL, title_until = NULL, updated_at = ?
+       WHERE id = ? AND title_version = ? AND title_pending = ?`,
+      [saved.title, saved.source ?? null, this.#iso(), artifact.id, version + 1, title],
+    );
+    if (!result.changes) throw conflict();
+    // An editor could save another title between the file write and the catalog commit. Its notification
+    // could not change a reserved name. Read the file again with the newly committed version as the guard.
+    if (read) {
+      const committed = { ...artifact, title: saved.title, titleVersion: version + 2, titlePending: undefined, titleSource: saved.source };
+      const next = await this.touchContent(committed, read, undefined, true);
+      if (next) saved.title = next;
+    }
+    return { title: saved.title, ...(saved.path ? { path: saved.path } : {}) };
+  }
+
+  /**
+   * An edit arrived from a page, Link or MCP. Once a name has been set, a callback's copy may be stale. Compare
+   * with what is stored now and, for hand-named pages, with what the source said at the rename. A lost race
+   * still counts as an edit, but must not publish the discarded title.
+   */
+  async touchContent(
+    artifact: ArtifactRow,
+    read: () => Promise<string | undefined>,
+    report?: { title?: string; proposed: boolean },
+    reconcile = false,
+  ): Promise<string | undefined> {
+    const reported = report?.title?.trim().slice(0, 200);
+    // An editor's explicit frame proposal is a manual title too. HTML discovery has no author.
+    if (reported && report?.proposed) {
+      const saved = await this.renameArtifact(artifact, reported, async () => ({ title: reported, source: (await read())?.trim().slice(0, 200) }), read);
+      return saved.title;
+    }
+    // A notification can have been waiting since before a concurrent rename. Retry a lost version check
+    // once from the current file. Never repeat the notification's old hint.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const pending = artifact.titlePending;
+      const version = artifact.titleVersion ?? 0;
+      const hint = !attempt && !version ? reported : undefined;
+      if (!pending || pending.until <= this.#iso()) {
+        const declared = hint || (await read())?.trim().slice(0, 200);
+        if (!declared || declared === artifact.titleSource || (declared === artifact.title && !artifact.titleSource && !pending)) break;
+        const result = await this.driver.run(
+          `UPDATE artifacts SET title = ?, title_version = title_version + 1, title_source = NULL, title_pending = NULL, title_until = NULL, updated_at = ?
+           WHERE id = ? AND title_version = ? AND trashed_at IS NULL`,
+          [declared, this.#iso(), artifact.id, version],
+        );
+        if (result.changes) return declared === artifact.title ? undefined : declared;
+      }
+      const current = await this.getArtifact(artifact.id);
+      if (!current || current.trashedAt || current.titleVersion === artifact.titleVersion && !!current.titlePending === !!pending) break;
+      artifact = current;
+    }
+    if (!reconcile) await this.driver.run('UPDATE artifacts SET updated_at = ? WHERE id = ?', [this.#iso(), artifact.id]);
+    return undefined;
   }
 
   /** Moves an artifact to the trash (only its owner and admins may open it there); false when missing or already there. */

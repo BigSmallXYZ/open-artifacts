@@ -51,6 +51,8 @@ export interface ArtifactRecord {
   owner: SessionRef | null;
   createdBy: Pick<SessionRef, 'harness' | 'session'> | null;
   title: string;
+  /** File title seen when the person named a page or custom type. Absent until then, null for a file without a title. */
+  manualTitleSource?: string | null;
   createdAt: string;
   updatedAt: string;
   pinnedAt: string | null;

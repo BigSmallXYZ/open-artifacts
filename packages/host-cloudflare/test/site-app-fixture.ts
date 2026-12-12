@@ -73,6 +73,7 @@ export async function makeApp(options: FakeOptions = {}): Promise<SiteTestApp> {
   const refreshed: string[] = [];
   const created: SiteTestApp['created'] = [];
   const online = new Map<string, PrincipalRef[]>();
+  const titles = new Map<string, string>();
   const logs: string[] = [];
   const importArchive = options.importArchive ?? fakeImport;
 
@@ -124,7 +125,15 @@ export async function makeApp(options: FakeOptions = {}): Promise<SiteTestApp> {
               case 'connected':
                 return Response.json(online.get(id) ?? []);
               case 'destroy':
+                titles.delete(id);
                 return Response.json({ ok: true });
+              case 'title':
+                return Response.json({ title: titles.get(id) ?? null });
+              case 'rename': {
+                const { title } = (await request.json()) as { title: string };
+                titles.set(id, title);
+                return Response.json({ title, path: 'db/board/meta.json' });
+              }
               case 'create':
                 created.push({ id, body: (await request.json()) as Record<string, unknown> });
                 return Response.json({ ok: true });
