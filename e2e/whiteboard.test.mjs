@@ -2298,12 +2298,13 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await p.evaluate("void document.querySelector('[data-wb-bar=\"selection\"] button[aria-label=\"Crop\"]').focus()");
       await p.press('Enter');
       assert.ok(await p.waitFor("document.querySelector('[data-wb-size-fields]')", 3000), 'Crop pressed from the keyboard opens the Exact crop fields');
+      // The fields mount before focus moves. Wait on every entry before sending Tab.
+      assert.ok(await p.waitFor(`${focused} === 'Left, percent cropped'`, 2000), 'the fields take the keys, Left first');
     };
     try {
       assert.ok(await p.waitFor("document.querySelector('#wb-pic img')?.naturalWidth === 2", 5000));
       await clickOn(p, "document.querySelector('#wb-pic')", 'the picture');
       await cropFromKeys();
-      assert.ok(await p.waitFor(`${focused} === 'Left, percent cropped'`, 2000), 'the fields take the keys, Left first');
       assert.match(await p.evaluate(said), /^Cropping\. Tab for the next field, .+ when done\. Escape closes the fields\.$/);
       assert.equal(await p.evaluate("document.querySelector('[data-wb-crop-toggle=\"fields\"]')?.getAttribute('aria-expanded')"), 'true');
 
@@ -7210,7 +7211,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         });
         try {
           const options = `document.querySelector('button[aria-label="Artifact options"]')`;
-          const copyRow = `[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.trim() === 'Copy link')`;
+          const copyRow = `[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.trim() === 'Copy artifact address')`;
           assert.ok(await p.waitFor(options, 10000), 'no options menu in the Shell');
           // Neither the clipboard nor the copy command takes the link.
           await p.evaluate(`navigator.clipboard.writeText = () => Promise.reject(new DOMException('Refused', 'NotAllowedError')); document.execCommand = () => false; 1`);
@@ -7237,7 +7238,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
           assert.ok(!(await toasts(p)).some(text => /Link copied/.test(text)), 'a frame said the link was copied');
 
           const sharing = await p.evaluate(`fetch('/api/open-artifacts.artifact.share?id=${shown.id}').then(r => r.json())`);
-          // The owner copies the invite link, which opens sharing on the network: not when the link was not copied.
+          // Copying the address must never open sharing on the network.
           assert.equal(sharing.lan, false, 'a link that was not copied opened sharing on the network');
           assert.deepEqual(p.problems, []);
         } finally { await p.close(); }
@@ -8510,7 +8511,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     /** Copy link in the Shell's artifact options; resolves once its toast shows. */
     const copyLink = async p => {
       await clickOn(p, `document.querySelector('header [aria-label="Artifact options"]')`, 'the artifact options');
-      const item = `[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.trim() === 'Copy link')`;
+      const item = `[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.trim() === 'Copy artifact address')`;
       assert.ok(await until(() => p.evaluate(`!!${item}`), 5000), 'no Copy link in the artifact options');
       await clickOn(p, item, 'Copy link');
       assert.ok(await until(async () => (await shellToasts(p))?.words.includes('Link copied'), 5000), `Copy link showed no toast: ${JSON.stringify(await shellToasts(p))}`);

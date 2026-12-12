@@ -147,12 +147,16 @@ export function linkApiRoutes<C extends BaseCtx>(router: Router<C>, services: Li
   router.get(
     route(LINK_ROUTES.artifacts),
     withAgent<C>(async (request, ctx, agent) => {
-      const rows = (await ctx.catalog.listArtifactsFor({ id: agent.user.id })).filter((row) => row.ownerUser === agent.user.id && row.trashedAt === null);
+      const query = new URL(request.url).searchParams;
+      // Tokens approved before sharing still list their artifacts, without revealing anyone else's access.
+      const sharing = query.get('sharing') === '1' && services.share && agent.scopes.includes(LINK_SHARE_SCOPE);
+      const rows = await ctx.catalog.listOwnedArtifacts(agent.user.id, sharing ? { config: ctx.config, at: ctx.now().toISOString() } : undefined);
       // The files only when asked: a manifest per artifact (on Cloudflare, a call to each artifact's object).
-      const withFiles = new URL(request.url).searchParams.get('files') === '1';
+      const withFiles = query.get('files') === '1';
       const artifacts: LinkArtifactSummary[] = [];
       for (const row of rows) {
         const summary: LinkArtifactSummary = { id: row.id, url: `${ctx.config.appOrigin}${shellPath(row.id)}`, type: row.type, title: row.title };
+        if (row.shared !== undefined) summary.shared = row.shared;
         if (withFiles) {
           try {
             summary.files = await services.files.manifest(row.id);
@@ -364,7 +368,7 @@ export function linkApiRoutes<C extends BaseCtx>(router: Router<C>, services: Li
       withAgent<C>(async (request, ctx, agent) => {
         needShareScope(agent);
         const artifact = await ownedArtifact(ctx, agent, new URL(request.url).searchParams.get('id'));
-        return json(await shareViewOf(shareCtx(ctx), artifact, owner));
+        return json(await shareViewOf(shareCtx(ctx), artifact, { ...owner, principal: agent }));
       }),
     );
 
@@ -379,7 +383,7 @@ export function linkApiRoutes<C extends BaseCtx>(router: Router<C>, services: Li
         await changeShare(context, artifact, { via: 'link', principal: agent }, body, (changes) => guards.share(ctx, agent, artifact, { changes, via: 'link' }));
         const after = await ctx.catalog.getArtifact(artifact.id);
         if (!after || after.trashedAt !== null) throw httpError('not_found', 'The artifact is gone.', { status: 404 });
-        return json(await shareViewOf(context, after, owner));
+        return json(await shareViewOf(context, after, { ...owner, principal: agent }));
       }),
     );
 

@@ -758,6 +758,7 @@ describe('slides', { skip: skipFor('slides') }, () => {
       await owner.evaluate(`document.querySelector('header button[aria-label="Share"]').click()`);
       const invite = "document.querySelector('[data-share-link=commenter] button')";
       assert.ok(await owner.waitFor(invite, 4000));
+      assert.equal(await owner.evaluate(invite + '.textContent.trim()'), 'Share on LAN and copy');
       await owner.evaluate(invite + '.click()');
       assert.ok(await owner.waitFor("window.copied?.includes('/s/') && document.querySelector('[data-share-security]')", 5000));
       const join = new URL(await owner.evaluate('window.copied'));
@@ -797,9 +798,15 @@ describe('slides', { skip: skipFor('slides') }, () => {
       assert.equal(JSON.parse(thread.anchor).slide, 'plan');
       await guest.evaluate(`Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.copied = text } })`);
       await guest.evaluate(`document.querySelector('header button[aria-label="Share"]').click()`);
-      assert.ok(await guest.waitFor(`document.querySelector('[role="dialog"]')`));
+      const copyAddress = `[...document.querySelectorAll('[role="dialog"] button')].find(el => el.textContent.trim() === 'Copy artifact address')`;
+      assert.ok(await guest.waitFor(copyAddress));
+      await guest.evaluate(copyAddress + '.click()');
+      assert.ok(await guest.waitFor('window.copied'));
+      assert.equal(new URL(await guest.evaluate('window.copied')).pathname, await guest.evaluate('location.pathname'));
+      assert.ok(!await guest.evaluate("window.copied.includes('/s/')"));
+      await guest.evaluate("window.copied = ''");
       assert.equal(await guest.evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Export')`), false);
-      const copy = `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Copy link')`;
+      const copy = `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Copy commenter invitation')`;
       await guest.evaluate(copy + '.click()');
       assert.ok(await guest.waitFor(`window.copied === ${JSON.stringify(join.href)}`));
       assert.equal(await guest.evaluate("window.__OPEN_ARTIFACTS_BOOT__.typeServer.role"), 'commenter');
@@ -853,16 +860,16 @@ describe('slides', { skip: skipFor('slides') }, () => {
       assert.ok(await shell.waitFor(stage('cover')));
       assert.equal(await shell.evaluate('location.hash'), '#slide-~cover');
       await shell.evaluate(`Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.copied = text } })`);
-      // Copy link to slide (⌘⌥L) gives the Export tab's link with the slide: an invite link at the network address, not
-      // this computer's 127.0.0.1 page, and copying it shares the deck on the network (the note says so).
+      // A place is a bookmark. Copying it preserves the slide without enabling network sharing.
       await shell.evaluateAll(`document.querySelector('${rail}')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', code: 'KeyL', metaKey: true, altKey: true, bubbles: true }))`);
-      assert.ok(await shell.waitFor(`window.copied?.includes('/s/') && document.body.innerText.includes('shared on your network now')`, 8000), 'the slide link is ' + await shell.evaluate('window.copied'));
+      assert.ok(await shell.waitFor(`window.copied?.includes('/a/')`, 8000), 'the slide link is ' + await shell.evaluate('window.copied'));
       const slideLink = await shell.evaluate('window.copied');
-      assert.ok(!slideLink.includes('/a/'), slideLink);
+      assert.equal(new URL(slideLink).pathname, '/a/' + id);
+      assert.equal((await api(state, 'artifact.share', undefined, { query: { id } })).lan, false);
       assert.equal(new URL(slideLink).hash, '#slide-~cover');
-      // The title menu's Copy link gives the same link.
+      // The title menu's Copy artifact address gives the same link.
       await shell.evaluate(`window.copied = ''; document.querySelector('header button[aria-label="Artifact options"]').click()`);
-      const menuCopy = `[...document.querySelectorAll('[role="menuitem"]')].find(el => el.textContent.trim() === 'Copy link')`;
+      const menuCopy = `[...document.querySelectorAll('[role="menuitem"]')].find(el => el.textContent.trim() === 'Copy artifact address')`;
       assert.ok(await shell.waitFor(menuCopy));
       await shell.evaluate(menuCopy + '.click()');
       assert.ok(await shell.waitFor('window.copied', 8000));
@@ -871,7 +878,7 @@ describe('slides', { skip: skipFor('slides') }, () => {
       await shell.evaluate(`document.querySelector('header button[aria-label="Share"]').click()`);
       assert.ok(await shell.waitFor(`[...document.querySelectorAll('[role="dialog"] button')].some(b => b.textContent.trim() === 'Export')`));
       await shell.evaluate(`window.copied = ''; [...document.querySelectorAll('[role="dialog"] [role="tab"], [role="dialog"] button')].find(b => b.textContent.trim() === 'Export').click()`);
-      const exportCopy = `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Copy link')`;
+      const exportCopy = `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Copy artifact address')`;
       assert.ok(await shell.waitFor(exportCopy));
       await shell.evaluate(exportCopy + '.click()');
       assert.ok(await shell.waitFor('window.copied'));

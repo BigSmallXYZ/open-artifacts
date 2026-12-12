@@ -71,7 +71,8 @@ copies.
 Sharing an artifact to a site (`open-artifacts account login`, `open-artifacts site add | login | remove | default | enable | disable`,
 `open-artifacts share`, with or without `--site`; [Sharing an artifact to the web](../docs/sharing.md)) is the person's
 too: no tool does it, and these commands refuse inside an agent's session (`site list`, `site status`, `share <id> --status`,
-`--refresh` and `share list` still answer). The person shares from the Share panel's "Anyone
+`--refresh` and `share list` still answer). An ordinary live address requires prior access unless the artifact is public.
+Status can include a viewer invitation. Keep it private. The person shares from the Share panel's "Anyone
 with the link" section or from their own terminal. Deleting a shared artifact keeps its link live, and the agent's
 delete answer says so (`web_share`). `site <name> --agent-may-publish on|off` is the person's as well. A share that answers `scope_missing` needs the person to run `open-artifacts site
 login <site>`; one that answers `upgrade_required` carries the site's address, which the agent gives the person. So is

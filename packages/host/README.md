@@ -409,6 +409,13 @@ earlier stays admin until an admin changes it). A share made to an address after
 that account and stays with it. The cost: one person who signs in two ways (or two providers) gets two accounts, and
 the address goes back and forth between them as they sign in.
 
+The library and Share panel include active inherited grants in the shared flag. Only the detail view returns
+visible sources. The Page people list includes named members, deduplicated across direct grants and folders.
+It never expands group or domain membership or lists everyone who has used an invitation. A recovered page
+address is checked against current permissions before serving content. A linked computer with the `share`
+scope can request `link.artifacts?sharing=1` to get the shared flag on the owner's artifacts in one read.
+No invitation URL or membership list is returned by that query.
+
 Sharing works like this:
 
 1. Each artifact has one owner. The owner and site admins manage its sharing in the Shell's Share panel.

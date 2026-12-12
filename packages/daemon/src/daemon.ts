@@ -40,6 +40,7 @@ import {
   SITES_ROUTES,
   SHARES_ROUTES,
   LOCAL_SITE,
+  SHARE_ROLES_WIDEST_FIRST,
   OpenArtifactsError,
   PROFILE_STARTER_PREFIX,
   SHELL_FRAME_NAME,
@@ -947,7 +948,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       webShare: this.webShare,
       preset: () => this.preset,
       save: (patch) => this.saveSharing(patch),
-      sharedOnLan: (record) => this.sharedOnLan(record),
+      sharedOnLan: (record) => this.lanState(record)?.shared === true,
       log,
     });
     this.shares = new Shares({
@@ -961,7 +962,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
         const entry = type?.entry;
         return type && entry && entry.kind !== 'static' && entry.share ? null : `${type?.title ?? record.type} pages cannot be shared on the network.`;
       },
-      sharedOnLan: (record) => this.sharedOnLan(record),
+      lanState: (record) => this.lanState(record),
       dataStatus: (id) => this.data.status(id),
       confirmData: async (id, on) => void (await this.data.confirm(id, on)),
       customType: (record) => {
@@ -981,7 +982,10 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       webShare: this.webShare,
       link: this.link,
       changed: (ids) => {
-        for (const id of ids) this.broadcast({ type: 'artifacts/changed', id });
+        for (const id of ids) {
+          this.shares.accessChanged(id);
+          this.broadcast({ type: 'artifacts/changed', id });
+        }
       },
       emit: (event) => this.libraryEvent(event),
       log,
@@ -1327,17 +1331,26 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
   }
 
   /** The library and startup use the same checked sharing record as the editor. */
-  private sharedOnLan(record: ArtifactRecord): boolean {
+  private lanState(record: ArtifactRecord): { on: boolean; shared: boolean } | null {
     try {
-      return readSharingState(new WorkspaceDirectory(this.store.authorizedRoot(record)))?.lan === true;
+      const state = readSharingState(new WorkspaceDirectory(this.store.authorizedRoot(record)));
+      if (!state) return null;
+      if (state.lan !== true) return { on: false, shared: false };
+      // SharingFile.read defaults a missing switch to on. Even with every link off, remount the listener.
+      const links = state.links as Record<string, { token?: unknown; on?: boolean }> | undefined;
+      const closed = SHARE_ROLES_WIDEST_FIRST.every((role) => {
+        const link = links?.[role];
+        return link?.on === false && typeof link.token === 'string' && link.token.length >= 16;
+      });
+      return { on: true, shared: !closed };
     } catch {
-      return false;
+      return null;
     }
   }
 
   private async remountShared(): Promise<void> {
     for (const record of this.store.list()) {
-      if (!this.sharedOnLan(record)) continue;
+      if (!this.lanState(record)?.on) continue;
       try {
         await this.openPage(record);
       } catch (error) {
@@ -2349,6 +2362,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     const meta = isPageType(type) ? this.pageMeta.of(record.root) : null;
     const live = this.harnesses.statusOf(record.owner);
     const wakes = !live.live && this.wakesSession(record.owner);
+    const shares = this.shares.summaries(record);
     // The owner session as its app shows it: read for an open artifact's views, only what is known for the lists.
     const info = this.pages.has(record.id) ? this.harnesses.infos.get(record.owner) : this.harnesses.infos.peek(record.owner);
     return {
@@ -2388,8 +2402,8 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       ...(this.pickedAt(record.id) !== null ? { thumbnailPicked: true } : {}),
       ...(meta?.thumbnailDark && this.pickedAt(record.id) === null ? { thumbnailDark: true } : {}),
       ...(meta?.description ? { description: meta.description } : {}),
-      shared: this.sharedOnLan(record),
-      shares: this.shares.summaries(record),
+      shared: shares.some((target) => target.site === LOCAL_SITE && target.shared),
+      shares,
       open: this.pages.has(record.id),
       remote: record.remote ? { name: record.remote.name, host: record.remote.host, url: record.remote.url, syncedAt: record.remote.syncedAt } : null,
       // Where a reader opens it: with no page of its own, its address inside a shared folder (its own link answers 404).
@@ -3614,7 +3628,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     const query = (key: string): string | null => url.searchParams.get(key);
     switch (name) {
       case H.get:
-        return sendJson(res, 200, await shares.view(query('id')));
+        return sendJson(res, 200, await shares.view(query('id'), query('fresh') === '1'));
       case H.facts:
         return sendJson(res, 200, await shares.facts(query('id'), query('site'), query('sync')));
       case H.list:
@@ -3682,13 +3696,14 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         // `sharing=shared|private`: shared on any site (this network, a snapshot, a live site) or on none.
         const sharing = url.searchParams.get('sharing');
         if (sharing && sharing !== 'shared' && sharing !== 'private') throw new OpenArtifactsError('invalid_argument', 'sharing: shared or private.');
-        const list = this.store
-          .list()
-          .filter((a) => (!type || a.type === type) && (!harness || a.owner?.harness === harness) && (!sharing || this.shares.sharedAnywhere(a) === (sharing === 'shared')));
+        const records = this.store.list().filter((a) => (!type || a.type === type) && (!harness || a.owner?.harness === harness));
+        await this.shares.refreshSummaries(records);
+        const list = sharing ? records.filter((a) => this.shares.sharedAnywhere(a) === (sharing === 'shared')) : records;
         return sendJson(res, 200, { artifacts: list.map((a) => this.artifactView(a)) });
       }
       case R.artifact: {
         const record = this.store.require(url.searchParams.get('id'));
+        await this.shares.refreshSummaries([record]);
         const detail: ArtifactDetail = { ...this.artifactView(record), bytes: this.folderBytes(record.root) };
         return sendJson(res, 200, detail);
       }

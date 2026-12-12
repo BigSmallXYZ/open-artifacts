@@ -14,7 +14,7 @@
  */
 
 import { SiteIcon } from '@openartifactsai/library-page';
-import { type GeneralAccess, type ShareRole, type ShareSiteView, type SitePeopleKind, type SyncMode, type WebShareEnded } from '@openartifactsai/protocol';
+import { viewerInvite, type GeneralAccess, type ShareRole, type ShareSiteView, type SitePeopleKind, type SyncMode, type WebShareEnded } from '@openartifactsai/protocol';
 import { ChevronDown, ChevronRight, Globe, LoaderCircle, Lock, Network, TriangleAlert } from 'lucide-react';
 import { Button, cn } from '@openartifactsai/ui';
 import { accessRequest, peopleKindsOf } from '../../../lib/cloud.ts';
@@ -169,7 +169,7 @@ function LocalCannot() {
           <div>{t('onlyThisComputer')}</div>
           <div className="text-xs text-fg-muted">{t('cannotShare', { type: typeNameOf(boot.typeTitle, boot.type) })}</div>
         </div>
-        <CopyButton which="page" url={shellLink()} />
+        <CopyButton which="page" url={shellLink()} label={t('copyArtifactAddress')} />
       </div>
     </AccessBlock>
   );
@@ -201,7 +201,7 @@ function SharingBlocks({ card, sync }: { card: ShareSiteView; sync: SyncMode | n
         </AccessBlock>
         <LinksBlock>
           {(['editor', 'commenter', 'viewer'] as const).map((role) => (
-            <LinkRow key={role} role={role} view={editable} change={change} copy={(r, url) => void copyNetworkLink(r, url)} />
+            <LinkRow key={role} role={role} view={editable} change={change} copy={(r, url) => void copyNetworkLink(r, url, !editable.lan)} />
           ))}
         </LinksBlock>
       </>
@@ -219,7 +219,7 @@ function SharingBlocks({ card, sync }: { card: ShareSiteView; sync: SyncMode | n
     <>
       {blocks.people && editable ? <PeopleBlock view={editable} change={change} roles={offeredRoles} kinds={siteKinds(card, sync)} /> : null}
       {blocks.access && choices.length ? (
-        <AccessBlock>
+        <AccessBlock direct={!!editable?.cloud?.inherited?.length}>
           <SiteAccess current={shown} choices={choices} signedIn={signedIn} onPick={blocks.editable ? (access: GeneralAccess) => void change(accessRequest(access)) : undefined} />
         </AccessBlock>
       ) : null}
@@ -410,6 +410,10 @@ export function TargetCard({ card, enabled, ended }: { card: ShareSiteView; enab
   const summary = cardSummary(card, typeNameOf(boot.typeTitle, boot.type));
   const options = local ? null : syncOptions(card);
   const shared = !!card.target;
+  const cloud = card.sharing?.cloud;
+  const invite = !local && card.target?.sync === 'live' && card.site.enabled && card.site.state === 'ready'
+    && card.manage === 'here' && card.sharing && cloud && card.site.caps.live?.roles.includes('viewer')
+    ? viewerInvite(cloud.access, card.sharing.links) : null;
   const endedSaid = !shared && ended ? endedText(ended) : null;
   const need = signInNeed(card.site, blocks.sync);
   const signInHost = need.url ? hostLabel(need.url) : host;
@@ -467,6 +471,9 @@ export function TargetCard({ card, enabled, ended }: { card: ShareSiteView; enab
             </span>
           </span>
         </button>
+        {invite && (
+          <CopyButton primary which={`${site}:viewer`} url={invite} label={t('copyViewerInvite')} onCopy={() => void copySiteLink(`${site}:viewer`, invite)} />
+        )}
         {!open && canBegin ? (
           <Button size="lg" variant="soft" className={PILL} data-share-begin={site} disabled={!!busy} onClick={begin}>
             {t('share')}
