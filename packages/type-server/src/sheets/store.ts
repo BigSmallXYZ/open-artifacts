@@ -222,6 +222,7 @@ export function readMeta(sheetDir: string, files?: WorkspaceDirectory): SheetMet
   }
   if (!isObject(meta) || typeof meta.id !== 'string' || !UUID.test(meta.id)) return null;
   return {
+    ...meta,
     id: meta.id,
     createdAt: typeof meta.createdAt === 'string' ? meta.createdAt : new Date(0).toISOString(),
     title: typeof meta.title === 'string' && meta.title.trim() ? meta.title : DEFAULT_TITLE,
@@ -373,12 +374,21 @@ export class SheetStore {
     return this.meta.title;
   }
 
-  /** Renames the Sheet (the name its exports get). */
-  setTitle(title: string): void {
+  /** Renames the Sheet under the same lock as its edits. A stale title or a missing workbook refuses the write. */
+  setTitle(title: string, expectedTitle?: string): boolean {
     const trimmed = title.trim();
     if (!trimmed) throw new Error('A Sheet\'s title is some words, not "".');
-    this.meta = { ...this.meta, title: trimmed };
-    writeMeta(this.dir, this.meta, this.files);
+    return this.turn(() => {
+      const current = readMeta(this.dir, this.files);
+      if (!current || current.id !== this.meta.id) return false;
+      if (current.title !== trimmed) {
+        if (expectedTitle !== undefined && current.title.trim() !== expectedTitle) return false;
+        current.title = trimmed;
+        writeMeta(this.dir, current, this.files);
+      }
+      this.meta = current;
+      return true;
+    });
   }
 
   info(): SheetInfo {

@@ -67,7 +67,7 @@ export async function libraryCall<T>(fetcher: typeof fetch, name: string, init?:
   const out = (await response.json().catch(() => ({}))) as T & { message?: unknown; code?: unknown };
   if (!response.ok) {
     const preview = (out as { preview?: unknown }).preview;
-    throw new RouteError(typeof out.message === 'string' && out.message ? out.message : `HTTP ${response.status}`, typeof out.code === 'string' ? out.code : undefined, preview !== undefined ? { preview } : undefined);
+    throw new RouteError(typeof out.message === 'string' && out.message ? out.message : `HTTP ${response.status}`, typeof out.code === 'string' ? out.code : undefined, { preview, status: response.status });
   }
   return out;
 }

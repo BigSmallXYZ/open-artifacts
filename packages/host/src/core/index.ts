@@ -20,6 +20,7 @@
  * Nothing here imports Node: it runs unchanged on Workers. The Node adapter is `@openartifactsai/host/node`.
  */
 export * from './types.ts';
+export * from './titles.ts';
 export * from './http.ts';
 export * from './crypto.ts';
 export * from './page-token.ts';

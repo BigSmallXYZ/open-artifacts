@@ -661,6 +661,14 @@ export class FakeHost {
         this.artifacts.set(id, artifact);
         return json(201, { id, url: `${this.url}/a/${id}`, type: artifact.type, title: artifact.title, files: this.manifestFiles(artifact) } satisfies LinkArtifact);
       }
+      case 'rename': {
+        const ask = body() as { id: string; title: string; expectedTitle?: string };
+        const artifact = this.artifacts.get(ask.id);
+        if (!artifact) return fail(404, 'not_found', 'No such artifact.');
+        if (ask.expectedTitle !== artifact.title) return fail(409, 'conflict', 'The title changed on the site.');
+        artifact.title = ask.title;
+        return json(200, { title: artifact.title });
+      }
       case 'manifest': {
         const artifact = this.artifacts.get(url.searchParams.get('id') ?? '');
         if (!artifact) return fail(404, 'not_found', 'No such artifact.');

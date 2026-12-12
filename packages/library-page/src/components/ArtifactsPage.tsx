@@ -418,7 +418,7 @@ function RenameDialog({ artifact, t, onClose, onSave, returnFocus }: { artifact:
     input.current?.select();
   }, []);
   const clean = title.trim();
-  const ready = clean !== '' && clean !== artifact.title;
+  const ready = clean !== '';
   return (
     <Dialog label={t('rename.title')} onClose={onClose} returnFocus={returnFocus}>
       <form

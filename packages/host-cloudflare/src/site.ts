@@ -353,6 +353,11 @@ export class Site {
       ...(siteTypes ? { siteTypes } : {}),
       events: new ForwardingEvents(this.hub, (promise) => exec.waitUntil(promise), this.#log),
       access: this.access,
+      titles: {
+        writable: (type) => this.#types.has(type),
+        read: (id, type) => this.room(id).contentTitle(type),
+        write: ({ id, type }, title, viewer) => this.room(id).rename(type, title, viewer),
+      },
       pageFor: async (artifact: ArtifactRow, principal, role) => {
         // A published type's artifact runs on the frame engine, at `page/` as `page`'s (its row read for `typeInfo`).
         const segment = this.pages && !this.#types.has(artifact.type) ? PAGE_TYPE : artifact.type;

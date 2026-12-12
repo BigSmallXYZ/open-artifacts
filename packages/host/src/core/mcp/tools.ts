@@ -864,11 +864,9 @@ export class HostTools {
     }
     const paths = written.map((w) => w.path);
     if (paths.length) {
-      const title = await this.#s.contentTitle(id, artifact.type).catch(() => undefined);
-      const touched = await this.#ctx.catalog.touchArtifact(id, title && title !== artifact.title ? { title } : {});
-      if (touched) this.#s.events.emit('artifact-touched', { id, author: MCP_AUTHOR, paths, ...(title ? { title } : {}) });
-      const renamed = title && title !== artifact.title ? title : undefined;
-      emitEvent(this.#ctx, 'artifact.changed', { ...eventBase(renamed ? { ...artifact, title: renamed } : artifact, this.#agent), changes: { files: paths, ...(renamed ? { title: renamed } : {}) } });
+      const title = await this.#ctx.catalog.touchContent(artifact, () => this.#s.contentTitle(id, artifact.type, artifact.titlePending ? undefined : paths).catch(() => undefined));
+      this.#s.events.emit('artifact-touched', { id, author: MCP_AUTHOR, paths, ...(title ? { title } : {}) });
+      emitEvent(this.#ctx, 'artifact.changed', { ...eventBase(title ? { ...artifact, title } : artifact, this.#agent), changes: { files: paths, ...(title ? { title } : {}) } });
     }
     const { etags, changed } = await this.#changes(id, new Set(paths));
     await this.#store.saw(this.#agent.id, id, etags);

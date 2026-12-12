@@ -11,7 +11,7 @@
  *     /<type>/<token>/project/<path>   its raw files (HTML is sandboxed)
  *     /<type>/<token>/…/support.js     the artboard runtime
  *     /_blob/<id>                      uploads of any open artifact
- *     /__open-artifacts/health|open|close|list     daemon routes (Bearer OPEN_ARTIFACTS_SECRET)
+ *     /__open-artifacts/health|open|rename|close|list     daemon routes (Bearer OPEN_ARTIFACTS_SECRET)
  *     /__open-artifacts/actions[/check|upload]     the agent's `call` operations
  *     /__open-artifacts/share           LAN sharing: GET ?id= the state, POST a change (`sharing.ts`)
  *     /__open-artifacts/archive         GET|HEAD ?id=: the artifact's folder as a .zip (`archive.ts`)
@@ -36,6 +36,7 @@
 
 import { ARTIFACT_ID, ARTIFACT_INFO_MAX_LINKS, DATA_REFRESH_ACTION, OpenArtifactsError, SHELL_PARAMS, shellComputer, shellPath, type ShellBoot, type TypeApiArtifactInfo } from '@openartifactsai/protocol';
 import { loopbackHostPort } from '@openartifactsai/protocol/local-names';
+import { MAX_TITLE_CHARS as MAX_FILM_TITLE } from '@openartifactsai/motion-core';
 import { refreshDataSnapshot } from './data.ts';
 import { groupUploadRecord, prepareSystemUpload, systemUploadLimit } from './design-system-upload.ts';
 import type { StoredBlob } from './store.ts';
@@ -77,6 +78,7 @@ import { agentPaths, agentStatus, askedAt, ASKING_MAX_MS, clearAsking, drainFold
 import { runCheck } from './project-check.ts';
 import type { ActionRequest, TypeServerHealth, OpenResult as OpenArtifactsOpenResult, SelectionSnapshot, WakeSender } from '@openartifactsai/protocol';
 import type { TypeApi, TypeApiLike } from '@openartifactsai/server-sdk';
+import { docSha256 } from '@openartifactsai/server-sdk/db';
 import { acceptWebSocket } from '@openartifactsai/server-sdk/ws';
 import { reportTouch } from './daemon.ts';
 import { downloadName, saveDownload } from './downloads.ts';
@@ -96,7 +98,7 @@ import { ConnectorShares, ShareRefusal } from './connector-shares.ts';
 import { McpError } from './mcp-client.ts';
 import { SHEET_API, SHEET_WALKTHROUGH_EVENT, type SheetReadRequest, type SheetSendRequest, type SheetWalkthrough, type WidgetRequest } from '@openartifactsai/runtime/sheet-api';
 import { SheetRefusalError } from '@openartifactsai/sheets-core';
-import { SheetStore, type Viewer as SheetViewer } from './sheets/store.ts';
+import { SheetStore, readMeta, type Viewer as SheetViewer } from './sheets/store.ts';
 import { upgradeFilm } from './upgrade-cli.ts';
 import { SHEET_ACTIONS, SheetsCommandError, assertSheetFor, isSheetsCommand, runSheetCall, type SheetCall, type SheetCallHost } from './sheets/cli.ts';
 import { DOC_API, type DocCallRequest, type DocHistoryRequest, type DocReadRequest, type DocRestoreRequest, type DocSessionRequest, type DocVersionRequest } from '@openartifactsai/runtime/doc-api';
@@ -614,8 +616,9 @@ async function readArtifactMeta(root: string, files?: WorkspaceDirectory): Promi
 async function indexTitle(root: string, type: TypeName, files?: Pick<WorkspaceDirectory, 'resolve'>): Promise<string | undefined> {
   try {
     const path = join(root, contentDirOf(type), TYPES[type].marker);
-    const index = JSON.parse(await readFile(files?.resolve(path) ?? path, 'utf8')) as { title?: unknown };
-    return typeof index.title === 'string' && index.title.trim() ? index.title.trim() : undefined;
+    const index = JSON.parse(await readFile(files?.resolve(path) ?? path, 'utf8')) as { title?: unknown; name?: unknown };
+    const title = type === 'docs' ? index.name : index.title;
+    return typeof title === 'string' && title.trim() ? title.trim() : undefined;
   } catch {
     return undefined;
   }
@@ -762,6 +765,13 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     return holder === undefined || holder === viewer.id;
   };
 
+  /** A read started before a rename cannot put the previous name back into the live session. */
+  const refreshIndexTitle = async (artifact: OpenArtifacts): Promise<void> => {
+    const before = artifact.title;
+    const title = await indexTitle(artifact.root, artifact.type, artifact.store);
+    if (title && artifact.title === before) artifact.title = title;
+  };
+
   /** The document store and comments of a db-backed artifact, wired to its pages and the agent. */
   const makeDbHost = (artifact: OpenArtifacts): DbHost => {
     const host = new DbHost({
@@ -779,16 +789,12 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         artifact.history?.recordDocs(paths, HISTORY_AGENT);
         artifact.externalAt = Date.now();
         void refreshStatus(artifact).catch(() => undefined);
-        void indexTitle(artifact.root, artifact.type, artifact.store).then((title) => {
-          if (title) artifact.title = title;
-        });
+        void refreshIndexTitle(artifact);
       },
       onWrite: (paths, client) => {
         artifact.history?.recordDocs(paths, personOf(artifact.clients.get(client)?.viewer ?? ownerOf(artifact.id)));
         void reportTouch(daemon, artifact.id, 'owner', paths.map((path) => `db/${path}.json`));
-        void indexTitle(artifact.root, artifact.type, artifact.store).then((title) => {
-          if (title) artifact.title = title;
-        });
+        void refreshIndexTitle(artifact);
       },
       sendThread: async (thread, how) => {
         const request = normalizeRequest(
@@ -1026,6 +1032,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       if (Object.keys(changes).length === 0) return;
       artifact.externalAt = Date.now();
       log(`${artifact.id}: ${Object.keys(changes).length} file(s) changed outside the page`);
+      if (`${PROJECT_DIR}/${TYPES[artifact.type].marker}` in changes) await refreshIndexTitle(artifact);
       emit(artifact, 'files', { changes, author: 'agent' });
       await artifact.history?.recordFiles(Object.keys(changes), HISTORY_AGENT);
       await refreshStatus(artifact);
@@ -1128,16 +1135,21 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     return at.origin + at.pathname;
   };
 
-  const open = async (request: OpenRequest): Promise<OpenResult> => {
+  const open = async (request: OpenRequest, forRename = false): Promise<OpenResult> => {
     if (!request || typeof request.root !== 'string' || !request.root) throw new HttpError(400, 'invalid', 'root is required.');
     const identity = request.workspaceDirectory;
     const workspace = identity ? new WorkspaceDirectory(identity.root, identity) : request.id ? byId.get(request.id)?.workspace : undefined;
     const root = workspace?.resolve(request.root) ?? resolve(request.root);
-    const files = workspace ? new WorkspaceDirectory(root) : undefined;
+    const files = workspace || forRename ? new WorkspaceDirectory(root) : undefined;
     const meta = await readArtifactMeta(root, files);
     const type = request.type ?? (await detectType(root, files)) ?? (hosted.size === 1 ? [...hosted][0]! : null);
     if (!type || !hosted.has(type)) throw new HttpError(400, 'invalid', `This server hosts ${[...hosted].join(', ')}; pass a type.`);
     const id = request.id ?? meta.id ?? folderId(root);
+    if (forRename) {
+      const limit = type === 'motion' ? MAX_FILM_TITLE : 200;
+      if (Array.from(request.title ?? '').length > limit) throw new HttpError(400, 'invalid_argument', `A ${TYPES[type].title} title can have at most ${limit} characters.`);
+      if (meta.type && type !== meta.type) throw new HttpError(409, 'conflict', 'The artifact type changed. Refresh before renaming it.');
+    }
     let shell: string | undefined;
     if (request.shell) {
       try {
@@ -1148,19 +1160,31 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     }
 
     // A new artifact gets its type's empty index.
-    const marker = join(root, contentDirOf(type), TYPES[type].marker);
+    const dir = join(root, contentDirOf(type));
+    const marker = join(dir, TYPES[type].marker);
     try {
       await stat(files?.resolve(marker) ?? marker);
-    } catch {
+    } catch (error) {
+      // Publishing without opening can leave the content directory empty. Never replace a lost index over existing work.
+      if (forRename) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        const entries = await readdir(files!.resolve(dir)).catch((e: NodeJS.ErrnoException) => {
+          if (e.code !== 'ENOENT') throw e;
+          return [];
+        });
+        if (entries.length) throw new HttpError(409, 'conflict', 'The artifact index is missing. Restore it before renaming.');
+      }
       const title = request.title?.trim() || meta.title || basename(root);
-      const dir = join(root, contentDirOf(type));
       for (const [path, content] of Object.entries(TYPES[type].scaffold(title, dir))) {
         const target = join(dir, path);
         await writeAtomic(files?.resolve(target, false) ?? target, content);
       }
     }
 
-    const title = request.title?.trim() || meta.title || (await indexTitle(root, type, files)) || basename(root);
+    // SheetStore normally creates a fresh workbook for invalid metadata. A rename may never do that.
+    if (forRename && type === 'sheets' && !readMeta(dir, files)) throw new HttpError(409, 'conflict', 'The workbook index is damaged.');
+    // A folder's original label can outlive a rename. Prefer the current index when no host supplied the name.
+    const title = (!forRename && request.title?.trim()) || (await indexTitle(root, type, files)) || meta.title || basename(root);
     let artifact = byId.get(id);
     if (artifact && (artifact.root !== root || artifact.type !== type)) {
       close(id);
@@ -1168,14 +1192,15 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     }
     if (!artifact) {
       artifact = new OpenArtifacts(id, randomBytes(16).toString('hex'), type, root, title, workspace);
-      byId.set(id, artifact);
-      byToken.set(artifact.token, artifact);
       // A Sheet keeps its own versions: its edit log. A doc keeps its own versions, per tab.
       if (TYPES[type].store === 'workbook') artifact.sheet = makeSheetStore(artifact);
       else if (TYPES[type].store === 'doc') artifact.doc = makeDocHost(artifact);
       else artifact.history = makeHistoryHost(artifact);
       if (TYPES[type].store === 'db' || TYPES[type].comments) artifact.db = makeDbHost(artifact);
-    } else {
+      byId.set(id, artifact);
+      byToken.set(artifact.token, artifact);
+    } else if (!forRename && !hosting) {
+      // A hosted open can carry an older catalog name than a concurrent rename in this session.
       artifact.title = title;
     }
     // A later open without an address (the CLI's `--shell`) keeps the one the Shell gave.
@@ -1184,10 +1209,90 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     if (!hosting) await refreshReadOnly(artifact);
     // Shared before (`.sharing.json`): back on the network, so the links handed out work again. Not hosted: the host
     // keeps its own links.
-    if (!hosting) await sharing.attach(artifact).catch((error: unknown) => log(`sharing ${id}: ${error instanceof Error ? error.message : String(error)}`));
+    if (!hosting && !forRename) await sharing.attach(artifact).catch((error: unknown) => log(`sharing ${id}: ${error instanceof Error ? error.message : String(error)}`));
     // Opened by the host or for an action, with nobody on it yet: it closes again unless someone comes.
     considerIdle(artifact);
     return { id, type, url: pageUrl(artifact, shell), pageUrl: pageUrl(artifact) };
+  };
+
+  /**
+   * The Library owns the catalog update and its notification. Save just the title through the same stores as an
+   * editor, telling all open pages, including the page which asked its Shell for the rename.
+   */
+  const rename = async (req: IncomingMessage): Promise<{ title: string }> => {
+    if (req.method !== 'POST') throw new HttpError(405, 'invalid_argument', 'POST required.');
+    const { id, root, type, workspaceDirectory, title: given, expectedTitle, viewer: actor } = await readJson<{
+      id: string; root: string; type?: TypeName; workspaceDirectory?: WorkspaceDirectoryIdentity;
+      title: string; expectedTitle?: string; viewer?: Viewer;
+    }>(req, 64 * 1024);
+    const title = typeof given === 'string' ? given.trim() : '';
+    if (!id || typeof id !== 'string' || typeof root !== 'string' || !isAbsolute(root) || !title) {
+      throw new HttpError(400, 'invalid_argument', 'An id, absolute root and non-empty title are required.');
+    }
+    const who = actor ?? (hosting ? undefined : viewer);
+    if (!who || typeof who.id !== 'string' || typeof who.name !== 'string' || !canEdit(who.role)) {
+      throw new HttpError(403, 'not_granted', 'Only the owner and editors can rename an artifact.');
+    }
+    const conflict = () => new HttpError(409, 'conflict', 'The artifact changed. Refresh before renaming it.');
+    const changed = (current: unknown): boolean => {
+      if (current !== undefined && typeof current !== 'string') throw conflict();
+      if (current === title) return false;
+      if (expectedTitle !== undefined && current?.trim() !== expectedTitle) throw conflict();
+      return true;
+    };
+    await open({ id, root, type, workspaceDirectory, title }, true);
+    const artifact = byId.get(id);
+    if (!artifact) throw conflict();
+    return artifact.run(async () => {
+      requireAuthorized(artifact);
+      if (byId.get(id) !== artifact) throw conflict();
+      if (artifact.readOnly) throw new HttpError(403, 'not_granted', 'This artifact is read-only.');
+      const { doc, sheet, db, store, history } = artifact;
+      // A rename can be the very first change made before a page ever connected. Keep a complete initial version.
+      if (history?.history.empty) await history.catchUp();
+      const definition = TYPES[artifact.type];
+      const author = who.role === 'owner' ? 'owner' : `guest:${who.name}`;
+      if (doc) {
+        doc.exclusive(() => {
+          if (doc.store.manifest.locked) throw new HttpError(423, 'not_granted', 'This document is locked. Unlock it before renaming it.');
+          if (changed(doc.title)) {
+            doc.store.rename(title);
+            // Mark the new name before the project frame so it doesn't also send a second, asynchronous touch.
+            artifact.title = title;
+            doc.announce({ project: true }, { by: 'person' });
+          }
+        });
+      } else if (sheet) {
+        if (!sheet.setTitle(title, expectedTitle)) throw conflict();
+      } else if (definition.store === 'db' && db) {
+        const path = definition.marker.replace(/\.json$/, '');
+        const meta = db.get(path);
+        if (!meta) throw conflict();
+        if (changed(meta.title)) {
+          const paths = db.write([{ op: 'update', path, patch: { title }, ifMatch: docSha256(meta) }], author);
+          history?.recordDocs(paths, personOf(who));
+        }
+      } else {
+        const path = `${PROJECT_DIR}/${definition.marker}`;
+        const { bytes, sha256 } = await store.read(path);
+        let index: Record<string, unknown>;
+        try {
+          index = JSON.parse(bytes.toString('utf8'));
+        } catch {
+          throw conflict();
+        }
+        if (!index || typeof index !== 'object' || Array.isArray(index)) throw conflict();
+        if (changed(index.title)) {
+          const content = JSON.stringify({ ...index, title }, null, 2) + '\n';
+          const changes = await store.publish({ [path]: { content, ifMatch: sha256 } });
+          artifact.listing[path] = { sha256: changes[path]!, size: Buffer.byteLength(content) };
+          await history?.recordFiles([path], personOf(who));
+          emit(artifact, 'files', { changes, author });
+        }
+      }
+      artifact.title = title;
+      return { title };
+    });
   };
 
   /** Asks the daemon whether the artifact is read-only here; a page already open with a writer's role reconnects. */
@@ -1563,8 +1668,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
           emit(artifact, 'files', { changes: hashes, author }, typeof body.client === 'string' ? body.client : undefined);
           void reportTouch(daemon, artifact.id, who.role === 'owner' ? 'owner' : who.name, Object.keys(hashes));
           // The index title may have changed.
-          const title = await indexTitle(artifact.root, artifact.type, artifact.store);
-          if (title) artifact.title = title;
+          await refreshIndexTitle(artifact);
         }
         return sendJson(res, 200, { hashes });
       }
@@ -2169,6 +2273,8 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         const answer: OpenArtifactsOpenResult = { url: result.url, page_url: result.pageUrl };
         return sendJson(res, 200, { ...answer, id: result.id, type: result.type });
       }
+      case 'rename':
+        return sendJson(res, 200, await rename(req));
       case 'close': {
         const body = await readJson<{ id?: string }>(req);
         return sendJson(res, 200, { closed: typeof body.id === 'string' && close(body.id) });

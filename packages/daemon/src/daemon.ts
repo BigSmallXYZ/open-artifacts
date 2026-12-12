@@ -200,6 +200,7 @@ import { PageMcpService, routePageMcp, type McpArtifact } from './page-mcp.ts';
 import { HarnessSources } from './models/harness-sources.ts';
 import { McpSampling } from './models/mcp-sampling.ts';
 import type { CliSource } from './models/cli/index.ts';
+import { ArtifactTitles } from './artifact-titles.ts';
 import { Tools, type ShareAccess } from './tools.ts';
 import { BUILTIN_TYPE_IDS, TypeRegistry, isBuiltinPage, isPageType, isSiteKindType, siteRefusal, typeLocation, type ListedType, type TypeInfo } from './types.ts';
 import { PageMetaCache, type PageMeta, type PageThumbnail } from './page-meta.ts';
@@ -665,6 +666,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
   readonly harnesses: HarnessHub;
   /** Cloud remotes and the sync of what is published to them. */
   readonly link: LinkHub;
+  private readonly titles: ArtifactTitles;
   /** Sharing artifacts to the web (the share service): the person's, never an agent tool's. */
   readonly webShare: WebShareHub;
   /** The sites artifacts are shared to: this network, the official site and the ones the person added (`sites.ts`). */
@@ -986,6 +988,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       ...(Number(process.env.OPEN_ARTIFACTS_SHARE_AUTO_MS) > 0 ? { autoDelayMs: Number(process.env.OPEN_ARTIFACTS_SHARE_AUTO_MS) } : {}),
     });
     this.folders.extend = (view, record, all, artifacts) => this.folderShares.extendView(view, record, all, artifacts);
+    this.titles = new ArtifactTitles({ store: this.store, servers: this.servers, link: this.link, typeOf: (record) => this.typeOf(record), log });
     this.tools = new Tools({
       types: this.types,
       store: this.store,
@@ -1313,6 +1316,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
     } catch (error) {
       this.log(`runtime: registering this runtime failed: ${(error as Error)?.message ?? error}`);
     }
+    this.titles.recover();
     // Links handed out before a restart keep working: open what is shared again.
     void this.remountShared();
     // Published artifacts sync again, and each remote's events come in (nothing without a remote).
@@ -3112,8 +3116,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const title = typeof body.title === 'string' ? body.title.trim().slice(0, 200) : '';
         this.contentStamps.delete(record.root);
         const author = String(body.author ?? '');
-        const patch: Partial<ArtifactRecord> = {};
-        if (title && title !== record.title) patch.title = title;
+        const patch = this.titles.reported(record, title, author);
         const paths = Array.isArray(body.paths) ? body.paths.filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
         // Page writes while the agent's write action runs are the agent's doing, not the person's.
         if (author && author !== 'agent' && !this.isAgentActing(record.id)) {
@@ -4236,10 +4239,14 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       case R.update: {
         const body = await readJsonBody<UpdateArtifactRequest & { url: string }>(req);
         const record = this.store.require(body.id ?? body.url);
-        const patch: Partial<ArtifactRecord> = {};
-        if (typeof body.title === 'string' && body.title.trim()) patch.title = body.title.trim().slice(0, 200);
-        if (typeof body.pinned === 'boolean') patch.pinnedAt = body.pinned ? new Date().toISOString() : null;
-        return sendJson(res, 200, this.artifactView(this.store.update(record.id, patch)));
+        if (body.title !== undefined) {
+          await this.titles.rename(record.id, body.title);
+          this.contentStamps.delete(record.root);
+        }
+        const updated = typeof body.pinned === 'boolean'
+          ? this.store.update(record.id, { pinnedAt: body.pinned ? new Date().toISOString() : null })
+          : this.store.require(record.id);
+        return sendJson(res, 200, this.artifactView(updated));
       }
       case R.folders: {
         const answer: FoldersResponse = { folders: this.folders.views(), limits: { ...FOLDER_LIMITS } };
