@@ -2742,6 +2742,133 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       }
     });
 
+    // Over a playing artboard, zoom and pan stopped at its frame. In full-window Fit the
+    // zoom keys moved the canvas behind the preview. Measure the frame people see, even when there is no canvas.
+    const gestureBoard = (second = false) => (_ctx, root) => {
+      copyFixture('design', root);
+      const canvas = canvasOf(root);
+      const entry = canvas.boards['Main.dc.html'];
+      Object.assign(entry, { w: 2200, h: 1400, is_interactive: true, title: 'First' });
+      const file = path.join(root, BOARD);
+      const source = fs.readFileSync(file, 'utf8').replace(/880/g, '2200').replace(/560/g, '1400').replace('</p>', `</p>
+        <div id="list" style="overflow:auto;width:480px;height:300px"><div style="width:900px;height:900px">More</div></div>
+        <input type="checkbox" style="width:80px;height:80px"/>`);
+      fs.writeFileSync(file, source);
+      if (second) {
+        canvas.boards['Next.dc.html'] = { ...entry, x: 2300, title: 'Second' };
+        canvas.order.push('Next.dc.html');
+        fs.writeFileSync(path.join(root, 'project/Next.dc.html'), source);
+      }
+      fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(canvas));
+    };
+    const frameBox = page => page.evaluate(`(() => {
+      const f = document.querySelector('iframe[data-board]'), r = f.getBoundingClientRect();
+      return { x: r.x, y: r.y, zoom: r.width / f.offsetWidth };
+    })()`);
+    const inspectBoard = async page => {
+      const before = await frameBox(page);
+      const x = Math.round(before.x + 1360 * before.zoom), y = Math.round(before.y + 620 * before.zoom);
+      assert.equal(await page.evaluate(`document.elementFromPoint(${x}, ${y})?.tagName`), 'IFRAME');
+      await page.hover(x, y);
+      await ctrlWheelZoom(page, 1, 1.2, x, y);
+      assert.ok(await until(async () => Math.abs((await frameBox(page)).zoom / before.zoom - 1.2) < 0.002), 'Ctrl+wheel did not zoom the playing frame');
+      const zoomed = await frameBox(page);
+      assert.ok(Math.abs(zoomed.x - x - (before.x - x) * 1.2) < 2 && Math.abs(zoomed.y - y - (before.y - y) * 1.2) < 2, 'the point under the pointer moved');
+      // The frame itself moves under the mouse. Each drag must move it by the full screen distance, just once.
+      const moved = (dx, dy) => until(async () => {
+        const box = await frameBox(page);
+        return Math.abs(box.x - zoomed.x - dx) < 2 && Math.abs(box.y - zoomed.y - dy) < 2;
+      });
+      await page.dragMouse([x, y], [x + 72, y + 30], { button: 'middle' });
+      assert.ok(await moved(72, 30), 'middle drag did not pan 72 by 30 pixels');
+      await page.click(x, y);
+      const space = type => page.cdp('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+      await space('rawKeyDown');
+      try { await page.dragMouse([x, y], [x - 72, y - 30]); }
+      finally { await space('keyUp'); }
+      assert.ok(await moved(0, 0), 'Space drag with focus inside the frame did not pan back');
+      // A Safari trackpad pinch can send wheel events too. The frame should apply the scale only once.
+      assert.ok(await page.evaluate(`(() => {
+        const doc = document.querySelector('iframe[data-board]').contentDocument;
+        const win = doc.defaultView;
+        const target = doc.elementFromPoint(1360, 620);
+        const gesture = (type, scale) => {
+          const event = new win.Event(type, { bubbles: true, cancelable: true });
+          Object.assign(event, { clientX: 1360, clientY: 620, scale });
+          return !target.dispatchEvent(event);
+        };
+        const started = gesture('gesturestart', 1);
+        const changed = gesture('gesturechange', 1.15);
+        target.dispatchEvent(new win.WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -20 }));
+        return gesture('gestureend', 1.15) && started && changed;
+      })()`));
+      assert.ok(await until(async () => Math.abs((await frameBox(page)).zoom / zoomed.zoom - 1.15) < 0.002), 'Safari pinch applied the wrong scale');
+    };
+
+    for (const item of ['Play on canvas', 'Play full screen']) {
+      it(`playing artboard gestures in ${item} zoom and pan the canvas but leave the list and checkbox alone`, T, async () => {
+        const { url } = await ctx.openNew('play-gestures', gestureBoard());
+        const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: textIn('Smoke canvas') });
+        try {
+          await playFromTitle(page, 'Main.dc.html', item);
+          const doc = `document.querySelector('iframe[data-board="Main.dc.html"]')?.contentDocument`;
+          assert.ok(await page.waitFor(`${playingShown('Main.dc.html')} && ${doc}?.querySelector('#list')`));
+          if (item === 'Play full screen') assert.ok(await page.waitFor(`document.querySelector('[aria-label="Artboard size"] [aria-checked=true]')?.textContent === 'Fit'`));
+          const before = await frameBox(page);
+          const [x, y] = await elementAt(page, '#list');
+          for (const axis of ['Top', 'Left']) {
+            await page.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: axis === 'Left' ? 96 : 0, deltaY: axis === 'Top' ? 96 : 0 });
+            assert.ok(await page.waitFor(`${doc}?.querySelector('#list')?.scroll${axis} > 0`, 3000), `native scroll${axis}`);
+          }
+          await page.click(...await elementAt(page, 'input'));
+          assert.equal(await page.evaluate(`${doc}.querySelector('input').checked`), true);
+          await page.press(' ');
+          assert.equal(await page.evaluate(`${doc}.querySelector('input').checked`), false, 'Space toggles the checkbox');
+          assert.deepEqual(await frameBox(page), before, 'native controls moved the canvas');
+          await inspectBoard(page);
+          assert.deepEqual(page.problems, []);
+        } finally { await page.close(); }
+      });
+    }
+
+    it('focused Fit gestures inspect one artboard, reset on Fill and on switching, and leave the canvas where it was', T, async () => {
+      const { url } = await ctx.openNew('fit-gestures', gestureBoard(true));
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: buttonNamed('Play an artboard') });
+      const camera = () => page.evaluate('window.__openArtifactsLive().camera');
+      const choice = await page.evaluate("localStorage.getItem('mc-focused/fit')");
+      try {
+        const original = await camera();
+        await clickOn(page, buttonNamed('Play an artboard'));
+        await clickOn(page, buttonNamed('First'));
+        await clickOn(page, buttonNamed('Fit'));
+        assert.ok(await page.waitFor(`document.querySelector('header h1')?.textContent === 'First' && document.querySelector('iframe')?.contentDocument?.querySelector('#list')`));
+        const fit = await frameBox(page);
+        assert.ok(fit.zoom < 1);
+        for (const [modifier, next] of [[{ ctrl: true }, 'Second'], [{ meta: true }, 'First']]) {
+          await clickOn(page, "document.querySelector('header h1')");
+          await page.press('0', modifier);
+          assert.ok(await until(async () => (await frameBox(page)).zoom === 1), 'the preview shows the artboard at 100%');
+          await page.press('ArrowRight');
+          assert.ok(await page.waitFor(`document.querySelector('header h1')?.textContent === '${next}' && document.querySelector('iframe')?.contentDocument?.querySelector('#list')`));
+          assert.deepEqual(await frameBox(page), fit, 'the next artboard did not open at Fit');
+        }
+        await inspectBoard(page);
+        await page.press('0', { ctrl: true });
+        assert.ok(await until(async () => (await frameBox(page)).zoom === 1), 'zoom keys in the frame belong to the preview');
+        await clickOn(page, buttonNamed('Fill'));
+        assert.ok(await until(async () => (await frameBox(page)).zoom === 1));
+        await clickOn(page, buttonNamed('Fit'));
+        assert.deepEqual(await frameBox(page), fit, 'switching back from Fill did not clear the inspection');
+        await clickOn(page, buttonNamed('Back to canvas'));
+        assert.ok(await page.waitFor("document.querySelector('[data-canvas-surface]') && window.__openArtifactsLive?.()"));
+        assert.deepEqual(await camera(), original, 'the zoom keys changed the canvas while it was hidden');
+        assert.deepEqual(page.problems, []);
+      } finally {
+        await page.evaluate(choice === null ? "localStorage.removeItem('mc-focused/fit')" : `localStorage.setItem('mc-focused/fit', ${JSON.stringify(choice)})`);
+        await page.close();
+      }
+    });
+
     // 2026-12-08 (issue #138): Chrome's trackpad pinch (Ctrl+wheel) zoomed 1.19× for fingers spread to twice their
     // width, and on an iPad Safari's pinch events zoomed along with the touches, which already pinch.
     it('a pinch zooms the canvas as far as the fingers spread: in Chrome, in Safari, and with fingers on an iPad', T, async () => {

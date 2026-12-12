@@ -6,7 +6,7 @@
  * survives template edits and nothing flashes.
  */
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import type { BoardBoot, BoardEvent, BoardMode } from '@openartifactsai/dc';
 import { frameDocument } from '../lib/frame.ts';
 import { useDocument } from '../state/document.ts';
@@ -15,11 +15,16 @@ import { useTryOn } from '../state/try-on.ts';
 import { boardApi, registerFrame } from '../services/frames.ts';
 import { textEditEvent } from '../services/text-edit.ts';
 import { artifactPath, session } from '../services/session.ts';
-import { handleFrameKey } from '../keyboard.ts';
+import { handleFrameKey, handleZoomKey } from '../keyboard.ts';
+import { isTextField } from '@openartifactsai/editor-kit';
+import { watchBoardGestures, type BoardGestures } from '../services/board-gestures.ts';
 import { liveAll } from '../services/live.ts';
 import { noteMediaDrop } from '../services/media-drop.ts';
 import { watchSwipes } from '../services/swipe.ts';
 import type { SwipeStep } from '../lib/swipe.ts';
+
+/** Only a zoomable view supplies a viewport. Fill leaves all gestures to the page. */
+export const BoardViewport = createContext<BoardGestures | null>(null);
 
 export interface BoardFrameProps {
   path: string;
@@ -140,6 +145,23 @@ export function BoardFrame({ path, mode, width, height, interactive, onNavigate,
     };
     // `mode` and props are applied by the effects below; booting again would lose state.
   }, [path, hasSource]);
+
+  const viewport = useContext(BoardViewport);
+  useEffect(() => {
+    const frame = ref.current;
+    const doc = frame?.contentDocument;
+    if (!booted || !frame || !doc || !viewport || mode !== 'play') return;
+    const stop = watchBoardGestures(frame, viewport);
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.altKey || isTextField(event.target)) return;
+      if (handleZoomKey(event.key, true)) event.preventDefault();
+    };
+    doc.addEventListener('keydown', onKey);
+    return () => {
+      doc.removeEventListener('keydown', onKey);
+      stop();
+    };
+  }, [booted, mode, viewport, path]);
 
   // Push source changes into the running board.
   useEffect(() => {

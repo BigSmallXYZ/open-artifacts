@@ -85,6 +85,8 @@ export interface ViewState {
   /** The artboard shown in the focused view. */
   focused: string | null;
   focusedExportWidth: number | null;
+  /** Zoom keys belong to the visible preview, even when the canvas is parked. */
+  focusedZoom: ((step: -1 | 0 | 1) => void) | null;
   playing: string | null;
   /** Right panel. */
   panel: 'properties' | 'code' | 'tweaks' | 'theme';
@@ -215,6 +217,7 @@ export const useView = create<ViewState & ViewActions>()((set, get) => ({
   mode: 'canvas',
   focused: null,
   focusedExportWidth: null,
+  focusedZoom: null,
   playing: null,
   panel: 'properties',
   panelOpen: false,

@@ -30,7 +30,7 @@ import { armScale, cancelScale, commitScale, useScale } from './services/scale.t
 import { zoomStep, zoomTo, zoomToBoards, zoomToFit } from './services/viewport.ts';
 import { screenFills } from './services/prototype.ts';
 import { commitNoteTyping, focusNoteTyping } from './services/note-typing.ts';
-import { frameKeyPressed } from './services/follow.ts';
+import { frameKeyPressed, frameTouched } from './services/follow.ts';
 import { openFind, useFind } from './services/find.ts';
 import { commentModeOffered, leaveCommentMode, runCollabShortcut, toggleCommentMode } from './services/collab.ts';
 import { FOLD_OWNS_ESCAPE, isApplePlatform, isTextField } from '@openartifactsai/editor-kit';
@@ -189,6 +189,7 @@ export function runShortcut({ key, code, meta, shift, alt, repeat, ctrl }: KeyPr
   if (runHistoryOrStacking({ key, code, meta, shift, alt, ctrl }, view.mode === 'focused')) return true;
 
   if (meta) {
+    if (handleZoomKey(key)) return true;
     switch (lower) {
       case 'c':
       case 'x':
@@ -215,17 +216,6 @@ export function runShortcut({ key, code, meta, shift, alt, repeat, ctrl }: KeyPr
         view.select({ kind: 'objects', boards: free.boards, notes: free.notes });
         return true;
       }
-      case '=':
-      case '+':
-        // A screen filling the canvas (Prototype view) has no zoom.
-        if (!screenFills(view)) zoomStep(1);
-        return true;
-      case '-':
-        if (!screenFills(view)) zoomStep(-1);
-        return true;
-      case '0':
-        if (!screenFills(view)) zoomTo(1);
-        return true;
       case '\\':
         view.togglePanel();
         return true;
@@ -536,6 +526,20 @@ function saveNow(): void {
 /** Open dialogs and menus keep F6 to themselves. */
 const BLOCKING_POPUP = '[role="dialog"]:not([data-toast]), [role="alertdialog"]:not([data-toast]), [role="menu"]';
 let lastFrameRegionStep = 0;
+
+/** Ctrl/⌘ zoom commands from the editor or a playing frame. Fill has no camera. */
+export function handleZoomKey(key: string, fromFrame = false): boolean {
+  const step = key === '=' || key === '+' ? 1 : key === '-' ? -1 : key === '0' ? 0 : null;
+  if (step === null) return false;
+  const view = useView.getState();
+  if (view.mode === 'focused') view.focusedZoom?.(step);
+  else if (!screenFills(view)) {
+    if (fromFrame) frameTouched();
+    if (step === 0) zoomTo(1);
+    else zoomStep(step);
+  }
+  return true;
+}
 
 /** Keys forwarded by an artboard frame. */
 export function handleFrameKey(press: KeyPress): void {

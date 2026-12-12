@@ -18,7 +18,7 @@ Open Artifacts 内置了 **9 种 Artifact 类型**。每种类型都包含一套
 | `motion` | [Motion 短动画](types/motion.zh-CN.md) | 产品宣传片、原理科普动画、发布短片、功能演示、片头片尾、动图 GIF | 实时文档库（`db/film/meta.json`） | 图片、字体、视频/音频素材；影片的源码 ZIP（自己导出的，或 claude.ai 上的 Motion 导出的） | MP4、GIF、独立 HTML 播放器、源码 ZIP | 支持 |
 | `page` | [Page 自由页面](types/page.zh-CN.md) | 其他类型都不合适的小型交互页面：小部件、小工具、计算器、小游戏、解释页、投票和清单 | 文件夹本身（`index.html`，能力声明在 `.artifact.json`） | 页面要加载的任意文件；claude.ai 上分享的网页（用它的链接） | —（可发布到 Node 或 Cloudflare 站点） | 否 |
 
-Design 支持拖框评论。评论框随对应布局移动或缩放，Agent 可以读到留言时框内元素的摘要。
+在 Design 里，原型运行时也能缩放和平移。Design 还支持拖框评论。评论框随对应布局移动或缩放，Agent 可以读到留言时框内元素的摘要。
 
 ### 不经 Agent 新建
 

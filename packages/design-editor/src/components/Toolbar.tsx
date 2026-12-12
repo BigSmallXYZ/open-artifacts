@@ -558,7 +558,7 @@ function ZoomMenu() {
   return (
     <ChromeMenu
       align="end"
-      tip={{ label: `Zoom: ${MOD}0 or ⇧1 fit, ⇧2 zoom to selection, ${MOD}+ / ${MOD}− step, ${wheelZooms ? 'scroll' : `${MOD}scroll`} or pinch at the pointer` }}
+      tip={{ label: `Zoom: ${MOD}0 actual size, \u21e71 fit, \u21e72 zoom to selection, ${MOD}+ / ${MOD}\u2212 step, ${wheelZooms ? 'scroll' : `${MOD}scroll`} or pinch at the pointer` }}
       trigger={
         <ChromeButton className="pl-2 pr-2 tabular-nums" aria-label={`Zoom ${percent}%`}>
             <span className="grid">
