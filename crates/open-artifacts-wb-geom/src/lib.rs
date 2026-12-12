@@ -11,6 +11,7 @@ pub mod shape_paths;
 pub mod ink;
 pub mod brush;
 pub mod trajectory;
+pub mod nib;
 pub mod pigment;
 pub mod materials;
 pub mod draft;

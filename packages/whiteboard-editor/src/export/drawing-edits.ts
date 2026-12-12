@@ -12,6 +12,7 @@ import {
   drawingPlacement,
   drawingStrokePen,
   drawingStrokeWidth,
+  isWetDrawingStyle,
   BOARD_THEME_COLORS,
   type BrushDrawing,
   type DrawingStroke,
@@ -171,7 +172,7 @@ export function paintEditedDrawing(element: ImageElement, size: readonly [number
         ctx.strokeStyle = color;
         tracePath(ctx, points);
         ctx.stroke();
-      } else if (stroke.style === 'watercolor' || stroke.style === 'marker' || stroke.style === 'draft') {
+      } else if (isWetDrawingStyle(stroke.style)) {
         const painted = wet.paint({ type: 'stroke', id: `${element.id}~${key}`, x: 0, y: 0, points, width, color, brush: pen, edit: stroke }, 'light', fit * place.scale, stroke.seed);
         if (painted === undefined) return undefined;
         ctx.drawImage(painted.image, painted.left, painted.top, painted.w, painted.h);

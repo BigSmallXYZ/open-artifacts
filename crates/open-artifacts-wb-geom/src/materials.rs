@@ -154,21 +154,26 @@ pub fn marker_wash(args: &[f64], start: usize, samples: &[f32]) -> Vec<f64> {
             let mut depth = 0.95;
             if thickness > 3. * unit {
                 let build = 1.45 + (laid.clamp(0.92, 2.6) - 1.45) * build_weight;
-                depth = 0.715 + 0.155 * build - 0.05 * light;
+                depth = 0.62 + 0.143 * build - 0.112 * light;
                 if thickness > 5. * unit {
-                    let mut shade = 0.14 * drift - 1.1 * light - 0.3;
-                    if shade > -0.24 {
-                        let along = (x * dx + y * dy) / unit;
-                        shade +=
-                            0.13 * sample_noise(cloud, along * 0.35 + seed, across * 4.2 + seed);
-                    }
-                    depth +=
-                        0.25 * ramp(shade * 14. + 0.5) + 0.2 * ramp((shade - 0.34) * 14. + 0.5);
+                    // Short return strokes collect on the shaded side of the form.
+                    // Snap the wet boundary to rows, then let it break along the nib.
+                    let along = (x * dx + y * dy) / unit;
+                    let band = ((across + 0.7 * tooth) / 12.).floor();
+                    let offset = sample_noise(cloud, along * 0.37 + seed, band * 49. + seed);
+                    let side = col as f64 / patch.width as f64;
+                    let down = row as f64 / patch.height as f64;
+                    let shadow = (down - 0.65).max(side - 0.74);
+                    let shade = 0.76 * shadow - 0.33 * light + 0.037 * drift + 0.072 * offset;
+                    depth += (0.24 * ramp(16. * shade + 0.5)
+                        + 0.13 * ramp(14. * (shade - 0.16) + 0.5))
+                        * build_weight;
+                    depth += 0.017 * sample_noise(cloud, along * 0.13 + seed, across * 8.);
                 }
             }
-            depth += 0.018 * tooth + 0.03 * drift;
-            if inside > 0. && deep < 1.1 * unit && thickness > 4. * unit {
-                depth += 0.05;
+            depth += 0.042 * tooth + 0.025 * drift;
+            if inside > 0. && deep < 1.35 * unit && thickness > 4. * unit {
+                depth += 0.105;
             }
             let density = depth * if pale { 0.6 } else { 1. } * weak * (inside + 0.55 * spill);
             [inside * alpha, lift, density, 0.]
@@ -262,7 +267,7 @@ impl Water {
             } else {
                 ramp(thick / (9. * unit) - 0.35) * unit
             },
-            fade: ((thick - threshold * unit) * 0.4).clamp(0., 13. * unit),
+            fade: ((thick - threshold * unit) * 0.18).clamp(0., 3. * unit),
             pale_fade: if alpha < 0.8 && lightness > 0.78 {
                 (0.5 * thick).min(15. * unit) * ramp((thick - 15. * unit) / (30. * unit))
             } else {
@@ -277,29 +282,17 @@ impl Water {
     }
 
     fn blooms(&self, swell: f64, drift: f64, light: f64, grain: f64, lower: f64, back: f64) -> f64 {
-        let settled = ramp(0.55 * swell + 0.35);
-        let flower = self.bloom * (drift + 0.55 * swell) - 1.3 * light
-            + 0.03 * grain
-            + 0.16 * lower * self.big
-            - 0.27;
-        let ring = if flower < 0.12 {
-            settled * (1. - flower / 0.12).max(0.)
-        } else {
-            0.
-        };
-        let opened = ramp(0.5 + flower * (4. + 30. * settled.powi(2)));
-        let calm = 1. - 0.55 * (1. - 0.3 * self.big) * smooth(0.1, 1.1, flower);
-        let mut extra = opened * calm * (0.2 + 0.1 * self.big + 0.16 * ring);
+        // A wash dries in shallow cells. Dark deposits follow a drying front
+        // and the backflow of a second, more dilute wash lifts some pigment.
+        let motion = self.bloom * (0.78 * drift + 0.75 * swell) + 0.042 * grain;
+        let pool = motion - 0.68 * light + 0.15 * lower * self.big - 0.24;
+        let mut extra = smooth(-0.014, 0.014, pool) * 0.115;
+        let crest = (1. - (pool / 0.029).abs()).max(0.);
+        extra += crest * (0.088 + 0.034 * swell);
         if self.big > 0.3 {
-            let run = back + 0.08 * swell + 0.03 * grain - 1.25;
-            if run > -0.05 {
-                let rim = if run < 0.05 {
-                    0.13 * (1. - 20. * run.abs())
-                } else {
-                    0.
-                };
-                extra += self.big * (rim - 0.2 * smooth(0., 0.5, run));
-            }
+            let backflow = 0.52 * back + 0.29 * swell - 0.09 * grain - 0.55;
+            let rim = (1. - (backflow * 11.).abs()).max(0.);
+            extra += self.big * (0.108 * rim - 0.119 * smooth(0., 0.2, backflow));
         }
         extra
     }
@@ -433,10 +426,10 @@ pub fn watercolor_wash(args: &[f64], start: usize, samples: &[f32]) -> Vec<f64> 
             let mut density = if water.white {
                 0.1 + (-1.5 * light).max(0.) + 0.1 * lower.max(0.)
             } else {
-                0.74 - 0.24 * light
+                0.726 - 0.14 * light
                     + 0.02 * grain
-                    + drift * (0.05 + 0.07 * water.big)
-                    + 0.16 * water.big * lower
+                    + drift * (0.038 + 0.029 * water.big)
+                    + 0.091 * water.big * lower
             };
             let steps = (edge_depth - ragged) / water.softness;
             if steps < 7. {
@@ -446,12 +439,12 @@ pub fn watercolor_wash(args: &[f64], start: usize, samples: &[f32]) -> Vec<f64> 
                     1.
                 };
                 let through = f64::from(pass[(steps * 512.) as usize]);
-                density += (through * water.pool * (0.16 + 0.17 * swell) * attenuation).max(0.);
+                density += (through * water.pool * (0.26 + 0.17 * swell) * attenuation).max(0.);
             }
             if !water.white && thickness > 6. * unit {
                 density += water.blooms(swell, drift, light, grain, lower, backrun);
             }
-            density -= tooth * (0.5 + 0.5 * water.big) * (0.032 + 0.036 * lightness);
+            density -= tooth * (0.5 + 0.5 * water.big) * (0.021 + 0.039 * lightness);
             let glint = 2. * light + 0.42 * tooth;
             if glint > 0.9 && light > 0.02 && water.big > 0.2 && !faint && lightness < 0.8 {
                 let scatter = 0.62

@@ -151,7 +151,8 @@ it); `open-artifacts check` warns about a claim that still frames something afte
 **Read fresh, write only what changes.** Never rebuild a board: people may be working on it as you
 write, and a rewrite would lose what they did. Read it (`get` `board/meta`, `list` `elements`), then:
 - send only changed fields in `update`. Preserve the element id, `paint`, `state`, `by` and `groups`
-  (the ids of the groups it is in: move a group together unless asked to part it);
+  (the ids of the groups it is in). Moving a stroke with its `paint` reference keeps the brush texture,
+  pressure and tilt. Move a group together unless asked to part it.
 - add one with `set` `elements/<newId>` and nothing else (it draws on top; a new section goes behind
   all but other sections). Write `board/meta` `{order}` with every id, old and new, back to front, only
   when something new must lie under something or new elements overlap;

@@ -201,11 +201,11 @@ export function pathLength(points: readonly (readonly [number, number])[]): numb
  * `shift` cells, into `out`. Low frequencies are sampled on a coarser grid
  * and filled in between.
  */
-export function noiseField(tile: Float32Array, patch: Patch, frequency: number, shift: readonly [number, number], out: Float32Array): void {
+export function noiseField(tile: Float32Array, patch: Patch, frequency: number, shift: readonly [number, number], out: Float32Array, aspect = 1): void {
   const step = frequency > 1.6 ? 1 : frequency > 0.5 ? 2 : frequency > 0.2 ? 4 : 8;
   const columns = Math.floor(patch.wide / step) + 2;
   const sampleRow = (row: number, into: Float32Array): void => {
-    for (let column = 0; column < columns; column++) into[column] = sampleNoise(tile, (patch.x + column * step) * frequency + shift[0], (patch.y + row) * frequency + shift[1]);
+    for (let column = 0; column < columns; column++) into[column] = sampleNoise(tile, (patch.x + column * step) * frequency / aspect + shift[0], (patch.y + row) * frequency + shift[1]);
   };
   let upper = new Float32Array(columns);
   let lower = new Float32Array(columns);

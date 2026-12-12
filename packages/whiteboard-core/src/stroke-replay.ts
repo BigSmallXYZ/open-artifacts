@@ -10,7 +10,7 @@
  */
 
 import { wbGeom } from '@openartifactsai/wasm-wb-geom';
-import { brushKeepsReplay, type DrawingStroke, type StrokeBrush, type StrokeReplay } from './schema.ts';
+import { brushKeepsReplay, isWetDrawingStyle, type DrawingStroke, type StrokeBrush, type StrokeReplay } from './schema.ts';
 
 /** Longest sample text. */
 export const MAX_REPLAY_TEXT = 40_000;
@@ -202,6 +202,6 @@ export function resolveStrokeReplay(stroke: {
 
 /** Drawing edits are stored in drawing or layer coordinates already. */
 export function drawingStrokeReplay(stroke: DrawingStroke, width: number): BrushReplay | undefined {
-  if (stroke.tool === 'line' || stroke.tool === 'away') return;
+  if (stroke.tool === 'away' || (stroke.tool === 'line' && !isWetDrawingStyle(stroke.style))) return;
   return fittedReplay(stroke, [], width);
 }

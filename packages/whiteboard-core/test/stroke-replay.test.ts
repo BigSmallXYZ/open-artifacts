@@ -97,7 +97,8 @@ describe('recorded brush contact', () => {
     assert.deepEqual(replay?.samples, samples.flat());
     assert.deepEqual(replay?.points, [-20, 4, 10, 55]);
     assert.equal(replay?.width, 15);
-    assert.equal(drawingStrokeReplay({ ...stroke, tool: 'line' }, 15), undefined);
+    assert.deepEqual(drawingStrokeReplay({ ...stroke, tool: 'line' }, 15)?.samples, samples.flat());
+    assert.equal(drawingStrokeReplay({ ...stroke, style: 'blueprint', tool: 'line' }, 15), undefined);
     assert.equal(drawingStrokeReplay({ ...stroke, tool: 'away' }, 15), undefined);
   });
 

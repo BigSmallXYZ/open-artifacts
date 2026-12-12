@@ -568,6 +568,11 @@ export type DrawingStrokeTool = (typeof DRAWING_STROKE_TOOLS)[number];
 export const DRAWING_STROKE_STYLES = ['watercolor', 'marker', 'draft', 'comic', 'paper', 'blueprint'] as const;
 export type DrawingStrokeStyle = (typeof DRAWING_STROKE_STYLES)[number];
 
+/** The styles whose strokes are laid in wet paint. */
+export function isWetDrawingStyle(style: DrawingStrokeStyle): boolean {
+  return style === 'watercolor' || style === 'marker' || style === 'draft';
+}
+
 /**
  * One stroke drawn on a drawing. Its samples (`points`, packed as a replay
  * recipe's, see `stroke-replay.ts`) are in the drawing's viewBox units;

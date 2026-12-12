@@ -51,11 +51,11 @@ function layStrokes(context: PaintContext, wash: Wash, way: readonly [number, nu
   const span = Math.abs(dy) * Math.max(middle[0] - patch.x, patch.x + patch.wide - middle[0]) + Math.abs(dx) * Math.max(middle[1] - patch.y, patch.y + patch.tall - middle[1]) + near + 2;
   const target = { patch, strength, cover, tooth: context.tooth, grain: [context.x, context.y] as const };
   let pass = 0;
-  const nextGap = (): number => gap * (0.55 + 0.62 * dice.roll());
+  const nextGap = (): number => gap * (0.48 + 0.70 * dice.roll());
   for (let offset = dice.roll() * gap - reach; offset < reach; offset += nextGap()) {
     const own = new PaintDice(hashPair(pass++, seed));
-    const bend = 0.14 * (own.roll() - 0.5);
-    const tilt = 0.06 * (own.roll() - 0.5);
+    const bend = 0.095 + 0.13 * (own.roll() - 0.5);
+    const tilt = 0.1 * (own.roll() - 0.5);
     const sway = reach * (Math.abs(tilt) + Math.abs(bend) / 2);
     if (Math.abs(offset) - sway > span) continue;
     let run: [number, number][] = [];
@@ -101,23 +101,23 @@ function markerArea(context: PaintContext, wash: Wash): void {
       for (let column = 0; column < patch.wide; column++) layInk(context, (patch.y + row) * context.wide + patch.x + column, covered[row * patch.wide + column]! * alpha);
     return;
   }
-  const colour = saturate(wash.colour, 1.14);
+  const colour = saturate(wash.colour, 1.055);
   const size = patch.wide * patch.tall;
   const pale = lumaOf(colour) > 0.95;
   const thin = alpha < THIN_ALPHA;
   const faint = thin && lumaOf(colour) > 0.74;
   const bleed = thin && !faint ? 3 * unit : pale || thin ? 0 : clamp((thick - 5 * unit) * 0.25, 0, 3.4 * unit);
   const way = wash.level ? { x: 1, y: 0, long: 1 } : wash.way();
-  const turn = (dice.roll() - 0.5) * (wash.level ? 0.12 : 0.12 + 0.5 * (1 - way.long));
+  const turn = (dice.roll() - 0.5) * (0.08 + 0.14 * (1 - way.long));
   const [dx, dy] = [way.x * Math.cos(turn) - way.y * Math.sin(turn), way.x * Math.sin(turn) + way.y * Math.cos(turn)];
   const strength = context.scratch.takeClear(size);
   const cover = context.scratch.takeClear(size);
   if (thick > 3 * unit || thin) layStrokes(context, wash, [dx, dy], bleed, thin && !faint, strength, cover);
   const outside = bleed > 0 ? outsideDistance(context, wash) : undefined;
   const drift = context.scratch.take(size);
-  noiseField(noiseTile('drift'), { ...patch, x: patch.x + context.x, y: patch.y + context.y }, 0.7 / unit, [seed, 0], drift);
+  noiseField(noiseTile('drift'), { ...patch, x: patch.x + context.x, y: patch.y + context.y }, 0.49 / unit, [seed, 0], drift);
   const ink = absorbanceOf(colour, 0.03, 0.997);
-  const pigment: Rgb = [ink[0] + 0.012, ink[1] * 1.03 + 0.014, ink[2] + 0.008];
+  const pigment: Rgb = [ink[0] * 0.99, ink[1] * 1.01 + 0.01, ink[2] * 0.94 + 0.003];
   paintMaterial(context, wash, drift, { medium: 'marker', colour, pigment, dx, dy, strength, cover, ...(outside && { outside }) });
 }
 
@@ -128,7 +128,7 @@ function markerLine(context: PaintContext, line: Line): void {
   const [strength, cover] = [context.scratch.takeClear(size), context.scratch.takeClear(size)];
   const ink = colour === undefined;
   const wall = width >= context.wall;
-  const tip: Brush = { ...FINE_TIP, half: Math.max(0.45, width * (ink ? 0.58 : 0.5)), along: FINE_TIP.along / unit, taper: ink ? 5 : 2.2, vary: ink && !wall ? 0.26 : 0, pace: 0.009 / unit, shaded: ink && !wall ? 0.36 : 0 };
+  const tip: Brush = { ...FINE_TIP, half: Math.max(0.45, width * (ink ? 0.62 : 0.5)), along: FINE_TIP.along / unit, taper: ink ? 1.2 : 2.2, vary: ink && !wall ? 0.08 : 0, pace: 0.009 / unit, shaded: ink && !wall ? 0.1 : 0 };
   const target = { patch, strength, cover, tooth: context.tooth, grain: [context.x, context.y] as const };
   rings.forEach((ring, index) => {
     strokeRuns(ring, tip, { width, dashes, unit, ...(line.round[index] === true && { lifts: line.lifts }) }, line.dice, (points, brush, seed) => brushRun(points, brush, seed, target));
@@ -145,4 +145,4 @@ function markerLine(context: PaintContext, line: Line): void {
     }
 }
 
-export const MARKER: Medium = { wander: [0.4, 0.35], pad: 7, ink: MARKER_INK, tooth: 2, rough: 1, sheet: false, stacked: false, area: markerArea, line: markerLine };
+export const MARKER: Medium = { wander: [0.18, 0.18], pad: 7, ink: MARKER_INK, tooth: 2, rough: 1, sheet: false, stacked: false, area: markerArea, line: markerLine };

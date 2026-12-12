@@ -613,8 +613,7 @@ export function paintCursor(): string | undefined {
   const made = strokeMade(element, style, kit, kit.tool, size, false);
   const place = drawingPlacement(element.w, element.h, size, element.crop);
   const width = drawingStrokeWidth(style, kit.tool, kit.size[kit.tool], made.unit) * place.scale * useCamera.getState().camera.zoom;
-  const pen = drawingStrokePen(style, kit.tool);
-  const kind = pen === 'pen' || pen === 'pencil' || pen === 'eraser' || pen === 'watercolor' ? pen : 'marker';
+  const kind = kit.tool === 'line' ? 'pen' : drawingStrokePen(style, kit.tool);
   return drawnNibCursor(kind, width, paintColor(made.color, paintsDark(element, style)));
 }
 

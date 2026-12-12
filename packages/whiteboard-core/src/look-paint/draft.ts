@@ -1,4 +1,4 @@
-/** Draft drawings use the same ink, pressure and spacing as their SVG preview. */
+/** Shape direction, ink and brush spacing for the two passes of a painted draft. */
 import { wbGeom } from '@openartifactsai/wasm-wb-geom';
 import { DRAFT_LOOK } from '../drawn-svg/look-vector.ts';
 import { brushOf, brushRun, strokeRuns } from './brush.ts';
@@ -42,7 +42,9 @@ const inkFor = (context: PaintContext): Rgb => context.chalk === undefined ? lea
 
 function shade(context: PaintContext, wash: Wash): void {
   const way = wash.way();
-  const angle = Math.atan2(way.y, way.x) + (hatch.turn + 7 * (wash.dice.roll() - 0.5)) * Math.PI / 180;
+  // Follow an elongated shape. With no dominant axis, a relaxed stroke runs nearly horizontally.
+  const turn = Math.min(1, Math.max(0, (way.long - 0.13) * 2.6));
+  const angle = Math.atan2(way.y, way.x) * turn + (hatch.turn + 8 * (wash.dice.roll() - 0.5)) * Math.PI / 180;
   const width = Math.min(context.unit * hatch.width, wash.thick * hatch.fit);
   const colour = wash.ink ? inkFor(context) : saturate(wash.colour, DRAFT_LOOK.tune[1]);
   deposit(context, wash.patch, {
@@ -61,10 +63,10 @@ function outline(context: PaintContext, line: Line): void {
   rings.forEach((ring, index) => {
     const edge = line.round[index] === true;
     const style = edge ? DRAFT_LOOK.outline : DRAFT_LOOK.line;
-    const half = Math.max(0.48, width * style.scale / 2);
+    const half = Math.max(0.48, width * style.scale * 0.535);
     const tip = brushOf({
-      half, colour: 1, tooth: 0.29, hairs: 0.16, across: 6, along: 0.2 / unit,
-      soft: Math.max(0.8, half * 0.22), vary: style.pressure * 0.45, pace: 0.035 / unit,
+      half, colour: 1, tooth: 0.045, hairs: 0.052, across: 6, along: 0.2 / unit,
+      soft: Math.max(0.85, half * 0.22), vary: style.pressure * 0.17, pace: 0.035 / unit,
       taper: style.taper[0] * unit / (2 * half), shaded: style.shade ?? 0,
     });
     const plan = { width, unit, dashes, ...(edge && { lifts: line.lifts }) };
@@ -77,5 +79,5 @@ function outline(context: PaintContext, line: Line): void {
 }
 
 export const DRAFT: Medium = {
-  ink: lead, wander: [0.38, 0.72], pad: 5, tooth: 1.4, rough: 0, sheet: false, stacked: false, area: shade, line: outline,
+  ink: lead, wander: [0.28, 0.38], pad: 36, tooth: 1.4, rough: 0, sheet: false, stacked: false, area: shade, line: outline,
 };

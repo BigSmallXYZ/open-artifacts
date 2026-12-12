@@ -303,17 +303,17 @@ export function occupied_pieces(records: Float64Array): Float64Array;
 export function outline_crosses_box(kind: number, shape: Float64Array, b: Float64Array): boolean;
 
 /**
+ * The patch is [x, y, width, height]. The nib carries its scale, diameter, medium,
+ * seed, RGB and flags for dark paper, pen, drawing edit, fine tip and mop.
+ */
+export function paint_nib(path: Float64Array, patch: Float64Array, settings: Float64Array): Uint8Array;
+
+/**
  * `[x, y]`, or `[]` when nothing moves.
  */
 export function pan_camera_to_reveal(cam: Float64Array, b: Float64Array, view_w: number, view_h: number, inset_top: number, inset_bottom: number, margin: number): Float64Array;
 
 export function pigment_paper(cloud: Float32Array): boolean;
-
-/**
- * Arguments after the two planes: width, height, paper origin x/y, scale,
- * brush index, ink RGB, dark. Returns straight alpha for one 128px tile.
- */
-export function pigment_tile(strength: Float32Array, cover: Float32Array, parameters: Float64Array): Uint8Array;
 
 /**
  * `elbow`: false for `placeArrowLabel` on a line that is not an elbow of
@@ -329,6 +329,8 @@ export function plan_elbow_route(two_boxes: Float64Array, from_side: number, to_
 export function point_to_box_distance(b: Float64Array, x: number, y: number): number;
 
 export function polygon_shape_points(kind: number, width: number, height: number): Float64Array;
+
+export function prepare_nibs(): void;
 
 /**
  * `mode` 0 free, 1 keeping the aspect ratio.
@@ -473,9 +475,10 @@ export function wb_fit_brush(raw: Float64Array, geometry: Float64Array, zoom: nu
 export function wb_record_brush(points: Float64Array, contact: Float64Array, pen: boolean, budget: number): Float64Array;
 
 /**
- * Input is packed x,y in board units. Output is packed x,y,radius factor in pixels.
+ * The grid specifies origin, pixels per unit, spacing, recorded zoom, pen and soft tip.
+ * Returned records are x, y, pressure, speed in screen pixels/ms, two tilt angles in degrees, chisel angle in radians and arc length.
  */
-export function wb_tip_path(points: Float64Array, pressure: Float64Array, x: number, y: number, scale: number, spacing: number): Float64Array;
+export function wb_tip_path(points: Float64Array, samples: Float64Array, grid: Float64Array): Float64Array;
 
 /**
  * Lines as `(start, end, w)`.
@@ -572,9 +575,9 @@ export interface InitOutput {
     readonly occupancygrid_new: (a: number, b: number) => number;
     readonly occupied_pieces: (a: number, b: number) => [number, number];
     readonly outline_crosses_box: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly paint_nib: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly pan_camera_to_reveal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly pigment_paper: (a: number, b: number) => number;
-    readonly pigment_tile: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly place_arrow_label: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly plan_elbow_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly point_to_box_distance: (a: number, b: number, c: number, d: number) => number;
@@ -618,11 +621,12 @@ export interface InitOutput {
     readonly watercolor_wash: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly wb_fit_brush: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly wb_record_brush: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
-    readonly wb_tip_path: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly wb_tip_path: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly wrap_label_words: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly zoom_camera_at: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly rotated_boxes_overlap_of: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly rotate_point_around_xy: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly prepare_nibs: () => void;
     readonly container_title_scale_for_band: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

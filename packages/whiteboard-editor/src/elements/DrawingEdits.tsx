@@ -18,6 +18,7 @@ import {
   drawingPlacement,
   drawingStrokePen,
   drawingStrokeWidth,
+  isWetDrawingStyle,
   elementTurn,
   invertMatrix,
   type ColorScheme,
@@ -208,7 +209,7 @@ function EditStroke({ id, stroke, dark, scale }: { id: string; stroke: DrawingSt
   if (pen === 'pen' || pen === 'eraser') {
     return <path className="wb-edit-line" d={polylinePath(points)} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />;
   }
-  if (stroke.style === 'watercolor' || stroke.style === 'marker' || stroke.style === 'draft') return <WetEdit id={id} stroke={stroke} points={points} width={width} color={color} brush={pen} scheme={TRUE_COLORS} scale={scale} />;
+  if (isWetDrawingStyle(stroke.style)) return <WetEdit id={id} stroke={stroke} points={points} width={width} color={color} brush={pen} scheme={TRUE_COLORS} scale={scale} />;
   return <BrushPaint stroke={{ points, width, color, brush: pen }} scheme={TRUE_COLORS} />;
 }
 

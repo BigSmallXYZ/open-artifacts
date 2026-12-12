@@ -9697,6 +9697,42 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       } finally { await p.close(); }
     });
 
+    it('paints a fine line on a drawing and keeps its texture through a reload and a PNG', { timeout: 60000 }, async t => {
+      const root = tmpDir('whiteboard-pen-texture');
+      for (const sub of ['db/elements', 'db/board']) fs.mkdirSync(path.join(root, sub), { recursive: true });
+      const drawing = { type: 'image', x: -200, y: -120, w: 400, h: 240, style: 'watercolor', src: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64') };
+      fs.writeFileSync(path.join(root, 'db/board/meta.json'), JSON.stringify({ v: 1, title: 'Pen texture', order: ['d1'] }));
+      fs.writeFileSync(path.join(root, 'db/elements/d1.json'), JSON.stringify(drawing));
+      // The other tests in this group share a server. Stop only this one.
+      const env = { OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('whiteboard-pen-server') };
+      const { url } = await run.json(['open', root, '--type', 'whiteboard', '--json'], { env });
+      t.after(() => run.run(['stop'], { env }));
+      const p = await browser.load(url + '?open_artifacts_bench=1', { ready });
+      const ink = "document.querySelector('#wb-d1 .wb-brushed image.wb-wet')";
+      const png = () => p.evaluate("window.__openArtifactsWhiteboard.picture('png')", { timeout: 20000 });
+      try {
+        assert.ok(await p.waitFor(`${item('d1')} && window.__openArtifactsWhiteboard !== undefined`, 10000));
+        const plain = await png();
+        const rect = await openDrawing(p);
+        await clickOn(p, slot('line'));
+        await drag(p, at(rect, 0.16, 0.68), at(rect, 0.86, 0.68));
+        assert.ok(await p.waitFor(ink + "?.getAttribute('href')?.startsWith('blob:')", 10000), 'the pen laid down a textured stroke');
+        const folder = path.join(root, 'db/paint');
+        assert.ok(await until(() => fs.existsSync(folder) && fs.readdirSync(folder).some(file => {
+          const data = JSON.parse(fs.readFileSync(path.join(folder, file), 'utf8'));
+          return Object.values(data.brushed ?? {}).some(part => part.tool === 'line' && part.style === 'watercolor');
+        }), 5000));
+        await p.press('Escape');
+        const edited = await png();
+        assert.ok(edited.length > 1000 && edited !== plain, 'the PNG includes the stroke');
+        const origin = await p.evaluate('performance.timeOrigin');
+        await p.cdp('Page.reload', {});
+        assert.ok(await p.waitFor(`performance.timeOrigin !== ${origin} && ${ink} && window.__openArtifactsWhiteboard !== undefined`, 10000));
+        assert.equal((await png()) === edited, true, 'the saved paint renders the same PNG');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
     it('previews a mark on the drawing before release and discards it on Escape', async () => {
       const p = await fresh();
       try {

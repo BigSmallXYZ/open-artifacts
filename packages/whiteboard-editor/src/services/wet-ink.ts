@@ -8,7 +8,7 @@
  * the stroke was cancelled, undone or draws vector paint.
  */
 
-import { layWetPaint, wetLayout, wetLayoutBox, wetStrokeSeed, isWetBrush, type ColorScheme, type StrokeBrush, type WetBrush, type WetGrid, type WetLayout, type StrokeElement } from '@openartifactsai/whiteboard-core';
+import { layWetPaint, sameWetContact, wetLayout, wetLayoutBox, wetStrokeSeed, isWetBrush, type ColorScheme, type StrokeBrush, type WetBrush, type WetGrid, type WetLayout, type StrokeElement } from '@openartifactsai/whiteboard-core';
 import { drawingLookScale } from '../lib/drawing-looks.ts';
 import { startsNearWash, washArea, watercolorBloom, type Wash } from '../lib/watercolor-bloom.ts';
 import { inFrameCapture, paintsWet, wetPointsKey } from '../lib/wet-strokes.ts';
@@ -112,7 +112,7 @@ function changedFrom(before: WetLayout, after: WetLayout): number {
   if (before.brush.taper !== after.brush.taper || before.brush.half !== after.brush.half) return 0;
   const shared = Math.min(before.run.length, after.run.length);
   let same = 0;
-  while (same < shared && before.brush.factors?.[same] === after.brush.factors?.[same] && Math.abs(before.run[same]![0] - after.run[same]![0]) < SAME_POINT_PX && Math.abs(before.run[same]![1] - after.run[same]![1]) < SAME_POINT_PX) same++;
+  while (same < shared && sameWetContact(before, after, same) && Math.abs(before.run[same]![0] - after.run[same]![0]) < SAME_POINT_PX && Math.abs(before.run[same]![1] - after.run[same]![1]) < SAME_POINT_PX) same++;
   const along = travel(before.run);
   const total = along[along.length - 1] ?? 0;
   const thinning = along.findIndex((reached) => total - reached < before.brush.taper);

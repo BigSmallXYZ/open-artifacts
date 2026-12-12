@@ -1378,6 +1378,27 @@ export function outline_crosses_box(kind, shape, b) {
 }
 
 /**
+ * The patch is [x, y, width, height]. The nib carries its scale, diameter, medium,
+ * seed, RGB and flags for dark paper, pen, drawing edit, fine tip and mop.
+ * @param {Float64Array} path
+ * @param {Float64Array} patch
+ * @param {Float64Array} settings
+ * @returns {Uint8Array}
+ */
+export function paint_nib(path, patch, settings) {
+    const ptr0 = passArrayF64ToWasm0(path, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF64ToWasm0(patch, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF64ToWasm0(settings, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.paint_nib(ptr0, len0, ptr1, len1, ptr2, len2);
+    var v4 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v4;
+}
+
+/**
  * `[x, y]`, or `[]` when nothing moves.
  * @param {Float64Array} cam
  * @param {Float64Array} b
@@ -1408,27 +1429,6 @@ export function pigment_paper(cloud) {
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.pigment_paper(ptr0, len0);
     return ret !== 0;
-}
-
-/**
- * Arguments after the two planes: width, height, paper origin x/y, scale,
- * brush index, ink RGB, dark. Returns straight alpha for one 128px tile.
- * @param {Float32Array} strength
- * @param {Float32Array} cover
- * @param {Float64Array} parameters
- * @returns {Uint8Array}
- */
-export function pigment_tile(strength, cover, parameters) {
-    const ptr0 = passArrayF32ToWasm0(strength, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF32ToWasm0(cover, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF64ToWasm0(parameters, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.pigment_tile(ptr0, len0, ptr1, len1, ptr2, len2);
-    var v4 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
-    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    return v4;
 }
 
 /**
@@ -1500,6 +1500,10 @@ export function polygon_shape_points(kind, width, height) {
     var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
     return v1;
+}
+
+export function prepare_nibs() {
+    wasm.prepare_nibs();
 }
 
 /**
@@ -2176,24 +2180,24 @@ export function wb_record_brush(points, contact, pen, budget) {
 }
 
 /**
- * Input is packed x,y in board units. Output is packed x,y,radius factor in pixels.
+ * The grid specifies origin, pixels per unit, spacing, recorded zoom, pen and soft tip.
+ * Returned records are x, y, pressure, speed in screen pixels/ms, two tilt angles in degrees, chisel angle in radians and arc length.
  * @param {Float64Array} points
- * @param {Float64Array} pressure
- * @param {number} x
- * @param {number} y
- * @param {number} scale
- * @param {number} spacing
+ * @param {Float64Array} samples
+ * @param {Float64Array} grid
  * @returns {Float64Array}
  */
-export function wb_tip_path(points, pressure, x, y, scale, spacing) {
+export function wb_tip_path(points, samples, grid) {
     const ptr0 = passArrayF64ToWasm0(points, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(pressure, wasm.__wbindgen_malloc);
+    const ptr1 = passArrayF64ToWasm0(samples, wasm.__wbindgen_malloc);
     const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.wb_tip_path(ptr0, len0, ptr1, len1, x, y, scale, spacing);
-    var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    const ptr2 = passArrayF64ToWasm0(grid, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.wb_tip_path(ptr0, len0, ptr1, len1, ptr2, len2);
+    var v4 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v3;
+    return v4;
 }
 
 /**

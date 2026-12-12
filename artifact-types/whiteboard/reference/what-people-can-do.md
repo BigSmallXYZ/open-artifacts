@@ -32,10 +32,12 @@ are dropped or pasted; a video over the limit is made smaller first where the br
 and columns copied out of a spreadsheet come in as a table when pasted. Connect to…, on an item's right-click menu,
 draws an arrow from it to another item.
 
-**Drawing with a pen.** Crayon, Marker and Brush respond to pressure and tilt on supported pens. Their strokes
-keep those details when someone reloads the board or exports a picture. Drawings also work with a mouse.
+**Drawing with a pen.** Use Crayon for a grainy mark, Marker for a chisel edge, and Brush for a wash of colour.
+On a pen tablet, pressure deepens the crayon and spreads the wet brush. Tilt turns the marker's broad tip.
+The strokes keep these details on reload and in a picture export. A mouse works too.
 
 **Drawing on a picture.** Select a styled drawing, or double-click to pick a layer, then choose Draw. Drag to draw.
+For a watercolour, choose Pen for fine detail or the largest Brush to lay down a wide wash.
 Click a filled shape with Marker (Brush in watercolour) to change its colour, except on blueprints. From the keyboard,
 Tab to Shapes to color, move with the arrows and press Enter. With Single-key shortcuts on, P opens Draw for the
 selection, W picks Eraser and `[` and `]` change size. Layers offers Hide edits and Show edits. Eraser → Clear edits

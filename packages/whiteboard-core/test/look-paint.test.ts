@@ -48,6 +48,24 @@ describe('paintDrawingLook', () => {
     assert.equal(paint(rect.replace('<svg ', '<svg data-look="clean" '), 'draft', 300), undefined);
   });
 
+  it('carries broad draft strokes just outside the contour and leaves a window open', () => {
+    const window = `${OPEN}<path fill-rule="evenodd" fill="#236ca2" stroke="none" d="M36 38H264V202H36Z M104 90H196V150H104Z"/></svg>`;
+    const picture = paint(window, 'draft', 300);
+    assert.ok(picture);
+    let pastEdge = 0;
+    for (let y = 0; y < picture.tall; y++) {
+      for (let x = 0; x < picture.wide; x++) {
+        const alpha: number = picture.rgba[(y * picture.wide + x) * 4 + 3]!;
+        if (x > 126 && x < 174 && y > 111 && y < 129) assert.equal(alpha, 0, 'the middle of the hole stays clear');
+        if (x < 33 || x > 267 || y < 35 || y > 205) {
+          if (alpha > 20) pastEdge++;
+          if (x < 12 || x > 287 || y < 10 || y > 229) assert.equal(alpha, 0, 'strokes stay near their contour');
+        }
+      }
+    }
+    assert.ok(pastEdge > 30, 'some sweeps cross the outline');
+  });
+
   it('paints the asked width, in the drawing’s proportions', () => {
     for (const look of LOOKS) {
       const painting = paint(shapes, look, 300);

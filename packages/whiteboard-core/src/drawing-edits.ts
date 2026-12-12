@@ -18,6 +18,7 @@ import {
   DRAWING_STROKE_TOOLS,
   HEX_COLOR_PATTERN,
   isElementLocked,
+  isWetDrawingStyle,
   type DrawingStroke,
   type DrawingStrokeStyle,
   type DrawingStrokeTool,
@@ -192,14 +193,9 @@ export function drawingEditStyle(image: ImageElement | undefined, look: string |
   return editedDrawingStyle(image, look);
 }
 
-/** The styles whose strokes are laid in wet paint. */
-export function isWetDrawingStyle(style: DrawingStrokeStyle): boolean {
-  return style === 'watercolor' || style === 'marker' || style === 'draft';
-}
-
-/** Which pen draws a tool's strokes in a style: the fill stroke is a brush on a watercolor, a marker elsewhere. */
+/** The stroke medium. On a painted drawing the pen uses that medium's fine tip. */
 export function drawingStrokePen(style: DrawingStrokeStyle, tool: DrawingStrokeTool): 'pen' | 'pencil' | 'marker' | 'watercolor' | 'eraser' {
-  if (tool === 'line') return 'pen';
+  if (tool === 'line' && !isWetDrawingStyle(style)) return 'pen';
   if (tool === 'pencil') return 'pencil';
   if (tool === 'away') return 'eraser';
   return style === 'watercolor' ? 'watercolor' : 'marker';

@@ -48,13 +48,13 @@ const RESTING_ANGLE = -1.24;
  */
 export function shapeWay(rings: readonly Ring[], sides: readonly [number, number, number, number], margin: number): Way {
   const sideOf = (value: number, low: number, high: number): number => (value < low + margin ? 1 : value > high - margin ? 2 : 0);
-  const edges: [number, number, number][] = [];
+  const edges: [number, number, number, number, number][] = [];
   for (const { points } of rings)
     points.forEach((point, index) => {
       const next = points[(index + 1) % points.length]!;
       const [sideX, sideY] = [sideOf(point[0], sides[0], sides[2]), sideOf(point[1], sides[1], sides[3])];
       if ((sideX > 0 && sideX === sideOf(next[0], sides[0], sides[2])) || (sideY > 0 && sideY === sideOf(next[1], sides[1], sides[3]))) return;
-      edges.push([(point[0] + next[0]) / 2, (point[1] + next[1]) / 2, Math.hypot(next[0] - point[0], next[1] - point[1])]);
+      edges.push([(point[0] + next[0]) / 2, (point[1] + next[1]) / 2, Math.hypot(next[0] - point[0], next[1] - point[1]), next[0] - point[0], next[1] - point[1]]);
     });
   let [weight, meanX, meanY] = [0, 0, 0];
   for (const [x, y, length] of edges) {
@@ -64,16 +64,18 @@ export function shapeWay(rings: readonly Ring[], sides: readonly [number, number
   }
   const total = weight || 1;
   [meanX, meanY] = [meanX / total, meanY / total];
+  // Integrate the covariance over each edge. Its midpoint alone loses
+  // the direction of a long edge and makes the result depend on subdivision.
   let [xx, xy, yy] = [0, 0, 0];
-  for (const [x, y, length] of edges) {
-    xx += (x - meanX) ** 2 * length;
-    xy += (x - meanX) * (y - meanY) * length;
-    yy += (y - meanY) ** 2 * length;
+  for (const [x, y, length, dx, dy] of edges) {
+    xx += ((x - meanX) ** 2 + dx * dx / 12) * length;
+    xy += ((x - meanX) * (y - meanY) + dx * dy / 12) * length;
+    yy += ((y - meanY) ** 2 + dy * dy / 12) * length;
   }
   const spread = xx + yy || 1;
   const [c, s] = [(xx - yy) / spread, (2 * xy) / spread];
   const long = Math.hypot(c, s);
-  const lean = (1 - long) * 0.35;
+  const lean = Math.max(0, 0.21 - long);
   const angle = Math.atan2(s + lean * Math.sin(RESTING_ANGLE), c + lean * Math.cos(RESTING_ANGLE)) / 2;
   return { x: Math.cos(angle), y: Math.sin(angle), long };
 }
