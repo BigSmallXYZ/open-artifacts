@@ -58,6 +58,11 @@ const ARTIFACT: Partial<ArtifactView> = {
   role: 'viewer',
   folderId: 'fld_aaaaaaaaaa',
 };
+it('marks shared artifacts on a site without reporting a LAN share', () => {
+  assert.deepEqual(siteArtifact({ shared: true }).shares, [{ site: 'web', sync: 'live', url: null }]);
+  assert.deepEqual(siteArtifact({ shared: false }).shares, []);
+});
+
 const FOLDER = { id: 'fld_aaaaaaaaaa', name: 'Design', parentId: null, path: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', pinned: false, etag: '2', shared: true, can: ['move'], role: 'owner' };
 const PREVIEW: FolderMovePreview = { gains: { people: 1, link: false }, loses: { people: 0, link: false }, from: null, to: 'Design', digest: 'd1' };
 

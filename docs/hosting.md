@@ -65,7 +65,7 @@ The product and the code use different words for the same things. The guides use
   filter** sorts them (last opened, which on a site is when it last changed; last edited; date created; name) and
   narrows them by type, date, sharing and **Pinned**; **Clear filters** brings them all back. Search and filters stay
   on the page; nothing is saved. A card's menu (**More actions**) has **Pin**, **Rename** (editors and owners),
-  **Copy link**, **Share…**, **Move to** and **Move to trash** (owners): moving to the trash asks first and can be
+  **Copy address**, **Share…**, **Move to** and **Move to trash** (owners): moving to the trash asks first and can be
   undone from the notice or from **Settings → Trash**. **New** has **New folder**: the page sorts artifacts into folders
   ([Folders on a site](library.md#folders-on-a-site)), and **Move to** files one in a folder.
 - A [rename](library.md#rename-an-artifact) from a card follows the same editing rules as a rename in the editor.
@@ -333,6 +333,11 @@ A **Node** site that runs pages also keeps the types people publish to it (`open
   package from D1.
 
 ## Roles and sharing
+
+The library and Share panel include active access through ancestor folders. The panel lists that access
+separately from direct grants and hides details of folders the caller cannot see. An ordinary artifact or
+folder address grants no access. A role invitation applies to the item it names, including every descendant
+when the invitation is for a folder.
 
 - Each artifact has one **owner**. The owner and the site's admins decide who can open it, in the Share panel on the
   site. The owner can also do it from the Share panel on their own computer, through the computer linked to the site

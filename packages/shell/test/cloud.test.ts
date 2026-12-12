@@ -196,6 +196,8 @@ describe('share requests', () => {
   it('marks the Share button shared once anyone is named or access is open', () => {
     assert.equal(isCloudShared({ access: 'restricted', members: [] }), false);
     assert.equal(isCloudShared({ access: 'link', members: [] }), true);
+    assert.equal(isCloudShared({ access: 'link', members: [], shared: false }), false);
+    assert.equal(isCloudShared({ access: 'restricted', members: [], shared: true }), true);
     assert.equal(isShared(view({ members: [] }), {}, null), false);
     assert.equal(isShared(view(), {}, null), true);
     assert.equal(isShared(view({ members: [], access: 'public' }), {}, { shared: false }), true);

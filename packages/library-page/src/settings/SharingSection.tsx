@@ -106,7 +106,10 @@ function SiteRow({
   const host = siteHost(site);
   const locked = offByPreset(site);
   const offers = siteOffers(site, t);
-  const shared = site.shared === 0 ? t('sharingSharedNone') : site.shared === 1 ? t('sharingSharedOne') : t('sharingSharedMany', { count: String(site.shared) });
+  // The network count is active invitations. A site's count includes private copies that still sync.
+  const count = site.shared === 0 ? t(local ? 'sharingSharedNone' : 'sharingPublishedNone')
+    : site.shared === 1 ? t(local ? 'sharingSharedOne' : 'sharingPublishedOne')
+    : t(local ? 'sharingSharedMany' : 'sharingPublishedMany', { count: String(site.shared) });
   // One line per way when the two accounts differ; the line of the shares there goes after the last.
   const accounts = accountLines(site, t);
   const canSignIn = !local && site.enabled && !site.account && site.state !== 'unsupported' && !signIn;
@@ -140,12 +143,12 @@ function SiteRow({
         <>
           {local ? (
             <span className="oa-set-hint" data-site-account="">
-              {shared}
+              {count}
             </span>
           ) : (
             accounts.map((line, i) => (
               <span key={i} className="oa-set-hint" data-site-account="" data-account-line={String(i)}>
-                {i === accounts.length - 1 ? [line, shared].join(' · ') : line}
+                {i === accounts.length - 1 ? [line, count].join(' · ') : line}
               </span>
             ))
           )}
@@ -284,7 +287,7 @@ function TurnOffDialog({ plan, t, onClose, onConfirm }: { plan: TurnOffPlan; t: 
   );
 }
 
-/** Removing an added site: how many artifacts are still shared there first, then the daemon's refusal if it refuses. */
+/** Removing an added site: count every published copy, including ones with no active invitations. */
 function RemoveDialog({ site, autoOff, t, onClose, onRemove }: { site: SiteView; autoOff: boolean; t: Translate; onClose(): void; onRemove(force: boolean): Promise<{ text: string; code: string } | null> }) {
   const [refusal, setRefusal] = useState<{ text: string; mayForce: boolean } | null>(null);
   const [busy, setBusy] = useState(false);

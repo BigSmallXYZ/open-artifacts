@@ -400,8 +400,8 @@ export function showsRoleLinks(access: GeneralAccess): boolean {
 }
 
 /** The artifact is shared on the host: anyone named, or open past them. */
-export function isCloudShared(cloud: Pick<ShareCloudView, 'access' | 'members'>): boolean {
-  return cloud.access !== 'restricted' || cloud.members.length > 0;
+export function isCloudShared(cloud: Pick<ShareCloudView, 'access' | 'members' | 'shared'>): boolean {
+  return cloud.shared ?? (cloud.access !== 'restricted' || cloud.members.some((member) => !member.inactive));
 }
 
 /**

@@ -24,7 +24,10 @@ import { forHost } from './model.ts';
  * time a card says) is when it last changed, as the site's list always said.
  */
 export function siteArtifact(a: Partial<ArtifactView>): PageArtifact {
-  return pageView({ ...a, openedAt: a.openedAt ?? a.contentAt ?? a.updatedAt ?? a.createdAt ?? null }, '');
+  const page = pageView({ ...a, openedAt: a.openedAt ?? a.contentAt ?? a.updatedAt ?? a.createdAt ?? null }, '');
+  // A site's shared flag refers to this site. Only a daemon's older shared flag meant the LAN.
+  if (!page.shares) page.shares = a.shared ? [{ site: 'web', sync: 'live', url: null }] : [];
+  return page;
 }
 
 /** The library events the page reads its list again for: the artifacts, and the folders. */
@@ -160,6 +163,8 @@ export function siteHost(env: SiteHostEnv): PageHost {
 export const SITE_WORDS: Readonly<Partial<Record<Key, MessageKey>>> = Object.freeze({
   // Deleting moves it to the site's trash (restored from Trash, or Undo).
   'action.delete': 'moveToTrash',
+  'site.web': 'siteHere',
+  'action.copy': 'copyAddress',
   'delete.title': 'siteTrashTitle',
   'delete.moves': 'siteTrashBody',
   'delete.confirm': 'moveToTrash',

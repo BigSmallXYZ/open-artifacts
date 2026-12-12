@@ -26,6 +26,8 @@ export const latestOf = (updates: readonly { latest: string }[]): string =>
 
 /** One site an artifact is shared on, as a list shows it (the daemon's `ShareTargetSummary`). */
 export interface PageShare {
+  /** Effective access beyond the owner. Null means unconfirmed, absent on older daemons. */
+  shared?: boolean | null;
   /** The site's id: `local` (this computer's network), `official` (the built-in site), or the name the person gave it. */
   site: string;
   /** `snapshot` (people see the revision last sent) or `live`. */

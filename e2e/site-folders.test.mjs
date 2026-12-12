@@ -190,6 +190,14 @@ describe('library folders on a site', { skip: skip() }, () => {
     assert.ok(await page.waitFor(`!!${q(`${SHARE} [data-folder-share]`)}`, 10000), 'the Share dialog reads who has access');
   };
 
+  // Capture the button's value without touching the system clipboard. Invitations stay in this fixture.
+  const copyFrom = async (page, label, expected) => {
+    await page.evaluate(`window.copied = null; navigator.clipboard.writeText = async value => { window.copied = value; }`);
+    await clickText(page, '[data-share-copy] button', label);
+    assert.ok(await page.waitFor('!!window.copied', 5000), label);
+    assert.ok((await page.evaluate('window.copied')) === expected, label);
+  };
+
   it('(a) a folder made with New takes an artifact; its page is /f/<id>, on a reload too, and Back goes home', T, async () => {
     const page = await homeOf(ANN);
     try {
@@ -292,6 +300,39 @@ describe('library folders on a site', { skip: skip() }, () => {
     }
   });
 
+  it('shows inherited access separately and gives out only an invitation for this artifact', T, async () => {
+    const route = '/a/' + ids.alpha;
+    const pop = '[data-share-pop]';
+    const panel = async (email) => {
+      const page = await homeOf(email, route + '?panel=share', `!!${q('header button[aria-label="Share"]')}`);
+      assert.ok(await page.waitFor(`!!${q('[data-share-copy]')}`, 10000));
+      return page;
+    };
+    const owner = await panel(ANN);
+    try {
+      assert.ok(await owner.evaluate(`!!${q('[data-share-dot]')}`));
+      assert.match(await owner.evaluate(`${q('[data-share-inherited]')}.innerText`), /Team[\s\S]*bob/i);
+      assert.equal(await owner.evaluate(`${q('[data-share-inherited] a')}.href`), ctx.app + '/f/' + ids.team);
+      assert.doesNotMatch(await owner.evaluate(`${q(pop)}.innerText`), /Nobody else|Copy viewer invitation/);
+      await copyFrom(owner, 'Copy artifact address', ctx.app + route);
+    } finally {
+      await owner.close();
+    }
+    const result = await api(ANN, 'artifact.share', { id: ids.alpha, access: 'link', links: { viewer: true, editor: true } });
+    try {
+      const reader = await panel(BOB);
+      try {
+        assert.ok(!(await reader.evaluate(`!!${q('[data-share-link=editor], [data-share-member-remove]')}`)));
+        await copyFrom(reader, 'Copy viewer invitation', result.links.viewer.url);
+        await copyFrom(reader, 'Copy artifact address', ctx.app + route);
+      } finally {
+        await reader.close();
+      }
+    } finally {
+      await api(ANN, 'artifact.share', { id: ids.alpha, access: 'restricted' });
+    }
+  });
+
   it('(c) a move into or out of the shared folder asks first; Cancel changes nothing', T, async () => {
     const page = await homeOf(ANN);
     try {
@@ -345,6 +386,8 @@ describe('library folders on a site', { skip: skip() }, () => {
       assert.ok(await until(async () => (await folderShare(ids.team)).links.viewer?.on === true, 10000), 'the viewer link is on');
       ctx.link = (await folderShare(ids.team)).links.viewer.url;
       assert.match(ctx.link, /\/s\//);
+      await copyFrom(page, 'Copy folder address', ctx.app + '/f/' + ids.team);
+      await copyFrom(page, 'Copy viewer invitation', ctx.link);
 
       // Cat, signed in, opens the link.
       await (await homeOf(CAT)).close();

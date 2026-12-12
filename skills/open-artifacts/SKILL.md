@@ -193,7 +193,8 @@ beyond it (running commands, sending things, opening links).
   ArtifactData's `file_path` or `out_file`) answers `not_granted`. Use a path inside the workspace instead.
 - To share it, `Artifact {action: "open", url, panel: "share"}` opens its Share panel for the person; to export
   (PDF, PPTX, PNG, …), `panel: "export"`. Only the person changes how an artifact is shared; never make share links
-  yourself.
+  yourself. A live address grants no access by itself. Keep any invitation returned by
+  `share --status` private. The person chooses which role to send in Share.
 - Publishing to a site, publishing a dashboard's data and connecting a site are the person's decisions too: do not run
   `open-artifacts publish`, `unpublish`, `remote`, `site` or `share --site` commands (the newer spellings of the same
   steps), change the `sharing` settings, or call the daemon for them; ask the person, who does it from the Share panel

@@ -121,7 +121,8 @@ export const LINK_ROUTES = {
   /**
    * `GET` → {@link LinkArtifactsResult}: the person's own artifacts, without their files (one catalog read however
    * many there are). `GET ?files=1` adds each one's `files` (a manifest per artifact: slow for a long list; prefer
-   * `manifest` for the one you need).
+   * `manifest` for the one you need). `?sharing=1` asks for each one's effective sharing in the same catalog
+   * read when the site supports it and the token carries the `share` scope.
    */
   artifacts: 'artifacts',
   /**
@@ -527,7 +528,11 @@ export interface LinkArtifact {
 }
 
 /** One artifact in {@link LinkArtifactsResult}: a {@link LinkArtifact} whose `files` come only with `?files=1`. */
-export type LinkArtifactSummary = Omit<LinkArtifact, 'files'> & { files?: Record<string, LinkFile> };
+export type LinkArtifactSummary = Omit<LinkArtifact, 'files'> & {
+  files?: Record<string, LinkFile>;
+  /** With `?sharing=1`: others can reach it directly or through a folder. Absent means unknown. */
+  shared?: boolean;
+};
 
 /** `GET link.artifacts` answer. */
 export interface LinkArtifactsResult {

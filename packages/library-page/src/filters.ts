@@ -42,7 +42,7 @@ export function isFiltered(f: Filters): boolean {
  * older answer does not name).
  */
 export function sharedOn(a: Pick<PageArtifact, 'shared' | 'webShare' | 'shares'>): string[] {
-  if (a.shares) return [...new Set(a.shares.map((share) => share.site))];
+  if (a.shares) return [...new Set(a.shares.filter((share) => share.shared === undefined || share.shared).map((share) => share.site))];
   return [...(a.shared ? [LOCAL] : []), ...(a.webShare ? [WEB] : [])];
 }
 
@@ -108,6 +108,7 @@ export function visibleArtifacts(list: readonly PageArtifact[], { filters, query
     if (filters.types.length > 0 && !filters.types.includes(a.type)) return false;
     if (filters.projects.length > 0 && !filters.projects.includes(a.project ?? NO_PROJECT)) return false;
     if (filters.pinned && !a.pinned) return false;
+    if (filters.sharing === 'private' && a.shares?.some((share) => share.shared === null)) return false;
     if (filters.sharing !== 'any' && isShared(a) !== (filters.sharing === 'shared')) return false;
     if (filters.sharing === 'shared' && filters.site !== null && !sharedOn(a).includes(filters.site)) return false;
     if (!inRange(a.openedAt, filters.date, now)) return false;

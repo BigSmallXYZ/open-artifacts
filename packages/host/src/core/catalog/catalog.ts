@@ -58,7 +58,6 @@ import type {
 } from '../types.ts';
 import {
   GUEST_LINK_COLUMNS,
-  SHARED_HERE,
   SUBTREE_IDS,
   bumpSubtree,
   chainCte,
@@ -84,6 +83,7 @@ import {
   type ListedFolder,
 } from './folders.ts';
 import { migrate } from './schema.ts';
+import { artifactSharing, folderSharing, type SharingPolicy } from './sharing.ts';
 
 export * from './folders.ts';
 
@@ -789,6 +789,16 @@ export class Catalog {
     return new Map(rows.map((row) => [row.id, toArtifact(row)]));
   }
 
+  /** The linked computer sees only the person's own live artifacts. Include sharing in the same read if requested. */
+  async listOwnedArtifacts(owner: string, policy?: SharingPolicy): Promise<Array<Pick<ArtifactRow, 'id' | 'type' | 'title'> & { shared?: boolean }>> {
+    const shared = policy && artifactSharing(policy);
+    const rows = await this.driver.all<{ id: string; type: string; title: string; oa_shared: number | null }>(
+      `SELECT id, type, title, ${shared?.sql ?? 'NULL'} AS oa_shared FROM artifacts WHERE owner_user = ? AND trashed_at IS NULL ORDER BY updated_at DESC, id`,
+      [...(shared?.params ?? []), owner],
+    );
+    return rows.map(({ oa_shared, ...row }) => (oa_shared === null ? row : { ...row, shared: Number(oa_shared) === 1 }));
+  }
+
   /**
    * The artifacts a user sees in their library: the ones they own plus the
    * ones an unexpired user, verified-email, domain or group grant shares with
@@ -817,7 +827,7 @@ export class Catalog {
 
   /**
    * {@link listArtifactsFor} with what working out the person's role on each needs, in a fixed number of queries
-   * (five, however many artifacts and folders): the rows (each with whether it has any grant, for the Library's
+   * (five, however many artifacts and folders): the rows (each with its effective sharing, for the Library's
    * "shared" flag, and the folder it is in); the grants that name this person, on artifacts and on folders; their
    * link-guest rows, on artifacts and on folders, each with the link it names; their pins; and the folders they may
    * have a role in (with every folder inside one). Shares and links of artifacts and of folders come back from one
@@ -826,25 +836,27 @@ export class Catalog {
    */
   async listArtifactsWithAccess(
     user: GrantSubjectQuery,
-    options: { trashed?: boolean } = {},
+    options: { trashed?: boolean; sharing?: SharingPolicy } = {},
   ): Promise<{
-    rows: Array<ArtifactRow & { hasGrants: boolean; folderId: string | null }>;
+    rows: Array<ArtifactRow & { shared: boolean; folderId: string | null }>;
     grants: GrantRecord[];
     guests: GuestRecord[];
     links: LinkRecord[];
     pins: Set<string>;
     folders: FolderFacts & { folders: ListedFolder[] };
   }> {
-    const now = this.#iso();
+    const now = options.sharing?.at ?? this.#iso();
     const match = grantMatch(user, now);
     const reach = reachCte(user, now);
-    const hasGrants = 'EXISTS (SELECT 1 FROM grants g WHERE g.artifact_id = artifacts.id) AS oa_has_grants';
-    type Row = ArtifactDbRow & { oa_has_grants: number; folder_id: string | null };
+    const policy = options.sharing ?? { config: { linkMaxRole: 'editor', publicAccess: true }, at: now };
+    const shared = artifactSharing(policy);
+    const folder = folderSharing(policy);
+    type Row = ArtifactDbRow & { oa_shared: number; folder_id: string | null };
     const rows = options.trashed
-      ? await this.driver.all<Row>(`SELECT artifacts.*, ${hasGrants} FROM artifacts WHERE owner_user = ? AND trashed_at IS NOT NULL ORDER BY trashed_at DESC`, [user.id])
+      ? await this.driver.all<Row>(`SELECT artifacts.*, ${shared.sql} AS oa_shared FROM artifacts WHERE owner_user = ? AND trashed_at IS NOT NULL ORDER BY trashed_at DESC`, [...shared.params, user.id])
       : await this.driver.all<Row>(
-          `WITH RECURSIVE ${reach.sql} SELECT artifacts.*, ${hasGrants} FROM artifacts WHERE trashed_at IS NULL AND (owner_user = ? OR id IN (SELECT artifact_id FROM grants WHERE ${match.where}) OR id IN (SELECT artifact_id FROM guests WHERE user_id = ?) OR folder_id IN (SELECT id FROM oa_reach)) ORDER BY updated_at DESC, id`,
-          [...reach.params, user.id, ...match.params, user.id],
+          `WITH RECURSIVE ${reach.sql} SELECT artifacts.*, ${shared.sql} AS oa_shared FROM artifacts WHERE trashed_at IS NULL AND (owner_user = ? OR id IN (SELECT artifact_id FROM grants WHERE ${match.where}) OR id IN (SELECT artifact_id FROM guests WHERE user_id = ?) OR folder_id IN (SELECT id FROM oa_reach)) ORDER BY updated_at DESC, id`,
+          [...reach.params, ...shared.params, user.id, ...match.params, user.id],
         );
     const folderMatch = folderGrantMatch(user, now);
     type SharedGrantRow = GrantRow & { oa_on: 'artifact' | 'folder' };
@@ -859,7 +871,7 @@ export class Catalog {
         [user.id, user.id],
       ),
       this.pinnedBy(user.id),
-      this.driver.all<FolderDbRow & { oa_shared: number }>(`WITH RECURSIVE ${reach.sql} SELECT folders.*, ${SHARED_HERE} FROM folders WHERE id IN (SELECT id FROM oa_reach) ORDER BY created_at, id`, reach.params),
+      this.driver.all<FolderDbRow & { oa_shared: number }>(`WITH RECURSIVE ${reach.sql} SELECT folders.*, ${folder.sql} AS oa_shared FROM folders WHERE id IN (SELECT id FROM oa_reach) ORDER BY created_at, id`, [...reach.params, ...folder.params]),
     ]);
     const artifactGuests = guests.filter((row) => row.oa_on === 'artifact');
     const folderGuests = guests.filter((row) => row.oa_on === 'folder');
@@ -871,7 +883,7 @@ export class Catalog {
     }
     const opened = guestsAndLinks(folderGuests.map((row) => ({ link_id: row.link_id, folder_id: row.artifact_id, user_id: row.user_id!, joined_at: row.joined_at, l_folder: row.l_target, l_role: row.l_role, l_enabled: row.l_enabled, l_created_at: row.l_created_at })));
     return {
-      rows: rows.map((row) => ({ ...toArtifact(row), hasGrants: Number(row.oa_has_grants) === 1, folderId: row.folder_id ?? null })),
+      rows: rows.map((row) => ({ ...toArtifact(row), shared: Number(row.oa_shared) === 1, folderId: row.folder_id ?? null })),
       grants: grants.filter((row) => row.oa_on === 'artifact').map(toGrant),
       guests: artifactGuests.map(toGuest),
       links: [...links.values()],
@@ -883,6 +895,25 @@ export class Catalog {
         guests: opened.guests,
       },
     };
+  }
+
+  /** The same sharing flag as in the library, for one artifact. */
+  async artifactShared(id: string, policy: SharingPolicy): Promise<boolean> {
+    const shared = artifactSharing(policy);
+    const row = await this.driver.get<{ shared: number }>(`SELECT ${shared.sql} AS shared FROM artifacts WHERE id = ?`, [...shared.params, id]);
+    return Number(row?.shared) === 1;
+  }
+
+  /** Which folders in a chain are shared in their own right, including shares to people other than the asker. */
+  async sharedFolders(ids: readonly string[], policy: SharingPolicy, artifactId?: string): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const shared = folderSharing(policy, !!artifactId);
+    const join = artifactId ? 'JOIN artifacts ON artifacts.id = ?' : '';
+    const rows = await this.driver.all<{ id: string }>(
+      `SELECT folders.id FROM folders ${join} WHERE folders.id IN (SELECT value FROM json_each(?)) AND ${shared.sql}`,
+      [...(artifactId ? [artifactId] : []), JSON.stringify(ids), ...shared.params],
+    );
+    return new Set(rows.map((row) => row.id));
   }
 
   /** Records an edit: `updated_at` now, and the title and type release when given. */
@@ -1319,12 +1350,13 @@ export class Catalog {
    * folder inside one; each with whether it is shared by itself), the folder shares that name them, the folder links
    * they opened with those links, and their folder pins.
    */
-  async listFoldersWithAccess(user: GrantSubjectQuery): Promise<FolderFacts & { folders: ListedFolder[]; pins: Set<string> }> {
-    const now = this.#iso();
+  async listFoldersWithAccess(user: GrantSubjectQuery, policy: SharingPolicy = { config: { linkMaxRole: 'editor', publicAccess: true }, at: this.#iso() }): Promise<FolderFacts & { folders: ListedFolder[]; pins: Set<string> }> {
+    const now = policy.at;
+    const shared = folderSharing(policy);
     const reach = reachCte(user, now);
     const match = folderGrantMatch(user, now);
     const [folders, grants, opened, pins] = await Promise.all([
-      this.driver.all<FolderDbRow & { oa_shared: number }>(`WITH RECURSIVE ${reach.sql} SELECT folders.*, ${SHARED_HERE} FROM folders WHERE id IN (SELECT id FROM oa_reach) ORDER BY created_at, id`, reach.params),
+      this.driver.all<FolderDbRow & { oa_shared: number }>(`WITH RECURSIVE ${reach.sql} SELECT folders.*, ${shared.sql} AS oa_shared FROM folders WHERE id IN (SELECT id FROM oa_reach) ORDER BY created_at, id`, [...reach.params, ...shared.params]),
       this.driver.all<FolderGrantRow>(`SELECT * FROM folder_grants WHERE ${match.where} ORDER BY created_at, subject_kind, subject`, match.params),
       this.driver.all<FolderGuestLinkRow>(`SELECT ${GUEST_LINK_COLUMNS} FROM folder_guests fg LEFT JOIN folder_links fl ON fl.id = fg.link_id WHERE fg.user_id = ? ORDER BY fg.joined_at, fg.link_id`, [user.id]),
       this.folderPinsOf(user.id),
