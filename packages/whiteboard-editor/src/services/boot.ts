@@ -19,6 +19,7 @@ import { startDrawingLayers } from './drawing-layers.ts';
 import { startScreenParts } from './screen-parts.ts';
 import { startLayerPlace } from './layer-place.ts';
 import { startDrawingLooks } from './drawing-looks.ts';
+import { startWetStrokes } from './wet-strokes.ts';
 import { startAutoFit } from './auto-fit.ts';
 import { openedAtElement, openedAtGroup, openedAtPage, startElementDeepLinks } from './deep-links.ts';
 import { installClipboard } from './clipboard.ts';
@@ -152,6 +153,7 @@ function startServices(stops: Array<() => void>): void {
   stops.push(startEmbedBoard());
   stops.push(startExport());
   stops.push(startDrawingLooks());
+  stops.push(startWetStrokes());
   stops.push(startDrawingLayers());
   stops.push(startScreenParts());
   stops.push(startLayerPlace());

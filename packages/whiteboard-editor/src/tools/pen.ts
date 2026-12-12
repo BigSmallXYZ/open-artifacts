@@ -134,12 +134,13 @@ export function penPress(sample: PointerSample): Gesture | null {
   let lock: number | null = null;
   let frame = 0;
   const interaction = useInteraction.getState();
-  interaction.setInk({ color, width, filled: brush === undefined, ...(brush !== undefined ? { brush, points: [...samples] } : {}) });
+  const id = createElementId();
+  interaction.setInk({ color, width, filled: brush === undefined, ...(brush !== undefined ? { brush, points: [...samples], id } : {}) });
   interaction.setTransform('draw');
   const paint = (): void => {
     frame = 0;
     if (brush !== undefined) {
-      useInteraction.getState().setInk({ color, width, brush, points: [...samples] });
+      useInteraction.getState().setInk({ color, width, brush, points: [...samples], id });
       reportInkTrail(samples);
       return;
     }
@@ -201,7 +202,7 @@ export function penPress(sample: PointerSample): Gesture | null {
       finish();
       if (pressure) notePenStroke();
       const stroke = strokeFromSamples(samples, color, width, pressure ? factors : swell ? taperedEnd(factors, samples, swell) : undefined);
-      if (stroke) addElements([brush !== undefined ? { ...stroke, brush } : stroke], label, { select: false });
+      if (stroke) addElements([brush !== undefined ? { ...stroke, id, brush } : stroke], label, { select: false });
     },
     cancel() {
       finish();

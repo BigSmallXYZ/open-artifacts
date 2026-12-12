@@ -154,9 +154,10 @@ function layStretch(stretch: Stretch, corners: Float64Array, brush: Brush, targe
 /**
  * Lays a brush along `points` (a run, at least two points), its half width
  * `brush.half` pixels, swelling in and out over `brush.taper`. `seed` (16
- * bits) picks where the hair grain starts.
+ * bits) picks where the hair grain starts; the run gives up after `most`
+ * work.
  */
-export function brushRun(points: readonly (readonly [number, number])[], brush: Brush, seed: number, target: BrushTarget): void {
+export function brushRun(points: readonly (readonly [number, number])[], brush: Brush, seed: number, target: BrushTarget, most: number = MOST_DABS): void {
   let total = 0;
   for (let index = 1; index < points.length; index++) total += Math.hypot(points[index]![0] - points[index - 1]![0], points[index]![1] - points[index - 1]![1]);
   if (points.length < 2 || total < 0.05) return;
@@ -164,7 +165,7 @@ export function brushRun(points: readonly (readonly [number, number])[], brush: 
   const corners = new Float64Array(8);
   const reach = 0.5 + brush.soft / 2;
   let [travelled, normalX, normalY, half, work] = [0, 0, 0, 0, 0];
-  for (let index = 0; index < points.length && work < MOST_DABS; index++) {
+  for (let index = 0; index < points.length && work < most; index++) {
     const point = points[index]!;
     const before = points[Math.max(0, index - 1)]!;
     const after = points[Math.min(points.length - 1, index + 1)]!;

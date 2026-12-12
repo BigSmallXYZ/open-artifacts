@@ -98,6 +98,7 @@ import { isTypingTarget } from '../services/keyboard.ts';
 import { isComposingKey } from '@openartifactsai/ui/keys';
 import { closeSizeFields, openCropFields, useSizeFields } from '../services/size-fields.ts';
 import { dropCropAfterChange } from '../services/crop.ts';
+import { inkPaintsWet } from '../services/wet-ink.ts';
 import { driveFromHandle, surfaceOf } from './drive.ts';
 import { registerInkPath, useInteraction, type ArrowDraft, type GuideLine, type InkLook } from './store.ts';
 import {
@@ -330,7 +331,7 @@ function Marks({ camera, scheme, marquee, guides, hover, section, connect, hairl
             {draftLook.head !== undefined ? <path d={draftLook.head} /> : null}
           </g>
         ) : null}
-        {ink?.brush !== undefined && ink.points !== undefined ? (
+        {ink?.brush !== undefined && ink.points !== undefined && !inkPaintsWet(ink.brush) ? (
           <g className="wb-sel-brush">
             <BrushPaint stroke={{ points: ink.points, width: ink.width, color: ink.color, brush: ink.brush }} scheme={scheme} />
           </g>

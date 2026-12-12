@@ -44,6 +44,8 @@ export interface InkLook {
   filled?: boolean;
   brush?: StrokeBrush;
   points?: readonly number[];
+  /** The id the stroke will have. */
+  id?: string;
 }
 
 /** The interaction store's state. */

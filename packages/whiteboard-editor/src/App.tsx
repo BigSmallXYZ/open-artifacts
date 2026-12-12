@@ -26,6 +26,7 @@ import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import { BoardSurface } from './canvas/BoardSurface.tsx';
 import { BoardStop } from './canvas/BoardStop.tsx';
 import { CollabBoardLayer, CollabChrome, CollabOverlay, UploadPlaceholders } from './collab/index.ts';
+import { WetInk } from './elements/WetInk.tsx';
 import { JumpFlash } from './ui/JumpChrome.tsx';
 import { ZoomSheet } from './canvas/ZoomSheet.tsx';
 import { ElementsLayer } from './elements/ElementsLayer.tsx';
@@ -156,6 +157,7 @@ export function App() {
             overlay={ready ? <><SelectionOverlay /><CollabOverlay /><JumpFlash /><ZoomSheet /></> : null}
             elements={<ElementsLayer />}
           >
+            {ready && <WetInk />}
             {ready && <UploadPlaceholders />}
             {ready && <CollabBoardLayer />}
             {ready && <NextItemOffer />}

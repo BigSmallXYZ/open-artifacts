@@ -485,6 +485,35 @@
   opacity: 0.92;
 }
 
+/* Wet brush paint covers its vector paint; that shows only after a short wait for the wet paint, or where it cannot be laid. */
+.wb-wet-vector[data-wb-wet="painted"],
+.wb-wet-vector[data-wb-wet="drying"] {
+  visibility: hidden;
+}
+
+.wb-wet-vector[data-wb-wet="waits"] {
+  animation: wb-wet-waits 0.3s ease 0.7s both;
+}
+
+@keyframes wb-wet-waits {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Strokes being drawn in wet paint, one canvas each, in board units. */
+.wb-wet-ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.wb-wet-ink-paint {
+  position: absolute;
+  mix-blend-mode: multiply;
+}
+
 /* The wide invisible path tools pick lines up by. */
 .wb-hit {
   fill: none;
@@ -1304,7 +1333,8 @@ html[data-wb-file-drag] .wb-html-frame {
 /* ---- Dark scheme ------------------------------------------------------------ */
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .wb-stroke {
+  :root:not([data-theme="light"]) .wb-stroke,
+  :root:not([data-theme="light"]) .wb-wet-ink-paint {
     mix-blend-mode: normal;
   }
   :root:not([data-theme="light"]) .wb-image:not(.wb-image-plain) {
@@ -1322,7 +1352,8 @@ html[data-wb-file-drag] .wb-html-frame {
   }
 }
 
-:root[data-theme="dark"] .wb-stroke {
+:root[data-theme="dark"] .wb-stroke,
+:root[data-theme="dark"] .wb-wet-ink-paint {
   mix-blend-mode: normal;
 }
 :root[data-theme="dark"] .wb-image:not(.wb-image-plain) {

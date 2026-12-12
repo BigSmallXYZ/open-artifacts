@@ -9041,4 +9041,200 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       } finally { await p.close(); }
     });
   });
+
+  describe('whiteboard draw tools: wet brushes', { skip: noBrowser }, () => {
+    let board, boardUrl;
+    const tools = '[aria-label="Board tools"]';
+    const draw = `document.querySelector('${tools} button[aria-label="Draw"]')`;
+    const slot = name => `document.querySelector('.wb-case [data-slot="${name}"]')`;
+    const stroke = id => `document.querySelector('.wb-layer [data-wb-id="${id}"]')?.closest('svg')`;
+    const strokes = () => fs.readdirSync(path.join(board, 'db/elements')).map(name => ({ id: name.replace(/\.json$/, ''), ...JSON.parse(fs.readFileSync(path.join(board, 'db/elements', name), 'utf8')) })).filter(el => el.type === 'stroke');
+    const mouse = (p, type, x, y, buttons) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: 1 });
+    const frame = p => p.evaluate('new Promise(done => requestAnimationFrame(() => done(1)))');
+    /** Opaque pixels of a stroke's wet painting (`null` without one). */
+    const wetPixels = (p, id) => p.evaluate(`(async () => {
+      const image = ${stroke(id)}?.querySelector('image.wb-wet');
+      if (!image) return null;
+      const img = new Image();
+      img.src = image.getAttribute('href');
+      await img.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+      return n;
+    })()`);
+    /** Opaque pixels on the drawing layer, and whether the vector paint of the stroke in hand shows. */
+    const live = p => p.evaluate(`(() => {
+      const c = document.querySelector('.wb-wet-ink canvas');
+      let n = 0;
+      if (c) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; }
+      return { canvases: document.querySelectorAll('.wb-wet-ink canvas').length, pixels: n, vector: document.querySelector('.wb-sel-brush') !== null };
+    })()`);
+    const fresh = async (query = '') => {
+      const p = await browser.load(boardUrl + '?open_artifacts_bench=1' + query, { ready });
+      assert.ok(await p.waitFor(`${stroke('mk')} != null && window.__openArtifactsWhiteboard !== undefined`, 10000));
+      return p;
+    };
+    const pick = async (p, name) => {
+      if (await p.evaluate(`${slot(name)} === null`)) await clickOn(p, draw);
+      await clickOn(p, slot(name));
+      assert.ok(await p.waitFor(`${slot(name)}?.getAttribute('aria-pressed') === 'true'`, 3000), `${name} is in hand`);
+    };
+    /** Draws a wavy line, giving what the drawing layer showed halfway, and the new stroke. */
+    const scribble = async (p, y) => {
+      const before = new Set(strokes().map(el => el.id));
+      await mouse(p, 'mouseMoved', 250, y, 0);
+      await mouse(p, 'mousePressed', 250, y, 1);
+      let halfway;
+      for (let i = 1; i <= 20; i++) {
+        await mouse(p, 'mouseMoved', 250 + i * 25, y + Math.sin(i / 3) * 20, 1);
+        await frame(p);
+        if (i === 12) halfway = await live(p);
+      }
+      await mouse(p, 'mouseReleased', 750, y, 0);
+      let made;
+      assert.ok(await until(() => (made = strokes().find(el => !before.has(el.id))) !== undefined, 5000), 'the stroke is stored');
+      return { halfway, made };
+    };
+    const wave = Array.from({ length: 31 }, (_, i) => [i * 15, Math.round(Math.sin(i / 5) * 16)]).flat();
+
+    before(async () => {
+      board = tmpDir('whiteboard-wet-brushes');
+      for (const sub of ['db/elements', 'db/board']) fs.mkdirSync(path.join(board, sub), { recursive: true });
+      const elements = {
+        pc: { type: 'stroke', x: -250, y: -150, points: wave, color: 'ink', width: 10, brush: 'pencil' },
+        mk: { type: 'stroke', x: -250, y: -60, points: wave, color: 'purple', width: 18, brush: 'marker' },
+        wc: { type: 'stroke', x: -250, y: 40, points: wave, color: 'blue', width: 30, brush: 'watercolor' },
+        hl: { type: 'stroke', x: -250, y: 140, points: wave, color: '#ffd43b', width: 28, brush: 'highlighter' },
+        pn: { type: 'stroke', x: -250, y: 230, points: wave, color: 'green', width: 6 },
+      };
+      fs.writeFileSync(path.join(board, 'db/board/meta.json'), JSON.stringify({ v: 1, title: 'Wet brushes', order: Object.keys(elements) }));
+      for (const [id, el] of Object.entries(elements)) fs.writeFileSync(path.join(board, 'db/elements', id + '.json'), JSON.stringify(el));
+      ({ url: boardUrl } = await run.json(['open', board, '--type', 'whiteboard', '--json']));
+    });
+
+    after(async () => {
+      await run?.run(['stop', board]);
+    });
+
+    it('paints crayon, marker and brush strokes in wet paint, the highlighter and the plain pen in vector paint', async () => {
+      const p = await fresh();
+      try {
+        for (const id of ['pc', 'mk', 'wc']) {
+          assert.ok(await p.waitFor(`${stroke(id)}?.querySelector('.wb-wet-vector')?.dataset.wbWet === 'painted'`, 10000), `${id} shows wet paint`);
+          assert.ok((await wetPixels(p, id)) > 2000, `${id} has paint`);
+          assert.equal(await p.evaluate(`getComputedStyle(${stroke(id)}.querySelector('.wb-wet-vector')).visibility`), 'hidden', `${id} hides its vector paint`);
+        }
+        for (const id of ['hl', 'pn']) {
+          assert.equal(await p.evaluate(`${stroke(id)}.querySelector('image.wb-wet, .wb-wet-vector')`), null, `${id} draws vector paint`);
+          assert.ok(await p.evaluate(`${stroke(id)}.querySelectorAll('.wb-stroke-ink').length > 0`));
+        }
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('lays wet paint as a marker, a brush or a crayon draws, and keeps it until the stroke shows its own', { timeout: 60000 }, async () => {
+      const p = await fresh();
+      try {
+        for (const [name, y] of [['marker', 470], ['watercolor', 540], ['pencil', 610]]) {
+          await pick(p, name);
+          const { halfway, made } = await scribble(p, y);
+          assert.equal(halfway.canvases, 1, `${name}: the stroke in hand has a canvas`);
+          assert.ok(halfway.pixels > 1500, `${name}: wet paint as it draws: ${JSON.stringify(halfway)}`);
+          assert.equal(halfway.vector, false, `${name}: no vector paint as it draws`);
+          assert.equal(made.brush, name);
+          assert.equal(made.wet, undefined, `${name}: no paint recipe is written`);
+          assert.ok(await p.waitFor(`${stroke(made.id)}?.querySelector('.wb-wet-vector')?.dataset.wbWet === 'painted'`, 10000), `${name}: the stroke shows wet paint`);
+          assert.ok(await p.waitFor(`document.querySelectorAll('.wb-wet-ink canvas').length === 0`, 5000), `${name}: the drawing layer lets it go`);
+        }
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('lets go of the wet paint in hand on Escape, and of a drying stroke that is undone', { timeout: 60000 }, async () => {
+      const p = await fresh();
+      try {
+        await pick(p, 'watercolor');
+        const before = strokes().length;
+        await mouse(p, 'mouseMoved', 250, 470, 0);
+        await mouse(p, 'mousePressed', 250, 470, 1);
+        for (let i = 1; i <= 8; i++) { await mouse(p, 'mouseMoved', 250 + i * 30, 470 + i * 4, 1); await frame(p); }
+        assert.equal((await live(p)).canvases, 1);
+        await p.press('Escape');
+        assert.ok(await p.waitFor(`document.querySelectorAll('.wb-wet-ink canvas').length === 0`, 2000), 'Escape drops the paint in hand');
+        await mouse(p, 'mouseReleased', 490, 502, 0);
+        await new Promise(done => setTimeout(done, 300));
+        assert.equal(strokes().length, before, 'no stroke is made');
+        await pick(p, 'marker');
+        const { made } = await scribble(p, 540);
+        await p.press('z', process.platform === 'darwin' ? { meta: true } : { ctrl: true });
+        assert.ok(await until(() => !strokes().some(el => el.id === made.id), 5000), 'the stroke is undone');
+        assert.ok(await p.waitFor(`document.querySelectorAll('.wb-wet-ink canvas').length === 0 && ${stroke(made.id)} == null`, 3000), 'nothing of it stays');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('draws brush strokes in vector paint while pictures are paused, but a marker still draws wet', { timeout: 60000 }, async () => {
+      const p = await fresh();
+      try {
+        await p.evaluate("sessionStorage.setItem('wb-load:' + location.pathname + ':paused', '1'); 1");
+        await p.cdp('Page.reload', {});
+        assert.ok(await p.waitFor(`document.querySelector('.wb-recovery') !== null && ${stroke('mk')} != null`, 10000), 'pictures are paused');
+        await new Promise(done => setTimeout(done, 500));
+        for (const id of ['pc', 'mk', 'wc']) {
+          assert.equal(await p.evaluate(`${stroke(id)}.querySelector('image.wb-wet, .wb-wet-vector')`), null, `${id} draws vector paint`);
+          assert.ok(await p.evaluate(`${stroke(id)}.querySelectorAll('.wb-stroke-ink').length > 0`));
+        }
+        await pick(p, 'pencil');
+        const crayon = await scribble(p, 470);
+        assert.deepEqual([crayon.halfway.canvases, crayon.halfway.vector], [0, true], 'a crayon draws vector paint');
+        await pick(p, 'marker');
+        const marker = await scribble(p, 540);
+        assert.deepEqual([marker.halfway.canvases, marker.halfway.vector], [1, false], 'a marker draws wet paint');
+        assert.ok(await p.waitFor(`document.querySelectorAll('.wb-wet-ink canvas').length === 0`, 1000), 'its paint goes once it is down');
+        assert.equal(await p.evaluate(`${stroke(marker.made.id)}.querySelector('image.wb-wet')`), null, 'and the stroke draws vector paint');
+        await p.evaluate("document.querySelector('.wb-recovery button').click(); 1");
+        assert.ok(await p.waitFor(`${stroke('mk')}?.querySelector('.wb-wet-vector')?.dataset.wbWet === 'painted'`, 10000), 'wet paint is back with the pictures');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('paints brush strokes in wet paint in the PNG', { timeout: 60000 }, async () => {
+      const p = await fresh();
+      try {
+        const picture = await p.evaluate(`window.__openArtifactsWhiteboard.picture('png')`, { timeout: 30000 });
+        assert.ok(picture, 'no picture');
+        // Vector paint fills a stroke with a few flat shades (one per layer); wet paint varies across it.
+        const shades = await p.evaluate(`(async () => {
+          const img = new Image();
+          img.src = 'data:image/png;base64,${picture}';
+          await img.decode();
+          const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          const d = ctx.getImageData(0, 0, c.width, c.height).data;
+          const kinds = { blue: (r, g, b) => b > r + 40 && b > g + 15, purple: (r, g, b) => r > g + 25 && b > g + 25 };
+          const out = {};
+          for (const [name, is] of Object.entries(kinds)) {
+            const inside = i => i >= 0 && i < d.length && is(d[i], d[i + 1], d[i + 2]);
+            const values = [];
+            for (let y = 3; y < c.height - 3; y++) for (let x = 3; x < c.width - 3; x++) {
+              const i = (y * c.width + x) * 4;
+              if ([0, -3, 3].every(dy => [0, -3, 3].every(dx => inside(i + (dy * c.width + dx) * 4)))) values.push(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]);
+            }
+            out[name] = { count: values.length, levels: new Set(values.map(Math.round)).size };
+          }
+          return out;
+        })()`);
+        for (const name of ['blue', 'purple']) {
+          assert.ok(shades[name].count > 500, `the ${name} stroke is in the picture: ${JSON.stringify(shades)}`);
+          assert.ok(shades[name].levels > 10, `the ${name} stroke is wet paint: ${JSON.stringify(shades)}`);
+        }
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+  });
 });

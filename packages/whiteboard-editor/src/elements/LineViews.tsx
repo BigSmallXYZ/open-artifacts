@@ -44,7 +44,7 @@ import {
   type StrokeElement,
 } from '@openartifactsai/whiteboard-core';
 import { arrowPathData, elementInkColor, labelInkColor } from '../export/look.ts';
-import { BrushPaint } from './BrushPaint.tsx';
+import { WetStrokePaint } from './WetStrokePaint.tsx';
 import { isRightToLeftText } from '../export/text-layout.ts';
 import { reportMeasure } from '../state/measures.ts';
 import { useColorScheme } from '../state/theme.ts';
@@ -78,7 +78,7 @@ export const StrokeView = memo(function StrokeView({ element }: { element: Strok
   return (
     <svg {...item} className="wb-el wb-stroke" data-wb-brush={brush} style={style} viewBox={`${bounds.x - element.x} ${bounds.y - element.y} ${bounds.w} ${bounds.h}`}>
       {brush !== undefined ? (
-        <BrushPaint stroke={{ points: element.points, width: element.width, color: element.color, brush }} scheme={scheme} />
+        <WetStrokePaint element={element} brush={brush} scheme={scheme} />
       ) : drawing.filled ? (
         <path className="wb-stroke-ink" d={drawing.d} style={{ fill: color, stroke: 'none' }} />
       ) : (

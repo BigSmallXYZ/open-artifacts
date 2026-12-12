@@ -29,7 +29,7 @@ export interface LookJobResult {
 let faithfulCanvas: boolean | undefined;
 
 /** Whether this thread's canvases give pixels back as written (checked once). */
-function canvasIsFaithful(): boolean {
+export function canvasIsFaithful(): boolean {
   if (faithfulCanvas === undefined) {
     const ctx = new OffscreenCanvas(8, 8).getContext('2d', { willReadFrequently: true });
     faithfulCanvas = ctx !== null && canvasReadsBackFaithfully(ctx);

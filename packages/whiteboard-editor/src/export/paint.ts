@@ -134,6 +134,7 @@ import { sketchWordInk } from '../lib/screen-sketch.ts';
 import { embedPageBox, EMBED_PAGE_INSET } from '../lib/embed-shots.ts';
 import { pencilGrainTile } from '../lib/pencil-grain.ts';
 import type { ExportFrame } from './frame.ts';
+import { wetStrokePictures, type WetStrokePictures } from './wet-strokes.ts';
 import {
   EXPORT_CARD_COLORS,
   FACE_STICKER_RING_COLOR,
@@ -189,6 +190,8 @@ export interface PaintOptions {
   flowPhase?: number;
   /** A picture of some items rather than of the board: no title bar or grid, and the paper behind them only when `paper`. */
   itemsOnly?: { paper: boolean };
+  /** Wet paint of brush strokes shared by several pictures (the frames of an animation); else each picture paints its own. */
+  wetStrokes?: WetStrokePictures;
 }
 
 /** What a card of one of the board's pages shows. */
@@ -287,6 +290,7 @@ interface PaintScope {
   backdrops: ReadonlyMap<string, TextBackdrop>;
   dark: boolean;
   palette: (typeof BOARD_THEME_COLORS)[ColorScheme];
+  wet: WetStrokePictures;
 }
 
 /** Paints an arrow: its line (knocked out under text it crosses), heads and label. */
@@ -814,9 +818,18 @@ function paintImage(scope: PaintScope, el: ImageElement, turn: number): void {
   ctx.restore();
 }
 
-/** Paints a brush stroke as its vector layers (see `brush-strokes.ts`). */
+/** Paints a brush stroke: in wet paint for the crayon, the marker and the brush (`wet-strokes.ts`), else as its vector layers (see `brush-strokes.ts`). */
 function paintBrushStroke(scope: PaintScope, el: StrokeElement, brush: StrokeBrush): void {
   const { ctx } = scope;
+  const wet = scope.wet.paint(el, scope.options.scheme, scope.options.frame.scale);
+  if (wet !== undefined) {
+    ctx.save();
+    ctx.translate(el.x, el.y);
+    if (!scope.dark) ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(wet.image, wet.left, wet.top, wet.w, wet.h);
+    ctx.restore();
+    return;
+  }
   const drawing = brushStrokeDrawing({ points: el.points, width: el.width, color: el.color, brush }, scope.options.scheme);
   ctx.save();
   ctx.translate(el.x, el.y);
@@ -965,6 +978,7 @@ export function drawBoardCanvas(options: PaintOptions): HTMLCanvasElement {
     backdrops: textBackdrops(withMeasuredNoteHeights(elements, measures), measures, scheme),
     dark: scheme === 'dark',
     palette,
+    wet: options.wetStrokes ?? wetStrokePictures(),
   };
 
   const items = options.itemsOnly;
@@ -1022,6 +1036,7 @@ export function drawBoardCanvas(options: PaintOptions): HTMLCanvasElement {
   }
   paintSectionTitles(scope);
   ctx.restore();
+  if (options.wetStrokes === undefined) scope.wet.release();
   return canvas;
 }
 
