@@ -20,6 +20,9 @@ Open Artifacts ships with **9 built-in artifact types**. Each type combines a pl
 
 Design supports area comments that follow the reviewed part of a layout and tell your agent which elements were inside.
 
+In Motion, open **Version history** from the top bar to preview earlier cuts. Restoring one creates a
+new version.
+
 ### Making one without an agent
 
 The home page's type tiles, under **Make something new**, offer every type you can make (Open Artifacts Desktop's

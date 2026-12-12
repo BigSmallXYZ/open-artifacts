@@ -28,6 +28,7 @@ import { RenameDialog } from './versions/RenameDialog.tsx';
 import { ShortcutHelp } from './keyboard/ShortcutHelp.tsx';
 import { FilmFind } from './find/FilmFind.tsx';
 import { ObjectMenu } from './objects/ObjectMenu.tsx';
+import { FilmHistoryDialog } from './history/FilmHistoryDialog.tsx';
 import { CustomRatioDialog } from './versions/CustomRatioDialog.tsx';
 import { ViewGrid } from './versions/ViewGrid.tsx';
 import { ViewStrip } from './versions/ViewStrip.tsx';
@@ -87,6 +88,7 @@ function VideoPage(): ReactElement {
       <RenameDialog />
       <ShortcutHelp />
       <CustomRatioDialog />
+      <FilmHistoryDialog />
     </div>
   );
 }

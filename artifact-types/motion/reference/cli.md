@@ -86,6 +86,9 @@ you and changes the sharing.
 
 ## History
 
+On a standalone page, **More → Version history** opens the list of saves. Pick a save to inspect the files or
+preview the film without sound. Restoring waits for current edits to finish saving and needs permission from the host.
+
 Every change to the film is kept in `<root>/history/`: one version per burst of edits by one author (the person in
 the page, you, or the original files), the newest 500. `open-artifacts history <root> [--json]` lists them, newest
 first, with who made each and what it changed; `open-artifacts history <root> show <n> <path>` prints a file as version

@@ -229,9 +229,8 @@ Sharing is the person's: `Artifact {action: "open", url, panel: "share"}` opens 
 A source ZIP the person gives you (this type's, or one Motion on claude.ai exported) becomes a new film with Open
 Artifacts' own `open-artifacts import <file.zip>`: the same page says what comes back.
 
-Every change to the film is kept in its history, and the page can undo your last turn's changes in one step: that is
-theirs to press. Asked to undo or go back, to archive a film, to share it on the local network from the command line,
-or to keep it in git: `reference/cli.md`. Never commit, push or open a PR unless asked.
+**Version history** lets people preview and restore earlier saves where supported. Leave undo to them.
+For undo, restore, archives, LAN sharing or git, read `reference/cli.md`. Never commit, push or open a PR unless asked.
 
 ## The references
 

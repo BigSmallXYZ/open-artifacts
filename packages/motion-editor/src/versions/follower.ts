@@ -4,10 +4,10 @@
  */
 
 import { decodeFilm, playSeconds, type PlaySeconds } from '@openartifactsai/motion-core';
-import type { StageFilm, StageMeta } from '@openartifactsai/motion-stage';
+import type { StageMeta } from '@openartifactsai/motion-stage';
 import runtime from 'virtual:motion-stage-runtime';
 import { applyFilmRecords } from '../engine/applied-film.ts';
-import { filmStageFaces } from '../engine/film-faces.ts';
+import { filmStageFaces, type FilmFontsIo } from '../engine/film-faces.ts';
 import { readFilmRecords } from '../engine/records.ts';
 import { buildStageFilm, stageKey } from '../engine/stage-film.ts';
 import { StageController } from '../engine/stage-controller.ts';
@@ -23,17 +23,17 @@ const loadTurns = new LoadTurns();
 const LOAD_TURN_MS = 20_000;
 
 /** The stage film a view's documents make, and a key that changes when it does; `null` when there is no film yet. */
-export async function viewStageFilm(documents: FilmDocuments): Promise<{ film: StageFilm; key: string } | null> {
+export async function viewStageFilm(documents: FilmDocuments, fontsIo: FilmFontsIo = pageFontsIo) {
   const film = decodeFilm(documents);
   if (film.script.trim() === '') return null;
   const records = readFilmRecords(film);
   const applied = applyFilmRecords(film, records);
-  const fonts = await filmStageFaces(applied.script, applied.modules, pageFontsIo);
-  const { stageFilm } = await buildStageFilm(film, { script: applied.script, modules: applied.modules, faces: fonts.faces }, 'final', {
+  const fonts = await filmStageFaces(applied.script, applied.modules, fontsIo);
+  const { stageFilm, missing } = await buildStageFilm(film, { script: applied.script, modules: applied.modules, faces: fonts.faces }, 'final', {
     bytes: assetBytes,
     url: assetUrl,
   });
-  return { film: stageFilm, key: stageKey(film) };
+  return { film: stageFilm, key: stageKey(film), source: film, records, missing };
 }
 
 /** A soundless player of one view in a container of the page's. */
