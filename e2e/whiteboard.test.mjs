@@ -2298,12 +2298,13 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await p.evaluate("void document.querySelector('[data-wb-bar=\"selection\"] button[aria-label=\"Crop\"]').focus()");
       await p.press('Enter');
       assert.ok(await p.waitFor("document.querySelector('[data-wb-size-fields]')", 3000), 'Crop pressed from the keyboard opens the Exact crop fields');
+      // The fields mount before focus moves. Wait on every entry before sending Tab.
+      assert.ok(await p.waitFor(`${focused} === 'Left, percent cropped'`, 2000), 'the fields take the keys, Left first');
     };
     try {
       assert.ok(await p.waitFor("document.querySelector('#wb-pic img')?.naturalWidth === 2", 5000));
       await clickOn(p, "document.querySelector('#wb-pic')", 'the picture');
       await cropFromKeys();
-      assert.ok(await p.waitFor(`${focused} === 'Left, percent cropped'`, 2000), 'the fields take the keys, Left first');
       assert.match(await p.evaluate(said), /^Cropping\. Tab for the next field, .+ when done\. Escape closes the fields\.$/);
       assert.equal(await p.evaluate("document.querySelector('[data-wb-crop-toggle=\"fields\"]')?.getAttribute('aria-expanded')"), 'true');
 
