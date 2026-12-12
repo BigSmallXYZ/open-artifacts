@@ -13,6 +13,7 @@ import {
   type ArtifactView,
   type AskRequest,
   type AssignArtifactResult,
+  type FoldersResponse,
   type SessionModelsResult,
   type StartSessionResult,
   type HarnessesResponse,
@@ -124,6 +125,8 @@ export interface OpenResult {
 export interface LibraryApi {
   /** `GET artifacts`: every artifact. */
   artifacts(): Promise<ArtifactView[]>;
+  /** `GET folders`: the folders this person can open. */
+  folders(): Promise<FoldersResponse>;
   /** `GET artifact?id=`: one artifact with its folder size. */
   artifact(id: string): Promise<ArtifactDetail>;
   /** `GET types`: the installed types and their roots. */
@@ -395,6 +398,7 @@ export function createLibraryApi(options: LibraryApiOptions = {}): LibraryApi {
       return Array.isArray(out.artifacts) ? out.artifacts : [];
     },
     artifact: (id) => call<ArtifactDetail>(LIBRARY_ROUTES.artifact, { query: { id } }),
+    folders: () => call<FoldersResponse>(LIBRARY_ROUTES.folders),
     async types() {
       const out = await call<Partial<TypesResponse>>(LIBRARY_ROUTES.types);
       return { roots: Array.isArray(out.roots) ? out.roots : [], types: Array.isArray(out.types) ? out.types : [], ...(Array.isArray(out.projects) ? { projects: out.projects } : {}) };

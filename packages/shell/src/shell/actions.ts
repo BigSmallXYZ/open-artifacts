@@ -3,9 +3,11 @@
  * their results written to the store and failures shown as toasts.
  */
 
-import { artifactIdOf, type ArtifactRequest, type ArtifactView, type FrameDeniedReason, type GrantAskEvent, type HostDestination, type ShareView, type ShareRequest, type ShellBoot, type WebShareStatusView } from '@openartifactsai/protocol';
+import { artifactIdOf, type ArtifactDetail, type ArtifactRequest, type ArtifactView, type FrameDeniedReason, type GrantAskEvent, type HostDestination, type ShareView, type ShareRequest, type ShellBoot, type WebShareStatusView } from '@openartifactsai/protocol';
 import { errorToast, toast } from '@openartifactsai/ui';
 import { ApiError, answerOf, api, errorText, subscribeLibraryEvents } from '../lib/api.ts';
+import { folderListHref, openingFolder, readingFolder } from '../home/folder-address.ts';
+import { rememberTrash } from '../lib/trash-notice.ts';
 import { copyText, fileNameOf } from '../lib/format.ts';
 import { t, type MessageKey } from '../lib/i18n.ts';
 import { thumbnailProblem, wordsProblem } from '../lib/thumbnail-picture.ts';
@@ -32,6 +34,7 @@ import { offersWebShare, webShareFailureText, type WebShareFailure } from '../li
 import { answerOf as grantAnswerOf, coveredAsks, isRequestAsk, withPending, type GrantAnswer } from './grant.ts';
 import { answerRequestAsk } from './sample-permission.ts';
 import { installVitals, mark, takePrefetch, type Phase } from './preboot.ts';
+import { expectRemoval } from './broker.ts';
 import { filesChanged, openExternal, renameInPage, toHost } from './bridge.ts';
 import { hostPickThumbnail, hostRename } from './details-host.ts';
 import { useShell, type WebShareState } from './store.ts';
@@ -197,21 +200,26 @@ let artifactRead = 0;
 let titleWrite = 0;
 
 /** Reloads the artifact's library record. */
-export async function refreshArtifact(): Promise<void> {
+export async function refreshArtifact(): Promise<ArtifactDetail | null> {
   const read = ++artifactRead;
   try {
     const artifact = await api.artifact(bootOf().id);
-    if (read !== artifactRead || artifact.id !== useShell.getState().boot?.id) return;
+    if (read !== artifactRead || artifact.id !== useShell.getState().boot?.id) return null;
     useShell.getState().setArtifact(artifact);
     // Where the host says this tab's requests stand, read whole: what an event missed (a reload, a reconnect) is here.
     followSent(artifact.requests);
+    return artifact;
   } catch {
     // Keep what we had: the bar still works on the boot.
+    return null;
   }
 }
 
 /** Loads every artifact for Switch artifact. */
 export async function loadLibrary(): Promise<void> {
+  // Guests can use the reading view's own tree, but have no personal library.
+  const cloud = useShell.getState().boot?.cloud;
+  if (cloud && !cloud.user) return;
   try {
     useShell.getState().setLibrary(await api.artifacts());
   } catch {
@@ -328,20 +336,43 @@ export async function duplicate(): Promise<void> {
   }
 }
 
-/** Hands the Shell back to the host, or goes to all artifacts. */
+/** Return to the folder that opened this view, even if the artifact was moved or deleted in the meantime. */
+export async function returnToLibrary(): Promise<void> {
+  const boot = bootOf();
+  const from = (boot.cloud && readingFolder(location.pathname, boot.id)) ?? openingFolder(history, boot.id);
+  if (from) {
+    try {
+      const { folders } = await api.folders();
+      if (folders.some((folder) => folder.id === from)) {
+        location.assign(folderListHref(from, !!boot.cloud));
+        return;
+      }
+    } catch {
+      // Access may have changed, or the folders route may not be available.
+    }
+  }
+  location.assign('/');
+}
+
+/** Hands the Shell back to the host, or goes back to the library. */
 export function closeShell(): void {
   const { host, report } = useShell.getState();
   if (host) {
     // The host removes the Shell without unloading it: ask here (standalone, `beforeunload` asks).
     if (report.leaveLosesWork && !window.confirm(t('leaveLosesWork'))) return;
     toHost({ openArtifacts: 'close' });
-  } else location.href = '/';
+  } else void returnToLibrary();
 }
 
-/** Deletes the artifact's record (the folder stays) and closes the Shell. */
-export async function deleteArtifact(): Promise<void> {
+/** The host of an embedded Shell handles closing it. In the browser the library can offer Undo. */
+export async function deleteArtifact(title: string): Promise<void> {
+  const boot = bootOf();
   try {
-    await api.remove(bootOf().id);
+    const standalone = !useShell.getState().host && window === window.top;
+    const request = api.remove(boot.id);
+    if (standalone && boot.cloud) expectRemoval(request);
+    const { deleted } = await request;
+    if (standalone) rememberTrash(deleted, title, boot.cloud?.user?.id ?? null);
     closeShell();
   } catch (error) {
     notify(t('couldNotDelete', { error: errorText(error) }));

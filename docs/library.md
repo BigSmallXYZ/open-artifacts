@@ -54,6 +54,19 @@ you can bookmark it or reload the page and stay in it. A folder's menu has **Cop
 The top level lists the folders at the top and the artifacts that are in none, together, in the order of the filter
 menu; pinned folders come first.
 
+In the browser, opening an artifact from a folder and clicking **×** takes you back to that list, even if you
+moved the artifact in the meantime. **All artifacts** still goes to the top level. **Share…** on a card opens
+the artifact with its Share panel already open. Refreshing the page won't reopen the panel.
+
+Click the artifact's title to open its current library folder, if you have access, or choose **Move to…**.
+On a site, only the artifact's owner can move it or choose **Move to trash**. A folder visitor without an
+account can use **All contents** to return to the shared list. A link to one artifact alone gives no access
+to its folder.
+
+Deleting an artifact from the title menu asks first. Back in the list you have ten seconds to **Undo**, just
+as when deleting from a card. On this computer the files stay on disk, and any web share stays live. On a site,
+you can also restore it later from **Settings → Trash**.
+
 ## Put artifacts in a folder, and take them out
 
 - **Move to** in an artifact's card menu opens a list of your folders. Search for one by name, pick it, or pick **No
@@ -65,6 +78,11 @@ menu; pinned folders come first.
 
 A move shows at once; if it cannot be done (the artifact moved somewhere else in the meantime, the folder is gone or
 full), the page puts it back and says why.
+
+When you choose **Make a copy** in **Import from link…**, the library remembers the folder you started in.
+If moving the copy there needs a sharing decision, review it first. If you cancel the move or the folder
+can no longer take the copy, the notice tells you where to find it. You can retry the move without downloading
+the artifact again.
 
 ## Move, rename, pin and delete a folder
 
@@ -278,8 +296,11 @@ can be **shared**, and what is in a shared folder follows it.
 - **Your own folders.** Each signed-in person has their own tree of folders, kept by the site. The folders on your
   computer and the ones on a site are separate: neither is copied to the other, and publishing an artifact files it at
   the top level of the site's list.
-- **Where things start.** **New** on the site has **New folder** only: an artifact comes onto a site by **Upload** (or
-  by an agent publishing it), and it starts at the top level. Put it in a folder with **Move to** or by dragging.
+- **Where uploads go.** **New** on the site offers **New folder**. Choose **Upload** or drop a ZIP inside a
+  folder to file it there. If the move would change who has access, review the change first. Uploads made at
+  the top level, in a folder you can't add to, or when you cancel the move stay at the top level. Use **Move to**
+  or drag the card to file them later. Opening a folder from the library uses the list address (`?list`) so that
+  a refresh keeps the list. Open an artifact from this list to keep the folder's tree beside it.
 - **A folder's address** is `/f/<id>` on the site (`https://artifacts.example.com/f/fld_…`). **Copy address** in the
   folder's menu copies it. Without a home page (below), the folder's page in the library opens there, a reload stays in
   it, and the browser's Back button goes back to the list. Someone who is not signed in and has no guest standing is
@@ -415,8 +436,8 @@ else put in goes back to the top level of its owner's list when the folder was a
 - A guest of a folder sees the folder's artifacts but not the library page, search or the **Trash**.
 - Adding someone to a folder does not send them an e-mail, and a plugin that sends invitations is not told (see
   [Plugins](plugins.md#guarded-actions)); tell them the folder's address.
-- Making an artifact from the library page, an agent's `library_folder` and the site's MCP tools do not know folders
-  yet: upload, then move.
+- The site's MCP tools and an agent publishing with `library_folder` cannot place an artifact directly in a site
+  folder. After publishing, use **Move to** in the library.
 
 ## Agents
 

@@ -231,6 +231,8 @@ export interface LibraryHostEnv {
   toApp(message: HomeToHost, origin: string): void;
   /** Goes to an address in the page's own place (unframed, or the app does not show artifacts). */
   navigate(url: string): void;
+  /** The library's tab is about to navigate to this artifact. */
+  opening?(id: string, from?: string): void;
   /** Says a failure where the person sees it. */
   failed(message: string): void;
   copy(text: string): Promise<void>;
@@ -245,14 +247,18 @@ export interface LibraryHostEnv {
 }
 
 /** Shows an artifact: in the app that frames the page when it shows artifacts, else its Shell in the page's place. */
-function showArtifact(env: LibraryHostEnv, artifact: { id: string; title: string; type: string }): void {
+function showArtifact(env: LibraryHostEnv, artifact: { id: string; title: string; type: string }, from?: string, share = false): void {
   const app = env.app();
   if (app?.caps.artifacts) {
     env.toApp(
       { openArtifacts: 'open_artifact', url: `open-artifacts://artifact/${artifact.id}`, id: artifact.id, title: artifact.title, type: artifact.type },
       app.origin,
     );
-  } else env.navigate(shellPath(artifact.id));
+  } else {
+    if (!app) env.opening?.(artifact.id, from);
+    // Keep the browser's own origin (which may be a forwarded port), and only the panel the card asked for.
+    env.navigate(shellPath(artifact.id) + (share ? '?panel=share' : ''));
+  }
 }
 
 /**
@@ -271,21 +277,22 @@ export function libraryHost(env: LibraryHostEnv): PageHost {
         body: { type: type.id, title: env.untitled(type.title), ...(blank ? { blank: true } : {}), ...(into ? { folderId: into } : {}) },
       }).then(
         (made) => {
-          if (typeof made.id === 'string') showArtifact(env, { id: made.id, title: made.title || type.title, type: made.typeTitle || type.title });
+          if (typeof made.id === 'string') showArtifact(env, { id: made.id, title: made.title || type.title, type: made.typeTitle || type.title }, into ?? undefined);
         },
         (error: unknown) => env.failed(error instanceof Error ? error.message : String(error)),
       );
     },
     away: () => false,
     pendingWindow: () => null,
-    async show(answer) {
+    async show(answer, _pending, from) {
       const app = env.app();
       // One of the app's own sessions made it: the app shows that session first (the artifact then opens beside it).
       if (answer.sessionId && app?.caps.sessions) env.toApp({ openArtifacts: 'open_session', session: answer.sessionId, harness: app.harness }, app.origin);
       const id = /\/a\/([^/?#]+)/.exec(answer.url)?.[1];
       if (id) {
         const artifact = decodeURIComponent(id);
-        showArtifact(env, { id: artifact, title: answer.title, type: env.typeOf(artifact) });
+        const share = new URL(answer.url, 'http://localhost').searchParams.get('panel') === 'share';
+        showArtifact(env, { id: artifact, title: answer.title, type: env.typeOf(artifact) }, from, share);
       } else env.navigate(answer.url);
       return { sessionGone: false };
     },

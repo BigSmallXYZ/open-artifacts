@@ -463,6 +463,10 @@ Make a copy. A copy that cannot be made says why in the dialog, or in a notice w
 When a copy leaves something out (an upload claude.ai no longer has), the dialog says what before the copy opens, and
 **Open** opens it.
 
+If you start the copy in a [library folder](library.md), it goes into that folder even if you visit another one
+before the download finishes. The library asks before sharing the copy. Canceling that move leaves the new
+artifact at the top level. Closing the dialog during download lets you keep browsing and open the copy later.
+
 From the command line:
 
 ```bash

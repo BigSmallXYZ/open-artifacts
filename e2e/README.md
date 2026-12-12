@@ -419,6 +419,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 **The cloud home page** (`host-home.test.mjs`, Chrome only)
 
+- The signed-in owner moves an open artifact to the trash from its title menu, returns to the library and restores the card with Undo.
 - The owner signs in on the real host and uploads a whiteboard zip with **Upload** (the chooser is intercepted and the file goes in through the page's own input): the page uploads it and opens the new artifact. A zip that is no artifact is refused in plain words.
 - The page is the library page (`@openartifactsai/library-page`, as on the daemon's home page), on the whole window: one title ("Open Artifacts", the site having no brand), the **Artifacts** and **Settings** tabs, Upload first among the heading's tools and the account button beside it; no second header and no old tab row. Pictures in light, dark and a window 420 px wide, which the page does not overflow. `/#trash`, where a trashed artifact's page links, opens Settings → Trash and the address becomes `/#settings/trash`.
 - A `.zip` dropped on the library (a `DataTransfer` in `dragenter`, `dragover` and `drop` events) shows the outline while it is over the page, then uploads and opens the new artifact.
@@ -804,6 +805,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 **The Share panel of an artifact in shared library folders** (`shell-share-folders.test.mjs`, Chrome only)
 
+- The title menu shows the current folder and can move an artifact into a shared folder without publishing it.
 - A real daemon from source in a temporary home whose official site is the fake share service with folders (`lib/fake-share-server.mjs`, `folders: true`; its discovery says `snapshot.folders`), signed in as the command line does. "Harbour guide" holds the Lighthouse and the folder "Coast walk", which holds the Tide chart; both folders are shared as snapshots. The Tide chart was shared on its own first (the service has it as `link`); the Lighthouse went up with its folder (`folder`).
 - The Tide chart's card: "In the folder “Coast walk” and 1 more" (the nearest folder first), a link to `/#folder/<id>` that opens the library on that folder, and the switch "Its own link", on.
 - Stop sharing asks "Stop everywhere" or "Keep it in its folders"; kept, the service has it as `folder`, the card is still shared and the switch is off ("Reached only through its folders."); the switch on gives it its own link again (`link`).
@@ -858,6 +860,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 **Importing from a link on the home page** (`library-import-link.test.mjs`, Chrome only)
 
+- Delay the download and switch folders. Verify the original destination, the Open notice, and the sharing confirmation when the destination is shared.
 - A real daemon from source in a temporary `OPEN_ARTIFACTS_HOME` and `HOME` on a free port, its `share.endpoint` the fake share service, beside the fake claude.ai (`lib/fake-claude-server.mjs`); a host connects with `createHarness` and makes a page, and the person shares it (`open-artifacts account login`, `open-artifacts share <id> --yes`). No agent makes the copies: the person does, on the daemon's `/`.
 - **Import from link…** is the last item of the heading's **New** menu (+), after a rule (**Folder** comes first, then a rule, then the types), and the heading has no button of its own for it. It opens a dialog whose input has the keyboard. **Make a copy** is off with no link; `hello` shows the hint ("This is not the link of an artifact shared to the web, or of a design canvas, slide deck, design system or page on claude.ai.") and keeps it off; the copy link turns it on, and Enter makes the copy: a new artifact with the page's file, byte for byte, and a marker with a new id, which opens in the page's place (`/a/<id>`). The daemon log has the audit line naming the link.
 - Copies turned off (`share <id> --no-copy`): the dialog says "Its owner does not allow copies of it." as an alert, the input has the keyboard again with the link in it, no file is read, nothing is added and the page stays on `/`. Escape closes the dialog, and the keyboard is back on the **New** button.
@@ -870,6 +873,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 **Library folders on the home page, and on a site's library** (`library-folders.test.mjs`, Chrome only)
 
+- Share on a card opens the panel once. Closing the artifact returns to its folder. Delete from its title leaves the files in place and offers Undo in that folder.
 - A real daemon from source in a temporary `OPEN_ARTIFACTS_HOME` and `HOME` on a free port; a host connects with `createHarness` and makes three pages. The person files them with the mouse and keyboard on the daemon's `/`, and every step is read back from the daemon (`folders`, `artifact`).
 - **Folder**, the first item of the **New** menu (+), opens a dialog whose input has the keyboard; Enter makes the folder, and its card is on the home page. The card opens the folder's page (`#folder/<id>`, the name as the heading, "empty" said); there **New folder** comes after the types (before Import from link) and makes a folder inside it.
 - An artifact's **Move to** submenu lists No folder (ticked) and the folders as a tree; one moves it: off the home page, onto the folder's, and said in a `role=status` line. A folder's **Move to…** dialog has the folder itself, a folder inside it and the top level off (a click on one says why, as an alert); another folder takes it.
@@ -887,6 +891,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 **Library folders on a site's home page** (`site-folders.test.mjs`, Chrome only)
 
+- A ZIP goes to the folder where the upload started. Check the move preview, cancellation and retry, and the title menu of owners, viewers and people who can see only one artifact.
 - The real Node host from source behind the test sign-in proxy (`lib/proxy.mjs`, the `header-auth` example), a temporary data folder and free ports. Three people, each in a Chrome of their own: Ann (the owner of everything), Bob (a folder is shared with him) and Cat (she only gets a link), and a fourth Chrome signed in to nothing. Ann's three whiteboards are uploaded through the import route. Every step is read back from the site's Library API as the person concerned.
 - Ann's home page: the library page's **New** menu holds **New folder** only (a site makes no artifact there; Upload does); Enter in its dialog makes the folder, and its card is on the home page. An artifact's **Move to** files it there. The folder's menu says **Delete** (what is in it moves up), an artifact's **Move to trash**. The folder's card opens its page at `/f/<id>`; Back goes to `/`, Forward to `/f/<id>` again, and the address loaded afresh opens on the folder.
 - On the folder's page, **Share** opens the folder's Share dialog (the Shell's Share panel parts): Ann adds Bob as a viewer, the site has him, the dialog lists him, Escape closes it. Bob's home page shows the folder as "Shared with you"; on its page his artifact's menu has Copy link but no Rename, Move to or Move to trash, his Share dialog only says who has access, and the artifact opens in its Shell (200, role viewer).
@@ -899,6 +904,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 **A library folder's own pages on a site** (`site-folder-pages.test.mjs`, Chrome only)
 
+- Guests stay in the shared reader. A signed-in owner can open Share from the list, reload and return to that same list, including for a folder with a home page.
 - The real Node host from source behind the test sign-in proxy (`lib/proxy.mjs`, the `header-auth` example), twice: a site that lets guests in and one with `OA_GUESTS=false`. Ann's four whiteboards come through the import route; through the Library API she makes "Team" (with a description) holding Alpha and Beta, "Drafts" inside it holding Gamma, leaves Delta outside, and turns on the folder's viewer link.
 - The reading view, `/f/<id>/<artifact>` (Chrome 1280 wide): the served page's title is "Folder" with no Open Graph tags; the rail has the folder's name (a link to `/f/<id>`), its description, All contents (`/f/<id>?list`), the way to Ann's library, and the tree: Drafts first, then the artifacts by title, the one shown marked and Drafts closed. The Shell starts beside the rail, not under it. Opening Drafts and clicking Gamma goes to it with Drafts open on the way; Alpha back again. Delta (not in the folder) goes back to `/f/<id>`, which for Ann is the library page in the folder, as `?list` is.
 - In a window 420 wide: no rail; a bar with the folder's name and "2 / 3"; it opens the drawer (a popover) with the artifact shown marked; its close button closes it; Next goes to Beta ("3 / 3"), and Next is off there.

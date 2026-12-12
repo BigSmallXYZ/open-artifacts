@@ -5,6 +5,7 @@ import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useEffect, useLayoutEffect } from 'react';
 import { EmptyState } from '@openartifactsai/ui';
 import { t } from '../lib/i18n.ts';
+import { takeOpening } from '../home/folder-address.ts';
 import { isCloud, ownsOnSite } from '../lib/cloud.ts';
 import { cloudMayExport, loadLibrary, openAskByItself, refreshArtifact, restoreSent, startEvents } from './actions.ts';
 import { setAwayDownloads, setCloudPolicy } from './broker.ts';
@@ -42,6 +43,7 @@ function Shell() {
     const params = new URLSearchParams(location.search);
     const store = useShell.getState();
     if (snapshotOf(store.boot)) return;
+    if (!embedded && store.boot && !store.boot.typeServer && !store.boot.cloud) takeOpening(window, store.boot.id);
     if (params.get('chat') === '1' || params.get('ask') === '1') store.setAskOpen(true, { byPerson: true });
     else if (params.get('ask') !== '0') openAskByItself(params.get('toolbar') === '0' || (!!store.boot && inlineView(store.boot, location.href, embedded)));
   }, []);

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { RouteError, errorPreview } from '@openartifactsai/library-page/library';
 import type { ArtifactView, FolderMovePreview, FolderShareView, HomeToHost, LibraryEvent } from '@openartifactsai/protocol';
-import { folderOfPath, pathFolderAddress, pathOfFolder, syncFolderAddress, type FolderStore } from '../src/home/folder-address.ts';
+import { folderListHref, folderOfPath, keepReadingArtifact, openingFolder, pathFolderAddress, pathOfFolder, readingFolder, syncFolderAddress, type FolderStore } from '../src/home/folder-address.ts';
 import { hashFolderAddress } from '../src/home/library/page.ts';
 import type { HomeHost } from '../src/home/host.ts';
 import { siteApi, siteArtifact, siteHost, siteSections, siteSettings, siteWords, type SiteHostEnv, type SiteModelRoutes } from '../src/home/site-library.ts';
@@ -204,9 +204,10 @@ describe('site library: the home page', () => {
   it("opens an artifact at its Shell's address, or in the app that frames the page when it shows artifacts", async () => {
     const plain = env(null);
     await plain.host.show({ url: '/a/art_1?panel=share', sessionId: '', title: 'Deck' }, null);
-    assert.deepEqual(plain.went, ['/a/art_1?panel=share']);
+    await plain.host.show({ url: '/a/art_1?panel=share', sessionId: '', title: 'Deck' }, null, FOLDER.id);
+    assert.deepEqual(plain.went, ['/a/art_1?panel=share', `/f/${FOLDER.id}/art_1?panel=share`]);
     const framed = env({ caps: { artifacts: true } } as HomeHost);
-    await framed.host.show({ url: '/a/art_1', sessionId: '', title: 'Deck' }, null);
+    await framed.host.show({ url: '/a/art_1', sessionId: '', title: 'Deck' }, null, FOLDER.id);
     assert.deepEqual(framed.sent, [{ openArtifacts: 'open_artifact', url: 'https://site.test/a/art_1', id: 'art_1', title: 'Deck', type: 'slides' }]);
     assert.deepEqual(framed.went, []);
   });
@@ -324,7 +325,10 @@ describe('site library: the folder in the address', () => {
     const win = {
       location: {
         get pathname() {
-          return entries[index]!;
+          return new URL(entries[index]!, 'https://site.test').pathname;
+        },
+        get search() {
+          return new URL(entries[index]!, 'https://site.test').search;
         },
       },
       history: {
@@ -349,13 +353,47 @@ describe('site library: the folder in the address', () => {
     return { store, win, log, back, folder: () => state.folder, drop: (id: string) => (folders = folders.filter((f) => f.id !== id)), listening: () => popstate.size };
   }
 
+  it('only a reading view has a folder to return to, including its home page', () => {
+    const path = pathOfFolder(FOLDER.id);
+    assert.equal(readingFolder(path, 'art_1'), FOLDER.id);
+    assert.equal(readingFolder(`${path}/art_1`, 'art_1'), FOLDER.id);
+    assert.equal(readingFolder(`${path}/art_2`, 'art_1'), null);
+    assert.equal(readingFolder('/f/bad/art_1', 'art_1'), null);
+    assert.equal(readingFolder('/a/art_1', 'art_1'), null);
+    assert.equal(folderListHref(FOLDER.id, true), `${path}?list`);
+    assert.equal(folderListHref(FOLDER.id, false), `/#folder/${FOLDER.id}`);
+    assert.equal(folderListHref(null, true), '/');
+  });
+
+  it('a move keeps the current page on reload, even when it leaves the reading tree or stops being the home page', () => {
+    const path = pathOfFolder(FOLDER.id);
+    const win = {
+      location: new URL(`https://site.test${path}?ask=0#p2`),
+      history: {
+        state: { existing: true },
+        replaceState(state: { existing: boolean }, _: string, url: string) {
+          this.state = state;
+          win.location.href = new URL(url, win.location.href).href;
+        },
+      },
+    } as unknown as Window;
+    const href = () => win.location.pathname + win.location.search + win.location.hash;
+    keepReadingArtifact(win, 'art_1', true);
+    assert.equal(href(), `${path}/art_1?ask=0#p2`, 'still in the tree');
+    keepReadingArtifact(win, 'art_1', false);
+    assert.equal(href(), '/a/art_1?ask=0#p2');
+    assert.equal(win.history.state.existing, true);
+    assert.equal(openingFolder(win.history, 'art_1'), FOLDER.id);
+    assert.equal(openingFolder(win.history, 'art_2'), null);
+  });
+
   it('opens on the folder the path names; going in and out of folders adds entries, Back goes back', () => {
     const { store, win, log, back, folder, listening } = fixture('/f/f1');
     const stop = syncFolderAddress(store, pathFolderAddress(win));
     assert.equal(folder(), 'f1');
     store.getState().openFolder('f2');
     store.getState().openFolder(null);
-    assert.deepEqual(log, ['push /f/f2', 'push /']);
+    assert.deepEqual(log, ['push /f/f2?list', 'push /']);
     back();
     assert.equal(folder(), 'f2');
     back();
@@ -458,7 +496,6 @@ describe('site library: sharing a folder', () => {
     assert.deepEqual(order.map((g) => g.id), ['here', 'new', 'old']);
     assert.deepEqual(folderGuests({}), []);
   });
-
 
   it('reads with a GET by id and changes with a same-origin JSON POST; a refusal throws the site\'s words', async () => {
     assert.equal(folderShareUrl('a b'), '/api/open-artifacts.folder.share?id=a+b');

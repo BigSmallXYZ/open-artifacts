@@ -47,11 +47,10 @@ import {
   duplicate,
   loadLibrary,
   openSession,
-  refreshArtifact,
   saveDetails,
   togglePin,
 } from '../actions.ts';
-import { mayEdit } from '../../lib/cloud.ts';
+import { mayEdit, ownsOnSite } from '../../lib/cloud.ts';
 import { useAgentName, useCanOpenSession, useCloud, useOwner, useRole, useTitle } from '../hooks.ts';
 import { actionLabel, whyText } from '../labels.ts';
 import { actionOf, hasExportTab, menuActions, offersBrowser, offersSwitch, switchPool } from '../model.ts';
@@ -63,6 +62,7 @@ import { useHasConnectors } from './ConnectorsSection.tsx';
 
 import { DocCopyDialog } from './DocCopyDialog.tsx';
 import { useDetailsRights } from './ShareDetails.tsx';
+import { useTitleFolder } from './TitleFolder.tsx';
 
 /** Icons of the built-in page actions. */
 const ACTION_ICON: Record<string, ReactNode> = {
@@ -178,14 +178,13 @@ export function TitleMenu() {
   const report = useShell((state) => state.report);
   const library = useShell((state) => state.library);
   // A host with its own way between artifacts (`caps.switcher`): no Switch artifact, which would navigate its view.
-  const switches = useShell((state) => offersSwitch(state.host));
+  const switches = useShell((state) => offersSwitch(state.host) && (!boot.cloud || !!boot.cloud.user));
   // A host that opens pages in the computer's browser, whose view opens no tabs (`caps.browser`): Open in browser.
   const browser = useShell((state) => offersBrowser(state.host));
   const owner = useOwner();
   const canOpen = useCanOpenSession();
   const agent = useAgentName();
-  // On a cloud host: no folder, and no duplicate or delete (not offered there yet); renaming by role, and pinning for
-  // anyone signed in (the host keeps pins per person; a link guest has nowhere to keep one).
+  // A site keeps pins per person. Moving to the trash is reserved for the signed-in owner.
   const cloudInfo = useCloud();
   const cloud = !!cloudInfo;
   const role = useRole();
@@ -195,7 +194,9 @@ export function TitleMenu() {
   const modelsHere = local && modelsServed(boot);
   const canRename = mayEdit(role);
   const details = useDetailsRights();
+  const folder = useTitleFolder();
   const canPin = local || !!cloudInfo?.user;
+  const canDelete = !boot.typeServer && !boot.snapshot && (local || (ownsOnSite(boot) && (artifact?.role ?? role) === 'owner'));
   const pageActions = menuActions(report).filter(action => boot.type !== 'docs' || (action.id !== 'rename_doc' && action.id !== 'open_page_list'));
   const hasPage = !!boot.page && !boot.empty && !boot.problem;
   const store = useShell.getState();
@@ -209,7 +210,7 @@ export function TitleMenu() {
     if (next) {
       // Open at once on what is known; refresh behind it.
       if (useShell.getState().library === null) void loadLibrary();
-      void refreshArtifact();
+      folder.refresh();
     }
   };
 
@@ -217,9 +218,9 @@ export function TitleMenu() {
     <ConfirmDialog
       open={confirming}
       onOpenChange={(next) => store.setConfirmingDelete(next)}
-      title={t('deleteTitle', { title })}
+      title={t(cloud ? 'siteTrashTitle' : 'deleteTitle', { title })}
       description={
-        webShare ? (
+        cloud ? t('siteTrashBody') : webShare ? (
           <>
             <span className="block [overflow-wrap:anywhere]">{t('deleteBody', { root: boot.root })}</span>
             {/* Deleting is undone by a restore, so a share to the web stays live: say so, and where to stop it. */}
@@ -231,10 +232,12 @@ export function TitleMenu() {
           <span className="[overflow-wrap:anywhere]">{t('deleteBody', { root: boot.root })}</span>
         )
       }
-      confirmLabel={t('delete')}
+      confirmLabel={t(cloud ? 'moveToTrash' : 'delete')}
       cancelLabel={t('cancel')}
       danger
-      onConfirm={() => void deleteArtifact()}
+      onConfirm={() => {
+        if (canDelete) void deleteArtifact(title);
+      }}
     />
   );
 
@@ -275,6 +278,7 @@ export function TitleMenu() {
         trigger={
           <button
             type="button"
+            ref={folder.trigger}
             title={`${title} · ${boot.typeTitle}`}
             aria-label={t('artifactOptions')}
             className="inline-flex h-8 min-w-0 max-w-full items-center gap-1 rounded-control px-2.5 text-sm font-medium text-fg outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent data-[popup-open]:bg-hover"
@@ -342,6 +346,7 @@ export function TitleMenu() {
             {t('detailsEditThumbnail')}
           </MenuItem>
         ) : null}
+        {folder.items}
         {local ? (
           <MenuItem icon={<Copy className="size-3.5" />} disabled={boot.type === 'docs' && report.leaveLosesWork} onSelect={() => boot.type === 'docs' ? setCopying(true) : void duplicate()}>
             {t('duplicate')}
@@ -374,37 +379,40 @@ export function TitleMenu() {
           </MenuItem>
         ) : null}
         {local ? (
+          <MenuSubmenu
+            icon={<Database className="size-3.5" />}
+            label={
+              <span className="flex items-center justify-between gap-4">
+                {t('storage')}
+                <span className="text-xs text-fg-subtle">{bytesText(artifact?.bytes)}</span>
+              </span>
+            }
+          >
+            <MenuLabel>
+              <span className="flex max-w-72 items-start gap-2 break-all" title={boot.root}>
+                <Folder className="mt-0.5 size-3.5 shrink-0" />
+                <span>
+                  {boot.root}
+                  {artifact ? <span className="block text-fg-subtle">{t('inThisFolder', { size: bytesText(artifact.bytes) })}</span> : null}
+                </span>
+              </span>
+            </MenuLabel>
+            <MenuSeparator />
+            <MenuItem icon={<Copy className="size-3.5" />} onSelect={() => void copyPath()}>
+              {t('copyPath')}
+            </MenuItem>
+          </MenuSubmenu>
+        ) : null}
+        {canDelete ? (
           <>
-            <MenuSubmenu
-              icon={<Database className="size-3.5" />}
-              label={
-                <span className="flex items-center justify-between gap-4">
-                  {t('storage')}
-                  <span className="text-xs text-fg-subtle">{bytesText(artifact?.bytes)}</span>
-                </span>
-              }
-            >
-              <MenuLabel>
-                <span className="flex max-w-72 items-start gap-2 break-all" title={boot.root}>
-                  <Folder className="mt-0.5 size-3.5 shrink-0" />
-                  <span>
-                    {boot.root}
-                    {artifact ? <span className="block text-fg-subtle">{t('inThisFolder', { size: bytesText(artifact.bytes) })}</span> : null}
-                  </span>
-                </span>
-              </MenuLabel>
-              <MenuSeparator />
-              <MenuItem icon={<Copy className="size-3.5" />} onSelect={() => void copyPath()}>
-                {t('copyPath')}
-              </MenuItem>
-            </MenuSubmenu>
             <MenuSeparator />
             <MenuItem icon={<Trash2 className="size-3.5" />} danger onSelect={() => store.setConfirmingDelete(true)}>
-              {t('delete')}
+              {t(cloud ? 'moveToTrash' : 'delete')}
             </MenuItem>
           </>
         ) : null}
       </Menu>
+      {folder.dialog}
       {copying && <DocCopyDialog title={title} close={() => setCopying(false)} />}
       {confirm}
     </>

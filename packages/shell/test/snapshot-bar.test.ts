@@ -46,7 +46,7 @@ const base: ShellBoot = {
 };
 
 function cloud(role: ShellCloud['role'], extra: Partial<ShellCloud> = {}): ShellCloud {
-  return { user: null, role, appOrigin: 'https://site.example', signInUrl: '/in', signOutUrl: '/out', ...extra };
+  return { user: { id: 'u1', name: 'Ann' }, role, appOrigin: 'https://site.example', signInUrl: '/in', signOutUrl: '/out', ...extra };
 }
 
 const local = { hostToolbar: false };
@@ -94,6 +94,13 @@ describe('what the bar shows, by role and host', () => {
     assert.equal(barSlots({ ...base, cloud: cloud('editor') }, { hostToolbar: false, settings }).ask, false, 'the share view’s settings win');
     assert.deepEqual(differs(barSlots({ ...base, cloud: cloud('commenter') }, local), owner), { account: true, ask: false });
     assert.deepEqual(differs(barSlots({ ...base, cloud: cloud('viewer') }, local), owner), { account: true, ask: false, comments: 'read' });
+  });
+
+  it('a guest has no library to close to but can still close in an app', () => {
+    const guest = { ...base, cloud: cloud('viewer', { user: null }) };
+    assert.equal(barSlots(guest, local).close, false);
+    assert.equal(barSlots(guest, { ...local, hosted: true }).close, true);
+    assert.equal(barSlots(guest, { ...local, hostHome: true }).home, true);
   });
 
   it('docs: the shorter bar', () => {

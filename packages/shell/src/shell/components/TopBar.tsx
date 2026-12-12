@@ -170,17 +170,18 @@ export function TopBar() {
   const boot = useBoot();
   const title = useTitle();
   const hostToolbar = useShell((state) => !!state.host?.caps.toolbar);
+  const hosted = useShell((state) => !!state.host);
   const hostHome = useShell((state) => !!state.host?.caps.home);
   const settings = useShell((state) => state.share.view?.cloud?.settings);
   const cloud = useCloud();
   const snapshotRows = useSnapshot((state) => state.menu.length > 0);
-  const bar = barSlots(boot, { hostToolbar, hostHome, settings, snapshotRows });
+  const bar = barSlots(boot, { hosted, hostToolbar, hostHome, settings, snapshotRows });
   const docs = bar.short;
   return (
     <header aria-label={t('topBar')} data-shell-snapshot={bar.snapshot ? '' : undefined} className={cn("flex shrink-0 items-center gap-2 border-b border-line bg-surface pl-2.5 pr-2 max-sm:gap-1 max-sm:px-1.5", docs ? 'h-10' : 'h-12')}>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {bar.brand === 'site' && cloud?.site?.brand ? (
-          <a href={`${cloud.appOrigin}/`} className="flex min-w-0 max-w-40 shrink-0 items-center rounded px-1 hover:bg-hover">
+          <a href={cloud.user ? `${cloud.appOrigin}/` : undefined} className={cn('flex min-w-0 max-w-40 shrink-0 items-center rounded px-1', cloud.user && 'hover:bg-hover')}>
             <SiteBrand site={cloud.site} compact />
           </a>
         ) : null}
