@@ -139,7 +139,7 @@ function importsOf(dir) {
 function common(pkg, directory) {
   return {
     license: pkg.license ?? 'Apache-2.0',
-    author: { name: 'Jim Liu 宝玉', url: 'https://github.com/JimLiu' },
+    author: { name: 'openartifactsai', url: 'https://github.com/openartifactsai' },
     homepage: `${REPOSITORY}#readme`,
     repository: { type: 'git', url: `git+${REPOSITORY}.git`, directory },
     bugs: { url: `${REPOSITORY}/issues` },
