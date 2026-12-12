@@ -19,6 +19,8 @@ import { announceRemoved } from '../services/announce.ts';
 import { useStillPicture } from '../services/still-pictures.ts';
 import { droppedBrandFiles } from '../lib/drop-files.ts';
 import { EDGE_SCROLL, NO_SELECTION, clickSelection, draggedTiles, edgePull, moveTiles, pruneSelection, type AssetSelection } from '../lib/asset-selection.ts';
+import { useExportAllowed } from '@openartifactsai/editor-kit/react';
+import { maybeSession } from '../services/session.ts';
 import { copyText, downloadUrl } from '../services/downloads.ts';
 import { CommentBadge } from '../components/Comments.tsx';
 import { ContextMenu, InlineText, PageHeader, counted, formatSize, useFocusProps } from './common.tsx';
@@ -98,6 +100,7 @@ interface TileProps {
 
 /** The context menu and details actions of an asset. */
 function AssetActions({ item, editable }: { item: AssetItem; editable: boolean }) {
+  const canDownload = useExportAllowed(maybeSession()?.downloads);
   const url = assetUrl(item);
   return (
     <>
@@ -106,7 +109,7 @@ function AssetActions({ item, editable }: { item: AssetItem; editable: boolean }
       </MenuItem>
       {url ? (
         <>
-          <MenuItem icon={<Download className="size-3.5" />} onSelect={() => void downloadUrl(url, item.name.split('/').pop() ?? item.name)}>
+          <MenuItem disabled={!canDownload} icon={<Download className="size-3.5" />} onSelect={() => void downloadUrl(url, item.name.split('/').pop() ?? item.name)}>
             Download
           </MenuItem>
           <MenuItem icon={<Copy className="size-3.5" />} onSelect={() => void copyText(url, 'the URL')}>
@@ -455,6 +458,7 @@ function NewGroup() {
 
 /** The details of one asset: a larger preview, its facts and actions. */
 function AssetDetails({ item, editable }: { item: AssetItem; editable: boolean }) {
+  const canDownload = useExportAllowed(maybeSession()?.downloads);
   const url = assetUrl(item);
   const picture = useStillPicture(url, isSvg(item));
   const [dimensions, setDimensions] = useState<{ w: number; h: number } | null>(null);
@@ -500,7 +504,7 @@ function AssetDetails({ item, editable }: { item: AssetItem; editable: boolean }
       <div className="flex flex-wrap gap-1.5">
         {url ? (
           <>
-            <Button size="sm" icon={<Download className="size-3.5" />} onClick={() => void downloadUrl(url, item.name.split('/').pop() ?? item.name)}>
+            <Button disabled={!canDownload} size="sm" icon={<Download className="size-3.5" />} onClick={() => void downloadUrl(url, item.name.split('/').pop() ?? item.name)}>
               Download
             </Button>
             <Button size="sm" icon={<Copy className="size-3.5" />} onClick={() => void copyText(url, 'the URL')}>

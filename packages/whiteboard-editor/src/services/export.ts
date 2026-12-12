@@ -12,7 +12,7 @@
  * are named after the host's own name for the board (`lib/export-title.ts`).
  */
 
-import { DOWNLOADS_WITHHELD_MESSAGE, deliveryNote, handOverExport, saveExport, useExportNotes, type SavedFile, type SaveRefusal } from '@openartifactsai/editor-kit';
+import { assertMayExport, DOWNLOADS_WITHHELD_MESSAGE, deliveryNote, handOverExport, saveExport, useExportNotes, type SavedFile, type SaveRefusal } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { PAGE_CARD_TOP_LEVEL, boardPages, hasFlowingArrow, pageAncestors, pageContent, pagePicture, type BoardElement, type ColorScheme, type PageId } from '@openartifactsai/whiteboard-core';
 import { boardPngFilename, EXPORT_MAX_PX, exportFrameFor } from '../export/frame.ts';
@@ -355,6 +355,7 @@ async function runShellExport(request: string, format: string, variant: string |
   // the browser, so the board says where it went.
   const progress = toast.add({ title: exportingTitle(format), timeout: 0 });
   try {
+    await assertMayExport(maybeSession()?.downloads);
     await askHostName();
     const file = await produce(format as ExportFormat);
     if (!file) {

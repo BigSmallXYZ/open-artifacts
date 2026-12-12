@@ -302,6 +302,8 @@ export interface CloudAskAnswer {
 /** `GET /api/open-artifacts.artifact?id=`: one artifact with its folder size. */
 export interface ArtifactDetail extends ArtifactView {
   bytes: number;
+  /** A site's current decisions for this visitor, refreshed with the artifact even when Share is closed. */
+  permissions?: { ask: boolean; export: boolean };
 }
 
 /** State of a type's local server. */

@@ -51,6 +51,7 @@ import { markInspector } from '../panels/inspector.ts';
 import { watchStaleBuild } from './stale-build.ts';
 import { startViewContext } from './view-context.ts';
 import { startSpeed } from '../transport/speed.ts';
+import { startFilmHistory } from '../history/install.ts';
 import { installVersions } from '../versions/install.ts';
 import { installThumbnail } from '../thumbnail/install.ts';
 import { installReview } from '../review/install.ts';
@@ -114,7 +115,7 @@ export async function startVideoApp(): Promise<() => void> {
     watchScenePick(),
   ];
   if (page.session !== null) {
-    stops.push(installVersions(), answerRenames());
+    stops.push(installVersions(), answerRenames(), startFilmHistory());
     engine.start();
     stops.push(startViewContext(), startRetypedUpkeep(), startSpeed());
   }

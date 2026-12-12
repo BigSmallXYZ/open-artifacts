@@ -15,7 +15,7 @@
 
 import { toast } from '@openartifactsai/ui';
 import { isComposingKey } from '@openartifactsai/ui/keys';
-import { createComments, openMessageCount } from '@openartifactsai/editor-kit';
+import { canSendComment, createComments, openMessageCount } from '@openartifactsai/editor-kit';
 import { maybeSession } from '../services/session.ts';
 import { onShellCommand, setShellReport } from '../services/shell.ts';
 import { setCommenting } from '../state/shown.ts';
@@ -52,7 +52,7 @@ export const pageComments = createComments<PageAnchor>({
   location: (anchor) => ({ file: PAGE_FILE, ...(anchor.selector ? { selector: anchor.selector } : {}) }),
   state: (anchor) => (typeof document === 'undefined' || findTarget(document, anchor.selector) !== null ? 'ok' : 'orphaned'),
   canComment: () => maybeSession()?.canComment ?? false,
-  canSendToAgent: () => (maybeSession()?.canAsk ?? false) && maybeSession()?.agent !== null && useAgentActivity.getState().available,
+  canSendToAgent: () => canSendComment(maybeSession(), useAgentActivity.getState()),
   canRemove: () => maybeSession()?.canRemoveComments ?? false,
   agentName: () => useAgentActivity.getState().name,
   agentWakesIdle: () => useAgentActivity.getState().wakesIdle,

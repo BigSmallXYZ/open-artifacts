@@ -387,6 +387,10 @@ built-in OIDC and GitHub sign-ins record nothing: their provider's authorization
 
 ## Accounts and sharing
 
+The artifact detail response includes `permissions.ask` and `permissions.export` for the caller. Refresh them
+on access changes and reconnection. The site checks the sender again when accepting an agent request. Built-in
+exports check before rendering and again before saving or printing. See [Roles and sharing](../../docs/hosting.md#roles-and-sharing).
+
 `OA_SIGNUP` decides who gets an account the first time they sign in:
 
 - `owners-only`: only the emails in `OA_OWNERS`.

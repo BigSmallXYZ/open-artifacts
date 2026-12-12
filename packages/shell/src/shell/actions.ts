@@ -3,7 +3,7 @@
  * their results written to the store and failures shown as toasts.
  */
 
-import { artifactIdOf, type ArtifactRequest, type ArtifactView, type FrameDeniedReason, type GrantAskEvent, type HostDestination, type ShareView, type ShareRequest, type ShellBoot, type WebShareStatusView } from '@openartifactsai/protocol';
+import { artifactIdOf, type ArtifactDetail, type ArtifactRequest, type ArtifactView, type FrameDeniedReason, type GrantAskEvent, type HostDestination, type ShareView, type ShareRequest, type ShellBoot, type WebShareStatusView } from '@openartifactsai/protocol';
 import { errorToast, toast } from '@openartifactsai/ui';
 import { ApiError, answerOf, api, errorText, subscribeLibraryEvents } from '../lib/api.ts';
 import { copyText, fileNameOf } from '../lib/format.ts';
@@ -26,7 +26,7 @@ import {
   type SentMessage,
   problemBoot,
 } from './model.ts';
-import { applyCloudChange, cloudSentLine, isCloud, mayExport, roleOf } from '../lib/cloud.ts';
+import { applyCloudChange, cloudSentLine, isCloud, latestDetailReader, roleOf } from '../lib/cloud.ts';
 import { checkHostAddress, checkName, connectFailure, publishFailure, publishedOf, unpublishFailure, type Failure, type Said } from '../lib/publish.ts';
 import { offersWebShare, webShareFailureText, type WebShareFailure } from '../lib/web-share.ts';
 import { answerOf as grantAnswerOf, coveredAsks, isRequestAsk, withPending, type GrantAnswer } from './grant.ts';
@@ -192,22 +192,24 @@ export function frameShown(): void {
   markPhase('oa:frame-ready');
 }
 
-/** A library read that began before a rename finished must not put the old title back. */
-let artifactRead = 0;
 let titleWrite = 0;
+const latestDetail = latestDetailReader<ArtifactDetail>();
 
-/** Reloads the artifact's library record. */
-export async function refreshArtifact(): Promise<void> {
-  const read = ++artifactRead;
-  try {
-    const artifact = await api.artifact(bootOf().id);
-    if (read !== artifactRead || artifact.id !== useShell.getState().boot?.id) return;
-    useShell.getState().setArtifact(artifact);
-    // Where the host says this tab's requests stand, read whole: what an event missed (a reload, a reconnect) is here.
+async function readDetail(): Promise<ArtifactDetail | null> {
+  const { boot, bootGen } = useShell.getState();
+  if (!boot) return null;
+  const detail = await latestDetail(api.artifact(boot.id), (artifact) => {
+    const current = useShell.getState();
+    if (bootGen !== current.bootGen || artifact.id !== boot.id) return;
+    current.setArtifact(artifact);
     followSent(artifact.requests);
-  } catch {
-    // Keep what we had: the bar still works on the boot.
-  }
+  });
+  return bootGen === useShell.getState().bootGen && detail?.id === boot.id ? detail : null;
+}
+
+/** Reload the library record and current permissions even when the Share panel is closed. */
+export async function refreshArtifact(): Promise<void> {
+  await readDetail();
 }
 
 /** Loads every artifact for Switch artifact. */
@@ -288,9 +290,9 @@ export async function saveDetails(change: DetailsChange): Promise<boolean> {
         else {
           const result = await api.update({ id: boot.id, title: change.title });
           if (write !== titleWrite || boot.id !== useShell.getState().boot?.id) return false;
-          ++artifactRead;
           if (useShell.getState().artifact) store.mergeArtifact({ title: result.title });
-          else void refreshArtifact();
+          // Supersede reads started before the rename. An export waiting on one follows this fresh decision too.
+          void refreshArtifact();
         }
       } catch (error) {
         if (write !== titleWrite) return false;
@@ -464,15 +466,16 @@ export async function changeCloudShare(change: Omit<ShareRequest, 'id'>): Promis
 }
 
 /**
- * Whether the person may download or export now (a cloud host's broker asks before a page saves a file): anyone but
- * a viewer; a viewer when the owner lets viewers export, read from the sharing state (loaded first when it is not).
+ * Check at the start of an export and again at delivery. The boot and panel are only display hints: the user might
+ * have changed role while this tab was open, or missed the site's settings event while offline.
  */
 export async function cloudMayExport(): Promise<boolean> {
-  const role = roleOf(useShell.getState().boot);
-  if (role !== 'viewer') return true;
-  const booted = useShell.getState().boot?.cloud?.settings;
-  if (!useShell.getState().share.view?.cloud && !booted) await refreshShare();
-  return mayExport(role, useShell.getState().share.view?.cloud?.settings ?? booted);
+  const { boot, bootGen } = useShell.getState();
+  if (!boot?.cloud) return false;
+  const detail = await readDetail();
+  if (bootGen !== useShell.getState().bootGen) return false;
+  if (!detail?.permissions) throw new Error(t('exportCheckFailed'));
+  return detail.permissions.export;
 }
 
 // ---- publishing to the web ----------------------------------------------------------------------------------------
@@ -1133,6 +1136,12 @@ export async function answerGrant(ask: GrantAskEvent, answer: GrantAnswer): Prom
 
 /** Follows `/api/open-artifacts.events`: refreshes the artifact, forgets the library, passes file changes to the page. */
 export function startEvents(): () => void {
+  const refreshSite = (): void => {
+    if (useShell.getState().boot?.cloud) void refreshArtifact();
+  };
+  const visible = (): void => { if (!document.hidden) refreshSite(); };
+  document.addEventListener('visibilitychange', visible);
+  window.addEventListener('online', refreshSite);
   const stop = subscribeLibraryEvents((event) => {
     const boot = useShell.getState().boot;
     if (!boot) return;
@@ -1198,7 +1207,7 @@ export function startEvents(): () => void {
       default:
         break;
     }
-  });
+  }, { onOpen: refreshSite });
   // On a site, this browser's own calls (`lib/models-backend.ts`): the same three events, from this window.
   const stopSite = onSiteModelEvent((event) => {
     if (event.type === 'grant/ask') useShell.getState().addGrantAsk(event);
@@ -1207,6 +1216,8 @@ export function startEvents(): () => void {
   });
   void loadPendingAsks();
   return () => {
+    document.removeEventListener('visibilitychange', visible);
+    window.removeEventListener('online', refreshSite);
     stop();
     stopSite();
   };

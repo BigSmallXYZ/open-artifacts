@@ -24,7 +24,7 @@ import { focusedFit, storedFit, storeFit } from '../lib/focused-fit.ts';
 import { BoardFrame } from './BoardFrame.tsx';
 import { ErrorNotice, useBoardProblems, useCanAskAgent } from './BoardErrors.tsx';
 import { noticeClosed } from '../lib/board-errors.ts';
-import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, Tip, TipGroup, useShellDraw } from '@openartifactsai/editor-kit/react';
+import { useExportAllowed, ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, Tip, TipGroup, useShellDraw } from '@openartifactsai/editor-kit/react';
 import { isTextField } from '@openartifactsai/editor-kit';
 import { watchSwipes } from '../services/swipe.ts';
 import { useComments } from '../services/comments.ts';
@@ -44,6 +44,7 @@ export function FocusedView({ path }: { path: string }) {
   const focus = useView((s) => s.focus);
   // A Shell lists the exports in its Share panel; without one, this view has its own Export menu.
   const shellExports = useShellDraw(session().shell, 'formats');
+  const allowed = useExportAllowed(session().downloads);
   const only = useMemo(() => [path], [path]);
   const problem = useBoardProblems(only)[0];
   const closedNotices = useView((s) => s.closedNotices);
@@ -149,7 +150,7 @@ export function FocusedView({ path }: { path: string }) {
           <h1 className="min-w-0 flex-1 truncate px-1 text-[14px] font-medium leading-5">{entry ? title : ''}</h1>
           {entry ? (
             <>
-              {shellExports ? null : <ExportMenu />}
+              {shellExports || !allowed ? null : <ExportMenu />}
               {!fit ? <PreviewWidthMenu value={previewWidth} onChange={setPreviewWidth} shown={frame.width} scale={frame.scale} boardWidth={entry.w} /> : null}
               <FillFit
                 fit={fit}

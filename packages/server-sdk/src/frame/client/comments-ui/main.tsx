@@ -33,6 +33,8 @@ export interface PageThread {
   detail?: string;
   resolved: boolean;
   agent: { status: string } | null;
+  canModerate?: boolean;
+  deliveryStatus?: 'unknown' | 'failed';
   messages: { id: string; author?: { kind?: string; name?: string }; text: string; at: string }[];
 }
 
@@ -161,6 +163,11 @@ const finite = (p: Point): p is { x: number; y: number } => !!p && Number.isFini
 /** Mounts the views in `host` (an empty element over the page). */
 export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: FrameCommentsOptions = {}): FrameCommentsUi {
   let threads: CommentThread[] = [];
+  let details = new Map<string, PageThread>();
+  const canModerate = (thread: CommentThread): boolean => details.get(thread.id)?.canModerate === true;
+  const deliveryNote = (status: string | undefined): string | undefined =>
+    status === 'failed' ? 'Comment saved, but not sent to the agent.' :
+      status === 'unknown' ? 'Comment saved. Delivery to the agent could not be confirmed.' : undefined;
   const listeners = new Set<(threads: CommentThread[]) => void>();
   const latest = async (id: string): Promise<CommentThread> => {
     await bridge.refresh();
@@ -196,7 +203,9 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
       await bridge.refresh();
     },
     async sendToAgent(id) {
-      await bridge.sendToAgent({ threadId: id });
+      const out = await bridge.sendToAgent({ threadId: id });
+      const note = deliveryNote(out?.status);
+      if (note) throw new Error(note);
       return latest(id);
     },
     onChange(listener) {
@@ -214,6 +223,9 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
     label: (anchor) => anchor.label || 'Comment',
     detail: (anchor) => anchor.detail,
     canComment: () => true,
+    canRemove: canModerate,
+    canResolve: canModerate,
+    canEdit: () => false,
     canSendToAgent: () => bridge.agent().available,
     agentName: () => bridge.agent().name,
     agentWakesIdle: () => bridge.agent().wakesIdle,
@@ -229,11 +241,19 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
     wholeArtifact: () => WHOLE_PAGE,
     parksDrafts: true,
   });
+  let pending: { anchor: FrameAnchor; text: string; operation: string } | null = null;
   const comments: CommentsController<FrameAnchor> = {
     ...base,
+    deliveryNote: (thread) => deliveryNote(details.get(thread.id)?.deliveryStatus),
     // "Send to agent" on a new comment is one call, which a page may take itself.
     async create(anchor, text, options) {
-      if (!options?.send || !base.canSendToAgent()) return base.create(anchor, text, options);
+      if (!options?.send) return base.create(anchor, text, options);
+      if (!base.canSendToAgent()) {
+        bridge.toast('Sending to the agent is turned off. You can still post a comment.');
+        return false;
+      }
+      const state = base.store.getState();
+      if (state.writing.includes('new')) return false;
       const body = text.trim();
       if (!body) return false;
       // The controller's own check, which this path goes around: refused past the limit, the draft kept.
@@ -242,24 +262,35 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
         return false;
       }
       const point = placed.composer ?? draftAt;
+      if (pending?.anchor !== anchor || pending.text !== body) {
+        const operation = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+        pending = { anchor, text: body, operation };
+      }
+      base.store.setState({ writing: [...state.writing, 'new'] });
       try {
-        const out = (await bridge.sendToAgent({ anchor: anchor.value, text: body, label: anchor.label, ...(anchor.detail ? { detail: anchor.detail } : {}) })) as {
+        const out = (await bridge.sendToAgent({ operation: pending.operation, anchor: anchor.value, text: body, label: anchor.label, ...(anchor.detail ? { detail: anchor.detail } : {}) })) as {
           status?: string;
           threadId?: string;
           reply?: string;
         } | null;
-        base.store.getState().setDraft(null);
+        pending = null;
+        const current = base.store.getState();
+        const unchanged = current.draft === state.draft && current.draftText === state.draftText;
+        if (unchanged) current.setDraft(null);
         await bridge.refresh();
+        const note = deliveryNote(out?.status);
+        if (note) bridge.toast(note);
         if (out?.status === 'handled') bridge.toast(out.reply || `Sent to ${bridge.agent().name}.`);
         else if (out?.threadId) {
-          
           cardPoints.set(out.threadId, point);
-          base.store.getState().setActive(out.threadId);
+          if (unchanged && !base.store.getState().draft) base.store.getState().setActive(out.threadId);
         } else bridge.toast(`Sent to ${bridge.agent().name}.`);
         return true;
       } catch (error) {
-        bridge.toast((error as Error)?.message || 'Could not save the comment.');
+        bridge.toast((error as Error)?.message || 'Could not confirm the comment was saved. Try again.');
         return false;
+      } finally {
+        base.store.setState((s) => ({ writing: s.writing.filter((key) => key !== 'new') }));
       }
     },
   };
@@ -377,7 +408,9 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
 
   return {
     setThreads(next) {
+      details = new Map(next.map((t) => [t.id, t]));
       threads = next.map(toThread);
+      bump();
       for (const l of listeners) l(threads);
     },
     setPlaced(map) {

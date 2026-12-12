@@ -123,6 +123,8 @@ What each capability does here, and what does not work on this computer, is in
 
 - **Work here:** `db`, `artifact`, `assets`, `downloads`, `comments`, `user`, `room`, `permissions`, `network`,
   `sample` and `mcp`.
+- **Sharing** can change while a page is open. Handle a refused `downloads.save` and check
+  `comments.canSendToAgent()` before offering to send. When the comment is already saved, retry with its thread ID alone.
 - **`sample`** asks one of the person's model sources to write (`await sample(prompt, { onText, signal })`,
   `sample.json(…)`, page `tools`, and `images` when declared as `{"sample": {"images": true}}`). The person allows each
   page first, in a dialog the first call opens; until then, or after "Not this page", calls reject `not_granted`, so the

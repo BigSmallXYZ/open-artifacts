@@ -1,4 +1,4 @@
-import { createComments, openMessageCount, type RoleAbilities, type ShellBridge } from '@openartifactsai/editor-kit';
+import { canSendComment, createComments, openMessageCount, type RoleAbilities, type ShellBridge } from '@openartifactsai/editor-kit';
 import type { AgentBadge } from '@openartifactsai/editor-kit/react';
 import type { AgentStatus, CommentsCapability, CommentThread } from '@openartifactsai/runtime';
 import { create } from 'zustand';
@@ -152,7 +152,7 @@ export const pageComments = createComments<CommentAnchor>({
   detail: (anchor) => anchor.detail,
   location: (anchor): Record<string, boolean> => (anchor.area ? { area: true } : {}),
   canComment: () => abilities?.canComment ?? false,
-  canSendToAgent: () => (abilities?.canAsk ?? false) && useCommentCards.getState().agent.available,
+  canSendToAgent: () => canSendComment(abilities, useCommentCards.getState().agent),
   canRemove: () => abilities?.canRemoveComments ?? false,
   agentName: () => useCommentCards.getState().agent.name,
   agentWakesIdle: () => useCommentCards.getState().agent.wakesIdle,

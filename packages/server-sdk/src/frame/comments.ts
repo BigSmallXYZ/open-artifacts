@@ -13,7 +13,7 @@
  * never waits on a file, and removes a lock file a crash left behind.
  */
 
-import { findCommentThread } from '@openartifactsai/protocol';
+import { findCommentThread, type WakeThread } from '@openartifactsai/protocol';
 import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,6 +57,18 @@ export interface CommentMoveCheck {
   from: string;
   by: Author;
   owner: boolean;
+}
+
+interface PageSend {
+  operation: string;
+  sender: string;
+}
+
+/** Associate the saved message with its send in the same locked write. */
+function startDelivery(thread: Thread, send: PageSend, message?: CommentMessage): void {
+  if (message) message.submission = send.operation;
+  thread.delivery = { ...send, commentId: (message ?? thread.messages.at(-1)!).id, state: 'unknown' };
+  // Keep the earlier receipt on disk until this send has a receipt of its own.
 }
 
 export class CommentStore {
@@ -165,7 +177,7 @@ export class CommentStore {
     return out;
   }
 
-  create(input: { anchor?: unknown; label?: unknown; detail?: unknown; location?: unknown; text: unknown; to?: unknown; assignee?: unknown; author?: Author }): Thread {
+  create(input: { anchor?: unknown; label?: unknown; detail?: unknown; location?: unknown; text: unknown; to?: unknown; assignee?: unknown; author?: Author; send?: PageSend }): Thread {
     const body = checkText(input.text);
     const to = checkTo(input.to);
     const author = input.author ?? { ...AGENT_AUTHOR };
@@ -183,12 +195,13 @@ export class CommentStore {
         updatedAt: at,
         messages: [{ id: newId('m_'), author, text: body, at, ...(to ? { to } : {}), ...(assignee !== undefined ? { assignee } : {}) }],
       };
+      if (input.send) startDelivery(thread, input.send, thread.messages[0]);
       doc.threads.push(thread);
       return thread;
     });
   }
 
-  addMessage(threadId: unknown, author: Author, text: unknown, { resolve = false, to, assignee }: { resolve?: boolean; to?: unknown; assignee?: unknown } = {}): { thread: Thread; message: CommentMessage } {
+  addMessage(threadId: unknown, author: Author, text: unknown, { resolve = false, to, assignee, send }: { resolve?: boolean; to?: unknown; assignee?: unknown; send?: PageSend } = {}): { thread: Thread; message: CommentMessage } {
     const body = checkText(text);
     const recipients = checkTo(to);
     const assigns = assignee === undefined ? undefined : checkAssignee(assignee, author);
@@ -197,11 +210,13 @@ export class CommentStore {
       const at = now();
       const message: CommentMessage = { id: newId('m_'), author, text: body, at, ...(recipients ? { to: recipients } : {}), ...(assigns !== undefined ? { assignee: assigns } : {}) };
       thread.messages.push(message);
+      if (send) startDelivery(thread, send, message);
       thread.updatedAt = at;
       if (author.kind === 'agent') {
         if (thread.agent?.unaskedAt) message.joined = true;
         const { unaskedAt: _answered, ...agent } = thread.agent ?? { status: 'replied' as const };
         thread.agent = { ...agent, status: 'replied', repliedAt: at };
+        if (thread.delivery) thread.delivery.state = 'delivered';
         if (resolve) setStatus(thread, 'resolved', at, author);
       } else if (thread.status === 'resolved') {
         setStatus(thread, 'open', at);
@@ -289,6 +304,38 @@ export class CommentStore {
     });
   }
 
+  /** Start one Page handoff. The saved comment is visible immediately, without promising delivery. */
+  startDelivery(id: string, send: PageSend): Thread {
+    return this.mutate((doc) => {
+      const thread = this.find(doc, id);
+      startDelivery(thread, send);
+      return thread;
+    });
+  }
+
+  /** A late receipt cannot replace a reply, a later send, or a thread someone has removed. */
+  finishDelivery(sent: Thread, state: NonNullable<Thread['delivery']>['state'], via: string): Thread {
+    return this.mutate((doc) => {
+      const thread = doc.threads.find((t) => t.id === sent.id);
+      if (!thread) return sent;
+      if (
+        thread.agent?.status !== sent.agent?.status ||
+        thread.agent?.repliedAt !== sent.agent?.repliedAt ||
+        thread.delivery?.operation !== sent.delivery?.operation ||
+        thread.delivery?.sender !== sent.delivery?.sender ||
+        thread.delivery?.state !== sent.delivery?.state ||
+        thread.agent?.sentAt !== sent.agent?.sentAt
+      ) return thread;
+      const at = now();
+      const sentAt = sent.delivery?.state === 'unknown' ? at : thread.agent?.sentAt ?? at;
+      if (thread.delivery) thread.delivery.state = state;
+      if (state === 'inbox') thread.agent = { status: 'pending', sentAt };
+      else if (state === 'delivered') thread.agent = { status: 'delivered', sentAt, deliveredAt: at, via };
+      // A refusal or an uncertain handoff says nothing about a previous send or reply.
+      return thread;
+    });
+  }
+
   markDelivered(threadId: unknown, via: string): Thread {
     return this.mutate((doc) => {
       const thread = this.find(doc, threadId);
@@ -372,7 +419,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 }
 
 /** What the agent reads of a thread. */
-export function agentView(thread: Thread, n?: number): Record<string, unknown> {
+export function agentView(thread: Thread, n?: number) {
   return {
     id: thread.id,
     ...(n !== undefined ? { n } : {}),
@@ -394,5 +441,5 @@ export function agentView(thread: Thread, n?: number): Record<string, unknown> {
       ...(m.joined ? { joined: true } : {}),
       ...(m.assignee !== undefined ? { assignee: m.assignee } : {}),
     })),
-  };
+  } satisfies Record<string, unknown> & WakeThread;
 }

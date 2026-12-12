@@ -445,6 +445,9 @@ export interface DownloadsCapability {
    * ask, the host decides whether the person may export, and there is no size limit but the browser's.
    */
   readonly browser?: boolean;
+  /** A site's latest export decision for displaying controls. Call check before doing the work and save to deliver. */
+  readonly allowed?: boolean;
+  onPermission?(listener: (allowed: boolean) => void): () => void;
   /**
    * Where `browser` is true: resolves when the person may export now, else rejects with `not_writer` and the host's
    * words. For an export that is not a file (a print): it follows the same switch. That keeps the product's own

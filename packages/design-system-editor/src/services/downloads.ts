@@ -4,7 +4,7 @@
  * through the browser; copies URLs and paths.
  */
 
-import { browserDownloadUrl, writeClipboardText } from '@openartifactsai/editor-kit';
+import { assertMayExport, browserDownloadUrl, writeClipboardText } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { maybeSession, session } from './session.ts';
 
@@ -14,6 +14,7 @@ export async function downloadUrl(url: string, name: string): Promise<void> {
   // The owner, or anyone on a host that saves in the browser (it decides whether a viewer may).
   if (downloads && (session().isOwner || downloads.browser === true)) {
     try {
+      await assertMayExport(downloads);
       const response = await fetch(url);
       if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
       const { savedTo } = await downloads.save({ name, data: await response.blob() });

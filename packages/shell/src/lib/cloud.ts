@@ -17,6 +17,23 @@ import { siteSampleOf } from './site-models.ts';
 export type { HomeBoot };
 
 /**
+ * Follow the most recent permission read if it supersedes a request in flight. An older reply must neither
+ * restore a revoked setting nor authorize an export after the newer lookup failed. Apply each reply at most once.
+ */
+export function latestDetailReader<T>() {
+  let latest: Promise<T | null> | undefined;
+  return (query: Promise<T>, apply: (detail: T) => void): Promise<T | null> => {
+    const read: Promise<T | null> = query.then((detail) => {
+      if (read !== latest) return latest ?? null;
+      apply(detail);
+      return detail;
+    }).catch(() => null);
+    latest = read;
+    return read;
+  };
+}
+
+/**
  * What the home page knows of a cloud host: {@link HomeBoot.cloud}, with how many days the host keeps trashed
  * artifacts (`trashDays`; 0 = until their owner deletes them) and the largest archive it takes (`limits.importBytes`)
  * when it says.

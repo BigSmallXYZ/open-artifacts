@@ -53,6 +53,8 @@ export interface CommentMessage {
   text: string;
   at: string;
   editedAt?: string;
+  /** Save key of a Page comment posted and sent in a single call, for a lost response. */
+  submission?: string;
   /** Who the message asks, as the page named them (`agent` asks the agent). */
   to?: string[];
   reactions?: MessageReaction[];
@@ -80,6 +82,8 @@ export interface Thread {
   location: Record<string, unknown>;
   status: 'open' | 'resolved';
   agent?: ThreadAgentState;
+  /** Latest Page send. Kept separate from the agent state until the host confirms the handoff. */
+  delivery?: { operation: string; sender: string; commentId: string; state: 'unknown' | 'failed' | 'inbox' | 'delivered' };
   createdAt: string;
   updatedAt: string;
   resolvedAt?: string;

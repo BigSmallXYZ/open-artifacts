@@ -50,6 +50,7 @@ export interface BarContext {
   hostHome?: boolean;
   /** The artifact's sharing settings as the share view has them (newer than the boot's). */
   settings?: ShareCloudView['settings'] | undefined;
+  canAsk?: boolean;
   /** The embedding page set rows for the snapshot view's title menu (`setSnapshotActions`). */
   snapshotRows?: boolean;
 }
@@ -94,7 +95,7 @@ export function barSlots(boot: Pick<ShellBoot, 'type' | 'typeServer' | 'cloud' |
     history: true,
     share: true,
     comments: mayComment(role) ? 'write' : 'read',
-    ask: !standalone && mayAsk(role, context.settings ?? boot.cloud?.settings),
+    ask: !standalone && (context.canAsk ?? mayAsk(role, context.settings ?? boot.cloud?.settings)),
     account: !!boot.cloud,
     close: !(context.hostToolbar || home || standalone),
     snapshot: false,

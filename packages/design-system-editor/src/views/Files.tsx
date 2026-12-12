@@ -9,6 +9,8 @@ import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { checkDesignSystem, type SystemDiagnostic } from '@openartifactsai/design-system-core';
 import { isApplePlatform } from '@openartifactsai/editor-kit';
 import { Button, ConfirmDialog, IconButton, MenuItem, MenuSeparator, cn, shortcutLetter } from '@openartifactsai/ui';
+import { useExportAllowed } from '@openartifactsai/editor-kit/react';
+import { maybeSession } from '../services/session.ts';
 import { copyText, downloadUrl } from '../services/downloads.ts';
 import { useFiles } from '../state/files.ts';
 import { useModel } from '../state/model.ts';
@@ -139,6 +141,7 @@ function TextEditor({ path, text, readOnly }: { path: string; text: string; read
 }
 
 function FileView({ path }: { path: string }) {
+  const canDownload = useExportAllowed(maybeSession()?.downloads);
   const text = useFiles((s) => s.texts[path]);
   const stored = useFiles((s) => s.listing[path]);
   const upload = useModel().uploads.get(path);
@@ -161,7 +164,7 @@ function FileView({ path }: { path: string }) {
         <Button size="sm" variant="ghost" onClick={() => window.open(projectUrl(path), '_blank', 'noopener')}>
           Open raw
         </Button>
-        {entry ? <IconButton size="sm" label="Download" icon={<Download className="size-3.5" />} onClick={() => void downloadUrl(projectUrl(path), path.split('/').pop()!)} /> : null}
+        {entry ? <IconButton disabled={!canDownload} size="sm" label="Download" icon={<Download className="size-3.5" />} onClick={() => void downloadUrl(projectUrl(path), path.split('/').pop()!)} /> : null}
         <IconButton size="sm" label="Copy path" icon={<Copy className="size-3.5" />} onClick={() => void copyText(path, 'the path')} />
       </div>
       {conflict ? (
@@ -212,6 +215,7 @@ function Diagnostics({ list }: { list: SystemDiagnostic[] }) {
 }
 
 export function Files() {
+  const canDownload = useExportAllowed(maybeSession()?.downloads);
   const listing = useFiles((s) => s.listing);
   const texts = useFiles((s) => s.texts);
   const { files, uploads } = useModel();
@@ -291,7 +295,7 @@ export function Files() {
           marked.size ? (
             <>
               <span className="text-[12px] text-fg-muted">{marked.size} selected</span>
-              <Button size="sm" icon={<Download className="size-3.5" />} onClick={() => void downloadAll([...marked].filter((path) => path in listing || uploads.has(path)))}>
+              <Button disabled={!canDownload} size="sm" icon={<Download className="size-3.5" />} onClick={() => void downloadAll([...marked].filter((path) => path in listing || uploads.has(path)))}>
                 Download
               </Button>
               {editable && deletable([...marked]).length ? (
@@ -325,7 +329,7 @@ export function Files() {
                   Open
                 </MenuItem>
               ) : null}
-              <MenuItem icon={<Download className="size-3.5" />} onSelect={() => void downloadAll(targetsOf(menu).filter((path) => path in listing || uploads.has(path)))}>
+              <MenuItem disabled={!canDownload} icon={<Download className="size-3.5" />} onSelect={() => void downloadAll(targetsOf(menu).filter((path) => path in listing || uploads.has(path)))}>
                 {menu.kind === 'dir' ? 'Download files in folder' : targetsOf(menu).length > 1 ? `Download ${targetsOf(menu).length} files` : 'Download'}
               </MenuItem>
               <MenuItem icon={<Copy className="size-3.5" />} onSelect={() => void copyText(menu.kind === 'dir' ? menu.path : targetsOf(menu).join('\n'), menu.kind === 'dir' ? 'the folder path' : 'the path')}>

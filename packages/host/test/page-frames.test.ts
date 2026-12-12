@@ -326,6 +326,68 @@ describe('page artifacts on the site', () => {
     assert.equal(hosts.size, 4, 'one page host per principal');
   });
 
+  it('reads current Page sharing permissions and distinguishes queueing a comment from taking it', async () => {
+    const test = await catalog.createArtifact({ type: 'page', title: 'Review', ownerUser: ada.id });
+    const marker = JSON.stringify({ type: 'page', id: test.id, capabilities: { downloads: true, comments: true, room: true } });
+    for (const [who, role] of [[bob, 'viewer'], [cam, 'commenter'], [eve, 'editor']] as const) {
+      await catalog.upsertGrant({ artifactId: test.id, subjectKind: 'user', subject: who.id, role, createdBy: ada.id });
+    }
+    const root = rooms.rootOf(test.id);
+    await mkdir(root, { recursive: true });
+    await writeFile(join(root, 'index.html'), '<title>Review</title>');
+    await writeFile(join(root, '.artifact.json'), marker);
+    const refresh = () => rooms.refresh(test.id);
+    const host = contentHost(test.id);
+    const editor = await shellPath(test, user(eve), 'editor');
+    const viewer = await shellPath(test, user(bob), 'viewer');
+    const headers = { host, origin: 'http://' + host, 'content-type': 'application/json' };
+    const api = async (base: string, cap: string, method: string, args: object = {}) => {
+      const path = base + 'api/frame/cap';
+      const body = JSON.stringify({ cap, method, args: [args], shell: true });
+      const answer = await call(port, path, headers, body);
+      assert.equal(answer.status, 200, answer.body);
+      return JSON.parse(answer.body);
+    };
+    const ask = { text: 'Please review', operation: 'send-once-00000001' };
+    assert.equal((await sessionOf(test, user(eve), 'editor')).agent.available, false);
+    assert.equal((await api(editor, 'comments', 'canSendToAgent')).result, 'off');
+    assert.equal((await api(editor, 'comments', 'sendToAgent', ask)).error.code, 'forbidden');
+    assert.deepEqual((await api(editor, 'comments', 'list')).result.threads, []);
+    assert.equal((await api(viewer, 'downloads', 'check')).result, true);
+    const events = stream(port, viewer + 'api/frame/events?c=viewer-00001', { host });
+    try {
+      await until(() => events.text().includes('"hello"'));
+      await catalog.setArtifactSettings(test.id, { editorsCanAskAgent: true, viewersCanExport: false });
+      await refresh();
+      await until(() => events.text().includes('"permissions"'));
+    } finally {
+      events.close();
+    }
+    assert.equal((await sessionOf(test, user(eve), 'editor')).agent.available, true);
+    assert.equal((await sessionOf(test, user(cam), 'commenter')).canExport, true);
+    assert.equal((await sessionOf(test, user(bob), 'viewer')).canExport, false);
+    assert.equal((await api(viewer, 'downloads', 'check')).error.code, 'not_writer');
+    assert.equal((await api(editor, 'comments', 'canSendToAgent')).result, 'available');
+    assert.equal((await api(editor, 'room', 'canSendToAgentSession')).result, false, 'no live session');
+    const sent = (await api(editor, 'comments', 'sendToAgent', ask)).result;
+    assert.equal(sent.status, 'inbox');
+    assert.equal(sent.thread.agent.status, 'pending');
+    const again = (await api(editor, 'comments', 'sendToAgent', ask)).result;
+    assert.equal(again.commentId, sent.commentId);
+    const wakes = (await catalog.listOutbox(ada.id)).filter((r) => r.artifactId === test.id && r.kind === 'wake');
+    assert.equal(wakes.length, 1);
+    assert.deepEqual((wakes[0]!.payload as { from: unknown }).from, { name: eve.name, role: 'editor' });
+    await catalog.claimOutbox(wakes[0]!.id, ada.id, 'mcp');
+    const list = (await api(editor, 'comments', 'list')).result.threads;
+    assert.equal(list.length, 1);
+    assert.equal(list[0].agent.status, 'delivered');
+    await catalog.setArtifactSettings(test.id, { editorsCanAskAgent: false, viewersCanExport: true });
+    // Use the same tokens, even before a sharing notification arrives.
+    assert.equal((await api(viewer, 'downloads', 'check')).result, true);
+    assert.equal((await api(editor, 'comments', 'sendToAgent', { text: 'try again' })).error.code, 'forbidden');
+    assert.equal((await api(editor, 'comments', 'list')).result.threads.length, 1);
+  });
+
   it('serves the page on its page host, read only, with the network policy\'s CSP', async () => {
     const { host, ver } = await pageHostFor(page, user(bob), 'viewer');
     const index = await at(host, '/');

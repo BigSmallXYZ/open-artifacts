@@ -49,7 +49,8 @@ import { useUi } from '../../state/ui.ts';
 import { changeCurrent, updateSelection } from '../../services/commands.ts';
 import { downloadMedia, pickFiles, posterFromClip, posterFromSite, replaceImage, replacePoster } from '../../services/assets.ts';
 import { downloadWords, mediaDownload } from '../../lib/media-download.ts';
-import { resolveSrc } from '../../services/session.ts';
+import { useExportAllowed } from '@openartifactsai/editor-kit/react';
+import { maybeSession, resolveSrc } from '../../services/session.ts';
 import { colorsAt, commitCss, contrastFor, sharedStyle, targetLocked, type Target } from './shared.tsx';
 
 const IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml';
@@ -158,6 +159,7 @@ const SVG_FIT_REASON = "A selected SVG image can't be cropped to fill its frame.
 
 /** An image or video frame: its source, cover, fit, playback and alt text. */
 export function ImageSection({ target }: { target: Target }): ReactNode {
+  const allowed = useExportAllowed(maybeSession()?.downloads);
   if (target.nodes.length === 0 || !target.nodes.every((n) => n.kind === 'image')) return null;
   const images = target.nodes as ImageNode[];
   const single = images.length === 1;
@@ -180,7 +182,7 @@ export function ImageSection({ target }: { target: Target }): ReactNode {
     else pick(IMAGE_ACCEPT, (file) => void replaceImage(path, file));
   };
 
-  const download = single ? mediaDownload(node) : undefined;
+  const download = single && allowed ? mediaDownload(node) : undefined;
 
   return (
     <Section

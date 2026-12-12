@@ -1,5 +1,5 @@
 /** The top bar's Export menu: Word, PDF (Letter or A4), Markdown, HTML or plain text; a doc of several tabs then asks which. */
-import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeSubmenu } from '@openartifactsai/editor-kit/react';
+import { useExportAllowed, ChromeButton, ChromeMenu, ChromeMenuItem, ChromeSubmenu } from '@openartifactsai/editor-kit/react';
 import type { DocExportFormat, DocPaper } from '@openartifactsai/runtime/doc-api';
 import { Download } from 'lucide-react';
 import { type ReactNode } from 'react';
@@ -31,7 +31,7 @@ function Item({ format, paper, label, description }: { format: DocExportFormat; 
 
 export function ExportMenu(): ReactNode {
   const ready = useDocs(state => state.phase.kind === 'ready');
-  if (!ready || !maybeSession() || !mayExportDoc()) return null;
+  if (!useExportAllowed(maybeSession()?.downloads) || !ready || !maybeSession() || !mayExportDoc()) return null;
   const paper = defaultPaper();
   return (
     <ChromeMenu

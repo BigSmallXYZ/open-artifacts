@@ -77,5 +77,6 @@ export function useMayAsk(): boolean {
   const standalone = useShell((state) => !!state.boot?.typeServer);
   const role = useRole();
   const settings = useShell((state) => state.share.view?.cloud?.settings ?? state.boot?.cloud?.settings);
-  return !standalone && mayAsk(role, settings);
+  const allowed = useShell(({ boot, artifact }) => boot?.cloud && artifact?.id === boot.id ? artifact.permissions?.ask : undefined);
+  return !standalone && (allowed ?? mayAsk(role, settings));
 }
