@@ -5,11 +5,12 @@
  */
 
 import { ARCHIVE_CONTENT_TYPE, askRequestText, type ArtifactDetail, type AskRequest, type CloudAskAnswer, type UpdateArtifactRequest, type WakeRequestItem } from '@openartifactsai/protocol';
+import { renameArtifact } from '../titles.ts';
 import { newArtifactId, purgeArtifact } from '../catalog/catalog.ts';
 import { randomId } from '../crypto.ts';
 import { loadPrincipal, principalRef, type PrincipalRef } from '../authz/access.ts';
 import { folderRoles } from '../authz/folders.ts';
-import { effectiveRole, roleAtLeast } from '../authz/roles.ts';
+import { effectiveRole } from '../authz/roles.ts';
 import { httpError, json, readBody, readJson, type Router } from '../http.ts';
 import type { ArtifactRole, ArtifactRow } from '../types.ts';
 import type { GrantSubjectQuery } from '../catalog/catalog.ts';
@@ -131,17 +132,7 @@ export function libraryRoutes(router: Router<AppCtx>): void {
     const body = await bodyWithId<UpdateArtifactRequest>(request);
     const { access, principal } = await reach(request, ctx, body.id);
     const person = personOf(principal);
-    if (body.title !== undefined) {
-      if (typeof body.title !== 'string') throw invalid('title is a string.');
-      if (!roleAtLeast(access.role, 'editor')) throw refused('Only its owner and editors rename an artifact.');
-      const title = body.title.trim().slice(0, MAX_TITLE);
-      if (!title) throw invalid('The title is empty.');
-      if (title !== access.artifact.title) {
-        await ctx.catalog.touchArtifact(access.artifact.id, { title });
-        ctx.events.emit('artifact-changed', { id: access.artifact.id });
-        emitEvent(ctx, 'artifact.changed', { ...eventBase({ ...access.artifact, title }, principal), changes: { title } });
-      }
-    }
+    if (body.title !== undefined) await renameArtifact(ctx, access.artifact, principal, access.role, body.title);
     if (body.pinned !== undefined) {
       if (typeof body.pinned !== 'boolean') throw invalid('pinned is true or false.');
       if (!person) throw refused('Sign in to pin an artifact.');

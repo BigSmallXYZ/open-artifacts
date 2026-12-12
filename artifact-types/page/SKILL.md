@@ -37,8 +37,9 @@ or folders.
    `Artifact {"action": "publish", "url": "<url>", "files": {"index.html": "<!doctype html>…"}}`. Open views reload
    when the file changes, and keep their place (see "When the files change").
 
-3. **Give it a `<title>`, and a description after it.** The page's title is the artifact's title, in the library and
-   the page's top bar: a short, specific name ("Team lunch poll"), not a category and not a sentence. Right after it
+3. **Give it a `<title>`, and a description after it.** Choose a short, specific title ("Team lunch poll").
+   The library uses it until the person renames the artifact. Keep the same `<title>` when editing the body so
+   their chosen name survives. Changing the title itself also updates the library name. Right after it
    put `<meta name="description" content="…">`: what the page is, what someone does on it, how it looks, and the
    other names people would search for (its genre, a familiar thing it is like), in two to four plain sentences of
    at most 600 characters. The library's search and `Artifact` `list`'s `query` match it, so a page is found by

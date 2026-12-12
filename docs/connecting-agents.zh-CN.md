@@ -314,6 +314,10 @@ Its live data was not published: the page there shows no figures until the perso
 在 Agent 会话里（`agentMayPublish` 放行了发布时），这行末尾还有 “An agent session never publishes a dashboard's data.”
 仪表盘这几行读自 `packages/daemon/src/agent-session.ts`，没有运行（写这篇指南时没有发布带实时连接器的仪表盘）。
 
+### 给已发布的作品改名
+
+实时同步的作品在电脑上点**重命名**，会请站点保存新名字，再同步回电脑。站点离线时请先重新连接。如果站点运行的旧版本还不支持通过 Link 改名，请在站点上打开作品改名。
+
 ## 默认站点和自动发布
 
 - **默认站点**是 `publish` 和分享面板在没有指定时用的站点。你还没选过时，第一个添加的站点就是默认站点；只有一个站点时，永远是它。它在设置里是 `sharing.defaultSite`（旧的 `cloud.default` 仍然会被读取）；`site default <site>` 是下面这条命令的新写法，`site default --clear` 表示你不想选。

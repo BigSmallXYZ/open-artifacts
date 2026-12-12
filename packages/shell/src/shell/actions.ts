@@ -193,10 +193,16 @@ export function frameShown(): void {
   markPhase('oa:frame-ready');
 }
 
+/** A library read that began before a rename finished must not put the old title back. */
+let artifactRead = 0;
+let titleWrite = 0;
+
 /** Reloads the artifact's library record. */
 export async function refreshArtifact(): Promise<void> {
+  const read = ++artifactRead;
   try {
     const artifact = await api.artifact(bootOf().id);
+    if (read !== artifactRead || artifact.id !== useShell.getState().boot?.id) return;
     useShell.getState().setArtifact(artifact);
     // Where the host says this tab's requests stand, read whole: what an event missed (a reload, a reconnect) is here.
     followSent(artifact.requests);
@@ -225,21 +231,6 @@ export async function togglePin(): Promise<void> {
   }
 }
 
-/** Renames the artifact (nothing for an empty or unchanged title). */
-export async function rename(next: string): Promise<void> {
-  const title = next.trim();
-  const store = useShell.getState();
-  const current = store.artifact?.title ?? bootOf().title;
-  if (!title || title === current) return;
-  store.mergeArtifact({ title });
-  try {
-    store.mergeArtifact(await api.update({ id: bootOf().id, title }));
-  } catch (error) {
-    store.mergeArtifact({ title: current });
-    notify(t('couldNotRename', { error: errorText(error) }));
-  }
-}
-
 /** What Edit details saves: a new title, and a new thumbnail (a JPEG `data:` URL, or `''` for the captured one again). */
 export interface DetailsChange {
   title?: string;
@@ -265,8 +256,8 @@ const THUMBNAIL_PROBLEM: Record<ReturnType<typeof thumbnailProblem>, MessageKey>
 const statusOf = (error: unknown): number => (error instanceof ApiError ? error.status : 0);
 
 /**
- * Saves Edit details: the title (a doc keeps its own: the page renames it; a board writes it to its files first), then the thumbnail. Says what failed in an
- * error toast, and whether the rest was saved before it; `false` when something was not saved.
+ * Saves a rename from the title menu or Edit details, then the thumbnail, if given. Says what failed in an error
+ * toast, and whether the rest was saved before it; `false` when something was not saved.
  */
 export async function saveDetails(change: DetailsChange): Promise<boolean> {
   const store = useShell.getState();
@@ -280,20 +271,34 @@ export async function saveDetails(change: DetailsChange): Promise<boolean> {
   // A type server's own Shell has no Library: the page that mounts it keeps the details (`setDetailsHost`).
   const hosted = !!boot.typeServer;
   if (change.title !== undefined) {
-    if (boot.type === 'docs') {
-      // A doc keeps its title itself: the page saves it and says how that went.
+    // The document editor checks the lock and acknowledges a saved name. If its name is already right and
+    // only the card is wrong, ask the library to reconcile the two instead of requesting a no-op page edit.
+    const cardOnly = !hosted && change.title === store.report.title && change.title !== store.artifact?.title;
+    if (boot.type === 'docs' && !cardOnly) {
       const state = await renameInPage(change.title);
       if (state !== 'done') return failed(state === 'refused' ? 'detailsRefused' : 'detailsFailed');
     } else {
-      // A board or a film keeps its title in its own files too: the page saves it there first.
-      if (boot.type === 'whiteboard' || boot.type === 'motion') {
+      // With a library, one request also saves the title in the artifact. Standalone hosts still need the page.
+      if (hosted && (boot.type === 'whiteboard' || boot.type === 'motion')) {
         const state = await renameInPage(change.title);
         if (state !== 'done') return failed(state === 'refused' ? 'detailsRefused' : 'detailsFailed');
       }
+      const write = ++titleWrite;
       try {
         if (hosted) await hostRename(change.title);
-        else store.mergeArtifact(await api.update({ id: boot.id, title: change.title }));
+        else {
+          const result = await api.update({ id: boot.id, title: change.title });
+          if (write !== titleWrite || boot.id !== useShell.getState().boot?.id) return false;
+          ++artifactRead;
+          if (useShell.getState().artifact) store.mergeArtifact({ title: result.title });
+          else void refreshArtifact();
+        }
       } catch (error) {
+        if (write !== titleWrite) return false;
+        if (statusOf(error) === 423) {
+          errorToast(t('couldNotRename', { error: errorText(error) }));
+          return false;
+        }
         return failed(WORDS_PROBLEM[wordsProblem(statusOf(error))]);
       }
     }

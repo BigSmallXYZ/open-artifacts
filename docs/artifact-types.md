@@ -4,6 +4,9 @@
 
 Open Artifacts ships with **9 built-in artifact types**. Each type combines a plain on-disk storage format, a dedicated interactive web editor, comment anchoring, version history, export pipelines, and a self-contained skill (`artifact-types/<type>/SKILL.md`) that teaches any AI agent how to author and revise it. The exception is `page`: a free HTML page the agent writes whole, with no editor or exports of its own.
 
+[Renaming an artifact](library.md#rename-an-artifact) updates the name saved by its editor. For a `page`, a library
+rename leaves the HTML intact. Editing the page's `<title>` gives it a new name.
+
 ## All 9 built-in types at a glance
 
 | Type ID | Guide | Best for | Storage & folder marker | Imports | Exports | Uses Design System |

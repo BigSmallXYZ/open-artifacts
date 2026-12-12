@@ -73,6 +73,7 @@ export interface ReadyLine {
 export const TYPE_SERVER_ROUTES = {
   health: '/__open-artifacts/health',
   open: '/__open-artifacts/open',
+  rename: '/__open-artifacts/rename',
   close: '/__open-artifacts/close',
   share: '/__open-artifacts/share',
   actions: '/__open-artifacts/actions/',

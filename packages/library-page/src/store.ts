@@ -355,6 +355,10 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
   let taking = false;
   /** The link being copied. */
   let copying = '';
+  /** Only the latest reply for each card can change its title. */
+  const renaming = new Map<string, symbol>();
+  /** Names confirmed after the current list request began, kept until it answers. */
+  const namedDuringLoad = new Map<string, string>();
   /** The folders could not be read last time (the notice says so once, not on every reload). */
   let foldersFailed = false;
   let sayTimer: ReturnType<typeof setTimeout> | undefined;
@@ -518,10 +522,13 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
         loading = (async () => {
           try {
             // The folders fail alone: the artifacts are listed without them, and a notice says so.
-            const [{ artifacts, types }, folders] = await Promise.all([
+            const [{ artifacts: listed, types }, folders] = await Promise.all([
               api.list(),
               api.folders ? api.folders.list().catch((error: unknown) => error as Error) : null,
             ]);
+            const artifacts = namedDuringLoad.size
+              ? listed.map((a) => namedDuringLoad.has(a.id) ? { ...a, title: namedDuringLoad.get(a.id)! } : a)
+              : listed;
             if (folders instanceof Error) {
               if (!foldersFailed) get().showToast(t('folder.loadFailed'), 'error');
               foldersFailed = true;
@@ -537,6 +544,7 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
             set({ status: 'error', error: (error as Error).message });
           }
         })().finally(() => {
+          namedDuringLoad.clear();
           loading = null;
         });
         return loading;
@@ -609,14 +617,23 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
 
       async rename(artifact, title) {
         const next = title.trim();
-        if (!next || next === artifact.title || !artifactActs(artifact).rename || !openable(artifact)) return;
-        patch(artifact.id, { title: next });
+        if (!next || !artifactActs(artifact).rename || !openable(artifact)) return;
+        // An explicit Save can bring the artifact's own name in line with the one already on the card.
+        // Keep showing the saved name until the host has also checked the document's lock.
+        const { id } = artifact;
+        const attempt = Symbol();
+        renaming.set(id, attempt);
         try {
-          const saved = await api.update(artifact.id, { title: next });
-          if (saved && typeof saved.id === 'string' && saved.id) patch(artifact.id, saved);
+          const saved = await api.update(id, { title: next });
+          if (renaming.get(id) !== attempt || saved?.id !== id) return;
+          if (loading) namedDuringLoad.set(id, saved.title);
+          patch(id, { title: saved.title });
         } catch (error) {
-          patch(artifact.id, { title: artifact.title });
-          failed(error);
+          if (renaming.get(id) !== attempt) return;
+          if (artifact.type === 'docs' && (error as { status?: number } | null)?.status === 423) get().showToast(t('rename.locked'), 'error');
+          else failed(error);
+        } finally {
+          if (renaming.get(id) === attempt) renaming.delete(id);
         }
       },
 

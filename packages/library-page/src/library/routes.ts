@@ -157,10 +157,13 @@ export class RouteError extends Error {
    * by the move (a site's library), or the sites it publishes to or takes off (this computer's). A host passes the error body's `preview` on as it is ({@link errorPreview} reads it).
    */
   readonly preview: FolderMovePreview | undefined;
-  constructor(message: string, code?: string, details?: { preview?: unknown }) {
+  /** The host's HTTP status, when the request went over HTTP. */
+  readonly status: number | undefined;
+  constructor(message: string, code?: string, details?: { preview?: unknown; status?: number }) {
     super(message);
     this.name = 'RouteError';
     this.code = code || undefined;
+    this.status = details?.status;
     this.preview = movePreview(details?.preview);
   }
 }

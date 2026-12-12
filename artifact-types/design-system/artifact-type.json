@@ -12,6 +12,7 @@
     "share": true,
     "actions": true
   },
+  "titleFrom": "project/design-system.json#/title",
   "detect": ["project/design-system.json"],
   "openArtifacts": { "style": "project", "projectDir": "project", "store": null, "comments": true }
 }

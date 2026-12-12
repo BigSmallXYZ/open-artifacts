@@ -134,6 +134,7 @@ export async function makeApp(options: FakeOptions = {}): Promise<TestApp> {
   const plugins = started.active;
   access = new AccessCache(catalog, config, { groupsOf: (id) => catalog.userGroups(id), ...(plugins ? { plugins } : {}) });
   const services: AppServices = {
+    titles: { writable: () => false, read: async () => undefined, write: async () => { throw new Error('No content store.'); } },
     events,
     access,
     pluginDescriptions: () => started.registry?.describe() ?? [],

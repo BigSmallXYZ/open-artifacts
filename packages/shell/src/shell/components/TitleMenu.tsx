@@ -49,7 +49,7 @@ import {
   loadLibrary,
   openSession,
   refreshArtifact,
-  rename,
+  saveDetails,
   togglePin,
 } from '../actions.ts';
 import { mayEdit } from '../../lib/cloud.ts';
@@ -81,8 +81,9 @@ const ACTION_ICON: Record<string, ReactNode> = {
 
 /** The title in place, as a field: Enter or leaving it saves, Escape cancels. */
 function RenameField() {
+  const docs = useBoot().type === 'docs';
   const title = useTitle();
-  const [draft, setDraft] = useState(title);
+  const [draft, setDraft] = useState<string>();
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   const mountedAt = useRef(0);
@@ -100,25 +101,27 @@ function RenameField() {
       });
       return;
     }
-    finish(true);
+    finish(draft !== undefined);
   };
   const finish = (save: boolean): void => {
     if (done.current) return;
     done.current = true;
     useShell.getState().setRenaming(false);
-    if (save) void rename(draft);
+    const next = (draft ?? title).trim();
+    if (save && next) void saveDetails({ title: next });
   };
   return (
     <TextInput
       ref={ref}
-      value={draft}
+      value={draft ?? title}
       maxLength={200}
-      aria-label={t('artifactName')}
-      className="h-8 w-[min(360px,50vw)] text-sm font-medium"
+      aria-label={t(docs ? 'documentName' : 'artifactName')}
+      className="h-8 min-w-0 w-[min(360px,50vw)] text-sm font-medium"
       onChange={(event) => setDraft(event.target.value)}
       onBlur={onBlur}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' && !isComposingKey(event.nativeEvent)) {
+        if (isComposingKey(event.nativeEvent)) return;
+        if (event.key === 'Enter') {
           event.preventDefault();
           finish(true);
         } else if (event.key === 'Escape') {
@@ -332,7 +335,7 @@ export function TitleMenu() {
           </MenuItem>
         ) : null}
         {canRename ? (
-          <MenuItem icon={<Pencil className="size-3.5" />} disabled={boot.type === 'docs' && !actionOf(report, 'rename_doc')} onSelect={() => boot.type === 'docs' ? runAction('rename_doc') : store.setRenaming(true)}>
+          <MenuItem icon={<Pencil className="size-3.5" />} disabled={boot.type === 'docs' && !actionOf(report, 'rename_doc')} onSelect={() => store.setRenaming(true)}>
             {t('rename')}
           </MenuItem>
         ) : null}

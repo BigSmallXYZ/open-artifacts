@@ -940,8 +940,15 @@ export class DocStore {
 
   rename(name: string): void {
     this.assertUnlocked();
+    // A library rename is a standalone write. A failed attempt must not make its retry look already saved.
+    const previous = { ...this.manifest };
     this.manifest.name = name;
-    this.touch();
+    try {
+      this.touch();
+    } catch (error) {
+      this.manifest = previous;
+      throw error;
+    }
   }
 
   /** Sets one display key, or the whole record when key is undefined; a value of undefined removes it. */

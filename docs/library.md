@@ -23,6 +23,15 @@ A library folder is a way to organize the list. It is **not** a folder on your d
 Elsewhere in these docs "an artifact's folder" means its folder on disk. This page says **library folder** (or just
 folder) for the ones the library page makes.
 
+## Rename an artifact
+
+On the home page or in a folder, open the card's **More actions → Rename**. You can also rename an open artifact
+from its title menu. The name changes in the library and in the editor, including the default name for exports.
+The folder on disk, the address and the links you shared stay the same. A locked document must be unlocked first.
+
+For a [page](types/page.md), the library keeps the name you choose without editing the HTML. A later change to
+the page's `<title>` can name it again. Editing the body alone keeps your name.
+
 ## Make a folder
 
 - On the library page, open **New** and choose **New folder**. Type a name and click **Create**.

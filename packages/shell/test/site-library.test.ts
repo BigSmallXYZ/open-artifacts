@@ -81,6 +81,11 @@ describe('site library: routes', () => {
     assert.deepEqual((await siteApi({ fetcher, folders: true, app: () => app }).list()).artifacts.map((a) => a.id), ['art_3']);
   });
 
+  it('preserves HTTP status when renaming a locked document', async () => {
+    const { fetcher } = fakeFetch({ 'artifacts.update': () => [423, { code: 'not_granted', message: 'Document locked.' }] });
+    await assert.rejects(siteApi({ fetcher, folders: false }).update('art_1', { title: 'Draft' }), { status: 423, code: 'not_granted' });
+  });
+
   it("opens an artifact at its Shell's address; rename and pin, delete to the trash and restore are POSTs", async () => {
     const { fetcher, calls } = fakeFetch({
       artifacts: { artifacts: [ARTIFACT] },

@@ -69,6 +69,8 @@ import {
   WEB_SHARE_DISABLED,
   sharingOf,
 } from '@openartifactsai/protocol';
+import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
+import { contentTitle } from './artifact-titles.ts';
 import type { Inbox } from './inbox.ts';
 import { inside, writeFileAtomic } from './paths.ts';
 import { tokenHash, type CloudPreset } from './preset.ts';
@@ -1349,7 +1351,10 @@ export class LinkHub {
     const zip = await this.o.archive(record);
     let imported;
     try {
-      imported = await client.import(zip, { id: record.id, type: record.type, title: record.title });
+      imported = await client.import(zip, {
+        id: record.id, type: record.type, title: record.title,
+        ...(record.manualTitleSource !== undefined ? { manualTitle: '1' } : {}),
+      });
     } catch (error) {
       const code = (error as OpenArtifactsError).code;
       if (custom && typeError && (code === 'type_missing' || code === 'not_granted' || code === 'type_mismatch')) throw typeError;
@@ -1513,6 +1518,20 @@ export class LinkHub {
     return { ...result, remote: name, host: client.host };
   }
 
+  /** Once local again, a page's HTML may still have the name that the site's library name superseded. */
+  private localName(id: string): Pick<ArtifactRecord, 'manualTitleSource'> {
+    const record = this.o.store.require(id);
+    const from = this.o.needsPages?.(record) ? 'index.html' : this.o.siteType?.(record)?.titleFrom;
+    if (!from) return {};
+    try {
+      const name = contentTitle(new WorkspaceDirectory(this.o.store.authorizedRoot(record)), from);
+      return { manualTitleSource: name === record.title ? undefined : name ?? null };
+    } catch {
+      // The folder may have gone away. Still detach the local record when the site removes its copy.
+      return {};
+    }
+  }
+
   /** Takes an artifact off its host: a last sync brings the host's version home, then the record is local only. */
   async unpublish(record: ArtifactRecord): Promise<ArtifactRecord> {
     if (!record.remote) throw new OpenArtifactsError('invalid_argument', `${artifactUrl(record.id)} is not published.`);
@@ -1524,7 +1543,7 @@ export class LinkHub {
     this.untrack(record.id);
     this.o.log(`link: unpublished ${record.id} from ${record.remote.name}`);
     // The person took it off: automatic publishing never puts it back.
-    const next = this.o.store.update(record.id, { remote: null, autoPublish: 'off', updatedAt: record.updatedAt });
+    const next = this.o.store.update(record.id, { remote: null, autoPublish: 'off', updatedAt: record.updatedAt, ...this.localName(record.id) });
     this.o.data?.unpublished(next);
     return next;
   }
@@ -1561,6 +1580,27 @@ export class LinkHub {
     if (!failed) return { note: null, reload };
     const note = `Rendered the working copy on this computer as it is: it could not be brought up to date with ${remote.host} (${failed}), so changes made there since the last sync may be missing.`;
     return { note, reload };
+  }
+
+  /** The site is authoritative even when the rename starts on this computer. No offline, local-only success. */
+  async rename(record: ArtifactRecord, title: string): Promise<void> {
+    const { id, remote } = record;
+    if (!remote) throw new OpenArtifactsError('invalid_argument', 'This artifact is not published.');
+    if (!this.syncs.has(id)) this.track(id);
+    const client = this.client(remote.name);
+    const result = await client.rename({ id, title, expectedTitle: record.title }).catch((error: unknown) => {
+      if (error instanceof OpenArtifactsError && error.code === 'not_found') {
+        throw new OpenArtifactsError('unsupported', 'The site could not find the artifact or does not support renaming it over Link. Open the site to rename it.');
+      }
+      throw error;
+    });
+    if (!result?.title || typeof result.title !== 'string') throw new OpenArtifactsError('server_failed', 'The site did not confirm the new name.');
+    // A running pass may already have read a manifest with the old title. Request another pass to pull the
+    // acknowledged name and any changed files, even on hosts that do not echo this computer's own writes.
+    const current = this.o.store.require(id);
+    if (current.remote?.name !== remote.name) throw new OpenArtifactsError('conflict', 'The artifact changed sites while it was being renamed.');
+    if (current.title === record.title) this.o.store.update(id, { title: result.title });
+    await this.syncNow(id);
   }
 
   /**
@@ -1897,7 +1937,7 @@ export class LinkHub {
     const patch: Partial<ArtifactRecord> = { updatedAt: fresh.updatedAt };
     if (baseChanged || !fresh.remote.syncedAt) patch.remote = { ...fresh.remote, base, syncedAt: new Date().toISOString() };
     const hostTitle = pushedTitle ?? manifest.title;
-    if (hostTitle && hostTitle !== fresh.title) patch.title = hostTitle.slice(0, 200);
+    if (hostTitle && hostTitle !== fresh.title && fresh.title === record.title) patch.title = hostTitle.slice(0, 200);
     const now = Date.now();
     const agentCall = now < state.agentUntil;
     const people = edited.filter((path) => !NOT_AN_EDIT.has(path) && (state.personPaths.has(path) || (!state.agentPaths.has(path) && !agentCall)));
@@ -2077,7 +2117,7 @@ export class LinkHub {
         const state = this.syncs.get(record.id);
         const byAgent = /^agent\b/.test(String(event.author ?? ''));
         if (state) for (const path of event.paths ?? []) byAgent ? state.agentPaths.set(path, Date.now() + AGENT_PATH_MS) : state.personPaths.add(path);
-        if (event.title && event.title !== record.title) this.o.store.update(record.id, { title: event.title.slice(0, 200), updatedAt: record.updatedAt });
+        // Pull the current manifest. A replayed event can name a title superseded since it was sent.
         if (!state) this.track(record.id);
         await this.syncNow(record.id);
         return;
@@ -2085,7 +2125,7 @@ export class LinkHub {
       case 'artifact': {
         if (event.removed) {
           this.untrack(record.id);
-          const local = this.o.store.update(record.id, { remote: null, autoPublish: 'off', updatedAt: record.updatedAt });
+          const local = this.o.store.update(record.id, { remote: null, autoPublish: 'off', updatedAt: record.updatedAt, ...this.localName(record.id) });
           this.o.data?.unpublished(local);
           this.o.log(`link: ${record.id} was removed from ${name}: local only now`);
           this.tell(
@@ -2094,7 +2134,10 @@ export class LinkHub {
           );
           return;
         }
-        if (event.title && event.title !== record.title) this.o.store.update(record.id, { title: event.title.slice(0, 200), updatedAt: record.updatedAt });
+        if (event.title && event.title !== record.title) {
+          if (!this.syncs.has(record.id)) this.track(record.id);
+          await this.syncNow(record.id);
+        }
         // The owner changed a page's capabilities on the host (its MCP): they come home, and are the agreed ones.
         if (isRecordValue(event.capabilities) && this.o.needsPages?.(record) === true) {
           const caps = event.capabilities;

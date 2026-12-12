@@ -539,21 +539,38 @@ describe(TYPE, { skip: skip() }, () => {
       const page = await browser.load(state.url + '/a/' + id + '#' + tab.id, { ready: "document.querySelector('.doc-text h1')?.textContent === 'Extra'" });
       await page.evaluate("location.hash = " + JSON.stringify('#' + ctx.tab));
       assert.ok(await page.waitFor("document.querySelector('.doc-text h1')?.textContent === 'Plan'"));
+      const titleButton = `document.querySelector('header button[aria-label="Artifact options"]')`;
+      // Another window saves the name through the library while this tab remains on the first page.
+      await api(state, 'artifacts.update', { id, title: 'Renamed from the library' });
+      const nameOnDisk = () => JSON.parse(fs.readFileSync(path.join(source, 'doc', 'doc.json'), 'utf8')).name;
+      assert.equal(nameOnDisk(), 'Renamed from the library');
+      assert.ok(await page.waitFor(titleButton + '?.textContent.includes("Renamed from the library")', 10000), 'the open document received its new name');
+      assert.ok(await page.waitFor("document.querySelector('.doc-text h1')?.textContent === 'Plan'"));
+      const titleX = await page.evaluate(titleButton + '.getBoundingClientRect().left');
       await clickOn(page, buttonNamed('Artifact options'));
       await clickOn(page, buttonNamed('Rename'));
-      assert.ok(await page.waitFor("document.activeElement.getAttribute('aria-label') === 'Document name'"));
+      const focused = "document.activeElement.getAttribute('aria-label') === 'Document name'";
+      assert.ok(await page.waitFor(focused));
+      assert.ok(await page.evaluate(focused + ' && Math.abs(document.activeElement.getBoundingClientRect().left - ' + titleX + ') < 24'), 'the field replaces the title in the Shell');
+      await page.type('Cancelled');
+      await page.press('Escape');
+      assert.ok(await page.waitFor(titleButton));
+      assert.equal(daemon.store.require(id).title, 'Renamed from the library');
+      await clickOn(page, buttonNamed('Artifact options'));
+      await clickOn(page, buttonNamed('Rename'));
+      assert.ok(await page.waitFor(focused));
       await page.type('Renamed review');
       // Safari's Enter that picks an input method candidate (key code 229, isComposing false) keeps the field open.
-      // The name fields are in the docs frame, so focus is looked for in every frame.
       const imeEnter = async () => {
         for (const type of ['rawKeyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 });
       };
       await imeEnter();
       await new Promise(resolve => setTimeout(resolve, 400));
-      assert.equal(daemon.store.require(id).title, 'Library review', 'the input method Enter renamed the document');
-      assert.ok((await page.evaluateAll("document.activeElement.getAttribute('aria-label') === 'Document name'")).includes(true), 'the input method Enter closed the name field');
+      assert.equal(daemon.store.require(id).title, 'Renamed from the library', 'the input method Enter renamed the document');
+      assert.ok(await page.evaluate(focused), 'the input method Enter closed the name field');
       await page.press('Enter');
       assert.ok(await until(() => daemon.store.require(id).title === 'Renamed review'));
+      assert.equal(nameOnDisk(), 'Renamed review');
       await clickOn(page, buttonNamed('Version history'));
       assert.ok(await page.waitFor("document.querySelector('[data-testid=history-panel]')"));
       await clickOn(page, buttonNamed('Artifact options'));

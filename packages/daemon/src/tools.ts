@@ -27,7 +27,6 @@ import {
   artifactUrl,
   errorBody,
   parseTitleFrom,
-  titleInFile,
   capabilitiesProblem,
   declaredCapabilities,
   FRAME_BACKED_CAPABILITIES,
@@ -61,6 +60,7 @@ import {
   webShareAccountUrl,
   isReservedActionName,
 } from '@openartifactsai/protocol';
+import { contentTitle, fromContent } from './artifact-titles.ts';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
 import type { HarnessHub } from './harness.ts';
 import { harnessProfile } from './harness-profiles.ts';
@@ -565,20 +565,6 @@ export function capabilityNotes(capabilities: Record<string, unknown> | null | u
     ...(unknown.length ? [`${unknown.join(', ')}: no such capability here; use() gives the page null for ${unknown.length === 1 ? 'it' : 'them'}.`] : []),
     ...(names.includes('mcp') ? mcpPublishCheck(capabilities).notes : []),
   ];
-}
-
-/**
- * The title an artifact's own files declare at its type's `titleFrom` (`<file>#<JSON pointer>`), at most 200
- * characters, or undefined (no `titleFrom`, no such file, no string there).
- */
-function contentTitle(files: WorkspaceDirectory, titleFrom: string | null): string | undefined {
-  const parsed = titleFrom ? parseTitleFrom(titleFrom) : null;
-  if (!parsed) return undefined;
-  try {
-    return titleInFile(parsed.file, readFileSync(files.resolve(parsed.file), 'utf8'), parsed.pointer)?.slice(0, 200);
-  } catch {
-    return undefined;
-  }
 }
 
 /** The files of a type's `reference/` folder (`reference/<name>`, sorted, one level); empty when it has none. */
@@ -1399,7 +1385,7 @@ export class Tools {
     const changed = changedFiles(record);
     // A page's title is its index.html's <title> (the type's titleFrom): an agent's write of it renames the artifact.
     const titled = type?.titleFrom && isPageType(type) && plan.some(({ clean }) => clean === parseTitleFrom(type.titleFrom!)?.file) ? contentTitle(directory ?? new WorkspaceDirectory(record.root), type.titleFrom) : undefined;
-    this.o.store.update(record.id, { agentSeenAt: now(), ...(titled && titled !== record.title ? { title: titled } : {}) });
+    this.o.store.update(record.id, { agentSeenAt: now(), ...fromContent(record, titled) });
     if (record.remote || record.autoPublish === 'pending') this.o.link?.wrote(record);
     const offline = this.o.link?.offlineNote(record) ?? null;
     const auto = this.o.link?.autoPending?.(record) === true ? autoNote(this.o.link?.autoTarget?.() ?? null) : null;
