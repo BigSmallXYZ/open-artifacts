@@ -56,7 +56,7 @@ import { mayEdit } from '../../lib/cloud.ts';
 import { useAgentName, useCanOpenSession, useCloud, useOwner, useRole, useTitle } from '../hooks.ts';
 import { actionLabel, whyText } from '../labels.ts';
 import { actionOf, hasExportTab, menuActions, offersBrowser, offersSwitch, switchPool } from '../model.ts';
-import { useBoot, useShell } from '../store.ts';
+import { exportAllowed, useBoot, useShell } from '../store.ts';
 import { modelsServed } from '../../lib/models-backend.ts';
 import { manageUrl } from '../../lib/web-share.ts';
 import { panelWords } from '../mcp-connectors.ts';
@@ -172,6 +172,7 @@ export function TitleMenu() {
   const [copying, setCopying] = useState(false);
   const confirming = useShell((state) => state.confirmingDelete);
   const artifact = useShell((state) => state.artifact);
+  const canExport = useShell(exportAllowed);
   const webShare = artifact?.webShare ?? null;
   const report = useShell((state) => state.report);
   const library = useShell((state) => state.library);
@@ -306,9 +307,9 @@ export function TitleMenu() {
         <MenuItem icon={<Share className="size-3.5" />} onSelect={() => store.openShare('share')}>
           {t('share')}
         </MenuItem>
-        <MenuItem icon={<Download className="size-3.5" />} disabled={!hasExportTab(report)} onSelect={() => store.openShare('export')}>
+        {canExport ? <MenuItem icon={<Download className="size-3.5" />} disabled={!hasExportTab(report)} onSelect={() => store.openShare('export')}>
           {t('export')}
-        </MenuItem>
+        </MenuItem> : null}
         {modelsHere ? (
           <MenuItem icon={<Sparkles className="size-3.5" />} onSelect={() => store.setUsagePanelOpen(true)}>
             {t(panelWords(hasConnectors).menu)}

@@ -290,6 +290,7 @@ export interface RoomPages {
   pageOrigin(artifactId: string, opaque: string): string;
   /** The artifact as the catalog has it (null: none, or in the trash). */
   artifact(artifactId: string): Promise<{ title: string; type: string } | null>;
+  threadReceipts?(artifactId: string, ids: string[]): ReturnType<NonNullable<FrameEnv['threadReceipts']>>;
   /** A page token's viewer (`use` as the token is checked), or null: refused. */
   placeShell(artifactId: string, token: string, use: 'document' | 'socket' | 'api', index: PageHostIndex, options?: { at?: number }): Promise<PlacedPage | null>;
   /** A page host's reader (the principal its opaque part was made for, with their live role), or null. */
@@ -860,6 +861,7 @@ export class RoomFrames {
       guard: PLAIN,
       debug: () => false,
       daemon: { available: true, touch: (aid, body) => typeApi.touch(aid, body), presence: (aid) => typeApi.presence(aid) },
+      ...(pages.threadReceipts ? { threadReceipts: (ids: string[]) => pages.threadReceipts!(id, ids) } : {}),
       agentHook: {
         // Who asked rides along when it was not the owner; the outbox refuses it unless editors may ask.
         thread: (view) => {
@@ -904,6 +906,7 @@ export class RoomFrames {
   /** Ends the connections `keep` answers false for. */
   disconnectWhere(keep: (ref: PrincipalRef, role: ArtifactRole) => boolean): void {
     for (const c of [...this.#connections]) if (!keep(c.ref, c.role)) c.end();
+    this.#core?.permissionsChanged();
   }
 
   /** Hands the core changes the host wrote itself (open pages hear of them); nothing while no core is open. */
@@ -970,10 +973,11 @@ export class RoomFrames {
     }
     if (this.#checkTimer) clearInterval(this.#checkTimer);
     this.#checkTimer = null;
-    for (const c of [...this.#connections]) c.end();
-    this.#connections.clear();
+    // Ending a live permissions listener calls #settle. It must not rearm the idle timer during close.
     const core = this.#core;
     this.#core = null;
+    for (const c of [...this.#connections]) c.end();
+    this.#connections.clear();
     this.#env = null;
     this.#type = null;
     core?.close();

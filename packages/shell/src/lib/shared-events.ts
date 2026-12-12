@@ -14,6 +14,7 @@
 
 /** The parts of `EventSource` used here. */
 export interface SourceLike {
+  onopen?: (() => void) | null;
   onmessage: ((event: MessageEvent<string>) => void) | null;
   close(): void;
 }
@@ -87,6 +88,11 @@ export function createSharedStream(url: string, env: SharedStreamEnv): SharedStr
         // Granted after this page stopped listening: let the next page have it.
         if (own.signal.aborted) return;
         const source = env.openSource(url);
+        // A stream reopened after a disconnect, or a new tab took over. Consumers can refresh any missed changes.
+        source.onopen = () => {
+          deliver('');
+          channel?.postMessage('');
+        };
         source.onmessage = (event) => {
           // A broadcast does not come back to its sender: this page hears it here.
           deliver(event.data);

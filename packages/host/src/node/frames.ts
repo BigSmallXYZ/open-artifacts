@@ -35,6 +35,7 @@ import { acceptWebSocket } from '@openartifactsai/server-sdk/ws';
 import { refKey, type AccessCache, type CachedAccess, type PrincipalRef } from '../core/authz/access.ts';
 import type { Catalog } from '../core/catalog/catalog.ts';
 import type { HostEvents } from '../core/events.ts';
+import { mayAsk, mayExport } from '../core/app/library.ts';
 import { LINK_AUTHOR } from '../core/link/outbox.ts';
 import type { PageServices } from '../core/link/services.ts';
 import { ConfigError } from '../core/config.ts';
@@ -172,6 +173,8 @@ function viewerOf(access: CachedAccess, ref: PrincipalRef): SiteViewer {
     level,
     guest: person.kind === 'guest' || person.kind === 'anonymous',
     canComment,
+    canAskAgent: mayAsk(role, access.artifact),
+    canExport: mayExport(role, access.artifact),
   };
   viewer[REF] = ref;
   viewer[ROLE] = role;
@@ -434,6 +437,7 @@ export function createFrameEngine(options: FrameEngineOptions): FrameEngine {
       guard: LINK_GUARD,
       debug: () => false,
       daemon: { available: true, touch: (aid, body) => typeApi.touch(aid, body), presence: (aid) => typeApi.presence(aid) },
+      threadReceipts: (ids) => catalog.pageThreadReceipts(id, ids),
       agentHook: {
         // Who asked rides along when it was not the owner; the outbox refuses it unless editors may ask.
         thread: (view) => {
@@ -575,8 +579,10 @@ export function createFrameEngine(options: FrameEngineOptions): FrameEngine {
       if (!FrameCore.validClient(client)) return refuse(res, 400, 'Not a client id.');
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'Referrer-Policy': 'no-referrer' });
       const untrack = track(room, placed.viewer, () => res.end());
-      const closed = room.core.connect(request, client, { send: (obj) => void res.write(`data: ${JSON.stringify(obj)}\n\n`), end: () => res.end() });
-      const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+      // A refresh can end this stream just before it notifies the remaining viewers.
+      const write = (text: string): void => { if (!res.writableEnded) res.write(text); };
+      const closed = room.core.connect(request, client, { send: (obj) => write(`data: ${JSON.stringify(obj)}\n\n`), end: () => res.end() });
+      const ping = setInterval(() => write(': ping\n\n'), 25_000);
       req.on('close', () => {
         clearInterval(ping);
         closed();
@@ -632,6 +638,7 @@ export function createFrameEngine(options: FrameEngineOptions): FrameEngine {
         const access = await cache.role(id, c.ref);
         if (!access || access.role !== c.role) c.end();
       }
+      room.core.permissionsChanged();
     },
 
     connected(id) {

@@ -533,6 +533,7 @@ export function parseLibraryEvent(data: string): LibraryEvent | null {
 
 /** The constructor {@link subscribeLibraryEvents} uses; tests pass a fake. */
 export type EventSourceLike = new (url: string) => {
+  onopen?: (() => void) | null;
   onmessage: ((event: MessageEvent<string>) => void) | null;
   close(): void;
 };
@@ -546,10 +547,11 @@ export type EventSourceLike = new (url: string) => {
  */
 export function subscribeLibraryEvents(
   onEvent: (event: LibraryEvent) => void,
-  options: { url?: string; EventSource?: EventSourceLike; shared?: SharedStreamEnv | null } = {},
+  options: { url?: string; EventSource?: EventSourceLike; shared?: SharedStreamEnv | null; onOpen?: () => void } = {},
 ): () => void {
   const url = options.url ?? api.eventsUrl;
   const onData = (data: string): void => {
+    if (!data) return options.onOpen?.();
     const event = parseLibraryEvent(data);
     if (event) onEvent(event);
   };
@@ -563,6 +565,7 @@ export function subscribeLibraryEvents(
   } catch {
     return () => {};
   }
+  source.onopen = () => options.onOpen?.();
   source.onmessage = (message) => onData(message.data);
   return () => source.close();
 }

@@ -98,6 +98,10 @@ describe('createSharedStream', () => {
     browser.open()[0]!.emit('two');
     assert.deepEqual(seen, { a: ['one'], b: ['one', 'two'], c: ['one', 'two'] });
 
+    // A reconnect on the tab holding the stream wakes the other tab too, even if no file changed.
+    browser.open()[0]!.onopen?.();
+    assert.deepEqual(seen, { a: ['one'], b: ['one', 'two', ''], c: ['one', 'two', ''] });
+
     stopC();
     stopB();
     await tick();

@@ -177,6 +177,47 @@ type Any = any;
     };
   }
 
+  let permissionRead: Promise<FrameSession | null>;
+  /** An open page can gain or lose permission even when the viewer's role stays the same. */
+  async function refreshPermissions(forExport = false): Promise<boolean> {
+    if (!session || session.snapshot) return false;
+    let read = fetch(api('session'), { credentials: 'same-origin', cache: 'no-store' })
+      .then((response): Promise<FrameSession> | null => response.ok ? response.json() : null)
+      .catch(() => null);
+    permissionRead = read;
+    let next = await read;
+    // A permissions event or reconnect may race a print request. Only the latest answer counts.
+    while (read !== permissionRead) {
+      if (!forExport) return false;
+      read = permissionRead;
+      next = await read;
+    }
+    if (!next || next.id !== session.id || next.me.id !== session.me.id) {
+      if (forExport) toast('Could not confirm export permission. Try again.');
+      return false;
+    }
+    session.agent = next.agent;
+    session.canExport = next.canExport;
+    session.comments = next.comments;
+    if (!next.comments.available) {
+      views?.close();
+      setList(false);
+      comments.threads = [];
+    }
+    views?.setThreads(comments.threads);
+    sendReport();
+    if (forExport && !session.canExport) toast('The owner has turned off exports for viewers.');
+    return session.canExport;
+  }
+
+  function refreshSharing(): void {
+    void refreshPermissions().then(() => refreshThreads());
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshSharing();
+  });
+
   function onEvent(m: FrameEvent): void {
     if (m.t === 'hello') {
       connected = true;
@@ -185,7 +226,7 @@ type Any = any;
       for (const id of subs.keys()) rerun.add(id);
       scheduleRerun();
       // The count is the open threads' messages, worked out from the list.
-      void refreshThreads();
+      refreshSharing();
       // Missed while the stream was down: the server moved on.
       if (typeof m.brokerGen === 'number' && m.brokerGen !== gen) void rewired({ t: 'rewired', brokerGen: m.brokerGen, caps: session?.grants ?? [], reason: 'type' });
       else if (m.ver && ver && m.ver !== ver && m.ver !== deferredVer) updatePage(m.ver, null);
@@ -204,6 +245,8 @@ type Any = any;
         return;
       }
       updatePage(m.ver, m.paths);
+    } else if (m.t === 'permissions') {
+      refreshSharing();
     } else if (m.t === 'comments') {
       void refreshThreads();
     } else if (m.t === 'rewired') {
@@ -765,6 +808,7 @@ type Any = any;
       if (capName === 'comments' && ['compose', 'open', 'placed', 'custom', 'mode'].includes(m.method)) return reply({ result: commentsUi(m.method, a) });
       if (key === 'comments.sendToAgent') return reply({ result: await sendToAgent(a) });
       if (key === 'room.sendToAgentSession' && a.deliver === 'stage') {
+        if (!(await cap('room', 'canSendToAgentSession', {}))) throw { code: 'not_permitted', message: 'No agent session is available.' };
         const text = typeof a.data === 'string' ? a.data : JSON.stringify(a.data);
         await navigator.clipboard?.writeText(text).catch(() => {});
         toast('Copied for the agent session.');
@@ -775,6 +819,12 @@ type Any = any;
       reply({ result });
     } catch (error) {
       const e = (error ?? {}) as Any;
+      if (key === 'downloads.check') {
+        const message = e.code === 'not_writer' ? e.message : 'Could not confirm export permission. Try again.';
+        toast(message);
+        if (chrome.pendingExport) exportEnded(chrome.pendingExport.request, 'failed');
+        return reply({ error: { code: e.code || 'unavailable', message } });
+      }
       reply({ error: { ...e, code: e.code || 'upstream_error', message: e.message || String(error) } });
     }
   }
@@ -1435,15 +1485,17 @@ type Any = any;
   }
 
   /** `export {label}` from a v1 outer Shell. */
-  function runExport(label: string): void {
+  async function runExport(label: string): Promise<void> {
+    if (!(await refreshPermissions(true))) return;
     const hit = exportItems().find((x) => x.item.label === label);
     if (hit) startExport(hit.format, hit.variant, randomId(24), false);
   }
 
   /** `export_format` from the outer Shell: its request id goes to the page as it is, and the outcome back. */
-  function runExportFormat(c: Extract<ChromeCommand, { cmd: 'export_format' }>): void {
+  async function runExportFormat(c: Extract<ChromeCommand, { cmd: 'export_format' }>): Promise<void> {
     const request = typeof c.request === 'string' ? c.request : '';
     if (!REQUEST.test(request)) return;
+    if (!(await refreshPermissions(true))) return toOuter({ openArtifacts: 'chrome_export', request, state: 'failed' });
     const variant = typeof c.variant === 'string' ? c.variant : undefined;
     const state = typeof c.format === 'string' ? startExport(c.format, variant, request, true) : 'unsupported';
     toOuter({ openArtifacts: 'chrome_export', request, state });
@@ -1490,9 +1542,12 @@ type Any = any;
   const printNumber = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
   /** The page is laid out: this document prints the frame at its full height, one sheet per page of it. */
-  function printReady(m: Record<string, unknown>): void {
+  async function printReady(m: Record<string, unknown>): Promise<void> {
     const job = printing;
     if (!job || job.sheet || m.request !== job.request || !frame) return;
+    const allowed = await refreshPermissions(true);
+    if (job !== printing || !frame) return;
+    if (!allowed) return endPrint(false, 'failed');
     if (job.timer) clearTimeout(job.timer);
     job.timer = null;
     const height = Math.min(Math.ceil(printNumber(m.h)), PRINT_MAX_HEIGHT);
@@ -1636,6 +1691,10 @@ type Any = any;
       ...snapshotChrome(snap),
     };
     if (shellPrints()) report.formats = [{ format: SHELL_PRINT }];
+    if (!session?.canExport) {
+      report.exports = false;
+      report.formats = [];
+    }
     toOuter({ openArtifacts: 'chrome_report', protocol: CHROME_PROTOCOL, report });
   }
 
@@ -1665,8 +1724,8 @@ type Any = any;
     if (c.cmd === 'comments_mode') setMode(c.on ?? !comments.on);
     else if (c.cmd === 'comments_list') setList(c.open ?? !comments.listOpen);
     else if (c.cmd === 'exports') toOuter({ openArtifacts: 'chrome_exports', id: c.id, items: exportItems().map((x) => x.item) });
-    else if (c.cmd === 'export') runExport(c.label);
-    else if (c.cmd === 'export_format') runExportFormat(c);
+    else if (c.cmd === 'export') void runExport(c.label);
+    else if (c.cmd === 'export_format') void runExportFormat(c);
     else if (c.cmd === 'action') runAction(c.id);
     else if (c.cmd === 'goto_anchor') gotoAnchor(c.hash);
   }
@@ -1866,16 +1925,24 @@ type Any = any;
     if (Object.keys(out).length) ui();
   }
 
+  let threadRead = 0;
+  let receiptTimer: ReturnType<typeof setTimeout> | undefined;
   async function refreshThreads(): Promise<void> {
+    const read = ++threadRead;
+    clearTimeout(receiptTimer);
     if (!session?.comments?.available) return;
     try {
       const r = await cap('comments', 'list', { all: true }, true);
+      if (read !== threadRead) return;
       comments.threads = r.threads || [];
       comments.listed = true;
     } catch {
       return;
     }
     
+    if (document.visibilityState !== 'hidden' && comments.threads.some((t) => t.agent?.status === 'pending' || t.deliveryStatus === 'unknown')) {
+      receiptTimer = setTimeout(refreshThreads, 10_000);
+    }
     setCount(comments.threads.reduce((n, t) => (t.resolved ? n : n + (t.messages?.length || 0)), 0));
     if (comments.threads.length) ui()?.setThreads(comments.threads);
     else views?.setThreads(comments.threads);
@@ -1973,6 +2040,9 @@ type Any = any;
   /** A comment for the agent: a page that takes it itself (onSendToAgent) says so; otherwise the server wakes the agent. */
   /** `own`: from the shell's comments UI (see {@link cap}); a page's call returns what the page may see. */
   async function sendToAgent(a: Record<string, unknown>, own = false): Promise<unknown> {
+    if ((await cap('comments', 'canSendToAgent', {}, own)) !== 'available') {
+      throw { code: 'forbidden', message: 'Sending to the agent is unavailable. You can still post a comment.' };
+    }
     const ticket = randomId(10);
     const asked = new Promise<Any>((resolve) => {
       let timer = setTimeout(() => {
@@ -1995,7 +2065,17 @@ type Any = any;
     const r = await asked;
     const reply = boundedCommentText(r?.reply, 500);
     if (r?.handled === true) return { status: 'handled', ...(reply && { reply }) };
-    const out = await cap('comments', 'sendToAgent', a, own);
+    const operation = typeof a.operation === 'string' ? a.operation : randomId(24);
+    let out: Any;
+    try {
+      out = await cap('comments', 'sendToAgent', { ...a, operation }, own);
+    } catch (error) {
+      // If only the answer was lost, recover the original result without resubmitting the comment.
+      if (!own || (error as CapErrorBody)?.code === 'forbidden') throw error;
+      const saved = await cap('comments', 'submission', { operation }, true).catch(() => null);
+      if (!saved) throw error;
+      out = saved;
+    }
     void refreshThreads();
     return reply ? { ...out, reply } : out;
   }

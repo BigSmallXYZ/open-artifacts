@@ -8,6 +8,8 @@ import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SLIDE_HEIGHT, SLIDE_WIDTH, type Slide } from '@openartifactsai/slides-core';
 import { deckOrder, useDeck } from '../state/deck.ts';
+import { assertMayExport } from '@openartifactsai/editor-kit';
+import { maybeSession } from './session.ts';
 import { PrintDeck } from '../components/PrintDeck.tsx';
 
 export const PRINT_LOADING = 'This is still loading. You can print when it’s done.';
@@ -75,11 +77,13 @@ export async function printDeck(): Promise<string | null> {
     printing = false;
   };
   try {
+    await assertMayExport(maybeSession()?.downloads);
     root.render(createElement(PrintDeck, { slides: printableSlides() }));
     await frames();
     await document.fonts.ready;
     await picturesLoaded(host);
     await frames();
+    await assertMayExport(maybeSession()?.downloads);
     window.addEventListener('afterprint', done, { once: true });
     window.print();
     // Some browsers return from print() before afterprint; the page is printed by then.

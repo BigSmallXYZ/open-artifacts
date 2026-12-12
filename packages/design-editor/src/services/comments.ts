@@ -8,15 +8,14 @@
  * Comment mode (the Shell's Comments button or C) turns
  * presses on the canvas into new threads: a click on an element, an
  * artboard, a note or the empty canvas, or a drag that draws an area.
- * Commenters can comment; viewers only read. Only the owner hands threads
- * to the agent.
+ * Commenters can comment and viewers only read.
  */
 
 import { attributeValue, elementPath, formatAddress, type BoardRect, type PickResult } from '@openartifactsai/dc';
 import { boardsOnPage, unionRect, type Rect } from '@openartifactsai/design-core';
 import { useCapability, type CommentThread, type JsonRecord } from '@openartifactsai/runtime';
 import { toast } from '@openartifactsai/ui';
-import { createComments, openCount } from '@openartifactsai/editor-kit';
+import { canSendComment, createComments, openCount } from '@openartifactsai/editor-kit';
 import type { PinPlace } from '@openartifactsai/editor-kit';
 import {
   anchorHighlight,
@@ -67,7 +66,8 @@ export const designComments = createComments<DesignAnchor>({
   stateNote: (state) => (state === 'detached' ? 'The element this was on is gone; shown on its artboard.' : state === 'orphaned' ? 'What this was on has been deleted.' : null),
   reveal: (anchor) => revealAnchor(anchor),
   canComment: () => session().viewer.role !== 'viewer',
-  canSendToAgent: () => session().viewer.role === 'owner' && Boolean(session().agent),
+  canSendToAgent: () => canSendComment(session(), useAgent.getState().status),
+  canRemove: () => session().canRemoveComments,
   agentName: () => useAgent.getState().status.name,
   agentWakesIdle: () => useAgent.getState().status.wakesIdle,
   onModeChange(on) {
@@ -91,7 +91,7 @@ export const useComments = designComments.store;
 export const commentsCapability = designComments.capability;
 /** True when this viewer may write comments (commenters and up). */
 export const canComment = designComments.canComment;
-/** True when this viewer may hand threads to the agent (the owner, with an agent connected). */
+/** True when this viewer may hand threads to the agent. */
 export const canSendToAgent = designComments.canSendToAgent;
 
 /** Loads the threads and keeps them current; `?comment=<id>` (the protocol's `SHELL_PARAMS.comment`) opens one. */

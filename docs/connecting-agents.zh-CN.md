@@ -473,6 +473,8 @@ link: published art_0mwrwucojb833c54804e959cb to work by itself
 
 ## 远程 MCP
 
+所有者可以在「分享」中允许编辑者把评论发给助手。助手离线时，Page 可将请求排队，等助手领取。只保存评论不会创建请求。
+
 没法在自己电脑上运行 Open Artifacts 的 Agent（托管的 Agent、手机应用）可以直接用站点上的 `<应用源>/mcp`（基于 streamable
 HTTP 的 MCP）。它以批准它的那个人的身份、带着那个人的角色行事。
 

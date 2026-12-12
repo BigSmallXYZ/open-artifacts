@@ -10,7 +10,7 @@
  * and core.ts, never local.ts.
  */
 
-import type { SampleLimits, TypeApiSampleLimitsQuery, TypeApiSampleRequest, TypeApiSampleToolRequest } from '@openartifactsai/protocol';
+import type { RequestState, SampleLimits, TypeApiSampleLimitsQuery, TypeApiSampleRequest, TypeApiSampleToolRequest } from '@openartifactsai/protocol';
 import type { FrameMcpService } from './mcp-relay.ts';
 import type { AgentHook } from '../serve.ts';
 import type { TypeApi } from '../daemon.ts';
@@ -38,6 +38,9 @@ export interface FrameViewer {
   guest: boolean;
   /** Whether this viewer may comment: its own input, not derived from {@link level}. */
   canComment: boolean;
+  /** Current sharing decisions for this person on a site. A non-owner needs an explicit grant. */
+  canAskAgent?: boolean;
+  canExport?: boolean;
   /**
    * A request that came with the page's read-only token (see {@link FrameEnv.reader}): it may GET this artifact's
    * files and the type's, nothing else. The core refuses it on every route of the inner shell's origin.
@@ -280,6 +283,8 @@ export interface FrameEnv {
   mcp?: FrameMcpService | undefined;
   /** Wakes the owner's session. */
   agentHook: AgentHook;
+  /** A site's record of the last wake of each of these comment threads. */
+  threadReceipts?(ids: string[]): Promise<Map<string, { operation: string | null; state: RequestState; at: string }>>;
   agentName?: string;
   agentWakesIdle?: boolean;
 }

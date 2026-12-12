@@ -4,7 +4,7 @@
  * of the open tab hangs, and who can be @mentioned.
  */
 import type { AgentStatus, CommentThread, JsonRecord } from '@openartifactsai/runtime';
-import { announce, createComments, type CommentsController } from '@openartifactsai/editor-kit';
+import { announce, canSendComment, createComments, type CommentsController } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { create } from 'zustand';
 import { maybeSession } from '../app/session.ts';
@@ -133,7 +133,7 @@ export const canRemoveAny = (): boolean => !!maybeSession()?.canRemoveComments;
 export const canAskAgent = (): boolean => {
   const current = maybeSession();
   const agent = useCommentUi.getState().agent;
-  return !!current?.agent && current.canAsk && (agent?.available ?? false);
+  return canSendComment(current, agent);
 };
 
 /** An agent is there, but sending it a comment takes edit access the viewer does not have. */

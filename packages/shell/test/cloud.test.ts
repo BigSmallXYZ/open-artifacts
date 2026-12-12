@@ -10,6 +10,7 @@ import {
   cloudSentLine,
   homeBootOf,
   isCloud,
+  latestDetailReader,
   isCloudShared,
   mayAsk,
   mayComment,
@@ -238,4 +239,21 @@ describe("the Ask pane on a cloud host", () => {
     const keys = ['askCloudOnline', 'askCloudOffline', 'askCloudMcp', 'askCloudNone', 'askCloudNoneOther', 'sentCloudDelivered', 'sentCloudOffline', 'sentCloudMcp', 'sentCloudNone', 'viaWaitingAgent', 'statusConnected', 'statusNoAgent'] as const;
     for (const key of keys) assert.notEqual(translate('zh-CN', key, { agent: 'A' }), translate('en', key, { agent: 'A' }), key);
   });
+});
+
+describe('overlapping permission checks', () => {
+  for (const offline of [false, true]) {
+    it(`does not reinstate a late grant after ${offline ? 'reconnect failed' : 'revocation'}`, async () => {
+      const read = latestDetailReader<boolean>();
+      const seen: boolean[] = [];
+      const show = (allowed: boolean) => { seen.push(allowed); };
+      let grant!: (allowed: boolean) => void;
+      const old = read(new Promise<boolean>((resolve) => { grant = resolve; }), show);
+      const current = read(offline ? Promise.reject(new Error('offline')) : Promise.resolve(false), show);
+      assert.equal(await current, offline ? null : false);
+      grant(true);
+      assert.equal(await old, offline ? null : false);
+      assert.deepEqual(seen, offline ? [] : [false]);
+    });
+  }
 });

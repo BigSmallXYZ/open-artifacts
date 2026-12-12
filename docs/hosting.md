@@ -332,6 +332,11 @@ A **Node** site that runs pages also keeps the types people publish to it (`open
 
 ## Roles and sharing
 
+In **Share**, the owner can let editors ask the agent and can turn off downloads and exports for viewers.
+Open tabs pick up changes, including after reconnecting. Commenters can still export and comment. Only owners
+and editors can delete comments in the eight dedicated editors. On a Page, commenters can manage threads they
+started and remove their own messages. A viewer gets no access to Page discussions.
+
 - Each artifact has one **owner**. The owner and the site's admins decide who can open it, in the Share panel on the
   site. The owner can also do it from the Share panel on their own computer, through the computer linked to the site
   (`link.share`): only for artifacts they own, under the same limits, plugin guards and audit log as on the site, and

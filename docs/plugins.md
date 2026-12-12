@@ -1235,6 +1235,10 @@ throw. It must answer at once: a promise is a problem too. The `description` sho
 
 ### Roles and caching
 
+A role alone cannot tell a client whether an editor can ask the agent or a viewer can export. The site applies
+the artifact's sharing settings to the effective role. Use the caller's permissions from the artifact detail
+response and refresh them when access changes.
+
 The site works out a role from its own shares, then asks each plugin with `authz.role` in list order; each sees the
 role so far. The final answer is reused for the same person, artifact and site role for the smallest
 `cacheSeconds` of the plugins asked (the entry's `cacheSeconds`, else the plugin's `authz.cacheSeconds`, else 30).

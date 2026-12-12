@@ -22,7 +22,7 @@
 
 import { SUPPORT_SCRIPT_TAG, supportScriptTag, escapeAttribute, escapeText, type BoardBoot } from '@openartifactsai/dc';
 import { boardsOnPage, pageOf, type BoardEntry } from '@openartifactsai/design-core';
-import { saveFile } from '@openartifactsai/editor-kit';
+import { assertMayExport, saveFile } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { contentBottom, groupLines, maxCaptureScale } from '@openartifactsai/export-kit';
 import { buildPdf, optimizePng, packZip, PT_PER_PX, type PdfPage, type ZipEntry } from '@openartifactsai/wasm-export';
@@ -244,6 +244,7 @@ async function run(label: string, work: (status: (title: string) => void) => Pro
   tails.length = 0;
   drewSmaller = false;
   try {
+    await assertMayExport(session().downloads);
     await work((next) => toast.update(progress, { title: next }));
     const tail = blankTailNotice(tails);
     showExportNotes([

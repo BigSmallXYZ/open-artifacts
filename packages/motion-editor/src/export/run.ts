@@ -27,7 +27,7 @@ import {
   type VideoSettings,
 } from '@openartifactsai/motion-export';
 import type { FilmSound } from '@openartifactsai/motion-audio';
-import { announce } from '@openartifactsai/editor-kit';
+import { assertMayExport, announce } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { askShape } from '../agent/requests.ts';
 import { isStaleBuildError } from '../app/stale-build.ts';
@@ -156,6 +156,7 @@ async function checkVideo(): Promise<void> {
 }
 
 export function openExport(): void {
+  if (maybeSession()?.downloads?.allowed === false) return;
   const facts = filmFacts();
   const { video, format } = useExport.getState();
   set({
@@ -208,7 +209,7 @@ export function backToOptions(): void {
 /** Stops the export; a file already made and being saved is kept, to save again or download. */
 export function cancelExport(): void {
   const { step } = useExport.getState();
-  if (step.kind === 'running' && step.progress.phase === 'save' && keptForSave !== null) {
+  if (step.kind === 'running' && step.progress.phase === 'save' && keptForSave !== null && !maybeSession()?.downloads?.browser) {
     saveRun = null;
     exportRun = null;
     set({ step: { kind: 'unsaved', format: step.format, made: keptForSave, saving: false } });
@@ -230,7 +231,7 @@ export function downloadInstead(file: ExportedFile): void {
 /** The kept file, through the browser's own downloads. */
 export function downloadKept(): void {
   const { step } = useExport.getState();
-  if (step.kind !== 'unsaved') return;
+  if (step.kind !== 'unsaved' || maybeSession()?.downloads?.browser) return;
   saveRun = null;
   finish(step.format, step.made, downloadInBrowser(step.made.file));
 }
@@ -277,7 +278,7 @@ async function save(format: ExportFormatId, made: MadeFile, settled: () => void)
   } catch (error) {
     if (!current()) return;
     saveRun = null;
-    if (saveRefused(error)) {
+    if (downloads?.browser || saveRefused(error)) {
       const message = error instanceof Error && error.message !== '' ? error.message : words.EXPORT_FAILED;
       // A host that saves in the browser refused the person (a viewer the owner does not let export): no way around it.
       set({ step: { kind: 'failed', format, title: words.notSaved(format), message, fix: null, smaller: false, file: downloads?.browser === true ? null : made.file } });
@@ -421,6 +422,8 @@ export async function startExport(): Promise<void> {
   };
   report({ phase: null, done: 0, total: 0 });
   try {
+    await assertMayExport(maybeSession()?.downloads);
+    if (run.signal.aborted || exportRun !== run) return;
     const made: MadeFile = await produce(format, state, run.signal, report);
     if (run.signal.aborted) throw new DOMException('cancelled', 'AbortError');
     report({ phase: 'save', done: 0, total: 0 });

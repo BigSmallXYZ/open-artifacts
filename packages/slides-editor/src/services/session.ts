@@ -18,6 +18,7 @@ export interface Session {
   comments: CommentsCapability | null;
   viewer: Viewer;
   canEdit: boolean;
+  canRemoveComments: boolean;
   /** The Open Artifacts Shell framing this page, if any. */
   shell: ShellConnection | null;
 }
@@ -35,7 +36,7 @@ export async function startSession(): Promise<Session> {
   const { caps, viewer, abilities, shell } = await connectHost(['artifact', 'assets', 'agent', 'room', 'downloads', 'comments']);
   const { artifact, assets, agent, room, downloads, comments } = caps;
   if (!artifact) throw new Error('This page could not reach its artifact. Open it again from your agent.');
-  return slot.set({ artifact, assets, agent, room, downloads, comments, viewer, canEdit: abilities.canEdit, shell });
+  return slot.set({ artifact, assets, agent, room, downloads, comments, viewer, canEdit: abilities.canEdit, canRemoveComments: abilities.canRemoveComments, shell });
 }
 
 /**

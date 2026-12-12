@@ -8,7 +8,7 @@
 
 import { create } from 'zustand';
 import { toast } from '@openartifactsai/ui';
-import { createComments, openMessageCount } from '@openartifactsai/editor-kit';
+import { canSendComment, createComments, openMessageCount } from '@openartifactsai/editor-kit';
 import {
   ANCHOR_ROOT,
   decodeAnimationAnchor,
@@ -84,7 +84,7 @@ export const filmComments = createComments<VideoAnchor>({
     seekTo(revealTime(anchor, clock()));
   },
   canComment: () => maybeSession()?.canComment ?? false,
-  canSendToAgent: () => (maybeSession()?.canAsk ?? false) && maybeSession()?.agent !== null && useWorking.getState().available,
+  canSendToAgent: () => canSendComment(maybeSession(), useWorking.getState()),
   canRemove: () => maybeSession()?.canRemoveComments ?? false,
   agentName: () => useWorking.getState().name,
   agentWakesIdle: () => useWorking.getState().wakesIdle,

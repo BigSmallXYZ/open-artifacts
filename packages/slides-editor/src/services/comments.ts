@@ -18,7 +18,7 @@
 
 import type { NodePath, Slide } from '@openartifactsai/slides-core';
 import type { CommentThread, JsonRecord } from '@openartifactsai/runtime';
-import { createComments } from '@openartifactsai/editor-kit';
+import { canSendComment, createComments } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { deckOrder, useDeck } from '../state/deck.ts';
 import { useView } from '../state/view.ts';
@@ -45,8 +45,8 @@ export const slidesComments = createComments<SlideAnchor>({
   location: (anchor) => locationOf(anchor),
   reveal: (anchor) => revealAnchor(anchor),
   canComment: commenter,
-  // Anyone who may comment may hand a thread to the agent.
-  canSendToAgent: commenter,
+  canSendToAgent: () => commenter() && canSendComment(maybeSession(), useAgent.getState().status),
+  canRemove: () => maybeSession()?.canRemoveComments ?? false,
   agentName: () => useAgent.getState().status.name,
   agentWakesIdle: () => useAgent.getState().status.wakesIdle,
   onModeChange(on) {

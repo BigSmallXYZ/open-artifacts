@@ -116,7 +116,7 @@ export async function exportDashboard(format: DashboardExportFormat): Promise<Da
     return { format, printed: true };
   }
   // Drawing the PDF's pages takes a while: a viewer the owner refuses hears so before it starts, not after.
-  if (format === 'pdf') await assertMayExport(maybeSession()?.downloads);
+  await assertMayExport(maybeSession()?.downloads);
   const file = await produceDashboardFile(format);
   const saved = await saveFile(maybeSession()?.downloads, file.filename, file.data);
   return { format, filename: file.filename, saved };

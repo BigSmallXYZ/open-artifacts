@@ -21,11 +21,12 @@
 import { create } from 'zustand';
 import { toast } from '@openartifactsai/ui';
 import type { CommentThread } from '@openartifactsai/runtime';
-import { COMMENT_TEXT_BYTES, createComments, openMessageCount } from '@openartifactsai/editor-kit';
+import { COMMENT_TEXT_BYTES, canSendComment, createComments, openMessageCount } from '@openartifactsai/editor-kit';
 import { boardPointTarget, elementBounds, type Box } from '@openartifactsai/whiteboard-core';
 import { surfaceRef } from '../canvas/surface.ts';
 import { screenToBoard, type Point } from '../lib/camera.ts';
 import { revealBox } from '../services/navigation.ts';
+import { useAgent } from '../services/agent.ts';
 import { maybeSession } from '../services/session.ts';
 import { isPinching, panToPoint } from '../services/viewport.ts';
 import { onShellCommand, setShellReport } from '../services/shell.ts';
@@ -89,7 +90,7 @@ export const boardComments = createComments<BoardAnchor>({
   detail: (anchor) => anchor.detail,
   location: (anchor) => anchor.location ?? {},
   canComment: () => maybeSession()?.canComment ?? false,
-  canSendToAgent: () => maybeSession()?.canAsk ?? false,
+  canSendToAgent: () => canSendComment(maybeSession(), useAgent.getState()),
   canRemove: () => maybeSession()?.canRemoveComments ?? false,
   sendToAgent: (thread) => sendThreadToAgent(thread, threadTarget(thread)),
   heard: (threads) => {

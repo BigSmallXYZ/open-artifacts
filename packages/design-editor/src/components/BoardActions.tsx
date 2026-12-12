@@ -13,7 +13,7 @@ import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'rea
 import type { BoardEntry } from '@openartifactsai/design-core';
 import { cn, toast } from '@openartifactsai/ui';
 import { mayExportHere } from '@openartifactsai/editor-kit';
-import { ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, Tip } from '@openartifactsai/editor-kit/react';
+import { useExportAllowed, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, Tip } from '@openartifactsai/editor-kit/react';
 import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
 import { openScreen } from '../services/prototype.ts';
@@ -184,7 +184,7 @@ export function BoardActions({ path, entry, title, problem, tweakable }: { path:
 /** Export this artboard, its page's artboards, the selected artboards, or the project. Its rows are built while it is open. */
 function ExportMenu({ path, entry, title }: { path: string; entry: BoardEntry; title: string }): ReactNode {
   const [open, setOpen] = useState(false);
-  if (!mayExportHere(session().viewer.role, session().downloads)) {
+  if (!useExportAllowed(session().downloads) || !mayExportHere(session().viewer.role, session().downloads)) {
     return (
       <Tip label="Downloads aren’t available to you for this artifact.">
         <span className="flex">

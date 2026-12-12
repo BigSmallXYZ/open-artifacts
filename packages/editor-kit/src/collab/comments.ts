@@ -81,8 +81,12 @@ export interface CommentsAdapter<A> {
   checkText?(text: string): string | undefined;
   /** What the agent reads about an anchor, stored with a new thread. */
   detail?(anchor: A): string | undefined;
-  /** The viewer may delete threads (default: anyone who may comment). */
-  canRemove?(): boolean;
+  /** The viewer may delete this thread or one of its messages. Requires an explicit grant. */
+  canRemove?(thread: CommentThread): boolean;
+  /** The viewer may resolve, reopen or move this thread (default: anyone who may comment). */
+  canResolve?(thread: CommentThread): boolean;
+  /** The viewer may edit this author's messages (default: their own). */
+  canEdit?(author: CommentAuthor): boolean;
   /**
    * Hands a thread to the agent the editor's way (its own request tracking
    * and messages); resolves whether it was sent. Default: the capability's
@@ -207,8 +211,10 @@ export interface CommentsController<A> {
   capability(): CommentsCapability | null;
   canComment(): boolean;
   canSendToAgent(): boolean;
-  /** The viewer may delete threads. */
-  canRemove(): boolean;
+  /** The viewer may delete this thread. */
+  canRemove(thread: CommentThread): boolean;
+  /** The viewer may resolve, reopen or move this thread. */
+  canResolve(thread: CommentThread): boolean;
   anchorOf(thread: Pick<CommentThread, 'anchor'>): A;
   /** The anchor of a new comment on the whole artifact, when the type has them (the panel's composer). */
   wholeArtifact(): A | null;
@@ -258,6 +264,8 @@ export interface CommentsController<A> {
    */
   sendToAgent(id: string, parts?: Pick<CommentSendOptions, 'userText' | 'selectionSnapshot'>): Promise<boolean>;
   sendAllToAgent(): Promise<void>;
+  /** Additional delivery information from a host that tracks its own handoff. */
+  deliveryNote?(thread: CommentThread): string | undefined;
   /** Whether a thread has something from a person the agent has not been handed (open, a person's message, not sent or answered since). */
   canSendThread(thread: CommentThread): boolean;
   reveal(thread: CommentThread): void;
@@ -464,7 +472,8 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
   };
   const canComment = (): boolean => Boolean(capability) && adapter.canComment();
   const canSendToAgent = (): boolean => Boolean(capability) && adapter.canSendToAgent();
-  const canRemove = (): boolean => Boolean(capability) && (adapter.canRemove ? adapter.canRemove() : adapter.canComment());
+  const canRemove = (thread: CommentThread): boolean => canComment() && adapter.canRemove?.(thread) === true;
+  const canResolve = (thread: CommentThread): boolean => canComment() && (adapter.canResolve?.(thread) ?? true);
   /** `to` as the host takes it (none when empty), or `undefined` after saying why a message names too many people. */
   const recipients = (options: MessageOptions | undefined, verb: 'post' | 'save'): { to?: string[] } | undefined => {
     const to = [...new Set(options?.to ?? [])];
@@ -514,6 +523,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
     canComment,
     canSendToAgent,
     canRemove,
+    canResolve,
     anchorOf,
     wholeArtifact: () => adapter.wholeArtifact?.() ?? null,
     isWhole,
@@ -581,8 +591,8 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       try {
         const thread = await writing(`reply:${id}`, async () => {
           const posted = await (named.to ? cap.reply(id, body, named) : cap.reply(id, body));
-          // A reply to a resolved thread reopens it.
-          return posted.status === 'resolved' ? cap.setResolved(id, false) : posted;
+          // A reply reopens a resolved thread only for someone allowed to change its status.
+          return posted.status === 'resolved' && canResolve(posted) ? cap.setResolved(id, false) : posted;
         });
         put(thread);
         store.setState((state) => {
@@ -597,7 +607,8 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       }
     },
     async edit(id, messageId, text, options) {
-      if (!capability) return false;
+      const message = stored.find((t) => t.id === id)?.messages.find((m) => m.id === messageId);
+      if (!capability || !message || !controller.canEdit(message.author)) return false;
       const body = checkText(text);
       if (!body) return false;
       const named = recipients(options, 'save');
@@ -612,7 +623,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
         return false;
       }
     },
-    canEdit: (author) => canComment() && author.kind === 'person' && author.name === controller.viewerName(),
+    canEdit: (author) => canComment() && (adapter.canEdit?.(author) ?? (author.kind === 'person' && author.name === controller.viewerName())),
     followPeople() {
       if (following) return;
       following = true;
@@ -638,7 +649,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       const state = store.getState();
       const status = resolved ? 'resolved' : 'open';
       const thread = state.threads.find((t) => t.id === id);
-      if (!thread || state.statusChange || thread.status === status) return;
+      if (!thread || !canResolve(thread) || state.statusChange || thread.status === status) return;
       const closes = resolved && state.active === id && !state.showResolved;
       keep(stored, { statusChange: { id, status }, ...(closes ? { active: null } : {}) });
       try {
@@ -660,7 +671,8 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       }
     },
     async remove(id, messageId) {
-      if (!capability || (adapter.canRemove && !adapter.canRemove())) return;
+      const thread = stored.find((t) => t.id === id);
+      if (!capability || !thread || !canRemove(thread)) return;
       const cap = capability;
       try {
         await writing(`delete:${messageId ?? id}`, () => cap.remove(id, messageId));
@@ -670,10 +682,10 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       }
     },
     async move(id, anchor, options) {
-      if (!capability) return false;
+      const thread = stored.find((t) => t.id === id);
+      if (!capability || !thread || !canResolve(thread)) return false;
       const cap = capability;
-      const from = options?.checked ? stored.find((t) => t.id === id)?.anchor : undefined;
-      if (options?.checked && from === undefined) return false;
+      const from = options?.checked ? thread.anchor : undefined;
       try {
         put(await cap.move(id, adapter.serialize(anchor), adapter.location?.(anchor), ...(from === undefined ? [] : [{ from }])));
         return true;

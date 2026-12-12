@@ -18,6 +18,7 @@ export interface Session {
   downloads: DownloadsCapability | null;
   viewer: Viewer;
   canEdit: boolean;
+  canRemoveComments: boolean;
   /** The Open Artifacts Shell framing this page, if any. */
   shell: ShellConnection | null;
 }
@@ -37,5 +38,5 @@ export async function startSession(): Promise<Session> {
   if (!artifact) throw new Error('This page could not reach its artifact. Open it again from your agent.');
   // Videos up to what the host stores go in as they are; larger ones are shrunk to fit first.
   setVideoLimit(assets?.maxBytes);
-  return slot.set({ artifact, assets, agent, room, downloads, viewer, canEdit: abilities.canEdit, shell });
+  return slot.set({ artifact, assets, agent, room, downloads, viewer, canEdit: abilities.canEdit, canRemoveComments: abilities.canRemoveComments, shell });
 }

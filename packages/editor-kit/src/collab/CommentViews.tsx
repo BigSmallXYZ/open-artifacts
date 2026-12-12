@@ -819,7 +819,7 @@ function ThreadPin<A>({
       }}
       onPointerMove={(event) => {
         const p = press.current;
-        if (!p || !movable || !comments.canComment()) return;
+        if (!p || !movable || !comments.canResolve(thread)) return;
         const dx = event.clientX - p.x;
         const dy = event.clientY - p.y;
         if (!p.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
@@ -938,6 +938,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
   const draft = comments.store((s) => s.replies[thread.id]) ?? { text: '', send: false };
   const sendable = comments.canSendToAgent() && agent.available;
   const commenting = comments.canComment();
+  const canResolve = comments.canResolve(thread);
   const [top, ...replies] = thread.messages;
   const mentions = useMentionsSpec(comments, agent, sendable);
   const editMentions = useMentionsSpec(comments, agent, sendable, thread.messages.find((m) => m.id === editing?.message)?.to);
@@ -945,6 +946,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
   const close = onClose ?? (() => comments.store.getState().setActive(null));
   const note = comments.stateNote(state ?? comments.stateOf(comments.anchorOf(thread)));
   const sendLabel = `Send to ${agent.name}`;
+  const deliveryNote = comments.deliveryNote?.(thread);
   const status = thread.status === 'open' ? thread.agent?.status : undefined;
   const working: WorkingState | undefined = status === 'pending' ? 'queued' : status === 'delivered' ? 'working' : undefined;
   const setDraft = (next: { text: string; send: boolean }): void => comments.store.getState().setReply(thread.id, next);
@@ -952,7 +954,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
     comments.canEdit(message.author) ? [{ label: 'Edit', icon: 'Edit', onSelect: () => setEditing({ id: message.id, send: false }) }] : [];
   const topItems: MenuItemSpec[] = [
     ...editItem(top),
-    ...(comments.canRemove() ? [{ label: 'Delete thread', icon: 'Trash' as const, variant: 'danger' as const, onSelect: () => setConfirming(true) }] : []),
+    ...(comments.canRemove(thread) ? [{ label: 'Delete thread', icon: 'Trash' as const, variant: 'danger' as const, onSelect: () => setConfirming(true) }] : []),
   ];
   /** The edit box in place of a message's text, while it is the one being edited. */
   const editor = (message: CommentMessage): ReactNode =>
@@ -1026,9 +1028,9 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
           ) : undefined
         }
         actions={
-          commenting || topItems.length > 0 ? (
+          canResolve || topItems.length > 0 ? (
             <Actions>
-              {commenting ? (
+              {canResolve ? (
                 <ResolveAction
                   resolved={thread.status === 'resolved'}
                   disabled={change !== null}
@@ -1046,7 +1048,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
       >
         {messageText(top, agent)}
       </Comment>
-      {replies.length > 0 || working ? (
+      {replies.length > 0 || working || deliveryNote ? (
         <Replies>
           {replies.map((message) => (
             <Comment
@@ -1071,6 +1073,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
               <SessionLine session={agent.session} />
             </Comment>
           ) : null}
+          {deliveryNote ? <p role="status" className="text-caption text-secondary">{deliveryNote}</p> : null}
         </Replies>
       ) : null}
     </CommentCard>

@@ -673,11 +673,13 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
   
   // shell, which asks before saving.
   const downloads: FrameServices['downloads'] = {
-    save: opts => {
+    save: async opts => {
       const o: Partial<typeof opts> = opts || {};
       const filename = String(o.filename || 'download').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').slice(0, 200) || 'download';
       const data = o.data;
       const blob: Blob = data instanceof Blob ? data : new Blob([typeof data === 'string' || data instanceof ArrayBuffer || ArrayBuffer.isView(data) ? (data as BlobPart) : JSON.stringify(data)]);
+      // The bytes stay in this browser. Confirm access just before making the download link.
+      if ((await call<boolean>('downloads', 'check', {})) !== true) throw frameError('unavailable', 'Could not confirm export permission. Try again.');
       try {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

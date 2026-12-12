@@ -117,7 +117,11 @@ export function libraryRoutes(router: Router<AppCtx>): void {
     // The folder's size is the platform's; the catalog does not keep it.
     // Where what its pages sent to the owner's agent stands: the Ask pane follows its own requests by id.
     const requests = mayAsk(access.role, access.artifact) ? await ctx.catalog.requestsOf(id) : [];
-    const detail: ArtifactDetail = { ...view, bytes: 0, agent: await cloudAgent(ctx, access.artifact.ownerUser), ...(requests.length ? { requests } : {}) };
+    const detail: ArtifactDetail = {
+      ...view, bytes: 0, agent: await cloudAgent(ctx, access.artifact.ownerUser),
+      permissions: { ask: mayAsk(access.role, access.artifact), export: mayExport(access.role, access.artifact) },
+      ...(requests.length ? { requests } : {}),
+    };
     return json(detail);
   });
 

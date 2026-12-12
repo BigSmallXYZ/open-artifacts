@@ -1,9 +1,9 @@
 import { useRef, useState, type ReactElement } from 'react';
 import { Download } from 'lucide-react';
-import { saveFile } from '@openartifactsai/editor-kit';
+import { assertMayExport, saveFile } from '@openartifactsai/editor-kit';
 import { subripText } from '@openartifactsai/motion-core';
 import { captionsFile } from '@openartifactsai/motion-export';
-import { ChromeButton } from '@openartifactsai/editor-kit/react';
+import { ChromeButton, useExportAllowed } from '@openartifactsai/editor-kit/react';
 import { toast } from '@openartifactsai/ui';
 import { pause, seekTo } from '../engine/actions.ts';
 import { maybeSession } from '../host/session.ts';
@@ -99,19 +99,22 @@ export function ReadAsTextPanel(): ReactElement {
       });
   };
   // Saving waits while the film is loading again, then saves what it shows.
+  const canExport = useExportAllowed(maybeSession()?.downloads);
   const saveWait = useWhenReady(() => useFilm.getState().stage === 'ready');
   if (!ready) return <p className="px-4 py-3 text-[12px] text-chrome-muted">{words.NOTHING_TO_READ}</p>;
   const reading = scenes.some((scene) => scene.shown === undefined);
   const save = async (): Promise<void> => {
     if (useFilm.getState().stage !== 'ready') return void toast.add({ title: words.TEXT_NOT_SAVED_BUSY });
     const name = textFileName(title);
-    const text = filmTextFile(title, duration, scenes, words.TEXT_FILE_WORDS);
     oneAtATime(setSavingText, async () => {
       try {
-        await saveFile(maybeSession()?.downloads ?? null, name, new Blob([text], { type: 'text/plain;charset=utf-8' }));
+        const downloads = maybeSession()?.downloads ?? null;
+        await assertMayExport(downloads);
+        const text = filmTextFile(title, duration, scenes, words.TEXT_FILE_WORDS);
+        await saveFile(downloads, name, new Blob([text], { type: 'text/plain;charset=utf-8' }));
         toast.add({ title: words.savedFile(name) });
-      } catch {
-        toast.add({ title: words.SAVE_FAILED });
+      } catch (error) {
+        toast.add({ title: words.SAVE_FAILED, description: error instanceof Error ? error.message : undefined });
       }
     });
   };
@@ -121,11 +124,13 @@ export function ReadAsTextPanel(): ReactElement {
   const saveSubtitles = async (): Promise<void> => {
     oneAtATime(setSavingSubtitles, async () => {
       try {
+        const downloads = maybeSession()?.downloads ?? null;
+        await assertMayExport(downloads);
         const file = await captionsFile(title.trim() === '' ? words.UNTITLED : title, tracks);
-        await saveFile(maybeSession()?.downloads ?? null, file.filename, file.blob);
+        await saveFile(downloads, file.filename, file.blob);
         toast.add({ title: words.savedFile(file.filename) });
-      } catch {
-        toast.add({ title: words.SAVE_FAILED });
+      } catch (error) {
+        toast.add({ title: words.SAVE_FAILED, description: error instanceof Error ? error.message : undefined });
       }
     });
   };
@@ -140,23 +145,25 @@ export function ReadAsTextPanel(): ReactElement {
         {scenes.some((scene) => scene.note !== '') ? <p>{words.notesBy(agent)}</p> : null}
         <p>{words.PICTURE_WORDS}</p>
         {reading ? <p role="status">{playing ? words.PAUSE_TO_READ : words.WORDS_READING}</p> : null}
-        <div className="flex flex-wrap gap-2">
-          <ChromeButton
-            disabled={reading || savingText}
-            aria-busy={saveWait.waiting || undefined}
-            title={reading ? words.SAVE_WHEN_DONE : undefined}
-            onClick={() => saveWait.press(() => void save())}
-          >
-            <Download className="size-4" />
-            {saveWait.waiting ? toolWords.UPDATING_ANIMATION : words.SAVE_TEXT}
-          </ChromeButton>
-          {tracks.length === 0 ? null : (
-            <ChromeButton disabled={savingSubtitles} aria-busy={saveWait.waiting || undefined} data-save-subtitles="" onClick={() => saveWait.press(() => void saveSubtitles())}>
+        {canExport ? (
+          <div className="flex flex-wrap gap-2">
+            <ChromeButton
+              disabled={reading || savingText}
+              aria-busy={saveWait.waiting || undefined}
+              title={reading ? words.SAVE_WHEN_DONE : undefined}
+              onClick={() => saveWait.press(() => void save())}
+            >
               <Download className="size-4" />
-              {words.SAVE_SUBTITLES}
+              {saveWait.waiting ? toolWords.UPDATING_ANIMATION : words.SAVE_TEXT}
             </ChromeButton>
-          )}
-        </div>
+            {tracks.length === 0 ? null : (
+              <ChromeButton disabled={savingSubtitles} aria-busy={saveWait.waiting || undefined} data-save-subtitles="" onClick={() => saveWait.press(() => void saveSubtitles())}>
+                <Download className="size-4" />
+                {words.SAVE_SUBTITLES}
+              </ChromeButton>
+            )}
+          </div>
+        ) : null}
       </div>
     </div>
   );

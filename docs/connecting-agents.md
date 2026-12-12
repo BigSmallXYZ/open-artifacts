@@ -525,6 +525,9 @@ When in doubt, `preset.json` works for every app.
 
 ## Remote MCP
 
+The owner can let editors send comments to the agent in **Share**. A Page can queue a request while the agent
+is away. A queued request is still waiting for pickup. Saving a comment without sending it creates no request.
+
 An agent that cannot run Open Artifacts on its computer (a hosted agent, a phone app) can use the site directly at
 `<app origin>/mcp` (MCP over streamable HTTP). It acts as the person who approves it, with that person's roles.
 

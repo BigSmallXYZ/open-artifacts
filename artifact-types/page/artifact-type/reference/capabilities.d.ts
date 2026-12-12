@@ -368,8 +368,11 @@ export interface Comments {
   anchorFor(element: Element): { path: string; x: number; y: number };
   /** Unsubscribe with the returned function. A handled send ends on the page. */
   onSendToAgent(listener: (payload: { threadId?: string; text?: string; anchor?: Json; label?: string; detail?: string }) => void | CommentSendDecision | Promise<void | CommentSendDecision>): () => void;
-  sendToAgent(options: Record<string, Json>): Promise<unknown>;
-  canSendToAgent(): Promise<'available' | 'no_session' | 'off'>;
+  sendToAgent(options: { threadId?: string; text?: string; label?: string; anchor?: Json; detail?: string; operation?: string }): Promise<
+    | { status: 'handled'; reply?: string }
+    | { status: 'delivered' | 'resumed' | 'inbox' | 'failed' | 'unknown'; threadId: string; commentId: string; thread: unknown; reply?: string }
+  >;
+  canSendToAgent(): Promise<'available' | 'no_session' | 'off' | 'writers_only'>;
 }
 
 // ---- the object -----------------------------------------------------------------------------------------------------

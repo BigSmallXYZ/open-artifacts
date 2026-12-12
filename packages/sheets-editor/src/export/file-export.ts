@@ -1,5 +1,5 @@
 import type { DownloadsCapability } from '@openartifactsai/runtime';
-import { saveFile } from '@openartifactsai/editor-kit';
+import { assertMayExport, saveFile } from '@openartifactsai/editor-kit';
 import type { ExportFormat, FrameChrome } from '../shell/frame-chrome.ts';
 import { isNonNullObject } from '../utils/objects.ts';
 
@@ -12,7 +12,7 @@ export interface MadeFile {
 export type MakeFile = (title: string | null) => Promise<MadeFile | null | 'threw'>;
 
 export interface FileExportDeps {
-  shell: Pick<FrameChrome, 'offerExport' | 'declineExport' | 'exportIsDone'>;
+  shell: Pick<FrameChrome, 'offerExport' | 'declineExport' | 'exportFailed' | 'exportIsDone'>;
   downloads: () => DownloadsCapability | null;
   report: (error: unknown) => void;
 }
@@ -33,6 +33,7 @@ export function createFileExport(format: ExportFormat, { shell, downloads, repor
     filesOnTheirWay += 1;
     let onSaved: (() => void) | undefined;
     try {
+      await assertMayExport(downloads());
       const made = await makeFile(title);
       if (made === 'threw' || made === null) {
         shell.declineExport(request);
@@ -43,8 +44,12 @@ export function createFileExport(format: ExportFormat, { shell, downloads, repor
       shell.exportIsDone(request);
       onSaved = made.onSaved;
     } catch (error) {
-      if (!isErrorWithCode(error)) report(error);
-      shell.declineExport(request);
+      if ((isErrorWithCode(error) && error.code === 'declined') || (error instanceof Error && error.name === 'AbortError')) {
+        shell.declineExport(request);
+      } else {
+        if (!isErrorWithCode(error)) report(error);
+        shell.exportFailed(request, error instanceof Error ? error.message : 'The file could not be saved.');
+      }
     } finally {
       filesOnTheirWay -= 1;
     }

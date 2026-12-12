@@ -364,7 +364,12 @@ export class FrameCore {
 
   /** Whether a viewer may put text in front of the owner's agent: an editor who may comment. */
   private static reachesAgent(viewer: FrameViewer): boolean {
-    return FrameCore.edits(viewer) && viewer.canComment;
+    return viewer.canComment && (viewer.level === 'owner' || (FrameCore.edits(viewer) && viewer.canAskAgent === true));
+  }
+
+  /** Sharing changed without necessarily changing any role or closing a connection. */
+  permissionsChanged(): void {
+    this.broadcast({ t: 'permissions' });
   }
 
   protected log(line: string): void {
@@ -861,6 +866,7 @@ export class FrameCore {
       ...(this.restricted ? { sandbox: RESTRICTED_FRAME_SANDBOX } : {}),
       ...(this.env.outsideLinks === false ? { outsideLinks: false as const } : {}),
       me: wireUser(viewer, this.scopes),
+      canExport: viewer.level === 'owner' || viewer.canExport === true,
       comments: { available: this.grantsFor(viewer).includes('comments'), count: viewer.canComment ? this.comments.openCount() : 0 },
       agent: {
         available: FrameCore.reachesAgent(viewer) && !!this.env.daemon?.available,
@@ -977,7 +983,12 @@ export class FrameCore {
    * declared, and `mine` on the viewer's own messages either way (so a page's moderation still knows them).
    */
   private threadView(viewer: FrameViewer, forShell: boolean): (t: Thread) => Record<string, unknown> {
-    if (forShell || !this.env.withholdIdentity) return pageThread;
+    if (forShell) return (t) => ({
+      ...pageThread(t),
+      canModerate: this.canModerate(viewer, t),
+      ...(t.delivery?.state === 'failed' || t.delivery?.state === 'unknown' ? { deliveryStatus: t.delivery.state } : {}),
+    });
+    if (!this.env.withholdIdentity) return pageThread;
     const named = this.scopes.profile;
     const vouched = this.vouches;
     return (t) => {
@@ -1130,11 +1141,26 @@ export class FrameCore {
       }
       case 'permissions.manage':
         throw new FrameError('unavailable', 'There is no permissions panel here.');
+      case 'downloads.check':
+        if (viewer.level !== 'owner' && viewer.canExport !== true) throw new FrameError('not_writer', 'The owner has turned off exports for viewers.', 403);
+        return true;
       case 'downloads.save':
         // Saved by the page itself; nothing on this side saves for it.
         throw new FrameError('unavailable', 'Downloads are saved by the page.');
-      case 'comments.list':
-        return { threads: this.comments.threads({ all: a.all !== false }).map(this.threadView(viewer, forShell)) };
+      case 'comments.list': {
+        const unconfirmed = await this.refreshDeliveries();
+        const view = this.threadView(viewer, forShell);
+        const threads = this.comments.threads({ all: a.all !== false }).map((thread) => {
+          const shown = view(thread);
+          // Legacy marks without a matching wake are not evidence of a queue. Leave the file intact.
+          if (!thread.delivery && thread.agent?.status === 'pending' && unconfirmed.has(thread.id)) {
+            shown.agent = null;
+            shown.deliveryStatus = 'unknown';
+          }
+          return shown;
+        });
+        return { threads };
+      }
       case 'comments.create': {
         const thread = this.comments.create({
           anchor: a.anchor,
@@ -1172,11 +1198,17 @@ export class FrameCore {
         this.commentsChanged();
         return out;
       }
+      case 'comments.submission': {
+        // A lost HTTP response: the shell can recover the saved result without making another comment.
+        if (!forShell) throw new FrameError('invalid_request', 'Only the comment composer checks its submissions.');
+        await this.refreshDeliveries();
+        return this.submission(a.operation, viewer, forShell);
+      }
       case 'comments.sendToAgent':
-        if (!FrameCore.reachesAgent(viewer)) throw new FrameError('forbidden', 'Only people who can edit this artifact send comments to its agent.');
+        if (!FrameCore.reachesAgent(viewer)) throw new FrameError('forbidden', 'Sending comments to the agent is turned off for you. You can still post a comment.', 403);
         return this.sendToAgent(a, viewer, forShell);
       case 'comments.canSendToAgent':
-        return FrameCore.reachesAgent(viewer) ? this.canSendToAgent() : 'writers_only';
+        return FrameCore.reachesAgent(viewer) ? this.canSendToAgent() : FrameCore.edits(viewer) ? 'off' : 'writers_only';
       case 'room.emit': {
         if (JSON.stringify(a.data ?? null).length > ROOM_LIMITS.maxBytes) throw new FrameError('too_large', `A room message is at most ${ROOM_LIMITS.maxBytes} bytes.`);
         const topic = String(a.topic ?? '');
@@ -1199,14 +1231,15 @@ export class FrameCore {
       case 'room.peers':
         return this.peers();
       case 'room.sendToAgentSession': {
-        if (!FrameCore.reachesAgent(viewer)) throw new FrameError('not_permitted', "Only people who can edit this artifact reach its owner's agent.");
+        if (!FrameCore.reachesAgent(viewer)) throw new FrameError('not_permitted', 'Sending to the agent is turned off for you.');
+        if (!(await this.canSendSession())) throw new FrameError('agent_unavailable', 'No agent session is available.');
         const text = typeof a.data === 'string' ? a.data : JSON.stringify(a.data ?? null);
         if (Buffer.byteLength(text) > ROOM_LIMITS.maxBytes) throw new FrameError('too_large', `sendToAgentSession() takes at most ${ROOM_LIMITS.maxBytes} bytes.`);
         const out = await this.env.agentHook.request({ label: this.declaration.key ?? 'page', text });
         return { to: out?.via ?? 'agent' };
       }
       case 'room.canSendToAgentSession':
-        return FrameCore.reachesAgent(viewer) && (await this.canSendToAgent()) === 'available';
+        return FrameCore.reachesAgent(viewer) && this.canSendSession();
       default:
         throw new FrameError('invalid_request', `${cap}.${method} is not supported here.`);
     }
@@ -1268,11 +1301,14 @@ export class FrameCore {
   /** Resolving, moving or deleting a thread (or one message of it): its starter (that message's author) or an editor. */
   private mustModerate(viewer: FrameViewer, threadId: unknown, commentId?: unknown): void {
     if (FrameCore.edits(viewer)) return;
-    const thread = this.comments.load().threads.find((t) => t.id === threadId);
-    if (!thread) return; // the store answers not_found
-    const message = commentId === undefined || commentId === null ? thread.messages[0] : thread.messages.find((m) => m.id === commentId);
-    const by = (message?.author as { principal?: string } | undefined)?.principal;
-    if (by !== viewer.id) throw new FrameError('forbidden', 'Only who started this thread, or an editor, may do that.');
+    const thread = this.comments.find(this.comments.load(), threadId);
+    if (!this.canModerate(viewer, thread, commentId)) throw new FrameError('forbidden', 'Only the author or an editor may do that.', 403);
+  }
+
+  private canModerate(viewer: FrameViewer, thread: Thread, commentId?: unknown): boolean {
+    if (FrameCore.edits(viewer)) return true;
+    const message = commentId == null ? thread.messages[0] : thread.messages.find((m) => m.id === commentId);
+    return message?.author.kind === 'user' && (message.author as { principal?: string }).principal === viewer.id;
   }
 
   /** Whether a viewer uploaded an asset (`uploader`): one with none is the owner's. */
@@ -1304,7 +1340,7 @@ export class FrameCore {
     };
   }
 
-  private async presence(): Promise<{ canSend?: boolean; busy?: boolean } | null> {
+  private async presence(): Promise<{ canSend?: boolean; canSendSession?: boolean; busy?: boolean } | null> {
     const daemon = this.env.daemon;
     if (!daemon?.available) return null;
     if (this.presenceCache && Date.now() - this.presenceCache.at < 3000) return this.presenceCache.value as { canSend?: boolean } | null;
@@ -1318,6 +1354,11 @@ export class FrameCore {
     return value as { canSend?: boolean; busy?: boolean } | null;
   }
 
+  private async canSendSession(): Promise<boolean> {
+    const p = await this.presence();
+    return !!p && (p.canSendSession ?? p.canSend) === true;
+  }
+
   private async canSendToAgent(): Promise<'available' | 'no_session' | 'off'> {
     if (!this.env.daemon?.available) return 'off';
     const p = await this.presence();
@@ -1325,25 +1366,106 @@ export class FrameCore {
     return p.canSend === false ? 'no_session' : 'available';
   }
 
+  /** Already saved by this person, including an attempt whose caller never heard the answer. */
+  private submission(operation: unknown, viewer: FrameViewer, forShell: boolean): unknown {
+    if (typeof operation !== 'string') return null;
+    for (const thread of this.comments.load().threads) {
+      const latest = thread.delivery;
+      const match = latest?.operation === operation && latest.sender === viewer.id;
+      // A more recent send on this thread must not erase the save key of an earlier message.
+      const message = match ? null : thread.messages.find((m) => m.submission === operation && (m.author as { principal?: string }).principal === viewer.id);
+      if (match || message) {
+        return { threadId: thread.id, commentId: match ? latest.commentId : message!.id, status: match ? latest.state : 'unknown', thread: this.threadView(viewer, forShell)(thread) };
+      }
+    }
+    return null;
+  }
+
+  /** Reconcile a site's waiting threads with the host's receipts. A thread id alone is not proof of this send. */
+  private async refreshDeliveries(): Promise<Set<string>> {
+    const unconfirmed = new Set<string>();
+    if (!this.env.threadReceipts) return unconfirmed;
+    const pending = this.comments.load().threads.filter((t) =>
+      t.delivery ? t.delivery.state === 'unknown' || t.delivery.state === 'inbox' : t.agent?.status === 'pending',
+    );
+    if (!pending.length) return unconfirmed;
+    const receipts = await this.env.threadReceipts(pending.map((t) => t.id)).catch(() => null);
+    let changed = false;
+    for (const thread of pending) {
+      const receipt = receipts?.get(thread.id);
+      // Old files have no delivery id. Only a wake written after that pending mark can back it up.
+      const matches = receipt && (thread.delivery
+        ? receipt.operation === thread.delivery.operation
+        : !receipt.operation && !!thread.agent?.sentAt && receipt.at >= thread.agent.sentAt);
+      if (!matches) {
+        if (!thread.delivery) unconfirmed.add(thread.id);
+        continue;
+      }
+      const state = receipt.state === 'waiting' || receipt.state === 'drafted' ? 'inbox'
+        : receipt.state === 'failed' || receipt.state === 'stopped' ? 'failed' : 'delivered';
+      if (state === 'inbox' && thread.agent?.status === 'pending' && thread.delivery?.state !== 'unknown') continue;
+      if (state === 'failed' && !thread.delivery) {
+        unconfirmed.add(thread.id);
+        continue;
+      }
+      this.comments.finishDelivery(thread, state, 'link');
+      changed = true;
+    }
+    if (changed) this.commentsChanged();
+    return unconfirmed;
+  }
+
+  private readonly posting = new Set<string>();
+
   private async sendToAgent(a: Args, viewer: FrameViewer, forShell = false): Promise<unknown> {
-    let threadId = typeof a.threadId === 'string' ? a.threadId : '';
-    if (!threadId) {
-      threadId = this.comments.create({ anchor: a.anchor, label: a.label, detail: a.detail, location: { custom: a.anchor ?? null }, text: a.text, author: this.author(viewer) }).id;
+    const operation = a.operation ?? randomBytes(16).toString('hex');
+    if (typeof operation !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(operation)) {
+      throw new FrameError('invalid_argument', 'A submission key takes 16 to 64 letters, digits, underscores or hyphens.');
+    }
+    const previous = this.submission(operation, viewer, forShell);
+    if (previous) return previous;
+    const send = { operation, sender: viewer.id };
+    let sent: Thread;
+    if (!a.threadId) {
+      sent = this.comments.create({ anchor: a.anchor, label: a.label, detail: a.detail, location: { custom: a.anchor ?? null }, text: a.text, author: this.author(viewer), send });
     } else if (typeof a.text === 'string' && a.text.trim()) {
-      this.comments.addMessage(threadId, this.author(viewer), a.text);
+      sent = this.comments.addMessage(a.threadId, this.author(viewer), a.text, { send }).thread;
+    } else {
+      let existing = this.comments.find(this.comments.load(), a.threadId);
+      const check = existing.delivery?.state === 'unknown' && this.env.threadReceipts;
+      if (check) {
+        // A lost answer can arrive as a host receipt just before a person clicks retry.
+        await this.refreshDeliveries();
+        existing = this.comments.find(this.comments.load(), existing.id);
+      }
+      const prior = existing.delivery;
+      if (prior && this.posting.has(prior.operation)) throw new FrameError('busy', 'This comment is already being sent.', 409);
+      if (prior && (prior.state === 'inbox' || (check && prior.state === 'delivered')) && prior.commentId === existing.messages.at(-1)?.id) {
+        return { threadId: existing.id, commentId: prior.commentId, status: prior.state, thread: this.threadView(viewer, forShell)(existing) };
+      }
+      sent = this.comments.startDelivery(existing.id, send);
     }
-    this.comments.markSent(threadId);
+    const commentId = sent.delivery!.commentId;
     this.commentsChanged();
-    const thread = this.comments.load().threads.find((t) => t.id === threadId)!;
-    let out;
+    let state: NonNullable<Thread['delivery']>['state'];
+    let via = 'hook';
+    this.posting.add(operation);
     try {
-      out = await this.env.agentHook.thread(agentView(thread) as never);
+      const wake = { ...agentView({ ...sent, agent: undefined }), operation };
+      const out = await this.env.agentHook.thread(wake);
+      state = out.status === 'inbox' || out.status === 'failed' ? out.status : 'delivered';
+      if (out.via === 'wait') via = 'wait';
     } catch (error) {
-      throw new FrameError('agent_unavailable', (error as Error)?.message ?? 'The agent could not be reached.', 409);
+      // A denial is final. A lost reply might mean the wake was accepted: leave it unconfirmed.
+      const status = (error as FrameError)?.status;
+      state = status >= 400 && status < 500 && status !== 408 ? 'failed' : 'unknown';
+    } finally {
+      this.posting.delete(operation);
     }
-    const marked = this.comments.markDelivered(threadId, out?.via === 'wait' ? 'wait' : 'hook');
+    const marked = this.comments.finishDelivery(sent, state, via);
     this.commentsChanged();
-    return { threadId, status: out?.status ?? 'delivered', thread: this.threadView(viewer, forShell)(marked) };
+    const status = marked.delivery?.operation === operation ? marked.delivery.state : state;
+    return { threadId: sent.id, commentId, status, thread: this.threadView(viewer, forShell)(marked) };
   }
 
   private async proposeTitle({ title, ifUnnamed }: Args, viewer: FrameViewer): Promise<{ applied: boolean; title?: string }> {
@@ -1364,7 +1486,7 @@ export class FrameCore {
   }
 
   private async askAgent({ text }: Args, viewer: FrameViewer): Promise<{ status: string; via: string | null }> {
-    if (!FrameCore.reachesAgent(viewer)) throw new FrameError('forbidden', "Only people who can edit this artifact reach its owner's agent.", 403);
+    if (!FrameCore.reachesAgent(viewer)) throw new FrameError('forbidden', 'Sending to the agent is turned off for you.', 403);
     const out = await this.env.agentHook.request({ label: this.declaration.key ?? 'page', text: String(text ?? '').slice(0, 20_000) });
     return { status: out?.status ?? 'delivered', via: out?.via ?? null };
   }
@@ -1662,7 +1784,8 @@ function pageThread(t: Thread): Record<string, unknown> {
     label: t.label,
     resolved: t.status === 'resolved',
     status: t.status,
-    agent: t.agent ?? null,
+    // A previous receipt must not be mistaken for the outcome of a new attempt.
+    agent: t.delivery?.state === 'failed' || t.delivery?.state === 'unknown' ? null : t.agent ?? null,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
     messages: t.messages.map((m) => ({ id: m.id, author: m.author, text: m.text, at: m.at, ...(m.assignee !== undefined ? { assignee: m.assignee } : {}) })),
