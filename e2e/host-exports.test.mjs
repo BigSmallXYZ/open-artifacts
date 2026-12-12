@@ -480,6 +480,40 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
     return { page, links };
   }
 
+  // A site setting changes while the viewer has the editor open and the Share panel closed.
+  it('Motion follows export permission in its own toolbar without reloading the page', T, async () => {
+    const button = "document.querySelector('button[aria-label=Export]:not(:disabled)')";
+    const { page: owner, links } = await shareByLinks('motion', button, ['viewer']);
+    const people = [];
+    try {
+      await viewersMayExport(owner, true);
+      const { page, dl, seen } = await join(links.viewer, 'Viewer', button, people);
+      await viewersMayExport(owner, false);
+      assert.ok(await until(async () => !(await inPage(page, `!!${button}`)), 10000), 'the toolbar still offers export');
+      await noExportTab(page);
+      await viewersMayExport(owner, true);
+      assert.ok(await page.waitFor(`${IN_PAGE} && ${button}`, 10000), 'the toolbar did not allow export again');
+      await clickInPage(page, button);
+      const dialog = '[role=dialog]:not([data-toast])';
+      await clickInPage(page, `[...document.querySelectorAll('${dialog} [aria-label=Format] button')].find(b => b.textContent.trim() === 'Page')`);
+      await clickInPage(page, `[...document.querySelectorAll('${dialog} button')].find(b => b.textContent.trim() === 'Export' && !b.disabled)`);
+      const file = await nextDownload(dl, seen, 30000);
+      assert.ok(file && kindOf(file.bytes) === 'html', 'the permitted export did not download');
+    } finally {
+      for (const person of people) await person.browser.close();
+      await owner.close();
+    }
+  });
+
+  async function noExportTab(page) {
+    await clickOn(page, "document.querySelector('header button[aria-label=Share]')", 'Share');
+    // Every viewer sees the artifact address. Only some also see a role invitation.
+    assert.ok(await page.waitFor("document.querySelector('[data-share-copy] button')?.getClientRects().length", 10000), 'the Share panel did not load');
+    assert.equal(await page.evaluate(`Boolean(${byText('Export')})`), false, 'the Share panel offers Export');
+    await page.press('Escape');
+    await sleep(300);
+  }
+
   it('Docs: an editor and a commenter export; a viewer, Data too, by the owner’s switch, the print buttons included', T, async () => {
     const DOC = "document.querySelector('.ProseMirror')";
     const { page: owner, links } = await shareByLinks('docs', DOC, ['editor', 'commenter', 'viewer']);
@@ -499,15 +533,9 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
         await person.browser.close();
       }
 
-      // A viewer is refused a download and the PDF print alike, in words they can read, and gets nothing.
+      // A viewer cannot start the download or PDF print from the panel.
       const viewer = await join(links.viewer, 'Vic the viewer', DOC, people);
-      await pickExport(viewer.page, 'Markdown (.md)');
-      assert.ok(await until(async () => /not let viewers download or export/.test(await toasts(viewer.page)), 20000), `no readable refusal: ${await toasts(viewer.page)}`);
-      assert.ok(await stubPrint(viewer.page));
-      await pickExport(viewer.page, 'PDF (.pdf) · A4');
-      await clickInPage(viewer.page, byText('Export all tabs'), 'Export all tabs');
-      await sleep(3000);
-      assert.equal(await inPage(viewer.page, 'window.__e2ePrinted'), null, 'the Docs PDF printed for a viewer while the owner says no');
+      await noExportTab(viewer.page);
       assert.equal(await noDownload(viewer.dl, viewer.seen, 2000), true, 'the viewer got a file');
 
       // On: the viewer's Doc downloads, and its PDF prints.
@@ -539,14 +567,8 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
         await clickOn(dataViewer, "document.querySelector('form button[type=submit]')", 'Open it');
       }
       assert.ok(await dataViewer.waitFor(`${IN_PAGE} && document.body.childElementCount > 0`, 60000), "the viewer's dashboard did not draw");
-      await exportTab(dataViewer, 'PDF');
-      await dataViewer.press('Escape');
-      await pickExport(dataViewer, 'PDF');
-      assert.ok(await until(async () => /not let viewers download or export/.test(await toasts(dataViewer)), 20000), `no readable Data PDF refusal: ${await toasts(dataViewer)}`);
-      assert.ok(await stubPrint(dataViewer));
-      await pickExport(dataViewer, 'Print…');
-      assert.equal(await noDownload(viewer.dl, viewer.seen, 3000), true, 'a viewer got the Data PDF while the owner says no');
-      assert.equal(await inPage(dataViewer, 'window.__e2ePrinted'), null, 'the dashboard printed for a viewer while the owner says no');
+      await noExportTab(dataViewer);
+      assert.equal(await noDownload(viewer.dl, viewer.seen, 2000), true);
       await dataViewer.close();
       await viewersMayExport(data.page, true);
       await data.page.close();
@@ -680,8 +702,7 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
     await join.type('Vera the viewer');
     await clickOn(join, "document.querySelector('form button[type=submit]')", 'Open it');
     assert.ok(await join.waitFor(`${IN_PAGE} && document.querySelector('#wb-e1')`, 60000), `the viewer's page did not draw: ${await pageState(join)}`);
-    await pickExport(join, 'PNG image');
-    assert.ok(await until(async () => (await toasts(join)).includes('Downloads aren’t available to you for this artifact.'), 20000), `no readable refusal: ${await toasts(join)}`);
+    await noExportTab(join);
     assert.equal(await noDownload(viewerDl, seen, 4000), true, 'the viewer got a file');
 
     // The owner turns it on; the viewer's export downloads.

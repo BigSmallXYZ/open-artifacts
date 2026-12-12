@@ -12,7 +12,7 @@
  * ordinary browser download.
  */
 
-import { mayExportHere } from '@openartifactsai/editor-kit';
+import { assertMayExport, mayExportHere } from '@openartifactsai/editor-kit';
 import { displayTitle } from '@openartifactsai/slides-core';
 import { deckOrder, useDeck } from '../state/deck.ts';
 import type { CaptureContext } from './capture.ts';
@@ -152,13 +152,15 @@ export async function runExport(
   const stopped = (): void => {
     if (options.signal?.aborted) throw new ExportCancelled();
   };
-  const current = maybeSession();
-  if (!current || !mayExportHere(current.viewer.role, current.downloads)) throw new Error('Only the owner can download the deck.');
+  const session = maybeSession();
+  if (!session || !mayExportHere(session.viewer.role, session.downloads)) throw new Error('Only the owner can download the deck.');
   if (busy) throw new Error('Another export is still running.');
   const state = useDeck.getState();
   if (state.status !== 'ready') throw new Error('The deck has not finished loading.');
   busy = true;
   try {
+    await assertMayExport(session.downloads);
+    stopped();
     let notes = new ExportNotes();
     // Each try starts from fresh notes: one given up on must not leave its notes behind.
     const freshNotes = (): ExportSlide[] => {

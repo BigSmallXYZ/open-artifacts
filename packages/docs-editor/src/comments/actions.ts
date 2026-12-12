@@ -540,7 +540,8 @@ export async function toggleReaction(threadId: string, messageId: string, emoji:
 /** Deletes a whole thread (`messageId` left out) or one of its messages. */
 export async function remove(threadId: string, messageId?: string): Promise<void> {
   const comments = capability();
-  if (!comments) return;
+  const thread = threadById(threadId);
+  if (!comments || !thread || !docComments.canRemove(thread)) return;
   try {
     await comments.remove(threadId, messageId);
     if (!messageId) {
@@ -562,7 +563,7 @@ export function resolve(threadId: string, resolved: boolean): Promise<void> {
  * A press on a reaction made on words: the viewer's own reaction is taken back (the thread goes, or is resolved when
  * they may not delete it, and stays while others joined in); anyone else's is joined or left.
  */
-export async function pressReactionThread(thread: CommentThread, canDelete: boolean): Promise<void> {
+export async function pressReactionThread(thread: CommentThread): Promise<void> {
   const root = thread.messages[0];
   if (!root || !canComment()) return;
   const emoji = root.text.trim();
@@ -572,7 +573,7 @@ export async function pressReactionThread(thread: CommentThread, canDelete: bool
     toast.add({ title: 'Others reacted too, so this stays. Resolve the thread to clear it.' });
     return;
   }
-  if (canDelete) await remove(thread.id);
+  if (docComments.canRemove(thread)) await remove(thread.id);
   else await resolve(thread.id, true);
 }
 

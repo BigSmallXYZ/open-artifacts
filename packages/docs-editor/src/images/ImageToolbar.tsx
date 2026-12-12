@@ -2,7 +2,7 @@
  * The bar over a selected picture: Replace, Crop, Align and its caption for writers, then Comment and React, then a menu
  * to copy or download it, describe it, caption it, size it or remove it.
  */
-import { Card, ChromeButton, ChromeDivider, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu, TipButton } from '@openartifactsai/editor-kit/react';
+import { useExportAllowed, Card, ChromeButton, ChromeDivider, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu, TipButton } from '@openartifactsai/editor-kit/react';
 import { announce, assertMayExport, saveFile } from '@openartifactsai/editor-kit';
 import { AlignCenter, AlignLeft, AlignRight, Captions, ChevronDown, Copy, Crop, Download, Ellipsis, Expand, ImageUp, Link, Maximize2, Trash2, Type } from 'lucide-react';
 import { type FocusEvent, type MouseEvent, type ReactNode, useEffect, useState } from 'react';
@@ -195,6 +195,7 @@ export function ImageToolbar({ target, box, writable, onMenu }: { target: ImageT
 
 /** What a picture's menu holds, from the bar's More button or a right-click on the picture. */
 function PictureMenuItems({ target, writable }: { target: ImageTarget; writable: boolean }): ReactNode {
+  const allowed = useExportAllowed(session().downloads);
   useEditor(each => each.state);
   const found = findTarget(target);
   const node = found?.node ?? null;
@@ -214,7 +215,7 @@ function PictureMenuItems({ target, writable }: { target: ImageTarget; writable:
           Copy image
         </ChromeMenuItem>
       )}
-      {mayExportDoc() && !video ? (
+      {allowed && mayExportDoc() && !video ? (
         <ChromeMenuItem icon={<Download className="size-4" />} onSelect={() => downloadSelected(target)}>
           Download image
         </ChromeMenuItem>

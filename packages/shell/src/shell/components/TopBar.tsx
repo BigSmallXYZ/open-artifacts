@@ -16,7 +16,7 @@ import { closeShell, openSession, showAsk } from '../actions.ts';
 import { Account } from '../../components/Account.tsx';
 import { SiteBrand } from '../../components/SiteBrand.tsx';
 import { barSlots } from '../bar.ts';
-import { useAgentName, useCanOpenSession, useCloud, useOwner, useOwnerState, useTitle, useWorking } from '../hooks.ts';
+import { useAgentName, useCanOpenSession, useCloud, useMayAsk, useOwner, useOwnerState, useTitle, useWorking } from '../hooks.ts';
 import { SAVING_SHOWN_AFTER_MS, saveIndicator } from '../model.ts';
 import { useBoot, useShell } from '../store.ts';
 import { Peers } from './Peers.tsx';
@@ -172,10 +172,10 @@ export function TopBar() {
   const hostToolbar = useShell((state) => !!state.host?.caps.toolbar);
   const hosted = useShell((state) => !!state.host);
   const hostHome = useShell((state) => !!state.host?.caps.home);
-  const settings = useShell((state) => state.share.view?.cloud?.settings);
+  const canAsk = useMayAsk();
   const cloud = useCloud();
   const snapshotRows = useSnapshot((state) => state.menu.length > 0);
-  const bar = barSlots(boot, { hosted, hostToolbar, hostHome, settings, snapshotRows });
+  const bar = barSlots(boot, { hosted, hostToolbar, hostHome, canAsk, snapshotRows });
   const docs = bar.short;
   return (
     <header aria-label={t('topBar')} data-shell-snapshot={bar.snapshot ? '' : undefined} className={cn("flex shrink-0 items-center gap-2 border-b border-line bg-surface pl-2.5 pr-2 max-sm:gap-1 max-sm:px-1.5", docs ? 'h-10' : 'h-12')}>

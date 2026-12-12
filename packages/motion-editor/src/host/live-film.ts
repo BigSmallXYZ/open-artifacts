@@ -10,6 +10,7 @@ import { jsonValueDepth } from '@openartifactsai/live-store/json';
 import { DB_LIMITS } from '@openartifactsai/runtime/capabilities';
 import { FILM_COLLECTIONS, FILM_META_PATH, FILM_SCRIPT_PATH, VERSION_COLLECTIONS, isReplaceOnlyPath, storeWriteRefusal } from '@openartifactsai/motion-core';
 import { toast } from '@openartifactsai/ui';
+import { createRestoreGuard } from '../history/history.ts';
 import { useWorking } from '../stores/working.ts';
 import { session } from './session.ts';
 import { onShellCommand, setShellReport, useShellDraws } from './shell.ts';
@@ -55,6 +56,8 @@ export function createFilmCodec(): LiveCodec<FilmDocuments> {
 }
 
 let store: LiveStore<FilmDocuments> | null = null;
+const { withSavedFilm, restoring } = createRestoreGuard(() => store);
+export { withSavedFilm };
 let stopSync: (() => void) | null = null;
 const listeners = new Set<(remote: boolean) => void>();
 
@@ -110,7 +113,7 @@ export const storeFullMessage = (reason: string): string => `Not saved: ${reason
  * document or a collection grown past its size) is not made: the person is told why, and nothing changes.
  */
 export function writeStoredFilmDocuments(changes: ReadonlyMap<string, DocumentValue | null>): boolean {
-  if (store === null) return false;
+  if (store === null || restoring()) return false;
   const refusal = storeWriteRefusal(store.value(), changes);
   if (refusal !== null) {
     const now = Date.now();

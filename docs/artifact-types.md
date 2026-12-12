@@ -23,6 +23,9 @@ rename leaves the HTML intact. Editing the page's `<title>` gives it a new name.
 
 In Design you can zoom and pan while a prototype runs. Design also supports area comments that follow the reviewed part of a layout and tell your agent which elements were inside.
 
+In Motion, open **Version history** from the top bar to preview earlier cuts. Restoring one creates a
+new version. On a Page, the owner's sharing settings also apply to the page's built-in agent and download tools.
+
 ### Making one without an agent
 
 The home page's type tiles, under **Make something new**, offer every type you can make (Open Artifacts Desktop's
@@ -119,6 +122,11 @@ a site the editor uses the viewer's own key, added in the same dialog and kept i
 ([Hosting](hosting.md#pages-and-editors-that-ask-a-model)).
 
 ### Where an export is saved
+
+On a live site, turning off viewer exports removes **Export** from Share and the editor's export controls for
+viewers. The built-in tools check permission before rendering and again before handing over the file or printing.
+This covers Page SDK downloads and printing. The browser's own commands and screenshots remain available.
+On a local network, a guest cannot write to the host computer's Downloads folder.
 
 An export you start in a page (a PowerPoint file, an image, a video, a Word file) goes to the device you are looking at.
 

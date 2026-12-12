@@ -2,7 +2,7 @@
  * Comments on the design system, on the editor kit's comments controller
  * (`createComments`, the one every editor uses). The host stores the threads
  * (the `comments` capability); `lib/comment-anchors.ts` says what each is on.
- * Commenters and up write; only the owner hands a thread to the agent.
+ * Commenters and up write.
  *
  * Comment mode (the Shell's Comment button or the top bar's) turns clicks on
  * tokens, styles, components, assets and sections into new threads: the
@@ -13,7 +13,7 @@
  * `SystemAnchor` uses it for the whole system.
  */
 
-import { createComments } from '@openartifactsai/editor-kit';
+import { canSendComment, createComments } from '@openartifactsai/editor-kit';
 import type { CommentThread, JsonRecord } from '@openartifactsai/runtime';
 import { toast } from '@openartifactsai/ui';
 import { create } from 'zustand';
@@ -61,10 +61,8 @@ export const systemComments = createComments<CommentTarget>({
   onModeChange(on) {
     if (!on) closeComments();
   },
-  canSendToAgent: () => {
-    const s = maybeSession();
-    return Boolean(s?.isOwner && s.agent);
-  },
+  canSendToAgent: () => canSendComment(maybeSession(), useAgent.getState().status),
+  canRemove: () => maybeSession()?.canRemoveComments ?? false,
   agentName: () => useAgent.getState().status.name || 'the agent',
   agentWakesIdle: () => useAgent.getState().status.wakesIdle,
   noun: 'design system',
@@ -81,7 +79,7 @@ export const useComments = systemComments.store;
 /** True when this viewer may write comments (commenters and up). */
 export const canComment = systemComments.canComment;
 
-/** True when this viewer may hand threads to the agent (the owner, with an agent connected). */
+/** True when this viewer may hand threads to the agent. */
 export const canSendToAgent = systemComments.canSendToAgent;
 
 /** The item whose cards show beside its badge (`null`: the whole system); `undefined`: none. */

@@ -21,14 +21,14 @@ import { Popover as BasePopover } from '@base-ui/react/popover';
 import type { HostDestination } from '@openartifactsai/protocol';
 import { ChevronRight, Code, Download, File, FileText, Folder, Image, Presentation, Share2, TriangleAlert, Users, Video, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, IconButton, Segmented } from '@openartifactsai/ui';
-import { mayExport, roleOf } from '../../lib/cloud.ts';
+import { Button, IconButton, Segmented, toast } from '@openartifactsai/ui';
 import { formatKind, type FormatKind } from '../../lib/format.ts';
 import { t } from '../../lib/i18n.ts';
 import { sharePlaces, type SharePlace } from '../../lib/share-targets.ts';
 import { command, exportFormat, requestExports } from '../bridge.ts';
 import {
   checkWebShare,
+  cloudMayExport,
   closeWebShareConfirm,
   downloadArchive,
   publishPanelClosed,
@@ -44,7 +44,7 @@ import { closeShareConfirm, refreshShares, refreshSitesOnce, sharesOffered, shar
 import { DetailsCard, DetailsEditor, useDetailsRights } from './ShareDetails.tsx';
 import { whyText } from '../labels.ts';
 import { exportEntries, hasExportTab, isShared, offersArchive } from '../model.ts';
-import { useBoot, useShell } from '../store.ts';
+import { exportAllowed, useBoot, useShell } from '../store.ts';
 import { CloudShareTab } from './share/CloudShareTab.tsx';
 import { LanSharing, OlderShareTab } from './share/legacy.tsx';
 import { AskBox, CopyButton, LayersContext, type AskSpec, type Layers } from './share/parts.tsx';
@@ -167,8 +167,17 @@ function ExportRows() {
   const boot = useBoot();
   const entries = exportEntries(report);
   const v1 = !entries.length && !!report.exports;
-  // A cloud host: the folder's zip only for those who may export.
-  const exportable = useShell((state) => !state.boot?.cloud || mayExport(roleOf(state.boot), state.share.view?.cloud?.settings));
+  // Older editors have no preflight of their own. Check before dispatching their label command.
+  async function exportByLabel(label: string) {
+    if (boot.cloud) {
+      try {
+        if (!await cloudMayExport()) return toast.add({ title: t('exportDenied'), type: 'error' });
+      } catch {
+        return toast.add({ title: t('exportCheckFailed'), type: 'error' });
+      }
+    }
+    command({ cmd: 'export', label });
+  }
   // A declared host's own places to send an export to (never on a cloud host or a type server's own Shell).
   const destinations = useShell((state) => (state.host?.declared && !state.boot?.cloud && !standalone ? state.host.destinations : NO_DESTINATIONS));
   return (
@@ -198,7 +207,7 @@ function ExportRows() {
               disabled={item.disabled}
               reason={item.disabledReason}
               more={item.more}
-              onPick={() => command({ cmd: 'export', label: item.label })}
+              onPick={() => void exportByLabel(item.label)}
             />
           ))
         : null}
@@ -210,7 +219,7 @@ function ExportRows() {
           link.click();
         }} />
       ) : null}
-      {!standalone && exportable && offersArchive(report) ? (
+      {!standalone && offersArchive(report) ? (
         <ExportRow kind="folder" label={t('archiveLabel')} description={t('archiveDescription')} onPick={() => void downloadArchive()} />
       ) : null}
       {destinations.map((destination) => (
@@ -393,11 +402,12 @@ export function SharePanel() {
   }, [open, local, missing]);
 
   // A v1 page's downloads, once it reports it has some (a page with `formats` lists them in its report).
-  const v1Exports = !!report.exports && !report.formats?.length;
+  const allowed = useShell(exportAllowed);
+  const v1Exports = allowed && !!report.exports && !report.formats?.length;
   useEffect(() => {
     if (open && v1Exports) void loadExports();
   }, [open, v1Exports]);
-  const exportTab = standalone ? standalone.role === 'owner' && Boolean(report.formats?.length) : hasExportTab(report);
+  const exportTab = standalone ? standalone.role === 'owner' && Boolean(report.formats?.length) : allowed && hasExportTab(report);
 
   /** Back from Edit details to the tabs (opened from the title menu, it closes the panel). */
   const leaveDetails = (saved: boolean): void => {

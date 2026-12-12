@@ -4,6 +4,7 @@
  * plus props for what differs per editor. Include
  * `@openartifactsai/editor-kit/styles.css` so Tailwind sees their classes.
  */
+export * from './use-export-allowed.tsx';
 export * from './collab/CommentViews.tsx';
 export * from './collab/CommentList.tsx';
 export { CommentsLayer, InLayer } from './collab/cds/layer.tsx';

@@ -95,6 +95,9 @@ Cloudflare host runs pages as the Node site does ([Page artifacts](../hosting-cl
 - **Levels**: viewer reads, commenter also comments, editor also writes the database and the page's files (frame level
   `admin`), owner does everything. `db` rules apply as here. Guests are marked as guests; the page learns names and
   emails only as the `user` declaration allows.
+- **Sharing controls** apply to open pages. When the owner turns off viewer exports, a viewer cannot use the
+  built-in Print / PDF action or save files through the Page SDK. A commenter can manage a discussion they started
+  and delete their own replies. Editors and the owner can manage all discussions. Viewers have no access to comments.
 - **What syncs**: `index.html` and the files beside it, `db/`, `comments.json` and `_blobs/`, both ways. The
   declaration travels on its own: a change made here goes to the site, and one the owner makes there (the site's MCP,
   owner only) comes back; open pages reload with it.
@@ -147,6 +150,10 @@ The type ships three short guides in `artifact-type/reference/`, beside `capabil
 You can ask for any of it by name ("make it less generic", "add a diagram of the flow", "chart the votes by day").
 
 ### Comments sent to the agent
+
+On a site the owner can let editors send comments to the owner's agent. If delivery fails after the comment is saved,
+open that thread and send it again when permitted. Leave the text out to avoid posting it twice. A queued comment is
+waiting for the agent to pick it up. If the page cannot confirm delivery, check the thread before you retry.
 
 A page can register a listener with `comments.onSendToAgent(fn)`. Listeners run in registration order. Return `{ handled: true, reply }` to finish a send on the page, or `{ reply }` to let the comment go on to the agent. When no listener handles the send, the first nonblank reply (up to 500 UTF-8 bytes) is kept. The agent and the saved thread get the person's own comment, nothing the page adds.
 

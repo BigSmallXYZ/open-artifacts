@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
 import { Ellipsis, Minus, Plus } from 'lucide-react';
 import { announce } from '@openartifactsai/editor-kit';
-import { ToolButton } from '@openartifactsai/editor-kit/react';
+import { maybeSession } from '../host/session.ts';
+import { ToolButton, useExportAllowed } from '@openartifactsai/editor-kit/react';
 import { isComposingKey, Menu, MenuItem, MenuSeparator } from '@openartifactsai/ui';
 import { sameFilmView, shapeIdOfSize, type FilmView } from '@openartifactsai/motion-core';
 import { filmSource, storedFilmDocuments } from '../host/live-film.ts';
@@ -135,6 +136,7 @@ export function ViewGrid(): ReactElement | null {
 }
 
 function Grid(): ReactElement {
+  const canExport = useExportAllowed(maybeSession()?.downloads);
   const model = useStrip();
   const view = useVersions((s) => s.view);
   const canChange = useCanChange();
@@ -299,17 +301,17 @@ function Grid(): ReactElement {
                       <div className="absolute inset-x-0" style={{ top: GRID_NAME_HEIGHT + high }}>
                         <Rail duration={duration} />
                       </div>
-                      {board.view !== null || versionRows ? (
+                      {(board.view !== null && canExport) || versionRows ? (
                         <span className="absolute right-0 top-0.5">
                           <Menu side="bottom" align="end" trigger={<ToolButton size="md" label={words.optionsFor(label)} tipSide="bottom" icon={<Ellipsis />} />}>
-                            {board.view !== null ? (
+                            {board.view !== null && canExport ? (
                               <MenuItem onSelect={() => board.view !== null && exportOf(board.view)} disabled={boardHeld !== null} title={boardHeld ?? undefined}>
                                 {words.EXPORT}
                               </MenuItem>
                             ) : null}
                             {versionRows ? (
                               <>
-                                {board.view !== null ? <MenuSeparator /> : null}
+                                {board.view !== null && canExport ? <MenuSeparator /> : null}
                                 {model.groups?.[board.row] !== undefined ? (
                                   <VersionGroupItems group={model.groups[board.row]!} order={model.groups.map((group) => group.version)} />
                                 ) : null}

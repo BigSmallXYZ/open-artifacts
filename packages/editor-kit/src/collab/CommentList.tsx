@@ -392,11 +392,11 @@ function PanelThread<A>({ comments, agent, thread, current }: { comments: Commen
   const first = thread.messages[0]!;
   const replies = thread.messages.length - 1;
   const resolved = thread.status === 'resolved';
-  const commenting = comments.canComment();
+  const canResolve = comments.canResolve(thread);
   const author = first.author.kind === 'agent' ? first.author.name || agent.name : first.author.name || 'Someone';
   const items: MenuItemSpec[] = [
-    ...(resolved && commenting ? [{ label: 'Reopen', icon: 'Comment' as const, onSelect: () => void comments.resolve(thread.id, false) }] : []),
-    ...(comments.canRemove() ? [{ label: 'Delete thread', icon: 'Trash' as const, variant: 'danger' as const, onSelect: () => setConfirming(true) }] : []),
+    ...(resolved && canResolve ? [{ label: 'Reopen', icon: 'Comment' as const, onSelect: () => void comments.resolve(thread.id, false) }] : []),
+    ...(comments.canRemove(thread) ? [{ label: 'Delete thread', icon: 'Trash' as const, variant: 'danger' as const, onSelect: () => setConfirming(true) }] : []),
   ];
 
   return (
@@ -433,7 +433,7 @@ function PanelThread<A>({ comments, agent, thread, current }: { comments: Commen
         }
         actions={
           <Actions placement={current ? 'pinned' : undefined}>
-            {commenting ? (
+            {canResolve ? (
               <ResolveAction resolved={resolved} disabled={change !== null} onResolve={() => void comments.resolve(thread.id, true)} />
             ) : null}
             <MoreMenu

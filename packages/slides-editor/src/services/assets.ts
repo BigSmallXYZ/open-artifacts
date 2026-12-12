@@ -11,6 +11,7 @@ import { announce } from '@openartifactsai/editor-kit';
 import { changeCurrent, centeredRect, currentSlide, insertPinned } from './commands.ts';
 import { maybeSession, resolveSrc, session } from './session.ts';
 import { exportFileName, saveExport } from './export/files.ts';
+import { assertMayExport } from '@openartifactsai/editor-kit';
 import { dataUrlBlob, downloadBase, downloadFailedWords, mediaExtension, type MediaDownload } from '../lib/media-download.ts';
 import { nodeAt, updateNodeAt, videoThumbnailUrl } from '@openartifactsai/slides-core';
 import { isArtifactError } from '@openartifactsai/runtime';
@@ -491,6 +492,7 @@ export const VIDEO_ACCEPT = 'video/mp4,video/quicktime,video/webm,.mov';
 /** Saves a picture or uploaded clip of the slide as a file; says so when it can't. */
 export async function downloadMedia(item: MediaDownload): Promise<void> {
   try {
+    await assertMayExport(maybeSession()?.downloads);
     const src = resolveSrc(item.src);
     let blob: Blob;
     if (src.startsWith('data:')) blob = dataUrlBlob(src);

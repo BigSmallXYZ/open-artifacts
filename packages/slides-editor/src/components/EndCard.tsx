@@ -21,7 +21,7 @@ import { maxStageScale, stageScale, useView } from '../state/view.ts';
 import { redo, stepSlide, undo } from '../services/commands.ts';
 import { slideHistory } from '../services/history.ts';
 import { retryNow } from '../services/sync.ts';
-import { Card, ChromeButton, ChromeDivider, ChromeMenu, ChromeMenuCheckboxItem, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, MOD, SHIFT, Tip, TipButton, useShellDraw } from '@openartifactsai/editor-kit/react';
+import { useExportAllowed, Card, ChromeButton, ChromeDivider, ChromeMenu, ChromeMenuCheckboxItem, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, MOD, SHIFT, Tip, TipButton, useShellDraw } from '@openartifactsai/editor-kit/react';
 import { session } from '../services/session.ts';
 import { exportFormats, hasSlidesToExport, menuLabel, requestExport, useExportUi } from '../services/shell.ts';
 
@@ -33,7 +33,7 @@ function DownloadMenu(): ReactNode {
   const hasCurrent = useView((s) => !!s.current);
   const running = useExportUi((s) => s.running);
   const formats = exportFormats(hasSlides, hasCurrent, running);
-  if (!formats.length) return null;
+  if (!useExportAllowed(session().downloads) || !formats.length) return null;
   if (formats.every((item) => item.disabled)) {
     return (
       <TipButton tip={running ? 'Exporting…' : 'Nothing to export yet'} square aria-label="Download" disabled>

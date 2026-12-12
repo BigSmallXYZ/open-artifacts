@@ -6,7 +6,7 @@ import { idsOfRange, rangeOfBlock, rangeOfIds, textUnits, unitRange, unitsCoveri
 import { parseAnchor, quoteLabel, serializeAnchor, withPlace, withoutPlace } from '../src/comments/anchor.ts';
 import { stackCards } from '../src/margin/stack.ts';
 import { insertMention, matchCandidates, mentionQuery, mentionsIn, splitMentions, type MentionCandidate } from '../src/comments/mentions.ts';
-import { canDeleteThread, commentInLink, commentLink, isEmoji, isReactionThread, reactionCount } from '../src/comments/threads.ts';
+import { canEditMessage, commentInLink, commentLink, isEmoji, isReactionThread, reactionCount } from '../src/comments/threads.ts';
 import { pmDocOf } from '../src/editor/binding.ts';
 import { CELLS_GONE, CELL_GONE, PARAGRAPH_GONE, TEXT_GONE, goneTarget } from '../src/comments/target.ts';
 
@@ -232,10 +232,11 @@ describe('threads', () => {
     assert.equal(reactionCount(joined), 2);
   });
 
-  it('lets a thread’s author delete it while it is all theirs', () => {
-    assert.equal(canDeleteThread(thread(['a', 'b']), 'Me', true, false), true);
-    assert.equal(canDeleteThread(thread(['a', 'b'], ['Me', 'Bo']), 'Me', true, false), false);
-    assert.equal(canDeleteThread(thread(['a', 'b'], ['Me', 'Bo']), 'Me', true, true), true);
+  it('still lets a commenter edit their own messages', () => {
+    const messages = thread(['a', 'b'], ['Me', 'Bo']).messages;
+    assert.equal(canEditMessage(messages[0]!, 'Me', true), true);
+    assert.equal(canEditMessage(messages[1]!, 'Me', true), false);
+    assert.equal(canEditMessage(messages[0]!, 'Me', false), false);
   });
 
   it('links to a thread', () => {

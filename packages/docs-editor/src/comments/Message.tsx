@@ -11,8 +11,8 @@ import { hasMarkdown, inlineOnly, parseCommentMarkdown } from './markdown.ts';
 import { MarkdownBlocks, MarkdownInline, MentionChip } from './markdown-view.tsx';
 import { splitMentions } from './mentions.ts';
 import { ReactionButton, ReactionPills } from './Reactions.tsx';
-import { canComment, canRemoveAny, docComments, myName, setCommentUi, useCommentUi } from './store.ts';
-import { canDeleteMessage, canDeleteThread, canEditMessage, isReactionThread } from './threads.ts';
+import { canComment, docComments, myName, setCommentUi, useCommentUi } from './store.ts';
+import { canEditMessage, isReactionThread } from './threads.ts';
 import { commentDate, commentTime } from './time.ts';
 
 /**
@@ -109,7 +109,7 @@ export function Message({ thread, message, root, open, removablePlace }: Message
   const commenting = canComment();
   const resolved = thread.status === 'resolved';
   const editable = canEditMessage(message, me, commenting);
-  const deletable = root ? canDeleteThread(thread, me, commenting, canRemoveAny()) : canDeleteMessage(message, me, commenting, canRemoveAny());
+  const deletable = docComments.canRemove(thread);
   const agent = message.author.kind === 'agent';
   const name = message.author.kind === 'person' && message.author.name === me && me !== 'You' ? `${message.author.name} (you)` : message.author.name;
 

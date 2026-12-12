@@ -56,6 +56,8 @@ import {
   offerWake,
   queueDataRefresh,
   requestsPresence,
+  mayAsk,
+  mayExport,
   wakePayloadOf,
   wakeRequestIds,
   refKey,
@@ -300,6 +302,8 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
       level,
       guest: person.kind === 'guest' || person.kind === 'anonymous',
       canComment,
+      canAskAgent: mayAsk(role, found.artifact),
+      canExport: mayExport(role, found.artifact),
     };
   };
 
@@ -307,8 +311,9 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
   function pageHost(types: RoomFrameTypes, network: PageNetwork): RoomPages {
     const policy = pageNetworkPolicy(network, config.pageCdnOrigins);
     /** A principal's current access to a page artifact, or null (no access, trashed, not a frame type here). */
-    const accessOf = async (id: string, ref: PrincipalRef): Promise<CachedAccess | null> => {
-      const found = await lookUp(id, ref);
+    const accessOf = async (id: string, ref: PrincipalRef, fresh = false): Promise<CachedAccess | null> => {
+      // A permission check needs the current artifact row, including a change not yet announced to this object.
+      const found = fresh ? await access.role(id, ref) : await lookUp(id, ref);
       if (!found || found.artifact.trashedAt !== null || !(await types.typeOf(found.artifact.type))) return null;
       tellAwake(id);
       return found;
@@ -335,6 +340,7 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
         const artifact = await catalog.getArtifact(id);
         return artifact && artifact.trashedAt === null ? { title: artifact.title, type: artifact.type } : null;
       },
+      threadReceipts: (id, ids) => catalog.pageThreadReceipts(id, ids),
       async placeShell(id, token, use, index, placing) {
         const claims = await verifyPageToken(token, config.signingKeys);
         // A snapshot token: no snapshot of a page here (as on Node).
@@ -342,7 +348,7 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
         if (!checkPageToken(claims, { artifact: id, grantsVersion: claims.gv, epoch: claims.ep, now: placing?.at !== undefined ? new Date(placing.at) : now(), use }).ok) return null;
         if (!pageHostFits(id, config)) throw Object.assign(new Error(`The artifact id ${id} is too long for a page host name.`), { code: 'unsupported', status: 400 });
         const ref: PrincipalRef = { kind: claims.k, id: claims.p };
-        const found = await accessOf(id, ref);
+        const found = await accessOf(id, ref, use === 'api');
         if (!found || found.epoch !== claims.ep) return null;
         const opaque = await pageHostOpaque(config.signingKeys, id, ref, found.epoch);
         index.set(opaque, ref);

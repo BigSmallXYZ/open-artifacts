@@ -27,7 +27,8 @@ import { noticeInPage, startHostUsage } from './host-usage.ts';
 import { UsageNoticeBar } from './components/UsageNotice.tsx';
 import { UsagePanel } from './components/UsagePanel.tsx';
 import { snapshotOf } from './snapshot.ts';
-import { useShell } from './store.ts';
+import { exportAllowed, useShell } from './store.ts';
+import { useMayAsk } from './hooks.ts';
 
 /** The Shell once its boot is known: starts the protocols, the event stream and the first loads. */
 function Shell() {
@@ -35,7 +36,8 @@ function Shell() {
   // A snapshot view: no Ask pane and no usage notice under the bar (nothing there a snapshot can do).
   const snapshot = useShell((state) => !!snapshotOf(state.boot));
   const artifactId = useShell((state) => state.boot?.id);
-  const askOpen = useShell((state) => state.askOpen);
+  const mayAsk = useMayAsk();
+  const askOpen = useShell((state) => state.askOpen) && mayAsk;
   const inPageNotice = useShell((state) => noticeInPage(state, barHidden) && !!state.boot && state.usageNotice?.artifactId === state.boot.id);
   // The Ask pane, before the first paint (it does not push the page aside a moment later): asked for on the address
   // (`?ask=1`), else by itself for an empty artifact no session owns (`askOpensByItself`; `?ask=0` keeps it closed).
@@ -61,7 +63,15 @@ function Shell() {
     // A cloud host: the page's downloads save in the browser, and no connectors (before the page asks for anything).
     // A site whose `sample` the viewer's key answers: this browser runs the calls (`lib/models-backend.ts`).
     setSiteModels(siteModelsOf(store.boot?.cloud, location.origin));
-    if (isCloud(store.boot)) setCloudPolicy({ mayExport: cloudMayExport, sample: editorSample });
+    if (isCloud(store.boot)) setCloudPolicy({
+      mayExport: cloudMayExport,
+      exportAllowed: () => exportAllowed(useShell.getState()),
+      onExportAllowed: (listener) => useShell.subscribe((state, prev) => {
+        const allowed = exportAllowed(state);
+        if (allowed !== exportAllowed(prev)) listener(allowed);
+      }),
+      sample: editorSample,
+    });
     // This computer's Shell in a browser on another device: exports are that browser's downloads (`export-place.ts`).
     // Asked before the bridge starts: it takes a view's ticket off the address.
     else if (store.boot) setAwayDownloads(savesInBrowser(store.boot, { hostname: location.hostname, platform: browserPlatform(navigator.userAgent), appView: embedded || holdsView(store.boot.id) }));

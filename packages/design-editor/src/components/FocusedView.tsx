@@ -27,7 +27,7 @@ import { viewportInput } from '../services/viewport-input.ts';
 import { stepZoom, zoomAt, ZOOM_PRESETS } from '../services/viewport.ts';
 import { ErrorNotice, useBoardProblems, useCanAskAgent } from './BoardErrors.tsx';
 import { noticeClosed } from '../lib/board-errors.ts';
-import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, MOD, Tip, TipGroup, useShellDraw, useWheelZooms } from '@openartifactsai/editor-kit/react';
+import { useExportAllowed, ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, MOD, Tip, TipGroup, useShellDraw, useWheelZooms } from '@openartifactsai/editor-kit/react';
 import { isTextField, setWheelZooms } from '@openartifactsai/editor-kit';
 import { watchSwipes } from '../services/swipe.ts';
 import { useComments } from '../services/comments.ts';
@@ -43,6 +43,7 @@ export function FocusedView({ path }: { path: string }) {
   const page = useView((s) => s.page);
   const focus = useView((s) => s.focus);
   // A Shell lists the exports in its Share panel; without one, this view has its own Export menu.
+  const allowed = useExportAllowed(session().downloads);
   const shellExports = useShellDraw(session().shell, 'formats');
   const only = useMemo(() => [path], [path]);
   const problem = useBoardProblems(only)[0];
@@ -180,7 +181,7 @@ export function FocusedView({ path }: { path: string }) {
           <h1 className="min-w-0 flex-1 truncate px-1 text-[14px] font-medium leading-5">{entry ? title : ''}</h1>
           {entry ? (
             <>
-              {shellExports ? null : <ExportMenu />}
+              {shellExports || !allowed ? null : <ExportMenu />}
               {preview ? (
                 <InspectionMenu zoom={frame.scale} minimum={preview.home.zoom} setZoom={preview.zoom} step={preview.step} />
               ) : null}

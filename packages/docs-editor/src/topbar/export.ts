@@ -68,13 +68,15 @@ async function printInBrowser(choice: ExportChoice, tab: string | undefined, say
     const printing = frame.contentWindow;
     if (!printing) throw new Error('no print window');
     printing.addEventListener('afterprint', done, { once: true });
-    if (saysPdf) toast.add(printToPdfWords());
     await nextFrame();
+    await assertMayExport(session().downloads);
+    if (saysPdf) toast.add(printToPdfWords());
     printing.focus();
     printing.print();
     return true;
-  } catch {
+  } catch (error) {
     done();
+    if (codeOf(error) === 'not_writer' || codeOf(error) === 'not_granted') throw error;
     return false;
   }
 }
@@ -116,11 +118,11 @@ export async function exportDoc(choice: ExportChoice): Promise<boolean> {
       toast.add({ title: couldntTitle(choice.format), description: 'Save your pending changes before exporting.' });
       return false;
     }
+    await assertMayExport(downloads);
     if (choice.format === 'pdf' && printsInBrowser()) {
       // A print is no download, but the PDF button follows the owner's export switch like the others. Only the
       // product's own button: the browser's print and a screenshot stay open to anyone who sees the doc.
-      await assertMayExport(downloads);
-      if (await printInBrowser(choice, tab).catch(() => false)) return true;
+      if (await printInBrowser(choice, tab)) return true;
       toast.add({ title: couldntTitle(choice.format), description: exportFailure(choice.format, choice.scope, 'no_print') });
       return false;
     }
@@ -180,7 +182,7 @@ export async function printDoc(): Promise<boolean> {
     }
     // The owner's export switch holds for the print page too, as for the PDF export it is.
     await assertMayExport(session().downloads);
-    if (await printInBrowser(choice, tab, false).catch(() => false)) return true;
+    if (await printInBrowser(choice, tab, false)) return true;
     toast.add({ title: COULDNT_PRINT, description: PRINT_CANT });
     return false;
   } catch (error) {

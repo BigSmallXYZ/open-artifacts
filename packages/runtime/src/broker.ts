@@ -93,6 +93,7 @@ export const BROKERED_METHODS: { readonly [K in CapabilityName]: readonly string
 export const BROKERED_EVENTS = {
   artifact: { onChange: 'files' },
   agent: { onStatus: 'status' },
+  downloads: { onPermission: 'permission' },
   room: { onPeers: 'peers', onMessage: 'message' },
   db: { onChange: 'change' },
   comments: { onChange: 'threads' },
@@ -438,6 +439,15 @@ export function createShellProvider(options: ShellProviderOptions = {}): Capabil
       case 'downloads': {
         // The Shell says when its host saves in this browser (a cloud host): the page then sends every role's files.
         const ns: DownloadsCapability = { save: (file) => c('save', [file], true), ...(config.browser === true ? { browser: true, check: () => c('check') } : {}) };
+        if (typeof config.allowed === 'boolean') {
+          let allowed = config.allowed;
+          listen('downloads', BROKERED_EVENTS.downloads.onPermission, (value: boolean) => { allowed = value === true; });
+          return {
+            ...ns,
+            get allowed() { return allowed; },
+            onPermission: (listener: (allowed: boolean) => void) => listen('downloads', BROKERED_EVENTS.downloads.onPermission, listener),
+          } satisfies DownloadsCapability;
+        }
         return ns;
       }
       case 'mcp': {

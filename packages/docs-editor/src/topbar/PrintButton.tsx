@@ -1,5 +1,5 @@
 /** The page bar's Print button: the open tab, laid out as its PDF, in this browser's print dialog. */
-import { TipButton } from '@openartifactsai/editor-kit/react';
+import { useExportAllowed, TipButton } from '@openartifactsai/editor-kit/react';
 import { Printer } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { maybeSession } from '../app/session.ts';
@@ -11,7 +11,7 @@ import { PRINT } from './words.ts';
 export function PrintButton(): ReactNode {
   const ready = useDocs(state => state.phase.kind === 'ready');
   const busy = useTopBar(state => state.exporting !== null);
-  if (!maybeSession() || !mayExportDoc()) return null;
+  if (!useExportAllowed(maybeSession()?.downloads) || !maybeSession() || !mayExportDoc()) return null;
   const blocked = printBlocked(ready);
   return (
     <TipButton square aria-label={PRINT} tip={blocked ?? PRINT} disabled={blocked !== null || busy} data-testid="page-print" onClick={() => void printDoc()}>

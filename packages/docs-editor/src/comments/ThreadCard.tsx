@@ -11,8 +11,8 @@ import { Composer, EDITORS_ONLY_SEND_BOX, Initial, type SendBoxSpec, useAssignBo
 import { Message } from './Message.tsx';
 import { commentDate, commentTime } from './time.ts';
 import { seen, useUnread } from './reads.ts';
-import { type Hold, agentName, agentNeedsEditAccess, canAskAgent, canComment, canRemoveAny, docComments, myName, setActive, useCommentUi } from './store.ts';
-import { canDeleteThread, isOwn, reactionCount, resolvedWords } from './threads.ts';
+import { type Hold, agentName, agentNeedsEditAccess, canAskAgent, canComment, docComments, myName, setActive, useCommentUi } from './store.ts';
+import { isOwn, reactionCount, resolvedWords } from './threads.ts';
 import { unreadIsReply } from './unread.ts';
 import { workingThreadOf } from '../presence/places.ts';
 import { useClosedTalkLine } from '../suggest/talks.ts';
@@ -145,7 +145,7 @@ export function ReactionChip({ thread, open, cardRef, onOpen }: Pick<ThreadCardP
           onFocus={onOpen}
           onClick={() => {
             onOpen();
-            void pressReactionThread(thread, canDeleteThread(thread, me, canComment(), canRemoveAny()));
+            void pressReactionThread(thread);
           }}
           className={cn(
             'flex h-6 items-center gap-1 rounded-full border px-2 leading-none transition-colors disabled:opacity-100',

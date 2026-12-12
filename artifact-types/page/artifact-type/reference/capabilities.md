@@ -82,6 +82,8 @@ Always granted (also as `use('self')`).
 ### `downloads`: a file for the viewer to save
 
 - `save({ filename, data })`: `data` is a string, a `Blob`, bytes, or anything JSON. The browser saves it.
+  A site checks current permissions before downloading. Handle `not_writer` when the owner has disabled exports for
+  viewers. If the permission check fails, prompt the person to try again.
 
 ### `user`: who is viewing
 
@@ -100,7 +102,7 @@ Messages are not stored; use `db` for anything that must last.
   A host that keeps no such list leaves it out, so check `room.participants` before calling it.
 - `connected()`, `onConnection(fn)`: whether this view reaches the others now (true once the page has loaded).
 - `join(name)`: a sub-room, with topics of its own.
-- `sendToAgentSession(data)`, `canSendToAgentSession()`: hand something to the agent's session.
+- `canSendToAgentSession()` checks for permission and an available session. Use `sendToAgentSession(data)` when it returns true.
 
 ### `comments`: threads on the page
 
@@ -109,7 +111,14 @@ Comment threads are kept in `<root>/comments.json`; the person writes them in th
 
 - `list()`, `create({ anchor, label, text })`, `reply(threadId, text)`, `resolve(threadId, resolved?)`,
   `delete(threadId, commentId?)`.
-- `sendToAgent(…)`, `canSendToAgent()`: send a thread to the agent.
+- Offer sending when `await canSendToAgent()` returns `available`. A site's owner can enable it for editors. The
+  other results are `off`, `writers_only` and `no_session`.
+- `sendToAgent({ threadId })` sends an existing discussion. Include `text` only to add a message. The host returns
+  `threadId`, `commentId` and a status. `inbox` means the agent has yet to collect it. With `failed` the comment
+  was saved and delivery failed. With `unknown` check the discussion before deciding to resend.
+- For a call adding text, supply a fresh `operation` key (16–64 letters, digits, underscores or hyphens).
+  If the answer is lost, retry the same call with that key to recover the saved comment. For a known failure,
+  retry delivery with just `threadId`.
 - `onSendToAgent(listener)` returns an unsubscribe function. Return `{ handled: true, reply }` to finish the send locally, or `{ reply }` to let it continue to the agent. On an unhandled send, the first valid reply (500 UTF-8 bytes) is kept; the agent gets only the person's comment.
 - `openComposer(…)`, `anchorFor(element, event)`, `customAnchors(…)`: let the page place comments itself.
 

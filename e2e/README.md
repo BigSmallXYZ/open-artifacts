@@ -987,13 +987,23 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - A page of its own on a local server starts a module worker; the server sends the start of the worker's script and holds the rest. While it is held, the suites' usual question (`location.hostname…`) is asked forty times: only the page answers, no renderer crashes and no problem is recorded. Once the script arrives the worker runs, and is still not asked.
 - A page on `127.0.0.1` with its frame on `localhost` (an out-of-process frame) under it: forty times, an overlay is added over the frame and pressed at once with the real mouse, and the press reaches the overlay, not the frame. Forty times, a small overlay that slides down as it shows is measured as it is put in and pressed there, and the press reaches the overlay where it went. Forty times, a second tab comes to the front and then the first, which is pressed at once inside its frame, and the press reaches the frame. Without the harness's wait for the tab to draw, a few presses in forty went astray, and every press on the sliding overlay did.
 
+**Motion history** (`motion-history.test.mjs`, Chrome only)
+
+- Preview an earlier film while the current film stays open. Restore it and check both tabs, the files on disk
+  and the new version's source. The standalone editor also offers history when the host provides it.
+
+**Hosted comments** (`host-comments.test.mjs`, Chrome only)
+
+- Open each dedicated editor as an editor by link. Toggle whether editors can send a comment to the agent
+  while the page stays open and check the host's queue.
+
 **Exports on a cloud host** (`host-exports.test.mjs`, Chrome only)
 
 - The same host, with one sample of each of the 8 types imported. The owner signs in and opens each.
 - Every export the page offers is started with the real mouse (the Export tab, Motion's Export dialog, the design system's Download button) and must arrive as a browser download (`Browser.setDownloadBehavior`) with the right name, size and first bytes: `%PDF`, PNG, `PK` with the Office parts for .pptx/.docx/.xlsx, `ftyp` for MP4, `GIF8`, HTML, JSON. The host never renders.
 - A Docs PDF opens the print view and calls its `print()` (stubbed before the click), with a toast that says to choose "Save as PDF"; no file is downloaded. Data's Print… prints the dashboard the same way, while its PDF is a file the page makes and downloads like the others. A viewer the owner does not let export gets neither.
 - MP4 is skipped, and said so, where this Chrome has no H.264 encoder.
-- With "Viewers can download and export" off, a viewer who joined by link is refused with a readable message and gets no file; turned on, the same export downloads.
+- With "Viewers can download and export" off, a viewer who joined by link has no Export tab and gets no file. Turn it back on and the same viewer can download. Motion's toolbar follows the switch without a reload.
 - A to-do case: a Docs file keeps the doc's name (it needs the type server to expose `content-disposition` to the Shell).
 
 **The page type** (`page.test.mjs`, Chrome only)

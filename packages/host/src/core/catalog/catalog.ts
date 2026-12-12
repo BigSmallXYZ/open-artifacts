@@ -2067,6 +2067,24 @@ export class Catalog {
     );
   }
 
+  /** A Page may send the same thread again. Match the receipt to the particular wake that carried it. */
+  async pageThreadReceipts(artifactId: string, ids: string[]): Promise<Map<string, { operation: string | null; state: RequestState; at: string }>> {
+    const receipts = new Map<string, { operation: string | null; state: RequestState; at: string }>();
+    if (!ids.length) return receipts;
+    const rows = await this.driver.all<{ request_id: string; state: RequestState; payload_json: string; created_at: string }>(
+      `SELECT r.request_id, r.state, o.payload_json, o.created_at FROM request_states r
+       JOIN outbox o ON o.id = r.outbox_id AND o.artifact_id = r.artifact_id
+       WHERE r.artifact_id = ? AND r.kind = 'thread' AND r.request_id IN (SELECT value FROM json_each(?))`,
+      [artifactId, JSON.stringify(ids)],
+    );
+    for (const row of rows) {
+      const payload = parseJson<{ threads?: { id: string; operation?: string }[] }>(row.payload_json, {});
+      const sent = payload.threads?.find((t) => t.id === row.request_id);
+      if (sent) receipts.set(row.request_id, { operation: sent.operation ?? null, state: row.state, at: row.created_at });
+    }
+    return receipts;
+  }
+
   /**
    * Where the artifact's requests and comment threads stand, oldest first: those that wait or were taken, and those
    * settled in the last ten minutes. What was taken or drafted and not heard of for two hours is no longer listed

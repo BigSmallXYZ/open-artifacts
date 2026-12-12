@@ -124,6 +124,8 @@ skill 版本的最新运行时；一个都没有时，第一次运行会下载�
 
 ## 5. 处理评论与 “Send to agent”
 
+在站点上，所有者在「分享」中允许后，编辑者可以把评论发给所有者的助手。单独保存评论不会发出请求。Page 上的「排队中」表示消息还在等助手领取。发送失败后，从已保存的讨论重试即可，评论只保留一份。
+
 用户在页面点击 **Send to agent** 后，消息会以 `[Artifact comment sent to agent]` 或 `[Artifact edit request sent to agent]` 开头送达 Agent（通过插件 hooks、后台 monitor、工具返回中的 `messages` 字段，或 `ArtifactComments {action: "wait", timeout_ms: 600000}`）。
 
 在没有 hooks、也没有办法唤醒的应用里（豆包工作），发来的消息会等着拥有该作品的会话。在那里每次把 `view_url` 给用户时，都要在同一条回复里说明：在页面上评论或提问并发出之后，回到这个任务说「看评论」；豆包的 profile `rules` 就是这么要求的。不要在后台跑 `wait`：应用没法在它结束时通知你。用户说「看评论」时，用 `comments '{"action":"read","url":"…"}'` 读取发来的内容，按下面的流程处理每一条。你下一次调用的 `messages` 里也会带上它们。在豆包工作里，用户点名 Open Artifacts 或在「技能」里选它时才会用这个 skill；只说「做一份幻灯片」会交给豆包自带的 PPT 技能。
