@@ -437,6 +437,33 @@ describe('page artifacts in an artifact\'s object', { skip: POSIX_ROOM }, () => 
     assert.deepEqual(await access(eve), { [bob.id]: 'view', [cam.id]: null, [eve.id]: 'admin' });
   });
 
+  it('link guests and public visitors see only the page owner and themselves, even with user scopes', async () => {
+    const art = await catalog.createArtifact({ type: 'page', title: 'Open', ownerUser: ada.id, generalAccess: 'public' });
+    await catalog.upsertGrant({ artifactId: art.id, subjectKind: 'user', subject: bob.id, role: 'editor', createdBy: ada.id });
+    const { link } = await catalog.createLink(art.id, 'commenter');
+    const { guest: visitor } = await catalog.joinGuest(link.id, 'Gus');
+    const files = pageFiles(art, 'public');
+    files['.artifact.json'] = JSON.stringify({ type: 'page', id: art.id, capabilities: { user: { scopes: ['profile', 'email'] } } });
+    await objectOf(art, files);
+    const current = (await catalog.getArtifact(art.id))!;
+    const byLink: Principal = { kind: 'guest', id: visitor.id, name: visitor.name, link: visitor.linkId, artifact: art.id };
+    const read = async (who: Principal, role: ArtifactRole, method: string, args: object) => {
+      const path = `${await shellPath(current, who, role)}api/frame/cap`;
+      const body = JSON.stringify({ cap: 'user', method, args });
+      const answer = await at(current, contentHost(art.id), path, { 'content-type': 'application/json' }, { method: 'POST', body });
+      assert.equal(answer.status, 200, answer.body);
+      return JSON.parse(answer.body).result;
+    };
+    for (const [who, role, id] of [[byLink, 'commenter', visitor.id], [{ kind: 'anonymous' }, 'viewer', 'anonymous']] as const) {
+      const profiles = await read(who, role, 'profiles', { ids: [ada.id, bob.id, id] });
+      assert.deepEqual(Object.keys(profiles), [ada.id, id]);
+      assert.equal(profiles[ada.id].name, ada.name);
+      assert.equal(profiles[ada.id].email, null);
+      assert.equal(profiles[id].isMe, true);
+    }
+    assert.deepEqual(await read(byLink, 'commenter', 'search', { q: bob.name }), []);
+  });
+
   it('recovers an unindexed page host for a named folder member only while access lasts', async () => {
     const team = await catalog.createFolder({ name: 'Team', createdBy: ada.id });
     const sub = await catalog.createFolder({ name: 'Project', parentId: team.id, createdBy: ada.id });

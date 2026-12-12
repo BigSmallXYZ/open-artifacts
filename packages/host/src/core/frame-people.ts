@@ -36,8 +36,8 @@ export function frameColorOf(id: string): string {
   return COLORS[h % COLORS.length]!;
 }
 
-async function pageShares(catalog: Catalog, id: string, includeFolders: boolean): Promise<{ direct: GrantRecord[]; facts: FolderFacts }> {
-  const [direct, folderId] = await Promise.all([catalog.listGrants(id), includeFolders ? catalog.artifactFolderId(id) : null]);
+async function pageShares(catalog: Catalog, id: string): Promise<{ direct: GrantRecord[]; facts: FolderFacts }> {
+  const [direct, folderId] = await Promise.all([catalog.listGrants(id), catalog.artifactFolderId(id)]);
   const facts = await catalog.folderChainsAccess(folderId ? [folderId] : []);
   return { direct, facts };
 }
@@ -48,9 +48,6 @@ async function pageShares(catalog: Catalog, id: string, includeFolders: boolean)
  */
 export async function framePeople(catalog: Catalog, config: HostConfig, access: CurrentAccess, now: Date): Promise<FramePerson[]> {
   const { artifact, principal } = access;
-  const { direct, facts } = await pageShares(catalog, artifact.id, principal.kind === 'user' || principal.kind === 'agent');
-  const resolve = folderRoles(principal, facts, config, now);
-  const at = now.toISOString();
   const members = new Map<string, { role: ArtifactRole; showEmail: boolean }>();
   const add = (id: string, role: ArtifactRole, viewerRole: ArtifactRole | null): void => {
     if (!viewerRole) return;
@@ -60,13 +57,20 @@ export async function framePeople(catalog: Catalog, config: HostConfig, access: 
     members.set(id, { role: maxRole(prior?.role, role)!, showEmail });
   };
   add(artifact.ownerUser, 'owner', access.role);
-  for (const grant of [...direct, ...facts.grants]) {
-    if (grant.subjectKind !== 'user' || !grantActive(grant, config, at)) continue;
-    add(grant.subject, grant.role, 'folderId' in grant ? resolve(grant.folderId).role : access.role);
+  // As in the Share panel, guests and anonymous visitors may see the owner but no collaborator roster.
+  // FrameCore adds the viewer themselves.
+  if (principal.kind !== 'guest' && principal.kind !== 'anonymous') {
+    const { direct, facts } = await pageShares(catalog, artifact.id);
+    const resolve = folderRoles(principal, facts, config, now);
+    const at = now.toISOString();
+    for (const grant of [...direct, ...facts.grants]) {
+      if (grant.subjectKind !== 'user' || !grantActive(grant, config, at)) continue;
+      add(grant.subject, grant.role, 'folderId' in grant ? resolve(grant.folderId).role : access.role);
+    }
+    // One owner for the whole tree. They edit what someone else put in it.
+    const folder = facts.folders[0];
+    if (folder) add(folder.ownerUser, 'editor', resolve(folder.id).role);
   }
-  // One owner for the whole tree. They edit what someone else put in it.
-  const folder = facts.folders[0];
-  if (folder) add(folder.ownerUser, 'editor', resolve(folder.id).role);
 
   const users = await catalog.getUsers([...members.keys()]);
   const people: FramePerson[] = [];
@@ -85,7 +89,7 @@ export async function framePeople(catalog: Catalog, config: HostConfig, access: 
 export async function recoverPageReader(catalog: Catalog, config: HostConfig, id: string, opaque: string): Promise<PrincipalRef | null> {
   const artifact = await catalog.getArtifact(id);
   if (!artifact || artifact.trashedAt !== null) return null;
-  const [epoch, { direct, facts }] = await Promise.all([catalog.siteEpoch(), pageShares(catalog, id, true)]);
+  const [epoch, { direct, facts }] = await Promise.all([catalog.siteEpoch(), pageShares(catalog, id)]);
   const candidates = new Set([artifact.ownerUser]);
   for (const grant of [...direct, ...facts.grants]) if (grant.subjectKind === 'user') candidates.add(grant.subject);
   for (const folder of facts.folders) candidates.add(folder.ownerUser);
