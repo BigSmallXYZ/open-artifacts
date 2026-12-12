@@ -141,12 +141,16 @@ export function siteHost(env: SiteHostEnv): PageHost {
     ...(env.shareFolder ? { shareFolder: (folder: PageFolder) => env.shareFolder!(folder) } : {}),
     away: () => false,
     pendingWindow: () => null,
-    async show(answer) {
+    async show(answer, _pending, from) {
       const app = env.app();
       const id = /\/a\/([^/?#]+)/.exec(answer.url)?.[1];
       if (app?.caps.artifacts && id) {
         const artifact = decodeURIComponent(id);
         env.toApp({ openArtifacts: 'open_artifact', url: new URL(answer.url, env.appOrigin).href, id: artifact, title: answer.title, type: env.typeOf(artifact) });
+      } else if (from && id && !app) {
+        // The reading view keeps the folder's tree. The card's Share action can request its panel here too.
+        const at = new URL(answer.url, env.appOrigin);
+        env.navigate(`${pathOfFolder(from)}/${id}${at.search}${at.hash}`);
       } else env.navigate(answer.url);
       return { sessionGone: false };
     },

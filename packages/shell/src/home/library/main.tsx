@@ -22,6 +22,7 @@ import {
 import { withLegacyEnvelope, type HomeToHost } from '@openartifactsai/protocol';
 import { StrictMode, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
+import { offerUndo } from '../../lib/trash-notice.ts';
 import { hostsForHellos } from '../../lib/host-origins.ts';
 import { locale, t as homeWords, type MessageKey } from '../../lib/i18n.ts';
 import {
@@ -33,6 +34,7 @@ import {
   startRuntimeUpdate,
   useRuntimeUpdate,
 } from '../components/RuntimeUpdate.tsx';
+import { noteOpening } from '../folder-address.ts';
 import { appOf, browserAddress, daemonApi, daemonChangelog, daemonSettings, libraryHost, runtimeUpdates, syncFolderHash, syncSettingsHash, type LibraryHostApp } from './page.ts';
 import { TOKEN_CSS } from './tokens.ts';
 
@@ -88,6 +90,9 @@ const store = createPageStore({
     // Both envelope keys: an app on an older harness-kit reads `openArtifact`.
     toApp: (message: HomeToHost, origin: string) => window.parent.postMessage(withLegacyEnvelope(message), origin),
     navigate: (url) => location.assign(url),
+    opening: (id, from) => {
+      if (window.parent === window) noteOpening(window, id, from);
+    },
     failed: (message) => store.getState().showToast(message, 'error'),
     copy: copyText,
     visible: () => document.visibilityState === 'visible',
@@ -168,6 +173,7 @@ function Page() {
 // (`#folder/<id>`) opens on it.
 syncSettingsHash(store, browserAddress(window));
 syncFolderHash(store, browserAddress(window));
+if (window === window.top) offerUndo(null, t, store.getState().showToast);
 
 injectStyles('open-artifacts-library/page.css', TOKEN_CSS + PAGE_CSS + UPDATE_CSS);
 void loadRuntimeStatus();

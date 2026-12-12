@@ -536,7 +536,7 @@ function ImportDialog({ t, returnFocus }: { t: Translate; returnFocus: HTMLEleme
         )}
         <div className="oa-dialog-actions">
           <button type="button" className="oa-btn" onClick={close}>
-            {t(done !== null ? 'dialog.close' : 'dialog.cancel')}
+            {t(busy || done !== null ? 'dialog.close' : 'dialog.cancel')}
           </button>
           <button ref={primary} type="submit" className="oa-btn" data-primary="true" disabled={done === null && (!valid || busy)}>
             {t(done !== null ? 'importLink.open' : busy ? 'importLink.copying' : 'importLink.copy')}
@@ -561,8 +561,9 @@ function ToastBar() {
   const toast = usePage((s) => s.toast);
   const dismiss = usePage((s) => s.dismissToast);
   const undo = usePage((s) => s.undo);
+  const open = usePage((s) => s.open);
   useEffect(() => {
-    if (toast === null) return;
+    if (toast === null || toast.imported) return;
     const timer = setTimeout(dismiss, toast.undo || toast.kind === 'error' ? 10_000 : 4_000);
     return () => clearTimeout(timer);
   }, [toast, dismiss]);
@@ -571,6 +572,16 @@ function ToastBar() {
     <div key={toast.id} className="oa-toast" role={toast.kind === 'error' ? 'alert' : 'status'} data-kind={toast.kind}>
       <Icon d={ICON.info} />
       <span className="oa-toast-text">{toast.message}</span>
+      {toast.retryMove && (
+        <button type="button" className="oa-toast-undo" data-testid="retry-import-move" onClick={() => void toast.retryMove!()}>
+          {t('importLink.retryMove')}
+        </button>
+      )}
+      {toast.imported && (
+        <button type="button" className="oa-toast-undo" data-testid="open-import" onClick={() => void open(toast.imported!)}>
+          {t('importLink.open')}
+        </button>
+      )}
       {toast.undo && (
         <button type="button" className="oa-toast-undo" onClick={() => void undo(toast.undo!)}>
           {t('toast.undo')}
@@ -1643,7 +1654,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           }}
         />
       )}
-      {canImport && importDialog !== null && <ImportDialog t={t} returnFocus={importAnchor.current} />}
+      {canImport && importDialog !== null && !moveConfirm?.imported && <ImportDialog t={t} returnFocus={importAnchor.current} />}
       {changelogOpen && (
         <Dialog label={t('changelog.title')} onClose={closeChangelog} wide initialFocus="panel">
           <ChangelogView />
@@ -1716,6 +1727,9 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
       {folderDialog?.kind === 'share' && dialogFolder && <FolderSharingDialog t={t} folder={dialogFolder} onClose={closeFolderDialog} />}
       {folderDialog?.kind === 'move' && (
         <MoveDialog
+          folders={folders}
+          artifacts={artifacts}
+          limits={limits}
           what={folderDialog.what}
           t={t}
           returnFocus={dialogAnchor.current}

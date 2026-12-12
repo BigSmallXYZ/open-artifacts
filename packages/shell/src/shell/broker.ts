@@ -60,7 +60,26 @@ export function setSavedFileListener(listener: ((path: string) => void) | null):
   onSavedFile = listener;
 }
 /** Creates the backend for a page base; replaced in tests. */
-let makeProvider = (base: string): CapabilityProvider => createLocalProvider({ base });
+let makeProvider = (base: string): CapabilityProvider => createLocalProvider({
+  base,
+  onAccessChange(change) {
+    // Moving this artifact to the trash ends its stream, sometimes before the delete response arrives.
+    // On success the Shell is already leaving for the library. A reload here would open the trashed URL.
+    if (change === 'removed' && removal) void removal.catch(() => location.reload());
+    else location.reload();
+  },
+});
+
+let removal: Promise<unknown> | null = null;
+
+/** Only the initiating tab expects its connection to end. A refused request restores ordinary access handling. */
+export function expectRemoval(request: Promise<unknown>): void {
+  removal = request;
+  void request.catch(() => {
+    if (removal === request) removal = null;
+  });
+}
+
 /** Set when a cloud host serves the Shell: each backend is wrapped by {@link cloudProvider}. */
 let cloudPolicy: CloudPolicy | null = null;
 
@@ -93,6 +112,7 @@ export function brokerGen(): number {
 export function resetBroker(factory?: (base: string) => CapabilityProvider): void {
   for (const stop of backend?.stops ?? []) stop();
   backend = null;
+  removal = null;
   gen = 0;
   cloudPolicy = null;
   awayDownloads = false;

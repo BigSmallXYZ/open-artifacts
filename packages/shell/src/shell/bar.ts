@@ -44,6 +44,8 @@ export interface BarSlots {
 
 /** What decides the bar beyond the boot. */
 export interface BarContext {
+  /** Close hands the page to an embedding host, without navigating to a personal library. */
+  hosted?: boolean;
   /** The embedding host draws its own toolbar (`caps.toolbar`): no Close. */
   hostToolbar: boolean;
   /** The embedding host has a home to go back to (`caps.home`): a home button at the left, in place of Close. */
@@ -96,7 +98,7 @@ export function barSlots(boot: Pick<ShellBoot, 'type' | 'typeServer' | 'cloud' |
     comments: mayComment(role) ? 'write' : 'read',
     ask: !standalone && mayAsk(role, context.settings ?? boot.cloud?.settings),
     account: !!boot.cloud,
-    close: !(context.hostToolbar || home || standalone),
+    close: !(context.hostToolbar || home || standalone || (boot.cloud && !boot.cloud.user && !context.hosted)),
     snapshot: false,
     usageNotice: true,
     short,
