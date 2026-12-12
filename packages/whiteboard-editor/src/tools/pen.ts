@@ -17,12 +17,15 @@
 import {
   MAX_STROKE_POINTS,
   appendPenPoint,
+  brushKeepsReplay,
   createElementId,
   encodeStrokeWidths,
   encodeWidthFactor,
   normalizeStrokePoints,
   pressureStrokeOutline,
+  recordStrokeReplay,
   straightenPenTail,
+  wetStrokeSeed,
   type StrokeElement,
 } from '@openartifactsai/whiteboard-core';
 import { SIZE_NAMES, SLOT_ACTIONS, nibAtZoom, penNib, steppedSize, stepsSize } from '../lib/pen-kit.ts';
@@ -119,7 +122,8 @@ export function penPress(sample: PointerSample): Gesture | null {
   forgetTap();
   if (useDrawingPaint.getState().on !== null) return paintPress(sample);
   const { kit } = useTool.getState();
-  const nib = nibAtZoom(penNib(kit), useCamera.getState().camera.zoom);
+  const startZoom = useCamera.getState().camera.zoom;
+  const nib = nibAtZoom(penNib(kit), startZoom);
   if (nib.kind === 'rub') return rubOutPress(sample, nib.px);
   if (nib.kind === 'erase') return wholeLinePress(sample, nib.px);
   if (!ensureRoom()) return null;
@@ -142,12 +146,29 @@ export function penPress(sample: PointerSample): Gesture | null {
   let frame = 0;
   const interaction = useInteraction.getState();
   const id = createElementId();
-  interaction.setInk({ color, width, filled: brush === undefined, ...(brush !== undefined ? { brush, points: [...samples], id } : {}) });
+  const contact: number[] = [];
+  const recording = brushKeepsReplay(brush)
+    ? { size: width, seed: wetStrokeSeed(id), zoom: startZoom, ...(sample.event.pointerType === 'pen' ? { pen: true as const } : {}) }
+    : undefined;
+  function remember(event: PointerEvent): void {
+    if (!recording) return;
+    // A snapped tail replaces all its old points, including any old pressure values.
+    if (lock !== null) contact.length = lock * 2;
+    while (contact.length < samples.length * 2) contact.push(event.pressure ?? 0.5, event.timeStamp ?? 0, event.tiltX ?? 0, event.tiltY ?? 0);
+  }
+  function recipe(points: readonly number[]) {
+    if (!recording) return {};
+    const input = contact.length === 4 && points.length === 4 ? [...contact, ...contact] : contact;
+    const wet = recordStrokeReplay(points, input, recording);
+    return wet ? { wet } : {};
+  }
+  remember(sample.event);
+  interaction.setInk({ color, width, filled: brush === undefined, ...(brush !== undefined ? { brush, points: [...samples], id, ...recipe(samples) } : {}) });
   interaction.setTransform('draw');
   const paint = (): void => {
     frame = 0;
     if (brush !== undefined) {
-      useInteraction.getState().setInk({ color, width, brush, points: [...samples], id });
+      useInteraction.getState().setInk({ color, width, brush, points: [...samples], id, ...recipe(samples) });
       reportInkTrail(samples);
       return;
     }
@@ -199,6 +220,7 @@ export function penPress(sample: PointerSample): Gesture | null {
           if (factor !== undefined) factors.push(factor);
         }
       }
+      remember(next.event);
       schedule();
     },
     predict(predicted) {
@@ -215,7 +237,7 @@ export function penPress(sample: PointerSample): Gesture | null {
       const laid = brush === 'highlighter' ? highlightOnLine(samples, width, full.kind === 'ink' ? full.width : width) : undefined;
       const stroke = strokeFromSamples(laid?.points ?? samples, color, laid?.width ?? width, pressure ? factors : swell ? taperedEnd(factors, samples, swell) : undefined);
       if (stroke) {
-        const placed = brush !== undefined ? { ...stroke, id, brush } : stroke;
+        const placed = brush !== undefined ? { ...stroke, id, brush, ...recipe(stroke.points) } : stroke;
         if (addElements([placed], label, { select: false }) && laid !== undefined)
           settleHighlight(placed.id, samples.map((value, index) => value - (index % 2 === 0 ? stroke.x : stroke.y)));
       }

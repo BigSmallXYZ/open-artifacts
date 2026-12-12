@@ -32,6 +32,9 @@ are dropped or pasted; a video over the limit is made smaller first where the br
 and columns copied out of a spreadsheet come in as a table when pasted. Connect to…, on an item's right-click menu,
 draws an arrow from it to another item.
 
+**Drawing with a pen.** Crayon, Marker and Brush respond to pressure and tilt on supported pens. Their strokes
+keep those details when someone reloads the board or exports a picture. Drawings also work with a mouse.
+
 **Drawing on a picture.** Select a styled drawing, or double-click to pick a layer, then choose Draw. Drag to draw.
 Click a filled shape with Marker (Brush in watercolour) to change its colour, except on blueprints. From the keyboard,
 Tab to Shapes to color, move with the arrows and press Enter. With Single-key shortcuts on, P opens Draw for the

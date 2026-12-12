@@ -78,7 +78,7 @@ export function WetStrokePaint({ element, brush, scheme, edged = false }: { elem
 
 function WetStroke({ element, brush, scheme }: { element: StrokeElement; brush: WetBrush; scheme: ColorScheme }) {
   const scale = useDrawingLooks((state) => state.scale);
-  const stroke = { id: element.id, points: element.points, width: element.width, color: element.color, brush };
+  const stroke = { id: element.id, wet: element.wet, points: element.points, width: element.width, color: element.color, brush };
   const key = wetStrokeKey(stroke, scheme, scale);
   const shown = useWetStrokes((state) => state.painted.get(key));
   const keptKey = useWetStrokes((state) => state.latest.get(element.id));

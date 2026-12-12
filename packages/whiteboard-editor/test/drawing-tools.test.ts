@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { elementLayoutBox, type StrokeElement } from '@openartifactsai/whiteboard-core';
+import { elementLayoutBox, recordStrokeReplay, resolveStrokeReplay, type StrokeElement } from '@openartifactsai/whiteboard-core';
 import {
   CASE_SLOTS,
   DEFAULT_PEN_KIT,
@@ -203,7 +203,73 @@ describe('rubbing out', () => {
     assert.equal(rubPass([zigzag], { x: -10, y: 0 }, { x: 2000, y: 0 }, 1, new Map(), () => 'n').size, 0);
   });
 
-  it('does not keep a replay recipe on a piece', () => {
+  it('interpolates pressure and tilt at cut points and restarts the clock for each piece', () => {
+    const points = [0, 0, 100, 0];
+    const wet = recordStrokeReplay(points, [0, 200, -50, 0, 1, 300, 50, 0], { size: 4, seed: 19, zoom: 2, pen: true });
+    assert.ok(wet);
+    const stroke = line('s', points, { brush: 'marker', wet });
+    const pieces = rubbedPieces(stroke, { x: 50, y: -30 }, { x: 50, y: 30 }, 5);
+    assert.equal(pieces?.length, 2);
+    for (const [index, piece] of pieces!.entries()) {
+      const own = pieceStroke(stroke, piece, 'part' + index);
+      const replay = resolveStrokeReplay(own);
+      assert.ok(replay);
+      assert.equal(replay.seed, wet.seed);
+      assert.equal(replay.pen, true);
+      assert.equal(replay.zoom, 2);
+      assert.equal(own.wet?.count, piece.length);
+      assert.deepEqual(replay.points, own.points);
+      for (const [i, point] of piece.entries()) {
+        const sample: number[] = replay.samples.slice(i * 6, i * 6 + 6);
+        assert.ok(Math.abs(sample[2]! - point.x / 100) <= 0.0051);
+        assert.equal(sample[3], Math.round(point.x - piece[0]!.x));
+        assert.equal(sample[4], Math.round(point.x - 50));
+      }
+      assert.ok(index === 0 ? replay.samples.at(-4)! < 0.5 : replay.samples[2]! > 0.5);
+    }
+  });
+
+  it('keeps a rotated brush recording through repeated cuts and a change of id', () => {
+    const points = [0, 0, 100, 0, 200, 0];
+    const wet = recordStrokeReplay(points, [0.1, 0, 0, 0, 0.5, 500, 0, 12, 1, 1000, 0, 36], { size: 8, seed: 32, zoom: 1, pen: true });
+    assert.ok(wet);
+    const stroke = line('s', points, { brush: 'watercolor', width: 8, wet, turn: 90 });
+    let next = 0;
+    const ids = () => 'n' + ++next;
+    const first = rubPass([stroke], { x: 80, y: -60 }, { x: 120, y: -60 }, 4, new Map(), ids);
+    const second = rubPass([stroke], { x: 80, y: 60 }, { x: 120, y: 60 }, 4, first, ids);
+    const record = second.get('s');
+    assert.ok(record);
+    const pieces = settledPieces(record);
+    assert.equal(pieces.length, 3);
+    for (const piece of pieces) {
+      const replay = resolveStrokeReplay(piece);
+      assert.ok(replay);
+      assert.equal(replay.seed, wet.seed);
+      assert.equal(piece.turn, 90);
+      assert.equal(replay.samples[3], 0);
+      assert.ok(replay.samples.at(-4)! > replay.samples[2]!);
+    }
+    assert.equal(record.was.wet, wet);
+  });
+
+  it('keeps recipes on curved pieces without attaching one to an unrecorded brush', () => {
+    const points = [0, 0, 50, 80, 100, 0];
+    const wet = recordStrokeReplay(points, [0.1, 0, 0, 0, 0.6, 80, 0, 0, 1, 160, 0, 0], { size: 6, seed: 45, zoom: 1, pen: true });
+    assert.ok(wet);
+    for (const recording of [wet, undefined]) {
+      const stroke = line('s', points, { brush: 'pencil', width: 6, wet: recording });
+      const parts = rubbedPieces(stroke, { x: 60, y: -20 }, { x: 60, y: 120 }, 3);
+      assert.equal(parts?.length, 2);
+      for (const piece of parts!) {
+        const cut = pieceStroke(stroke, piece, 'piece');
+        if (recording) assert.ok(resolveStrokeReplay(cut));
+        else assert.equal(cut.wet, undefined);
+      }
+    }
+  });
+
+  it('does not keep an invalid replay recipe on a piece', () => {
     const stroke = straight('s', 100, { brush: 'watercolor', wet: { points: 'x', size: 32, seed: 1, zoom: 1, box: [0, 0, 100, 4], count: 21 } });
     const piece = rubbedPieces(stroke, { x: 50, y: -20 }, { x: 50, y: 20 }, 5)?.[0];
     const own = pieceStroke(stroke, piece ?? [], 's');

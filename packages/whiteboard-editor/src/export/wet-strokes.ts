@@ -5,7 +5,7 @@
  * {@link WET_PICTURE_BUDGET_MS}; the strokes left draw in vector paint.
  */
 
-import { isWetBrush, paintWetStroke, wetStrokeSeed, type ColorScheme, type StrokeElement } from '@openartifactsai/whiteboard-core';
+import { isWetBrush, paintWetStroke, wetStrokeSeed, type ColorScheme, type StrokeElement, type DrawingStroke } from '@openartifactsai/whiteboard-core';
 import { wetStrokeKey } from '../lib/wet-strokes.ts';
 
 /** How long the wet paint of one picture's strokes may take, ms. */
@@ -23,7 +23,7 @@ export interface WetStrokePicture {
 /** Wet paint painted for pictures, kept while they are drawn (all the frames of an animation share it). */
 export interface WetStrokePictures {
   /** A stroke's wet paint at `scale` pixels per board unit; `undefined` to draw it in vector paint. */
-  paint(stroke: StrokeElement, scheme: ColorScheme, scale: number, seed?: number): WetStrokePicture | undefined;
+  paint(stroke: StrokeElement & { edit?: DrawingStroke }, scheme: ColorScheme, scale: number, seed?: number): WetStrokePicture | undefined;
   /** Lets the canvases go. */
   release(): void;
 }
@@ -35,14 +35,15 @@ export function wetStrokePictures(budgetMs: number = WET_PICTURE_BUDGET_MS): Wet
   return {
     paint(stroke, scheme, scale, seed) {
       if (!isWetBrush(stroke.brush)) return undefined;
-      const key = wetStrokeKey({ id: stroke.id, points: stroke.points, width: stroke.width, color: stroke.color, brush: stroke.brush }, scheme, scale, seed);
+      const input = { id: stroke.id, points: stroke.points, width: stroke.width, color: stroke.color, brush: stroke.brush, wet: stroke.wet, edit: stroke.edit };
+      const key = wetStrokeKey(input, scheme, scale, seed);
       const known = kept.get(key);
       if (known !== undefined) return known ?? undefined;
       if (spent >= budgetMs) return undefined;
       const start = performance.now();
       let picture: WetStrokePicture | null = null;
       try {
-        const painting = paintWetStroke({ points: stroke.points, width: stroke.width, color: stroke.color, brush: stroke.brush }, seed ?? wetStrokeSeed(stroke.id), scale, scheme);
+        const painting = paintWetStroke(input, seed ?? wetStrokeSeed(stroke.id), scale, scheme);
         const canvas = painting === undefined ? undefined : Object.assign(document.createElement('canvas'), { width: painting.wide, height: painting.tall });
         const ctx = canvas?.getContext('2d');
         if (painting !== undefined && canvas !== undefined && ctx) {

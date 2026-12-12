@@ -1,5 +1,5 @@
 /**
- * The painted looks (marker, watercolor, cut paper): a drawing read as
+ * The painted looks (draft, marker, watercolor, cut paper): a drawing read as
  * marks and painted pixel by pixel. Runs anywhere (page, worker, Node): it
  * needs no canvas.
  */
@@ -19,7 +19,7 @@ export type { PaintedLook, Painting } from './paint.ts';
 
 /** True for a look painted pixel by pixel. */
 export function isPaintedLook(look: string): look is PaintedLook {
-  return look === 'marker' || look === 'watercolor' || look === 'paper';
+  return look === 'draft' || look === 'marker' || look === 'watercolor' || look === 'paper';
 }
 
 /** Marks of a screen sketch: its own paper and its dark board, as the painting treats them. */
@@ -41,8 +41,10 @@ export function paintDrawingLook(root: XmlElement, skip: ReadonlySet<XmlElement>
   const size = drawingViewBox(root);
   if (size === undefined) return undefined;
   const clean = root.getAttribute('data-look') === 'clean';
+  if (clean && look === 'draft') return undefined;
   const across = (px * Math.min(size[0], paintSpan(size))) / size[0];
-  const layered = readLookLayers(root, size, skip, new Set(), layers, look === 'marker' ? paintSpan(size) : undefined);
+  const outline = look === 'draft' ? Math.max(...size) : look === 'marker' ? paintSpan(size) : undefined;
+  const layered = readLookLayers(root, size, skip, new Set(), layers, outline);
   if (layered !== undefined) {
     if (layered.layers.some((layer) => layer.marks.some((mark) => mark.kept !== undefined))) return undefined;
     const parts: PaintLayer[] = layered.layers.map((layer) => ({ marks: sketchMarks(layer.marks, clean), place: layer.place }));
@@ -53,7 +55,7 @@ export function paintDrawingLook(root: XmlElement, skip: ReadonlySet<XmlElement>
   }
   const read = readLookMarks(root, size, skip, new Set());
   if (read === undefined || read.marks.length === 0) return undefined;
-  const shapes = drawnWithFillsAlone(root) && look === 'marker' ? outlineLoneFills(read.marks, paintSpan(size)) : read.marks;
+  const shapes = outline !== undefined && drawnWithFillsAlone(root) ? outlineLoneFills(read.marks, outline) : read.marks;
   const marks = prepareMarks(sketchMarks(shapes, clean), size);
   if (marks === undefined || marks.length === 0) return undefined;
   return paintDrawing(marks, size, look, across, dark);

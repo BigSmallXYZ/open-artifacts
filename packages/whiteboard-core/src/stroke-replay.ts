@@ -1,16 +1,16 @@
 /**
  * A brush stroke's replay recipe (`wet`): the samples its paint is laid
  * down from, packed as text, with the brush size, seed and zoom and the box
- * the samples fill. The board keeps a recipe exactly as written and checks
- * only that it is well formed; it does not lay paint down from it, so a
- * stroke with a recipe is drawn like any other brush stroke.
+ * the samples fill. Samples are fitted to the current line when painting.
+ * Moving or resizing a stroke leaves its recording intact.
  *
  * Samples are separated by spaces. Each is 4–6 comma-separated base-36
  * integers, every one a step from the running total of its slot; the
  * totals divided by {@link SAMPLE_SCALES} give x, y, pressure and the rest.
  */
 
-import type { StrokeReplay } from './schema.ts';
+import { wbGeom } from '@openartifactsai/wasm-wb-geom';
+import { brushKeepsReplay, type DrawingStroke, type StrokeBrush, type StrokeReplay } from './schema.ts';
 
 /** Longest sample text. */
 export const MAX_REPLAY_TEXT = 40_000;
@@ -125,4 +125,83 @@ export function normalizeStrokeReplay(input: unknown): StrokeReplay | undefined 
     ...(cut !== undefined ? { cut } : {}),
     ...(part !== undefined ? { part } : {}),
   };
+}
+
+/** Contact data is interleaved pressure, event time in ms, tilt X and tilt Y. */
+export function recordStrokeReplay(
+  points: readonly number[],
+  contact: readonly number[],
+  settings: Pick<StrokeReplay, 'size' | 'seed' | 'zoom' | 'pen'>,
+): StrokeReplay | undefined {
+  const { size, seed, zoom, pen } = settings;
+  if (!within(size, 1, 40) || !within(seed, 0, 2_147_483_648) || !Number.isInteger(seed) || !within(zoom, 0.02, 64)) return;
+  const line = Float64Array.from(points);
+  const input = Float64Array.from(contact);
+  const count = points.length / 2;
+  // The encoded length also has a limit. A path with large steps may need a smaller sample budget.
+  for (let budget = Math.min(count, MAX_REPLAY_SAMPLES); budget >= 1; budget = Math.floor(budget * 0.75)) {
+    const raw = wbGeom().wb_record_brush(line, input, pen === true, budget);
+    if (!raw.length) return;
+    const samples: number[][] = [];
+    for (let i = 0; i < raw.length; i += 6) samples.push(Array.from(raw.subarray(i, i + 6)));
+    const packed = encodeReplaySamples(samples);
+    if (packed.length > MAX_REPLAY_TEXT) continue;
+    const box = replaySampleExtent(packed);
+    if (box) return { points: packed, size, seed, zoom, ...(pen ? { pen } : {}), box, count };
+    return;
+  }
+  return;
+}
+
+export interface BrushReplay {
+  /** The current line in the caller's coordinate system. */
+  points: number[];
+  /** One x, y, pressure, elapsed ms, tilt X, tilt Y group per point. */
+  samples: number[];
+  /** Local nib width as a share of width, one per point. */
+  factors: number[];
+  width: number;
+  seed: number;
+  zoom: number;
+  pen: boolean;
+}
+
+interface ReplaySource {
+  points: string;
+  zoom: number;
+  seed: number;
+  pen?: true;
+}
+
+function fittedReplay(source: ReplaySource, points: readonly number[], width: number): BrushReplay | undefined {
+  const raw = decodeReplaySamples(source.points);
+  if (!raw || !Number.isFinite(width) || width <= 0) return;
+  const pen = source.pen === true;
+  const fitted = wbGeom().wb_fit_brush(Float64Array.from(raw.flat()), Float64Array.from(points), source.zoom, pen);
+  if (!fitted.length) return;
+  const replay: BrushReplay = { points: [], samples: [], factors: [], width, seed: source.seed, zoom: source.zoom, pen };
+  for (let i = 0; i < fitted.length; i += 7) {
+    replay.points.push(fitted[i]!, fitted[i + 1]!);
+    replay.samples.push(...fitted.subarray(i, i + 6));
+    replay.factors.push(fitted[i + 6]!);
+  }
+  return replay;
+}
+
+/** A stale recipe must not bring back parts of an edited or erased stroke. */
+export function resolveStrokeReplay(stroke: {
+  points: readonly number[];
+  width: number;
+  brush?: StrokeBrush;
+  wet?: StrokeReplay;
+}): BrushReplay | undefined {
+  const { wet, brush, points, width } = stroke;
+  if (!wet || !brushKeepsReplay(brush) || !points.length || wet.count * 2 !== points.length) return;
+  return fittedReplay(wet, points, width);
+}
+
+/** Drawing edits are stored in drawing or layer coordinates already. */
+export function drawingStrokeReplay(stroke: DrawingStroke, width: number): BrushReplay | undefined {
+  if (stroke.tool === 'line' || stroke.tool === 'away') return;
+  return fittedReplay(stroke, [], width);
 }

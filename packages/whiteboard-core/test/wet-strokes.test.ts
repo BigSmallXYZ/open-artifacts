@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isWetBrush, MAX_WET_PX, paintWetStroke, wetStrokeSeed, type WetPainting, type WetStroke } from '../src/wet-strokes.ts';
+import { isWetBrush, layWetPaint, MAX_WET_PX, paintWetStroke, wetLayout, wetStrokeSeed, type WetPainting, type WetStroke } from '../src/wet-strokes.ts';
 
 const wave = (length: number, count = 60): number[] =>
   Array.from({ length: count + 1 }, (_, index) => [(index / count) * length, Math.sin((index / count) * 6) * 12]).flat();
@@ -41,6 +41,17 @@ describe('wet brush strokes', () => {
     const there = painted(paintWetStroke(stroke('pencil', { points: moved }), 7, 1, 'light'));
     assert.deepEqual(there.rgba, here.rgba);
     assert.equal(there.left, here.left + 37);
+  });
+
+  it('paints a live patch crossing a tile boundary exactly as in a full replay', () => {
+    const layout = wetLayout(stroke('watercolor'), { x: -30, y: -24, scale: 1 }, 17, 'light');
+    const whole = layWetPaint(layout, { x: -4, y: -8, wide: 290, tall: 64 });
+    const crop = layWetPaint(layout, { x: 104, y: 10, wide: 58, tall: 32 });
+    assert.ok(crop.some((byte) => byte !== 0));
+    for (let row = 0; row < 32; row++) {
+      const offset = ((row + 18) * 290 + 108) * 4;
+      assert.deepEqual(crop.subarray(row * 58 * 4, (row + 1) * 58 * 4), whole.subarray(offset, offset + 58 * 4));
+    }
   });
 
   it('paints nothing for a stroke without points', () => {

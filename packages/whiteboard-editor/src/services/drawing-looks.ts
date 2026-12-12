@@ -1,6 +1,5 @@
 /**
- * The look service: paints the textured drawing looks (marker, watercolor,
- * paper) and keeps what it painted.
+ * The look service paints and caches draft, marker, watercolor and cut paper.
  *
  * Paintings run in the look worker (on the page when workers are missing),
  * one at a time, only when a view asks for a drawing in view. The paint
@@ -9,8 +8,8 @@
  * by frame. Each painting is an object URL kept by source, look, scheme and
  * pixel size; a source keeps visible paintings and its two latest idle paintings per look. All of
  * them are freed when no drawing on the board uses that source in that
- * look and no view still shows them. Until a painting is ready, views draw
- * the plain drawing, or the painting they showed before the drawing changed.
+ * look and no view still shows them. Until a painting is ready, views can
+ * show the SVG preview or the last painting.
  */
 
 import { decodeSvgDataUrl, imageDrawingLook, unknownSvgParts, type BoardElement, type ColorScheme, type ElementId } from '@openartifactsai/whiteboard-core';

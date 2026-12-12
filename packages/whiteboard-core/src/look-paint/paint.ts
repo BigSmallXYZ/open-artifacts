@@ -7,6 +7,7 @@
 import { LOOK_OPAQUE_ALPHA } from '../drawn-svg/look-marks.ts';
 import { nearWhite, paintRgb } from './colour.ts';
 import type { Medium, PaintContext, Wash } from './context.ts';
+import { DRAFT } from './draft.ts';
 import { MARKER } from './marker.ts';
 import { noiseTile, PaintDice, sampleNoise, seedFromText, textureAt, textureTile } from './noise.ts';
 import { ringTwiceArea, shapeWay, shiftRings, wanderOutlines } from './outline.ts';
@@ -19,9 +20,9 @@ import { maskCoverage, type ShownCells, shownParts, visibilityScale } from './vi
 import { WATERCOLOR } from './watercolor.ts';
 
 /** The looks painted pixel by pixel. */
-export type PaintedLook = 'marker' | 'watercolor' | 'paper';
+export type PaintedLook = 'draft' | 'marker' | 'watercolor' | 'paper';
 
-export const PAINT_MEDIA: Readonly<Record<PaintedLook, Medium>> = { marker: MARKER, watercolor: WATERCOLOR, paper: PAPER };
+export const PAINT_MEDIA: Readonly<Record<PaintedLook, Medium>> = { draft: DRAFT, marker: MARKER, watercolor: WATERCOLOR, paper: PAPER };
 
 /** Paper of a watercolor sheet on a light board, and on a dark one. */
 const LIGHT_SHEET: Rgb = [0.995, 0.99, 0.975];

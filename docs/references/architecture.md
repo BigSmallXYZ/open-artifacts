@@ -57,7 +57,7 @@ packages/daemon (local open-artifacts daemon, one per machine)
 | `packages/canvas-engine` | Shared WebGL2 infinite canvas rendering engine. |
 | `crates/open-artifacts-canvas` → `packages/wasm-canvas` | Rust/WASM canvas engine core. |
 | `crates/open-artifacts-export` → `packages/wasm-export` | Rust/WASM binary exporters (e.g., PPTX/XLSX/PDF helpers). |
-| `crates/open-artifacts-wb-geom` → `packages/wasm-wb-geom` | Rust/WASM whiteboard geometry & routing. |
+| `crates/open-artifacts-wb-geom` → `packages/wasm-wb-geom` | Rust/WASM whiteboard geometry, routing, brush sampling, ink coverage, paper textures and pigment diffusion. The editor and its workers use the same embedded module for live strokes, saved drawings and image export. |
 | `crates/open-artifacts-data-rules` → `packages/wasm-data-rules` | Rust/WASM data filter & parameter validation rules. |
 | `crates/open-artifacts-sheets` → `packages/wasm-sheets` | Rust/WASM spreadsheet formula parser & calculation engine. |
 | `crates/open-artifacts-motion` → `packages/wasm-motion` | Rust/WASM motion encoding (GIF/MOV) and flash-safety analysis. |

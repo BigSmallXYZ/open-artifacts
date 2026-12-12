@@ -2487,6 +2487,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       wash: { type: 'image', x: 0, y: 0, w: 300, h: 180, src, style: 'watercolor' },
       sketch: { type: 'image', x: 340, y: 0, w: 300, h: 180, src, style: 'draft' },
       clean: { type: 'image', x: 680, y: 0, w: 300, h: 180, src, style: 'plain' },
+      screen: { type: 'image', x: 340, y: 200, w: 300, h: 180, src: 'data:image/svg+xml;base64,' + Buffer.from(svg.replace('<svg ', '<svg data-look="clean" ')).toString('base64'), style: 'draft' },
     };
     for (const sub of ['db/elements', 'db/board']) fs.mkdirSync(path.join(board, sub), { recursive: true });
     fs.writeFileSync(path.join(board, 'db/board/meta.json'), JSON.stringify({ v: 1, title: 'Looks', order: Object.keys(elements) }));
@@ -2495,9 +2496,22 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const p = await browser.load(boardUrl, { ready });
     const img = id => `document.querySelector('#wb-${id} img')`;
     try {
-      assert.ok(await p.waitFor(`${img('wash')}?.src.startsWith('blob:') && ${img('wash')}.naturalWidth > 0`, 15000), 'the watercolor look is painted');
-      assert.ok(await p.waitFor(`${img('sketch')}?.complete && ${img('clean')}?.complete`, 5000));
-      assert.ok(await p.evaluate(`${img('sketch')}.src.startsWith('data:image/svg+xml') && ${img('sketch')}.src !== ${img('clean')}.src`), 'draft and plain differ');
+      for (const id of ['wash', 'sketch']) {
+        assert.ok(await p.waitFor(`${img(id)}?.src.startsWith('blob:') && ${img(id)}.naturalWidth > 0`, 15000), id + ' is painted');
+      }
+      for (const id of ['clean', 'screen']) {
+        assert.ok(await p.waitFor(`${img(id)}?.src.startsWith('data:image/svg+xml') && ${img(id)}.complete`, 5000), id + ' stays vector');
+      }
+      const sample = id => p.evaluate(`(() => {
+        const canvas = Object.assign(document.createElement('canvas'), { width: 200, height: 120 });
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(${img(id)}, 0, 0, 200, 120);
+        const data = ctx.getImageData(30, 30, 60, 40).data;
+        const shades = new Set();
+        for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 0) shades.add(data[i]);
+        return shades.size;
+      })()`);
+      assert.ok((await sample('sketch')) > (await sample('clean')) + 5, 'draft has textured hatching inside a flat shape');
       assert.deepEqual(p.problems, []);
     } finally { await p.close(); await run.run(['stop', board]); }
   });
@@ -8898,7 +8912,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       }
     });
 
-    it('draws a crayon stroke with its brush, no replay recipe and no widths', async () => {
+    it('draws a crayon stroke with a replay recipe and no pen widths', async () => {
       const p = await fresh();
       try {
         await takeDraw(p);
@@ -8911,7 +8925,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(drawn, 'the stroke carries its brush');
         assert.equal(drawn.width, 14);
         assert.equal(drawn.color, 'green');
-        assert.equal(drawn.wet, undefined, 'no replay recipe');
+        assert.ok(Object.keys(drawn.paint ?? {}).length, 'the crayon names a paint document');
         assert.equal(drawn.widths, undefined, 'no widths');
         await p.press('z', mod);
         assert.ok(await until(() => strokes().length === before), 'one undo takes it back');
@@ -9147,10 +9161,83 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
           assert.ok(halfway.pixels > 1500, `${name}: wet paint as it draws: ${JSON.stringify(halfway)}`);
           assert.equal(halfway.vector, false, `${name}: no vector paint as it draws`);
           assert.equal(made.brush, name);
-          assert.equal(made.wet, undefined, `${name}: no paint recipe is written`);
+          const [key] = Object.keys(made.paint ?? {});
+          assert.ok(key, `${name}: the stroke names a paint document`);
+          const file = path.join(board, 'db/paint', `${made.id}~${key}.json`);
+          assert.ok(await until(() => fs.existsSync(file)), `${name}: the paint was saved`);
+          const recipe = JSON.parse(fs.readFileSync(file, 'utf8')).wet;
+          assert.equal(recipe.count * 2, made.points.length);
+          assert.ok(recipe.points.split(' ').length > 1);
+          assert.equal(recipe.size, made.width);
           assert.ok(await p.waitFor(`${stroke(made.id)}?.querySelector('.wb-wet-vector')?.dataset.wbWet === 'painted'`, 10000), `${name}: the stroke shows wet paint`);
           assert.ok(await p.waitFor(`document.querySelectorAll('.wb-wet-ink canvas').length === 0`, 5000), `${name}: the drawing layer lets it go`);
         }
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('replays stylus pressure and tilt after undo, redo and reload', { timeout: 60000 }, async () => {
+      const p = await fresh();
+      const mod = process.platform === 'darwin' ? { meta: true } : { ctrl: true };
+      const pen = (type, step) => p.cdp('Input.dispatchMouseEvent', {
+        type, x: 430 + 20 * step, y: 405, pointerType: 'pen', button: 'left',
+        buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1,
+        force: type === 'mouseReleased' ? 0 : 0.1 + step * 0.05, tiltX: step * 3, tiltY: -step * 2,
+      });
+      const readPaint = id => {
+        const line = strokes().find(el => el.id === id);
+        const [key] = Object.keys(line?.paint ?? {});
+        if (!key) return;
+        const file = path.join(board, 'db/paint', `${id}~${key}.json`);
+        if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')).wet;
+      };
+      const pixels = async id => {
+        assert.ok(await p.waitFor(`${stroke(id)}?.querySelector('image.wb-wet') && !document.querySelector('.wb-wet-ink canvas')`, 10000), 'the stroke has settled');
+        return p.evaluate(`(async () => {
+          const image = new Image();
+          image.src = ${stroke(id)}.querySelector('image.wb-wet').getAttribute('href');
+          await image.decode();
+          const { width, height } = image;
+          const context = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
+          context.drawImage(image, 0, 0);
+          const data = context.getImageData(0, 0, width, height).data;
+          let painted = 0;
+          for (let i = 3; i < data.length; i += 4) if (data[i]) painted++;
+          return { width, height, painted, hash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data))) };
+        })()`);
+      };
+      try {
+        await pick(p, 'marker');
+        const before = new Set(strokes().map(el => el.id));
+        await pen('mousePressed', 0);
+        for (let i = 1; i <= 16; i++) {
+          await pen('mouseMoved', i);
+          await frame(p);
+        }
+        await pen('mouseReleased', 16);
+        let id;
+        assert.ok(await until(() => (id = strokes().find(el => !before.has(el.id))?.id) && readPaint(id), 5000), 'the marker has a saved recipe');
+        const recipe = readPaint(id);
+        assert.equal(recipe.pen, true);
+        const sample = [0, 0, 0, 0, 0, 0];
+        const path = recipe.points.split(' ').map(row => {
+          row.split(',').forEach((part, index) => { sample[index] += parseInt(part, 36); });
+          return sample.slice();
+        });
+        assert.ok(path[0][2] <= 15 && path.at(-1)[2] >= 85, 'pressure rises from light to firm');
+        assert.ok(path.at(-1)[3] > 0, 'the recorded stroke takes time');
+        assert.ok(path.at(-1)[4] >= 45 && path.at(-1)[5] <= -30, 'the nib tilts on both axes');
+        const first = await pixels(id);
+        assert.ok(first.painted > 500, 'the marker left visible paint');
+        await p.press('z', mod);
+        assert.ok(await until(() => !strokes().some(el => el.id === id), 5000), 'undo removes the stroke');
+        await p.press('z', { ...mod, shift: true });
+        assert.ok(await until(() => readPaint(id), 5000), 'redo brings back the paint document');
+        assert.deepEqual(readPaint(id), recipe);
+        const loaded = await p.evaluate('performance.timeOrigin');
+        await p.cdp('Page.reload', {});
+        assert.ok(await p.waitFor(`performance.timeOrigin !== ${loaded} && ${stroke(id)} != null`, 10000));
+        assert.deepEqual(await pixels(id), first, 'the same saved contact reproduces every pixel');
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); }
     });

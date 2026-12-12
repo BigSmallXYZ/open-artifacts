@@ -11,7 +11,7 @@
  * latest one, and all of them go when it leaves the board.
  */
 
-import { isWetBrush, wetStrokeSeed, type BoardElement, type ColorScheme, type WetBrush } from '@openartifactsai/whiteboard-core';
+import { isWetBrush, wetStrokeSeed, type ColorScheme, type WetBrush } from '@openartifactsai/whiteboard-core';
 import { drawingLookScale } from '../lib/drawing-looks.ts';
 import { penNib } from '../lib/pen-kit.ts';
 import { wetStrokeKey, type WetStrokeFields } from '../lib/wet-strokes.ts';
@@ -182,6 +182,21 @@ async function decoded(url: string): Promise<void> {
   }
 }
 
+/** A drawing preview has a temporary id until it becomes a saved edit. Drawing ids can themselves contain "~". */
+function onBoard(id: string): boolean {
+  const { byId } = useBoard.getState();
+  const element = byId.get(id);
+  if (element?.type === 'stroke' && isWetBrush(element.brush)) return true;
+  const split = id.lastIndexOf('~');
+  if (split < 0) return false;
+  const drawing = byId.get(id.slice(0, split));
+  return drawing?.type === 'image' && drawing.brushed?.[id.slice(split + 1)] !== undefined;
+}
+
+function needed(id: string, key: string): boolean {
+  return consumers.has(key) || (wanted.get(id) === key && onBoard(id));
+}
+
 /** Paints the oldest waiting requests, a few at once. */
 function pump(): void {
   while (running.size < MOST_RUNNING) {
@@ -189,6 +204,10 @@ function pump(): void {
     if (next.done === true) return;
     const [id, { key, request }] = next.value;
     queued.delete(id);
+    if (!needed(id, key)) {
+      asked.delete(key);
+      continue;
+    }
     paint(id, key, request);
   }
 }
@@ -198,11 +217,11 @@ function paint(id: string, key: string, request: WetRequest): void {
   running.add(key);
   const owner = generation;
   const { points, width, color, brush } = request.stroke;
-  const job: WetJob = { id: nextJobId++, stroke: { points: [...points], width, color, brush }, seed: request.seed ?? wetStrokeSeed(id), scale: request.scale, scheme: request.scheme };
+  const job: WetJob = { id: nextJobId++, stroke: { points: [...points], width, color, brush, wet: request.stroke.wet, edit: request.stroke.edit }, seed: request.seed ?? wetStrokeSeed(id), scale: request.scale, scheme: request.scheme };
   void (async () => {
     try {
       const painting = await runJob(job);
-      if (owner !== generation) return;
+      if (owner !== generation || !needed(id, key)) return;
       if (painting === null) {
         failed.add(key);
         publishSoon();
@@ -210,12 +229,12 @@ function paint(id: string, key: string, request: WetRequest): void {
       }
       const url = URL.createObjectURL(painting.blob);
       await decoded(url);
-      if (owner !== generation) {
+      if (owner !== generation || !needed(id, key)) {
         URL.revokeObjectURL(url);
         return;
       }
       paintings.set(key, { id, shown: { url, left: painting.left, top: painting.top, w: painting.w, h: painting.h, bounds: pointsBounds(points) } });
-      if (wanted.get(id) === key || !latest.has(id)) latest.set(id, key);
+      if (wanted.get(id) === key) latest.set(id, key);
       const retired = expired(id);
       if (retired.length > 0) publishWithout(retired);
       else publishSoon();
@@ -262,8 +281,7 @@ export function retainWetStroke(key: string): () => void {
       return;
     }
     consumers.delete(key);
-    const painting = paintings.get(key);
-    if (painting !== undefined && latest.get(painting.id) !== key) publishWithout([key]);
+    scheduleCleanup();
   };
 }
 
@@ -282,21 +300,34 @@ export function setWetDrying(id: string, drying: boolean): void {
   useWetStrokes.setState({ drying: next });
 }
 
-/** Frees the paintings and requests of strokes no longer on the board. */
-function freeUnused(elements: readonly BoardElement[]): void {
-  const present = new Set<string>();
-  for (const element of elements) {
-    if (element.type === 'stroke' && isWetBrush(element.brush)) present.add(element.id);
-    if (element.type === 'image') for (const key of Object.keys(element.brushed ?? {})) present.add(`${element.id}~${key}`);
-  }
+/** Let effects remount in the same turn before collecting previews that no longer have a view. */
+let cleanupQueued = false;
+
+function scheduleCleanup(): void {
+  if (cleanupQueued) return;
+  cleanupQueued = true;
+  const owner = generation;
+  queueMicrotask(() => {
+    if (owner !== generation) return;
+    cleanupQueued = false;
+    freeUnused();
+  });
+}
+
+function freeUnused(): void {
+  for (const [id, key] of wanted) if (!consumers.has(key) && !onBoard(id)) wanted.delete(id);
   for (const [id, { key }] of queued) {
-    if (present.has(id)) continue;
+    if (needed(id, key)) continue;
     queued.delete(id);
     asked.delete(key);
   }
-  for (const id of wanted.keys()) if (!present.has(id)) wanted.delete(id);
-  const unused = [...paintings].filter(([key, painting]) => !present.has(painting.id) && !consumers.has(key)).map(([key]) => key);
-  if (unused.length > 0) publishWithout(unused);
+  const previous = failed.size;
+  for (const key of failed) {
+    const id = key.slice(0, key.indexOf('|'));
+    if (!needed(id, key)) failed.delete(key);
+  }
+  const unused = [...paintings].filter(([key, { id }]) => !consumers.has(key) && (latest.get(id) !== key || !onBoard(id))).map(([key]) => key);
+  if (unused.length > 0 || previous !== failed.size) publishWithout(unused);
 }
 
 const warmed = new Set<number>();
@@ -333,12 +364,20 @@ export function startWetStrokes(): () => void {
     if (state.tool !== previous.tool || state.kit.pen !== previous.kit.pen || state.handOverride !== previous.handOverride) warmForTool();
   });
   const offBoard = useBoard.subscribe((state, previous) => {
-    if (state.board !== previous.board) freeUnused(state.board.content.elements);
+    if (state.board !== previous.board) freeUnused();
   });
   return () => {
     offTool();
     offBoard();
     generation++;
+    cleanupQueued = false;
+    for (const painter of painters ?? []) {
+      painter.worker.terminate();
+      for (const { resolve } of painter.answers.values()) resolve(null);
+      painter.answers.clear();
+    }
+    painters = undefined;
+    warmed.clear();
     queued.clear();
     asked.clear();
     wanted.clear();

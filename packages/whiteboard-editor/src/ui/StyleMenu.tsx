@@ -66,7 +66,7 @@ function StyleTile({ drawing, style, pen, kept, pinned, stop, side, onStop, onTr
   const scheme = pen === 'chalk' ? 'dark' : 'light';
   const place = styleTilePlacement(drawing.w, drawing.h);
   const painting = useTilePainting(isRasterLook(style) ? { src: drawing.src, look: style, scheme, w: place.width, h: place.height, scale: 2 } : undefined);
-  const src = isRasterLook(style) ? painting : drawnImageSrc({ src: drawing.src, style }, pen);
+  const src = painting ?? (style === 'draft' || !isRasterLook(style) ? drawnImageSrc({ src: drawing.src, style }, pen) : undefined);
   const name = refused ? STYLE_MESSAGES.refused(style) : DRAWING_STYLE_NAMES[style];
   return (
     <div

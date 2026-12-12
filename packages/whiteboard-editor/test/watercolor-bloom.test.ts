@@ -39,6 +39,15 @@ describe('watercolor drying on the drawing layer', () => {
     assert.ok(Math.abs(wash.moisture.reduce((sum, v) => sum + v, 0) - 1) < 1e-6);
   });
 
+  it('writes only to the supplied portion of a canvas buffer', () => {
+    const canvas = new Uint8ClampedArray(108).fill(42);
+    const pixels = canvas.subarray(4, 104);
+    pixels.set(dab(2, 2));
+    watercolorBloom(pixels, area, blue, 4);
+    assert.deepEqual([...canvas.subarray(0, 4), ...canvas.subarray(104)], Array(8).fill(42));
+    assert.deepEqual([...pixels.subarray(offset(1, 2), offset(1, 2) + 3)], blue);
+  });
+
   it('mixes pigments only where two damp areas touch in board coordinates', () => {
     const first = watercolorBloom(dab(2, 2), area, red, 4);
     const next = dab(2, 2);

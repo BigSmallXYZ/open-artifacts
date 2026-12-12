@@ -9,14 +9,13 @@
 import { type Brush, brushOf, brushRun, strokeRuns } from './brush.ts';
 import { lumaOf, saturate } from './colour.ts';
 import type { Line, Medium, PaintContext, Wash } from './context.ts';
-import { hashPair, noiseTile, PaintDice, sampleNoise, textureAt } from './noise.ts';
-import { clamp, insideDistance, noiseField, smoothstep } from './raster.ts';
-import { absorbanceOf, coverAt, layOver, layPale, liftTo, type Rgb, soak } from './surface.ts';
+import { paintMaterial, THIN_ALPHA } from './materials.ts';
+import { hashPair, noiseTile, PaintDice } from './noise.ts';
+import { clamp, insideDistance, noiseField } from './raster.ts';
+import { absorbanceOf, coverAt, layOver, layPale, type Rgb } from './surface.ts';
 
 /** The marker's own ink: a warm near-black. */
 const MARKER_INK: Rgb = [0.15, 0.12, 0.13];
-/** Below this alpha a fill is a thin wash rather than solid ink. */
-const THIN_ALPHA = 0.5;
 
 /** The broad tip that lays a fill. */
 const BROAD_TIP = brushOf({ adds: true, colour: 1, across: 11, hairs: 0.045, along: 0.012 });
@@ -95,8 +94,8 @@ function outsideDistance(context: PaintContext, wash: Wash): { distance: Float32
 }
 
 function markerArea(context: PaintContext, wash: Wash): void {
-  const { unit, tooth, paper } = context;
-  const { patch, covered, deep, thick, alpha, seed, dice } = wash;
+  const { unit } = context;
+  const { patch, covered, thick, alpha, seed, dice } = wash;
   if (wash.ink && context.chalk !== undefined) {
     for (let row = 0; row < patch.tall; row++)
       for (let column = 0; column < patch.wide; column++) layInk(context, (patch.y + row) * context.wide + patch.x + column, covered[row * patch.wide + column]! * alpha);
@@ -115,58 +114,11 @@ function markerArea(context: PaintContext, wash: Wash): void {
   const cover = context.scratch.takeClear(size);
   if (thick > 3 * unit || thin) layStrokes(context, wash, [dx, dy], bleed, thin && !faint, strength, cover);
   const outside = bleed > 0 ? outsideDistance(context, wash) : undefined;
-  const light = wash.light();
   const drift = context.scratch.take(size);
   noiseField(noiseTile('drift'), { ...patch, x: patch.x + context.x, y: patch.y + context.y }, 0.7 / unit, [seed, 0], drift);
   const ink = absorbanceOf(colour, 0.03, 0.997);
   const pigment: Rgb = [ink[0] + 0.012, ink[1] * 1.03 + 0.014, ink[2] + 0.008];
-  const shaded = !thin && thick > 5 * unit;
-  const [weak, reach] = alpha < 0.95 ? [0.3 + 0.7 * alpha, alpha] : [1, 1];
-  const cloud = noiseTile('cloud');
-  const bleedAt = (x: number, y: number, at: number, base: number, swing: number): number => {
-    if (outside === undefined) return 0;
-    const width = unit * (base + swing * sampleNoise(cloud, ((y * dx - x * dy) / unit) * 0.7 + seed, seed * 3.1));
-    const [row, column] = [Math.floor(at / patch.wide) >> 1, (at % patch.wide) >> 1];
-    return clamp(width - 2 * outside.distance[row * outside.wide + column]! + 0.5, 0, 1);
-  };
-  for (let row = 0; row < patch.tall; row++) {
-    const y = patch.y + row + context.y;
-    for (let column = 0; column < patch.wide; column++) {
-      const at = row * patch.wide + column;
-      const inside = covered[at]!;
-      const laid = strength[at]!;
-      if (inside <= 0 && laid <= 0.02) continue;
-      const pixel = (patch.y + row) * context.wide + patch.x + column;
-      const x = patch.x + column + context.x;
-      if (faint) {
-        layOver(context, pixel, colour, clamp(inside * smoothstep(0, Math.min(0.45 * thick, 13 * unit), deep[at]! + 0.5) * alpha * 1.05, 0, 1));
-        continue;
-      }
-      if (thin) {
-        const spread = inside < 1 ? inside + (1 - inside) * bleedAt(x, y, at, 1, 1.6) : inside;
-        layOver(context, pixel, colour, clamp(Math.min(1, cover[at]!) * spread * alpha * (0.78 + 0.2 * Math.min(laid, 2.6)), 0, 1));
-        continue;
-      }
-      const spill = inside < 1 && laid > 0 ? Math.min(1, cover[at]!) * (1 - inside) * bleedAt(x, y, at, 0.6, 1.3) : 0;
-      if (inside > 0) layOver(context, pixel, paper, inside * alpha);
-      let depth = 0.95;
-      if (thick > 3 * unit) {
-        const build = 1.45 + (clamp(laid, 0.92, 2.6) - 1.45) * clamp((thick - 20 * unit) / (40 * unit), 0.15, 1);
-        depth = 0.715 + 0.155 * build - 0.05 * light[at]!;
-        if (shaded) {
-          let shade = 0.14 * drift[at]! - 1.1 * light[at]! - 0.3;
-          if (shade > -0.24) shade += 0.13 * sampleNoise(cloud, ((x * dx + y * dy) / unit) * 0.35 + seed, ((y * dx - x * dy) / unit) * 4.2 + seed);
-          depth += 0.25 * clamp(shade * 14 + 0.5, 0, 1) + 0.2 * clamp((shade - 0.34) * 14 + 0.5, 0, 1);
-        }
-      }
-      depth += 0.018 * textureAt(tooth, x, y) + 0.03 * drift[at]!;
-      if (inside > 0 && deep[at]! < 1.1 * unit && thick > 4 * unit) depth += 0.05;
-      const body = (inside + spill * 0.75) * reach;
-      if (body <= 0) continue;
-      liftTo(context, pixel, paper, body);
-      soak(context, pixel, pigment, pigment, 0, depth * (pale ? 0.6 : 1) * weak * (inside + spill * 0.55));
-    }
-  }
+  paintMaterial(context, wash, drift, { medium: 'marker', colour, pigment, dx, dy, strength, cover, ...(outside && { outside }) });
 }
 
 function markerLine(context: PaintContext, line: Line): void {

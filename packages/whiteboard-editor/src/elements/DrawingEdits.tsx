@@ -216,7 +216,7 @@ function EditStroke({ id, stroke, dark, scale }: { id: string; stroke: DrawingSt
 function WetEdit({ id, stroke, points, width, color, brush, scheme, scale }: { id: string; stroke: DrawingStroke; points: number[]; width: number; color: string; brush: WetBrush; scheme: ColorScheme; scale: number }) {
   const lookScale = useDrawingLooks((state) => state.scale);
   const paintScale = Math.max(0.01, lookScale * scale);
-  const request = { id, points, width, color, brush };
+  const request = { id, points, width, color, brush, edit: stroke };
   const key = wetStrokeKey(request, scheme, paintScale, stroke.seed);
   const painting = useWetStrokes((state) => state.painted.get(key));
   useEffect(() => {

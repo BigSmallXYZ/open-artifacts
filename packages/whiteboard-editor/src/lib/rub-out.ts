@@ -17,6 +17,8 @@ import {
   elementTurn,
   isElementLocked,
   normalizeStrokePoints,
+  recordStrokeReplay,
+  resolveStrokeReplay,
   rotatePointAround,
   type BoardElement,
   type ElementId,
@@ -42,6 +44,19 @@ export interface CutPoint {
   x: number;
   y: number;
   code: string;
+  contact?: [pressure: number, time: number, tiltX: number, tiltY: number];
+}
+
+/** Interpolate contact along the same segments as the points, even on a line that doubles back. */
+function interpolate(a: CutPoint, b: CutPoint, t: number): CutPoint {
+  const point: CutPoint = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, code: (t < 0.5 ? a : b).code };
+  if (a.contact && b.contact) {
+    const start = a.contact;
+    const end = b.contact;
+    const mix = (slot: number) => start[slot]! + (end[slot]! - start[slot]!) * t;
+    point.contact = [mix(0), mix(1), mix(2), mix(3)];
+  }
+  return point;
 }
 
 /** How far `p` is from the segment from `a` to `b`. */
@@ -89,10 +104,17 @@ function boardPoints(stroke: StrokeElement): CutPoint[] {
   const turn = elementTurn(stroke);
   const box = turn !== 0 ? elementLayoutBox(stroke) : undefined;
   const center = box ? boxCenter(box) : undefined;
+  const replay = resolveStrokeReplay(stroke);
   const out: CutPoint[] = [];
   for (let at = 0; at + 1 < stroke.points.length; at += 2) {
     const point = { x: stroke.x + stroke.points[at]!, y: stroke.y + stroke.points[at + 1]! };
-    out.push({ ...(center ? rotatePointAround(point, center, turn) : point), code: stroke.widths?.[at / 2] ?? '' });
+    const cut: CutPoint = { ...(center ? rotatePointAround(point, center, turn) : point), code: stroke.widths?.[at / 2] ?? '' };
+    if (replay) {
+      const start = (at / 2) * 6 + 2;
+      const { samples } = replay;
+      cut.contact = [samples[start]!, samples[start + 1]!, samples[start + 2]!, samples[start + 3]!];
+    }
+    out.push(cut);
   }
   return out;
 }
@@ -105,7 +127,7 @@ function boardPoints(stroke: StrokeElement): CutPoint[] {
 function smoothedPoints(points: readonly CutPoint[]): CutPoint[] {
   if (points.length < 3) return [...points];
   const most = Math.max(1, Math.min(MOST_BEND_POINTS, Math.floor(MAX_STROKE_POINTS / points.length) - 1));
-  const mid = (a: CutPoint, b: CutPoint): CutPoint => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, code: a.code });
+  const mid = (a: CutPoint, b: CutPoint): CutPoint => interpolate(a, b, 0.5);
   const out: CutPoint[] = [points[0]!];
   for (let at = 1; at + 1 < points.length; at++) {
     const bend = points[at]!;
@@ -119,8 +141,7 @@ function smoothedPoints(points: readonly CutPoint[]): CutPoint[] {
     }
     for (let step = 1; step <= steps; step++) {
       const t = step / steps;
-      const u = 1 - t;
-      out.push({ x: u * u * start.x + 2 * t * u * bend.x + t * t * end.x, y: u * u * start.y + 2 * t * u * bend.y + t * t * end.y, code: bend.code });
+      out.push(interpolate(interpolate(start, bend, t), interpolate(bend, end, t), t));
     }
   }
   out.push(points.at(-1)!);
@@ -177,7 +198,7 @@ export function rubbedPieces(stroke: StrokeElement, from: Point, to: Point, reac
         for (let step = 0; step <= count; step++) {
           const t = t0 + ((t1 - t0) * step) / Math.max(1, count);
           if (t <= 0 || t >= 1) continue;
-          const between = { x: before.x + (point.x - before.x) * t, y: before.y + (point.y - before.y) * t, code: (t < 0.5 ? before : point).code };
+          const between = interpolate(before, point, t);
           if (distanceToSegment(between, from, to) < near + ((t1 - t0) * length) / Math.max(1, count)) take(between);
         }
       }
@@ -194,7 +215,7 @@ export function rubbedPieces(stroke: StrokeElement, from: Point, to: Point, reac
 /**
  * A piece of `stroke` (board points) as a stroke of its own with `id`: the
  * same pen, its points' widths when the stroke had them, and the stroke's
- * turn, placed so it stays where it was drawn. A replay recipe is not kept.
+ * turn, placed so it stays where it was drawn. Record only the remaining contacts.
  */
 export function pieceStroke(stroke: StrokeElement, piece: readonly CutPoint[], id: ElementId): StrokeElement {
   const rest: StrokeElement = { ...stroke };
@@ -202,11 +223,15 @@ export function pieceStroke(stroke: StrokeElement, piece: readonly CutPoint[], i
   delete rest.widths;
   const widths = stroke.widths !== undefined ? piece.map((point) => point.code || 'c').join('') : undefined;
   const turn = elementTurn(stroke);
-  const flat = (points: readonly Point[]): number[] => points.flatMap((point) => [point.x, point.y]);
-  if (turn === 0) return { ...rest, ...normalizeStrokePoints(flat(piece)), ...(widths !== undefined ? { widths } : {}), id };
   const origin = { x: 0, y: 0 };
-  const local = normalizeStrokePoints(flat(piece.map((point) => rotatePointAround(point, origin, -turn))));
+  const points = turn === 0 ? piece : piece.map((point) => rotatePointAround(point, origin, -turn));
+  const local = normalizeStrokePoints(points.flatMap((point) => [point.x, point.y]));
   const placed: StrokeElement = { ...rest, ...local, ...(widths !== undefined ? { widths } : {}), id };
+  if (stroke.wet && piece[0]?.contact) {
+    const wet = recordStrokeReplay(local.points, piece.flatMap((point) => point.contact ?? []), { ...stroke.wet, size: stroke.width });
+    if (wet) placed.wet = wet;
+  }
+  if (turn === 0) return placed;
   const box = elementLayoutBox(placed);
   if (box === undefined) return placed;
   const center = boxCenter(box);

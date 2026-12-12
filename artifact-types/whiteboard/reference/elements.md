@@ -40,6 +40,8 @@ pill fit fewer words, so make them larger.
 { "type": "stroke", "x": 0, "y": 150, "points": [0, 0, 180, 6], "color": "terracotta", "width": 5 }
   // a pen line: points [x0, y0, x1, y1, …] relative to (x, y), up to 4,000 points. Three or more are smoothed: for a curve,
   // a point every 20 units or so; for a sharp corner, write its point twice
+  // Keep a person's brush and paint references when moving a stroke. A recording can include pressure, time
+  // and nib tilt. The editor replays it on the current line and uses the visible points if it no longer fits.
 { "type": "arrow", "from": "e1", "to": "e2", "fromSide": "right", "toSide": "left", "label": "writes" }
   // joins e1 to e2 in right-angle legs, or one straight line when facing sides are under 44 apart; never end one on a pen
   // line, a sticker, an embed or another arrow. A free end is a point: "to": [640, 200]

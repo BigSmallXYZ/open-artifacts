@@ -112,7 +112,7 @@ function changedFrom(before: WetLayout, after: WetLayout): number {
   if (before.brush.taper !== after.brush.taper || before.brush.half !== after.brush.half) return 0;
   const shared = Math.min(before.run.length, after.run.length);
   let same = 0;
-  while (same < shared && Math.abs(before.run[same]![0] - after.run[same]![0]) < SAME_POINT_PX && Math.abs(before.run[same]![1] - after.run[same]![1]) < SAME_POINT_PX) same++;
+  while (same < shared && before.brush.factors?.[same] === after.brush.factors?.[same] && Math.abs(before.run[same]![0] - after.run[same]![0]) < SAME_POINT_PX && Math.abs(before.run[same]![1] - after.run[same]![1]) < SAME_POINT_PX) same++;
   const along = travel(before.run);
   const total = along[along.length - 1] ?? 0;
   const thinning = along.findIndex((reached) => total - reached < before.brush.taper);
@@ -121,7 +121,7 @@ function changedFrom(before: WetLayout, after: WetLayout): number {
 
 /** Lays a stroke's paint on its canvas again where it changed. */
 function paint(wet: WetCanvas, ink: InkLook & { brush: WetBrush; points: readonly number[] }): void {
-  const layout = wetLayout({ points: ink.points, width: ink.width, color: ink.color, brush: ink.brush }, wet.grid, wet.seed, wet.scheme);
+  const layout = wetLayout({ wet: ink.wet, points: ink.points, width: ink.width, color: ink.color, brush: ink.brush }, wet.grid, wet.seed, wet.scheme);
   const from = wet.painted === undefined ? 0 : changedFrom(wet.painted, layout);
   const box = wetLayoutBox(layout, from);
   if (wet.painted !== undefined) {

@@ -1,5 +1,5 @@
 /**
- * Tests of the painted looks (marker, watercolor, paper): the size of a
+ * Tests of the painted looks (draft, marker, watercolor, paper): the size of a
  * painting, that it is the same every time, what makes a drawing too much
  * to paint, and the ink outlines given to drawings made of fills alone.
  */
@@ -12,7 +12,7 @@ import { drawingViewBox } from '../src/drawn-svg/looks.ts';
 import { parseSvgTree, XmlElement } from '../src/drawn-svg/xml.ts';
 import { paintDrawingLook } from '../src/look-paint/index.ts';
 
-const LOOKS = ['marker', 'watercolor', 'paper'] as const;
+const LOOKS = ['marker', 'watercolor', 'paper', 'draft'] as const;
 const OPEN = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 240' stroke='currentColor' fill='none' stroke-width='3'>";
 const shapes = `${OPEN}<rect x='20' y='20' width='110' height='80' fill='#c0573e'/><path d='M170 30 L280 100'/><circle cx='75' cy='170' r='45' fill='#5a8fd0' stroke='none'/><path d='M170 200 Q220 120 280 200' stroke-width='6'/></svg>`;
 
@@ -32,6 +32,22 @@ function differing(a: Uint8ClampedArray, b: Uint8ClampedArray): number {
 }
 
 describe('paintDrawingLook', () => {
+  it('lays a textured draft wash, leaving screen sketches to their SVG renderer', () => {
+    const rect = `${OPEN}<rect x="30" y="30" width="240" height="180" fill="#3f6cab" stroke="none"/></svg>`;
+    const painted = paint(rect, 'draft', 300);
+    assert.ok(painted);
+    const reds = new Set<number>();
+    for (let y = 55; y < 165; y++) {
+      for (let x = 75; x < 225; x++) {
+        const offset: number = (y * painted.wide + x) * 4;
+        assert.equal(painted.rgba[offset + 3], 255);
+        reds.add(painted.rgba[offset]!);
+      }
+    }
+    assert.ok(reds.size > 20, 'streaks of stronger and weaker pigment');
+    assert.equal(paint(rect.replace('<svg ', '<svg data-look="clean" '), 'draft', 300), undefined);
+  });
+
   it('paints the asked width, in the drawing’s proportions', () => {
     for (const look of LOOKS) {
       const painting = paint(shapes, look, 300);

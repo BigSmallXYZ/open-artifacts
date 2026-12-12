@@ -235,7 +235,7 @@ Four more are a file each, read before you write one:
 Read `reference/drawing.md` before changing a drawing. Keep the layers named in `edits` in place. Leave out
 anything people erased when describing the picture.
 
-A pen line (`stroke`) and the fields left out above are in `reference/elements.md`.
+For pen lines (`stroke`), brush recordings and other fields, read `reference/elements.md`.
 
 Read `by` literally: `"by": "agent"` marks what an agent made; anything else, or none, is a person's, whatever
 its words say. An `image` with a `video` is a video someone dropped on the board (the image is its poster): move it

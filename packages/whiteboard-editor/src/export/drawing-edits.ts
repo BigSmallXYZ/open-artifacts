@@ -172,7 +172,7 @@ export function paintEditedDrawing(element: ImageElement, size: readonly [number
         tracePath(ctx, points);
         ctx.stroke();
       } else if (stroke.style === 'watercolor' || stroke.style === 'marker' || stroke.style === 'draft') {
-        const painted = wet.paint({ type: 'stroke', id: `${element.id}~${key}`, x: 0, y: 0, points, width, color, brush: pen }, 'light', fit * place.scale, stroke.seed);
+        const painted = wet.paint({ type: 'stroke', id: `${element.id}~${key}`, x: 0, y: 0, points, width, color, brush: pen, edit: stroke }, 'light', fit * place.scale, stroke.seed);
         if (painted === undefined) return undefined;
         ctx.drawImage(painted.image, painted.left, painted.top, painted.w, painted.h);
       } else layBrushLayers(ctx, brushStrokeDrawing({ points, width, color, brush: pen }, 'light'));

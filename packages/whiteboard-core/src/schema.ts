@@ -455,7 +455,7 @@ export interface StrokeElement extends ElementBase {
   brush?: StrokeBrush;
   /** A highlighter's host and where both were, as a sticker's (see {@link StickerOn}). */
   on?: StickerOn;
-  /** How a pencil, marker or watercolor stroke's paint is laid down again (see `stroke-replay.ts`); kept as written, never made here. */
+  /** How a pencil, marker or watercolor stroke's paint is laid down again (see `stroke-replay.ts`). */
   wet?: StrokeReplay;
 }
 

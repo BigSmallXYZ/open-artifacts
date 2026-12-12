@@ -7,13 +7,17 @@
  * frame.
  */
 
-import { noiseTile, textureAt, type PaintDice } from './noise.ts';
-import { clamp, pathLength, type Patch } from './raster.ts';
+import { wbGeom, type WbGeom } from '@openartifactsai/wasm-wb-geom';
+import { encodePoints } from '../geom-codec.ts';
+import { noiseTile, type PaintDice } from './noise.ts';
+import { pathLength, type Patch } from './raster.ts';
 
 /** How a brush lays paint. Lengths are in pixels unless said otherwise. */
 export interface Brush {
   /** Half the brush's width, in pixels (each line sets its own). */
   half: number;
+  /** Optional pressure multiplier at each point of the run, limited to 0.25–1.4. */
+  factors?: readonly number[];
   /** Paint builds up where the brush passes again (a felt tip), instead of settling at its own strength. */
   adds: boolean;
   /** Base strength of the paint the brush leaves. */
@@ -76,116 +80,70 @@ export interface BrushTarget {
 /** Most dabs one run lays before it gives up. */
 const MOST_DABS = 200000;
 
-/** A triangle wave eased at its turns, between −1 and 1. */
-function easedWave(value: number): number {
-  const phase = value - Math.floor(value);
-  const tri = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
-  return tri * tri * (3 - 2 * tri) * 2 - 1;
-}
+type BrushRaster = ReturnType<WbGeom['BrushRaster']['create']>;
+const textures = new Map<Float32Array, BrushRaster>();
+const uniform = new Float64Array(0);
 
-/** Where a row crosses a convex quad (corners as x, y pairs in order): its leftmost and rightmost x. */
-function rowSpan(corners: Float64Array, y: number): [number, number] {
-  let [left, right] = [Infinity, -Infinity];
-  for (let corner = 0; corner < 4; corner++) {
-    const [ax, ay] = [corners[corner * 2]!, corners[corner * 2 + 1]!];
-    const next = ((corner + 1) % 4) * 2;
-    const [bx, by] = [corners[next]!, corners[next + 1]!];
-    if (ay <= y === by <= y) continue;
-    const x = ax + ((y - ay) / (by - ay)) * (bx - ax);
-    left = Math.min(left, x);
-    right = Math.max(right, x);
+// A texture is immutable. Keep a few scales resident and release older WASM buffers explicitly.
+function rasterFor(tooth: Float32Array): BrushRaster {
+  const cached = textures.get(tooth);
+  if (cached) return cached;
+  if (textures.size >= 3) {
+    const first = textures.keys().next().value!;
+    textures.get(first)!.free();
+    textures.delete(first);
   }
-  return [left, right];
+  const raster = wbGeom().BrushRaster.create(noiseTile('tooth'), tooth);
+  textures.set(tooth, raster);
+  return raster;
 }
 
-/** One stretch of a run: from `from` to `to`, its half width growing from `startHalf` to `endHalf`. */
-interface Stretch {
-  from: readonly [number, number];
-  to: readonly [number, number];
-  startHalf: number;
-  endHalf: number;
-  /** Distance along the run where the stretch starts, and the run's whole length. */
-  travelled: number;
-  total: number;
-}
+let transfer = new Float32Array(0);
 
-/** Lays one stretch of a run; gives how much work it was. */
-function layStretch(stretch: Stretch, corners: Float64Array, brush: Brush, target: BrushTarget, salt: readonly [number, number]): number {
-  const { patch } = target;
-  const xs = [corners[0]!, corners[2]!, corners[4]!, corners[6]!];
-  const ys = [corners[1]!, corners[3]!, corners[5]!, corners[7]!];
-  if (Math.max(...xs) < patch.x || Math.min(...xs) > patch.x + patch.wide) return 8;
-  const length = Math.hypot(stretch.to[0] - stretch.from[0], stretch.to[1] - stretch.from[1]);
-  const [dx, dy] = [(stretch.to[0] - stretch.from[0]) / length, (stretch.to[1] - stretch.from[1]) / length];
-  const edge = 1 / Math.max(1, brush.soft);
-  const hairs = noiseTile('tooth');
-  let work = 0;
-  const firstRow = Math.max(patch.y, Math.ceil(Math.min(...ys) - 0.5));
-  const lastRow = Math.min(patch.y + patch.tall - 1, Math.floor(Math.max(...ys) - 0.5));
-  for (let y = firstRow; y <= lastRow; y++) {
-    const [left, right] = rowSpan(corners, y + 0.5);
-    const start = Math.max(patch.x, Math.ceil(left - 0.5));
-    const end = Math.min(patch.x + patch.wide, Math.ceil(right - 0.5));
-    work += 8 + Math.max(0, end - start);
-    for (let x = start; x < end; x++) {
-      const [px, py] = [x + 0.5 - stretch.from[0], y + 0.5 - stretch.from[1]];
-      const along = px * dx + py * dy;
-      const across = py * dx - px * dy;
-      const half = stretch.startHalf + (stretch.endHalf - stretch.startHalf) * clamp(along / length, 0, 1);
-      let share = (half - Math.abs(across)) * edge + 0.5;
-      if (share <= 0) continue;
-      share = Math.min(1, share);
-      const gone = stretch.travelled + along;
-      const hair = hairs[((((gone * brush.along + salt[1]) | 0) & 255) << 8) + ((((across / brush.half) * brush.across + salt[0]) | 0) & 255)]!;
-      let held = 1;
-      if (brush.dry > 0) held = 1 - brush.dry * (gone / stretch.total) + hair * 0.5 * brush.dry;
-      if (brush.tooth > 0) held += brush.tooth * textureAt(target.tooth, x + target.grain[0], y + target.grain[1]);
-      if (held <= 0) continue;
-      share *= Math.min(1, held) * brush.strength;
-      const paint = brush.colour + brush.hairs * hair;
-      const at = (y - patch.y) * patch.wide + x - patch.x;
-      target.strength[at]! += brush.adds ? share * paint : share * (paint - target.strength[at]!);
-      target.cover[at]! += share * (1 - target.cover[at]!);
-    }
+/** Runs share the destination planes, including existing paint where the path crosses itself. */
+function paintSpans(raster: BrushRaster, spans: Uint32Array, { strength, cover }: BrushTarget): void {
+  const size = spans[0];
+  if (!size) return;
+  if (spans.length === 3) {
+    const start = spans[1]!;
+    raster.paint(strength.subarray(start, start + size), cover.subarray(start, start + size));
+    return;
   }
-  return work;
+
+  // A long diagonal may touch only a few columns of each row. Gather those ranges in one buffer.
+  if (transfer.length < size * 2) transfer = new Float32Array(size * 2);
+  const paint = transfer.subarray(0, size);
+  const coverage = transfer.subarray(size, size * 2);
+  for (let i = 1, at = 0; i < spans.length; i += 2) {
+    const start = spans[i]!;
+    const count = spans[i + 1]!;
+    paint.set(strength.subarray(start, start + count), at);
+    coverage.set(cover.subarray(start, start + count), at);
+    at += count;
+  }
+  raster.paint(paint, coverage);
+  for (let i = 1, at = 0; i < spans.length; i += 2) {
+    const start = spans[i]!;
+    const count = spans[i + 1]!;
+    strength.set(paint.subarray(at, at + count), start);
+    cover.set(coverage.subarray(at, at + count), start);
+    at += count;
+  }
 }
 
-/**
- * Lays a brush along `points` (a run, at least two points), its half width
- * `brush.half` pixels, swelling in and out over `brush.taper`. `seed` (16
- * bits) picks where the hair grain starts; the run gives up after `most`
- * work.
- */
+/** The low 16 bits of the seed place the brush hairs. The work budget ends a run between segments. */
 export function brushRun(points: readonly (readonly [number, number])[], brush: Brush, seed: number, target: BrushTarget, most: number = MOST_DABS): void {
-  let total = 0;
-  for (let index = 1; index < points.length; index++) total += Math.hypot(points[index]![0] - points[index - 1]![0], points[index]![1] - points[index - 1]![1]);
-  if (points.length < 2 || total < 0.05) return;
-  const salt: [number, number] = [seed & 255, (seed >> 8) & 255];
-  const corners = new Float64Array(8);
-  const reach = 0.5 + brush.soft / 2;
-  let [travelled, normalX, normalY, half, work] = [0, 0, 0, 0, 0];
-  for (let index = 0; index < points.length && work < most; index++) {
-    const point = points[index]!;
-    const before = points[Math.max(0, index - 1)]!;
-    const after = points[Math.min(points.length - 1, index + 1)]!;
-    const span = Math.hypot(after[0] - before[0], after[1] - before[1]) || 1;
-    const [nx, ny] = [-(after[1] - before[1]) / span, (after[0] - before[0]) / span];
-    const step = Math.hypot(point[0] - before[0], point[1] - before[1]);
-    const reached = travelled + step;
-    let width = 1;
-    if (brush.taper > 0 && reached < brush.taper) width = Math.sqrt(reached / brush.taper) * 0.85 + 0.15;
-    if (brush.taper > 0 && total - reached < brush.taper) width *= Math.sqrt(Math.max(0, total - reached) / brush.taper) * 0.9 + 0.1;
-    if (brush.vary > 0) width *= 1 + brush.vary * (0.6 * easedWave(reached * brush.pace + salt[0] * 0.37) + 0.4 * easedWave(reached * brush.pace * 2.3 + salt[1] * 0.61));
-    width = Math.max(0.12, width * (1 + brush.shaded * (nx * 0.55 + ny * 0.83)));
-    const pointHalf = brush.half * width;
-    if (index > 0 && step > 0.001) {
-      const [near, far] = [half + reach, pointHalf + reach];
-      corners.set([before[0] + normalX * near, before[1] + normalY * near, point[0] + nx * far, point[1] + ny * far, point[0] - nx * far, point[1] - ny * far, before[0] - normalX * near, before[1] - normalY * near]);
-      work += layStretch({ from: before, to: point, startHalf: half, endHalf: pointHalf, travelled, total }, corners, brush, target, salt);
-    }
-    [travelled, normalX, normalY, half] = [reached, nx, ny, pointHalf];
-  }
+  const { x, y, wide, tall } = target.patch;
+  if (points.length < 2 || !(most > 0) || wide <= 0 || tall <= 0 || wide * tall > Math.min(target.strength.length, target.cover.length)) return;
+  const factors = brush.factors?.length === points.length ? Float64Array.from(brush.factors) : uniform;
+  const settings = new Float64Array([
+    brush.half, Number(brush.adds), brush.colour, brush.strength, brush.soft, brush.hairs,
+    brush.across, brush.along, brush.dry, brush.tooth, brush.taper, brush.vary, brush.pace, brush.shaded,
+    target.grain[0], target.grain[1],
+  ]);
+  const raster = rasterFor(target.tooth);
+  const spans = raster.plan(encodePoints(points), factors, settings, seed, x, y, wide, tall, most);
+  paintSpans(raster, spans, target);
 }
 
 /** True when a polyline winds clockwise on screen (y down). */

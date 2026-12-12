@@ -6,7 +6,7 @@
  * the board's strokes draw vector paint, and so does a crayon being drawn.
  */
 
-import { isWetBrush, type ColorScheme, type StrokeBrush } from '@openartifactsai/whiteboard-core';
+import { isWetBrush, type ColorScheme, type StrokeBrush, type WetStroke } from '@openartifactsai/whiteboard-core';
 
 /** Where a stroke is drawn: on the board, as it is being drawn, or in a picture of the board. */
 export type WetPlace = 'board' | 'drawing' | 'picture';
@@ -37,7 +37,7 @@ export function inFrameCapture(): boolean {
 }
 
 /** The fields a wet painting is made from. */
-export interface WetStrokeFields {
+export interface WetStrokeFields extends Pick<WetStroke, 'wet' | 'edit'> {
   id: string;
   points: readonly number[];
   width: number;
@@ -62,7 +62,23 @@ export function wetPointsKey(points: readonly number[]): string {
   return key;
 }
 
+const recordings = new WeakMap<object, string>();
+
+function recordingKey(source: WetStrokeFields['edit'] | WetStrokeFields['wet']): string {
+  if (!source) return '';
+  const known = recordings.get(source);
+  if (known) return known;
+  const data = JSON.stringify(source);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < data.length; i++) hash = Math.imul(hash ^ data.charCodeAt(i), 0x01000193);
+  const key = (hash >>> 0).toString(36) + '.' + data.length.toString(36);
+  recordings.set(source, key);
+  return key;
+}
+
 /** The cache key of one wet painting: the stroke, its points, width, color and brush, the scheme and the paint scale. */
 export function wetStrokeKey(stroke: WetStrokeFields, scheme: ColorScheme, scale: number, seed?: number): string {
-  return `${stroke.id}|${wetPointsKey(stroke.points)}|${String(stroke.width)}|${stroke.color}|${stroke.brush}|${scheme}|${String(scale)}${seed === undefined ? '' : `|${seed}`}`;
+  // Identical coordinates can carry different pressure, tilt or timing.
+  const recording = recordingKey(stroke.edit ?? stroke.wet);
+  return `${stroke.id}|${recording}|${wetPointsKey(stroke.points)}|${String(stroke.width)}|${stroke.color}|${stroke.brush}|${scheme}|${String(scale)}${seed === undefined ? '' : `|${seed}`}`;
 }

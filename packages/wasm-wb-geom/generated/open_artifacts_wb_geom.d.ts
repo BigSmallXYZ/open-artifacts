@@ -3,6 +3,26 @@
 /* eslint-disable */
 
 /**
+ * One brush surface per paper texture. The paper and hair maps stay in WASM
+ * across strokes. Planning a new run replaces the previous geometry.
+ */
+export class BrushRaster {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    static create(hairs: Float32Array, paper: Float32Array): BrushRaster;
+    /**
+     * Both inputs contain only the spans returned by plan, in span order.
+     */
+    paint(strength: Float32Array, cover: Float32Array): void;
+    /**
+     * Input points are interleaved x/y pairs. Returns a packed pixel count
+     * followed by (offset, count) pairs in the caller's row-major patch.
+     */
+    plan(points: Float64Array, factors: Float64Array, settings: Float64Array, seed: number, x: number, y: number, width: number, height: number, most: number): Uint32Array;
+}
+
+/**
  * A board for arrow layout, kept on the WebAssembly side so planning and
  * geometry calls do not resend it. Its plans are computed once.
  */
@@ -176,6 +196,13 @@ export function cylinder_cap_path_data(kind: number, width: number, height: numb
 
 export function distance_to_segment_sq(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number;
 
+/**
+ * The source mask is tightly packed. Output slices start at the patch's
+ * top left and retain the parent surface's stride. An empty under-plane
+ * means there is no layer below to update.
+ */
+export function draft_paint(layout: Uint32Array, settings: Float32Array, coverage: Float32Array, pigment: Float32Array, red: Float32Array, green: Float32Array, blue: Float32Array, alpha: Float32Array, rest: Float32Array, pale: Float32Array, rim: Float32Array): boolean;
+
 export function drop_collinear_points(pts: Float64Array): Float64Array;
 
 /**
@@ -253,6 +280,12 @@ export function ink_value_noise(count: number, values: Float64Array, x: number):
 
 export function is_offscreen(cam: Float64Array, b: Float64Array, view_w: number, view_h: number): boolean;
 
+/**
+ * Coverage, depth, relief, paper tooth, drift, ink, stroke coverage and
+ * distance to the outside of the mask on its half-resolution grid.
+ */
+export function marker_wash(args: Float64Array, start: number, samples: Float32Array): Float64Array;
+
 export function move_route_segment(pts: Float64Array, index: number, target: number, attached_from: boolean, attached_to: boolean, stub_from: number, stub_to: number): Float64Array;
 
 /**
@@ -273,6 +306,14 @@ export function outline_crosses_box(kind: number, shape: Float64Array, b: Float6
  * `[x, y]`, or `[]` when nothing moves.
  */
 export function pan_camera_to_reveal(cam: Float64Array, b: Float64Array, view_w: number, view_h: number, inset_top: number, inset_bottom: number, margin: number): Float64Array;
+
+export function pigment_paper(cloud: Float32Array): boolean;
+
+/**
+ * Arguments after the two planes: width, height, paper origin x/y, scale,
+ * brush index, ink RGB, dark. Returns straight alpha for one 128px tile.
+ */
+export function pigment_tile(strength: Float32Array, cover: Float32Array, parameters: Float64Array): Uint8Array;
 
 /**
  * `elbow`: false for `placeArrowLabel` on a line that is not an elbow of
@@ -407,6 +448,36 @@ export function union_bounds(boxes: Float64Array): Float64Array;
 export function walk_path_segments(cmds: Float64Array): Float64Array;
 
 /**
+ * The wash descriptors are [board x, y, width, height, columns, rows, R, G, B].
+ * Turns the copy in pixels into a transient bloom and returns the moisture
+ * available for a subsequent stroke. The saved stroke stays untouched.
+ */
+export function watercolor_bloom(pixels: Uint8Array, area: Float64Array, previous: Float64Array, moisture: Float32Array, half_width: number): Float32Array;
+
+/**
+ * Coverage, depth, relief, paper tooth, drift, bloom, granulation, backrun
+ * and the low-frequency field at the edge of the paper.
+ */
+export function watercolor_wash(args: Float64Array, start: number, samples: Float32Array): Float64Array;
+
+/**
+ * Fit the contacts to the current line and calculate the nib response.
+ * An empty line requests the recorded coordinates of a drawing edit.
+ */
+export function wb_fit_brush(raw: Float64Array, geometry: Float64Array, zoom: number, pen: boolean): Float64Array;
+
+/**
+ * Record relative to the first point so translating a stroke never changes
+ * the encoded path. Preserve the first and last contact on a long gesture.
+ */
+export function wb_record_brush(points: Float64Array, contact: Float64Array, pen: boolean, budget: number): Float64Array;
+
+/**
+ * Input is packed x,y in board units. Output is packed x,y,radius factor in pixels.
+ */
+export function wb_tip_path(points: Float64Array, pressure: Float64Array, x: number, y: number, scale: number, spacing: number): Float64Array;
+
+/**
  * Lines as `(start, end, w)`.
  */
 export function wrap_label_words(word_count: number, widths: Float64Array, space: number, max_width: number): Float64Array;
@@ -420,6 +491,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_brushraster_free: (a: number, b: number) => void;
     readonly __wbg_geomboard_free: (a: number, b: number) => void;
     readonly __wbg_occupancygrid_free: (a: number, b: number) => void;
     readonly align_arrow_end_point: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
@@ -444,6 +516,9 @@ export interface InitOutput {
     readonly bends_from_route: (a: number, b: number) => [number, number];
     readonly bends_through_points: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly boxes_overlap: (a: number, b: number) => number;
+    readonly brushraster_create: (a: number, b: number, c: number, d: number) => number;
+    readonly brushraster_paint: (a: number, b: number, c: number, d: any, e: number, f: number, g: any) => void;
+    readonly brushraster_plan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number];
     readonly build_route_from_bends: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly camera_to_fit_box: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly can_move_route_segment: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
@@ -459,6 +534,7 @@ export interface InitOutput {
     readonly curved_shape_line_segments: (a: number, b: number, c: number) => [number, number];
     readonly cylinder_cap_path_data: (a: number, b: number, c: number) => [number, number];
     readonly distance_to_segment_sq: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly draft_paint: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: any, l: number, m: number, n: any, o: number, p: number, q: any, r: number, s: number, t: any, u: number, v: number, w: any, x: number, y: number, z: any, a1: number, b1: number, c1: any) => number;
     readonly drop_collinear_points: (a: number, b: number) => [number, number];
     readonly elbow_path_through_points: (a: number, b: number, c: number, d: number) => [number, number];
     readonly elements_in_marquee: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
@@ -485,6 +561,7 @@ export interface InitOutput {
     readonly ink_side_path: (a: number, b: number) => [number, number];
     readonly ink_value_noise: (a: number, b: number, c: number, d: number) => number;
     readonly is_offscreen: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly marker_wash: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly move_route_segment: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly normalize_stroke_points: (a: number, b: number) => [number, number];
     readonly occupancygrid_add: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -496,6 +573,8 @@ export interface InitOutput {
     readonly occupied_pieces: (a: number, b: number) => [number, number];
     readonly outline_crosses_box: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly pan_camera_to_reveal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
+    readonly pigment_paper: (a: number, b: number) => number;
+    readonly pigment_tile: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly place_arrow_label: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly plan_elbow_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly point_to_box_distance: (a: number, b: number, c: number, d: number) => number;
@@ -535,10 +614,15 @@ export interface InitOutput {
     readonly top_element_at: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly union_bounds: (a: number, b: number) => [number, number];
     readonly walk_path_segments: (a: number, b: number) => [number, number];
+    readonly watercolor_bloom: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+    readonly watercolor_wash: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly wb_fit_brush: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly wb_record_brush: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly wb_tip_path: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly wrap_label_words: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly zoom_camera_at: (a: number, b: number, c: number, d: number, e: number) => [number, number];
-    readonly rotate_point_around_xy: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly rotated_boxes_overlap_of: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly rotate_point_around_xy: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly container_title_scale_for_band: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

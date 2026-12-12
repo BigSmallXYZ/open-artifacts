@@ -3,7 +3,7 @@
  * pixels by the painted looks' brush (`look-paint/brush.ts`) along its
  * smoothed line, the paper's tooth breaking it up.
  *
- * A stroke's seed (from its id) picks its hair grain, the wobble of its
+ * A stroke's saved seed (or one derived from its id) picks its hair grain, the wobble of its
  * width and where it sits on the paper's tooth, measured from its first
  * point; so the same stroke at the same scale gives the same pixels
  * wherever it lies, and a stroke being drawn matches the one it becomes.
@@ -13,12 +13,13 @@
  * laid.
  */
 
-import { smoothStrokeLine } from './brush-strokes.ts';
+import { wbGeom } from '@openartifactsai/wasm-wb-geom';
+import { drawingStrokeReplay, resolveStrokeReplay } from './stroke-replay.ts';
 import type { LookPoint } from './drawn-svg/look-geometry.ts';
 import { brushOf, brushRun, type Brush } from './look-paint/brush.ts';
-import { noiseTile, sampleNoise, seedFromText, textureTile } from './look-paint/noise.ts';
+import { noiseTile, seedFromText, textureTile } from './look-paint/noise.ts';
 import type { Patch } from './look-paint/raster.ts';
-import type { StrokeBrush } from './schema.ts';
+import type { BoxGeometry, DrawingStroke, StrokeBrush, StrokeReplay } from './schema.ts';
 import { brushInkColor, type ColorScheme } from './theme.ts';
 
 /** The brushes painted wet. */
@@ -37,8 +38,7 @@ export function wetStrokeSeed(id: string): number {
 
 /**
  * How one brush paints. Lengths along the line are per board unit, so a
- * stroke looks alike at every scale; `alpha` turns the paint left on a
- * pixel into its opacity.
+ * stroke looks alike at every scale. The pigment kernel handles opacity.
  */
 interface WetLook {
   /** The brush, without its size, softness, taper and grain lengths. */
@@ -51,14 +51,6 @@ interface WetLook {
   /** Hair grain along the line and width wobble, cycles per board unit. */
   along: number;
   pace: number;
-  /** Opacity: the paint's body, how much of it follows the paint left, the soft edge's extra and the most it reaches. */
-  body: number;
-  grain: number;
-  rim: number;
-  most: number;
-  /** Slow blooms in the paint: how strong, and their noise cells per board unit. */
-  bloom: number;
-  bloomCells: number;
 }
 
 const WET_LOOKS: Readonly<Record<WetBrush, WetLook>> = {
@@ -70,12 +62,6 @@ const WET_LOOKS: Readonly<Record<WetBrush, WetLook>> = {
     taper: 1.1,
     along: 0.5,
     pace: 0.02,
-    body: 0.66,
-    grain: 0.45,
-    rim: 0,
-    most: 0.94,
-    bloom: 0,
-    bloomCells: 0,
   },
   /** A felt marker: even ink with faint streaks along the stroke. */
   marker: {
@@ -85,12 +71,6 @@ const WET_LOOKS: Readonly<Record<WetBrush, WetLook>> = {
     taper: 0.35,
     along: 0.02,
     pace: 0.01,
-    body: 0.86,
-    grain: 0.6,
-    rim: 0,
-    most: 0.9,
-    bloom: 0,
-    bloomCells: 0,
   },
   /** A loaded brush: a thin wash that swells and thins, blooming, its pigment gathering along the edges. */
   watercolor: {
@@ -100,19 +80,11 @@ const WET_LOOKS: Readonly<Record<WetBrush, WetLook>> = {
     taper: 1.4,
     along: 0.4,
     pace: 0.007,
-    body: 0.36,
-    grain: 0.4,
-    rim: 0.42,
-    most: 0.78,
-    bloom: 0.11,
-    bloomCells: 0.05,
   },
 };
 
 /** Paper tooth under every brush, noise cells per board unit. */
 const TOOTH_CELLS = 1;
-/** Opacity on a dark board, as a share of a light one. */
-const DARK_SHARE = 0.95;
 /** Side of a tile paint is laid in, pixels. */
 const TILE = 128;
 /** Longest side of a painting, pixels; a bigger one is painted at a coarser scale. */
@@ -147,6 +119,8 @@ export interface WetStroke {
   width: number;
   color: string;
   brush: WetBrush;
+  wet?: StrokeReplay;
+  edit?: DrawingStroke;
 }
 
 /** Where the pixel grid sits: the board point at its pixel (0, 0) and its pixels per board unit. */
@@ -169,11 +143,18 @@ function scaleStep(scale: number): number {
   return 2 ** Math.max(-4, Math.min(4, Math.round(Math.log2(scale))));
 }
 
+let paperReady = false;
+
+/** Each worker keeps a single copy of the wash texture across strokes and zooms. */
+export function warmPigmentPaper(): void {
+  if (!paperReady) paperReady = wbGeom().pigment_paper(noiseTile('cloud'));
+}
+
 /** Readies the paper and grain textures wet paint at `scale` uses, so the first stroke does not wait for them. */
 export function warmWetPaint(scale: number): void {
   textureTile('tooth', TOOTH_CELLS / scaleStep(scale));
   noiseTile('tooth');
-  noiseTile('cloud');
+  warmPigmentPaper();
 }
 
 /** A ring of points round `[x, y]` (a little over one turn, so its ends overlap), for a stroke too short to be a line. */
@@ -182,26 +163,6 @@ function dotRing(x: number, y: number, radius: number): LookPoint[] {
     const angle = (index / 12) * Math.PI * 2;
     return [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius];
   });
-}
-
-/** A line walked in steps of `spacing` (its last point kept), so the brush's wobble bends smoothly. */
-function evenlySpaced(line: readonly LookPoint[], spacing: number): LookPoint[] {
-  const first = line[0];
-  if (first === undefined) return [];
-  const run: LookPoint[] = [first];
-  let carried = 0;
-  for (let index = 1; index < line.length; index++) {
-    const [ax, ay] = line[index - 1]!;
-    const [bx, by] = line[index]!;
-    const length = Math.hypot(bx - ax, by - ay);
-    let at = spacing - carried;
-    for (; at <= length; at += spacing) run.push([ax + ((bx - ax) * at) / length, ay + ((by - ay) * at) / length]);
-    carried = length - (at - spacing);
-  }
-  const last = line[line.length - 1]!;
-  if (carried > spacing * 0.3) run.push(last);
-  else if (run.length > 1) run[run.length - 1] = last;
-  return run;
 }
 
 function runLength(run: readonly LookPoint[]): number {
@@ -218,30 +179,48 @@ function runLength(run: readonly LookPoint[]): number {
 export function wetLayout(stroke: WetStroke, grid: WetGrid, seed: number, scheme: ColorScheme): WetLayout {
   const look = WET_LOOKS[stroke.brush];
   const { scale } = grid;
-  const half = (stroke.width / 2) * scale;
+  const record = stroke.edit ? drawingStrokeReplay(stroke.edit, stroke.width) : resolveStrokeReplay(stroke);
+  const points = record?.points ?? stroke.points;
+  const width = record?.width ?? stroke.width;
+  const half = (width / 2) * scale;
+  seed = record?.seed ?? seed;
   const soft = Math.max(look.softPx, half * look.softShare);
   const spacing = Math.min(RUN_SPACING.most, Math.max(RUN_SPACING.least, half * RUN_SPACING.share));
-  let run = evenlySpaced(smoothStrokeLine(stroke.points, spacing / scale).map(([x, y]): LookPoint => [(x - grid.x) * scale, (y - grid.y) * scale]), spacing);
+  const path = wbGeom().wb_tip_path(Float64Array.from(points), Float64Array.from(record?.factors ?? []), grid.x, grid.y, scale, spacing);
+  let run: LookPoint[] = [];
+  const factors: number[] = [];
+  let widest = 1;
+  for (let offset = 0; offset < path.length; offset += 3) {
+    run.push([path[offset]!, path[offset + 1]!]);
+    if (record) {
+      factors.push(path[offset + 2]!);
+      widest = Math.max(widest, path[offset + 2]!);
+    }
+  }
   const total = runLength(run);
   const dot = run.length > 0 && total < half * DOT_SHARE;
   const radius = Math.max(0.6, half * 0.12);
-  if (dot) run = dotRing(run[0]![0], run[0]![1], radius);
+  if (dot) {
+    run = dotRing(run[0]![0], run[0]![1], radius);
+    if (record) factors.splice(0, factors.length, ...run.map(() => factors[0] ?? 1));
+  }
   const brush = brushOf({
     ...look.brush,
+    ...(record ? { factors } : {}),
     half: dot ? Math.max(0.5, half - radius) : half,
     soft,
-    taper: dot ? 0 : Math.min(look.taper * stroke.width * scale, 0.3 * total),
+    taper: dot ? 0 : Math.min(look.taper * width * scale, 0.3 * total),
     along: look.along / scale,
     pace: look.pace / scale,
   });
-  const anchor = [((stroke.points[0] ?? 0) - grid.x) * scale, ((stroke.points[1] ?? 0) - grid.y) * scale];
+  const anchor = [((points[0] ?? 0) - grid.x) * scale, ((points[1] ?? 0) - grid.y) * scale];
   const step = scaleStep(scale);
   const offset = [(seed * 37) & 511, ((seed >> 5) * 53) & 511];
   return {
     run,
     brush,
     seed,
-    reach: half * (1 + (look.brush.vary ?? 0)) + soft + 2,
+    reach: half * widest * (1 + (look.brush.vary ?? 0)) + soft + 2,
     tooth: textureTile('tooth', TOOTH_CELLS / step),
     grain: [offset[0]! - Math.round(anchor[0]!), offset[1]! - Math.round(anchor[1]!)],
     rgb: hexChannels(brushInkColor(stroke.brush, stroke.color, scheme)),
@@ -283,32 +262,22 @@ function layTile(layout: WetLayout, patch: Patch): { strength: Float32Array; cov
  * the ink color, each pixel as opaque as the paint left on it.
  */
 export function layWetPaint(layout: WetLayout, patch: Patch): Uint8ClampedArray<ArrayBuffer> {
-  const look = WET_LOOKS[layout.look];
   const rgba = new Uint8ClampedArray(patch.wide * patch.tall * 4);
-  const [r, g, b] = layout.rgb;
-  const share = layout.dark ? DARK_SHARE : 1;
-  const blooms = noiseTile('cloud');
-  const bloomStep = look.bloomCells / layout.scale;
+  if (layout.look === 'watercolor') warmPigmentPaper();
+  const kernel = wbGeom();
+  const params = Float64Array.of(0, 0, 0, 0, layout.scale, WET_BRUSHES.indexOf(layout.look), ...layout.rgb, Number(layout.dark));
   for (let ty = 0; ty < patch.tall; ty += TILE)
     for (let tx = 0; tx < patch.wide; tx += TILE) {
       const tile: Patch = { x: patch.x + tx, y: patch.y + ty, wide: Math.min(TILE, patch.wide - tx), tall: Math.min(TILE, patch.tall - ty) };
       const { strength, cover } = layTile(layout, tile);
-      for (let row = 0; row < tile.tall; row++)
-        for (let column = 0; column < tile.wide; column++) {
-          const at = row * tile.wide + column;
-          const covered = cover[at]!;
-          if (covered <= 0.002) continue;
-          const paint = strength[at]! / Math.max(covered, 1e-3);
-          let body = look.body + look.grain * (paint - 1);
-          if (look.bloom > 0) body += look.bloom * sampleNoise(blooms, (tile.x + column + layout.grain[0]) * bloomStep, (tile.y + row + layout.grain[1]) * bloomStep);
-          const alpha = Math.min(look.most, covered * body + look.rim * 4 * covered * (1 - covered)) * share;
-          if (alpha <= 0) continue;
-          const out = ((ty + row) * patch.wide + tx + column) * 4;
-          rgba[out] = r;
-          rgba[out + 1] = g;
-          rgba[out + 2] = b;
-          rgba[out + 3] = alpha * 255;
-        }
+      params[0] = tile.wide;
+      params[1] = tile.tall;
+      params[2] = tile.x + layout.grain[0];
+      params[3] = tile.y + layout.grain[1];
+      const pixels = kernel.pigment_tile(strength, cover, params);
+      const stride = tile.wide * 4;
+      if (tile.wide === patch.wide) rgba.set(pixels, ty * stride);
+      else for (let row = 0; row < tile.tall; row++) rgba.set(pixels.subarray(row * stride, (row + 1) * stride), ((ty + row) * patch.wide + tx) * 4);
     }
   return rgba;
 }
@@ -329,17 +298,56 @@ export interface WetPainting {
  * be over {@link MAX_WET_PX} across); `undefined` when it has no points.
  */
 export function paintWetStroke(stroke: WetStroke, seed: number, scale: number, scheme: ColorScheme): WetPainting | undefined {
-  if (stroke.points.length < 2 || !(scale > 0)) return undefined;
+  if (stroke.points.length < 2 || !(scale > 0) || !Number.isFinite(scale)) return undefined;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let i = 0; i + 1 < stroke.points.length; i += 2) {
+    const x = stroke.points[i]!, y = stroke.points[i + 1]!;
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  // A long line can span several boards. Fit before resampling it, then account for the tip and its feathering.
+  const span = Math.max(maxX - minX, maxY - minY, stroke.width);
+  if (!Number.isFinite(span)) return undefined;
   let fitted = scale;
-  for (;;) {
+  while (span * fitted > MAX_WET_PX) fitted /= 2;
+  while (fitted > 0) {
     const layout = wetLayout(stroke, { x: 0, y: 0, scale: fitted }, seed, scheme);
+    if (!layout.run.length) return undefined;
     const [x0, y0, x1, y1] = wetLayoutBox(layout);
     const [wide, tall] = [x1 - x0, y1 - y0];
-    if (Math.max(wide, tall) > MAX_WET_PX && fitted > 1 / 64) {
+    if (!(wide > 0 && tall > 0) || !Number.isFinite(wide + tall + wide / fitted + tall / fitted)) return undefined;
+    if (Math.max(wide, tall) > MAX_WET_PX) {
       fitted /= 2;
       continue;
     }
     const rgba = layWetPaint(layout, { x: x0, y: y0, wide, tall });
     return { left: x0 / fitted, top: y0 / fitted, w: wide / fitted, h: tall / fitted, wide, tall, rgba };
   }
+  return undefined;
+}
+
+/** A small raster over a rectangle in board coordinates. */
+export interface WatercolorArea extends BoxGeometry {
+  wide: number;
+  tall: number;
+}
+
+export interface WatercolorWash {
+  area: WatercolorArea;
+  rgb: readonly [number, number, number];
+  moisture: Float32Array;
+}
+
+function washDescriptor(area: WatercolorArea, rgb: WatercolorWash['rgb']): Float64Array {
+  return Float64Array.of(area.x, area.y, area.w, area.h, area.wide, area.tall, ...rgb);
+}
+
+/** Draw the bloom into a copy of the stroke and return its dampness for the next brush pass. */
+export function watercolorBloom(pixels: Uint8ClampedArray, area: WatercolorArea, rgb: WatercolorWash['rgb'], halfWidth: number, previous?: WatercolorWash): WatercolorWash {
+  const bytes = new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+  const under = previous ? washDescriptor(previous.area, previous.rgb) : new Float64Array();
+  const moisture = wbGeom().watercolor_bloom(bytes, washDescriptor(area, rgb), under, previous?.moisture ?? new Float32Array(), halfWidth);
+  return { area, rgb, moisture };
 }

@@ -10,7 +10,7 @@
  */
 
 import { create } from 'zustand';
-import type { ArrowSide, ElementId, InkColor, SnapGuide, StrokeBrush } from '@openartifactsai/whiteboard-core';
+import type { ArrowSide, ElementId, InkColor, SnapGuide, StrokeBrush, StrokeReplay } from '@openartifactsai/whiteboard-core';
 import type { Point } from '../lib/camera.ts';
 
 /** A transform the selection is going through. */
@@ -43,6 +43,7 @@ export interface InkLook {
   width: number;
   filled?: boolean;
   brush?: StrokeBrush;
+  wet?: StrokeReplay;
   points?: readonly number[];
   /** The id the stroke will have. */
   id?: string;

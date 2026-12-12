@@ -113,13 +113,13 @@ describe('layered vector looks', () => {
 });
 
 describe('layered painted looks', () => {
-  const paint = (svg: string, look: 'marker' | 'watercolor' | 'paper', px: number, dark = false) => {
+  const paint = (svg: string, look: 'draft' | 'marker' | 'watercolor' | 'paper', px: number, dark = false) => {
     const { root, layers } = read(svg);
     return paintDrawingLook(root, new Set(), look, px, dark, layers);
   };
 
   it('paints a moved layer the same, only placed elsewhere', () => {
-    for (const look of ['marker', 'paper'] as const)
+    for (const look of ['draft', 'marker', 'paper'] as const)
       for (const dark of [false, true]) {
         const [here, there] = [paint(star('translate(40 60)'), look, 300, dark), paint(star('translate(140 60)'), look, 300, dark)];
         assert.ok(here && there);
@@ -137,7 +137,7 @@ describe('layered painted looks', () => {
   });
 
   it('paints a layered drawing the same every time, the asked width', () => {
-    for (const look of ['marker', 'watercolor', 'paper'] as const) {
+    for (const look of ['draft', 'marker', 'watercolor', 'paper'] as const) {
       const [first, again] = [paint(scene(), look, 240), paint(scene(), look, 240)];
       assert.ok(first && again);
       assert.deepEqual([first.wide, first.tall], [240, 192]);
