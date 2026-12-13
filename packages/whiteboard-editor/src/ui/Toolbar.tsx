@@ -19,6 +19,7 @@
  * narrow touch screen the bar scrolls instead.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { ChevronDown, Eraser, Highlighter, Images, MessageCircle, Paintbrush, PenLine, Pencil, Spline } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { shapesButtonTools, isApplePlatform, modKey, penShortcutKey, toolShortcutKey, type ToolName, type ToolPick } from '../lib/tools.ts';
@@ -28,6 +29,8 @@ import { VIDEO_FILE_ACCEPT } from '../lib/media.ts';
 import { insertFiles } from '../services/files.ts';
 import { roomForNewItem } from '../services/room.ts';
 import { waitForFileChoice } from '../lib/file-choice.ts';
+import { useAsks } from '../collab/asks.ts';
+import { askNotice, askStatusLabel } from '../collab/ask-status.ts';
 import { useAgent } from '../services/agent.ts';
 import { announce, toolNameMessage } from '../services/announce.ts';
 import { maybeSession } from '../services/session.ts';
@@ -105,17 +108,17 @@ function BoardToolbar({ touch, phone }: { touch: boolean; phone: boolean }) {
   const showAsk = (session?.canAsk ?? false) && agent.available;
 
   return (
-    <FoldToolbar aria-label="Board tools" className="wb-fbar" {...(canEdit ? { 'data-wb-editor': '' } : {})} size="xl" fold={canEdit && !touch} shortens={!touch} arrowKeys="keyboard">
+    <FoldToolbar moreLabel={uiText("More tools")} aria-label={uiText("Board tools")} className="wb-fbar" {...(canEdit ? { 'data-wb-editor': '' } : {})} size="xl" fold={canEdit && !touch} shortens={!touch} arrowKeys="keyboard">
       <FoldGroup>
         <ToolButton
-          label="Select"
+          label={uiText("Select")}
           data-fold-keep=""
           icon={<TOOL_ICONS.select aria-hidden="true" />}
           shortcut={toolShortcutKey('select', keysOn) ?? 'Esc'}
           pressed={shown === 'select' && !commentMode}
           onClick={() => pickFromButton({ tool: 'select' })}
         />
-        <ToolButton label="Hand" icon={<TOOL_ICONS.hand aria-hidden="true" />} shortcut={toolShortcutKey('hand', keysOn)} pressed={shown === 'hand'} onClick={() => pickFromButton({ tool: 'hand' })} />
+        <ToolButton label={uiText("Hand")} icon={<TOOL_ICONS.hand aria-hidden="true" />} shortcut={toolShortcutKey('hand', keysOn)} pressed={shown === 'hand'} onClick={() => pickFromButton({ tool: 'hand' })} />
       </FoldGroup>
       {canEdit ? (
         <>
@@ -135,10 +138,10 @@ function BoardToolbar({ touch, phone }: { touch: boolean; phone: boolean }) {
           />
           <FoldDivider className="wb-divider" />
           <FoldGroup>
-            <ToolButton label="Text" data-wb-drags="text" icon={<TOOL_ICONS.text aria-hidden="true" />} shortcut={toolShortcutKey('text', keysOn)} pressed={shown === 'text'} onClick={() => pickFromButton({ tool: 'text' })} />
+            <ToolButton label={uiText("Text")} data-wb-drags="text" icon={<TOOL_ICONS.text aria-hidden="true" />} shortcut={toolShortcutKey('text', keysOn)} pressed={shown === 'text'} onClick={() => pickFromButton({ tool: 'text' })} />
             {phone ? null : (
               <ToolButton
-                label="Section"
+                label={uiText("Section")}
                 data-wb-drags="container"
                 icon={<TOOL_ICONS.container aria-hidden="true" />}
                 shortcut={toolShortcutKey('container', keysOn)}
@@ -147,8 +150,8 @@ function BoardToolbar({ touch, phone }: { touch: boolean; phone: boolean }) {
               />
             )}
             <ToolButton
-              label="Note"
-              tip="Sticky note"
+              label={uiText("Note")}
+              tip={uiText("Sticky note")}
               data-wb-drags="note"
               icon={<TOOL_ICONS.note aria-hidden="true" />}
               shortcut={toolShortcutKey('note', keysOn)}
@@ -156,8 +159,8 @@ function BoardToolbar({ touch, phone }: { touch: boolean; phone: boolean }) {
               onClick={() => pickFromButton({ tool: 'note' })}
             />
             <ToolButton
-              label="Draw"
-              tip={`Draw: ${SLOT_NAMES[kit.pen]}`}
+              label={uiText("Draw")}
+              tip={uiFormat`Draw: ${SLOT_NAMES[kit.pen]}`}
               data-wb-opener="draw"
               aria-description={DRAW_DESCRIPTION}
               icon={<DrawFace kit={kit} holding={shown === 'pen'} />}
@@ -177,8 +180,8 @@ function BoardToolbar({ touch, phone }: { touch: boolean; phone: boolean }) {
       {standaloneComment ? (
         <FoldGroup tail>
           <ToolButton
-            label="Comment"
-            tip={commentMode ? 'Comment mode is on: click the board to comment' : 'Comment'}
+            label={uiText("Comment")}
+            tip={commentMode ? uiText('Click or drag to comment') : uiText('Comment')}
             icon={<MessageCircle aria-hidden="true" />}
             shortcut={keysOn ? 'C' : isApplePlatform() ? '\u2325\u2318M' : 'Ctrl+Alt+M'}
             pressed={commentMode}
@@ -190,7 +193,7 @@ function BoardToolbar({ touch, phone }: { touch: boolean; phone: boolean }) {
         <>
           <FoldDivider className="wb-divider" />
           <FoldGroup tail>
-            <AskButton name={agent.name} busy={agent.busy} />
+            <AskButton name={agent.name} busy={agent.busy} waiting={agent.waitingForPerson === true} />
           </FoldGroup>
         </>
       ) : null}
@@ -214,7 +217,7 @@ function putToolDownForMedia(): void {
   const state = useTool.getState();
   const was = state.tool;
   state.pick({ tool: 'select' });
-  if (was !== 'select') announce(toolNameMessage('Select'));
+  if (was !== 'select') announce(toolNameMessage(uiText('Select')));
 }
 
 /** Clicks the file input asking for `accept`, then lets it take any picture or video again. */
@@ -229,8 +232,8 @@ function MediaButton({ touch, input, onDirect }: { touch: boolean; input: RefObj
   if (touch) {
     return (
       <ToolButton
-        label="Media"
-        tip="Add a picture or a video"
+        label={uiText("Add image or video")}
+        tip={uiText("Add an image or a video")}
         data-testid="wb-media"
         icon={<Images aria-hidden="true" />}
         onClick={() => {
@@ -243,32 +246,41 @@ function MediaButton({ touch, input, onDirect }: { touch: boolean; input: RefObj
   return (
     <ChromeMenu
       side="top"
-      tip={{ label: 'Add a picture or a video', side: 'top' }}
+      tip={{ label: uiText('Add an image or a video'), side: 'top' }}
       onOpenChange={(open) => {
         if (open) putToolDownForMedia();
       }}
       trigger={
-        <ChromeButton size="xl" aria-label="Media" data-testid="wb-media" data-tb-media="" className="gap-0 px-1.5">
+        <ChromeButton size="xl" aria-label={uiText("Add image or video")} data-testid="wb-media" data-tb-media="" className="gap-0 px-1.5">
           <Images aria-hidden="true" />
           <ChevronDown aria-hidden="true" data-caret="" className="!size-3 opacity-70" />
         </ChromeButton>
       }
     >
-      <ChromeMenuItem onSelect={() => chooseFiles(input.current, 'image/*')}>Image</ChromeMenuItem>
-      <ChromeMenuItem onSelect={() => chooseFiles(input.current, VIDEO_FILE_ACCEPT)}>Video</ChromeMenuItem>
+      <ChromeMenuItem onSelect={() => chooseFiles(input.current, 'image/*')}>{uiText("Image")}</ChromeMenuItem>
+      <ChromeMenuItem onSelect={() => chooseFiles(input.current, VIDEO_FILE_ACCEPT)}>{uiText("Video")}</ChromeMenuItem>
     </ChromeMenu>
   );
 }
 
 /** "Ask <agent>": a text pill that opens the Ask panel about the board. */
-function AskButton({ name, busy }: { name: string; busy: boolean }) {
+function AskButton({ name, busy, waiting }: { name: string; busy: boolean; waiting: boolean }) {
   const open = useAsk((state) => state.open);
+  const notice = useAsks((state) => askNotice(state.asks.values(), busy, waiting));
+  const title = notice === 'question' ? askStatusLabel('working', { waitingForPerson: true })
+    : notice === 'reply' ? askStatusLabel('done')
+    : notice === 'failed' ? askStatusLabel('stopped')
+    : busy ? uiFormat`${name} is working on the board` : uiFormat`Ask ${name} about the board`;
   return (
-    <Tip label={busy ? `${name} is working on the board` : `Ask ${name} about the board`} shortcut={`${modKey()}K`} side="top">
-      <ChromeButton size="xl" pressed={open} data-wb-ask="" className="gap-1.5 bg-chrome-hover px-[0.5625rem] hover:bg-chrome-line" onClick={() => useAsk.getState().toggle()}>
-        {busy ? <span aria-hidden="true" className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning" /> : null}
+    <Tip label={title} shortcut={`${modKey()}K`} side="top">
+      <ChromeButton size="xl" pressed={open} data-wb-ask="" data-wb-ask-notice={notice}
+        aria-label={notice === 'reply' ? uiFormat`Ask ${name}, new reply` : undefined}
+        aria-description={notice ? title : undefined}
+        className="gap-1.5 bg-chrome-hover px-[0.5625rem] hover:bg-chrome-line" onClick={() => useAsk.getState().toggle()}>
+        {notice ? <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${notice === 'failed' ? 'bg-danger' : 'bg-accent'}`} />
+          : busy ? <span aria-hidden="true" className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning" /> : null}
         <MessageCircle aria-hidden="true" className="hidden size-4 in-data-[fold-short]:block" />
-        <span className="in-data-[fold-short]:sr-only">Ask {name}</span>
+        <span className="in-data-[fold-short]:sr-only">{uiFormat`Ask ${name}`}</span>
       </ChromeButton>
     </Tip>
   );
@@ -353,13 +365,13 @@ function StickerButton({ keysOn }: { keysOn: boolean }) {
       }}
       side="top"
       gap={12}
-      label="Stickers"
+      label={uiText("Stickers")}
       className="p-1.5"
       anchor={() => document.querySelector('.wb-fbar')}
       trigger={
         <ToolButton
-          label="Stickers"
-          tip={on && !awaiting ? 'The Sticker tool is on: click the board to place one' : 'Add a sticker'}
+          label={uiText("Stickers")}
+          tip={on && !awaiting ? uiText('The Sticker tool is on: click the board to place one') : uiText('Add a sticker')}
           icon={on ? <Glyph aria-hidden="true" fill="currentColor" fillOpacity={0.25} /> : <Glyph aria-hidden="true" />}
           shortcut={toolShortcutKey('sticker', keysOn)}
           pressed={on}

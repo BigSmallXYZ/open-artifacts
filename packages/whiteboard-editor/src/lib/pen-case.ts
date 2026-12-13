@@ -4,21 +4,22 @@
  * functions; `ui/PencilCase.tsx` draws it.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { capitalizeFirstLetter, highlighterPalette, inkColorHex, inkPalette, isCustomInkColor, type HexColor, type InkColor } from '@openartifactsai/whiteboard-core';
 import { DEFAULT_INK_LABEL } from './color-rows.ts';
 import { isMarkerSlot, readInk, type PenKit, type PenSlot } from './pen-kit.ts';
 import type { ToolName } from './tools.ts';
 
-export const CASE_LABEL = 'Drawing tools';
+export const CASE_LABEL = uiText('Drawing tools');
 /** The pen in hand's tip and description while its options are shut. */
-export const PRESS_AGAIN = 'Press again for its options';
-export const COLOR_LABEL = 'Color';
-export const SIZE_LABEL = 'Size';
-export const ERASES_LABEL = 'What it erases';
-export const RUB_OUT_LABEL = 'Rub out';
-export const WHOLE_LINE_LABEL = 'Whole line';
+export const PRESS_AGAIN = uiText('Press again for its options');
+export const COLOR_LABEL = uiText('Color');
+export const SIZE_LABEL = uiText('Size');
+export const ERASES_LABEL = uiText('What it erases');
+export const RUB_OUT_LABEL = uiText('Rub out');
+export const WHOLE_LINE_LABEL = uiText('Whole line');
 /** The Draw button's description. */
-export const DRAW_DESCRIPTION = 'Shows the drawing tools';
+export const DRAW_DESCRIPTION = uiText('Shows the drawing tools');
 
 /** How long the case stays after the pen is put down, so its pens can drop, ms. */
 export const CASE_LEAVE_MS = 380;
@@ -207,10 +208,10 @@ export const SHEER_SWATCH_ALPHA = 'b3';
  * see-through marker's (`sheer`) nine light tones.
  */
 export function casePalette(current: string, sheer = false): CaseInk[] {
-  if (sheer) return highlighterPalette(current).map(({ tone, ink }) => ({ ink, name: tone, label: capitalizeFirstLetter(tone) }));
+  if (sheer) return highlighterPalette(current).map(({ tone, ink }) => ({ ink, name: tone, label: uiText(capitalizeFirstLetter(tone)) }));
   return inkPalette(current).flatMap(({ ink, tone }) => {
     const stored = readInk(ink);
-    return stored === undefined ? [] : [{ ink: stored, name: tone ?? 'ink', label: tone === undefined ? DEFAULT_INK_LABEL : capitalizeFirstLetter(tone) }];
+    return stored === undefined ? [] : [{ ink: stored, name: tone ?? 'ink', label: tone === undefined ? DEFAULT_INK_LABEL : uiText(capitalizeFirstLetter(tone)) }];
   });
 }
 

@@ -6,6 +6,7 @@
  * handles, the bar and their tests share it.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { tableCellFill, tableColumnIds, tableRowIds, type FillColor, type TableAxis, type TableElement } from '@openartifactsai/whiteboard-core';
 import { SIDE_DOT_OFFSET_PX } from './side-dots.ts';
 
@@ -27,23 +28,23 @@ export type TableLineCommand = 'row-above' | 'row-below' | 'row-delete' | 'col-l
 
 /** What the handles and their menu say. */
 export const TABLE_LINE_WORDS = {
-  name: (axis: TableAxis): string => (axis === 'rows' ? 'Row options' : 'Column options'),
+  name: (axis: TableAxis): string => (axis === 'rows' ? uiText('Row options') : uiText('Column options')),
   tip: (axis: TableAxis, draggable: boolean): string =>
-    !draggable ? 'Click for row options' : axis === 'rows' ? 'Click for row options \u00b7 drag to move' : 'Click for column options \u00b7 drag to move',
+    !draggable ? uiText('Click for row options') : axis === 'rows' ? uiText('Click for row options \u00b7 drag to move') : uiText('Click for column options \u00b7 drag to move'),
   command: {
-    'row-above': 'Insert row above',
-    'row-below': 'Insert row below',
-    'row-delete': 'Delete row',
-    'col-left': 'Insert column left',
-    'col-right': 'Insert column right',
-    'col-delete': 'Delete column',
+    'row-above': uiText('Insert row above'),
+    'row-below': uiText('Insert row below'),
+    'row-delete': uiText('Delete row'),
+    'col-left': uiText('Insert column left'),
+    'col-right': uiText('Insert column right'),
+    'col-delete': uiText('Delete column'),
   } satisfies Record<TableLineCommand, string>,
-  header: 'Header row',
-  headerNow: (on: boolean): string => (on ? 'Header row on' : 'Header row off'),
-  remove: (axis: TableAxis, count: number): string => `Delete ${count} ${lineNoun(axis, count)}`,
-  picked: (axis: TableAxis, count: number): string => `${count} ${lineNoun(axis, count)} selected`,
-  removed: (axis: TableAxis, count: number): string => `${count} ${lineNoun(axis, count)} deleted`,
-  moved: (axis: TableAxis, count: number): string => (count === 1 ? (axis === 'rows' ? 'Row moved' : 'Column moved') : `${count} ${lineNoun(axis, count)} moved`),
+  header: uiText('Header row'),
+  headerNow: (on: boolean): string => (on ? uiText('Header row on') : uiText('Header row off')),
+  remove: (axis: TableAxis, count: number): string => uiFormat`Delete ${count} ${lineNoun(axis, count)}`,
+  picked: (axis: TableAxis, count: number): string => uiFormat`${count} ${lineNoun(axis, count)} selected`,
+  removed: (axis: TableAxis, count: number): string => uiFormat`${count} ${lineNoun(axis, count)} deleted`,
+  moved: (axis: TableAxis, count: number): string => (count === 1 ? (axis === 'rows' ? uiText('Row moved') : uiText('Column moved')) : uiFormat`${count} ${lineNoun(axis, count)} moved`),
 } as const;
 
 function lineNoun(axis: TableAxis, count: number): string {
@@ -176,10 +177,10 @@ export type TableMoveCommand = 'move-up' | 'move-down' | 'move-left' | 'move-rig
 
 /** Labels of the cell move commands. */
 export const TABLE_MOVE_WORDS: Readonly<Record<TableMoveCommand, string>> = {
-  'move-up': 'Row up',
-  'move-down': 'Row down',
-  'move-left': 'Column left',
-  'move-right': 'Column right',
+  'move-up': uiText('Row up'),
+  'move-down': uiText('Row down'),
+  'move-left': uiText('Column left'),
+  'move-right': uiText('Column right'),
 };
 
 /** The cell move commands, in menu order. */
@@ -200,14 +201,14 @@ export function tableMoveTarget(
 /** What a cell's menu says about the cell's table. */
 export const TABLE_CELL_MENU_WORDS = {
   insert: 'Insert',
-  move: 'Move',
+  move: uiText('Move'),
   remove: 'Delete',
-  insertRow: { 'row-above': 'Row above', 'row-below': 'Row below', 'col-left': 'Column left', 'col-right': 'Column right' },
-  removeLine: { 'row-delete': 'Row', 'col-delete': 'Column' },
-  table: 'Table',
-  deleteTable: 'Delete table',
-  moveTable: 'Move table\u2026',
-  changed: 'The table changed. Open the menu again.',
+  insertRow: { 'row-above': uiText('Row above'), 'row-below': uiText('Row below'), 'col-left': uiText('Column left'), 'col-right': uiText('Column right') },
+  removeLine: { 'row-delete': uiText('Row'), 'col-delete': uiText('Column') },
+  table: uiText('Table'),
+  deleteTable: uiText('Delete table'),
+  moveTable: uiText('Move table\u2026'),
+  changed: uiText('The table changed. Open the menu again.'),
 } as const;
 
 /** Where a cell sat in its table when its menu opened. */

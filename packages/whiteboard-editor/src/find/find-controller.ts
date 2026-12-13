@@ -24,8 +24,19 @@ export interface FindMatch {
 }
 
 /** What the controller needs from the page. */
+export interface FindOptions {
+  matchCase: boolean;
+  currentPage: boolean;
+}
+
+export interface Replacement {
+  changed: number;
+  skipped: number;
+}
+
 export interface FindAdapter {
-  search(query: string, signal: AbortSignal): FindMatch[] | Promise<FindMatch[]>;
+  replace?(matches: readonly FindMatch[], text: string): Replacement;
+  search(query: string, signal: AbortSignal, filters?: FindOptions): FindMatch[] | Promise<FindMatch[]>;
   /** Which of a new query's matches to start from (an index into them; anything else starts from the first). */
   startAt?(matches: readonly FindMatch[]): number;
   reveal(match: FindMatch, signal: AbortSignal): Promise<boolean | void>;
@@ -40,6 +51,8 @@ export interface FindAdapter {
 export interface FindController {
   /** Searches for a query once typing settles (`''` clears). */
   setQuery(query: string): void;
+  configure(filters: FindOptions): void;
+  replace(text: string, all: boolean): Replacement | undefined;
   /** Moves to the next (1) or previous (-1) match and reveals it. */
   step(direction: 1 | -1): void;
   /** Forgets the query and the highlights. */
@@ -62,6 +75,8 @@ export function createFindController(adapter: FindAdapter, options: { debounceMs
   let searchAbort: AbortController | undefined;
   let revealAbort: AbortController | undefined;
   let disposed = false;
+  let filters: FindOptions = { matchCase: false, currentPage: false };
+  let navigateAfterChange = false;
 
   const publish = (next: FindStatus): void => {
     status = next;
@@ -116,7 +131,7 @@ export function createFindController(adapter: FindAdapter, options: { debounceMs
     const query = status.query;
     let found: FindMatch[];
     try {
-      found = await adapter.search(query, abort.signal);
+      found = await adapter.search(query, abort.signal, filters);
     } catch {
       found = [];
     }
@@ -133,7 +148,8 @@ export function createFindController(adapter: FindAdapter, options: { debounceMs
     index = matches.length === 0 ? -1 : kept !== -1 ? kept : newQuery ? first : Math.min(Math.max(index, 0), matches.length - 1);
     publish(placed({ query, total: matches.length, current: index + 1, capped, searching: false }));
     adapter.paint(matches, index);
-    if (newQuery) void reveal();
+    if (newQuery || navigateAfterChange) void reveal();
+    navigateAfterChange = false;
   };
 
   const schedule = (): void => {
@@ -148,6 +164,7 @@ export function createFindController(adapter: FindAdapter, options: { debounceMs
   const reset = (): void => {
     stopTimer();
     searchedQuery = '';
+    navigateAfterChange = false;
     searchAbort?.abort();
     revealAbort?.abort();
     matches = [];
@@ -160,6 +177,25 @@ export function createFindController(adapter: FindAdapter, options: { debounceMs
   });
 
   return {
+    configure(next) {
+      if (disposed || (filters.currentPage === next.currentPage && filters.matchCase === next.matchCase)) return;
+      filters = next;
+      if (!status.query) return;
+      reset();
+      publish({ ...status, searching: true });
+      void search();
+    },
+    replace(text, all) {
+      if (disposed || !adapter.replace || status.searching || !matches[index] || (all && status.capped)) return;
+      searchAbort?.abort();
+      revealAbort?.abort();
+      const result = adapter.replace(all ? matches : [matches[index]!], text);
+      if (!all && !result.changed) index = (index + 1) % matches.length;
+      navigateAfterChange = true;
+      publish({ ...status, searching: true });
+      schedule();
+      return result;
+    },
     setQuery(query) {
       if (disposed || query === status.query) return;
       if (query === '') {
@@ -187,6 +223,7 @@ export function createFindController(adapter: FindAdapter, options: { debounceMs
     },
     clear() {
       if (disposed) return;
+      filters = { matchCase: false, currentPage: false };
       reset();
       if (status !== EMPTY_FIND_STATUS) publish(EMPTY_FIND_STATUS);
     },

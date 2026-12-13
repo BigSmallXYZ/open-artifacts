@@ -6,6 +6,7 @@
  * grid of the choices.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { SHAPE_KIND_LABELS } from '@openartifactsai/whiteboard-core';
 import { SHAPE_MENU_KINDS, gridStep, samePick, shapesButtonTools, shownShapeKind, toolShortcutKey, toolShortcutOf, type ToolName, type ToolPick } from '../lib/tools.ts';
@@ -29,7 +30,7 @@ interface ShapesChoice {
 }
 
 function shapeChoice(kind: (typeof SHAPE_MENU_KINDS)[number]): ShapesChoice {
-  return { pick: { tool: 'shape', kind }, label: SHAPE_KIND_LABELS[kind], icon: <ShapeKindIcon kind={kind} /> };
+  return { pick: { tool: 'shape', kind }, label: uiText(SHAPE_KIND_LABELS[kind]), icon: <ShapeKindIcon kind={kind} /> };
 }
 
 function toolChoice(tool: Exclude<ToolName, 'shape'>, label: string): ShapesChoice {
@@ -39,8 +40,8 @@ function toolChoice(tool: Exclude<ToolName, 'shape'>, label: string): ShapesChoi
 
 /** What the Shapes button offers, in order (the section only on a phone), the arrow drawn as `arrowIcon` when given. */
 function shapesChoices(phone: boolean, arrowIcon?: ReactNode): ShapesChoice[] {
-  const arrow = toolChoice('arrow', 'Arrow');
-  return [...SHAPE_MENU_KINDS.map(shapeChoice), arrowIcon === undefined ? arrow : { ...arrow, icon: arrowIcon }, ...(phone ? [toolChoice('container', 'Section')] : []), toolChoice('table', 'Table')];
+  const arrow = toolChoice('arrow', uiText('Arrow'));
+  return [...SHAPE_MENU_KINDS.map(shapeChoice), arrowIcon === undefined ? arrow : { ...arrow, icon: arrowIcon }, ...(phone ? [toolChoice('container', uiText('Section'))] : []), toolChoice('table', uiText('Table'))];
 }
 
 /** The Shapes button's last choice: the arrow, a section (phone only) or the table, else the shape kind in hand. */
@@ -86,7 +87,7 @@ function gridKeys(event: KeyboardEvent<HTMLElement>, choices: readonly ShapesCho
 function ChoiceGrid({ choices, current, inTray, onPicked }: { choices: readonly ShapesChoice[]; current: ToolPick | undefined; inTray: boolean; onPicked: (pick: ToolPick, byKey: boolean) => void }) {
   const keysOn = usePreferences((state) => state.letterKeys);
   return (
-    <div role="group" aria-label="Shapes" className="grid grid-cols-5 gap-0.5" onKeyDown={(event) => gridKeys(event, choices, onPicked)}>
+    <div role="group" aria-label={uiText("Shapes")} className="grid grid-cols-5 gap-0.5" onKeyDown={(event) => gridKeys(event, choices, onPicked)}>
       {choices.map((choice, index) => (
         <ToolButton
           key={choice.label}
@@ -112,12 +113,12 @@ export function ShapesButton({ touch, phone, shown, onToggle }: { touch: boolean
   const [open, setOpen] = useState(false);
   const pressed = shapesButtonTools(phone).includes(shown) || shown === 'arrow';
   const main = {
-    label: 'Shapes',
-    tip: `Shapes: ${toolPickLabel(pick)}`,
+    label: uiText('Shapes'),
+    tip: uiFormat`Shapes: ${toolPickLabel(pick)}`,
     icon: pick.tool === 'arrow' ? arrowIcon : <ToolPickIcon pick={pick} />,
     shortcut: choiceKey(pick, keysOn),
     pressed,
-    'aria-description': phone ? 'Shows all the shapes, Arrow, Section, and Table' : 'Shows all the shapes, Arrow, and Table',
+    'aria-description': phone ? uiText('Shows all the shapes, Arrow, Section, and Table') : uiText('Shows all the shapes, Arrow, and Table'),
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
       if (event.detail === 0 && !pressed && (touch || pick.tool === 'arrow')) focusTrayOnOpen();
       onToggle(pick);
@@ -130,9 +131,9 @@ export function ShapesButton({ touch, phone, shown, onToggle }: { touch: boolean
     <SplitToolButton
       {...main}
       seat={{ 'data-wb-opener': 'shapes', ...drags }}
-      caretLabel="More shapes"
+      caretLabel={uiText("More shapes")}
       menu={(caret) => (
-        <ChromePopover open={open} onOpenChange={setOpen} side="top" align="start" label="Shapes" className="p-1.5" anchor={() => document.querySelector('.wb-fbar [data-wb-opener="shapes"]')} trigger={caret}>
+        <ChromePopover open={open} onOpenChange={setOpen} side="top" align="start" label={uiText("Shapes")} className="p-1.5" anchor={() => document.querySelector('.wb-fbar [data-wb-opener="shapes"]')} trigger={caret}>
           <ChoiceGrid
             choices={choices}
             current={pick}
@@ -154,7 +155,7 @@ export function ShapesTray({ phone }: { phone: boolean }) {
   const kind = useTool((state) => state.shapeKind);
   const current: ToolPick | undefined = tool === 'shape' ? { tool, kind: shownShapeKind(kind) } : tool === 'table' || tool === 'container' ? { tool } : undefined;
   return (
-    <Tray label="Shapes" opener="shapes">
+    <Tray label={uiText("Shapes")} opener="shapes">
       <ChoiceGrid choices={shapesChoices(phone)} current={current} inTray onPicked={pickChoice} />
     </Tray>
   );

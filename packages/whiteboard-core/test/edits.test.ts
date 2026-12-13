@@ -200,6 +200,32 @@ describe('copies', () => {
     assert.equal(access(pasteElements({ elements: [] }, [embed], 0, 0, false, {}, { access: embedAccessKeys([embed]) })), undefined);
   });
 
+  it('checks an embedded page\u2019s saved input and the destination before retaining a grant', () => {
+    const form: HtmlElement = { type: 'html', id: 'form', x: 10, y: 0, w: 120, h: 120, html: '<p>Menu</p>', state: '{"sort":true}', board: 'change' };
+    const other = { ...form, state: '{"sort":false}' };
+    const paste = (here: HtmlElement[], copy: HtmlElement) => pasteElements({ elements: here }, [copy], 0, 0).content.elements.at(-1) as HtmlElement;
+    assert.equal(paste([form], form).board, 'change');
+    assert.equal(paste([form], other).board, undefined);
+    assert.equal(paste([form], other).state, other.state);
+    const clipboard = { access: embedAccessKeys([form]) };
+    const away = pasteElements({ elements: [] }, [form], 0, 0, true, { from: 'old', here: 'new' }, clipboard);
+    assert.equal((away.content.elements[0] as HtmlElement).board, undefined);
+  });
+
+  it('pastes an inline preview as a card until that exact preview has been allowed here', () => {
+    const card = { type: 'link' as const, id: 'ref', href: 'open-artifacts://artifact/123456789012345678901234567890ab',
+      title: 'Report', x: 20, y: 50, preview: { w: 560, h: 360, editable: true } };
+    const paste = (here: BoardElement[], copy = card) => pasteElements({ elements: here }, [copy], 20, 20).content.elements.at(-1);
+    assert.equal(Object.hasOwn(paste([])!, 'preview'), false);
+    const allowed = paste([card]);
+    assert.deepEqual(allowed?.type === 'link' && allowed.preview, card.preview);
+    const reader = { ...card, preview: { ...card.preview, editable: false } };
+    const fresh = paste([reader]);
+    assert.equal(fresh?.type === 'link' && fresh.preview, undefined);
+    assert.equal(fresh?.type === 'link' && fresh.title, 'Report');
+    assert.equal(Object.hasOwn(paste([card], { ...card, href: card.href + '#sheet-2' })!, 'preview'), false);
+  });
+
   it('restamps pasted stickers and drops copied votes', () => {
     const host = note('n', 0, 0);
     const vote: StickerElement = { type: 'sticker', id: 'v', x: 10, y: 10, w: 48, h: 48, glyph: '🙂', art: FACE_STICKER_ART, authorId: 'u1' };

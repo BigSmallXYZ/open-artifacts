@@ -7,6 +7,7 @@
  * Up or Down curves a lone straight or curved arrow.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   MAX_ARROW_BOW,
   MAX_ELEMENT_SIZE,
@@ -46,14 +47,14 @@ import { currentMeasures } from '../state/measures.ts';
 import { RESIZE_FITTING, resizeHandlesFor, selectionFrame } from './transform.ts';
 
 /** Said when a resize key leaves the selection as it was. */
-export const SIZE_UNCHANGED_MESSAGE = 'Size unchanged';
+export const SIZE_UNCHANGED_MESSAGE = uiText('Size unchanged');
 
 /** Said when no leg of the arrow can move further the way asked. */
-export const ARROW_CANT_BEND_MESSAGE = 'The arrow can’t bend further that way';
+export const ARROW_CANT_BEND_MESSAGE = uiText('The arrow can\u2019t bend further that way');
 
 /** Said after a resize key: the selection's new size. */
 export function resizedMessage(w: number, h: number): string {
-  return `Resized to ${Math.round(w).toLocaleString()} by ${Math.round(h).toLocaleString()}`;
+  return uiFormat`Resized to ${Math.round(w).toLocaleString()} by ${Math.round(h).toLocaleString()}`;
 }
 
 interface ArrowKey {
@@ -154,7 +155,7 @@ export function resizeSelectionByKeys(dw: number, dh: number, repeat = false): b
   // A held key says why only once.
   if (withoutLockedIds(boardElements(), ids).size === 0) return repeat ? false : refuse(LOCKED_MESSAGE);
   const resized = resizedByKeys(dw, dh);
-  if (!resized || !editContent((content) => ({ ...content, elements: resized.elements }), { label: 'Resize' })) {
+  if (!resized || !editContent((content) => ({ ...content, elements: resized.elements }), { label: uiText('Resize') })) {
     announce(SIZE_UNCHANGED_MESSAGE);
     return false;
   }
@@ -181,25 +182,35 @@ export function keyBentArrow(key: string): { arrow: ArrowElement; route: readonl
 
 /** The lone selected straight or curved arrow that ⌥/Alt with Up or Down curves, if any. */
 export function keyBowedArrow(key: string): ArrowElement | undefined {
-  if (key !== 'ArrowUp' && key !== 'ArrowDown') return undefined;
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return undefined;
   const ids = selectedIds();
   if (ids.size !== 1) return undefined;
   const [id] = ids;
   const arrow = id === undefined ? undefined : useBoard.getState().byId.get(id);
-  return arrow?.type === 'arrow' && arrowBow(arrow) !== undefined ? arrow : undefined;
+  if (arrow?.type !== 'arrow' || arrowBow(arrow) === undefined) return undefined;
+  return !arrow.bow && (key === 'ArrowLeft' || key === 'ArrowRight') ? undefined : arrow;
 }
 
 /** Curves a straight or curved arrow one step (`up`: Up; `fine`: Shift, a smaller step) and says how it curves now. */
-export function bowArrowByKeys(arrow: ArrowElement, up: boolean, fine: boolean, repeat = false): boolean {
+export function bowArrowByKeys(arrow: ArrowElement, up: boolean, fine: boolean, repeat = false, along = 0): boolean {
   if (!ensureEditable()) return false;
   if (withoutLockedIds(boardElements(), new Set([arrow.id])).size === 0) return repeat ? false : refuse(LOCKED_MESSAGE);
   const straight = arrowGeometry({ ...arrow, bow: 0 }, useBoard.getState().byId, layoutBoxResolver(currentMeasures()));
   if (straight === undefined) return false;
   const [from, to] = [{ x: straight.x1, y: straight.y1 }, { x: straight.x2, y: straight.y2 }];
   const bow = arrow.bow ?? 0;
+  if (along && bow) {
+    const next = (arrow.bowAt ?? 0.5) + along * (fine ? 0.01 : 0.05);
+    const half = MAX_ARROW_BOW / 2;
+    const at = Math.round(1000 * Math.max(0.5 - half, Math.min(0.5 + half, next))) / 1000;
+    if (at !== (arrow.bowAt ?? 0.5))
+      editContent((content) => ({ ...content, elements: content.elements.map((e) => e.id === arrow.id && e.type === 'arrow' ? setArrowBow(e, bow, at) : e) }), { label: uiText('Move arrow route') });
+    announce(uiFormat`Curve at ${Math.round(at * 100)}%`);
+    return true;
+  }
   const next = keyedBow(bow, up, fine, from, to);
   const unchanged = next === bow && Math.abs(next) === MAX_ARROW_BOW;
-  const curved = unchanged || editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrow.id && element.type === 'arrow' ? setArrowBow(element, next) : element)) }), { label: 'Move arrow route' });
+  const curved = unchanged || editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrow.id && element.type === 'arrow' ? setArrowBow(element, next, element.bowAt) : element)) }), { label: uiText('Move arrow route') });
   if (curved) announce(next === 0 ? arrowShapeLabel('straight') : curvedBowMessage(next, from, to));
   return curved;
 }
@@ -239,7 +250,7 @@ export function moveArrowLegByKeys(bent: { arrow: ArrowElement; route: readonly 
       const bends = bendsForDraggedSegment(arrow, route, leg, from[0] + way[0] * step * n, from[1] + way[1] * step * n, 0.5, board, layoutBox);
       if (bends === undefined || bends === 'same') continue;
       const moved = editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrow.id && element.type === 'arrow' ? setArrowBends(element, bends ?? undefined) : element)) }), {
-        label: 'Move arrow route',
+        label: uiText('Move arrow route'),
       });
       if (!moved) break;
       lastLeg = { id: arrow.id, leg, of: route.length };

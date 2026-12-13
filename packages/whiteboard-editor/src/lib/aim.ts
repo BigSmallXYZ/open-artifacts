@@ -11,6 +11,7 @@
  * keys, and where a carried selection lands by an item.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   ELEMENT_KIND_AFFORDANCES,
   arrowEndIds,
@@ -41,11 +42,11 @@ export type CarryHow = 'beside' | 'inside' | 'on';
 /** The words of aiming that name the place key. */
 function placeKeyWords(key: string) {
   return {
-    how: `Click an item, or use Tab and ${key}.`,
-    howToPlace: `Click a place, or use Tab, arrow keys, and ${key}.`,
-    howToSpot: `Click a place, or use arrow keys and ${key}.`,
-    moving: `Moving: arrow keys to move, Tab to go next to an item or into a section, ${key} to place, Escape to cancel.`,
-    gathering: `Selecting: Tab for the next item, ${key} to add or remove it, Escape when done.`,
+    how: uiFormat`Click an item, or use Tab and ${key}.`,
+    howToPlace: uiFormat`Click a place, or use Tab, arrow keys, and ${key}.`,
+    howToSpot: uiFormat`Click a place, or use arrow keys and ${key}.`,
+    moving: uiFormat`Moving: arrow keys to move, Tab to go next to an item or into a section, ${key} to place, Escape to cancel.`,
+    gathering: uiFormat`Selecting: Tab for the next item, ${key} to add or remove it, Escape when done.`,
   };
 }
 
@@ -53,29 +54,29 @@ function placeKeyWords(key: string) {
 export function aimWords(key: string = hintKeyNames().enter) {
   return {
     ...placeKeyWords(key),
-    resize: 'Resize…',
-    connect: 'Connect to…',
-    moveStart: 'Move arrow start…',
-    moveEnd: 'Move arrow end…',
-    chooseStart: 'Choose where the arrow starts',
-    chooseEnd: 'Choose where the arrow ends',
-    cancel: 'Cancel',
-    canceled: 'Canceled',
-    moveCanceled: (then: string): string => `Move canceled. ${then}`,
-    free: 'On the board, not attached to an item',
-    move: 'Move…',
-    choosePlace: 'Choose a new place',
-    reshape: 'Reshape arrow',
-    bend: 'Bend arrow…',
-    chooseBend: 'Choose where the arrow bends',
-    tapToPlace: 'Tap a place.',
-    placed: 'Placed',
-    sizeAndTurn: 'Resize and rotate…',
-    turn: 'Rotate…',
-    more: 'Select more…',
-    chooseMore: 'Select or deselect items',
-    done: 'Done',
-    withinPage: 'Within this page…',
+    resize: uiText('Resize\u2026'),
+    connect: uiText('Connect to\u2026'),
+    moveStart: uiText('Move arrow start\u2026'),
+    moveEnd: uiText('Move arrow end\u2026'),
+    chooseStart: uiText('Choose where the arrow starts'),
+    chooseEnd: uiText('Choose where the arrow ends'),
+    cancel: uiText('Cancel'),
+    canceled: uiText('Canceled'),
+    moveCanceled: (then: string): string => uiFormat`Move canceled. ${then}`,
+    free: uiText('On the board, not attached to an item'),
+    move: uiText('Move\u2026'),
+    choosePlace: uiText('Choose a new place'),
+    reshape: uiText('Reshape arrow'),
+    bend: uiText('Bend arrow\u2026'),
+    chooseBend: uiText('Choose where the arrow bends'),
+    tapToPlace: uiText('Tap a place.'),
+    placed: uiText('Placed'),
+    sizeAndTurn: uiText('Resize and rotate\u2026'),
+    turn: uiText('Rotate\u2026'),
+    more: uiText('Select more\u2026'),
+    chooseMore: uiText('Select or deselect items'),
+    done: uiText('Done'),
+    withinPage: uiText('Within this page\u2026'),
   };
 }
 
@@ -106,36 +107,36 @@ export function aimCommandLabel(command: AimCommand): string {
 
 /** Said when a carried selection is placed by an item, or left or entered a section. */
 export function placedByMessage(how: CarryHow | 'out', name: string): string {
-  if (how === 'inside') return `Placed in ${name}`;
-  if (how === 'out') return `Placed outside ${name}`;
-  return how === 'on' ? `Placed on ${name}` : `Placed next to ${name}`;
+  if (how === 'inside') return uiFormat`Placed in ${name}`;
+  if (how === 'out') return uiFormat`Placed outside ${name}`;
+  return how === 'on' ? uiFormat`Placed on ${name}` : uiFormat`Placed next to ${name}`;
 }
 
 /** Said as items are added to or taken out of the selection, and when selecting ends. */
 export function gatheredMessage(how: 'added' | 'removed' | 'done', count: number): string {
-  const lead = how === 'added' ? 'Added' : how === 'removed' ? 'Removed' : 'Done selecting';
-  return `${lead}, ${count.toLocaleString()} ${count === 1 ? 'item' : 'items'} selected`;
+  const lead = how === 'added' ? uiText('Added') : how === 'removed' ? uiText('Removed') : uiText('Done selecting');
+  return (count === 1 ? uiFormat`${lead}, ${count.toLocaleString()} item selected` : uiFormat`${lead}, ${count.toLocaleString()} items selected`);
 }
 
 /** The name of an item's side. */
 export function sideWords(side: ArrowSide): string {
-  return `${side[0]!.toUpperCase()}${side.slice(1)} side`;
+  return uiFormat`${side[0]!.toUpperCase()}${side.slice(1)} side`;
 }
 
 /** Said once an arrow end was moved. */
 export function endMovedMessage(end: ArrowEndName): string {
-  return `Arrow ${end === 'from' ? 'start' : 'end'} moved`;
+  return (end === 'from' ? uiFormat`Arrow start moved` : uiFormat`Arrow end moved`);
 }
 
 /** What to do while an arrow end is aimed. */
 export function endAimWords(end: ArrowEndName, key: string = hintKeyNames().enter): string {
-  return `Arrow ${end === 'from' ? 'start' : 'end'}: Tab to pick an item, arrow keys to pick a side or move off it, ${key} to place, Escape to cancel.`;
+  return (end === 'from' ? uiFormat`Arrow start: Tab to pick an item, arrow keys to pick a side or move off it, ${key} to place, Escape to cancel.` : uiFormat`Arrow end: Tab to pick an item, arrow keys to pick a side or move off it, ${key} to place, Escape to cancel.`);
 }
 
 /** Said when an arrow key moved what is aimed, by the way it moved. */
 export function movedWords(dx: number, dy: number): string {
-  if (dx !== 0) return dx < 0 ? 'Moved left' : 'Moved right';
-  return dy < 0 ? 'Moved up' : 'Moved down';
+  if (dx !== 0) return dx < 0 ? uiText('Moved left') : uiText('Moved right');
+  return dy < 0 ? uiText('Moved up') : uiText('Moved down');
 }
 
 /** The hints said for the item the keyboard is on while aiming. */
@@ -143,14 +144,14 @@ export type AimHintKey = 'carried' | 'beside' | 'inside' | 'on' | 'spot' | 'gath
 
 /** The words of each aiming hint. */
 export function aimHintTexts(key: string = hintKeyNames().enter): Readonly<Record<AimHintKey, string>> {
-  const rest = 'arrow keys to move, Tab for the next item, Escape to cancel.';
+  const rest = uiText('arrow keys to move, Tab for the next item, Escape to cancel.');
   return {
-    carried: `Arrow keys to move, Tab to go next to an item or into a section, ${key} to place, Escape to cancel.`,
-    beside: `${key} to place next to this item, ${rest}`,
-    inside: `${key} to place in this section, ${rest}`,
-    on: `${key} to place on this item, ${rest}`,
-    spot: `Arrow keys to move, ${key} to place, Escape to cancel.`,
-    gather: `${key} to add or remove this item, Tab for the next item, Escape when done.`,
+    carried: uiFormat`Arrow keys to move, Tab to go next to an item or into a section, ${key} to place, Escape to cancel.`,
+    beside: uiFormat`${key} to place next to this item, ${rest}`,
+    inside: uiFormat`${key} to place in this section, ${rest}`,
+    on: uiFormat`${key} to place on this item, ${rest}`,
+    spot: uiFormat`Arrow keys to move, ${key} to place, Escape to cancel.`,
+    gather: uiFormat`${key} to add or remove this item, Tab for the next item, Escape when done.`,
   };
 }
 
@@ -174,7 +175,7 @@ export function aimCommandsFor(selected: readonly BoardElement[], bends: (arrow:
     commands.push('move-start', 'move-end');
     if (bends(sole)) commands.push('bend');
   } else {
-    const sized = selected.some((element) => ELEMENT_KIND_AFFORDANCES[element.type].resizes && (sole !== undefined || element.type !== 'text'));
+    const sized = selected.some((element) => ((element.type === 'link' && element.preview !== undefined) || ELEMENT_KIND_AFFORDANCES[element.type].resizes) && (sole !== undefined || element.type !== 'text'));
     const turned = selected.some(isRotatableElement) && selected.every((element) => element.type === 'arrow' || isRotatableElement(element));
     if (sized) commands.push(turned ? 'size-turn' : 'resize');
     else if (turned) commands.push('turn');

@@ -9,6 +9,7 @@
  * scenes are drawn by `tip-scenes.ts`. Viewers and commenters see neither.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isApplePlatform } from '../lib/tools.ts';
 import { useAgent } from '../services/agent.ts';
@@ -110,7 +111,7 @@ function EmptyBoardTip({ touch, name, slash, chance, gone, onUp, onShown }: Empt
       <div aria-hidden="true" className="wb-empty-tip" data-up={up && !gone ? '' : undefined}>
         {scene === undefined || goneAtMount ? null : <TipScene scene={scene} name={name} mac={mac} rest={reduced} />}
         <p className="wb-empty-line">
-          <span className="wb-empty-label">Tip</span> {before}
+          <span className="wb-empty-label">{uiText("Tip")}</span> {before}
           {keys === undefined ? null : (
             <span className="wb-empty-keys">
               {keys.map((key) => (

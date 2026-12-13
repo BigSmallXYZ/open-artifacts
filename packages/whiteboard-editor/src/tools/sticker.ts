@@ -17,6 +17,7 @@
  * the middle of the view.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   DEFAULT_STICKER_SIZE,
   DRAWN_STICKER_GLYPH,
@@ -195,7 +196,7 @@ function writeSticker(sticker: StickerElement, key: string): boolean {
       content.elements.some((element) => element.id === sticker.id)
         ? { ...content, elements: content.elements.map((element) => (element.id === sticker.id ? sticker : element)) }
         : { ...content, elements: [...content.elements, sticker] },
-    { label: 'Add sticker', coalesce: key },
+    { label: uiText('Add sticker'), coalesce: key },
   );
 }
 
@@ -235,7 +236,7 @@ let lastPlaced: { at: number; screen: Point } | null = null;
 /** Places a copy of a picture centered on a point and puts the tool down. Returns its id. */
 export function placePictureCopy(picture: ImageElement, center: Point): ElementId | undefined {
   const copy = pictureCopyAt(picture, center);
-  if (!placeElement(copy, { label: 'Add image', keepTool: true })) return undefined;
+  if (!placeElement(copy, { label: uiText('Add image'), keepTool: true })) return undefined;
   useTool.getState().pick({ tool: 'select' });
   return copy.id;
 }
@@ -295,7 +296,7 @@ export function stickerPress(sample: PointerSample): Gesture | null {
     },
     cancel() {
       stopHold();
-      editContent((content) => ({ ...content, elements: content.elements.filter((element) => element.id !== sticker.id) }), { label: 'Add sticker', coalesce: key });
+      editContent((content) => ({ ...content, elements: content.elements.filter((element) => element.id !== sticker.id) }), { label: uiText('Add sticker'), coalesce: key });
     },
   };
 }

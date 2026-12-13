@@ -3,6 +3,7 @@
  * how documents compose back into a board.
  *
  * ```
+ * board/style           {pinnedStyle?}   preference for future illustrations
  * board/meta            {v: 1, title, order: [id…]}   drawing order, back to front
  * elements/<id>         one element, without its id
  * board/claim-<key>     an agent claim: {x, y, w, h} and/or {ids}
@@ -20,8 +21,10 @@
  * without conflicts; the order list lives in one small document.
  */
 
+import { MEETING_PATH, projectMeeting } from './meeting.ts';
 import type { DocumentMap, DocumentValue } from '@openartifactsai/live-store/engine';
 import { ELEMENT_ID_PATTERN, MAX_BOARD_ELEMENTS, type Board, type BoardContent, type BoardElement, type BoardInk, type ClaimedArea, type DrawingStyle, type ElementId, type HexColor, type StoredElement, type TimerFields } from './schema.ts';
+import { storedStickerOrder } from './table-stickers.ts';
 import { persistedElementByDerived, persistedElementOf } from './derived.ts';
 import { isDrawingStyle } from './drawn-svg/looks.ts';
 import { EMPTY_SVG_DATA_URL, decodeSvgDataUrl, normalizeImageSource, svgBase64ToTextDataUrl } from './image-source.ts';
@@ -34,6 +37,16 @@ import { drawingLayersOf } from './drawn-svg/layers.ts';
 
 /** The meta document: title and drawing order. */
 export const BOARD_META_PATH = 'board/meta';
+export const BOARD_STYLE_PATH = 'board/style';
+
+/** Older boards store their pin alongside the title. Clearing a pin also
+ * clears that field so it cannot resurface the next time the board opens. */
+export function pinnedDrawingStyle(records?: DocumentMap): DrawingStyle | false | undefined {
+  const pin = records?.get(BOARD_STYLE_PATH)?.pinnedStyle;
+  if (pin === false || isDrawingStyle(pin)) return pin;
+  const previous = records?.get(BOARD_META_PATH)?.pinnedStyle;
+  return isDrawingStyle(previous) ? previous : undefined;
+}
 /** The collection of element documents. */
 export const ELEMENTS_COLLECTION = 'elements';
 /** The shared timer document. */
@@ -45,7 +58,7 @@ export const BOARD_GRID_PATH = 'board/grid';
 /** Prefix of agent claim documents (`board/claim-<key>`). */
 export const BOARD_CLAIM_PREFIX = 'board/claim-';
 /** Collections the board reads. */
-export const BOARD_COLLECTIONS = [ELEMENTS_COLLECTION, PAINT_COLLECTION, 'board'] as const;
+export const BOARD_COLLECTIONS = [ELEMENTS_COLLECTION, PAINT_COLLECTION, 'board', 'layout'] as const;
 /** Largest single document the page writes. */
 export const MAX_SYNC_RECORD_BYTES = 204_800;
 /** Deepest document the page writes. */
@@ -221,13 +234,19 @@ export function decomposeBoard(board: Board, previous?: DocumentMap, carry?: Ord
     const named = namedPaintPaths(previous);
     for (const [path, value] of previous) if (path.startsWith(`${PAINT_COLLECTION}/`) && !documents.has(path) && !named.has(path)) documents.set(path, value);
   }
+  // Editors project the supplied sequence, but only producers change those inputs.
+  if (previous) for (const [path, record] of previous) if (path.startsWith('layout/')) documents.set(path, record);
+  const state = board.content.meeting ?? previous?.get(MEETING_PATH);
+  if (state) documents.set(MEETING_PATH, reuseUnchanged(previous, MEETING_PATH, { ...state }));
   const previousMeta = previous?.get(BOARD_META_PATH);
   const version = previousMeta?.v;
-  // A board that does not say (built elsewhere, not from this store) keeps the stored pin; `false` takes it off.
-  const pinnedStyle = board.content.pinnedStyle ?? (isDrawingStyle(previousMeta?.pinnedStyle) ? previousMeta.pinnedStyle : undefined);
+  const pin = board.content.pinnedStyle;
+  const changedPin = pin !== undefined && pin !== pinnedDrawingStyle(previous);
+  const settings = changedPin ? (pin === false ? {} : { pinnedStyle: pin }) : previous?.get(BOARD_STYLE_PATH);
+  if (settings !== undefined) documents.set(BOARD_STYLE_PATH, reuseUnchanged(previous, BOARD_STYLE_PATH, settings));
   const meta: BoardMetaRecord = {
-    ...createBoardMetaRecord(board.title, applyOrderCarry(order, carry), typeof version === 'number' && version > 1 ? version : 1),
-    ...(pinnedStyle !== undefined && pinnedStyle !== false ? { pinnedStyle } : {}),
+    ...createBoardMetaRecord(board.title, applyOrderCarry(storedStickerOrder.get(board.content.elements) ?? order, carry), typeof version === 'number' && version > 1 ? version : 1),
+    ...(!changedPin && isDrawingStyle(previousMeta?.pinnedStyle) ? { pinnedStyle: previousMeta.pinnedStyle } : {}),
   };
   documents.set(BOARD_META_PATH, reuseUnchanged(previous, BOARD_META_PATH, meta as unknown as DocumentValue));
   const timer =
@@ -325,16 +344,16 @@ export function composeBoard(documents: DocumentMap): ComposedBoard {
     ...(typeof snap === 'boolean' ? { snap } : {}),
     ...(inks !== undefined ? { inks } : {}),
     claimed,
-    ...(isDrawingStyle(meta?.pinnedStyle) ? { pinnedStyle: meta.pinnedStyle } : {}),
+    ...(pinnedDrawingStyle(documents) === undefined ? {} : { pinnedStyle: pinnedDrawingStyle(documents) }),
     ...(pages !== undefined ? { pages } : {}),
     paged,
   };
-  return { title: typeof meta?.title === 'string' ? meta.title : '', content, carry: { after }, dangling };
+  return { title: typeof meta?.title === 'string' ? meta.title : '', content: projectMeeting(content, documents), carry: { after }, dangling };
 }
 
 /** True for documents that are always replaced whole (never patched). */
 export function isReplaceOnlyPath(path: string): boolean {
-  return path === BOARD_TIMER_PATH || path === BOARD_GRID_PATH;
+  return path === MEETING_PATH || path === BOARD_TIMER_PATH || path === BOARD_GRID_PATH || path === BOARD_STYLE_PATH;
 }
 
 /** Why a board stops saving once its documents outgrow {@link MAX_SYNC_BOARD_BYTES}. */
@@ -378,3 +397,14 @@ export const BOARD_RECORD_CODEC: DocumentCodec<Board> = {
   replaceOnly: isReplaceOnlyPath,
   refuse: refuseDocument,
 };
+
+/** Preflight a generated edit before it touches local history or sync.
+ * Use the same escaped sizes as the record writer, over every page. */
+export function boardFitsStorage(board: Board): boolean {
+  let bytes = 0;
+  for (const [path, value] of decomposeBoard(board)) {
+    bytes += escapedJsonByteLength(value);
+    if (bytes > MAX_SYNC_BOARD_BYTES || refuseDocument(path, value, 0) !== undefined) return false;
+  }
+  return true;
+}

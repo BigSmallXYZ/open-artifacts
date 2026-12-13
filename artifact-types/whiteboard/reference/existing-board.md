@@ -70,11 +70,22 @@ them.
 A question that need not hold you up can go on the board, where anyone may answer it whenever they like while you build
 on your best guess. Your reply reaches one person; the rest of the team only sees the board. So every guess you made, and every question
 you would otherwise ask in the conversation, belongs here, also when you are answering a follow-up. Under a heading (say "Open questions"), write each question as a `text`, and right under it, at the
-same `x` and `wrap`, a `text` with empty `text` and your guess as its `placeholder`: the guess shows faint until
-someone types an answer over it, so a line still faint means the guess stands. Give the heading, the questions and the
+same `x` and `wrap`, leave a `text` element empty and give it a short `placeholder`. Allow a second line
+of space for the question. Use a useful example or the kind of answer needed as the hint. Faint words
+are a prompt. Only a saved answer confirms a decision. Give the heading, the questions and the
 answer lines, and nothing else, one fresh id in `groups`, so that an answer growing taller pushes the lines below it
 down. Nobody tells you when an answer arrives: each time a new request concerns this board or what is built on it,
 `read-db` the answer lines that were still empty and use what they say now.
+
+For example, these two element documents leave room for the question to wrap. Put them under a
+heading with the same `groups` id. Re-read the answer before using it in a later request.
+
+```json
+[
+  { "type": "text", "x": 48, "y": 76, "wrap": 360, "groups": ["answers"], "text": "How many places should we reserve?" },
+  { "type": "text", "x": 48, "y": 146, "wrap": 360, "groups": ["answers"], "text": "", "placeholder": "Number of guests" }
+]
+```
 
 A stored record of type `form` is a question card from an earlier release: the page no longer draws it, so
 nobody sees it on the board. Leave it alone unless the person asks you to remove it.

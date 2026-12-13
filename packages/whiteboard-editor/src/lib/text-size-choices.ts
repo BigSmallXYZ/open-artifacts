@@ -3,6 +3,7 @@
  * common sizes plus the ones in use; once a whole number is typed, every
  * size in range that starts with it.
  */
+import { uiFormat } from '../i18n/locale.ts';
 import { plainDigits } from '@openartifactsai/ui/number-entry';
 
 /** Sizes offered before anything is typed, pixels: every even size up to 20, then ever wider steps up to 200. */
@@ -34,5 +35,5 @@ export function textSizeChoices(typed: string, kept: readonly (number | undefine
 
 /** What the list says when nothing it offers fits what was typed. */
 export function wholeSizeMessage(min: number, max: number): string {
-  return `Enter a whole number from ${min.toLocaleString('en-US')} to ${max.toLocaleString('en-US')}.`;
+  return uiFormat`Enter a whole number from ${min.toLocaleString('en-US')} to ${max.toLocaleString('en-US')}.`;
 }

@@ -47,6 +47,7 @@
  * embed's page; Escape always goes through and ends the entry.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { EMBED_BOARD_LIMITS, MAX_HTML_STATE_CHARS } from '@openartifactsai/whiteboard-core';
 
 /** The Content Security Policy of every embed: inline code only, nothing from the network. */
@@ -70,7 +71,7 @@ const REFUSED_MARKUP = /<\s*(?:iframe|frame|frameset|object|embed|portal|fencedf
 
 /** Why an embed's HTML is not run, or `undefined` when it may run. */
 export function embedRefusal(html: string): string | undefined {
-  return REFUSED_MARKUP.test(html) ? 'It contains frames, plugins or linked files, which embeds can’t use.' : undefined;
+  return REFUSED_MARKUP.test(html) ? uiText('It contains frames, plugins or linked files, which embeds can\u2019t use.') : undefined;
 }
 
 /** A message from an embed: save this state. */
@@ -431,14 +432,14 @@ export function createFloodGuard(limit = EMBED_FLOOD_LIMIT, windowMs = 1000): { 
 
 /** What the view of a stopped embed says. */
 export const EMBED_STOP_MESSAGES = {
-  navigated: 'Web embed disabled. It navigated away from its content. Reopen the board to run it again.',
-  flooded: 'Web embed disabled. It sent the board more than it can handle. Reopen the board to run it again.',
-  silent: 'Web embed stopped. It wasn’t responding.',
-  keyboard: 'Web embed disabled: It kept taking over the keyboard.',
+  navigated: uiText('Web embed disabled. It navigated away from its content. Reopen the board to run it again.'),
+  flooded: uiText('Web embed disabled. It sent the board more than it can handle. Reopen the board to run it again.'),
+  silent: uiText('Web embed stopped. It wasn\u2019t responding.'),
+  keyboard: uiText('Web embed disabled: It kept taking over the keyboard.'),
 } as const;
 
 /** What the view of an embed whose HTML is refused says. */
-export const EMBED_REFUSED_MESSAGE = 'This embed could not be shown safely. Ask the agent to rewrite it without iframe, link or noscript elements, or the word shadowrootmode.';
+export const EMBED_REFUSED_MESSAGE = uiText('This embed could not be shown safely. Ask the agent to rewrite it without iframe, link or noscript elements, or the word shadowrootmode.');
 
 /** A reason an embed was stopped. */
 export type EmbedStopReason = keyof typeof EMBED_STOP_MESSAGES;
@@ -465,12 +466,12 @@ export function announcedEmbedTitle(title: string | undefined): string | undefin
 export function embedKeyboardStopMessage(title: string | undefined, key: string): string {
   const name = announcedEmbedTitle(title);
   return name === undefined
-    ? `A web embed was disabled: It kept taking over the keyboard. Press ${key} on it to run it again.`
-    : `${name} was disabled: It kept taking over the keyboard. Press ${key} on it to run it again.`;
+    ? uiFormat`A web embed was disabled: It kept taking over the keyboard. Press ${key} on it to run it again.`
+    : uiFormat`${name} was disabled: It kept taking over the keyboard. Press ${key} on it to run it again.`;
 }
 
 /** Said when a stopped embed runs again. */
-export const EMBED_RUNS_AGAIN_MESSAGE = 'The web embed runs again.';
+export const EMBED_RUNS_AGAIN_MESSAGE = uiText('The web embed runs again.');
 
 /** What an embed is showing now, as the keyboard and screen readers know it. */
 export type EmbedShown = 'runs' | 'starting' | 'hung' | 'stopped' | 'off';
@@ -483,23 +484,23 @@ export const EMBED_SILENT_STOPS_SAY_MS = 1200;
 
 /** What the board says and shows about an embed that stopped answering. */
 export const EMBED_SILENCE_MESSAGES = {
-  starting: 'Starting…',
-  hung: 'This web embed isn’t responding.',
-  hungLeft: 'The web embed isn’t responding. You’re back on the board.',
-  responding: 'The web embed is responding again.',
+  starting: uiText('Starting\u2026'),
+  hung: uiText('This web embed isn\u2019t responding.'),
+  hungLeft: uiText('The web embed isn\u2019t responding. You\u2019re back on the board.'),
+  responding: uiText('The web embed is responding again.'),
   /** Said once for the embeds stopped together. */
   stopped: (count: number): string =>
-    count === 1 ? 'The board stopped a web embed. It wasn’t responding.' : `The board stopped ${count.toLocaleString('en-US')} web embeds. They weren’t responding.`,
+    count === 1 ? uiText('The board stopped a web embed. It wasn\u2019t responding.') : uiFormat`The board stopped ${count.toLocaleString('en-US')} web embeds. They weren\u2019t responding.`,
   /** The keyboard came back from an embed that took it: on the embed (`onIt`) or elsewhere. */
   takenBack: (onIt: boolean, enter: string): string =>
-    onIt ? `Back on the board. To use the web embed, press ${enter} on it.` : `Moved back out of the web embed. To use it, go to it on the board and press ${enter}.`,
+    onIt ? uiFormat`Back on the board. To use the web embed, press ${enter} on it.` : uiFormat`Moved back out of the web embed. To use it, go to it on the board and press ${enter}.`,
 } as const;
 
 /** An embed item's spoken name while it is not running normally. */
 export function embedItemName(name: string, shown: EmbedShown | undefined): string {
-  if (shown === 'off') return `${name}, disabled`;
-  if (shown === 'hung') return `${name}, not responding`;
-  if (shown === 'stopped') return `${name}, stopped`;
+  if (shown === 'off') return uiFormat`${name}, disabled`;
+  if (shown === 'hung') return uiFormat`${name}, not responding`;
+  if (shown === 'stopped') return uiFormat`${name}, stopped`;
   return name;
 }
 

@@ -8,6 +8,7 @@
  * Names and chat come from peers: rendered as text only.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useMemo } from 'react';
 import { boardToScreen, type Point } from '../lib/camera.ts';
 import { panToPoint } from '../services/viewport.ts';
@@ -113,7 +114,7 @@ export function PeerCursors() {
           </div>
         ))}
       {outside.length > 0 ? (
-        <div role="group" aria-label="Cursors outside your view" className="wb-edge-marks" data-wb-chrome="">
+        <div role="group" aria-label={uiText("Cursors outside your view")} className="wb-edge-marks" data-wb-chrome="">
           {outside.map(({ peer, at }) => {
             const mark = edgePoint(at, width, height, insets.top, insets.bottom);
             return (
@@ -121,13 +122,13 @@ export function PeerCursors() {
                 key={peer.id}
                 type="button"
                 className="wb-edge-mark"
-                aria-label={`Go to ${peer.name}`}
-                title={`Go to ${peer.name}`}
+                aria-label={uiFormat`Go to ${peer.name}`}
+                title={uiFormat`Go to ${peer.name}`}
                 style={{ transform: `translate(${mark.x}px, ${mark.y}px)`, ['--wb-peer' as string]: peer.color }}
                 onClick={() => {
                   if (!peer.pointer) return;
                   panToPoint(peer.pointer);
-                  announce(`Your view moved to ${peer.name}.`);
+                  announce(uiFormat`Your view moved to ${peer.name}.`);
                 }}
               >
                 {shortName(peer.name)}

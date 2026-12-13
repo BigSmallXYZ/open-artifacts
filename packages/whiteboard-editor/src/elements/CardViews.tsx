@@ -3,6 +3,7 @@
  * tables and shared countdown timers.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppWindow,
@@ -20,12 +21,12 @@ import {
   Presentation,
   RotateCcw,
   Shapes,
+  Sheet,
   type LucideIcon,
 } from 'lucide-react';
 import { IconButton } from '@openartifactsai/ui';
 import {
   DELETED_PAGE_NAME,
-  LINK_CARD_SIZE,
   PAGE_CARD_SIZE,
   PAGE_CARD_TOP_LEVEL,
   TABLE_CELL_PADDING,
@@ -48,6 +49,7 @@ import {
   isTimerRunning,
   isTimerUnstarted,
   tableCellPaints,
+  tableHeatLevels,
   tableCellTextAlign,
   tableCellValue,
   tableColumnIds,
@@ -65,9 +67,13 @@ import {
   type TableElement,
   type TimerElement,
 } from '@openartifactsai/whiteboard-core';
+import { cellDetails, colorKey } from '../lib/color-key.ts';
+import { cellPaintDescription, tableColorKey } from '../lib/table-heat.ts';
 import { TABLE_LINE_COLORS, TABLE_RADIUS, tableHeadColors, tableHeadWeight, tableTintDividers, type TableCellDividers } from '../export/look.ts';
 import { announce } from '../services/announce.ts';
 import { TABLE_EDITOR_HINT, flushTableCell, pasteTableCells, typeTableCell } from '../services/table-edits.ts';
+import { linkedKind, useLinkInfo } from '../services/linked-artifacts.ts';
+import { ArtifactFrame } from './ArtifactFrame.tsx';
 import { maybeSession } from '../services/session.ts';
 import { updateElements, useBoard } from '../state/board.ts';
 import { useColorScheme } from '../state/theme.ts';
@@ -95,6 +101,7 @@ const LINK_ICONS: Readonly<Record<LinkKind, LucideIcon>> = {
   'design-system': Palette,
   slides: Presentation,
   doc: FileText,
+  sheet: Sheet,
   dashboard: LayoutDashboard,
   motion: Clapperboard,
   web: Globe,
@@ -181,11 +188,14 @@ const LinkCardView = memo(function LinkCardView({ element }: { element: LinkElem
   const item = useItemProps(element);
   const anchored = boardLinkElement(element.href);
   const linked = useBoard((state) => (anchored === undefined ? undefined : state.byId.get(anchored)));
-  const { title, subtitle, gone } = linkCardFace(element, anchored === undefined || linked === undefined ? EMPTY_BY_ID : new Map([[anchored, linked]]), thisBoardId());
-  const Icon = anchored !== undefined ? LocateFixed : ((element.kind !== undefined ? LINK_ICONS[element.kind] : undefined) ?? AppWindow);
+  const info = useLinkInfo(element.href);
+  const kind = info ? linkedKind(info.type) ?? element.kind : element.kind;
+  const display = info ? { ...element, title: info.title || element.title, ...(kind ? { kind } : {}) } : element;
+  const { title, subtitle, gone } = linkCardFace(display, anchored === undefined || linked === undefined ? EMPTY_BY_ID : new Map([[anchored, linked]]), thisBoardId());
+  const Icon = anchored !== undefined ? LocateFixed : ((kind !== undefined ? LINK_ICONS[kind] : undefined) ?? AppWindow);
   const Go = anchored !== undefined ? ArrowRight : ArrowUpRight;
   const target = boardLinkTarget(element.href);
-  const style: ViewStyle = { left: element.x, top: element.y, width: LINK_CARD_SIZE.w, height: LINK_CARD_SIZE.h, ...rotationStyle(element) };
+  const style: ViewStyle = { left: element.x, top: element.y, width: linkCardSize(element).w, height: linkCardSize(element).h, ...rotationStyle(element) };
   const face = (
     <>
       <span className="al-icon" aria-hidden="true">
@@ -201,7 +211,7 @@ const LinkCardView = memo(function LinkCardView({ element }: { element: LinkElem
     </>
   );
   return (
-    <div {...item} className={gone ? 'wb-el wb-link wb-link-gone' : 'wb-el wb-link'} {...(anchored !== undefined ? { 'data-wb-anchor': anchored } : {})} style={style}>
+    <div {...item} data-wb-inline={element.preview ? '' : undefined} className={gone ? 'wb-el wb-link wb-link-gone' : 'wb-el wb-link'} {...(anchored !== undefined ? { 'data-wb-anchor': anchored } : {})} style={style}>
       {target !== undefined ? (
         <PassiveLink href={target} link={element.href} className="al-face">
           {face}
@@ -211,6 +221,7 @@ const LinkCardView = memo(function LinkCardView({ element }: { element: LinkElem
           {face}
         </div>
       )}
+      {element.preview && <ArtifactFrame item={element} />}
     </div>
   );
 });
@@ -235,10 +246,13 @@ export const TableView = memo(function TableView({ element }: { element: TableEl
   const scheme = useColorScheme();
   const item = useItemProps(element);
   const editing = useEditing(element.id, 'cell');
-  const ref = useMeasureNode<HTMLDivElement>(element.id, 'h', `${JSON.stringify(element.rows)}|${JSON.stringify(element.cols)}|${element.size ?? ''}|${editing?.row ?? ''}`);
+  const ref = useMeasureNode<HTMLDivElement>(element.id, 'table', `${JSON.stringify(element.rows)}|${JSON.stringify(element.cols)}|${element.size ?? ''}|${editing?.row ?? ''}`);
   const columns = tableColumnIds(element);
   const rows = tableRowIds(element);
   const head = tableHeadColors(element, scheme);
+  const levels = useMemo(() => tableHeatLevels(element), [element]);
+  const key = useMemo(() => tableColorKey(element, levels), [element, levels]);
+  const legend = useBoard(state => colorKey(state.board.content.elements));
   const paints = useMemo(() => tableCellPaints(element, scheme), [element, scheme]);
   // The column the size fields work on.
   const meant = useSizeFields((state) => (state.open?.column?.table === element.id ? state.open.column.col : undefined));
@@ -263,7 +277,7 @@ export const TableView = memo(function TableView({ element }: { element: TableEl
   const font = { px, weight: 400, bold: 700 };
   const controls = useTableControls(element);
   return (
-    <div {...item} ref={ref} className="wb-el wb-table" data-boxed="" style={style}>
+    <div {...item} ref={ref} aria-description={key || undefined} className="wb-el wb-table" data-boxed="" style={style}>
       <div className="wb-table-frame">
         <table>
           <colgroup>
@@ -281,9 +295,14 @@ export const TableView = memo(function TableView({ element }: { element: TableEl
                     const Cell = isHead ? 'th' : 'td';
                     const cellEditing = editing !== null && editing.row === row && editing.col === col ? editing : null;
                     const paint = paints[row]?.[col];
+                    const fill = element.fills?.[row]?.[col];
+                    const tint = paint && cellPaintDescription(fill, levels[row]?.[col]);
+                    const detail = cellDetails(legend, element.id, row, col, text, fill);
+                    const color = [tint, detail].filter(Boolean).join('. ') || undefined;
                     return (
                       <Cell
                         key={col}
+                        aria-description={color}
                         data-wb-row={row}
                         data-wb-col={col}
                         data-wb-meant={col === meant ? '' : undefined}
@@ -298,7 +317,7 @@ export const TableView = memo(function TableView({ element }: { element: TableEl
                             onEnd={() => flushTableCell({ id: element.id, row, col })}
                             onPasteText={(pasted) => pasteTableCells(element.id, row, col, pasted)}
                             profile={TEXT_PROFILES.cell}
-                            label={`Edit cell, row ${index + 1}, column ${colIndex + 1}`}
+                            label={uiFormat`Edit cell, row ${index + 1}, column ${colIndex + 1}${color ? `. ${color}` : ''}`}
                             describedBy={`wb-${element.id}-keys`}
                           />
                         ) : (
@@ -345,7 +364,7 @@ function useNow(running: boolean): number {
 /** Applies a timer action ("start", "pause", "reset") to a timer element. */
 function runTimerAction(id: TimerElement['id'], action: 'start' | 'pause' | 'reset'): void {
   const now = Date.now();
-  const labels = { start: 'Start timer', pause: 'Pause timer', reset: 'Reset timer' } as const;
+  const labels = { start: uiText('Start timer'), pause: uiText('Pause timer'), reset: uiText('Reset timer') } as const;
   updateElements([id], (element) => (element.type === 'timer' ? { ...element, ...applyTimerAction(element, action, now) } : element), { label: labels[action] });
 }
 
@@ -361,11 +380,11 @@ export const TimerView = memo(function TimerView({ element }: { element: TimerEl
   const ended = isTimerEnded(element, now);
   const wasRunning = useRef(running);
   useEffect(() => {
-    if (wasRunning.current && ended) announce('Time’s up');
+    if (wasRunning.current && ended) announce(uiText('Time\u2019s up'));
     wasRunning.current = running && !ended;
   }, [running, ended]);
   const canEdit = maybeSession()?.canEdit ?? false;
-  const status = ended ? 'Time’s up' : running ? 'Shared countdown' : isTimerUnstarted(element) ? `${formatTimerDuration(element.durationMs)} timer` : `Paused · ${formatTimerDuration(remaining)} left`;
+  const status = ended ? uiText('Time\u2019s up') : running ? uiText('Shared countdown') : isTimerUnstarted(element) ? uiFormat`${formatTimerDuration(element.durationMs)} timer` : uiFormat`Paused \u00b7 ${formatTimerDuration(remaining)} left`;
   const style: ViewStyle = { left: element.x, top: element.y, width: TIMER_WIDTH, height: TIMER_HEIGHT, ...rotationStyle(element) };
   const stop = (event: { stopPropagation(): void }) => event.stopPropagation();
   return (
@@ -378,11 +397,11 @@ export const TimerView = memo(function TimerView({ element }: { element: TimerEl
         <div className="wb-timer-actions" data-no-pan="" onPointerDown={stop}>
           <IconButton
             size="sm"
-            label={running && !ended ? 'Pause' : 'Start'}
+            label={running && !ended ? 'Pause' : uiText('Start')}
             icon={running && !ended ? <Pause size={14} /> : <Play size={14} />}
             onClick={() => runTimerAction(element.id, running && !ended ? 'pause' : 'start')}
           />
-          <IconButton size="sm" label="Reset" icon={<RotateCcw size={14} />} onClick={() => runTimerAction(element.id, 'reset')} />
+          <IconButton size="sm" label={uiText("Reset")} icon={<RotateCcw size={14} />} onClick={() => runTimerAction(element.id, 'reset')} />
         </div>
       ) : null}
     </div>

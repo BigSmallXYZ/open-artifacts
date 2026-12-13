@@ -18,6 +18,7 @@
  * draws the offer and runs {@link watchNextOffer} while it is shown.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { create } from 'zustand';
 import { isComposingKey } from '@openartifactsai/ui/keys';
 import {
@@ -122,7 +123,7 @@ export function acceptNextOffer(offer: ArrowEndOffer): boolean {
   if (arrow?.type !== 'arrow') return false;
   const joined = setArrowEnd(arrow, offer.end, { end: offer.next.id, side: offer.side });
   if (!joined || !ensureRoom()) return false;
-  const label = offer.next.type === 'note' ? 'Add note' : 'Add shape';
+  const label = offer.next.type === 'note' ? uiText('Add note') : uiText('Add shape');
   const added = editContent(
     (content) => appendElement({ ...content, elements: content.elements.map((element) => (element.id === joined.id ? joined : element)) }, offer.next),
     { label },

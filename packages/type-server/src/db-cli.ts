@@ -156,7 +156,8 @@ export async function cmdWriteDb(positional: string[]): Promise<number> {
       );
       if (problem) throw new Refusal(problem.code, `${problem.message} Nothing was written.`);
     }
-    console.log(JSON.stringify({ writes: store.writeDb(writes) }, null, 2));
+    const { documentProblem } = TYPES[type];
+    console.log(JSON.stringify({ writes: store.writeDb(writes, documentProblem ? { documentProblem } : {}) }, null, 2));
     return 0;
   } catch (error) {
     return refused(error);

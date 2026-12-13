@@ -5,6 +5,7 @@
  * keeps the popover's size.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { Tabs } from '@base-ui/react/tabs';
 import { Check } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -256,14 +257,14 @@ export function ColorPopover({ label, side, rows, current, paint, code, mixed, n
     >
       {tabbed ? (
         <Tabs.Root value={shownPage} onValueChange={(next: Page) => setPage(next)} className="flex flex-col">
-          <Tabs.List aria-label="Source" className="mb-1 flex items-center gap-1" onMouseDown={(event) => event.preventDefault()}>
+          <Tabs.List aria-label={uiText("Source")} className="mb-1 flex items-center gap-1" onMouseDown={(event) => event.preventDefault()}>
             {(['colors', 'custom'] as const).map((which) => (
               <Tabs.Tab
                 key={which}
                 value={which}
                 className="h-7 cursor-default rounded-[8px] px-2.5 text-[13px] text-chrome-muted outline-none hover:bg-chrome-hover hover:text-chrome-fg focus-visible:outline-2 focus-visible:outline-chrome-focus data-[active]:bg-chrome-hover data-[active]:text-chrome-fg"
               >
-                {which === 'colors' ? 'Colors' : 'Custom'}
+                {which === 'colors' ? uiText('Colors') : uiText('Custom')}
               </Tabs.Tab>
             ))}
             <span className="sr-only">{label}</span>

@@ -9,6 +9,7 @@ import { describe, it } from 'node:test';
 import { ArtifactError } from '@openartifactsai/runtime';
 import {
   ASK_STATUSES,
+  askNotice,
   ASK_STATUS_LABELS,
   askStatusLabel,
   askStatusAfterClaims,
@@ -150,4 +151,16 @@ describe('appearDelays', () => {
     assert.equal(delays[APPEAR_MAX_ITEMS - 1], APPEAR_SPAN_MS);
     assert.equal(delays[APPEAR_MAX_ITEMS], undefined);
   });
+});
+
+it('announces questions before work and only shows new direct replies on the Ask button', () => {
+  const reply = { at: 1, key: 'a', status: 'done' as const };
+  const newer = { at: 2, key: 'b', status: 'delivered' as const };
+  assert.equal(askNotice([], true, true), 'question');
+  assert.equal(askNotice([reply], true, false), undefined);
+  assert.equal(askNotice([reply], false, false), 'reply');
+  assert.equal(askNotice([reply, newer], false, false), undefined);
+  assert.equal(askNotice([{ ...reply, drafted: true }], false, false), undefined);
+  assert.equal(askNotice([{ ...reply, thread: 'thread' }], false, false), undefined);
+  assert.equal(askNotice([{ ...newer, status: 'failed' }], false, false), 'failed');
 });

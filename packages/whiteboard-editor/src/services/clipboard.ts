@@ -19,6 +19,7 @@
  * cannot read the system clipboard.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   BOARD_CLIPBOARD_KIND,
   MAX_ELEMENT_SIZE,
@@ -110,24 +111,28 @@ import { clipboardMoved, copyPictureLater, markedCopyItems, type PictureCopy } f
 /** Refusals of a pasted table over a limit. */
 export const TABLE_PASTE_MESSAGES = {
   cells:
-    'A table holds at most ' + TABLE_LIMITS.cells.toLocaleString('en-US') + ' cells, so nothing was pasted. Paste it in parts, as several tables.',
-  bytes: 'That is more than one table can hold, so nothing was pasted. Paste it in parts, as several tables.',
+    uiFormat`A table holds at most ${TABLE_LIMITS.cells.toLocaleString('en-US')} cells, so nothing was pasted. Paste it in parts, as several tables.`,
+  bytes: uiText('That is more than one table can hold, so nothing was pasted. Paste it in parts, as several tables.'),
 } as const;
 
 /** Why the menu's Paste cannot run: it only has what was copied here. */
-export const INTERNAL_PASTE_ONLY_MESSAGE = 'This menu can only paste right after you copy or cut here.';
+export const INTERNAL_PASTE_ONLY_MESSAGE = uiText('This menu can only paste right after you copy or cut here.');
 
 /** Said when the menu's Copy or Cut could not reach the clipboard. */
 export function clipboardCommandFailedMessage(kind: 'copy' | 'cut'): string {
-  return kind === 'cut' ? 'That could not be cut. Press ' + modKey() + 'X instead.' : 'That could not be copied. Press ' + modKey() + 'C instead.';
+  return kind === 'cut' ? uiFormat`That could not be cut. Press ${modKey()}X instead.` : uiFormat`That could not be copied. Press ${modKey()}C instead.`;
 }
 
 /** The notice for pictures left out of a paste because they live in another board's store. */
 export function leftOutMessage(count: number, videos: number): string {
-  const noun = videos === 0 ? 'image' : videos === count ? 'video' : 'item';
-  return count === 1
-    ? 'One ' + noun + ' was left out. It lives in another board’s asset store.'
-    : String(count) + ' ' + noun + 's were left out. They live in another board’s asset store.';
+  if (count === 1) {
+    return videos === 0
+      ? uiText('One image was left out. It lives in another board\u2019s asset store.')
+      : uiText('One video was left out. It lives in another board\u2019s asset store.');
+  }
+  if (videos === 0) return uiFormat`${count} images were left out. They live in another board\u2019s asset store.`;
+  if (videos === count) return uiFormat`${count} videos were left out. They live in another board\u2019s asset store.`;
+  return uiFormat`${count} items were left out. They live in another board\u2019s asset store.`;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -322,7 +327,7 @@ export function copySelectionCommand(kind: 'copy' | 'cut'): boolean {
   if (!selection) return false;
   if (!copyThroughCommand(selection.copy.text, (event) => writeCopy(event, selection))) return refuse(clipboardCommandFailedMessage(kind));
   if (kind === 'cut') finishCut(selection.copy);
-  else announce('Copied');
+  else announce(uiText('Copied'));
   return true;
 }
 
@@ -331,14 +336,14 @@ export function copySelectionAsText(): boolean {
   const selected = selectedElements();
   if (selected.length === 0) return refuse(NOTHING_SELECTED_MESSAGE);
   const text = selectionAsPlainText(orderCopyForReading(selected, currentMeasures()));
-  if (text.trim() === '') return refuse('There is no text to copy');
+  if (text.trim() === '') return refuse(uiText('There is no text to copy'));
   const copied = copyThroughCommand(text, (event) => {
     if (!event.clipboardData) return false;
     event.clipboardData.setData('text/plain', text);
     return true;
   });
   if (!copied) return refuse(clipboardCommandFailedMessage('copy'));
-  announce('Copied as text');
+  announce(uiText('Copied as text'));
   return true;
 }
 
@@ -474,7 +479,7 @@ export async function pasteBoardElements(items: readonly BoardElement[], at?: Po
       newIds = result.newIds;
       return result.content;
     },
-    { label: 'Paste' },
+    { label: uiText('Paste') },
   );
   if (newIds.length === 0) return refuse(BOARD_FULL_MESSAGE);
   const elements = boardElements();
@@ -543,7 +548,7 @@ export function pasteText(text: string, html = '', own = '', fromThisApp = false
   if (stickies !== undefined) {
     const notes = stickyNotesFromPaste(stickies, content.elements, at, step, NOTE_TEMPLATE_SIZE, measures);
     if (wouldExceedElementLimit(useBoard.getState().whole.content, notes.els.length)) return refuse(BOARD_FULL_MESSAGE);
-    if (!addElements(notes.els, 'Paste')) return false;
+    if (!addElements(notes.els, uiText('Paste'))) return false;
     announce(pastedMessage(notes.els.length));
     if (notes.cut) notify(TEXT_CUT_NOTICE);
     return true;
@@ -554,7 +559,7 @@ export function pasteText(text: string, html = '', own = '', fromThisApp = false
   if (typeof stack === 'string') return refuse(TABLE_PASTE_MESSAGES[stack]);
   if (stack !== undefined) {
     if (wouldExceedElementLimit(useBoard.getState().whole.content, stack.els.length)) return refuse(BOARD_FULL_MESSAGE);
-    if (!addElements(stack.els, 'Paste table')) return false;
+    if (!addElements(stack.els, uiText('Paste table'))) return false;
     announce(addedMessage('table'));
     if (stack.cut) notify(TEXT_CUT_NOTICE);
     return true;
@@ -562,7 +567,7 @@ export function pasteText(text: string, html = '', own = '', fromThisApp = false
   const words = !plain && own !== '' ? own : plain ? plainPastedText(text) : (pastedFormattedText(text, html) ?? read);
   if (table === undefined && hasBlankText({ text: clampElementText(words) })) return false;
   const element: BoardElement = pastedCard(stored, content.elements, at, step, measures) ?? table?.el ?? pastedTextItem(words, at, content.elements, step, measures);
-  const label = element.type === 'link' ? 'Paste link' : element.type === 'table' ? 'Paste table' : 'Paste text';
+  const label = element.type === 'link' ? uiText('Paste link') : element.type === 'table' ? uiText('Paste table') : uiText('Paste text');
   if (!addElements([element], label)) return false;
   announce(addedMessage(element.type));
   revealIfFits([element]);
@@ -600,7 +605,7 @@ function belongsToText(event: Event): boolean {
 }
 
 /** What the board says when a paste brings nothing it can use. */
-export const NOTHING_TO_PASTE_MESSAGE = 'That app didn’t share anything to paste. Try a screenshot instead.';
+export const NOTHING_TO_PASTE_MESSAGE = uiText('That app didn\u2019t share anything to paste. Try a screenshot instead.');
 
 /** Whether a menu, list or modal dialog is open over the board. */
 function popupOpen(): boolean {

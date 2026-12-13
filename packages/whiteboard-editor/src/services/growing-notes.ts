@@ -5,6 +5,7 @@
  * as the typing.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { elementBounds, type Box, type NoteElement } from '@openartifactsai/whiteboard-core';
 import { editCoalesceKey } from '../elements/TextEditor.tsx';
 import { setRisingElements } from '../elements/view-state.ts';
@@ -42,7 +43,7 @@ function finish(): void {
       const content = withGrowingNoteRisen(board.content, start.note, start.box, measures);
       return content === board.content ? board : { ...board, content };
     },
-    { label: 'Edit text', coalesce: editCoalesceKey(start.note.id) },
+    { label: uiText('Edit text'), coalesce: editCoalesceKey(start.note.id) },
   );
 }
 

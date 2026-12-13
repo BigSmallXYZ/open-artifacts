@@ -21,6 +21,7 @@
  * the text selected, then run as they would while typing.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { Bold, Italic, Link2, List, LocateFixed } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_TEXT_PROFILE, MAX_TEXT_CHARS, anchorTitle, elementAnchor, elementAnchorId, textProfileForElement, type InlineToken } from '@openartifactsai/whiteboard-core';
@@ -63,8 +64,8 @@ import { LineMarksControl } from './LineMarks.tsx';
 
 /** Said when a link field opens: on a link, or on none. */
 export const LINK_FIELD_MESSAGES = {
-  edit: (): string => `Change the address, then press ${hintKeyNames().enter}`,
-  field: (): string => `Type the address, then press ${hintKeyNames().enter}`,
+  edit: (): string => uiFormat`Change the address, then press ${hintKeyNames().enter}`,
+  field: (): string => uiFormat`Type the address, then press ${hintKeyNames().enter}`,
 } as const;
 
 /** The format buttons, for the selection bar to place. */
@@ -138,7 +139,7 @@ function useBarAboveKeyboard(field: { readonly current: HTMLInputElement | null 
 }
 
 /** The names of the mark buttons. */
-const MARK_LABELS: Readonly<Record<'bold' | 'italic', string>> = { bold: 'Bold', italic: 'Italic' };
+const MARK_LABELS: Readonly<Record<'bold' | 'italic', string>> = { bold: uiText('Bold'), italic: uiText('Italic') };
 
 /** Every line's tokens of some blocks, lists included. */
 function blockLines(blocks: readonly EditorBlock[]): InlineToken[][] {
@@ -189,9 +190,9 @@ function wholeControls(item: RichTextItem, side: ChromeSide): FormatControls {
       marksOn ? <LineMarksControl key="lines" side={side} keys="both" name="whole-lines" underline={line('underline')} strike={line('strike')} /> : null,
       <ToolButton
         key="link"
-        label="Link"
+        label={uiText("Link")}
         data-fold-keep=""
-        tip={links[0] !== undefined ? `Edit the link to ${visibleLinkHref(links[0])}` : words ? 'Link the whole text' : 'Add a link'}
+        tip={links[0] !== undefined ? uiFormat`Edit the link to ${visibleLinkHref(links[0])}` : words ? uiText('Link the whole text') : uiText('Add a link')}
         tipSide={side}
         icon={<Link2 aria-hidden="true" />}
         pressed={links.length > 0}
@@ -202,7 +203,7 @@ function wholeControls(item: RichTextItem, side: ChromeSide): FormatControls {
     bullets: profile.lists ? (
       <ToolButton
         key="bullets"
-        label="Bulleted list"
+        label={uiText("Bulleted list")}
         tipSide={side}
         icon={<List aria-hidden="true" />}
         pressed={bulleted}
@@ -288,7 +289,11 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
     const selection = document.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(target.range);
-    if (href === undefined || href === target.chips[0]?.dataset.href) return;
+    if (href === undefined) {
+      if (target.url.trim() !== visibleLinkHref(target.chips[0]?.dataset.href ?? '').trim()) announce(LINK_EDIT_MESSAGES.discarded);
+      return;
+    }
+    if (href === target.chips[0]?.dataset.href) return;
     selection?.removeAllRanges();
     selection?.addRange(target.words);
     if (href === null) for (const chip of target.chips) unlinkLink(chip);
@@ -376,6 +381,7 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
             if (next === editableRootOfRange(linking.range)) return;
             // An address typed and not saved yet keeps the field open, unless a press outside took the focus.
             if (unsaved && next !== null && !pressedAway.current) return;
+            if (unsaved) announce(LINK_EDIT_MESSAGES.discarded);
             setLinking(null);
           }}
           onKeyDown={(event) => {
@@ -392,8 +398,8 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
               finishLinking();
             }
           }}
-          placeholder={sections.length > 0 ? 'Paste a link or pick a section' : 'Paste a link'}
-          aria-label="Link address"
+          placeholder={sections.length > 0 ? uiText('Paste a link or pick a section') : uiText('Paste a link')}
+          aria-label={uiText("Link address")}
           aria-invalid={linking.bad !== '' ? true : undefined}
           aria-describedby={linking.bad !== '' ? hintId : undefined}
           className="h-8 w-60 max-w-[calc(100vw-200px)] rounded-[8px] bg-chrome-field px-2 text-[14px] text-chrome-fg outline-none ring-1 ring-inset ring-chrome-line placeholder:text-chrome-muted focus-visible:ring-2 focus-visible:ring-chrome-accent"
@@ -402,18 +408,18 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
           <ChromeMenu
             side="bottom"
             align="end"
-            tip={{ label: 'Link to a section' }}
+            tip={{ label: uiText('Link to a section') }}
             onOpenChange={(open) => {
               pickingSection.current = open;
               if (!open) requestAnimationFrame(() => field.current?.focus({ preventScroll: true }));
             }}
             trigger={
-              <ChromeButton size="lg" square aria-label="Link to a section">
+              <ChromeButton size="lg" square aria-label={uiText("Link to a section")}>
                 <LocateFixed aria-hidden="true" />
               </ChromeButton>
             }
           >
-            <ChromeMenuLabel>Link to a section</ChromeMenuLabel>
+            <ChromeMenuLabel>{uiText("Link to a section")}</ChromeMenuLabel>
             {sections.map((section) => (
               <ChromeMenuItem
                 key={section.id}
@@ -429,7 +435,7 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
         ) : null}
         {linking.chips.length > 0 ? (
           <ChromeButton size="lg" onClick={() => finishLinking(null)}>
-            Remove
+            {uiText("Remove")}
           </ChromeButton>
         ) : null}
         {linking.bad !== '' ? (
@@ -450,12 +456,12 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
   const links = editable ? (captureLinkTarget(document)?.chips ?? []) : [];
   const selection = document.getSelection();
   const linkTip = links[0]
-    ? `Edit the link to ${visibleLinkHref(links[0].dataset.href ?? '')}`
+    ? uiFormat`Edit the link to ${visibleLinkHref(links[0].dataset.href ?? '')}`
     : (editable?.textContent ?? '').trim() === ''
-      ? 'Add a link'
+      ? uiText('Add a link')
       : selection?.isCollapsed === false
-        ? 'Link the selected text'
-        : 'Link the whole text';
+        ? uiText('Link the selected text')
+        : uiText('Link the whole text');
   const markButton = (mark: 'bold' | 'italic') => (
     <ToolButton
       key={mark}
@@ -490,7 +496,7 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
       ) : null,
       <ToolButton
         key="link"
-        label="Link"
+        label={uiText("Link")}
         data-fold-keep=""
         tip={linkTip}
         tipSide={side}
@@ -504,7 +510,7 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
     bullets: bulletsShown ? (
       <ToolButton
         key="bullets"
-        label="Bulleted list"
+        label={uiText("Bulleted list")}
         tipSide={side}
         shortcut={chordLabel('8', true)}
         icon={<List aria-hidden="true" />}

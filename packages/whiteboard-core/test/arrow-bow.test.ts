@@ -1,3 +1,5 @@
+import { curveForDraggedHandle } from '../src/arrows/bend-drag.ts';
+import { liftArrow } from '../src/arrows/lift.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { arrowEndNeighbor, arrowLineMiddle, bowControl, curvePoint } from '../src/arrows/bow.ts';
@@ -197,5 +199,33 @@ describe('arrow weight', () => {
     assert.equal(arrowHeadPathData(tip, from, arrowStrokeLook(4), true).split('M').length, 3);
     assert.equal(arrowHeadPathData(tip, from, arrowStrokeLook(4), false).split('M').length, 2);
     assert.equal(arrowHeadPathData(tip, from, PLAIN_ARROW_LOOK, true).split('M').length, 2);
+  });
+});
+
+describe('offset curve handle', () => {
+  const link = arrow({ from: [0, 0], to: [400, 0], bow: 0.4, bowAt: 0.25 });
+  it('keeps both coordinates when lifting and clears them on a route change', () => {
+    const line = arrowGeometry(link, board(link), layoutBox)!;
+    assert.deepEqual(arrowLineMiddle(line), { x: 100, y: 80 });
+    assert.equal(liftArrow(link, board(link), layoutBox)?.bowAt, 0.25);
+    assert.equal(setArrowBow(link, 0).bowAt, undefined);
+    assert.equal(setArrowBends(link, ['v', 60]).bowAt, undefined);
+    assert.ok(LINKED_FIELD_GROUPS.some((group) => group.includes('bowAt') && group.includes('bow')));
+  });
+  it('slides along the chord, snaps to the center and flattens on the chord', () => {
+    const slide = (x: number, y: number) => curveForDraggedHandle(link, x, y, 5, board(link), layoutBox);
+    assert.deepEqual(slide(100, 0), { bow: 0.4 });
+    assert.deepEqual(slide(20, 20), { bow: 0.5, bowAt: 0.3 });
+    assert.deepEqual(slide(200, -82), { bow: 0 });
+    assert.equal(slide(-2000, 0)?.bowAt, -0.25);
+    assert.equal(slide(2000, 0)?.bowAt, 1.25);
+  });
+  it('bounds stored values and keeps a shifted handle clear of attached shapes', () => {
+    const source = parseBoardContent({ elements: [{ ...link, bowAt: 3 }] }).elements[0] as ArrowElement;
+    assert.equal(source.bowAt, 1.25);
+    const attached = arrow({ bow: -0.32, bowAt: 0.27 });
+    const line = arrowGeometry(attached, board(shape('l', 20, 40), shape('r', 500, 40), attached), layoutBox)!;
+    assert.ok(arrowLineMiddle(line).x < (line.x1 + line.x2) / 2);
+    assert.ok(line.curve?.points.every(([x, y]) => y < 40 || y > 100 || (x > 120 && x < 500)));
   });
 });

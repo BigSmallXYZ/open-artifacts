@@ -5,6 +5,7 @@
  *
  * ```
  * db/board/meta.json        {v: 1, title, order: [id…]}   the marker
+ * db/board/style.json       {pinnedStyle?}              preference for new drawings
  * db/board/inks.json        {colors: {}}
  * db/board/grid.json        {snap}                        snap to grid, set in the page
  * db/elements/<id>.json     one element each
@@ -12,7 +13,7 @@
  * ```
  */
 
-import { BOARD_CLAIM_PREFIX, BOARD_INKS_PATH, BOARD_META_PATH, BOARD_TIMER_PATH, checkBoardDocuments, type DocumentValue } from '@openartifactsai/whiteboard-core';
+import { BOARD_CLAIM_PREFIX, BOARD_GRID_PATH, BOARD_INKS_PATH, BOARD_META_PATH, BOARD_STYLE_PATH, BOARD_TIMER_PATH, checkBoardDocuments, type DocumentValue } from '@openartifactsai/whiteboard-core';
 import type { CheckFinding } from './types.ts';
 
 /** Largest view context the editor may publish, bytes of JSON. */
@@ -27,6 +28,26 @@ export function scaffoldWhiteboard(title: string): Record<string, string> {
     [`${BOARD_META_PATH}.json`]: `${JSON.stringify({ v: 1, title, order: [] })}\n`,
     [`${BOARD_INKS_PATH}.json`]: `${JSON.stringify({ colors: {} })}\n`,
   };
+}
+
+const settings = new Set(['board/layout', BOARD_GRID_PATH, BOARD_TIMER_PATH, BOARD_STYLE_PATH, BOARD_INKS_PATH]);
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** The editor owns these records. Protect both formats of the drawing preference. */
+export function whiteboardDocumentProblem(path: string, next: unknown, previous: unknown): string | undefined {
+  if (settings.has(path) || /^(?:comments|data|looks|paint)\//.test(path)) return 'This record belongs to the editor. Leave it unchanged.';
+  if (path === BOARD_META_PATH) {
+    const old = record(previous) ? previous.pinnedStyle : undefined;
+    const pin = record(next) ? next.pinnedStyle : undefined;
+    if (JSON.stringify(old) !== JSON.stringify(pin)) return 'Keep the drawing style chosen on the board. Update only the fields that changed.';
+  }
+  if (!path.startsWith('elements/') || !record(next) || next.type !== 'table' || next.aligns === undefined) return;
+  if (!record(next.aligns)) return 'Use a map of column ids for aligns.';
+  for (const [id, alignment] of Object.entries(next.aligns)) {
+    if (alignment !== 'left' && alignment !== 'center' && alignment !== 'right' && alignment !== '') {
+      return `For column ${id} choose left, center, right, or an empty string to use the table alignment.`;
+    }
+  }
 }
 
 /** The view context the editor publishes: any plain object up to 32 KB. */
@@ -47,7 +68,7 @@ export function validateWhiteboardContext(value: unknown): unknown {
  * real edits under noise, and bringing one back would revive stale state.
  */
 export function whiteboardHistoryIgnores(path: string): boolean {
-  return path.startsWith(BOARD_CLAIM_PREFIX) || path === BOARD_TIMER_PATH || path.startsWith('data/');
+  return path.startsWith(BOARD_CLAIM_PREFIX) || path === BOARD_STYLE_PATH || path === BOARD_TIMER_PATH || path.startsWith('data/');
 }
 
 /** The file under the project of a document path (`elements/n1`) or a collection (`elements/`). */

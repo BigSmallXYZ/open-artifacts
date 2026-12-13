@@ -15,6 +15,7 @@
  * the root's `data-transform`.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Check, RotateCcw, RotateCw, SlidersHorizontal, Type } from 'lucide-react';
@@ -93,6 +94,7 @@ import { usePickedScreenPart, type PickedScreenPart } from '../services/screen-p
 import { layerFrameBox } from '../lib/layer-picking.ts';
 import { AreaMarquee } from './AreaMarquee.tsx';
 import { CROP_IMAGE_CHANGED_ELSEWHERE, cropTargetChanged } from './crop-guard.ts';
+import { usePreferences } from '../state/preferences.ts';
 import { CROP_FIELD_WORDS, CROP_PRESSABLE, cropKeyAction, croppingKeysMessage } from '../lib/crop-fields.ts';
 import { isTypingTarget } from '../services/keyboard.ts';
 import { isComposingKey } from '@openartifactsai/ui/keys';
@@ -286,7 +288,7 @@ interface DotOffer {
 /** The passive marks: guides, rubber band, outlines, the pen stroke and the arrow being drawn. */
 function Marks({ camera, scheme, marquee, guides, hover, section, connect, hairlines, groups, arrowLines, draft, ink, offer, lasso, holdRing, edged }: MarksProps): ReactNode {
   const zoom = camera.zoom;
-  const draftLook = draft ? draftArrowLook(draft.from, draft.to, draft.bow, draft.weight) : undefined;
+  const draftLook = draft ? draftArrowLook(draft.from, draft.to, draft.bow, draft.weight, draft.bowAt) : undefined;
   return (
     <svg className="wb-sel-marks" aria-hidden="true">
       <g transform={`scale(${zoom}) translate(${-camera.x} ${-camera.y})`}>
@@ -591,8 +593,8 @@ function ArrowHandles({ arrow, camera, line, legs, labelAt, editable }: { arrow:
           type="button"
           className="wb-arrow-label-handle"
           data-no-pan
-          aria-label="Add a label"
-          title="Add a label"
+          aria-label={uiText("Add a label")}
+          title={uiText("Add a label")}
           style={{ left: label.x, top: label.y }}
           onClick={() => useSelection.getState().edit({ kind: 'arrow-label', id: arrow.id })}
         >
@@ -637,7 +639,7 @@ function CropFrame({ image, camera }: { image: ImageElement; camera: Camera }): 
   const frame = screenFrame(camera, image, elementTurn(image));
   const natural = naturalImageSize(id, { w: image.w, h: image.h });
   const ghost = imageCropRect({ w: image.w, h: image.h }, natural, image.crop ?? { zoom: 1, x: 0.5, y: 0.5 });
-  const source = useMemo(() => imageSource(id), [id]);
+  const source = useMemo(() => imageSource(id), [id, image.src]);
   const editable = canEditBoard() && !isElementLocked(image);
   const fieldsOpen = useSizeFields((state) => state.open?.crop === image.id);
   const bar = useRef<HTMLDivElement>(null);
@@ -652,8 +654,8 @@ function CropFrame({ image, camera }: { image: ImageElement; camera: Camera }): 
 
   // What the keys do, said as cropping starts.
   useEffect(() => {
-    announce(croppingKeysMessage(canEditBoard()));
-  }, [id]);
+    if (useSizeFields.getState().open?.crop !== id) announce(croppingKeysMessage(editable));
+  }, [id, editable]);
 
   // A change from elsewhere to the picture ends crop mode and the gestures under way.
   useEffect(() => {
@@ -705,7 +707,7 @@ function CropFrame({ image, camera }: { image: ImageElement; camera: Camera }): 
       // Typed text and the Exact crop fields keep their keys; a button takes its own Return and Space.
       if (isTypingTarget(target) || isComposingKey(event)) return;
       if ((event.key === 'Enter' || event.key === ' ') && target instanceof Element && target.closest(CROP_PRESSABLE)) return;
-      const action = cropKeyAction(event);
+      const action = cropKeyAction(event, usePreferences.getState().letterKeys);
       if (action.kind === 'pass') return;
       if (action.kind === 'leave') {
         finishCrop();
@@ -750,10 +752,10 @@ function CropFrame({ image, camera }: { image: ImageElement; camera: Camera }): 
             ))
           : null}
       </div>
-      <div ref={bar} className="wb-crop-bar" data-wb-chrome role="toolbar" aria-label="Crop" style={{ left: frame.left + frame.width / 2, top: barTop }}>
+      <div ref={bar} className="wb-crop-bar" data-wb-chrome role="toolbar" aria-label={uiText("Crop")} style={{ left: frame.left + frame.width / 2, top: barTop }}>
         <button type="button" disabled={!editable || image.crop === undefined} onClick={() => writeImageCrop(id, undefined, gestureKey('crop-reset', id))}>
           <RotateCcw size={14} aria-hidden="true" />
-          Reset
+          {uiText("Reset")}
         </button>
         {editable ? (
           <button
@@ -762,6 +764,7 @@ function CropFrame({ image, camera }: { image: ImageElement; camera: Camera }): 
             data-wb-crop-toggle="fields"
             title={CROP_FIELD_WORDS.name}
             aria-label={CROP_FIELD_WORDS.name}
+            aria-description={croppingKeysMessage(editable, true)}
             aria-haspopup="dialog"
             aria-expanded={fieldsOpen}
             onClick={() => (fieldsOpen ? closeSizeFields() : openCropFields(id))}
@@ -771,7 +774,7 @@ function CropFrame({ image, camera }: { image: ImageElement; camera: Camera }): 
         ) : null}
         <button type="button" data-primary title={CROP_FIELD_WORDS.doneTitle()} onClick={finishCrop}>
           <Check size={14} aria-hidden="true" />
-          Done
+          {uiText("Done")}
         </button>
       </div>
     </>

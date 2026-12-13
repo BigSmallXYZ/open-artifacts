@@ -14,6 +14,10 @@ describe the screen and never draw it:
 - With no `style` it is drawn in plain pen. `draft`, `marker`, `blueprint` and `comic` draw it in that look; other
   styles are dropped. People can't restyle a screen, so pick the look when you write it.
 
+For a product the person wants to try out, see [embeds.md](embeds.md). For a layout whose copy
+they will edit directly on the board, use ordinary blocks and text. Words in a sketch can be found,
+but automatic replacements skip its markup.
+
 ## The markup
 
 - Arrange it with Tailwind classes: `flex`, `grid`, gaps, padding, widths. `border` outlines a box and `bg-*` fills
@@ -44,7 +48,7 @@ in its inline `style`; when you write the screen again, carry those over. People
 on the board, so when they want different words they tell you, and you write the screen again with them. Keep the
 `w`, `x` and `y` they may have changed.
 
-`partId` in the view context means they picked one part of the selected screen: it reads like `2 of 3 in its HTML:
+`partId` in the request’s `context` means they picked one part of the selected screen: it reads like `2 of 3 in its HTML:
 button “Save”`. "This" is then that part alone; change it and leave the rest of the screen as it is.
 
 For a flow of several screens, set them side by side at the same width and join them with arrows.

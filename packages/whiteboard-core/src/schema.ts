@@ -302,7 +302,7 @@ export const SECTION_LAYOUTS = ['rows', 'columns'] as const;
 export type SectionLayout = (typeof SECTION_LAYOUTS)[number];
 
 /** Kinds of artifact a link card can point at; picks the card's icon. */
-export const LINK_KINDS = ['whiteboard', 'design', 'design-system', 'slides', 'doc', 'dashboard', 'motion', 'web'] as const;
+export const LINK_KINDS = ['whiteboard', 'design', 'design-system', 'slides', 'doc', 'sheet', 'dashboard', 'motion', 'web'] as const;
 export type LinkKind = (typeof LINK_KINDS)[number];
 
 export const LINK_KIND_LABELS: Readonly<Record<LinkKind, string>> = {
@@ -311,6 +311,7 @@ export const LINK_KIND_LABELS: Readonly<Record<LinkKind, string>> = {
   'design-system': 'Design system',
   slides: 'Slide deck',
   doc: 'Doc',
+  sheet: 'Spreadsheet',
   dashboard: 'Dashboard',
   motion: 'Motion',
   web: 'Web page',
@@ -332,7 +333,8 @@ export const DELETED_PAGE_NAME = 'Deleted page';
 export const PAGE_CARD_SIZE = { w: 240, h: 176, picture: 116 } as const;
 
 /** The size a link card is drawn at. */
-export function linkCardSize(link: Pick<LinkElement, 'look'>): { w: number; h: number } {
+export function linkCardSize(link: Pick<LinkElement, 'look' | 'preview'>): { w: number; h: number } {
+  if (link.preview) return { w: link.preview.w, h: link.preview.h };
   return link.look === 'page' ? { w: PAGE_CARD_SIZE.w, h: PAGE_CARD_SIZE.h } : { ...LINK_CARD_SIZE };
 }
 
@@ -504,6 +506,8 @@ export interface ArrowElement extends ElementBase, Authorship {
    * `bends`.
    */
   bow?: number;
+  /** Chord fraction under the curve handle. Defaults to one half. */
+  bowAt?: number;
   /** Line thickness, 1–6; the default line without. */
   weight?: number;
   head: ArrowHeadMode;
@@ -609,6 +613,15 @@ export type StickerOn =
   | readonly [ElementId, number, number, number, number, number, number];
 
 /**
+ * A vote attached to the row identity. A pending vote can leave off the
+ * column (defaults to the last one) and offsets until the table is laid out.
+ */
+export type StickerCell =
+  | readonly [ElementId, string]
+  | readonly [ElementId, string, string]
+  | readonly [ElementId, string, string, number, number];
+
+/**
  * A sticker: an emoji or icon from the catalog, the placer's face (a vote),
  * or a picture it carries itself: hand-drawn lines (`title` + `strokes`) or
  * pixels (`title` + `grid`). A sticker with a picture has no `art`.
@@ -622,6 +635,7 @@ export interface StickerElement extends ElementBase, BoxGeometry, StickerDrawing
   /** Who placed it (a face sticker shows this person). */
   authorId?: string;
   on?: StickerOn;
+  cell?: StickerCell;
 }
 
 /** A small live web page in a sealed sandbox. */
@@ -673,6 +687,8 @@ export interface LinkElement extends ElementBase {
   kind?: LinkKind;
   /** `page`: a card of one of the board's pages (`href` `#page-<id>`), showing a picture of it. */
   look?: 'page';
+  /** A host-confirmed artifact displayed in place of its card. Editing still requires access to it. */
+  preview?: { w: number; h: number; editable: boolean };
 }
 
 /** One column of a table. */
@@ -788,12 +804,14 @@ export interface ClaimedArea {
 
 /** The board's content, in drawing order (back to front). */
 export interface BoardContent {
+  /** Fingerprints of generated meeting items. Kept through edits and page changes. */
+  meeting?: import('./meeting-records.ts').MeetingState;
   elements: BoardElement[];
   timer?: TimerFields;
   inks?: BoardInk[];
   claimed?: ClaimedArea[];
   /**
-   * The style people pinned for the agent's next drawings (`board/meta`);
+   * The style people pinned for the agent's next drawings (`board/style`);
    * `false` once unpinned on this page. Not part of undo: content put back
    * from history keeps the pin as it is now.
    */

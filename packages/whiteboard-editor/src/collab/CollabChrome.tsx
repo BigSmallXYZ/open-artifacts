@@ -6,6 +6,7 @@
  * Thread labels, comment text and names are untrusted: rendered as text.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { LoaderCircle } from 'lucide-react';
 import { cn } from '@openartifactsai/ui';
 import { useAgent } from '../services/agent.ts';
@@ -55,7 +56,7 @@ function AskStatusList() {
   if (list.length === 0) return null;
   return (
     <Card className="wb-ask-status" data-wb-region="ask-status" tabIndex={-1}>
-      <ul aria-label="Requests to the agent" aria-live="polite" className="flex w-full flex-col gap-0.5">
+      <ul aria-label={uiText("Requests to the agent")} aria-live="polite" className="flex w-full flex-col gap-0.5">
         {list.map((ask) => (
           <AskRow key={ask.key} ask={ask} />
         ))}
@@ -67,21 +68,21 @@ function AskStatusList() {
 /** The "All comments" panel: the shared one (`@openartifactsai/editor-kit`), under the board's top bar. */
 function CommentsPanel() {
   const agent = useAgentBadge();
-  return <AllComments comments={boardComments} agent={agent} top={60} hint="Turn on Comments, then click the board or drag across an area." />;
+  return <AllComments comments={boardComments} agent={agent} top={60} hint={uiText("Turn on Comments, then click the board or drag across an area.")} />;
 }
 
 /** The words of the follow tab. */
 export const FOLLOW_TAB_WORDS = {
-  following: (name: string): string => `Following ${name.split(/\s+/u)[0] || name}`,
-  asked: 'You asked everyone to follow',
-  followers: (count: number): string => (count === 1 ? '1 person is following you' : `${count} people are following you`),
-  followingLabel: 'Following',
-  leadingLabel: 'Follow me is on',
-  stop: 'Stop',
-  askedBy: (name: string): string => `${name} asked everyone to follow`,
-  askedLabel: 'Asked to follow',
-  follow: 'Follow',
-  followTip: (name: string): string => `See what ${name} sees`,
+  following: (name: string): string => uiFormat`Following ${name.split(/\s+/u)[0] || name}`,
+  asked: uiText('You asked everyone to follow'),
+  followers: (count: number): string => (count === 1 ? uiText('1 person is following you') : uiFormat`${count} people are following you`),
+  followingLabel: uiText('Following'),
+  leadingLabel: uiText('Follow me is on'),
+  stop: uiText('Stop'),
+  askedBy: (name: string): string => uiFormat`${name} asked everyone to follow`,
+  askedLabel: uiText('Asked to follow'),
+  follow: uiText('Follow'),
+  followTip: (name: string): string => uiFormat`See what ${name} sees`,
 } as const;
 
 /**

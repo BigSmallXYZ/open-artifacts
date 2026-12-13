@@ -9,6 +9,7 @@
  * the sync engine relies on to recognize its own writes coming back.
  */
 
+import { readMeetingState } from './meeting-records.ts';
 import { DRAWN_STICKER_GLYPH, readStickerDrawing, storedDrawing } from './sticker-drawing/index.ts';
 import {
   ARROW_HEAD_KINDS,
@@ -77,6 +78,7 @@ import {
   type HexColor,
   type InkColor,
   type StickerOn,
+  type StickerCell,
   type TextAlign,
   type TextStyle,
   type TimerFields,
@@ -93,7 +95,7 @@ import { normalizeStrokeReplay } from './stroke-replay.ts';
 import { normalizeDrawingStrokes, normalizeRecolored } from './drawing-edits.ts';
 import { normalizeImageHref, normalizeLinkFields, sanitizeShortLabel } from './links.ts';
 import { isStickerArt, normalizeStickerGlyph, stickerGlyphForArt } from './stickers.ts';
-import { normalizeTable } from './table.ts';
+import { isTableKey, normalizeTable } from './table.ts';
 import { sliceChars, truncateAuthorName } from './text-limits.ts';
 
 /** Anything read from JSON. */
@@ -306,6 +308,15 @@ const elementText = (value: unknown): string => clampElementText(sliceChars(valu
 const fill = (value: unknown, fallback: (typeof NOTE_COLORS)[number]): FillColor => normalizePaletteColor(value, NOTE_COLORS, fallback);
 const ink = (value: unknown): InkColor => normalizePaletteColor(value, INK_COLOR_NAMES, 'ink');
 
+export function stickerCell(value: unknown): StickerCell | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const [host, row, column, x, y] = value;
+  if (typeof host !== 'string' || !ELEMENT_ID_PATTERN.test(host) || !isTableKey(row)) return undefined;
+  if (!isTableKey(column)) return [host, row];
+  const valid = (v: unknown): v is number => typeof v === 'number' && coordinate(v) === v;
+  return valid(x) && valid(y) ? [host, row, column, x, y] : [host, row, column];
+}
+
 /** A sticker's (or highlighter's) host position, when valid. */
 function normalizeStickerOn(on: unknown): { on?: StickerOn } {
   const parts: readonly unknown[] = Array.isArray(on) && (on.length === 5 || on.length === 7) ? on : [];
@@ -333,6 +344,7 @@ function normalizeElementFields(raw: unknown, takenIds: ReadonlySet<ElementId>):
     const jog = clampFiniteNumber(input.jog, -MAX_ARROW_JOG, MAX_ARROW_JOG);
     const bends = normalizeArrowBends(input.bends);
     const bow = clampFiniteNumber(input.bow, -MAX_ARROW_BOW, MAX_ARROW_BOW);
+    const bowAt = clampFiniteNumber(input.bowAt, (1 - MAX_ARROW_BOW) / 2, (1 + MAX_ARROW_BOW) / 2);
     const weight = clampFiniteNumber(input.weight, 1, MAX_ARROW_WEIGHT);
     const heads = normalizeArrowHeadPair(input.heads);
     const label = sliceChars(input.label, MAX_LABEL_CHARS).trim();
@@ -346,6 +358,7 @@ function normalizeElementFields(raw: unknown, takenIds: ReadonlySet<ElementId>):
       ...(jog !== undefined ? { jog } : {}),
       ...(bends !== undefined ? { bends } : {}),
       ...(bow !== undefined ? { bow } : {}),
+      ...(bowAt !== undefined ? { bowAt } : {}),
       head: parseEnumValue(input.head, ARROW_HEAD_MODES, 'end'),
       ...(heads !== undefined ? { heads } : {}),
       dash: input.dash === true,
@@ -357,8 +370,9 @@ function normalizeElementFields(raw: unknown, takenIds: ReadonlySet<ElementId>):
     };
   }
 
-  const x = coordinate(input.x);
-  const y = coordinate(input.y);
+  const cell = input.type === 'sticker' ? stickerCell(input.cell) : undefined;
+  const x = coordinate(input.x) ?? (cell ? 0 : undefined);
+  const y = coordinate(input.y) ?? (cell ? 0 : undefined);
   if (x === undefined || y === undefined) return undefined;
 
   switch (input.type) {
@@ -509,6 +523,7 @@ function normalizeElementFields(raw: unknown, takenIds: ReadonlySet<ElementId>):
         ...(drawing !== undefined ? storedDrawing(drawing) : {}),
         ...(authorId !== '' ? { authorId } : {}),
         ...normalizeStickerOn(input.on),
+        ...(cell && { cell }),
       };
     }
     case 'html': {
@@ -623,12 +638,14 @@ export function parseBoardContent(raw: unknown): BoardContent {
   });
   const boxIds = new Set(elements.filter(isBoxElement).map((element) => element.id));
   const byId = new Map(elements.map((element) => [element.id, element] as const));
+  const meeting = readMeetingState(content.meeting);
   const kept = elements
     .filter((element) => element.type !== 'arrow' || arrowEndIds(element).every((id) => boxIds.has(id)))
     .map((element) => (element.type === 'arrow' ? withPartSidesOnSketches(element, byId) : element));
   const pages = Array.isArray(content.pages) ? normalizePages(content.pages) : undefined;
   return {
     elements: kept,
+    ...(meeting ? { meeting } : {}),
     ...(typeof content.timer === 'object' && content.timer !== null ? { timer: normalizeTimerFields(content.timer as Loose) } : {}),
     ...(Array.isArray(content.inks) ? { inks: normalizeBoardInks(content.inks) } : {}),
     ...(Array.isArray(content.claimed) ? { claimed: normalizeClaimedAreas(content.claimed) } : {}),

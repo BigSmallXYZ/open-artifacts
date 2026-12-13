@@ -12,6 +12,7 @@
  * are named after the host's own name for the board (`lib/export-title.ts`).
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { assertMayExport, DOWNLOADS_WITHHELD_MESSAGE, deliveryNote, handOverExport, saveExport, useExportNotes, type SavedFile, type SaveRefusal } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { PAGE_CARD_TOP_LEVEL, boardPages, hasFlowingArrow, pageAncestors, pageContent, pagePicture, type BoardElement, type ColorScheme, type PageId } from '@openartifactsai/whiteboard-core';
@@ -307,7 +308,7 @@ function showExportNotes(notes: readonly string[]): void {
   closeExportNotes();
   const title = pictureNotesTitle([...new Set(notes)]);
   if (title === undefined) return;
-  notesToast = toast.add({ title, timeout: 0, actionProps: { children: 'Details', onClick: () => useExportNotes.getState().show(notes) } });
+  notesToast = toast.add({ title, timeout: 0, actionProps: { children: uiText('Details'), onClick: () => useExportNotes.getState().show(notes) } });
 }
 
 /**
@@ -359,7 +360,7 @@ async function runShellExport(request: string, format: string, variant: string |
     await askHostName();
     const file = await produce(format as ExportFormat);
     if (!file) {
-      shell.exportState(request, 'declined', FLOW_FORMATS.includes(format) ? 'The board has no flowing arrows.' : 'The board is empty.');
+      shell.exportState(request, 'declined', FLOW_FORMATS.includes(format) ? uiText('The board has no flowing arrows.') : uiText('The board is empty.'));
       return;
     }
     const notes = format === 'png' ? boardPictureNotes(blankEmbeds, boardPages(useBoard.getState().whole.content).length > 1) : [];

@@ -136,7 +136,8 @@ export function createShapeAt(kind: ShapeKind, center: Point): ShapeElement {
  * (its box when created at 0, 0): a note or shape is centered on it, a
  * text starts there, a table's first cell is there.
  */
-export function newItemBox(kind: 'note' | 'text' | 'table' | ShapeKind): Box {
+export function newItemBox(kind: 'note' | 'text' | 'table' | 'container' | ShapeKind): Box {
+  if (kind === 'container') return { x: 0, y: 0, ...DEFAULT_PLACE_SIZE };
   if (kind === 'table') return elementLayoutBox(createTableAt({ x: 0, y: 0 })) ?? { x: 0, y: 0, w: 0, h: 0 };
   if (kind === 'text') return { x: 0, y: TEXT_TEMPLATE_Y, w: TEXT_TEMPLATE_WIDTH, h: -2 * TEXT_TEMPLATE_Y };
   const size = kind === 'note' ? { w: NOTE_TEMPLATE_SIZE, h: NOTE_TEMPLATE_SIZE } : defaultShapeSize(kind);

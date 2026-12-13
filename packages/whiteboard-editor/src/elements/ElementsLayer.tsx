@@ -24,6 +24,7 @@
  * removed elements.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -73,7 +74,7 @@ function PausedMedia({ element }: { element: Extract<BoardElement, { type: 'imag
   const item = useItemProps(element);
   return <div {...item} className="wb-el wb-paused-media" style={{
     left: element.x, top: element.y, width: element.w, height: element.h, ...rotationStyle(element),
-  }}>{element.type === 'html' ? 'Embed paused' : 'Picture paused'}</div>;
+  }}>{element.type === 'html' ? uiText('Embed paused') : uiText('Picture paused')}</div>;
 }
 
 /** A highlight, sliding onto the line of text it was laid on just after it is drawn. */

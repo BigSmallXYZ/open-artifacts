@@ -50,7 +50,9 @@ pill fit fewer words, so make them larger.
   // head end, color ink.
   // "heads": [from, to], each none | arrow | circle, wins over "head" (people's arrows carry it); [arrow, none|circle] points
   // to→from. To reverse an arrow, swap from/to and their sides, not its heads, and drop its "bends". A "label" is one
-  // line, its marks shown as typed. "bends" plans its route (below)
+  // line, its marks shown as typed. "bends" plans its route (below).
+  // A free curve stores the bend as "bow" and can have a "bowAt" between -0.25 and 1.25.
+  // Its usual midpoint is 0.5. Preserve both when editing the label.
 { "type": "image", "x": 0, "y": 0, "w": 320, "h": 200, "alt": "…", "src": "/_blob/<id>" }
   // a picture: an upload's url as returned, or a data:image/(webp|jpeg|png);base64 URI up to 100 KB.
   // "crop": {zoom (1+), x, y (0 to 1; 0.5: the middle)}. "href": an http(s) page it opens, or an element (reference/links.md).
@@ -71,7 +73,8 @@ pill fit fewer words, so make them larger.
   // never the header row; "" turns one off. The table takes no w or h: give each column a `w`, at least 10 for each
   // letter of its longest word, plus 26, and the table is as wide as they add up to. Its section holds it with 24 clear
   // on every side, and no more if the table stands alone there. Its words sit on the left; "textAlign" moves the
-  // words of the whole table
+  // words of the whole table. For a single column use "aligns": {"c2": "right"}.
+  // Each entry takes left, center, right or "" to return to the table setting.
 ```
 
 Read `by` literally: `"by": "agent"` marks what an agent made; anything else, or none, is a person's, whatever
@@ -80,7 +83,9 @@ with `update` of `x` and `y` like anything else, never add one, and never change
 videos and embeds keep the size they were given: move them, never resize them, unless asked.
 
 Don't add `note` elements: they are people's. A note or sticky from you is a rounded yellow `shape`. A
-`sticker` follows the item its `on` names: move only the item. A face sticker is a person's vote, so
+`sticker` follows the item identified by `on`. A table sticker also has `cell`, an array starting with
+the table and row ids. A column id can follow them, then a pair of local offsets. A missing column
+means the last column. Keep these ids when sorting. Move the table by itself. A face sticker is a vote, so
 count those. Leave stickers as they are and add none.
 
 ## An arrow's route

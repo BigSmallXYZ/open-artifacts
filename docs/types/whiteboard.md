@@ -25,6 +25,14 @@
 
 Or start with no agent: on the home page, click the **Whiteboard** tile under **Make something new** (rename it later from its card). A blank board opens in its editor and you add notes yourself (right-click the board, **Add a note here**). A board made empty some other way opens on its empty state; its **Start blank** opens the same editor. What you **Send to agent** waits until a session takes the board.
 
+### Edit a board
+
+- Open **Find and replace** with **Ctrl+H** or **Command+Shift+H**. Limit a correction to one page or review matches across the board. One Undo reverses the whole replacement.
+- Align a column independently in a table. Drop votes on cells and drag a row to see the votes move with it. Label colour keys explicitly, for example “Green = Done”, to make them useful to screen readers.
+- Select several items on a desktop and use **Turn into** to prepare a request for a different artifact. Review it before sending. For supported local links, use **Show in page** to view an artifact in place. Editing requires **Allow edits** and access to that artifact.
+- Pick a layer to move, hide or paint it. Short SVG labels follow the drawing style. A named `data-person` layer can carry a pose, clothing and props. Rust and WebAssembly handle pose geometry and letter contours. The saved picture keeps its editable SVG groups, including an optional foreground layer for hands.
+- Set `lang` in the board URL, for example `?lang=zh-CN`. The editor loads controls in that language when available and leaves your content unchanged.
+
 ### Collaborate & export
 - **Draw & rearrange**: Drag stickies, group ideas into sections, draw arrows or ink sketches, drop stickers to vote, and start a countdown timer.
 - **Pen pressure and tilt** work differently for each tip. Press harder to deepen the grain of a Crayon stroke or spread the wet tip of the Brush. The Marker keeps its broad face on the page as you write. Tilt the pen to change the angle of its chisel edge. The board saves these pen movements, so the stroke keeps its character after you move it, reopen the board or export an image. Older strokes still draw from their points.

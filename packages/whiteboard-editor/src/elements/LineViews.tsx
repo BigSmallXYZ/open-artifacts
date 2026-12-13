@@ -7,6 +7,7 @@
  * its `data-wb-id`; the visible ink never takes pointer events.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { memo, useEffect, useId } from 'react';
 import {
   ARROW_FLOW,
@@ -108,7 +109,7 @@ interface ArrowDrawing {
 }
 
 /** Measure of the hint shown while an empty label is being edited. */
-const EMPTY_LABEL_MEASURE = measureLabelWords('Label');
+const EMPTY_LABEL_MEASURE = measureLabelWords(uiText('Label'));
 
 /** The drawing of an arrow, or `undefined` when its ends cannot be resolved. */
 function arrowDrawing(arrow: ArrowElement, editing: boolean, byId: Parameters<typeof measuredArrowGeometry>[1], measures: Parameters<typeof measuredArrowGeometry>[2]): ArrowDrawing | undefined {
@@ -250,7 +251,7 @@ export const ArrowView = memo(function ArrowView({ element }: { element: ArrowEl
             onEnd={(text) => writeArrowLabel(element.id, text, true)}
             profile={TEXT_PROFILES.label}
             label={editTextActionLabel(element)}
-            hint="Label"
+            hint={uiText("Label")}
           />
         </div>
       ) : null}

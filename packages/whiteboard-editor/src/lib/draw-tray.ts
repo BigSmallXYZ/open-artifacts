@@ -2,21 +2,22 @@
  * Words and color rows of the pen's and arrow's tray.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { capitalizeFirstLetter, inkPalette, isCustomInkColor, type HexColor } from '@openartifactsai/whiteboard-core';
 import { DEFAULT_INK_LABEL } from './color-rows.ts';
 
 /** What the arrow tray's color choices are called. */
-export const INK_COLOR_LABEL = 'Ink color';
+export const INK_COLOR_LABEL = uiText('Ink color');
 /** What the arrow tray's button opening a color picker is called. */
-export const ANY_COLOR_LABEL = 'Any color';
+export const ANY_COLOR_LABEL = uiText('Any color');
 /** What the touch button removing a color is called while the color in hand is not one the board added. */
-export const REMOVE_INK_IDLE_LABEL = 'Remove color (pick a color you added first)';
+export const REMOVE_INK_IDLE_LABEL = uiText('Remove color (pick a color you added first)');
 /** The tip of that button then. */
-export const REMOVE_INK_IDLE_TIP = 'Pick a color you added to remove it';
+export const REMOVE_INK_IDLE_TIP = uiText('Pick a color you added to remove it');
 
 /** What the control removing one of the board's colors is called. */
 export function removeInkLabel(hex: string): string {
-  return `Remove color ${hex.toUpperCase()} for everyone`;
+  return uiFormat`Remove color ${hex.toUpperCase()} for everyone`;
 }
 
 /**
@@ -24,8 +25,8 @@ export function removeInkLabel(hex: string): string {
  * tool in hand that went back to the plain ink with it (`back`), if any.
  */
 export function removedInkMessage(hex: string, back: 'pen' | 'arrow' | undefined): string {
-  const removed = `Removed ${hex.toUpperCase()} from the board\u2019s colors.`;
-  return back === undefined ? removed : `${removed} The ${back} is back to ${DEFAULT_INK_LABEL}.`;
+  const removed = uiFormat`Removed ${hex.toUpperCase()} from the board\u2019s colors.`;
+  return back === undefined ? removed : uiFormat`${removed} The ${back} is back to ${DEFAULT_INK_LABEL}.`;
 }
 
 /** One color choice of the arrow tray: the ink it stores, its paint, its name, and how to remove it when the board added it. */

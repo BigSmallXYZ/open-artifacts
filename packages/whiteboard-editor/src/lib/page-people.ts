@@ -3,6 +3,7 @@
  * people (not the agent), each once however many tabs they have open.
  */
 
+import { uiFormat } from '../i18n/locale.ts';
 import { FIRST_PAGE_ID, type PageId } from '@openartifactsai/whiteboard-core';
 
 /** Faces drawn on a page row; the rest are counted. */
@@ -59,10 +60,10 @@ export function pagePeople(peers: Iterable<PagePeer>): Map<PageId, PagePeople> {
 export function onThisPage({ people, total }: PagePeople): string {
   const names = new Intl.ListFormat('en', { type: 'unit' }).format(people.map((person) => person.name));
   const more = total - people.length;
-  return more === 0 ? `On this page: ${names}` : `On this page: ${names}, and ${more} more`;
+  return more === 0 ? uiFormat`On this page: ${names}` : uiFormat`On this page: ${names}, and ${more} more`;
 }
 
 /** The tip of a face that follows its person. */
 export function faceTip(name: string, following: boolean): string {
-  return following ? `Stop following ${name}` : `Follow ${name}`;
+  return following ? uiFormat`Stop following ${name}` : uiFormat`Follow ${name}`;
 }

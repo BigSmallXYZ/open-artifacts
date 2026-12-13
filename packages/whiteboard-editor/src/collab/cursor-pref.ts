@@ -4,13 +4,14 @@
  * shows without its cursor.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { usePreferences } from '../state/preferences.ts';
 import { announce } from './announce.ts';
 
 export const CURSOR_WORDS = {
-  show: 'Show others’ cursors',
-  shown: 'Others’ cursors shown',
-  hidden: 'Others’ cursors hidden',
+  show: uiText('Show others\u2019 cursors'),
+  shown: uiText('Others\u2019 cursors shown'),
+  hidden: uiText('Others\u2019 cursors hidden'),
 } as const;
 
 /** Shows or hides others' cursors, saying which. */

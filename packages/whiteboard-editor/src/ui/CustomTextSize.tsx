@@ -6,6 +6,7 @@
  * The arrow key back, Tab, or a second click closes it. With touch, or on a
  * narrow screen, the row holds a number field instead (the panel's own).
  */
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { Check, ChevronRight, Search, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { cn, isComposingKey } from '@openartifactsai/ui';
@@ -19,7 +20,7 @@ import { useMediaQuery } from './hooks.ts';
 const INLINE_QUERY = '(pointer: coarse), (max-width: 579px)';
 /** A size in the "Type a size" list. */
 const CHOICE = 'button[data-size-choice]';
-const TYPE_A_SIZE = 'Type a size';
+const TYPE_A_SIZE = uiText('Type a size');
 /** Rows the list shows at most: the half row says there are more below. */
 const LIST_ROWS = 8.5;
 /** A size row's height (`h-7`), rem. */
@@ -80,7 +81,7 @@ export function CustomSizeRow({ shown, choice, itemAttribute }: CustomSizeRowPro
         align="end"
         gap={4}
         anchor={() => row.current?.closest('[data-wb-chrome][role="dialog"]') ?? null}
-        label="Custom"
+        label={uiText("Custom")}
         className="w-40 p-1.5"
         initialFocus={() => search.current}
         trigger={
@@ -89,11 +90,11 @@ export function CustomSizeRow({ shown, choice, itemAttribute }: CustomSizeRowPro
             type="button"
             {...{ [itemAttribute]: '' }}
             data-custom-size=""
-            aria-label={says === undefined ? undefined : `Custom: ${says}`}
+            aria-label={says === undefined ? undefined : uiFormat`Custom: ${says}`}
             className="flex h-7 w-full cursor-default select-none items-center gap-2 rounded-[8px] ps-2.5 pe-1 text-left outline-none hover:bg-chrome-hover focus-visible:bg-chrome-hover aria-expanded:bg-chrome-hover"
           >
             <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-              <span className="truncate">Custom</span>
+              <span className="truncate">{uiText("Custom")}</span>
               {says === undefined ? null : <span className="shrink-0 text-[12px] text-chrome-muted">{says}</span>}
             </span>
             {says === undefined ? null : <Check aria-hidden="true" className="size-4 shrink-0 text-chrome-accent" strokeWidth={2.25} />}
@@ -208,7 +209,7 @@ function TypeASize({ choice, search }: { choice: CustomSizeChoice; search: RefOb
           <button
             type="button"
             tabIndex={-1}
-            aria-label="Clear"
+            aria-label={uiText("Clear")}
             className="flex size-6 shrink-0 items-center justify-center rounded-[6px] hover:bg-chrome hover:text-chrome-fg"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {

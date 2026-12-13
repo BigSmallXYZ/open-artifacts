@@ -4,6 +4,7 @@
  * stroke. It fades out once the drawing is posted or dropped.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { IconButton } from '@openartifactsai/ui';
@@ -65,7 +66,7 @@ export function CommentInk() {
         >
           <IconButton
             size="sm"
-            label="Undo last mark"
+            label={uiText("Undo last mark")}
             icon={<RotateCcw size={14} />}
             data-testid="comment-ink-undo"
             onClick={(event) => {

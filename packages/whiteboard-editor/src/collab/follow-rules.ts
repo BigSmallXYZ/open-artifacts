@@ -4,6 +4,7 @@
  * on its own.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { followViewArea, type Box } from '@openartifactsai/whiteboard-core';
 import type { CollabPeer } from './peers.ts';
 
@@ -50,10 +51,10 @@ export function askingPeer(peers: Iterable<CollabPeer>, selfId: string): CollabP
 
 /** What a screen reader hears when following begins and ends. */
 export const FOLLOW_STOP_WORDS = {
-  began: (name: string): string => `Following ${name}. Press Escape to stop.`,
-  stopped: (name: string | undefined): string => (name === undefined ? 'Stopped following them.' : `Stopped following ${name}.`),
-  left: 'The person you were following left.',
-  unasked: (name: string): string => `${name} is no longer asking everyone to follow.`,
+  began: (name: string): string => uiFormat`Following ${name}. Press Escape to stop.`,
+  stopped: (name: string | undefined): string => (name === undefined ? uiText('Stopped following them.') : uiFormat`Stopped following ${name}.`),
+  left: uiText('The person you were following left.'),
+  unasked: (name: string): string => uiFormat`${name} is no longer asking everyone to follow.`,
 } as const;
 
 /**

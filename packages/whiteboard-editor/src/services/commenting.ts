@@ -13,6 +13,7 @@
  *   nothing selected, comments on an empty spot in view.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { create } from 'zustand';
 import { isComposingKey } from '@openartifactsai/ui/keys';
 import { arrowBoundsBox, boardPointTarget, commentAreaCover, elementBounds, type BoardElement, type Box, type ElementId } from '@openartifactsai/whiteboard-core';
@@ -49,7 +50,7 @@ import { isContextMenuKey, setCommentModeKeys, zoomKeyCommand } from './keyboard
 import { revealBox } from './navigation.ts';
 
 /** Said when choosing an area is given up. */
-const CANCELED_MESSAGE = 'Canceled';
+const CANCELED_MESSAGE = uiText('Canceled');
 
 export interface AreaChoice {
   /** Started from the keyboard (the box starts at once, and focus comes back to the board). */

@@ -3,6 +3,7 @@
  * is said for the current color, and how a chip is painted.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import type { CSSProperties } from 'react';
 import { formatColor, mixedPair, parseColor } from '@openartifactsai/ui/color';
 import { INK_COLOR_NAMES, capitalizeFirstLetter, highlighterPalette, inkColorHex, inkPalette, inkSwatchName, type BoardInk } from '@openartifactsai/whiteboard-core';
@@ -17,9 +18,9 @@ export interface ColorRow {
 }
 
 /** What is said for a missing color. */
-export const NONE_LABEL = 'None';
+export const NONE_LABEL = uiText('None');
 /** What is said for items in different colors. */
-export const MIXED_LABEL = 'Mixed';
+export const MIXED_LABEL = uiText('Mixed');
 
 /** A checkerboard: a see-through color. */
 const CLEAR_PAINT = 'repeating-conic-gradient(#d4d4d8 0% 25%, #ffffff 0% 50%) 0 0 / 8px 8px';
@@ -72,14 +73,14 @@ export function chipStyle(paint: string | undefined, mixed: readonly (string | n
 }
 
 /** The label of the plain-ink row. */
-export const DEFAULT_INK_LABEL = 'Default';
+export const DEFAULT_INK_LABEL = uiText('Default');
 
 /** The plain ink and the nine tones, then the board's own inks; a row's name is the ink it stands for, painted by `drawn`. */
 export function inkSwatches(current: string | undefined, added: readonly BoardInk[] | undefined, drawn: (ink: string) => string): ColorRow[] {
   const palette = inkPalette(current);
   const shown = new Set(palette.map((entry) => entry.ink.toLowerCase()));
   return [
-    ...palette.map(({ ink, tone }) => ({ name: ink, value: drawn(ink), label: tone === undefined ? DEFAULT_INK_LABEL : capitalizeFirstLetter(tone) })),
+    ...palette.map(({ ink, tone }) => ({ name: ink, value: drawn(ink), label: tone === undefined ? DEFAULT_INK_LABEL : uiText(capitalizeFirstLetter(tone)) })),
     ...(added ?? [])
       .filter((entry) => !shown.has(inkSwatchName(entry.color)))
       .map((entry) => ({ name: entry.color, value: drawn(entry.color), label: entry.color.toUpperCase(), code: inkColorHex(entry.color) })),
@@ -88,12 +89,12 @@ export function inkSwatches(current: string | undefined, added: readonly BoardIn
 
 /** The highlighter tones as rows, around a current color given as its light code; a row's name is the code it writes. */
 export function highlighterSwatches(current: string | undefined, drawn: (ink: string) => string): ColorRow[] {
-  return highlighterPalette(current).map(({ tone, ink }) => ({ name: ink, value: drawn(ink), label: capitalizeFirstLetter(tone) }));
+  return highlighterPalette(current).map(({ tone, ink }) => ({ name: ink, value: drawn(ink), label: uiText(capitalizeFirstLetter(tone)) }));
 }
 
 /** The five named inks as rows (for highlighters picked with other lines: each draws them in its own way). */
 export function namedInkSwatches(drawn: (ink: string) => string): ColorRow[] {
-  return INK_COLOR_NAMES.map((name) => ({ name, value: drawn(name), label: name === 'ink' ? DEFAULT_INK_LABEL : capitalizeFirstLetter(name === 'terracotta' ? 'orange' : name) }));
+  return INK_COLOR_NAMES.map((name) => ({ name, value: drawn(name), label: name === 'ink' ? DEFAULT_INK_LABEL : uiText(capitalizeFirstLetter(name === 'terracotta' ? 'orange' : name)) }));
 }
 
 /** The row a stored ink picks out. */

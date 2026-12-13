@@ -5,6 +5,7 @@
  * items of different sizes as "Mixed".
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { TEXT_SIZE_STYLES, type BoardTextSize, type TextSize } from '@openartifactsai/whiteboard-core';
 
 /** The typeface word shown before a pixel size. */
@@ -12,7 +13,7 @@ export const TEXT_FACE_NAME = 'Sans';
 
 /** A named text size's name ("Extra large" for the title size). */
 export function textSizeName(size: TextSize): string {
-  return size === 'title' ? 'Extra large' : TEXT_SIZE_STYLES[size].label;
+  return size === 'title' ? uiText('Extra large') : TEXT_SIZE_STYLES[size].label;
 }
 
 /** What the text style button shows: a name, and the pixel size beside it when there is one. */
@@ -30,7 +31,7 @@ export function textStyleChip(sizes: readonly (BoardTextSize | undefined)[], px:
   const [first] = sizes;
   const same = sizes.length > 0 && sizes.every((size) => size === first);
   if (same && typeof first === 'string') return { name: textSizeName(first), size: TEXT_SIZE_STYLES[first].px.toLocaleString() };
-  if (px === undefined) return { name: 'Mixed' };
+  if (px === undefined) return { name: uiText('Mixed') };
   return { name: TEXT_FACE_NAME, size: Math.round(px).toLocaleString() };
 }
 

@@ -8,6 +8,7 @@
  * Pure: the board, the agent's status and time come from a {@link TurnHost}.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { isPageMintedElementId, type BoardElement } from '@openartifactsai/whiteboard-core';
 
 export type TurnPhase = 'rest' | 'working' | 'waits' | 'fading';
@@ -219,14 +220,14 @@ export function createTurn(host: TurnHost): Turn {
 /** The agent as the subject of a sentence: its name, or "The agent" for the generic one. */
 export function agentSubject(name: string): string {
   const trimmed = name.trim();
-  return trimmed === '' || /^agent$/i.test(trimmed) ? 'The agent' : trimmed;
+  return trimmed === '' || /^agent$/i.test(trimmed) ? uiText('The agent') : trimmed;
 }
 
 /** What the turn says. */
 export const TURN_WORDS = {
-  waiting: 'Waiting for you in the chat',
-  added: (name: string, count: number): string => `${agentSubject(name)} added ${count} ${count === 1 ? 'item' : 'items'}`,
-  updated: (name: string, count: number): string => `${agentSubject(name)} updated ${count} ${count === 1 ? 'item' : 'items'}`,
+  waiting: uiText('Waiting for you in the chat'),
+  added: (name: string, count: number): string => (count === 1 ? uiFormat`${agentSubject(name)} added ${count} item` : uiFormat`${agentSubject(name)} added ${count} items`),
+  updated: (name: string, count: number): string => (count === 1 ? uiFormat`${agentSubject(name)} updated ${count} item` : uiFormat`${agentSubject(name)} updated ${count} items`),
 } as const;
 
 /** The line for a finished turn. */

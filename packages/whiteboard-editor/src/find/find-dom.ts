@@ -84,12 +84,12 @@ export function walkTextRuns(root: Element, skip: ((element: Element) => boolean
 }
 
 /** The ranges of a query in the drawn text under `root`. */
-export function findTextRanges(root: Element, query: string, options: { skip?: (element: Element) => boolean; limit?: number } = {}): AbstractRange[] {
+export function findTextRanges(root: Element, query: string, options: { skip?: (element: Element) => boolean; limit?: number; matchCase?: boolean } = {}): AbstractRange[] {
   const ranges: AbstractRange[] = [];
   const limit = options.limit ?? Number.POSITIVE_INFINITY;
   const StaticRangeClass = root.ownerDocument.defaultView?.StaticRange;
   walkTextRuns(root, options.skip, (run) => {
-    for (const match of matchesInRun(run, query, limit - ranges.length)) {
+    for (const match of matchesInRun(run, query, limit - ranges.length, options.matchCase)) {
       const init = { startContainer: match.start.node, startOffset: match.start.offset, endContainer: match.end.node, endOffset: match.end.offset };
       if (typeof StaticRangeClass === 'function') ranges.push(new StaticRangeClass(init));
       else {

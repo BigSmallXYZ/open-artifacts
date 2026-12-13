@@ -15,6 +15,8 @@ export function elementWords(element: BoardElement): string[] {
       return tableCellGrid(element)
         .flat()
         .map((cell) => textWithListPrefixes(cell, profile));
+    case 'arrow':
+      return element.label ? [element.label] : [];
     case 'image':
       return [...(element.sketchWords ?? []).map((word) => word.text), imageAltText(element)];
     case 'note':
@@ -28,6 +30,6 @@ export function elementWords(element: BoardElement): string[] {
 }
 
 /** How many times a query is in an item's words. */
-export function countInWords(words: readonly string[], query: string): number {
-  return words.reduce((sum, piece) => sum + findOffsets(collapseFindSpaces(piece), query).length, 0);
+export function countInWords(words: readonly string[], query: string, matchCase = false): number {
+  return words.reduce((sum, piece) => sum + findOffsets(collapseFindSpaces(piece), collapseFindSpaces(query), matchCase).length, 0);
 }

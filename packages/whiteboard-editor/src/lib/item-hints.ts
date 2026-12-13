@@ -7,6 +7,7 @@
  * board once taken.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { isApplePlatform } from '@openartifactsai/editor-kit';
 import type { EmbedShown } from '../elements/embed.ts';
 import type { ToolName } from './tools.ts';
@@ -35,10 +36,7 @@ export type ItemHintKey =
   | 'connect'
   | 'aim'
   | 'move'
-  | 'block'
-  | 'note'
-  | 'table'
-  | 'sticker'
+  | PlacementHint
   | 'read'
   | 'comment'
   | 'sketch';
@@ -74,7 +72,14 @@ export interface ItemHintState {
 }
 
 /** The tools that place an item with the main key. */
-const PLACING_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>(['note', 'table', 'sticker']);
+export type PlacementHint = 'block' | 'section' | 'note' | 'table' | 'sticker';
+
+export function placementHint(tool: ToolName): PlacementHint | undefined {
+  if (tool === 'text' || tool === 'shape') return 'block';
+  if (tool === 'container') return 'section';
+  if (tool === 'note' || tool === 'table' || tool === 'sticker') return tool;
+  return undefined;
+}
 
 /** The hint for a read-only item: open, play or just how to leave. */
 function readHint(kind: ItemHintKind): ItemHintKey {
@@ -94,8 +99,8 @@ export function itemHintKey(kind: ItemHintKind, state: ItemHintState): ItemHintK
   if (state.aiming) return 'aim';
   if (!state.readOnly) {
     if (state.tool === 'arrow' && state.takesArrows) return 'connect';
-    if (state.tool === 'text' || state.tool === 'shape') return 'block';
-    if (PLACING_TOOLS.has(state.tool)) return state.tool as 'note' | 'table' | 'sticker';
+    const placing = placementHint(state.tool);
+    if (placing) return placing;
   }
   const known = state.leaveHintUsed;
   if (state.goesIn) {
@@ -134,44 +139,45 @@ export interface HintKeyNames {
 
 /** The key names for this computer. */
 export function hintKeyNames(apple: boolean = isApplePlatform()): HintKeyNames {
-  return apple ? { enter: 'Return', mod: 'Command', alt: 'Option' } : { enter: 'Enter', mod: 'Ctrl', alt: 'Alt' };
+  return apple ? { enter: 'Return', mod: uiText('Command'), alt: uiText('Option') } : { enter: 'Enter', mod: 'Ctrl', alt: 'Alt' };
 }
 
 /** The words of every hint with these key names. */
 export function itemHintTexts(names: HintKeyNames = hintKeyNames()): Readonly<Record<ItemHintKey, string>> {
   const { enter, mod, alt } = names;
-  const leave = 'Escape to leave the board.';
-  const backToSelect = 'Escape to go back to Select.';
+  const leave = uiText('Escape to leave the board.');
+  const backToSelect = uiText('Escape to go back to Select.');
   return {
-    edit: `Press ${enter} to edit, arrow keys to move, ${leave}`,
-    label: `Press ${enter} to edit, ${leave}`,
-    open: `Press ${enter} to open, arrow keys to move, ${leave}`,
-    openRead: `Press ${enter} to open, ${leave}`,
-    play: `Press ${enter} to play or pause, arrow keys to move, ${leave}`,
-    playRead: `Press ${enter} to play or pause, ${leave}`,
-    layers: `Press Return to select a layer, arrow keys to move, ${leave}`,
-    restart: 'Press Return to run it again.',
-    starting: 'Starting…',
-    use: `Press ${enter} to use it, then Escape to come back to the board. F2 edits its HTML.`,
-    useRead: `Press ${enter} to use it, then Escape to come back to the board.`,
-    again: `It kept taking over the keyboard. Press ${enter} to run it again.`,
-    turn: `Arrow keys to move, ${alt} with Left or Right to turn, ${leave}`,
-    unlock: `Press Shift with ${mod} and L to unlock.`,
-    bend: 'Press Alt or Option with Up or Down to curve it.',
-    legs: `${alt} with arrow keys to move its bends.`,
-    resize: `${mod} with arrow keys to resize.`,
+    edit: uiFormat`Press ${enter} to edit, arrow keys to move, ${leave}`,
+    label: uiFormat`Press ${enter} to edit, ${leave}`,
+    open: uiFormat`Press ${enter} to open, arrow keys to move, ${leave}`,
+    openRead: uiFormat`Press ${enter} to open, ${leave}`,
+    play: uiFormat`Press ${enter} to play or pause, arrow keys to move, ${leave}`,
+    playRead: uiFormat`Press ${enter} to play or pause, ${leave}`,
+    layers: uiFormat`Press Return to select a layer, arrow keys to move, ${leave}`,
+    restart: uiText('Press Return to run it again.'),
+    starting: uiText('Starting\u2026'),
+    use: uiFormat`Press ${enter} to use it, then Escape to come back to the board. F2 edits its HTML.`,
+    useRead: uiFormat`Press ${enter} to use it, then Escape to come back to the board.`,
+    again: uiFormat`It kept taking over the keyboard. Press ${enter} to run it again.`,
+    turn: uiFormat`Arrow keys to move, ${alt} with Left or Right to turn, ${leave}`,
+    unlock: uiFormat`Press Shift with ${mod} and L to unlock.`,
+    bend: uiText('Press Alt or Option with Up or Down to curve it.'),
+    legs: uiFormat`${alt} with arrow keys to move its bends.`,
+    resize: uiFormat`${mod} with arrow keys to resize.`,
     ends: 'Shift with F10 opens a menu to move its start or end.',
     joins: 'Shift with F10 opens a menu to connect it to another item.',
-    connect: `Press Return to start an arrow here, ${backToSelect}`,
-    aim: 'Tab for the next item, arrow keys to pick a side or move off it, Return to place, Escape to cancel.',
-    move: `Arrow keys to move, ${leave}`,
-    block: `Press ${enter} to add a block, arrow keys to move, ${backToSelect}`,
-    note: `Press ${enter} to add a sticky note, arrow keys to move, ${backToSelect}`,
-    table: `Press ${enter} to add a table, arrow keys to move, ${backToSelect}`,
-    sticker: `Press ${enter} to add the sticker, ${backToSelect}`,
-    read: `Press ${leave}`,
-    comment: `Press ${enter} to comment, Shift+${enter} for an empty spot, Tab for the next item, Escape to leave comment mode.`,
-    sketch: 'To change its words, ask the agent.',
+    connect: uiFormat`Press Return to start an arrow here, ${backToSelect}`,
+    aim: uiText('Tab for the next item, arrow keys to pick a side or move off it, Return to place, Escape to cancel.'),
+    move: uiFormat`Arrow keys to move, ${leave}`,
+    section: uiFormat`Press ${enter} to add a section, arrow keys to move, ${backToSelect}`,
+    block: uiFormat`Press ${enter} to add a block, arrow keys to move, ${backToSelect}`,
+    note: uiFormat`Press ${enter} to add a sticky note, arrow keys to move, ${backToSelect}`,
+    table: uiFormat`Press ${enter} to add a table, arrow keys to move, ${backToSelect}`,
+    sticker: uiFormat`Press ${enter} to add the sticker, ${backToSelect}`,
+    read: uiFormat`Press ${leave}`,
+    comment: uiFormat`Press ${enter} to comment, Shift+${enter} for an empty spot, Tab for the next item, Escape to leave comment mode.`,
+    sketch: uiText('To change its words, ask the agent.'),
   };
 }
 
@@ -186,5 +192,5 @@ export const TYPING_HINT_ID = 'wb-item-hint-typing';
 /** The keys of typing in a note, shape or text. */
 export function typingHintText(apple: boolean = isApplePlatform()): string {
   const { enter } = hintKeyNames(apple);
-  return `${enter} starts a new line and Tab indents. Press Escape to finish, or ${apple ? 'Command Return' : 'Ctrl+Enter'} to finish and add the next one.`;
+  return uiFormat`${enter} starts a new line and Tab indents. Press Escape to finish, or ${apple ? uiText('Command Return') : 'Ctrl+Enter'} to finish and add the next one.`;
 }

@@ -4,6 +4,7 @@
  * marker colors. Pure values and the rules that change them.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { HEX_COLOR_PATTERN, INK_COLOR_NAMES, type HexColor, type InkColor, type StrokeBrush } from '@openartifactsai/whiteboard-core';
 
 /** Every pen the kit holds. `highlighter` is the marker made see-through. */
@@ -70,25 +71,25 @@ const INK_SLOTS: readonly InkSlot[] = ['pen', 'pencil', 'marker', 'highlighter',
 
 /** What each pen is called. */
 export const SLOT_NAMES: Readonly<Record<PenSlot, string>> = {
-  pen: 'Pen',
-  pencil: 'Crayon',
-  marker: 'Marker',
-  highlighter: 'See-through marker',
-  watercolor: 'Brush',
-  eraser: 'Eraser',
+  pen: uiText('Pen'),
+  pencil: uiText('Crayon'),
+  marker: uiText('Marker'),
+  highlighter: uiText('See-through marker'),
+  watercolor: uiText('Brush'),
+  eraser: uiText('Eraser'),
 };
 
 /** What each size step is called. */
-export const SIZE_NAMES: Readonly<Record<SizeStep, string>> = { 0: 'Thin', 1: 'Medium', 2: 'Thick' };
+export const SIZE_NAMES: Readonly<Record<SizeStep, string>> = { 0: uiText('Thin'), 1: uiText('Medium'), 2: uiText('Thick') };
 
 /** The undo name of what each pen does. */
 export const SLOT_ACTIONS: Readonly<Record<PenSlot, string>> = {
-  pen: 'Draw',
-  pencil: 'Draw crayon',
-  marker: 'Draw marker',
-  highlighter: 'Draw see-through',
-  watercolor: 'Draw brush',
-  eraser: 'Rub out',
+  pen: uiText('Draw'),
+  pencil: uiText('Draw crayon'),
+  marker: uiText('Draw marker'),
+  highlighter: uiText('Draw see-through'),
+  watercolor: uiText('Draw brush'),
+  eraser: uiText('Rub out'),
 };
 
 /** The slot of the drawing tools a pen sits in. */

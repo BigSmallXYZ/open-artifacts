@@ -5,7 +5,13 @@
  * widths. Each change is its own undo step and is said like the keys say it.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
+  MAX_ARROW_BOW,
+  arrowBoundsBox,
+  arrowBow,
+  isElementLocked,
+  setArrowBow,
   columnWidth,
   elementTurn,
   isRotatableElement,
@@ -21,6 +27,8 @@ import { SIDE_DOT_OFFSET_PX } from '../lib/side-dots.ts';
 import { columnMessage, sizeFieldsAt } from '../lib/size-fields.ts';
 import type { Point } from '../lib/camera.ts';
 import { resizesTall } from '../selection/key-shape.ts';
+import { useBoard } from '../state/board.ts';
+import { currentMeasures } from '../state/measures.ts';
 import { useCamera } from '../state/camera.ts';
 import { useSelection } from '../state/selection.ts';
 import { useTool } from '../state/tool.ts';
@@ -29,7 +37,7 @@ import { announce, announceIfIdle } from './announce.ts';
 import { croppedPictureMoves } from './crop.ts';
 import { CROP_FIELD_WORDS, cropFieldsHow } from '../lib/crop-fields.ts';
 import { enterKeyLabel } from '../selection/next-offer.ts';
-import { boardElements, editContent } from './actions.ts';
+import { boardElements, canEditBoard, editContent } from './actions.ts';
 import { contentBounds } from './navigation.ts';
 
 /** The fields while they are open. */
@@ -44,6 +52,8 @@ export interface SizeFieldsOpen {
   turning?: { id: ElementId; turn: number };
   /** A lone table's column the column fields work on. */
   column?: { table: ElementId; col: string };
+  /** Remember the handle's position even while the curve passes through zero. */
+  curve?: { id: ElementId; at?: number };
   /** The picture being cropped: the fields are its Exact crop fields. */
   crop?: ElementId;
 }
@@ -55,7 +65,8 @@ export function openSizeFields(): boolean {
   const ids = useSelection.getState().ids;
   const chosen = new Set(ids);
   const selected = boardElements().filter((element) => chosen.has(element.id));
-  const bounds = contentBounds(selected);
+  const arrow = selected.length === 1 && selected[0]?.type === 'arrow' ? selected[0] : undefined;
+  const bounds = arrow ? arrowBoundsBox(arrow, useBoard.getState().byId, currentMeasures()) : contentBounds(selected);
   const rect = surfaceRef.current?.getBoundingClientRect();
   if (!bounds || !rect) return false;
   const { camera, insets } = useCamera.getState();
@@ -68,6 +79,7 @@ export function openSizeFields(): boolean {
       at: sizeFieldsAt(rect, corner, SIDE_DOT_OFFSET_PX, insets),
       of: ids,
       tall: resizesTall(),
+      ...(arrow && arrowBow(arrow) !== undefined ? { curve: { id: arrow.id } } : {}),
       ...(turning ? { turning: { id: turning.id, turn: elementTurn(turning) } } : {}),
       ...(table && first !== undefined ? { column: { table: table.id, col: first } } : {}),
     },
@@ -145,7 +157,34 @@ export function setSizeColumnWidth(width: number): void {
   const col = open?.column?.col;
   if (!table || col === undefined) return;
   const current = columnWidth(table, col);
-  editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === table.id && element.type === 'table' ? widenColumnToFit(element, col, width, current) : element)) }), { label: 'Column width' });
+  editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === table.id && element.type === 'table' ? widenColumnToFit(element, col, width, current) : element)) }), { label: uiText('Column width') });
   const now = columnTable(open);
   if (now) sayColumn(now, col);
+}
+
+/**
+ * The handle's offset across the line is half the stored quadratic bow.
+ * Along the line, 0% and 100% are the ends. A straight arrow has no
+ * position to save, so keep the field local until it curves again.
+ */
+export function setCurvePercent(part: 'curve' | 'at', percent: number, coalesce?: string): void {
+  const open = useSizeFields.getState().open;
+  if (!open?.curve || open.of !== useSelection.getState().ids || !canEditBoard() || !Number.isFinite(percent)) return;
+  const arrow = useBoard.getState().byId.get(open.curve.id);
+  if (arrow?.type !== 'arrow' || isElementLocked(arrow)) return;
+  const before = arrowBow(arrow);
+  if (before === undefined) return;
+  const half = MAX_ARROW_BOW / 2;
+  const value = Math.round(percent) / 100;
+  const previousAt = before ? arrow.bowAt ?? 0.5 : open.curve.at;
+  const at = part === 'at' ? Math.min(0.5 + half, Math.max(0.5 - half, value)) : previousAt;
+  const bow = part === 'curve' ? 2 * Math.min(half, Math.max(-half, value)) : before;
+  if (bow === before && at === previousAt) return;
+  if (!bow && at !== undefined) useSizeFields.setState({ open: { ...open, curve: { id: arrow.id, at } } });
+  if (!before && !bow) return;
+  const next = setArrowBow(arrow, bow, at);
+  editContent(
+    (content) => ({ ...content, elements: content.elements.map((item) => (item.id === arrow.id ? next : item)) }),
+    { label: uiText('Move arrow route'), ...(coalesce ? { coalesce } : {}) },
+  );
 }

@@ -462,11 +462,15 @@ export function watercolor_bloom(pixels: Uint8Array, area: Float64Array, previou
  */
 export function watercolor_wash(args: Float64Array, start: number, samples: Float32Array): Float64Array;
 
+export function wb_figure_joints(settings: Float64Array): Float64Array;
+
 /**
  * Fit the contacts to the current line and calculate the nib response.
  * An empty line requests the recorded coordinates of a drawing edit.
  */
 export function wb_fit_brush(raw: Float64Array, geometry: Float64Array, zoom: number, pen: boolean): Float64Array;
+
+export function wb_letter_outlines(width: number, mask: Uint8Array): Int32Array;
 
 /**
  * Record relative to the first point so translating a stroke never changes
@@ -619,14 +623,16 @@ export interface InitOutput {
     readonly walk_path_segments: (a: number, b: number) => [number, number];
     readonly watercolor_bloom: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly watercolor_wash: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly wb_figure_joints: (a: number, b: number) => [number, number];
     readonly wb_fit_brush: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly wb_letter_outlines: (a: number, b: number, c: number) => [number, number];
     readonly wb_record_brush: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly wb_tip_path: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly wrap_label_words: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly zoom_camera_at: (a: number, b: number, c: number, d: number, e: number) => [number, number];
-    readonly rotated_boxes_overlap_of: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly rotate_point_around_xy: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly prepare_nibs: () => void;
+    readonly rotated_boxes_overlap_of: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly container_title_scale_for_band: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

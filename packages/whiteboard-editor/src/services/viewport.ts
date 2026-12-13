@@ -4,6 +4,7 @@
  * or a selection, and remembering this tab's camera.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { CAMERA_GLIDE_MS, centerOn, fitRect, glideCameraAt, nextZoomStep, panBy, recallCamera, rememberCamera, sameCamera, zoomAround, zoomPercent, type Camera, type Point, type Rect } from '../lib/camera.ts';
 import { useCamera, zoomRange } from '../state/camera.ts';
 import { setOpenPage, useBoard } from '../state/board.ts';
@@ -173,7 +174,7 @@ export function stopCameraGlide(): void {
 }
 
 /** Said when the person's own move ends a glide under way. */
-export const VIEW_STOPPED_MESSAGE = 'Your view stopped moving.';
+export const VIEW_STOPPED_MESSAGE = uiText('Your view stopped moving.');
 
 /** How soon after that a zoom said joins it, ms. */
 const VIEW_STOPPED_JOINS_MS = 350;
@@ -192,7 +193,7 @@ export function announceZoom(): void {
   const percent = zoomPercent(useCamera.getState().camera.zoom);
   const joined = performance.now() - stoppedAloudAt < VIEW_STOPPED_JOINS_MS;
   if (joined) stoppedAloudAt = performance.now();
-  announce(joined ? `${VIEW_STOPPED_MESSAGE} Zoom ${percent}` : `Zoom ${percent}`);
+  announce(joined ? uiFormat`${VIEW_STOPPED_MESSAGE} Zoom ${percent}` : uiFormat`Zoom ${percent}`);
 }
 
 /** Whether a glide is under way. */

@@ -31,6 +31,10 @@ When a deletion or undo removes the open page, the board shows the first remaini
 - Elements on other pages don't take room on this one. Look for open ground among what shares the page.
 - The limit of 3,000 items counts every page together.
 
+When a table changes page, keep the stickers anchored to its rows with the table. Retain their `cell`
+values and all the existing row and column ids. A search may show matches on other pages. Limit a
+replacement to the current page to keep edits local.
+
 ## The page list
 
 `board/pages` is `{"pages": {"<id>": {"name": "…", "at": 2, "parent": null}}}`:
@@ -58,6 +62,15 @@ Text and cards can point at a page of the same board with `#page-<id>`:
   is on that page, its name and the pages it sits under. Without `look` it is a 320×56 card with the name only.
 - Clicking any of them opens that page, and Back returns. One to a page that was deleted says so.
 - The board's `view_url` with `#page-<id>` opens the board on that page.
+
+For example, on a board whose only entry is `p1`, this `update` to `board/pages` adds a child.
+
+```json
+{ "pages": { "p2": { "name": "Interview notes", "at": 2, "parent": "p1" } } }
+```
+
+A separate `set` on a new element id with `{"page":"p2","type":"text","x":40,"y":60,"text":"Open questions"}`
+places a heading on the child. A link in the first page can use `[@Interview notes](#page-p2)`.
 
 A crowded page gets slow to pan and zoom. When one is filling up, or the person turns to a new subject, suggest
 a new page.

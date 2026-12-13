@@ -63,7 +63,7 @@ describe('the Exact crop fields', () => {
 });
 
 describe('keys while cropping', () => {
-  const key = (k: string, more: Partial<Pick<KeyboardEvent, 'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey'>> = {}) => cropKeyAction({ key: k, shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, ...more });
+  const key = (k: string, more: Partial<Pick<KeyboardEvent, 'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey'>> = {}) => cropKeyAction({ key: k, shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, ...more }, true);
 
   it('move the picture a pixel with an arrow, ten with Shift', () => {
     assert.deepEqual(key('ArrowLeft'), { kind: 'pan', dx: -1, dy: 0 });
@@ -87,7 +87,14 @@ describe('keys while cropping', () => {
     for (const [k, more] of [['z', { metaKey: true }], ['=', { ctrlKey: true }], ['0', { metaKey: true }], ['Tab', {}], [' ', {}], ['Shift', {}]] as const) assert.deepEqual(key(k, more), { kind: 'pass' }, k);
   });
 
+  it('ignores printable characters with shortcuts off, but allows crop zoom', () => {
+    const ordinary = { shiftKey: false, altKey: false, metaKey: false, ctrlKey: false };
+    assert.deepEqual(cropKeyAction({ ...ordinary, key: 's' }, false), { kind: 'pass' });
+    assert.deepEqual(cropKeyAction({ ...ordinary, key: '+' }, false), { kind: 'zoom', factor: CROP_KEY_ZOOM });
+    assert.deepEqual(cropKeyAction({ ...ordinary, key: 's', ctrlKey: true }, false), { kind: 'leave' });
+  });
+
   it('say the keys as cropping starts', () => {
-    assert.equal(croppingKeysMessage(true), 'Cropping. Press Enter when done. Drag an edge to crop. Arrow keys move the picture. Plus and minus zoom it.');
+    assert.equal(croppingKeysMessage(true), 'Cropping. Press Enter when done. Drag an edge to crop. Arrow keys move the image. Plus and minus zoom it.');
   });
 });

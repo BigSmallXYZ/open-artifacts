@@ -1468,3 +1468,47 @@ html[data-wb-file-drag] .wb-html-frame {
     transition: none;
   }
 }
+
+.wb-link[data-wb-inline] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--wbc-card);
+  box-shadow: var(--wbc-card-shadow);
+}
+.wb-link[data-wb-inline] .al-face { height: 56px; flex: none; box-shadow: none; }
+.wb-linked-fallback, .wb-linked-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1;
+  overflow: hidden;
+  color: var(--wbc-fg);
+  font-size: 14px;
+}
+.wb-linked-preview iframe {
+  position: absolute;
+  inset: 0;
+  width: 160%;
+  height: 160%;
+  border: 0;
+  transform-origin: 0 0;
+  transform: scale(.625);
+  pointer-events: none;
+}
+.wb-linked-preview[data-entered] iframe { pointer-events: auto; }
+.wb-linked-preview button {
+  position: absolute;
+  inset-inline-end: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--wbc-card);
+  box-shadow: var(--wbc-card-shadow);
+  pointer-events: auto;
+  cursor: pointer;
+}

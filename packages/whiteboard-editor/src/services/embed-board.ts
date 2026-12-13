@@ -18,6 +18,7 @@
  * moved it since.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   applyEmbedEdits,
   centerCameraOn,
@@ -290,7 +291,7 @@ function change(entry: Joined, edits: string): boolean {
   const used = (editsByPress.get(counted) ?? 0) + outcome.count;
   if (used > EMBED_BOARD_LIMITS.editsPerPress) return false;
   const before = board.content.elements;
-  const changed = changeElements(() => outcome.elements, { label: 'Embed change', coalesce: `embed:${entry.id}:#${entry.press}` });
+  const changed = changeElements(() => outcome.elements, { label: uiText('Embed change'), coalesce: `embed:${entry.id}:#${entry.press}` });
   if (!changed || lastLocalChangeRefused()) return false;
   editsByPress.set(counted, used);
   noteChange(entry, edits, before);

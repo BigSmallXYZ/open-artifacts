@@ -119,6 +119,13 @@ describe('shell model', () => {
     const boot = { id: 'board', page: 'http://localhost:8000/', type: 'whiteboard' };
     const address = 'http://localhost:8100/a/board';
     assert.equal(new URL(pageAddress(boot, address + '#element=e12')!).hash, '#element=e12');
+    const localized = new URL(pageAddress(boot, address + '?lang=zh-HK&token=private#element=e12')!);
+    assert.equal(localized.searchParams.get('lang'), 'zh-HK');
+    assert.equal(localized.searchParams.has('token'), false);
+    assert.equal(localized.hash, '#element=e12');
+    const card = address + '?open_artifacts_card=read';
+    assert.equal(new URL(pageAddress(boot, card, true)!).searchParams.get('open_artifacts_card'), 'read');
+    assert.equal(new URL(pageAddress(boot, card, false)!).searchParams.has('open_artifacts_card'), false);
     assert.equal(new URL(pageAddress(boot, address + '#element=a/b')!).hash, '');
     assert.equal(new URL(pageAddress({ ...boot, type: 'slides' }, address + '#element=e12')!).hash, '');
   });

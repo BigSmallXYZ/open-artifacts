@@ -3,26 +3,27 @@
  * `services/screen-parts.ts`): what each part is called and what is said.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { screenPartHolder, type ScreenPart, type ScreenParts } from '@openartifactsai/whiteboard-core';
 import { layerLabel } from './layer-picking.ts';
 
 /** What a part with no words of its own is called, by the tags that are one. */
 const KINDS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['Button', ['button']],
-  ['Field', ['input', 'select', 'textarea']],
-  ['Icon', ['i', 'svg']],
-  ['Image', ['canvas', 'img', 'picture', 'video']],
-  ['Line', ['hr']],
-  ['List', ['ol', 'ul']],
-  ['Menu', ['nav']],
-  ['Progress bar', ['progress']],
-  ['Table', ['table']],
-  ['Text', ['p']],
+  [uiText('Button'), ['button']],
+  [uiText('Field'), ['input', 'select', 'textarea']],
+  [uiText('Icon'), ['i', 'svg']],
+  [uiText('Image'), ['canvas', 'img', 'picture', 'video']],
+  [uiText('Line'), ['hr']],
+  [uiText('List'), ['ol', 'ul']],
+  [uiText('Menu'), ['nav']],
+  [uiText('Progress bar'), ['progress']],
+  [uiText('Table'), ['table']],
+  [uiText('Text'), ['p']],
 ];
 const KIND_OF_TAG: ReadonlyMap<string, string> = new Map(KINDS.flatMap(([kind, tags]) => tags.map((tag) => [tag, kind] as const)));
 /** What a part of any other tag is called: whether it holds parts or not. */
-const HOLDER_KIND = 'Card';
-const LEAF_KIND = 'Block';
+const HOLDER_KIND = uiText('Card');
+const LEAF_KIND = uiText('Block');
 
 /** Parts whose first words belong to an item inside them, not to them. */
 const NAMED_BY_KIND = new Set(['table', 'ul', 'ol', 'nav']);
@@ -53,7 +54,7 @@ function namedHolder(screen: ScreenParts, part: ScreenPart): ScreenPart | undefi
 export function screenPartRowName(screen: ScreenParts, part: ScreenPart): string {
   const holder = namedHolder(screen, part);
   const name = screenPartName(part);
-  return holder === undefined ? name : `${name}, in \u2068${screenPartName(holder)}\u2069`;
+  return holder === undefined ? name : uiFormat`${name}, in \u2068${screenPartName(holder)}\u2069`;
 }
 
 /** How many parts a part sits inside, below the parts offered first. */
@@ -65,11 +66,11 @@ export function screenPartDepth(screen: ScreenParts, part: ScreenPart): number {
 
 /** What is said about a screen sketch's parts where it differs from a drawing's layers. */
 export const SCREEN_LAYER_MESSAGES = {
-  list: 'Layers of this screen',
-  whole: 'This works on the whole screen sketch, not on one layer.',
-  held: 'That works on the whole screen sketch, so nothing was done. Press Esc first.',
-  ended: 'Whole screen sketch selected',
-  refused: 'This part can’t be moved or hidden by hand, so nothing was done. Ask the agent to change the screen.',
+  list: uiText('Layers of this screen'),
+  whole: uiText('This works on the whole screen sketch, not on one layer.'),
+  held: uiText('That works on the whole screen sketch, so nothing was done. Press Esc first.'),
+  ended: uiText('Whole screen sketch selected'),
+  refused: uiText('This part can\u2019t be moved or hidden by hand, so nothing was done. Ask the agent to change the screen.'),
 } as const;
 
 /** Which way a part was nudged. */
@@ -83,8 +84,8 @@ export function partWayOf(dx: number, dy: number): PartWay {
 /** Said when a part was moved: which way, when every step went the same way. */
 export function partMovedMessage(name: string, way: PartWay | undefined): string {
   const named = `\u2068${layerLabel(name)}\u2069`;
-  return way === undefined ? `${named} moved` : `${named} moved ${way}`;
+  return way === undefined ? uiFormat`${named} moved` : uiFormat`${named} moved ${way}`;
 }
 
 /** Undo label of a part's move. */
-export const PART_MOVE_LABEL = 'Move layer';
+export const PART_MOVE_LABEL = uiText('Move layer');

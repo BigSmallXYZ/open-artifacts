@@ -4,13 +4,14 @@
  * the store cannot be reached or the browser is offline.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import type { ChromeReport } from '@openartifactsai/runtime';
 import { LIVE_MESSAGES, type LiveSnapshot } from '@openartifactsai/whiteboard-core';
 
 /** Why edits wait on this page. */
 export const SAVE_WAIT_WORDS = {
-  unreachable: 'Not saved yet: the server could not be reached. Keep this page open while it tries again.',
-  offline: 'Connection lost. Keep this page open to sync changes when you go online.',
+  unreachable: uiText('Not saved yet: the server could not be reached. Keep this page open while it tries again.'),
+  offline: uiText('Connection lost. Keep this page open to sync changes when you go online.'),
 } as const;
 
 /** How long the store may stay out of reach (while online) before the wait counts as a failed save, ms. */

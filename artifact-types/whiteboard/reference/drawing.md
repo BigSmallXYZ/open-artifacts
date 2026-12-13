@@ -35,13 +35,13 @@ or sky running out to the edges.
 
 ## What the page accepts
 
-The page draws `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline` and `polygon`, plus a `<desc>` or
-`<title>` holding plain text. Give each attribute once, and keep to geometry, `fill`, `stroke`, `stroke-width`,
+Group the artwork with `g`. Combine `circle`, `ellipse` and `rect` with `line`, `polyline`, `polygon`,
+`path` and short runs of `text`. Both `<desc>` and `<title>` take plain text. Give each attribute once, and keep to geometry, `fill`, `stroke`, `stroke-width`,
 `fill-opacity`, `stroke-linecap`, `stroke-linejoin` and `stroke-dasharray`. Any of these keeps the whole picture from
 showing: the page puts a grey box or an empty frame in its place without saying why, and `open-artifacts check` names
 the problem.
 
-- a `<text>` with words in it (names belong in `text` elements beside the picture), or an `<image>`, `<use>`,
+- a `<tspan>`, `<image>`, `<use>`,
   `<style>`, `<script>`, `<foreignObject>` or `<filter>`;
 - a `style` attribute, or a `filter`, `mask` or `clip-path` other than `none`;
 - a shape inside five nested `<g>`s, or a 65th `opacity` attribute (use `fill-opacity` instead);
@@ -50,6 +50,22 @@ the problem.
 - a slip in how the SVG is written into its `src` (SKILL.md, Drawing): a `#` anywhere, a `%` not written `%25`, a tag
   left open, a bare `&`, or anything before `<svg` or after `</svg>`.
 
+## Words in the picture
+
+Use SVG lettering for words painted on the subject, a measurement along an edge or a sound in a comic.
+For explanations, callouts and anything the team might want to type over, add separate board text.
+Keep each inscription to a plain line. Position it with `x`, `y` and `text-anchor`. Set `font-size` and
+`fill` on the line or the enclosing group. Use `textLength` to fit the letters into a known width.
+
+```xml
+<g id='station'><rect x='20' y='20' width='150' height='56' rx='6' fill='none'/>
+<text x='95' y='57' text-anchor='middle' font-size='24' textLength='110' fill='currentColor'>Gate 4</text></g>
+```
+
+The example shows a layer. Put it on one line inside the SVG. The drawing gets a total lettering
+budget of 200 UTF-16 units, with a minimum cost of five per line. Leave out direction controls,
+hidden characters and nested markup. The renderer shapes the words for the drawing's current style.
+
 ## Style
 
 Every drawing of yours carries a `style`, and the page paints the SVG in it. Any subject can be drawn in any style. Use
@@ -57,9 +73,10 @@ the one the person names, or the closest to what they describe; failing that the
 illustrator would, the one that does most for this particular drawing, and don't fall back on one out of habit. A board
 mostly keeps to one style. Each style asks for something different in the SVG, so a new style means a new drawing.
 
-People can pin a style from a drawing's Style menu. The pinned one, `pinnedStyle` in the view context or in
-`board/meta`, is what your new drawings use when the request doesn't say otherwise. Only people set it: never change
-or clear it yourself.
+Look for `pinnedStyle` in the request's `context`. Next look for it in `board/style`.
+If neither supplies a style, older boards can carry it in `board/meta`. An explicit `false` clears it.
+This preference applies to future drawings. Keep the current style when changing a detail of an existing
+picture and leave the pin to the person using the Style menu.
 
 - `watercolor`: a few loose, wet washes around the subject, set apart from each other, each a different size, none of
   them a ring around it, breaking off into drips and stray spots. Put `stroke='none'` on the `<svg>`: everything is
@@ -90,9 +107,6 @@ or clear it yourself.
 - `plain`: flat, clean and exact, seen straight on: a diagram or a mark, with only its own few parts.
 
 ## How a drawing sits on the board
-
-section is about how a drawing sits on the board. Never draw a person or any part of one, a stick figure included, even
-when asked: nothing in a drawing looks as wrong. Draw what they would hold, use or work on instead.
 
 A drawing is an `image` element with `"by": "agent"`, a `style` (`watercolor`, `comic`, `draft`, `paper`,
 `blueprint`, `marker` or `plain`) and a `src` of `data:image/svg+xml,` followed by the SVG, with a `w` and `h` in its
@@ -139,7 +153,15 @@ standalone picture, you write right away. Before writing, decide these, a phrase
 Decide nothing else up front. Don't sketch SVG or work out label positions ahead of writing: someone is waiting. Pick
 every number a single time, while writing, and never revisit it; people will drag whatever is a little off.
 
-**Changing one.** Replace its `src` with a complete new one, updating `w` and `h` when the viewBox size changes. To give
+## Changing a drawing
+
+Check `context` for the selected layer before editing. A selection reported as `partId` identifies the
+group by its name. If the board contains a generated figure, preserve its `data-person` instructions,
+the generated contents, `data-drawn` and the matching `-front` group when working on another layer.
+The editor can place the hands in front of a prop and the body behind it. Flattening or reordering
+these groups would change that pose.
+
+Write the complete `src` back, updating `w` and `h` when the viewBox size changes. To give
 a drawing another style, change its `style` and draw the SVG again for that style. Restyling a drawing or editing a
 layer doesn't touch its `alt`; rewrite the `alt` only if the picture now shows something else, or if you're asked to.
 

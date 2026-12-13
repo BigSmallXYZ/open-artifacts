@@ -18,6 +18,7 @@
  * ```
  */
 
+import { uiText } from './i18n/locale.ts';
 import { useEffect, useState } from 'react';
 import { ExportDeliveryDialog, ExportNotesDialog } from '@openartifactsai/editor-kit/react';
 import { VideoShrinkNotice } from '@openartifactsai/editor-kit/video-shrink/notice';
@@ -139,7 +140,7 @@ export function App() {
 
   if (phase.kind === 'failed') {
     return (
-      <EmptyState icon={<TriangleAlert className="size-6" />} title="This board could not open">
+      <EmptyState icon={<TriangleAlert className="size-6" />} title={uiText("This board could not open")}>
         {phase.message}
       </EmptyState>
     );
@@ -166,8 +167,10 @@ export function App() {
         {ready && (
           <>
             {paused && <div role="status" className="wb-recovery">
-              Pictures and embeds are paused because the last load was interrupted.
-              <button type="button" onClick={() => void showBoardMedia()}>Show pictures and embeds</button>
+              {maybeSession()?.canEdit
+                ? uiText("This board didn\u2019t finish loading last time, so images and web embeds are off for now. They\u2019re still saved. If you know which one caused it, delete it first.")
+                : uiText("This board didn\u2019t finish loading last time, so images and web embeds are off for now. They\u2019re still saved.")}
+              <button type="button" onClick={() => void showBoardMedia()}>{uiText("Show pictures and embeds")}</button>
             </div>}
             <TimerEndGlow />
             <PagesBar />
@@ -196,8 +199,8 @@ export function App() {
       {!revealed && (
         <div className="wb-veil" data-wb-veil="" role="status">
           <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-          <span>Opening the board…</span>
-          {slow ? <span className="sr-only">Still loading.</span> : null}
+          <span>{uiText("Opening the board\u2026")}</span>
+          {slow ? <span className="sr-only">{uiText("Still loading.")}</span> : null}
         </div>
       )}
     </div>

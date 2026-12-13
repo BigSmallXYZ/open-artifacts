@@ -11,6 +11,7 @@
  * back unless the sticker is edited.
  */
 
+import { bindTableVote, layoutTableStickers } from './table-stickers.ts';
 import { canHostSticker, findRiderHost, moveStickersWithHosts, ridesHost } from './attachments.ts';
 import { normalizeElementOrKeep, persistedElementByDerived } from './derived.ts';
 import { elementLayoutBox, type ElementMeasures } from './geometry.ts';
@@ -27,7 +28,7 @@ export function withoutStickerHost(element: StickerElement | StrokeElement): Sti
     const { on: _on, ...rest } = element;
     return rest;
   }
-  const { on: _on, ...rest } = element;
+  const { on: _on, cell: _cell, ...rest } = element;
   return rest;
 }
 
@@ -65,7 +66,7 @@ export function hostShapeChanged(before: BoardElement, after: BoardElement, meas
  * array comes back when nothing follows.
  */
 export function followStickerHosts(elements: readonly BoardElement[], measures?: ElementMeasures): readonly BoardElement[] {
-  if (!elements.some((element) => ridesHost(element) && element.on !== undefined)) return elements;
+  if (!elements.some((element) => ridesHost(element) && element.on !== undefined)) return layoutTableStickers(elements, measures);
   const byId = new Map(elements.map((element) => [element.id, element]));
   const followed = elements.map((element): BoardElement => {
     if (!ridesHost(element) || element.on === undefined) return element;
@@ -73,6 +74,7 @@ export function followStickerHosts(elements: readonly BoardElement[], measures?:
     const host = byId.get(hostId);
     if (host === undefined || !canHostSticker(host)) return element;
     const stickerUnmoved = element.x === stickerX && element.y === stickerY;
+    if (stickerUnmoved && element.type === 'sticker' && element.cell?.[0] === hostId && host.type === 'table' && host.rows[element.cell[1]]) return element;
     const hostUnmoved = host.x === hostX && host.y === hostY;
     if (stickerUnmoved && hostUnmoved) return element;
     const keptOffset =
@@ -85,11 +87,14 @@ export function followStickerHosts(elements: readonly BoardElement[], measures?:
     if (nextHost === undefined) return withoutStickerHost(element);
     const offset: [number, number] | [] =
       hostUnmoved && nextHost === host ? [clampToBoardExtent(element.x - stickerX), clampToBoardExtent(element.y - stickerY)] : [];
-    const next: BoardElement = { ...element, x, y, on: [nextHost.id, nextHost.x, nextHost.y, x, y, ...offset] as StickerOn };
+    const source = element.type === 'sticker' && !stickerUnmoved
+      ? nextHost.type === 'table' ? bindTableVote(element, { ...element, x: stickerX, y: stickerY }, nextHost, nextHost, measures) : withoutStickerHost(element)
+      : element;
+    const next: BoardElement = { ...source, x, y, on: [nextHost.id, nextHost.x, nextHost.y, x, y, ...offset] as StickerOn };
     persistedElementByDerived.set(next, { ...element });
     return next;
   });
-  return followed.some((element, index) => element !== elements[index]) ? followed : elements;
+  return layoutTableStickers(followed.some((element, index) => element !== elements[index]) ? followed : elements, measures);
 }
 
 /** Copies followed stickers and highlighters so they lose their derived mark (they will be stored as they are). */
@@ -126,6 +131,7 @@ export function rebindStickersToHosts(before: readonly BoardElement[], after: re
   const afterById = new Map(after.map((element) => [element.id, element]));
   const rehosts = new Map(
     (stickerRebindSuspended ? [] : after).flatMap((element): Array<[ElementId, ElementId]> => {
+      if (element.type === 'sticker' && element.cell) return [];
       const hostId = ridesHost(element) && beforeById.get(element.id) === element ? element.on?.[0] : undefined;
       if (hostId === undefined) return [];
       const hostBefore = beforeById.get(hostId);
@@ -152,6 +158,10 @@ export function rebindStickersToHosts(before: readonly BoardElement[], after: re
     const hostCandidate = hostId === undefined ? undefined : afterById.get(hostId);
     const host = hostCandidate !== undefined && canHostSticker(hostCandidate) ? hostCandidate : undefined;
     const hostBefore = host === undefined ? undefined : beforeById.get(host.id);
+    if (element.type === 'sticker' && element.cell && previous === element && host?.type === 'table') {
+      if (Object.hasOwn(host.rows, element.cell[1])) return element;
+      return withoutStickerHost(element);
+    }
     if (previous === element && (host === undefined || hostBefore === host)) return element;
     const movedWithHost =
       host !== undefined &&
@@ -171,8 +181,13 @@ export function rebindStickersToHosts(before: readonly BoardElement[], after: re
     const nextHost = movedWithHost ? host : findRiderHost(element, rehosted, measures, keepsRecordedHost ? hostId : '');
     const record: StickerOn | undefined = nextHost === undefined ? undefined : [nextHost.id, nextHost.x, nextHost.y, element.x, element.y];
     const sameRecord = element.on !== undefined && String(record) === String(element.on.slice(0, 5));
-    if (sameRecord && !persistedElementByDerived.has(element)) return element;
-    return record === undefined ? withoutStickerHost(element) : normalizeElementOrKeep({ ...element, on: sameRecord ? element.on : record });
+    if (element.type === 'sticker' && !previous && element.cell && !nextHost) return element;
+    const bound = element.type === 'sticker' && nextHost?.type === 'table'
+      ? bindTableVote(element, previous, nextHost, beforeById.get(nextHost.id), measures)
+      : element.type === 'sticker' && element.cell ? withoutStickerHost(element) : element;
+    if (bound === element && sameRecord && !persistedElementByDerived.has(element)) return element;
+    return record === undefined ? withoutStickerHost(bound) : normalizeElementOrKeep({ ...bound, on: sameRecord ? element.on : record });
   });
-  return rebound.some((element, index) => element !== rehosted[index]) ? rebound : rehosted;
+  const next = rebound.some((element, index) => element !== rehosted[index]) ? rebound : rehosted;
+  return layoutTableStickers(next, measures, false);
 }

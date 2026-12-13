@@ -32,6 +32,7 @@
  * bar, the keyboard and the context menu refuse and announce alike.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignLeft, AlignCenter, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Accessibility, ArrowUpRight, Bold, Check, ChevronDown, CircleDot, Crop, Ellipsis, Italic, Link2, LocateFixed, Lock, MessageCircle, Minus, MoveLeft, MoveRight, Shapes, Trash2, Type, Unlink } from 'lucide-react';
 import { forwardRef, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { FoldDivider, FoldGroup, FoldToolbar } from '@openartifactsai/editor-kit/react';
@@ -150,7 +151,7 @@ import { ArrowRouteIcon } from './ArrowRouteIcon.tsx';
 import { ColorPopover, TextColorChip, hexOf, useInkSwatches } from './ColorPopover.tsx';
 import { currentInkSwatch, highlighterSwatches, inkCode, namedInkSwatches } from '../lib/color-rows.ts';
 import { CustomSizeRow, useInlineCustomSize } from './CustomTextSize.tsx';
-import { ALIGN_ACTION_LABELS, ALT_TEXT_MESSAGES, DISTRIBUTE_ACTION_LABELS, LOCKED_MESSAGE, TEXT_ALIGN_LABELS, announce, colorUpdatedMessage, refuse } from '../services/announce.ts';
+import { ALIGN_ACTION_LABELS, ALT_TEXT_MESSAGES, LINK_EDIT_MESSAGES, DISTRIBUTE_ACTION_LABELS, LOCKED_MESSAGE, TEXT_ALIGN_LABELS, announce, colorUpdatedMessage, refuse } from '../services/announce.ts';
 import { pickTableHeatColor, setTableCellFill, setTableColumnAligns, setTableLineHeat, tintPickedTableLines, toggleTableLineHeat } from '../services/table-edits.ts';
 import { useBoard } from '../state/board.ts';
 import { useAltTextField } from '../state/alt-text.ts';
@@ -159,6 +160,7 @@ import { useMeasures } from '../state/measures.ts';
 import { useSelection } from '../state/selection.ts';
 import { useTableLines, type PickedTableLines } from '../state/table-lines.ts';
 import { TABLE_WIDE_ATTRIBUTE, pickedLinesTint, tableBarRoom } from '../lib/table-lines.ts';
+import { cropAvailable, cropPreview, MISSING_CROP_IMAGE } from '../selection/crop-guard.ts';
 import { openCropFields } from '../services/size-fields.ts';
 import { useTableHeat } from '../state/table-heat.ts';
 import { useColorScheme } from '../state/theme.ts';
@@ -178,6 +180,8 @@ import { useAnyCoarsePointer, useCoarsePointer } from './hooks.ts';
 import { LineWeightIcon, ShapeKindIcon } from './icons.tsx';
 import { LineMarksControl } from './LineMarks.tsx';
 import { linkAction, selectionLinks } from './selection-links.ts';
+import { ConvertSelection, useSelectionBrief } from './ConvertSelection.tsx';
+import { ArtifactCardControls } from './ArtifactCardControls.tsx';
 import { VideoControls } from './VideoControls.tsx';
 import { replaceImageFile } from '../services/files.ts';
 import { REPLACE_MEDIA_MESSAGES, VIDEO_FILE_ACCEPT } from '../lib/media.ts';
@@ -473,7 +477,7 @@ function barModel(all: readonly BoardElement[], elements: readonly BoardElement[
     fill:
       filled.length > 0
         ? {
-            label: onlyTables ? 'Header fill' : 'Fill color',
+            label: onlyTables ? uiText('Header fill') : uiText('Fill color'),
             current: fillShown ? sharedFill : undefined,
             look: fillLook,
             none:
@@ -569,9 +573,9 @@ function paintLines(color: InkColor, kind: StrokeKind, strokeless = false, among
           return element;
       }
     },
-    { label: kind === 'border' ? 'Border' : 'Ink color' },
+    { label: kind === 'border' ? uiText('Border') : uiText('Ink color') },
   );
-  if (changed) announce(strokeless ? 'Border solid' : colorUpdatedMessage(kind === 'border' ? 'outline' : kind));
+  if (changed) announce(strokeless ? uiText('Border solid') : colorUpdatedMessage(kind === 'border' ? 'outline' : kind));
   return changed;
 }
 
@@ -595,7 +599,7 @@ function paintTextColor(color: InkColor): boolean {
       }
       return element.ink !== color ? { ...element, ink: color } : element;
     },
-    { label: 'Text color' },
+    { label: uiText('Text color') },
   );
   if (changed) announce(colorUpdatedMessage('text'));
   return changed;
@@ -639,7 +643,7 @@ function severalMarkButtons(selected: readonly BoardElement[], side: ChromeSide,
     const state = markAcrossState(items, mark);
     if (state === undefined) return [];
     const mixed = table !== undefined && state === false && markSomewhere(items, mark);
-    const name = mark === 'bold' ? 'Bold' : 'Italic';
+    const name = mark === 'bold' ? uiText('Bold') : uiText('Italic');
     return [
       <ToolButton
         key={`several-${mark}`}
@@ -658,7 +662,7 @@ function severalMarkButtons(selected: readonly BoardElement[], side: ChromeSide,
 
 /** A block kind's name. */
 function blockKindLabel(kind: BlockKind): string {
-  return kind === 'text' ? 'Text' : SHAPE_KIND_LABELS[kind];
+  return kind === 'text' ? uiText('Text') : uiText(SHAPE_KIND_LABELS[kind]);
 }
 
 /** The kind a block shows as (a rounded rectangle as a rectangle). */
@@ -685,13 +689,13 @@ function moveInGrid(event: KeyboardEvent<HTMLElement>, across: number): void {
 
 /** Arrow end styles as named in the menu. */
 const ARROW_HEAD_LABELS: Readonly<Record<ArrowHeadKind, string>> = {
-  none: 'None',
-  arrow: 'Arrowhead',
-  circle: 'Circle',
+  none: uiText('None'),
+  arrow: uiText('Arrowhead'),
+  circle: uiText('Circle'),
 };
 
 /** Line styles as named in the line popovers. */
-const LINE_STYLE_LABELS: Readonly<Record<LineStyle, string>> = { none: 'None', solid: 'Solid', dashed: 'Dashed', flowing: 'Flowing' };
+const LINE_STYLE_LABELS: Readonly<Record<LineStyle, string>> = { none: uiText('None'), solid: uiText('Solid'), dashed: uiText('Dashed'), flowing: uiText('Flowing') };
 
 /** Alignment edges, in the align popover's two rows. */
 const ALIGN_EDGE_ROWS: readonly (readonly { edge: AlignEdge; icon: ReactNode }[])[] = [
@@ -799,24 +803,24 @@ function ownFill(hex: string, drawn: (stored: string) => string): string {
 /** The kind picker: every shape outline and Text. */
 function KindPicker({ current, side }: SideProps & { current: BlockKind | undefined }) {
   const [open, setOpen] = useState(false);
-  const label = current === undefined ? 'Mixed' : blockKindLabel(current);
+  const label = current === undefined ? uiText('Mixed') : blockKindLabel(current);
   return (
     <ChromePopover
       open={open}
       onOpenChange={setOpen}
       side={side}
-      label="Kind"
+      label={uiText("Kind")}
       className="p-1.5"
       trigger={
         <ToolButton
-          label={`Kind: ${label}`}
+          label={uiFormat`Kind: ${label}`}
           tipSide={side}
           className="w-auto px-1.5"
           icon={<CaretFace>{current === undefined ? <Shapes aria-hidden="true" /> : <BlockKindIcon kind={current} />}</CaretFace>}
         />
       }
     >
-      <div role="group" aria-label="Kind" className="grid grid-cols-5 gap-0.5" onKeyDown={(event) => moveInGrid(event, KIND_COLUMNS)}>
+      <div role="group" aria-label={uiText("Kind")} className="grid grid-cols-5 gap-0.5" onKeyDown={(event) => moveInGrid(event, KIND_COLUMNS)}>
         {BLOCK_KINDS.map((kind) => (
           <ToolButton
             key={kind}
@@ -872,7 +876,7 @@ function moveBetweenSizes(event: KeyboardEvent<HTMLDivElement>): void {
 /** The text style button: the size's name and its pixels, with the control's name as its tooltip. */
 const TextSizeButton = forwardRef<HTMLButtonElement, ChromeButtonProps & { tipSide: ChromeSide; chip: TextStyleChip }>(function TextSizeButton({ tipSide, chip, ...rest }, ref) {
   return (
-    <Tip label="Text style" side={tipSide}>
+    <Tip label={uiText("Text style")} side={tipSide}>
       <ChromeButton ref={ref} size="xl" className="gap-1 ps-2 pe-1.5" {...rest}>
         <span className="max-w-24 truncate">{chip.name}</span>
         {chip.size === undefined ? null : <span className="text-chrome-muted tabular-nums max-sm:hidden">{chip.size}</span>}
@@ -900,7 +904,7 @@ function TextSizeMenu({ current, px, chip, side }: SideProps & { current: BoardT
       onOpenChange={setOpen}
       side={side}
       align="center"
-      label="Text size"
+      label={uiText("Text size")}
       className="min-w-40 p-1.5"
       planHeight={TEXT_SIZE_PANEL_HEIGHT}
       initialFocus={(openedBy) =>
@@ -914,7 +918,7 @@ function TextSizeMenu({ current, px, chip, side }: SideProps & { current: BoardT
         <TextSizeButton
           tipSide={side}
           chip={chip}
-          aria-label={`Text style: ${textStyleChipText(chip)}`}
+          aria-label={uiFormat`Text style: ${textStyleChipText(chip)}`}
           aria-haspopup="dialog"
           onKeyDown={(event) => {
             if (!open && isPlainArrowUpOrDown(event)) {
@@ -926,7 +930,7 @@ function TextSizeMenu({ current, px, chip, side }: SideProps & { current: BoardT
       }
     >
       <div ref={panelRef}>
-        <div role="group" aria-label="Text size" onKeyDown={moveBetweenSizes}>
+        <div role="group" aria-label={uiText("Text size")} onKeyDown={moveBetweenSizes}>
           {TEXT_SIZES.map((size) => {
             const { px: sizePx, weight } = TEXT_SIZE_STYLES[size];
             const label = textSizeName(size);
@@ -976,9 +980,9 @@ function TextSizeMenu({ current, px, chip, side }: SideProps & { current: BoardT
                 if (event.key === 'Enter' && !isComposingKey(event.nativeEvent)) setOpen(false);
               }}
             >
-              Custom
+              {uiText("Custom")}
               <ScrubNumberField
-                aria-label="Custom text size"
+                aria-label={uiText("Custom text size")}
                 unit="px"
                 value={px ?? null}
                 mixed={px === undefined}
@@ -1025,7 +1029,7 @@ function useAlignedColumns(): { table: ElementId; cols: readonly string[]; curre
 function TextAlignMenu({ current: shown, side }: SideProps & { current: TextAlign | undefined }) {
   const columns = useAlignedColumns();
   const current = columns === undefined ? shown : columns.current;
-  const name = current === undefined ? 'Alignment: mixed' : `Alignment: ${TEXT_ALIGN_LABELS[current]}`;
+  const name = current === undefined ? uiText('Alignment: mixed') : uiFormat`Alignment: ${TEXT_ALIGN_LABELS[current]}`;
   return (
     <ChromeMenu
       side={side}
@@ -1042,6 +1046,11 @@ function TextAlignMenu({ current: shown, side }: SideProps & { current: TextAlig
           {TEXT_ALIGN_LABELS[align]}
         </ChromeMenuItem>
       ))}
+      {columns && columns.cols.length > 0 && (
+        <ChromeMenuItem onSelect={() => setTableColumnAligns(columns.table, columns.cols, undefined)}>
+          {uiText("Use table alignment")}
+        </ChromeMenuItem>
+      )}
     </ChromeMenu>
   );
 }
@@ -1059,7 +1068,7 @@ function TextColorButton({ textColor, side }: SideProps & { textColor: NonNullab
   const paint = painted.length === 1 ? painted[0] : undefined;
   return (
     <ColorPopover
-      label="Text color"
+      label={uiText("Text color")}
       side={side}
       rows={swatches}
       current={currentInkSwatch(current)}
@@ -1137,7 +1146,7 @@ function CellColorButton({ table, row, col, side }: SideProps & { table: TableEl
   const heat = heatAxis === undefined ? undefined : table.heat?.[heatAxis]?.[heatLine];
   const cellSwatches = useMemo(() => fillSwatches((stored) => tableFillPaint(stored, scheme).fill), [scheme]);
   const toggles = (
-    <div role="group" aria-label="Heat map" className="mt-1 flex flex-col border-t border-chrome-line pt-1">
+    <div role="group" aria-label={uiText("Heat map")} className="mt-1 flex flex-col border-t border-chrome-line pt-1">
       <HeatToggle table={table} axis="cols" line={col} />
       {rowHeat ? <HeatToggle table={table} axis="rows" line={row} /> : null}
     </div>
@@ -1145,7 +1154,7 @@ function CellColorButton({ table, row, col, side }: SideProps & { table: TableEl
   if (heatAxis !== undefined && heat !== undefined) {
     return (
       <ColorPopover
-        label="Heat map color"
+        label={uiText("Heat map color")}
         side={side}
         rows={cellSwatches}
         current={fillSwatchName(heat)}
@@ -1160,7 +1169,7 @@ function CellColorButton({ table, row, col, side }: SideProps & { table: TableEl
   }
   return (
     <ColorPopover
-      label="Fill color"
+      label={uiText("Fill color")}
       side={side}
       rows={rowHeat ? cellSwatches : []}
       current={fill === '' ? undefined : fillSwatchName(fill)}
@@ -1185,7 +1194,7 @@ function PickedLinesFillButton({ table, picked, tint, side }: SideProps & { tabl
   const apply = (color: FillColor | ''): void => void tintPickedTableLines(table.id, picked, color);
   return (
     <ColorPopover
-      label={heat !== undefined ? 'Heat map color' : 'Fill color'}
+      label={heat !== undefined ? uiText('Heat map color') : uiText('Fill color')}
       side={side}
       rows={cellSwatches}
       current={fillSwatchName(shown)}
@@ -1221,7 +1230,7 @@ function InkButton({ stroke, side }: SideProps & { stroke: StrokeModel }) {
     const light = shown === undefined ? undefined : brushInkColor('highlighter', shown, 'light');
     return (
       <ColorPopover
-        label="Ink color"
+        label={uiText("Ink color")}
         side={side}
         rows={allSheer ? highlighterSwatches(light, drawnSheer) : namedInkSwatches((ink) => themedInkColor(ink, scheme))}
         current={light}
@@ -1235,7 +1244,7 @@ function InkButton({ stroke, side }: SideProps & { stroke: StrokeModel }) {
   }
   return (
     <ColorPopover
-      label="Ink color"
+      label={uiText("Ink color")}
       side={side}
       rows={swatches}
       current={currentInkSwatch(stroke.color)}
@@ -1254,7 +1263,7 @@ function LineColorButton({ stroke, side }: SideProps & { stroke: StrokeModel }) 
   const swatches = useInkSwatches(stroke.color);
   return (
     <ColorPopover
-      label="Line color"
+      label={uiText("Line color")}
       side={side}
       rows={swatches}
       current={currentInkSwatch(stroke.color)}
@@ -1339,7 +1348,7 @@ function LineStylePopover({ stroke, thickness, side }: SideProps & { stroke: Str
   const scheme = useColorScheme();
   const swatches = useInkSwatches(stroke.color);
   const border = stroke.kind === 'border';
-  const name = border ? 'Border' : 'Line';
+  const name = border ? uiText('Border') : uiText('Line');
   const styles: readonly LineStyle[] = border ? ['none', 'solid'] : ARROW_LINE_STYLES;
   const pickStyle = (style: LineStyle): void => {
     if (!border) setArrowLineStyle(style === 'none' ? 'solid' : style);
@@ -1348,7 +1357,7 @@ function LineStylePopover({ stroke, thickness, side }: SideProps & { stroke: Str
   };
   return (
     <ChromePopover side={side} label={name} className="flex flex-col gap-1.5 p-1.5" trigger={<ToolButton label={name} tipSide={side} icon={<LineWeightIcon />} />}>
-      <div role="radiogroup" aria-label={border ? 'Border style' : 'Line style'} className="flex items-center gap-0.5">
+      <div role="radiogroup" aria-label={border ? uiText('Border style') : uiText('Line style')} className="flex items-center gap-0.5">
         {styles.map((style) => (
           <ChromeButton
             key={style}
@@ -1367,7 +1376,7 @@ function LineStylePopover({ stroke, thickness, side }: SideProps & { stroke: Str
       {border ? (
         <ColorPopover
           row
-          label="Border color"
+          label={uiText("Border color")}
           side={side}
           rows={swatches}
           current={stroke.style === 'none' ? undefined : currentInkSwatch(stroke.color)}
@@ -1394,7 +1403,7 @@ function ArrowRoutePicker({ current, side }: SideProps & { current: ArrowRoute |
       open={open}
       onOpenChange={setOpen}
       side={side}
-      label="Arrow shape"
+      label={uiText("Arrow shape")}
       className="p-1.5"
       trigger={<ToolButton label={label} tipSide={side} className="w-auto px-1.5" data-testid="wb-route" icon={<CaretFace><ArrowRouteIcon route={current} /></CaretFace>} />}
     >
@@ -1421,7 +1430,7 @@ function ArrowRoutePicker({ current, side }: SideProps & { current: ArrowRoute |
 
 /** One arrow end's style. */
 function ArrowEndPicker({ end, current, side }: SideProps & { end: 'start' | 'end'; current: ArrowHeadKind | undefined }) {
-  const label = `${end === 'start' ? 'Arrow start' : 'Arrow end'}: ${current === undefined ? 'mixed' : current === 'arrow' ? 'arrowhead' : current}`;
+  const label = `${end === 'start' ? uiText('Arrow start') : uiText('Arrow end')}: ${current === undefined ? 'mixed' : current === 'arrow' ? 'arrowhead' : current}`;
   return (
     <ChromeMenu
       side={side}
@@ -1471,16 +1480,18 @@ function PictureLinkButton({ image, side }: SideProps & { image: ImageElement })
           setDraft(image.href ?? '');
           setBad(false);
           announce(image.href !== undefined ? LINK_FIELD_MESSAGES.edit() : LINK_FIELD_MESSAGES.field());
+        } else if (draft.trim() !== (image.href ?? '').trim()) {
+          announce(LINK_EDIT_MESSAGES.discarded);
         }
       }}
       side={side}
-      label="Picture link"
+      label={uiText("Picture link")}
       className="p-2"
       trigger={
         <ToolButton
-          label="Link"
+          label={uiText("Link")}
           data-fold-keep=""
-          tip={image.href === undefined ? 'Link the picture' : `Edit the link to ${linkDisplayUrl(image.href)}`}
+          tip={image.href === undefined ? uiText('Link the image') : uiFormat`Edit the link to ${linkDisplayUrl(image.href)}`}
           tipSide={side}
           icon={<Link2 aria-hidden="true" />}
           pressed={image.href !== undefined}
@@ -1525,15 +1536,15 @@ function PictureLinkButton({ image, side }: SideProps & { image: ImageElement })
           }}
           aria-invalid={bad ? true : undefined}
           aria-describedby={bad ? hintId : undefined}
-          placeholder="Paste a link"
-          aria-label="Link address"
+          placeholder={uiText("Paste a link")}
+          aria-label={uiText("Link address")}
           className="h-8 w-60 max-w-[calc(100vw-200px)] rounded-[8px] bg-chrome-field px-2 text-[14px] text-chrome-fg outline-none ring-1 ring-inset ring-chrome-line placeholder:text-chrome-muted focus-visible:ring-2 focus-visible:ring-chrome-accent"
         />
         {image.href !== undefined ? (
           <ToolButton
             size="lg"
-            label="Remove link"
-            tip="Remove the link"
+            label={uiText("Remove link")}
+            tip={uiText("Remove the link")}
             tipSide={side}
             icon={<Unlink aria-hidden="true" />}
             onClick={() => {
@@ -1542,7 +1553,7 @@ function PictureLinkButton({ image, side }: SideProps & { image: ImageElement })
             }}
           />
         ) : null}
-        <ToolButton type="submit" size="lg" label="Save link" shortcut={hintKeyNames().enter} tipSide={side} disabled={bad || draft.trim() === ''} icon={<Check aria-hidden="true" />} />
+        <ToolButton type="submit" size="lg" label={uiText("Save link")} shortcut={hintKeyNames().enter} tipSide={side} disabled={bad || draft.trim() === ''} icon={<Check aria-hidden="true" />} />
         {bad ? (
           <p id={hintId} className="basis-full px-1 text-[12px] text-chrome-muted">
             {NOT_A_LINK_MESSAGE}
@@ -1574,6 +1585,37 @@ function pickOneFile(accept: string, chosen: (file: File) => void): void {
 }
 
 /** Whether a picture can be replaced by a file (a drawing is drawn, not chosen). */
+function CropButton({ image, side, locked, layered }: SideProps & { image: ImageElement; locked: boolean; layered: boolean }) {
+  const [ready, setReady] = useState(() => cropAvailable(image.id));
+  useLayoutEffect(() => {
+    const preview = cropPreview(image.id);
+    const check = () => setReady(cropAvailable(image.id));
+    check();
+    preview?.addEventListener('load', check);
+    preview?.addEventListener('error', check);
+    return () => {
+      preview?.removeEventListener('load', check);
+      preview?.removeEventListener('error', check);
+    };
+  }, [image.id, image.src, image.video]);
+  const why = locked ? LOCKED_MESSAGE : !ready ? MISSING_CROP_IMAGE : undefined;
+  const tip = layered ? uiText('Crop') : image.video ? uiText('Crop (or double-click the video)') : uiText('Crop (or double-click the image)');
+  return (
+    <ToolButton
+      label={uiText("Crop")}
+      tip={why ?? tip}
+      tipSide={side}
+      icon={<Crop aria-hidden="true" />}
+      disabled={why !== undefined}
+      onClick={(event) => {
+        if (!cropAvailable(image.id)) return refuse(MISSING_CROP_IMAGE);
+        useSelection.getState().setCropping(image.id);
+        if (event.detail === 0) requestAnimationFrame(() => void openCropFields(image.id));
+      }}
+    />
+  );
+}
+
 function isReplaceable(image: ImageElement): boolean {
   return !isSvgBase64DataUrl(image.src);
 }
@@ -1665,12 +1707,12 @@ function AlignItemsPopover({ side, refused, distributable }: SideProps & { refus
       open={open}
       onOpenChange={(next) => setOpen(next && refused === undefined)}
       side={side}
-      label="Align items"
+      label={uiText("Align items")}
       className="p-1.5"
       trigger={
         <ToolButton
-          label="Align items"
-          tip={refused === undefined ? 'Align items' : `Align items. ${refused}`}
+          label={uiText("Align items")}
+          tip={refused === undefined ? uiText('Align items') : uiFormat`Align items. ${refused}`}
           tipSide={side}
           icon={
             <CaretFace>
@@ -1682,7 +1724,7 @@ function AlignItemsPopover({ side, refused, distributable }: SideProps & { refus
         />
       }
     >
-      <div role="group" aria-label="Align items" className="flex items-center gap-3">
+      <div role="group" aria-label={uiText("Align items")} className="flex items-center gap-3">
         {ALIGN_EDGE_ROWS.map((row) => (
           <span key={row[0]!.edge} className="flex items-center gap-1">
             {row.map(({ edge, icon }) => (
@@ -1769,6 +1811,7 @@ export function SelectionBar(): ReactNode {
   const menuOpen = useContextMenu((state) => state.open && state.fromBar);
   const coarse = useCoarsePointer();
   const touchMenu = useAnyCoarsePointer();
+  const brief = useSelectionBrief(!coarse && editing === null);
   const pickedLayer = usePickedLayer();
   const pickedPart = usePickedScreenPart();
   const pinned = useBoard((state) => state.board.content.pinnedStyle);
@@ -1879,8 +1922,8 @@ export function SelectionBar(): ReactNode {
   const lockControl = typing ? null : (
     <ToolButton
       key="lock"
-      label="Lock"
-      tip={model.allLocked ? 'Unlock' : 'Lock'}
+      label={uiText("Lock")}
+      tip={model.allLocked ? uiText('Unlock') : uiText('Lock')}
       tipSide={side}
       shortcut={shortcutLabel('L', { mod: true, shift: true })}
       pressed={model.allLocked}
@@ -1906,7 +1949,7 @@ export function SelectionBar(): ReactNode {
   const moreButton = touchMenu ? (
     <ToolButton
       key="more"
-      label="More actions"
+      label={uiText("More actions")}
       tipSide={side}
       data-fold-more=""
       aria-haspopup="menu"
@@ -1924,8 +1967,8 @@ export function SelectionBar(): ReactNode {
     commenting && !typing ? (
       <ToolButton
         key="comment"
-        label="Comment"
-        tip="Comment on this element"
+        label={uiText("Comment")}
+        tip={uiText("Comment on this element")}
         tipSide={side}
         data-testid="wb-bar-comment"
         icon={<MessageCircle aria-hidden="true" />}
@@ -1953,7 +1996,7 @@ export function SelectionBar(): ReactNode {
     coarse && !model.allLocked ? (
       <ToolButton
         key="delete"
-        label="Delete"
+        label={uiText("Delete")}
         tipSide={side}
         icon={<Trash2 aria-hidden="true" />}
         onClick={() => {
@@ -1990,24 +2033,11 @@ export function SelectionBar(): ReactNode {
           coarse ? null : <DrawOnDrawingButton key="draw" image={model.image} side={side} />,
           layered !== undefined ? <LayersMenuButton key="layers" drawing={layered} side={side} why={model.allLocked ? LOCKED_MESSAGE : undefined} /> : null,
           screen !== undefined ? <ScreenLayersMenuButton key="screen-layers" scene={screen} side={side} why={model.allLocked ? LOCKED_MESSAGE : undefined} /> : null,
-          model.image.video === undefined && model.image.sketch === undefined ? (
-            <ToolButton
-              key="crop"
-              label="Crop"
-              tip={model.allLocked ? LOCKED_MESSAGE : layered !== undefined ? 'Crop' : 'Crop (or double-click the picture)'}
-              tipSide={side}
-              icon={<Crop aria-hidden="true" />}
-              disabled={model.allLocked}
-              onClick={(event) => {
-                const id = model.image!.id;
-                useSelection.getState().setCropping(id);
-                // Pressed from the keyboard, the Exact crop fields open too (once the crop bar shows).
-                if (event.detail === 0) requestAnimationFrame(() => void openCropFields(id));
-              }}
-            />
+          model.image.sketch === undefined ? (
+            <CropButton key="crop" image={model.image} side={side} locked={model.allLocked} layered={layered !== undefined} />
           ) : null,
           isReplaceable(model.image) ? <ReplaceMediaButton key="replace" image={model.image} side={side} why={model.allLocked ? LOCKED_MESSAGE : undefined} /> : null,
-          model.image.sketch === undefined ? <PictureLinkButton key="picture-link" image={model.image} side={side} /> : null,
+          model.image.video === undefined && model.image.sketch === undefined ? <PictureLinkButton key="picture-link" image={model.image} side={side} /> : null,
           model.allLocked ? null : <AltTextButton key="alt-text" image={model.image} side={side} />,
         ]
       : [];
@@ -2027,6 +2057,8 @@ export function SelectionBar(): ReactNode {
         ...imageControls,
         model.alignable ? <AlignItemsPopover key="align-items" side={side} refused={model.allLocked ? LOCKED_MESSAGE : undefined} distributable={model.distributable} /> : null,
         sectionLinkControl,
+        brief ? <ConvertSelection key="turn-into" brief={brief} side={side} /> : null,
+        selected.length === 1 && onlySelected?.type === 'link' ? <ArtifactCardControls key={onlySelected.id + onlySelected.href} link={onlySelected} side={side} /> : null,
         lockControl,
       ],
       actions,
@@ -2035,9 +2067,9 @@ export function SelectionBar(): ReactNode {
 
   return (
     <TipGroup>
-      <FoldToolbar
+      <FoldToolbar moreLabel={uiText("More tools")}
         ref={barRef}
-        aria-label="Selection actions"
+        aria-label={uiText("Selection actions")}
         data-wb-chrome=""
         data-wb-bar="selection"
         data-wb-region="selection"

@@ -11,6 +11,7 @@
  * shared timer is not drawn.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   ARROW_LABEL_HALO_WIDTHS,
   BOARD_THEME_COLORS,
@@ -22,7 +23,7 @@ import {
   DEFAULT_TEXT_STYLE,
   FACE_STICKER_ART,
   IMAGE_FRAME_PADDING,
-  LINK_CARD_SIZE,
+  linkCardSize,
   PAGE_CARD_SIZE,
   PAGE_CARD_TOP_LEVEL,
   DELETED_PAGE_NAME,
@@ -636,7 +637,7 @@ function paintEmbed(scope: PaintScope, el: HtmlElement, shot: CanvasImageSource 
   const { ctx, dark } = scope;
   const page = embedPageBox(el);
   const card = { x: el.x, y: page.y - EMBED_PAGE_INSET.edge, w: el.w, h: page.h + 2 * EMBED_PAGE_INSET.edge };
-  const title = htmlDocumentTitle(el.html) ?? 'Embed';
+  const title = htmlDocumentTitle(el.html) ?? uiText('Embed');
   ctx.save();
   ctx.font = canvasFontFor(12, 500);
   const tabWidth = Math.max(0, Math.min(el.w - 16, ctx.measureText(title).width + 20));
@@ -990,17 +991,17 @@ function paintElement(scope: PaintScope, el: BoardElement, turn: number): void {
     case 'link': {
       const page = el.look === 'page' ? boardPageAnchorId(el.href) : undefined;
       if (page !== undefined) return paintPageCard(scope, el, page);
-      const { w, h } = LINK_CARD_SIZE;
+      const { w, h } = linkCardSize(el);
       ctx.save();
       paintCard(scope, { x: el.x, y: el.y, w, h }, 12);
       ctx.textBaseline = 'middle';
       const measure = (text: string): number => ctx.measureText(text).width;
       ctx.font = canvasFontFor(14, 600);
       const face = linkCardFace(el, scope.byId);
-      ctx.fillText(truncateToWidth(face.title, w - 32, measure), el.x + 16, el.y + 20);
+      ctx.fillText(truncateToWidth(face.title, w - 32, measure), el.x + 16, el.y + h / 2 - 8);
       ctx.font = canvasFontFor(11.5, 400);
       ctx.globalAlpha = 0.6;
-      ctx.fillText(truncateToWidth(face.subtitle, w - 32, measure), el.x + 16, el.y + 38);
+      ctx.fillText(truncateToWidth(face.subtitle, w - 32, measure), el.x + 16, el.y + h / 2 + 10);
       ctx.restore();
       return;
     }
@@ -1088,7 +1089,7 @@ export function drawBoardCanvas(options: PaintOptions): HTMLCanvasElement {
     ctx.fillStyle = boardInkColor(scheme);
     ctx.font = canvasFontFor(24, 600);
     ctx.textBaseline = 'middle';
-    ctx.fillText(options.title || 'Whiteboard', 24, frame.titleBar / 2, frame.width - 48);
+    ctx.fillText(options.title || uiText('Whiteboard'), 24, frame.titleBar / 2, frame.width - 48);
     ctx.strokeStyle = palette.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();

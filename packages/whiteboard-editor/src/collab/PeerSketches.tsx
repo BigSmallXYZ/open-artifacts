@@ -37,7 +37,7 @@ const PeerSketch = memo(function PeerSketch({ hand, scheme, edged }: { hand: Pee
             </g>
           );
         }
-        const look = draftArrowLook({ x: sketch.x1, y: sketch.y1 }, { x: sketch.x2, y: sketch.y2 }, sketch.bow, undefined);
+        const look = draftArrowLook({ x: sketch.x1, y: sketch.y1 }, { x: sketch.x2, y: sketch.y2 }, sketch.bow, undefined, sketch.bowAt);
         return (
           <g key="draft">
             {edged ? (

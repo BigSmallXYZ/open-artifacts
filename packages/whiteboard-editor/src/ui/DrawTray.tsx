@@ -5,6 +5,7 @@
  * (`PencilCase.tsx`).
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { ARROW_ROUTES, ARROW_STROKE, MAX_ARROW_WEIGHT, isCustomInkColor, themedInkColor, toneInkFor, type ArrowRoute, type HexColor, type InkColor } from '@openartifactsai/whiteboard-core';
@@ -78,7 +79,7 @@ const ROUTE_OPTIONS: readonly RadioOption[] = ARROW_ROUTES.map((route) => ({ val
 /** The shape new arrows take. */
 function ArrowShapes() {
   const route = useTool((state) => state.arrowRoute);
-  return <RadioOptions label="Arrow shape" testid="wb-arrow-shape" options={ROUTE_OPTIONS} value={route} onChange={(next) => useTool.getState().setArrowRoute(next as ArrowRoute)} />;
+  return <RadioOptions label={uiText("Arrow shape")} testid="wb-arrow-shape" options={ROUTE_OPTIONS} value={route} onChange={(next) => useTool.getState().setArrowRoute(next as ArrowRoute)} />;
 }
 
 /** Takes one of the board's colors off it, for everyone: the pens and the arrow holding it go back to their own colors. */
@@ -142,7 +143,7 @@ function ArrowInks() {
 /** The arrow's tray. */
 export function DrawTray() {
   return (
-    <Tray label="Arrow" opener="shapes">
+    <Tray label={uiText("Arrow")} opener="shapes">
       <ArrowShapes />
       <ChromeDivider />
       <ArrowInks />

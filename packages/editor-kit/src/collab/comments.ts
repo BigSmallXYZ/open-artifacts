@@ -557,6 +557,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       }
       const cap = capability;
       try {
+        const submitted = store.getState();
         const detail = adapter.detail?.(anchor);
         const thread = await writing('new', () => cap.create({
           anchor: adapter.serialize(anchor),
@@ -567,12 +568,16 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
           ...named,
         }));
         const sends = Boolean(options?.send) && canSendToAgent();
-        keep(stored.some((t) => t.id === thread.id) ? stored : [...stored, thread], {
+        // The host may have written the thread before its response arrives.
+        // Escape can close that composer and the next draft can be on a different item.
+        const current = store.getState();
+        const stillHere = current.draft === submitted.draft && current.active === submitted.active && current.draftText === submitted.draftText;
+        keep(stored.some((t) => t.id === thread.id) ? stored : [...stored, thread], stillHere ? {
           draft: null,
           draftText: '',
           sendNew: false,
           active: adapter.opensCreated?.(sends) === false ? null : thread.id,
-        });
+        } : undefined);
         adapter.heard?.([thread]);
         if (sends) await controller.sendToAgent(thread.id);
         return true;

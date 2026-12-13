@@ -17,7 +17,8 @@
  * sticker (`ui/StickerMaker.tsx`): Icons draws a flat icon, Emoji pixels.
  */
 
-import { Search } from 'lucide-react';
+import { uiFormat, uiText } from '../i18n/locale.ts';
+import { Search, Sticker } from 'lucide-react';
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import {
   FACE_STICKER_ART,
@@ -39,7 +40,7 @@ import { cn, isComposingKey } from '@openartifactsai/ui';
 import { canEditBoard } from '../services/actions.ts';
 import { READ_ONLY_MESSAGE, refuse } from '../services/announce.ts';
 import { viewCenter } from '../services/navigation.ts';
-import { STICKER_CHANGE_CHARS, wordCanBeDrawn } from '../lib/sticker-asks.ts';
+import { AGENT_AWAY_TEXT, STICKER_CHANGE_CHARS, wordCanBeDrawn } from '../lib/sticker-asks.ts';
 import { boardPictures, pictureShownSrc } from '../lib/sticker-pictures.ts';
 import { describeElementKind } from '../elements/describe.ts';
 import { resolveAssetUrl } from '../elements/links.ts';
@@ -67,7 +68,7 @@ function placeFaceSticker(): void {
 /** The picker's packs. */
 type StickerPack = 'icons' | 'emoji';
 
-const PACK_LABELS: Record<StickerPack, string> = { icons: 'Icons', emoji: 'Emoji' };
+const PACK_LABELS: Record<StickerPack, string> = { icons: uiText('Icons'), emoji: uiText('Emoji') };
 
 /** One cell of the grid. */
 interface Cell {
@@ -170,6 +171,7 @@ const COLUMNS = 7;
 /** The sticker picker panel. */
 export function StickerPicker({ onPick, me }: StickerPickerProps) {
   const [query, setQuery] = useState('');
+  const [making, setMaking] = useState(false);
   const [pack, setPack] = useState<StickerPack>(lastPack);
   // Read once: the rows keep still while the picker is open.
   const [recentArts] = useState(() => useRecentStickers.getState().arts);
@@ -211,6 +213,7 @@ export function StickerPicker({ onPick, me }: StickerPickerProps) {
     word,
     note: cleanStickerTitle(query, STICKER_CHANGE_CHARS),
     kind: pack === 'icons' ? 'lines' : 'pixels',
+    making,
     offer: wordCanBeDrawn(word),
     again: shown.some((cell) => cell.choice.drawing !== undefined && cell.title.toLowerCase() === word.toLowerCase()),
     lead: matches === 0 || leading,
@@ -218,6 +221,7 @@ export function StickerPicker({ onPick, me }: StickerPickerProps) {
     list: gridRef,
     begun: () => setLeading(true),
     made: () => {
+      setMaking(false);
       setQuery('');
       setLeading(false);
     },
@@ -239,11 +243,13 @@ export function StickerPicker({ onPick, me }: StickerPickerProps) {
 
   function clearQuery(): void {
     changeQuery('');
+    setMaking(false);
     maker.leave();
   }
 
   function switchPack(next: StickerPack): void {
-    clearQuery();
+    if (making) maker.stop();
+    else clearQuery();
     setPack((lastPack = next));
   }
 
@@ -281,11 +287,11 @@ export function StickerPicker({ onPick, me }: StickerPickerProps) {
   const onKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!(event.target instanceof HTMLInputElement)) return;
     if (isComposingKey(event.nativeEvent)) {
-      if (maker.drawing || maker.made) event.stopPropagation();
+      if (maker.drawing || maker.made || making) event.stopPropagation();
       return;
     }
     const stageWaits = maker.stage !== null && !maker.drawing && !maker.made;
-    const handled = event.key === 'Enter' ? maker.drawing || maker.made || stageWaits : event.key === 'Escape' && query === '' && maker.made;
+    const handled = event.key === 'Enter' ? maker.drawing || maker.made || stageWaits : event.key === 'Escape' && query === '' && (maker.made || making);
     if (!handled) return;
     event.preventDefault();
     event.stopPropagation();
@@ -297,10 +303,10 @@ export function StickerPicker({ onPick, me }: StickerPickerProps) {
     else clearQuery();
   };
 
-  const nothing = searching && matches === 0 && !maker.made;
+  const nothing = !making && searching && matches === 0 && !maker.made;
   // While a drawing comes, the list steps aside; once one is made, the pack shows under it.
-  const listing = maker.made ? 'pack' : maker.drawing ? 'none' : searching ? 'search' : 'pack';
-  const placeholder = maker.made ? 'Tell the agent what to change' : maker.availability !== 'off' ? 'Search or make a sticker' : 'Search stickers';
+  const listing = maker.made ? 'pack' : maker.drawing || making ? 'none' : searching ? 'search' : 'pack';
+  const placeholder = maker.made ? uiText('Tell the agent what to change') : making ? uiText('Describe your sticker') : maker.availability !== 'off' ? uiText('Search or make a sticker') : uiText('Search stickers');
 
   return (
     <div ref={panelRef} onKeyDownCapture={onKeyDownCapture} className="flex w-[min(320px,calc(100vw-24px))] flex-col gap-2 p-0.5">
@@ -328,7 +334,7 @@ export function StickerPicker({ onPick, me }: StickerPickerProps) {
             className="min-w-0 flex-1 bg-transparent text-[14px] text-chrome-fg outline-none placeholder:text-chrome-muted"
           />
         </label>
-        <div role="tablist" aria-label="Sticker packs" className="flex shrink-0 rounded-[8px] bg-chrome-hover p-0.5">
+        <div role="tablist" aria-label={uiText("Sticker packs")} className="flex shrink-0 rounded-[8px] bg-chrome-hover p-0.5">
           {(Object.keys(PACK_LABELS) as StickerPack[]).map((name) => (
             <button
               key={name}
@@ -345,7 +351,7 @@ export function StickerPicker({ onPick, me }: StickerPickerProps) {
       </div>
       <div ref={gridRef} onKeyDown={onGridKeyDown} {...drag.handlers} className="max-h-[min(312px,calc(100vh-180px))] touch-pan-y overflow-y-auto overscroll-contain">
         <p role="status" className={nothing && maker.stage === null ? 'px-2 py-1 text-[13px] text-chrome-muted' : 'sr-only'}>
-          {nothing ? 'No matching stickers' : null}
+          {nothing ? uiText('No matching stickers') : null}
         </p>
         {maker.stage}
         {maker.failed !== undefined ? <p className="px-2 py-1 text-[13px] text-chrome-muted">{maker.failed}</p> : null}
@@ -363,7 +369,24 @@ export function StickerPicker({ onPick, me }: StickerPickerProps) {
         ) : null}
         {listing === 'pack' ? (
           <div className="grid grid-cols-7 gap-0.5 pb-1">
-            {me ? <StickerCell cell={{ key: FACE_STICKER_ART, choice: { art: FACE_STICKER_ART }, title: 'Vote with your face', find: [] }} me={me} onPick={pick} fixed /> : null}
+            {maker.availability !== 'off' && maker.stage === null && (
+              <button
+                type="button"
+                aria-label={uiText("Make your own sticker")}
+                title={maker.availability === 'away' ? AGENT_AWAY_TEXT : uiText('Make your own sticker')}
+                data-sticker-cell={maker.availability === 'away' ? undefined : ''}
+                disabled={maker.availability === 'away'}
+                className="grid aspect-square place-items-center rounded-lg text-chrome-fg hover:bg-chrome-hover focus-visible:ring-2 focus-visible:ring-chrome-accent disabled:opacity-50"
+                onClick={() => {
+                  changeQuery('');
+                  setMaking(true);
+                  panelRef.current?.querySelector('input')?.focus({ preventScroll: true });
+                }}
+              >
+                <Sticker aria-hidden className="size-6" />
+              </button>
+            )}
+            {me ? <StickerCell cell={{ key: FACE_STICKER_ART, choice: { art: FACE_STICKER_ART }, title: uiText('Vote with your face'), find: [] }} me={me} onPick={pick} fixed /> : null}
             {drawn.map((cell) => (
               <StickerCell key={cell.key} cell={cell} onPick={pick} />
             ))}
@@ -373,7 +396,7 @@ export function StickerPicker({ onPick, me }: StickerPickerProps) {
           </div>
         ) : null}
         {listing === 'search' ? (
-          <div role="group" aria-label="Matching stickers" className="grid grid-cols-7 gap-0.5">
+          <div role="group" aria-label={uiText("Matching stickers")} className="grid grid-cols-7 gap-0.5">
             {typedEmoji ? <StickerCell cell={typedEmoji} onPick={pick} /> : null}
             {shown.map((cell) => (typedEmoji?.key === cell.key ? null : <StickerCell key={cell.key} cell={cell} onPick={pick} />))}
           </div>
@@ -397,7 +420,7 @@ export function StickerPicker({ onPick, me }: StickerPickerProps) {
 }
 
 /** The heading of the agent's pictures. */
-const ON_THIS_BOARD = 'On this board';
+const ON_THIS_BOARD = uiText('On this board');
 
 /** The side a picture is shown at in its cell, px. */
 const PICTURE_CELL_SIZE = 36;
@@ -411,7 +434,7 @@ function PictureCell({ picture, shown, onPick }: { picture: ImageElement; shown:
         type="button"
         data-sticker-cell=""
         {...{ [STICKER_DRAG_ATTRIBUTE]: '', [STICKER_PICTURE_ATTRIBUTE]: picture.id }}
-        aria-label={`Pick sticker: ${title}`}
+        aria-label={uiFormat`Pick sticker: ${title}`}
         onClick={(event: MouseEvent<HTMLButtonElement>) => onPick({ picture }, event.detail === 0)}
         className="grid aspect-square place-items-center rounded-[8px] text-chrome-muted outline-none transition-transform hover:bg-chrome-hover focus-visible:ring-2 focus-visible:ring-chrome-accent active:scale-95"
       >
@@ -448,7 +471,7 @@ function StickerCell({ cell, me, onPick, fixed = false }: StickerCellProps) {
         type="button"
         data-sticker-cell=""
         {...dragData}
-        aria-label={`Pick sticker: ${cell.title}`}
+        aria-label={uiFormat`Pick sticker: ${cell.title}`}
         onClick={(event: MouseEvent<HTMLButtonElement>) => onPick(cell.choice, event.detail === 0)}
         className="grid aspect-square place-items-center rounded-[8px] outline-none transition-transform hover:bg-chrome-hover focus-visible:ring-2 focus-visible:ring-chrome-accent active:scale-95"
       >

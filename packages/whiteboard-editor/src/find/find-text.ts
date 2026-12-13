@@ -11,6 +11,7 @@
  * collapsed to one space too.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { shortcutLetter } from '@openartifactsai/ui/keys';
 
 /** Most matches counted; the counter shows "+" past it. */
@@ -24,16 +25,16 @@ export const FIND_DEBOUNCE_MS = 120;
 export const MAX_FIND_PREFILL_CHARS = 200;
 
 /** Name of the bar, its field and placeholder. */
-export const FIND_IN_PAGE_LABEL = 'Find in page';
+export const FIND_IN_PAGE_LABEL = uiText('Find in page');
 /** The step buttons. */
-export const PREVIOUS_MATCH_LABEL = 'Previous match';
-export const NEXT_MATCH_LABEL = 'Next match';
+export const PREVIOUS_MATCH_LABEL = uiText('Previous match');
+export const NEXT_MATCH_LABEL = uiText('Next match');
 /** The close button. */
-export const CLOSE_FIND_BAR_LABEL = 'Close find bar';
+export const CLOSE_FIND_BAR_LABEL = uiText('Close find bar');
 /** Why the step buttons do nothing yet. */
-export const TYPE_TO_SEARCH_LABEL = 'Type to search';
+export const TYPE_TO_SEARCH_LABEL = uiText('Type to search');
 /** Said when nothing matches. */
-export const NO_MATCHES_LABEL = 'No matches';
+export const NO_MATCHES_LABEL = uiText('No matches');
 
 /** Characters folded to another before comparing. */
 const FIND_FOLD_MAP: ReadonlyMap<string, string> = new Map([
@@ -108,8 +109,13 @@ function plainLetters(text: string): string {
  * Text folded for comparing, one UTF-16 unit per unit of the input (so
  * offsets into the folded text are offsets into the original).
  */
-export function foldForFind(raw: string): string {
-  const fold = (value: string): string => value.replace(FIND_FOLD_PATTERN, (char) => FIND_FOLD_MAP.get(char) ?? char);
+export function foldForFind(raw: string, matchCase = false): string {
+  const fold = (value: string): string => value.replace(FIND_FOLD_PATTERN, (char) => {
+    const substitute = FIND_FOLD_MAP.get(char) ?? char;
+    return matchCase && substitute !== ' ' ? char : substitute;
+  });
+  // Case-sensitive search still treats a non-breaking space as a space.
+  if (matchCase) return fold(raw);
   const text = MAY_BE_LOOSE.test(raw) ? plainLetters(raw) : raw;
   const lower = text.toLowerCase();
   if (lower.length === text.length && !NEEDS_SLOW_FOLD.test(text)) return fold(lower);
@@ -122,10 +128,10 @@ export function foldForFind(raw: string): string {
 }
 
 /** Where `needle` starts in `haystack` (folded, not overlapping). */
-export function findOffsets(haystack: string, needle: string): number[] {
+export function findOffsets(haystack: string, needle: string, matchCase = false): number[] {
   if (needle === '') return [];
-  const text = foldForFind(haystack);
-  const query = foldForFind(needle);
+  const text = foldForFind(haystack, matchCase);
+  const query = foldForFind(needle, matchCase);
   const offsets: number[] = [];
   for (let at = text.indexOf(query); at !== -1; at = text.indexOf(query, at + query.length)) offsets.push(at);
   return offsets;
@@ -223,10 +229,10 @@ export interface FindRunMatch<N> {
 }
 
 /** The matches of a query in a run (`limit` most). */
-export function matchesInRun<N>(run: FindTextRun<N>, query: string, limit = Number.POSITIVE_INFINITY): FindRunMatch<N>[] {
+export function matchesInRun<N>(run: FindTextRun<N>, query: string, limit = Number.POSITIVE_INFINITY, matchCase = false): FindRunMatch<N>[] {
   const needle = run.collapses ? collapseFindSpaces(query) : query;
   const out: FindRunMatch<N>[] = [];
-  for (const at of findOffsets(run.text, needle)) {
+  for (const at of findOffsets(run.text, needle, matchCase)) {
     if (out.length >= limit) break;
     const last = at + needle.length - 1;
     out.push({
@@ -264,6 +270,11 @@ function hasPrimaryModifier(event: FindKeyPress, apple: boolean): boolean {
 /** ⌘F (Ctrl+F elsewhere) opens the bar. */
 export function isFindShortcut(event: FindKeyPress, apple: boolean): boolean {
   return hasPrimaryModifier(event, apple) && !event.shiftKey && keyMatchesLetter(event, 'f');
+}
+
+/** ⌘⇧H or Ctrl+H opens both fields. */
+export function isReplaceShortcut(event: FindKeyPress, apple: boolean): boolean {
+  return hasPrimaryModifier(event, apple) && event.shiftKey === apple && keyMatchesLetter(event, 'h');
 }
 
 /** ⌘G / ⇧⌘G (Ctrl elsewhere) and F3 / ⇧F3 step forward or back. */
@@ -324,7 +335,7 @@ export function findCountText(status: FindStatus): string {
 /** The counter as read out: "3 of 12", "3 of 1000 or more", "No matches", then where the match is: "3 of 12, Details". */
 export function findCountMessage(current: number, total: number, capped: boolean, place?: string): string {
   if (total === 0) return NO_MATCHES_LABEL;
-  const count = capped ? `${current} of ${total} or more` : `${current} of ${total}`;
+  const count = capped ? uiFormat`${current} of ${total} or more` : uiFormat`${current} of ${total}`;
   return place === undefined ? count : `${count}, ${place}`;
 }
 

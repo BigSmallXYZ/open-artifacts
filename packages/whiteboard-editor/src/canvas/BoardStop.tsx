@@ -9,6 +9,7 @@
 import { useMemo, type MouseEvent } from 'react';
 import { boardPages, countReadableElements } from '@openartifactsai/whiteboard-core';
 import { whiteboardRegionLabel } from '../elements/describe.ts';
+import { placementHint } from '../lib/item-hints.ts';
 import { areaCommentHintText, boardEntryDescribed, boardEntryHint, boardEntryHintText } from '../lib/board-entry.ts';
 import { canEditBoard } from '../services/actions.ts';
 import { enterBoardFromStop } from '../services/keyboard.ts';
@@ -40,7 +41,7 @@ export function BoardStop() {
   const commenting = useTool((state) => state.commentMode);
   const entered = useBoardEntry((state) => state.entered);
   const readOnly = !canEditBoard();
-  const placing = !readOnly && (tool === 'text' || tool === 'shape' || tool === 'note' || tool === 'table' || (tool === 'sticker' && stickerArmed));
+  const placing = !readOnly && placementHint(tool) !== undefined && (tool !== 'sticker' || stickerArmed);
   const empty = count === 0;
   const hint = boardEntryHintText(boardEntryHint({ readOnly, tool, commenting, empty }));
   return (

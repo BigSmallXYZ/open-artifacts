@@ -8,6 +8,7 @@
  * Pure: time and the agent's status come from a {@link ChangedPagesHost}.
  */
 
+import { uiFormat } from '../i18n/locale.ts';
 import type { PageId } from '@openartifactsai/whiteboard-core';
 
 /** A first fill counts as one for as long as the agent keeps working if it started within this long, ms. */
@@ -97,5 +98,5 @@ export function createChangedPages(host: ChangedPagesHost): ChangedPages {
 
 /** The accessible name of a page that changed. */
 export function changedName(name: string): string {
-  return `${name}, changed`;
+  return uiFormat`${name}, changed`;
 }

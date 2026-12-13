@@ -11,6 +11,7 @@
  * labeled boxes, and stickers are left out. Everything here is pure.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   COORDINATE_LIMIT,
   DARK_CONTRAST_TEXT,
@@ -298,7 +299,7 @@ function standInItem(element: BoardElement, box: Box, text: string, extra: Parti
 
 function imageItem(element: ImageElement, box: Box, picture: string | undefined): BoardFileImage | BoardFileShape {
   const link = element.href !== undefined ? { link: portableHref(element.href) } : {};
-  if (picture === undefined) return standInItem(element, box, 'Picture not included', link);
+  if (picture === undefined) return standInItem(element, box, uiText('Picture not included'), link);
   return { id: element.id, type: 'image', ...fileBox(box), ...turnField(element), src: picture, ...link };
 }
 
@@ -478,9 +479,9 @@ export function boardFileItems(elements: readonly BoardElement[], context: Board
       case 'table':
         return tableItem(element, box, context.rowHeights(element));
       case 'timer':
-        return standInItem(element, box, `Timer: ${timerDigits(timerRemainingMs(element, context.now)).join(':')} left`, { kind: 'rounded' });
+        return standInItem(element, box, uiFormat`Timer: ${timerDigits(timerRemainingMs(element, context.now)).join(':')} left`, { kind: 'rounded' });
       case 'html':
-        return standInItem(element, box, htmlDocumentTitle(element.html) ?? 'Embed (not included)');
+        return standInItem(element, box, htmlDocumentTitle(element.html) ?? uiText('Embed (not included)'));
       case 'link':
         return standInItem(element, box, linkTitle(element), { kind: 'rounded', link: portableHref(element.href) });
       case 'sticker':

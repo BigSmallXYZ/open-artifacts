@@ -86,7 +86,7 @@ export function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
  * - `wh`: its width and height (free text);
  * - `title`: its full text width, even when clipped (section titles).
  */
-export type MeasureMode = 'h' | 'wh' | 'title';
+export type MeasureMode = 'h' | 'wh' | 'title' | 'table';
 
 /** Rounds a measured size to a quarter pixel (keeps reports stable). */
 function quarter(value: number): number {
@@ -95,7 +95,14 @@ function quarter(value: number): number {
 
 function measureNode(id: ElementId, node: HTMLElement, mode: MeasureMode): void {
   if (!node.isConnected) return;
-  if (mode === 'h') reportMeasure(id, { h: quarter(node.offsetHeight) });
+  if (mode === 'table') {
+    const rows = Object.create(null) as Record<string, number>;
+    for (const row of node.querySelectorAll('tr')) {
+      const rowId = row.querySelector<HTMLElement>('[data-wb-row]')?.dataset.wbRow;
+      if (rowId && row.offsetHeight > 0) rows[rowId] = quarter(row.offsetHeight);
+    }
+    reportMeasure(id, { h: quarter(node.offsetHeight), rows });
+  } else if (mode === 'h') reportMeasure(id, { h: quarter(node.offsetHeight) });
   else if (mode === 'wh') reportMeasure(id, { w: quarter(node.offsetWidth), h: quarter(node.offsetHeight) });
   else reportMeasure(id, { w: quarter(Math.max(node.offsetWidth, node.scrollWidth)) });
 }

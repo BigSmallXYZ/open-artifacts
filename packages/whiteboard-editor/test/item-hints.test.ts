@@ -36,6 +36,8 @@ describe('itemHintKey', () => {
     assert.equal(at({ tool: 'text' }), 'block');
     assert.equal(at({ tool: 'note' }), 'note');
     assert.equal(at({ tool: 'sticker' }), 'sticker');
+    assert.equal(at({ tool: 'container' }), 'section');
+    assert.equal(at({ tool: 'container', readOnly: true }), 'read');
     assert.equal(at({ tool: 'arrow', takesArrows: true }), 'connect');
     assert.equal(at({ tool: 'arrow' }), 'move', 'an item the arrow tool cannot start from');
     assert.equal(at({ tool: 'note', readOnly: true }), 'read', 'a viewer places nothing');

@@ -1,5 +1,6 @@
 /** What the cursor chat line says while it asks the agent, and how many requests it has sent. */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { boardPointTarget, expandSelectionToGroups, type BoardElement, type ElementId, type ElementMeasures } from '@openartifactsai/whiteboard-core';
 import type { Point } from './camera.ts';
 import { hintKeyNames } from './item-hints.ts';
@@ -13,15 +14,15 @@ export function cursorAskItems(elements: readonly BoardElement[], selection: rea
 
 /** The line's placeholder while asking, by how many items the request is about. */
 export function cursorAskPlaceholder(count: number): string {
-  return count > 1 ? 'Ask about these' : count > 0 ? 'Ask about this' : 'Point at something and ask';
+  return count > 1 ? uiText('Ask about these') : count > 0 ? uiText('Ask about this') : uiText('Point at something and ask');
 }
 
 /** Said when a chat line names the agent where the agent cannot be asked. */
-export const NOT_SENT_TO_AGENT = 'Not sent to the agent. You can\u2019t ask the agent from here.';
+export const NOT_SENT_TO_AGENT = uiText('Not sent to the agent. You can\u2019t ask the agent from here.');
 
 /** Said before {@link cursorAskSendHint} while the request is about one item (its name cut to 80 characters). */
 export function cursorAskAboutWords(name: string): string {
-  return `Your comment is about ${[...name].slice(0, 80).join('')}.`;
+  return uiFormat`Your comment is about ${[...name].slice(0, 80).join('')}.`;
 }
 
 /** Characters that carry a name on ("@Agents", "@Agent's", "@Agent-x" name someone else). */
@@ -43,7 +44,7 @@ export function mentionsName(line: string, name: string): boolean {
 
 /** Said under the line while asking: what Return does. */
 export function cursorAskSendHint(enter: string = hintKeyNames().enter): string {
-  return `${enter} sends this to the agent as a comment.`;
+  return uiFormat`${enter} sends this to the agent as a comment.`;
 }
 
 const ASKS_SENT_KEY = 'open-artifacts-whiteboard-line-asks';

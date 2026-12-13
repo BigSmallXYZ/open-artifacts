@@ -25,6 +25,7 @@
  *   the board still shows, and edits wait until it can.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { errorToast, toast } from '@openartifactsai/ui';
 import type { ChromeCommand } from '@openartifactsai/runtime';
 import {
@@ -64,13 +65,16 @@ import { createSaveWait, shellSaved } from './save-state.ts';
 import { setBoardSink, setBoardSnapshot, tellRemoteChange, useBoard, type ChangeOptions, type SyncStatus } from '../state/board.ts';
 import { PAGE_MESSAGES, setPageHistory, switchPage } from './pages.ts';
 import { useHistory } from '../state/history.ts';
-import { currentMeasures } from '../state/measures.ts';
+import { goToElement } from './navigation.ts';
+import { layoutTableStickers } from '@openartifactsai/whiteboard-core';
+import { currentMeasures, useMeasures } from '../state/measures.ts';
 import { useSelection } from '../state/selection.ts';
 import { focusedItemId, tellRemoteEdit } from './remote-edits.ts';
 import { isGestureKey } from '../tools/gesture.ts';
 import { askedRecently, useAgent } from './agent.ts';
 import { installUndoHandler, redo, undo } from './commands.ts';
 import { session } from './session.ts';
+import { followArtifactCards } from './linked-artifacts.ts';
 import { onShellCommand, setShellReport, useShellDraws } from './shell.ts';
 import { boardScope } from './storage-scope.ts';
 import { setLayerHistory } from './drawing-layers.ts';
@@ -197,13 +201,24 @@ function onlyBoardWideChanged(previous: BoardContent, next: BoardContent): boole
 export function startSync(options: SyncOptions = {}): () => void {
   const { db, canEdit } = session();
   const announce = options.announce ?? (() => {});
-  const stops: Array<() => void> = [];
+  const stops: Array<() => void> = [followArtifactCards()];
 
   // ---- the agent's answers --------------------------------------------------------------------------------------
 
   // ---- the board as shown (fitted to the loaded fonts) -----------------------------------------------------------
 
   let fitContent = createFontFitContent();
+  let localWrite = false;
+  function writeContent(content: BoardContent): boolean {
+    localWrite = true;
+    try {
+      const accepted = doc.setContent(content);
+      if (accepted) shown();
+      return accepted;
+    } finally {
+      localWrite = false;
+    }
+  }
   let fontsReady = document.fonts?.status === 'loaded';
   let lastRaw: Board | undefined;
   let lastShown: Board | undefined;
@@ -212,7 +227,7 @@ export function startSync(options: SyncOptions = {}): () => void {
     const raw = doc.value();
     if (!fontsReady) return raw;
     if (raw === lastRaw && lastShown !== undefined) return lastShown;
-    const content = fitContent(raw.content);
+    const content = fitContent(raw.content, localWrite);
     lastRaw = raw;
     lastShown = content === raw.content ? raw : { title: raw.title, content };
     return lastShown;
@@ -297,7 +312,7 @@ export function startSync(options: SyncOptions = {}): () => void {
     setContent(view) {
       const page = currentStepPage();
       const whole = shown().content;
-      return doc.setContent(withPageContent(whole, page, viewOf(whole, page), view));
+      return writeContent(withPageContent(whole, page, viewOf(whole, page), view));
     },
   };
   /** Runs `action` with the steps' document on `page`. */
@@ -429,13 +444,13 @@ export function startSync(options: SyncOptions = {}): () => void {
       (now - open.at <= COALESCE_WINDOW_MS && (sameKey || change.follows === true))
     );
     const run = joins ? open : null;
-    const label = change.follows === true && run ? run.label : (change.label ?? 'Edit');
+    const label = change.follows === true && run ? run.label : (change.label ?? uiText('Edit'));
     const key = change.follows === true && run ? run.key : change.coalesce;
     lastSeeded = undefined;
     refused = false;
     localChangeRefused = false;
     if (!commitStep(label, before, after)) {
-      if (!refused) doc.setContent(after);
+      if (!refused) writeContent(after);
       return;
     }
     open = null;
@@ -522,10 +537,28 @@ export function startSync(options: SyncOptions = {}): () => void {
   });
   // Edits kept on this page while the store is out of reach: say why, and count down to calling them not saved.
   const saveWait = createSaveWait();
+  let meetingRevision: string | undefined;
+  let lastMeetingNotice = -Infinity;
+  let takingNotes = false;
+  const noteMeeting = (content: BoardContent): void => {
+    const revision = content.meeting;
+    if (!revision || revision.digest === meetingRevision) return;
+    meetingRevision = revision.digest;
+    const now = Date.now();
+    const recent = !revision.finished && revision.at !== undefined && Math.abs(now - revision.at) < 300000;
+    if (recent && !takingNotes) announce(uiText('The agent is taking notes'));
+    takingNotes = recent;
+    const section = content.elements.find(item => item.id === revision.latest);
+    if (!recent || section?.type !== 'container' || now - lastMeetingNotice < 30000) return;
+    lastMeetingNotice = now;
+    const title = section.text ? uiFormat`The agent now updates a new \u201c${section.text}\u201d section.` : uiText('The agent now updates a new section.');
+    toast.add({ title, actionProps: { children: uiText('Go to section'), onClick: () => { goToElement(section.id); } } });
+  };
   let overdueTimer: ReturnType<typeof setTimeout> | undefined;
   const publish = (): void => {
     const snapshot = doc.getSnapshot();
     tellStorage(snapshot);
+    if (snapshot.loadState === 'live') noteMeeting(snapshot.value.content);
     const now = Date.now();
     const wait = saveWait(snapshot, navigator.onLine !== false, now);
     clearTimeout(overdueTimer);
@@ -586,13 +619,25 @@ export function startSync(options: SyncOptions = {}): () => void {
     if (next.content.snap !== previous.content.snap) doc.setSnap(next.content.snap === true);
     if (next.content !== previous.content && !onlyBoardWideChanged(previous.content, next.content)) {
       const { page } = useBoard.getState();
-      if (change.history === false) doc.setContent(next.content);
+      if (change.history === false) writeContent(next.content);
       else commitLocal(viewOf(previous.content, page), viewOf(next.content, page), change);
     }
     // The document may have refused (loading, read-only, full) or normalized the edit.
     if (useBoard.getState().whole !== shown()) publish();
   });
   stops.push(() => setBoardSink(null));
+  // The first layout can use estimated line counts. Once the actual row
+  // heights arrive, resolve votes again without creating an undo step.
+  stops.push(useMeasures.subscribe(({ measures }, previous) => {
+    if (measures === previous.measures) return;
+    const { board, whole, page, status } = useBoard.getState();
+    if (status !== 'ready' || !board.content.elements.some((s) => s.type === 'sticker' && s.cell)) return;
+    const elements = layoutTableStickers(board.content.elements, measures, false);
+    if (elements === board.content.elements) return;
+    const next = withPageContent(whole.content, page, board.content, { ...board.content, elements: [...elements] });
+    if (canEdit) writeContent(next);
+    else setBoardSnapshot({ ...whole, content: next });
+  }));
   publish();
 
   // ---- the Shell and leaving --------------------------------------------------------------------------------------
@@ -645,9 +690,9 @@ const HOLDS_MORE_SAY_MS = 3000;
 
 /** What saving says beyond the status badge. */
 export const SYNC_MESSAGES = {
-  outOfStorage: 'Couldn’t save because this board is out of storage. Keep this tab open and delete some items, like long pen strokes, drawings, or web embeds.',
-  holdsMore: `Some items aren’t shown, because a board shows up to ${MAX_BOARD_ELEMENTS.toLocaleString('en-US')}. To see them, delete some items and reload the page.`,
-  holdsMoreRead: `Some items aren’t shown, because a board shows up to ${MAX_BOARD_ELEMENTS.toLocaleString('en-US')}.`,
+  outOfStorage: uiText('Couldn\u2019t save because this board is out of storage. Keep this tab open and delete some items, like long pen strokes, drawings, or web embeds.'),
+  holdsMore: uiFormat`Some items aren\u2019t shown, because a board shows up to ${MAX_BOARD_ELEMENTS.toLocaleString('en-US')}. To see them, delete some items and reload the page.`,
+  holdsMoreRead: uiFormat`Some items aren\u2019t shown, because a board shows up to ${MAX_BOARD_ELEMENTS.toLocaleString('en-US')}.`,
 } as const;
 
 /** Retries a failed load or parked writes now (the status badge's retry). */

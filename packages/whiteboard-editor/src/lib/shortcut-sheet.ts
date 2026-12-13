@@ -6,12 +6,13 @@
  * not take it then), and so does a row with nothing left to show.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { isSingleKey, type HelpChord } from '@openartifactsai/editor-kit';
 import { chordLabel } from '@openartifactsai/ui/key-chord';
 import { READ_ONLY_TOOLS, TOOL_SHORTCUTS, type ToolShortcut } from './tools.ts';
 
-export const KEYBOARD_SHORTCUTS = 'Keyboard shortcuts';
-export const SINGLE_KEY_SHORTCUTS = 'Single-key shortcuts';
+export const KEYBOARD_SHORTCUTS = uiText('Keyboard shortcuts');
+export const SINGLE_KEY_SHORTCUTS = uiText('Single-key shortcuts');
 export const HELP_CHORD: HelpChord = { mod: true, key: '/' };
 
 /** What the board offers now, which decides the rows and their keys. */
@@ -71,33 +72,33 @@ function toolRows(editable: boolean): SheetEntry[] {
 
 /** The groups the board lists, in the order shown. */
 export function boardHelpGroups(offer: SheetOffer): SheetSection[] {
-  const comment = offer.comments ? [row('Comment', offer.singleKeys ? key('C') : mod('M', { alt: true }))] : [];
-  const nextPart = row('Go to the next part of the page', key('F6'));
-  const previousPart = row('Go to the previous part of the page', key('F6', { shift: true }));
-  const menu = row('Open the right-click menu', key('F10', { shift: true }));
-  const leave = row('Leave the item and clear the selection', key('Escape'));
+  const comment = offer.comments ? [row(uiText('Comment'), offer.singleKeys ? key('C') : mod('M', { alt: true }))] : [];
+  const nextPart = row(uiText('Go to the next part of the page'), key('F6'));
+  const previousPart = row(uiText('Go to the previous part of the page'), key('F6', { shift: true }));
+  const menu = row(uiText('Open the right-click menu'), key('F10', { shift: true }));
+  const leave = row(uiText('Leave the item and clear the selection'), key('Escape'));
   const help = row(KEYBOARD_SHORTCUTS, HELP_CHORD);
-  const copyLink = row('Copy link', mod('L', { alt: true }));
-  const tools: SheetSection = { name: 'Tools', rows: toolRows(offer.editable) };
+  const copyLink = row(uiText('Copy link'), mod('L', { alt: true }));
+  const tools: SheetSection = { name: uiText('Tools'), rows: toolRows(offer.editable) };
   const boardZoom = !offer.browserZooms;
   const view: SheetSection = {
-    name: 'View',
+    name: uiText('View'),
     rows: [
-      row('Zoom in', ...(boardZoom ? [mod('+')] : [])),
-      row('Zoom out', ...(boardZoom ? [mod('-')] : [])),
-      row('Fit the board', key('1', { shift: true })),
-      row('Zoom to selection', key('2', { shift: true })),
-      row('Zoom to 100%', ...(boardZoom ? [mod('0')] : []), key('0', { shift: true })),
-      row('Hold, then click or drag to zoom', key('Z')),
-      row('Hold to move the view', key('Space')),
-      { label: 'Center view here', keys: [], where: 'Right-click' },
-      row('Next page', key('PageDown')),
-      row('Previous page', key('PageUp')),
+      row(uiText('Zoom in'), ...(boardZoom ? [mod('+')] : [])),
+      row(uiText('Zoom out'), ...(boardZoom ? [mod('-')] : [])),
+      row(uiText('Fit the board'), key('1', { shift: true })),
+      row(uiText('Zoom to selection'), key('2', { shift: true })),
+      row(uiText('Zoom to 100%'), ...(boardZoom ? [mod('0')] : []), key('0', { shift: true })),
+      row(uiText('Hold, then click or drag to zoom'), key('Z')),
+      row(uiText('Hold to move the view'), key('Space')),
+      { label: uiText('Center view here'), keys: [], where: uiText('Right-click') },
+      row(uiText('Next page'), key('PageDown')),
+      row(uiText('Previous page'), key('PageUp')),
     ],
   };
   if (!offer.editable) {
     return [
-      { name: 'General', rows: [row('Copy', mod('C')), row('Select all', mod('A')), row('Find', mod('F')), ...comment, copyLink, nextPart, previousPart, menu, leave, help] },
+      { name: uiText('General'), rows: [row(uiText('Copy'), mod('C')), row(uiText('Select all'), mod('A')), row(uiText('Find'), mod('F')), ...comment, copyLink, nextPart, previousPart, menu, leave, help] },
       tools,
       view,
     ];
@@ -105,16 +106,16 @@ export function boardHelpGroups(offer: SheetOffer): SheetSection[] {
   const toEnd = offer.apple ? { alt: true } : { shift: true };
   return [
     {
-      name: 'General',
+      name: uiText('General'),
       rows: [
-        row('Undo', mod('Z')),
-        row('Redo', mod('Z', { shift: true })),
-        row('Cut', mod('X')),
-        row('Copy', mod('C')),
-        row('Paste', mod('V')),
+        row(uiText('Undo'), mod('Z')),
+        row(uiText('Redo'), mod('Z', { shift: true })),
+        row(uiText('Cut'), mod('X')),
+        row(uiText('Copy'), mod('C')),
+        row(uiText('Paste'), mod('V')),
         row('Delete', key('Backspace')),
-        row('Select all', mod('A')),
-        row('Find', mod('F')),
+        row(uiText('Select all'), mod('A')),
+        row(uiText('Find'), mod('F')),
         ...comment,
         copyLink,
         nextPart,
@@ -124,53 +125,53 @@ export function boardHelpGroups(offer: SheetOffer): SheetSection[] {
     },
     tools,
     {
-      name: 'Text',
+      name: uiText('Text'),
       rows: [
-        row('Bold', mod('B')),
-        row('Italic', mod('I')),
-        row('Underline', mod('U')),
-        row('Strikethrough', mod('X', { shift: true })),
-        row('Link', mod('U', { shift: true })),
-        row('Bulleted list', mod('8', { shift: true })),
-        row('Numbered list', mod('7', { shift: true })),
-        row('Bigger text', mod('.', { shift: true })),
-        row('Smaller text', mod(',', { shift: true })),
+        row(uiText('Bold'), mod('B')),
+        row(uiText('Italic'), mod('I')),
+        row(uiText('Underline'), mod('U')),
+        row(uiText('Strikethrough'), mod('X', { shift: true })),
+        row(uiText('Link'), mod('U', { shift: true })),
+        row(uiText('Bulleted list'), mod('8', { shift: true })),
+        row(uiText('Numbered list'), mod('7', { shift: true })),
+        row(uiText('Bigger text'), mod('.', { shift: true })),
+        row(uiText('Smaller text'), mod(',', { shift: true })),
       ],
     },
     {
-      name: 'While typing',
+      name: uiText('While typing'),
       rows: [
-        row('Link', mod('K')),
-        row('New line in a sticky note, shape, or text', key('Enter')),
-        row('Indent', key('Tab')),
-        row('Add the next sticky note, shape, or text', mod('Enter')),
-        row('Finish typing', key('Escape')),
+        row(uiText('Link'), mod('K')),
+        row(uiText('New line in a sticky note, shape, or text'), key('Enter')),
+        row(uiText('Indent'), key('Tab')),
+        row(uiText('Add the next sticky note, shape, or text'), mod('Enter')),
+        row(uiText('Finish typing'), key('Escape')),
       ],
     },
     {
-      name: 'Objects',
+      name: uiText('Objects'),
       rows: [
-        row('Edit or open what is selected', key('Enter')),
+        row(uiText('Edit or open what is selected'), key('Enter')),
         menu,
         leave,
-        row('Duplicate', mod('D')),
-        row('Group', mod('G')),
-        row('Ungroup', mod('G', { shift: true })),
-        row('Lock or unlock', mod('L', { shift: true })),
-        row('Bring to front', key(']'), mod(']', toEnd)),
-        row('Send to back', key('['), mod('[', toEnd)),
-        row('Bring forward', mod(']')),
-        row('Send backward', mod('[')),
-        row('Move a little', key('ArrowRight')),
-        row('Move more', key('ArrowRight', { shift: true })),
-        row('Resize', mod('ArrowRight')),
-        row('Rotate', key('ArrowRight', { alt: true })),
-        row('Align left', key('A', { alt: true })),
-        row('Align horizontal centers', key('H', { alt: true })),
-        row('Align right', key('D', { alt: true })),
-        row('Align top', key('W', { alt: true })),
-        row('Align vertical centers', key('V', { alt: true })),
-        row('Align bottom', key('S', { alt: true })),
+        row(uiText('Duplicate'), mod('D')),
+        row(uiText('Group'), mod('G')),
+        row(uiText('Ungroup'), mod('G', { shift: true })),
+        row(uiText('Lock or unlock'), mod('L', { shift: true })),
+        row(uiText('Bring to front'), key(']'), mod(']', toEnd)),
+        row(uiText('Send to back'), key('['), mod('[', toEnd)),
+        row(uiText('Bring forward'), mod(']')),
+        row(uiText('Send backward'), mod('[')),
+        row(uiText('Move a little'), key('ArrowRight')),
+        row(uiText('Move more'), key('ArrowRight', { shift: true })),
+        row(uiText('Resize'), mod('ArrowRight')),
+        row(uiText('Rotate'), key('ArrowRight', { alt: true })),
+        row(uiText('Align left'), key('A', { alt: true })),
+        row(uiText('Align horizontal centers'), key('H', { alt: true })),
+        row(uiText('Align right'), key('D', { alt: true })),
+        row(uiText('Align top'), key('W', { alt: true })),
+        row(uiText('Align vertical centers'), key('V', { alt: true })),
+        row(uiText('Align bottom'), key('S', { alt: true })),
       ],
     },
     view,

@@ -8,6 +8,7 @@
  * words, as one cell step.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   autoFitPatchWithRoom,
   isElementLocked,
@@ -31,7 +32,7 @@ import { boardElements, canEditBoard, selectedElements } from './actions.ts';
 import { LOCKED_MESSAGE, announce, notify, refuse } from './announce.ts';
 
 /** Said once marked text is written. */
-export const TEXT_UPDATED_MESSAGE = 'Text updated';
+export const TEXT_UPDATED_MESSAGE = uiText('Text updated');
 
 /**
  * Toggles a mark over the selection. Returns `true` when the selection is
@@ -134,7 +135,7 @@ function markItems(targets: readonly RichTextItem[], mark: TextMark): void {
       }
       return element.type === 'text' ? { ...element, text } : element;
     },
-    { label: 'Edit text' },
+    { label: uiText('Edit text') },
   );
   if (changed) announce(TEXT_UPDATED_MESSAGE);
   if (cut) notify(TEXT_CUT_NOTICE);

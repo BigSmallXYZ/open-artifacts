@@ -26,6 +26,7 @@
  *   the board undo on the board.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { MAX_HTML_CHARS, htmlDocumentTitle, type HtmlElement } from '@openartifactsai/whiteboard-core';
@@ -119,7 +120,7 @@ export const HtmlView = memo(function HtmlView({ element }: { element: HtmlEleme
   const item = describedBy === '' ? props : { ...props, 'aria-describedby': describedBy };
   const editing = useEditing(element.id, 'element');
   const live = useIsLive(element.id);
-  const title = htmlDocumentTitle(element.html) ?? 'Embed';
+  const title = htmlDocumentTitle(element.html) ?? uiText('Embed');
   const style: ViewStyle = { left: element.x, top: element.y, width: element.w, height: element.h, ...rotationStyle(element) };
   return (
     <div {...item} className="wb-el wb-html" style={style} {...(live ? { 'data-wb-live': '' } : {})}>
@@ -143,7 +144,7 @@ export const HtmlView = memo(function HtmlView({ element }: { element: HtmlEleme
             className="wb-edit-mono"
           />
         ) : element.html.trim() === '' ? (
-          <div className="wb-html-empty">{`Double-click or press ${enterKeyLabel()} to paste HTML`}</div>
+          <div className="wb-html-empty">{uiFormat`Double-click or press ${enterKeyLabel()} to paste HTML`}</div>
         ) : (
           <EmbedFrame element={element} title={title} />
         )}
@@ -164,7 +165,7 @@ function RunAgainButton({ id }: { id: HtmlElement['id'] }) {
       onClick={() => runEmbedAgain(id)}
     >
       <RotateCw size={14} aria-hidden="true" />
-      Run it again
+      {uiText("Run it again")}
     </button>
   );
 }

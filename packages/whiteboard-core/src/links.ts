@@ -195,16 +195,28 @@ export function sanitizeLinkTitle(title: unknown): string {
  * Legacy `kind: "board"` reads as `whiteboard`; a card to an element of the
  * same board takes no kind (it shows its target's).
  */
-export function normalizeLinkFields(input: { href?: unknown; title?: unknown; kind?: unknown; look?: unknown }): Pick<LinkElement, 'href' | 'title' | 'kind' | 'look'> | undefined {
+export const ARTIFACT_FRAME = { w: 560, h: 360, editable: false } as const;
+
+export function normalizeLinkFields(input: { href?: unknown; title?: unknown; kind?: unknown; look?: unknown; preview?: unknown }): Pick<LinkElement, 'href' | 'title' | 'kind' | 'look' | 'preview'> | undefined {
   const href = normalizeLinkHref(input.href);
   if (href === undefined) return undefined;
   const title = sanitizeLinkTitle(input.title);
   if (isElementAnchor(href)) return { href, ...(title !== '' ? { title } : {}) };
   if (boardPageAnchorId(href) !== undefined) return { href, ...(title !== '' ? { title } : {}), ...(input.look === 'page' ? { look: 'page' as const } : {}) };
   const kind = input.kind === 'board' ? 'whiteboard' : input.kind;
+  const entry = input.preview;
+  const dimension = (n: unknown, fallback: number) => typeof n === 'number' && Number.isFinite(n) ? Math.min(8000, Math.max(120, n)) : fallback;
+  const preview = isArtifactLink(href) && entry && typeof entry === 'object' && !Array.isArray(entry)
+    ? {
+        w: dimension('w' in entry ? entry.w : null, ARTIFACT_FRAME.w),
+        h: dimension('h' in entry ? entry.h : null, ARTIFACT_FRAME.h),
+        editable: 'editable' in entry && entry.editable === true,
+      }
+    : undefined;
   return {
     href,
     ...(title !== '' ? { title } : {}),
+    ...(preview ? { preview } : {}),
     ...(isLinkKind(kind) ? { kind } : isArtifactLink(href) ? {} : { kind: 'web' as const }),
   };
 }

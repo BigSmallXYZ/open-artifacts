@@ -17,6 +17,7 @@
  * or `none` when it cannot be drawn.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   LINE_STICKER_LIMITS,
   PIXEL_GRIDS,
@@ -43,17 +44,17 @@ export type StickerDrawFailure = 'cannot' | 'garbled' | 'try_later' | 'away' | '
 
 /** What the person reads (and hears) when a drawing did not come. */
 export const STICKER_DRAW_FAILURE_TEXT: Readonly<Record<StickerDrawFailure, string>> = {
-  cannot: 'The agent couldn’t draw that one. Try another word.',
-  garbled: 'The agent couldn’t finish that drawing. Try again.',
-  try_later: 'The agent is temporarily unavailable. Try again later.',
-  away: 'The agent isn’t available here.',
-  signed_out: 'Session expired. Sign in again to continue.',
-  failed: 'Request couldn’t be processed. Try again.',
+  cannot: uiText('The agent couldn\u2019t draw that one. Try another word.'),
+  garbled: uiText('The agent couldn\u2019t finish that drawing. Try again.'),
+  try_later: uiText('The agent is temporarily unavailable. Try again later.'),
+  away: uiText('The agent isn\u2019t available here.'),
+  signed_out: uiText('Session expired. Sign in again to continue.'),
+  failed: uiText('Request couldn\u2019t be processed. Try again.'),
 };
 /** A change that could not be drawn. */
-export const STICKER_CHANGE_FAILURE_TEXT = 'The agent couldn’t make that change. Try other words.';
+export const STICKER_CHANGE_FAILURE_TEXT = uiText('The agent couldn\u2019t make that change. Try other words.');
 /** Said wherever a request starts. */
-export const USAGE_DRAWDOWN_TEXT = 'Each request draws down your usage.';
+export const USAGE_DRAWDOWN_TEXT = uiText('Each request draws down your usage.');
 /** The agent cannot be asked from this page. */
 export const AGENT_AWAY_TEXT = STICKER_DRAW_FAILURE_TEXT.away;
 

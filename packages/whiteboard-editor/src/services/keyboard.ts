@@ -49,6 +49,7 @@
  * lets it reach the board.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { FOLD_OWNS_ESCAPE } from '@openartifactsai/editor-kit';
 import { shortcutLetter, isComposingKey } from '@openartifactsai/ui/keys';
 import { COMMITTED_FIELD_ATTRIBUTE } from '@openartifactsai/ui/number-entry';
@@ -58,6 +59,8 @@ import { alignShortcutOf, isApplePlatform, layerOrderShortcutOf, toolShortcutOf,
 import { embedEnterAction, enterEmbed, focusBoardHome, isInSelectionBar, runEmbedAgain } from '../elements/embed-control.ts';
 import { toggleVideo } from '../elements/video-playback.ts';
 import { openLink } from './link-card.ts';
+import { itemDetails } from '../lib/color-key.ts';
+import { tableColorKey } from '../lib/table-heat.ts';
 import { describeAnswer, describeElement } from '../elements/describe.ts';
 import { isRichTextItem, markShortcutOf } from '../elements/mark-across.ts';
 import { LINK_CHORD_EVENT, LIST_PRESS_EVENT } from '../elements/rich-dom.ts';
@@ -70,7 +73,7 @@ import { usePreferences } from '../state/preferences.ts';
 import { useSelection, type TextEditTarget } from '../state/selection.ts';
 import { commentModeLeftOnPurpose, markCommentModeLeaving, useTool } from '../state/tool.ts';
 import { hitContext } from '../tools/hit.ts';
-import { boardSnaps, createNoteAt, createShapeAt, createTableAt, createTextAt, newItemBox, placeElement } from '../tools/place.ts';
+import { DEFAULT_PLACE_SIZE, boardSnaps, createContainer, createNoteAt, createShapeAt, createTableAt, createTextAt, newItemBox, placeElement } from '../tools/place.ts';
 import { snappedNoteCenter } from '../tools/snap.ts';
 import { stepPenSize } from '../tools/pen.ts';
 import { pickWhilePainting } from './drawing-paint.ts';
@@ -105,7 +108,7 @@ import { toggleSelectionMark } from './text-marks.ts';
 import { maybeSession } from './session.ts';
 import { pressSelectAll, selectAllFromEditMenu } from '../lib/edit-menu.ts';
 import { groupKeyStep, returnGoesIntoGroup } from './group-keys.ts';
-import { hintKeyNames } from '../lib/item-hints.ts';
+import { hintKeyNames, placementHint } from '../lib/item-hints.ts';
 import { screenSketchSummary } from '../lib/sketch-summary.ts';
 import { contentBounds, fitBoard, fitSelection, revealElements, viewCenter } from './navigation.ts';
 import { roomForNewItem } from './room.ts';
@@ -438,7 +441,7 @@ function inGroupWords(element: BoardElement, group: ReadonlySet<ElementId>, befo
   const goesIn = returnGoesIntoGroup(boardElements(), element.id, group, {
     commenting: tool.commentMode,
     readOnly,
-    placing: ENTER_ADDS_TOOLS.has(tool.tool),
+    placing: placementHint(tool.tool) !== undefined,
     connecting: tool.tool === 'arrow' && isFramedBoxElement(element),
     acts: action !== undefined && action !== 'play',
   });
@@ -461,7 +464,7 @@ export function focusItem(id: ElementId, groups = false): void {
   useSelection.getState().select([id, ...[...group].filter((other) => other !== id)]);
   revealElements([element]);
   const hints = hintsForCurrentItem(id);
-  const extra = [screenSketchSummary(element), describeAnswer(element, boardElements()) ?? '', hints, inGroup];
+  const extra = [element.type === 'table' ? tableColorKey(element) : screenSketchSummary(element), itemDetails(boardElements(), element.id), describeAnswer(element, boardElements()) ?? '', hints, inGroup];
   announceItem(describeElement(element, state.byId, currentMeasures()), extra.filter((words) => words !== '').join(' '));
 }
 
@@ -490,9 +493,6 @@ function jumpReadingOrder(last: boolean): boolean {
 
 /** What Enter (`enter`), or F2, does to an item selected alone. */
 export type ItemKeyAction = 'open' | 'play' | 'use' | 'run-again' | 'edit' | 'locked';
-
-/** The tools Enter adds an item with, even while items are selected. */
-const ENTER_ADDS_TOOLS: ReadonlySet<string> = new Set(['text', 'shape', 'note', 'table', 'sticker']);
 
 /**
  * What Enter (`enter`) or F2 does to an item selected alone: open a link
@@ -576,13 +576,15 @@ function placeWithTool(): boolean {
   const tool = useTool.getState();
   switch (tool.tool) {
     case 'note':
-      return placeElement(createNoteAt(snappedNoteCenter(pointWithRoom('note'), boardSnaps(), hitContext())), { label: 'Add note' });
+      return placeElement(createNoteAt(snappedNoteCenter(pointWithRoom('note'), boardSnaps(), hitContext())), { label: uiText('Add note') });
     case 'text':
-      return placeElement(createTextAt(pointWithRoom('text')), { label: 'Add text' });
+      return placeElement(createTextAt(pointWithRoom('text')), { label: uiText('Add text') });
     case 'shape':
-      return placeElement(createShapeAt(tool.shapeKind, pointWithRoom(tool.shapeKind)), { label: 'Add shape' });
+      return placeElement(createShapeAt(tool.shapeKind, pointWithRoom(tool.shapeKind)), { label: uiText('Add shape') });
+    case 'container':
+      return placeElement(createContainer({ ...pointWithRoom('container'), ...DEFAULT_PLACE_SIZE }), { label: uiText('Add section') });
     case 'table':
-      return placeElement(createTableAt(pointWithRoom('table')), { label: 'Add table' });
+      return placeElement(createTableAt(pointWithRoom('table')), { label: uiText('Add table') });
     case 'sticker': {
       if (tool.sticker === undefined) return false;
       const at = tool.sticker.art === FACE_STICKER_ART ? viewCenter() : roomForNewItem({ w: DEFAULT_STICKER_SIZE, h: DEFAULT_STICKER_SIZE }, []);
@@ -605,7 +607,7 @@ export function enterBoardFromStop(shift: boolean): boolean {
   const order = orderElementsForReading(boardElements(), currentMeasures());
   if (tool.commentMode) {
     if (shift || order.length === 0) return commentKeys?.enter({ altKey: false, shiftKey: true, metaKey: false, ctrlKey: false, repeat: false }) ?? false;
-  } else if (canEditBoard() && ENTER_ADDS_TOOLS.has(tool.tool)) return placeWithTool();
+  } else if (canEditBoard() && placementHint(tool.tool) !== undefined) return placeWithTool();
   const ids = useSelection.getState().ids;
   const last = useBoardEntry.getState().last;
   const only = ids.length === 1 ? order.find((element) => element.id === ids[0]) : undefined;
@@ -690,7 +692,7 @@ function escapeStep(target: EventTarget | null): boolean {
   }
   if (tool.tool !== 'select') {
     tool.pick({ tool: 'select' });
-    announce(toolNameMessage('Select'));
+    announce(toolNameMessage(uiText('Select')));
     return true;
   }
   return false;
@@ -965,7 +967,7 @@ export function installKeyboard(): () => void {
           return;
         }
         if (event.altKey) return;
-        if (event.key === 'Enter' && editable && ENTER_ADDS_TOOLS.has(useTool.getState().tool) && !useTool.getState().commentMode) run(placeWithTool());
+        if (event.key === 'Enter' && editable && placementHint(useTool.getState().tool) !== undefined && !useTool.getState().commentMode) run(placeWithTool());
         else if (selection.ids.length > 0) run(enterSelection(event));
         return;
       case 'Tab':
@@ -992,7 +994,7 @@ export function installKeyboard(): () => void {
       const bowed = way === undefined ? undefined : keyBowedArrow(event.key);
       if (bowed !== undefined) {
         run();
-        if (useInteraction.getState().transform === null) bowArrowByKeys(bowed, event.key === 'ArrowUp', event.shiftKey, event.repeat);
+        if (useInteraction.getState().transform === null) bowArrowByKeys(bowed, event.key === 'ArrowUp', event.shiftKey, event.repeat, way?.[0] ?? 0);
         return;
       }
       const bent = way === undefined ? undefined : keyBentArrow(event.key);
@@ -1046,7 +1048,7 @@ export function installKeyboard(): () => void {
         tool.tool === shortcut.tool && (shortcut.tool !== 'shape' || shortcut.kind === undefined || shortcut.kind === tool.shapeKind) && (shortcut.pen === undefined || shortcut.pen === tool.kit.pen);
       if (same && shortcut.tool !== 'select' && !painting) {
         tool.pick({ tool: 'select' });
-        announce(afterMoveCanceled(toolNameMessage('Select')));
+        announce(afterMoveCanceled(toolNameMessage(uiText('Select'))));
         return;
       }
       if (shortcut.tool === 'sticker') tool.armSticker(tool.sticker);

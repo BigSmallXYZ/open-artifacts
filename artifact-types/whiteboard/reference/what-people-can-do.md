@@ -24,7 +24,9 @@ beside the pages, keeps a person's view on someone else's, and Follow me asks ev
 cursors, on the right-click menu of the empty board, turns them off. / opens a line of chat at the cursor, which Tab
 turns into a request to you about that spot. Comment (C) pins a comment to a place or an item. The Shared timer counts
 down on everyone's screen. To vote, people put Vote with your face, their own face sticker at the top of Stickers, on
-the thing they choose.
+the thing they choose. Votes dropped on table cells travel with their row. A screen reader
+can announce how many votes a cell has without naming the voters. With an agent available, choose
+**Make your own sticker** in Stickers and describe one. Escape returns to the picker.
 
 **Adding things.** The toolbar has Text, Section, Note, Draw (crayon, markers, brush, eraser), Shapes (with Arrow and
 Table), Media, Stickers and Comment. Pictures and videos come in by Media or by Upload a picture under Stickers, or
@@ -43,8 +45,18 @@ Tab to Shapes to color, move with the arrows and press Enter. With Single-key sh
 selection, W picks Eraser and `[` and `]` change size. Layers offers Hide edits and Show edits. Eraser → Clear edits
 removes changes on the chosen layer, or on the entire drawing if no layer was selected.
 
+**Finding and replacing words.** Use ⌘F to search. Expand **Find and replace** or open both fields
+with ⇧⌘H on a Mac or Ctrl+H elsewhere. Select **This page** or **All pages** and use **Match case**
+for exact capitalisation. **Replace** changes one result. **Replace all** gives one Undo for the
+batch. Some hits, such as locked items and words inside a sketch, are searchable only.
+
+**Working with a selection.** Select several items on a desktop and choose **Turn into** to start
+a request for another kind of artifact. Review the request before sending. On a supported link
+card, **Show in page** opens a preview. Keep **Allow edits** off for a read-only view.
+
 **Changing things.** Text size takes any size from 8 to 400 pixels in its Custom row, and so does `size`. A table cell
-has Fill color, which also turns on a Heat map for its column or row, as the right-click menu does. Group is ⌘G and Lock
+has Fill color, which also turns on a Heat map for its column or row, as the right-click menu does.
+Align the text of individual columns or choose **Use table alignment** to reset them. Group is ⌘G and Lock
 ⇧⌘L; Tidy up is on the right-click menu. Pictures take a crop and Alt text. Your drawings get a Style menu, where people
 can try it in each style and pin one for your next drawings; a double click on it picks one of its layers, to drag it or
 its corners (or nudge it with the arrow keys and resize it with ⌘ and the arrows), bring it forward, send it back or
@@ -52,7 +64,11 @@ hide it.
 On a screen sketch the same double click (or Enter) picks one of its parts, which the arrow keys nudge and Delete
 hides; Layers lists them all.
 
-**Getting around.** ⌘F searches the board's words, and Fit the board in the zoom menu brings everything into view;
+**Curved arrows.** Drag a curve's handle along the arrow to move the bend, or across to change
+its depth. With the handle focused, use ⌥ with Left or Right to move it and ⌥ with Up or Down
+to adjust the bend.
+
+**Getting around.** Fit the board in the zoom menu brings everything into view;
 pinching, or ⌘ with +, − or 0, zooms, and ⌘/ lists the board's keys. Pages, at the top left, switches between the
 board's pages and, for editors, adds, renames, reorders, nests and deletes them; typing @ in a note, shape, text or
 table cell links to a page, and a click on a page link or page card opens it. Export saves the page that is open.

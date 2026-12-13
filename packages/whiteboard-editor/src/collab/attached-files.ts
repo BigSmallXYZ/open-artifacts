@@ -25,6 +25,7 @@
  * wires the panel; `services/files.ts` offers files dropped on the board.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { create } from 'zustand';
 import { isBoardMediaFile } from '../lib/media.ts';
 
@@ -38,7 +39,7 @@ export const ATTACHED_FILE_SNIFF_BYTES = 4096;
 export const ATTACHED_FILE_NAME_MAX = 120;
 
 /** Why files over the budget were refused. */
-export const ATTACHED_FILES_TOO_LARGE = `Files on one request are limited to ${ATTACHED_FILES_MAX_BYTES / 1000} KB in total. Remove a file, or attach a smaller one.`;
+export const ATTACHED_FILES_TOO_LARGE = uiFormat`Files on one request are limited to ${ATTACHED_FILES_MAX_BYTES / 1000} KB in total. Remove a file, or attach a smaller one.`;
 
 /* ------------------------------------------------------------------------ */
 /* Text                                                                     */
@@ -146,12 +147,12 @@ export function quotedNameList(names: readonly string[]): string {
     .slice(0, 3)
     .map((name) => `“${name}”`)
     .join(', ');
-  return names.length > 3 ? `${listed} and ${names.length - 3} more` : listed;
+  return names.length > 3 ? uiFormat`${listed} and ${names.length - 3} more` : listed;
 }
 
 /** Message for dropped files the board cannot take (`textToo`: text files could have been attached). */
 export function unsupportedDropMessage(textToo: boolean): string {
-  return textToo ? 'Whiteboards can only take pictures, videos, and text files.' : 'Whiteboards can only take picture and video files.';
+  return textToo ? uiText('Whiteboards can only take pictures, videos, and text files.') : uiText('Whiteboards can only take image and video files.');
 }
 
 /**
@@ -225,7 +226,7 @@ export async function attachFiles(dropped: readonly AttachableFile[]): Promise<A
   const late: string[] = [];
   const takesAtStart = takeCount;
   for (const file of dropped) {
-    const name = clipAttachedFileName(file.name ?? '') || `Untitled ${fileCount + 1}`;
+    const name = clipAttachedFileName(file.name ?? '') || uiFormat`Untitled ${fileCount + 1}`;
     const whole = file.size <= ATTACHED_FILE_READ_MAX;
     const buffer = await file
       .slice(0, whole ? file.size : ATTACHED_FILE_SNIFF_BYTES)
@@ -244,14 +245,14 @@ export async function attachFiles(dropped: readonly AttachableFile[]): Promise<A
       took.push(name);
     }
   }
-  const failed = (names: readonly string[], reason: string): string[] => (names.length > 0 ? [`Couldn’t attach ${quotedNameList(names)}. ${reason}`] : []);
+  const failed = (names: readonly string[], reason: string): string[] => (names.length > 0 ? [uiFormat`Couldn\u2019t attach ${quotedNameList(names)}. ${reason}`] : []);
   return {
     took,
     said: [
       ...(unreadable.length > 0 ? [unsupportedDropMessage(true)] : []),
-      ...failed(empty, empty.length === 1 ? 'It’s empty.' : 'They’re empty.'),
+      ...failed(empty, empty.length === 1 ? uiText('It\u2019s empty.') : uiText('They\u2019re empty.')),
       ...failed(tooLarge, ATTACHED_FILES_TOO_LARGE),
-      ...failed(late, 'The request had already gone. Attach again.'),
+      ...failed(late, uiText('The request had already gone. Attach again.')),
     ],
   };
 }
@@ -282,7 +283,7 @@ export function giveBackAttachedFiles(files: readonly AttachedFile[]): string[] 
     if (fitsBudget(file.name, file.bytes)) setFiles([...useAttachedFiles.getState().files, file]);
     else lost.push(file.name);
   }
-  return lost.length > 0 ? [`No longer attached: ${quotedNameList(lost)}. ${ATTACHED_FILES_TOO_LARGE}`] : [];
+  return lost.length > 0 ? [uiFormat`No longer attached: ${quotedNameList(lost)}. ${ATTACHED_FILES_TOO_LARGE}`] : [];
 }
 
 /** The files as a request's context carries them. */
@@ -334,6 +335,6 @@ export async function offerTextFiles(dropped: readonly (AttachableFile & Pick<Fi
   const { took, said } = await attachFiles(textFiles);
   say(said);
   if (took.length === 0) return;
-  host.announce(`Attached ${quotedNameList(took)}.`);
+  host.announce(uiFormat`Attached ${quotedNameList(took)}.`);
   if (!host.isOpen()) host.open();
 }

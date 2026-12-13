@@ -16,6 +16,7 @@
  * Moves write the board on every frame under one coalesced undo step.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   applyMoveDrag,
   carriedArrowEnds,
@@ -55,6 +56,7 @@ import { useSelection } from '../state/selection.ts';
 import { useTool } from '../state/tool.ts';
 import { useInteraction } from '../selection/store.ts';
 import { setLiftedElements, setRisingElements } from '../elements/view-state.ts';
+import { cropAvailable, MISSING_CROP_IMAGE } from '../selection/crop-guard.ts';
 import { videoClickedRecently } from '../elements/video-playback.ts';
 import { inOrder, notesThatRise, withNotesRisen, type RisingNotes } from '../lib/rising-notes.ts';
 import { ARROW_LIFT_DISTANCE_PX, arrowLiftOnPress, liftedArrowAt, type LiftDrag } from './arrow-lift.ts';
@@ -202,6 +204,10 @@ export function openElement(element: BoardElement, node: Element | null, at?: { 
       // A double click on a video that just started or paused it does not crop it; a screen sketch has no crop.
       if (element.video !== undefined && videoClickedRecently()) return false;
       if (element.sketch !== undefined) return false;
+      if (!cropAvailable(element.id)) {
+        refuse(MISSING_CROP_IMAGE);
+        return false;
+      }
       useSelection.getState().select([element.id]);
       useSelection.getState().setCropping(element.id);
       return true;
@@ -417,7 +423,7 @@ export function startMove(hit: ElementId, start: Point, options: { additive: boo
   let copyIds: Set<ElementId> | undefined;
   let copies = 0;
   if (options.duplicate) {
-    const made = duplicateIds(ids, 0, 'Duplicate', key);
+    const made = duplicateIds(ids, 0, uiText('Duplicate'), key);
     if (made === undefined) return undefined;
     copyIds = new Set(made);
     elements = boardElements();
@@ -446,7 +452,7 @@ export function startMove(hit: ElementId, start: Point, options: { additive: boo
     ...(notes !== undefined && notes.size > 0 ? { rising: { notes, order: elements.map((element) => element.id) } } : {}),
     hit,
     key,
-    label: options.duplicate ? 'Duplicate' : 'Move',
+    label: options.duplicate ? uiText('Duplicate') : uiText('Move'),
     start,
     ids: moving.ids,
     riders: moving.riders,
@@ -567,7 +573,7 @@ function liftDrag(press: PointerSample, next: PointerSample): LiftDrag {
 function liftedArrowGesture(arrow: ArrowElement, lifted: ArrowElement, press: PointerSample): Gesture {
   const key = gestureKey('move', arrow.id);
   const put = (next: ArrowElement): void => {
-    editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrow.id ? next : element)) }), { label: 'Move', coalesce: key });
+    editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrow.id ? next : element)) }), { label: uiText('Move'), coalesce: key });
   };
   let moved = false;
   useInteraction.getState().setTransform('move');
@@ -627,7 +633,7 @@ export function selectPress(sample: PointerSample): Gesture | null {
     lastTap = null;
     cancelPendingLinkOpen();
     if (opened) openElement(opened, sample.node, { point: sample.board, pointerType: event.pointerType, client: { x: event.clientX, y: event.clientY } });
-    else if (editable && event.timeStamp - touchClearedAt > NO_TEXT_AFTER_TOUCH_CLEAR_MS) placeElement(createTextAt(sample.board), { label: 'Add text', keepTool: true });
+    else if (editable && event.timeStamp - touchClearedAt > NO_TEXT_AFTER_TOUCH_CLEAR_MS) placeElement(createTextAt(sample.board), { label: uiText('Add text'), keepTool: true });
     return SWALLOW;
   }
   if (event.pointerType === 'mouse') setGathering(false);

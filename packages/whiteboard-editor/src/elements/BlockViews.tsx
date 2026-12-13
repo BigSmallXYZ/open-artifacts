@@ -8,6 +8,7 @@
  * width) are measured and reported to the measures store.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { ShapeFace } from '../elements/ShapeFace.tsx';
 import { memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { Lock } from 'lucide-react';
@@ -137,7 +138,7 @@ export const NoteView = memo(function NoteView({ element }: { element: NoteEleme
             profile={TEXT_PROFILES.note}
             label={editTextActionLabel(element)}
             describedBy={TYPING_HINT_ID}
-            hint="Type something"
+            hint={uiText("Type something")}
           />
         ) : (
           <RichText text={element.text} profile={TEXT_PROFILES.note} font={font} />
@@ -145,7 +146,7 @@ export const NoteView = memo(function NoteView({ element }: { element: NoteEleme
         <NoteUnderlayPaint id={element.id} />
         {element.author ? (
           <div className="wb-note-author">
-            <span className="wb-sr">Written by </span>
+            <span className="wb-sr">{uiText("Written by")} </span>
             {element.author}
           </div>
         ) : null}
@@ -261,7 +262,7 @@ export const TextView = memo(function TextView({ element }: { element: TextEleme
           profile={TEXT_PROFILES.text}
           label={editTextActionLabel(element)}
           describedBy={hintId === undefined ? TYPING_HINT_ID : `${hintId} ${TYPING_HINT_ID}`}
-          hint={hinted ? '' : 'Type something'}
+          hint={hinted ? '' : uiText('Type something')}
           className={hinted ? 'wb-edit-over-hint' : undefined}
         />
       ) : hinted ? null : (
@@ -367,7 +368,7 @@ function SectionTitle({ element }: { element: ContainerElement }) {
   const profile = textProfileForElement(element) ?? TEXT_PROFILES.title;
   return (
     <div ref={box} className={editing ? 'wb-container-title wb-editing' : asked && !picked && !element.locked ? 'wb-container-title wb-glowing' : 'wb-container-title'} dir="auto" style={{ '--wb-title-lift': ZOOMED_OUT_TITLE_LIFT } as ViewStyle}>
-      {element.locked ? <Lock className="wb-container-lock" size={12} aria-label="Locked" /> : null}
+      {element.locked ? <Lock className="wb-container-lock" size={12} aria-label={uiText("Locked")} /> : null}
       <span ref={measure} className="wb-container-title-text">
         {editing ? (
           <TextEditor
@@ -376,10 +377,10 @@ function SectionTitle({ element }: { element: ContainerElement }) {
             onChange={(text) => writeElementText(element.id, text)}
             profile={profile}
             label={editTextActionLabel(element)}
-            hint="Title"
+            hint={uiText("Title")}
           />
         ) : empty ? (
-          <span className="wb-container-hint">Add a title</span>
+          <span className="wb-container-hint">{uiText("Add a title")}</span>
         ) : (
           <RichText text={element.text} profile={profile} />
         )}

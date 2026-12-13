@@ -91,7 +91,7 @@ describe('a form answer', () => {
   const answer: TextElement = { id: 'a', type: 'text', x: 0, y: 40, text: '', size: 'body', color: '#1f1e1d', wrap: 200, groups: ['f'], placeholder: 'Jane' };
 
   it('names the question right above it in its group', () => {
-    assert.equal(describeAnswer(answer, [question, answer]), 'The agent\u2019s suggested answer to \u201cYour name?\u201d');
+    assert.equal(describeAnswer(answer, [question, answer]), 'Not answered yet: \u201cYour name?\u201d');
     assert.equal(describeAnswer({ ...answer, text: 'Sam' }, [question, { ...answer, text: 'Sam' }]), 'Answer to \u201cYour name?\u201d');
   });
 

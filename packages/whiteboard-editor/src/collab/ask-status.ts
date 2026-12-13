@@ -13,6 +13,7 @@
  * Pure: no stores, no DOM, so the transitions are unit-tested.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { draftedText } from '@openartifactsai/editor-kit';
 import { isArtifactError, type AgentSendResult } from '@openartifactsai/runtime';
 
@@ -24,13 +25,13 @@ export const ASK_STATUSES: readonly AskStatus[] = ['sending', 'queued', 'deliver
 
 /** Short labels shown on the board next to a request. */
 export const ASK_STATUS_LABELS: Readonly<Record<AskStatus, string>> = {
-  sending: 'Sent to the agent',
-  queued: 'Queued',
-  delivered: 'Sent to the agent',
-  working: 'Working…',
-  done: 'The agent answered. Check the chat.',
-  stopped: 'The agent couldn\u2019t finish.',
-  failed: 'Not sent',
+  sending: uiText('Sent to the agent'),
+  queued: uiText('Queued'),
+  delivered: uiText('Sent to the agent'),
+  working: uiText('Working\u2026'),
+  done: uiText('The agent answered. Check the chat.'),
+  stopped: uiText('The agent couldn\u2019t finish.'),
+  failed: uiText('Not sent'),
 };
 
 interface AskLabelOptions {
@@ -41,6 +42,21 @@ interface AskLabelOptions {
   thread?: string;
 }
 
+export type AskNotice = 'question' | 'failed' | 'reply';
+
+/** Only direct requests can change the badge. Comments have their own reply indicators. */
+export function askNotice(asks: Iterable<AskAgentState>, busy: boolean, waiting: boolean): AskNotice | undefined {
+  if (waiting) return 'question';
+  if (busy) return;
+  let last: AskAgentState | undefined;
+  for (const ask of asks) {
+    if (ask.thread || (last && ask.at < last.at)) continue;
+    last = ask;
+  }
+  if (last?.status === 'failed' || last?.status === 'stopped') return 'failed';
+  if (last?.status === 'done' && !last.drafted) return 'reply';
+}
+
 /** A lost connection can hide a successful send. A refusal from the host cannot. */
 export function sendMayHaveArrived(error: unknown): boolean {
   return !isArtifactError(error) || error.code === 'unavailable';
@@ -49,11 +65,11 @@ export function sendMayHaveArrived(error: unknown): boolean {
 /** An idle agent that is not woken will see the queued request on its next turn. */
 export function askStatusLabel(status: AskStatus, options: AskLabelOptions = {}): string {
   const { wakesIdle, waitingForPerson, drafted, uncertain, thread } = options;
-  if (status === 'queued' && wakesIdle === false) return 'Queued for its next turn';
+  if (status === 'queued' && wakesIdle === false) return uiText('Queued for its next turn');
   if (status === 'delivered' && drafted) return draftedText().label;
-  if (waitingForPerson && (status === 'working' || status === 'delivered')) return 'The agent needs you in the chat.';
-  if (status === 'failed' && uncertain) return thread ? 'May not have sent. Check the comments.' : 'May not have sent.';
-  if (status === 'stopped' && thread) return 'The agent couldn\u2019t finish. Saved as a comment.';
+  if (waitingForPerson && (status === 'working' || status === 'delivered')) return uiText('The agent needs you in the chat.');
+  if (status === 'failed' && uncertain) return thread ? uiText('May not have sent. Check the comments.') : uiText('May not have sent.');
+  if (status === 'stopped' && thread) return uiText('The agent couldn\u2019t finish. Saved as a comment.');
   return ASK_STATUS_LABELS[status];
 }
 

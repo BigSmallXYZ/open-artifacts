@@ -5,6 +5,7 @@
  * enough on screen. Its rules run while it shows.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useEffect } from 'react';
 import { noteFillColor, roundedPolygonPathData, shapeFillPaint, type NextItem } from '@openartifactsai/whiteboard-core';
 import { paperTextColor } from '../export/look.ts';
@@ -51,7 +52,7 @@ function OfferView({ next }: { next: NextItem }) {
           <path d={roundedPolygonPathData(next.kind, next.w, next.h, true)} fill={shapeFillPaint(next)} />
         )}
       </svg>
-      {hint ? <span style={{ scale: String(1 / zoom) }}>{touch ? 'Tap to add' : `Click or ${enterKeyLabel()}`}</span> : null}
+      {hint ? <span style={{ scale: String(1 / zoom) }}>{touch ? uiText('Tap to add') : uiFormat`Click or ${enterKeyLabel()}`}</span> : null}
     </div>
   );
 }

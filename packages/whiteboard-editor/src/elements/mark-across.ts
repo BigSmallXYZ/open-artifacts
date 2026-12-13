@@ -14,6 +14,7 @@
  * it, so a mixed selection ends all marked and a second press clears it.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   DEFAULT_TEXT_PROFILE,
   TEXT_SIZE_STYLES,
@@ -61,7 +62,7 @@ export interface MarkKeyPress {
 const BOLD_WEIGHT = 600;
 
 /** Said when bold cannot be added to an item. */
-export const ALREADY_BOLD_MESSAGE = 'This text is already bold';
+export const ALREADY_BOLD_MESSAGE = uiText('This text is already bold');
 
 /**
  * The mark a key press toggles: ⌘B, ⌘I or ⌘U (Ctrl elsewhere), or ⇧⌘X for
@@ -137,7 +138,7 @@ function blockTokens(blocks: readonly EditorBlock[]): InlineToken[][] {
 }
 
 /** Blocks with each line's tokens mapped. */
-function mapBlockTokens(blocks: readonly EditorBlock[], map: (tokens: InlineToken[]) => InlineToken[]): EditorBlock[] {
+export function mapBlockTokens(blocks: readonly EditorBlock[], map: (tokens: InlineToken[]) => InlineToken[]): EditorBlock[] {
   const list = (block: EditorList): EditorList => ({
     ...block,
     items: block.items.map((item) => ({ tokens: map(item.tokens), lists: item.lists.map(list) })),
@@ -189,7 +190,7 @@ const PLAIN_NODES: RichNodeFactory<PlainNode> = {
 };
 
 /** The stored text of some blocks. */
-function storedText(blocks: readonly EditorBlock[], profile: TextProfile): string {
+export function storedText(blocks: readonly EditorBlock[], profile: TextProfile): string {
   return serializeEditorText(PLAIN_NODES.element('div', {}, buildEditorNodes(blocks, PLAIN_NODES)), profile);
 }
 

@@ -667,6 +667,10 @@ export function applyResizeDrag(elements: readonly BoardElement[], drag: ResizeD
       if (solo) return drag.edge.x === null ? element : fitting.fitTextToWidth(element, member, drag.edge.x, Math.max(MIN_DRAG_TEXT_WIDTH, Math.round(member.w * scaleX)));
       return { ...element, x, y, ...(element.wrap !== undefined ? { wrap: Math.max(MIN_ELEMENT_SIZE, member.w * scaleX) } : {}) };
     }
+    if (element.type === 'link' && element.preview) {
+      const preview = { ...element.preview, w: Math.max(120, member.w * scaleX), h: Math.max(120, member.h * scaleY) };
+      return { ...element, x, y, preview };
+    }
     if (element.type === 'timer' || element.type === 'link') return { ...element, x, y };
     if (element.type === 'table') {
       const prior = drag.before.elements.find((other) => other.id === element.id);

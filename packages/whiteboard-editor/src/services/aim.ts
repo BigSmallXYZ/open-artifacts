@@ -11,6 +11,7 @@
  * on cancel; the whole move is one undo step.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   appendElement,
   arrowBow,
@@ -181,7 +182,7 @@ function startCarry(id: ElementId): AimCarry | undefined {
   const box = move && (unionBounds(move.startBoxes) ?? freeEndsBox(move));
   if (!move || !box) return undefined;
   const grab = grabOffset(box, boardInView());
-  return { move: { ...move, key: gestureKey('carry', id), label: 'Move', start: { x: box.x + grab.x, y: box.y + grab.y } }, box, before, grab, offset: { x: 0, y: 0 } };
+  return { move: { ...move, key: gestureKey('carry', id), label: uiText('Move'), start: { x: box.x + grab.x, y: box.y + grab.y } }, box, before, grab, offset: { x: 0, y: 0 } };
 }
 
 /** The legs of `arrow` that can move, with the middle of each. */
@@ -273,7 +274,7 @@ function putBack(aim: AimState): void {
     editContent((content) => applyMoveDrag(content, { dx: 0, dy: 0, origins: move.origins, freeEnds: move.freeEnds }), { label: move.label, coalesce: move.key });
   }
   if (bend?.moved) {
-    editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === bend.arrow.id ? bend.arrow : element)) }), { label: 'Move arrow route', coalesce: bendKey(bend) });
+    editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === bend.arrow.id ? bend.arrow : element)) }), { label: uiText('Move arrow route'), coalesce: bendKey(bend) });
   }
 }
 
@@ -408,7 +409,7 @@ function placeDrop(aim: AimState, drop: AimDrop | undefined, fromKey: boolean): 
   const made = arrow;
   const written = adding
     ? editContent((content) => appendElement(content, made), { label: newArrowLabel(arrowEndIds(made).length === 2, useTool.getState().arrowRoute) })
-    : editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === made.id ? made : element)) }), { label: 'Move arrow end' });
+    : editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === made.id ? made : element)) }), { label: uiText('Move arrow end') });
   if (!written) return cancelAim();
   useAim.getState().set(null);
   if (useTool.getState().tool !== 'select') useTool.getState().pick({ tool: 'select' });
@@ -434,21 +435,21 @@ function bendKey(bend: AimBend): string {
 /** Shows the arrow bent with `bends` and remembers where the leg is aimed. */
 function showBend(aim: AimState, bend: AimBend, at: Point, bends: ArrowElement['bends'] | null): void {
   const next = setArrowBends(bend.arrow, bends ?? undefined);
-  editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === next.id ? next : element)) }), { label: 'Move arrow route', coalesce: bendKey(bend) });
+  editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === next.id ? next : element)) }), { label: uiText('Move arrow route'), coalesce: bendKey(bend) });
   useAim.getState().set({ ...aim, bend: { ...bend, at, bends, moved: true } });
 }
 
 /** Shows the bowed arrow curved by its handle aimed at `at`. */
 function showBow(aim: AimState, bend: AimBend, at: Point, keyboard: boolean): void {
   const next = bowAimedAt(bend.arrow, at, keyboard);
-  editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === next.id ? next : element)) }), { label: 'Move arrow route', coalesce: bendKey(bend) });
+  editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === next.id ? next : element)) }), { label: uiText('Move arrow route'), coalesce: bendKey(bend) });
   useAim.getState().set({ ...aim, bend: { ...bend, at, moved: true } });
 }
 
 /** The route shape of `arrow` (its bow, when bowed), to tell whether a bend changed it. */
 function routeShape(arrow: ArrowElement): string {
   const route = arrowGeometry(arrow, useBoard.getState().byId, layoutBoxResolver(currentMeasures()))?.elbow;
-  return route ? route.map(([x, y]) => `${Math.round(x)},${Math.round(y)}`).join(' ') : `${arrowBow(arrow) ?? ''}`;
+  return route ? route.map(([x, y]) => `${Math.round(x)},${Math.round(y)}`).join(' ') : `${arrowBow(arrow) ?? ''}/${arrow.bowAt ?? 0.5}`;
 }
 
 /** The bends `arrow` takes with its leg `leg` dragged to (`x`, `y`); `undefined` when it cannot go there. */
@@ -462,7 +463,7 @@ function stepBend(aim: AimState, bend: AimBend, dx: number, dy: number): void {
   const live = elementOf(bend.arrow.id);
   if (live?.type !== 'arrow') return;
   if (arrowBow(bend.arrow) !== undefined) {
-    const spot = nextBowSpot(bend.arrow, live.bow, bend.at, dx, dy);
+    const spot = nextBowSpot(bend.arrow, live.bow, bend.at, dx, dy, live.bowAt);
     if (spot === undefined) return announce(ARROW_CANT_BEND_MESSAGE);
     showBow(aim, bend, spot, true);
     return announce(movedWords(dx, dy));

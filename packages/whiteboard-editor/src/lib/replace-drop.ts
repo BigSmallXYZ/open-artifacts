@@ -8,6 +8,7 @@
  * `ui/ReplaceHint.tsx` draws the hint and the ring.
  */
 
+import { uiFormat } from '../i18n/locale.ts';
 import { isElementLocked, isSvgBase64DataUrl, type ImageElement } from '@openartifactsai/whiteboard-core';
 import { isImageFile, isVideoFile, partlyOpenedFormat } from './media.ts';
 
@@ -46,7 +47,7 @@ export function replaceKeyName(apple: boolean): string {
 
 /** The hint shown over a picture a dragged file can replace. */
 export function replaceHintText(apple: boolean): string {
-  return `Hold ${replaceKeyName(apple)} to replace`;
+  return uiFormat`Hold ${replaceKeyName(apple)} to replace`;
 }
 
 /** A box on the screen. */

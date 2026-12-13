@@ -22,6 +22,7 @@
  * - `viewContext`: what the agent reads (see `view-context.ts`).
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { create } from 'zustand';
 import type { Peer } from '@openartifactsai/runtime';
 import { CLAIM_KEY_PATTERN, FIRST_PAGE_ID, isPageId, readFollowArea, type Box, type PageId } from '@openartifactsai/whiteboard-core';
@@ -199,7 +200,7 @@ function samePoint(a: Point | undefined, b: Point | undefined): boolean {
 export function parsePeer(peer: Peer, now: number, previous?: CollabPeer): CollabPeer {
   const state = isRecord(peer.state) ? peer.state : {};
   const user = typeof state.user === 'string' && state.user.length > 0 && state.user.length <= 128 ? state.user : peer.id;
-  const name = cleanPeerText(peer.name, MAX_PEER_NAME) ?? (peer.kind === 'agent' ? 'Agent' : 'Someone');
+  const name = cleanPeerText(peer.name, MAX_PEER_NAME) ?? (peer.kind === 'agent' ? 'Agent' : uiText('Someone'));
   const camera = parseCamera(state.camera);
   const viewportBox = isRecord(state.viewport) ? { x: 0, y: 0, w: state.viewport.w, h: state.viewport.h } : undefined;
   const viewport = parseBox(viewportBox);
