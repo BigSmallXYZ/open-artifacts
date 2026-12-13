@@ -594,7 +594,16 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
   - On origin A again, the page sends `host_hello` with a dark theme and the accent `#ffee00`: the Shell's root gets `data-theme="dark"` and the three accent properties, the text colour `#0b1220` included. Then the Shell's next read of the declared list fails, and the page sends a light theme without an accent. The Shell's root is light, the accent the dark theme set is gone, and the Ask's `comment_summon` still carries the text: a failed refresh does not make the declared host undeclared. (Before the fix, the old accent stayed, and the host lost its texts.)
   - On origin B while A is declared, the page hears nothing after `shell_hello`, even though the Ask is sent and wakes the session.
   - On origin B once `compat-frame` has gone and no origin is declared at all, the page is taken (`shell_ready`), but `comment_summon` comes with empty text.
-- The same cases against the two previous minor versions of `@openartifactsai/harness-kit` from npm have a place at the end of the file. That place is skipped, and says why: the kit is not published yet. To run it, install each version into a temporary folder and build the hosts with its `createHarness`.
+- The suite uses the workspace kit by default. To check a published kit, set `OA_E2E_HARNESS_HOST` to a copy of the reference host's `harness.mjs` next to that kit's `node_modules`. Both hosts then connect through the installed kit. The daemon, Shell and DSH check still use the current build. For example, after building the skill, run the following for the two preceding minor releases of 0.26.
+
+  ```sh
+  for version in 0.24.0 0.25.4; do
+    host=$(mktemp -d) || exit 1
+    cp examples/harness-node/harness.mjs "$host/" || exit 1
+    npm install --prefix "$host" --ignore-scripts --no-save "@openartifactsai/harness-kit@$version" || exit 1
+    OA_E2E_HARNESS_HOST="$host/harness.mjs" npm run e2e -- --only harness-compat || exit 1
+  done
+  ```
 
 **Names from before the rename** (`legacy-wire.test.mjs`; (e) in Chrome, skipped, and says so, with `--no-browser`)
 

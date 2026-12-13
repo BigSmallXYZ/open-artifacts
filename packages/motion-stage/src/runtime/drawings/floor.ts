@@ -13,7 +13,7 @@ interface Rest {
   base?: Support;
   spot?: string;
 }
-interface Support {
+export interface Support {
   spotAt(key: string | undefined, t: number): { x: number; y?: number; h: number };
   groundOf?(): Floor | null;
   restsOn?(): Support | null;

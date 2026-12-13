@@ -55,7 +55,7 @@ export function aperture(data: Uint8ClampedArray, w: number, h: number, radius: 
   }
 }
 
-interface Focus {
+export interface Focus {
   depth?: number;
   focus?: number;
   hot?: number;

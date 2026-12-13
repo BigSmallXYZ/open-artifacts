@@ -1837,7 +1837,8 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const birth = { name: 'Report', batch: [widget('hours', '$lid:f', chart)], doc: { markdown: '# Report\n\n<?oa block hours?>', blocks: { hours: embed('hours') } } };
     const { f: tab, hours } = (await ctx.cli.json(['create', root, JSON.stringify(birth)])).lids;
     const { url } = await ctx.cli.json(['open', root, '--json']);
-    const browser = await launch();
+    // The first-visit width tip can cover the suggestion's Accept button while the chart is being edited.
+    const browser = await launch({ initialStorage: { 'open-artifacts.docs.wide-tip-done': '1' } });
     const title = `document.querySelector('.doc-embed svg [data-text-id="title"]')`;
     try {
       const page = await browser.load(url, { ready: title, ignore: [/\/favicon\.ico$/] });

@@ -10,7 +10,7 @@ const materials = {
   glass: [1, 120, 0.6],
   plastic: [0.55, 40, 0.1],
 } as const;
-interface Part {
+export interface Part {
   shape?: 'round' | 'turned' | 'lying' | 'flat';
   face?: 'side' | 'top';
   edge?: number;

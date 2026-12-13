@@ -2563,7 +2563,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
 
   // Opt in with the published reference CLI path. The normal suite has no dependency on another checkout.
   const reference = process.env.E2E_WHITEBOARD_REFERENCE;
-  it('exchanges an editable shape in both directions with the reference editor', { skip: noBrowser || !reference }, async () => {
+  it('exchanges an editable shape in both directions with the reference editor', { skip: noBrowser || !reference }, async t => {
     const referenceRoot = tmpDir('whiteboard-reference-board');
     const currentRoot = tmpDir('whiteboard-exchange-board');
     for (const board of [referenceRoot, currentRoot]) {
@@ -2572,9 +2572,11 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       fs.writeFileSync(path.join(board, 'db/elements/box.json'), JSON.stringify({ type: 'shape', kind: 'database', x: 0, y: 0, w: 120, h: 90, text: 'Store', color: 'blue' }));
     }
     const currentBoard = await run.json(['open', currentRoot, '--type', 'whiteboard', '--json']);
-    const env = { ...process.env, HOME: tmpDir('whiteboard-reference-home') };
+    t.after(() => run.run(['stop', currentRoot]));
+    const env = { ...process.env, HOME: tmpDir('whiteboard-reference-home'), OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('whiteboard-reference-state') };
     const refCli = args => runCli(reference, args, { env, cwd: referenceRoot });
-    const opened = await refCli(['open', referenceRoot]);
+    t.after(() => refCli(['stop', referenceRoot]));
+    const opened = await refCli(['open', referenceRoot, '--json']);
     assert.equal(opened.code, 0, opened.stderr);
     let original, current;
     const exchange = async (from, to, destination) => {
@@ -2594,7 +2596,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       current = await browser.load(currentBoard.url, { ready });
       await exchange(original, current, path.join(currentRoot, 'db/elements'));
       await exchange(current, original, path.join(referenceRoot, 'db/elements'));
-    } finally { await current?.close(); await original?.close(); await refCli(['stop', referenceRoot]); }
+    } finally { await current?.close(); await original?.close(); }
   });
 
   describe('pen and touch', { skip: noBrowser }, () => {
@@ -4945,6 +4947,8 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await p.waitFor(`!document.querySelector('input[aria-label="Link address"]')`, 3000), 'Escape did not close the picture\'s link field');
 
         await p.evaluate(`${surface}.focus()`);
+        // Closing the field returns focus to Link. Its tooltip takes Escape until it closes.
+        assert.ok(await p.waitFor(`document.activeElement === ${surface} && !document.querySelector('[data-popup-open]')`, 3000), 'the board did not regain focus with the link tip closed');
         await p.press('Escape');
         assert.ok(await p.waitFor(`${selection} === ''`, 3000), 'Escape did not clear the selection');
         await p.evaluate("location.hash = '#group=grp'; 1");

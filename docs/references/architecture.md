@@ -19,6 +19,10 @@ packages/daemon (local open-artifacts daemon, one per machine)
 
 ## Package map
 
+The workspace type check reads source files. Ubuntu CI also builds the skill and runs `scripts/build-npm.mjs`,
+which emits JavaScript and declarations for the libraries in `dist/npm/`. Types used in inferred signatures
+across modules must be accessible to the declaration emitter, even inside a library's runtime.
+
 ### Core platform
 
 | Package | Responsibility |

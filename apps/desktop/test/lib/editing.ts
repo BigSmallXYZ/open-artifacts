@@ -39,6 +39,28 @@ export function treeText(dir: string) {
 const keyIn = (key: string) =>
   `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: '${key}', keyCode: ${key === 'Enter' ? 13 : 27}, bubbles: true, cancelable: true })), true`;
 
+// The formula bar is drawn before the grid settles. Click it in the Shell, checking that the editor took focus.
+export async function focusFormulaBar(view: Page, frame: FrameMatch) {
+  const field = `document.querySelector('textarea[aria-label="Formula bar"]')`;
+  const focused = await until(async () => {
+    const point = await view.inFrame<[number, number] | null>(frame, `(() => {
+      const bar = ${field};
+      if (!bar || bar.readOnly) return null;
+      const r = bar.getBoundingClientRect();
+      const x = r.x + r.width / 2, y = r.y + r.height / 2;
+      return document.elementFromPoint(x, y) === bar ? [x, y] : null;
+    })()`);
+    if (!point) return false;
+    const [left, top] = await view.evaluate<[number, number]>(`(() => {
+      const r = document.querySelector('iframe[name="open-artifacts-shell"]').getBoundingClientRect();
+      return [r.x, r.y];
+    })()`);
+    await view.click(left + point[0], top + point[1]);
+    return view.inFrame<boolean>(frame, `document.activeElement === ${field}`);
+  }, 20_000, 200);
+  assert.ok(focused, 'the formula bar did not take focus');
+}
+
 /**
  * Each type: the editor's frame, how it is drawn, how it is edited (in a window that is never shown, so no real mouse
  * or keys: the page's own events and text an input method commits), where the edit lands, how it shows again, and
@@ -61,7 +83,7 @@ export const TYPES: Record<'docs' | 'sheets' | 'slides' | 'whiteboard', EditingC
   sheets: {
     drawn: `!!document.querySelector('textarea[aria-label="Formula bar"]') && !!document.querySelector('[role=gridcell]')`,
     async edit(view, frame) {
-      await view.inFrame(frame, `document.querySelector('textarea[aria-label="Formula bar"]').focus(), true`);
+      await focusFormulaBar(view, frame);
       await view.type(WORD);
       await view.inFrame(frame, keyIn('Enter'));
     },
@@ -71,14 +93,10 @@ export const TYPES: Record<'docs' | 'sheets' | 'slides' | 'whiteboard', EditingC
     export: { row: 'CSV', ext: '.csv', check: (bytes) => bytes.toString('utf8').includes(WORD) },
   },
   slides: {
-    drawn: `!![...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Add slide' || b.textContent.trim() === 'Add slide')`,
+    drawn: `!!document.querySelector('[data-open-artifacts-empty-deck] button [data-start-name], [data-open-artifacts-mode="edit"][data-open-artifacts-slide]')`,
     async edit(view, frame) {
-      await view.inFrame(
-        frame,
-        `[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Add slide' || b.textContent.trim() === 'Add slide').click(), true`,
-      );
-      const blank = `[...document.querySelectorAll('[role="listbox"][aria-label="Layouts"] [role="option"]')].find((b) => b.textContent.trim() === 'Blank')`;
-      assert.ok(await view.waitInFrame(frame, `!!(${blank})`), 'Add slide did not offer the Blank layout');
+      const blank = `[...document.querySelectorAll('[data-open-artifacts-empty-deck] button')].find((b) => b.querySelector('[data-start-name]')?.textContent.trim() === 'Blank')`;
+      assert.equal(await view.waitInFrame(frame, `!!(${blank})`), true, 'The empty deck did not offer the Blank layout');
       await view.inFrame(frame, `${blank}.click(), true`);
     },
     onDisk: (root) => {

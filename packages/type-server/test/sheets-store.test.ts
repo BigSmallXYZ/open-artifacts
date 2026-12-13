@@ -10,6 +10,7 @@ import { sheetsEngine } from '@openartifactsai/wasm-sheets/node';
 import { EARLIER_STOCK_CHART_PROGRAMS, STOCK_CHART_PROGRAMS } from '@openartifactsai/sheets-core/stock-charts';
 import { runSheetsCommand } from '../src/sheets/cli.ts';
 import { EDITS_FILE, readEdits, SHEET_DIR, SheetStore, type Viewer, WRITE_LOCK_FILE } from '../src/sheets/store.ts';
+import { takeWriteLock } from '../src/write-lock.ts';
 
 const folders: string[] = [];
 const stores: SheetStore[] = [];
@@ -583,9 +584,9 @@ describe('the edit log\'s writers', () => {
 
   it('lets one process write at a time: the second of two updates on one base is refused', async () => {
     const { root, store } = budget();
-    const lock = path.join(root, SHEET_DIR, WRITE_LOCK_FILE);
-    // This process holds the turn, as a writer in another process would.
-    fs.writeFileSync(lock, `${process.pid}\n`);
+    // Keep the lock through the first update so the child cannot win a race to reacquire it.
+    const lock = path.join(fs.realpathSync(store.dir), WRITE_LOCK_FILE);
+    const release = takeWriteLock(lock, () => new Error('Could not lock the test Sheet'));
     const child = spawn(
       process.execPath,
       [
@@ -598,19 +599,21 @@ describe('the edit log\'s writers', () => {
       ],
       { stdio: ['ignore', 'pipe', 'inherit'] },
     );
-    const exited = new Promise((done) => child.once('exit', done));
+    const closed = new Promise((done) => child.once('close', done));
     let out = '';
     child.stdout.on('data', (chunk) => (out += chunk));
-    while (!out.includes('ready')) {
-      assert.ok(child.exitCode === null && child.signalCode === null, 'the other writer ended before it was ready');
-      await new Promise((done) => setTimeout(done, 20));
+    try {
+      while (!out.includes('ready')) {
+        assert.ok(child.exitCode === null && child.signalCode === null, 'the other writer ended before it was ready');
+        await new Promise((done) => setTimeout(done, 20));
+      }
+      await new Promise((done) => setTimeout(done, 300));
+      assert.equal(readEdits(store.dir).edits.length, 2, 'nothing written while the turn was held');
+      assert.deepEqual(store.agentUpdate(update(2, 'First')), { revision: 3 });
+    } finally {
+      release();
+      await closed;
     }
-    await new Promise((done) => setTimeout(done, 300));
-    assert.equal(readEdits(path.join(root, SHEET_DIR)).edits.length, 2, 'nothing written while the turn was held');
-    // The first update on base 2 lands while the other waits for the turn.
-    fs.rmSync(lock);
-    assert.deepEqual(store.agentUpdate(update(2, 'First')), { revision: 3 });
-    await exited;
     const answer = JSON.parse(out.slice(out.indexOf('{'))) as JsonObject;
     assert.equal(isObject(answer.data) && answer.data.refusal, 'baseIsNotTheRevision');
     assert.equal(readEdits(path.join(root, SHEET_DIR)).edits.length, 3);
