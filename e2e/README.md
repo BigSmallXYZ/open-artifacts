@@ -139,6 +139,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 **Design only** (`design.test.mjs`, its cases in Chrome in three parts with `design-2.test.mjs` and `design-3.test.mjs`)
 
+- The multi-screen guide matches the example project file for file. It passes `check` without findings. Three screens that import Main instead each get one warning and the command still succeeds.
 - `check` names the missing `support.js` line, and flags a board that `canvas.json` does not place. It takes a `{{hole}}` in a `style-hover` (before, the hole's braces read as a way out of the rule and check failed), and still flags a `style-hover` that closes the rule.
 - `list` finds design systems under the given folders, and returns none when there are none.
 - In Chrome:
@@ -147,6 +148,9 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
   - Send to agent with 2,667 CJK characters (8,001 bytes of UTF-8) is not sent: the page says "That’s too long to send.", the composer stays open with the draft, and nothing is queued;
   - a comment in the Shell's comment layer: the box stops at 4,096 characters (its `maxLength`); 1,366 CJK characters (4,098 bytes of UTF-8) are not sent, the page says "That comment is too long." and the draft stays; a short comment is then saved to `comments.json` and listed in the comments panel (as the owner and as a commenter by link);
   - the canvas toolbar starts at the bottom, with nothing kept; the Shell's artifact menu moves it to the top and back ("Move toolbar to top" / "Move toolbar to bottom"), and the choice is kept in `localStorage`; at the bottom the toolbar has Comment, which turns comment mode on and off, and at the top it has none;
+  - The print shop previews all four boards, including the shared card on Components. In Play the second print opens, its note survives Back, and adding it updates the bag only in Main.
+  - Missing screens reserve their `hint-size` while the files arrive. Detail opens with the chosen print without reloading Main.
+  - Dropping a photo on Detail's own picture slot writes an `<img>` there and Main displays the same upload.
   - Prototype view (the View switch's second segment) shows only the first interactive artboard, running: a click counts up in it, its link shows the next screen alone, and the screen menu lists the two interactive artboards but not the static one. Fill shows the screen in place of the canvas, without the foot toolbar or the zoom menu, and Fit brings the canvas back; opening the properties panel stops the screen (the Fill/Fit switch goes), and Canvas shows all three artboards and the page switcher again;
   - an artboard title's controls: an interactive artboard shows Play full screen, Export, Reset prototype and Play on canvas, a still one shows Open full window and Export (both after Tweaks, when the artboard has tweaks); Play on canvas turns into EDIT, which stops it and selects the artboard; the Export menu lists PNG 1×, PNG 2×, PDF, HTML, All artboards (.pdf, and .png in a .zip) and Entire project (Selected artboards only while two or more are selected), each format in its description; Open full window shows the focused view, and Play full screen opens Prototype view on that artboard;
   - a board that throws shows its error, and "Ask agent to fix" sends it (`wait` receives the title and the error);
@@ -159,6 +163,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
   - Rename in a selected artboard's right-click menu, with its title zoomed off screen: the canvas slides the title back into view at the same zoom, its name field takes focus, and Enter saves the new name to `canvas.json`;
   - zoomed out below 30 %, an artboard shows a snapshot at its own size and in its web font, and zooming back in shows the same frame without booting it again;
   - a snapshot of an artboard set in a big CJK web font carries a subset of the font that still draws the artboard's ideographs;
+  - A child receives an object and a callback through `dc-props`. Clicking its button changes the label passed between the parent's `<dc-import>` tags.
   - Pages → Add page writes the page to `canvas.json`;
   - a rectangle dragged on an artboard is written into its page with its `width` and `height` once each (the dragged size replaces the template's 120 px). Before, the style named both twice, so a later Width edit in the panel changed the first, hidden one and the box kept its drawn size;
   - a right-button drag that starts on an element of the artboard pans the canvas by the distance dragged, keeps the selection where it was, and opens no menu; a right-click without travel still opens the menu;

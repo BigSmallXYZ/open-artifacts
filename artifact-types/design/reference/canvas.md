@@ -156,8 +156,10 @@ An older
 
 ## Pages
 
-Put alternatives or separate flows on their own pages, components the
-screens import on a "Components" page. When you add a page, add boards with
+Put alternatives or separate flows on their own pages. For a flow with shared state, place the screen
+artboards beside Main on the same page. Put parts shared by screens on a "Components" page.
+Keep the files together on disk so `<dc-import>` can find its siblings (`prototypes.md`).
+When you add a page, add boards with
 its `page` id; when someone asks for "a new page", they usually mean a
 canvas page, not a new artboard.
 
@@ -175,3 +177,5 @@ not on the canvas, a `launch` that names nothing, a
 `locked` on a board or note that is not `true` or `false`, and installed
 systems without `tokens.json`. A note's `css` that is not an object, or a key
 in it a note drops, is a warning: `Note "<id>" css "<key>" is ignored: …`.
+A board that only mounts the first or an interactive board gets a warning, which leaves the exit code
+unchanged (see `prototypes.md`).

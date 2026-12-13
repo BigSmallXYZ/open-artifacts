@@ -128,7 +128,10 @@ export function BoardFrame({ path, mode, width, height, interactive, onNavigate,
       mode,
       props: view.overrides[path] ?? {},
       load: async (target) => {
-        const known = useDocument.getState().boards[target]?.source;
+        const { boards, canvas } = useDocument.getState();
+        const known = boards[target]?.source;
+        // The index arrives before the screens. Sync invalidates the import when its file arrives.
+        if (known == null && canvas.boards[target]) return null;
         return known ?? session().artifact.readText(artifactPath(target));
       },
       report,

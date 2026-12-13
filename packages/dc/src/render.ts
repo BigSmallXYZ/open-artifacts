@@ -265,14 +265,21 @@ function hintSizeStyle(hint: string | undefined): Record<string, string> {
   return { width: width || '100%', height: height || '80px' };
 }
 
-/** Props passed to an imported component: every attribute but `name` and hints, kebab → camel. */
+/** Apply attributes and object spreads in source order. Explicit names go from kebab to camel case. */
 function importProps(element: HtmlElement, scopes: readonly Scope[], skip: readonly string[]): Record<string, unknown> {
   const props: Record<string, unknown> = {};
   for (const attr of element.attrs) {
     const lower = attr.name.toLowerCase();
     if (skip.includes(lower) || CONTROL_ATTRIBUTES.has(lower)) continue;
     const key = attr.name.replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase());
-    props[key] = attributeProp(attr, scopes);
+    const value = attributeProp(attr, scopes);
+    if (key === 'dcProps') {
+      if (value && typeof value === 'object') {
+        for (const [name, field] of Object.entries(value)) {
+          if (name !== '__proto__') props[name] = field;
+        }
+      }
+    } else if (key !== '__proto__') props[key] = value;
   }
   return props;
 }
@@ -535,6 +542,11 @@ function listedChildren(children: readonly ReactNode[]): ReactNode[] | null {
   });
 }
 
+/** Indentation and comments alone do not replace an import's children prop. */
+function hasContent(nodes: readonly HtmlNode[]): boolean {
+  return nodes.some((node) => node.type === 'element' || (node.type === 'text' && /\S/.test(node.value)));
+}
+
 /** Renders a list of sibling nodes. */
 function renderNodes(
   model: TemplateModel,
@@ -670,7 +682,12 @@ function renderElement(
         });
         return createElement('div', boundary, placeholder);
       }
-      return createElement('div', boundary, inNamedContext(element, createElement(Component, importProps(element, scopes, ['name', 'style']))));
+      const props = importProps(element, scopes, ['name', 'style']);
+      if (hasContent(element.children)) {
+        // Resolve holes in the parent. The editor selects the import as a whole.
+        props.children = renderNodes(model, element.children, element, scopes, { ...host, stamp: false }, helmet);
+      }
+      return createElement('div', boundary, inNamedContext(element, createElement(Component, props)));
     }
     case 'x-import': {
       const path = attributeValue(element, 'component-from-global-scope') ?? '';
@@ -688,7 +705,7 @@ function renderElement(
       let children: ReactNode[] = [];
       for (const [name, nodes] of splitSlots(element)) {
         if (!name) {
-          if (nodes.some((node) => node.type === 'element' || (node.type === 'text' && /\S/.test(node.value)))) children = renderNodes(model, nodes, element, scopes, host, helmet);
+          if (hasContent(nodes)) children = renderNodes(model, nodes, element, scopes, host, helmet);
           continue;
         }
         const part = renderNodes(model, nodes, element, scopes, host, helmet);

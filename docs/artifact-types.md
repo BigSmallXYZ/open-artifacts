@@ -21,7 +21,7 @@ rename leaves the HTML intact. Editing the page's `<title>` gives it a new name.
 | `motion` | [Motion](types/motion.md) | Animated stories, screen demos, launch clips, explainers, title cards and GIFs | Live doc store (`db/film/meta.json`) | Images, fonts, audio, video, film source ZIP, optional screen and camera recording | MP4 and GIF, optionally MOV, standalone HTML and source ZIP with SRT | Yes |
 | `page` | [Page](types/page.md) | Small interactive pages no other type fits: widgets, tools, calculators, mini games, explainer pages, polls and checklists | The folder itself (`index.html`, capabilities in `.artifact.json`) | Any files the page loads; a page shared on claude.ai, from its link | — (publishes to a Node or Cloudflare site) | No |
 
-In Design, use the floating toolbar to format text and **Properties → Tweaks** to preview effects on a selected element. You can zoom and pan while a prototype runs. Design also supports area comments that follow the reviewed part of a layout and tell your agent which elements were inside.
+In Design, use the floating toolbar to format text and **Properties → Tweaks** to preview effects on a selected element. You can zoom and pan while a prototype runs. In a [multi-screen prototype](types/design.md#multi-screen-prototypes), edit screens separately and play the whole flow from Main. Design also supports area comments that follow the reviewed part of a layout and tell your agent which elements were inside.
 
 In Motion, use the scene names and durations below the picture to find a shot. The editing tools sit below the timeline.
 Open **Version history** from the top bar to preview earlier cuts. Restoring one creates a
@@ -77,6 +77,7 @@ Open Artifacts uses three storage styles, plus the free page—knowing which sty
 1. **Project files (`slides`, `design`, `design-system`)**
    - Content lives as human-readable files under `<root>/project/` (index JSON + HTML/CSS/Markdown/tokens).
    - Agents write files directly into `<root>/project/` with their normal file tools (or `Artifact {action: "publish", url, files}`), and validate with `Artifact {action: "call", url, name: "check"}`.
+   - Design components can [receive props and child content](types/design.md#passing-data-and-content-to-a-component) from another artboard.
 2. **Live JSON document store (`whiteboard`, `data`, `motion`)**
    - Content lives as small JSON documents under `<root>/db/<collection>/<id>.json`, synced in real time via `@openartifactsai/live-store`.
    - Agents read and write through `ArtifactData` (`get`, `list`, `query`, `set`, `update`, `delete`, `str_replace`, `batch`) under a host, or `open-artifacts read-db` / `write-db` standalone.

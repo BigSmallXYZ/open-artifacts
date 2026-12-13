@@ -32,8 +32,8 @@ export interface BoardBoot {
   mode: BoardMode;
   /** Tweak overrides on top of the `data-props` defaults. */
   props?: Record<string, unknown>;
-  /** Loads another artboard's source, for `<dc-import>`. */
-  load(path: string): Promise<string>;
+  /** Loads a `<dc-import>` sibling. Null means listed but not written yet, until the host calls invalidate. */
+  load(path: string): Promise<string | null>;
   /** Receives runtime events. */
   report(event: BoardEvent): void;
 }

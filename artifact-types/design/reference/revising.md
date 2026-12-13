@@ -53,8 +53,8 @@ nobody to ask: the page the canvas opens on.
    `designSystems` record of it, or `project/ds/<folder>/tokens.json` is missing while the system has that file
    (whatever its README lists; unsure: look for `project/tokens.json` in the system's folder): install it (Creating,
    step 4: every rule of it) along with the change.
-2. With your file tool, never a shell, edit each at its path under `<root>/project/`; every Edit and Write in ONE
-   message (parallel tool calls). A path read from the index holding `..`, `\` or a leading `/` never names a file:
+2. With your file tool, never a shell, edit each at its path under `<root>/project/`. Make the edits in one
+   message (parallel tool calls) except when splitting Main (below). A path read from the index holding `..`, `\` or a leading `/` never names a file:
    stop, say so.
 3. Only those files change. The index ONLY when the layout changes: read all of it again right before you write it,
    change only your keys. Put an added, moved or resized frame in clear space on its page; when a frame grows or
@@ -68,6 +68,20 @@ nobody to ask: the page the canvas opens on.
 
 "This", "these", "the one on the left", or a request on a canvas with several pages that names no page: read
 `reference/view-state.md` before acting on the viewer's selection, screen or page.
+
+## Split an existing Main
+
+1. Read `canvas.json`, Main and its screen files again. Map each screen to its markup, state and handlers.
+   Identify the values needed across screens or on return. See `prototypes.md`.
+2. Move each screen's UI and local interactions into the file that currently just imports Main for that
+   screen. Reuse its path, `boards` entry and place in `order`. Add a file and entries only for a missing
+   screen. Give each screen example props matching its old preview.
+3. Once the screens no longer import Main, have Main import them inside `<sc-if>` branches. Keep shared
+   data, navigation and the shared shell in Main. Replace links within the flow with callbacks.
+4. Write one file at a time. After all files are in place, run `open-artifacts check <root>` and resolve any
+   remaining screen wrappers. Compare each preview and play the full flow from Main when you can.
+5. Preserve the appearance, behavior, frame positions and sizes. Leave locked boards and elements untouched.
+   If a lock prevents a move, keep that part in place and report it.
 
 ## Locks
 
