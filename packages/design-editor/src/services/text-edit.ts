@@ -4,6 +4,8 @@
  * and the format bar's commands, which act on the board's selection.
  */
 
+import { uiText } from '../i18n/locale.ts';
+import { linkBlock } from '../lib/link-edit.ts';
 import { importTextOutcome, isTextEditable, resolveElement, type BoardEvent, type TextFormat } from '@openartifactsai/dc';
 import { toast } from '@openartifactsai/ui';
 import { importTargets } from '../lib/text-edit.ts';
@@ -16,6 +18,7 @@ import { createElement } from 'react';
 import { TextNotSaved } from '../components/TextNotSaved.tsx';
 import { announce } from './announce.ts';
 import type { Address, BoardOp } from '../lib/ops.ts';
+import { commitTextEdit, textEditFinished } from './text-commit.ts';
 import { boardApi } from './frames.ts';
 import { endPlacedText } from './board-draw.ts';
 import { elementsIn } from '../lib/selection.ts';
@@ -55,7 +58,15 @@ export function textEditEvent(board: string, event: BoardEvent): boolean {
       }
       return true;
     case 'link-edit':
-      if (view.textEdit?.board === board) view.patchTextEdit({ link: { href: event.href, collapsed: event.collapsed, host: event.host === true, rect: event.rect } });
+      if (view.textEdit?.board === board) {
+        const source = useDocument.getState().boards[board]?.source;
+        const element = source && templateOf(source).elements[view.textEdit.tid];
+        const reason = element && linkBlock(element);
+        if (reason) {
+          boardApi(board)?.cancelLinkEdit();
+          toast.add({ title: reason });
+        } else view.patchTextEdit({ link: { href: event.href, collapsed: event.collapsed, host: event.host === true, rect: event.rect } });
+      }
       return true;
     case 'text-blur':
       // Focus moving to the format bar keeps the edit; anywhere else (or out of the app) ends it.
@@ -63,54 +74,63 @@ export function textEditEvent(board: string, event: BoardEvent): boolean {
         const current = useView.getState().textEdit;
         if (current?.board !== board) return;
         if (document.hasFocus() && focusKeepsTextEdit(board)) return;
-        boardApi(board)?.endTextEdit(true);
+        commitTextEdit();
       }, 0);
       return true;
     case 'text-commit': {
       const selection = view.selection;
       const item = elementsIn(selection, board).find((i) => i.tid === event.tid);
       view.setTextEdit(null);
+      const finish = (written: boolean) => {
+        textEditFinished(board, written);
+        return true;
+      };
       if (event.target?.kind === 'prop') {
         const { prop } = event.target;
-        if (event.text === event.target.value) return true;
+        if (event.text === event.target.value) return finish(true);
         const overrides = useView.getState().overrides[board];
-        if (edit(board, { kind: 'props', values: { [prop]: event.text } }) && overrides && Object.hasOwn(overrides, prop)) {
+        if (!edit(board, { kind: 'props', values: { [prop]: event.text } })) return finish(false);
+        if (overrides && Object.hasOwn(overrides, prop)) {
           useView.getState().setOverride(board, prop, event.text);
         }
-        return true;
+        return finish(true);
       }
       if (event.target?.kind === 'import') {
         // Words of a component instance: written where the instance gets them.
         const source = useDocument.getState().boards[board]?.source;
         const element = source && item ? resolveElement(templateOf(source), item.tid, item.path) : null;
-        if (!source || !item || !element) return true;
+        if (!source || !item || !element) {
+          textNotSaved([event.text]);
+          return finish(false);
+        }
         const outcome = importTextOutcome(event.target, event.text, importTargets(source, element, useView.getState().overrides[board]));
-        if (outcome.kind === 'refuse') toast.add({ title: 'Ask the agent to edit this code component.' });
-        else if (outcome.kind === 'toolong') toast.add({ title: 'That text is too long to edit on the canvas.' });
-        else if (outcome.kind === 'notnumber') toast.add({ title: 'This value must be a number.' });
-        else if (outcome.kind === 'commit') edit(board, { kind: 'importText', target: { tid: item.tid, path: item.path }, key: event.target.key, words: event.target.words, text: event.text });
-        return true;
+        if (outcome.kind === 'refuse') toast.add({ title: uiText('Ask the agent to edit this code component.') });
+        else if (outcome.kind === 'toolong') toast.add({ title: uiText('That text is too long to edit on the canvas.') });
+        else if (outcome.kind === 'notnumber') toast.add({ title: uiText('This value must be a number.') });
+        else if (outcome.kind === 'commit') return finish(edit(board, { kind: 'importText', target: { tid: item.tid, path: item.path }, key: event.target.key, words: event.target.words, text: event.text }));
+        return finish(outcome.kind === 'noop');
       }
       if (event.target?.kind === 'script') {
         const { start, end, quote, value } = event.target;
-        if (event.text !== value) edit(board, { kind: 'scriptText', start, end, quote, value, text: event.text });
-        return true;
+        return finish(event.text === value || edit(board, { kind: 'scriptText', start, end, quote, value, text: event.text }));
       }
       const empty = event.text.trim() === '' && !/<(img|svg|video|picture)\b/i.test(event.html);
       // New text emptied in its first edit goes away.
-      if (endPlacedText(board, event.tid, empty)) return true;
+      if (endPlacedText(board, event.tid, empty)) return finish(true);
       // Every word deleted: keep the text as it was (an empty element is lost on the canvas).
-      if (empty) return true;
+      if (empty) return finish(true);
       // Words that can't be written are handed back, with a way to copy them.
       const outcome = item ? tryEdit(board, { kind: 'richText', target: { tid: item.tid, path: item.path }, html: event.html, words: event.text, ...(event.link != null ? { link: event.link } : {}) }) : null;
       if (outcome?.kind === 'locked') refuseLocked();
       else if (outcome?.kind !== 'done') textNotSaved([event.text]);
       // A link just set is selected next.
       else if (event.link != null && outcome.created.length) view.select({ kind: 'elements', board, items: outcome.created.map((address) => ({ ...address, instance: 0 })) });
-      return true;
+      return finish(outcome?.kind === 'done');
     }
     case 'text-cancel':
       view.setTextEdit(null);
+      if (event.unsaved !== undefined) textNotSaved([event.unsaved]);
+      textEditFinished(board, event.unsaved === undefined);
       endPlacedText(board, event.tid, false);
       return true;
     default:
@@ -119,7 +139,7 @@ export function textEditEvent(board: string, event: BoardEvent): boolean {
 }
 
 /** Said when typed words could not be written: the file stays as it was, and the words can be copied. */
-export const TEXT_NOT_SAVED = 'Couldn’t save that change — reverted.';
+export const TEXT_NOT_SAVED = uiText('Couldn\u2019t save that change \u2014 reverted.');
 
 /**
  * Hands back words that could not be written (oldest first). `again`
@@ -131,7 +151,7 @@ export function textNotSaved(words: string[], again?: () => boolean): void {
 }
 
 /** Said when the words could not be put back into their text. */
-export const EDIT_AGAIN_FAILED = 'Couldn’t open that text. Use Copy text to get your words.';
+export const EDIT_AGAIN_FAILED = uiText('Couldn\u2019t open that text. Use Copy text to get your words.');
 
 /**
  * Hands back the typed words of text edits that no longer applied after a
@@ -158,8 +178,7 @@ function reopenText(board: string, op: Extract<BoardOp, { kind: 'richText' }>): 
   if (doc.readOnly || !editableAt(board, op.target)) return false;
   const api = boardApi(board);
   if (!api) return false;
-  const previous = useView.getState().textEdit;
-  if (previous) boardApi(previous.board)?.endTextEdit(true);
+  if (!commitTextEdit()) return false;
   const view = useView.getState();
   const item = { tid: op.target.tid, path: op.target.path, instance: 0 };
   view.select({ kind: 'elements', board, items: [item] });
@@ -168,7 +187,7 @@ function reopenText(board: string, op: Extract<BoardOp, { kind: 'richText' }>): 
     view.setTextEdit(null);
     return false;
   }
-  announce('Editing text. Press Escape when done');
+  announce(uiText('Editing text. Press Escape when done'));
   return true;
 }
 
@@ -194,7 +213,7 @@ export function applyEditedTextLink(href: string): void {
   const api = boardApi(textEdit.board);
   if (host) {
     // The edited element is the link: end the edit, then set its own address.
-    api?.endTextEdit(true);
+    if (!commitTextEdit()) return;
     attributeSelection('href', href.trim() || null);
     return;
   }
@@ -207,13 +226,5 @@ export function cancelEditedTextLink(): void {
   if (!textEdit?.link) return;
   useView.getState().patchTextEdit({ link: null });
   boardApi(textEdit.board)?.cancelLinkEdit();
-}
-
-/** Writes the words being typed and ends the edit (synchronous: the board reports the commit as it ends). True when one was open. */
-export function commitTextEdit(): boolean {
-  const { textEdit } = useView.getState();
-  if (!textEdit) return false;
-  boardApi(textEdit.board)?.endTextEdit(true);
-  if (useView.getState().textEdit) useView.getState().setTextEdit(null);
-  return true;
+  announce(uiText('Link details closed. Still editing text. Escape again when done'));
 }

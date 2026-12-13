@@ -5,6 +5,7 @@
  * region says the same for screen readers.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, X } from 'lucide-react';
 import { useAgent } from '../services/agent.ts';
 import { dismissAgentWork, showAgentWork, stopFollowingAgent, useFollow } from '../services/follow.ts';
@@ -14,27 +15,29 @@ import type { FollowState, Heading } from '@openartifactsai/editor-kit';
 import { Card, ChromeButton, ChromeDivider, Tip } from '@openartifactsai/editor-kit/react';
 
 const ARROWS: Record<Heading, typeof ArrowUp> = { n: ArrowUp, e: ArrowRight, s: ArrowDown, w: ArrowLeft };
-const WHERE: Record<Heading, string> = { n: 'above', e: 'to the right', s: 'below', w: 'to the left' };
+const WHERE: Record<Heading, string> = { n: uiText('above'), e: uiText('to the right'), s: uiText('below'), w: uiText('to the left') };
 
 /** "artboard" / "artboards", "note" / "notes". */
-const noun = (state: FollowState) => `${state.of === 'main' ? 'artboard' : 'note'}${state.unseen === 1 ? '' : 's'}`;
+const noun = (state: FollowState) => state.of === 'main'
+  ? state.unseen === 1 ? uiText('artboard') : uiText('artboards')
+  : state.unseen === 1 ? uiText('note') : uiText('notes');
 
 /** What a screen reader hears for a state. */
-export function followAnnouncement(state: FollowState): string {
+export function followAnnouncement(state: FollowState, name = uiText('the agent')): string {
   const parts: string[] = [];
-  if (state.following) parts.push('Following the agent. Press Escape to stop.');
-  if (state.unseen > 0) parts.push(`${state.unseen} new ${noun(state)} ${WHERE[state.heading]}, out of view.`);
+  if (state.following) parts.push(uiFormat`Following ${name}. Press Escape to stop.`);
+  if (state.unseen > 0) parts.push(uiFormat`${state.unseen} new ${noun(state)} ${WHERE[state.heading]}, out of view.`);
   return parts.join(' ');
 }
 
 export function FollowChip() {
   const state = useFollow();
-  const name = useAgent((s) => (s.status.available ? s.status.name : 'the agent'));
+  const name = useAgent((s) => (s.status.available ? s.status.name : uiText('the agent')));
   const Arrow = ARROWS[state.heading];
   return (
     <>
       <div role="status" aria-live="polite" className="sr-only">
-        {followAnnouncement(state).replace(/the agent/g, name)}
+        {followAnnouncement(state, name)}
       </div>
       {state.following || state.unseen > 0 ? (
         <Card data-follow-chip="" className="p-1 text-[13px]">
@@ -42,24 +45,24 @@ export function FollowChip() {
             <>
               <span className="flex items-center gap-1.5 pl-2 pr-1">
                 <Eye className="size-3.5 shrink-0" aria-hidden />
-                Following {name}
+                {uiText("Following")} {name}
               </span>
-              <Tip label={`Stop following ${name}. Touching the canvas stops it too.`} shortcut="esc">
-                <ChromeButton onClick={() => stopFollowingAgent()}>Stop</ChromeButton>
+              <Tip label={uiFormat`Stop following ${name}. Touching the canvas stops it too.`} shortcut="esc">
+                <ChromeButton onClick={() => stopFollowingAgent()}>{uiText("Stop")}</ChromeButton>
               </Tip>
             </>
           ) : (
             <>
-              <span className="pl-2 pr-1 text-chrome-muted">New while {name} works</span>
-              <Tip label={`Go to the ${state.unseen} new ${noun(state)} ${WHERE[state.heading]}, and follow ${name} for the rest of this request`}>
-                <ChromeButton onClick={showAgentWork} aria-label={`Show ${state.unseen} new ${noun(state)} ${WHERE[state.heading]}`}>
+              <span className="pl-2 pr-1 text-chrome-muted">{uiFormat`New while ${name} works`}</span>
+              <Tip label={uiFormat`Go to the ${state.unseen} new ${noun(state)} ${WHERE[state.heading]}, and follow ${name} for the rest of this request`}>
+                <ChromeButton onClick={showAgentWork} aria-label={uiFormat`Show ${state.unseen} new ${noun(state)} ${WHERE[state.heading]}`}>
                   <Arrow className="size-3.5" aria-hidden />
-                  {state.unseen} new
+                  {uiFormat`${state.unseen} new`}
                 </ChromeButton>
               </Tip>
               <ChromeDivider />
-              <Tip label="Hide this. The view stays where it is.">
-                <ChromeButton square aria-label="Hide" onClick={dismissAgentWork}>
+              <Tip label={uiText("Hide this. The view stays where it is.")}>
+                <ChromeButton square aria-label={uiText("Hide")} onClick={dismissAgentWork}>
                   <X className="size-3.5" aria-hidden />
                 </ChromeButton>
               </Tip>
@@ -82,8 +85,8 @@ export function PeerFollowChip() {
         <Eye className="size-3.5 shrink-0" aria-hidden />
         {FOLLOW_WORDS.chip(name)}
       </span>
-      <Tip label={`${FOLLOW_WORDS.stop(name)}. Touching the canvas stops it too.`} shortcut="esc">
-        <ChromeButton onClick={() => stopFollowingPeer()}>Stop</ChromeButton>
+      <Tip label={uiFormat`${FOLLOW_WORDS.stop(name)}. Touching the canvas stops it too.`} shortcut="esc">
+        <ChromeButton onClick={() => stopFollowingPeer()}>{uiText("Stop")}</ChromeButton>
       </Tip>
     </Card>
   );

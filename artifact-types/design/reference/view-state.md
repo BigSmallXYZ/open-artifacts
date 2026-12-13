@@ -132,11 +132,11 @@ the whole record, as above.
   inside the single element in `selected`. Sent while the viewer edits
   that element's text and after, until the selection moves or the text
   changes.
-- `editedFirst` — `true` (otherwise absent) when the viewer started the
-  canvas from its empty-state card and has since changed that first
-  artboard (its placeholder heading, line and button), and nobody else
-  has written to the canvas since. Build on what they did: keep their
-  words and the artboard's size rather than starting over.
+- `editedFirst` appears as `true` when the viewer chose a blank starter or
+  began working on the sample by clicking, selecting or editing. Retain
+  the frame, its dimensions and any work already there. Merely opening
+  the sample heading for typing is automatic. The signal ends with the
+  next write by another participant. Its absence never authorizes a reset.
 
 How to resolve an entry against your own files. Find the file whose
 encoded name equals `<File>`, then take its text strictly between the `<x-dc>` open tag and the last

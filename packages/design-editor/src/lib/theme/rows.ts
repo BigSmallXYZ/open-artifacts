@@ -1,5 +1,6 @@
 /** The Theme tab's color rows: the slots of every artboard in reach, merged by role and color. */
 
+import { uiText } from '../../i18n/locale.ts';
 import { COLOR_ROLES, type ColorRole } from './look.ts';
 import type { ReadingColor, ReadStyle } from './read.ts';
 
@@ -82,27 +83,27 @@ export function buildRows(readings: readonly { file: string; style: ReadStyle }[
 }
 
 const ROLE_LABELS: Record<ColorRole, string> = {
-  background: 'Background',
-  text: 'Text',
-  muted: 'Muted text',
-  accent: 'Accent',
-  inverse: 'Background',
-  'on-inverse': 'Text',
-  'on-inverse-muted': 'Muted text',
-  'inverse-accent': 'Accent',
-  surface: 'Surface',
-  border: 'Lines',
-  'accent-soft': 'Accent tint',
-  'on-accent': 'On accent',
-  status: 'Status',
-  other: 'Other',
+  background: uiText('Background'),
+  text: uiText('Text'),
+  muted: uiText('Muted text'),
+  accent: uiText('Accent'),
+  inverse: uiText('Background'),
+  'on-inverse': uiText('Text'),
+  'on-inverse-muted': uiText('Muted text'),
+  'inverse-accent': uiText('Accent'),
+  surface: uiText('Surface'),
+  border: uiText('Lines'),
+  'accent-soft': uiText('Accent tint'),
+  'on-accent': uiText('On accent'),
+  status: uiText('Status'),
+  other: uiText('Other'),
 };
 
 const STATUS_LABELS: Record<string, { base: string; soft: string; text: string; on: string }> = {
-  good: { base: 'Success', soft: 'Success tint', text: 'Success text', on: 'Success, text on it' },
-  warn: { base: 'Warning', soft: 'Warning tint', text: 'Warning text', on: 'Warning, text on it' },
-  bad: { base: 'Error', soft: 'Error tint', text: 'Error text', on: 'Error, text on it' },
-  info: { base: 'Info', soft: 'Info tint', text: 'Info text', on: 'Info, text on it' },
+  good: { base: uiText('Success'), soft: uiText('Success tint'), text: uiText('Success text'), on: uiText('Success, text on it') },
+  warn: { base: uiText('Warning'), soft: uiText('Warning tint'), text: uiText('Warning text'), on: uiText('Warning, text on it') },
+  bad: { base: uiText('Error'), soft: uiText('Error tint'), text: uiText('Error text'), on: uiText('Error, text on it') },
+  info: { base: uiText('Info'), soft: uiText('Info tint'), text: uiText('Info text'), on: uiText('Info, text on it') },
 };
 
 /** The name of a role, or of a status slot by what it means. */
@@ -126,10 +127,10 @@ export function rowLabel(row: Pick<ColorRow, 'role' | 'slot' | 'nth'>): string {
 export const isContrastRow = (row: { role: string }): boolean => row.role.includes('inverse');
 
 const CONTRAST_LABELS: Partial<Record<ColorRole, string>> = {
-  inverse: 'Contrast areas, background',
-  'on-inverse': 'Contrast areas, text',
-  'on-inverse-muted': 'Contrast areas, muted text',
-  'inverse-accent': 'Contrast areas, accent',
+  inverse: uiText('Contrast areas, background'),
+  'on-inverse': uiText('Contrast areas, text'),
+  'on-inverse-muted': uiText('Contrast areas, muted text'),
+  'inverse-accent': uiText('Contrast areas, accent'),
 };
 
 /** The row's full name, as its swatch button and announcements say it. */

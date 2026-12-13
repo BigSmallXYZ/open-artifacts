@@ -6,6 +6,7 @@
  * chat beside their pointers.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useOthersCursors } from '../services/others-cursors.ts';
 import { useMemo, type ReactNode } from 'react';
 import { PeerBoxes, PeerCursors, PresenceAvatars as SharedAvatars, type PeerBox } from '@openartifactsai/editor-kit/react';
@@ -50,11 +51,11 @@ export function PresenceLayer(): ReactNode {
         }
       }
       const editing = d.editing ? canvas.boards[d.editing] : undefined;
-      if (editing) out.push({ key: `${peer.id}:editing`, color: peer.color, rect: editing, label: `${peer.name} is editing` });
+      if (editing) out.push({ key: `${peer.id}:editing`, color: peer.color, rect: editing, label: uiFormat`${peer.name} is editing` });
     }
     for (const path of agentWrote?.paths ?? []) {
       const e = canvas.boards[path];
-      if (e && here(e.page)) out.push({ key: `agent:${path}`, color: AGENT_COLOR, rect: e, label: 'Agent edited', agent: true });
+      if (e && here(e.page)) out.push({ key: `agent:${path}`, color: AGENT_COLOR, rect: e, label: uiText('Agent edited'), agent: true });
     }
     return out;
     // layoutTick: element boxes move as artboards re-render.

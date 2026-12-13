@@ -6,17 +6,18 @@
  * beige. Translucent colors say how much shows ("Blue 50%").
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { rgbaToOklch, toRgba, formatHex } from '@openartifactsai/ui/color';
 
 /** Grays from light to dark: the lowest lightness each name covers. */
 const GRAYS: readonly (readonly [floor: number, name: string])[] = [
-  [0.985, 'White'],
-  [0.93, 'Off-white'],
-  [0.78, 'Light gray'],
-  [0.56, 'Gray'],
-  [0.42, 'Dark gray'],
-  [0.26, 'Charcoal'],
-  [0, 'Black'],
+  [0.985, uiText('White')],
+  [0.93, uiText('Off-white')],
+  [0.78, uiText('Light gray')],
+  [0.56, uiText('Gray')],
+  [0.42, uiText('Dark gray')],
+  [0.26, uiText('Charcoal')],
+  [0, uiText('Black')],
 ];
 
 /** Hue families around the OKLCH circle: each runs up to `until` degrees. */
@@ -41,11 +42,11 @@ function nameOf(l: number, c: number, h: number): string {
   if (c < grayBelow || l < 0.17) return GRAYS.find(([floor]) => l >= floor)![1];
   const family = FAMILIES.find(([until]) => h < until)![1];
   const warm = family === 'orange' || family === 'yellow';
-  if (warm && l < 0.62 && c < 0.12) return 'Brown';
-  if (warm && l > 0.7 && c < 0.08) return 'Beige';
+  if (warm && l < 0.62 && c < 0.12) return uiText('Brown');
+  if (warm && l > 0.7 && c < 0.08) return uiText('Beige');
   // Vivid colors stay themselves however light they are (pure yellow is not "light yellow").
-  if (l > 0.82 && c < 0.16) return `Light ${family}`;
-  if (l < 0.42) return warm ? 'Brown' : `Dark ${family}`;
+  if (l > 0.82 && c < 0.16) return uiFormat`Light ${family}`;
+  if (l < 0.42) return warm ? uiText('Brown') : uiFormat`Dark ${family}`;
   return capital(family);
 }
 

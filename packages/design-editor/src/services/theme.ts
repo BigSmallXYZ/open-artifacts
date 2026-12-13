@@ -6,6 +6,7 @@
  * shown on its own, or else every artboard on the page.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useMemo } from 'react';
 import { toast } from '@openartifactsai/ui';
 import { boardsOnPage } from '@openartifactsai/design-core';
@@ -99,25 +100,27 @@ export function useThemeTab(): ThemeTab {
   return useMemo(() => tabOf(looks), [looks, boards, canvas, selection, page, mode, focused]);
 }
 
-const artboards = (count: number): string => (count === 1 ? 'one artboard' : `${count} artboards`);
+const artboards = (count: number): string => (count === 1 ? uiText('one artboard') : uiFormat`${count} artboards`);
 
 /** What a change was, for saying what it did. */
 type Done = { kind: 'theme' } | { kind: 'color'; name: string; contrast: boolean };
 
 function doneText(done: Done, count: number): string {
-  if (done.kind === 'theme') return `Theme changed on ${artboards(count)}.`;
-  return `${done.name}${done.contrast ? ' in contrast areas' : ''} changed on ${artboards(count)}.`;
+  if (done.kind === 'theme') return uiFormat`Theme changed on ${artboards(count)}.`;
+  return done.contrast
+    ? uiFormat`${done.name} in contrast areas changed on ${artboards(count)}.`
+    : uiFormat`${done.name} changed on ${artboards(count)}.`;
 }
 
 /** Why some artboards in reach weren't changed. */
 function leftText(notLoaded: number, refused: number, unreadable: number): string[] {
   const out: string[] = [];
-  if (notLoaded === 1) out.push('One artboard couldn’t be changed. Try again once it has finished loading or saving.');
-  else if (notLoaded > 1) out.push(`${notLoaded} artboards couldn’t be changed. Try again once they have finished loading or saving.`);
-  if (refused === 1) out.push('One artboard couldn’t be changed.');
-  else if (refused > 1) out.push(`${refused} artboards couldn’t be changed.`);
-  if (unreadable === 1) out.push('One artboard was left as it is: text colors set in the Tweaks tab would be hard to read. Change those first.');
-  else if (unreadable > 1) out.push(`${unreadable} artboards were left as they are: text colors set in the Tweaks tab would be hard to read. Change those first.`);
+  if (notLoaded === 1) out.push(uiText('One artboard couldn\u2019t be changed. Try again once it has finished loading or saving.'));
+  else if (notLoaded > 1) out.push(uiFormat`${notLoaded} artboards couldn\u2019t be changed. Try again once they have finished loading or saving.`);
+  if (refused === 1) out.push(uiText('One artboard couldn\u2019t be changed.'));
+  else if (refused > 1) out.push(uiFormat`${refused} artboards couldn\u2019t be changed.`);
+  if (unreadable === 1) out.push(uiText('One artboard was left as it is: text colors set in the Tweaks tab would be hard to read. Change those first.'));
+  else if (unreadable > 1) out.push(uiFormat`${unreadable} artboards were left as they are: text colors set in the Tweaks tab would be hard to read. Change those first.`);
   return out;
 }
 
@@ -162,11 +165,11 @@ function applyChange(change: ThemeChange, done: Done): number {
     applied = changing.length ? document.editBoards(changing, { kind: 'theme', change, looks, holdStatus }) : 0;
     problems.push(...leftText(notLoaded, changing.length - applied, unreadable));
   } catch {
-    problems.push('The change couldn’t be made. Try again.');
+    problems.push(uiText('The change couldn\u2019t be made. Try again.'));
   }
   if (problems.length) toast.add({ title: problems.join(' ') });
   if (applied) announce(doneText(done, applied));
-  else if (considered && !problems.length) toast.add({ title: paths.length === 1 ? 'Nothing to change on this artboard.' : 'Nothing to change on these artboards.' });
+  else if (considered && !problems.length) toast.add({ title: paths.length === 1 ? uiText('Nothing to change on this artboard.') : uiText('Nothing to change on these artboards.') });
   return applied;
 }
 

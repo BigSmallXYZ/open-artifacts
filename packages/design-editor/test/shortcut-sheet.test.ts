@@ -11,10 +11,21 @@ describe('the keyboard shortcuts sheet', () => {
     assert.deepEqual(titles(shownGroups(all, true, true)), ['General', 'Tools', 'Text', 'Objects', 'View']);
   });
 
+  it('reserves the unshifted chord for Play and lists Ask only once', () => {
+    const shown = shownGroups(all, true, true);
+    const ask = shown.flatMap(group => group.rows).filter(entry => entry.label === 'Ask the agent');
+    assert.equal(ask.length, 1);
+    assert.deepEqual(ask[0]?.keys, [`\u21e7${row(shown, 'Play')!.keys[0]}`]);
+    assert.ok(row(shown, 'Move an item reached by keyboard'));
+    assert.ok(row(shown, 'Move it further'));
+  });
+
   it('keeps General and View with nothing to edit', () => {
     const shown = shownGroups({ ...all, editable: false }, true, true);
     assert.deepEqual(titles(shown), ['General', 'View']);
     assert.equal(row(shown, 'Undo'), undefined);
+    assert.equal(row(shown, 'Find and replace'), undefined);
+    assert.ok(row(shown, 'Play'));
     assert.deepEqual(row(shown, 'Keyboard shortcuts')?.keys, ['⌘/']);
   });
 
@@ -35,6 +46,8 @@ describe('the keyboard shortcuts sheet', () => {
   });
 
   it('writes Ctrl chords away from Apple', () => {
+    assert.deepEqual(row(shownGroups(all, true, true), 'Find and replace')?.keys, ['\u21e7\u2318H']);
+    assert.deepEqual(row(shownGroups(all, true, false), 'Find and replace')?.keys, ['Ctrl+H']);
     assert.deepEqual(row(shownGroups(all, true, false), 'Duplicate')?.keys, ['Ctrl+D']);
   });
 

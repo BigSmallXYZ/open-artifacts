@@ -26,6 +26,7 @@ import {
   setAttribute,
   setStyle,
   setText,
+  holeRanges,
   splitHoles,
   evaluateHole,
   interpolate,
@@ -215,6 +216,14 @@ describe('html round trip', () => {
 });
 
 describe('holes', () => {
+  it('retains the exact offsets of adjacent holes with whitespace and astral characters', () => {
+    const source = '\u{1f303} {{ name \n}}{{place}}!';
+    const ranges = [...holeRanges(source)];
+    assert.deepEqual(ranges.map(({ start, end, hole }) => [start, end, hole.raw, source.slice(start, end)]), [
+      [3, 14, 'name', '{{ name \n}}'], [14, 23, 'place', '{{place}}'],
+    ]);
+  });
+
   it('parses paths and literals, rejects expressions', () => {
     const parts = splitHoles('a {{ user.name }} b {{ a + b }} {{ 3 }}');
     assert.deepEqual(

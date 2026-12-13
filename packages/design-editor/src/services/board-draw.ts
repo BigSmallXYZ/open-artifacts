@@ -7,6 +7,7 @@
  * at once.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { contains, elementChildren, elementPath, resolveElement, type TemplateModel } from '@openartifactsai/dc';
 import { isLockedObject, type Rect } from '@openartifactsai/design-core';
 import { toast } from '@openartifactsai/ui';
@@ -30,10 +31,11 @@ import { isElementLocked } from '../lib/locks.ts';
 import type { Address } from '../lib/ops.ts';
 import { elementsIn } from '../lib/selection.ts';
 import { useDocument } from '../state/document.ts';
-import { NO_SELECTION, useView, type ElementSelection } from '../state/view.ts';
+import { NO_SELECTION, useView, type ElementSelection, type Tool } from '../state/view.ts';
 import { templateOf } from './agent.ts';
 import { announce } from './announce.ts';
-import { addNote, edit, startTextEdit, tryEdit, viewportCenter } from './commands.ts';
+import { fitRect } from './viewport.ts';
+import { addBoard, addNote, edit, startTextEdit, tryEdit, viewportCenter } from './commands.ts';
 import { boardApi, frameOf } from './frames.ts';
 import { refuseLocked } from './locks.ts';
 import { idMaker } from './paste-into.ts';
@@ -281,7 +283,7 @@ export function drawPenInBoard(board: string, stroke: BoardStroke, pen: { width:
 }
 
 /** Said once a note or text picked with Enter is in place. */
-export const KEYBOARD_ADDED = { sticky: 'Note added. Type your text.', title: 'Text added. Type your text.' } as const;
+export const KEYBOARD_ADDED = { sticky: uiText('Note added. Type your text.'), title: uiText('Text added. Type your text.') } as const;
 
 /** A sticky note's width as it is placed. */
 const STICKY_WIDTH = 240;
@@ -316,5 +318,41 @@ export function addFromKeyboard(tool: 'sticky' | 'title'): boolean {
     return false;
   }
   announce(KEYBOARD_ADDED[tool]);
+  return true;
+}
+
+const shapeNames = { rect: uiText('Rectangle'), oval: uiText('Ellipse'), line: uiText('Line'), arrow: uiText('Arrow'), section: uiText('Section') } as const;
+
+/** Keyboard drawing uses the visible center as the pointer. */
+export function placeWithEnter(tool: Tool): boolean {
+  if (useDocument.getState().readOnly) return false;
+  if (tool === 'title' || tool === 'sticky') return addFromKeyboard(tool);
+  const center = viewportCenter();
+  const view = useView.getState();
+  if (tool === 'board') {
+    const name = addBoard({ x: center.x - 640, y: center.y - 400 });
+    if (!name) return false;
+    const title = useDocument.getState().canvas.boards[name]?.title || name.replace(/\.dc\.html$/, '');
+    announce(uiFormat`Artboard \u201c${title}\u201d added and selected. Arrow keys move it.`);
+  } else {
+    if (tool !== 'rect' && tool !== 'oval' && tool !== 'line' && tool !== 'arrow' && tool !== 'section') return false;
+    const board = tool === 'section' ? null : boardAtPoint(center);
+    const { w, h } = tool === 'section' ? { w: 1200, h: 800 } : CLICK_SIZES[tool];
+    const at = { x: center.x - w / 2, y: center.y - h / 2 };
+    let inside = '';
+    if (board && tool !== 'section' && drawsInside(board)) {
+      const item = useDocument.getState().canvas.boards[board]!;
+      if (!drawInBoard(board, { tool, press: { x: at.x - item.x, y: at.y - item.y }, box: null })) return true;
+      inside = item.title || board.replace(/\.dc\.html$/, '');
+    } else {
+      if (tool === 'section') view.setCamera(fitRect({ ...at, w, h }, 82, view.camera.zoom));
+      addNote(tool, at, tool === 'line' || tool === 'arrow' ? { points: [[0, 0], [w, h]] } : { w, h });
+    }
+    announce(inside
+      ? uiFormat`${shapeNames[tool]} added to \u201c${inside}\u201d and selected. Arrow keys move it.`
+      : uiFormat`${shapeNames[tool]} added and selected. Arrow keys move it.`);
+  }
+  view.setTool('select');
+  document.querySelector<HTMLElement>('[data-canvas-surface]')?.focus({ preventScroll: true });
   return true;
 }

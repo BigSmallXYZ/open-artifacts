@@ -6,6 +6,7 @@
 import { checkDcFile, isBoardPath, type Diagnostic } from '@openartifactsai/dc';
 import {
   CANVAS_VERSION,
+  canvasProblem,
   DS_FOLDER_PATTERN,
   ID_PATTERN,
   MAX_BOARD_SIZE,
@@ -14,6 +15,9 @@ import {
   MAX_NOTE_GROUPS,
   MAX_PAGES,
   MIN_BOARD_SIZE,
+  NOTE_KINDS,
+  SECTION_MIN,
+  SECTION_MAX,
   noteFontSize,
 } from './canvas.ts';
 import { droppedNoteCss } from './note-css.ts';
@@ -64,8 +68,9 @@ export function checkDesignProject(files: ReadonlyMap<string, string>, options: 
     add('canvas.json', 'error', `canvas.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
     return out;
   }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    add('canvas.json', 'error', 'canvas.json must be an object.');
+  const problem = canvasProblem(raw);
+  if (problem) {
+    add('canvas.json', 'error', problem);
     return out;
   }
   if (raw.v !== CANVAS_VERSION) add('canvas.json', 'error', `"v" must be ${CANVAS_VERSION}.`);
@@ -75,6 +80,10 @@ export function checkDesignProject(files: ReadonlyMap<string, string>, options: 
   const order = Array.isArray(raw.order) ? (raw.order as unknown[]) : [];
   const pages = Array.isArray(raw.pages) ? (raw.pages as Record<string, unknown>[]) : [];
   const notes = (raw.notes && typeof raw.notes === 'object' ? raw.notes : {}) as Record<string, Record<string, unknown>>;
+
+  if (raw.cover !== undefined && (typeof raw.cover !== 'string' || !Object.hasOwn(boards, raw.cover))) {
+    add('canvas.json', 'error', 'The thumbnail ("cover") must name an artboard in "boards".');
+  }
 
   // Pages.
   if (pages.length > MAX_PAGES) add('canvas.json', 'error', `At most ${MAX_PAGES} pages.`);
@@ -142,6 +151,32 @@ export function checkDesignProject(files: ReadonlyMap<string, string>, options: 
       continue;
     }
     if ((!note.kind || note.kind === 'sticky' || note.kind === 'title1') && typeof note.text !== 'string') add('canvas.json', 'error', `Note "${id}" needs text.`);
+    const invalid = (reason: string) => add('canvas.json', 'error', `Note "${id}" ${reason}.`);
+    if (note.kind !== undefined && !NOTE_KINDS.some(kind => note.kind === kind)) invalid(`has an unknown kind. Choose from ${NOTE_KINDS.join(', ')}`);
+    switch (note.kind) {
+      case 'section':
+        if (Object.hasOwn(note, 'text')) invalid('has sticky text. A section uses name instead');
+        if (typeof note.name !== 'string') invalid('needs a section name');
+        for (const side of ['w', 'h']) {
+          const length = note[side];
+          if (!(typeof length === 'number' && length >= SECTION_MIN && length <= SECTION_MAX)) {
+            invalid(`needs a numeric ${side} between ${SECTION_MIN} and ${SECTION_MAX}`);
+          }
+        }
+        break;
+      case 'line':
+      case 'arrow':
+        if (![note.x2, note.y2].every(Number.isFinite)) invalid('needs an end point (x2 and y2)');
+        break;
+      case 'image':
+      case 'pen':
+      case 'rect':
+      case 'oval':
+        if (![note.w, note.h].every(Number.isFinite)) invalid('needs numeric w and h');
+        if (note.kind === 'image' && typeof note.src !== 'string') invalid('needs the picture address in src');
+        if (note.kind === 'pen' && typeof note.d !== 'string') invalid('needs a path in d');
+        break;
+    }
     if (note.kind === 'link' && (typeof note.href !== 'string' || !note.href.trim())) add('canvas.json', 'error', `Link card "${id}" needs an href.`);
     if (note.page !== undefined && !pageIds.has(String(note.page))) add('canvas.json', 'error', `Note "${id}" names unknown page "${String(note.page)}".`);
     if (note.kind === 'title1' && noteFontSize(note.size, 'title1') >= 72 && typeof note.text === 'string') {

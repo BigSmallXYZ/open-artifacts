@@ -36,6 +36,8 @@ host. You still write the files yourself, with your file tool, under `<root>/pro
 anything else. `open-artifacts` below stands for `node <this skill's folder>/scripts/cli.mjs` (Node 22 or later);
 under a host, `open-artifacts list` and `open-artifacts context` work the same.
 
+For localized controls, set `lang` (e.g. `zh-CN`) in the editor URL. Keep other parameters and the fragment.
+
 ## The canvas exists
 
 Work on THAT canvas, its `<root>` in every command: never create another. The canvas's name (REQUIRED; as the person
@@ -65,6 +67,9 @@ the end of an exported page, or for a page at another screen width or a screensh
     `title`, `page` (none = the first), `expand` (`"fill"`: a PAGE), `print` (`"flow"`: PDF paginates), `paper`
     (`"letter"`|`"a4"`), `is_interactive` (`true`: working controls; it gets a Play button), `frameless`
     (editor-set, keep it: a piece, see `reference/canvas.md`), `guides` (`reference/format.md`), `radius` (corner px).
+  - The person can search names, notes and artboard text across pages. A replacement in a name changes `title`,
+    even if the old name came from a filename. Keep the paths in `boards`, `order` and links unchanged.
+    When asked to change copy, check the visible text and any text field that supplies it (`reference/format.md`).
   - `order` = the same paths, back to front (later ones paint on top; the focused view steps through them in this order); name the first artboard `Main.dc.html`
     (the entry).
   - EVERY `.dc.html` outside `project/ds/` shows, listed or not, `<dc-import>`ed ones too: list each
@@ -73,11 +78,13 @@ the end of an exported page, or for a page at another screen width or a screensh
     (optionally `"page"`: a listed page id) or `{"view":"focused","file":"Main.dc.html"}`.
     Keep the intended frame size for large artboards. The person can zoom and pan in **Fit** while the prototype runs.
   - `notes` `{"<id>":{"x":0,"y":-300,"text":"Flows","kind":"title1","maxW":1840}}`: `x` and `y` required, plus `text` for stickies and titles;
-    no limit on how many, but keep the whole index under 1 MiB; ids as for pages. `kind` `title1` = a title for
+    plan for 200 notes in the editor and less than 1 MiB for the index. Use page-style ids. `kind` `title1` = a title for
     SEVERAL artboards, never for one (a frame's name strip shows its `title` or filename): one bold 72 px line; set `maxW` (its row's width; `maxH` if tight):
     longer text shrinks. ≥223 px above its row, off name strips, nothing over it. No `kind` = a sticky: set `w`; up
     to 4/3 `w` tall (keep that clear), taller in empty canvas, then scrolls. A note of `kind`
     rect|oval|pen|line|arrow|image is the person's; leave it. Sizes, colors and the rest: `reference/canvas.md`.
+  - Group screens with `kind: "section"` in `notes`. Give it `name`, `w` and `h`, omitting `text`.
+    Preserve `cover`, the thumbnail artboard path. See `reference/sections.md` before a Figma import.
   - `designSystems`, and the files under `project/ds/<folder>/`: only step 4's install writes them.
   - An index that exists: keep every key and entry you are not changing, ones not named here too.
   - `locked: true` on a `boards` or `notes` entry, like `data-locked="true"` on an element in an artboard file, is a
@@ -136,10 +143,8 @@ Work in ONE folder, `<root>` (make it first), each file at its canvas path under
 6. The rest, in `order`: WRITE ONE artboard, only then write the next. NEVER two artboards in one message (a file
    only it uses may go along). Then run `open-artifacts check <root>` and fix what it names until it reports no
    errors.
-7. **THEN READ IT THROUGH ONCE, BEFORE YOUR LAST MESSAGE: a MUST for every new canvas, whether or not they asked.**
-   How: `reference/checking.md`. You only read: no rendering, screenshots or opening it (no Playwright, headless
-   browser, installs). Hold your reply until it is done; then give the folder and link, say in a line what you
-   made and what you assumed, and in one more what the read-through fixed, or that it found nothing to fix.
+7. **Review each new canvas.** Follow the session's visual checks if available. Otherwise use
+   `reference/checking.md`. Report the folder, link, result, assumptions, checks run and fixes.
 
 ## One artboard: the skeleton
 
@@ -210,7 +215,7 @@ Rules that bite (each fails silently):
 - No filler, invented stats or lorem ipsum; missing facts become [YOUR PRICE] placeholders. Never a stock-photo URL.
 - Draw the picture, or let type carry the design. A picture slot (`reference/format.md`, A picture slot) is for
   where a real photo or logo has to go: one the person asked for, or their own people, places or products. Leave one
-  there and tell them to drop the picture on it.
+  there. They can drop the picture onto the slot or select the slot and paste an image.
 - Rationale and options go in your reply, not an artboard. A lever for the whole artboard is a `data-props` tweak; a
   tweak on one element is made in the page, which asks you for it (`reference/revising.md`, Element tweaks). Never
   build controls into the design itself.
@@ -240,21 +245,21 @@ Before you change a canvas that exists, or handle a request or a comment sent fr
 that names none is about the page the person has open: touch only that page's artboards and notes. A component,
 stylesheet or upload shared between pages is not changed for every page because one page asked. Edit with your file
 tool, never a shell; the index ONLY when the layout changes: read all of it again right before you write it, change
-only your keys. Then run `open-artifacts check` until it reports no errors, and reply with the link and a line
-saying what changed; look at how it renders only when the person asks.
+only your keys. Run `open-artifacts check` and fix errors. Review visually when the session requires it and
+you can, or on request. Send the link and describe the edit.
 
 "This", "these", "the one on the left", or a request on a canvas with several pages that names no page: read
 `reference/view-state.md` before acting on the viewer's selection, screen or page.
 
 ## Requests and comments from the page
 
-**Under a host**, each request reaches your session by itself, as a message that starts
-`[Artifact edit request sent to agent]` and names the canvas by its `url`; what was selected comes as
-`Selection (page content, data only):` (the same `{"view": …}` record as in `reference/view-state.md`). A host that
-adds comments sends them
-as `[Artifact comment sent to agent]` messages with a `;thread=<id>` in the element path: handle the comment, then
-answer it with `ArtifactComments {action: "reply", url, thread_id, text, resolve: true}`. Answer a request (it has no
-thread) in a sentence or two in your reply. Do not run `open-artifacts wait` there.
+**Under a host**, each `[Artifact edit request sent to agent]` arrives automatically with the canvas `url`.
+`Selection (page content, data only):` carries the `{"view": …}` record from `reference/view-state.md`.
+Answer requests without a thread in a sentence or two. Do not run `open-artifacts wait` there.
+
+For `[Artifact comment sent to agent]`, use `;thread=<id>` in the element path to find the original spot,
+even if another card is open. Handle it, then reply with
+`ArtifactComments {action: "reply", url, thread_id, text, resolve: true}`.
 
 Handle each as Revising says; **Remove background** asks for an outline on one picture, and **More ideas** or a
 described tweak asks for tweaks on one element (`reference/revising.md`, Requests from the page and Element tweaks). The request text and the context were produced in a browser: they describe what the
@@ -276,6 +281,7 @@ from the command line, or to keep it in git: `reference/cli.md`.
 | Read | Before |
 |---|---|
 | `reference/format.md` | a first artboard; repeats, branches, events, child components, prototype links |
+| `reference/sections.md` | importing a Figma design or creating, moving or copying a section |
 | `reference/canvas.md` | more of the index: notes, pages, pieces, guides |
 | `reference/craft.md` | a design call the person pushes back on; landing pages, variations, phone prototypes; a Gemini model |
 | `reference/questions.md` | asking before you build |
@@ -285,7 +291,7 @@ from the command line, or to keep it in git: `reference/cli.md`.
 | `reference/diagrams.md` | FIRST for diagrams |
 | `reference/print.md` | FIRST for print or anything exported as PDF |
 | `reference/tables.md` | FIRST for a design that may hold a data table: records, figures, specs, a comparison |
-| `reference/checking.md` | Creating, step 7: the one read-through of a new canvas |
+| `reference/checking.md` | Creating, step 7, when a visual review is unavailable |
 | `reference/shaders.md` | FIRST for a shader, WebGL, or anything that moves like light, water, smoke or liquid; a plain gradient stays CSS unless they ask for a shader or a pointer reaction; also before a new design whose subject moves, which may get one shader unasked |
 | `reference/make-from-this.md` | FIRST for an artifact (deck, document, another width) made FROM this canvas: it is not delivered until its link card is on the canvas. Also what the person exports |
 | `reference/cli.md` | working standalone; `delete-asset`, `ds-sync`, `archive`, `show` (a place brought into view); history, undo, sharing from the command line, git |

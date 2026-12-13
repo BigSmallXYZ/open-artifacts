@@ -158,6 +158,7 @@ function ErrorPanel({ errors }: { errors: BoardError[] }): ReactNode {
 interface Unit {
   path: string;
   doc: DcDocument;
+  draft: boolean;
   model: TemplateModel;
   Logic: DCLogicClass;
   /** Bumped when the logic class changes: forces a remount. */
@@ -256,29 +257,39 @@ class Board implements BoardApi {
   private buildUnit(path: string, source: string, previous: Unit | null, depth: number): Unit {
     const doc = parseDcDocument(source);
     const errors: BoardError[] = [];
-    if (!doc.template) errors.push({ source: 'template', message: 'No <x-dc> template found.' });
+    // Keep the parser strict for edits and checks. A live preview can paint complete tags
+    // as they arrive, but a partial logic class is never evaluated.
+    const draft = doc.script ? doc.script.end === doc.script.body.end : !/<\/(?:body|html)\s*>/i.test(source);
+    const start = draft && !doc.template ? /<x-dc(?:\s[^>]*)?>/i.exec(source) : null;
+    const fragment = start ? source.slice(start.index + start[0].length, doc.script?.start).replace(/<[^>]*$|\{\{[^}]*$/g, '') : '';
+    if (!doc.template && !start) errors.push({ source: 'template', message: 'No <x-dc> template found.' });
     if (doc.propsError) errors.push({ source: 'props', message: doc.propsError });
 
-    const scriptChanged = !previous || previous.doc.script?.body.text !== doc.script?.body.text;
+    const scriptChanged = !previous || previous.draft !== draft ||
+      (!draft && previous.doc.script?.body.text !== doc.script?.body.text);
     // The logic class reads its renderer through this holder, so a template-only
     // change swaps the renderer under the same class (and keeps state).
     const rendererRef = scriptChanged ? { current: (() => null) as TemplateRenderer } : previous.rendererRef;
     const unit: Unit = {
       path,
       doc,
-      model: parseTemplate(doc.template?.text ?? ''),
+      draft,
+      model: parseTemplate(doc.template?.text ?? fragment),
       Logic: previous?.Logic as DCLogicClass,
       logicVersion: previous?.logicVersion ?? 0,
       rendererRef,
       defaults: defaultProps(doc.props),
       errors,
     };
-    rendererRef.current = (values, logic) => renderTemplate(unit.model, values, this.host(unit, depth, logic));
+    rendererRef.current = (values, logic) => {
+      const inputs = draft ? { ...unit.defaults, ...(depth === 0 && this.overrides), ...values } : values;
+      return renderTemplate(unit.model, inputs, this.host(unit, depth, logic));
+    };
 
     if (scriptChanged) {
       const Base = createLogicBase(() => rendererRef.current, { remade: previous !== null, onDraw: () => this.marks.afterDraw() });
       try {
-        unit.Logic = doc.script ? evaluateLogic(doc.script.body.text, Base, React, path) : Base;
+        unit.Logic = doc.script && !draft ? evaluateLogic(doc.script.body.text, Base, React, path) : Base;
       } catch (error) {
         errors.push({ source: 'script', message: error instanceof Error ? error.message : String(error) });
         unit.Logic = Base;
@@ -296,7 +307,7 @@ class Board implements BoardApi {
       stamp: depth === 0,
       directMounts: this.marks.available,
       redraw: holder ? () => (holder as unknown as ReactComponent).forceUpdate() : undefined,
-      streaming: false,
+      streaming: unit.draft,
       importComponent: (name) => this.importComponent(unit, name, depth),
       globalComponent: (path) => this.globalComponent(path),
       globalError: (path) => {
@@ -978,7 +989,8 @@ class Board implements BoardApi {
         const save = (event.metaKey || event.ctrlKey) && !event.altKey && (event.code === 'KeyS' || event.key.toLowerCase() === 's');
         const always = save || event.key === 'F6';
         if (this.text.active) {
-          if (always) {
+          const tab = event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing && event.keyCode !== 229;
+          if (always || tab) {
             event.stopPropagation();
             forward();
           } else if (this.text.keydown(event)) event.stopPropagation();

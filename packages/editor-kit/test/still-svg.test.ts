@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { STILL_CSS, stillSvgText } from '../src/lib/still-svg.ts';
+import { STILL_CSS, stillSvgText } from '../src/still-svg.ts';
 
 const svg = (inner: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${inner}</svg>`;
 const style = `<style xmlns="http://www.w3.org/2000/svg">${STILL_CSS}</style>`;
 const still = (inner: string): string => svg(`${style}${inner}`);
 
 describe('still SVG pictures', () => {
+  it('does not append a style outside a self-closing SVG', () => {
+    const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>';
+    assert.equal(stillSvgText(icon), icon);
+  });
+
   it('finishes CSS animations at once', () => {
     assert.equal(stillSvgText(svg('<rect/>')), still('<rect/>'));
   });
@@ -34,6 +39,14 @@ describe('still SVG pictures', () => {
     assert.equal(stillSvgText(svg(named)), still(named));
     const scaled = '<rect width="2" height="2" transform="scale(0)"><animateTransform attributeName="transform" type="scale" values="0;1" dur="1s" repeatCount="indefinite"/></rect>';
     assert.equal(stillSvgText(svg(scaled)), still(scaled));
+  });
+
+  it('respects inline priority when judging whether a fade is needed for visibility', () => {
+    const fade = '<animate attributeName="opacity" values="0;1" dur="1s" repeatCount="indefinite"/>';
+    const shape = `<circle r="4" style="opacity: 0 ! IMPORTANT; opacity: 1">${fade}</circle>`;
+    assert.equal(stillSvgText(svg(shape)), still(shape));
+    const shown = shape.replace('opacity: 1', 'opacity: 1!important');
+    assert.equal(stillSvgText(svg(shown)), still(shown.replace(fade, '')));
   });
 
   it('keeps the other never-ending motion of an element that keeps running, but not after a fade', () => {

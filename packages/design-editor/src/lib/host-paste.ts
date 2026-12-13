@@ -1,3 +1,4 @@
+import { uiFormat, uiText } from '../i18n/locale.ts';
 /**
  * What a paste from another app holds when it brings no files: pictures
  * written into its HTML as data: URLs, words, or nothing usable at all
@@ -5,8 +6,8 @@
  */
 
 export const PASTE_SAYS = {
-  nothing: 'That app didn’t share anything to paste. Try a screenshot instead.',
-  textOnly: 'Only the text was pasted. Copy images on their own to add them.',
+  nothing: uiText('That app didn\u2019t share anything to paste. Try a screenshot instead.'),
+  textOnly: uiText('Only the text was pasted. Copy images on their own to add them.'),
 } as const;
 
 /** At most this many images are placed from one paste or drop; the rest are named in a notice. */
@@ -14,7 +15,7 @@ export const MAX_PLACED_IMAGES = 6;
 
 /** The notice when a paste or drop holds more images than are placed. */
 export function placedFirstNotice(count: number): string {
-  return count === 1 ? 'Placing only the first image. Add the rest separately.' : `Placing the first ${count} images. Add the rest separately.`;
+  return count === 1 ? uiText('Placing only the first image. Add the rest separately.') : uiFormat`Placing the first ${count} images. Add the rest separately.`;
 }
 
 /** HTML larger than this is not looked through. */
@@ -134,4 +135,4 @@ const UNDRAWABLE: readonly { format: 'HEIC' | 'TIFF'; types: string[]; endings: 
 ];
 
 /** The notice for a picture in such a format. */
-export const unopenableNotice = (format: string): string => `${format} files can’t be opened here. Save as JPEG or PNG and try again.`;
+export const unopenableNotice = (format: string): string => uiFormat`${format} files can\u2019t be opened here. Save as JPEG or PNG and try again.`;

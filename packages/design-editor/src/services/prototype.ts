@@ -1,5 +1,5 @@
 /**
- * Prototype view (the View control's "Prototype"): the canvas shows one
+ * Prototype view (Play): the canvas shows one
  * screen, hides every other artboard and note, and fits the screen. The
  * screen plays while the properties panel is closed; opening the panel edits
  * it. Canvas goes back to the whole page, at the camera it had.
@@ -16,6 +16,8 @@ import { MIN_ZOOM, NO_SELECTION, useView, type Camera, type Selection } from '..
 import { prototypeScreens, screenCamera, screenOnPage, screenView, shownOnCanvas, startScreen, type ScreenGroup } from '../lib/prototype-screens.ts';
 import { selectedBoardsOf } from '../lib/selection.ts';
 import { pendingFit, viewportSize, zoomToFit } from './viewport.ts';
+import { commitTextEdit } from './text-commit.ts';
+import { commitNoteTyping } from './note-typing.ts';
 import { boardApi } from './frames.ts';
 
 /** The camera the canvas had when Prototype view started, and on which page. */
@@ -70,6 +72,8 @@ export function openScreen(file: string, keepSelection = false, byLink = false):
   const { canvas } = useDocument.getState();
   const entry = canvas.boards[file];
   if (!entry || entry.frameless) return;
+  if (!commitTextEdit()) return;
+  commitNoteTyping();
   if (byLink && trail) trail.reached.add(file);
   else trail = { start: file, reached: new Set() };
   let view = useView.getState();
@@ -88,11 +92,18 @@ export function openScreen(file: string, keepSelection = false, byLink = false):
   fitScreen();
 }
 
-/** Starts Prototype view on a selected screen, the last one shown, or the page's first. */
+function focusPlayControl(label: 'back' | 'play'): void {
+  requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-play-control="${label}"]`)?.focus({ preventScroll: true }));
+}
+
 export function enterPrototype(): void {
   const view = useView.getState();
-  const file = startScreen(screensNow(), selectedBoardsOf(view.selection), view.lastScreen, view.page);
-  if (file) openScreen(file, true);
+  if (view.screen) return;
+  const { canvas } = useDocument.getState();
+  const file = startScreen(screensNow(), selectedBoardsOf(view.selection), view.lastScreen, view.page, canvas.boards, view.playing);
+  if (!file) return;
+  openScreen(file);
+  focusPlayControl('back');
 }
 
 /**
@@ -114,10 +125,11 @@ export function exitPrototype(keepCamera?: boolean): void {
   else zoomToFit();
 }
 
-/** Canvas or Prototype, from the View control. */
-export function setCanvasView(next: 'canvas' | 'prototype'): void {
-  if (next === 'prototype') enterPrototype();
-  else exitPrototype();
+export function backToCanvas(): void {
+  if (!commitTextEdit()) return;
+  commitNoteTyping();
+  exitPrototype();
+  focusPlayControl('play');
 }
 
 /** Fill (the screen takes the whole canvas while it plays) or Fit (its own size, scaled down to fit). */

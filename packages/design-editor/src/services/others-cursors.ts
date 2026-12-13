@@ -3,15 +3,16 @@
  * browser, kept between visits, switched from the canvas menu.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { create } from 'zustand';
 import { announce } from './announce.ts';
 
 const KEY = 'open-artifacts:design:others-cursors';
 
 export const OTHERS_CURSORS = {
-  item: 'Show others’ cursors',
-  shown: 'Others’ cursors shown',
-  hidden: 'Others’ cursors hidden',
+  item: uiText('Show others\u2019 cursors'),
+  shown: uiText('Others\u2019 cursors shown'),
+  hidden: uiText('Others\u2019 cursors hidden'),
 } as const;
 
 const stored = (): boolean => {

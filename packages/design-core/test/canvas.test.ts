@@ -16,6 +16,7 @@ import {
   restackBoards,
   notesOnPage,
   normalizeCanvas,
+  parseCanvas,
   placeNewBoard,
   serializeCanvas,
   validateViewContext,
@@ -40,6 +41,27 @@ class Component extends DCLogic {}
 `;
 
 describe('canvas', () => {
+  it('keeps a chosen thumbnail across layout changes and removes it if the board disappears', () => {
+    const cover = 'feature/Cover.dc.html';
+    const base = normalizeCanvas({ boards: { [cover]: { x: 90, y: 120, w: 600, h: 400 } } });
+    const chosen = { ...base, cover };
+    assert.equal(parseCanvas(serializeCanvas(chosen)).canvas.cover, cover);
+    assert.equal(mergeCanvas(base, chosen, { ...base, title: 'New' }).cover, cover);
+    assert.equal(mergeCanvas(base, chosen, emptyCanvas()).cover, undefined);
+    const invalid = { ...chosen, cover: 'Missing.dc.html' };
+    assert.ok(checkDesignProject(new Map([['canvas.json', serializeCanvas(invalid)]])).some(d => d.message.includes('thumbnail') && d.level === 'error'));
+  });
+
+  it('keeps unreadable layout collections out of the save path', () => {
+    for (const malformed of [null, [], { boards: [] }, { notes: { caption: null } }, { pages: {} }, { order: 'Main.dc.html' }]) {
+      const text = JSON.stringify(malformed);
+      const { error } = parseCanvas(text);
+      assert.ok(error, text);
+      assert.ok(checkDesignProject(new Map([['canvas.json', text]])).some(d => d.level === 'error' && d.message === error));
+    }
+    assert.equal(parseCanvas('{}').error, null);
+  });
+
   it('normalizes and keeps unknown keys', () => {
     const canvas = normalizeCanvas({ v: 3, boards: { 'A.dc.html': { x: 0, y: 0, w: 10, h: 99999, custom: 1 } }, order: ['B.dc.html'], extra: { keep: true } });
     assert.deepEqual(canvas.order, ['A.dc.html']);

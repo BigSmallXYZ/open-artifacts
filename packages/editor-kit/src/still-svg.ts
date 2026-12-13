@@ -75,9 +75,16 @@ const isZero = (value: string): boolean => /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d
 function drawnValue(tag: Tag, attribute: string): string {
   const style = tag.attributes.get('style') ?? '';
   let fromStyle: string | undefined;
+  let priority = false;
   for (const declaration of style.split(';')) {
     const colon = declaration.indexOf(':');
-    if (colon > 0 && declaration.slice(0, colon).trim().toLowerCase() === attribute) fromStyle = declaration.slice(colon + 1).replace(/!\s*important/i, '');
+    if (colon <= 0 || declaration.slice(0, colon).trim().toLowerCase() !== attribute) continue;
+    const value = declaration.slice(colon + 1).trim();
+    const suffix = value.lastIndexOf('!');
+    const important = suffix >= 0 && value.slice(suffix + 1).trim().toLowerCase() === 'important';
+    if (priority && !important) continue;
+    priority = important;
+    fromStyle = priority ? value.slice(0, suffix) : value;
   }
   return (fromStyle ?? tag.attributes.get(attribute) ?? '').trim().toLowerCase();
 }
@@ -146,7 +153,7 @@ function heldAtEnd(animation: Tag, text: string): string {
 export function stillSvgText(svg: string): string {
   const tags = tagsOf(svg);
   const root = tags.find((tag) => tag.name === 'svg');
-  if (!root) return svg;
+  if (!root || root.opened === root.to) return svg;
   const byId = new Map<string, Tag>();
   for (const tag of tags) {
     const id = tag.attributes.get('id');

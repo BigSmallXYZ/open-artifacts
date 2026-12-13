@@ -1,11 +1,11 @@
 /**
  * Pictures that stand still when the person asks for reduced motion: an SVG
- * thumbnail is read, its animations stood still (`lib/still-svg.ts`) and shown
+ * picture is read, its animations stopped (`still-svg.ts`) and shown
  * as a data URL; a blank picture shows until then.
  */
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { BLANK_SVG, stillSvgText, svgDataUrl } from '../lib/still-svg.ts';
+import { BLANK_SVG, stillSvgText, svgDataUrl } from './still-svg.ts';
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
@@ -42,8 +42,11 @@ export function useStillPicture(url: string | null, svg: boolean): string | null
       fetch(wanted, { signal: controller.signal })
         .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
         .then((text) => {
+          if (controller.signal.aborted) return;
           const stood = stillSvgText(text);
-          setStill({ of: wanted, url: stood === text ? null : svgDataUrl(stood) });
+          const hash = wanted.indexOf('#');
+          const fragment = hash < 0 ? '' : wanted.slice(hash);
+          setStill({ of: wanted, url: stood === text ? null : svgDataUrl(stood) + fragment });
         })
         .catch(() => {
           if (controller.signal.aborted) return;

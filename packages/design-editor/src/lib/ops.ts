@@ -10,6 +10,7 @@
  * path disagree) is dropped instead of landing on the wrong element.
  */
 
+import { attributeBlock, linkBlock } from './link-edit.ts';
 import { writeChange, type ThemeChange } from './theme/apply.ts';
 import type { Look } from './theme/look.ts';
 import {
@@ -50,6 +51,7 @@ import {
   type TemplateModel,
 } from '@openartifactsai/dc';
 import { knownWords } from './text-edit.ts';
+import { blockedText, protectedFields, textField } from './find-source.ts';
 import { lockSplices, withoutLocks } from './locks.ts';
 import { pageFillSplices, type PageFillEdit } from './page-fill.ts';
 import { PICTURE_SLOT_ATTRIBUTE, slotTakenBy } from './picture-slot.ts';
@@ -59,6 +61,19 @@ import { toolSplices, type ToolsPlan } from './tweaks/apply.ts';
 export interface Address {
   tid: number;
   path: number[];
+}
+
+export interface TextDefault {
+  field: string;
+  before: string;
+  after: string;
+}
+
+export interface TextChange {
+  target: Address;
+  child: number;
+  before: string;
+  after: string;
 }
 
 /** One recorded edit. */
@@ -73,6 +88,8 @@ export type BoardOp =
   | { kind: 'theme'; change: ThemeChange; looks: Look[]; holdStatus: boolean }
   | { kind: 'attr'; target: Address; name: string; value: string | null }
   | { kind: 'text'; target: Address; text: string }
+  /** Literal changes to text runs. Replay only while the same words are still there. */
+  | { kind: 'words'; edits: TextChange[]; defaults?: TextDefault[] }
   /**
    * The element's content replaced by edited rich text (sanitized here); a
    * `<p>` that now holds a list or paragraphs becomes a `<div>`. `words`:
@@ -265,8 +282,19 @@ export function applyOp(source: string, op: BoardOp): OpResult | null {
       }
       case 'attr': {
         const element = resolveElement(model, op.target.tid, op.target.path);
-        if (!element) return null;
+        if (!element || attributeBlock(element, op.name)) return null;
         splices = setAttribute(model, element, op.name, op.value);
+        break;
+      }
+      case 'words': {
+        splices = [];
+        for (const change of op.edits) {
+          const element = resolveElement(model, change.target.tid, change.target.path);
+          if (!element || blockedText(element)) return null;
+          const node = element.children[change.child];
+          if (node?.type !== 'text' || node.value !== change.before) return null;
+          splices.push({ start: node.start, end: node.end, text: escapeText(change.after) });
+        }
         break;
       }
       case 'text': {
@@ -310,7 +338,7 @@ export function applyOp(source: string, op: BoardOp): OpResult | null {
       }
       case 'linkText': {
         const element = resolveElement(model, op.target.tid, op.target.path);
-        if (!element || element.closeStart <= element.openEnd || element.tag === 'a') return null;
+        if (!element || element.closeStart <= element.openEnd || element.tag === 'a' || linkBlock(element, true)) return null;
         splices = [
           { start: element.openEnd, end: element.openEnd, text: `<a ${formatAttribute('href', op.href)}>` },
           { start: element.closeStart, end: element.closeStart, text: '</a>' },
@@ -389,6 +417,21 @@ export function applyOp(source: string, op: BoardOp): OpResult | null {
   }
 
   const template = applySplices(model.text, splices);
+  if (op.kind === 'words') {
+    // Source edits and values share one replay guard. Do not overwrite a field edited or locked in the meantime.
+    let updated = replaceTemplate(doc, template);
+    if (op.defaults?.length) {
+      if (!doc.script || !doc.props) return null;
+      const next = { ...doc.props };
+      const locked = protectedFields(model);
+      for (const { field, before, after } of op.defaults) {
+        if (locked.has(field) || textField(next, field) !== before) return null;
+        next[field] = { ...next[field]!, default: after };
+      }
+      updated = replaceProps(parseDcDocument(updated), next);
+    }
+    return { source: updated, created: [] };
+  }
   const after = parseTemplate(template);
   let created =
     op.kind === 'style' || op.kind === 'styles' || op.kind === 'attr' || op.kind === 'lock' || op.kind === 'text' || op.kind === 'importText' || op.kind === 'pageFill' || op.kind === 'tools'

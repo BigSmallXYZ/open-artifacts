@@ -16,7 +16,7 @@
  */
 
 import { canvasArea, SAFE_CANVAS_AREA } from './canvas-area.ts';
-import { elementSvg, foreignObjectSvg, loadSvgImage, maxCaptureScale, SVG_NS, type CaptureLimits } from './capture.ts';
+import { BLANK_GIF, elementSvg, foreignObjectSvg, loadSvgImage, maxCaptureScale, SVG_NS, type CaptureLimits } from './capture.ts';
 import { embeddedFontCss, type EmbeddedFonts } from './font-embed.ts';
 import { cssUrls } from './fonts.ts';
 import { blobToDataUrl } from './pictures.ts';
@@ -329,7 +329,9 @@ const portable = (value: string) => !/var\(|env\(|attr\(/.test(value) && !/url\(
 async function dataUrl(url: string): Promise<string | null> {
   if (url.startsWith('data:')) return url;
   try {
-    const blob = await (await fetch(url)).blob();
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const blob = await response.blob();
     if (!blob.type.startsWith('image/')) return null;
     return await blobToDataUrl(blob).catch(() => null);
   } catch {
@@ -513,12 +515,24 @@ export function standaloneHtml(element: Element): string {
   return standalone(element).html.replace(IMAGE_TOKEN, (_m, encoded: string) => escapeAttr(decodeURIComponent(encoded)));
 }
 
-/** The element as standalone HTML, images inlined as data URLs. */
-export async function captureHtml(element: Element, mode: CaptureHtmlMode = 'clipboard'): Promise<string> {
+/** Standalone HTML with embedded pictures. Supply onMissing to blank unreadable images instead of retaining their addresses. */
+export async function captureHtml(
+  element: Element,
+  mode: CaptureHtmlMode = 'clipboard',
+  onMissing?: (count: number) => void,
+): Promise<string> {
   const { html, images } = standalone(element, mode);
   const urls = new Map(await Promise.all([...images].map(async (src) => [src, await dataUrl(src)] as const)));
-  return html.replace(IMAGE_TOKEN, (_m, encoded: string) => {
+  let missing = 0;
+  const output = html.replace(IMAGE_TOKEN, (_m, encoded: string) => {
     const src = decodeURIComponent(encoded);
-    return escapeAttr(urls.get(src) ?? src);
+    const data = urls.get(src);
+    if (!data && onMissing) {
+      missing++;
+      return BLANK_GIF;
+    }
+    return escapeAttr(data ?? src);
   });
+  if (missing) onMissing?.(missing);
+  return output;
 }

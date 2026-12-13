@@ -1,10 +1,7 @@
-# Reading a new canvas through
+# Reviewing a new canvas from its files
 
-Creating, step 7: done once, after `open-artifacts check` reports no errors and before your last message. The canvas
-is already open in the person's browser, so nobody waits on it.
-
-This is a reading pass. Never render, screenshot or open the canvas for it (no Playwright, headless browser or
-installs).
+Use this fallback at step 7 after a clean `open-artifacts check` if the session has no visual review procedure
+or lacks the tools it needs. Work from the files. In your report, make clear that you reviewed the source.
 
 1. Take each artboard's source from the top and lay it out in your head the way a browser would.
 2. For every block of text, work out from its box width and `font-size` how many lines it breaks into. Lines times

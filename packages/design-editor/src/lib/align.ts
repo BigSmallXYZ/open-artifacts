@@ -3,22 +3,23 @@
  * inside its parent.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { alignInfo, type AlignAction, type AlignBox } from '@openartifactsai/editor-kit';
 
 export { ALIGN_ACTIONS, alignActionOfKey, alignInfo, alignOffsets, alignShortcut, isAligned, type AlignAction, type AlignBox, type AlignInfo } from '@openartifactsai/editor-kit';
 
 /** Announced when every box already sits on the line. */
-export const ALREADY_ALIGNED = 'Already aligned';
+export const ALREADY_ALIGNED = uiText('Already aligned');
 /** Refused: the elements are not placed with offsets. `position` / `absolute` name the Position row and its option. */
-export const notPositionedMessage = (position: string, absolute: string): string => `Nothing moved. Set ${position} to ${absolute} on these elements to line them up.`;
+export const notPositionedMessage = (position: string, absolute: string): string => uiFormat`Nothing moved. Set ${position} to ${absolute} on these elements to line them up.`;
 /** The strip's popup of align actions. */
-export const ALIGN_ITEMS = 'Align items';
+export const ALIGN_ITEMS = uiText('Align items');
 /** Why the strip's popup is off: the elements are not placed with offsets. */
-export const notAlignedTogetherMessage = (position: string, absolute: string): string => `Set ${position} to ${absolute} on these elements to line them up.`;
+export const notAlignedTogetherMessage = (position: string, absolute: string): string => uiFormat`Set ${position} to ${absolute} on these elements to line them up.`;
 /** The popup's name, with why it is off when it is. */
 export const alignItemsTip = (refused: string | null): string => (refused === null ? ALIGN_ITEMS : `${ALIGN_ITEMS}. ${refused}`);
 /** Refused: a box between them and the artboard turns, flips or stretches them. */
-export const TRANSFORMED_MESSAGE = 'One or more of these is inside something rotated, flipped or stretched, so nothing moved.';
+export const TRANSFORMED_MESSAGE = uiText('One or more of these is inside something rotated, flipped or stretched, so nothing moved.');
 
 const tenth = (value: number): number => {
   const rounded = Math.round(value * 10) / 10;
@@ -30,8 +31,8 @@ export type DistributeAxis = 'x' | 'y';
 
 /** Name and announcement of each spacing action. */
 export const DISTRIBUTE: Record<DistributeAxis, { label: string; done: string }> = {
-  x: { label: 'Distribute horizontally', done: 'Distributed horizontally' },
-  y: { label: 'Distribute vertically', done: 'Distributed vertically' },
+  x: { label: uiText('Distribute horizontally'), done: uiText('Distributed horizontally') },
+  y: { label: uiText('Distribute vertically'), done: uiText('Distributed vertically') },
 };
 
 /** Spacing needs this many boxes: the first and last stay, the ones between move. */
@@ -89,15 +90,15 @@ export interface ParentAlign {
 }
 
 /** Names of the panel controls the reasons point to. */
-const NAMES = { position: 'Position', absolute: 'Absolute', fixedPosition: 'Fixed', fixedSize: 'Fixed', align: 'Align', advanced: 'Code', offsets: 'Offsets' };
+const NAMES = { position: uiText('Position'), absolute: uiText('Absolute'), fixedPosition: uiText('Fixed'), fixedSize: uiText('Fixed'), align: uiText('Align'), advanced: uiText('Code'), offsets: uiText('Offsets') };
 
 /**
  * Why a component's align buttons are off. A component keeps only its place and size from its own style, so the
  * margins the in-flow and centring actions write would do nothing: it lines up by its offsets alone.
  */
 export const COMPONENT_ALIGN = {
-  inFlow: `Set ${NAMES.position} to ${NAMES.absolute} first. A component ignores margins and aligns only by ${NAMES.offsets}.`,
-  centers: 'A component ignores margins, so it can’t be centered.',
+  inFlow: uiFormat`Set ${NAMES.position} to ${NAMES.absolute} first. A component ignores margins and aligns only by ${NAMES.offsets}.`,
+  centers: uiText('A component ignores margins, so it can\u2019t be centered.'),
 } as const;
 
 const isPositioned = (position: string) => position === 'absolute' || position === 'fixed';
@@ -118,15 +119,15 @@ export function parentAlign(subjects: readonly AlignSubject[], options: { readOn
   const many = subjects.length > 1;
   const components = subjects.length > 0 && subjects.every((s) => s.component);
   const shared = (reason: string | null): string | null => {
-    if (options.readOnly) return 'Read-only selection';
+    if (options.readOnly) return uiText('Read-only selection');
     if (options.blocked) return options.blocked;
-    if (!first) return 'Nothing selected';
+    if (!first) return uiText('Nothing selected');
     if (components && !subjects.every((s) => isPositioned(s.position))) return COMPONENT_ALIGN.inFlow;
-    if (many && subjects.some((s) => isPositioned(s.position) !== positioned)) return 'The selection mixes positioned and in-flow elements — align them one at a time';
-    if (many && subjects.some((s) => (s.inline.transform ?? '') !== (i.transform ?? ''))) return 'The selected elements carry different transforms — align them one at a time';
-    if (subjects.some((s) => s.translated)) return `This element is shifted with the translate property — remove it (${NAMES.advanced}) or align it by hand`;
+    if (many && subjects.some((s) => isPositioned(s.position) !== positioned)) return uiText('The selection mixes positioned and in-flow elements \u2014 align them one at a time');
+    if (many && subjects.some((s) => (s.inline.transform ?? '') !== (i.transform ?? ''))) return uiText('The selected elements carry different transforms \u2014 align them one at a time');
+    if (subjects.some((s) => s.translated)) return uiFormat`This element is shifted with the translate property \u2014 remove it (${NAMES.advanced}) or align it by hand`;
     // A positioned element is out of its parent's flow: a flex or grid parent doesn't place it.
-    if (!positioned && subjects.some((s) => s.parentDisplay.includes('flex') || s.parentDisplay.includes('grid'))) return `Placed by its parent — select the parent and use its ${NAMES.align}`;
+    if (!positioned && subjects.some((s) => s.parentDisplay.includes('flex') || s.parentDisplay.includes('grid'))) return uiFormat`Placed by its parent \u2014 select the parent and use its ${NAMES.align}`;
     if (many && !positioned) return 'In-flow elements align one at a time — select one';
     return reason;
   };
@@ -135,7 +136,7 @@ export function parentAlign(subjects: readonly AlignSubject[], options: { readOn
     if (many && subjects.some((s) => s.inline[axis] !== i[axis])) return `the selected elements need one shared ${NAMES.fixedSize} ${axis}`;
     return null;
   };
-  const flowReason = !positioned && first ? (subjects.some((s) => s.display !== 'block') ? 'Only block elements can be aligned this way' : sizeReason('width')) : null;
+  const flowReason = !positioned && first ? (subjects.some((s) => s.display !== 'block') ? uiText('Only block elements can be aligned this way') : sizeReason('width')) : null;
   const vertical = positioned ? null : `position it first (${NAMES.absolute} or ${NAMES.fixedPosition}) to align it vertically`;
   const h: Record<'left' | 'hcenter' | 'right', ParentAlign> = positioned
     ? {

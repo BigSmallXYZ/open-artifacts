@@ -19,7 +19,7 @@ import {
   type ShrinkPlan,
   type ShrinkProbe,
 } from '../src/video-shrink/plan.ts';
-import { cancelShrink, EncoderMissing, queueShrink, setShrinkWorkerFactory, ShrinkCancelled, ShrinkFailed, useVideoShrink, type ShrinkWorkerPort } from '../src/video-shrink/queue.ts';
+import { cancelShrink, EncoderMissing, queueShrink, shrinkCancelled, setShrinkWorkerFactory, ShrinkCancelled, ShrinkFailed, useVideoShrink, type ShrinkWorkerPort } from '../src/video-shrink/queue.ts';
 import type { ShrinkAnswer, ShrinkJob } from '../src/video-shrink/protocol.ts';
 
 const probe = (change: Partial<ShrinkProbe> = {}): ShrinkProbe => ({ width: 1920, height: 1080, duration: 20, fps: 60, decodable: true, codec: 'avc', sound: true, ...change });
@@ -221,6 +221,18 @@ describe('shrink queue', () => {
     assert.equal(useVideoShrink.getState().jobs.length, 1);
     ticket.placed();
     assert.equal(ticket.resume(), false);
+    assert.equal(useVideoShrink.getState().jobs.length, 0);
+  });
+
+  it('a cancellation after encoding still prevents placement and cannot be resumed', async () => {
+    fakeWorkers((job) => (job.kind === 'probe' ? [{ kind: 'probed', probe: probe() }] : [encoded(1000)]));
+    const ticket = queueShrink(source());
+    await ticket.result;
+    assert.equal(shrinkCancelled(ticket.id), false);
+    cancelShrink(ticket.id);
+    assert.equal(shrinkCancelled(ticket.id), true);
+    assert.equal(ticket.resume(), false);
+    ticket.placed();
     assert.equal(useVideoShrink.getState().jobs.length, 0);
   });
 

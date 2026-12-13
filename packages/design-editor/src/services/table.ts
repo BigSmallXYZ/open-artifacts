@@ -3,6 +3,7 @@
  * the selection bar's Table menu and the canvas menu's Table submenu.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { elementPath, resolveElement } from '@openartifactsai/dc';
 import { toast } from '@openartifactsai/ui';
 import { TABLE_SAYS, cellOf, editTable, hasHeaderRow, tableCommands, tableGrid, type TableCommand, type TableGrid } from '../lib/table-edit.ts';
@@ -11,7 +12,8 @@ import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
 import { templateOf } from './agent.ts';
 import { announce } from './announce.ts';
-import { edit } from './commands.ts';
+import { edit, startTextEdit } from './commands.ts';
+import { commitTextEdit } from './text-commit.ts';
 
 /** The one selected cell (or the one element selected inside a cell) and its table, or null. */
 export function selectedTable(): { board: string; grid: TableGrid; commands: TableCommand[]; header: boolean } | null {
@@ -25,6 +27,29 @@ export function selectedTable(): { board: string; grid: TableGrid; commands: Tab
   const cell = cellOf(resolveElement(model, item.tid, item.path));
   const grid = cell ? tableGrid(cell) : null;
   return grid ? { board: only.board, grid, commands: tableCommands(grid), header: hasHeaderRow(grid) } : null;
+}
+
+/**
+ * Tab ends a text edit. In a table, continue at the neighboring cell in reading order.
+ * Re-read the tree after writing as markup added in the first cell can renumber all later elements.
+ */
+export function tabFromText(backward: boolean): void {
+  const active = useView.getState().textEdit;
+  const table = selectedTable();
+  if (!commitTextEdit() || !table || table.board !== active?.board) return;
+  const { board, grid } = table;
+  const ordinal = grid.row * grid.rows[0]!.cells.length + grid.col + (backward ? -1 : 1);
+  const { selection } = useView.getState();
+  requestAnimationFrame(() => {
+    const view = useView.getState();
+    if (view.textEdit || view.selection !== selection) return;
+    const current = selectedTable();
+    if (!current || current.board !== board) return;
+    const cell = current.grid.rows.flatMap((row) => row.cells)[ordinal];
+    if (!cell) return;
+    const model = templateOf(useDocument.getState().boards[board]!.source!);
+    startTextEdit(board, { tid: model.tidOf.get(cell)!, path: elementPath(model, cell), instance: 0 });
+  });
 }
 
 /** Runs a row or column command on the selected cell's table; the cell where the change is gets selected. Edits sharing `coalesce` are one undo step; `quiet` says nothing. */
@@ -57,12 +82,18 @@ export type TableAxis = 'row' | 'col';
 
 /** Words of the row and column handles. */
 export const TABLE_HANDLE_WORDS = {
-  name: (axis: TableAxis) => (axis === 'row' ? 'Row options' : 'Column options'),
-  tip: (axis: TableAxis, moves: boolean) => (axis === 'row' ? (moves ? 'Click for row options · drag to move' : 'Click for row options') : moves ? 'Click for column options · drag to move' : 'Click for column options'),
-  remove: (axis: TableAxis, count: number) => `Delete ${count} ${axis === 'row' ? (count === 1 ? 'row' : 'rows') : count === 1 ? 'column' : 'columns'}`,
-  chosen: (axis: TableAxis, count: number) => `${count} ${axis === 'row' ? (count === 1 ? 'row' : 'rows') : count === 1 ? 'column' : 'columns'} selected`,
-  removed: (axis: TableAxis, count: number) => `${count} ${axis === 'row' ? (count === 1 ? 'row' : 'rows') : count === 1 ? 'column' : 'columns'} deleted`,
-  moved: (axis: TableAxis) => (axis === 'row' ? 'Row moved' : 'Column moved'),
+  name: (axis: TableAxis) => (axis === 'row' ? uiText('Row options') : uiText('Column options')),
+  tip: (axis: TableAxis, moves: boolean) => (axis === 'row' ? (moves ? uiText('Click for row options \u00b7 drag to move') : uiText('Click for row options')) : moves ? uiText('Click for column options \u00b7 drag to move') : uiText('Click for column options')),
+  remove: (axis: TableAxis, count: number) => axis === 'row'
+    ? count === 1 ? uiText('Delete 1 row') : uiFormat`Delete ${count} rows`
+    : count === 1 ? uiText('Delete 1 column') : uiFormat`Delete ${count} columns`,
+  chosen: (axis: TableAxis, count: number) => axis === 'row'
+    ? count === 1 ? uiText('1 row selected') : uiFormat`${count} rows selected`
+    : count === 1 ? uiText('1 column selected') : uiFormat`${count} columns selected`,
+  removed: (axis: TableAxis, count: number) => axis === 'row'
+    ? count === 1 ? uiText('1 row deleted') : uiFormat`${count} rows deleted`
+    : count === 1 ? uiText('1 column deleted') : uiFormat`${count} columns deleted`,
+  moved: (axis: TableAxis) => (axis === 'row' ? uiText('Row moved') : uiText('Column moved')),
 };
 
 /** The commands a row's or a column's options offer, in menu order. */

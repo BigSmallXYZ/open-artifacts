@@ -138,6 +138,11 @@ describe('shell model', () => {
     }
     assert.equal(new URL(pageAddress(boot, address + '#page=review&x=1')!).hash, '#page=review');
     assert.equal(new URL(pageAddress(boot, address + '#artboard-a=b')!).hash, '');
+    const localized = new URL(pageAddress(boot, address + '?lang=fr-CA&private=1#page-review')!);
+    assert.equal(localized.searchParams.get('lang'), 'fr-CA');
+    assert.equal(localized.searchParams.has('private'), false);
+    assert.equal(localized.hash, '#page-review');
+    assert.equal(new URL(pageAddress({ ...boot, type: 'page' }, address + '?lang=fr-CA')!).searchParams.has('lang'), false);
   });
 
   it('keeps a design place link in a link given out, and only the page of any other fragment', () => {

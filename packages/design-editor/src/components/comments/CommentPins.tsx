@@ -9,6 +9,7 @@ import { useCallback, useEffect, type ReactNode } from 'react';
 import { CommentCapture as SharedCapture, CommentPins as SharedPins } from '@openartifactsai/editor-kit/react';
 import type { DesignAnchor } from '../../lib/comment-anchors.ts';
 import { useDocument } from '../../state/document.ts';
+import { pinChoice } from '../../services/comments.ts';
 import { useView } from '../../state/view.ts';
 import { useAgent } from '../../services/agent.ts';
 import { anchorAt, designComments, draggedArea, highlightOf, pinContext, placeOnPage } from '../../services/comments.ts';
@@ -61,6 +62,7 @@ export function CommentPins(): ReactNode {
   const canvas = useDocument((s) => s.canvas);
   const boards = useDocument((s) => s.boards);
   const agent = useAgent((s) => s.status);
+  const hidden = pinChoice.usePinsChoice(s => s.hidden);
   const hasPins = designComments.store((s) => s.available && (s.threads.length > 0 || s.draft !== null));
   const camera = useLiveCamera(mode === 'canvas' && hasPins);
   // Pins move with the page, the canvas, artboard sources and their layout.
@@ -68,6 +70,7 @@ export function CommentPins(): ReactNode {
   if (mode !== 'canvas') return null;
   return (
     <SharedPins<DesignAnchor>
+      hideIdle={hidden}
       comments={designComments}
       camera={camera}
       viewport={viewportSize}

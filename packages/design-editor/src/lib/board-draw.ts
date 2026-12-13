@@ -4,6 +4,7 @@
  * corner radius new rectangles take.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import type { HtmlElement } from '@openartifactsai/dc';
 import { acceptsChildren } from './outline.ts';
 import { dashArray } from './notes.ts';
@@ -83,12 +84,12 @@ export const PLACE_NOUNS: Record<Exclude<PlaceTool, 'frame'> | 'pen', string> = 
 };
 
 /** The refusal when the artboard under the pointer has not loaded. */
-export const notLoadedMessage = (tool: keyof typeof PLACE_NOUNS): string => `That artboard didn’t load — pick another one to add ${PLACE_NOUNS[tool]}.`;
-export const PATH_TOO_LARGE = 'That path is too large to keep. Draw it smaller, or in pieces.';
-export const PATH_FAILED = 'Couldn’t add that path to the artboard. Try again.';
-export const PLACE_FAILED = 'Couldn’t place the element. Try again.';
-export const EMPTY_TEXT_REMOVED = 'Empty text box removed';
-export const TABLE_OUTSIDE = 'Click inside an artboard to add a table.';
+export const notLoadedMessage = (tool: keyof typeof PLACE_NOUNS): string => uiFormat`That artboard didn\u2019t load \u2014 pick another one to add ${PLACE_NOUNS[tool]}.`;
+export const PATH_TOO_LARGE = uiText('That path is too large to keep. Draw it smaller, or in pieces.');
+export const PATH_FAILED = uiText('Couldn\u2019t add that path to the artboard. Try again.');
+export const PLACE_FAILED = uiText('Couldn\u2019t place the element. Try again.');
+export const EMPTY_TEXT_REMOVED = uiText('Empty text box removed');
+export const TABLE_OUTSIDE = uiText('Click inside an artboard to add a table.');
 
 /** Four corner radii in px: top-left, top-right, bottom-right, bottom-left. */
 export type Corners = readonly [number, number, number, number];

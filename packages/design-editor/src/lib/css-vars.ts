@@ -1,3 +1,4 @@
+import { uiFormat } from '../i18n/locale.ts';
 /**
  * Values written with CSS variables, as the properties panel shows them:
  * the value the element ends up with, and the written value as where it
@@ -100,4 +101,4 @@ export function shownStyle(inline: Readonly<Record<string, string>>, vars: Reado
 }
 
 /** What a field says when its value comes from a variable. */
-export const setFromVariable = (source: string): string => `Set from ${source}. A fixed value you enter replaces it`;
+export const setFromVariable = (source: string): string => uiFormat`Set from ${source}. A fixed value you enter replaces it`;

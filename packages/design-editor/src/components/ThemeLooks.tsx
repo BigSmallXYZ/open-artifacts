@@ -4,6 +4,7 @@
  * by role, each row editing every use of its color.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { Popover } from '@base-ui/react/popover';
 import { Check, ChevronDown } from 'lucide-react';
 import { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
@@ -46,7 +47,7 @@ interface LookOption {
   themes: ThemeCard[];
 }
 
-const GENERIC_NAMES: Record<LookFamily['generic'], string> = { sans: 'Sans-serif', serif: 'Serif', mono: 'Monospace' };
+const GENERIC_NAMES: Record<LookFamily['generic'], string> = { sans: uiText('Sans-serif'), serif: uiText('Serif'), mono: uiText('Monospace') };
 const GENERIC_FACES = ['system-ui', 'sans-serif', 'serif', 'monospace'];
 
 /** A family as people know it: its name, or what kind of face it is when it names none. */
@@ -90,7 +91,7 @@ function lookOptions(tab: ThemeTab): LookOption[] {
     const first = (role: ColorRole): string | undefined => (tab.look === ORIGINAL_LOOK ? tab.rows.find((row) => row.role === role && row.nth === 1)?.value : undefined);
     const background = first('background');
     const paint = paintOf({ background, text: first('text'), accent: first('accent'), surface: first('surface'), muted: first('muted') }, background !== undefined && isDark(background), (color) => color);
-    options.push({ key: ORIGINAL_LOOK, title: 'Original look', faces: '', heading: {}, themes: [{ id: '', name: '', paint }] });
+    options.push({ key: ORIGINAL_LOOK, title: uiText('Original look'), faces: '', heading: {}, themes: [{ id: '', name: '', paint }] });
   }
   for (const look of tab.looks) {
     options.push({ key: look.key, title: look.title, faces: facesOf(look), heading: headingOf(look), themes: look.style.themes.map((theme) => ({ id: theme.id, name: theme.name, paint: themePaint(theme) })) });
@@ -159,8 +160,8 @@ function LookPicker({ tab, options, disabledReason }: { tab: ThemeTab; options: 
   const current = tab.look === MIXED || tab.look === UNHELD ? undefined : options.find((option) => option.key === tab.look);
   const picked = tab.theme === MIXED ? undefined : current?.themes.find((card) => card.id === tab.theme);
   const shown = picked ?? current?.themes[0];
-  const placeholder = tab.look === MIXED || tab.theme === MIXED ? 'Mixed' : 'None';
-  const label = current && current.themes.length > 1 ? `Design system: ${current.title}, ${picked?.name ?? placeholder}` : `Design system: ${current ? current.title : placeholder}`;
+  const placeholder = tab.look === MIXED || tab.theme === MIXED ? uiText('Mixed') : uiText('None');
+  const label = current && current.themes.length > 1 ? uiFormat`Design system: ${current.title}, ${picked?.name ?? placeholder}` : uiFormat`Design system: ${current ? current.title : placeholder}`;
   const blocked = disabledReason !== undefined;
   const pressed = (option: LookOption, card: ThemeCard): boolean => option === current && (card === picked || option.themes.length < 2);
   const anyPressed = options.some((option) => option.themes.some((card) => pressed(option, card)));
@@ -172,7 +173,7 @@ function LookPicker({ tab, options, disabledReason }: { tab: ThemeTab; options: 
           className="relative flex h-9 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[6px] text-[15px] leading-none shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]"
           style={{ background: shown.paint.ground, color: shown.paint.ink }}
         >
-          <span style={current?.heading}>Aa</span>
+          <span style={current?.heading}>{uiText("Aa")}</span>
           <i className="absolute bottom-1 right-1 block size-1.5 rounded-full" style={{ background: shown.paint.accent }} />
         </span>
       ) : (
@@ -229,11 +230,11 @@ function LookPicker({ tab, options, disabledReason }: { tab: ThemeTab; options: 
       />
       <Popover.Portal>
         <Popover.Positioner side="left" align="start" sideOffset={8} collisionPadding={8} className="z-[1000]">
-          <Popover.Popup aria-label="Design system" className="max-h-[min(32rem,70vh)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto rounded-[12px] bg-chrome p-3 text-chrome-fg shadow-chrome-popup outline-none">
+          <Popover.Popup aria-label={uiText("Design system")} className="max-h-[min(32rem,70vh)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto rounded-[12px] bg-chrome p-3 text-chrome-fg shadow-chrome-popup outline-none">
             <span id={hintId} hidden>
-              Arrow keys move between looks.
+              {uiText("Arrow keys move between looks.")}
             </span>
-            <div role="group" aria-label="Design system and theme" aria-describedby={hintId} onKeyDown={moveFocus} className="flex flex-col gap-3">
+            <div role="group" aria-label={uiText("Design system and theme")} aria-describedby={hintId} onKeyDown={moveFocus} className="flex flex-col gap-3">
               {options.map((option, index) => (
                 <div key={option.key} className="flex flex-col gap-1.5">
                   <div className="flex items-baseline justify-between gap-2">
@@ -287,26 +288,26 @@ function LookPicker({ tab, options, disabledReason }: { tab: ThemeTab; options: 
 
 function scopeTitle(tab: ThemeTab): string {
   const n = tab.boards;
-  if (tab.alone && n > 0) return 'This artboard';
-  if (tab.selected) return `${n} selected artboard${n === 1 ? '' : 's'}`;
-  if (n === 0) return 'No artboards on this page';
-  if (n === 1) return 'This page’s artboard';
-  return `All ${n} artboards on this page`;
+  if (tab.alone && n > 0) return uiText('This artboard');
+  if (tab.selected) return n === 1 ? uiText('1 selected artboard') : uiFormat`${n} selected artboards`;
+  if (n === 0) return uiText('No artboards on this page');
+  if (n === 1) return uiText('This page\u2019s artboard');
+  return uiFormat`All ${n} artboards on this page`;
 }
 
 function disabledReasonOf(tab: ThemeTab, options: LookOption[], systems: readonly InstalledSystem[]): string | undefined {
-  if (tab.boards === 0) return 'No artboards on this page.';
+  if (tab.boards === 0) return uiText('No artboards on this page.');
   const only = options[0];
   if (options.length > 1 || (only !== undefined && (only.themes.length > 1 || tab.look !== only.key))) return undefined;
-  return systems.length === 0 ? 'This canvas has no design system. Ask the agent to add one.' : 'This canvas has one design system. Ask the agent to add another.';
+  return systems.length === 0 ? uiText('This canvas has no design system. Ask the agent to add one.') : uiText('This canvas has one design system. Ask the agent to add another.');
 }
 
 /** Says which of a look's typefaces show only where an artboard loads them. */
 function typefacesNote(fonts: readonly string[]): string {
   const list = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' }).format(fonts);
   return fonts.length === 1
-    ? `${list} shows only on artboards that load it; elsewhere a similar font is used. Ask the agent to load it.`
-    : `${list} show only on artboards that load them; elsewhere a similar font is used. Ask the agent to load them.`;
+    ? uiFormat`${list} shows only on artboards that load it; elsewhere a similar font is used. Ask the agent to load it.`
+    : uiFormat`${list} show only on artboards that load them; elsewhere a similar font is used. Ask the agent to load them.`;
 }
 
 /** The look of the artboards in reach, with a way to pick another; `extra` goes under it (the system's link and copy state). */
@@ -340,14 +341,16 @@ function ThemeColorRow({ row, swatches, disabled }: { row: ColorRow; swatches: C
   }, [swatches, row.token, row.value]);
   // A color some swatch has shows as that swatch's name (its own token's first); any other as its hex.
   const named = ordered.find((swatch) => swatch.value.toLowerCase() === row.value);
-  const title = `${rowTitle(row)}: ${row.uses} use${row.uses === 1 ? '' : 's'} on ${row.boards} artboard${row.boards === 1 ? '' : 's'}`;
+  const uses = row.uses === 1 ? uiText('1 use') : uiFormat`${row.uses} uses`;
+  const boards = row.boards === 1 ? uiText('1 artboard') : uiFormat`${row.boards} artboards`;
+  const title = uiFormat`${rowTitle(row)}: ${uses} on ${boards}`;
   const contrast = isContrastRow(row);
   return (
     <div className="grid min-h-8 grid-cols-[88px_minmax(0,1fr)] items-center gap-x-2 py-px pl-3 pr-2" title={title}>
       <span className="truncate text-[12px] text-chrome-muted">{label}</span>
       {contrast ? (
         <span id={contrastId} hidden>
-          In contrast areas
+          {uiText("In contrast areas")}
         </span>
       ) : null}
       <ColorPicker
@@ -426,12 +429,12 @@ export function ColorsSection() {
     <>
       {tab.rows.length ? (
         <PSection
-          title="Colors"
+          title={uiText("Colors")}
           action={
             <button
               type="button"
               aria-expanded={open}
-              aria-label={open ? 'Collapse Colors' : 'Expand Colors'}
+              aria-label={open ? uiText('Collapse Colors') : uiText('Expand Colors')}
               onClick={toggle}
               className="flex h-6 items-center gap-1.5 rounded-[6px] px-1 text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg"
             >
@@ -446,8 +449,8 @@ export function ColorsSection() {
                 <ThemeColorRow key={row.id} row={row} swatches={swatches} disabled={readOnly} />
               ))}
               {contrast.length ? (
-                <div role="group" aria-label="Contrast areas">
-                  <div className="px-3 pb-0.5 pt-2 text-[12px] font-medium text-chrome-muted">Contrast areas</div>
+                <div role="group" aria-label={uiText("Contrast areas")}>
+                  <div className="px-3 pb-0.5 pt-2 text-[12px] font-medium text-chrome-muted">{uiText("Contrast areas")}</div>
                   {contrast.map((row) => (
                     <ThemeColorRow key={row.id} row={row} swatches={swatches} disabled={readOnly} />
                   ))}

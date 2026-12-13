@@ -1,9 +1,10 @@
+import { uiText } from '../i18n/locale.ts';
 import type { ReactElement } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { ChromeMenu, ChromeMenuItem } from '@openartifactsai/editor-kit/react';
 import { fontSizeChoices } from '../lib/font-sizes.ts';
 
-const LABEL = 'Common sizes';
+const LABEL = uiText('Common sizes');
 
 /** A caret beside a font-size field: picks one of the common sizes (the current one checked). */
 export function FontSizes({ current, min, max, disabled, onPick }: { current: number | undefined; min?: number; max?: number; disabled?: boolean; onPick(size: number): void }): ReactElement {

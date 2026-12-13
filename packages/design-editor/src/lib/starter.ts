@@ -4,6 +4,7 @@
  * text and (most) a button or body text, ready to be typed over.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import type { Canvas } from '@openartifactsai/design-core';
 import { newBoardSource } from './frame.ts';
 import { contrast, toHex } from './theme/color.ts';
@@ -31,6 +32,13 @@ export const STARTER_SIZES: readonly StarterSize[] = [
   { id: 'letter', title: 'Letter', w: 816, h: 1056, pad: 96, heading: 56, line: 22, justify: 'flex-start', body: 18 },
 ];
 
+export function starterSizes(blank: boolean): readonly StarterSize[] {
+  if (!blank) return STARTER_SIZES;
+  return STARTER_SIZES.map(size => size.id === 'desktop' ? { ...size, h: 900 } : size);
+}
+
+export const starterLabel = (size: StarterSize) => uiText(size.title);
+
 export const STARTER_WORDS = {
   heading: 'Heading',
   line: 'A line of text',
@@ -38,12 +46,12 @@ export const STARTER_WORDS = {
   body: 'Body text goes here. Use it for an introduction, a summary or the first paragraph of a longer piece. It wraps to the width of the page and grows as more words are added.',
 } as const;
 
-export const START_HEADING = 'Nothing here yet';
-export const START_LINE = 'Choose a first artboard.';
+export const START_HEADING = uiText('Nothing here yet');
+export const START_LINE = uiText('Choose a first artboard.');
 /** The line when the canvas has design systems: each card adds the first artboard in one of them. */
-export const START_SYSTEM_LINE = 'Choose a design system to add your first artboard.';
+export const START_SYSTEM_LINE = uiText('Choose a design system to add your first artboard.');
 /** The card that adds the first artboard without a design system. */
-export const PLAIN_CARD = 'Plain';
+export const PLAIN_CARD = uiText('Plain');
 
 const FACE = 'system-ui, sans-serif';
 const INK = '#141414';
@@ -167,7 +175,7 @@ const STARTER_KEYS = new Set(['x', 'y', 'w', 'h', 'title', 'page']);
 export function isUntouchedStarter(canvas: Canvas, source: string | null | undefined, started: { path: string; size: StarterSize; source: string }): boolean {
   const paths = Object.keys(canvas.boards);
   const entry = canvas.boards[started.path];
-  if (paths.length !== 1 || !entry || Object.keys(canvas.notes).length > 0 || canvas.pages.length > 1) return false;
+  if (paths.length !== 1 || !entry || canvas.cover !== undefined || Object.keys(canvas.notes).length > 0 || canvas.pages.length > 1) return false;
   if (entry.w !== started.size.w || entry.h !== started.size.h || entry.title !== started.size.title) return false;
   if (Object.entries(entry).some(([key, value]) => value !== undefined && !STARTER_KEYS.has(key))) return false;
   return source === started.source;

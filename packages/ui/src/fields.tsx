@@ -475,6 +475,8 @@ export interface SliderInputProps {
   mixed?: boolean;
   /** "%": the value reads as a percentage. */
   unit?: string;
+  /** Announce a formatted scale, for example elapsed time and duration. */
+  valueText?: (value: number) => string;
   thumbAlignment?: 'center' | 'edge' | 'edge-client-only';
   look?: SliderLook;
   'aria-label'?: string;
@@ -500,7 +502,7 @@ interface SliderDrag {
  * step, PageUp and PageDown ten, Home and End go to the ends; Space does not
  * scroll the page.
  */
-export function SliderInput({ value, min, max, step = 1, keyStep, onChange, onCommit, disabled, mixed, unit, thumbAlignment, look, ...aria }: SliderInputProps): ReactNode {
+export function SliderInput({ value, min, max, step = 1, keyStep, onChange, onCommit, disabled, mixed, unit, valueText: describe, thumbAlignment, look, ...aria }: SliderInputProps): ReactNode {
   const drag = useRef<SliderDrag | null>(null);
   const root = useRef<HTMLDivElement>(null);
   /** The kind of pointer of the last press that moved the slider. */
@@ -553,7 +555,7 @@ export function SliderInput({ value, min, max, step = 1, keyStep, onChange, onCo
   const single = (next: number | readonly number[]): number => (Array.isArray(next) ? (next[0] ?? min) : (next as number));
   const range = drag.current?.range ?? { min, max, step };
   const parts = { ...SLIDER_LOOK, ...look };
-  const valueText = (_formatted: string, current: number): string => sliderValueText(current, { ...(mixed ? { mixed } : {}), ...(unit ? { unit } : {}) }) ?? _formatted;
+  const valueText = (_formatted: string, current: number): string => describe?.(current) ?? sliderValueText(current, { ...(mixed ? { mixed } : {}), ...(unit ? { unit } : {}) }) ?? _formatted;
   return (
     <BaseSlider.Root
       value={value}

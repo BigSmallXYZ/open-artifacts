@@ -6,6 +6,7 @@
  * cell it is next to with the words left out.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { elementChildren, type HtmlElement, type HtmlNode, type TemplateModel } from '@openartifactsai/dc';
 
 export type TableCommand =
@@ -13,33 +14,33 @@ export type TableCommand =
   | 'move-up' | 'move-down' | 'move-left' | 'move-right' | 'header';
 
 export const TABLE_COMMANDS: Record<TableCommand, string> = {
-  'row-above': 'Insert row above',
-  'row-below': 'Insert row below',
-  'row-delete': 'Delete row',
-  'col-left': 'Insert column left',
-  'col-right': 'Insert column right',
-  'col-delete': 'Delete column',
-  'add-row': 'Add a row',
-  'add-col': 'Add a column',
-  'move-up': 'Row up',
-  'move-down': 'Row down',
-  'move-left': 'Column left',
-  'move-right': 'Column right',
-  header: 'Header row',
+  'row-above': uiText('Insert row above'),
+  'row-below': uiText('Insert row below'),
+  'row-delete': uiText('Delete row'),
+  'col-left': uiText('Insert column left'),
+  'col-right': uiText('Insert column right'),
+  'col-delete': uiText('Delete column'),
+  'add-row': uiText('Add a row'),
+  'add-col': uiText('Add a column'),
+  'move-up': uiText('Row up'),
+  'move-down': uiText('Row down'),
+  'move-left': uiText('Column left'),
+  'move-right': uiText('Column right'),
+  header: uiText('Header row'),
 };
 
 export const TABLE_SAYS = {
-  lastRow: 'A table keeps at least one row',
-  lastColumn: 'A table keeps at least one column',
-  rowAdded: 'Row added',
-  columnAdded: 'Column added',
-  rowDeleted: 'Row deleted',
-  columnDeleted: 'Column deleted',
-  rowMoved: 'Row moved',
-  columnMoved: 'Column moved',
-  headerOn: 'Header row on',
-  headerOff: 'Header row off',
-  notEditable: 'This table’s rows can’t be changed here: it merges cells, or code makes its rows. Ask the agent.',
+  lastRow: uiText('A table keeps at least one row'),
+  lastColumn: uiText('A table keeps at least one column'),
+  rowAdded: uiText('Row added'),
+  columnAdded: uiText('Column added'),
+  rowDeleted: uiText('Row deleted'),
+  columnDeleted: uiText('Column deleted'),
+  rowMoved: uiText('Row moved'),
+  columnMoved: uiText('Column moved'),
+  headerOn: uiText('Header row on'),
+  headerOff: uiText('Header row off'),
+  notEditable: uiText('This table\u2019s rows can\u2019t be changed here: it merges cells, or code makes its rows. Ask the agent.'),
 } as const;
 
 interface Row {

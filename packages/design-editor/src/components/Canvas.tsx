@@ -19,6 +19,7 @@
  * template element under the pointer.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { contains, elementPath, isTextEditable, resolveElement } from '@openartifactsai/dc';
 import {
@@ -41,6 +42,7 @@ import { StartCard } from './StartCard.tsx';
 import { cn, toast } from '@openartifactsai/ui';
 import { useDocument } from '../state/document.ts';
 import { NO_SELECTION, toWorld, useView, type Camera, type ElementSelection, type ViewState } from '../state/view.ts';
+import { commitTextEdit } from '../services/text-commit.ts';
 import { boardApi } from '../services/frames.ts';
 import { addBoard, addNote, copyMixed, copyObjects, copySelectedElements, edit, moveMixed, moveObjects, moveSelectedElements, resizeObject, selectionIsPositioned, selectionPinnedAxes, startTextEdit, editTextAt, type ResizeTarget } from '../services/commands.ts';
 import { combineSelection, flowDropAt, freezeInherited, marqueeCandidates, marqueeHits, rootAddress, templateRoot, type FlowDrop, type MarqueeCandidate } from '../services/gestures.ts';
@@ -61,7 +63,8 @@ import { templateOf, useAgent } from '../services/agent.ts';
 import { pendingFit, viewportSize, visibleRect, zoomAt, zoomToBoards, zoomToFit } from '../services/viewport.ts';
 import { followScreenLink, shownBoards, shownNotes } from '../services/prototype.ts';
 import { shownOnCanvas } from '../lib/prototype-screens.ts';
-import { dashArray, noteBounds, noteFontSize } from '../lib/notes.ts';
+import { dashArray, noteBounds, noteColor, noteFontSize, noteTouches } from '../lib/notes.ts';
+import { covers, sectionAt } from '../lib/sections.ts';
 import { noteRect } from '../lib/scene.ts';
 import { BoardFrame, BoardViewport } from './BoardFrame.tsx';
 import { viewportInput } from '../services/viewport-input.ts';
@@ -86,6 +89,7 @@ import { startNoteCrop } from '../services/note-crop.ts';
 import { commitNoteTyping } from '../services/note-typing.ts';
 import { toggleVideoNote } from '../services/video-play.ts';
 import { JoinPreview } from './JoinPreview.tsx';
+import { LineHandles } from './LineHandles.tsx';
 import { PathPoints } from './PathPoints.tsx';
 import { startPathEdit } from '../services/path-edit.ts';
 import { canJoin, endJoinHover, joinHover, joinInto, useJoin } from '../services/join.ts';
@@ -114,7 +118,7 @@ type Drag =
    * copies, locked ones too; `boards`/`notes` what moves).
    */
   | { kind: 'move'; startX: number; startY: number; base: CanvasModel; boards: string[]; notes: string[]; all: { boards: string[]; notes: string[] }; ghostBase: Rect[]; moved: boolean; copy: boolean; offset: Offset }
-  | { kind: 'marquee'; startX: number; startY: number; additive: boolean; initial: { boards: string[]; notes: string[] }; base: Selection }
+  | { kind: 'marquee'; startX: number; startY: number; initial: Selection; base: Selection; moved: boolean; section?: string }
   /**
    * Drawing with a tool: the press point snapped (`start`) to the lines in
    * `targets` (the Pen draws freehand). Over an artboard (`board`) it
@@ -153,7 +157,7 @@ const keysOf = (event: { shiftKey: boolean; altKey: boolean; metaKey: boolean; c
 const BOARD_PAGE = 'bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_2px_8px_rgba(0,0,0,0.06)]';
 
 /** Tools that draw by dragging and snap while they do. */
-const DRAW_TOOLS: ReadonlySet<string> = new Set<DrawTool>(['board', 'rect', 'oval', 'line', 'arrow']);
+const DRAW_TOOLS: ReadonlySet<string> = new Set<DrawTool>(['board', 'section', 'rect', 'oval', 'line', 'arrow']);
 const isDrawTool = (tool: string): tool is DrawTool => DRAW_TOOLS.has(tool);
 
 /** Tools that draw into an artboard pressed on (the Artboard tool only in the artboard being edited). */
@@ -231,7 +235,7 @@ function commitPath(draft: PathDraft | null, closed = false): void {
   const { origin, nodes } = relativeNodes(kept);
   const { stroke, dash } = useView.getState().pen;
   addNote('pen', origin, { points: sampleBezier(nodes, closed), nodes, ...(closed ? { closed: true } : {}), ...(stroke !== 3 ? { stroke } : {}), ...(dash !== 'solid' ? { dash } : {}) });
-  announce(`Path with ${nodes.length} points added`);
+  announce(uiFormat`Path with ${nodes.length} points added`);
 }
 
 /**
@@ -350,11 +354,20 @@ function engineTakes(event: ReactPointerEvent, hit: Hit, world: { x: number; y: 
   if (event.button === 2) return false;
   if (event.button === 1 || view.spacePan || view.tool === 'hand') return true;
   if (view.tool !== 'select') return false;
+  if (hit.kind === 'empty') {
+    // The engine sweeps bounding boxes. A section needs full enclosure and a curve needs a stroke hit.
+    const { canvas } = useDocument.getState();
+    return !shownNotes(canvas, view.page).some(id => {
+      const note = canvas.notes[id]!;
+      return note.kind === 'section' || note.bendV !== undefined;
+    });
+  }
   // A selection that holds elements is not the engine's to change or move:
   // Shift adds to it here, and a press on one of its members moves all of it.
   const { selection } = view;
-  if (hit.kind !== 'empty' && (selection.kind === 'mixed' || (event.shiftKey && selection.kind === 'elements'))) return false;
-  if (hit.kind === 'note') return hit.note !== view.noteEdit;
+  if (selection.kind === 'mixed' || (event.shiftKey && selection.kind === 'elements')) return false;
+  // Let the shared drag move a section and every member together, before selection creates resize handles.
+  if (hit.kind === 'note') return hit.note !== view.noteEdit && useDocument.getState().canvas.notes[hit.note]?.kind !== 'section';
   if (hit.kind !== 'board') return true;
   const deep = event.metaKey || event.ctrlKey;
   // A piece is picked up like a note; ⌘ reaches into it.
@@ -367,7 +380,7 @@ function engineTakes(event: ReactPointerEvent, hit: Hit, world: { x: number; y: 
  * of the elements under it follows the selection (see `pickDepth`). Locked
  * elements are passed through, except for the context menu (`locked`).
  */
-function pickElement(path: string, world: { x: number; y: number }, mode: PickMode, { locked = false }: { locked?: boolean } = {}): ElementSelection | null {
+function pickElement(path: string, world: { x: number; y: number }, mode: PickMode | 'hover', { locked = false }: { locked?: boolean } = {}): ElementSelection | null {
   const entry = useDocument.getState().canvas.boards[path];
   const api = boardApi(path);
   const source = useDocument.getState().boards[path]?.source;
@@ -404,7 +417,9 @@ function pickElement(path: string, world: { x: number; y: number }, mode: PickMo
     const element = model.elements[chain[index]!.tid];
     return Boolean(element && isTextEditable(element));
   };
-  const hit = chain[pickDepth(chain.length, rootFirst, onChain, holder, mode, editable)];
+  // Hover can offer Play on a nested video without changing what a click on its group selects.
+  const overClip = mode === 'hover' && model.elements[chain.at(-1)!.tid]?.tag === 'video';
+  const hit = overClip ? chain.at(-1) : chain[pickDepth(chain.length, rootFirst, onChain, holder, mode === 'hover' ? 'click' : mode, editable)];
   if (!hit) return null;
   // The runtime reports tids; the path is recovered from the parsed template.
   const elementAt = pathOfTid(source, hit.tid);
@@ -478,12 +493,6 @@ function resizeRect(rect: Rect, handle: Handle, dx: number, dy: number, min: num
   return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
 }
 
-/** Ends a running in-place text edit, committing it. */
-function endTextEdit(): void {
-  const { textEdit } = useView.getState();
-  if (textEdit) boardApi(textEdit.board)?.endTextEdit(true);
-}
-
 /** Ends a note text edit unless the press is on that note. */
 function endNoteEdit(hit: Hit): void {
   const { noteEdit } = useView.getState();
@@ -554,7 +563,7 @@ export function Canvas() {
         else stop = stopEngine;
       },
       (error: unknown) => {
-        console.warn('The canvas engine could not start; using the DOM canvas.', error);
+        console.warn(uiText('The canvas engine could not start; using the DOM canvas.'), error);
         if (!cancelled) setRenderer('dom');
       },
     );
@@ -767,10 +776,14 @@ export function Canvas() {
     touchTap.current = null;
     if (!tap || event.type !== 'pointerup' || useView.getState().tool !== 'select') return;
     pressed.current = tap.target;
-    endTextEdit();
+    if (!commitTextEdit()) return;
     endNoteEdit(tap.hit);
     const view = useView.getState();
-    if (tap.hit.kind === 'empty') view.select(NO_SELECTION);
+    if (tap.hit.kind === 'empty') {
+      const { canvas } = useDocument.getState();
+      const section = sectionAt(canvas, shownNotes(canvas, view.page), worldOf(event), visibleRect(liveCamera()));
+      view.select(section ? { kind: 'objects', boards: [], notes: [section] } : NO_SELECTION);
+    }
     if (tap.hit.kind === 'title' || tap.hit.kind === 'note') selectObject(tap.hit);
     if (tap.hit.kind === 'board') {
       const board = tap.hit.board;
@@ -826,7 +839,7 @@ export function Canvas() {
       begin(event, hit);
       return;
     }
-    endTextEdit();
+    if (!commitTextEdit()) return;
     endNoteEdit(hit ?? { kind: 'empty' });
     if (!hit || event.button !== 0 || event.shiftKey || view.spacePan || view.tool !== 'select') return;
     const objects = selectedObjects(view);
@@ -853,7 +866,7 @@ export function Canvas() {
   const begin = (event: ReactPointerEvent<HTMLDivElement>, hit: Hit): void => {
     useView.getState().setHoverObject(null);
     if (event.button === 2) {
-      endTextEdit();
+      if (!commitTextEdit()) return;
       selectForMenu(event, hit);
       return;
     }
@@ -868,7 +881,7 @@ export function Canvas() {
     } catch {
       // Synthetic events carry no capturable pointer.
     }
-    endTextEdit();
+    if (!commitTextEdit()) return;
     endNoteEdit(hit);
 
     // Pan: middle button, Space held, or the hand tool.
@@ -982,10 +995,11 @@ export function Canvas() {
         return;
       }
       const next = selectedObjects(useView.getState());
+      const section = next.notes.some(id => doc.canvas.notes[id]?.kind === 'section');
       const free = unlockedObjects(doc.canvas, next.boards, next.notes);
       // The engine moves what it draws (snapping, Shift locking the axis) and commits the move.
       const kept = item.board ? next.boards.includes(item.board) : next.notes.includes(item.note!);
-      if (kept && startEngineMove(item.board ? { board: item.board } : { note: item.note! }, event.nativeEvent, point)) drag.current = null;
+      if (kept && !section && startEngineMove(item.board ? { board: item.board } : { note: item.note! }, event.nativeEvent, point)) drag.current = null;
       else drag.current = { kind: 'move', startX: world.x, startY: world.y, base: doc.canvas, boards: free.boards, notes: free.notes, all: next, ghostBase: objectRects(doc.canvas, next.boards, next.notes), moved: false, copy: false, offset: { x: 0, y: 0 } };
     };
 
@@ -1067,9 +1081,10 @@ export function Canvas() {
       return;
     }
 
-    // Empty canvas: marquee.
-    drag.current = { kind: 'marquee', startX: world.x, startY: world.y, additive: event.shiftKey, initial: objects, base: event.shiftKey ? selection : NO_SELECTION };
-    if (!event.shiftKey) view.select(NO_SELECTION);
+    // The open interior of a section can start a marquee. Wait for release before selecting it.
+    const section = sectionAt(doc.canvas, shownNotes(doc.canvas, view.page), world, visibleRect(camera));
+    drag.current = { kind: 'marquee', startX: world.x, startY: world.y, initial: selection, base: event.shiftKey ? selection : NO_SELECTION, moved: false, section };
+    if (!section && !event.shiftKey) view.select(NO_SELECTION);
   };
 
   const hoverFrame = useRef(0);
@@ -1218,6 +1233,12 @@ export function Canvas() {
    */
   const cancelDrag = (): boolean => {
     const current = drag.current;
+    if (current?.kind === 'marquee') {
+      drag.current = null;
+      setMarquee(null);
+      useView.getState().select(current.initial);
+      return true;
+    }
     if (!current || (current.kind !== 'move' && current.kind !== 'mixedMove' && current.kind !== 'elementMove' && current.kind !== 'create')) return false;
     drag.current = null;
     lastWorld.current = null;
@@ -1320,7 +1341,7 @@ export function Canvas() {
           view.setHover(null);
           return;
         }
-        const picked = pickElement(board, worldOf({ clientX, clientY }), event.metaKey || event.ctrlKey ? 'deep' : 'click');
+        const picked = pickElement(board, worldOf({ clientX, clientY }), event.metaKey || event.ctrlKey ? 'deep' : 'hover');
         view.setHover(picked ? { board, tid: picked.tid, instance: picked.instance } : null);
       });
       return;
@@ -1349,14 +1370,21 @@ export function Canvas() {
         break;
       }
       case 'marquee': {
+        if (!current.moved && Math.hypot(world.x - current.startX, world.y - current.startY) * camera.zoom < DRAG_THRESHOLD) return;
+        current.moved = true;
         const rect = spanRect({ x: current.startX, y: current.startY }, world);
         setMarquee(rect);
         const canvasNow = doc.canvas;
-        // Locked artboards are left out.
+        // A section is selected only when the box contains it in full.
         const hitBoards = shownBoards(canvasNow, view.page).filter((p) => !isLockedObject(canvasNow.boards[p]) && intersects(rect, canvasNow.boards[p]!));
-        const touched = shownNotes(canvasNow, view.page).filter((id) => intersects(rect, noteBounds(canvasNow.notes[id]!)));
+        const touched = shownNotes(canvasNow, view.page).filter((id) => {
+          const note = canvasNow.notes[id]!;
+          if (isLockedObject(note)) return false;
+          const box = noteRect(note, measuredNoteSize(id));
+          return note.kind === 'section' ? covers(rect, box) : noteTouches(note, box, rect);
+        });
         // A box touching one note of a group selects the whole group.
-        const hitNotes = touched.length ? expandNotesToGroups(groupItems(canvasNow), touched, current.initial.notes) : touched;
+        const hitNotes = touched.length ? expandNotesToGroups(groupItems(canvasNow), touched, selectedNotesOf(current.initial)) : touched;
         // With Shift the box adds to what was selected, elements included.
         view.select(withObjects(current.base, hitBoards, hitNotes));
         break;
@@ -1398,6 +1426,14 @@ export function Canvas() {
     const view = useView.getState();
     const offsetSet = (offset: Offset) => offset.x !== 0 || offset.y !== 0;
     if (current.kind === 'pathHandle') return;
+    if (current.kind === 'marquee') {
+      if (event.type === 'pointercancel') view.select(current.initial);
+      else if (!current.moved && current.section) {
+        if (event.shiftKey) shiftNotes([current.section], selectedNotesOf(current.initial).includes(current.section));
+        else view.select({ kind: 'objects', boards: [], notes: [current.section] });
+      }
+      return;
+    }
     if (current.kind === 'elementMarquee') {
       if (!current.moved) current.click();
       return;
@@ -1494,10 +1530,15 @@ export function Canvas() {
           addBoard({ x: box.x, y: box.y }, { w: box.w, h: box.h });
         } else addBoard(at);
         break;
+      case 'section': {
+        const box = drew ? spanBox(span) : { ...at, w: 1200, h: 800 };
+        addNote('section', box, { w: box.w, h: box.h });
+        break;
+      }
       case 'rect':
       case 'oval': {
         if (!drew) {
-          addNote(current.tool, at, { w: 160, h: 100 });
+          addNote(current.tool, at, current.tool === 'oval' ? { w: 96, h: 96 } : { w: 120, h: 120 });
           break;
         }
         // Rounded edges, so a snapped edge stays on its line.
@@ -1562,9 +1603,7 @@ export function Canvas() {
       const deep = event.metaKey || event.ctrlKey;
       const current = useView.getState().selection;
       const single = current.kind === 'elements' && current.board === board && current.items.length === 1 ? current.items[0]! : null;
-      //
-      // level, so a double-click on the one selected text element edits it;
-      // anywhere else it goes one level deeper under the pointer.
+      // Prefer editing a single selected path or text node before descending into a group.
       const plain = pickElement(board, world, deep ? 'deep' : 'click');
       // A path, or a drawing of one: its points.
       if (single && plain && sameElement(plain, single) && startPathEdit(board, single)) return;
@@ -1652,6 +1691,7 @@ export function Canvas() {
       }}
       onDrop={onDrop}
     >
+      <SectionBacks notes={notes} />
       <BoardViewport.Provider value={input}>
         {renderer === 'engine' ? (
           <>
@@ -1663,9 +1703,10 @@ export function Canvas() {
           <DomWorld boards={boards} notes={notes} />
         )}
       </BoardViewport.Provider>
-      <CommentCapture />
       <div className="pointer-events-none absolute inset-0 z-[3]">
         <Overlay boards={boards} engine={renderer === 'engine'} renamingBoard={renamingBoard} onRenameDone={() => useView.getState().setRenamingBoard(null)} />
+        {/* A comment on a title must reach the composer before it starts an artboard drag. */}
+        <div className="pointer-events-auto"><CommentCapture /></div>
         <PresenceLayer />
         <CursorChat />
         <CommentPins />
@@ -1678,6 +1719,7 @@ export function Canvas() {
         {pathShown ? <PathDraftView draft={pathShown} /> : null}
         <NodeEditor />
         <PathPoints />
+        <LineHandles />
         <CropOverlay />
         <PictureBrush />
         <TableHandles />
@@ -1688,13 +1730,13 @@ export function Canvas() {
       {boards.length === 0 && notes.length === 0 ? (
         <div className="pointer-events-none absolute inset-0 z-[3] flex flex-col items-center justify-center gap-3 text-[13px] text-fg-subtle">
           {agentStatus.busy ? (
-            `${agentStatus.name} is working…`
+            uiFormat`${agentStatus.name} is working\u2026`
           ) : readOnly ? (
-            'This page is empty.'
+            uiText('This page is empty.')
           ) : (
             <>
               {firstOnCanvas ? <StartCard /> : null}
-              <span>Press B and drag to add an artboard, or ask your agent to design something.</span>
+              <span>{uiText("Press B and drag to add an artboard, or ask your agent to design something.")}</span>
             </>
           )}
         </div>
@@ -1708,7 +1750,7 @@ export function Canvas() {
 function playTarget(path: string): void {
   const { canvas } = useDocument.getState();
   const entry = canvas.boards[path];
-  if (!entry) { toast.add({ title: 'That artboard is not on the canvas', description: path }); return; }
+  if (!entry) { toast.add({ title: uiText('That artboard is not on the canvas'), description: path }); return; }
   // In Prototype view a link to another screen shows it.
   if (followScreenLink(path)) return;
   const view = useView.getState();
@@ -1718,6 +1760,36 @@ function playTarget(path: string): void {
 }
 
 /** The DOM canvas (`?open_artifacts_engine=off`, or no WebGL2): the grid, artboards and notes in one camera-transformed layer. */
+function SectionBacks({ notes }: { notes: string[] }) {
+  const all = useDocument(s => s.canvas.notes);
+  const layer = useRef<HTMLDivElement>(null);
+  const camera = useView(s => s.camera);
+  useLayoutEffect(() => {
+    const paint = (c: Camera) => {
+      if (layer.current) layer.current.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.zoom})`;
+    };
+    paint(camera);
+    return onCameraFrame(paint);
+  }, [camera]);
+  return (
+    <div ref={layer} className="pointer-events-none absolute left-0 top-0 origin-top-left">
+      {notes.map(id => {
+        const entry = all[id];
+        if (entry?.kind !== 'section') return null;
+        return (
+          <div key={id} data-section-back={id} className="absolute rounded-lg"
+            style={{
+              left: entry.x, top: entry.y, width: entry.w, height: entry.h,
+              background: `color-mix(in srgb, ${noteColor(entry.color, 'stroke', 'var(--color-chrome-muted)')} 9%, transparent)`,
+              outline: `${1 / camera.zoom}px solid color-mix(in srgb, ${noteColor(entry.color, 'stroke', 'var(--color-chrome-muted)')} 35%, transparent)`,
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 function DomWorld({ boards, notes }: { boards: string[]; notes: string[] }) {
   const camera = useView((s) => s.camera);
   const playing = useView(s => s.playing);
@@ -1810,7 +1882,7 @@ function LiveBoard({ path, entry, interactive, playing }: { path: string; entry:
  * look the engine can't draw (note-look.ts).
  */
 const hasText = (note: CanvasNote): boolean =>
-  note.kind === 'title1' || note.kind === 'link' || ((!note.kind || note.kind === 'sticky' || note.kind === 'rect' || note.kind === 'oval') && Boolean(note.text)) || drawnInDom(note);
+  note.kind === 'section' || note.kind === 'title1' || note.kind === 'link' || ((!note.kind || note.kind === 'sticky' || note.kind === 'rect' || note.kind === 'oval') && Boolean(note.text)) || drawnInDom(note);
 
 /** A note body only the DOM draws. */
 const drawnInDom = (note: CanvasNote): boolean => (note.kind === 'image' && !imageLook(note).engine) || ((note.kind === 'rect' || note.kind === 'oval') && shapeLook(note).engine === null);
@@ -1842,7 +1914,7 @@ function NoteText({ notes }: { notes: string[] }) {
         const note = all[id]!;
         if (id !== noteEdit && (!hasText(note) || !intersects(near, noteRect(note)))) return null;
         // A body the engine can't draw shows at any size; only text too small to read hides.
-        const readable = id === noteEdit || noteFontSize(note.size, note.kind) * camera.zoom >= MIN_TEXT_PX || drawnInDom(note);
+        const readable = note.kind === 'section' || id === noteEdit || noteFontSize(note.size, note.kind) * camera.zoom >= MIN_TEXT_PX || drawnInDom(note);
         return (
           <div key={id} style={readable ? undefined : { visibility: 'hidden' }}>
             <NoteView id={id} note={note} bare />

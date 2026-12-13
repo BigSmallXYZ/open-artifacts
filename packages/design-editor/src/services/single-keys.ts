@@ -28,6 +28,12 @@ export function setSingleKeys(on: boolean): void {
   }
 }
 
+// With single keys disabled, + and - are local controls of the picture being cropped.
+export function cropShortcuts(target?: Element | null): 'all' | 'zoom' | 'navigation' {
+  if (useSingleKeys.getState().on) return 'all';
+  return target?.closest('[data-canvas-surface], [data-keeps-crop], [data-crop-control]') ? 'zoom' : 'navigation';
+}
+
 export const useShortcutSheet = create<{ open: boolean }>()(() => ({ open: false }));
 export const setShortcutSheet = (open: boolean): void => useShortcutSheet.setState({ open });
 export const toggleShortcutSheet = (): void => useShortcutSheet.setState((state) => ({ open: !state.open }));

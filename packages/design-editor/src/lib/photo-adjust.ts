@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/locale.ts';
 /**
  * A picture's adjustments (Brightness, Contrast, Saturation, Warmth, each
  * −100…100) read from and written to its CSS `filter`. Brightness, contrast
@@ -16,17 +17,17 @@ export type Adjustments = Record<Adjustment, number>;
 
 /** The adjustments in the order the sliders show them, with their names. */
 export const ADJUSTMENTS: readonly (readonly [Adjustment, string])[] = [
-  ['brightness', 'Brightness'],
-  ['contrast', 'Contrast'],
-  ['saturation', 'Saturation'],
-  ['warmth', 'Warmth'],
+  ['brightness', uiText('Brightness')],
+  ['contrast', uiText('Contrast')],
+  ['saturation', uiText('Saturation')],
+  ['warmth', uiText('Warmth')],
 ];
 
 export const NO_ADJUSTMENTS: Adjustments = { brightness: 0, contrast: 0, saturation: 0, warmth: 0 };
 
 /** Why the sliders are off: the picture's filter is one they can't read. */
-export const ADJUST_UNREADABLE = 'This picture’s adjustments can’t be edited here.';
-export const RESET_ADJUSTMENTS = 'Reset adjustments';
+export const ADJUST_UNREADABLE = uiText('This image\u2019s adjustments can\u2019t be edited here.');
+export const RESET_ADJUSTMENTS = uiText('Reset adjustments');
 
 /** The CSS function of each adjustment (warmth is sepia). */
 const FUNCTION: Record<Adjustment, string> = { brightness: 'brightness', contrast: 'contrast', saturation: 'saturate', warmth: 'sepia' };

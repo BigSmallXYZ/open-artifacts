@@ -10,6 +10,7 @@
  * one is made, an artboard marked `expand: "fill"` opens in Fill, others in Fit.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { ChevronDown, ChevronLeft, Download } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { boardsOnPage, pageOf } from '@openartifactsai/design-core';
@@ -166,15 +167,15 @@ export function FocusedView({ path }: { path: string }) {
 
   const navigate = (target: string): void => {
     if (useDocument.getState().canvas.boards[target]) focus(target);
-    else toast.add({ title: 'That artboard is not on the canvas', description: target });
+    else toast.add({ title: uiText('That artboard is not on the canvas'), description: target });
   };
 
   return (
     <div data-focus-region="canvas" className="relative flex size-full flex-col bg-canvas">
       <TipGroup>
         <header className="flex h-12 shrink-0 items-center gap-1 border-b border-chrome-line bg-chrome px-2 text-chrome-fg">
-          <Tip label="Back to canvas" shortcut="Esc">
-            <ChromeButton data-focus-landing="" square aria-label="Back to canvas" onClick={() => focus(null)}>
+          <Tip label={uiText("Back to canvas")} shortcut="Esc">
+            <ChromeButton data-focus-landing="" square aria-label={uiText("Back to canvas")} onClick={() => focus(null)}>
               <ChevronLeft className="size-4" />
             </ChromeButton>
           </Tip>
@@ -200,7 +201,7 @@ export function FocusedView({ path }: { path: string }) {
       </TipGroup>
       <div ref={box} className="relative min-h-0 flex-1 overflow-hidden">
         {!entry ? (
-          <div className="flex size-full items-center justify-center text-fg-muted">This artboard is no longer on the canvas.</div>
+          <div className="flex size-full items-center justify-center text-fg-muted">{uiText("This artboard is no longer on the canvas.")}</div>
         ) : size.width > 0 ? (
           <div
             className={cn('absolute overflow-hidden bg-white', fit && 'shadow-[0_0_0_1px_rgba(0,0,0,0.08),0_8px_32px_rgba(0,0,0,0.12)]')}
@@ -238,16 +239,16 @@ function ExportMenu() {
     const job = exportJob(exportScene(), format, variant);
     if (!job) return;
     const outcome = await runJob(job);
-    if (outcome.state === 'busy') toast.add({ title: 'Still exporting…' });
-    else if (outcome.state === 'failed') toast.add({ title: 'Couldn’t export', description: outcome.reason });
+    if (outcome.state === 'busy') toast.add({ title: uiText('Still exporting\u2026') });
+    else if (outcome.state === 'failed') toast.add({ title: uiText('Couldn\u2019t export'), description: outcome.reason });
   };
   return (
     <ChromeMenu
       align="end"
       className="max-h-[min(80vh,720px)] w-[440px] max-w-[calc(100vw-16px)] overflow-y-auto"
-      tip={{ label: 'Export' }}
+      tip={{ label: uiText('Export') }}
       trigger={
-        <ChromeButton square aria-label="Export">
+        <ChromeButton square aria-label={uiText("Export")}>
           <Download className="size-4" />
         </ChromeButton>
       }
@@ -279,17 +280,17 @@ function InspectionMenu({ zoom, minimum, setZoom, step }: {
   return (
     <ChromeMenu
       align="end"
-      tip={{ label: 'Zoom' }}
+      tip={{ label: uiText('Zoom') }}
       trigger={
-        <ChromeButton aria-label={`Zoom ${percent}%`} className="gap-1 tabular-nums">
+        <ChromeButton aria-label={uiFormat`Zoom ${percent}%`} className="gap-1 tabular-nums">
           {percent}%
           <ChevronDown className="size-3.5 text-chrome-muted" />
         </ChromeButton>
       }
     >
-      <ChromeMenuItem shortcut={`${MOD}+`} disabled={zoom >= MAX_ZOOM} onSelect={() => step(1)}>Zoom in</ChromeMenuItem>
-      <ChromeMenuItem shortcut={`${MOD}\u2212`} disabled={zoom <= minimum} onSelect={() => step(-1)}>Zoom out</ChromeMenuItem>
-      <ChromeMenuItem onSelect={() => setZoom(minimum)}>Fit</ChromeMenuItem>
+      <ChromeMenuItem shortcut={`${MOD}+`} disabled={zoom >= MAX_ZOOM} onSelect={() => step(1)}>{uiText('Zoom in')}</ChromeMenuItem>
+      <ChromeMenuItem shortcut={`${MOD}\u2212`} disabled={zoom <= minimum} onSelect={() => step(-1)}>{uiText('Zoom out')}</ChromeMenuItem>
+      <ChromeMenuItem onSelect={() => setZoom(minimum)}>{uiText('Fit')}</ChromeMenuItem>
       <ChromeMenuSeparator />
       {ZOOM_PRESETS.filter((value) => value >= minimum).map((value) => (
         <ChromeMenuItem key={value} checked={Math.abs(value - zoom) < 1e-4} shortcut={value === 1 ? `${MOD}0` : undefined} onSelect={() => setZoom(value)}>
@@ -297,8 +298,8 @@ function InspectionMenu({ zoom, minimum, setZoom, step }: {
         </ChromeMenuItem>
       ))}
       <ChromeMenuSeparator />
-      <ChromeMenuItem checked={scrollZoom} description="Hold Space and drag to pan" onSelect={() => setWheelZooms(!scrollZoom)}>
-        Scroll to zoom
+      <ChromeMenuItem checked={scrollZoom} description={uiText('Hold Space and drag to pan')} onSelect={() => setWheelZooms(!scrollZoom)}>
+        {uiText('Scroll to zoom')}
       </ChromeMenuItem>
     </ChromeMenu>
   );
@@ -318,20 +319,20 @@ function PreviewWidthMenu({ value, onChange, shown, scale, boardWidth }: { value
     <ChromeMenu
       align="end"
       className="w-[280px]"
-      tip={{ label: 'Lay the page out at another screen width' }}
+      tip={{ label: uiText('Lay the page out at another screen width') }}
       trigger={
-        <ChromeButton aria-label="Preview width" className="min-w-[84px] gap-1 tabular-nums">
+        <ChromeButton aria-label={uiText("Preview width")} className="min-w-[84px] gap-1 tabular-nums">
           {readout}
           <ChevronDown className="size-3.5 text-chrome-muted" />
         </ChromeButton>
       }
     >
-      <ChromeMenuItem checked={value === null} description="Follows the window as you resize it" onSelect={() => onChange(null)}>
-        Window width
+      <ChromeMenuItem checked={value === null} description={uiText("Follows the window as you resize it")} onSelect={() => onChange(null)}>
+        {uiText("Window width")}
       </ChromeMenuItem>
       <ChromeMenuSeparator />
       {PRESETS.map(([width, label]) => item(width, label))}
-      {PRESETS.some(([width]) => width === boardWidth) ? null : item(boardWidth, 'Artboard width')}
+      {PRESETS.some(([width]) => width === boardWidth) ? null : item(boardWidth, uiText('Artboard width'))}
     </ChromeMenu>
   );
 }
@@ -358,9 +359,9 @@ export function FillFit({ fit, onChange }: { fit: boolean; onChange: (fit: boole
     </Tip>
   );
   return (
-    <div role="radiogroup" aria-label="Artboard size" className="ml-1 flex h-7 items-center gap-0.5 rounded-[8px] bg-chrome-hover p-0.5">
-      {segment(false, 'Fill', 'Fill the window')}
-      {segment(true, 'Fit', 'At its own size, scaled down to fit')}
+    <div role="radiogroup" aria-label={uiText("Artboard size")} className="ml-1 flex h-7 items-center gap-0.5 rounded-[8px] bg-chrome-hover p-0.5">
+      {segment(false, uiText('Fill'), uiText('Fill the window'))}
+      {segment(true, uiText('Fit'), uiText('At its own size, scaled down to fit'))}
     </div>
   );
 }

@@ -55,6 +55,16 @@ export interface AgentResultMessage {
   description?: string;
 }
 
+/** An editor with its own language pack can supply its delivery notices. */
+export interface AgentNotices {
+  delivered: string;
+  drafted: (name?: string) => string;
+  queued: AgentResultMessage;
+  waiting: (name: string) => AgentResultMessage;
+  staged: AgentResultMessage;
+  failed: Required<AgentResultMessage>;
+}
+
 /**
  * How the host took a request, for a toast. `subject` names what the agent
  * checks next ("this design", "this deck", "this board"). `agent` is its
@@ -65,20 +75,27 @@ export function agentResultMessage(
   result: Pick<AgentSendResult, 'status' | 'reason' | 'drafted'>,
   subject: string,
   agent?: Pick<AgentStatus, 'name' | 'wakesIdle'>,
+  notices?: AgentNotices,
 ): AgentResultMessage {
   switch (result.status) {
     case 'delivered':
-      return result.drafted ? { title: draftedText(agent?.name).sent } : { title: 'Sent to the agent' };
+      return result.drafted
+        ? { title: notices?.drafted(agent?.name) ?? draftedText(agent?.name).sent }
+        : { title: notices?.delivered ?? 'Sent to the agent' };
     case 'queued':
       if (agent?.wakesIdle === false) {
+        if (notices) return notices.waiting(agent.name);
         const name = agent.name || 'The agent';
         return { title: `Queued for ${name}`, description: `${name} gets it on its next turn. If it is idle, send it a message there to start one.` };
       }
-      return { title: 'Queued for the agent', description: `It will see the request the next time it checks ${subject}.` };
+      return notices?.queued ?? { title: 'Queued for the agent', description: `It will see the request the next time it checks ${subject}.` };
     case 'staged':
-      return { title: 'Request prepared', description: 'Your agent will ask before acting on it.' };
+      return notices?.staged ?? { title: 'Request prepared', description: 'Your agent will ask before acting on it.' };
     default:
-      return { title: 'Could not reach the agent', description: result.reason ?? 'Try again, or copy your request into the conversation.' };
+      return {
+        title: notices?.failed.title ?? 'Could not reach the agent',
+        description: result.reason ?? notices?.failed.description ?? 'Try again, or copy your request into the conversation.',
+      };
   }
 }
 

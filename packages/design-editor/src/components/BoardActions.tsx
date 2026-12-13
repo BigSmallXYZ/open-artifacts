@@ -8,6 +8,7 @@
  * Play keeps its icon longest.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { Download, Fullscreen, Maximize2, Play, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { BoardEntry } from '@openartifactsai/design-core';
@@ -48,8 +49,8 @@ const PLAY_BUTTON = 'flex h-4 shrink items-center rounded-[3px] border border-cu
 const stop = (event: { stopPropagation(): void }): void => event.stopPropagation();
 
 function reportExport(outcome: ExportOutcome): void {
-  if (outcome.state === 'busy') toast.add({ title: 'Still exporting…' });
-  else if (outcome.state === 'failed') toast.add({ title: 'Couldn’t export', description: outcome.reason });
+  if (outcome.state === 'busy') toast.add({ title: uiText('Still exporting\u2026') });
+  else if (outcome.state === 'failed') toast.add({ title: uiText('Couldn\u2019t export'), description: outcome.reason });
 }
 
 /** Opens the artboard full window, or a prototype screen in Prototype view. */
@@ -68,8 +69,8 @@ export function expandOrPlay(path: string): void {
 
 /** Said as the editor gives way to one artboard. */
 export const EDITOR_HIDDEN = {
-  stepping: 'The editor is hidden. Use the left and right arrow keys to move between artboards. To bring the editor back, press Esc or exit full screen.',
-  playing: 'The editor is hidden and the prototype is playing. To bring the editor back, press Esc or exit full screen.',
+  stepping: uiText('The editor is hidden. Use the left and right arrow keys to move between artboards. To bring the editor back, press Esc or exit full screen.'),
+  playing: uiText('The editor is hidden and the prototype is playing. To bring the editor back, press Esc or exit full screen.'),
 } as const;
 
 export function BoardActions({ path, entry, title, problem, tweakable }: { path: string; entry: BoardEntry; title: string; problem: BoardProblem | null; tweakable: boolean }): ReactNode {
@@ -124,23 +125,23 @@ export function BoardActions({ path, entry, title, problem, tweakable }: { path:
         </span>
       ) : null}
       {tweakable ? (
-        <Tip label={readOnly ? VIEW_ONLY_REASON : tweaksOpen ? 'Hide this artboard’s tweaks' : 'Show this artboard’s tweaks'}>
+        <Tip label={readOnly ? VIEW_ONLY_REASON : tweaksOpen ? uiText('Hide this artboard\u2019s tweaks') : uiText('Show this artboard\u2019s tweaks')}>
           <span className={cn('flex', play !== null ? HIDE_TWEAKS : NARROW[beforeTweaks])}>
-            <button type="button" data-board-action="tweaks" aria-label={`Tweaks for artboard ${title}`} aria-pressed={tweaksOpen} disabled={readOnly} onClick={toggleTweaks} className={cn(ICON_BUTTON, 'disabled:opacity-40')}>
+            <button type="button" data-board-action="tweaks" aria-label={uiFormat`Tweaks for artboard ${title}`} aria-pressed={tweaksOpen} disabled={readOnly} onClick={toggleTweaks} className={cn(ICON_BUTTON, 'disabled:opacity-40')}>
               <SlidersHorizontal className="size-3" />
             </button>
           </span>
         </Tip>
       ) : null}
       {expand && play === 'play' ? (
-        <Tip label="Play full screen">
-          <button type="button" data-board-action="expand" aria-label={`Play ${title} full screen`} onClick={() => expandOrPlay(path)} className={cn(ICON_BUTTON, HIDE_TWEAKS)}>
+        <Tip label={uiText("Play full screen")}>
+          <button type="button" data-board-action="expand" aria-label={uiFormat`Play ${title} full screen`} onClick={() => expandOrPlay(path)} className={cn(ICON_BUTTON, HIDE_TWEAKS)}>
             <Fullscreen className="size-3" />
           </button>
         </Tip>
       ) : expand ? (
-        <Tip label="Open full window">
-          <button type="button" data-board-action="expand" aria-label={`Open artboard ${title} full window`} onClick={() => expandOrPlay(path)} className={cn(ICON_BUTTON, NARROW[beforeExpand])}>
+        <Tip label={uiText("Open full window")}>
+          <button type="button" data-board-action="expand" aria-label={uiFormat`Open artboard ${title} full window`} onClick={() => expandOrPlay(path)} className={cn(ICON_BUTTON, NARROW[beforeExpand])}>
             <Maximize2 className="size-3" />
           </button>
         </Tip>
@@ -149,15 +150,15 @@ export function BoardActions({ path, entry, title, problem, tweakable }: { path:
         <ExportMenu path={path} entry={entry} title={title} />
       </span>
       {play !== null ? (
-        <Tip label="Reset prototype">
-          <button type="button" data-board-action="reset" aria-label={`Reset prototype ${title}`} onClick={() => boardApi(path)?.restart()} className={cn(ICON_BUTTON, HIDE_RESET)}>
+        <Tip label={uiText("Reset prototype")}>
+          <button type="button" data-board-action="reset" aria-label={uiFormat`Reset prototype ${title}`} onClick={() => boardApi(path)?.restart()} className={cn(ICON_BUTTON, HIDE_RESET)}>
             <RotateCcw className="size-3" />
           </button>
         </Tip>
       ) : null}
       {play === 'play' ? (
-        <Tip label="Play on canvas">
-          <button type="button" data-board-action="play" aria-label={`Play ${title} on canvas`} onClick={() => useView.getState().play(path)} className={cn(ICON_BUTTON, HIDE_PLAY)}>
+        <Tip label={uiText("Play on canvas")}>
+          <button type="button" data-board-action="play" aria-label={uiFormat`Play ${title} on canvas`} onClick={() => useView.getState().play(path)} className={cn(ICON_BUTTON, HIDE_PLAY)}>
             <Play className="size-3" />
           </button>
         </Tip>
@@ -165,7 +166,7 @@ export function BoardActions({ path, entry, title, problem, tweakable }: { path:
         <button
           type="button"
           data-board-action="play"
-          aria-label={`Stop playing ${title}`}
+          aria-label={uiFormat`Stop playing ${title}`}
           onClick={() => {
             // Edit and Stop both stop it and select it: a viewer inspects what an editor edits.
             const view = useView.getState();
@@ -174,7 +175,7 @@ export function BoardActions({ path, entry, title, problem, tweakable }: { path:
           }}
           className={cn(PLAY_BUTTON, 'bg-current')}
         >
-          <span className="text-canvas">Stop</span>
+          <span className="text-canvas">{uiText("Stop")}</span>
         </button>
       ) : null}
     </div>
@@ -186,9 +187,9 @@ function ExportMenu({ path, entry, title }: { path: string; entry: BoardEntry; t
   const [open, setOpen] = useState(false);
   if (!useExportAllowed(session().downloads) || !mayExportHere(session().viewer.role, session().downloads)) {
     return (
-      <Tip label="Downloads aren’t available to you for this artifact.">
+      <Tip label={uiText("Downloads aren\u2019t available to you for this artifact.")}>
         <span className="flex">
-          <button type="button" data-board-action="export" aria-label={`Export artboard ${title}`} disabled className={cn(ICON_BUTTON, 'opacity-40')}>
+          <button type="button" data-board-action="export" aria-label={uiFormat`Export artboard ${title}`} disabled className={cn(ICON_BUTTON, 'opacity-40')}>
             <Download className="size-3" />
           </button>
         </span>
@@ -199,11 +200,11 @@ function ExportMenu({ path, entry, title }: { path: string; entry: BoardEntry; t
     <ChromeMenu
       align="end"
       className="min-w-[190px]"
-      tip={{ label: 'Export this artboard' }}
+      tip={{ label: uiText('Export this artboard') }}
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <button type="button" data-board-action="export" aria-label={`Export artboard ${title}`} className={ICON_BUTTON}>
+        <button type="button" data-board-action="export" aria-label={uiFormat`Export artboard ${title}`} className={ICON_BUTTON}>
           <Download className="size-3" />
         </button>
       }

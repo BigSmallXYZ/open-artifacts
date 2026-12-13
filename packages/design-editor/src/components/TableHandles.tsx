@@ -5,6 +5,7 @@
  * together; drag one to move its row or column.
  */
 
+import { uiFormat } from '../i18n/locale.ts';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Tip } from '@openartifactsai/editor-kit/react';
 import { cn } from '@openartifactsai/ui';
@@ -276,7 +277,7 @@ export function TableHandles() {
                 key={command}
                 danger={command === 'row-delete' || command === 'col-delete'}
                 checked={command === 'header' ? found.header : undefined}
-                label={command.startsWith('move-') ? `Move ${TABLE_COMMANDS[command].toLowerCase()}` : TABLE_COMMANDS[command]}
+                label={command.startsWith('move-') ? uiFormat`Move ${TABLE_COMMANDS[command].toLowerCase()}` : TABLE_COMMANDS[command]}
                 onSelect={() => {
                   setOpen(null);
                   runTableCommand(command);

@@ -14,6 +14,9 @@ import {
   createElement,
   isValidElement,
   useContext,
+  useCallback,
+  useLayoutEffect,
+  useRef,
   type ComponentType,
   type ReactNode,
 } from 'react';
@@ -97,6 +100,9 @@ const ATTRIBUTE_NAMES: Record<string, string> = {
   'http-equiv': 'httpEquiv',
   'xlink:href': 'xlinkHref',
   'xml:space': 'xmlSpace',
+  'xml:lang': 'xmlLang',
+  'xml:base': 'xmlBase',
+  'xmlns:xlink': 'xmlnsXlink',
 };
 
 /** SVG tags whose camel case matters. */
@@ -104,7 +110,9 @@ const SVG_CAMEL_TAGS = new Map(
   [
     'clipPath', 'foreignObject', 'linearGradient', 'radialGradient', 'textPath', 'feBlend', 'feColorMatrix',
     'feComposite', 'feDropShadow', 'feFlood', 'feGaussianBlur', 'feMerge', 'feMergeNode', 'feOffset',
-    'feTurbulence', 'feDisplacementMap', 'animateTransform', 'animateMotion',
+    'feTurbulence', 'feDisplacementMap', 'animateTransform', 'animateMotion', 'feImage',
+    'feComponentTransfer', 'feConvolveMatrix', 'feDiffuseLighting', 'feDistantLight', 'fePointLight', 'feSpecularLighting',
+    'feSpotLight', 'feTile', 'feMorphology', 'feFuncA', 'feFuncR', 'feFuncG', 'feFuncB',
   ].map((name) => [name.toLowerCase(), name]),
 );
 
@@ -117,7 +125,8 @@ const CONTROL_ATTRIBUTES = new Set(['hint-placeholder-count', 'hint-placeholder-
 /** React prop name of an attribute. */
 export function reactAttributeName(name: string): string {
   const lower = name.toLowerCase();
-  if (ATTRIBUTE_NAMES[lower]) return ATTRIBUTE_NAMES[lower];
+  if (Object.hasOwn(ATTRIBUTE_NAMES, lower)) return ATTRIBUTE_NAMES[lower]!;
+  if (/^xlink:(?:title|role|arcrole|show|actuate|type)$/.test(lower)) return 'xlink' + lower[6]!.toUpperCase() + lower.slice(7);
   if (lower.startsWith('data-') || lower.startsWith('aria-')) return lower;
   if (name.includes('-')) return name.replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase());
   return name;
@@ -128,7 +137,14 @@ function attributeProp(attr: HtmlAttribute, scopes: readonly Scope[]): unknown {
   if (attr.value === null) return true;
   const hole = wholeHole(attr.value);
   if (hole) return evaluateHole(hole, scopes);
-  return interpolate(attr.value, scopes);
+  // Combining attributes may join many fields. Never stringify callbacks, nodes or refs.
+  if (!attr.value.includes('{{')) return attr.value;
+  return splitHoles(attr.value).map((part) => {
+    if (part.kind === 'text') return part.text;
+    const field = evaluateHole(part.hole, scopes);
+    if (Array.isArray(field)) return field.map(holeText).join(',');
+    return typeof field === 'boolean' ? String(field) : holeText(field);
+  }).join('');
 }
 
 /** The name an image gets when nothing names it. */
@@ -468,8 +484,18 @@ function isListFragment(node: ReactNode): node is ReturnType<typeof createElemen
  * A text node's content: its words, where a hole holding an element or a list draws that (a list is marked as one).
  * Text with only words and plain values stays one string.
  */
-function renderText(text: string, scopes: readonly Scope[], key: number): ReactNode[] {
+function renderText(text: string, scopes: readonly Scope[], key: number, parent: HtmlElement | null, streaming: boolean): ReactNode[] {
   if (!text.includes('{{')) return [text];
+  // Structural tags leave no element in the DOM. Look through them to the nearest text container.
+  let container = parent;
+  while (container?.tag === 'sc-if' || container?.tag === 'sc-for') container = container.parent;
+  let inSvg = false;
+  if (container && ['text', 'tspan', 'textpath', 'a'].includes(container.tag)) {
+    for (let node: HtmlElement | null = container; node; node = node.parent) {
+      if (node.tag === 'foreignobject') break;
+      if (node.tag === 'svg') { inSvg = true; break; }
+    }
+  }
   const out: ReactNode[] = [];
   let words = '';
   splitHoles(text).forEach((part, index) => {
@@ -479,7 +505,13 @@ function renderText(text: string, scopes: readonly Scope[], key: number): ReactN
     }
     const value = evaluateHole(part.hole, scopes);
     if (!isValidElement(value) && !Array.isArray(value)) {
-      words += holeText(value);
+      const unknown = streaming && value === undefined && part.hole.kind === 'path';
+      const label = unknown ? part.hole.raw : holeText(value);
+      if (label && (inSvg || unknown)) {
+        if (words) out.push(words);
+        words = '';
+        out.push(createElement(inSvg ? 'tspan' : 'span', { key: `${key}:${index}`, ...(unknown && { 'data-dc-pending': '' }) }, label));
+      } else words += label;
       return;
     }
     if (words) out.push(words);
@@ -532,7 +564,7 @@ function renderNodes(
         if (!atEdge && !(parent && NO_TEXT_PARENTS.has(parent.tag)) && node.value.length > 0) out.push(' ');
         return;
       }
-      out.push(...renderText(node.value, scopes, index));
+      out.push(...renderText(node.value, scopes, index, parent, host.streaming));
       return;
     }
     out.push(renderElement(model, node, scopes, host, helmet, index));
@@ -600,7 +632,7 @@ function renderElement(
       const list = evaluateList(element, scopes);
       const as = attributeValue(element, 'as') || 'item';
       let items: unknown[] | null = Array.isArray(list) ? list : null;
-      if (!items && (host.streaming || list === undefined)) {
+      if (!items && host.streaming) {
         const count = Number(attributeValue(element, 'hint-placeholder-count') ?? 0);
         items = Number.isFinite(count) && count > 0 ? Array.from({ length: Math.min(count, 50) }, () => undefined) : [];
       }
@@ -617,10 +649,12 @@ function renderElement(
     }
     case 'sc-if': {
       const attr = element.attrs.find((a) => a.name.toLowerCase() === 'value');
-      let value = attr ? attributeProp(attr, scopes) : undefined;
+      // A condition must be one typed value. Two adjacent holes must not become a truthy label.
+      const conditional = (field: HtmlAttribute) => field.value?.includes('{{') && !wholeHole(field.value) ? undefined : attributeProp(field, scopes);
+      let value = attr ? conditional(attr) : undefined;
       if (value === undefined && host.streaming) {
         const hint = element.attrs.find((a) => a.name.toLowerCase() === 'hint-placeholder-val');
-        value = hint ? attributeProp(hint, scopes) : false;
+        value = hint ? conditional(hint) : false;
       }
       if (!value) return null;
       return createElement(Fragment, { key }, ...renderNodes(model, element.children, element, scopes, host, helmet));
@@ -748,8 +782,12 @@ function renderPlain(element: HtmlElement, props: Record<string, unknown>, model
   }
   if (VOID_ELEMENTS.has(element.tag)) return createElement(type, props);
   if (element.tag === 'textarea') {
-    const text = element.children.map((child) => (child.type === 'text' ? interpolate(child.value, scopes) : '')).join('');
-    if (!('value' in props) && !('defaultValue' in props)) props.defaultValue = text;
+    if (!('value' in props) && !('defaultValue' in props)) {
+      const source = element.children.map((node) => node.type === 'text' ? node.value : '').join('');
+      const initial = interpolate(source, scopes).replace(/\r\n?/g, '\n');
+      if (source.includes('{{')) return createElement(SeededTextArea, { ...props, defaultValue: initial });
+      props.defaultValue = initial;
+    }
     return createElement(type, props);
   }
   if (element.tag === 'style') {
@@ -758,6 +796,22 @@ function renderPlain(element: HtmlElement, props: Record<string, unknown>, model
     return createElement(type, props, css);
   }
   return createElement(type, props, ...renderNodes(model, element.children, element, scopes, host, helmet));
+}
+
+/** A new template default refreshes an untouched field. A local edit survives later renders. */
+function SeededTextArea({ ref, defaultValue, ...attrs }: { ref?: unknown; defaultValue: string }): ReactNode {
+  const field = useRef<HTMLTextAreaElement | null>(null);
+  const previous = useRef(defaultValue);
+  const connect = useCallback((node: HTMLTextAreaElement | null) => {
+    field.current = node;
+    setRef(ref, node);
+  }, [ref]);
+  useLayoutEffect(() => {
+    const box = field.current;
+    if (box && box.value === previous.current && box.value !== defaultValue) box.value = defaultValue;
+    previous.current = defaultValue;
+  }, [defaultValue]);
+  return createElement('textarea', { ...attrs, ref: connect, defaultValue });
 }
 
 /** Hands a ref an element, whichever kind of ref it is. */

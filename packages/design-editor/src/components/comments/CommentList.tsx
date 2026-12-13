@@ -3,6 +3,7 @@
  * cards at the canvas' top right.
  */
 
+import { uiText } from '../../i18n/locale.ts';
 import type { ReactNode } from 'react';
 import { AllComments } from '@openartifactsai/editor-kit/react';
 import { useAgent } from '../../services/agent.ts';
@@ -19,7 +20,7 @@ export function CommentList(): ReactNode {
       comments={designComments}
       agent={{ available: agent.available, name: agent.name, wakesIdle: agent.wakesIdle, ...(agent.session ? { session: agent.session } : {}) }}
       top={PANEL_TOP}
-      hint="Press C, then click an element, an artboard or the canvas. Drag to comment on an area."
+      hint={uiText("Press C, then click an element, an artboard or the canvas. Drag to comment on an area.")}
     />
   );
 }

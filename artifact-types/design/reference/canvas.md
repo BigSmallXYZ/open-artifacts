@@ -75,7 +75,7 @@ note) becomes part of that artboard and its file goes away.
 
 ## Notes
 
-Keyed by id (`[A-Za-z0-9_-]{1,40}`), as many as you need while the whole index stays under 1 MiB. Every note has `x` and `y`. Stickies and titles also have `text`.
+Keyed by id (`[A-Za-z0-9_-]{1,40}`), with a 1 MiB ceiling on the full index. The editor adds notes up to a total of 200, including drawings, links and sections. Every note has `x` and `y`. Stickies and titles also have `text`.
 
 - `kind: "title1"` is a title over SEVERAL artboards, never over one (a frame's name strip already
   shows its `title` or file name): one bold 72 px line. Set `maxW` to its row's width (`maxH` if it is
@@ -86,6 +86,10 @@ Keyed by id (`[A-Za-z0-9_-]{1,40}`), as many as you need while the whole index s
 - Both take `size` (px, or `s m l xl xxl`), `bold`, `italic`, `page`, and `color`, the ink of the
   words; a sticky also takes `fill`, its paper (yellow by default). Colors are
   `gray red orange green teal blue purple pink`.
+- A `section` frames a set of objects by position. See `sections.md` for its size and name and how to move it.
+- On a curved `arrow` or `line`, `bendU` locates the bend along the straight span and `bendV` offsets it
+  perpendicular to that span. Both are fractions of its length. For example, the editor's Curve at 65%
+  and Curve 35% store `0.65` and `0.35` respectively. Keep them with the endpoints. A straight line omits both.
 - `rect`, `oval`, `pen`, `line`, `arrow` and `image` are what people draw on the canvas: leave them.
   Their look can sit in `css` (below).
 - Drawn inside an artboard, the same tools write into its page instead: an absolutely positioned `div`
@@ -99,10 +103,12 @@ Keyed by id (`[A-Za-z0-9_-]{1,40}`), as many as you need while the whole index s
   group; a lone id means nothing.
 - `kind: "link"` is a card that opens another artifact: `{"kind":"link","x":0,"y":680,"href":"<its link>","linkKind":"slides"}`,
   640 × 112 px. It shows the artifact's current name, looked up when the canvas opens: write no `title` (one is
-  dropped). Set `linkKind` to the artifact's type (slides, motion, doc or design) when it is one of those; otherwise omit it. When you make something else (a deck, a
+  dropped). Set `linkKind` to the artifact's type (`slides`, `motion`, `doc`, `sheet`, `design`, `dashboard` or `whiteboard`) when known; otherwise omit it. When you make something else (a deck, a
   document) from artboards, add one under what it was made from: 120 px below that artboard, left edges level, on
   bare canvas, never right of the rightmost artboard; one per artifact. No link to give: no card; say in your reply
   where it is.
+  A link can also show a live view of a supported artifact on the same host. Preserve its `live`
+  settings, including the viewer's `editable` choice and the original card dimensions.
 
 Use notes sparingly: a title per group, a sticky for a decision the person should see. Rationale and
 options go in your reply, never on the canvas.

@@ -1,5 +1,6 @@
 /** Every note of the last export, listed; Done or Escape closes it. */
 
+import { uiText } from '../i18n/locale.ts';
 import { Button, Dialog } from '@openartifactsai/ui';
 import type { ReactNode } from 'react';
 import { useExportNotes } from '../state/export-notes.ts';
@@ -13,11 +14,11 @@ export function ExportNotesDialog(): ReactNode {
       onOpenChange={(open) => {
         if (!open) close();
       }}
-      title="Export notes"
+      title={uiText("Export notes")}
       className="w-[min(26rem,calc(100vw-2rem))]"
       footer={
         <Button variant="primary" onClick={close}>
-          Done
+          {uiText("Done")}
         </Button>
       }
     >

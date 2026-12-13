@@ -32,7 +32,7 @@ export interface TextEditState {
 }
 
 /** Canvas tools. */
-export type Tool = 'select' | 'hand' | 'board' | 'sticky' | 'title' | 'rect' | 'oval' | 'line' | 'arrow' | 'table' | 'pen' | 'path' | 'image';
+export type Tool = 'select' | 'hand' | 'board' | 'section' | 'sticky' | 'title' | 'rect' | 'oval' | 'line' | 'arrow' | 'table' | 'pen' | 'path' | 'image';
 
 export type {
   BoardElements,
@@ -106,6 +106,7 @@ export interface ViewState {
   findOpen: boolean;
   /** The canvas tools sit at the top of the window instead of the bottom. */
   toolbarTop: boolean;
+  guidesVisible: boolean;
   /**
    * Prototype view: the one screen the canvas shows (null: the whole canvas).
    * The screen plays while the properties panel is closed; opening the panel
@@ -120,7 +121,7 @@ export interface ViewState {
   /** The screen to show again when the focused view, opened from Prototype view, closes. */
   screenBehind: string | null;
   /** Image crop mode: the `<img>` (or `<video>`) being cropped. */
-  crop: { board: string; tid: number; path: number[] } | null;
+  crop: { board: string; tid: number; path: number[]; instance: number } | null;
   /** The list of artboards with errors (top right) is open. */
   errorsOpen: boolean;
   /** Error notices this viewer closed (lib/board-errors.ts). */
@@ -180,6 +181,25 @@ export interface ViewActions {
 }
 
 const TOOLBAR_KEY = 'mc-toolbar/top';
+const GUIDES_KEY = 'design/layout-guides';
+
+function storedGuides(): boolean {
+  try {
+    return typeof localStorage === 'undefined' || localStorage.getItem(GUIDES_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export function toggleGuides(): void {
+  const guidesVisible = !useView.getState().guidesVisible;
+  useView.setState({ guidesVisible });
+  try {
+    localStorage.setItem(GUIDES_KEY, guidesVisible ? 'on' : 'off');
+  } catch {
+    // The current tab can still choose its own view.
+  }
+}
 
 /** The tools sit at the bottom unless the viewer moved them to the top. */
 function storedToolbarTop(): boolean {
@@ -229,6 +249,7 @@ export const useView = create<ViewState & ViewActions>()((set, get) => ({
   pen: { stroke: 3, dash: 'solid' },
   findOpen: false,
   toolbarTop: storedToolbarTop(),
+  guidesVisible: storedGuides(),
   screen: null,
   canvasPanelOpen: false,
   lastScreen: null,

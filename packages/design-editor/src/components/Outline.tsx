@@ -12,6 +12,7 @@
  * Locked layers show a lock; clicking it unlocks that layer alone.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { Box, ChevronRight, Eye, EyeOff, GitBranch, Hash, Image, LayoutGrid, Lock, Repeat, Shapes, StretchHorizontal, StretchVertical, Type } from 'lucide-react';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { groupSelectionUnits, isLockedObject, noteGroupIndex } from '@openartifactsai/design-core';
@@ -157,6 +158,11 @@ function TreeRow({
     if (event.target !== event.currentTarget || isComposingKey(event.nativeEvent)) return;
     const rows = rowsOf(event.currentTarget.closest('[role="tree"]'));
     const press = { key: event.key, shift: event.shiftKey, meta: event.metaKey || event.ctrlKey, alt: event.altKey };
+    // The window handles the nudge. First make sure it targets the row reached with the arrow keys.
+    if (press.alt && !press.meta && /^Arrow(Up|Down|Left|Right)$/.test(press.key)) {
+      if (!selected && !event.repeat) onSelect(false);
+      return;
+    }
     if (!outlineKeepsKey(press)) return;
     // The list keeps these keys even where they do nothing (the last row's ↓ moves nothing on the canvas).
     event.preventDefault();
@@ -173,7 +179,8 @@ function TreeRow({
       ref={self}
       data-row-key={rowKey}
       tabIndex={tabStop.key === rowKey ? 0 : -1}
-      aria-label={locked ? `${detail ? `${name} ${detail}` : name}, Locked` : undefined}
+      aria-description={editable && !locked ? uiText('Alt with an arrow key moves it. Add Shift to move it further.') : undefined}
+      aria-label={locked ? uiFormat`${detail ? `${name} ${detail}` : name}, Locked` : undefined}
       data-outline-row={row?.board}
       data-outline-tid={row?.tid}
       data-outline-board={board}
@@ -229,7 +236,7 @@ function TreeRow({
         <button
           type="button"
           tabIndex={-1}
-          aria-label={open ? 'Collapse' : 'Expand'}
+          aria-label={open ? uiText('Collapse') : uiText('Expand')}
           onMouseDown={(event) => {
             event.stopPropagation();
             event.preventDefault();
@@ -246,7 +253,7 @@ function TreeRow({
       {renaming ? (
         <input
           autoFocus
-          aria-label={`Rename ${name}`}
+          aria-label={uiFormat`Rename ${name}`}
           defaultValue={label ?? ''}
           placeholder={name}
           className="h-5 min-w-0 flex-1 rounded-[4px] border border-chrome-accent bg-chrome px-1 text-[12px] font-normal text-chrome-fg outline-none"
@@ -280,7 +287,7 @@ function TreeRow({
         <button
           type="button"
           tabIndex={-1}
-          aria-label={hidden ? `Show ${name}` : `Hide ${name}`}
+          aria-label={hidden ? uiFormat`Show ${name}` : uiFormat`Hide ${name}`}
           aria-pressed={hidden}
           onMouseDown={(event) => {
             event.stopPropagation();
@@ -297,8 +304,8 @@ function TreeRow({
           <button
             type="button"
             tabIndex={-1}
-            title="Unlock"
-            aria-label={`Unlock ${name}`}
+            title={uiText("Unlock")}
+            aria-label={uiFormat`Unlock ${name}`}
             onMouseDown={(event) => {
               event.stopPropagation();
               event.preventDefault();
@@ -312,7 +319,7 @@ function TreeRow({
             <Lock className="size-3.5" strokeWidth={1.75} />
           </button>
         ) : (
-          <span role="img" aria-label="Locked" title="Locked" className="ml-auto flex size-5 shrink-0 items-center justify-center text-chrome-muted">
+          <span role="img" aria-label={uiText("Locked")} title={uiText("Locked")} className="ml-auto flex size-5 shrink-0 items-center justify-center text-chrome-muted">
             <Lock className="size-3.5" strokeWidth={1.75} />
           </span>
         )
@@ -395,6 +402,7 @@ function pressLoose(members: () => LooseObjects, from: string | null) {
 
 function BoardTree({ path, flipped, flip, unflip, carry, autoOpen }: { path: string; flipped: Set<string>; flip(key: string): void; unflip(keys: string[]): void; carry(path: string, before: string, after: string): void; autoOpen: boolean }) {
   const entry = useDocument((s) => s.canvas.boards[path]);
+  const thumbnail = useDocument(s => s.canvas.cover === path);
   const source = useDocument((s) => s.boards[path]?.source ?? null);
   const selection = useView((s) => s.selection);
   const hover = useView((s) => s.hover);
@@ -481,7 +489,7 @@ function BoardTree({ path, flipped, flip, unflip, carry, autoOpen }: { path: str
       }
       if (!dragging || !target) return;
       const op = reorderOp(model, dragged(node.tid), target.tid, target.where);
-      if (op?.kind === 'move' && moveLayers(path, op)) announce(`Moved ${target.where === 'inside' ? 'into' : target.where} the layer`);
+      if (op?.kind === 'move' && moveLayers(path, op)) announce(target.where === 'inside' ? uiText('Moved into the layer') : target.where === 'before' ? uiText('Moved before the layer') : uiText('Moved after the layer'));
     };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
@@ -518,7 +526,7 @@ function BoardTree({ path, flipped, flip, unflip, carry, autoOpen }: { path: str
     if (!edit(path, op, { coalesce: key })) return;
     const shapeOp = loneLabelOp(model, node.tid);
     if (shapeOp) edit(path, shapeOp, { coalesce: key });
-    announce(name.trim() ? `Renamed to ${name.trim()}` : 'Name removed');
+    announce(name.trim() ? uiFormat`Renamed to ${name.trim()}` : uiText('Name removed'));
   };
 
   const toggleHidden = (node: OutlineNode) => () => {
@@ -530,7 +538,7 @@ function BoardTree({ path, flipped, flip, unflip, carry, autoOpen }: { path: str
       // Each edit re-reads the source, so the second one's address still matches.
       edit(path, op, { coalesce: key });
     }
-    announce(hiding ? `${node.name} hidden` : `${node.name} shown`);
+    announce(hiding ? uiFormat`${node.name} hidden` : uiFormat`${node.name} shown`);
   };
 
   const view = useView.getState;
@@ -592,6 +600,7 @@ function BoardTree({ path, flipped, flip, unflip, carry, autoOpen }: { path: str
         level={0}
         name={entry.title || path.replace(/\.dc\.html$/, '')}
         glyph="artboard"
+        detail={thumbnail ? uiText('Thumbnail') : undefined}
         selected={boardSelected}
         hovered={false}
         bold={false}
@@ -607,7 +616,7 @@ function BoardTree({ path, flipped, flip, unflip, carry, autoOpen }: { path: str
         locked={isLockedObject(entry)}
         onUnlock={() => unlockObjects([path], [])}
       />
-      {open ? nodes.length ? renderNodes(nodes, 1) : <div className="py-1 pl-[42px] text-[12px] text-chrome-muted">{source === null ? 'Loading…' : 'No elements yet'}</div> : null}
+      {open ? nodes.length ? renderNodes(nodes, 1) : <div className="py-1 pl-[42px] text-[12px] text-chrome-muted">{source === null ? uiText('Loading\u2026') : uiText('No elements yet')}</div> : null}
     </div>
   );
 }
@@ -718,7 +727,7 @@ export function Outline() {
   };
   const noteRow = (id: string, level: number) => {
     const note = canvas.notes[id]!;
-    const name = note.kind === 'link' ? linkCardTitle(note, note.href ? linked.get(note.href) : undefined) : note.title || note.text?.split('\n')[0] || note.alt || note.href || note.kind || 'Sticky';
+    const name = note.kind === 'link' ? linkCardTitle(note, note.href ? linked.get(note.href) : undefined) : note.name || note.title || note.text?.split('\n')[0] || note.alt || note.href || (note.video ? uiText('Video') : note.kind === 'image' ? uiText('Image, no alt text') : note.kind) || uiText('Sticky');
     const glyph = note.kind === 'image' ? 'image' : !note.kind || ['link', 'title1', 'sticky'].includes(note.kind) ? 'text' : 'shape';
     return <TreeRow key={id} rowKey={`n:${id}`} level={level} name={name} glyph={glyph} selected={selectedNotes.includes(id)}
       hovered={false} open={false} hasChildren={false} onHover={on => hoverNote(on ? id : null)} onToggle={() => {}} onSelect={add => selectNotes([id], add)}
@@ -731,7 +740,7 @@ export function Outline() {
     <div
       ref={scroller}
       role="tree"
-      aria-label="Layers"
+      aria-label={uiText("Layers")}
       className="h-full overflow-y-auto px-1.5 py-1.5"
       onMouseLeave={clearHover}
       onContextMenuCapture={(event) => {
@@ -746,12 +755,12 @@ export function Outline() {
         const key = 'g:' + group;
         const open = flipped.has(key);
         return <div key={key} role="group">
-          <TreeRow rowKey={key} level={0} name="Group" detail={String(ids.length)} glyph="frame" selected={ids.every(id => selectedNotes.includes(id))}
+          <TreeRow rowKey={key} level={0} name={uiText('Group')} detail={String(ids.length)} glyph="frame" selected={ids.every(id => selectedNotes.includes(id))}
             hovered={false} open={open} hasChildren onHover={on => hoverNote(on ? ids[0]! : null)} onToggle={() => flip(key)} onSelect={add => selectNotes(ids, add)} onPress={pressLoose(draggedNotes(ids), null)} />
           {open && ids.map(id => noteRow(id, 1))}
         </div>;
       })}
-      {!boards.length && !units.length ? <div className="px-2 py-1 text-[12px] text-chrome-muted">No elements yet</div> : null}
+      {!boards.length && !units.length ? <div className="px-2 py-1 text-[12px] text-chrome-muted">{uiText("No elements yet")}</div> : null}
     </div>
     </CanvasMenu>
     </TabStop.Provider>

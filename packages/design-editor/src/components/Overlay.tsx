@@ -10,6 +10,7 @@
  * artboards far outside the view are left out.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { Lock } from 'lucide-react';
 import { expandNotesToGroups, groupItems, isLockedObject, unionRect, type Canvas as CanvasDoc, type Rect } from '@openartifactsai/design-core';
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
@@ -22,6 +23,7 @@ import { cameraFrame, measuredNoteSize, onCameraFrame } from '../services/engine
 import { useLiveCamera } from '../services/camera-frame.ts';
 import { updateBoard } from '../services/commands.ts';
 import { ErrorNotice, useBoardProblems, useCanAskAgent } from './BoardErrors.tsx';
+import { VideoPreviews } from './VideoPreview.tsx';
 import { BoardActions } from './BoardActions.tsx';
 import { noticeClosed } from '../lib/board-errors.ts';
 import { isPathNote, noteBounds } from '../lib/notes.ts';
@@ -36,7 +38,7 @@ import { templateOf } from '../services/agent.ts';
 import { NoteBar, NoteTypingBar, SelectionBar } from './SelectionBar.tsx';
 import { HANDLE_ROOM, useHandledTableRect } from './TableHandles.tsx';
 import { tableBarBox } from '../lib/table-bar.ts';
-import { useScale } from '../services/scale.ts';
+import { setScaleFactor, useScale } from '../services/scale.ts';
 import { viewportSize } from '../services/viewport.ts';
 import { boardTakesPart, elementGroupsOf, elementsIn, selectedBoardsOf, selectedNotesOf } from '../lib/selection.ts';
 
@@ -190,13 +192,18 @@ function BoardChrome({ boards, renamingBoard, onRenameDone }: Omit<OverlayProps,
         const entry = canvas.boards[path]!;
         const problem = problemOf.get(path);
         // A piece has no label (it is a loose element on the canvas) unless it has a problem to show.
-        if (entry.frameless && !problem) return null;
+        const videos = path !== playing && /<video\b/i.test(sources[path]?.source ?? '')
+          ? <VideoPreviews board={path} width={entry.w} height={entry.h} /> : null;
+        if (entry.frameless && !problem) {
+          return videos && <div key={path} data-board-chrome={path} className="absolute left-0 top-0">{videos}</div>;
+        }
         const closed = problem ? noticeClosed(closedNotices, problem) : false;
         const selected = boardTakesPart(selection, path);
         const name = entry.title || path.replace(/\.dc\.html$/, '');
         return (
           // The engine moves selected artboards without the document until the drag ends: their labels hide meanwhile.
           <div key={path} data-board-chrome={path} data-gesture-bound={selected ? '' : undefined} className="absolute left-0 top-0">
+            {videos}
             {path !== playing && <LayoutGuides entry={entry} />}
             <div
               data-board-title={path}
@@ -204,13 +211,13 @@ function BoardChrome({ boards, renamingBoard, onRenameDone }: Omit<OverlayProps,
               style={{ width: 'max(60px, 100%)' }}
             >
               {isLockedObject(entry) ? (
-                <span className={cn('flex shrink-0', selected ? 'text-accent' : 'text-fg-muted')} title="Locked" aria-label="Locked" role="img" data-board-locked="">
+                <span className={cn('flex shrink-0', selected ? 'text-accent' : 'text-fg-muted')} title={uiText("Locked")} aria-label={uiText("Locked")} role="img" data-board-locked="">
                   <Lock className="size-3" aria-hidden />
                 </span>
               ) : null}
               {path === renamingBoard && !readOnly ? (
                 <input
-                  aria-label="Artboard name"
+                  aria-label={uiText("Artboard name")}
                   autoFocus
                   defaultValue={name}
                   className="min-w-0 flex-1 rounded-sm bg-chrome px-1 text-fg outline outline-accent"
@@ -231,7 +238,7 @@ function BoardChrome({ boards, renamingBoard, onRenameDone }: Omit<OverlayProps,
                   }}
                 />
               ) : (
-                <span className={cn('min-w-0 flex-1 truncate', selected ? 'text-accent' : 'text-fg-muted')}>{name}</span>
+                <span data-board-name={path} className={cn('min-w-0 flex-1 truncate', selected ? 'text-accent' : 'text-fg-muted')}>{name}</span>
               )}
               {path === renamingBoard && !readOnly ? null : <BoardActions path={path} entry={entry} title={name} problem={problem && closed ? problem : null} tweakable={tweakable.has(path)} />}
             </div>
@@ -401,6 +408,8 @@ function SelectionOverlay({ engine }: { engine: boolean }) {
           })
         : null}
 
+      {scaling && !readOnly && elementBoxesOnScreen[0] && <ScaleGrips box={elementBoxesOnScreen[0]} />}
+
       {/* Strips are for people who can edit. A selection across files keeps its strip with the panel open: Duplicate and Delete act on all of it. */}
       {elementBoxesOnScreen[0] && !readOnly && (!panelOpen || scaling || selection.kind === 'mixed') ? (
         // Hidden while the camera moves: it does not scale with the canvas.
@@ -436,4 +445,39 @@ function SizeLabel({ box, w, h }: { box: ReturnType<typeof projectBox>; w: numbe
       {w} × {h}
     </div>
   );
+}
+
+/** Scale a selection from its original size. Never compound the pointer deltas. */
+function ScaleGrips({ box }: { box: Box }) {
+  const drag = useRef<{ x: number; y: number; xAxis: number; yAxis: number; factor: number; pointer: number } | null>(null);
+  return (['e', 'se', 's'] as const).map(edge => {
+    const xAxis = edge === 's' ? 0 : box.width;
+    const yAxis = edge === 'e' ? 0 : box.height;
+    const size = xAxis * xAxis + yAxis * yAxis;
+    if (size < 1) return null;
+    return (
+      <div
+        key={edge}
+        data-scale-grip={edge}
+        className="pointer-events-auto absolute size-3 -translate-x-1/2 -translate-y-1/2 touch-none rounded-sm border-2 border-accent bg-white"
+        style={{ left: box.left + (xAxis || box.width / 2), top: box.top + (yAxis || box.height / 2), cursor: HANDLE_CURSOR[edge] }}
+        onPointerDown={(e) => {
+          if (e.button || drag.current) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { x: e.clientX, y: e.clientY, xAxis, yAxis, factor: useScale.getState().factor, pointer: e.pointerId };
+        }}
+        onPointerMove={(e) => {
+          const start = drag.current;
+          if (start?.pointer !== e.pointerId || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          e.stopPropagation();
+          const along = (e.clientX - start.x) * start.xAxis + (e.clientY - start.y) * start.yAxis;
+          setScaleFactor(start.factor * (1 + along / (start.xAxis ** 2 + start.yAxis ** 2)));
+        }}
+        onPointerCancel={() => { if (drag.current) setScaleFactor(drag.current.factor); }}
+        onLostPointerCapture={() => { drag.current = null; }}
+      />
+    );
+  });
 }

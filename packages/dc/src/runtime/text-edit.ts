@@ -755,7 +755,7 @@ export class TextEditor {
     element.removeAttribute(EDITING_ATTRIBUTE);
     const finish = (live: boolean, changed: boolean, html: string, text: string, link?: number): void => {
       this.report({ type: 'text-state', active: false });
-      if (!commit || !live || !changed) this.report({ type: 'text-cancel', tid: session.tid });
+      if (!commit || !live || !changed) this.report({ type: 'text-cancel', tid: session.tid, ...(commit && changed && !live ? { unsaved: text } : {}) });
       else this.report({ type: 'text-commit', tid: session.tid, html, text, ...(session.target ? { target: session.target } : {}), ...(link !== undefined && link >= 0 ? { link } : {}) });
     };
     if (session.imported) {
@@ -938,7 +938,7 @@ export class TextEditor {
       }
       return false;
     }
-    if (event.key === 'Escape' || (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !composing)) {
+    if (!composing && (event.key === 'Escape' || (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey))) {
       event.preventDefault();
       this.end(true);
       return true;

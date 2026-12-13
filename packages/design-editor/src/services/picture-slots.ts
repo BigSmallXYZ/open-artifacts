@@ -3,7 +3,9 @@
  * slot, replaces the slot with an `<img>` of the uploaded picture (see `lib/picture-slot.ts`).
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { attributeValue, elementPath, type HtmlElement } from '@openartifactsai/dc';
+import { imageFile } from './image-file.ts';
 import { toast } from '@openartifactsai/ui';
 import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
@@ -133,14 +135,15 @@ function measure(board: string, tid: number, slot: HtmlElement): { box: SlotBox 
 export async function fillSlot(slot: SlotTarget, file: File): Promise<boolean> {
   const { assets } = session();
   if (!assets) {
-    toast.add({ title: 'Images cannot be added here', description: 'This host does not accept uploads.' });
+    toast.add({ title: uiText('Images cannot be added here'), description: uiText('This host does not accept uploads.') });
     return true;
   }
   let url: string;
   try {
-    url = (await assets.upload(file, { name: file.name })).url;
+    const { file: prepared } = await imageFile(file);
+    url = (await assets.upload(prepared, { name: prepared.name })).url;
   } catch (error) {
-    toast.add({ title: `Could not upload ${file.name}`, description: error instanceof Error ? error.message : String(error) });
+    toast.add({ title: uiFormat`Could not upload ${file.name}`, description: error instanceof Error ? error.message : String(error) });
     return true;
   }
   // The artboard may have changed during the upload: the slot must still be there, and still take a picture.

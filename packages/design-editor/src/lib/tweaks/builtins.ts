@@ -4,8 +4,9 @@
  * agent's.
  */
 
+import { uiText } from '../../i18n/locale.ts';
 import { readRecipe } from './check.ts';
-import type { Recipe } from './recipe.ts';
+import { sameRecipe, type Recipe } from './recipe.ts';
 
 /** What kind of element a tweak is for. */
 export type TweakSubject = 'picture' | 'text' | 'chart' | 'group' | 'surface';
@@ -256,3 +257,13 @@ export function builtinTweaks(subject: TweakSubject): Recipe[] {
 
 /** The raw built-in tweaks, for tests that check each one reads. */
 export const BUILTIN_SOURCES: Readonly<Record<TweakSubject, readonly Raw[]>> = RAW;
+
+/** Display strings are separate from names in the file, including every choice used in a formula. */
+export function tweakLabels(recipe: Recipe): (label: string) => string {
+  const builtin = (Object.keys(RAW) as TweakSubject[]).some(kind =>
+    builtinTweaks(kind).some(item => item.name === recipe.name && sameRecipe(item, recipe)));
+  if (!builtin) return label => label;
+  return label => label === 'Light' ? uiText('Light source') : uiText(label);
+}
+
+export const tweakTitle = (recipe: Recipe) => tweakLabels(recipe)(recipe.name);

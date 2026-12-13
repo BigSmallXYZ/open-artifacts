@@ -551,6 +551,8 @@ function threadAvatar(thread: CommentThread, agent: AgentBadge): ReactNode {
 /* -------------------------------------------------------------------------- */
 
 export interface CommentPinsProps<A> {
+  /** Outside comment mode only a thread opened on purpose and the draft keep their pins. */
+  hideIdle?: boolean;
   comments: CommentsController<A>;
   /** The surface's camera (pins re-place when it changes). */
   camera: Camera;
@@ -596,7 +598,7 @@ interface Anchored<A> {
 
 
 
-export function CommentPins<A>({ comments, camera, viewport, place, highlight, anchorAt, movable, onMove, agent, revision, screenTransform = false, piles = true, insets, avoid }: CommentPinsProps<A>): ReactNode {
+export function CommentPins<A>({ comments, hideIdle = false, camera, viewport, place, highlight, anchorAt, movable, onMove, agent, revision, screenTransform = false, piles = true, insets, avoid }: CommentPinsProps<A>): ReactNode {
   const canMove = movable !== false && Boolean(anchorAt || onMove);
   const movableThread = (thread: CommentThread): boolean => canMove && (typeof movable !== 'function' || movable(thread));
   const available = comments.store((s) => s.available);
@@ -615,7 +617,7 @@ export function CommentPins<A>({ comments, camera, viewport, place, highlight, a
     if (!available) return [];
     const out: Anchored<A>[] = [];
     for (const thread of threads) {
-      if (thread.messages.length === 0) continue;
+      if (thread.messages.length === 0 || (hideIdle && !on && active !== thread.id)) continue;
       if (thread.status !== 'open' && !showResolved && thread.id !== active) continue;
       // On the whole artifact: no pin (its card opens by the list, or where the type puts it).
       if (comments.isWhole(thread)) continue;
@@ -632,7 +634,7 @@ export function CommentPins<A>({ comments, camera, viewport, place, highlight, a
       if (at) out.push({ key: 'parked', thread: null, anchor: parked.anchor, state: at.state, world: at.world });
     }
     return out;
-  }, [available, threads, active, draft, parked, showResolved, place, revision, comments, placementCamera]);
+  }, [available, threads, active, draft, parked, showResolved, place, revision, comments, placementCamera, hideIdle, on]);
 
   const focusKey = draft !== null ? 'draft' : active;
   const focusedAnchor = anchored.find((p) => p.key === focusKey)?.anchor;

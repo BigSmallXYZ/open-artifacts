@@ -6,8 +6,9 @@
  * applies what it holds.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { attributeValue, elementPath, resolveElement, walkElements, type HtmlElement } from '@openartifactsai/dc';
-import { agentResultMessage, sendFailure } from '@openartifactsai/editor-kit';
+import { sendFailure } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { create } from 'zustand';
 import { useDocument } from '../state/document.ts';
@@ -16,30 +17,31 @@ import { session } from './session.ts';
 import { tryEdit } from './commands.ts';
 import { boardApi, frameOf } from './frames.ts';
 import { announce } from './announce.ts';
-import { currentViewContext, templateOf, useAgent } from './agent.ts';
+import { currentViewContext, deliveryNotice, templateOf } from './agent.ts';
 import { flush } from './sync.ts';
 import { applyOp, type Address } from '../lib/ops.ts';
 import { endTryOn, useTryOn } from '../state/try-on.ts';
 import { readOffers, readTools } from '../lib/tweaks/check.ts';
-import { builtinTweaks, type TweakSubject } from '../lib/tweaks/builtins.ts';
+import { builtinTweaks, tweakLabels, tweakTitle, type TweakSubject } from '../lib/tweaks/builtins.ts';
 import { canSplitLetters, canTakeTools, toolChildren, tweakItems, tweakSubject, type ToolsPlan } from '../lib/tweaks/apply.ts';
 import { MAX_KEPT, MAX_KIDS, MAX_OFFERS, MAX_TOOLS, TWEAK_ATTRIBUTES, attributeJson, hasLetters, sameRecipe, settleValues, storedRecipe, type AppliedTool, type ControlValue, type Recipe } from '../lib/tweaks/recipe.ts';
 import { movesItself, readBox, tidyBox, type ToolBox } from '../lib/tweaks/styles.ts';
+import { sampleTweaks, useChatAfter } from '../lib/tweaks/sample.ts';
 import { freshMark, tweakRequest, type TweakAsk } from '../lib/tweaks/request.ts';
 
 const A = TWEAK_ATTRIBUTES;
 
 /** What the tweaks say to the person. */
 export const TWEAK_WORDS = {
-  full: 'An element takes 4 tweaks. Remove one first.',
-  unusable: 'The agent’s tweak couldn’t be used. Try asking again.',
-  cantTake: 'This element can’t take tweaks. Unlock it, or select something inside it.',
-  waiting: 'Waiting for the agent’s reply',
-  isOn: 'The agent’s tweak is on.',
-  ideasIn: 'The agent’s ideas are in Tweaks.',
-  stopped: 'No longer waiting for the agent.',
-  added: (name: string) => `${name} added.`,
-  removed: (name: string) => `${name} removed.`,
+  full: uiText('An element takes 4 tweaks. Remove one first.'),
+  unusable: uiText('The agent\u2019s tweak couldn\u2019t be used. Try asking again.'),
+  cantTake: uiText('This element can\u2019t take tweaks. Unlock it, or select something inside it.'),
+  waiting: uiText('Waiting for the agent\u2019s reply'),
+  isOn: uiText('The agent\u2019s tweak is on.'),
+  ideasIn: uiText('The agent\u2019s ideas are in Tweaks.'),
+  stopped: uiText('No longer waiting for the agent.'),
+  added: (name: string) => uiFormat`${name} added.`,
+  removed: (name: string) => uiFormat`${name} removed.`,
 } as const;
 
 /** An element that tweaks are written on. */
@@ -49,6 +51,7 @@ export interface ToolTarget extends Address {
 
 /** A request to the agent that hasn't been answered yet. */
 interface PendingAsk {
+  controller?: AbortController;
   mark: string;
   target: ToolTarget;
   /** Asked for one tweak from the person's words: a single answer goes on at once. */
@@ -231,7 +234,7 @@ export function takeRecipe(target: ToolTarget, recipe: Recipe, extra: Pick<Tools
   const ideas = readOffers(attributeValue(element, A.offers), MAX_OFFERS);
   const taken = extra.offers === undefined && ideas.length === 1 && sameRecipe(ideas[0]!, recipe) ? { offers: null } : extra;
   if (!writeTools(target, next, taken)) return false;
-  announce(TWEAK_WORDS.added(recipe.name));
+  announce(TWEAK_WORDS.added(tweakTitle(recipe)));
   return true;
 }
 
@@ -242,7 +245,7 @@ export function removeTool(target: ToolTarget, index: number): void {
   const tools = toolsOn(element);
   const gone = tools[index];
   if (!gone) return;
-  if (writeTools(target, tools.filter((_, at) => at !== index))) announce(TWEAK_WORDS.removed(gone.recipe.name));
+  if (writeTools(target, tools.filter((_, at) => at !== index))) announce(TWEAK_WORDS.removed(tweakTitle(gone.recipe)));
 }
 
 /** Changes a tweak's values. Edits that share `coalesce` are one undo step (a drag). */
@@ -313,7 +316,7 @@ function rememberWhy(recipe: Recipe): void {
 }
 
 /** A recipe's description: its own, else the one remembered for its name. */
-export const whyOf = (recipe: Recipe): string => recipe.why || useTweaks.getState().whys[recipe.name] || builtinWhy(recipe.name);
+export const whyOf = (recipe: Recipe): string => tweakLabels(recipe)(recipe.why || useTweaks.getState().whys[recipe.name] || builtinWhy(recipe.name));
 
 function builtinWhy(name: string): string {
   for (const subject of ['picture', 'text', 'chart', 'group', 'surface'] as const) {
@@ -390,6 +393,43 @@ export function boardTweaks(board: string): { address: Address; names: string[] 
 /** The ideas as the editor writes them back: without descriptions, `null` for none. */
 const offersText = (recipes: readonly Recipe[]): string | null => (recipes.length ? attributeJson(recipes.map(storedRecipe)) : null);
 
+let chatOnly = false;
+
+/** A reply belongs to the marked element even if focus moves during the call. */
+async function applySample(ask: TweakAsk, pending: PendingAsk, markup: string): Promise<boolean> {
+  const { mark, target, controller } = pending;
+  const { sample, shell } = session();
+  if (!sample || !controller) return false;
+  const { signal } = controller;
+  try {
+    const permission = await sample.state();
+    if (signal.aborted) return false;
+    // Only an action inside a Shell can display the consent dialog.
+    if (permission === 'denied' || (permission === 'none' && !shell)) {
+      chatOnly = true;
+    } else {
+      const answer = await sampleTweaks(sample, ask, markup, signal);
+      if (signal.aborted || useTweaks.getState().pending !== pending) return false;
+      const element = toolElement(target);
+      if (answer.length && element && attributeValue(element, A.ask) === mark && canTakeTools(element)) {
+        answer.forEach(rememberWhy);
+        if (write(target, { ask: null, offers: offersText(answer) }, { silent: true })) return true;
+      }
+      toast.add({ title: TWEAK_WORDS.unusable });
+      forget(mark);
+      return false;
+    }
+  } catch (error) {
+    if (signal.aborted) return false;
+    chatOnly = useChatAfter(error);
+  }
+  forget(mark);
+  toast.add({ title: chatOnly
+    ? uiText('The agent can\u2019t answer in this design. Ask again to use the chat.')
+    : uiText('The agent couldn\u2019t answer. Try again.') });
+  return false;
+}
+
 /** Whether the agent is being asked about this element now. */
 export function waitingOn(target: ToolTarget | null): boolean {
   const pending = useTweaks.getState().pending;
@@ -401,9 +441,11 @@ export function waitingOn(target: ToolTarget | null): boolean {
  * request couldn't be handed over (the words go back to the field).
  */
 export async function askForTweaks(target: ToolTarget, ask: TweakAsk): Promise<boolean> {
-  const { agent } = session();
+  const { agent, sample } = session();
+  const controller = sample && !chatOnly ? new AbortController() : undefined;
+  if (!agent && !controller) return false;
+  if (useTweaks.getState().pending) cancelTweakAsk();
   const element = toolElement(target);
-  if (!agent) return false;
   if (!element || !canTakeTools(element)) {
     toast.add({ title: TWEAK_WORDS.cantTake });
     return false;
@@ -413,7 +455,17 @@ export async function askForTweaks(target: ToolTarget, ask: TweakAsk): Promise<b
   ideas.forEach(rememberWhy);
   const offers = offersText(ideas);
   if (!write(target, { offers, ask: mark }, { silent: true })) return false;
-  useTweaks.setState({ pending: { mark, target, single: !('ideas' in ask), offers } });
+  const pending: PendingAsk = { mark, target, single: !('ideas' in ask), offers, controller };
+  useTweaks.setState({ pending });
+  if (controller) {
+    const source = useDocument.getState().boards[target.board]?.source;
+    const marked = toolElement(target);
+    if (source && marked) return applySample(ask, pending, templateOf(source).text.slice(marked.start, marked.end));
+  }
+  if (!agent) {
+    forget(mark);
+    return false;
+  }
   void flush();
   let result;
   try {
@@ -421,7 +473,7 @@ export async function askForTweaks(target: ToolTarget, ask: TweakAsk): Promise<b
   } catch (error) {
     result = sendFailure(error);
   }
-  toast.add(agentResultMessage(result, 'this design', useAgent.getState().status));
+  toast.add(deliveryNotice(result));
   if (result.status !== 'failed') return true;
   forget(mark);
   return false;
@@ -435,7 +487,10 @@ export function cancelTweakAsk(): void {
 
 function forget(mark: string): void {
   const pending = useTweaks.getState().pending;
-  if (pending?.mark === mark) useTweaks.setState({ pending: null });
+  if (pending?.mark === mark) {
+    pending.controller?.abort();
+    useTweaks.setState({ pending: null });
+  }
   const target = pending?.mark === mark ? pending.target : null;
   const element = target ? toolElement(target) : null;
   if (target && element && attributeValue(element, A.ask) === mark) write(target, { ask: null }, { silent: true });
@@ -443,6 +498,7 @@ function forget(mark: string): void {
 
 /** The agent has answered (the mark is gone): offer or apply what it wrote. */
 function answered(pending: PendingAsk): void {
+  pending.controller?.abort();
   useTweaks.setState({ pending: null });
   const element = toolElement(pending.target);
   if (!element) {
@@ -474,7 +530,7 @@ export function startTweakAnswers(): void {
     if (!pending) return;
     const source = state.boards[pending.target.board]?.source;
     if (source === before.boards[pending.target.board]?.source) return;
-    if (source == null || source.includes(pending.mark)) return;
+    if (source?.includes(pending.mark)) return;
     answered(pending);
   });
 }

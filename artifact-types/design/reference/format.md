@@ -75,6 +75,11 @@ Rules beyond SKILL.md's "Rules that bite":
   never one `<svg>`, which the editor selects as one block (guidance to
   hand-draw a diagram as inline `<svg>` in a `<figure>` is for ordinary
   pages, not a canvas). `diagrams.md` has the forms: read it first.
+- Keep words the person may want to replace in text nodes or text fields. Find can match a phrase across
+  inline emphasis. A replacement in a text field changes that field's default, which may appear in more than one
+  place. Inspect the field's other uses before changing it. Locked content and calculated results are searchable
+  but protected. A video in a repeated group can be previewed and scrubbed independently of its siblings.
+  Playback position belongs to the preview. Leave it out of the template and its props.
 - Multi-frame design explorations are ARTBOARDS: put each frame in
   its own `.dc.html` entry and lay them out with `canvas.json` — the
   host canvas provides the infinite pan/zoom; no in-file meta flag switches
@@ -163,13 +168,19 @@ Rules beyond SKILL.md's "Rules that bite":
 
 ## Quick syntax card (a syntax demo; `{{title}}` etc. are placeholders)
 
-- **Holes**: `{{ path }}` is a dotted lookup only (`{{ user.name }}`,
-  `{{ $index }}`, literals like `{{ true }}`) — never an expression
-  (`{{ a + b }}`, `{{ !x }}`, `{{ fn() }}` fail silently). Compute in
-  `renderVals()` and expose the result by name.
+- **Holes** read values using paths such as `{{ user.name }}`, `{{ $index }}`
+  and `{{ cards[active].label }}`. They also accept scalar literals, `!`,
+  parentheses and equality tests (`==`, `!=`, `===`, `!==`). For example,
+  `<sc-if value="{{ !(tab === 'done') }}">` shows its contents until
+  that tab is active. Do arithmetic or call functions in `renderVals()`
+  and use the returned name in the template. An unsupported expression
+  produces no value.
 - **Attributes**: `x="literal"` → string; `x="{{ path }}"` → the raw
   value (number, function, ref); `x="a {{p}} b"` → interpolated
-  string. `class`/`for` auto-map to `className`/`htmlFor`.
+  string. `class`/`for` auto-map to `className`/`htmlFor`. Use SVG spelling
+  such as `stroke-width` or `fill-rule`, including the hyphens. Use
+  `<textarea>{{ message }}</textarea>` for an initial value. The text
+  follows the data until the person changes it.
 - **Events ARE supported**: whole-value attrs with JSX camelCase —
   `onClick="{{ pick }}"` — where `pick` is a function returned from
   `renderVals()`. Interactive selected-states (clickable swatches,

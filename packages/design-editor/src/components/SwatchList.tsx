@@ -7,6 +7,7 @@
  * searched, and a code typed there ("#3b6ef5") adds that color as a row.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { sameColor } from '@openartifactsai/ui/color';
@@ -115,7 +116,7 @@ export function SwatchList({
   if (none && matches(query, 'none')) {
     rows.push({
       key: ':none',
-      label: 'None',
+      label: uiText('None'),
       chip: (
         <span className={cn(CHIP, 'relative overflow-hidden bg-white')}>
           <span className="absolute left-1/2 top-[-2px] h-5 w-px -translate-x-1/2 rotate-45 bg-red-500" />
@@ -126,7 +127,7 @@ export function SwatchList({
     });
   }
   if (defaultRow && matches(query, 'default')) {
-    rows.push({ key: ':default', label: 'Default', chip: <span className={cn(CHIP, 'border border-dashed border-chrome-ring-strong shadow-none')} />, current: written === '', pick: () => onPick(null) });
+    rows.push({ key: ':default', label: uiText('Default'), chip: <span className={cn(CHIP, 'border border-dashed border-chrome-ring-strong shadow-none')} />, current: written === '', pick: () => onPick(null) });
   }
   const groups = [...new Set(swatches.map((swatch) => swatch.group ?? ''))];
   const grouped = groups.map((group) => ({
@@ -170,8 +171,8 @@ export function SwatchList({
       {searchable ? (
         <input
           type="search"
-          aria-label="Search colors"
-          placeholder="Search colors"
+          aria-label={uiText("Search colors")}
+          placeholder={uiText("Search colors")}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           onKeyDown={(event) => {
@@ -197,7 +198,7 @@ export function SwatchList({
             </div>
           ) : null,
         )}
-        {empty ? <p className="px-1.5 py-1 text-[12px] text-chrome-muted">No colors match.</p> : null}
+        {empty ? <p className="px-1.5 py-1 text-[12px] text-chrome-muted">{uiText("No colors match.")}</p> : null}
       </div>
     </div>
   );

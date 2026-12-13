@@ -15,6 +15,7 @@ export * from './chrome.tsx';
 export { FoldDivider, FoldGroup, FoldToolbar, useFolded, type FoldBand, type FoldGroupProps, type FoldToolbarProps } from './FoldToolbar.tsx';
 export { menuFit } from './menu-fit.ts';
 export * from './FindBar.tsx';
+export { useStillPicture, useReducedMotion } from './still-pictures.tsx';
 export * from './ShortcutsSheet.tsx';
 export * from './ExportDelivery.tsx';
 export * from './NoticeCorner.tsx';

@@ -95,6 +95,66 @@ describe('comments adapter hooks', () => {
     assert.deepEqual(fake.calls, [`create A - ${fits}`]);
   });
 
+  it('keeps the saved comment once without reopening a card closed during the write', async () => {
+    const comments = createComments(adapter());
+    const fake = fakeCapability([]);
+    await comments.start(fake.capability);
+    const state = comments.store.getState;
+    state().setDraft('A');
+    state().setDraftText('On the title');
+    const posted = comments.create('A', 'On the title');
+    assert.deepEqual(state().writing, ['new']);
+    // The host can announce the thread before it answers the write.
+    fake.change([thread('new', 'A')]);
+    state().setDraft(null);
+    assert.equal(await posted, true);
+    assert.deepEqual(state().threads.map(t => t.id), ['new']);
+    assert.equal(state().active, null);
+    assert.deepEqual(state().writing, []);
+  });
+
+  it('leaves a later draft alone even on the same spot and still hands off the posted comment', async () => {
+    const comments = createComments(adapter());
+    const fake = fakeCapability([]);
+    await comments.start(fake.capability);
+    const state = comments.store.getState;
+    state().setDraft('A');
+    state().setDraftText('Wider');
+    state().setSendNew(true);
+    const posted = comments.create('A', 'Wider', { send: true });
+    state().setDraft(null);
+    state().setDraft('A');
+    state().setDraftText('Wider');
+    state().setSendNew(true);
+    assert.equal(await posted, true);
+    assert.deepEqual(fake.calls, ['create A - Wider', 'send new']);
+    assert.equal(state().active, null);
+    assert.equal(state().draft, 'A');
+    assert.equal(state().draftText, 'Wider');
+    assert.equal(state().sendNew, true);
+  });
+
+  it('keeps the thread opened after posting and opens a new post normally when left alone', async () => {
+    const comments = createComments(adapter());
+    const fake = fakeCapability([thread('old', 'B')]);
+    await comments.start(fake.capability);
+    const state = comments.store.getState;
+    state().setDraft('A');
+    const posted = comments.create('A', 'First');
+    state().setActive('old');
+    assert.equal(await posted, true);
+    assert.equal(state().active, 'old');
+
+    state().setDraft('C');
+    state().setDraftText('Second');
+    const next = comments.create('C', 'Second');
+    fake.change([thread('old', 'B'), thread('new', 'C')]);
+    assert.equal(await next, true);
+    assert.equal(state().active, 'new');
+    assert.equal(state().draft, null);
+    assert.equal(state().draftText, '');
+  });
+
   it('deletes only for those the adapter allows', async () => {
     let may = false;
     const comments = createComments(adapter({ canRemove: () => may }));

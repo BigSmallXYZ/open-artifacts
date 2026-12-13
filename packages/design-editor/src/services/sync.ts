@@ -14,6 +14,7 @@
  * file says what a project writes and how its files merge.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { createProjectSync, readProject, type RemoteFile } from '@openartifactsai/editor-kit';
 import type { PublishBatch } from '@openartifactsai/runtime';
 import { serializeCanvas } from '@openartifactsai/design-core';
@@ -25,6 +26,7 @@ import { artifactPath, projectPath, session } from './session.ts';
 import { remoteCanvasChanged } from './follow.ts';
 import { lostTextEdits } from './text-edit.ts';
 import type { BoardOp } from '../lib/ops.ts';
+import { saveProblem } from './recovery.ts';
 import { noteRemoteChange } from './remote-changes.ts';
 
 /** Delay between the last change and the save, ms. */
@@ -50,8 +52,8 @@ const sync = createProjectSync<SentBatch, RemoteRun>({
     useDocument.getState().acknowledge(sent, Object.fromEntries(Object.entries(hashes).map(([path, hash]) => [projectPath(path) ?? path, hash])));
   },
   lostWriteAccess() {
+    saveProblem('access');
     useDocument.setState({ readOnly: true, save: 'readonly' });
-    toast.add({ title: 'You can no longer edit this design', description: 'Your changes since the last save were not saved.' });
   },
   known: () => [CANVAS_PATH, ...Object.keys(useDocument.getState().boards).map(artifactPath)],
   remote: {
@@ -63,8 +65,8 @@ const sync = createProjectSync<SentBatch, RemoteRun>({
       const others = lost.reduce((sum, { ops }) => sum + ops.filter((op) => !words(op)).length, 0);
       if (others > 0) {
         toast.add({
-          title: 'Merged with a newer version',
-          description: `${others} of your edits no longer applied to the updated artboard and were dropped.`,
+          title: uiText('Merged with a newer version'),
+          description: uiFormat`${others} of your edits no longer applied to the updated artboard and were dropped.`,
         });
       }
       for (const { board, ops } of lost) lostTextEdits(board, ops);
@@ -113,6 +115,11 @@ export async function loadProject(loaded?: () => void): Promise<void> {
 /** Schedules a save. */
 export function schedule(delay = SAVE_DELAY): void {
   sync.schedule(delay);
+}
+
+/** Retry with the minimum delay, even if automatic retries are backing off. */
+export function retrySave(): void {
+  sync.retryNow();
 }
 
 /** Saves now (coalescing with a save already running). */

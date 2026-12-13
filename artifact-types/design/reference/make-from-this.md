@@ -54,7 +54,9 @@ to `Home.dc.html` show in both. Never copy the page's markup into a second file:
 
 ## What the person exports
 
-The person saves these from the page; you point them there.
+Point the person to the export menu. Downloads use shortened titles with unsupported file characters removed.
+A page of PNGs comes in a ZIP. When two names would coincide, including on a case-insensitive disk, the later file
+gets a number such as ` (2)` before its extension. This leaves the titles and project paths intact.
 
 Asked to send it to apps like Canva: there is no Send to here; point the person to **Share → Export** in the global frame shell to
 save a file they can import there. Give an app's import tool no other link, never the editor's local address.

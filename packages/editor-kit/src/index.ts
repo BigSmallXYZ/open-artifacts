@@ -4,6 +4,7 @@
  * React views are in `@openartifactsai/editor-kit/react`.
  */
 export * from './collab/comments.ts';
+export * from './collab/pin-choice.ts';
 export * from './collab/history.ts';
 export * from './collab/history-wiring.ts';
 export * from './collab/presence.ts';

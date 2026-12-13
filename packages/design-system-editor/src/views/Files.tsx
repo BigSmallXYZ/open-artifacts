@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { checkDesignSystem, type SystemDiagnostic } from '@openartifactsai/design-system-core';
 import { isApplePlatform } from '@openartifactsai/editor-kit';
 import { Button, ConfirmDialog, IconButton, MenuItem, MenuSeparator, cn, shortcutLetter } from '@openartifactsai/ui';
-import { useExportAllowed } from '@openartifactsai/editor-kit/react';
+import { useExportAllowed, useStillPicture } from '@openartifactsai/editor-kit/react';
 import { maybeSession } from '../services/session.ts';
 import { copyText, downloadUrl } from '../services/downloads.ts';
 import { useFiles } from '../state/files.ts';
@@ -19,7 +19,6 @@ import { projectUrl } from '../lib/color.ts';
 import { editText } from '../services/edit.ts';
 import { deleteFiles, ensureLoaded, isGenerated, isTextPath } from '../services/sync.ts';
 import { announceDeletedFiles } from '../services/announce.ts';
-import { useStillPicture } from '../services/still-pictures.ts';
 
 /** A picture file; an SVG stands still when the person asks for reduced motion. */
 function StillImage({ path }: { path: string }) {

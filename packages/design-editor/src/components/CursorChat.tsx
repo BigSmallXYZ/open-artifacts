@@ -3,6 +3,7 @@
  * viewer's color, opened with `/` (services/cursor-chat.ts).
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { isComposingKey } from '@openartifactsai/ui';
@@ -60,7 +61,8 @@ export function CursorChat(): ReactNode {
         </span>
         <input
           ref={input}
-          aria-label="Cursor chat"
+          aria-label={uiText("Cursor chat")}
+          aria-description={uiText("Others here see what you type, beside your pointer. This field closes by itself after a few quiet seconds.")}
           className="col-start-1 row-start-1 w-full min-w-0 bg-transparent text-white outline-none placeholder:text-white/70"
           autoComplete="off"
           spellCheck={false}

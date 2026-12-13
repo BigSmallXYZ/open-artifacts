@@ -72,7 +72,7 @@ export type BoardEvent =
    */
   | { type: 'text-commit'; tid: number; html: string; text: string; target?: TextEditTarget; link?: number }
   /** In-place text editing finished without a change. */
-  | { type: 'text-cancel'; tid: number }
+  | { type: 'text-cancel'; tid: number; unsaved?: string }
   /** The formatting at the caret while editing text (`active` false when editing stopped). */
   | { type: 'text-state'; active: false }
   | { type: 'text-state'; active: true; tid: number; plain: boolean; formats: TextFormats; words?: PickedText }

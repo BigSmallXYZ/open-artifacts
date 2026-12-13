@@ -1,7 +1,7 @@
 /**
  * The chrome around the canvas:
  *
- * - top left: the page switcher and Canvas / Prototype;
+ * - top left: the page switcher or Back and the current screen;
  * - top right: the artboards' errors, Play, the properties toggle, the zoom
  *   readout and save status;
  * - bottom center: the tools and "Ask <agent>".
@@ -10,6 +10,7 @@
  * controls 32px.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { Popover } from '@base-ui/react/popover';
 import {
   Check,
@@ -17,7 +18,8 @@ import {
   CloudOff,
   Ellipsis,
   Hand,
-  LayoutGrid,
+  PanelsTopLeft,
+  ArrowLeft,
   Loader2,
   Lock,
   MessageCircle,
@@ -25,7 +27,6 @@ import {
   Plus,
   RotateCcw,
   SlidersHorizontal,
-  Square,
   TriangleAlert,
   Undo2,
 } from 'lucide-react';
@@ -34,11 +35,11 @@ import { MAX_PAGES, boardsOnPage } from '@openartifactsai/design-core';
 import { CommitInput, ConfirmDialog, cn, isComposingKey } from '@openartifactsai/ui';
 import { duplicatePage, TOO_MANY_PAGES } from '../services/arrange.ts';
 import { useDocument, type SaveState } from '../state/document.ts';
-import { PEN_WEIGHTS, useView, type PenStyle, type Tool } from '../state/view.ts';
+import { PEN_WEIGHTS, toggleGuides, useView, type PenStyle, type Tool } from '../state/view.ts';
 import { useAgent } from '../services/agent.ts';
 import { session } from '../services/session.ts';
 import { addBoardFromKeyboard, addPage, deletePage, movePage, redo, renamePage, stepPage, undo } from '../services/commands.ts';
-import { addFromKeyboard } from '../services/board-draw.ts';
+import { addFromKeyboard, placeWithEnter } from '../services/board-draw.ts';
 import { leaveCommentMode, toggleCommentMode } from '../services/collab.ts';
 import { canComment, useComments } from '../services/comments.ts';
 import { announce } from '../services/announce.ts';
@@ -50,6 +51,7 @@ import { steppableArtboards } from '../lib/artboard-steps.ts';
 import { commentKeyLabel, KEYBOARD_SHORTCUTS } from '../lib/shortcut-sheet.ts';
 import { setShortcutSheet, useSingleKeys } from '../services/single-keys.ts';
 import { MAX_ZOOM, MIN_ZOOM } from '../state/view.ts';
+import { openFind } from '../services/find.ts';
 import { isApplePlatform } from '@openartifactsai/editor-kit';
 import { Card, ChromeButton, ChromeDivider, ChromeMenu, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, MOD, Tip, useShellDraw, useWheelZooms, WheelZoomMenuItem } from '@openartifactsai/editor-kit/react';
 import { ErrorsList } from './BoardErrors.tsx';
@@ -57,7 +59,7 @@ import { ArrowIcon, CursorIcon, FrameIcon, LineIcon, NoteIcon, OvalIcon, PencilI
 import { boardsReached } from '../lib/selection.ts';
 import { boardTitle } from './BoardErrors.tsx';
 import { FillFit } from './FocusedView.tsx';
-import { canResetPrototype, openScreen, resetPrototype, screenFills, setCanvasView, setScreenFit, useScreens } from '../services/prototype.ts';
+import { backToCanvas, canResetPrototype, enterPrototype, openScreen, resetPrototype, setScreenFit, useScreens } from '../services/prototype.ts';
 import { copyPageLink } from '../services/page-link.ts';
 import { PageFaces } from './FollowChip.tsx';
 import { peersByPage } from '../services/peer-follow.ts';
@@ -65,58 +67,23 @@ import { usePresence } from '../services/presence.ts';
 
 /* ================================ top left ================================ */
 
-/** Top-left card: the page switcher and the view switch. The title lives in the page switcher's menu. */
+/** Top-left card: the page switcher or the screen picker. The title lives in the page switcher's menu. */
 export function StartCard({ compact = false }: { compact?: boolean }) {
   const screen = useView((s) => s.screen?.file ?? null);
   return (
     <Card className="h-9 px-1 py-px">
-      {screen === null ? <PagePill /> : <ScreenPill file={screen} />}
-      <ViewControl />
+      {screen === null ? <PagePill /> : (
+        <>
+          <Tip label={uiText("Back to canvas")} shortcut="Esc">
+            <ChromeButton square aria-label={uiText("Back to canvas")} data-play-control="back" onClick={backToCanvas}>
+              <ArrowLeft className="size-4" strokeWidth={1.8} />
+            </ChromeButton>
+          </Tip>
+          <ScreenPill file={screen} />
+        </>
+      )}
       {compact && <><ChromeDivider /><FootToolbar compact /></>}
     </Card>
-  );
-}
-
-/** Canvas (every artboard of the page) or Prototype (one screen at a time, playing). */
-function ViewControl() {
-  const prototype = useView((s) => s.screen !== null);
-  const none = useScreens().length === 0;
-  const segment = (value: 'canvas' | 'prototype', label: string, icon: ReactNode) => {
-    const pressed = (value === 'prototype') === prototype;
-    const disabled = value === 'prototype' && none && !prototype;
-    const button = (
-      <button
-        type="button"
-        role="radio"
-        aria-checked={pressed}
-        aria-label={label}
-        data-view={value}
-        disabled={disabled}
-        onClick={() => {
-          if (!pressed) setCanvasView(value);
-        }}
-        className={cn(
-          'flex h-6 w-7 items-center justify-center rounded-[6px] outline-none transition-colors duration-100',
-          'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent disabled:opacity-40',
-          pressed ? 'bg-chrome text-chrome-fg shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.08)]' : 'text-chrome-muted enabled:hover:text-chrome-fg',
-        )}
-      >
-        {icon}
-      </button>
-    );
-    return disabled ? (
-      <Tip label="Add an artboard to use Prototype view.">
-        <span className="inline-flex">{button}</span>
-      </Tip>
-    ) : (
-      <Tip label={label}>{button}</Tip>
-    );
-  };
-  return (
-    <div role="radiogroup" aria-label="View" data-testid="dc-view" className="ml-0.5 flex h-7 items-center gap-0.5 rounded-[8px] bg-chrome-hover p-0.5">
-      {segment('canvas', 'Canvas', <LayoutGrid className="size-4" strokeWidth={1.5} />)}
-      {segment('prototype', 'Prototype', <Square className="size-4" strokeWidth={1.5} />)}
-    </div>
   );
 }
 
@@ -130,9 +97,9 @@ function ScreenPill({ file }: { file: string }) {
     <ChromeMenu
       align="start"
       className="max-h-[min(30rem,60vh)] min-w-60 max-w-[28rem] overflow-y-auto"
-      tip={{ label: 'Choose a screen' }}
+      tip={{ label: uiText('Choose a screen') }}
       trigger={
-        <ChromeButton data-focus-landing="" className="pr-2" aria-label={`Screen: ${title}. Choose a screen`}>
+        <ChromeButton data-focus-landing="" data-play-control="picker" className="pr-2" aria-label={uiFormat`Screen: ${title}. Choose a screen`}>
           <span className="max-w-[min(20rem,clamp(10rem,50cqw-11rem,20rem))] truncate">{title}</span>
           <ChevronDown className="-mx-0.5 size-3 text-chrome-muted" strokeWidth={2} />
         </ChromeButton>
@@ -165,7 +132,7 @@ function PagePill() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [deleteName, setDeleteName] = useState('');
-  const list = pages.length ? pages : [{ id: '', name: 'Page 1' }];
+  const list = pages.length ? pages : [{ id: '', name: uiText('Page 1') }];
   const current = list.find((p) => p.id === page) ?? list[0]!;
   const canvas = useDocument((s) => s.canvas);
   const drag = usePageRowDrag(pages.map((p) => p.id), !readOnly && pages.length > 1, open);
@@ -196,7 +163,7 @@ function PagePill() {
         <Tip label={current.name} shortcut={undefined}>
           <Popover.Trigger
             render={
-              <ChromeButton data-focus-landing="" className="pr-2" aria-label={`Pages: ${readOnly ? 'switch pages' : 'switch, add, rename or delete a page'}`}>
+              <ChromeButton data-focus-landing="" className="pr-2" aria-label={readOnly ? uiText('Pages: switch pages') : uiText('Pages: switch, add, rename or delete a page')}>
                 {list.length > 1 ? (
                   <span className="min-w-[18px] rounded-full bg-chrome-hover px-1.5 text-[11px] leading-[18px] tabular-nums text-chrome-muted">{list.length}</span>
                 ) : null}
@@ -209,7 +176,7 @@ function PagePill() {
         <Popover.Portal>
           <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-[1000]">
             <Popover.Popup className="min-w-60 max-w-[28rem] rounded-[12px] bg-chrome p-1 text-[14px] font-control leading-5 text-chrome-fg shadow-chrome-popup outline-none transition-[opacity,transform] duration-100 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
-              {!shellActions && <CommitInput aria-label="Design title" value={title} disabled={readOnly} className="mb-1 w-full px-2 py-1 text-[13px] font-medium" onCommit={value => {
+              {!shellActions && <CommitInput aria-label={uiText("Design title")} value={title} disabled={readOnly} className="mb-1 w-full px-2 py-1 text-[13px] font-medium" onCommit={value => {
                 const clean = value.trim().slice(0, 200);
                 useDocument.getState().setTitle(clean);
                 useDocument.getState().updateCanvas(c => ({ ...c, title: clean || undefined }));
@@ -220,7 +187,7 @@ function PagePill() {
                   <button
                     type="button"
                     // The name, and how many artboards the page holds, for screen readers.
-                    aria-label={`${p.name}, artboards: ${boardsOnPage(canvas, canvas.pages.length ? p.id : null).length}`}
+                    aria-label={uiFormat`${p.name}, artboards: ${boardsOnPage(canvas, canvas.pages.length ? p.id : null).length}`}
                     className={cn('flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2.5 text-left outline-none hover:bg-chrome-hover focus-visible:bg-chrome-hover', drag.dragged === p.id && 'cursor-grabbing')}
                     onPointerDown={p.id ? (event) => drag.down(event, p.id, i) : undefined}
                     onPointerMove={drag.move}
@@ -246,7 +213,7 @@ function PagePill() {
                       trigger={
                         <button
                           type="button"
-                          aria-label={`Actions for ${p.name}`}
+                          aria-label={uiFormat`Actions for ${p.name}`}
                           className="flex size-7 shrink-0 items-center justify-center rounded-[8px] text-chrome-muted opacity-0 outline-none hover:bg-chrome-hover hover:text-chrome-fg focus-visible:opacity-100 group-hover:opacity-100 data-[popup-open]:opacity-100"
                         >
                           <Ellipsis className="size-4" />
@@ -259,9 +226,9 @@ function PagePill() {
                           void copyPageLink(p.id);
                         }}
                       >
-                        Copy link to page
+                        {uiText("Copy link to page")}
                       </ChromeMenuItem>
-                      <ChromeMenuItem onSelect={() => setRenaming(p.id)}>Rename page</ChromeMenuItem>
+                      <ChromeMenuItem onSelect={() => setRenaming(p.id)}>{uiText("Rename page")}</ChromeMenuItem>
                       <ChromeMenuItem
                         disabled={pages.length >= MAX_PAGES}
                         title={pages.length >= MAX_PAGES ? TOO_MANY_PAGES : undefined}
@@ -270,26 +237,26 @@ function PagePill() {
                           duplicatePage(p.id);
                         }}
                       >
-                        Duplicate page
+                        {uiText("Duplicate page")}
                       </ChromeMenuItem>
                       {pages.length > 1 ? (
                         <>
                           <ChromeMenuSeparator />
-                          {i > 0 ? <ChromeMenuItem onSelect={() => stepPage(p.id, -1)}>Move up</ChromeMenuItem> : null}
-                          {i < pages.length - 1 ? <ChromeMenuItem onSelect={() => stepPage(p.id, 1)}>Move down</ChromeMenuItem> : null}
+                          {i > 0 ? <ChromeMenuItem onSelect={() => stepPage(p.id, -1)}>{uiText("Move up")}</ChromeMenuItem> : null}
+                          {i < pages.length - 1 ? <ChromeMenuItem onSelect={() => stepPage(p.id, 1)}>{uiText("Move down")}</ChromeMenuItem> : null}
                         </>
                       ) : null}
                       <ChromeMenuSeparator />
                       <ChromeMenuItem
                         danger
                         disabled={pages.length <= 1}
-                        title={pages.length <= 1 ? 'A canvas needs at least one page.' : undefined}
+                        title={pages.length <= 1 ? uiText('A canvas needs at least one page.') : undefined}
                         onSelect={() => {
                           setOpen(false);
                           remove(p.id);
                         }}
                       >
-                        Delete page
+                        {uiText("Delete page")}
                       </ChromeMenuItem>
                     </ChromeMenu>
                   )}
@@ -309,7 +276,7 @@ function PagePill() {
                     }}
                   >
                     <Plus className="size-4 text-chrome-muted" />
-                    New page
+                    {uiText("New page")}
                   </button>
                 </>
               )}
@@ -321,9 +288,9 @@ function PagePill() {
       <ConfirmDialog
         open={confirmDelete !== null}
         onOpenChange={(next) => !next && setConfirmDelete(null)}
-        title={`Delete page “${deleteName}”?`}
-        description="Its artboards and notes are deleted too. You can undo this."
-        confirmLabel="Delete"
+        title={uiFormat`Delete page \u201c${deleteName}\u201d?`}
+        description={uiText("Its artboards and notes are deleted too. You can undo this.")}
+        confirmLabel={uiText("Delete")}
         danger
         guardEarlyPress
         onConfirm={() => {
@@ -412,7 +379,7 @@ function usePageRowDrag(ids: string[], enabled: boolean, open: boolean) {
         swallow.current = true;
         setTimeout(() => (swallow.current = false), 0);
         const after = pageAfterDrop(idsRef.current, drag.from, pageDropIndex(spans(), event.clientY));
-        if (after !== undefined && movePage(drag.id, after)) announce('Page moved');
+        if (after !== undefined && movePage(drag.id, after)) announce(uiText('Page moved'));
       }
       end();
     },
@@ -439,7 +406,7 @@ function PageNameField({ id, name, onDone }: { id: string; name: string; onDone:
   return (
     <input
       autoFocus
-      aria-label="Page name"
+      aria-label={uiText("Page name")}
       defaultValue={name}
       maxLength={80}
       className="absolute inset-y-0 left-8 right-8 rounded-[6px] border border-chrome-accent bg-chrome px-1.5 text-[14px] outline-none"
@@ -464,21 +431,21 @@ function PageNameField({ id, name, onDone }: { id: string; name: string; onDone:
 export function EndCard() {
   const panelOpen = useView((s) => s.panelOpen);
   const togglePanel = useView((s) => s.togglePanel);
-  // In Prototype view a playing screen chooses Fill or Fit; filling, it has no zoom.
+  // Playing screens choose Fill or Fit. Editing uses the normal zoom controls.
   const screenFit = useView((s) => (s.screen && s.playing ? s.screen.fit : null));
-  const fills = useView(screenFills);
+  const onCanvas = useView((s) => !s.screen);
   return (
     <Card className="h-9 px-1 py-px">
       <ErrorsList />
       <ResetPrototype />
-      <PlayMenu />
-      <Tip label={panelOpen ? 'Hide the properties panel' : 'Show the properties panel'} shortcut={`${MOD}\\`}>
-        <ChromeButton square className="mx-0.5" pressed={panelOpen} aria-label={panelOpen ? 'Hide the properties panel' : 'Show the properties panel'} onClick={togglePanel}>
+      {onCanvas && <PlayControl />}
+      <Tip label={panelOpen ? uiText('Hide the properties panel') : uiText('Show the properties panel')} shortcut={`${MOD}\\`}>
+        <ChromeButton square data-play-control="panel" className="mx-0.5" pressed={panelOpen} aria-label={panelOpen ? uiText('Hide the properties panel') : uiText('Show the properties panel')} onClick={togglePanel}>
           <SlidersHorizontal className="size-5" strokeWidth={1.5} />
         </ChromeButton>
       </Tip>
       {screenFit === null ? null : <FillFit fit={screenFit} onChange={setScreenFit} />}
-      {fills ? null : <ZoomMenu />}
+      {screenFit === null && <ZoomMenu />}
       <SaveStatus />
     </Card>
   );
@@ -491,8 +458,8 @@ function ResetPrototype() {
   if (!shown) return null;
   return (
     <span className="contents max-[559px]:hidden">
-      <Tip label="Reset prototype">
-        <ChromeButton square className="mx-0.5" aria-label="Reset prototype" data-testid="reset-prototype" onClick={resetPrototype}>
+      <Tip label={uiText("Reset prototype")}>
+        <ChromeButton square className="mx-0.5" aria-label={uiText("Reset prototype")} data-testid="reset-prototype" onClick={resetPrototype}>
           <RotateCcw className="size-5" strokeWidth={1.5} />
         </ChromeButton>
       </Tip>
@@ -500,7 +467,24 @@ function ResetPrototype() {
   );
 }
 
-/** ▷ Play: opens an artboard of this page full-window. */
+/** Start at the selection or choose a board to open full-window. */
+function PlayControl() {
+  const empty = useScreens().length === 0;
+  return (
+    <>
+      <Tip label={empty ? uiText('Add an artboard to play.') : uiText('Play')} shortcut={empty ? undefined : `${MOD}Enter`}>
+        <span className="inline-flex">
+          <ChromeButton square disabled={empty} aria-label={uiText("Play")} data-play-control="play" data-testid="dc-play-now" onClick={enterPrototype}>
+            <Play className="size-4" strokeWidth={1.7} />
+          </ChromeButton>
+        </span>
+      </Tip>
+      <PlayMenu />
+    </>
+  );
+}
+
+/** Full-window preview for a particular artboard on the current page. */
 function PlayMenu() {
   const canvas = useDocument((s) => s.canvas);
   const page = useView((s) => s.page);
@@ -511,27 +495,27 @@ function PlayMenu() {
   const name = (path: string) => canvas.boards[path]?.title || path.replace(/\.dc\.html$/, '');
   const empty = boards.length === 0;
   const button = (
-    <ChromeButton square className="mx-0.5" disabled={empty} aria-label="Play an artboard">
-      <Play className="size-5" strokeWidth={1.5} />
+    <ChromeButton className="px-1" disabled={empty} aria-label={uiText("Play an artboard")}>
+      <ChevronDown className="size-3" strokeWidth={2} />
     </ChromeButton>
   );
   if (empty) {
     return (
-      <Tip label="This page has no artboards to play yet.">
+      <Tip label={uiText("This page has no artboards to play yet.")}>
         <span className="inline-flex">{button}</span>
       </Tip>
     );
   }
   return (
-    <ChromeMenu align="end" tip={{ label: 'Play an artboard' }} trigger={button}>
-      {prototypes.length ? <ChromeMenuLabel>Prototypes</ChromeMenuLabel> : null}
+    <ChromeMenu align="end" tip={{ label: uiText('Play an artboard') }} trigger={button}>
+      {prototypes.length ? <ChromeMenuLabel>{uiText("Prototypes")}</ChromeMenuLabel> : null}
       {prototypes.map((path) => (
         <ChromeMenuItem key={path} onSelect={() => focus(path)}>
           {name(path)}
         </ChromeMenuItem>
       ))}
       {prototypes.length && statics.length ? <ChromeMenuSeparator /> : null}
-      {statics.length && prototypes.length ? <ChromeMenuLabel>Static artboards</ChromeMenuLabel> : null}
+      {statics.length && prototypes.length ? <ChromeMenuLabel>{uiText("Static artboards")}</ChromeMenuLabel> : null}
       {statics.map((path) => (
         <ChromeMenuItem key={path} onSelect={() => focus(path)}>
           {name(path)}
@@ -549,6 +533,8 @@ function ZoomMenu() {
   const canUndo = useDocument((s) => s.undo.length > 0);
   const canRedo = useDocument((s) => s.redo.length > 0);
   const toolbarTop = useView((s) => s.toolbarTop);
+  const guidesVisible = useView(s => s.guidesVisible);
+  const singleKeys = useSingleKeys(s => s.on);
   const wheelZooms = useWheelZooms();
   const percent = Math.max(1, Math.round(zoom * 100));
   const preset = ZOOM_PRESETS.some((value) => Math.abs(value - zoom) < 1e-4);
@@ -558,9 +544,11 @@ function ZoomMenu() {
   return (
     <ChromeMenu
       align="end"
-      tip={{ label: `Zoom: ${MOD}0 actual size, \u21e71 fit, \u21e72 zoom to selection, ${MOD}+ / ${MOD}\u2212 step, ${wheelZooms ? 'scroll' : `${MOD}scroll`} or pinch at the pointer` }}
+      tip={{ label: !singleKeys
+        ? isApplePlatform() ? uiText('Zoom: \u23180 to 100%, \u2318+ / \u2318\u2212 step') : uiText('Zoom: Ctrl+0 to 100%, Ctrl and + / \u2212 step')
+        : uiFormat`Zoom: ${MOD}0 to 100%, \u21e71 fit, \u21e72 zoom to selection, ${MOD}+ / ${MOD}\u2212 step, ${wheelZooms ? 'scroll' : `${MOD}scroll`} or pinch at the pointer` }}
       trigger={
-        <ChromeButton className="pl-2 pr-2 tabular-nums" aria-label={`Zoom ${percent}%`}>
+        <ChromeButton className="pl-2 pr-2 tabular-nums" aria-label={uiFormat`Zoom ${percent}%`}>
             <span className="grid">
               <span className="invisible col-start-1 row-start-1" aria-hidden="true">
                 100%
@@ -572,37 +560,37 @@ function ZoomMenu() {
       }
     >
       <ChromeMenuItem shortcut={`${MOD}+`} disabled={zoom >= MAX_ZOOM - 1e-6} onSelect={() => zoomStep(1)}>
-        Zoom in
+        {uiText("Zoom in")}
       </ChromeMenuItem>
       <ChromeMenuItem shortcut={`${MOD}−`} disabled={zoom <= MIN_ZOOM + 1e-6} onSelect={() => zoomStep(-1)}>
-        Zoom out
+        {uiText("Zoom out")}
       </ChromeMenuItem>
       <ChromeMenuItem shortcut="⇧1" onSelect={zoomToFit}>
-        Fit artboards
+        {uiText("Fit artboards")}
       </ChromeMenuItem>
       <ChromeMenuItem
         shortcut="⇧2"
         disabled={selection.kind === 'none'}
-        title={selection.kind === 'none' ? 'Select something to zoom to it.' : undefined}
+        title={selection.kind === 'none' ? uiText('Select something to zoom to it.') : undefined}
         onSelect={() => {
           const boards = boardsReached(selection);
           if (boards.length) zoomToBoards(boards);
         }}
       >
-        Zoom to selection
+        {uiText("Zoom to selection")}
       </ChromeMenuItem>
       {steppable ? (
         <>
           <ChromeMenuItem shortcut="N" onSelect={() => stepArtboard(1)}>
-            Next artboard
+            {uiText("Next artboard")}
           </ChromeMenuItem>
           <ChromeMenuItem shortcut="⇧N" onSelect={() => stepArtboard(-1)}>
-            Previous artboard
+            {uiText("Previous artboard")}
           </ChromeMenuItem>
         </>
       ) : null}
       <ChromeMenuSeparator />
-      {preset ? null : <ChromeMenuLabel>Now {percent}%</ChromeMenuLabel>}
+      {preset ? null : <ChromeMenuLabel>{uiText("Now")} {percent}%</ChromeMenuLabel>}
       {ZOOM_PRESETS.map((value) => (
         <ChromeMenuItem key={value} checked={Math.abs(value - zoom) < 1e-4} shortcut={value === 1 ? `${MOD}0` : undefined} onSelect={() => zoomTo(value)}>
           {value * 100}%
@@ -612,22 +600,30 @@ function ZoomMenu() {
         <>
           <ChromeMenuSeparator />
           <ChromeMenuItem shortcut={`${MOD}Z`} disabled={!canUndo} onSelect={undo}>
-            Undo
+            {uiText("Undo")}
           </ChromeMenuItem>
           <ChromeMenuItem shortcut={`⇧${MOD}Z`} disabled={!canRedo} onSelect={redo}>
-            Redo
+            {uiText("Redo")}
           </ChromeMenuItem>
         </>
       )}
       <ChromeMenuSeparator />
-      <ChromeMenuItem shortcut={`${MOD}F`} onSelect={() => useView.getState().setFindOpen(true)}>
-        Find…
+      <ChromeMenuItem shortcut={`${MOD}F`} onSelect={() => openFind()}>
+        {uiText("Find\u2026")}
       </ChromeMenuItem>
+      {!readOnly && (
+        <ChromeMenuItem shortcut={isApplePlatform() ? '\u21e7\u2318H' : 'Ctrl+H'} onSelect={() => openFind(true)}>
+          {uiText("Find and replace")}
+        </ChromeMenuItem>
+      )}
       <ChromeMenuItem shortcut={`${MOD}/`} onSelect={() => setShortcutSheet(true)}>
         {KEYBOARD_SHORTCUTS}
       </ChromeMenuItem>
+      <ChromeMenuItem checked={guidesVisible} shortcut={'\u21e7G'} onSelect={toggleGuides}>
+        {uiText("Layout guides")}
+      </ChromeMenuItem>
       <ChromeMenuItem checked={toolbarTop} onSelect={() => useView.getState().setToolbarTop(!toolbarTop)}>
-        Toolbar at top
+        {uiText("Toolbar at top")}
       </ChromeMenuItem>
       <WheelZoomMenuItem />
     </ChromeMenu>
@@ -635,11 +631,11 @@ function ZoomMenu() {
 }
 
 const SAVE_LABEL: Record<Exclude<SaveState, 'saved'>, { label: string; icon: ReactNode }> = {
-  dirty: { label: 'Unsaved changes', icon: <span className="size-1.5 rounded-full bg-chrome-muted" /> },
-  saving: { label: 'Saving…', icon: <Loader2 className="size-3.5 animate-spin" /> },
-  error: { label: 'Could not save', icon: <TriangleAlert className="size-3.5 text-danger" /> },
-  offline: { label: 'Offline, retrying', icon: <CloudOff className="size-3.5" /> },
-  readonly: { label: 'View only', icon: <Lock className="size-3.5" /> },
+  dirty: { label: uiText('Unsaved changes'), icon: <span className="size-1.5 rounded-full bg-chrome-muted" /> },
+  saving: { label: uiText('Saving\u2026'), icon: <Loader2 className="size-3.5 animate-spin" /> },
+  error: { label: uiText('Could not save'), icon: <TriangleAlert className="size-3.5 text-danger" /> },
+  offline: { label: uiText('Offline, retrying'), icon: <CloudOff className="size-3.5" /> },
+  readonly: { label: uiText('View only'), icon: <Lock className="size-3.5" /> },
 };
 
 /** Save status, only when there is something to say. */
@@ -673,20 +669,21 @@ interface ToolSpec {
 const ICON = { className: 'size-5', strokeWidth: 1.5 } as const;
 
 // The pen and image tools are also available from the keyboard.
-const SELECT: ToolSpec = { tool: 'select', label: 'Select', key: 'V', icon: <CursorIcon /> };
-const HAND: ToolSpec = { tool: 'hand', label: 'Hand, or hold Space', tip: 'Hand, or hold Space. Dragging with the right or middle button pans too', key: 'H', icon: <Hand {...ICON} /> };
+const SELECT: ToolSpec = { tool: 'select', label: uiText('Select'), key: 'V', icon: <CursorIcon /> };
+const HAND: ToolSpec = { tool: 'hand', label: uiText('Hand, or hold Space'), tip: uiText('Hand, or hold Space. Dragging with the right or middle button pans too'), key: 'H', icon: <Hand {...ICON} /> };
 const CREATE: ToolSpec[] = [
-  { tool: 'title', label: 'Text', key: 'T', icon: <TextIcon /> },
-  { tool: 'board', label: 'Artboard', key: 'A', icon: <FrameIcon /> },
-  { tool: 'sticky', label: 'Note', key: 'S', icon: <NoteIcon /> },
-  { tool: 'pen', label: 'Pencil', key: 'P', icon: <PencilIcon /> },
+  { tool: 'title', label: uiText('Text'), key: 'T', icon: <TextIcon /> },
+  { tool: 'board', label: uiText('Artboard'), key: 'A', icon: <FrameIcon /> },
+  { tool: 'sticky', label: uiText('Note'), key: 'S', icon: <NoteIcon /> },
+  { tool: 'pen', label: uiText('Pencil'), key: 'P', icon: <PencilIcon /> },
 ];
 const SHAPES: ToolSpec[] = [
-  { tool: 'rect', label: 'Rectangle', key: 'R', icon: <RectIcon /> },
-  { tool: 'oval', label: 'Ellipse', key: 'O', icon: <OvalIcon /> },
-  { tool: 'arrow', label: 'Arrow', key: '⇧L', icon: <ArrowIcon /> },
-  { tool: 'line', label: 'Line', key: 'L', icon: <LineIcon /> },
-  { tool: 'table', label: 'Table', tip: 'Table. Click inside an artboard to add one', key: '⇧T', icon: <TableIcon /> },
+  { tool: 'rect', label: uiText('Rectangle'), key: 'R', icon: <RectIcon /> },
+  { tool: 'oval', label: uiText('Ellipse'), key: 'O', icon: <OvalIcon /> },
+  { tool: 'arrow', label: uiText('Arrow'), key: '\u21e7L', icon: <ArrowIcon /> },
+  { tool: 'line', label: uiText('Line'), key: 'L', icon: <LineIcon /> },
+  { tool: 'section', label: uiText('Section'), key: '\u21e7S', icon: <PanelsTopLeft {...ICON} /> },
+  { tool: 'table', label: uiText('Table'), tip: uiText('Table. Click inside an artboard to add one'), key: '\u21e7T', icon: <TableIcon /> },
 ];
 
 /** Foot-bar tooltips open away from the window edge the toolbar sits on. */
@@ -745,11 +742,16 @@ function SubBar({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Option button of a {@link SubBar}. */
-function SubButton({ label, pressed, onClick, children }: { label: string; pressed: boolean; onClick(): void; children: ReactNode }) {
+function SubButton({ label, pressed, onClick, place, children }: { label: string; pressed: boolean; onClick(): void; place?: Tool; children: ReactNode }) {
   const tipSide = useTipSide();
   return (
     <Tip label={label} side={tipSide}>
-      <ChromeButton square pressed={pressed} aria-label={label} onClick={onClick}>
+      <ChromeButton square pressed={pressed} aria-label={label} onClick={onClick} onKeyDown={event => {
+        if (place && event.key === 'Enter' && !event.repeat && !isComposingKey(event.nativeEvent) && placeWithEnter(place)) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}>
         {children}
       </ChromeButton>
     </Tip>
@@ -767,9 +769,9 @@ function StrokeSample({ width = 2, dash = 'solid', muted = false }: { width?: nu
 }
 
 const DASHES: { value: PenStyle['dash']; label: string }[] = [
-  { value: 'solid', label: 'Solid' },
-  { value: 'dashed', label: 'Dashed' },
-  { value: 'dotted', label: 'Dotted' },
+  { value: 'solid', label: uiText('Solid') },
+  { value: 'dashed', label: uiText('Dashed') },
+  { value: 'dotted', label: uiText('Dotted') },
 ];
 
 /** How thick each of `PEN_WEIGHTS` is drawn in its button. */
@@ -782,7 +784,7 @@ function PenOptions({ label }: { label: string }) {
   return (
     <SubBar label={label}>
       {PEN_WEIGHTS.map((weight, i) => (
-        <SubButton key={weight} label={['Thin', 'Regular', 'Bold', 'Heavy'][i] ?? `${weight}px`} pressed={pen.stroke === weight} onClick={() => setPen({ stroke: weight })}>
+        <SubButton key={weight} label={uiText(['Thin', 'Regular', 'Bold', 'Heavy'][i] ?? `${weight}px`)} pressed={pen.stroke === weight} onClick={() => setPen({ stroke: weight })}>
           <StrokeSample width={SAMPLE_WIDTHS[i] ?? 2} muted={pen.stroke !== weight} />
         </SubButton>
       ))}
@@ -808,17 +810,23 @@ function ShapesButton() {
   const shown = inGroup ?? last;
   return (
     <span className="relative inline-flex">
-      <Tip label="Shapes" shortcut={shown.key} side={tipSide}>
-        <ChromeButton size="lg" square pressed={Boolean(inGroup)} aria-label="Shapes and lines" onClick={() => pick(shown.tool)}>
+      <Tip label={uiFormat`More tools: ${shown.label}`} shortcut={shown.key} side={tipSide}>
+        <ChromeButton size="lg" square pressed={Boolean(inGroup)} aria-label={uiText("Shapes and lines")} aria-description={uiText("Turns the last shape on or off")} onClick={() => pick(shown.tool)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.repeat && !isComposingKey(event.nativeEvent) && placeWithEnter(shown.tool)) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}>
           {shown.icon}
         </ChromeButton>
       </Tip>
       {inGroup ? (
-        <SubBar label="Shapes and lines">
+        <SubBar label={uiText("Shapes and lines")}>
           {SHAPES.map((spec, i) => (
             <span key={spec.tool} className="inline-flex items-center gap-1">
               {i === 2 ? <ChromeDivider className="mx-0" /> : null}
-              <SubButton label={`${spec.label} (${spec.key})`} pressed={tool === spec.tool} onClick={() => useView.getState().setTool(spec.tool)}>
+              <SubButton place={spec.tool} label={`${spec.label} (${spec.key})`} pressed={tool === spec.tool} onClick={() => useView.getState().setTool(spec.tool)}>
                 {spec.icon}
               </SubButton>
             </span>
@@ -839,8 +847,8 @@ function AskButton() {
   const name = status.available ? status.name : 'agent';
   return (
     <Tip
-      label={status.available ? (status.busy ? `${status.name} is working` : `Send a request to ${status.name}`) : 'No agent is connected; requests wait until one checks this design'}
-      shortcut={`${MOD}↵`}
+      label={status.available ? (status.busy ? uiFormat`${status.name} is working` : uiFormat`Send a request to ${status.name}`) : uiText('No agent is connected; requests wait until one checks this design')}
+      shortcut={`\u21e7${MOD}\u21b5`}
       side={tipSide}
     >
       <ChromeButton
@@ -850,7 +858,7 @@ function AskButton() {
         onClick={() => setComposer(!composer)}
       >
         {status.busy ? <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning" /> : null}
-        <span className={compact && !status.available ? 'sr-only' : undefined}>Ask {name}</span>
+        <span className={compact && !status.available ? 'sr-only' : undefined}>{status.available ? uiFormat`Ask ${name}` : uiText('Ask agent')}</span>
         {compact && !status.available ? <Ellipsis className="size-4" /> : null}
       </ChromeButton>
     </Tip>
@@ -862,8 +870,8 @@ function CommentButton() {
   const on = useComments((s) => s.on);
   const singleKeys = useSingleKeys((s) => s.on);
   return (
-    <Tip label={on ? 'Done commenting' : 'Comment'} shortcut={commentKeyLabel(singleKeys, isApplePlatform())} side="top">
-      <ChromeButton size="lg" square pressed={on} aria-label="Comment" onClick={toggleCommentMode}>
+    <Tip label={on ? uiText('Done commenting') : uiText('Comment')} shortcut={commentKeyLabel(singleKeys, isApplePlatform())} side="top">
+      <ChromeButton size="lg" square pressed={on} aria-label={uiText("Comment")} aria-description={on ? uiText('Click or drag to comment') : undefined} onClick={toggleCommentMode}>
         <MessageCircle {...ICON} fill={on ? 'currentColor' : 'none'} />
       </ChromeButton>
     </Tip>
@@ -880,18 +888,18 @@ function UndoRedoButton() {
   return (
     <ChromeMenu
       side={tipSide}
-      tip={{ label: 'Undo or redo', side: tipSide }}
+      tip={{ label: uiText('Undo or redo'), side: tipSide }}
       trigger={
-        <ChromeButton size="lg" square aria-label="Undo or redo">
+        <ChromeButton size="lg" square aria-label={uiText("Undo or redo")}>
           <Undo2 className="size-5" strokeWidth={1.75} />
         </ChromeButton>
       }
     >
       <ChromeMenuItem shortcut={`${MOD}Z`} disabled={!canUndo} onSelect={undo}>
-        Undo
+        {uiText("Undo")}
       </ChromeMenuItem>
       <ChromeMenuItem shortcut={`⇧${MOD}Z`} disabled={!canRedo} onSelect={redo}>
-        Redo
+        {uiText("Redo")}
       </ChromeMenuItem>
     </ChromeMenu>
   );
@@ -902,7 +910,7 @@ export function FootToolbar({ compact = false }: { compact?: boolean }) {
   const tool = useView((s) => s.tool);
   const comment = useComments((s) => s.available) && canComment() && !compact;
   return (
-    <div role="toolbar" aria-label="Canvas tools" data-focus-region="tools" className={cn("pointer-events-auto flex items-center text-chrome-fg", compact ? "dc-compact-tools gap-0.5" : "gap-1 rounded-[12px] bg-chrome p-1 shadow-chrome")}>
+    <div role="toolbar" aria-label={uiText("Canvas tools")} data-focus-region="tools" className={cn("pointer-events-auto flex items-center text-chrome-fg", compact ? "dc-compact-tools gap-0.5" : "gap-1 rounded-[12px] bg-chrome p-1 shadow-chrome")}>
       <ToolButton spec={SELECT} />
       <ToolButton spec={HAND} />
       {readOnly ? null : (
@@ -910,7 +918,7 @@ export function FootToolbar({ compact = false }: { compact?: boolean }) {
           <ChromeDivider className="mx-0" />
           {CREATE.map((spec) => (
             <ToolButton key={spec.tool} spec={spec} optionsFor={spec.tool === 'pen' ? ['path'] : []}>
-              {spec.tool === 'pen' ? <PenOptions label={tool === 'path' ? 'Pen options' : 'Pencil options'} /> : null}
+              {spec.tool === 'pen' ? <PenOptions label={tool === 'path' ? uiText('Pen options') : uiText('Pencil options')} /> : null}
             </ToolButton>
           ))}
           <ShapesButton />

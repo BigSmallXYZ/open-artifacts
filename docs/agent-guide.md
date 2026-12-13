@@ -133,6 +133,8 @@ On a site, an editor can send comments to the owner's agent when the owner allow
 comment alone sends no request. On a Page, a queued message is waiting for the agent to pick it up. If sending
 fails, retry from the saved thread so the comment appears only once.
 
+On a design canvas the reviewer can close the card with **Esc** as soon as they post. Use the thread ID in the request to find the original spot, even if a different card is open.
+
 Comments sent from the page arrive prefixed with `[Artifact comment sent to agent]` or `[Artifact edit request sent to agent]` via plugin hooks, background monitors, tool result `messages`, or `ArtifactComments {action: "wait", timeout_ms: 600000}`.
 
 In an app with no hooks that nothing can wake (Doubao Work), what is sent waits for the session that owns the artifact. Whenever you give the person a `view_url` there, say in the same reply that after they comment or ask on the page and send it, they come back to this task and say 「看评论」 ("check the comments"); Doubao's profile `rules` ask for this. Do not start a background `wait`: the app cannot tell you when it ends. When they say it, read what was sent with `comments '{"action":"read","url":"…"}'` and handle every message as below. They also arrive in the `messages` of your next call. In Doubao Work the skill is used when the person names Open Artifacts or picks it under 「技能」; a plain request for slides goes to Doubao's own PPT skill.

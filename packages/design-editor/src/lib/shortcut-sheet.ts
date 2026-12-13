@@ -5,11 +5,13 @@
  * and the view.
  */
 
-import { sheetGroups, type HelpGroup, type HelpRow, type ShownGroup } from '@openartifactsai/editor-kit';
+import { uiText } from '../i18n/locale.ts';
+import { isApplePlatform, sheetGroups, type HelpGroup, type HelpRow, type ShownGroup } from '@openartifactsai/editor-kit';
 import { chordLabel, type KeyChord } from '@openartifactsai/ui/key-chord';
 
-export const KEYBOARD_SHORTCUTS = 'Keyboard shortcuts';
-export const SINGLE_KEY_SHORTCUTS = 'Single-key shortcuts';
+export const ENTER_KEY = isApplePlatform() ? uiText('Return') : uiText('Enter');
+export const KEYBOARD_SHORTCUTS = uiText('Keyboard shortcuts');
+export const SINGLE_KEY_SHORTCUTS = uiText('Single-key shortcuts');
 export const HELP_CHORD: KeyChord = { mod: true, key: '/' };
 /** ⌥⌘M (Ctrl+Alt+M elsewhere): comment mode on or off, whether single-key shortcuts are on or off. */
 export const COMMENT_CHORD: KeyChord = { mod: true, alt: true, key: 'M' };
@@ -29,92 +31,98 @@ const row = (label: string, ...keys: KeyChord[]): HelpRow => ({ label, keys });
 const key = (name: string, more: Omit<KeyChord, 'key'> = {}): KeyChord => ({ key: name, ...more });
 const mod = (name: string, more: Omit<KeyChord, 'key' | 'mod'> = {}): KeyChord => ({ key: name, mod: true, ...more });
 
-export function designHelpGroups(offer: SheetOffer): HelpGroup[] {
+export function designHelpGroups(offer: SheetOffer, apple: boolean): HelpGroup[] {
   const shared: HelpRow[] = [
-    row('Find', mod('F')),
-    ...(offer.comments ? [row('Comment', key('C'), COMMENT_CHORD)] : []),
-    row('Copy link', mod('L', { alt: true })),
-    row('Copy as PNG', mod('C', { shift: true })),
+    row(uiText('Find'), mod('F')),
+    ...(offer.editable ? [row(uiText('Find and replace'), mod('H', { shift: apple }))] : []),
+    ...(offer.comments ? [row(uiText('Comment'), key('C'), COMMENT_CHORD)] : []),
+    row(uiText('Copy link'), mod('L', { alt: true })),
+    row(uiText('Copy as PNG'), mod('C', { shift: true })),
     row(KEYBOARD_SHORTCUTS, HELP_CHORD),
   ];
   const view: HelpGroup = {
-    name: 'View',
+    name: uiText('View'),
     rows: [
-      row('Zoom in', mod('+')),
-      row('Zoom out', mod('-')),
-      row('Fit artboards', key('1', { shift: true })),
-      row('Zoom to selection', key('2', { shift: true })),
-      row('Zoom to 100%', mod('0'), key('0', { shift: true })),
-      row('Hold to move the view', key('Space')),
-      ...(offer.steps ? [row('Next artboard', key('N')), row('Previous artboard', key('N', { shift: true }))] : []),
-      row('Show or hide panels', mod('\\')),
+      row(uiText('Play'), mod('Enter')),
+      row(uiText('Layout guides'), key('G', { shift: true })),
+      row(uiText('Zoom in'), mod('+')),
+      row(uiText('Zoom out'), mod('-')),
+      row(uiText('Fit artboards'), key('1', { shift: true })),
+      row(uiText('Zoom to selection'), key('2', { shift: true })),
+      row(uiText('Zoom to 100%'), mod('0'), key('0', { shift: true })),
+      row(uiText('Hold to move the view'), key('Space')),
+      ...(offer.steps ? [row(uiText('Next artboard'), key('N')), row(uiText('Previous artboard'), key('N', { shift: true }))] : []),
+      row(uiText('Show or hide panels'), mod('\\')),
     ],
   };
-  if (!offer.editable) return [{ name: 'General', rows: [row('Copy', mod('C')), ...shared] }, view];
+  if (!offer.editable) return [{ name: uiText('General'), rows: [row(uiText('Copy'), mod('C')), ...shared] }, view];
   return [
     {
-      name: 'General',
+      name: uiText('General'),
       rows: [
-        row('Undo', mod('Z')),
-        row('Redo', mod('Z', { shift: true })),
-        row('Cut', mod('X')),
-        row('Copy', mod('C')),
-        row('Paste', mod('V')),
-        row('Delete', key('Backspace')),
-        row('Select all', mod('A')),
+        row(uiText('Undo'), mod('Z')),
+        row(uiText('Redo'), mod('Z', { shift: true })),
+        row(uiText('Cut'), mod('X')),
+        row(uiText('Copy'), mod('C')),
+        row(uiText('Paste'), mod('V')),
+        row(uiText('Delete'), key('Backspace')),
+        row(uiText('Select all'), mod('A')),
         ...shared,
-        row('Ask the agent', mod('Enter')),
+        row(uiText('Ask the agent'), mod('Enter', { shift: true })),
       ],
     },
     {
-      name: 'Tools',
+      name: uiText('Tools'),
       rows: [
-        row('Select', key('V')),
-        row('Hand', key('H')),
-        row('Text', key('T')),
-        row('Artboard', key('A'), key('B')),
-        row('Note', key('S')),
-        row('Pencil', key('P')),
-        row('Pen', key('P', { shift: true })),
-        row('Rectangle', key('R')),
-        row('Ellipse', key('O')),
-        row('Line', key('L')),
-        row('Arrow', key('L', { shift: true })),
-        ...(offer.tables ? [row('Table', key('T', { shift: true }))] : []),
-        row('Image', key('I', { shift: true })),
+        row(uiText('Select'), key('V')),
+        row(uiText('Hand'), key('H')),
+        row(uiText('Text'), key('T')),
+        row(uiText('Artboard'), key('A'), key('B')),
+        row(uiText('Note'), key('S')),
+        row(uiText('Section'), key('S', { shift: true })),
+        row(uiText('Pencil'), key('P')),
+        row(uiText('Pen'), key('P', { shift: true })),
+        row(uiText('Rectangle'), key('R')),
+        row(uiText('Ellipse'), key('O')),
+        row(uiText('Line'), key('L')),
+        row(uiText('Arrow'), key('L', { shift: true })),
+        ...(offer.tables ? [row(uiText('Table'), key('T', { shift: true }))] : []),
+        row(uiText('Image'), key('I', { shift: true })),
       ],
     },
     {
-      name: 'Text',
-      rows: [row('Bold', mod('B')), row('Italic', mod('I')), row('Underline', mod('U')), row('Link', mod('K'))],
+      name: uiText('Text'),
+      rows: [row(uiText('Bold'), mod('B')), row(uiText('Italic'), mod('I')), row(uiText('Underline'), mod('U')), row(uiText('Link'), mod('K'))],
     },
     {
-      name: 'Objects',
+      name: uiText('Objects'),
       rows: [
-        row('Duplicate', mod('D')),
-        row('Group', mod('G')),
-        row('Ungroup', mod('G', { shift: true })),
-        row('Lock or unlock', mod('L'), mod('L', { shift: true })),
-        row('Bring to front', key(']'), mod(']', { alt: true })),
-        row('Send to back', key('['), mod('[', { alt: true })),
-        row('Bring forward', mod(']')),
-        row('Send backward', mod('[')),
-        row('Copy properties', mod('C', { alt: true })),
-        row('Paste properties', mod('V', { alt: true })),
-        row('Scale', key('K'), mod('K')),
-        row('Move a little', key('ArrowRight')),
-        row('Move more', key('ArrowRight', { shift: true })),
-        row('Wrap in flex', key('A', { shift: true })),
-        row('Flip horizontal', key('H', { shift: true })),
-        row('Flip vertical', key('V', { shift: true })),
-        row('Swap fill and stroke', key('X', { shift: true })),
-        row('Remove fill', key('X')),
-        row('Align left', key('A', { alt: true })),
-        row('Align horizontal centers', key('H', { alt: true })),
-        row('Align right', key('D', { alt: true })),
-        row('Align top', key('W', { alt: true })),
-        row('Align vertical centers', key('V', { alt: true })),
-        row('Align bottom', key('S', { alt: true })),
+        row(uiText('Duplicate'), mod('D')),
+        row(uiText('Group'), mod('G')),
+        row(uiText('Ungroup'), mod('G', { shift: true })),
+        row(uiText('Lock or unlock'), mod('L'), mod('L', { shift: true })),
+        row(uiText('Bring to front'), key(']'), mod(']', { alt: true })),
+        row(uiText('Send to back'), key('['), mod('[', { alt: true })),
+        row(uiText('Bring forward'), mod(']')),
+        row(uiText('Send backward'), mod('[')),
+        row(uiText('Copy properties'), mod('C', { alt: true })),
+        row(uiText('Paste properties'), mod('V', { alt: true })),
+        row(uiText('Scale'), key('K'), mod('K')),
+        row(uiText('Move a little'), key('ArrowRight')),
+        row(uiText('Move more'), key('ArrowRight', { shift: true })),
+        row(uiText('Move an item reached by keyboard'), key('ArrowRight', { alt: true })),
+        row(uiText('Move it further'), key('ArrowRight', { alt: true, shift: true })),
+        row(uiText('Wrap in flex'), key('A', { shift: true })),
+        row(uiText('Flip horizontal'), key('H', { shift: true })),
+        row(uiText('Flip vertical'), key('V', { shift: true })),
+        row(uiText('Swap fill and border'), key('X', { shift: true })),
+        row(uiText('Remove fill'), key('X')),
+        row(uiText('Align left'), key('A', { alt: true })),
+        row(uiText('Align horizontal centers'), key('H', { alt: true })),
+        row(uiText('Align right'), key('D', { alt: true })),
+        row(uiText('Align top'), key('W', { alt: true })),
+        row(uiText('Align vertical centers'), key('V', { alt: true })),
+        row(uiText('Align bottom'), key('S', { alt: true })),
       ],
     },
     view,
@@ -123,7 +131,7 @@ export function designHelpGroups(offer: SheetOffer): HelpGroup[] {
 
 /** The rows as the sheet shows them, single keys left out while they are off. */
 export const shownGroups = (offer: SheetOffer, singleKeys: boolean, apple: boolean): ShownGroup[] =>
-  sheetGroups(designHelpGroups(offer), singleKeys, (chord) => chordLabel(chord, apple));
+  sheetGroups(designHelpGroups(offer, apple), singleKeys, (chord) => chordLabel(chord, apple));
 
 /** A key press that is one character alone (no ⌘, Ctrl or Alt; Shift may be held), which single-key shortcuts off leaves alone. */
 export function isCharacterPress(press: { key: string; meta: boolean; ctrl?: boolean; alt: boolean }): boolean {

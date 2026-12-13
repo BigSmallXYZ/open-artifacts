@@ -63,6 +63,10 @@ export function VideoShrinkNotice(): null {
     }
     if (dismissed.current) return;
     const id = job.id;
+    const cancel = () => {
+      cancelShrink(id);
+      toast.add({ title: 'Cancelled. The video wasn\u2019t added.' });
+    };
     const options = {
       title: shrinkStatus(job),
       description: <Details job={job} waitingCount={jobs.length - 1} />,
@@ -71,13 +75,13 @@ export function VideoShrinkNotice(): null {
         children: SHRINK_WORDS.cancel,
         onPointerDown: () => {
           cancelledOnPress.current = job.waiting;
-          if (cancelledOnPress.current) cancelShrink(id);
+          if (cancelledOnPress.current) cancel();
         },
         onPointerCancel: () => {
           cancelledOnPress.current = false;
         },
         onClick: () => {
-          if (!cancelledOnPress.current) cancelShrink(id);
+          if (!cancelledOnPress.current) cancel();
           cancelledOnPress.current = false;
         },
       },

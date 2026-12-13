@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/locale.ts';
 /**
  * The pure parts of editing a picture's pixels (Erase, Restore, Remove
  * background): where the picture is drawn inside its box, the outline an
@@ -16,20 +17,21 @@ export const BRUSH_LONGEST = 2560;
 
 /** Words shown for the picture tools. */
 export const PICTURE_WORDS = {
-  erase: 'Erase',
-  restore: 'Restore',
-  cutOut: 'Cut out',
-  removeBackground: 'Remove background',
-  removingBackground: 'Removing background…',
-  asksAgent: 'Asks the agent',
-  resetOriginal: 'Reset to original',
-  brushSize: 'Brush size',
-  undoStroke: 'Undo stroke',
-  done: 'Done',
-  saving: 'Saving…',
-  notEditable: 'This picture can’t be edited here. You can unlock it or replace it with an upload.',
-  notSaved: 'The picture edit wasn’t saved. Try again.',
-  cutoutFailed: 'Couldn’t remove the background. You can try again or use Erase.',
+  erase: uiText('Erase'),
+  restore: uiText('Restore'),
+  cutOut: uiText('Cut out'),
+  removeBackground: uiText('Remove background'),
+  removingBackground: uiText('Removing background\u2026'),
+  working: uiText('Working on this image\u2026'),
+  asksAgent: uiText('Asks the agent'),
+  resetOriginal: uiText('Reset to original'),
+  brushSize: uiText('Brush size'),
+  undoStroke: uiText('Undo stroke'),
+  done: uiText('Done'),
+  saving: uiText('Saving\u2026'),
+  notEditable: uiText('This image can\u2019t be edited here. You can unlock it or replace it with an upload.'),
+  notSaved: uiText('The image edit wasn\u2019t saved. Try again.'),
+  cutoutFailed: uiText('Couldn\u2019t remove the background. You can try again or use Erase.'),
 } as const;
 
 /** The attribute an agent writes on an `<img>` with the outline of its subject. */

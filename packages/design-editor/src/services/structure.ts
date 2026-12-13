@@ -7,6 +7,7 @@
  * layout back (`lib/layout-write-back.ts`), as one undo step.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { attributeValue, elementChildren, elementPath, resolveElement, styleMap, type HtmlElement, type MeasuredBox, type StylePatch, type TemplateModel } from '@openartifactsai/dc';
 import { toast } from '@openartifactsai/ui';
 import {
@@ -216,7 +217,7 @@ function finishGroup(board: string, run: () => ReturnType<typeof tryEdit>): void
   const model = source ? templateOf(source) : null;
   const group = model?.elements.find((element) => attributeValue(element, 'data-dc-group') !== undefined && outcome.created.some((address) => address.tid === model.tidOf.get(element)));
   if (model && group) useView.getState().select({ kind: 'elements', board, items: [{ ...addressOf(model, group), instance: 0 }] });
-  announce('Grouped');
+  announce(uiText('Grouped'));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -347,7 +348,7 @@ export function ungroupSelection(): void {
     .filter((element): element is HtmlElement => Boolean(element))
     .map((element) => ({ ...addressOf(after, element), instance: 0 }));
   if (items.length) useView.getState().select({ kind: 'elements', board, items });
-  announce('Ungrouped');
+  announce(uiText('Ungrouped'));
 }
 
 /** What decides whether a flow element placed in `parent` leaves the flow to stay put. */

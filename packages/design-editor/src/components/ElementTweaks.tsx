@@ -4,6 +4,8 @@
  * controls.
  */
 
+import { tweakLabels, tweakTitle } from '../lib/tweaks/builtins.ts';
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { ArrowUp, Bookmark, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { resolveElement } from '@openartifactsai/dc';
@@ -65,7 +67,7 @@ function Describe({ target, placeholder, change, disabled, onSent }: { target: T
   const sendRef = useRef<HTMLButtonElement>(null);
   const type = (text: string) => {
     const next = capped(text);
-    if (next.cut) announce('No more words fit.');
+    if (next.cut) announce(uiText('No more words fit.'));
     drafts.set(key, next.text);
     setWords(next.text);
   };
@@ -83,7 +85,7 @@ function Describe({ target, placeholder, change, disabled, onSent }: { target: T
     return (
       <div role="status" data-tweak-waiting="" className="flex items-center gap-2 px-3 py-2.5 text-[12px] text-chrome-secondary">
         <span className="min-w-0 flex-1">{TWEAK_WORDS.waiting}</span>
-        <PButton onClick={() => cancelTweakAsk()}>Cancel</PButton>
+        <PButton onClick={() => cancelTweakAsk()}>{uiText("Cancel")}</PButton>
       </div>
     );
   }
@@ -114,7 +116,7 @@ function Describe({ target, placeholder, change, disabled, onSent }: { target: T
         ref={sendRef}
         type="button"
         data-tweak-send=""
-        aria-label="Send to the agent"
+        aria-label={uiText("Send to the agent")}
         aria-disabled={!words.trim() || disabled}
         onClick={send}
         className={cn('flex size-7 shrink-0 items-center justify-center rounded-md', words.trim() && !disabled ? 'bg-chrome-fg text-chrome' : 'text-chrome-muted opacity-60')}
@@ -126,7 +128,7 @@ function Describe({ target, placeholder, change, disabled, onSent }: { target: T
 }
 
 /** One control of a tweak. */
-function ControlRow({ control, value, onChange, disabled }: { control: Control; value: ControlValue; onChange(value: ControlValue, coalesce?: string): void; disabled: boolean }) {
+function ControlRow({ control, labelOf, value, onChange, disabled }: { control: Control; labelOf: (text: string) => string; value: ControlValue; onChange(value: ControlValue, coalesce?: string): void; disabled: boolean }) {
   const drag = useRef<string | null>(null);
   const live = (next: ControlValue) => {
     drag.current ??= startTweakDrag();
@@ -141,7 +143,7 @@ function ControlRow({ control, value, onChange, disabled }: { control: Control; 
   const slider = (label: string, shown: number, min: number, max: number, step: number, unit: string | undefined, toValue: (n: number) => ControlValue, title?: string) => (
     <PRow label={label} title={title}>
       <PInput
-        aria-label={`${label} value`}
+        aria-label={uiFormat`${label} value`}
         className="w-[68px] shrink-0"
         numeric
         min={min}
@@ -168,8 +170,8 @@ function ControlRow({ control, value, onChange, disabled }: { control: Control; 
       const [x, y] = Array.isArray(value) ? value : [0.5, 0.5];
       return (
         <div role="group" aria-label={control.label}>
-          {slider('Across', x * 100, 0, 100, 1, '%', (n) => [n / 100, y] as const, control.label)}
-          {slider('Down', y * 100, 0, 100, 1, '%', (n) => [x, n / 100] as const, control.label)}
+          {slider(uiText('Across'), x * 100, 0, 100, 1, '%', (n) => [n / 100, y] as const, control.label)}
+          {slider(uiText('Down'), y * 100, 0, 100, 1, '%', (n) => [x, n / 100] as const, control.label)}
         </div>
       );
     }
@@ -182,7 +184,7 @@ function ControlRow({ control, value, onChange, disabled }: { control: Control; 
     case 'choice':
       return (
         <PRow label={control.label}>
-          <PSelect aria-label={control.label} value={String(value)} disabled={disabled} options={(control.options ?? []).map((option) => ({ value: option, label: option }))} onChange={(next) => onChange(next)} />
+          <PSelect aria-label={control.label} value={String(value)} disabled={disabled} options={(control.options ?? []).map((option) => ({ value: option, label: labelOf(option) }))} onChange={(next) => onChange(next)} />
         </PRow>
       );
     case 'toggle':
@@ -197,7 +199,7 @@ function ControlRow({ control, value, onChange, disabled }: { control: Control; 
       return (
         <PRow label={control.label}>
           <PButton disabled={disabled} onClick={() => onChange(1 + Math.floor(Math.random() * 999))}>
-            Shuffle
+            {uiText("Shuffle")}
           </PButton>
         </PRow>
       );
@@ -216,34 +218,35 @@ const sameValues = (a: Record<string, ControlValue>, b: Record<string, ControlVa
 function ToolSection({ target, tool, index, kept, changing, waiting, onChange, onActive }: { target: ToolTarget; tool: AppliedTool; index: number; kept: boolean; changing: boolean; waiting: boolean; onChange(index: number | null): void; onActive(): void }) {
   const element = useToolElement(target);
   const why = whyOf(tool.recipe);
+  const labelOf = tweakLabels(tool.recipe);
   const preset = tool.recipe.presets.find((each) => sameValues(each.values, tool.values));
   const set = (values: Record<string, ControlValue>, coalesce?: string) => setToolValues(target, index, values, coalesce);
   return (
-    <section role="group" aria-label={tool.recipe.name} data-tweak-tool={tool.recipe.name} className="border-t border-chrome-sep" onPointerDownCapture={onActive} onFocusCapture={onActive}>
+    <section role="group" aria-label={labelOf(tool.recipe.name)} data-tweak-tool={tool.recipe.name} className="border-t border-chrome-sep" onPointerDownCapture={onActive} onFocusCapture={onActive}>
       <div className="flex items-center gap-1 px-3 pt-2.5">
-        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-chrome-fg">{tool.recipe.name}</span>
-        <PTipButton tip="Change with the agent" label="Change with the agent" pressed={changing} disabled={waiting} onClick={() => onChange(changing ? null : index)}>
+        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-chrome-fg">{labelOf(tool.recipe.name)}</span>
+        <PTipButton tip={uiText("Change with the agent")} label={uiText("Change with the agent")} pressed={changing} disabled={waiting} onClick={() => onChange(changing ? null : index)}>
           <Pencil className="size-3.5" />
         </PTipButton>
-        <PTipButton tip="Keep tweak" label="Keep tweak" pressed={kept} onClick={() => element && toggleKept(tweakSubject(element), tool)}>
+        <PTipButton tip={uiText("Keep tweak")} label={uiText("Keep tweak")} pressed={kept} onClick={() => element && toggleKept(tweakSubject(element), tool)}>
           <Bookmark className="size-3.5" fill={kept ? 'currentColor' : 'none'} />
         </PTipButton>
-        <PTipButton tip="Remove tweak" label="Remove tweak" onClick={() => removeTool(target, index)}>
+        <PTipButton tip={uiText("Remove tweak")} label={uiText("Remove tweak")} onClick={() => removeTool(target, index)}>
           <Trash2 className="size-3.5" />
         </PTipButton>
       </div>
       {why ? <PNote className="pb-0 pt-1">{why}</PNote> : null}
       <PSection>
         {tool.recipe.presets.length > 1 ? (
-          <PRow label="Preset">
-            <PSelect aria-label="Preset" value={preset?.name ?? null} placeholder="Custom" options={tool.recipe.presets.map((each) => ({ value: each.name, label: each.name }))} onChange={(name) => {
+          <PRow label={uiText("Preset")}>
+            <PSelect aria-label={uiText("Preset")} value={preset?.name ?? null} placeholder={uiText("Custom")} options={tool.recipe.presets.map((each) => ({ value: each.name, label: labelOf(each.name) }))} onChange={(name) => {
               const picked = tool.recipe.presets.find((each) => each.name === name);
               if (picked) set(picked.values);
             }} />
           </PRow>
         ) : null}
         {tool.recipe.controls.map((control) => (
-          <ControlRow key={control.id} control={control} value={tool.values[control.id] ?? control.default} disabled={false} onChange={(value, coalesce) => set({ [control.id]: value }, coalesce)} />
+          <ControlRow key={control.id} control={{ ...control, label: labelOf(control.label) }} labelOf={labelOf} value={tool.values[control.id] ?? control.default} disabled={false} onChange={(value, coalesce) => set({ [control.id]: value }, coalesce)} />
         ))}
       </PSection>
     </section>
@@ -318,7 +321,7 @@ export function ElementTweaks({ target: given }: { target: ToolTarget }): ReactE
   const subject = tweakSubject(element);
   const change = changing !== null && changing < tools.length ? changing : null;
   const offered = offeredTweaks(target, element);
-  const placeholder = change !== null ? `Change ${tools[change]!.recipe.name}` : subject === 'picture' ? 'Describe a tweak for this picture' : 'Describe a tweak for this element';
+  const placeholder = change !== null ? uiFormat`Change ${tweakTitle(tools[change]!.recipe)}` : subject === 'picture' ? uiText('Describe a tweak for this image') : uiText('Describe a tweak for this element');
   return (
     <div ref={panel} data-element-tweaks="" onPointerDown={() => setEngaged(true)} onFocus={() => setEngaged(true)}>
       <Describe key={change ?? 'new'} target={target} placeholder={placeholder} change={change} disabled={readOnly} onSent={() => setChanging(null)} />
@@ -336,12 +339,12 @@ export function ElementTweaks({ target: given }: { target: ToolTarget }): ReactE
               if (takeRecipe(target, recipe)) setPicked(recipe.name);
             }}
           >
-            <Plus className="size-3" /> {recipe.name}
+            <Plus className="size-3" /> {tweakTitle(recipe)}
           </PButton>
         ))}
         {waiting || readOnly ? null : (
           <PButton data-tweak-ideas="" className="h-6 px-2 text-[12px] shadow-none" onClick={() => void askForTweaks(target, { ideas: true })}>
-            <Sparkles className="size-3" /> More ideas
+            <Sparkles className="size-3" /> {uiText("More ideas")}
           </PButton>
         )}
       </div>

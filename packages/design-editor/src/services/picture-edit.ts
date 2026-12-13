@@ -9,9 +9,10 @@
  * which asked, then cuts the picture along it and removes the attribute.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { attributeValue, elementPath, resolveElement, styleMap, walkElements, type HtmlElement } from '@openartifactsai/dc';
 import { fenceUntrusted } from '@openartifactsai/runtime';
-import { agentResultMessage, sendFailure } from '@openartifactsai/editor-kit';
+import { sendFailure } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { create } from 'zustand';
 import { useDocument } from '../state/document.ts';
@@ -20,7 +21,7 @@ import { session } from './session.ts';
 import { edit } from './commands.ts';
 import { boardApi, frameOf } from './frames.ts';
 import { announce } from './announce.ts';
-import { currentViewContext, templateOf, useAgent } from './agent.ts';
+import { currentViewContext, deliveryNotice, templateOf } from './agent.ts';
 import { isElementLocked } from '../lib/locks.ts';
 import { isLockedObject } from '@openartifactsai/design-core';
 import { patchNote } from './video-note.ts';
@@ -193,7 +194,7 @@ export async function startBrush(target: Omit<PictureTarget, 'src'>, mode: Brush
   undoSteps = [];
   useView.getState().setCrop(null);
   usePictureEdit.setState({ brush: { ...target, src }, mode, strokes: 0, drawn: usePictureEdit.getState().drawn + 1 });
-  announce(`${mode === 'erase' ? PICTURE_WORDS.erase : PICTURE_WORDS.restore}. Paint over the picture; Enter when done.`);
+  announce(uiText('Brush on. Drag on the image. Press Enter when done.'));
 }
 
 export const setBrushMode = (mode: BrushMode): void => usePictureEdit.setState({ mode });
@@ -238,11 +239,11 @@ export function undoStroke(): void {
 /** Encodes the kept picture as a PNG and uploads it; resolves to its address. */
 async function uploadKept(pictures: Working, name: string): Promise<string> {
   const { assets } = session();
-  if (!assets) throw new Error('This host does not accept uploads.');
+  if (!assets) throw new Error(uiText('This host does not accept uploads.'));
   const canvas = canvasOf(pictures.width, pictures.height);
   drawKept(canvas, pictures);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) throw new Error('The picture could not be encoded.');
+  if (!blob) throw new Error(uiText('The picture could not be encoded.'));
   const record = await assets.upload(new File([blob], name, { type: 'image/png' }), { name });
   return record.url;
 }
@@ -272,7 +273,7 @@ export async function finishBrush(save: boolean): Promise<void> {
     working = null;
     undoSteps = [];
     usePictureEdit.setState({ brush: null, strokes: 0 });
-    announce(save ? 'Picture unchanged.' : 'Picture editing cancelled.');
+    announce(save ? uiText('Image unchanged.') : uiText('Image editing cancelled.'));
     return;
   }
   usePictureEdit.setState({ saving: true });
@@ -283,7 +284,7 @@ export async function finishBrush(save: boolean): Promise<void> {
     working = null;
     undoSteps = [];
     usePictureEdit.setState({ brush: null, strokes: 0, saving: false });
-    announce('Picture saved.');
+    announce(uiText('Image saved.'));
   } catch {
     usePictureEdit.setState({ saving: false });
     toast.add({ title: PICTURE_WORDS.notSaved });
@@ -300,7 +301,7 @@ export function resetToOriginal(target: Omit<PictureTarget, 'src'>): void {
     refuse();
     return;
   }
-  if (edit(target.board, { kind: 'attr', target: { tid: target.tid, path: target.path }, name: 'src', value: original })) announce('Picture reset to its original.');
+  if (edit(target.board, { kind: 'attr', target: { tid: target.tid, path: target.path }, name: 'src', value: original })) announce(uiText('Picture reset to its original.'));
 }
 
 /** The request that asks the agent for the outline of a picture's subject. */
@@ -332,7 +333,7 @@ export async function removeBackground(target: Omit<PictureTarget, 'src'>): Prom
     result = sendFailure(error);
   }
   if (result.status === 'failed') {
-    toast.add(agentResultMessage(result, 'this design', useAgent.getState().status));
+    toast.add(deliveryNotice(result));
     return;
   }
   markCutoutAsked(src, true);
@@ -375,7 +376,7 @@ async function applyCutout(target: PictureTarget, text: string | undefined): Pro
     const url = await uploadKept(pictures, editedName(target.src));
     if (!swapSource(target, url, (coalesce) => removeMark(coalesce))) throw new Error('moved');
     rememberOriginal(url, pictures.originalRef);
-    announce('Background removed.');
+    announce(uiText('Background removed.'));
   } catch {
     removeMark();
     toast.add({ title: PICTURE_WORDS.cutoutFailed });
@@ -425,7 +426,7 @@ export async function removeNoteBackground(id: string): Promise<void> {
     result = sendFailure(error);
   }
   if (result.status === 'failed') {
-    toast.add(agentResultMessage(result, 'this design', useAgent.getState().status));
+    toast.add(deliveryNotice(result));
     return;
   }
   markCutoutAsked(picture.src, true);
@@ -443,7 +444,7 @@ export function resetNoteToOriginal(id: string): void {
     return;
   }
   patchNote(id, { src: original, cutout: undefined }, 'Reset picture');
-  announce('Picture reset to its original.');
+  announce(uiText('Picture reset to its original.'));
 }
 
 /** Cuts a canvas picture out along the outline the agent wrote: the new picture and the outline gone are one step. */
@@ -462,7 +463,7 @@ async function applyNoteCutout(id: string, src: string, text: string): Promise<v
     if (useDocument.getState().canvas.notes[id]?.src !== src) throw new Error('moved');
     patchNote(id, { src: url, cutout: undefined }, PICTURE_WORDS.removeBackground);
     rememberOriginal(url, pictures.originalRef);
-    announce('Background removed.');
+    announce(uiText('Background removed.'));
   } catch {
     if (useDocument.getState().canvas.notes[id]?.cutout !== undefined) patchNote(id, { cutout: undefined });
     toast.add({ title: PICTURE_WORDS.cutoutFailed });

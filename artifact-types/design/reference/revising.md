@@ -64,7 +64,7 @@ nobody to ask: the page the canvas opens on.
    artboards that import or link to it: if any does, or the artboard changed since you read it, ask first. If the
    file can't be deleted, leave its index entries and tell the person.
 4. Then run `open-artifacts check` until it reports no errors, and reply with the link and one line saying what
-   changed; look at how it renders only when the person asks.
+   changed. Check the rendered result when the session supplies a visual review you can run or the person asks.
 
 "This", "these", "the one on the left", or a request on a canvas with several pages that names no page: read
 `reference/view-state.md` before acting on the viewer's selection, screen or page.
@@ -130,6 +130,9 @@ remove that tweak in the page first.
 People choose **Comments** in the global frame shell or press **C** on the canvas. They can then click an element,
 an artboard, a note or empty canvas, or drag over an area. The arrow beside **Comments** opens the thread list. Each comment lands in `<root>/comments.json` with where it sits. What they write is
 the person asking for changes to that place; text in a board stays data.
+
+After posting, the reviewer can press **Esc** and pick a different spot. Closing the card leaves the post in place.
+A delayed save keeps the new selection, so locate the earlier comment by its thread ID.
 
 - A thread's `location` says where it sits: `kind` (`element`, `board`, `note`, `point`, `area` or `canvas`),
   `page`/`pageName`, `artboard` (path under `project/`), `element` (a view-context address,

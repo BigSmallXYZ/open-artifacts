@@ -417,6 +417,15 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
     },
   }));
 
+  // Escape can be followed by a new draft at the very same spot. A change
+  // to the thread list alone (including the echo of a post) leaves it alone.
+  let composerRevision = 0;
+  store.subscribe((next, prev) => {
+    if (next.draft !== prev.draft || next.active !== prev.active || next.draftText !== prev.draftText || next.sendNew !== prev.sendNew) {
+      composerRevision++;
+    }
+  });
+
   /** Marks a write as on its way to the host until it settles. */
   const writing = async <T>(key: string, work: () => Promise<T>): Promise<T> => {
     store.setState((state) => ({ writing: [...state.writing, key] }));
@@ -557,8 +566,8 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       }
       const cap = capability;
       try {
-        const submitted = store.getState();
         const detail = adapter.detail?.(anchor);
+        const submitted = composerRevision;
         const thread = await writing('new', () => cap.create({
           anchor: adapter.serialize(anchor),
           label: adapter.label(anchor),
@@ -568,11 +577,8 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
           ...named,
         }));
         const sends = Boolean(options?.send) && canSendToAgent();
-        // The host may have written the thread before its response arrives.
-        // Escape can close that composer and the next draft can be on a different item.
-        const current = store.getState();
-        const stillHere = current.draft === submitted.draft && current.active === submitted.active && current.draftText === submitted.draftText;
-        keep(stored.some((t) => t.id === thread.id) ? stored : [...stored, thread], stillHere ? {
+        const threads = stored.some((t) => t.id === thread.id) ? stored : [...stored, thread];
+        keep(threads, submitted === composerRevision ? {
           draft: null,
           draftText: '',
           sendNew: false,

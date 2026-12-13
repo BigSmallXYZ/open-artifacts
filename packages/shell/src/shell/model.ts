@@ -532,6 +532,8 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
     if (boot.type === 'page' && PAGE_FRAGMENT.test(shell.hash)) at.hash = shell.hash;
     if (boot.type === 'motion' && FILM_PLACE_FRAGMENT.test(shell.hash)) at.hash = shell.hash;
     if (boot.type === 'design') {
+      const language = shell.searchParams.get('lang');
+      if (language !== null) at.searchParams.set('lang', language);
       const hash = designPlaceFragment(shell.hash);
       if (hash) at.hash = hash;
     }

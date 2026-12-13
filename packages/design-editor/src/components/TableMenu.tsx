@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/locale.ts';
 import { Fragment, type ReactElement } from 'react';
 import { ChevronDown, Table } from 'lucide-react';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu } from '@openartifactsai/editor-kit/react';
@@ -36,7 +37,7 @@ function TableItems({ commands, header, disabled }: TableOffer): ReactElement {
       ))}
       <ChromeMenuSeparator />
       {moves.length ? (
-        <ChromeSubmenu label="Move">
+        <ChromeSubmenu label={uiText("Move")}>
           {moves.map((command) => (
             <ChromeMenuItem key={command} disabled={disabled} onSelect={() => runTableCommand(command)}>
               {TABLE_COMMANDS[command]}
@@ -58,9 +59,9 @@ export function TableMenu(offer: TableOffer): ReactElement {
   return (
     <ChromeMenu
       side="bottom"
-      tip={{ label: 'Table', side: 'top' }}
+      tip={{ label: uiText('Table'), side: 'top' }}
       trigger={
-        <ChromeButton aria-label="Table" disabled={offer.disabled} className="gap-0.5 px-1.5">
+        <ChromeButton aria-label={uiText("Table")} disabled={offer.disabled} className="gap-0.5 px-1.5">
           <Table className="size-4" strokeWidth={1.75} />
           <ChevronDown className="size-3.5 opacity-60" strokeWidth={1.75} />
         </ChromeButton>
@@ -74,7 +75,7 @@ export function TableMenu(offer: TableOffer): ReactElement {
 /** The canvas menu's Table submenu. */
 export function TableSubmenu(offer: TableOffer): ReactElement {
   return (
-    <ChromeSubmenu label="Table">
+    <ChromeSubmenu label={uiText("Table")}>
       <TableItems {...offer} />
     </ChromeSubmenu>
   );

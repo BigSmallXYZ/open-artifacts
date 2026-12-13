@@ -4,6 +4,7 @@
  * its label, a short text preview or its id/class/tag.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { attributeValue, elementChildren, elementPath, styleMap, type HtmlElement, type TemplateModel } from '@openartifactsai/dc';
 import { isToolMade } from './tweaks/apply.ts';
 import type { Address, BoardOp } from './ops.ts';
@@ -31,47 +32,47 @@ export interface OutlineLayout {
 const HIDDEN = new Set(['helmet', 'style', 'script', 'template', 'meta', 'link', 'title', 'br']);
 
 const TAG_NAMES: Record<string, string> = {
-  section: 'Section',
-  article: 'Article',
-  header: 'Header',
-  footer: 'Footer',
-  nav: 'Navigation',
-  aside: 'Aside',
-  main: 'Main',
-  form: 'Form',
-  ul: 'List',
-  ol: 'List',
-  li: 'List item',
-  p: 'Paragraph',
-  img: 'Image',
-  picture: 'Image',
-  video: 'Video',
-  audio: 'Audio',
-  svg: 'Graphic',
-  canvas: 'Canvas',
-  iframe: 'Embed',
-  button: 'Button',
-  input: 'Input',
-  textarea: 'Text area',
-  select: 'Select',
-  figure: 'Figure',
-  figcaption: 'Caption',
-  blockquote: 'Quote',
-  hr: 'Divider',
-  a: 'Link',
-  table: 'Table',
+  section: uiText('Section'),
+  article: uiText('Article'),
+  header: uiText('Header'),
+  footer: uiText('Footer'),
+  nav: uiText('Navigation'),
+  aside: uiText('Aside'),
+  main: uiText('Main'),
+  form: uiText('Form'),
+  ul: uiText('List'),
+  ol: uiText('List'),
+  li: uiText('List item'),
+  p: uiText('Paragraph'),
+  img: uiText('Image'),
+  picture: uiText('Image'),
+  video: uiText('Video'),
+  audio: uiText('Audio'),
+  svg: uiText('Graphic'),
+  canvas: uiText('Canvas'),
+  iframe: uiText('Embed'),
+  button: uiText('Button'),
+  input: uiText('Input'),
+  textarea: uiText('Text area'),
+  select: uiText('Select'),
+  figure: uiText('Figure'),
+  figcaption: uiText('Caption'),
+  blockquote: uiText('Quote'),
+  hr: uiText('Divider'),
+  a: uiText('Link'),
+  table: uiText('Table'),
 };
 
 /** SVG shapes inside a graphic. */
 const SHAPES: Record<string, string> = {
-  rect: 'Rectangle',
-  circle: 'Ellipse',
-  ellipse: 'Ellipse',
-  polygon: 'Polygon',
-  polyline: 'Line',
-  line: 'Line',
-  path: 'Vector',
-  g: 'Group',
+  rect: uiText('Rectangle'),
+  circle: uiText('Ellipse'),
+  ellipse: uiText('Ellipse'),
+  polygon: uiText('Polygon'),
+  polyline: uiText('Line'),
+  line: uiText('Line'),
+  path: uiText('Vector'),
+  g: uiText('Group'),
 };
 
 const MEDIA = new Set(['img', 'picture', 'video', 'audio', 'svg', 'canvas', 'iframe']);
@@ -102,22 +103,22 @@ export function selectorOf(element: HtmlElement): string {
 /** Name and glyph of an element. */
 export function describeElement(element: HtmlElement, layout?: OutlineLayout): { name: string; glyph: OutlineGlyph } {
   const tag = element.tag;
-  if (tag === 'x-import' || tag === 'dc-import') return { name: 'Component', glyph: 'component' };
-  if (tag === 'sc-if') return { name: 'Conditional group', glyph: 'conditional' };
-  if (tag === 'sc-for') return { name: 'Repeating group', glyph: 'repeat' };
+  if (tag === 'x-import' || tag === 'dc-import') return { name: uiText('Component'), glyph: 'component' };
+  if (tag === 'sc-if') return { name: uiText('Conditional group'), glyph: 'conditional' };
+  if (tag === 'sc-for') return { name: uiText('Repeating group'), glyph: 'repeat' };
   const shape = SHAPES[tag];
   if (shape) return { name: shape, glyph: tag === 'g' ? 'frame' : 'shape' };
   const heading = /^h([1-6])$/.exec(tag);
-  if (heading) return { name: 'Heading', glyph: 'text' };
+  if (heading) return { name: uiText('Heading'), glyph: 'text' };
   const kids = elementChildren(element).filter((child) => !HIDDEN.has(child.tag));
   const named = TAG_NAMES[tag];
   if (named) return { name: named, glyph: MEDIA.has(tag) ? 'image' : kids.length ? glyphOfLayout(element, layout) : ownText(element) ? 'text' : 'frame' };
   if (kids.length) {
     const glyph = glyphOfLayout(element, layout);
-    return { name: glyph === 'column' ? 'Column' : glyph === 'row' ? 'Row' : glyph === 'grid' ? 'Grid' : 'Group', glyph };
+    return { name: glyph === 'column' ? uiText('Column') : glyph === 'row' ? uiText('Row') : glyph === 'grid' ? uiText('Grid') : uiText('Group'), glyph };
   }
-  if (ownText(element)) return { name: 'Text', glyph: 'text' };
-  return { name: 'Group', glyph: 'frame' };
+  if (ownText(element)) return { name: uiText('Text'), glyph: 'text' };
+  return { name: uiText('Group'), glyph: 'frame' };
 }
 
 function glyphOfLayout(element: HtmlElement, layout?: OutlineLayout): OutlineGlyph {
@@ -141,7 +142,7 @@ function pictureNote(element: HtmlElement): string {
   const hidden = value('aria-hidden').toLowerCase() === 'true';
   const presentational = firstRole === 'presentation' || firstRole === 'none';
   if (hidden || (!namedElsewhere && (attributeValue(element, 'alt') !== undefined || presentational))) return 'decorative';
-  return namedElsewhere || value('title') ? '' : 'no alt text';
+  return namedElsewhere || value('title') ? '' : uiText('no alt text');
 }
 
 /** The muted detail after a row's name. */

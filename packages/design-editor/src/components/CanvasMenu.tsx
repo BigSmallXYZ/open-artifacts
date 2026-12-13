@@ -3,11 +3,14 @@
  * elements, artboards or notes, with their shortcuts.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { ContextMenu } from '@base-ui/react/context-menu';
-import { useMemo, type ReactElement } from 'react';
+import { useMemo, type ReactElement, type SyntheticEvent } from 'react';
 import { cn, toast } from '@openartifactsai/ui';
-import { commitTextEdit, KEEP_TEXT_EDIT } from '../services/text-edit.ts';
+import { commitTextEdit } from '../services/text-commit.ts';
+import { KEEP_TEXT_EDIT } from '../services/text-edit.ts';
 import { boardsOnPage, notesOnPage, unlockedObjects } from '@openartifactsai/design-core';
+import { announce } from '../services/announce.ts';
 import { useDocument } from '../state/document.ts';
 import { useView, type Selection } from '../state/view.ts';
 import {
@@ -36,7 +39,7 @@ import { OTHERS_CURSORS, toggleOthersCursors, useOthersCursors } from '../servic
 import { usePresence } from '../services/presence.ts';
 import { TableSubmenu } from './TableMenu.tsx';
 import { selectedTable } from '../services/table.ts';
-import { ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu, menuFit, POPUP } from '@openartifactsai/editor-kit/react';
+import { ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu, menuFit, MOD, POPUP } from '@openartifactsai/editor-kit/react';
 import { canMoveToPage, moveSelectionToPage, newPageRefusal, otherPages, tidyApplies, tidyRefusal, tidySelection } from '../services/arrange.ts';
 import { groupSelection, ungroupMenuRefusal, ungroupSelection } from '../services/structure.ts';
 import { resolveElement } from '@openartifactsai/dc';
@@ -47,10 +50,10 @@ import { usePathEdit } from '../services/path-edit.ts';
 import { CROP_MESSAGES } from '../lib/note-crop.ts';
 
 /** Said when Cut wrote an open text box's words instead of cutting. */
-export const CUT_AGAIN = 'Text updated. Use Cut again to cut the selection.';
+export const CUT_AGAIN = uiText('Text updated. Use Cut again to cut the selection.');
 
 /** Why a piece's Rename is off. */
-const LOOSE_PIECE_RENAME = 'A loose piece shows no title on the canvas. Rename it in Layers.';
+const LOOSE_PIECE_RENAME = uiText('A loose piece shows no title on the canvas. Rename it in Layers.');
 
 /** One row of a group that folds into a submenu: its label in the menu, and its shorter label under the group's name. */
 interface FoldRow {
@@ -92,8 +95,8 @@ function FoldedRows({ label, rows }: { label: string; rows: FoldRow[] }): ReactE
 
 /** The Flip rows for a selection: `disabled` with its reason when it can't be flipped. */
 const flipRows = (disabled: boolean, title: string | undefined): FoldRow[] => [
-  { key: 'x', label: 'Flip horizontal', short: 'Horizontal', shortcut: '⇧H', disabled, title, onSelect: () => flipSelection('x') },
-  { key: 'y', label: 'Flip vertical', short: 'Vertical', shortcut: '⇧V', disabled, title, onSelect: () => flipSelection('y') },
+  { key: 'x', label: uiText('Flip horizontal'), short: uiText('Horizontal'), shortcut: '\u21e7H', disabled, title, onSelect: () => flipSelection('x') },
+  { key: 'y', label: uiText('Flip vertical'), short: uiText('Vertical'), shortcut: '\u21e7V', disabled, title, onSelect: () => flipSelection('y') },
 ];
 
 /** Wraps the canvas root, which becomes the menu's trigger. */
@@ -116,8 +119,11 @@ function MenuPopup() {
   const sources = useDocument((s) => s.boards);
   const title = useMemo(() => menuTitle(selection), [selection, sources]);
   // Opened from a layer while a text box is open, the menu keeps it open: choosing an item writes its words first.
-  const writeText = (event: { target: EventTarget }) => {
-    if ((event.target as Element).closest?.('[role="menuitem"]:not([aria-haspopup])')) commitTextEdit();
+  const writeText = (event: SyntheticEvent) => {
+    if ((event.target as Element).closest?.('[role="menuitem"]:not([aria-haspopup])') && !commitTextEdit()) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
   };
   return (
     <ContextMenu.Popup
@@ -143,7 +149,7 @@ export function menuTitle(selection: Selection): string {
     const element = source ? resolveElement(templateOf(source), item.tid, item.path) : null;
     if (element) return `${describeElement(element).name} actions`;
   }
-  return selection.kind === 'none' ? 'Canvas actions' : 'Object actions';
+  return selection.kind === 'none' ? uiText('Canvas actions') : uiText('Object actions');
 }
 
 function MenuItems() {
@@ -180,12 +186,12 @@ function MenuItems() {
 
   const paste = (
     <>
-      <ChromeMenuItem shortcut="⌘V" disabled={readOnly || Boolean(pasteOff)} title={pasteOff ?? undefined} onSelect={() => void pasteFromSystem(true)}>
-        Paste
+      <ChromeMenuItem shortcut={`${MOD}V`} disabled={readOnly || Boolean(pasteOff)} title={pasteOff ?? undefined} onSelect={() => void pasteFromSystem(true)}>
+        {uiText("Paste")}
       </ChromeMenuItem>
       {here ? (
         <ChromeMenuItem disabled={readOnly} onSelect={() => void pasteHere()}>
-          Paste here
+          {uiText("Paste here")}
         </ChromeMenuItem>
       ) : null}
     </>
@@ -196,13 +202,15 @@ function MenuItems() {
   const propertyItems = (
     <>
       <ChromeMenuItem shortcut="⌥⌘C" disabled={readOnly || Boolean(copyWhy)} title={copyWhy ?? undefined} onSelect={copyProperties}>
-        Copy properties
+        {uiText("Copy properties")}
       </ChromeMenuItem>
       <ChromeMenuItem shortcut="⌥⌘V" disabled={readOnly || Boolean(pasteWhy)} title={pasteWhy ?? undefined} onSelect={pasteProperties}>
-        Paste properties
+        {uiText("Paste properties")}
       </ChromeMenuItem>
     </>
   );
+
+  const ask = !readOnly && <ChromeMenuItem onSelect={() => useView.getState().setComposer(true)}>{uiText("Add to chat")}</ChromeMenuItem>;
 
   // Elements of several artboards with or without canvas objects: what
   // each file does for its own part, as one undo step.
@@ -211,20 +219,21 @@ function MenuItems() {
     return (
       <>
         {paste}
+        {ask}
         <ChromeMenuItem shortcut="⌘D" disabled={readOnly} onSelect={duplicateSelection}>
-          Duplicate
+          {uiText("Duplicate")}
         </ChromeMenuItem>
         <ChromeMenuItem shortcut="⌘L" disabled={readOnly || !lock.lockable} title={lock.lockable ? undefined : UNLOCKABLE_REASON} onSelect={toggleSelectionLock}>
-          {lock.next === false ? 'Unlock' : 'Lock'}
+          {lock.next === false ? uiText('Unlock') : uiText('Lock')}
         </ChromeMenuItem>
         <ChromeMenuSeparator />
         {propertyItems}
         <ChromeMenuSeparator />
         <StackingItems disabled={blockedMixed} reason={lockedWhy} />
-        <FoldedRows label="Flip" rows={flipRows(blockedMixed, lockedWhy)} />
+        <FoldedRows label={uiText("Flip")} rows={flipRows(blockedMixed, lockedWhy)} />
         <ChromeMenuSeparator />
         <ChromeMenuItem shortcut="⌫" danger disabled={readOnly || Boolean(deleteLocked)} title={deleteLocked} onSelect={deleteSelection}>
-          Delete
+          {uiText("Delete")}
         </ChromeMenuItem>
       </>
     );
@@ -237,14 +246,14 @@ function MenuItems() {
         {page ? (
           <>
             <ChromeMenuItem shortcut="⌥⌘L" onSelect={() => void copyPageLink()}>
-              Copy link to page
+              {uiText("Copy link to page")}
             </ChromeMenuItem>
             <ChromeMenuSeparator />
           </>
         ) : null}
         {paste}
         <ChromeMenuItem shortcut="⌘A" onSelect={selectAll}>
-          Select all
+          {uiText("Select all")}
         </ChromeMenuItem>
         {othersHere || !cursorsShown ? (
           <>
@@ -260,10 +269,10 @@ function MenuItems() {
 
   const copyAsItems = canCopyAs() ? (
     <FoldedRows
-      label="Copy as"
+      label={uiText("Copy as")}
       rows={(['png', 'svg', 'html'] as const).map((format) => ({
         key: format,
-        label: `Copy as ${format.toUpperCase()}`,
+        label: uiFormat`Copy as ${format.toUpperCase()}`,
         short: format.toUpperCase(),
         ...(format === 'png' ? { shortcut: '⇧⌘C' } : {}),
         disabled: !canCaptureSelection(),
@@ -287,6 +296,7 @@ function MenuItems() {
   // Artboards a link can go to: the selected ones, or the one the selected elements are in.
   const linkBoards = selection.kind === 'elements' ? [selection.board] : selection.kind === 'objects' ? selection.boards : [];
   const loosePiece = loneBoard !== null && Boolean(useDocument.getState().canvas.boards[loneBoard]?.frameless);
+  const isCover = loneBoard === useDocument.getState().canvas.cover;
   // With an unlocked artboard selected, restacking and moving to another page share a Move submenu.
   const movable = objects && !readOnly && canMoveToPage();
   const newPageWhy = movable ? newPageRefusal() : null;
@@ -297,11 +307,12 @@ function MenuItems() {
   return (
     <>
       <ChromeMenuItem shortcut="⌘X" disabled={readOnly || Boolean(lockedWhy)} title={lockedWhy} onSelect={() => (typing ? toast.add({ title: CUT_AGAIN }) : copyToSystem(true))}>
-        Cut
+        {uiText("Cut")}
       </ChromeMenuItem>
       <ChromeMenuItem shortcut="⌘C" onSelect={() => copyToSystem(false)}>
-        Copy
+        {uiText("Copy")}
       </ChromeMenuItem>
+      {ask}
       {linkBoards.length ? (
         <ChromeMenuItem
           shortcut={linkBoards.length === 1 && currentArtboard()?.path === linkBoards[0] ? '⌥⌘L' : undefined}
@@ -309,25 +320,35 @@ function MenuItems() {
           title={linkBoards.length > 1 ? ARTBOARD_LINK_ONE : undefined}
           onSelect={() => void copyArtboardLink(linkBoards[0]!)}
         >
-          Copy link to artboard
+          {uiText("Copy link to artboard")}
         </ChromeMenuItem>
       ) : objects && linkablePage() ? (
         <ChromeMenuItem shortcut="⌥⌘L" onSelect={() => void copyPageLink()}>
-          Copy link to page
+          {uiText("Copy link to page")}
         </ChromeMenuItem>
       ) : null}
       {paste}
       <ChromeMenuItem shortcut="⌘D" disabled={readOnly} onSelect={duplicateSelection}>
-        Duplicate
+        {uiText("Duplicate")}
       </ChromeMenuItem>
       <ChromeMenuItem shortcut="⌘L" disabled={readOnly || !lock.lockable} title={lock.lockable ? undefined : UNLOCKABLE_REASON} onSelect={toggleSelectionLock}>
-        {lock.next === false ? 'Unlock' : 'Lock'}
+        {lock.next === false ? uiText('Unlock') : uiText('Lock')}
       </ChromeMenuItem>
       {loneBoard ? (
         <>
           <ChromeMenuSeparator />
           <ChromeMenuItem disabled={readOnly || loosePiece} title={loosePiece ? LOOSE_PIECE_RENAME : undefined} onSelect={() => renameBoardOnCanvas(loneBoard)}>
-            Rename
+            {uiText("Rename")}
+          </ChromeMenuItem>
+          <ChromeMenuItem
+            disabled={readOnly || isCover}
+            title={isCover ? uiText('This artboard is already the thumbnail') : undefined}
+            onSelect={() => {
+              useDocument.getState().updateCanvas(canvas => ({ ...canvas, cover: loneBoard }));
+              announce(uiText('Thumbnail set'));
+            }}
+          >
+            {uiText("Set as thumbnail")}
           </ChromeMenuItem>
         </>
       ) : null}
@@ -339,14 +360,14 @@ function MenuItems() {
           {propertyItems}
           <ChromeMenuSeparator />
           {movable ? (
-            <ChromeSubmenu label="Move">
+            <ChromeSubmenu label={uiText("Move")}>
               <StackingItems disabled={readOnly || objectsLocked} reason={objectsLocked ? LOCKED_REASON : undefined} />
               <ChromeMenuItem disabled={readOnly || Boolean(newPageWhy)} title={newPageWhy ?? undefined} onSelect={() => moveSelectionToPage(null)}>
-                To a new page
+                {uiText("To a new page")}
               </ChromeMenuItem>
               {otherPages().map((page) => (
                 <ChromeMenuItem key={page.id} disabled={readOnly} onSelect={() => moveSelectionToPage(page.id)}>
-                  {`To “${page.name}”`}
+                  {uiFormat`To \u201c${page.name}\u201d`}
                 </ChromeMenuItem>
               ))}
             </ChromeSubmenu>
@@ -355,11 +376,11 @@ function MenuItems() {
           )}
           {tidyApplies() ? (
             <ChromeMenuItem disabled={readOnly || Boolean(tidyWhy)} title={tidyWhy ?? undefined} onSelect={tidySelection}>
-              Tidy up
+              {uiText("Tidy up")}
             </ChromeMenuItem>
           ) : null}
           <ChromeMenuItem shortcut="⇧X" disabled={readOnly} onSelect={swapSelectionPaint}>
-            Swap fill and stroke
+            {uiText("Swap fill and border")}
           </ChromeMenuItem>
         </>
       ) : null}
@@ -368,12 +389,12 @@ function MenuItems() {
           <ChromeMenuSeparator />
           {canGroupNotes ? (
             <ChromeMenuItem shortcut="⌘G" disabled={readOnly || Boolean(lockedWhy) || noteGroup.why !== null} title={lockedWhy ?? noteGroup.why ?? undefined} onSelect={() => groupSelectedNotes('group')}>
-              Group
+              {uiText("Group")}
             </ChromeMenuItem>
           ) : null}
           {canUngroupNotes ? (
             <ChromeMenuItem shortcut="⇧⌘G" disabled={readOnly || Boolean(lockedWhy)} title={lockedWhy} onSelect={() => groupSelectedNotes('ungroup')}>
-              Ungroup
+              {uiText("Ungroup")}
             </ChromeMenuItem>
           ) : null}
         </>
@@ -389,45 +410,45 @@ function MenuItems() {
           ) : null}
           <ChromeMenuSeparator />
           <ChromeMenuItem shortcut="⇧X" disabled={readOnly} onSelect={swapSelectionPaint}>
-            Swap fill and stroke
+            {uiText("Swap fill and border")}
           </ChromeMenuItem>
           <ChromeMenuSeparator />
           <StackingItems disabled={blocked} reason={lockedWhy} flow={!positioned} />
           <ChromeMenuSeparator />
           <ChromeMenuItem shortcut="⌘G" disabled={blocked} title={lockedWhy} onSelect={groupSelection}>
-            Group
+            {uiText("Group")}
           </ChromeMenuItem>
           {ungroupMenuRefusal() === null ? (
             <ChromeMenuItem shortcut="⇧⌘G" disabled={blocked} title={lockedWhy} onSelect={ungroupSelection}>
-              Ungroup
+              {uiText("Ungroup")}
             </ChromeMenuItem>
           ) : null}
           {detachable ? (
             <ChromeMenuItem disabled={blocked} title={lockedWhy} onSelect={() => void detachSelection()}>
-              Detach instance
+              {uiText("Detach instance")}
             </ChromeMenuItem>
           ) : null}
           <FoldedRows
-            label="Wrap in"
+            label={uiText("Wrap in")}
             rows={[
-              { key: 'flex', label: 'Wrap in flex', short: 'Flex', shortcut: '⇧A', disabled: blocked, title: lockedWhy, onSelect: () => wrapSelection('flex') },
-              { key: 'grid', label: 'Wrap in grid', short: 'Grid', disabled: blocked, title: lockedWhy, onSelect: () => wrapSelection('grid') },
+              { key: 'flex', label: uiText('Wrap in flex'), short: uiText('Flex'), shortcut: '\u21e7A', disabled: blocked, title: lockedWhy, onSelect: () => wrapSelection('flex') },
+              { key: 'grid', label: uiText('Wrap in grid'), short: uiText('Grid'), disabled: blocked, title: lockedWhy, onSelect: () => wrapSelection('grid') },
             ]}
           />
           <ChromeMenuSeparator />
           <ChromeMenuItem shortcut="K" disabled={blocked} title={lockedWhy} onSelect={armScale}>
-            Scale…
+            {uiText("Scale\u2026")}
           </ChromeMenuItem>
-          <FoldedRows label="Flip" rows={flipRows(blocked || editingPoints, editingPoints ? CROP_MESSAGES.flipPoints : lockedWhy)} />
+          <FoldedRows label={uiText("Flip")} rows={flipRows(blocked || editingPoints, editingPoints ? CROP_MESSAGES.flipPoints : lockedWhy)} />
           <ChromeMenuSeparator />
           <ChromeMenuItem shortcut="⌘A" onSelect={selectAll}>
-            Select all
+            {uiText("Select all")}
           </ChromeMenuItem>
         </>
       ) : null}
       <ChromeMenuSeparator />
       <ChromeMenuItem shortcut="⌫" danger disabled={readOnly || Boolean(deleteLocked)} title={deleteLocked} onSelect={deleteSelection}>
-        Delete
+        {uiText("Delete")}
       </ChromeMenuItem>
     </>
   );

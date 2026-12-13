@@ -56,6 +56,7 @@ stays out of git.
 |---|---|
 | `data/sales-and-signups` | CSV and JSON sources, a local mock MCP connector, regional revenue filters, charts, calculated totals and page links. The Support tab has a source that deliberately fails. |
 | `data/saved-rows` | A form that saves team notes. Open it in two tabs to check that a new note appears in both and survives a reload. |
+| `design/sections` | Trail atlas. Move or duplicate Weekend loops and play the two linked screens. Edit a curved arrow. Switch to Pocket edition for nested sections and a locked note. Find Cedar Ridge across both pages. |
 | `design/locks` | Locked and unlocked layers side by side: a locked heading, card, drawing (its shapes locked through the `<svg>`) and absolutely placed badge next to unlocked ones, a locked artboard, and a locked and an unlocked note. Try ⌘L, the lock in the selection bar, the outline's unlock buttons, and moving, resizing or deleting what is locked. |
 | `docs/review` | A bike library pilot with a chart, a process diagram, one suggestion, a toggle and a footnote. Select a bar to see its source. Select a diagram label to edit it. |
 | `motion/playback` | A five-second, two-scene film in the current format (`"prompt":"2"`: a plan and its runner in `shared.js`, the cards in `shared-1-kit.js`) with editable text, an animated SVG group, two palettes, a score of one `S.scene` per scene on the band's tracks and a captioned narration clip. Use it to try scrubbing, scene timing, layer edits, anchored comments and exports. |

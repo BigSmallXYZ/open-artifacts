@@ -5,6 +5,7 @@
  * like, lib/place-link.ts) are opened here and then shown as `#page=`.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { pageOf } from '@openartifactsai/design-core';
 import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
@@ -33,7 +34,7 @@ export function openPlaceInAddress(): boolean {
   const { canvas } = useDocument.getState();
   const place = placeFromHash(location.hash, canvas);
   if (!place) {
-    if (namesMissingArtboard(location.hash, canvas)) toast.add({ title: 'Couldn’t find that artboard. It may have been deleted.' });
+    if (namesMissingArtboard(location.hash, canvas)) toast.add({ title: uiText('Couldn\u2019t find that artboard. It may have been deleted.') });
     return false;
   }
   const view = useView.getState();
@@ -85,9 +86,9 @@ export function linkablePage(): string | null {
   return page && exists(page) ? page : null;
 }
 
-export const PAGE_LINK_COPIED = 'Link copied.';
-export const PAGE_LINK_FAILED = 'The link couldn’t be copied. Try again.';
-export const ARTBOARD_LINK_ONE = 'Select just one artboard to copy a link to it.';
+export const PAGE_LINK_COPIED = uiText('Link copied.');
+export const PAGE_LINK_FAILED = uiText('The link couldn\u2019t be copied. Try again.');
+export const ARTBOARD_LINK_ONE = uiText('Select just one artboard to copy a link to it.');
 
 /**
  * Copies a link to a place on the canvas (`#page-…`, `#artboard-…`, `#play-…`): in the Shell, the Shell copies the

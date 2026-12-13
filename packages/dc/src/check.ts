@@ -162,7 +162,7 @@ export function checkDcFile(path: string, source: string, options: CheckOptions 
       if (attr.value === null) continue;
       for (const part of splitHoles(attr.value)) {
         if (part.kind === 'hole' && part.hole.kind === 'invalid') {
-          out.push({ level: 'error', message: `{{ ${part.hole.raw} }} is not a dotted path or literal; compute it in renderVals().`, line });
+          out.push({ level: 'error', message: `{{ ${part.hole.raw} }} must be a lookup, literal or simple condition. Compute other values in renderVals().`, line });
         }
       }
       const lower = attr.name.toLowerCase();
@@ -185,7 +185,7 @@ export function checkDcFile(path: string, source: string, options: CheckOptions 
       if (child.type !== 'text' || element.tag === 'style' || element.tag === 'script') continue;
       for (const part of splitHoles(child.value)) {
         if (part.kind === 'hole' && part.hole.kind === 'invalid') {
-          out.push({ level: 'error', message: `{{ ${part.hole.raw} }} is not a dotted path or literal; compute it in renderVals().`, line });
+          out.push({ level: 'error', message: `{{ ${part.hole.raw} }} must be a lookup, literal or simple condition. Compute other values in renderVals().`, line });
         }
       }
     }

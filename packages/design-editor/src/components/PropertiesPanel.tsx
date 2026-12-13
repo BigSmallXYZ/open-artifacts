@@ -15,6 +15,8 @@
  * from a stylesheet".
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
+import { attributeBlock, linkBlock } from '../lib/link-edit.ts';
 import { FontSizes } from './FontSizes.tsx';
 import { TweakAsk } from './TweakAsk.tsx';
 import { ElementTweaks } from './ElementTweaks.tsx';
@@ -68,7 +70,7 @@ import {
   type StylePatch,
   type TemplateModel,
 } from '@openartifactsai/dc';
-import { cleanNoteCss, isLockedObject, noteCssValue, NOTE_COLORS, type BoardEntry, type CanvasNote, type NoteSize } from '@openartifactsai/design-core';
+import { cleanNoteCss, SECTION_MIN, SECTION_MAX, sectionSide, isLockedObject, noteCssValue, NOTE_COLORS, type BoardEntry, type CanvasNote, type NoteSize } from '@openartifactsai/design-core';
 import { LOCK_ATTRIBUTE, LOCKED_REASON } from '../lib/locks.ts';
 import { useLockedWhy } from '../services/locks.ts';
 import { GradientEditor, SliderInput, SwitchInput, cn, isComposingKey, toast, type SliderLook } from '@openartifactsai/ui';
@@ -76,7 +78,7 @@ import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
 import { boardApi } from '../services/frames.ts';
 import { templateOf } from '../services/agent.ts';
-import { alignMode, anyElementLocked, distributeSelection, edit, mixedComputed, runAlign, styleEach, styleMixed, styleSelection, updateBoard, type StyledElement } from '../services/commands.ts';
+import { alignMode, moveObjects, anyElementLocked, distributeSelection, edit, mixedComputed, runAlign, styleEach, styleMixed, styleSelection, updateBoard, type StyledElement } from '../services/commands.ts';
 import { rememberRadius } from '../services/radius-memory.ts';
 import { fitPatch, hasCssBorder, NOTE_RECT_RADIUS, shapeFill } from '../lib/note-look.ts';
 import { ALIGN_ACTIONS, alignShortcut, alignTip, DISTRIBUTE, DISTRIBUTE_MIN, type AlignAction, type DistributeAxis } from '../lib/align.ts';
@@ -98,6 +100,7 @@ import { matchSystemStyle, systemStylePatch, styleById, useDesignSystems, useSys
 import { ThemePanel } from './ThemePanel.tsx';
 import { MediaSection } from './MediaSection.tsx';
 import { NoteMediaSection, NotesVideoSection } from './NoteMediaSection.tsx';
+import { ALT_LIMIT } from '../services/image-file.ts';
 import { pickFile, replacePicture } from '../services/video-note.ts';
 import { BorderAlignButton } from './BorderAlign.tsx';
 import { readAlignment, SIDES_NEED_INSIDE, type BorderLook } from '../lib/border-align.ts';
@@ -106,6 +109,8 @@ import { BORDER_STYLES as ELEMENT_BORDER_STYLES, borderColorOf, borderColorPatch
 import { COLUMNS_TIP, MAX_TRACKS, readSpan, ROWS_TIP, spanValue, trackCount, tracksShown, tracksValue } from '../lib/grid-tracks.ts';
 import { clipsToText, fillColorPatch, isClearColor, removableFill } from '../lib/paint.ts';
 import { FILL_IS_TEXT, firstStopOf, initialGradient, solidTextPatch, textGradientOf, textGradientPatch } from '../lib/text-gradient.ts';
+import { noteBend } from '../lib/line-route.ts';
+import { LineRoute, PathRoute } from './LineRoute.tsx';
 import { loneShapeOf } from '../lib/lone-shape.ts';
 import { removeFill } from '../services/paint.ts';
 import { boardBackgrounds, PAGE_UNREADABLE, setBoardBackground } from '../services/properties.ts';
@@ -168,10 +173,13 @@ function updateNote(id: string, patch: Partial<CanvasNote>): void {
   useDocument.getState().updateCanvas((canvas) => {
     const note = canvas.notes[id];
     if (!note) return canvas;
+    if (note.kind === 'section' && (patch.x !== undefined || patch.y !== undefined)) {
+      return moveObjects(canvas, [], [id], (patch.x ?? note.x) - note.x, (patch.y ?? note.y) - note.y);
+    }
     const next: CanvasNote = { ...note, ...patch };
     for (const [key, value] of Object.entries(patch)) if (value === undefined) delete next[key];
     return { ...canvas, notes: { ...canvas.notes, [id]: next } };
-  });
+  }, patch.name !== undefined ? uiText('Section name') : undefined);
 }
 
 const num = (text: string) => Number.parseFloat(text);
@@ -212,9 +220,9 @@ export interface ElementContext {
 
 type Sizing = 'hug' | 'fixed' | 'fill';
 const SIZING: POption[] = [
-  { value: 'hug', label: 'Hug' },
-  { value: 'fixed', label: 'Fixed' },
-  { value: 'fill', label: 'Fill' },
+  { value: 'hug', label: uiText('Hug') },
+  { value: 'fixed', label: uiText('Fixed') },
+  { value: 'fill', label: uiText('Fill') },
 ];
 
 function sizingOf(value: string | undefined): Sizing {
@@ -231,7 +239,7 @@ function SizeRow({ ctx, axis }: { ctx: ElementContext; axis: 'width' | 'height' 
   const mixed = ctx.mixed(axis);
   const modes = new Set(ctx.readings.map((reading) => sizingOf(reading.shown[axis])));
   return (
-    <PRow label={axis === 'width' ? 'Width' : 'Height'} title={mixed ? MIXED_ACROSS : undefined}>
+    <PRow label={axis === 'width' ? uiText('Width') : uiText('Height')} title={mixed ? MIXED_ACROSS : undefined}>
       <PInput
         aria-label={axis}
         value={mode === 'fixed' && !mixed ? withoutUnit(value) : ''}
@@ -242,7 +250,7 @@ function SizeRow({ ctx, axis }: { ctx: ElementContext; axis: 'width' | 'height' 
         onCommit={(next) => ctx.set({ [axis]: next || null })}
       />
       <PSelect
-        aria-label={`${axis} sizing`}
+        aria-label={axis === 'width' ? uiText('width sizing') : uiText('height sizing')}
         value={modes.size > 1 ? '' : mode}
         placeholder={MIXED}
         options={SIZING}
@@ -257,33 +265,33 @@ function SizeRow({ ctx, axis }: { ctx: ElementContext; axis: 'width' | 'height' 
 
 const SELF_ALIGN: Record<'align-self' | 'justify-self', { label: string; options: POption[] }> = {
   'align-self': {
-    label: 'Align self',
+    label: uiText('Align self'),
     options: [
-      { value: 'auto', label: 'Auto' },
-      { value: 'flex-start', label: 'Start' },
-      { value: 'center', label: 'Center' },
-      { value: 'flex-end', label: 'End' },
-      { value: 'stretch', label: 'Stretch' },
+      { value: 'auto', label: uiText('Auto') },
+      { value: 'flex-start', label: uiText('Start') },
+      { value: 'center', label: uiText('Center') },
+      { value: 'flex-end', label: uiText('End') },
+      { value: 'stretch', label: uiText('Stretch') },
     ],
   },
   'justify-self': {
-    label: 'Justify self',
+    label: uiText('Justify self'),
     options: [
-      { value: 'auto', label: 'Auto' },
-      { value: 'start', label: 'Start' },
-      { value: 'center', label: 'Center' },
-      { value: 'end', label: 'End' },
-      { value: 'stretch', label: 'Stretch' },
+      { value: 'auto', label: uiText('Auto') },
+      { value: 'start', label: uiText('Start') },
+      { value: 'center', label: uiText('Center') },
+      { value: 'end', label: uiText('End') },
+      { value: 'stretch', label: uiText('Stretch') },
     ],
   },
 };
 
 const POSITIONS: POption[] = [
-  { value: 'static', label: 'Inline' },
-  { value: 'relative', label: 'Relative' },
-  { value: 'absolute', label: 'Absolute' },
-  { value: 'fixed', label: 'Fixed' },
-  { value: 'sticky', label: 'Sticky' },
+  { value: 'static', label: uiText('Inline') },
+  { value: 'relative', label: uiText('Relative') },
+  { value: 'absolute', label: uiText('Absolute') },
+  { value: 'fixed', label: uiText('Fixed') },
+  { value: 'sticky', label: uiText('Sticky position') },
 ];
 
 function SizeSection({ ctx }: { ctx: ElementContext }) {
@@ -293,21 +301,21 @@ function SizeSection({ ctx }: { ctx: ElementContext }) {
   // A piece's element is placed by the piece itself.
   const piece = useDocument((s) => s.canvas.boards[ctx.board]?.frameless === true);
   return (
-    <PSection title="Size">
+    <PSection title={uiText("Size")}>
       <SizeRow ctx={ctx} axis="width" />
       <SizeRow ctx={ctx} axis="height" />
-      <PRow label="Position">
-        <PSelect aria-label="Position" value={ctx.mixed('position') ? '' : position} placeholder={MIXED} options={POSITIONS} disabled={ctx.locked || piece} onChange={(next) => ctx.set({ position: next === 'static' ? null : next })} />
+      <PRow label={uiText("Position")}>
+        <PSelect aria-label={uiText("Position")} value={ctx.mixed('position') ? '' : position} placeholder={MIXED} options={POSITIONS} disabled={ctx.locked || piece} onChange={(next) => ctx.set({ position: next === 'static' ? null : next })} />
       </PRow>
       {parentFlex ? (
-        <PRow label="Grow">
-          <PInput aria-label="Flex grow" name="Grow" min={0} numeric source={ctx.mixed('flex-grow') ? undefined : ctx.varSources['flex-grow']} value={ctx.mixed('flex-grow') ? '' : (ctx.shown['flex-grow'] ?? '')} placeholder={ctx.mixed('flex-grow') ? MIXED : (ctx.computed['flex-grow'] ?? '0')} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'flex-grow': next || null })} />
+        <PRow label={uiText("Grow")}>
+          <PInput aria-label={uiText("Flex grow")} name={uiText('Grow')} min={0} numeric source={ctx.mixed('flex-grow') ? undefined : ctx.varSources['flex-grow']} value={ctx.mixed('flex-grow') ? '' : (ctx.shown['flex-grow'] ?? '')} placeholder={ctx.mixed('flex-grow') ? MIXED : (ctx.computed['flex-grow'] ?? '0')} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'flex-grow': next || null })} />
         </PRow>
       ) : null}
       {parentGrid ? (
-        <PRow label="Span">
+        <PRow label={uiText("Span")}>
           {(['grid-column', 'grid-row'] as const).map((prop) => {
-            const name = prop === 'grid-column' ? 'Column span' : 'Row span';
+            const name = prop === 'grid-column' ? uiText('Column span') : uiText('Row span');
             const mixed = ctx.mixed(prop);
             const span = mixed ? null : readSpan(ctx.inline[prop]).span;
             // A placement with no span to show (`1 / -1`) is shown as written, not as auto.
@@ -324,14 +332,14 @@ function SizeSection({ ctx }: { ctx: ElementContext }) {
         </PRow>
       ) : null}
       {(['min', 'max'] as const).map((bound) => (
-        <PRow key={bound} label={bound === 'min' ? 'Min' : 'Max'}>
+        <PRow key={bound} label={bound === 'min' ? uiText('Min') : uiText('Max')}>
           {(['width', 'height'] as const).map((axis) => {
             const prop = `${bound}-${axis}`;
             const shown = ctx.computed[prop];
             const mixed = ctx.mixed(prop);
             return (
-              <PInput key={prop} aria-label={`${bound === 'min' ? 'Min' : 'Max'} ${axis}`} prefix={axis === 'width' ? 'W' : 'H'} min={0} unit="px" source={mixed ? undefined : ctx.varSources[prop]}
-                value={mixed ? '' : withoutUnit(ctx.shown[prop])} placeholder={mixed ? MIXED : !shown || shown === 'none' || shown === 'auto' ? (bound === 'min' ? '0' : 'None') : roundPx(shown)} disabled={ctx.locked}
+              <PInput key={prop} aria-label={`${bound === 'min' ? uiText('Min') : uiText('Max')} ${axis}`} prefix={axis === 'width' ? 'W' : 'H'} min={0} unit="px" source={mixed ? undefined : ctx.varSources[prop]}
+                value={mixed ? '' : withoutUnit(ctx.shown[prop])} placeholder={mixed ? MIXED : !shown || shown === 'none' || shown === 'auto' ? (bound === 'min' ? '0' : uiText('None')) : roundPx(shown)} disabled={ctx.locked}
                 onCommit={(next) => ctx.set({ [prop]: next || null })} />
             );
           })}
@@ -400,7 +408,7 @@ function SidesField({ label, name, sideName, written, rendered, min, disabled, t
   const button = (
     <Tip label={tip} side="top">
       <span className="inline-flex">
-        <PIconButton label={expand === 'Individual sides' ? expand : split ? collapse : expand} pressed={split} disabled={disabled || Boolean(toggleWhy)} onClick={() => setOpen(!split)}>
+        <PIconButton label={expand === uiText('Individual sides') ? expand : split ? collapse : expand} pressed={split} disabled={disabled || Boolean(toggleWhy)} onClick={() => setOpen(!split)}>
           <Scan {...ICON} />
         </PIconButton>
       </span>
@@ -450,7 +458,7 @@ function SidesRow({ ctx, prop, label }: { ctx: ElementContext; prop: 'padding' |
       // Padding takes no negative numbers; margin does.
       {...(prop === 'padding' ? { min: 0 } : {})}
       disabled={ctx.locked}
-      toggle={['Individual sides', 'Same on all sides']}
+      toggle={[uiText('Individual sides'), uiText('Same on all sides')]}
       resetKey={ctx.element}
       source={ctx.varSources[prop]}
       onOne={(next) => {
@@ -468,28 +476,28 @@ function SidesRow({ ctx, prop, label }: { ctx: ElementContext; prop: 'padding' |
 }
 
 const DISPLAYS: POption[] = [
-  { value: 'block', label: 'Block' },
-  { value: 'flex', label: 'Flex' },
-  { value: 'grid', label: 'Grid' },
-  { value: 'inline', label: 'Inline' },
-  { value: 'inline-block', label: 'Inline block' },
-  { value: 'inline-flex', label: 'Inline flex' },
-  { value: 'none', label: 'Hidden' },
+  { value: 'block', label: uiText('Block') },
+  { value: 'flex', label: uiText('Flex') },
+  { value: 'grid', label: uiText('Grid') },
+  { value: 'inline', label: uiText('Inline') },
+  { value: 'inline-block', label: uiText('Inline block') },
+  { value: 'inline-flex', label: uiText('Inline flex') },
+  { value: 'none', label: uiText('Hidden') },
 ];
 const JUSTIFY: POption[] = [
-  { value: 'flex-start', label: 'Start' },
-  { value: 'center', label: 'Center' },
-  { value: 'flex-end', label: 'End' },
-  { value: 'space-between', label: 'Space between' },
-  { value: 'space-around', label: 'Space around' },
-  { value: 'space-evenly', label: 'Space evenly' },
+  { value: 'flex-start', label: uiText('Start') },
+  { value: 'center', label: uiText('Center') },
+  { value: 'flex-end', label: uiText('End') },
+  { value: 'space-between', label: uiText('Space between') },
+  { value: 'space-around', label: uiText('Space around') },
+  { value: 'space-evenly', label: uiText('Space evenly') },
 ];
 const ALIGN_ITEMS: POption[] = [
-  { value: 'stretch', label: 'Stretch' },
-  { value: 'flex-start', label: 'Start' },
-  { value: 'center', label: 'Center' },
-  { value: 'flex-end', label: 'End' },
-  { value: 'baseline', label: 'Baseline' },
+  { value: 'stretch', label: uiText('Stretch') },
+  { value: 'flex-start', label: uiText('Start') },
+  { value: 'center', label: uiText('Center') },
+  { value: 'flex-end', label: uiText('End') },
+  { value: 'baseline', label: uiText('Baseline') },
 ];
 const normalAlign = (value: string | undefined) => (value === 'normal' ? 'stretch' : value === 'start' ? 'flex-start' : value === 'end' ? 'flex-end' : value ?? null);
 
@@ -511,11 +519,11 @@ function AlignRow({ ctx }: { ctx: ElementContext }) {
   const selection = useView((s) => s.selection);
   useView((s) => s.layoutTick);
   useDocument((s) => s.boards[ctx.board]?.source);
-  const blocked = ctx.lockedWhy ?? (ctx.locked && !useDocument.getState().readOnly ? 'This element’s style comes from code' : null);
+  const blocked = ctx.lockedWhy ?? (ctx.locked && !useDocument.getState().readOnly ? uiText('This element\u2019s style comes from code') : null);
   const mode = alignMode(blocked);
   if (!mode) return null;
   return (
-    <div role="group" aria-label="Align items" className="flex h-7 items-center justify-between pl-3 pr-2">
+    <div role="group" aria-label={uiText("Align items")} className="flex h-7 items-center justify-between pl-3 pr-2">
       {ALIGN_ACTIONS.map(({ action, label }) => {
         const state = mode.kind === 'parent' ? mode.actions[action] : null;
         const reason = state?.reason ?? null;
@@ -556,10 +564,10 @@ function LayoutSection({ ctx }: { ctx: ElementContext }) {
   const grid = display.includes('grid');
   const direction = (ctx.inline['flex-direction'] ?? ctx.computed['flex-direction'] ?? 'row').startsWith('column') ? 'column' : 'row';
   return (
-    <PSection title="Layout">
+    <PSection title={uiText("Layout")}>
       <AlignRow ctx={ctx} />
       {position !== 'static' ? (
-        <PRow label="Offsets" className="items-start py-1">
+        <PRow label={uiText("Offsets")} className="items-start py-1">
           <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5">
             {(['left', 'top', 'right', 'bottom'] as const).map((side) => (
               <PInput
@@ -576,41 +584,41 @@ function LayoutSection({ ctx }: { ctx: ElementContext }) {
           </div>
         </PRow>
       ) : null}
-      <SidesRow ctx={ctx} prop="padding" label="Padding" />
-      <SidesRow ctx={ctx} prop="margin" label="Margin" />
-      <PRow label="Display">
-        <PSelect aria-label="Display" value={DISPLAYS.some((d) => d.value === display) ? display : null} placeholder={display} options={DISPLAYS} disabled={ctx.locked} onChange={(next) => ctx.set({ display: next })} />
+      <SidesRow ctx={ctx} prop="padding" label={uiText("Padding")} />
+      <SidesRow ctx={ctx} prop="margin" label={uiText("Margin")} />
+      <PRow label={uiText("Display")}>
+        <PSelect aria-label={uiText("Display")} value={DISPLAYS.some((d) => d.value === display) ? display : null} placeholder={display} options={DISPLAYS} disabled={ctx.locked} onChange={(next) => ctx.set({ display: next })} />
       </PRow>
       {flex ? (
         <>
-          <PRow label="Direction">
+          <PRow label={uiText("Direction")}>
             <PSegments
               value={direction}
               disabled={ctx.locked}
               className="flex-1"
               options={[
-                { value: 'row', label: 'Row', icon: <ArrowRight className="size-3.5" /> },
-                { value: 'column', label: 'Column', icon: <ArrowDown className="size-3.5" /> },
+                { value: 'row', label: uiText('Row'), icon: <ArrowRight className="size-3.5" /> },
+                { value: 'column', label: uiText('Column'), icon: <ArrowDown className="size-3.5" /> },
               ]}
               onChange={(next) => ctx.set({ 'flex-direction': next === 'row' ? null : next })}
             />
             <PSelect
-              aria-label="Wrap"
+              aria-label={uiText("Wrap")}
               value={(ctx.inline['flex-wrap'] ?? ctx.computed['flex-wrap']) === 'wrap' ? 'wrap' : 'nowrap'}
               options={[
-                { value: 'nowrap', label: 'No wrap' },
-                { value: 'wrap', label: 'Wrap' },
+                { value: 'nowrap', label: uiText('No wrap') },
+                { value: 'wrap', label: uiText('Wrap') },
               ]}
               disabled={ctx.locked}
               className="w-[92px] shrink-0"
               onChange={(next) => ctx.set({ 'flex-wrap': next === 'wrap' ? 'wrap' : null })}
             />
           </PRow>
-          <PRow label="Justify">
-            <PSelect aria-label="Justify content" value={normalAlign(ctx.inline['justify-content'] ?? ctx.computed['justify-content'])} options={JUSTIFY} disabled={ctx.locked} onChange={(next) => ctx.set({ 'justify-content': next })} />
+          <PRow label={uiText("Justify")}>
+            <PSelect aria-label={uiText("Justify content")} value={normalAlign(ctx.inline['justify-content'] ?? ctx.computed['justify-content'])} options={JUSTIFY} disabled={ctx.locked} onChange={(next) => ctx.set({ 'justify-content': next })} />
           </PRow>
-          <PRow label="Align">
-            <PSelect aria-label="Align items" value={normalAlign(ctx.inline['align-items'] ?? ctx.computed['align-items'])} options={ALIGN_ITEMS} disabled={ctx.locked} onChange={(next) => ctx.set({ 'align-items': next })} />
+          <PRow label={uiText("Align")}>
+            <PSelect aria-label={uiText("Align items")} value={normalAlign(ctx.inline['align-items'] ?? ctx.computed['align-items'])} options={ALIGN_ITEMS} disabled={ctx.locked} onChange={(next) => ctx.set({ 'align-items': next })} />
           </PRow>
         </>
       ) : null}
@@ -621,11 +629,11 @@ function LayoutSection({ ctx }: { ctx: ElementContext }) {
             const shown = ctx.computed[prop];
             const count = trackCount(shown);
             return (
-              <PRow key={prop} label={columns ? 'Columns' : 'Rows'}>
+              <PRow key={prop} label={columns ? uiText('Columns') : uiText('Rows')}>
                 <Tip label={columns ? COLUMNS_TIP : ROWS_TIP} side="top">
                   <span className="min-w-0 flex-1">
-                    <PInput aria-label={columns ? 'Grid columns' : 'Grid rows'} mono value={tracksShown(ctx.inline[prop])}
-                      placeholder={!shown || shown === 'none' ? (columns ? '1' : 'Auto') : count === null ? shown.split(' ').length.toString() : String(count)}
+                    <PInput aria-label={columns ? uiText('Grid columns') : uiText('Grid rows')} mono value={tracksShown(ctx.inline[prop])}
+                      placeholder={!shown || shown === 'none' ? (columns ? '1' : uiText('Auto')) : count === null ? shown.split(' ').length.toString() : String(count)}
                       disabled={ctx.locked} onCommit={(next) => ctx.set({ [prop]: tracksValue(next) })} />
                   </span>
                 </Tip>
@@ -635,8 +643,8 @@ function LayoutSection({ ctx }: { ctx: ElementContext }) {
         </>
       ) : null}
       {flex || grid ? (
-        <PRow label="Gap">
-          <PInput aria-label="Gap" min={0} source={ctx.varSources.gap} value={withoutUnit(ctx.shown.gap)} placeholder={roundPx(ctx.computed['row-gap'] ?? ctx.computed.gap)} unit="px" disabled={ctx.locked} onCommit={(next) => ctx.set({ gap: next || null })} />
+        <PRow label={uiText("Gap")}>
+          <PInput aria-label={uiText("Gap")} min={0} source={ctx.varSources.gap} value={withoutUnit(ctx.shown.gap)} placeholder={roundPx(ctx.computed['row-gap'] ?? ctx.computed.gap)} unit="px" disabled={ctx.locked} onCommit={(next) => ctx.set({ gap: next || null })} />
         </PRow>
       ) : null}
     </PSection>
@@ -646,15 +654,15 @@ function LayoutSection({ ctx }: { ctx: ElementContext }) {
 /* ---------------------------------- text ---------------------------------- */
 
 const WEIGHTS: POption[] = [
-  ['100', 'Thin'],
-  ['200', 'Extra light'],
-  ['300', 'Light'],
-  ['400', 'Regular'],
-  ['500', 'Medium'],
-  ['600', 'Semibold'],
-  ['700', 'Bold'],
-  ['800', 'Extra bold'],
-  ['900', 'Black'],
+  ['100', uiText('Thin')],
+  ['200', uiText('Extra light')],
+  ['300', uiText('Light')],
+  ['400', uiText('Regular')],
+  ['500', uiText('Medium')],
+  ['600', uiText('Semibold')],
+  ['700', uiText('Bold')],
+  ['800', uiText('Extra bold')],
+  ['900', uiText('Black')],
 ].map(([value, label]) => ({ value: value!, label: label! }));
 
 const normalWeight = (value: string | undefined) => (value === 'normal' ? '400' : value === 'bold' ? '700' : value ?? null);
@@ -695,14 +703,14 @@ function fontsInDesign(source: string): string[] {
 }
 
 const PRESET_TAGS: [string, string][] = [
-  ['h1', 'Heading 1'],
-  ['h2', 'Heading 2'],
-  ['h3', 'Heading 3'],
-  ['h4', 'Heading 4'],
-  ['h5', 'Heading 5'],
-  ['h6', 'Heading 6'],
-  ['p', 'Body'],
-  ['small', 'Caption'],
+  ['h1', uiText('Heading 1')],
+  ['h2', uiText('Heading 2')],
+  ['h3', uiText('Heading 3')],
+  ['h4', uiText('Heading 4')],
+  ['h5', uiText('Heading 5')],
+  ['h6', uiText('Heading 6')],
+  ['p', uiText('Body')],
+  ['small', uiText('Caption')],
 ];
 
 /** Text styles of the artboard: the rendered size and font of the first of each tag. */
@@ -734,24 +742,24 @@ function TextSection({ ctx, source }: { ctx: ElementContext; source: string }) {
     : (presets.find((p) => p.tag === ctx.element.tag && !ctx.inline['font-size'] && !ctx.inline['font-family']) ??
       presets.find((p) => p.size === size && firstFamily(p.family) === firstFamily(family)));
   const styleOptions: POption[] = [
-    ...presets.map((p) => ({ value: p.name, label: `${p.name} · ${roundPx(p.size)}`, ...(systemStyles.length ? { group: 'In this artboard' } : {}) })),
+    ...presets.map((p) => ({ value: p.name, label: `${p.name} \u00b7 ${roundPx(p.size)}`, ...(systemStyles.length ? { group: uiText('In this artboard') } : {}) })),
     ...systemStyles.map((style) => ({ value: style.id, label: `${style.name} · ${roundPx(style.declarations['font-size'])}`, group: style.system })),
-    ...(preset || systemStyle ? [] : [{ value: 'custom', label: 'Custom' }]),
+    ...(preset || systemStyle ? [] : [{ value: 'custom', label: uiText('Custom') }]),
   ];
 
   const designFonts = useMemo(() => fontsInDesign(source), [source]);
   const designNames = new Set(designFonts.map(firstFamily));
   const fontOptions: (POption & { css: string })[] = [
-    ...designFonts.map((css) => ({ value: firstFamily(css), label: firstFamily(css), css, group: 'In this design', style: { fontFamily: css } })),
-    ...ALL_FONTS.filter(([name]) => !designNames.has(name) && isFontAvailable(name)).map(([name, fallback]) => ({ value: name, label: name, css: familyCss(name, fallback), group: 'All fonts', style: { fontFamily: familyCss(name, fallback) } })),
+    ...designFonts.map((css) => ({ value: firstFamily(css), label: firstFamily(css), css, group: uiText('In this design'), style: { fontFamily: css } })),
+    ...ALL_FONTS.filter(([name]) => !designNames.has(name) && isFontAvailable(name)).map(([name, fallback]) => ({ value: name, label: name, css: familyCss(name, fallback), group: uiText('All fonts'), style: { fontFamily: familyCss(name, fallback) } })),
   ];
   const currentFont = firstFamily(family);
 
   return (
-    <PSection title="Text">
-      <PRow label="Style">
+    <PSection title={uiText("Text")}>
+      <PRow label={uiText("Style")}>
         <PSelect
-          aria-label="Text style"
+          aria-label={uiText("Text style")}
           value={systemStyle?.id ?? preset?.name ?? 'custom'}
           options={styleOptions}
           disabled={ctx.locked || (!presets.length && !systemStyles.length)}
@@ -766,51 +774,51 @@ function TextSection({ ctx, source }: { ctx: ElementContext; source: string }) {
           }}
         />
       </PRow>
-      <PRow label="Font">
+      <PRow label={uiText("Font")}>
         <PSearchSelect
-          aria-label="Font"
-          searchLabel="Search fonts"
+          aria-label={uiText("Font")}
+          searchLabel={uiText("Search fonts")}
           value={fontOptions.some((f) => f.value === currentFont) ? currentFont : null}
-          placeholder={currentFont || 'Default'}
+          placeholder={currentFont || uiText('Default')}
           options={fontOptions}
           disabled={ctx.locked}
           onChange={(name) => ctx.set({ 'font-family': fontOptions.find((f) => f.value === name)?.css ?? name })}
         />
       </PRow>
-      <PRow label="Weight">
-        <PSelect aria-label="Font weight" source={ctx.varSources['font-weight']} value={normalWeight(ctx.shown['font-weight'] ?? ctx.computed['font-weight'])} options={WEIGHTS} disabled={ctx.locked} onChange={(next) => ctx.set({ 'font-weight': next })} />
+      <PRow label={uiText("Weight")}>
+        <PSelect aria-label={uiText("Font weight")} source={ctx.varSources['font-weight']} value={normalWeight(ctx.shown['font-weight'] ?? ctx.computed['font-weight'])} options={WEIGHTS} disabled={ctx.locked} onChange={(next) => ctx.set({ 'font-weight': next })} />
         <span className="flex shrink-0 items-center">
-          <PInput aria-label="Font size" min={1} max={400} className="w-[76px] shrink-0" source={ctx.varSources['font-size']} value={withoutUnit(ctx.shown['font-size'])} placeholder={roundPx(size)} unit="px" disabled={ctx.locked} onCommit={(next) => ctx.set({ 'font-size': next || null })} />
+          <PInput aria-label={uiText("Font size")} min={1} max={400} className="w-[76px] shrink-0" source={ctx.varSources['font-size']} value={withoutUnit(ctx.shown['font-size'])} placeholder={roundPx(size)} unit="px" disabled={ctx.locked} onCommit={(next) => ctx.set({ 'font-size': next || null })} />
           <FontSizes current={pxNumber(size)} min={1} max={400} disabled={ctx.locked} onPick={(next) => ctx.set({ 'font-size': `${next}px` })} />
         </span>
       </PRow>
-      <PRow label="Spacing">
-        <Tip label="Line height" side="top">
+      <PRow label={uiText("Spacing")}>
+        <Tip label={uiText("Line height")} side="top">
           <span className="min-w-0 flex-1">
-            <PInput aria-label="Line height" prefix="↕" min={0} step={0.05} source={ctx.varSources['line-height']} value={ctx.shown['line-height'] ?? ''} placeholder={ctx.computed['line-height'] === 'normal' ? 'Auto' : roundPx(ctx.computed['line-height'])} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'line-height': next || null })} />
+            <PInput aria-label={uiText("Line height")} prefix={'\u2195'} min={0} step={0.05} source={ctx.varSources['line-height']} value={ctx.shown['line-height'] ?? ''} placeholder={ctx.computed['line-height'] === 'normal' ? uiText('Auto') : roundPx(ctx.computed['line-height'])} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'line-height': next || null })} />
           </span>
         </Tip>
-        <Tip label="Letter spacing" side="top">
+        <Tip label={uiText("Letter spacing")} side="top">
           <span className="min-w-0 flex-1">
-            <PInput aria-label="Letter spacing" prefix="↔" source={ctx.varSources['letter-spacing']} value={ctx.shown['letter-spacing'] ?? ''} placeholder={ctx.computed['letter-spacing'] === 'normal' ? '0' : roundPx(ctx.computed['letter-spacing'])} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'letter-spacing': next || null })} />
+            <PInput aria-label={uiText("Letter spacing")} prefix={'\u2194'} source={ctx.varSources['letter-spacing']} value={ctx.shown['letter-spacing'] ?? ''} placeholder={ctx.computed['letter-spacing'] === 'normal' ? '0' : roundPx(ctx.computed['letter-spacing'])} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'letter-spacing': next || null })} />
           </span>
         </Tip>
       </PRow>
       <TextColorRows ctx={ctx} swatches={swatches} />
-      <PRow label="Align">
+      <PRow label={uiText("Align")}>
         <PSegments
           className="flex-1"
           disabled={ctx.locked}
           value={(ctx.inline['text-align'] ?? ctx.computed['text-align'] ?? 'left').replace('start', 'left').replace('end', 'right')}
           options={[
-            { value: 'left', label: 'Left', icon: <AlignLeft className="size-3.5" /> },
-            { value: 'center', label: 'Center', icon: <AlignCenter className="size-3.5" /> },
-            { value: 'right', label: 'Right', icon: <AlignRight className="size-3.5" /> },
-            { value: 'justify', label: 'Justify', icon: <AlignJustify className="size-3.5" /> },
+            { value: 'left', label: uiText('Left'), icon: <AlignLeft className="size-3.5" /> },
+            { value: 'center', label: uiText('Center'), icon: <AlignCenter className="size-3.5" /> },
+            { value: 'right', label: uiText('Right'), icon: <AlignRight className="size-3.5" /> },
+            { value: 'justify', label: uiText('Justify'), icon: <AlignJustify className="size-3.5" /> },
           ]}
           onChange={(next) => ctx.set({ 'text-align': next })}
         />
-        <PIconButton label="Italic" pressed={(ctx.inline['font-style'] ?? ctx.computed['font-style']) === 'italic'} disabled={ctx.locked} onClick={() => ctx.set({ 'font-style': ctx.inline['font-style'] === 'italic' ? null : 'italic' })}>
+        <PIconButton label={uiText("Italic")} pressed={(ctx.inline['font-style'] ?? ctx.computed['font-style']) === 'italic'} disabled={ctx.locked} onClick={() => ctx.set({ 'font-style': ctx.inline['font-style'] === 'italic' ? null : 'italic' })}>
           <Italic className="size-3.5" />
         </PIconButton>
       </PRow>
@@ -844,27 +852,27 @@ function TextColorRows({ ctx, swatches }: { ctx: ElementContext; swatches: reado
   };
   return (
     <>
-      <PRow label="Color">
+      <PRow label={uiText("Color")}>
         <PSegments<'solid' | 'gradient'>
           className="w-[56px] shrink-0"
           value={clipped ? 'gradient' : 'solid'}
           disabled={ctx.locked}
           options={[
-            { value: 'solid', label: 'Solid color', icon: <Square className="size-3" /> },
-            { value: 'gradient', label: 'Gradient', icon: <Blend className="size-3" /> },
+            { value: 'solid', label: uiText('Solid color'), icon: <Square className="size-3" /> },
+            { value: 'gradient', label: uiText('Gradient'), icon: <Blend className="size-3" /> },
           ]}
           onChange={pick}
         />
         {clipped ? (
-          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-chrome-muted">{gradient ?? 'Background'}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-chrome-muted">{gradient ?? uiText('Background')}</span>
         ) : (
-          <PColor aria-label="Text color" swatches={swatches} value={ctx.inline.color ?? ''} resolved={ctx.shown.color} source={ctx.varSources.color} placeholder={ctx.computed.color} disabled={ctx.locked} onCommit={(next) => ctx.set({ color: next || null })} />
+          <PColor aria-label={uiText("Text color")} swatches={swatches} value={ctx.inline.color ?? ''} resolved={ctx.shown.color} source={ctx.varSources.color} placeholder={ctx.computed.color} disabled={ctx.locked} onCommit={(next) => ctx.set({ color: next || null })} />
         )}
       </PRow>
       {clipped && !ctx.locked ? (
         <div className="px-3 pb-2">
           <GradientEditor
-            aria-label="Text gradient"
+            aria-label={uiText("Text gradient")}
             value={gradient ?? ctx.inline.background ?? ctx.inline['background-image'] ?? ''}
             swatches={swatches.map((swatch) => ({ name: swatch.label, value: swatch.color, group: swatch.group, css: swatch.value }))}
             onChange={(css) => {
@@ -889,7 +897,7 @@ function RemoveFillButton({ ctx }: { ctx: ElementContext }) {
   const subject = ctx.element.tag === 'svg' ? (loneShapeOf(ctx.element) ?? ctx.element) : ctx.element;
   if (ctx.locked || !removableFill(subject, ctx.computed)) return null;
   return (
-    <PTipButton tip="Remove fill" label="Remove fill" onClick={() => removeFill()}>
+    <PTipButton tip={uiText("Remove fill")} label={uiText("Remove fill")} onClick={() => removeFill()}>
       <Ban className="size-3.5" strokeWidth={1.75} />
     </PTipButton>
   );
@@ -911,24 +919,24 @@ function LayersRow({ ctx }: { ctx: ElementContext }) {
   const mixed = ctx.mixed('background', 'background-image');
   if (layered(background)) {
     return (
-      <PRow label="Background">
-        <PInput aria-label="Background" mono value={mixed ? '' : background!} placeholder={mixed ? MIXED : undefined} disabled={ctx.locked} onCommit={(next) => ctx.set({ background: next || null })} />
+      <PRow label={uiText("Background")}>
+        <PInput aria-label={uiText("Background")} mono value={mixed ? '' : background!} placeholder={mixed ? MIXED : undefined} disabled={ctx.locked} onCommit={(next) => ctx.set({ background: next || null })} />
       </PRow>
     );
   }
   const image = ctx.inline['background-image'];
   if (!layered(image)) return null;
   return (
-    <PRow label="Background">
-      <PInput aria-label="Background image" mono value={mixed ? '' : image!} placeholder={mixed ? MIXED : undefined} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'background-image': next || null, ...(next ? {} : { 'background-size': null }) })} />
-      {/url\(/.test(image!) ? <RemoveRowButton label="Remove image" disabled={ctx.locked} onClick={() => ctx.set({ 'background-image': null, 'background-size': null })} /> : null}
+    <PRow label={uiText("Background")}>
+      <PInput aria-label={uiText("Background image")} mono value={mixed ? '' : image!} placeholder={mixed ? MIXED : undefined} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'background-image': next || null, ...(next ? {} : { 'background-size': null }) })} />
+      {/url\(/.test(image!) ? <RemoveRowButton label={uiText("Remove image")} disabled={ctx.locked} onClick={() => ctx.set({ 'background-image': null, 'background-size': null })} /> : null}
     </PRow>
   );
 }
 
 const BORDER_STYLE_OPTIONS = ELEMENT_BORDER_STYLES.map((value) => ({
   value,
-  label: value === 'none' ? 'No border' : value[0]!.toUpperCase() + value.slice(1),
+  label: value === 'none' ? uiText('No border') : value[0]!.toUpperCase() + value.slice(1),
   icon: value === 'none' ? <Ban className="size-3.5" strokeWidth={1.75} /> : <span aria-hidden className="block h-0 w-4" style={{ borderTop: `${value === 'double' ? 3 : 2}px ${value} currentColor` }} />,
 }));
 
@@ -953,7 +961,7 @@ function BorderRows({ ctx }: { ctx: ElementContext }) {
   const computedColor = ctx.computed['border-top-color'];
   return (
     <>
-      <PRow label={styled ? 'Border' : 'No border'}>
+      <PRow label={styled ? uiText('Border') : uiText('No border')}>
         <PSegments
           className="flex-1"
           value={!styleMixed && (ELEMENT_BORDER_STYLES as readonly string[]).includes(style) ? (style as BorderStyle) : null}
@@ -965,19 +973,19 @@ function BorderRows({ ctx }: { ctx: ElementContext }) {
       </PRow>
       {styled ? (
         <>
-          <PRow label="Color" title={colorMixed ? MIXED_ACROSS : undefined}>
-            <PColor aria-label="Border color" swatches={swatches} value={colorMixed ? '' : (look?.color ?? borderColorOf(ctx.inline))} {...(look || colorMixed ? {} : { resolved: borderColorOf(ctx.shown), source: ctx.varSources['border-color'] ?? ctx.varSources.border })} placeholder={colorMixed ? MIXED : (toHex(computedColor) ?? computedColor ?? '')} disabled={ctx.locked}
+          <PRow label={uiText("Color")} title={colorMixed ? MIXED_ACROSS : undefined}>
+            <PColor aria-label={uiText("Border color")} swatches={swatches} value={colorMixed ? '' : (look?.color ?? borderColorOf(ctx.inline))} {...(look || colorMixed ? {} : { resolved: borderColorOf(ctx.shown), source: ctx.varSources['border-color'] ?? ctx.varSources.border })} placeholder={colorMixed ? MIXED : (toHex(computedColor) ?? computedColor ?? '')} disabled={ctx.locked}
               onCommit={(next) => (look ? aligned({ color: next }) : ctx.setEach((one) => borderColorPatch(one.inline, next)))} />
           </PRow>
           <SidesField
-            label="Width"
-            name="Border width"
-            sideName={(side) => `Width ${side}`}
+            label={uiText("Width")}
+            name={uiText('Border width')}
+            sideName={(side) => uiFormat`Width ${side}`}
             written={written}
             rendered={rendered}
             min={0}
             disabled={ctx.locked}
-            toggle={['Edit width per side', 'Hide width per side']}
+            toggle={[uiText('Edit width per side'), uiText('Hide width per side')]}
             toggleWhy={look ? SIDES_NEED_INSIDE : null}
             differ={WIDTHS_DIFFER}
             resetKey={ctx.element}
@@ -1016,15 +1024,15 @@ function OpacityRow({ ctx, opacity }: { ctx: ElementContext; opacity: string | u
   const drag = useRef<string | null>(null);
   const write = (value: number, coalesce?: string) => ctx.set({ opacity: value >= 100 ? null : String(Math.max(0, value) / 100) }, coalesce ? { coalesce } : {});
   return (
-    <PRow label="Opacity">
+    <PRow label={uiText("Opacity")}>
       <PInput
-        aria-label="Opacity"
+        aria-label={uiText("Opacity")}
         className="w-[68px] shrink-0"
         min={0}
         max={100}
         numeric
         value={mixed || opacity === undefined ? '' : String(shown)}
-        placeholder={mixed ? 'Mixed' : String(shown)}
+        placeholder={mixed ? uiText('Mixed') : String(shown)}
         source={mixed ? undefined : ctx.varSources.opacity}
         unit="%"
         disabled={ctx.locked}
@@ -1034,7 +1042,7 @@ function OpacityRow({ ctx, opacity }: { ctx: ElementContext; opacity: string | u
         }}
       />
       <SliderInput
-        aria-label="Opacity slider"
+        aria-label={uiText("Opacity slider")}
         look={PANEL_SLIDER}
         unit="%"
         min={0}
@@ -1068,16 +1076,16 @@ function AppearanceSection({ ctx }: { ctx: ElementContext }) {
   const radiusMixed = ctx.mixed('border-radius', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius');
   const clipMixed = ctx.mixed('overflow');
   return (
-    <PSection title="Appearance">
-      <PRow label="Fill" title={textFill ? FILL_IS_TEXT : fillMixed ? MIXED_ACROSS : undefined}>
+    <PSection title={uiText("Appearance")}>
+      <PRow label={uiText("Fill")} title={textFill ? FILL_IS_TEXT : fillMixed ? MIXED_ACROSS : undefined}>
         <span className="contents" data-reason={textFill ? 'fill' : undefined} title={textFill ? FILL_IS_TEXT : undefined}>
           <PColor
-            aria-label="Fill"
+            aria-label={uiText("Fill")}
             swatches={swatches}
             value={textFill || fillMixed || isClearColor(fill) ? '' : fill}
             resolved={fillMixed ? undefined : (ctx.shown['background-color'] ?? (plainBackground ? ctx.shown.background : undefined)) || undefined}
             source={textFill || fillMixed ? undefined : (ctx.varSources['background-color'] ?? (plainBackground ? ctx.varSources.background : undefined))}
-            placeholder={textFill ? 'Text' : fillMixed ? MIXED : (computedFill ?? 'None')}
+            placeholder={textFill ? uiText('Text') : fillMixed ? MIXED : (computedFill ?? uiText('None'))}
             disabled={ctx.locked || textFill}
             onCommit={(next) => ctx.setEach((one) => fillColorPatch(one.inline, one.computed, next || null))}
           />
@@ -1086,22 +1094,22 @@ function AppearanceSection({ ctx }: { ctx: ElementContext }) {
       </PRow>
       {textFill ? <PNote className="pt-0">{FILL_IS_TEXT}</PNote> : <LayersRow ctx={ctx} />}
       <OpacityRow ctx={ctx} opacity={opacity} />
-      <PRow label="Radius" title={radiusMixed ? MIXED_ACROSS : undefined}>
-        <PInput aria-label="Corner radius" prefix="◜" min={0} source={radiusMixed ? undefined : ctx.varSources['border-radius']} value={radiusMixed ? '' : withoutUnit(ctx.shown['border-radius'])} placeholder={radiusMixed ? MIXED : roundPx(ctx.computed['border-top-left-radius'])} unit="px" disabled={ctx.locked} onCommit={(next) => {
+      <PRow label={uiText("Radius")} title={radiusMixed ? MIXED_ACROSS : undefined}>
+        <PInput aria-label={uiText("Corner radius")} prefix={'\u25dc'} min={0} source={radiusMixed ? undefined : ctx.varSources['border-radius']} value={radiusMixed ? '' : withoutUnit(ctx.shown['border-radius'])} placeholder={radiusMixed ? MIXED : roundPx(ctx.computed['border-top-left-radius'])} unit="px" disabled={ctx.locked} onCommit={(next) => {
           ctx.set({ 'border-radius': next || null });
           if (next) rememberRadius(next);
         }} />
       </PRow>
       <BorderRows ctx={ctx} />
-      <PRow label="Clip" title={clipMixed ? MIXED_ACROSS : undefined}>
+      <PRow label={uiText("Clip")} title={clipMixed ? MIXED_ACROSS : undefined}>
         <PSelect
-          aria-label="Overflow"
+          aria-label={uiText("Overflow")}
           value={clipMixed ? '' : (ctx.inline.overflow ?? ctx.computed.overflow ?? 'visible').split(' ')[0]!}
           placeholder={MIXED}
           options={[
-            { value: 'visible', label: 'Show overflow' },
-            { value: 'hidden', label: 'Clip content' },
-            { value: 'auto', label: 'Scroll' },
+            { value: 'visible', label: uiText('Show overflow') },
+            { value: 'hidden', label: uiText('Clip content') },
+            { value: 'auto', label: uiText('Scroll') },
           ]}
           disabled={ctx.locked}
           onChange={(next) => ctx.set({ overflow: next === 'visible' ? null : next })}
@@ -1117,28 +1125,41 @@ function EffectsSection({ ctx }: { ctx: ElementContext }) {
   const transformMixed = ctx.mixed('transform');
   const anyShadow = Boolean(ctx.inline['box-shadow']) || ctx.readings.some((reading) => reading.shown['box-shadow']);
   return (
-    <PSection title="Effects">
-      <PRow label="Shadow" title={shadowMixed ? MIXED_ACROSS : undefined}>
-        <PInput aria-label="Shadow" value={shadowMixed ? '' : (ctx.inline['box-shadow'] ?? '')} placeholder={shadowMixed ? MIXED : !shadow || shadow === 'none' ? 'None' : shadow} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'box-shadow': next || null })} />
-        <RemoveRowButton label="Remove shadow" disabled={ctx.locked || !anyShadow} onClick={() => ctx.set({ 'box-shadow': null })} />
+    <PSection title={uiText("Effects")}>
+      <PRow label={uiText("Shadow")} title={shadowMixed ? MIXED_ACROSS : undefined}>
+        <PInput aria-label={uiText("Shadow")} value={shadowMixed ? '' : (ctx.inline['box-shadow'] ?? '')} placeholder={shadowMixed ? MIXED : !shadow || shadow === 'none' ? uiText('None') : shadow} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'box-shadow': next || null })} />
+        <RemoveRowButton label={uiText("Remove shadow")} disabled={ctx.locked || !anyShadow} onClick={() => ctx.set({ 'box-shadow': null })} />
       </PRow>
-      <PRow label="Transform" title={ctx.lockedWhy ?? (transformMixed ? MIXED_ACROSS : undefined)}>
-        <PInput aria-label="Transform" value={transformMixed ? '' : (ctx.inline.transform ?? '')} placeholder={transformMixed ? MIXED : !ctx.computed.transform || ctx.computed.transform === 'none' ? 'None' : ctx.computed.transform} disabled={ctx.locked || ctx.lockedWhy !== null} onCommit={(next) => ctx.set({ transform: next || null })} />
+      <PRow label={uiText("Transform")} title={ctx.lockedWhy ?? (transformMixed ? MIXED_ACROSS : undefined)}>
+        <PInput aria-label={uiText("Transform")} value={transformMixed ? '' : (ctx.inline.transform ?? '')} placeholder={transformMixed ? MIXED : !ctx.computed.transform || ctx.computed.transform === 'none' ? uiText('None') : ctx.computed.transform} disabled={ctx.locked || ctx.lockedWhy !== null} onCommit={(next) => ctx.set({ transform: next || null })} />
       </PRow>
     </PSection>
   );
 }
 
 function AttributesSection({ ctx, many, readOnly }: { ctx: ElementContext; many: boolean; readOnly: boolean }) {
-  const names = (ctx.element.tag === 'img' ? ['src', 'alt'] : ctx.element.tag === 'a' ? ['href'] : []).concat(['id', 'class']);
-  const target = { tid: ctx.model.tidOf.get(ctx.element)!, path: elementPath(ctx.model, ctx.element) };
+  const { element } = ctx;
+  const media = element.tag === 'img' || element.tag === 'video' || element.tag === 'svg';
+  const names = element.tag === 'img' ? ['src', 'alt'] : element.tag === 'a' ? ['href'] : [];
+  if (element.tag === 'iframe' && attributeValue(element, 'srcdoc') !== undefined) names.push('srcdoc');
+  const target = { tid: ctx.model.tidOf.get(element)!, path: elementPath(ctx.model, element) };
   return (
-    <PSection title="Attributes">
-      {names.map((name) => (
-        <PRow key={name} label={name}>
-          <PInput aria-label={name} mono value={attributeValue(ctx.element, name) ?? ''} disabled={readOnly || many} onCommit={(value) => edit(ctx.board, { kind: 'attr', target, name, value: value === '' ? null : value })} />
-        </PRow>
-      ))}
+    <PSection title={uiText("Attributes")}>
+      {[...names, 'id', 'class'].map(name => {
+        const reason = attributeBlock(element, name);
+        const value = attributeValue(element, name) ?? '';
+        return (
+          <PRow key={name} label={name} title={reason ?? undefined}>
+            <PInput aria-label={name} mono value={value} disabled={readOnly || many || !!reason}
+              onCommit={text => edit(ctx.board, { kind: 'attr', target, name, value: text || null })} />
+          </PRow>
+        );
+      })}
+      {names.map(name => {
+        const reason = attributeBlock(element, name);
+        return reason ? <PNote key={name}>{reason}</PNote> : null;
+      })}
+      {media ? <PNote>{linkBlock(element)}</PNote> : null}
     </PSection>
   );
 }
@@ -1200,23 +1221,24 @@ function useElementContext(board: string): (ElementContext & { dynamic: boolean;
 function ElementInspector({ board }: { board: string }) {
   const ctx = useElementContext(board);
   const readOnly = useDocument((s) => s.readOnly);
-  if (!ctx) return <PNote>The element was not found. It may have been removed by another change.</PNote>;
+  if (!ctx) return <PNote>{uiText("The element was not found. It may have been removed by another change.")}</PNote>;
   const texty = elementKind(ctx.element) === 'text';
   return (
     <div key={`${ctx.model.tidOf.get(ctx.element)}`}>
-      {ctx.dynamic ? <PNote className="mx-3 mt-2 rounded-[8px] bg-chrome-hover text-chrome-secondary">This element’s style comes from code. Change it in Tweaks, or ask the agent.</PNote> : null}
-      {ctx.lockedWhy ? <PNote className="mx-3 mt-2 rounded-[8px] bg-chrome-hover text-chrome-secondary">{ctx.lockedWhy}: its size, position and layout stay as they are.</PNote> : null}
+      {ctx.dynamic ? <PNote className="mx-3 mt-2 rounded-[8px] bg-chrome-hover text-chrome-secondary">{uiText("This element\u2019s style comes from code. Change it in Tweaks, or ask the agent.")}</PNote> : null}
+      {ctx.lockedWhy ? <PNote className="mx-3 mt-2 rounded-[8px] bg-chrome-hover text-chrome-secondary">{uiFormat`${ctx.lockedWhy}: its size, position and layout stay as they are.`}</PNote> : null}
       {/* Locked: the size and layout rows are disabled, the rest stays editable. */}
       <SizeSection ctx={ctx.lockedWhy ? { ...ctx, locked: true } : ctx} />
       <LayoutSection ctx={ctx.lockedWhy ? { ...ctx, locked: true } : ctx} />
       {texty ? <TextSection ctx={ctx} source={ctx.source} /> : null}
       {ctx.element.tag === 'img' || ctx.element.tag === 'video' ? <MediaSection ctx={ctx} readOnly={readOnly} /> : null}
       {ctx.element.tag === 'img' ? (
-        <PSection title="Photo">
+        <PSection title={uiText("Photo")}>
           <PictureTools target={{ board: ctx.board, tid: ctx.model.tidOf.get(ctx.element)!, path: elementPath(ctx.model, ctx.element) }} blocked={readOnly || ctx.locked || ctx.lockedWhy !== null} />
           <AdjustSliders className="px-3" filter={ctx.inline.filter} disabled={readOnly || ctx.locked} onWrite={(filter, coalesce) => ctx.set({ filter }, coalesce ? { coalesce } : {})} />
         </PSection>
       ) : null}
+      <PathRoute ctx={ctx} />
       <AppearanceSection ctx={ctx} />
       <EffectsSection ctx={ctx} />
       <AttributesSection ctx={ctx} many={ctx.many} readOnly={readOnly} />
@@ -1266,24 +1288,24 @@ function BoardInspector({ path }: { path: string }) {
   );
   return (
     <>
-      <PSection title="Artboard">
+      <PSection title={uiText("Artboard")}>
         <div ref={nameRow} className="contents">
-          <PRow label="Name">
-            <PInput aria-label="Artboard name" value={entry.title ?? ''} placeholder={path} disabled={readOnly} onCommit={(value) => updateBoard(path, { title: value.trim() || undefined })} />
+          <PRow label={uiText("Name")}>
+            <PInput aria-label={uiText("Artboard name")} value={entry.title ?? ''} placeholder={path} disabled={readOnly} onCommit={(value) => updateBoard(path, { title: value.trim() || undefined })} />
           </PRow>
         </div>
-        <PRow label="Position" title={lockedWhy}>
+        <PRow label={uiText("Position")} title={lockedWhy}>
           {number('x', 'X')}
           {number('y', 'Y')}
         </PRow>
-        <PRow label="Size" title={lockedWhy}>
+        <PRow label={uiText("Size")} title={lockedWhy}>
           {number('w', 'W')}
           {number('h', 'H')}
         </PRow>
         {pages.length > 1 ? (
-          <PRow label="Page">
+          <PRow label={uiText("Page")}>
             <PSelect
-              aria-label="Page"
+              aria-label={uiText("Page")}
               value={entry.page ?? pages[0]!.id}
               options={pages.map((p) => ({ value: p.id, label: p.name }))}
               disabled={readOnly}
@@ -1292,26 +1314,26 @@ function BoardInspector({ path }: { path: string }) {
           </PRow>
         ) : null}
       </PSection>
-      <PSection title="Appearance">
+      <PSection title={uiText("Appearance")}>
         {entry.frameless ? null : <BoardBackgroundRow paths={[path]} readOnly={readOnly} />}
-        <PRow label="Radius">
-          <PInput aria-label="Corner radius" min={0} value={entry.radius ? String(entry.radius) : ''} placeholder="0" unit="px" disabled={readOnly} onCommit={(value) => updateBoard(path, { radius: num(value) ? Math.round(num(value)) : undefined })} />
+        <PRow label={uiText("Radius")}>
+          <PInput aria-label={uiText("Corner radius")} min={0} value={entry.radius ? String(entry.radius) : ''} placeholder="0" unit="px" disabled={readOnly} onCommit={(value) => updateBoard(path, { radius: num(value) ? Math.round(num(value)) : undefined })} />
         </PRow>
       </PSection>
       <GuideInspector guides={entry.guides} readOnly={readOnly} change={guides => updateBoard(path, { guides: guides.length ? guides : undefined })} />
-      <PSection title="Prototype">
-        <PRow label="Interactive">
-          <Switch label="Interactive" checked={Boolean(entry.is_interactive)} disabled={readOnly} onChange={(on) => updateBoard(path, { is_interactive: on || undefined })} />
+      <PSection title={uiText("Prototype")}>
+        <PRow label={uiText("Interactive")}>
+          <Switch label={uiText("Interactive")} checked={Boolean(entry.is_interactive)} disabled={readOnly} onChange={(on) => updateBoard(path, { is_interactive: on || undefined })} />
         </PRow>
-        <PRow label="Fill window">
-          <Switch label="Fill the window when opened" checked={entry.expand === 'fill'} disabled={readOnly} onChange={(on) => updateBoard(path, { expand: on ? 'fill' : undefined })} />
+        <PRow label={uiText("Fill window")}>
+          <Switch label={uiText("Fill the window when opened")} checked={entry.expand === 'fill'} disabled={readOnly} onChange={(on) => updateBoard(path, { expand: on ? 'fill' : undefined })} />
         </PRow>
         <div className="flex gap-1.5 px-3 pt-1.5">
           <PButton onClick={() => focus(path)}>
-            <Play className="size-3.5" /> Open
+            <Play className="size-3.5" /> {uiText("Open")}
           </PButton>
           <PButton onClick={() => zoomToBoards([path])}>
-            <Maximize2 className="size-3.5" /> Zoom to
+            <Maximize2 className="size-3.5" /> {uiText("Zoom to")}
           </PButton>
         </div>
       </PSection>
@@ -1334,9 +1356,9 @@ function BoardBackgroundRow({ paths, readOnly }: { paths: readonly string[]; rea
   if (!paths.length) return null;
   const value = values ? sharedValue(values, (each) => each) : '';
   return (
-    <PRow label="Background" title={values ? (value === MIXED ? MIXED_ACROSS : undefined) : PAGE_UNREADABLE}>
+    <PRow label={uiText("Background")} title={values ? (value === MIXED ? MIXED_ACROSS : undefined) : PAGE_UNREADABLE}>
       <PColor
-        aria-label="Background"
+        aria-label={uiText("Background")}
         swatches={swatches}
         value={value === MIXED ? '' : value}
         placeholder={value === MIXED ? MIXED : undefined}
@@ -1403,19 +1425,19 @@ function BoardsInspector({ paths }: { paths: readonly string[] }) {
   const fill = shown(entries.map((entry) => String(entry.expand === 'fill')));
   return (
     <>
-      <PSection title={`${entries.length} artboards`}>
-        <PRow label="Position" title={POSITION_ACROSS}>
+      <PSection title={uiFormat`${entries.length} artboards`}>
+        <PRow label={uiText("Position")} title={POSITION_ACROSS}>
           {numberField('x', 'X', POSITION_ACROSS)}
           {numberField('y', 'Y', POSITION_ACROSS)}
         </PRow>
-        <PRow label="Size" title={mixedTitle(sizes.includes(MIXED) ? MIXED : '', sizeWhy)}>
+        <PRow label={uiText("Size")} title={mixedTitle(sizes.includes(MIXED) ? MIXED : '', sizeWhy)}>
           {numberField('w', 'W', sizeWhy)}
           {numberField('h', 'H', sizeWhy)}
         </PRow>
         {pages.length > 1 ? (
-          <PRow label="Page" title={mixedTitle(page)}>
+          <PRow label={uiText("Page")} title={mixedTitle(page)}>
             <PSelect
-              aria-label="Page"
+              aria-label={uiText("Page")}
               value={page === MIXED ? '' : page}
               placeholder={MIXED}
               options={pages.map((p) => ({ value: p.id, label: p.name }))}
@@ -1425,11 +1447,11 @@ function BoardsInspector({ paths }: { paths: readonly string[] }) {
           </PRow>
         ) : null}
       </PSection>
-      <PSection title="Appearance">
+      <PSection title={uiText("Appearance")}>
         <BoardBackgroundRow paths={paths.filter((path) => boards[path] && !boards[path]!.frameless)} readOnly={readOnly} />
-        <PRow label="Radius" title={mixedTitle(radius)}>
+        <PRow label={uiText("Radius")} title={mixedTitle(radius)}>
           <PInput
-            aria-label="Corner radius"
+            aria-label={uiText("Corner radius")}
             value={radius === MIXED || radius === '0' ? '' : radius}
             placeholder={radius === MIXED ? MIXED : '0'}
             unit="px"
@@ -1447,20 +1469,20 @@ function BoardsInspector({ paths }: { paths: readonly string[] }) {
       {guides ? (
         <GuideInspector guides={guides} readOnly={readOnly} change={(next) => updateBoards(() => ({ guides: next.length ? next : undefined }), paths)} />
       ) : (
-        <PSection title="Layout guides">
+        <PSection title={uiText("Layout guides")}>
           <PNote className="py-1">{GUIDES_DIFFER}</PNote>
         </PSection>
       )}
-      <PSection title="Prototype">
-        <PRow label="Interactive" title={mixedTitle(interactive)}>
-          <Switch label="Interactive" checked={interactive === 'true'} disabled={readOnly} onChange={(on) => updateBoards(() => ({ is_interactive: on || undefined }), paths)} />
+      <PSection title={uiText("Prototype")}>
+        <PRow label={uiText("Interactive")} title={mixedTitle(interactive)}>
+          <Switch label={uiText("Interactive")} checked={interactive === 'true'} disabled={readOnly} onChange={(on) => updateBoards(() => ({ is_interactive: on || undefined }), paths)} />
         </PRow>
-        <PRow label="Fill window" title={mixedTitle(fill)}>
-          <Switch label="Fill the window when opened" checked={fill === 'true'} disabled={readOnly} onChange={(on) => updateBoards(() => ({ expand: on ? 'fill' : undefined }), paths)} />
+        <PRow label={uiText("Fill window")} title={mixedTitle(fill)}>
+          <Switch label={uiText("Fill the window when opened")} checked={fill === 'true'} disabled={readOnly} onChange={(on) => updateBoards(() => ({ expand: on ? 'fill' : undefined }), paths)} />
         </PRow>
         <div className="flex gap-1.5 px-3 pt-1.5">
           <PButton onClick={() => zoomToBoards([...paths])}>
-            <Maximize2 className="size-3.5" /> Zoom to
+            <Maximize2 className="size-3.5" /> {uiText("Zoom to")}
           </PButton>
         </div>
       </PSection>
@@ -1497,14 +1519,20 @@ function NoteInspector({ id }: { id: string }) {
   if (!note) return null;
   const textual = !note.kind || note.kind === 'sticky' || note.kind === 'title1' || note.kind === 'rect' || note.kind === 'oval';
   const shape = note.kind === 'rect' || note.kind === 'oval';
-  const stroked = note.kind === 'title1' || note.kind === 'arrow' || note.kind === 'line' || note.kind === 'pen';
+  const stroked = note.kind === 'section' || note.kind === 'title1' || note.kind === 'arrow' || note.kind === 'line' || note.kind === 'pen';
   const sticky = !note.kind || note.kind === 'sticky';
   const colorKey = shape || sticky ? 'fill' : 'color';
-  const title = note.kind === 'title1' ? 'Text' : note.kind === 'pen' ? 'Drawing' : note.video ? 'Video' : note.kind ? note.kind[0]!.toUpperCase() + note.kind.slice(1) : 'Sticky note';
+  const title = note.kind === 'title1' ? uiText('Text') : note.kind === 'pen' ? uiText('Drawing') : note.video ? uiText('Video') : note.kind ? uiText(note.kind[0]!.toUpperCase() + note.kind.slice(1)) : uiText('Sticky note');
   return (
     <>
     <PSection title={title}>
-      <PRow label={shape ? 'Fill' : 'Color'}>
+      {note.kind === 'section' && (
+        <PRow label={uiText("Name")}>
+          <PInput aria-label={uiText("Section name")} value={note.name ?? ''} disabled={readOnly || isLockedObject(note)}
+            onCommit={name => { if (name.trim()) updateNote(id, { name: name.trim() }); }} />
+        </PRow>
+      )}
+      <PRow label={shape ? uiText('Fill') : uiText('Color')}>
         <Swatches
           selected={note[colorKey]}
           disabled={readOnly}
@@ -1513,25 +1541,29 @@ function NoteInspector({ id }: { id: string }) {
         />
       </PRow>
       {sticky ? (
-        <PRow label="Ink">
+        <PRow label={uiText("Ink")}>
           <Swatches ring selected={note.color} disabled={readOnly} colorOf={(color) => NOTE_PALETTE[color].stroke} onPick={(color) => updateNote(id, { color: note.color === color ? undefined : color })} />
         </PRow>
       ) : null}
       {shape ? (
-        <PRow label="Stroke">
+        <PRow label={uiText("Stroke")}>
           <Swatches ring selected={note.color} disabled={readOnly} colorOf={(color) => NOTE_PALETTE[color].stroke} onPick={(color) => updateNote(id, { color: note.color === color ? undefined : color })} />
         </PRow>
       ) : null}
+      {(note.kind === 'line' || note.kind === 'arrow') && (
+        <LineRoute bend={noteBend(note)} disabled={readOnly || isLockedObject(note)}
+          change={bend => updateNote(id, { bendU: bend?.bendU, bendV: bend?.bendV })} />
+      )}
       {note.kind === 'line' || note.kind === 'arrow' ? (['headStart', 'headEnd'] as const).map(key => (
-        <PRow key={key} label={key === 'headStart' ? 'Start' : 'End'}>
-          <PSelect aria-label={key === 'headStart' ? 'Start arrowhead' : 'End arrowhead'} value={note[key] ?? (key === 'headEnd' && note.kind === 'arrow' ? 'filled' : 'none')}
+        <PRow key={key} label={key === 'headStart' ? uiText('Start') : uiText('End')}>
+          <PSelect aria-label={key === 'headStart' ? uiText('Start arrowhead') : uiText('End arrowhead')} value={note[key] ?? (key === 'headEnd' && note.kind === 'arrow' ? 'filled' : 'none')}
             disabled={readOnly} options={['none', 'open', 'filled'].map(value => ({ value, label: value }))}
             onChange={value => updateNote(id, { [key]: value })} />
         </PRow>
       )) : null}
       {textual ? (
         <>
-          <PRow label="Size">
+          <PRow label={uiText("Size")}>
             <PSegments
               className="flex-1"
               disabled={readOnly}
@@ -1540,11 +1572,11 @@ function NoteInspector({ id }: { id: string }) {
               onChange={(value) => updateNote(id, { size: value })}
             />
           </PRow>
-          <PRow label="Style">
-            <PIconButton label="Bold" pressed={note.bold ?? note.kind === 'title1'} disabled={readOnly} onClick={() => updateNote(id, { bold: !(note.bold ?? note.kind === 'title1') })}>
+          <PRow label={uiText("Style")}>
+            <PIconButton label={uiText("Bold")} pressed={note.bold ?? note.kind === 'title1'} disabled={readOnly} onClick={() => updateNote(id, { bold: !(note.bold ?? note.kind === 'title1') })}>
               <Bold className="size-3.5" />
             </PIconButton>
-            <PIconButton label="Italic" pressed={Boolean(note.italic)} disabled={readOnly} onClick={() => updateNote(id, { italic: note.italic ? undefined : true })}>
+            <PIconButton label={uiText("Italic")} pressed={Boolean(note.italic)} disabled={readOnly} onClick={() => updateNote(id, { italic: note.italic ? undefined : true })}>
               <Italic className="size-3.5" />
             </PIconButton>
           </PRow>
@@ -1552,7 +1584,7 @@ function NoteInspector({ id }: { id: string }) {
       ) : null}
       {note.kind === 'link' ? (
         <PRow label="URL">
-          <PInput aria-label="Link" value={note.href ?? ''} disabled={readOnly} onCommit={(value) => updateNote(id, { href: value.trim() || undefined })} />
+          <PInput aria-label={uiText("Link")} value={note.href ?? ''} disabled={readOnly} onCommit={(value) => updateNote(id, { href: value.trim() || undefined })} />
         </PRow>
       ) : null}
     </PSection>
@@ -1564,15 +1596,15 @@ function NoteInspector({ id }: { id: string }) {
 }
 
 /** Why a field of a canvas object is off, when it is: the file is view only, or the object is locked. */
-export const VIEW_ONLY_REASON = 'View only — you can inspect this design but not change it';
+export const VIEW_ONLY_REASON = uiText('View only \u2014 you can inspect this design but not change it');
 export const NOTE_REASONS = {
-  position: 'Canvas objects are placed freely on the canvas',
-  sizing: 'A canvas object has a fixed size — there is no parent to hug or fill',
-  sticky: 'A note grows with its text, then scrolls when out of space',
-  title: 'A title is as wide and tall as its text, up to its max width and height',
-  link: 'A link card is always this size',
-  oval: 'An ellipse is always round',
-  outsideImage: 'A canvas picture shows an uploaded file or a project image, not an outside address.',
+  position: uiText('Canvas objects are placed freely on the canvas'),
+  sizing: uiText('A canvas object has a fixed size \u2014 there is no parent to hug or fill'),
+  sticky: uiText('A note grows with its text, then scrolls when out of space'),
+  title: uiText('A title is as wide and tall as its text, up to its max width and height'),
+  link: uiText('A link card is always this size'),
+  oval: uiText('An ellipse is always round'),
+  outsideImage: uiText('A canvas image shows an uploaded file or a project image, not an outside address.'),
 } as const;
 
 /**
@@ -1592,10 +1624,11 @@ function NoteSizeSection({ id, note, readOnly }: { id: string; note: CanvasNote;
   const sizeRow = (axis: 'w' | 'h') => {
     const why = fixedWhy(axis);
     return (
-      <PRow key={axis} label={axis === 'w' ? 'Width' : 'Height'} title={off ?? why}>
+      <PRow key={axis} label={axis === 'w' ? uiText('Width') : uiText('Height')} title={off ?? why}>
         <PInput
           aria-label={axis === 'w' ? 'width' : 'height'}
-          min={1}
+          min={note.kind === 'section' ? SECTION_MIN : 1}
+          max={note.kind === 'section' ? SECTION_MAX : undefined}
           numeric
           unit="px"
           value={why || note[axis] === undefined ? '' : String(Math.round(note[axis]!))}
@@ -1603,11 +1636,11 @@ function NoteSizeSection({ id, note, readOnly }: { id: string; note: CanvasNote;
           disabled={Boolean(off ?? why)}
           onCommit={(value) => {
             const n = num(value);
-            if (Number.isFinite(n) && n >= 1) updateNote(id, { [axis]: Math.round(n) });
+            if (Number.isFinite(n) && n >= 1) updateNote(id, { [axis]: note.kind === 'section' ? sectionSide(n, 1200) : Math.round(n) });
           }}
         />
         <span title={off ?? NOTE_REASONS.sizing} className="w-[72px] shrink-0">
-          <PSelect aria-label={`${axis === 'w' ? 'width' : 'height'} sizing`} value="fixed" options={SIZING} disabled onChange={() => undefined} />
+          <PSelect aria-label={axis === 'w' ? uiText('width sizing') : uiText('height sizing')} value="fixed" options={SIZING} disabled onChange={() => undefined} />
         </span>
       </PRow>
     );
@@ -1627,13 +1660,13 @@ function NoteSizeSection({ id, note, readOnly }: { id: string; note: CanvasNote;
     </PRow>
   );
   return (
-    <PSection title="Size">
+    <PSection title={uiText("Size")}>
       {isPathNote(note) ? null : (['w', 'h'] as const).map(sizeRow)}
-      {note.kind === 'title1' ? [maxRow('maxW', 'Max width', '1200'), maxRow('maxH', 'Max height', 'None')] : null}
-      <PRow label="Position" title={off ?? NOTE_REASONS.position}>
-        <PSelect aria-label="Position" value="absolute" options={POSITIONS} disabled onChange={() => undefined} />
+      {note.kind === 'title1' ? [maxRow('maxW', uiText('Max width'), '1200'), maxRow('maxH', uiText('Max height'), uiText('None'))] : null}
+      <PRow label={uiText("Position")} title={off ?? NOTE_REASONS.position}>
+        <PSelect aria-label={uiText("Position")} value="absolute" options={POSITIONS} disabled onChange={() => undefined} />
       </PRow>
-      <PRow label="Place" title={off}>
+      <PRow label={uiText("Place")} title={off}>
         {(['x', 'y'] as const).map((key) => (
           <PInput
             key={key}
@@ -1649,20 +1682,20 @@ function NoteSizeSection({ id, note, readOnly }: { id: string; note: CanvasNote;
   );
 }
 
-const OBJECT_FITS: POption[] = ['fill', 'contain', 'cover', 'none', 'scale-down'].map((value) => ({ value, label: value === 'scale-down' ? 'Scale down' : value[0]!.toUpperCase() + value.slice(1) }));
+const OBJECT_FITS: POption[] = ['fill', 'contain', 'cover', 'none', 'scale-down'].map((value) => ({ value, label: value === 'scale-down' ? uiText('Scale down') : value[0]!.toUpperCase() + value.slice(1) }));
 
 /** An image note's picture: where it comes from (an upload or a project image), how it fits its box and where it sits. */
 function NoteImageSection({ id, note, readOnly }: { id: string; note: CanvasNote; readOnly: boolean }) {
   const css = note.css ?? {};
   const off = readOnly ? VIEW_ONLY_REASON : undefined;
   return (
-    <PSection title="Image">
-      <PRow label="Source" title={off}>
+    <PSection title={uiText("Image")}>
+      <PRow label={uiText("Source")} title={off}>
         <PInput
-          aria-label="Image source"
+          aria-label={uiText("Image source")}
           mono
           value={note.src ?? ''}
-          placeholder="None"
+          placeholder={uiText("None")}
           disabled={readOnly}
           onCommit={(value) => {
             const next = value.trim();
@@ -1670,18 +1703,31 @@ function NoteImageSection({ id, note, readOnly }: { id: string; note: CanvasNote
               toast.add({ title: NOTE_REASONS.outsideImage });
               return;
             }
-            if (next) updateNote(id, { src: next });
+            if (next && next !== note.src) updateNote(id, { src: next, crop: undefined, cutout: undefined });
+          }}
+        />
+      </PRow>
+      <PRow label={uiText("Alt text")} title={off}>
+        <PInput
+          aria-label={uiText("Alt text")}
+          value={note.alt ?? ''}
+          disabled={readOnly}
+          onCommit={(value) => {
+            const characters = Array.from(value);
+            const alt = characters.slice(0, ALT_LIMIT).join('');
+            if (alt !== note.alt) updateNote(id, { alt });
+            announce(characters.length > ALT_LIMIT ? uiFormat`Alt text updated, cut to ${ALT_LIMIT} characters` : uiText('Alt text updated'));
           }}
         />
       </PRow>
       <PRow label="" title={off}>
         <PButton disabled={readOnly} onClick={() => pickFile('image/*', (file) => void replacePicture(id, file))}>
-          <Upload className="size-3.5" /> Replace…
+          <Upload className="size-3.5" /> {uiText("Replace\u2026")}
         </PButton>
       </PRow>
-      <PRow label="Fit" title={off}>
+      <PRow label={uiText("Fit")} title={off}>
         <PSelect
-          aria-label="Object fit"
+          aria-label={uiText("Object fit")}
           value={css['object-fit'] ?? 'fill'}
           options={OBJECT_FITS}
           disabled={readOnly}
@@ -1692,15 +1738,15 @@ function NoteImageSection({ id, note, readOnly }: { id: string; note: CanvasNote
           }}
         />
       </PRow>
-      <PRow label="Position" title={off}>
-        <PInput aria-label="Object position" value={css['object-position'] ?? ''} placeholder="center" disabled={readOnly} onCommit={(value) => setNoteCss(id, note, { 'object-position': value || null })} />
+      <PRow label={uiText("Position")} title={off}>
+        <PInput aria-label={uiText("Object position")} value={css['object-position'] ?? ''} placeholder="center" disabled={readOnly} onCommit={(value) => setNoteCss(id, note, { 'object-position': value || null })} />
       </PRow>
     </PSection>
   );
 }
 
 /** Said when a fill a canvas object cannot take (an image) is typed. */
-export const NOTE_FILL_REFUSED = 'A canvas object takes a color or gradient fill. To add an image, drag or paste it onto the canvas.';
+export const NOTE_FILL_REFUSED = uiText('A canvas object takes a color or gradient fill. To add an image, drag or paste it onto the canvas.');
 
 /** Writes `key` of a note's css (null: removes it); a value the note does not take changes nothing and says false. */
 function setNoteCss(id: string, note: CanvasNote, patch: Record<string, string | null>): boolean {
@@ -1716,9 +1762,9 @@ function setNoteCss(id: string, note: CanvasNote, patch: Record<string, string |
 
 const BORDER_STYLES: POption[] = ['none', 'solid', 'dashed', 'dotted', 'double'].map((value) => ({ value, label: value[0]!.toUpperCase() + value.slice(1) }));
 const BORDER_POSITIONS: POption[] = [
-  { value: 'inside', label: 'Inside' },
-  { value: 'center', label: 'Center' },
-  { value: 'outside', label: 'Outside' },
+  { value: 'inside', label: uiText('Inside') },
+  { value: 'center', label: uiText('Center') },
+  { value: 'outside', label: uiText('Outside') },
 ];
 
 /**
@@ -1732,20 +1778,20 @@ function NoteStyleSection({ id, note, readOnly }: { id: string; note: CanvasNote
   const line = isPathNote(note);
   const opacity = css.opacity === undefined ? '' : String(Math.round((css.opacity.endsWith('%') ? Number.parseFloat(css.opacity) / 100 : Number(css.opacity)) * 100));
   const opacityRow = (
-    <PRow label="Opacity">
-      <PInput aria-label="Object opacity" name="Opacity" className="w-[68px] shrink-0" numeric min={0} max={100} unit="%" value={opacity} placeholder="100" disabled={readOnly}
+    <PRow label={uiText("Opacity")}>
+      <PInput aria-label={uiText("Object opacity")} name={uiText('Opacity')} className="w-[68px] shrink-0" numeric min={0} max={100} unit="%" value={opacity} placeholder="100" disabled={readOnly}
         onCommit={(next) => set({ opacity: !next || num(next) >= 100 ? null : String(num(next) / 100) })} />
     </PRow>
   );
   if (line) {
     return (
-      <PSection title="Stroke">
-        <PRow label="Width">
-          <PInput aria-label="Stroke width" name="Width" min={0} max={100} numeric unit="px" value={note.stroke === undefined ? '' : String(note.stroke)} placeholder={String(noteStroke(note).width)} disabled={readOnly}
+      <PSection title={uiText("Stroke")}>
+        <PRow label={uiText("Width")}>
+          <PInput aria-label={uiText("Stroke width")} name={uiText('Width')} min={0} max={100} numeric unit="px" value={note.stroke === undefined ? '' : String(note.stroke)} placeholder={String(noteStroke(note).width)} disabled={readOnly}
             onCommit={(next) => updateNote(id, { stroke: next ? num(next) : undefined })} />
         </PRow>
-        <PRow label="Dash">
-          <PSelect aria-label="Dash" value={note.dash ?? 'solid'} disabled={readOnly} options={[{ value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dashed' }, { value: 'dotted', label: 'Dotted' }]}
+        <PRow label={uiText("Dash")}>
+          <PSelect aria-label={uiText("Dash")} value={note.dash ?? 'solid'} disabled={readOnly} options={[{ value: 'solid', label: uiText('Solid') }, { value: 'dashed', label: uiText('Dashed') }, { value: 'dotted', label: uiText('Dotted') }]}
             onChange={(value) => updateNote(id, { dash: value === 'solid' ? undefined : (value as 'dashed' | 'dotted') })} />
         </PRow>
         {opacityRow}
@@ -1759,9 +1805,9 @@ function NoteStyleSection({ id, note, readOnly }: { id: string; note: CanvasNote
   const drawn = image ? Boolean(css['border-width']) : !hasCssBorder(css);
   return (
     <>
-    <PSection title="Appearance">
-      <PRow label="Fill">
-        <PInput aria-label="Object fill" mono value={css.background ?? css['background-color'] ?? ''} placeholder={note.fill ? shapeFill(note) : 'None'} disabled={readOnly}
+    <PSection title={uiText("Appearance")}>
+      <PRow label={uiText("Fill")}>
+        <PInput aria-label={uiText("Object fill")} mono value={css.background ?? css['background-color'] ?? ''} placeholder={note.fill ? shapeFill(note) : uiText('None')} disabled={readOnly}
           onCommit={(next) => {
             if (/url\(/i.test(next)) {
               toast.add({ title: NOTE_FILL_REFUSED });
@@ -1771,20 +1817,20 @@ function NoteStyleSection({ id, note, readOnly }: { id: string; note: CanvasNote
             set({ background: null, 'background-color': null, ...(next ? { [key]: next } : {}) });
           }} />
       </PRow>
-      <PRow label="Border">
-        <PInput aria-label="Border width" name="Border width" className="w-[60px] shrink-0" min={0} unit="px" value={withoutUnit(css['border-width'])} placeholder={image ? '0' : hasCssBorder(css) ? '' : '3'} disabled={readOnly}
+      <PRow label={uiText("Border")}>
+        <PInput aria-label={uiText("Border width")} name={uiText('Border width')} className="w-[60px] shrink-0" min={0} unit="px" value={withoutUnit(css['border-width'])} placeholder={image ? '0' : hasCssBorder(css) ? '' : '3'} disabled={readOnly}
           onCommit={(next) => set({ 'border-width': next || null, ...(next && !css['border-style'] ? { 'border-style': 'solid' } : {}) })} />
-        <PSelect aria-label="Border style" className="w-[84px] shrink-0" value={css['border-style'] ?? (drawn ? 'solid' : 'none')} options={BORDER_STYLES} disabled={readOnly} onChange={(value) => set({ 'border-style': value })} />
-        <PInput aria-label="Border color" mono value={css['border-color'] ?? ''} placeholder={image || hasCssBorder(css) ? 'currentcolor' : 'Palette'} disabled={readOnly} onCommit={(next) => set({ 'border-color': next || null })} />
+        <PSelect aria-label={uiText("Border style")} className="w-[84px] shrink-0" value={css['border-style'] ?? (drawn ? 'solid' : 'none')} options={BORDER_STYLES} disabled={readOnly} onChange={(value) => set({ 'border-style': value })} />
+        <PInput aria-label={uiText("Border color")} mono value={css['border-color'] ?? ''} placeholder={image || hasCssBorder(css) ? 'currentcolor' : uiText('Palette')} disabled={readOnly} onCommit={(next) => set({ 'border-color': next || null })} />
       </PRow>
-      <PRow label="Alignment">
-        <PSelect aria-label="Border alignment" value={position} options={BORDER_POSITIONS} disabled={readOnly} onChange={(value) => set({ 'border-position': value === 'inside' ? null : value })} />
+      <PRow label={uiText("Alignment")}>
+        <PSelect aria-label={uiText("Border alignment")} value={position} options={BORDER_POSITIONS} disabled={readOnly} onChange={(value) => set({ 'border-position': value === 'inside' ? null : value })} />
       </PRow>
-      <PRow label="Radius">
+      <PRow label={uiText("Radius")}>
         {oval ? (
           <span className="text-[12px] text-chrome-muted" data-reason="radius">{NOTE_REASONS.oval}</span>
         ) : (
-          <PInput aria-label="Object radius" name="Radius" min={0} max={400} unit="px" value={withoutUnit(css['border-radius'])} placeholder={image ? '0' : String(NOTE_RECT_RADIUS)} disabled={readOnly}
+          <PInput aria-label={uiText("Object radius")} name={uiText('Radius')} min={0} max={400} unit="px" value={withoutUnit(css['border-radius'])} placeholder={image ? '0' : String(NOTE_RECT_RADIUS)} disabled={readOnly}
             onCommit={(next) => {
               set({ 'border-radius': next || null });
               if (note.kind === 'rect') rememberRadius(next || `${NOTE_RECT_RADIUS}px`);
@@ -1793,15 +1839,15 @@ function NoteStyleSection({ id, note, readOnly }: { id: string; note: CanvasNote
       </PRow>
       {opacityRow}
     </PSection>
-    <PSection title="Effects">
-      <PRow label="Shadow">
-        <PInput aria-label="Object shadow" value={css['box-shadow'] ?? ''} placeholder="None" disabled={readOnly} onCommit={(next) => set({ 'box-shadow': next || null })} />
+    <PSection title={uiText("Effects")}>
+      <PRow label={uiText("Shadow")}>
+        <PInput aria-label={uiText("Object shadow")} value={css['box-shadow'] ?? ''} placeholder={uiText("None")} disabled={readOnly} onCommit={(next) => set({ 'box-shadow': next || null })} />
       </PRow>
-      <PRow label="Filter">
-        <PInput aria-label="Object filter" value={css.filter ?? ''} placeholder="None" disabled={readOnly} onCommit={(next) => set({ filter: next || null })} />
+      <PRow label={uiText("Filter")}>
+        <PInput aria-label={uiText("Object filter")} value={css.filter ?? ''} placeholder={uiText("None")} disabled={readOnly} onCommit={(next) => set({ filter: next || null })} />
       </PRow>
-      <PRow label="Backdrop">
-        <PInput aria-label="Backdrop blur" name="Backdrop blur" min={0} numeric unit="px" value={/^blur\((\d*\.?\d+)px\)$/.exec(css['backdrop-filter'] ?? '')?.[1] ?? ''} placeholder="0" disabled={readOnly}
+      <PRow label={uiText("Backdrop")}>
+        <PInput aria-label={uiText("Backdrop blur")} name={uiText('Backdrop blur')} min={0} numeric unit="px" value={/^blur\((\d*\.?\d+)px\)$/.exec(css['backdrop-filter'] ?? '')?.[1] ?? ''} placeholder="0" disabled={readOnly}
           onCommit={(next) => set({ 'backdrop-filter': next && num(next) > 0 ? `blur(${num(next)}px)` : null })} />
       </PRow>
     </PSection>
@@ -1817,28 +1863,29 @@ function CanvasInspector() {
   const launch = canvas.launch?.view === 'focused' ? canvas.launch.file : '';
   return (
     <>
-      <PSection title="Design">
-        <PRow label="Opens">
+      <PSection title={uiText("Design")}>
+        <PRow label={uiText("Opens")}>
           <PSelect
-            aria-label="What opens first"
+            aria-label={uiText("What opens first")}
             value={launch}
-            options={[{ value: '', label: 'The canvas' }, ...canvas.order.map((path) => ({ value: path, label: canvas.boards[path]?.title || path }))]}
+            options={[{ value: '', label: uiText('The canvas') }, ...canvas.order.map((path) => ({ value: path, label: canvas.boards[path]?.title || path }))]}
             disabled={readOnly}
             onChange={(value) => useDocument.getState().updateCanvas((c) => ({ ...c, launch: value ? { view: 'focused', file: value } : { view: 'canvas' } }))}
           />
         </PRow>
         <PNote className="py-1">
-          {canvas.order.length} artboards · {Object.keys(canvas.notes).length} notes{canvas.pages.length ? ` · ${canvas.pages.length} pages` : ''}
+          {canvas.order.length === 1 ? uiText('1 artboard') : uiFormat`${canvas.order.length} artboards`}{' \u00b7 '}{Object.keys(canvas.notes).length === 1 ? uiText('1 note') : uiFormat`${Object.keys(canvas.notes).length} notes`}
+          {canvas.pages.length > 0 && <>{' \u00b7 '}{canvas.pages.length === 1 ? uiText('1 page') : uiFormat`${canvas.pages.length} pages`}</>}
         </PNote>
       </PSection>
       <PSection>
-        <PNote>Click an artboard to select an element in it, or its name to select the whole artboard. Double-click text to edit it. Drag on empty canvas to select several.</PNote>
+        <PNote>{uiText("Click an artboard to select an element in it, or its name to select the whole artboard. Double-click text to edit it. Drag on empty canvas to select several.")}</PNote>
       </PSection>
     </>
   );
 }
 
-const MIXED_ROW_LABELS: Record<PaintRole, string> = { text: 'Text color', fill: 'Fill', stroke: 'Stroke' };
+const MIXED_ROW_LABELS: Record<PaintRole, string> = { text: uiText('Text color'), fill: uiText('Fill'), stroke: uiText('Stroke') };
 
 /**
  * A count that moves on once these inputs have stayed the same for a
@@ -1896,12 +1943,12 @@ function MixedInspector({ selection }: { selection: MixedSelection | ObjectsSele
   return (
     <>
     {videos ? <NotesVideoSection ids={selection.notes} notes={notes} readOnly={readOnly} /> : null}
-    <PSection title={`${counts.elements + counts.objects} selected`}>
+    <PSection title={uiFormat`${counts.elements + counts.objects} selected`}>
       <PNote className="py-1">{parts.join(' ')}</PNote>
       {position ? (
-        <PRow label="Position" title={positionWhy ?? (position.value === MIXED ? MIXED_ACROSS : undefined)}>
+        <PRow label={uiText("Position")} title={positionWhy ?? (position.value === MIXED ? MIXED_ACROSS : undefined)}>
           <PSelect
-            aria-label="Position"
+            aria-label={uiText("Position")}
             value={position.value === MIXED ? '' : position.value || 'static'}
             placeholder={MIXED}
             options={POSITIONS}
@@ -1990,8 +2037,8 @@ function CodeBody() {
   if (selection.kind !== 'elements' || !ctx || !code) {
     return (
       <div className="flex flex-col items-center px-6 py-10 text-center">
-        <div className="text-[13px] font-medium text-chrome-fg">Nothing selected</div>
-        <div className="mt-1 text-[12px] leading-[1.45] text-chrome-muted">Click any element in the design to edit its code here.</div>
+        <div className="text-[13px] font-medium text-chrome-fg">{uiText("Nothing selected")}</div>
+        <div className="mt-1 text-[12px] leading-[1.45] text-chrome-muted">{uiText("Click any element in the design to edit its code here.")}</div>
       </div>
     );
   }
@@ -2033,11 +2080,11 @@ function CodeBody() {
         </span>
       </div>
       <textarea
-        aria-label="Inline CSS and attributes"
+        aria-label={uiText("Inline CSS and attributes")}
         value={draft}
         readOnly={!editable}
         spellCheck={false}
-        placeholder={'Nothing set on this element yet.\nType  color: red;  to style it.'}
+        placeholder={uiText('Nothing set on this element yet.\nType  color: red;  to style it.')}
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false);
@@ -2057,11 +2104,11 @@ function CodeBody() {
         rows={Math.max(4, draft.split('\n').length + 1)}
         className="w-full resize-none bg-transparent px-3.5 py-3 font-mono text-[11.5px] leading-[1.55] text-chrome-fg outline-none placeholder:whitespace-pre placeholder:text-chrome-muted"
       />
-      {ctx.dynamic ? <PNote className="pt-0">This element’s style comes from code. Change it in Tweaks, or ask the agent.</PNote> : null}
+      {ctx.dynamic ? <PNote className="pt-0">{uiText("This element\u2019s style comes from code. Change it in Tweaks, or ask the agent.")}</PNote> : null}
       {groups.map((group) => (
         <div key={ctx.model.tidOf.get(group.element)} className="border-t border-chrome-sep px-3.5 pb-3 pt-2.5 text-[12px]">
           <div className="mb-1 flex items-center gap-1.5 text-chrome-muted">
-            From
+            {uiText("From")}
             <button type="button" onClick={() => selectElement(group.element)} className="rounded-[4px] px-1 font-mono text-[11.5px] text-chrome-secondary hover:bg-chrome-hover hover:text-chrome-fg">
               {selectorOf(group.element)}
             </button>
@@ -2074,8 +2121,8 @@ function CodeBody() {
                 {value}
               </span>
               {editable ? (
-                <Tip label="Set on this element" side="left">
-                  <PIconButton label="Set on this element" className="size-5 opacity-0 group-hover:opacity-100" onClick={() => ctx.set({ [prop]: value })}>
+                <Tip label={uiText("Set on this element")} side="left">
+                  <PIconButton label={uiText("Set on this element")} className="size-5 opacity-0 group-hover:opacity-100" onClick={() => ctx.set({ [prop]: value })}>
                     <Plus className="size-3.5" />
                   </PIconButton>
                 </Tip>
@@ -2120,7 +2167,7 @@ function TweakControl({ board, name, spec, value }: { board: string; name: strin
       return (
         <>
           <PInput
-            aria-label={`${name} value`}
+            aria-label={uiFormat`${name} value`}
             name={name}
             className="w-[68px] shrink-0"
             numeric
@@ -2167,7 +2214,7 @@ function BoardTweakList({ board, source }: { board: string; source: string }) {
   const model = templateOf(source);
   return (
     <div data-board-tweaks="">
-      <PSection title="On this artboard">
+      <PSection title={uiText("On this artboard")}>
         <div className="flex flex-col items-start gap-0.5">
           {listed.flatMap(({ address, names }) => {
             const element = resolveElement(model, address.tid, address.path);
@@ -2199,7 +2246,7 @@ function TweaksBody() {
   const doc = useMemo(() => (source ? parseDcDocument(source) : null), [source]);
 
   const empty = (text: string) => <div className="px-6 py-10 text-center text-[11.5px] leading-[1.5] text-chrome-muted">{text}</div>;
-  if (!board) return empty('Select an artboard to see its tweakable controls.');
+  if (!board) return empty(uiText('Select an artboard to see its tweakable controls.'));
   if (!doc) return null;
   // One element selected: its own tweaks come first, above the artboard's.
   const item = selection.kind === 'elements' && selection.board === board && selection.items.length === 1 && !readOnly ? selection.items[0]! : null;
@@ -2211,7 +2258,7 @@ function TweaksBody() {
       <>
         {seat ?? <TweakAsk disabled={readOnly} />}
         {seat ? null : <BoardTweakList board={board} source={source!} />}
-        {seat ? null : empty('This design has no tweaks yet. Ask the agent in chat to add some, and they show up here.')}
+        {seat ? null : empty(uiText('This design has no tweaks yet. Ask the agent in chat to add some, and they show up here.'))}
       </>
     );
   }
@@ -2224,7 +2271,7 @@ function TweaksBody() {
   return (
     <div className="flex min-h-full flex-col">
       {seat ?? <TweakAsk disabled={readOnly} />}
-      {seat ? <div className="border-t border-chrome-sep px-3 pt-3 text-[11px] font-medium text-chrome-muted">Whole artboard</div> : null}
+      {seat ? <div className="border-t border-chrome-sep px-3 pt-3 text-[11px] font-medium text-chrome-muted">{uiText("Whole artboard")}</div> : null}
       <div className="flex-1">
         {[...groups].map(([section, list]) => (
           <PSection key={section || '_'} title={section || undefined}>
@@ -2239,7 +2286,7 @@ function TweaksBody() {
       </div>
       <div className="sticky bottom-0 flex justify-end gap-1.5 border-t border-chrome-sep bg-chrome px-2 py-3">
         <PButton disabled={!changed} onClick={() => useView.getState().clearOverrides(board)}>
-          <RotateCcw className="size-3.5" /> Reset
+          <RotateCcw className="size-3.5" /> {uiText("Reset")}
         </PButton>
         {readOnly ? null : (
           <PButton
@@ -2249,7 +2296,7 @@ function TweaksBody() {
               if (edit(board, { kind: 'props', values: overrides! })) useView.getState().clearOverrides(board);
             }}
           >
-            <Save className="size-3.5" /> Save as defaults
+            <Save className="size-3.5" /> {uiText("Save as defaults")}
           </PButton>
         )}
       </div>
@@ -2293,7 +2340,7 @@ function PanelGrip({ width, onWidth }: { width: number; onWidth(width: number): 
       role="separator"
       tabIndex={0}
       aria-orientation="vertical"
-      aria-label="Resize panel"
+      aria-label={uiText("Resize panel")}
       aria-valuenow={Math.round(width)}
       aria-valuemin={MIN_WIDTH}
       aria-valuemax={Math.round(maxWidth())}
@@ -2354,7 +2401,7 @@ function OutlinePane() {
       <div
         role="separator"
         aria-orientation="horizontal"
-        aria-label="Resize layers list"
+        aria-label={uiText("Resize layers list")}
         {...drag}
         onPointerDown={(event) => {
           setStart(height);
@@ -2406,11 +2453,11 @@ function SheetGrip({ height, onHeight }: { height: number; onHeight(height: numb
       role="separator"
       tabIndex={0}
       aria-orientation="horizontal"
-      aria-label="Resize sheet"
+      aria-label={uiText("Resize sheet")}
       aria-valuemin={heights.min}
       aria-valuemax={heights.max}
       aria-valuenow={Math.round(height)}
-      aria-valuetext={`${Math.round(height)} pixels tall`}
+      aria-valuetext={uiFormat`${Math.round(height)} pixels tall`}
       className="flex h-4 shrink-0 cursor-row-resize touch-none items-center justify-center outline-none focus-visible:bg-chrome-accent/20"
       onPointerDown={(event) => {
         if (event.button !== 0) return;
@@ -2496,20 +2543,20 @@ export function PropertiesPanel() {
         <div className="flex shrink-0 items-center gap-[6px] px-[6px] py-2">
           <BaseTabs.List className="flex min-w-0 flex-1 items-center gap-0.5">
             <BaseTabs.Tab value="properties" className={TAB}>
-              Properties
+              {uiText("Properties")}
             </BaseTabs.Tab>
             <BaseTabs.Tab value="code" className={TAB}>
-              Code
+              {uiText("Code")}
             </BaseTabs.Tab>
             <BaseTabs.Tab value="tweaks" className={TAB}>
-              Tweaks
+              {uiText("Tweaks")}
             </BaseTabs.Tab>
             <BaseTabs.Tab value="theme" className={TAB}>
-              Theme
+              {uiText("Theme")}
             </BaseTabs.Tab>
           </BaseTabs.List>
-          <Tip label="Close" shortcut={`${MOD}\\`}>
-            <button type="button" aria-label="Close panel" onClick={togglePanel} className="flex size-5 items-center justify-center rounded-[5px] text-chrome-secondary hover:bg-chrome-hover hover:text-chrome-fg">
+          <Tip label={uiText("Close")} shortcut={`${MOD}\\`}>
+            <button type="button" aria-label={uiText("Close panel")} onClick={togglePanel} className="flex size-5 items-center justify-center rounded-[5px] text-chrome-secondary hover:bg-chrome-hover hover:text-chrome-fg">
               <X className="size-3.5" />
             </button>
           </Tip>

@@ -3,6 +3,7 @@
  * and the properties panel.
  */
 
+import { uiFormat, uiText } from './i18n/locale.ts';
 import { Loader2, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useBoardPaste, finishBoardPaste } from './services/clipboard.ts';
@@ -15,13 +16,14 @@ import { askAgentToFixIndex, startPresence } from './services/agent.ts';
 import { startFollow } from './services/follow.ts';
 import { startShowing } from './services/show.ts';
 import { startShellBridge } from './services/shell.ts';
-import { startLinkedArtifacts } from './services/linked-artifacts.ts';
+import { startLinkedArtifacts, usePastedLinkOffer } from './services/linked-artifacts.ts';
 import { installKeyboard } from './keyboard.ts';
 import { placeImages } from './services/images.ts';
 import { fillSlot, selectedSlot } from './services/picture-slots.ts';
 import { placeVideos } from './services/videos.ts';
 import { Canvas } from './components/Canvas.tsx';
 import { FocusedView } from './components/FocusedView.tsx';
+import { Thumbnail, useThumbnail } from './components/Thumbnail.tsx';
 import { ScreenFill } from './components/ScreenFill.tsx';
 import { screenFills, startPrototype } from './services/prototype.ts';
 import { EndCard, FootToolbar, StartCard } from './components/Toolbar.tsx';
@@ -46,6 +48,7 @@ import { guardFileDrops } from '@openartifactsai/editor-kit';
 import { Announcer } from '@openartifactsai/editor-kit/react';
 import { FindBar } from './components/FindBar.tsx';
 import { RecoveryBanner } from './components/RecoveryBanner.tsx';
+import { ExportProgress } from './components/ExportProgress.tsx';
 import { ExportNotesDialog } from './components/ExportNotes.tsx';
 import { ShortcutSheet } from './components/ShortcutSheet.tsx';
 import { startFirstArtboard } from './services/first-artboard.ts';
@@ -97,7 +100,7 @@ async function boot(): Promise<void> {
   startCollab();
   startShellBridge();
   startLinkedArtifacts();
-  document.title = useDocument.getState().title || 'Design';
+  document.title = useDocument.getState().title || uiText('Design');
 }
 
 let booted = false;
@@ -113,9 +116,9 @@ function Loading() {
   }, []);
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 bg-canvas">
-      <Loader2 className="size-5 animate-spin text-fg-subtle" aria-label="Loading" />
+      <Loader2 className="size-5 animate-spin text-fg-subtle" aria-label={uiText("Loading")} />
       <div role="status" aria-live="polite" className="sr-only">
-        {slow ? 'Still loading.' : ''}
+        {slow ? uiText('Still loading.') : ''}
       </div>
     </div>
   );
@@ -123,10 +126,10 @@ function Loading() {
 
 /** What is said when the saved layout stops (or starts again) being readable: the design is read-only meanwhile. */
 export const LAYOUT_WORDS = {
-  damaged: 'This design is read-only for now. Its saved layout has a problem. Ask the agent to fix the layout.',
-  damagedForViewer: 'This design’s saved layout has a problem. Someone who can edit it can ask the agent to fix the layout.',
-  fixed: 'Layout fixed. You can edit this design again.',
-  fixedReadOnly: 'Layout fixed',
+  damaged: uiText('This design is read-only for now. Its saved layout has a problem. Ask the agent to fix the layout.'),
+  damagedForViewer: uiText('This design\u2019s saved layout has a problem. Someone who can edit it can ask the agent to fix the layout.'),
+  fixed: uiText('Layout fixed. You can edit this design again.'),
+  fixedReadOnly: uiText('Layout fixed'),
 } as const;
 
 /** Announces a damaged canvas index once it is seen, and that it is fixed once it reads again. */
@@ -147,7 +150,9 @@ function useLayoutProblemAnnouncement(ready: boolean, canvasError: string | null
 }
 
 export function App() {
+  usePastedLinkOffer();
   const status = useDocument((s) => s.status);
+  const thumbnail = useThumbnail();
   const error = useDocument((s) => s.error);
   const readOnly = useDocument(s => s.readOnly);
   const pendingPaste = useBoardPaste(s => s.pending);
@@ -207,17 +212,19 @@ export function App() {
   if (status === 'error') {
     return (
       <div className="h-full bg-canvas">
-        <EmptyState icon={<TriangleAlert className="size-6" />} title="This design could not be opened">
+        <EmptyState icon={<TriangleAlert className="size-6" />} title={uiText("This design could not be opened")}>
           {error}
         </EmptyState>
       </div>
     );
   }
 
+  if (thumbnail.path && thumbnail.requested) return <CrashBoundary><Thumbnail path={thumbnail.path} /></CrashBoundary>;
+
   // A render error shows a reload card instead of a blank page.
   return (
     <CrashBoundary>
-      <div className="flex h-full bg-canvas text-fg">
+      <div data-design-cover={thumbnail.path ? 'available' : undefined} className="flex h-full bg-canvas text-fg">
         <main className="relative min-w-0 flex-1">
           {mode === 'focused' && focused ? <FocusedView path={focused} /> : fills && screen ? <ScreenFill path={screen} /> : <Canvas />}
           {mode === 'canvas' ? (
@@ -248,6 +255,9 @@ export function App() {
           ) : (
             <>
               <div className="pointer-events-none absolute inset-x-0 top-[56px] flex flex-col items-center gap-2 px-2">
+                <div data-focus-region="find" className="contents">
+                  <FindBar />
+                </div>
                 <RecoveryBanner />
               </div>
               <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
@@ -257,15 +267,31 @@ export function App() {
           )}
           {canvasError ? (
             <div className="absolute inset-x-0 top-16 mx-auto w-fit max-w-[90%] rounded-lg bg-danger px-3 py-2 text-[12px] text-white shadow">
-              canvas.json could not be read ({canvasError}). The editor will not change it until it is fixed.
-              {!readOnly && session().agent && session().viewer.role === 'owner' ? <button className="ml-2 underline" onClick={() => void askAgentToFixIndex(canvasError)}>Ask agent to fix</button> : null}
+              {uiFormat`Not saved. canvas.json could not be read (${canvasError}). The editor will not change it until it is fixed.`}
+              {!readOnly && session().agent && session().viewer.role === 'owner' ? <button className="ml-2 underline" onClick={() => void askAgentToFixIndex(canvasError)}>{uiText("Ask agent to fix")}</button> : null}
             </div>
           ) : null}
-          {pendingPaste ? <Dialog open title="Paste artboards from another canvas?" description="Their component code will run in the pasted artboards." onOpenChange={open => { if (!open) finishBoardPaste(false); }}
-            footer={<><Button onClick={() => finishBoardPaste(false)}>Cancel</Button><Button onClick={() => finishBoardPaste(true)}>Paste with code</Button></>}>
-            {pendingPaste.boards.map(board => board.entry.title).join(', ')}
-          </Dialog> : null}
+          {pendingPaste ? (
+            <Dialog
+              open
+              title={uiText('Paste artboards from another canvas?')}
+              description={uiText('Only include component code if you trust the source. Without code, the artboards keep their static content.')}
+              onOpenChange={open => { if (!open) finishBoardPaste('cancel'); }}
+              footer={
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button onClick={() => finishBoardPaste('cancel')}>{uiText('Cancel')}</Button>
+                  <Button onClick={() => finishBoardPaste('static')}>{uiText('Paste without code')}</Button>
+                  <Button onClick={() => finishBoardPaste('code')}>{uiText('Paste with code')}</Button>
+                </div>
+              }
+            >
+              <p className="max-h-36 overflow-y-auto break-words">
+                {pendingPaste.payload.boards.map(board => board.entry.title || board.path).join(', ')}
+              </p>
+            </Dialog>
+          ) : null}
           <HistoryPreview />
+          <ExportProgress />
           <ExportNotesDialog />
           <ShortcutSheet />
           <CommentList />

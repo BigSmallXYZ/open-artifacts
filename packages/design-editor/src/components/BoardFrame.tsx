@@ -6,6 +6,7 @@
  * survives template edits and nothing flashes.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import type { BoardBoot, BoardEvent, BoardMode } from '@openartifactsai/dc';
 import { frameDocument } from '../lib/frame.ts';
@@ -195,7 +196,7 @@ export function BoardFrame({ path, mode, width, height, interactive, onNavigate,
   if (!hasSource) {
     return (
       <div className="flex size-full items-center justify-center bg-surface text-xs text-fg-subtle" style={{ width, height }}>
-        Waiting for the artboard…
+        {uiText("Waiting for the artboard\u2026")}
       </div>
     );
   }

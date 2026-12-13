@@ -3,23 +3,21 @@
  * menu's Move submenu). Each is one undo step.
  */
 
-import { MAX_PAGES, addNoteCopies, freshId, pageOf, unlockedObjects, withoutLock, type Canvas, type CanvasNote, type CanvasPage } from '@openartifactsai/design-core';
+import { uiFormat, uiText } from '../i18n/locale.ts';
+import { MAX_PAGES, addNoteCopies, freshId, pageOf, unlockedObjects, withoutLock, type Canvas, type CanvasPage } from '@openartifactsai/design-core';
 import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
 import { applyArrangement, canTidy, moveToPage, tidyBoards } from '../lib/board-arrange.ts';
 import { freeBoardName } from '../lib/frame.ts';
+import { canAddNotes } from './canvas-room.ts';
 import { pageCopyName, retargetCopy } from '../lib/page-copy.ts';
-import { noteRect } from '../lib/scene.ts';
-import { measuredNoteSize } from './engine.ts';
+import { drawnNote } from './note-metrics.ts';
 import { toast } from '@openartifactsai/ui';
 import { announce } from './announce.ts';
 import { zoomToFit } from './viewport.ts';
 
-export const TIDY_BLOCKED = 'Another artboard is in the way. Select it too, or unlock it.';
-export const TOO_MANY_PAGES = `This canvas is at its page limit (${MAX_PAGES}).`;
-
-/** A note's box as drawn, measured when it has been. */
-const drawnNote = (note: CanvasNote, id: string) => noteRect(note, measuredNoteSize(id));
+export const TIDY_BLOCKED = uiText('Another artboard is in the way. Select it too, or unlock it.');
+export const TOO_MANY_PAGES = uiFormat`This canvas is at its page limit (${MAX_PAGES}).`;
 
 function selectedObjects(): { boards: string[]; notes: string[] } {
   const selection = useView.getState().selection;
@@ -43,11 +41,11 @@ export function tidySelection(): void {
   const arrangement = tidyBoards(doc.canvas, selectedObjects().boards, drawnNote);
   if (arrangement === 'blocked') return;
   if (arrangement === null) {
-    announce('The artboards are already tidy');
+    announce(uiText('The artboards are already tidy'));
     return;
   }
   doc.updateCanvas((canvas) => applyArrangement(canvas, arrangement), 'Tidy up');
-  announce('Artboards tidied up');
+  announce(uiText('Artboards tidied up'));
 }
 
 /** The pages of a canvas, with the implicit first one when it has none. */
@@ -99,7 +97,7 @@ export function moveSelectionToPage(pageId: string | null): void {
   view.select({ kind: 'objects', boards, notes });
   zoomToFit();
   const count = boards.length + notes.length;
-  toast.add({ title: `Moved ${count} ${count === 1 ? 'item' : 'items'} to “${page.name}”.` });
+  toast.add({ title: count === 1 ? uiFormat`Moved 1 item to \u201c${page.name}\u201d.` : uiFormat`Moved ${count} items to \u201c${page.name}\u201d.` });
 }
 
 /**
@@ -130,6 +128,7 @@ export function duplicatePage(pageId: string): void {
     renames.set(path, name);
   }
   const notes = Object.entries(doc.canvas.notes).filter(([, note]) => onSource(note)).map(([, note]) => note);
+  if (!canAddNotes(doc.canvas, notes.length, 'copy')) return;
   doc.transact(() => {
     const at = pages.indexOf(source) + 1;
     useDocument.getState().updateCanvas((canvas) => ({ ...canvas, pages: [...pages.slice(0, at), page, ...pages.slice(at)] }), 'Duplicate page');
@@ -143,5 +142,5 @@ export function duplicatePage(pageId: string): void {
     if (notes.length) useDocument.getState().updateCanvas((canvas) => addNoteCopies(canvas, notes, (note) => ({ ...withoutLock(note), page: page.id })).canvas);
   });
   useView.getState().setPage(page.id);
-  announce(`Page “${source.name}” duplicated`);
+  announce(uiFormat`Page \u201c${source.name}\u201d duplicated`);
 }

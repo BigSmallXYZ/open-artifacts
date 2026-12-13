@@ -6,6 +6,7 @@
  * why.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useRef } from 'react';
 import { SliderInput, cn, type SliderLook } from '@openartifactsai/ui';
 import { ADJUSTMENTS, ADJUST_UNREADABLE, RESET_ADJUSTMENTS, isAdjusted, readAdjustments, writeAdjustments, type Adjustment } from '../lib/photo-adjust.ts';
@@ -100,7 +101,7 @@ export function usePictureTools(target: { board: string; tid: number; path: numb
     brushing: brush !== null && brush.board === target.board && brush.tid === target.tid,
     original: src ? originalOf(src) : null,
     canAsk: editable && hasAgent && agent.available && !waiting,
-    askHint: hasAgent && agent.available ? `Asks ${agent.name}` : 'No agent is connected',
+    askHint: hasAgent && agent.available ? uiFormat`Asks ${agent.name}` : uiText('No agent is connected'),
     removeBackground: () => void removeBackground(target),
     brush: (mode: BrushMode) => void startBrush(target, mode),
     reset: () => resetToOriginal(target),
@@ -121,7 +122,7 @@ export function useNotePictureTools(id: string, blocked: boolean) {
     waiting,
     original: src ? originalOf(src) : null,
     canAsk: editable && hasAgent && agent.available && !waiting,
-    askHint: hasAgent && agent.available ? `Asks ${agent.name}` : 'No agent is connected',
+    askHint: hasAgent && agent.available ? uiFormat`Asks ${agent.name}` : uiText('No agent is connected'),
     removeBackground: () => void removeNoteBackground(id),
     reset: () => resetNoteToOriginal(id),
   };

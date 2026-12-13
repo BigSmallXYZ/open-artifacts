@@ -6,17 +6,18 @@
  * `Mixed`.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import type { BoardEntry, CanvasNote } from '@openartifactsai/design-core';
 import { MIXED, mergedValue, sharedPaintRoles, type PaintKind, type PaintRole } from './selection.ts';
 
 /** Title of a row whose members differ. */
-export const MIXED_ACROSS = 'Mixed across the selection';
+export const MIXED_ACROSS = uiText('Mixed across the selection');
 /** Why the size of artboards sized by their content can't be typed. */
-export const SIZED_BY_CONTENT = 'These are sized by their content—double-click one to edit it';
+export const SIZED_BY_CONTENT = uiText('These are sized by their content\u2014double-click one to edit it');
 /** Why guides can't be edited for artboards whose guides differ. */
-export const GUIDES_DIFFER = 'The selected artboards have different guides—select one artboard to edit its guides';
+export const GUIDES_DIFFER = uiText('The selected artboards have different guides\u2014select one artboard to edit its guides');
 /** Why Position is off for a selection with canvas objects or pieces in it. */
-export const POSITION_ACROSS = 'Canvas objects are placed freely on the canvas';
+export const POSITION_ACROSS = uiText('Canvas objects are placed freely on the canvas');
 
 /** How long the panel waits for the selection and the artboards to settle before reading them again. */
 export const READ_SETTLE_MS = 120;
@@ -74,7 +75,7 @@ export function radiiAfter(radii: readonly (number | undefined)[], change: Typed
 /** What is said once several artboards' radius changed. */
 export function radiusSaid(after: readonly (number | undefined)[]): string {
   const shared = sharedValue(after, (radius) => String(radius ?? 0));
-  return shared === MIXED ? `Corner radius changed on ${after.length} artboards` : `Corner radius ${shared}px on ${after.length} artboards`;
+  return shared === MIXED ? uiFormat`Corner radius changed on ${after.length} artboards` : uiFormat`Corner radius ${shared}px on ${after.length} artboards`;
 }
 
 /** Guides of several artboards: the ones they all have, or `null` when they differ. */

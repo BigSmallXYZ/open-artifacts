@@ -5,6 +5,7 @@
  * them.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useState } from 'react';
 import { writeClipboardText } from '@openartifactsai/editor-kit';
 import { announce } from '../services/announce.ts';
@@ -41,12 +42,12 @@ export function TextNotSaved({ words, again }: { words: string[]; again?: () => 
           className={BUTTON}
           onClick={() => {
             writeClipboardText(all, session().shell).then(
-              () => tell('Copied'),
-              () => tell('Couldn’t copy the text.'),
+              () => tell(uiText('Copied')),
+              () => tell(uiText('Couldn\u2019t copy the text.')),
             );
           }}
         >
-          Copy text
+          {uiText("Copy text")}
         </button>
         {again ? (
           <button
@@ -57,7 +58,7 @@ export function TextNotSaved({ words, again }: { words: string[]; again?: () => 
               else tell(EDIT_AGAIN_FAILED);
             }}
           >
-            Edit again
+            {uiText("Edit again")}
           </button>
         ) : null}
       </span>

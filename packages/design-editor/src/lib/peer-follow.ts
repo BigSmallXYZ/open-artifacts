@@ -1,3 +1,4 @@
+import { uiFormat, uiText } from '../i18n/locale.ts';
 /** Following another person on the canvas: the words, and the view a peer shares. */
 
 /** The part of the canvas a person has on screen (world px). */
@@ -9,14 +10,16 @@ export interface PeerViewRect {
 }
 
 export const FOLLOW_WORDS = {
-  follow: (name: string) => `Follow ${name}`,
-  stop: (name: string) => `Stop following ${name}`,
-  chip: (name: string) => `Following ${name}`,
-  started: (name: string) => `Following ${name}. Press Escape to stop.`,
-  left: 'The person you were following left.',
-  gone: (name: string) => `No longer following ${name}.`,
-  stopped: (name: string) => `Stopped following ${name}.`,
-  onPage: (names: readonly string[], more: number) => `On this page: ${names.join(', ')}${more > 0 ? `, and ${more} more` : ''}`,
+  follow: (name: string) => uiFormat`Follow ${name}`,
+  stop: (name: string) => uiFormat`Stop following ${name}`,
+  chip: (name: string) => uiFormat`Following ${name}`,
+  started: (name: string) => uiFormat`Following ${name}. Press Escape to stop.`,
+  left: uiText('The person you were following left.'),
+  gone: (name: string) => uiFormat`No longer following ${name}.`,
+  stopped: (name: string) => uiFormat`Stopped following ${name}.`,
+  onPage: (names: readonly string[], more: number) => more > 0
+    ? uiFormat`On this page: ${names.join(', ')}, and ${more} more`
+    : uiFormat`On this page: ${names.join(', ')}`,
 };
 
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);

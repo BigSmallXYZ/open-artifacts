@@ -31,6 +31,7 @@ import { shownBoards, shownNotes } from './prototype.ts';
 import { boardItem, boardItemId, fromEngineCamera, imageKey, itemTarget, noteItem, noteItemId, noteRect, smallSnapshot, SMALL_SNAPSHOT_WIDTH, toEngineCamera } from '../lib/scene.ts';
 import { useDocument } from '../state/document.ts';
 import { MAX_ZOOM, MIN_ZOOM, toWorld, useView, type Camera, type Selection, type Tool } from '../state/view.ts';
+import { measuredNoteSize, rememberNoteSize } from './note-metrics.ts';
 import { commitMove, commitResize, copyObjects } from './commands.ts';
 import { boardIsActive } from './locks.ts';
 import { canJoin, endJoinHover, joinHover, joinInto } from './join.ts';
@@ -134,8 +135,7 @@ export function startEngineMove(target: { board: string } | { note: string }, ev
   return engine.startMove(id, { id: event.pointerId, ...point, shift: event.shiftKey, alt: event.altKey, ctrl: event.ctrlKey, meta: event.metaKey });
 }
 
-/** Rendered text box sizes of notes (kept while the engine starts, and for notes no longer mounted). */
-const noteSizes = new Map<string, { w: number; h: number }>();
+export { measuredNoteSize };
 
 const noteObserver = typeof ResizeObserver === 'function'
   ? new ResizeObserver((entries) => {
@@ -143,21 +143,11 @@ const noteObserver = typeof ResizeObserver === 'function'
       for (const entry of entries) {
         const element = entry.target as HTMLElement;
         const id = element.dataset.note;
-        const w = element.offsetWidth;
-        const h = element.offsetHeight;
-        const last = id ? noteSizes.get(id) : undefined;
-        if (!id || !w || (last && Math.abs(last.w - w) < 0.5 && Math.abs(last.h - h) < 0.5)) continue;
-        noteSizes.set(id, { w, h });
-        changed = true;
+        if (id && rememberNoteSize(id, element.offsetWidth, element.offsetHeight)) changed = true;
       }
       if (changed) active?.noteResized();
     })
   : null;
-
-/** The size a note's text box last rendered at, when it has been measured. */
-export function measuredNoteSize(id: string): { w: number; h: number } | undefined {
-  return noteSizes.get(id);
-}
 
 /**
  * Reports the size a note's text box renders at (world units; it decides the
@@ -302,7 +292,7 @@ export async function startEngine(canvas: HTMLCanvasElement, surface: HTMLElemen
       const note = canvas.notes[noteId]!;
       const id = noteItemId(noteId);
       seen.add(id);
-      const size = noteSizes.get(noteId);
+      const size = measuredNoteSize(noteId);
       const hidden = view.noteCrop === noteId;
       const look = `${z}|${readOnly ? 'r' : 'w'}|${size ? `${size.w}x${size.h}` : ''}|${hidden ? 'c' : ''}`;
       const last = sent.get(id);

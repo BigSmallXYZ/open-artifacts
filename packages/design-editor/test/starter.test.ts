@@ -37,6 +37,7 @@ describe('the first artboard of an empty canvas', () => {
     const source = starterSource(desktop);
     const started = { path, size: desktop, source };
     assert.equal(isUntouchedStarter(placed(), source, started), true);
+    assert.equal(isUntouchedStarter({ ...placed(), cover: path }, source, started), false, 'a chosen thumbnail');
     assert.equal(isUntouchedStarter(placed(), source.replace('>Heading<', '>Hello<'), started), false, 'its words changed');
     assert.equal(isUntouchedStarter({ ...placed(), boards: { [path]: { ...placed().boards[path]!, w: 1200 } } }, source, started), false, 'resized');
     assert.equal(isUntouchedStarter({ ...placed(), boards: { [path]: { ...placed().boards[path]!, title: 'Home' } } }, source, started), false, 'renamed');

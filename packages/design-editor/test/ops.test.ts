@@ -46,6 +46,21 @@ describe('applyOp', () => {
     assert.deepEqual(copy.created, [{ tid: 2, path: [0, 1] }]);
   });
 
+  it('leaves repeated and managed links and embedded documents alone, including on replay', () => {
+    const href = 'https://example.org';
+    const first = { tid: 0, path: [0] };
+    const child = { tid: 1, path: [0, 0] };
+    for (const wrapper of ['div data-uneditable', 'sc-for list="items" as="item"']) {
+      const source = board(`<${wrapper}><a href="/one">page</a></${wrapper.split(' ')[0]}>`);
+      assert.equal(applyOp(source, { kind: 'attr', target: child, name: 'href', value: href }), null);
+    }
+    for (const text of ['<a href="/one">page</a>', '<button>Join</button>']) {
+      assert.equal(applyOp(board(`<p>Go ${text}</p>`), { kind: 'linkText', target: first, href }), null);
+    }
+    assert.equal(applyOp(board('<iframe srcdoc="hello"></iframe>'), { kind: 'attr', target: first, name: 'srcdoc', value: 'bye' }), null);
+    assert.ok(applyOp(board('<a href="/one">page</a>'), { kind: 'attr', target: first, name: 'href', value: href }));
+  });
+
   it('links the whole text of an element, keeping the element', () => {
     const source = board('<div><p class="x">Read <b>more</b></p><a href="/a">A</a><p></p></div>');
     const linked = applyOp(source, { kind: 'linkText', target: { tid: 1, path: [0, 0] }, href: 'https://example.com/?a="b"' })!;

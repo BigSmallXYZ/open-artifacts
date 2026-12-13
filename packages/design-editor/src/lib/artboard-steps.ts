@@ -3,6 +3,7 @@
  * from where the person is, in reading order.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { boardsOnPage, type Canvas, type Rect } from '@openartifactsai/design-core';
 import { readingOrder } from './prototype-screens.ts';
 
@@ -48,6 +49,6 @@ export function artboardStep(order: readonly string[], boxOf: (path: string) => 
 
 /** What is said when a step cannot go further. */
 export function stepEndMessage(count: number, dir: 1 | -1): string {
-  if (count === 1) return 'This is the only artboard';
-  return dir === 1 ? 'This is the last artboard' : 'This is the first artboard';
+  if (count === 1) return uiText('This is the only artboard');
+  return dir === 1 ? uiText('This is the last artboard') : uiText('This is the first artboard');
 }

@@ -6,6 +6,7 @@
  * Escape leaves without saving.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Eraser, Paintbrush, Undo2 } from 'lucide-react';
 import { SliderInput, cn, isComposingKey, type SliderLook } from '@openartifactsai/ui';
@@ -16,6 +17,7 @@ import { useLiveCamera } from '../services/camera-frame.ts';
 import { boardApi } from '../services/frames.ts';
 import { templateOf } from '../services/agent.ts';
 import { resolveElement } from '@openartifactsai/dc';
+import { announce } from '../services/announce.ts';
 import { isUndoKey } from '../lib/mode-keys.ts';
 import { BRUSH_MAX, BRUSH_MIN, PICTURE_WORDS, fittedPicture, type BrushMode } from '../lib/picture-cut.ts';
 import {
@@ -100,6 +102,25 @@ export function PictureBrush() {
         return;
       }
       if (field || isComposingKey(event)) return;
+      const key = event.key.toLowerCase();
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && (key === '[' || key === ']' || key === 'x')) {
+        event.preventDefault();
+        event.stopPropagation();
+        const state = usePictureEdit.getState();
+        if (state.saving) return;
+        if (key === 'x') {
+          if (event.repeat) return;
+          const next = state.mode === 'erase' ? 'restore' : 'erase';
+          setBrushMode(next);
+          announce(PICTURE_WORDS[next]);
+        } else {
+          const size = Math.round(Math.max(BRUSH_MIN, Math.min(BRUSH_MAX, state.size * (key === '[' ? 0.8 : 1.25))));
+          setBrushSize(size);
+          announce(uiFormat`Brush size ${size}`);
+        }
+        return;
+      }
+      if (event.key === 'Enter' && event.target instanceof HTMLButtonElement && event.target.matches(':focus-visible')) return;
       if (event.key === 'Enter' || event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -150,13 +171,13 @@ export function PictureBrush() {
   ];
 
   return (
-    <div className="pointer-events-auto absolute inset-0" role="group" aria-label={`${mode === 'erase' ? PICTURE_WORDS.erase : PICTURE_WORDS.restore} picture`} onPointerDown={(event) => event.stopPropagation()}>
+    <div className="pointer-events-auto absolute inset-0" role="group" aria-label={uiFormat`${mode === 'erase' ? PICTURE_WORDS.erase : PICTURE_WORDS.restore} image`} onPointerDown={(event) => event.stopPropagation()}>
       <div className="absolute overflow-hidden outline outline-1 outline-[#257de0]" style={box}>
         <canvas
           ref={canvas}
           width={pictures.width}
           height={pictures.height}
-          aria-label="Picture"
+          aria-label={uiText("Image")}
           className="absolute touch-none"
           style={{ left: fitted.x, top: fitted.y, width: fitted.width, height: fitted.height, cursor: 'none' }}
           onPointerDown={down}
@@ -175,7 +196,8 @@ export function PictureBrush() {
       </div>
       <div
         role="toolbar"
-        aria-label="Picture brush"
+        aria-label={uiText("Image brush")}
+        aria-description={uiText("Use [ and ] to change brush size, X to switch between Erase and Restore, and Enter to save.")}
         className="absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-1 rounded-[12px] bg-chrome p-1.5 text-[13px] text-chrome-fg shadow-chrome-popup"
       >
         {modes.map(({ mode: each, label, icon: Icon }) => (
@@ -183,6 +205,7 @@ export function PictureBrush() {
             key={each}
             type="button"
             aria-pressed={mode === each}
+            aria-keyshortcuts="X"
             disabled={saving}
             className={cn('flex h-7 items-center gap-1.5 rounded-[6px] px-2 hover:bg-chrome-hover', mode === each && 'bg-chrome-selected')}
             onClick={() => setBrushMode(each)}
@@ -202,6 +225,7 @@ export function PictureBrush() {
           type="button"
           disabled={saving}
           className="h-7 rounded-[6px] bg-chrome-accent px-3 font-medium text-white hover:opacity-90 disabled:opacity-60"
+          autoFocus
           onClick={() => void finishBrush(true)}
         >
           {saving ? PICTURE_WORDS.saving : PICTURE_WORDS.done}

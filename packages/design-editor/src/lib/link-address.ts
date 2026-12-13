@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/locale.ts';
 /**
  * What a typed link becomes: a web address gets `https://` when it has no
  * scheme ("example.com" → "https://example.com"); in-page places (`#…`),
@@ -6,7 +7,7 @@
  */
 
 /** Said under the link field when what was typed is not a link. */
-export const LINK_INVALID = 'Enter a web address like https://example.com';
+export const LINK_INVALID = uiText('Enter a web address like https://example.com');
 
 /** The longest link kept. */
 const MAX_LENGTH = 2048;

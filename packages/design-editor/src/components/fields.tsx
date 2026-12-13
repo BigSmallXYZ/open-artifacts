@@ -4,6 +4,7 @@
  * selects that open chrome menus, and a 16px color well.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox';
 import { Select as BaseSelect } from '@base-ui/react/select';
 import { Check, ChevronDown, Palette } from 'lucide-react';
@@ -327,7 +328,7 @@ export function PSearchSelect({
   options,
   onChange,
   placeholder = '—',
-  searchLabel = 'Search',
+  searchLabel = uiText('Search'),
   disabled,
   className,
   ...aria
@@ -374,7 +375,7 @@ export function PSearchSelect({
               spellCheck={false}
               className="mb-1 h-7 shrink-0 rounded-[8px] bg-chrome-field px-2 text-chrome-fg outline-none shadow-[inset_0_0_0_1px_var(--dc-field-ring)] placeholder:text-chrome-muted focus:shadow-[inset_0_0_0_1px_#257de0]"
             />
-            <BaseCombobox.Empty className="px-2.5 py-1.5 text-chrome-muted empty:hidden">No matches</BaseCombobox.Empty>
+            <BaseCombobox.Empty className="px-2.5 py-1.5 text-chrome-muted empty:hidden">{uiText("No matches")}</BaseCombobox.Empty>
             <BaseCombobox.List className="min-h-0 flex-1 overflow-y-auto">
               {(item: string) => (
                 <BaseCombobox.Item
@@ -455,7 +456,7 @@ export function PColor({
     <PInput
       value={named ?? value}
       source={source}
-      placeholder={placeholder ? (toHex(placeholder) ?? placeholder) : 'None'}
+      placeholder={placeholder ? (toHex(placeholder) ?? placeholder) : uiText('None')}
       onCommit={onCommit}
       disabled={disabled}
       aria-label={aria['aria-label']}
@@ -470,7 +471,7 @@ export function PColor({
             type="color"
             value={hex}
             disabled={disabled}
-            aria-label={aria['aria-label'] ? `${aria['aria-label']} picker` : 'Color picker'}
+            aria-label={aria['aria-label'] ? uiFormat`${aria['aria-label']} picker` : uiText('Color picker')}
             onChange={(event) => onCommit(event.target.value)}
             className="absolute inset-0 cursor-pointer opacity-0"
           />
@@ -486,9 +487,9 @@ export function PColor({
       <ChromeMenu
         align="end"
         className="max-h-[360px] w-[240px] overflow-y-auto"
-        tip={{ label: token ? `Token: ${token.label}` : 'Design system colors' }}
+        tip={{ label: token ? uiFormat`Token: ${token.label}` : uiText('Design system colors') }}
         trigger={
-          <PIconButton label={`${aria['aria-label'] ?? 'Color'}: design system colors`} pressed={Boolean(token)} disabled={disabled}>
+          <PIconButton label={uiFormat`${aria['aria-label'] ?? uiText('Color')}: design system colors`} pressed={Boolean(token)} disabled={disabled}>
             <Palette className="size-3.5" />
           </PIconButton>
         }

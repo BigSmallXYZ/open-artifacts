@@ -4,6 +4,7 @@
  * caption styles a look offers.
  */
 
+import { uiText } from '../../i18n/locale.ts';
 import type { FontFamily } from './analyze.ts';
 import type { LookFamily, LookStyle, LookTypeStyle, TypeRole } from './look.ts';
 import { TYPE_BODY, TYPE_CAPTION, TYPE_CODE, TYPE_EYEBROW, TYPE_LEAD } from './token-words.ts';
@@ -133,7 +134,7 @@ export function readTypeStyles(data: unknown): LookTypeStyle[] {
       const family = keyOf(style.family) || groupFamily;
       out.push({
         name,
-        group: ownName || 'Type',
+        group: ownName || uiText('Type'),
         ...(ownName === '' ? { ownGroupWord: true } : {}),
         fontSize,
         lineHeight: readLineHeight(style.lineHeight, fontSize),

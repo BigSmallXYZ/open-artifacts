@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/locale.ts';
 /**
  * Cursor chat's line: what one person types at their pointer for the others
  * on the design to see beside it.
@@ -13,7 +14,7 @@ export const CHAT_IDLE_MS = 5000;
 export const CHAT_FADE_MS = 600;
 
 /** Said when the line closed by itself while it had the focus. */
-export const CHAT_CLOSED = 'Cursor chat closed';
+export const CHAT_CLOSED = uiText('Cursor chat closed');
 
 /** At most {@link MAX_CHAT_CHARS} characters, by character not code unit. */
 export function clampLine(text: string): string {

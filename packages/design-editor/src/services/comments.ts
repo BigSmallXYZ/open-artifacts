@@ -11,11 +11,12 @@
  * Commenters can comment and viewers only read.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { attributeValue, elementPath, formatAddress, type BoardRect, type PickResult } from '@openartifactsai/dc';
 import { boardsOnPage, unionRect, type Rect } from '@openartifactsai/design-core';
 import { useCapability, type CommentThread, type JsonRecord } from '@openartifactsai/runtime';
 import { toast } from '@openartifactsai/ui';
-import { canSendComment, createComments, openCount } from '@openartifactsai/editor-kit';
+import { canSendComment, createComments, createPinChoice, openCount } from '@openartifactsai/editor-kit';
 import type { PinPlace } from '@openartifactsai/editor-kit';
 import {
   anchorHighlight,
@@ -41,10 +42,12 @@ import {
   type ResolvedAnchor,
 } from '../lib/comment-anchors.ts';
 import { coveredBoards, coveredNote, describeArea, fractions, intersection, type AreaContents, type AreaFrame } from '../lib/comment-area.ts';
-import { measuredNoteSize } from './engine.ts';
+import { noteTouches } from '../lib/notes.ts';
+import { onSectionEdge } from '../lib/sections.ts';
+import { liveCamera, measuredNoteSize } from './engine.ts';
 import { noteRect } from '../lib/scene.ts';
 import { useDocument } from '../state/document.ts';
-import { useView } from '../state/view.ts';
+import { toScreen, useView } from '../state/view.ts';
 import { templateOf, useAgent } from './agent.ts';
 import { boardApi } from './frames.ts';
 import { session } from './session.ts';
@@ -63,7 +66,7 @@ export const designComments = createComments<DesignAnchor>({
   detail: (anchor) => anchorDetail(liveRow(anchor)),
   location: (anchor) => locationOf(anchor),
   state: (anchor) => resolveNow(anchor).state,
-  stateNote: (state) => (state === 'detached' ? 'The element this was on is gone; shown on its artboard.' : state === 'orphaned' ? 'What this was on has been deleted.' : null),
+  stateNote: (state) => (state === 'detached' ? uiText('The element this was on is gone; shown on its artboard.') : state === 'orphaned' ? uiText('What this was on has been deleted.') : null),
   reveal: (anchor) => revealAnchor(anchor),
   canComment: () => session().viewer.role !== 'viewer',
   canSendToAgent: () => canSendComment(session(), useAgent.getState().status),
@@ -86,6 +89,13 @@ export const designComments = createComments<DesignAnchor>({
 
 /** The comments store. */
 export const useComments = designComments.store;
+export const pinChoice = createPinChoice(() => `open-artifacts-design:pins-hidden:${location.pathname}`);
+
+export function pinsHeld(): 'saving' | 'writing' | undefined {
+  const state = useComments.getState();
+  if (state.writing.length) return 'saving';
+  if (state.draft || state.editing || (state.active && state.replies[state.active]?.text)) return 'writing';
+}
 
 /** The comments capability, once {@link startComments} found it. */
 export const commentsCapability = designComments.capability;
@@ -197,11 +207,29 @@ export function anchorAt(world: { x: number; y: number }): DesignAnchor {
   const { canvas, boards } = useDocument.getState();
   const page = useView.getState().page;
   const inside = (r: Rect): boolean => world.x >= r.x && world.x <= r.x + r.w && world.y >= r.y && world.y <= r.y + r.h;
-  // Notes are drawn over artboards; later ones over earlier ones.
-  const noteIds = shownNotes(canvas, page);
-  for (const id of [...noteIds].reverse()) {
-    const rect = noteRect(canvas.notes[id]!);
-    if (inside(rect)) return noteAnchor(page, id, rect, world);
+  // Titles live outside their objects and keep a fixed screen size. Use the visible label, including truncation.
+  const camera = liveCamera();
+  const surface = typeof document !== 'undefined' && document.querySelector('[data-canvas-surface]');
+  if (surface) {
+    const bounds = surface.getBoundingClientRect();
+    const at = toScreen(camera, world.x, world.y);
+    for (const el of document.elementsFromPoint(bounds.x + at.x, bounds.y + at.y)) {
+      const name = el.getAttribute('data-board-title');
+      const board = name && canvas.boards[name];
+      if (name && board) return boardAnchor(page, name, { x: Math.min(board.w, Math.max(0, world.x - board.x)), y: 0 });
+      const id = el.getAttribute('data-section-title');
+      if (id && canvas.notes[id]) return noteAnchor(page, id, noteRect(canvas.notes[id]), world);
+    }
+  }
+  // A section sits behind artboards. Only its border and title are comment targets.
+  const point = { ...world, w: 0, h: 0 };
+  let border: DesignAnchor | undefined;
+  for (const id of [...shownNotes(canvas, page)].reverse()) {
+    const note = canvas.notes[id]!;
+    const rect = noteRect(note, measuredNoteSize(id));
+    if (note.kind === 'section') {
+      if (!border && onSectionEdge(rect, world, camera.zoom)) border = noteAnchor(page, id, rect, world);
+    } else if (noteTouches(note, rect, point, 4 / camera.zoom)) return noteAnchor(page, id, rect, world);
   }
   for (const path of [...shownBoards(canvas, page)].reverse()) {
     const entry = canvas.boards[path]!;
@@ -225,7 +253,7 @@ export function anchorAt(world: { x: number; y: number }): DesignAnchor {
     }
     return boardAnchor(page, path, local);
   }
-  return { kind: 'point', page, x: Math.round(world.x), y: Math.round(world.y) };
+  return border ?? { kind: 'point', page, x: Math.round(world.x), y: Math.round(world.y) };
 }
 
 /** Capture the geometry and description at release; a later layout only moves the pin and outline. */
@@ -282,7 +310,7 @@ export function draggedArea(start: { x: number; y: number }, end: { x: number; y
 /** Starts a thread on the selection when requested by the global frame shell. */
 export function commentOnSelection(): void {
   if (!canComment()) {
-    toast.add({ title: 'You can only view this design' });
+    toast.add({ title: uiText('You can only view this design') });
     return;
   }
   const view = useView.getState();
