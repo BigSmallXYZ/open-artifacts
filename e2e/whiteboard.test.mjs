@@ -7104,6 +7104,16 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       try {
         await p.cdp('Browser.grantPermissions', { origin: new URL(entry).origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
         assert.ok(await p.waitFor(`!!${bench}`, 10000));
+        // Pasting saves the board. Run the read-only checks first so a save
+        // reply cannot replace the temporary notes shown by the test.
+        await copyAll(p, [
+          { id: 'n1', type: 'note', x: 0, y: 0, w: 160, h: 160, color: 'yellow', text: 'One' },
+          { id: 'n2', type: 'note', x: 240, y: 0, w: 160, h: 160, color: 'blue', text: 'Two' },
+        ]);
+        const words = await clipboardAfter(p, 2500);
+        assert.ok(!words.types.includes('image/png'), `words alone got a picture: ${words.types.join(', ')}`);
+        assert.ok(words.text.includes('One') && words.text.includes('Two'));
+
         await copyAll(p, [
           { id: 'a', type: 'shape', kind: 'rect', x: 0, y: 0, w: 160, h: 100, color: 'yellow', text: 'Start' },
           { id: 'b', type: 'shape', kind: 'rect', x: 320, y: 0, w: 160, h: 100, color: 'blue', text: 'End' },
@@ -7118,14 +7128,6 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.press('v', { ...mod, commands: ['paste'] });
         const pastedKinds = `${bench}.elements(${bench}.state().selection).map(el => el?.type).sort().join()`;
         assert.ok(await p.waitFor(`!${bench}.state().selection.includes('a') && ${pastedKinds} === 'arrow,shape,shape'`, 5000), `the paste gave ${await p.evaluate(pastedKinds)}`);
-
-        await copyAll(p, [
-          { id: 'n1', type: 'note', x: 0, y: 0, w: 160, h: 160, color: 'yellow', text: 'One' },
-          { id: 'n2', type: 'note', x: 240, y: 0, w: 160, h: 160, color: 'blue', text: 'Two' },
-        ]);
-        const words = await clipboardAfter(p, 2500);
-        assert.ok(!words.types.includes('image/png'), `words alone got a picture: ${words.types.join(', ')}`);
-        assert.ok(words.text.includes('One') && words.text.includes('Two'));
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); }
     });
