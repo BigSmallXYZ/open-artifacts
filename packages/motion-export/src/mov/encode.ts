@@ -17,6 +17,7 @@ const WAVE_HEADER_BYTES = 44;
 export interface MovEncodeOptions {
   plan: MovPlan;
   frame: ExportFrame;
+  inspect?: (bitmap: ImageBitmap | null, index: number) => void;
   /** The film's sound, rendered while the frames are drawn; null for a silent movie. */
   audio: Promise<AudioBuffer> | null;
   /** How far the sound's render has come, said while the movie waits for it after the frames. */
@@ -119,6 +120,7 @@ export async function encodeMov(options: MovEncodeOptions): Promise<EncodedMov> 
       ...(options.page !== undefined ? { page: options.page } : {}),
       ...(options.onProgress !== undefined ? { onProgress: options.onProgress } : {}),
       draw: (bitmap, index) => {
+        options.inspect?.(bitmap, index);
         if (bitmap !== null || index === 0) target.paint(bitmap);
       },
       commit: async () => {

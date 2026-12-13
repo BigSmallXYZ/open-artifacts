@@ -18,6 +18,8 @@ export interface ViewInputs {
   ratio?: string | null;
   /** The timeline has its Music row, where a variation of the music is picked. */
   music?: boolean;
+  /** Editing surfaces the current viewer can use. */
+  editing?: { record: boolean };
 }
 
 /** The mode a panel puts the page in: Export is `export`, any other panel `tweaks`, none `player`. */
@@ -28,7 +30,7 @@ export function viewMode(panel: string | null): VideoViewMode {
 
 /** The context to publish; the playhead's place only while paused (it means little mid-play). */
 export function videoViewContext(inputs: ViewInputs): VideoViewContext {
-  return buildVideoViewContext({
+  const context = buildVideoViewContext({
     mode: viewMode(inputs.panel),
     dirty: inputs.dirty,
     selected: inputs.picks.entries.map((entry) => entry.id),
@@ -41,4 +43,11 @@ export function videoViewContext(inputs: ViewInputs): VideoViewContext {
     ...(inputs.ratios === true ? { ratios: true, ratio: inputs.ratio ?? null } : {}),
     ...(inputs.music === true ? { music: true } : {}),
   });
+  if (inputs.versions) context['pages'] = 'on';
+  if (inputs.editing) {
+    context['controls'] = 'on';
+    context['sources'] = 'on';
+    if (inputs.editing.record) context['record'] = 'on';
+  }
+  return context;
 }

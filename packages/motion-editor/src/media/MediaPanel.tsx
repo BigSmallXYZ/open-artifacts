@@ -1,7 +1,10 @@
+import { playbackRef } from '../footage/files.ts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { Film as FilmIcon, Image as ImageIcon, Mic, Plus } from 'lucide-react';
 import { announce } from '@openartifactsai/editor-kit';
 import { TipButton } from '@openartifactsai/editor-kit/react';
+import { SoundFiles } from './SoundFiles.tsx';
+import { ContextList } from './ContextList.tsx';
 import { seekTo } from '../engine/actions.ts';
 import { laidNow, laidPartsOf } from '../laid/state.ts';
 import { fetchableRef, tileRatio, tileSeconds } from '../laid/tiles.ts';
@@ -25,14 +28,14 @@ export const mediaName = (item: MediaItem): string => (item.name !== '' ? item.n
 /** How long the item plays, once its files are open; `undefined` for a picture or while not known. */
 function playSeconds(item: MediaItem): number | undefined {
   if (item.kind === 'image') return undefined;
-  const lengths = item.pieces.map((piece) => tileSeconds(piece.ref));
+  const lengths = item.pieces.map((piece) => tileSeconds(playbackRef(piece)));
   return lengths.some((length) => length === null) ? undefined : lengths.reduce<number>((sum, length) => sum + (length ?? 0), 0);
 }
 
 /** The first still of the item, once read. */
 function useStill(item: MediaItem, at: number | null): HTMLCanvasElement | null {
   const [still, setStill] = useState<HTMLCanvasElement | null>(null);
-  const ref = item.asset.ref;
+  const ref = playbackRef(item.asset);
   useEffect(() => {
     if (item.kind === 'voice') return;
     let gone = false;
@@ -147,13 +150,15 @@ export function MediaPanel(): ReactElement {
       parts: laidPartsOf(parts),
       filmRatio,
       time: usePlayback.getState().time,
-      ratio: tileRatio(item.asset.ref) ?? undefined,
+      ratio: tileRatio(playbackRef(item.asset)) ?? undefined,
       seconds: playSeconds(item),
       logo: false,
     });
   };
   return (
     <div role="tabpanel" aria-label={words.MEDIA} className="h-full min-h-0 overflow-y-auto" data-video-media="">
+      <ContextList />
+      <SoundFiles edit={writable} />
       {listed.length === 0 ? (
         <p className="px-4 py-3 text-[12px] text-chrome-muted">{words.MEDIA_EMPTY}</p>
       ) : (
@@ -173,7 +178,10 @@ export function MediaPanel(): ReactElement {
                     : others
                       ? words.NOT_IN_VERSION
                       : words.NOT_USED;
-            const sized = item.kind === 'image' ? tileRatio(item.asset.ref) !== null || item.asset.w !== undefined : playSeconds(item) !== undefined;
+            const sized =
+              item.kind === 'image'
+                ? tileRatio(playbackRef(item.asset)) !== null || item.asset.w !== undefined
+                : playSeconds(item) !== undefined;
             const adds = writable && item.lays && sized;
             return (
               <li key={item.asset.name} className="group grid min-w-0">

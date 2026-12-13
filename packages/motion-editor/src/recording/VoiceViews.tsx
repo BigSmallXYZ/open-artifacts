@@ -1,9 +1,26 @@
+import { uiText } from '../i18n/labels.ts';
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera, Mic, Pencil, Square, Volume2, VolumeX } from 'lucide-react';
 import { Button, Dialog, IconButton, MenuItem, SwitchInput } from '@openartifactsai/ui';
 import { ChromeMenuItem } from '@openartifactsai/editor-kit/react';
-import { DEFAULT_TAKE_FACE, LAID_VOICES, faceOfSpot, faceSpotOf, isLaidTake, takeAt, withTakeFace, laidTakeFace, laidVoiceOn, setLaidVoice, type FaceSpot, type LaidItem, type LaidRecord, type LaidVoice } from '@openartifactsai/motion-core';
+import {
+  readingCues,
+  DEFAULT_TAKE_FACE,
+  LAID_VOICES,
+  faceOfSpot,
+  faceSpotOf,
+  isLaidTake,
+  takeAt,
+  withTakeFace,
+  laidTakeFace,
+  laidVoiceOn,
+  setLaidVoice,
+  type FaceSpot,
+  type LaidItem,
+  type LaidRecord,
+  type LaidVoice,
+} from '@openartifactsai/motion-core';
 import type { StageOverlayContext } from '../player/overlays.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { agentName, editingShown, useWorking } from '../stores/working.ts';
@@ -169,6 +186,9 @@ function VoiceRecordingBar({ startedAt, length }: { startedAt: number; length: n
       <span className="tabular-nums text-chrome-muted">
         {clock((now - startedAt) / 1000)} / {clock(length)}
       </span>
+      <Button size="sm" onClick={dropVoiceTake} data-discard-voice="">
+        {uiText('Discard')}
+      </Button>
       <Button size="sm" variant="primary" icon={<Square className="size-3.5" />} onClick={stopVoiceTake} autoFocus data-stop-voice="">
         {words.STOP_RECORDING}
       </Button>
@@ -252,13 +272,14 @@ export function ReadAlongOverlay({ box, filmWidth, filmHeight }: StageOverlayCon
   const time = usePlayback((s) => s.time);
   const spoken = useVoiceover((s) => s.lines);
   const parts = useLaidParts();
+  const record = useLaidRecord();
   const camera = useRef<HTMLVideoElement>(null);
   const face = phase.kind === 'recording' ? phase.face : null;
   useEffect(() => {
     if (camera.current !== null) camera.current.srcObject = face;
   }, [face]);
   if (phase.kind !== 'recording') return null;
-  const list: ReadAlongLine[] = readAlongLines(spoken, parts);
+  const list: ReadAlongLine[] = readAlongLines(readingCues(record, parts, spoken), parts);
   const { now, said, next } = readAlongAt(list, time);
   const spot = face === null ? null : liveFaceSpot(filmWidth, filmHeight);
   const across = spot === null ? 0 : spot.w * box.width;

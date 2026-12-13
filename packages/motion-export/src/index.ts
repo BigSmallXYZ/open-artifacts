@@ -8,6 +8,7 @@ export type {
   ExportPhase,
   ExportProgress,
   ExportRunOptions,
+  MovieDestination,
   ExportedFile,
   FramePlan,
   HeldFrames,
@@ -26,6 +27,7 @@ export {
   isVideoHeight,
   planGifFrames,
   planVideoFrames,
+  videoBitrateWithinBudget,
   resolveGifPreset,
   resolveVideoSettings,
 } from './plan.ts';
@@ -33,6 +35,7 @@ export type { GifPlan, GifPreset, GifPresetName, VideoFramePlan, VideoHeight, Vi
 export { VideoPartError } from './clip/problem.ts';
 export type { VideoFileFacts, VideoPart, VideoPartProblem } from './clip/problem.ts';
 export { convertVideoPart, readVideoFile } from './clip/in-worker.ts';
+export { localAudio } from './clip/local-audio.ts';
 export { opusSoundAsWebm } from './clip/opus-sound.ts';
 export { silenceVideoSpans, silentFrames } from './clip/silence.ts';
 export type { ReadVideoOptions, StartVideoWorker, VideoPartOptions } from './clip/in-worker.ts';
@@ -84,3 +87,9 @@ export { SCORE_MIDI_FILE, sourceFolder } from './source/layout.ts';
 export type { SourceAsset, SourceFolder, SourceFolderInput, SourceFont, SourceModule } from './source/layout.ts';
 
 export { words as exportWords, formatLabels } from './words.ts';
+export { encodeSoundFile } from './clip/sound-file.ts';
+export { subtitleSamples, subtitlesText } from './subtitle-timing.ts';
+export type { SubtitleSample, TimedWords } from './subtitle-timing.ts';
+export { withSubtitles, subtitleLanguage } from './subtitle-track.ts';
+export { pictureOnly } from './clip/video-only.ts';
+export { FlashSequence } from './flash.ts';

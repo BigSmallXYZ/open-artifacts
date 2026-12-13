@@ -81,8 +81,8 @@ export const DESIGN_PLACE_FRAGMENT = /^#(?:page|artboard|play)-[^=&#\s]{1,400}$/
 /** A moment of a motion film: `#t<seconds>`, or `#watch-t<seconds>` to watch from there. The film opens at it. */
 export const MOMENT_FRAGMENT = /^#(?:watch-)?t\d{1,6}(?:\.\d{1,3})?$/;
 
-/** Where a motion film opens: a {@link MOMENT_FRAGMENT}, or `#watch` (the film with its editing tools hidden). */
-export const FILM_PLACE_FRAGMENT = /^#(?:watch|(?:watch-)?t\d{1,6}(?:\.\d{1,3})?)$/;
+/** A film can open a page, a version, watch mode or a specific frame. */
+export const FILM_PLACE_FRAGMENT = /^#(?:(?:page|version)-[a-z][a-z0-9]{0,15}(?:-(?:watch|(?:watch-)?t\d{1,6}(?:\.\d{1,3})?))?|watch|(?:watch-)?t\d{1,6}(?:\.\d{1,3})?)$/;
 
 /**
  * A view of a page artifact, `#<name>` in letters, digits and `._~-`. The names the Shell uses itself (`comment-…`,
@@ -334,7 +334,7 @@ export type ChromeCommand =
   | { cmd: 'goto_group'; group: string }
   /** A whiteboard opens the page with this id. */
   | { cmd: 'goto_board_page'; page: string }
-  /** A motion film goes to the moment its fragment names ({@link MOMENT_FRAGMENT}). */
+  /** Open a Motion page, version, or moment named by a {@link FILM_PLACE_FRAGMENT}. */
   | { cmd: 'goto_moment'; hash: string }
   /** A page artifact shows the view its fragment names ({@link PAGE_FRAGMENT}). */
   | { cmd: 'goto_anchor'; hash: string }
@@ -495,9 +495,9 @@ export type PageToShell =
   | { openArtifacts: 'copy_board_page_link'; page: string }
   /** Copy the link to a place on a design canvas (the Shell's address at a {@link DESIGN_PLACE_FRAGMENT}). */
   | { openArtifacts: 'copy_design_place_link'; hash: string }
-  /** Copy the link to a moment of a motion film (the Shell's address at a {@link MOMENT_FRAGMENT}). */
+  /** Copy the Shell URL for a Motion page, version, or moment ({@link FILM_PLACE_FRAGMENT}). */
   | { openArtifacts: 'copy_moment_link'; hash: string }
-  /** Where a motion film is: `#watch` while watching, `''` otherwise (the address then drops a film place). */
+  /** The selected Motion cut and watch mode. An empty fragment returns to the original with editing tools. */
   | { openArtifacts: 'film_place'; hash: string }
   /** Show or hide the embedding host's sidebar (only when `chrome_hello` said it has one). */
   | { openArtifacts: 'host_sidebar'; show: boolean }

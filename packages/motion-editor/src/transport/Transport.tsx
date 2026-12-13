@@ -1,19 +1,24 @@
 import { useContext, useLayoutEffect, useRef, type ReactElement, type ReactNode, type RefObject } from 'react';
-import { Maximize2, Minimize2, Pause, Play, Repeat, RotateCcw } from 'lucide-react';
+import { MessageSquarePlus, Maximize2, Minimize2, Pause, Play, Repeat, RotateCcw } from 'lucide-react';
 import { ChromeDivider, ToolButton } from '@openartifactsai/editor-kit/react';
 import { restart, togglePlay } from '../engine/actions.ts';
 import { toggleLoop, useLoopButton } from '../review/loop-span.ts';
 import { useFilm } from '../stores/film.ts';
-import { useFloatingTools } from '../timeline/strip-fit.ts';
+import { useFilmStrip, useFloatingTools } from '../timeline/strip-fit.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { useUi } from '../stores/ui.ts';
-import { useWorking } from '../stores/working.ts';
+import { setCommentMode, useComments } from '../comments/comments.ts';
+import { useEditTools } from '../edit-tools/slots.ts';
+import * as tools from '../edit-tools/words.ts';
+import { editingShown, useWorking } from '../stores/working.ts';
 import { fullscreenAvailable, toggleFullscreen } from './fullscreen.ts';
+import { PlayRowControls } from './PlayRow.tsx';
 import { MoreMenu } from './MoreMenu.tsx';
 import { useKeepBarFocus } from './keep-focus.ts';
 import { measured, SLIDER_ROOM, ToolbarPlaceContext, toolbarPlace, usePopupSide, useToolbarWidths, type ToolbarPlace } from './placement.ts';
 import { useToolbar, type ToolbarItem } from './slots.ts';
 import { TimeDisplay } from './TimeDisplay.tsx';
+import { CaptionSwitch } from '../captions/CaptionSwitch.tsx';
 import { VolumeControl } from './VolumeControl.tsx';
 import * as words from './words.ts';
 
@@ -88,6 +93,7 @@ function PlaybackControls({ divided = false }: { divided?: boolean }): ReactElem
       {divided ? <ChromeDivider /> : null}
       <TimeDisplay />
       <VolumeControl />
+      <CaptionSwitch />
     </>
   );
 }
@@ -126,8 +132,7 @@ function ActionControls(): ReactElement {
 }
 
 /**
- * The two bars over the top of the page, playback on the left and actions on the right, while they fit. With the
- * floating tools on, playback moves to the play row over the timeline and only the actions bar stays here.
+ * Playback on the left and actions on the right while both fit. Only the filmstrip gets a separate play row.
  */
 export function TopBars(): ReactElement | null {
   const place = useToolbarPlace();
@@ -137,6 +142,7 @@ export function TopBars(): ReactElement | null {
 
 function MeasuredTopBars(): ReactElement {
   const floating = useFloatingTools();
+  const strip = useFilmStrip();
   const playback = useRef<HTMLDivElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   const bars = useRef<HTMLDivElement>(null);
@@ -145,12 +151,12 @@ function MeasuredTopBars(): ReactElement {
   useKeepBarFocus(bars);
   return (
     <ToolbarPlaceContext.Provider value="top">
-      <div ref={bars} className="flex shrink-0 items-center justify-between gap-2 px-3 py-3">
-        {floating ? (
+      <div ref={bars} className="col-start-1 row-start-1 flex items-center justify-between gap-2 px-3 py-3">
+        {strip ? (
           <span />
         ) : (
-          <div ref={playback} role="toolbar" aria-label={words.PLAYBACK} className={BAR_CLASS} data-video-transport="">
-            <PlaybackControls divided />
+          <div ref={playback} role="toolbar" aria-label={words.PLAYBACK} className={BAR_CLASS} data-video-transport="" data-play-row={floating ? '' : undefined}>
+            {floating ? <PlayRowControls compact /> : <PlaybackControls divided />}
           </div>
         )}
         <div ref={actions} role="toolbar" aria-label={words.ACTIONS} className={BAR_CLASS} data-video-transport="">
@@ -168,15 +174,52 @@ export function Transport(): ReactElement | null {
   return <BottomBar />;
 }
 
+function PhoneActions(): ReactElement | null {
+  const writable = useWorking(editingShown);
+  const busy = useWorking((s) => (s.activity === 'working' ? tools.whileWorking(s.name) : null));
+  const commenting = useComments((s) => s.on);
+  const title = useEditTools((s) => s.tools.find((t) => t.id === 'title'));
+  const ready = useFilm((s) => s.stage === 'ready');
+  if (!writable) return null;
+  return (
+    <>
+      {title?.shown() ? title.render({ off: commenting ? tools.WHILE_COMMENTING : busy }) : null}
+      {ready && (
+        <ToolButton
+          label={tools.COMMENT}
+          tip={tools.COMMENT_TIP}
+          size="lg"
+          pressed={commenting}
+          icon={<MessageSquarePlus />}
+          data-comment-button=""
+          onClick={() => setCommentMode(!commenting, true)}
+        />
+      )}
+    </>
+  );
+}
+
 function BottomBar(): ReactElement {
+  const stacked = useToolbarWidths((s) => s.room !== null && s.room <= 540);
   const bar = useRef<HTMLDivElement>(null);
   useKeepBarFocus(bar);
   return (
     <ToolbarPlaceContext.Provider value="bottom">
-      <div ref={bar} role="toolbar" aria-label={words.PLAYBACK} className="@container flex h-12 shrink-0 items-center gap-0.5 px-2" data-video-transport="">
-        <PlaybackControls />
-        <span className="flex-1" />
-        <ActionControls />
+      <div
+        ref={bar}
+        role="toolbar"
+        aria-label={words.PLAYBACK}
+        className="@container motion-bottom-bar"
+        data-video-transport=""
+        data-phone-bands={stacked ? '' : undefined}
+      >
+        <div className="motion-play-tools">
+          <PlaybackControls />
+        </div>
+        <div className="motion-action-tools">
+          {stacked && <PhoneActions />}
+          <ActionControls />
+        </div>
       </div>
     </ToolbarPlaceContext.Provider>
   );

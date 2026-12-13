@@ -141,6 +141,7 @@ export {
   measureScoreGain,
   measureSpeechGain,
   renderFilmAudio,
+  mixExcerpt,
   renderScoreAlone,
 } from './offline.ts';
 export type { FilmAudioRender, FilmSound, FilmSoundInput, RenderOptions } from './offline.ts';
@@ -152,7 +153,7 @@ export type { FilmSoundPlayerOptions, SoundPlayerState } from './player.ts';
 
 export { FOOTAGE_DUCK_DB, lowerOf, placeFootage, samplesOf, useWithin } from './clips/footage.ts';
 export type { BufferMaker, Footage, FootagePiece } from './clips/footage.ts';
-export { footageGain, loadFootage } from './clips/load.ts';
+export { footageGain, loadFootage, MOST_FOOTAGE_FILE_BYTES } from './clips/load.ts';
 export type { FootageOptions } from './clips/load.ts';
 export { stretchChannels } from './clips/stretch.ts';
 export { hasVoices } from './offline.ts';

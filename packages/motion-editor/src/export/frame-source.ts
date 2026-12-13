@@ -49,14 +49,51 @@ function lendStage(engine: FilmEngine): () => Promise<void> {
   };
 }
 
-export function editorFrameSource(engine: FilmEngine): FrameSource {
+export interface FrameSelection {
+  excerpt?: { from: number; to: number; number?: number };
+  captions?: boolean;
+  fps?: number;
+}
+
+/** Name a single scene without losing its number when a long title reaches the file name limit. */
+export function selectionTitle(title: string, number?: number): string {
+  if (number === undefined) return title;
+  const base = Array.from(title).slice(0, 100);
+  const encoder = new TextEncoder();
+  while (encoder.encode(base.join('')).length > 210) base.pop();
+  return base.join('').trim() + ' ' + String(number).padStart(2, '0');
+}
+
+export function editorFrameSource(engine: FilmEngine, selection: FrameSelection = {}): FrameSource {
+  const { excerpt, captions, fps } = selection;
   return {
-    facts: filmFacts,
+    ...(excerpt ? { excerpt } : {}),
+    facts: () => {
+      const film = filmFacts();
+      if (!film) return null;
+      return {
+        ...film,
+        fps: Math.max(film.fps, fps ?? 0),
+        ...(excerpt ? { duration: playSeconds(excerpt.to - excerpt.from), title: selectionTitle(film.title, excerpt.number) } : {}),
+      };
+    },
     async frame(t, request) {
       if (!engine.stage.live) return { kind: 'unloaded' };
       try {
-        const answer = await engine.stage.pullFrame({ t, ...request, forFile: true, moreMs: EXPORT_SETTINGS.slowFrameS * 1000 });
-        return { kind: 'picture', svg: answer.svg, pw: answer.pw, ph: answer.ph, ...(answer.under === undefined ? {} : { under: answer.under }) };
+        const answer = await engine.stage.pullFrame({
+          t: excerpt ? playSeconds(Math.min(excerpt.to, excerpt.from + t)) : t,
+          ...request,
+          ...(captions === undefined ? {} : { captions }),
+          forFile: true,
+          moreMs: EXPORT_SETTINGS.slowFrameS * 1000,
+        });
+        return {
+          kind: 'picture',
+          svg: answer.svg,
+          pw: answer.pw,
+          ph: answer.ph,
+          ...(answer.under === undefined ? {} : { under: answer.under }),
+        };
       } catch (error) {
         return frameFailure(error);
       }

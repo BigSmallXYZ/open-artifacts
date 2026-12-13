@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/labels.ts';
 import { formatPlaybackTime, formatTenthsTime } from '../transport/time-format.ts';
 import * as words from './words.ts';
 
@@ -11,7 +12,7 @@ export function stageActionLabel(time: number, playing: boolean, from: number | 
 /** The keys the picture answers to, for a screen reader. Escape does nothing in full screen (it leaves full screen). */
 export function stageKeyHelp(playing: boolean, marked: boolean, escapeWorks: boolean): string {
   if (marked) return escapeWorks ? words.MARKED_HELP : words.MARKED_HELP_NO_ESCAPE;
-  return [words.RETURN_OR_SPACE, ...(playing ? [] : [words.ARROWS_CHANGE_MOMENT, words.R_MARKS_STRETCH])].join('; ');
+  return [words.RETURN_OR_SPACE, ...(playing ? [] : [words.ARROWS_CHANGE_MOMENT, words.R_MARKS_STRETCH, uiText('P selects a point or area')])].join('; ');
 }
 
 const nothingFocused = (doc: Document): boolean => doc.activeElement === null || doc.activeElement === doc.body || doc.activeElement === doc.documentElement;

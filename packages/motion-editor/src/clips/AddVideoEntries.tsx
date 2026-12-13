@@ -1,6 +1,8 @@
+import { uiText } from '../i18n/labels.ts';
 import { useLayoutEffect, type ReactElement } from 'react';
 import { handFocusBack } from './focus-back.ts';
-import { CircleDot, Clapperboard, Film, ImageIcon, Plus, Trash2 } from 'lucide-react';
+import { pickSounds } from '../media/sound-files.ts';
+import { AudioLines, CircleDot, Clapperboard, Film, ImageIcon, Plus, Trash2 } from 'lucide-react';
 import { isPhotoSceneId, splitGoesOn } from '@openartifactsai/motion-core';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, ToolButton } from '@openartifactsai/editor-kit/react';
 import { Button, MenuItem } from '@openartifactsai/ui';
@@ -49,6 +51,11 @@ export function AddMediaItems({ after }: { after: string | null }): ReactElement
           {recordWords.RECORD}
         </ChromeMenuItem>
       ) : null}
+      {laidParts().length > 0 && (
+        <ChromeMenuItem icon={<AudioLines />} onSelect={() => pickSounds()}>
+          {uiText('Sound file')}
+        </ChromeMenuItem>
+      )}
       <VoiceMenuItems />
     </>
   );

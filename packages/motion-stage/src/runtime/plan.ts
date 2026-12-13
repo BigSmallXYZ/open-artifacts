@@ -1,3 +1,5 @@
+import { easeControl } from './kit/controls.ts';
+
 /**
  * The player's runner for a painted film's plan (`W.plan`): eases, keyed values, the camera, one Layers row per
  * thing, and layers painted once per pixel scale. A plain object the film puts on `window.W` inherits these, so
@@ -43,6 +45,7 @@ export interface ThingPlace {
   y: number;
   w: number;
   h: number;
+  ghost?: number;
   turn: unknown;
   show: unknown;
   color: unknown;
@@ -75,6 +78,12 @@ export interface PlanDeps {
   canvas(w: number, h: number): CanvasRenderingContext2D;
   /** The film's own kit, for its frame size and scenes.json. */
   kit(): PlanKit;
+  adjustment?(name: string, scene?: string): number;
+  /** Collected while the first render tries the actual scene code. */
+  mark?(id: string): void;
+  tracking?(): boolean;
+  /** The explicit lens and the runner's implicit view share one transform. */
+  lens?(id: unknown, t: number, view: PlanCamera, explicit: boolean): PlanCamera;
 }
 
 /** The runner's names on `W`. A film may set its own; it should not use them for anything else. */
@@ -106,6 +115,30 @@ export function planEase(name: unknown, x: number): number {
 
 const isTrack = (value: unknown): value is readonly PlanKey[] => Array.isArray(value) && Array.isArray(value[0]);
 
+/** Only a short arrival can overshoot. An exit to zero must settle without reappearing. */
+function canRebound(from: PlanKey, to: PlanKey): boolean {
+  const seconds = to[0] - from[0];
+  return (
+    seconds > 0 &&
+    seconds <= 1.6 &&
+    /^(?:out|inOut)/.test(from[2] ?? '') &&
+    typeof from[1] === 'number' &&
+    typeof to[1] === 'number' &&
+    (from[1] < 0 || to[1] !== 0)
+  );
+}
+
+function inspectTrack(track: readonly PlanKey[], subject: boolean, mark: (id: string) => void): void {
+  let last: PlanKey | undefined;
+  for (const key of track) {
+    if (!Array.isArray(key)) continue;
+    if (last && last[1] !== key[1]) mark('_trails');
+    if (last && subject && canRebound(last, key)) mark('_bounce');
+    if (/^(?:in|out)/.test(key[2] ?? '')) mark('_ease');
+    last = key;
+  }
+}
+
 /** The object a call went through: the film's W, whose own eases and colors win. */
 interface Through {
   ease(name: unknown, x: number): number;
@@ -117,7 +150,7 @@ interface Through {
 }
 
 /** A track read at `t`: before its first key, the first value; past its last, the last. */
-export function keyedValue(track: unknown, t: number, via: Pick<Through, 'ease' | 'col'>, mix: PlanDeps['mix']): unknown {
+export function keyedValue(track: unknown, t: number, via: Pick<Through, 'ease' | 'col'>, mix: PlanDeps['mix'], bounce = 0, sharp = 0): unknown {
   if (!isTrack(track)) return track;
   const first = track[0];
   if (!first) return undefined;
@@ -126,8 +159,14 @@ export function keyedValue(track: unknown, t: number, via: Pick<Through, 'ease' 
     const to = track[i];
     const from = track[i - 1];
     if (!to || !from || t >= to[0]) continue;
-    const k = via.ease(from[2], (t - from[0]) / (to[0] - from[0]));
-    return typeof from[1] === 'number' && typeof to[1] === 'number' ? from[1] + (to[1] - from[1]) * k : mix(via.col(from[1]), via.col(to[1]), k);
+    const progress = (t - from[0]) / (to[0] - from[0]);
+    const curve = (p: number): number => via.ease(from[2], p);
+    const eased = /^(inOut|out|in)/.exec(from[2] ?? '')?.[1];
+    const rebound = bounce && canRebound(from, to) ? bounce : 0;
+    const k = eased && (sharp || rebound) ? easeControl(eased, progress, curve, sharp, rebound) : curve(progress);
+    if (typeof from[1] !== 'number' || typeof to[1] !== 'number') return mix(via.col(from[1]), via.col(to[1]), k);
+    const value = from[1] + (to[1] - from[1]) * k;
+    return bounce && from[1] >= 0 && to[1] >= 0 ? Math.max(0, value) : value;
   }
   return track[track.length - 1]?.[1];
 }
@@ -207,18 +246,43 @@ export function makePlanRunner(deps: PlanDeps, currentW: () => unknown): object 
     cutScenes = Array.isArray(list) ? list : [];
     return cutScenes;
   };
+  // A camera and a painted object can share a track. Only the latter takes the object's motion effects.
+  let reading: 'manual' | 'object' | 'camera' = 'manual';
+  function read<T>(kind: typeof reading, callback: () => T): T {
+    const previous = reading;
+    reading = kind;
+    try {
+      return callback();
+    } finally {
+      reading = previous;
+    }
+  }
   const runner = {
     ease(name: unknown, x: number): number {
-      return planEase(name, x);
+      if (reading === 'camera' || typeof name !== 'string' || !/^(?:in|out)/.test(name)) return planEase(name, x);
+      deps.mark?.('_ease');
+      const sharp = deps.adjustment?.('_ease') ?? 0;
+      const shape = name.startsWith('inOut') ? 'both' : name.startsWith('in') ? 'in' : 'out';
+      return easeControl(shape, x, (u) => planEase(name, u), sharp);
     },
     col(value: unknown): unknown {
       return typeof value === 'string' && !value.startsWith('#') ? deps.hex('var(--' + value + ')') : value;
     },
     key(this: unknown, track: unknown, t: number): unknown {
-      return keyedValue(track, t, viaOf(this, currentW), deps.mix);
+      if (!isTrack(track)) return track;
+      const subject = reading === 'object' && typeof track[0]?.[1] === 'number';
+      if (reading !== 'camera' && typeof track[0]?.[1] === 'number' && deps.mark && deps.tracking?.() !== false) {
+        inspectTrack(track, subject, deps.mark);
+      }
+      const via = viaOf(this, currentW);
+      if (reading === 'camera') return keyedValue(track, t, via, deps.mix);
+      // Shape progress once, before both the ease and the overshoot. A film can supply its own ease.
+      const plain = via.ease === runner.ease ? { ease: planEase, col: (value: unknown) => via.col(value) } : via;
+      return keyedValue(track, t, plain, deps.mix, subject ? deps.adjustment?.('_bounce') : 0, deps.adjustment?.('_ease'));
     },
     cam(this: unknown, id: unknown, t: number): PlanCamera {
-      return planCamera(viaOf(this, currentW), id, t, cut(), deps.kit().W);
+      const view = read('camera', () => planCamera(viaOf(this, currentW), id, t, cut(), deps.kit().W));
+      return deps.lens?.(id, t, view, reading === 'manual') ?? view;
     },
     run(this: unknown, kit: PlanKit, id: unknown, bg: PlanGround, draw: Record<string, unknown> = {}): (t: number) => void {
       const via = viaOf(this, currentW);
@@ -226,10 +290,36 @@ export function makePlanRunner(deps: PlanDeps, currentW: () => unknown): object 
       const things = scene.things ?? [];
       const rows = things.map((thing) => bg.thing(String(id) + '-' + thing.id, { label: thing.label, on: thing.on }, draw[thing.id] ?? (() => undefined)));
       return (t) => {
-        const cam = via.cam(id, t);
+        const cam = read('object', () => via.cam(id, t));
         things.forEach((thing, i) => {
           if (t < (thing.in ?? -Infinity) || t > (thing.out ?? Infinity)) return;
-          rows[i]?.(thingPlace(via, scene, thing, t, cam, kit));
+          const placeAt = (second: number): ThingPlace => {
+            const p = read('object', () => thingPlace(via, scene, thing, second, cam, kit));
+            if (Number(p.show) > 1 && deps.adjustment?.('_bounce')) p.show = 1;
+            return p;
+          };
+          const place = placeAt(t);
+          const tail = deps.adjustment?.('_trails') ?? 0;
+          if (tail) {
+            const earliest = Math.max(0, thing.in ?? 0);
+            for (let n = 5; n > 0; n--) {
+              const then = t - (n * tail) / 20;
+              if (then < earliest) continue;
+              const ghost = placeAt(then);
+              if (
+                Math.max(
+                  Math.abs(place.x - ghost.x),
+                  Math.abs(place.y - ghost.y),
+                  Math.abs(place.w - ghost.w),
+                  Math.abs(place.h - ghost.h),
+                  Math.abs(Number(place.turn) - Number(ghost.turn)),
+                ) > 0.5
+              ) {
+                rows[i]?.({ ...ghost, ghost: (6 - n) * 0.057 * Math.min(1, tail * 3) });
+              }
+            }
+          }
+          rows[i]?.(place);
         });
       };
     },

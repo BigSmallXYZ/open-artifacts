@@ -3,12 +3,15 @@
  * fields show in the Properties panel.
  */
 
+import { uiText } from '../i18n/labels.ts';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { bendLine } from '@openartifactsai/motion-core';
 import { Film, Trash2, X } from 'lucide-react';
 import { Button, ColorPicker, IconButton, ScrubNumberField, Segmented, Tooltip, cn, type ColorSwatch } from '@openartifactsai/ui';
 import {
   laidVideosLeftOutWhy,
+  pitchFile,
   DEFAULT_LAID_WEIGHT,
   MAX_LAID_ROUND,
   MAX_LAID_WEIGHT,
@@ -106,6 +109,38 @@ function LineEnds({ item }: { item: LaidItem }): ReactElement {
   };
   return (
     <Group title={words.ENDS}>
+      <WideRow label={uiText('Line')}>
+        <Segmented
+          aria-label={uiText('Line shape')}
+          value={item.bend ? 'curved' : 'straight'}
+          options={[
+            { value: 'straight', label: uiText('Straight') },
+            { value: 'curved', label: uiText('Curved') },
+          ]}
+          onChange={(v) => changeItem(item.id, uiText('Line shape'), (now) => bendLine(now, v === 'curved' ? { u: 0.5, v: -0.2 } : undefined))}
+        />
+      </WideRow>
+      {item.bend &&
+        (['u', 'v'] as const).map((key) => {
+          const label = key === 'u' ? uiText('Curve at') : uiText('Bend');
+          return (
+            <Row key={key} label={label}>
+              <ScrubNumberField
+                aria-label={label}
+                value={Math.round(item.bend![key] * 1000) / 10}
+                min={key === 'u' ? -25 : -75}
+                max={key === 'u' ? 125 : 75}
+                step={1}
+                unit="%"
+                onCommit={(value) =>
+                  void changeItem(item.id, uiText('Line shape'), (now) =>
+                    bendLine(now, { ...(now.bend ?? { u: 0.5, v: -0.2 }), [key]: value / 100 }),
+                  )
+                }
+              />
+            </Row>
+          );
+        })}
       {field('start', 'x')}
       {field('start', 'y')}
       {field('end', 'x')}
@@ -277,6 +312,7 @@ export function LaidFields({ item, show = 'all', onClose }: { item: LaidItem; sh
   const stroke = item.kind === 'shape' && isStrokeShape(item.shape);
   const setBox = (next: LaidBox, said: string): void => void changeItem(item.id, words.MOVE_LAID, (now) => ({ ...now, box: fitBox(next) }), said);
   const sounds = item.kind === 'video' || item.kind === 'sound';
+  const sourceLength = useFilm((s) => s.film?.assets.find((asset) => asset.name === item.asset)?.dur);
   const clockParts = useFilm((s) => s.clock?.parts ?? null);
   const drift = clockParts !== null && soundOutOfStep(item, clockParts);
   const record = useLaidRecord();
@@ -317,8 +353,8 @@ export function LaidFields({ item, show = 'all', onClose }: { item: LaidItem; sh
             unit="s"
             step={0.1}
             min={0.1}
-            max={laidDurationLimit(item)}
-            onCommit={(value) => void changeItem(item.id, words.RETIME_LAID, (now) => setLaidDuration(now, value), words.lasts(value))}
+            max={laidDurationLimit(item, sourceLength)}
+            onCommit={(value) => void changeItem(item.id, words.RETIME_LAID, (now) => setLaidDuration(now, value, sourceLength), words.lasts(value))}
           />
         </Row>
         {sounds ? (
@@ -329,11 +365,15 @@ export function LaidFields({ item, show = 'all', onClose }: { item: LaidItem; sh
               unit="s"
               step={0.1}
               min={0}
-              onCommit={(value) => void changeItem(item.id, words.CHANGE_LAID, (now) => setLaidFrom(now, value))}
+              onCommit={(value) => void changeItem(item.id, words.CHANGE_LAID, (now) => setLaidDuration(setLaidFrom(now, value, sourceLength), now.dur, sourceLength))}
             />
           </Row>
         ) : null}
         {item.kind === 'sound' ? <VolumeRow item={item} /> : null}
+        {item.kind === 'sound' && !isLaidTake(item) && !item.of ? <Row label={uiText('Pitch')}>
+          <ScrubNumberField aria-label={uiText('Pitch')} value={item.pitch ?? 0} step={1} min={-12} max={12}
+            onCommit={(n) => void changeItem(item.id, uiText('Pitch sound'), (now) => pitchFile(now,n))} />
+        </Row> : null}
         {drift ? (
           <p className="text-[11px] text-chrome-muted" data-laid-drift="">
             {words.OUT_OF_STEP}

@@ -10,9 +10,27 @@ export interface AnchorView {
 }
 
 /** Where a comment points on the film; its times are the film's own seconds. */
+const TRACKS = {
+  scenes: 'Scenes',
+  captions: 'Captions',
+  clips: 'Clip audio',
+  music: 'Music',
+  effects: 'Sound effects',
+  voice: 'Voiceover',
+} as const;
+export function trackName(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  if (Object.hasOwn(TRACKS, value)) return TRACKS[value as keyof typeof TRACKS];
+  const match = /^(title|laid|sound)-([a-z0-9]{1,12})$/.exec(value);
+  if (!match) return null;
+  const [, what, id] = match;
+  return what === 'title' ? `Title ${id} in hand-titles.json` : what === 'sound' ? `Audio of ${id} in laid.json` : `Object ${id} in laid.json`;
+}
+
 export type CommentAnchor =
   | {
       kind: 'point';
+      on?: string;
       t: FilmSeconds;
       /** Fractions of the frame, from its top-left corner. */
       x: number;
@@ -23,7 +41,7 @@ export type CommentAnchor =
       ink?: readonly string[];
       view?: AnchorView;
     }
-  | { kind: 'range'; from: FilmSeconds; to: FilmSeconds; view?: AnchorView };
+  | { kind: 'range'; on?: string; from: FilmSeconds; to: FilmSeconds; view?: AnchorView };
 
 /** What an anchor needs of the clock; `null` when the film plays at its own lengths. */
 export type AnchorClock = Pick<FilmClock, 'toFilm' | 'toPlay'> | null;
@@ -97,6 +115,7 @@ const fourDigits = (fraction: number): string => String(Math.min(9999, Math.roun
 /** The anchor as the comment stores it: `animation-v1:nth-of-type(1) > at-12400ms:nth-of-type(1) > x0500-y0250:…`. */
 export function encodeAnimationAnchor(anchor: CommentAnchor): string {
   const segments = [ANCHOR_ROOT];
+  const track = trackName(anchor.on) !== null ? ['on-' + anchor.on + FIRST] : [];
   switch (anchor.kind) {
     case 'point': {
       const x = unitFraction(anchor.x);
@@ -104,7 +123,7 @@ export function encodeAnimationAnchor(anchor: CommentAnchor): string {
       segments.push(`at-${anchorMs(anchor.t)}ms:nth-of-type(1)`, `x${fourDigits(x)}-y${fourDigits(y)}:nth-of-type(1)`);
       if (anchor.box !== undefined) {
         segments.push(`w${fourDigits(Math.min(unitFraction(anchor.box.w), 1 - x))}-h${fourDigits(Math.min(unitFraction(anchor.box.h), 1 - y))}:nth-of-type(1)`);
-        const room = MAX_ANCHOR_SEGMENTS - segments.length - viewSegments(anchor.view).length;
+        const room = MAX_ANCHOR_SEGMENTS - segments.length - viewSegments(anchor.view).length - track.length;
         for (const mark of (anchor.ink ?? []).slice(0, Math.max(0, room))) segments.push(mark + FIRST);
       }
       break;
@@ -117,7 +136,7 @@ export function encodeAnimationAnchor(anchor: CommentAnchor): string {
       return never;
     }
   }
-  segments.push(...viewSegments(anchor.view));
+  segments.push(...track, ...viewSegments(anchor.view));
   return segments.join(ANCHOR_SEPARATOR);
 }
 
@@ -131,8 +150,14 @@ export function decodeAnimationAnchor(path: unknown): CommentAnchor | null {
   if (at === null) return null;
   const t = filmSeconds(Number(at[1]) / 1000);
   const view = readView(segments.slice(2));
-  const inView = view === undefined ? {} : { view };
+  const on = segments
+    .slice(3)
+    .map(bare)
+    .find((k) => k?.startsWith('on-') && trackName(k.slice(3)))
+    ?.slice(3);
+  const inView = { ...(view === undefined ? {} : { view }), ...(on ? { on } : {}) };
   const to = TO_PATTERN.exec(segments[2]!);
+  if (to && Number(to[1]) >= Number(at[1]) && Number(to[1]) - Number(at[1]) < MIN_RANGE_ANCHOR_MS) return null;
   if (to !== null) return { kind: 'range', from: t, to: filmSeconds(Number(to[1]) / 1000), ...inView };
   const xy = XY_PATTERN.exec(segments[2]!);
   if (xy === null) return null;
@@ -174,7 +199,7 @@ export function makeRangeCommentAnchor(from: PlaySeconds, to: PlaySeconds, clock
   const playB = anchorMs(b);
   const filmA = anchorMs(toFilmAnchorTime(clock, a));
   const filmB = anchorMs(toFilmAnchorTime(clock, b));
-  if (playB - playA < MIN_RANGE_ANCHOR_MS || filmB - filmA < MIN_RANGE_ANCHOR_MS) return null;
+  if (playB - playA < MIN_RANGE_ANCHOR_MS || (filmB >= filmA && filmB - filmA < MIN_RANGE_ANCHOR_MS)) return null;
   return { kind: 'range', from: filmSeconds(filmA / 1000), to: filmSeconds(filmB / 1000) };
 }
 
@@ -200,6 +225,12 @@ export function describeAnimationAnchor(
   versionOrder: readonly (string | null)[] = [],
 ): { label: string; detail: string } {
   const plain = describeMoment(anchor, clock);
+  const track = trackName(anchor.on);
+  if (track) {
+    plain.label += ' \u00b7 ' + track;
+    if (anchor.kind === 'point') plain.detail = plain.detail.replace(/, the point at .+$/, '');
+    plain.detail += ' on the timeline (' + track + ')';
+  }
   const view = anchor.view;
   if (view === undefined) return plain;
   const shape = shapeOfName(view.ratio);
@@ -248,6 +279,7 @@ function describeMoment(anchor: CommentAnchor, clock: AnchorClock): { label: str
 
 /** The short position shown on a comment's marker: `0:12 · x 50% y 25%`, `0:12–0:15`. */
 export function describeAnchorPosition(anchor: CommentAnchor, clock: AnchorClock = null): string {
+  if (trackName(anchor.on) !== null) return describeAnimationAnchor(anchor, clock).label;
   switch (anchor.kind) {
     case 'point': {
       const at = formatMs(anchorMs(toPlaybackAnchorTime(clock, anchor.t)));

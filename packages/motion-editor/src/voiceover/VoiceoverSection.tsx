@@ -15,6 +15,7 @@ import { moveVoiceLine } from './move.ts';
 import { movableTakes } from './narration-code.ts';
 import { useLaidRecord } from '../laid/state.ts';
 import { recordVoiceChanges, voiceRequestFor } from './record.ts';
+import { NarratorPicker } from './NarratorPicker.tsx';
 import { useVoiceover } from './store.ts';
 import * as words from './words.ts';
 
@@ -50,6 +51,7 @@ function VoiceoverLines({ lines }: { lines: readonly VoiceoverLine[] }): ReactEl
   return (
     <FoldSection fold="voice" title={words.VOICEOVER}>
       <div data-voiceover="" className="flex flex-col gap-2">
+        <NarratorPicker locked={still || asked || pending !== null} keys={keys} />
         {lines.map((line, index) => (
           <LineField
             key={keys[index]}

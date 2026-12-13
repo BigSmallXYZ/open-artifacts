@@ -31,7 +31,21 @@ import { useFilm } from '../stores/film.ts';
 import { agentName, editingShown, useWorking } from '../stores/working.ts';
 import type { LaneContext } from '../timeline/lanes.ts';
 import { voiceClock } from '../voiceover/lines.ts';
-import { BAND_KEEP_SELECTOR, bandRow, changeBand, dropTake, moduleNames, openBandCard, pickBand, removeBand, showWaveRows, useScoreBands, type BandCard, type BandWave } from './state.ts';
+import { BandTiming, EffectFields, EffectMarkers } from './EffectFields.tsx';
+import {
+  BAND_KEEP_SELECTOR,
+  bandRow,
+  changeBand,
+  dropTake,
+  moduleNames,
+  openBandCard,
+  pickBand,
+  removeBand,
+  showWaveRows,
+  useScoreBands,
+  type BandCard,
+  type BandWave,
+} from './state.ts';
 import * as words from './words.ts';
 
 /** A volume typed or stepped is written this long after the last change, so a run of steps is one undo step. */
@@ -142,6 +156,7 @@ function BandRow({
           {inner}
         </button>
       )}
+      {band === 'effects' && press && !off ? <EffectMarkers context={context} locked={press.locked} /> : null}
     </div>
   );
 }
@@ -383,7 +398,17 @@ function BandCardView({ card, takes, broken, record, blocked }: { card: BandCard
           <span className="min-w-0 flex-1 truncate text-sm font-medium">{words.bandName(band)}</span>
           <IconButton size="sm" label={words.CLOSE} icon={<X />} noTooltip onClick={close} />
         </div>
-        <BandFields band={band} takes={takes} record={record} blocked={blocked} note={musicShown && broken !== null ? words.variationBroken(broken, agentName()) : null} ask={ask} />
+        {band === 'effects' ? <EffectFields card={card} blocked={blocked !== null} /> : null}
+        {!card.cue && (
+          <BandFields
+            band={band}
+            takes={takes}
+            record={record}
+            blocked={blocked}
+            note={musicShown && broken !== null ? words.variationBroken(broken, agentName()) : null}
+            ask={ask}
+          />
+        )}
       </div>
     </Popover>
   );
@@ -463,6 +488,7 @@ function BandFields({
             onCommit={(value) => holdVolume(value, true)}
           />
         </Row>
+        <BandTiming record={record} band={band} disabled={locked || off} />
       </fieldset>
       {note !== null ? <span className="px-4 py-1 text-xs text-fg-muted">{note}</span> : null}
       <div className="flex flex-wrap items-center gap-2 px-4 pt-2 pb-3">

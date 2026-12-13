@@ -1,4 +1,7 @@
 export const EXPORT_SETTINGS = {
+  scenes:true,
+  captions:true,
+  diskFromS:60,
   maxMb: 48,
   maxMbRange: [16, 1024],
   roomyMaxMb: 48,
@@ -101,7 +104,7 @@ export function sceneStickPx(value: unknown): number {
 
 export type SceneTrimSetting = 'on' | 'edges' | 'off';
 
-export const SHAPE_SETTINGS = { label: true, afterExport: 'none' } as const;
+export const SHAPE_SETTINGS = { label: true, afterExport: 'both' } as const;
 
 /** Versions of a film: how many it may have, the first counted (2 to 32), and how many copies "Ask the agent for variations" makes (1 to 3). */
 export const VERSION_SETTINGS = { most: 8, variations: 3 } as const;
@@ -127,7 +130,7 @@ export interface TimelineSettings {
 export const TIMELINE_SETTINGS: TimelineSettings = {
   rows: true,
   move: true,
-  cards: 'thumbs',
+  cards: 'names',
   strip: true,
   stripPx: 160,
   stripPxRange: [80, 360],
@@ -137,8 +140,8 @@ export const TIMELINE_SETTINGS: TimelineSettings = {
 
 export interface ToolbarSettings {
   /**
-   * Film mode: the play buttons sit in a row over the timeline (with volume, loop and zoom), and the editing tools
-   * float under the stage. Off: playback floats over the stage with the other actions.
+   * Give editing tools their own bar. With scene names it goes below the timeline and playback stays on top.
+   * With a filmstrip the tools and playback both sit above the timeline.
    */
   floating: boolean;
 }
@@ -167,7 +170,7 @@ export const FONT_SETTINGS = {
   fileMs: 2500,
   lateMs: 15_000,
   lateMsRange: [0, 30_000],
-  rows: 'cards',
+  rows: 'slots',
   seenBp: 10,
   offer: null,
 } as const;
@@ -196,13 +199,13 @@ export const GIF_SETTINGS = {
   small: { shortSide: 270, delayCs: 10 },
 } as const;
 
-export const CODE_SETTINGS = { folder: false, phones: false, maxMb: 64, fonts: 'licensed' } as const;
+export const CODE_SETTINGS = { folder: 'editors', phones: true, maxMb: 64, fonts: 'licensed' } as const;
 
 export const MISC_SETTINGS = {
-  smoothRestart: false,
-  phoneEditing: false,
+  smoothRestart: true,
+  phoneEditing: true,
   phoneBar: 'banded',
-  agentEditsPresence: false,
+  agentEditsPresence: true,
 } as const;
 
 /** A number kept in its range; a value that is not a finite number gives the fallback. */

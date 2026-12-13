@@ -3,6 +3,7 @@
  * and where the film uses it: scenes whose code names it and laid items that show it, by when they start.
  */
 
+import { playbackRef } from '../footage/files.ts';
 import { SCENES_MODULE, isLaidTake, isPageAddedFile, isUnsplitModule, namesFile, recordingPiece, laidFilmEnd, laidStart, type ClockPart, type FilmAsset, type FilmModule, type LaidItem, type LaidPart } from '@openartifactsai/motion-core';
 
 export type MediaKind = 'image' | 'video' | 'voice';
@@ -55,6 +56,7 @@ export function mediaItems(film: MediaFilm, parts: readonly ClockPart[], laidPar
   const end = laidFilmEnd(laidParts, laid, (name) => film.assets.find((asset) => asset.name === name)?.mime.startsWith('video/') === true);
   const items: MediaItem[] = [];
   for (const asset of film.assets) {
+    if (asset.name.endsWith('.sound.mp4')) continue;
     const image = asset.mime.startsWith('image/');
     const piece = recordingPiece(asset.name);
     if ((!image && !asset.mime.startsWith('video/')) || (piece !== null && piece.piece !== '1')) continue;
@@ -86,7 +88,7 @@ export function mediaItems(film: MediaFilm, parts: readonly ClockPart[], laidPar
       uses: [...inScenes, ...onTop.map((use) => ({ at: use.at, dur: use.item.dur }))].sort((a, b) => a.at - b.at),
       elsewhere: namesFile(film.script, asset.name) || others.some((module) => moduleNames(module, asset.name)) || (parts.length === 0 && laid.some((item) => item.asset === asset.name)),
       pieces: files.filter((file) => recordingPiece(file.name)?.piece !== 'face'),
-      lays: piece === null && !voice && fetchable(asset.ref),
+      lays: piece === null && !voice && fetchable(playbackRef(asset)),
     });
   }
   const order = (item: MediaItem): number => item.uses[0]?.at ?? (item.elsewhere ? Number.MAX_SAFE_INTEGER - 1 : Number.MAX_SAFE_INTEGER);

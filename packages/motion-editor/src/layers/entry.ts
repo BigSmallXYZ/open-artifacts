@@ -16,6 +16,7 @@ import {
 
 /** What the stage says of how the film itself draws a thing, as far as entries go (a `LayerLook` or an `AskedLook`). */
 export interface EntryLook {
+  variants?: import('@openartifactsai/motion-stage/protocol').AskedLook['variants'];
   cls: string;
   kin: string | null;
   /** For a g in an svg: what a hide on it is also found by. */
@@ -155,9 +156,19 @@ type Value = string | number | null;
  * The change that sets `property` to `v` on a thing whose film value is `was`: the pair, or a taking back (null) when
  * `v` is what the film gives anyway.
  */
-export function pairChange(property: RetouchProperty, was: Value | undefined, v: Value): RetouchChange | null {
+export function appliesAcrossWords(look: EntryLook, property: RetouchProperty, layer?: RetouchLayer | null): boolean {
+  const previous = layer?.[property];
+  if (previous && 'all' in previous && previous.all === 1) return true;
+  const values = look.variants;
+  if (!values) return false;
+  if (values.relative.some(key => key === property)) return true;
+  return (property === 'ink' || property === 'weight' || property === 'italic' || property === 'px') && values[property].length > 0;
+}
+
+export function pairChange(property: RetouchProperty, was: Value | undefined, v: Value, all = false): RetouchChange | null {
   if (property === 'hidden') return { property, value: v === 1 ? { was: 0, v: 1 } : null };
   if (v === null || was === undefined || was === null) return v === null ? ({ property, value: null } as RetouchChange) : null;
+  if (all) return { property, value: { was, v, all: 1 } } as RetouchChange;
   if (v === was) return { property, value: null } as RetouchChange;
   return { property, value: { was, v } } as RetouchChange;
 }

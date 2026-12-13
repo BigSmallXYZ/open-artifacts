@@ -107,7 +107,8 @@ export function useShownStripHeight(): number {
 
 /** How much taller than its default the person made the strip. */
 export function useStripGrowth(): number {
-  return Math.max(0, useShownStripHeight() - stripDefault(useLowStrip()));
+  const growth = useShownStripHeight() - stripDefault(useLowStrip());
+  return TIMELINE_SETTINGS.cards === 'names' ? 0 : Math.max(0, growth);
 }
 
 /**

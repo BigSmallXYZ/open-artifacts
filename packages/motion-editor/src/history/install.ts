@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/labels.ts';
 import { createElement } from 'react';
 import { create } from 'zustand';
 import { wireVersionHistory } from '@openartifactsai/editor-kit';
@@ -32,7 +33,7 @@ export function startFilmHistory(): () => void {
     id: 'history',
     group: MORE_GROUP.undo,
     order: 1,
-    render: () => createElement(MenuItem, { onSelect: toggle, children: 'Version history' }),
+    render: () => createElement(MenuItem, { onSelect: toggle, children: uiText('Version history') }),
   });
   return () => {
     stop();

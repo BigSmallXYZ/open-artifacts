@@ -1,7 +1,7 @@
 import { createElement, type ReactElement } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
 import { MenuItem } from '@openartifactsai/ui';
-import { TIMELINE_SETTINGS, isVideoSceneId } from '@openartifactsai/motion-core';
+import { TIMELINE_SETTINGS } from '@openartifactsai/motion-core';
 import { shortcuts } from '../keyboard/registry.ts';
 import { useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
@@ -23,7 +23,7 @@ function moveAndFollow(index: number, step: -1 | 1): void {
 
 function MoveItems({ span }: SceneMenuContext): ReactElement | null {
   const count = useFilm((s) => s.clock?.parts.length ?? 0);
-  if (span.key === null || !isVideoSceneId(span.key)) return null;
+  if (span.key === null) return null;
   return (
     <>
       {span.index > 0 ? (

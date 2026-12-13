@@ -1,3 +1,6 @@
+import { FootageMenu } from '../footage/Links.tsx';
+import { useLocalVideos } from '../clips/local-videos.ts';
+import { ClipMusic } from '../music/ClipMusic.tsx';
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type WheelEvent } from 'react';
 import { Grid2x2, LoaderCircle, Plus, RectangleHorizontal } from 'lucide-react';
 import { announce } from '@openartifactsai/editor-kit';
@@ -28,6 +31,7 @@ import { currentIndex, gridOffered, MAKING_WIDTH, rovingIndex, stripShows, TILE_
 import { openCustomRatio } from './CustomRatioDialog.tsx';
 import { customRatiosFull, sizeLabel } from './custom-ratio.ts';
 import { openRename } from './RenameDialog.tsx';
+import { PageDestination, Pages } from './Pages.tsx';
 import { useVersions } from './store.ts';
 import { useViewStill, useViewWash } from './stills.ts';
 import { washStyle, type FilmWash } from '../blank/wash.ts';
@@ -250,6 +254,7 @@ export function VersionGroupItems({ group, order }: { group: ViewGroup; order: R
       <MenuItem data-version-row="duplicate" onSelect={() => duplicateVersion(version)} disabled={copyHeld !== null} title={copyHeld ?? undefined}>
         {words.DUPLICATE}
       </MenuItem>
+      {version ? <PageDestination version={version} /> : null}
       {moves.map(([by, label]) => (
         <MenuItem key={by} data-version-row={by < 0 ? 'earlier' : 'later'} onSelect={() => moveVersion(version, by)} disabled={moveOff !== null} title={moveOff ?? undefined}>
           {label}
@@ -319,12 +324,14 @@ function shownLabel(model: StripModel, tile: FilmViewTile): string {
 }
 
 /** The row over the stage: a tile for each version and aspect ratio, the "+" that asks for more, the layout toggle. */
-export function ViewStrip(): ReactElement | null {
+export function ViewStrip({ inset }: { inset: number | undefined }): ReactElement | null {
   const model = useStrip();
   const view = useVersions((s) => s.view);
   const waiting = useVersions((s) => s.waiting);
   const openColors = useViewWash(view);
   const canChange = useCanChange();
+  const localFiles = useLocalVideos((s) => s.rows.length > 0);
+  const multiplePages = useVersions((s) => s.versions.records.some((record) => !!record.page));
   const held = useHeld();
   const working = useWorking((s) => s.activity === 'working');
   const root = useRef<HTMLDivElement>(null);
@@ -338,7 +345,7 @@ export function ViewStrip(): ReactElement | null {
   const picks = model.missing.filter((shape) => !waiting.some((one) => sameShape(one, shape)));
   // Another ratio can always be typed in, so the "+" is there whenever the film may change.
   const canAdd = canChange;
-  if (!stripShows(model, waiting, canAdd)) return null;
+  if (!localFiles && !multiplePages && !stripShows(model, waiting, canAdd)) return null;
   const openGroup = model.groups?.find((group) => group.version === view.version) ?? null;
 
   const menuFor = (group: ViewGroup | null): OpenMenu | null =>
@@ -404,8 +411,18 @@ export function ViewStrip(): ReactElement | null {
     ));
   };
 
+  // Keep multi-version and footage controls on their own line, with the full width for their tiles.
+  const inline = inset !== undefined && !localFiles && !multiplePages && !gridOffered(model) && waiting.length === 0;
   return (
-    <div ref={root} data-ratio-strip="" className="flex h-12 shrink-0 items-center justify-center gap-2.5 overflow-x-auto px-3">
+    <div
+      ref={root}
+      data-ratio-strip=""
+      style={inline ? { gridArea: '1 / 1', marginInline: inset } : undefined}
+      className="flex h-12 items-center justify-center-safe gap-2.5 overflow-x-auto px-3"
+    >
+      {versionsOn ? <Pages editable={canChange} /> : null}
+      {localFiles && <FootageMenu />}
+      {canChange && <ClipMusic />}
       {gridOffered(model) ? <GridToggle className="mr-2" /> : null}
       {model.groups === null ? (
         <div role="radiogroup" aria-label={words.ASPECT_RATIOS} className="flex items-center gap-2.5">

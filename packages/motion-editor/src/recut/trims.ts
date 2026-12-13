@@ -4,9 +4,16 @@
  * has changed it since.
  */
 
+import { uiText } from '../i18n/labels.ts';
 import { announce } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import {
+  TUNED_MODULE,
+  HAND_TITLES_MODULE,
+  LAID_MODULE,
+  parseLaidRecord,
+  parseHandTitles,
+  readTuning,
   RECUT_MODULE,
   SCENE_SETTINGS,
   freeSplitId,
@@ -31,6 +38,7 @@ import { moduleDocuments, writeStep, type StepSays } from '../clips/edits.ts';
 import { sceneClip } from '../clips/scene-clip.ts';
 import { useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
+import { useVoiceover } from '../voiceover/store.ts';
 import { useWorking } from '../stores/working.ts';
 import { readRecord, refusesLaterRecord } from '../tweaks/record-documents.ts';
 import { clockParts, listedPieces, listedScenes } from './actions.ts';
@@ -75,7 +83,9 @@ export function partTrim(index: number): { from: number; to: number; whole: numb
   const parts = trimParts();
   const part = parts[index];
   const start = clockParts()[index]?.filmStart ?? 0;
-  const limits = trimLimits(parts, index, start);
+  const clock = useFilm.getState().clock;
+  const spoken = clock ? (useVoiceover.getState().lines ?? []).map((line) => ({ at: clock.toFilm(line.at), dur: line.dur })) : [];
+  const limits = trimLimits(parts, index, start, spoken);
   if (part === undefined || limits === null) return null;
   const from = part.trimFrom ?? 0;
   return { from, to: from + part.filmDur, whole: wholeLength(part), limits };
@@ -84,6 +94,20 @@ export function partTrim(index: number): { from: number; to: number; whole: numb
 /** Shows only seconds `from` to `to` of the part's whole scene; all of it again for its whole length. */
 export function trimPart(index: number, from: number, to: number): boolean {
   if (!isDrawnPart(index)) return false;
+  if (useWorking.getState().activity === 'working') {
+    sayWhy(uiText('Wait for the current changes to finish before trimming.'));
+    return false;
+  }
+  const range = partTrim(index)?.limits;
+  if (range && (from > range.start[1] + 1e-3 || to < range.end[0] - 1e-3)) {
+    const bare = trimLimits(trimParts(), index);
+    sayWhy(
+      bare && (range.start[1] < bare.start[1] || range.end[0] > bare.end[0])
+        ? uiText('A voiceover line plays there. Move the line first.')
+        : words.CANT_TRIM,
+    );
+    return false;
+  }
   if (!recutUpToDate()) {
     toast.add({ title: words.STILL_UPDATING });
     return false;
@@ -137,6 +161,12 @@ function splitWith(index: number, write: boolean): words.SplitWhy | null {
   const now = record();
   const listed = listedPieces();
   const id = partSceneId(part);
+  if (readRecord(TUNED_MODULE, readTuning).some((row) => row.scene === id)) return 'controls';
+  if (
+    readRecord(HAND_TITLES_MODULE, parseHandTitles).some((row) => row.scene === id) ||
+    readRecord(LAID_MODULE, parseLaidRecord).items.some((row) => row.scene === id || row.of === id)
+  )
+    return 'layers';
   const newId = id === null || listed === null ? null : freeSplitId(id, takenSceneIds(now, listed));
   if (newId === null || listed === null) return 'other';
   const result = splitRecutPart(now, trimParts(), index, at, newId, listed);

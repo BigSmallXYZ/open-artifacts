@@ -29,7 +29,8 @@ kit.scene('field', {
 ```
 
 - **Each scene has one backdrop, inside its `.ground`.** Write the markup first, then call `FX.backdrop(kit, { into: ground, flat, label })`: `label` names the backdrop in Layers, and `flat` is a CSS color that stands in wherever the picture can't be drawn.
-- **`bg.paint((c, d, f) => …)` hands back a function.** Every `render` calls it, and anything the picture depends on goes in as plain values. Inside, `c` is the 2D context, scaled to film pixels (x runs 0 to `f.W`, y runs 0 to `f.H`); `d` is the value you handed in; `f` holds `{W, H, pw, ph, px, T}` — the size in real pixels (`pw`, `ph`), the number of real pixels per film pixel (`px`), and the whole film's clock (`T`). A step made with `bg.paint(fn, { still: true })` is redrawn only when `d` changes, and such a step must not read `f.T`.
+- **`bg.paint((c, d, f) => …)` hands back a function.** Every `render` calls it, and anything the picture depends on goes in as plain values. Inside, `c` is the 2D context, scaled to film pixels (x runs 0 to `f.W`, y runs 0 to `f.H`); `d` is the value you handed in; `f` holds `{W, H, pw, ph, px, T}` — the size in real pixels (`pw`, `ph`), the number of real pixels per film pixel (`px`), and the whole film's clock (`T`). When you paste a scene, `f.T` follows its original timeline. Use `bg.paint(fn, { still: true })` for work independent of time. Pass every varying input in `d`. A keyed `kit.control` or a `kit.controlSum` read inside the callback makes even a still layer follow the timeline. Size, color and effect changes can also trigger a redraw.
+- **Color the painted surface.** Call `bg.grade({ warmth: 0.2, exposure: -0.3 })` inside `render` for a warmer, darker frame. Omit it on the next frame to clear the effect. The last call in a frame applies to the whole backdrop, leaving text and other scene layers alone. Values default to zero. `exposure` ranges from -2 to 2 stops. `warmth`, `tint`, `saturation` and `contrast` take -1 to 1. `fade`, `vignette` and `grain` take 0 to 1. Grain changes 24 times per second. On a device without WebGL, the original painting remains visible.
 - **Call order is drawing order.** Whatever `render` calls first ends up furthest back: first a paint for the background, then the things, then a paint for the foreground that also carries the finish.
 - **A frame depends on its time and nothing else.** Frames can be asked for in any order, so nothing passes from one frame to the next but the pictures painted once (below). Keep `Date`, `Math.random`, timers and the network out; for randomness, seed `FX.rng(seed)` inside the draw.
 - **One throw and the scene is its flat color for good.** A paint or thing that throws once is never drawn again. So no radius below 0, no value that isn't finite, gradient stops passed through `FX.hex`, and a `restore` for every `save`, early returns included.
@@ -326,7 +327,50 @@ W.mill = (c, o) => {                                  // a thing: a tower whose 
 
 Take the way it is built, never its place, its colors, its shapes or its timings.
 
-A person in the film is a thing like any other, drawn by hand in its own shared module (or in the scene, if no other scene shows them), by motion.md §2's rule on people: one silhouette path in a deliberate style, faceless, the hands one plain shape, painted with `W.paint` and the same light as everything else, with a contact shadow. Their pose comes from the plan's keys (`turn`, `y`) and from `o.t` inside the draw (a step, a nod), never from the frame before.
+Cast a person once with `kit.person` (`reference/people.md`). For a full-frame thing, undo the
+center offset in its canvas coordinates before drawing the performance on the shared floor. Use the
+scene time. Apply the same lighting, surface and contact shadows to people, animals and scenery.
+
+## Light, focus and materials
+
+Define one light for the set, with `x` and `y` pointing toward the source and `warm` and `cool` chosen from
+the scene colors. In a flat illustration follow `reference/flat.md` instead. Outside flat work, choose a
+surface finish that suits the medium. Separate distant detail, the focal surface and near silhouettes.
+Keep large enough margins for the travel of the camera.
+
+- `FX.surface(c, material, x, y, w, h, color, seed)` gives stone, wood, cloth, metal or plaster. Clip first
+  for an irregular shape. A stable seed keeps the texture steady.
+- `FX.lens(name, f, w, h, radius, draw, options)` returns a cached canvas. Paint it with `draw(g)` once and
+  composite with `drawImage`. Try radii around 10 to 24 px, larger behind a product. `focus` gives the
+  sharp row, `depth` the region around it, `hot` the strength of bright spots. Distinguish variants by name.
+- `FX.rest(c,x,y,width,L,height)` puts the shadow at the foot of the object. In that same local frame use
+  `FX.form` for volume. Work from farthest to nearest around the origin. `shape` may be `flat`, `lying`,
+  `turned` or `round`. Available materials are `matte`, `cloth`, `plastic`, `metal`, `glass` and `glaze`.
+  A flat piece can specify `face` as `side` or `top`. Tune `edge` and `cast`, or use `sunk` for a recess.
+- `FX.relight(c,f,ambient,spots)` tints the frame outside the lit areas. Each spot gives x, y, radius,
+  color and optional strength. Do this in the front pass before any bloom, vignette or grain.
+
+For example, this painted button can sit on a shelf. Give the drawing a name specific to its colors and
+light. Cache only stable surfaces. Keep animation, controls and scene time outside the cached callback.
+
+```js
+const lamp = {x:-0.8, y:-0.45, warm:'#ffdcb1', cool:'#483454'}
+FX.rest(c, 0, 65, 178, lamp, 120)
+FX.form(c, f, 'brass-switch', 208, 156, lamp, part => {
+  part(g => {
+    g.fillStyle = '#bd7431'
+    g.beginPath()
+    g.roundRect(-93,-50,186,114,26)
+    g.fill()
+  }, {shape:'flat', face:'side', edge:8, mat:'metal'})
+  part(g => {
+    g.fillStyle = '#39515e'
+    g.beginPath()
+    g.arc(-4,-7,41,0,Math.PI*2)
+    g.fill()
+  }, {shape:'round', mat:'glaze'})
+})
+```
 
 ## FX
 

@@ -154,7 +154,7 @@ const RECORDED_TYPES = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/w
  * Records a take: a new one from the scene at the playhead to the end of the film, or again over `item`'s stretch
  * (with the camera when that take had a face). Pressing it while recording stops the recording.
  */
-export async function recordVoiceTake(options: { camera?: boolean; item?: LaidItem } = {}): Promise<void> {
+export async function recordVoiceTake(options: { camera?: boolean; item?: LaidItem; scene?: number; through?: boolean } = {}): Promise<void> {
   if (recorder !== null) {
     recorder.stop();
     return;
@@ -163,7 +163,14 @@ export async function recordVoiceTake(options: { camera?: boolean; item?: LaidIt
   const camera = options.camera ?? item?.face !== undefined;
   const parts = laidParts();
   const record = laidNow();
-  const span = item === undefined ? { from: startOfSceneAt(parts, usePlayback.getState().time), to: filmEnd(parts) } : takeSpan(record, parts, item);
+  const part = options.scene === undefined ? undefined : parts[options.scene];
+  if (options.scene !== undefined && part === undefined) return;
+  const span = item
+    ? takeSpan(record, parts, item)
+    : {
+        from: part?.start ?? startOfSceneAt(parts, usePlayback.getState().time),
+        to: part && !options.through ? part.start + part.dur : filmEnd(parts),
+      };
   if (span === null) return;
   const why = voiceTakeOff(span.from);
   if (why !== null) {
@@ -178,6 +185,7 @@ export async function recordVoiceTake(options: { camera?: boolean; item?: LaidIt
   try {
     streams = await openStreams(camera);
   } catch (error) {
+    if (mine !== run) return;
     set({ kind: 'idle' });
     const denied = error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError');
     toast.add({ title: denied ? words.RECORDING_UNAVAILABLE : words.RECORDING_DIDNT_START });
@@ -262,7 +270,12 @@ export async function recordVoiceTake(options: { camera?: boolean; item?: LaidIt
           reached = Math.max(reached, state.time);
           return;
         }
-        if (state.playing) return;
+        if (state.playing && state.time >= span.to) {
+          unsubscribe();
+          reached = span.to;
+          stop();
+          return;
+        }
         const atEnd = state.time >= span.to - 0.05 || state.ended;
         unsubscribe();
         if (!atEnd) return stop();
@@ -403,6 +416,7 @@ export function retryVoiceTake(): void {
 /** Drops the take being made, or closes what was said about it. */
 export function dropVoiceTake(): void {
   run += 1;
+  recorder?.stop();
   recorded = null;
   made = null;
   set({ kind: 'idle' });

@@ -2,6 +2,7 @@ import {
   HAND_TITLES_MODULE,
   LAID_MODULE,
   heardTakeLines,
+  narrationChoices,
   laidScoreMix,
   laidVideoLines,
   takeHushSpans,
@@ -10,6 +11,7 @@ import {
   parseRetouchedRecord,
   readFilmSpeed,
   soundWithLaid,
+  soundInPreview,
   withMusicTake,
 } from '@openartifactsai/motion-core';
 import type { FilmSeconds, LaidPart, LaidPlan, LaidRecord, PlaySeconds, ScoreData } from '@openartifactsai/motion-core';
@@ -21,6 +23,7 @@ import { narrationOverlaps, playedClipSound, soundingClips } from './clips.ts';
 import { errorPhase, failedToLoad, reportError, setErrorPhase, setLateHandler, thrownLine } from './console.ts';
 import { chaptersOf, readCut } from './cut.ts';
 import type { Cut } from './film.ts';
+import { shiftScriptClock } from './script-scope.ts';
 import { filmTime, realNow, reseed, setFilmTime } from './determinism.ts';
 import { film } from './film.ts';
 import { fillStacks, fontFamilies, fontsIn, resetFonts } from './fonts.ts';
@@ -37,6 +40,7 @@ import { makeKit } from './kit/index.ts';
 import type { Kit } from './kit/index.ts';
 import { addModules, findModule, injectScript, setScriptKit, tryScript } from './modules.ts';
 import { say } from './port.ts';
+import { scoreCues, scoreFiles, shapeScore } from './score-edits.ts';
 import { filmParts, playedScore, plainClock, sceneClock } from './recut.ts';
 import type { SceneClock } from './recut.ts';
 import { forgetReading } from './layers/scan.ts';
@@ -46,6 +50,8 @@ import { afterSample, busy, hasPending, isPlaying, onShow, renderAt, renderState
 import { noteBox } from './retouch/retouch.ts';
 import { recordScore } from './score.ts';
 import { scanStage } from './scan.ts';
+import { adjustLens } from './kit/lens-effects.ts';
+import { adjustment, markEffect } from './kit/controls.ts';
 import { installScenes } from './scenes/install.ts';
 import type { HoldFirstDraw } from './snapshot/hold-first-draw.ts';
 import { setPlateHold } from './snapshot/plate.ts';
@@ -173,13 +179,16 @@ function narrationOf(cut: Cut, given: StageFilm, clock: SceneClock): NarrationRe
     const read = readNarration(cut.narration, cut.duration, limits, clips);
     if (!read) return null;
     // A line starts on the action it speaks of, so its start moves with the picture; its length is the take's own.
-    const lines: PlayedNarrationLine[] = read.lines.filter((line) => !clock.hides(line.at)).map((line) => ({
-      at: clock.back(line.at),
-      dur: line.dur,
-      text: line.text,
-      audio: line.audio,
-      ...(line.from !== undefined ? { from: line.from } : {}),
-    }));
+    const lines: PlayedNarrationLine[] = read.lines
+      .filter((line) => !clock.hides(line.at))
+      .map((line) => ({
+        at: clock.back(line.at),
+        dur: line.dur,
+        text: line.text,
+        audio: line.audio,
+        ...(line.from !== undefined ? { from: line.from } : {}),
+      }))
+      .sort((a, b) => a.at - b.at);
     if (read.captions !== false) film.captions = captionLayer(lines, read.captions.style, Math.min(cut.width, cut.height), fontFamilies.sans);
     return { lines, duck: read.duck };
   } catch (error) {
@@ -228,7 +237,7 @@ export async function loadFilm(given: StageFilm, hold: HoldFirstDraw): Promise<v
     resetFonts();
     setPlateHold(hold, given.clippedTextWaitMs);
     film.mode = given.mode;
-    addAssets(given.assets);
+    addAssets(given.assets, given.unlinked);
     addModules(given.modules);
     fillStacks(given.faces, slotFamilies(given.modules, assetUrl, new Set(given.assets.filter((asset) => asset.upright === true).map((asset) => asset.name))));
     const texts = [given.script, ...given.modules.map((module) => module.text)];
@@ -244,6 +253,10 @@ export async function loadFilm(given: StageFilm, hold: HoldFirstDraw): Promise<v
       },
       canvas: makeLayer,
       kit: () => kit,
+      lens: (id, time, view, explicit) => adjustLens(kit, id, time, view, explicit),
+      adjustment: (name, scene) => adjustment(kit, name, scene),
+      mark: (id) => markEffect(kit, id),
+      tracking: () => film.meta === null,
     });
     let taken: TakenVariation | null = null;
     const scenes = installScenes(kit, {
@@ -272,6 +285,7 @@ export async function loadFilm(given: StageFilm, hold: HoldFirstDraw): Promise<v
     film.kit = kit;
     buildStage(1920, 1080, '#ffffff');
     setErrorPhase('load');
+    shiftScriptClock(0, '');
     setFilmTime(0 as FilmSeconds);
     Reflect.set(window, 'CUT', undefined);
     injectScript(given.script, 'cut.js');
@@ -310,10 +324,12 @@ export async function loadFilm(given: StageFilm, hold: HoldFirstDraw): Promise<v
       fps: cut.fps,
       duration: clock.moved ? clock.duration : (cut.duration as PlaySeconds),
       filmDuration: cut.duration as FilmSeconds,
-      chapters: chapters.map((chapter) => {
-        const part = clock.parts.find((each) => Math.abs(each.a0 - chapter.t) <= 0.05 && each.own === chapter.label);
-        return { t: clock.back(chapter.t), label: part ? part.label : chapter.label };
-      }),
+      chapters: chapters
+        .map((chapter) => {
+          const part = clock.parts.find((each) => Math.abs(each.a0 - chapter.t) <= 0.05 && each.own === chapter.label);
+          return { t: clock.back(chapter.t), label: part ? part.label : chapter.label };
+        })
+        .sort((a, b) => a.t - b.t),
       scenes: states,
       background: [painted.backgroundColor, painted.backgroundImage],
       parts: clock.parts,
@@ -328,9 +344,12 @@ export async function loadFilm(given: StageFilm, hold: HoldFirstDraw): Promise<v
     setTitles(findModule(HAND_TITLES_MODULE)?.text ?? null);
     forgetReading();
     const narration = narrationOf(cut, given, clock);
+    if (narration) meta.narrators = narrationChoices(cut.narration);
     const laidRecord = handLaid();
     film.laid = makeLaidLayer(laidRecord, clock.parts);
     addClipCaptions(cut, narration, clock, laidCaptions(laidRecord, film.laid.plan, laidParts(clock.parts)));
+    if (film.captions?.cues.length) meta.captionCues = film.captions.cues;
+    if (laidRecord?.captions?.off) meta.captionsOff = true;
     const hush = narration === null || laidRecord === null ? null : narrationHush(laidRecord, laidParts(clock.parts));
     setErrorPhase('render');
     const sampled = renderState.gavePromise;
@@ -344,14 +363,32 @@ export async function loadFilm(given: StageFilm, hold: HoldFirstDraw): Promise<v
     const own = playedClipSound(sounding, clock);
     const clips = laidRecord === null ? own : soundWithLaid(own, laidRecord, laidParts(clock.parts), film.laid.plan.sounds);
     const heard = handScore(score, taken, laidRecord);
+    const played = heard
+      ? shapeScore(
+          playedScore(scoreCues(heard, filmParts(cut.duration, chapters, states?.map((s) => s.id) ?? null)), clock),
+          laidRecord,
+          meta.duration,
+          new Map(given.assets.map((a) => [a.name, a.dur ?? 0])),
+        )
+      : null;
+    const soundFiles = scoreFiles(played, new Set(given.assets.map((asset) => asset.name)), meta.duration);
+    const silent = new Set(given.silentMedia);
+    const copies = new Map(given.assets.map((a) => [a.name, a.preview]));
+    const allClips = [...clips, ...soundFiles].flatMap((use) => {
+      if (silent.has(use.name)) return [];
+      const copy = copies.get(use.name);
+      if (!copy) return [use];
+      const piece = soundInPreview(use, copy);
+      return piece ? [piece] : [];
+    });
     film.loaded = true;
     say({
       type: 'ready',
       meta,
-      score: heard ? playedScore(heard, clock) : null,
+      score: played,
       narration: hush === null || narration === null ? narration : { ...narration, hush },
       loadMs: Math.round(realNow() - began),
-      ...(clips.length > 0 ? { clips } : {}),
+      ...(allClips.length > 0 ? { clips: allClips } : {}),
     });
     say({ type: 'clip-sound', own });
     afterReady(sampled);

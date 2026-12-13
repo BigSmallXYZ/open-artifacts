@@ -1,4 +1,4 @@
-import { goneSceneIds, parseRecutRecord, parseScenesFile, type FilmClock } from '@openartifactsai/motion-core';
+import { splitScenes, goneSceneIds, parseRecutRecord, parseScenesFile, type FilmClock } from '@openartifactsai/motion-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** How often a waiting action looks again whether it may run (ms). */
@@ -56,14 +56,15 @@ export function useWhenReady(ready: () => boolean): ReadyWait {
 }
 
 /**
- * The parts on show are not yet the scenes `scenes.json` lists (in its order, leaving out hidden ones; a later piece
+ * The parts on show are not yet the scenes `scenes.json` lists (in play order, leaving out hidden ones, a later piece
  * of a split scene goes with that scene). `scenes` and `recut` are the files' JSON, `undefined` when missing.
  */
 export function partsBehind(clock: Pick<FilmClock, 'parts'>, scenesJson: unknown, recutJson: unknown): boolean {
   const read = parseScenesFile(scenesJson);
   if (!read.ok) return false;
-  const scenes = read.file.scenes;
-  const gone = recutJson === undefined ? new Set<string>() : goneSceneIds(parseRecutRecord(recutJson), scenes);
+  const record = parseRecutRecord(recutJson);
+  const scenes = splitScenes(read.file.scenes, record);
+  const gone = goneSceneIds(record, scenes);
   const listed = scenes.map((scene) => scene.id).filter((id) => !gone.has(id));
   const known = new Set(scenes.map((scene) => scene.id));
   const shown: string[] = [];

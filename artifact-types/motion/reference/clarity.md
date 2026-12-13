@@ -16,7 +16,9 @@ moves or effects.
 
 - **Know the takeaway.** Write in one line what the viewer should understand and feel at the end. A handful of moments
   carry it (more in a longer film): they get the time, the large moves and the sound, and everything else plays
-  quieter.
+  quieter. Let a key reveal break the pattern when it helps the viewer understand a result.
+- **Read for a first encounter.** Before recording or writing the opening batch, check why this matters,
+  introduce each unfamiliar term in everyday language, show it working and bridge any unexplained jump.
 - **One focus.** Name the thing to look at in every shot and make it come first: largest, strongest contrast, best
   placed, the one that moves. The next thing waits for its turn. While words are up or an action is under way, the
   world behind stays full but nearly still.
@@ -38,7 +40,7 @@ same sort, does not fix that.
 2. **Find the overview** once the idea and the look are settled: a place or object in the film's world that holds
    every part, so a single wide shot shows where each one happens. Draw it as one of the film's best shots, never as an
    agenda (no list, checklist, row of cards, dotted line or progress bar). Their product's own screen also works, when it truly
-   shows every part. The film opens on it.
+   shows every part. Establish the overview early. Return to it when a viewer needs to locate the next step.
 3. **Change at two sizes.** Within a part, something holds still (the setting, the ground, where the words sit) and
    the cuts stay plain. Each part looks different from the last at a glance, by place, color or light, within their brand.
 4. **Turn between parts in a short scene of its own.** A part closes on its answer, shown and allowed to settle. The

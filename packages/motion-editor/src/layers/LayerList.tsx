@@ -3,6 +3,7 @@
  * the keys of a tree (arrows move and open, Enter or Space picks, Escape lets the pick go).
  */
 
+import { uiText } from '../i18n/labels.ts';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import {
   Boxes,
@@ -305,7 +306,7 @@ function LayerItem({
         <button
           type="button"
           tabIndex={-1}
-          aria-label={`${open ? 'Collapse' : 'Expand'} ${layerAccessibleLabel(row)}`}
+          aria-label={`${open ? uiText('Collapse') : uiText('Expand')} ${layerAccessibleLabel(row)}`}
           className="flex size-5 shrink-0 items-center justify-center rounded text-fg-subtle hover:text-fg"
           onClick={(event) => {
             event.stopPropagation();

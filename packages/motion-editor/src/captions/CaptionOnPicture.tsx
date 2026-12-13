@@ -22,6 +22,7 @@ import { keepCaptionWords } from './CaptionsSection.tsx';
 import { sceneCaptions, takeCaptionList } from './scene-captions.ts';
 import { captionWords, inSource, onTimeline } from './timing.ts';
 import * as words from './words.ts';
+import { playButton } from '../transport/focus-play.ts';
 
 /** Where the stage last drew a caption, in film pixels; `null` when none shows. */
 export const useCaptionBox = create<{ box: StageCaption | null }>()(() => ({ box: null }));
@@ -49,7 +50,7 @@ export function watchCaptionBox(): () => void {
 const percent = (fraction: number): string => `${fraction * 100}%`;
 
 function focusPlay(): void {
-  const play = document.querySelector<HTMLElement>(`[data-video-transport] button[aria-label="Play"], [data-video-transport] button[aria-label="Pause"]`);
+  const play = playButton();
   play?.focus({ preventScroll: true });
 }
 

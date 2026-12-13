@@ -12,12 +12,12 @@ its tokens. The systems involved are: the ones picked or named, the default, the
 film shows, and, in a film for their organization or about it or its product, any system of that organization whose
 title or description concerns its brand, marketing or video.
 
-- **The lead** dresses the film: its grounds, colors, the type your words are set in, drawings, movement, sound and the closing
-  logo. It is the system they picked (if they picked several: their organization's brand, marketing or video system,
-  else the first one), otherwise the one they named for the look. If there's neither, and the film is for or about their
-  organization or its product: the default when it is a brand, marketing or video system; failing that, their
-  organization's system that is one (if several, the one marked pinned in the list, else the first); failing that, the
-  default. If that still leaves nothing, no system leads.
+- **The lead** sets the typography, palette, brand assets, sound and closing mark within the
+  scope of `design-systems.md` part 2. Start from the person's selection. For multiple selections
+  prefer their organization's brand, campaign or video system, otherwise use their first pick.
+  Without a selection, use a system they named for the look. For a film about their organization,
+  next try a suitable default, then its own brand or video system (pinned first), then the general
+  default. If none applies, make the film without a lead.
 - **A product's system that isn't the lead** dresses only what is inside that product's screens. If the
   story shows no screen of that product, don't read it at all.
 - **Another company's system** (a customer's or a partner's) they picked or named, which the list shows as
@@ -57,9 +57,10 @@ tool, continue without it and mention that in the close.
 
 ## A library of drawings and backgrounds
 
-**When a system has a library, that library is the film's art: read its cards before the brief and cast the film from
-them. Pages, charts (with their figures in), hands and anything else the library contains are copied, never redrawn,
-and one of their hands never appears on its own, whatever another page says.**
+Check the library cards before planning shots. Choose a supplied drawing when it carries the
+action or clearly identifies one of their things. Preserve the art and any conditions attached to
+it. Keep hands connected to their figure. The style of a small illustration governs that asset.
+For the setting follow `design-systems.md` part 5, subject to an explicit library-only rule below.
 
 Drawings kept as path data inside a `.json` (no files of their own): `grep -o` the one or two you need and write each as a
 text module, values unchanged (design-systems.md part 3). When the book lists a drawing's colorways by value, give them through

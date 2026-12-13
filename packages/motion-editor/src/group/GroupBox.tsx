@@ -3,8 +3,20 @@
  * and the inside to move them, the box being swept, the Selection bar (Align, Comment, Properties) and the group's menu.
  */
 
+import { uiText } from '../i18n/labels.ts';
 import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, MessageSquarePlus, SlidersHorizontal } from 'lucide-react';
+import {
+  AlignHorizontalSpaceBetween,
+  AlignVerticalSpaceBetween,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  MessageSquarePlus,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { ALIGN_ACTIONS, alignShortcut, type AlignAction } from '@openartifactsai/editor-kit';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, FoldDivider, FoldGroup, FoldToolbar, TipButton, TipGroup } from '@openartifactsai/editor-kit/react';
 import { Menu, MenuItem, MenuSeparator } from '@openartifactsai/ui';
@@ -97,6 +109,25 @@ function SelectionBar({ box, view, onComment }: { box: Rect; view: { width: numb
                 {label}
               </ChromeMenuItem>
             ))}
+            {members.length >= 3 && (
+              <>
+                <MenuSeparator />
+                <ChromeMenuItem
+                  icon={<AlignHorizontalSpaceBetween className="size-4" />}
+                  disabled={!members.every(isPlaced)}
+                  onSelect={() => alignGroup('across')}
+                >
+                  {uiText('Distribute horizontally')}
+                </ChromeMenuItem>
+                <ChromeMenuItem
+                  icon={<AlignVerticalSpaceBetween className="size-4" />}
+                  disabled={!members.every(isPlaced)}
+                  onSelect={() => alignGroup('down')}
+                >
+                  {uiText('Distribute vertically')}
+                </ChromeMenuItem>
+              </>
+            )}
           </ChromeMenu>
         </FoldGroup>
         <FoldDivider />
@@ -124,7 +155,7 @@ function GroupMenu({ at, count, layers, hiding }: { at: { x: number; y: number }
     useGroup.setState({ menu: null });
     requestAnimationFrame(() => (document.querySelector<HTMLElement>('[data-group-move]') ?? document.querySelector<HTMLElement>('[data-video-play]'))?.focus({ preventScroll: true }));
   };
-  const last = layers === 0 ? 'Delete' : hiding ? layerWords.HIDE : words.REMOVE;
+  const last = layers === 0 ? uiText('Delete') : hiding ? layerWords.HIDE : words.REMOVE;
   return (
     <Menu
       open
@@ -187,7 +218,7 @@ export function GroupBox({ context }: { context: StageOverlayContext }): ReactEl
           draftComment(boxAnchorAt({ x: around.x, y: around.y }, { x: around.x + around.w, y: around.y + around.h }, film, filmMomentOf(useFilm.getState().clock, time)));
         };
   return (
-    <div className="absolute inset-0" style={{ pointerEvents: 'none' }} data-group="">
+    <div className="absolute inset-0 z-[9]" style={{ pointerEvents: 'none' }} data-group="">
       {found.map((member) => {
         const ring = landing(member, view, film).ring;
         return (

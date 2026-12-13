@@ -337,6 +337,9 @@ to open in the computer's browser, for a view that opens no tabs. To show an art
 with no agent asking, call `oa.view(url)` (feature `view.open`). [Embedding](integrating/embedding.md) has the whole
 list and a webview checklist; [embed reference](spec/embed.md) has every message.
 
+Save `onPlace` fragments by artifact. Passing the whole fragment to `goto` preserves the cut and
+watch mode of an embedded Motion film. Clear that artifact's saved place when the fragment is empty.
+
 - **What the person sees:** the page opens beside the chat; **Ask** goes to your session; thumbnails appear in the
   library.
 - **Check:** `main.mjs` prints `opened in-host` when your `open` callback took the page; your view loads only origins in

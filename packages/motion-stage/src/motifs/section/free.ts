@@ -1,4 +1,5 @@
 import { easeInOut, listOf, mix, within } from './basics.ts';
+import { cast } from './cast.ts';
 import { combine, landing } from './motion.ts';
 import { fitted, shrink } from './rects.ts';
 import type { Ctx } from './shell.ts';
@@ -6,7 +7,7 @@ import type { Ctx } from './shell.ts';
 /** The film's own picture, whole beside the line, moved by its code on the beats; the carried object rides its path. */
 export function free(ctx: Ctx): void {
   const { W, H, U, beat, o } = ctx;
-  if (o['picture'] == null) {
+  if (o['picture'] == null && !listOf(o['people']).length) {
     ctx.said('takes picture: the SVG or markup the chapter moves, drawn about 1100 by 1000 beside the words, or 1920 by 650 over or under them.');
     return;
   }
@@ -17,11 +18,14 @@ export function free(ctx: Ctx): void {
   const side = ctx.lines.length > 0 ? ctx.layout(['left', 'right']) : 'middle';
   const { words, pictures } = ctx.lines.length > 0 ? ctx.split(side, 0.38) : { words: null, pictures: { x: 0, y: 0, w: W, h: H } };
   if (words) ctx.line(words, ctx.b(1), 'left');
-  const thing = ctx.thing(o['picture']);
-  const box = fitted(shrink(pictures, U * 0.03), thing.w / thing.h);
-  const el = ctx.put(thing, box);
-  ctx.pose(el, (t) => landing(t, ctx.b(0) - 0.001, beat * 0.4, 'fade', 0));
-  ctx.picture = el.querySelector('svg') ?? thing.el;
+  const thing = o['picture'] == null ? null : ctx.thing(o['picture']);
+  const box = fitted(shrink(pictures, U * 0.03), thing ? thing.w / thing.h : 1.1);
+  if (thing) {
+    const el = ctx.put(thing, box);
+    ctx.pose(el, (t) => landing(t, ctx.b(0) - 0.001, beat * 0.4, 'fade', 0));
+    ctx.picture = el.querySelector('svg') ?? thing.el;
+  }
+  cast(ctx, o, box, ctx.at);
   const carried = ctx.carry();
   if (carried && stops.length > 0) {
     const s = U * 0.12;

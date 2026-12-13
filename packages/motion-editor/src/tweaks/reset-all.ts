@@ -6,7 +6,7 @@
 
 import { announce } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
-import { HAND_TITLES_MODULE, RECOLORED_MODULE, RECUT_MODULE, REFACED_MODULE, RETOUCHED_MODULE, RETYPED_MODULE } from '@openartifactsai/motion-core';
+import { HAND_TITLES_MODULE, RECOLORED_MODULE, RECUT_MODULE, REFACED_MODULE, RETOUCHED_MODULE, RETYPED_MODULE, TUNED_MODULE } from '@openartifactsai/motion-core';
 import { pushUndo, topUndo, undo } from '../engine/undo.ts';
 import { whenReady } from '../edit-tools/when-ready.ts';
 import { filmBehind } from '../edit-tools/film-behind.ts';
@@ -15,7 +15,7 @@ import { useExport } from '../export/store.ts';
 import { recordText, writeRecord } from './record-documents.ts';
 import * as words from './words.ts';
 
-export const RESET_RECORDS = [RETYPED_MODULE, RECOLORED_MODULE, REFACED_MODULE, RETOUCHED_MODULE, RECUT_MODULE, HAND_TITLES_MODULE] as const;
+export const RESET_RECORDS = [RETYPED_MODULE, RECOLORED_MODULE, REFACED_MODULE, RETOUCHED_MODULE, RECUT_MODULE, HAND_TITLES_MODULE, TUNED_MODULE] as const;
 
 interface SavedRecord {
   name: string;

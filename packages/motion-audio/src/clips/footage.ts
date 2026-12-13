@@ -163,7 +163,9 @@ export function placeFootage(uses: readonly ClipSoundUse[], sounds: ReadonlyMap<
       }
       const cut = samplesOf(sound, piece.second, piece.dur * piece.rate);
       const length = Math.max(1, Math.round(piece.dur * sound.sampleRate));
-      const channels = stretchChannels(cut, piece.rate, sound.sampleRate, length);
+      const channels = use.pitch
+        ? cut.map((channel) => pitchSamples(channel, length, piece.rate))
+        : stretchChannels(cut, piece.rate, sound.sampleRate, length);
       pieces.push({
         at: piece.at,
         dur: length / sound.sampleRate,
@@ -202,4 +204,17 @@ export function lowerOf(first: readonly DuckPoint[], second: readonly DuckPoint[
     before = { t, a, b };
   }
   return points;
+}
+
+/** A sound deliberately tuned up or down follows the source pitch, unlike a retimed movie. */
+export function pitchSamples(source: Float32Array, length: number, rate: number): Float32Array {
+  const output = new Float32Array(length);
+  if (!source.length) return output;
+  for (let i = 0; i < length; i++) {
+    const position = i * rate;
+    const n = Math.min(source.length - 1, Math.floor(position));
+    const a = source[n]!;
+    output[i] = a + Math.min(1, position - n) * ((source[n + 1] ?? a) - a);
+  }
+  return output;
 }

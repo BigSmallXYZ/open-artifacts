@@ -1,5 +1,17 @@
 import { DEFAULT_NARRATION_LIMITS } from '@openartifactsai/motion-audio';
-import { EXPORT_SETTINGS, HAND_TITLES_MODULE, RETOUCHED_MODULE, filmLineTypefaces, type Film, type FilmAsset, type FilmModule } from '@openartifactsai/motion-core';
+import { previewFor } from '../footage/files.ts';
+import {
+  CLIP_MUSIC_MODULE,
+  mutedMedia,
+  EXPORT_SETTINGS,
+  HAND_TITLES_MODULE,
+  RETOUCHED_MODULE,
+  TUNED_MODULE,
+  filmLineTypefaces,
+  type Film,
+  type FilmAsset,
+  type FilmModule,
+} from '@openartifactsai/motion-core';
 import { namesAnimFile, namesMotifs } from '@openartifactsai/motion-stage';
 import type { RenderMode, StageAsset, StageFaces, StageFilm, StageModule } from '@openartifactsai/motion-stage';
 import type { StandInFont } from './stand-in-fonts.ts';
@@ -7,6 +19,8 @@ import type { StandInFont } from './stand-in-fonts.ts';
 /** Reads an asset's bytes (`null`: not to be had) and the URL a clip streams from. */
 export interface AssetReader {
   bytes(ref: string): Promise<ArrayBuffer | null>;
+  /** A portable export always uses the explicitly shared excerpt, even on the owner's computer. */
+  preview?: typeof previewFor;
   url(ref: string): string | null;
 }
 
@@ -18,14 +32,17 @@ export const streamsFromUrl = (mime: string): boolean => mime.startsWith('video/
  * hand to how things look shows without a reload. `hand-titles.json` likewise comes as a `titles` message.
  */
 export function stageModules(film: { modules: readonly FilmModule[] }): StageModule[] {
-  return film.modules.filter((module) => module.name !== RETOUCHED_MODULE && module.name !== HAND_TITLES_MODULE).map((module) => ({ name: module.name, kind: module.kind, text: module.text }));
+  return film.modules
+    .filter((module) => module.name !== RETOUCHED_MODULE && module.name !== HAND_TITLES_MODULE && module.name !== CLIP_MUSIC_MODULE)
+    .map((module) => ({ name: module.name, kind: module.kind, text: module.text }));
 }
 
 async function stageAsset(asset: FilmAsset, reader: AssetReader, standIn?: (file: string) => Promise<StandInFont>): Promise<StageAsset | 'unshown' | null> {
-  const base = { name: asset.name, mime: asset.mime, w: asset.w ?? 0, h: asset.h ?? 0 };
+  const base = { name: asset.name, mime: asset.mime, w: asset.w ?? 0, h: asset.h ?? 0, ...(asset.dur ? { dur: asset.dur } : {}) };
   if (streamsFromUrl(asset.mime)) {
-    const url = reader.url(asset.ref);
-    return url === null ? null : { ...base, url };
+    const copy = (reader.preview ?? previewFor)(asset);
+    const url = reader.url(copy?.ref ?? asset.ref);
+    return url === null ? null : { ...base, url, ...(copy ? { preview: { at: copy.at, dur: copy.dur } } : {}) };
   }
   const bytes = await reader.bytes(asset.ref);
   // The port transfers nothing, so the kept buffer is copied by structured clone, never detached.
@@ -121,8 +138,12 @@ export async function buildStageFilm(
     if (asset !== null) assets.push(asset);
     else missing.push(film.assets[index]?.name ?? '');
   });
+  const silentMedia = Array.from(mutedMedia(film));
+  const unlinked = film.assets.filter((a) => a.local && missing.includes(a.name)).map((a) => a.name);
   return {
     stageFilm: {
+      ...(unlinked.length ? { unlinked } : {}),
+      ...(silentMedia.length ? { silentMedia } : {}),
       script: code.script,
       modules: stageModules(code),
       assets,
@@ -139,9 +160,14 @@ export async function buildStageFilm(
 
 /** A key that changes whenever what the stage loads changes (the retouch record aside; the records it applies are modules). */
 export function stageKey(film: Film): string {
-  const modules = stageModules(film).map((module) => `${module.name}\u0000${module.kind}\u0000${module.text}`);
+  const modules = stageModules(film)
+    .filter((entry) => entry.name !== TUNED_MODULE)
+    .map((module) => `${module.name}\u0000${module.kind}\u0000${module.text}`);
   const assets = film.assets.map((asset) => `${asset.name}\u0000${asset.ref}\u0000${asset.mime}\u0000${asset.w ?? ''}x${asset.h ?? ''}`);
   // A typeface picked for a line is loaded with the film's own, so a new pick loads the film again.
   const typefaces = filmLineTypefaces(film.modules).map((request) => `${request.id}\u0000${request.weights.join(' ')}`);
+  for (const asset of film.assets) if (asset.local || asset.excerpt) modules.push(JSON.stringify([asset.name, asset.ref, previewFor(asset)]));
+  for (const name of mutedMedia(film)) modules.push(`silent:${name}`);
+  if (film.scenes?.ok) modules.push('durations:' + film.scenes.file.scenes.map((s) => s.dur).join(','));
   return [film.script, modules.join('\u0001'), assets.join('\u0001'), typefaces.join('\u0001')].join('\u0002');
 }

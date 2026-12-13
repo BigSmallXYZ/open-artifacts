@@ -4,13 +4,40 @@ Read this when someone asks for a voiceover or a narration, to use an audio reco
 hear what is said in a video clip of the film, and whenever the film speaks already (it holds `modules/narration.js`, or its `film/script` sets `narration`: look with a
 `list` of `modules` and a `get` of `film/script`). Where this page differs from SKILL.md, it goes first.
 
-You can record a voiceover only if your session has a tool that turns text into speech and saves it as an audio file
-(WAV or MP3) on this computer, or if you can run commands and a text-to-speech key is at hand for the recorder that
-comes with this guide (below). Go by the tools you see, and don't search for one. Without one, the film has no voice,
-and you never offer one. Either way an audio recording or music file of theirs is never used. **A new film is made all
-the same,** with the words on screen in its scenes. There is a voiceover only if they ask for one, or
-in a new film that questions.md's Sound question makes narrated by default. A video clip's own
-sound is another matter, and needs no tool: "A clip's own sound", below.
+Choose the path by who will speak. A person can narrate on a page with recording enabled. For a
+generated voice use an available speech tool that can save WAV or MP3, or the recorder below with
+a key the person supplied. Check the capabilities actually present. Keep a clip's own sound and
+existing takes separate. Generate a voice only when asked or when `reference/questions.md` calls for
+one. A new recording by the person always needs their action on the page.
+
+## When the person wants to narrate
+
+Use this path for a script to read, a face in a corner or a request to speak over the film personally.
+Budget around 2.5 words a second for English and allow for breaths. Keep the camera circle clear, usually
+at lower right. Avoid an extra narrator unless the person wants both. Keep existing lines for the parts
+they do not record. `record: "on"` in the view indicates an owner page with microphone support. It does
+not imply permission to activate a device.
+
+For a requested script, put the following JSON in the `text` of `modules/take-words.json` (`kind:"json"`)
+after the film is complete. Replace the keys with real scene ids. Preserve their own wording.
+
+```json
+{"v":1,"script":{"pier":"Three boats arrive before dawn.","market":"By six, the market is open."}}
+```
+
+The editor consumes this document after saving the script in its own record. Entries replace the corresponding
+scene scripts. Omit untouched scenes. Stay within 3,000 characters per scene and 12,000 in total. A script
+itself makes no sound. A person can open **Script** in Properties, start from existing narration, paste
+paragraphs into successive blank scenes, make room with Lengthen, or record with the microphone and
+optional camera. A scene menu also offers narration for that shot. On a phone look in the add menu.
+If recording is unavailable, leave the script for them and say so.
+
+A request to read the script from the editor includes the selected words and scene references. Use exactly
+those words if permitted. A partial request can cover only some scenes. Preserve the rest of the narration.
+When a vague request refers only to a stored script, confirm those lines before sending them for speech.
+For existing voice takes read `reference/by-hand.md` first. Keep the recording intact. For requested captions
+send `takes` in the same input document, keyed by the real voice asset filename. Each value is an array of
+`{at,dur,text}` in seconds of the recording file. The editor clips it to the surviving pieces.
 
 ## The recorder that comes with this guide
 
@@ -69,33 +96,19 @@ through with the same `--model`, `--voice` and `--instructions`.
 
 ## Without a tool that records
 
-| They want | Ahead of a form | In the form | In the close |
-| --- | --- | --- | --- |
-| a voiceover, a narration, anyone's voice | I can't add a voiceover. | There will be no voiceover: the words will be on screen. | It has no voiceover, since I can't add one: the words are on screen. |
-| their own audio recording in it, even as the voiceover (this row, not the first) | I can't use your recording. | Your recording can't be used: the animation will have text on screen. Once it is finished, Export saves it as a video, and any video editor can add your recording to that. | I couldn't use your recording, but any video editor can add it to the video that Export saves. |
-| a music file of theirs in it | I can't use your music file. | Your music file can't be used: I'll compose a score. | I couldn't use your music file, but any video editor can add it to the video that Export saves. |
+This concerns generating a new voice. If the user can record on the page, offer that route and a script.
+For their own sound file, direct them to **Import sound** under Media, then **Add at playhead**. The timeline
+holds the placed file and its settings. Leave rights decisions to the person. Read `reference/sound.md`.
 
-A video of theirs is neither a recording nor a music file: it keeps its own sound in the film (film-api.md, the
-clip's `sound`; footage.md). The only exception: a video that is just music playing over a single still or a black
-screen counts as a music file.
+If they ask whether narration is possible, distinguish recording on the page from generating a
+voice in this session. Tell them which is available before promising a result. Without either,
+put the necessary words on screen and say what they will hear. If they ask for a recording of
+their own, leave a script and describe where to start it. A video can still play its own sound
+subject to the owner's music settings.
 
-Say it in their language, and as short. It is a plain fact about this type, not a refusal: give no reason, and never
-let it hold up the form or the film. They are told in **the last text of the turn in which they ask**:
-
-- **A mere question** ("can it do voiceover?"): "No, I can't add a voiceover to an animation." Start nothing.
-- **A film they have already seen:** do the rest of the ask as usual, and say "I can't add a voiceover." last. You may
-  offer to put the words on screen, if they aren't there.
-- **A question or a refusal of your own that ends the turn:** "I can't add a voiceover, so I'll put the words on
-  screen." goes with it. When kinds.md turns the whole film down, leave the voice out of that no.
-- **A new film, with the form:** in three places, each needed. The sentence opens the one line before the form, and
-  nothing else of yours goes there ("I can't add a voiceover. A few quick picks, then I'll start."); the form's words
-  open the first question's text ("There will be no voiceover: the words will be on screen. Which style should it
-  have?"); and the close's words follow its first sentence, as a sentence of their own (not the close's one sentence
-  more).
-
-In a film that speaks already, with no tool that records: do what needs no new clip (a line moved or taken out, a
-caption's words where the clip's words stay). Of what needs one, say only "The voice can't say new words, so that line
-stays as it was."
+On a film with narration, you can adjust the timing of a take and correct a caption to match
+what is actually spoken. A different spoken sentence needs a new clip. Keep the original until
+a replacement exists and explain any lines that could not be changed.
 
 ## With a tool that records
 
@@ -241,6 +254,12 @@ of its own, `at` in the film's seconds as a number: `window.CUT.narration = { li
 has a `look.json`), where the cut otherwise has no words on it, these captions are the single permitted exception.
 
 ### The close
+
+The narration object can name its `voice` and list the available voice ids in `voices`. For optional
+`voiceSamples` map each id to an actual audio asset name in this film. List only choices the recorder can
+provide. A request to change the voice means recording all synthesis lines with that voice, keeping
+their words, updating the name, timing the cut again and leaving the person's own recordings alone.
+If the voice isn't available, say so before using a substitute.
 
 When a film first speaks, this in place of SKILL.md's close, always including the film's `view_url` (or `url`) right
 after its first sentence:

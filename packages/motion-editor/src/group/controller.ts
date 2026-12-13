@@ -81,7 +81,7 @@ interface Press {
 }
 
 const PICTURE = '[data-video-stage]';
-const ON_PICTURE = '[data-video-layers], [data-title-handle], [data-laid-box], [data-laid-pick], [data-group-box] *';
+const ON_PICTURE = '[data-picture-word], [data-video-layers], [data-title-handle], [data-laid-box], [data-laid-pick], [data-group-box] *';
 const GROUP_PARTS = '[data-group-box] *, [data-group-bar] *';
 /** Presses on these leave the group as it is. */
 const KEEPS_GROUP = '[data-video-panel], [data-group-bar], [role="menu"], [role="dialog"], button, a, input, select, textarea, [role="slider"], [role="tab"]';

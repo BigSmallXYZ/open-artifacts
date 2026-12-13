@@ -1,7 +1,7 @@
 # A flat look
 
 Read this when the look they asked for or picked is flat, vector, graphic or geometric illustration, or when their
-brand is flat and allows you to draw. It stands in for the kit, light map and finish of paint.md, while paint.md's plan, runner,
+brand is flat and allows you to draw. It stands in for the kit, lens treatment, lighting and finish in paint.md, while paint.md's plan, runner,
 sets and Layers rows stay in force. A clean, minimal or diagrammatic look is a different thing and doesn't use this
 page. On brand, this page overrides the flat lines in motion.md and design-systems.md, but anything their book forbids
 in so many words (shading, shadows) remains forbidden.

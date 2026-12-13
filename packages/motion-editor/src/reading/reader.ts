@@ -5,6 +5,7 @@
  * film loads again.
  */
 
+import { uiText } from '../i18n/labels.ts';
 import type { LayersReport } from '@openartifactsai/motion-stage/protocol';
 import { playSeconds, type RetypedLine } from '@openartifactsai/motion-core';
 import { create } from 'zustand';
@@ -49,8 +50,49 @@ const STIRS = ['pointerdown', 'keydown', 'wheel'] as const;
  * The layers are read for the side panel, or a reading of them for the picture has not come back yet: their reading
  * goes first. Editing on the picture alone does not hold the words back.
  */
+const quickRead = create<{ active: boolean; writing: boolean }>(() => ({ active: false, writing: false }));
+const priority = (): boolean => quickRead.getState().active || quickRead.getState().writing;
+
+/** Finish reading the current film before a portable copy freezes its transcript. */
+export async function readForFile(signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  const film = useFilm.getState();
+  const parts = textParts(selectParts(film), selectDuration(film));
+  const complete = (): boolean => nextUnread(parts, selectSceneReports(film), readNow()) < 0;
+  if (!film.meta || complete()) return;
+  filmEngine()?.playback.pause();
+  quickRead.setState({ writing: true });
+  try {
+    await new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        release();
+        unwatch();
+        signal.removeEventListener('abort', done);
+        resolve();
+      };
+      const release = useFilmText.subscribe(() => {
+        if (complete()) done();
+      });
+      const unwatch = useFilm.subscribe((now) => {
+        if (now.revision !== film.revision) done();
+      });
+      const timer = setTimeout(done, Math.min(60000, 5000 + parts.length * 500));
+      signal.addEventListener('abort', done, { once: true });
+    });
+    signal.throwIfAborted();
+    if (useFilm.getState().revision !== film.revision)
+      throw new Error(uiText('The film changed while its transcript was being prepared. Export again.'));
+  } finally {
+    quickRead.setState({ writing: false });
+  }
+}
+export function readForFind(): () => void {
+  quickRead.setState({ active: true });
+  return () => quickRead.setState({ active: false });
+}
 function layersHeld(): boolean {
-  return layersActive() && (useUi.getState().panel === TWEAKS_PANEL || useLayers.getState().state === 'reading');
+  return layersActive() && ((!priority() && useUi.getState().panel === TWEAKS_PANEL) || useLayers.getState().state === 'reading');
 }
 
 function idle(): boolean {
@@ -58,8 +100,7 @@ function idle(): boolean {
     useFilm.getState().stage === 'ready' &&
     useFilm.getState().meta !== null &&
     !usePlayback.getState().playing &&
-    !useUi.getState().fullscreen &&
-    !useExport.getState().open &&
+    (quickRead.getState().writing || (!useUi.getState().fullscreen && !useExport.getState().open)) &&
     !layersHeld()
   );
 }
@@ -152,7 +193,7 @@ export function startFilmTextReader(): () => void {
 
   const follow = (): void => {
     if (idle()) {
-      if (asking === null) later(READ_IDLE_MS);
+      if (asking === null) later(priority() ? NEXT_MS : READ_IDLE_MS);
     } else {
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;
@@ -163,7 +204,7 @@ export function startFilmTextReader(): () => void {
   const stir = (event: Event): void => {
     if (event.type === 'pointermove' && (event as PointerEvent).buttons === 0) return;
     drop();
-    if (idle()) later(READ_IDLE_MS);
+    if (idle()) later(priority() ? NEXT_MS : READ_IDLE_MS);
   };
 
   let unlisten: (() => void) | null = null;
@@ -178,6 +219,7 @@ export function startFilmTextReader(): () => void {
   listen();
 
   const stops = [
+    quickRead.subscribe(follow),
     useFilm.subscribe((state, before) => {
       listen();
       if (state.meta !== before.meta) retried.clear();

@@ -24,9 +24,11 @@ score. Under a host that means an ArtifactData call carrying the text inline; st
 passing a scratch file as `{"$file": "<path>"}` saves you escaping the JSON. No script generates code for you: what you
 send is what you wrote.
 
-**Looking happens once, as look.md says,** over the whole film after the last batch, unless they ask for more. While
-you make the film, ask nothing, whatever another page says about asking; the only exception is a question that decides
-a refusal. Ask that one, end the turn, and pick the film up later by later.md's "Cut short".
+Use `look.md` for the finished film and for checks a specific guide requires, such as the first
+painted setting in `design-systems.md` or the screen comparison in `recreate-ui.md`. Reserve the
+final review for the complete timeline. Bundle related corrections where the host allows. Keep
+going through ordinary creative choices. If interrupted, use `later.md` to resume from the stored
+documents.
 
 ## 1. Brief and story, worked out in thought
 
@@ -58,9 +60,11 @@ screenshots or logo are framed by the world, never restyled by it (recreate-ui.m
 subject and its setting: one familiar thing that works the way the idea works, with its facts gathered on `W.facts`
 and every quantity taken from there (explainer.md says which module holds them).
 
-**Software being sold or explained is shown in use.** Its screens fill most scenes, readable, and follow a single task
+**Show how the software works.** Where the recorded footage carries the story, start with
+`footage.md`. For a sequence of direct interactions read `moves.md`. For a desktop demonstration
+read `walkthrough.md`. Give screens most of the frame and follow a single task
 from first click to result (one task per flow in a walkthrough). An analogy can open, frame or end the film but never
-replaces the screens. Take them from their code (recreate-ui.md) or use their screenshots unchanged, covering any
+replaces the screens. Take them from their code (recreate-ui.md) or use the supplied screenshots as `motion.md` describes, covering any
 private person's details before upload. Get close to what matters the way motion.md §4 describes, and on top of a
 screenshot draw only the moving parts: cursor, typing, a menu, the result. If you have neither code nor screenshots,
 design complete screens from their own wording and labels, and tell them their real screens would take their place. With an API, the screens to show

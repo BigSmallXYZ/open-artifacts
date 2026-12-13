@@ -1,11 +1,12 @@
 /**
  * Watch: the film as a viewer sees it, with the editing tools hidden, until Edit (or opening a panel) brings them
- * back. The choice holds for the tab, and while it is on the Shell's address ends in `#watch`, so a reload or a link
- * opens the film the same way. A film that can't be edited here, or has nothing to play yet, has no Watch.
+ * back. A link or reload preserves the cut and whether the tab has its tools hidden.
+ * An empty or read-only film does not offer Watch.
  */
 
 import { announce } from '@openartifactsai/editor-kit';
-import { readMoment } from '@openartifactsai/motion-core';
+import { useVersions } from '../versions/store.ts';
+import { readMoment, withinVersion, versionFragment } from '@openartifactsai/motion-core';
 import { isInlineDisplay } from '../host/display-mode.ts';
 import { maybeSession } from '../host/session.ts';
 import { onShellCommand } from '../host/shell.ts';
@@ -38,14 +39,25 @@ export const toggleWatching = (): void => setWatching(!useWorking.getState().wat
 
 function reportPlace(): void {
   const shell = maybeSession()?.shell;
-  if (shell == null || isInlineDisplay() || useFilm.getState().stage !== 'ready') return;
-  shell.currentFilmPlace(useWorking.getState().watching ? WATCH_FRAGMENT : '');
+  if (isInlineDisplay()) return;
+  const version = useVersions.getState().view.version;
+  const state = useFilm.getState();
+  if (state.stage !== 'ready' && (state.film === null || state.hasScript)) return;
+  const hash = versionFragment(version, useWorking.getState().watching ? WATCH_FRAGMENT : '');
+  if (shell) shell.currentFilmPlace(hash);
+  else if (
+    typeof location !== 'undefined' &&
+    hash !== location.hash &&
+    (!location.hash || /^#(?:page-|version-|watch|t\d)/.test(location.hash))
+  ) {
+    history.replaceState(history.state, '', location.pathname + location.search + hash);
+  }
 }
 
 /** Starts Watch: as the address or the tab last had it, as the Shell asks, and off once a panel opens or the film is empty. */
 export function startWatch(): () => void {
   if (isInlineDisplay()) return () => undefined;
-  const hash = typeof location === 'undefined' ? '' : location.hash;
+  const hash = typeof location === 'undefined' ? '' : withinVersion(location.hash);
   const wanted = hash === WATCH_FRAGMENT || readMoment(hash)?.watch === true || (hash === '' && readWatchPlace());
   let arrived = false;
   const settle = (): void => {
@@ -70,8 +82,15 @@ export function startWatch(): () => void {
     useUi.subscribe((state, previous) => {
       if (state.panel !== null && state.panel !== previous.panel && useWorking.getState().watching) setWatching(false);
     }),
+    useVersions.subscribe((state, previous) => {
+      if (state.view.version !== previous.view.version) reportPlace();
+    }),
     onShellCommand((command) => {
-      if (command.cmd === 'goto_moment' && command.hash === WATCH_FRAGMENT) setWatching(true);
+      if (command.cmd !== 'goto_moment') return;
+      const fragment = withinVersion(command.hash);
+      const wasWatching = useWorking.getState().watching;
+      setWatching(fragment === WATCH_FRAGMENT || readMoment(fragment)?.watch === true);
+      if (wasWatching === useWorking.getState().watching) reportPlace();
     }),
   ];
   settle();

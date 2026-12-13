@@ -41,6 +41,8 @@ export interface FilmFacts {
  * `{kind: 'failed', env: true, hold: true}`.
  */
 export interface FrameSource {
+  /** Scene boundaries in the original play clock, before the file's speed adjustment. */
+  excerpt?: { from:number; to:number };
   /** Null while no film is loaded. */
   facts(): FilmFacts | null;
   frame(t: PlaySeconds, request: FrameRequest): Promise<StageFrame>;

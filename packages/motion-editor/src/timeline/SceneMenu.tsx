@@ -1,5 +1,9 @@
 import { Fragment, useState, type ReactElement, type ReactNode } from 'react';
-import { Ellipsis, MessageSquarePlus, Trash2 } from 'lucide-react';
+import { hideScene } from '../recut/actions.ts';
+import { pause } from '../engine/actions.ts';
+import { HIDE_SCENE } from '../recut/words.ts';
+import { SCENE_SETTINGS } from '@openartifactsai/motion-core';
+import { EyeOff, Ellipsis, MessageSquarePlus, Trash2 } from 'lucide-react';
 import { ConfirmDialog, Menu, MenuItem, MenuSeparator } from '@openartifactsai/ui';
 import { askDeleteScene } from '../agent/requests.ts';
 import { commentOnStretch, filmComments } from '../comments/comments.ts';
@@ -27,6 +31,8 @@ export function SceneMenu({ span, count, open, onOpenChange }: { span: PartSpan;
   const items = writable ? added : added.filter((item) => item.writes !== true);
   // A part cut from a scene by hand is joined back, not deleted.
   const piece = useFilm((s) => s.clock?.parts[span.index]?.piece !== undefined);
+  const canHide = SCENE_SETTINGS.hide && writable && count > 1 && span.key !== null;
+  const working = useWorking((s) => s.activity === 'working');
   const canDelete = canAsk && count > 1 && !piece;
   if (!canDelete && !canComment && items.length === 0) return null;
   const number = span.index + 1;
@@ -60,7 +66,19 @@ export function SceneMenu({ span, count, open, onOpenChange }: { span: PartSpan;
         {items.map((item) => (
           <Fragment key={item.id}>{item.render(context)}</Fragment>
         ))}
-        {canDelete && (canComment || items.length > 0) ? <MenuSeparator /> : null}
+        {canHide || canDelete ? <MenuSeparator /> : null}
+        {canHide ? (
+          <MenuItem
+            icon={<EyeOff className="size-4" />}
+            disabled={working}
+            onSelect={() => {
+              pause();
+              hideScene(span.index);
+            }}
+          >
+            {HIDE_SCENE}
+          </MenuItem>
+        ) : null}
         {canDelete ? (
           <MenuItem danger icon={<Trash2 className="size-4" />} onSelect={() => setConfirming(true)}>
             {words.DELETE_SCENE}

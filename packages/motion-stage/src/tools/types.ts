@@ -88,6 +88,9 @@ export interface FilmTools {
   scoreReport(): ScoreReport | null;
   /** The band's levels scene by scene; null for a score with no band, before a load, or when they cannot be measured. */
   soundLevels(): Promise<SceneLevels[] | null>;
+  sound():Promise<{levels:SceneLevels[]|null;faults:string[]}>;
+  /** Long holds during narration in the interior of a film. */
+  holds(waitMs:number):Promise<string[]>;
   consoleLog(): ToolsLogLine[];
   /**
    * Scans the film for flashing for at most `waitMs` (20 s at the most), near `first` (played seconds) first when given:

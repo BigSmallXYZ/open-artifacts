@@ -45,7 +45,11 @@ export const pickKey = (pick: Pick): string => `${pick.kind} ${pick.id}`;
 export const samePick = (a: Pick, b: Pick): boolean => a.kind === b.kind && a.id === b.id;
 
 /** `first`, then `then`. */
-export const composeView = (first: View, then: View): View => ({ k: first.k * then.k, x: first.x * then.k + then.x, y: first.y * then.k + then.y });
+export const composeView = (first: View, then: View): View => ({
+  k: first.k * then.k,
+  x: first.x * then.k + then.x,
+  y: first.y * then.k + then.y,
+});
 
 /** Scale `k` holding `origin` where it is. */
 export const zoomAbout = (origin: { x: number; y: number }, k: number): View => ({ k, x: origin.x * (1 - k), y: origin.y * (1 - k) });
@@ -75,7 +79,8 @@ export const boxesTouch = (a: Rect, b: Rect): boolean => stretchesMeet(a.x, a.w,
 export const pointIn = (rect: Rect | null, point: { x: number; y: number }): boolean =>
   rect !== null && point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
 
-export const coversFilm = (rect: Rect, film: { width: number; height: number }): boolean => rect.w * rect.h >= COVER_SHARE * film.width * film.height;
+export const coversFilm = (rect: Rect, film: { width: number; height: number }): boolean =>
+  rect.w * rect.h >= COVER_SHARE * film.width * film.height;
 
 /** The corner across from `corner`. */
 export const oppositeCorner = (rect: Rect, corner: GroupCorner): { x: number; y: number } => ({
@@ -128,13 +133,40 @@ export function limitScale(k: number, rooms: readonly SizeRoom[]): number {
  * The shift the whole group can take: each thing kept on the picture may go less far than asked (`went`: how far
  * each went when asked for `wanted`), and none goes further than the one that went least.
  */
-export function fitShift(wanted: { x: number; y: number }, went: readonly { x: number; y: number }[], film: { width: number; height: number }): { x: number; y: number } {
+export function fitShift(
+  wanted: { x: number; y: number },
+  went: readonly { x: number; y: number }[],
+  film: { width: number; height: number },
+): { x: number; y: number } {
   const out = { ...wanted };
   for (const each of went)
-    for (const [axis, length] of [['x', film.width], ['y', film.height]] as const) {
+    for (const [axis, length] of [
+      ['x', film.width],
+      ['y', film.height],
+    ] as const) {
       const moved = each[axis];
       if (Math.abs(moved - wanted[axis]) <= Math.max(1, 0.001 * length)) continue;
       out[axis] = wanted[axis] > 0 ? Math.min(out[axis], Math.max(0, moved)) : Math.max(out[axis], Math.min(0, moved));
     }
   return out;
+}
+
+/** Space objects by equal edge gaps. Preserve the two outermost members, even when widths or heights differ. */
+export function distributeOffsets(boxes: readonly Rect[], axis: 'x' | 'y'): { dx: number; dy: number }[] {
+  const result = boxes.map(() => ({ dx: 0, dy: 0 }));
+  if (boxes.length < 3) return result;
+  const length = axis === 'x' ? 'w' : 'h';
+  const order = boxes
+    .map((box, index) => ({ index, start: box[axis], end: box[axis] + box[length], size: box[length] }))
+    .sort((a, b) => a.start + a.end - b.start - b.end || a.start - b.start);
+  const first = order[0]!,
+    last = order.at(-1)!;
+  const gap = (last.end - first.start - order.reduce((s, v) => s + v.size, 0)) / (boxes.length - 1);
+  let cursor = first.end + gap;
+  for (const current of order.slice(1, -1)) {
+    const shift = Math.round((cursor - current.start) * 10) / 10;
+    result[current.index] = axis === 'x' ? { dx: shift, dy: 0 } : { dx: 0, dy: shift };
+    cursor += current.size + gap;
+  }
+  return result;
 }

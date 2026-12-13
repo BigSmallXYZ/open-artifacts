@@ -60,7 +60,7 @@ adapters. Apps not written in JavaScript use the stdio bridge (`open-artifacts h
 | **Sheets** | A shared spreadsheet: several sheets of cells, a full formula engine, number formats, borders, merged cells, tables with filters, dropdowns, checkboxes, conditional formats, frozen and grouped rows, charts from cells, CSV import, cell history, formulas, rules and charts from words with your own model | `sheet/sheet.json` | XLSX, CSV | [Guide](docs/types/sheets.md) · [SKILL](artifact-types/sheets/SKILL.md) |
 | **Data** | A live dashboard or report: datasets from CSV/JSON/text uploads, live MCP connector queries or calculations, drawn by a plain HTML/CSS/d3 page; Sources shows where each number comes from; filters, hand edits, remix drafts | `db/dash/meta.json` | PDF, HTML, JSON | [Guide](docs/types/data.md) · [SKILL](artifact-types/data/SKILL.md) |
 | **Docs** | A living document in tabs: headings, lists, tables, charts, diagrams, pictures, dates, mentions and dropdowns; suggested edits to accept or reject, comments, a version history per tab; imports Markdown, Word and PDF | `doc/doc.json` | Markdown, plain text, Word, PDF, HTML | [Guide](docs/types/docs.md) · [SKILL](artifact-types/docs/SKILL.md) |
-| **Motion** | A short animated film: scenes in HTML/CSS/JS drawn from time, a generated score, rough cut then final, captions and voiceover; retype, recolor, refont, recut and restyle by hand; comments pinned to a moment or a spot in the frame | `db/film/meta.json` | MP4, GIF, HTML, ZIP | [Guide](docs/types/motion.md) · [SKILL](artifact-types/motion/SKILL.md) |
+| **Motion** | Animated films with keyframes, editable scenes, sound and captions. Record video or narration, keep footage local, compare cuts and comment on a frame. | `db/film/meta.json` | MP4, GIF, MOV, HTML, ZIP, subtitles (SRT in ZIP) | [Guide](docs/types/motion.md) · [SKILL](artifact-types/motion/SKILL.md) |
 | **Page** | A free HTML page the agent writes whole: a widget, tool, mini game or explainer page, with the runtime capabilities it declares (a shared database, uploads, comments, live messages, a model you pick, your connectors' tools); publishes to a self-hosted Node or Cloudflare site | `index.html` | — | [Guide](docs/types/page.md) · [SKILL](artifact-types/page/SKILL.md) |
 
 Each type folder is a self-contained skill: `SKILL.md` tells the agent how to write it, `reference/` documents the
@@ -308,7 +308,7 @@ See [desktop release setup](apps/desktop/RELEASING.md).
 | `packages/sheets-core`, `sheets-editor` | Sheets model (workbook, cells, styles, tables, charts) and editor. |
 | `packages/data-core`, `data-editor` | Data model (datasets, queries, rules, the dashboard page) and editor. |
 | `packages/docs-core`, `docs-editor` | Docs model (blocks and characters with ids, ops, suggestions, markdown) and editor. |
-| `packages/motion-core`, `motion-stage`, `motion-audio`, `motion-export`, `motion-editor` | Motion model (film store, scenes, by-hand records), the sandboxed stage and its `kit`, score synthesis, MP4/GIF/HTML/ZIP export, and the player. |
+| `packages/motion-core`, `motion-stage`, `motion-audio`, `motion-export`, `motion-editor` | Film documents, keyframes, the sandboxed stage and its `kit`, audio synthesis and mixing, the timeline editor and exports. |
 | **Shared** | |
 | `packages/live-store` | Live document sync shared by Whiteboard, Data and Motion. |
 | `packages/ui`, `editor-kit`, `export-kit` | UI kit (Base UI + Tailwind), what editors share (comments, history, presence…), browser-side exports. |

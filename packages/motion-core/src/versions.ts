@@ -11,6 +11,7 @@ import { MAX_CHAPTER_LABEL_CHARS, MAX_MODULES, collectionBudget } from './limits
 import { storeWriteRefusal } from './store-budget.ts';
 import {
   ASSETS_COLLECTION,
+  CLIP_MUSIC_MODULE,
   FETCHED_FONTS_MODULE,
   FILM_COLLECTION,
   FILM_META_PATH,
@@ -69,7 +70,15 @@ export function cleanVersionName(name: unknown): string {
   return Array.from(flat).slice(0, MAX_CHAPTER_LABEL_CHARS).join('').trim();
 }
 
+/** A page is stored on each of its versions so removing the last one removes the page. */
+export interface VersionPage {
+  id: string;
+  name: string;
+  n: number;
+}
+
 export interface VersionRecord {
+  page?: VersionPage;
   id: string;
   name: string;
   /** Orders the strip: below 0 stands before the first version, from 2 after it. */
@@ -82,6 +91,8 @@ export interface VersionRecord {
 
 /** What `film/first` says of the first version. */
 export interface FirstVersion {
+  /** The opening page always contains the original. Only its title can be changed. */
+  page?: string;
   name: string;
   /** The id it had as another version, before it became the first. */
   was?: string;
@@ -92,12 +103,17 @@ export function readFirstVersion(data: JsonObject | undefined): FirstVersion | n
   if (data === undefined || data.v !== 1) return null;
   const name = cleanVersionName(data.name);
   const was = isVersionId(data.was) ? data.was : undefined;
-  if (name === '' && was === undefined) return null;
-  return was === undefined ? { name } : { name, was };
+  const page = cleanVersionName(data.page);
+  if (!name && !was && !page) return null;
+  return {name, ...(was ? {was} : {}), ...(page ? {page} : {})};
 }
 
 function readRecord(id: string, data: JsonObject): VersionRecord {
   const record: VersionRecord = { id, name: cleanVersionName(data.name), n: typeof data.n === 'number' && Number.isFinite(data.n) ? data.n : 0 };
+  const page = data.page;
+  if (isPlainObject(page) && isVersionId(page.id)) {
+    record.page = {id:page.id, name:cleanVersionName(page.name), n:typeof page.n === 'number' && Number.isFinite(page.n) ? page.n : 1};
+  }
   if (data.blank === true) record.blank = true;
   if (isVersionId(data.vary)) record.vary = data.vary;
   return record;
@@ -197,7 +213,7 @@ export function readFilmVersions(documents: FilmDocumentMap): FilmVersions {
     if (at === null) continue;
     used.add(at.version);
     if (!recorded.has(at.version)) strays.add(at.version);
-    if (!isPageOnlyRecord(at.name) || typeof data.text !== 'string') continue;
+    if (at.name === CLIP_MUSIC_MODULE || !isPageOnlyRecord(at.name) || typeof data.text !== 'string') continue;
     const list = edits.get(at.version) ?? new Map<string, JsonObject>();
     list.set(at.name, { ...data, text: withoutAbout(data.text) });
     edits.set(at.version, list);
@@ -239,7 +255,7 @@ export function versionFilmDocuments(documents: FilmDocumentMap, id: string | nu
     return film;
   }
   const out = new Map<string, JsonObject>();
-  for (const [path, data] of documents) if (path === FILM_META_PATH || path.startsWith(`${ASSETS_COLLECTION}/`)) out.set(path, data);
+  for (const [path, data] of documents) if (path === FILM_META_PATH || path === `${MODULES_COLLECTION}/${CLIP_MUSIC_MODULE}` || path.startsWith(`${ASSETS_COLLECTION}/`)) out.set(path, data);
   const own = versions.modules.get(id) ?? new Map<string, JsonObject>();
   const edits = versions.edits.get(id) ?? new Map<string, JsonObject>();
   for (const [name, data] of edits) out.set(`${MODULES_COLLECTION}/${name}`, asFilmModule(data));
@@ -262,7 +278,7 @@ const isFilmPath = (path: string): boolean =>
  */
 export function versionWritePath(id: string, path: string): string | null {
   if (path === FILM_SCRIPT_PATH) return null;
-  if (!path.startsWith(`${MODULES_COLLECTION}/`)) return path;
+  if (!path.startsWith(`${MODULES_COLLECTION}/`) || path === `${MODULES_COLLECTION}/${CLIP_MUSIC_MODULE}`) return path;
   const name = path.slice(MODULES_COLLECTION.length + 1);
   return isPageOnlyRecord(name) ? `${VERSION_EDITS_COLLECTION}/${id}.${name}` : `${VERSION_MODULES_COLLECTION}/${id}.${name}`;
 }
@@ -328,6 +344,7 @@ export function versionSource(documents: FilmDocumentMap, versions: FilmVersions
     for (const [path, data] of documents) {
       if (!path.startsWith(`${MODULES_COLLECTION}/`)) continue;
       const name = path.slice(MODULES_COLLECTION.length + 1);
+      if (name === CLIP_MUSIC_MODULE) continue;
       if (isPageOnlyRecord(name)) edits.set(name, typeof data.text === 'string' ? { ...data, text: withoutAbout(data.text) } : data);
       else if (!isRecordModule(name)) modules.set(name, data);
     }
@@ -344,13 +361,13 @@ export function versionSource(documents: FilmDocumentMap, versions: FilmVersions
 }
 
 /** The documents of a new version `id` named `name`, copied from `source`, placed after the others; `film/versions` set. */
-export function addVersionWrites(versions: FilmVersions, id: string, name: string, source: VersionSource): Map<string, JsonObject> {
+export function addVersionWrites(versions: FilmVersions, id: string, name: string, source: VersionSource, page?: VersionPage): Map<string, JsonObject> {
   const n = Math.max(1, ...versions.records.map((record) => record.n)) + 1;
   const out = new Map<string, JsonObject>();
   if (!versions.marked) out.set(FILM_VERSIONS_PATH, { v: 1 });
   for (const [module, data] of source.modules) out.set(`${VERSION_MODULES_COLLECTION}/${id}.${module}`, { ...data, of: id });
   for (const [record, data] of source.edits) out.set(`${VERSION_EDITS_COLLECTION}/${id}.${record}`, { ...data, of: id });
-  out.set(`${VERSIONS_COLLECTION}/${id}`, { v: 1, name: cleanVersionName(name), n });
+  out.set(`${VERSIONS_COLLECTION}/${id}`, { v: 1, name: cleanVersionName(name), n, ...(page ? { page } : {}) });
   return out;
 }
 
@@ -380,7 +397,7 @@ export function renameVersionWrite(documents: FilmDocumentMap, id: string | null
   if (clean === '') return null;
   if (id === null) {
     const first = readFirstVersion(documents.get(FILM_FIRST_PATH));
-    return [FILM_FIRST_PATH, { v: 1, name: clean, ...(first?.was !== undefined ? { was: first.was } : {}) }];
+    return [FILM_FIRST_PATH, { v: 1, name: clean, ...(first?.page ? { page: first.page } : {}), ...(first?.was !== undefined ? { was: first.was } : {}) }];
   }
   const path = `${VERSIONS_COLLECTION}/${id}`;
   const record = documents.get(path);
@@ -446,11 +463,11 @@ export function moveVersionWrites(documents: FilmDocumentMap, versions: FilmVers
 }
 
 /** An empty version `id` after the others, for the agent (or the person) to make: no code yet. */
-export function blankVersionWrites(versions: FilmVersions, id: string): Map<string, JsonObject> {
+export function blankVersionWrites(versions: FilmVersions, id: string, page?: VersionPage): Map<string, JsonObject> {
   const n = Math.max(1, ...versions.records.map((record) => record.n)) + 1;
   const out = new Map<string, JsonObject>();
   if (!versions.marked) out.set(FILM_VERSIONS_PATH, { v: 1 });
-  out.set(`${VERSIONS_COLLECTION}/${id}`, { v: 1, name: '', n, blank: true });
+  out.set(`${VERSIONS_COLLECTION}/${id}`, { v: 1, name: '', n, blank: true, ...(page ? { page } : {}) });
   return out;
 }
 
@@ -481,12 +498,13 @@ export function variationWrites(
   const next = [...order.slice(0, at + 1), ...copies.map((copy) => copy.id), ...order.slice(at + 1)];
   const firstAt = next.indexOf(null);
   for (const [path, data] of orderWrites(documents, versions.records, next)) out.set(path, data);
+  const page = versions.records.find((r) => r.id === of)?.page;
   copies.forEach((copy) => {
     const place = next.indexOf(copy.id);
     const n = place < firstAt ? place - firstAt : place - firstAt + 1;
     for (const [module, data] of source.modules) out.set(`${VERSION_MODULES_COLLECTION}/${copy.id}.${module}`, { ...data, of: copy.id });
     for (const [record, data] of source.edits) out.set(`${VERSION_EDITS_COLLECTION}/${copy.id}.${record}`, { ...data, of: copy.id });
-    out.set(`${VERSIONS_COLLECTION}/${copy.id}`, { v: 1, name: cleanVersionName(copy.name), n, vary: of ?? FIRST_VARY });
+    out.set(`${VERSIONS_COLLECTION}/${copy.id}`, { v: 1, name: cleanVersionName(copy.name), n, vary: of ?? FIRST_VARY, ...(page ? { page } : {}) });
   });
   return out;
 }
@@ -504,7 +522,7 @@ function versionComplete(modules: ReadonlyMap<string, JsonObject> | undefined): 
  */
 export function versionToPromote(versions: FilmVersions): string | null {
   if (versions.cut) return null;
-  const order = versionOrder(versions);
+  const order = versionOrder({ records: versions.records.filter((record) => !record.page) });
   const at = order.indexOf(null);
   const whole = [...order.slice(at + 1), ...order.slice(0, at).reverse()].filter((id): id is string => id !== null && versionComplete(versions.modules.get(id)));
   return whole.find((id) => !versions.records.some((record) => record.id === id && record.vary !== undefined)) ?? whole[0] ?? null;
@@ -518,17 +536,17 @@ export function versionToPromote(versions: FilmVersions): string | null {
 export function promoteVersionWrites(documents: FilmDocumentMap, versions: FilmVersions, id: string): Map<string, JsonObject | null> | null {
   const record = versions.records.find((one) => one.id === id);
   const modules = versions.modules.get(id);
-  if (record === undefined || versions.cut || modules === undefined || !hasScenes(modules.keys())) return null;
+  if (record === undefined || record.page || versions.cut || modules === undefined || !hasScenes(modules.keys())) return null;
   const edits = versions.edits.get(id) ?? new Map<string, JsonObject>();
   const out = new Map<string, JsonObject | null>();
-  for (const path of documents.keys()) if (path.startsWith(`${MODULES_COLLECTION}/`)) out.set(path, null);
+  for (const path of documents.keys()) if (path.startsWith(`${MODULES_COLLECTION}/`) && path !== `${MODULES_COLLECTION}/${CLIP_MUSIC_MODULE}`) out.set(path, null);
   const fonts = `${MODULES_COLLECTION}/${FETCHED_FONTS_MODULE}`;
   if (!edits.has(FETCHED_FONTS_MODULE) && documents.has(fonts)) out.delete(fonts);
   for (const [name, data] of edits) out.set(`${MODULES_COLLECTION}/${name}`, asFilmModule(data));
   for (const [name, data] of modules) out.set(`${MODULES_COLLECTION}/${name}`, asFilmModule(data));
   out.set(FILM_SCRIPT_PATH, { ...documents.get(FILM_SCRIPT_PATH), code: VERSION_SCRIPT });
   for (const path of versionDocuments(documents, id).keys()) out.set(path, null);
-  out.set(FILM_FIRST_PATH, { v: 1, name: record.name, was: id });
+  out.set(FILM_FIRST_PATH, { v: 1, name: record.name, was: id, ...(versions.first?.page ? { page: versions.first.page } : {}) });
   const rest = versions.records.filter((one) => one.id !== id);
   const order = versionOrder(versions)
     .filter((one) => one !== null)

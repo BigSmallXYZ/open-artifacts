@@ -16,14 +16,16 @@ import { useFollowChanges } from './player/follow-changes.ts';
 import { useToastPlacement } from './player/toasts.ts';
 import { SceneWords } from './reading/SceneWords.tsx';
 import { Timeline } from './timeline/Timeline.tsx';
-import { useFloatingTools, useStripFit } from './timeline/strip-fit.ts';
+import { useFilmStrip, useFloatingTools, useStripFit } from './timeline/strip-fit.ts';
 import { useStripGrowth } from './timeline/strip-height.ts';
 import { useUi } from './stores/ui.ts';
 import { useWorking } from './stores/working.ts';
 import { setFullscreenTarget } from './transport/fullscreen.ts';
+import { useToolbarWidths, viewStripInset } from './transport/placement.ts';
 import { PlayRow } from './transport/PlayRow.tsx';
 import { TopBars, Transport, useToolbarPlace, useToolbarRoom } from './transport/Transport.tsx';
 import { SpokenLines } from './voiceover/SpokenLines.tsx';
+import { PageDialog } from './versions/Pages.tsx';
 import { RenameDialog } from './versions/RenameDialog.tsx';
 import { ShortcutHelp } from './keyboard/ShortcutHelp.tsx';
 import { FilmFind } from './find/FilmFind.tsx';
@@ -35,16 +37,6 @@ import { ViewStrip } from './versions/ViewStrip.tsx';
 import { Storyboard } from './storyboard/Storyboard.tsx';
 import { useBoardShown } from './storyboard/board.ts';
 
-/**
- * Film mode, with the floating tools on: the editing tools float under the stage and the play row sits over the
- * timeline, while the top bars have room (the actions bar stays on top). Otherwise, and in full screen, the one bar
- * at the bottom carries everything as before.
- */
-function useFilmMode(): boolean {
-  const floating = useFloatingTools();
-  return useToolbarPlace() === 'top' && floating;
-}
-
 function VideoPage(): ReactElement {
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -55,9 +47,13 @@ function VideoPage(): ReactElement {
   useAutoplay();
   useFollowChanges();
   useStripFit(root, stage, TIMELINE_SETTINGS.strip, fullscreen, useStripGrowth());
-  const filmMode = useFilmMode();
+  const floating = useFloatingTools();
+  const strip = useFilmStrip();
+  const wide = useToolbarPlace() === 'top';
   const watching = useWorking((s) => s.watching);
   const board = useBoardShown();
+  const tools = wide && floating && !board ? <EditTools zoom={!strip} /> : null;
+  const inset = useToolbarWidths(viewStripInset);
   useEffect(() => {
     setFullscreenTarget(document.documentElement);
     return () => setFullscreenTarget(null);
@@ -65,9 +61,11 @@ function VideoPage(): ReactElement {
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-chrome text-chrome-fg">
       <main ref={root} className="relative flex min-w-0 flex-1 flex-col bg-chrome">
-        <TopBars />
+        <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] items-center">
+          <TopBars />
+          <ViewStrip inset={wide && !strip ? inset : undefined} />
+        </div>
         <Notices />
-        <ViewStrip />
         <div ref={stage} className="relative flex min-h-0 flex-1 flex-col">
           <Player />
           <ViewGrid />
@@ -75,9 +73,10 @@ function VideoPage(): ReactElement {
           <FilmFind />
           <ObjectMenu />
         </div>
-        {filmMode && !board ? <EditTools /> : null}
-        {filmMode ? <PlayRow /> : null}
+        {strip ? tools : null}
+        {wide && strip ? <PlayRow /> : null}
         <Timeline />
+        {strip ? null : tools}
         <Transport />
         <SceneWords />
         <SpokenLines />
@@ -86,6 +85,7 @@ function VideoPage(): ReactElement {
       <FilmAllComments agent={agent} top={8} hint={COMMENTS_HINT} />
       <Announcer />
       <RenameDialog />
+      <PageDialog />
       <ShortcutHelp />
       <CustomRatioDialog />
       <FilmHistoryDialog />

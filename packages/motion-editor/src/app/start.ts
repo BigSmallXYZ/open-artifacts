@@ -49,6 +49,10 @@ import { installSceneMoves } from '../timeline/SceneMoves.tsx';
 import { installTransitionRow } from '../timeline/TransitionRow.tsx';
 import { markInspector } from '../panels/inspector.ts';
 import { watchStaleBuild } from './stale-build.ts';
+import { installContextList } from '../media/ContextList.tsx';
+import { answerInspections } from '../inspection/answer.ts';
+import { startEditActivity } from './edit-activity.ts';
+import { resumeOnReload } from './resume.ts';
 import { startViewContext } from './view-context.ts';
 import { startSpeed } from '../transport/speed.ts';
 import { startFilmHistory } from '../history/install.ts';
@@ -115,9 +119,9 @@ export async function startVideoApp(): Promise<() => void> {
     watchScenePick(),
   ];
   if (page.session !== null) {
-    stops.push(installVersions(), answerRenames(), startFilmHistory());
+    stops.push(installVersions(), answerRenames(), startFilmHistory(), resumeOnReload(engine));
     engine.start();
-    stops.push(startViewContext(), startRetypedUpkeep(), startSpeed());
+    stops.push(answerInspections(page.session), installContextList(), startViewContext(), startEditActivity(), startRetypedUpkeep(), startSpeed());
   }
   useAppPhase.setState({ phase: 'ready' });
   return () => {

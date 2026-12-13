@@ -1,9 +1,8 @@
 # A hype video
 
-This page is for a sizzle reel or a hype video, whether they asked for one by name or picked "Hype video" on the form.
-Such a film runs 15 to 45 seconds. It is loud and sure of itself from frame one, it is cut to a score written for it, and
-it still tells one story that someone who saw it once could retell. There are three ways to make it, called cards:
-card 0 builds a reel from the player's sections, card 1 is a trailer, card 2 a gig poster.
+Plan 15 to 45 seconds for a hype video or sizzle reel. Establish its energy in the first shot,
+cut it to an original score and keep one story clear enough to tell after a single viewing.
+The five cards give different ways to stage it.
 
 ## Choosing the card
 
@@ -13,7 +12,8 @@ Use the first rule that fits.
 |---|---|
 | The subject is, or has in it, flags, a crest, an eagle or any bird of prey, a parade, rally or march, cadets or soldiers, a club of supporters, a national day, or the workers of a heavy industry or a harvest. Or their palette is black and red with grey, cream or white. Or you have already declined to give the film a regime's look | 0, even over a look they named: a poster or a trailer of any of these reads like propaganda. If they did name another look, tell them why in one sentence |
 | They named or picked a look | that look's card (a trailer is 1). A version in a new aspect ratio, or a film meant to sit beside an earlier one, keeps the earlier film's card |
-| They supplied screenshots or photos, a design system applies, or the subject is software, whose screens are the only thing to show | 0, without a deal. A gym, a bike share or a shop that also has an app is dealt like anything else, and so is a logo with nothing else |
+| An applicable design system sets the direction | 3. Follow the lead system. |
+| They supplied photos or screenshots, or most of what the product does happens inside software | 4. Use their product directly. A logo alone or an incidental booking app for a real place still leaves the choice open. |
 | Anything else | dealt (below) |
 
 On every card, the colors, the faces and the logo that are theirs stay theirs.
@@ -51,7 +51,16 @@ anywhere real, that someone would pin on a wall. It works against a subject made
 quarter's results). Read `hype-poster.md` too and follow it: its kit, its sheets and its joins take the place of those
 on this page.
 
-**For card 1 or card 2,** read in a single message SKILL.md step 2's six pages, `sound.md`, and any other page that
+**Card 3, a branded release.** Start with `design-systems.md` and `lead-and-library.md`.
+Keep the campaign's type, surface treatments, logo and motion rules, including any limits on
+painting a larger world. Take the cutting rhythm, transitions and score from here. For software
+combine `recreate-ui.md` with `moves.md`. Put the name of the system and the release in `look`.
+
+**Card 4, a product in close-up.** Build around the supplied screens and photos. Use `recreate-ui.md`
+for software. Skip the medium draw and use shaders only on request. Identify the product treatment
+in `look`. The section at the end of this page sets the pacing for this card.
+
+**For cards 1 through 4,** read in a single message SKILL.md step 2's six pages, `sound.md`, and any other page that
 step's list calls for, except `clarity.md`; a poster also skips `direction.md` and `flat.md`. Build with
 `rough-cut.md`, `finalize.md`, `paint.md` and the rest, a kit written fresh for the card (a poster uses the player's
 kit instead), and this page, which wins wherever those say most scenes cut in, use `enter`, push in slowly or keep the
@@ -64,7 +73,8 @@ On a poster, `motion.md`'s list of what never to draw matters more than anywhere
 - rays fanning out from a disc;
 - a row of figures that evolves, or any monkey or ape where such a row might form (`motion.md`).
 
-Screenshots of theirs go in untouched. Wherever another page says "a sizzle reel", read card 0.
+Keep the content of a supplied screenshot intact. A detail lifted straight from it can carry a
+shot of card 4. References to the sections reel elsewhere mean card 0.
 
 ## Every frame, on every card
 
@@ -167,7 +177,7 @@ once it lands; they are never typed letter by letter (except in a field of their
 ## The camera
 
 It waits, it moves, it lands. A move lasts about a beat, beginning in a bar's last beat and landing on the next
-bar's downbeat: `[(n - 0.9) * b, from, 'inOutQuart'], [(n + 0.2) * b, to, 'linear']`. In between, the view barely drifts and the
+bar's downbeat: `[(n - 0.9) * b, from, 'inOutQuart'], [(n + 0.2) * b, to, 'linear']`. In between, the camera locks and the
 things in the shot do the moving, quick and big. No more than one move a bar, and each one changes the view: wide to
 close, one thing to another. Every paint follows `cam.zoom`, not only `x` and `y`, scaled about the frame's centre, or a
 dive falls apart.
@@ -207,3 +217,21 @@ Give one look to `times` on both sides of two joins: the frames either side of a
 with nothing empty, smeared or unfinished, and every word whole. For each still, say what the eye lands on first; if it is not
 the subject, or if a pattern runs behind a person or behind words, fix it. In a trailer, a still that would not look out
 of place in a calm film is also a fault: redraw the three worst ones from closer in.
+
+## Card 4 in detail
+
+Aim for five or six views in 25 seconds, with steady drums and a clear bass line. Leave the camera
+still until a new detail needs attention. Cut on beats. Give the first five seconds to the product
+itself. Two or three designed transitions are enough after that. Hold the final shot for five seconds.
+Only add a narrator on request.
+
+Give each shot a single focus. Fill the frame with a supplied photograph while preserving every
+face and any credit. Show a screen in use at a comfortable size. For a small control, keep a
+little context as you enlarge the real field, button or row. Make the background quiet. Take one
+family of colors from the images unless the person specified a palette. Reserve the brightest for
+the action. Change the background only once or twice.
+
+Set short lines away from controls, screens and faces. Allow about a second per word and at least
+three seconds for a line. Shorten your copy first. With an open duration, allow more time. Keep
+people in supplied pictures out of jokes about ancestry, species or evolution. All the safety and
+privacy rules still apply.

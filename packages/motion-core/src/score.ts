@@ -41,10 +41,20 @@ export interface VoiceParameters {
   rate?: number;
   /** Cents a band note slides from into its pitch (a negative bend slides up into it). */
   bend?: number;
+  /** A stable choice of timbre for interface sounds within this score. */
+  deal?: number;
 }
 
 /** One sound of the score, in film time. `patch` names the patch, drum or effect. */
 export interface ScoreEvent {
+  /** The source of a sound on the timeline, and any changes on the played clock. */
+  cue?: import('./records/sound-edits.ts').SoundCue;
+  sceneAt?: number;
+  level?: number;
+  off?: true;
+  shift?: number;
+  by?: number;
+  whole?: number;
   t: FilmSeconds;
   dur: number;
   kind: ScoreEventKind;

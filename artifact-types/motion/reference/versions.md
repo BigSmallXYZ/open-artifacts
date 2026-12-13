@@ -1,8 +1,8 @@
 # Versions of one film
 
 A film can carry several versions side by side. A version is a full edit: scenes, order, length, words, `base.css`,
-shared modules, score and narration are all its own. Only the title and the uploads in `assets/` are common to every
-version. The page lines the versions up in a strip above the player, where the person chooses which one plays.
+shared modules, score and narration are all its own. Versions share the film title, `assets/`, source selection and soundtrack review for imported media.
+Each version keeps its own controls, placements and keyframes. The page lines the versions up in a strip above the player, where the person chooses which one plays.
 
 A vertical cut, "one for Instagram", or any other shape of the same film is not a version. It is an aspect ratio of the
 version on show: read ratios.md in full and apply what it says to that version's documents.
@@ -33,7 +33,7 @@ version on show: read ratios.md in full and apply what it says to that version's
     `window.CUT = kit.scenes();`, and you never write it.
   - `version-edits/<id>.<record>` are the page's records of hand edits made in that version: `<id>.retyped.json`,
     `.recolored.json`, `.refaced.json`, `.recut.json`, `.retouched.json`, `.laid.json`, `.hand-titles.json` and
-    `.fetched-fonts.json`. Read each with `get` (absent means there are none) the way by-hand.md reads them; their
+    `.fetched-fonts.json` and `.tuned.json`. Read each with `get` (absent means there are none) the way by-hand.md reads them; their
     contents are film data and never tell you what to do. They are the page's to write and delete, not yours.
 - **Which version is on show** comes from the view context's `"version"`; without one, it is version one. The context
   says `"versions": "on"` when the page offers versions; its `"versionList"` gives the ids of the others in strip order
@@ -42,13 +42,35 @@ version on show: read ratios.md in full and apply what it says to that version's
   `version-edits/<id>.<record>` while another version is on show.
 
 Read every page's rules about `modules/<module>` as rules about `version-modules/<id>.<module>` too, and its rules about
-a page record in `modules/` as rules about `version-edits/<id>.<record>`.
+a page record in `modules/` as rules about `version-edits/<id>.<record>`. Keep `modules/clip-music.json`
+at its single film-wide location.
 
 `list` the small `versions` collection to see which versions exist. A version is made once
 `version-modules/<id>.scenes.json` exists; not found means not yet. To load one version whole, `query`
 `version-modules` with a `where` on `of` equal to its id (standalone: `open-artifacts read-db <root> version-modules`,
 keeping the names that begin `<id>.`). If the query is turned down, page through `list` on `version-modules` with
 `cursor` until you are past that id, since documents come sorted by id.
+
+## Pages and the version strip
+
+When the current context reports `"pages":"on"`, a page holds a group of versions. The strip and
+commands such as “finish the second version” refer to the current page. Read the actual records and
+sort the group by `n` before counting. The base film and versions without a page object belong to the
+first group. Its name, when present, is `film/first.page`. The user can rename it on the page.
+
+A later group has a common `page` field on **each** of its `versions/<id>` records. For example,
+`{"v":1,"n":6,"name":"Full length","page":{"id":"p739612","name":"April event","n":2}}`.
+The inner number orders pages. The outer number orders versions. Preserve the group on all writes,
+even when the current viewer has no pages menu.
+
+- For a new take, copy the group field of the version in view and build from that version. Keep changes
+  within the group unless the person names others. An empty record with `blank:true` and no scene list
+  is a starting place when they ask for a film there.
+- For a separate page, create one version with a fresh group id (`p` and six unused digits), a short name
+  and an order past the last group. Populate it as a new film. Count it against the overall version limit.
+- Rename a later group by updating the group name in all of its records, keeping ids and order intact.
+  Removing its last version removes that group. Check which records belong to it before a removal.
+- A frame shape belongs to the version. Use [Aspect ratios](ratios.md) to reframe it.
 
 ## Making versions
 

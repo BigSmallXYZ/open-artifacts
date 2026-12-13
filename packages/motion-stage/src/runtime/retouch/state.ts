@@ -6,6 +6,7 @@ import { CORNERS, KEYS } from './look.ts';
 import type { Key } from './look.ts';
 import { TYPE_KEYS, typeRule } from './type-style.ts';
 import { unbend } from './bend.ts';
+import { INK_BOUNDARY, hasInkBoundary, inlineStyleRule } from './own-styles.ts';
 import { liftCopies } from './copies.ts';
 
 /*
@@ -65,7 +66,7 @@ export function entriesOf(record: RetouchedRecord): Entry[] {
       const pair = layer[key];
       if (!pair) continue;
       if ((key === 'svgfill' || key === 'svgstroke') && !SHAPE.test(tag)) continue;
-      entry.pairs[key] = { was: pair.was, v: pair.v };
+      entry.pairs[key] = { was: pair.was, v: pair.v, ...('all' in pair && pair.all === 1 ? { all: 1 as const } : {}) };
     }
     // With no pair it lays it changes nothing; a duplicate shows by itself.
     if (KEYS.some((key) => entry.pairs[key]) || entry.copy || entry.points) out.push(entry);
@@ -84,6 +85,7 @@ export function rulesText(list: readonly Entry[]): string {
       let out = '';
       if (e.pairs.fill) out += at('fill') + '{background-image:none!important;background-color:' + colour('fill') + '!important}';
       if (e.pairs.ink) out += twice(at('ink') + '{color:' + colour('ink') + '!important}') + twice(at('paint') + '{fill:' + colour('ink') + '!important}');
+      if (e.pairs.ink?.all) out += twice(inlineStyleRule(at('ink'), 'ink')) + twice(at('paint') + ' *{fill:inherit!important}');
       // The properties, not a transform: the film's own transform, and the point it turns on, go on counting.
       const size = e.pairs.size ? Number(e.pairs.size.v) : 1;
       if (e.pairs.size) out += at('size') + '{scale:' + size + '!important}';
@@ -102,7 +104,9 @@ export function rulesText(list: readonly Entry[]): string {
       for (const key of TYPE_KEYS) {
         const pair = e.pairs[key];
         const rule = pair ? typeRule(key, pair.v, pair.was) : '';
-        if (rule !== '') out += twice(at(key) + '{' + rule + '}');
+        if (!rule) continue;
+        out += twice(at(key) + '{' + rule + '}');
+        if (pair?.all && key !== 'leading' && key !== 'align') out += twice(inlineStyleRule(at(key), key));
       }
       for (const key of PAINT_KEYS) if (e.pairs[key]) out += twice(at(key) + '{' + PAINT[key] + ':' + colour(key) + '!important}');
       return out;
@@ -110,7 +114,19 @@ export function rulesText(list: readonly Entry[]): string {
     .join('\n');
 }
 
+const boundaries = new Set<Element>();
+
+export function markInkBoundaries(line: Element): void {
+  for (const child of line.querySelectorAll('*')) {
+    if (!hasInkBoundary(child)) continue;
+    boundaries.add(child);
+    child.setAttribute(INK_BOUNDARY, '');
+  }
+}
+
 export function unmark(): void {
+  for (const child of boundaries) child.removeAttribute(INK_BOUNDARY);
+  boundaries.clear();
   liftCopies();
   unbend();
   for (const el of state.marked) {

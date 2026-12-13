@@ -94,9 +94,9 @@ export interface ShellConnection {
   copyBoardPageLink(page: string): void;
   /** Has the Shell copy the link to a place on a design canvas: `#page-<id>`, `#artboard-<name>` or `#play-<name>`. */
   copyDesignPlaceLink(hash: string): void;
-  /** Has the Shell copy the link to a moment of a film (its address at `#t<seconds>`). */
+  /** Copy a link to a film page, version or moment. */
   copyMomentLink(hash: string): void;
-  /** Says where a film is, `#watch` or `''`, so a reload or a copied address opens it the same way. */
+  /** Report the selected cut and watch mode. Send `''` to clear a previous place. */
   currentFilmPlace(hash: string): void;
   // The optional page-defined anchor opens a draft at the context menu's target.
   requestCommentMode(on: boolean, anchor?: string): void;

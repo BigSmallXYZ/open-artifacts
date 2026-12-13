@@ -1,19 +1,17 @@
 import type { ReactElement } from 'react';
 import { ChromeButton } from '@openartifactsai/editor-kit/react';
-import { goneScenes, parseRecutRecord, RECUT_MODULE } from '@openartifactsai/motion-core';
 import { FoldSection } from '../panels/FoldSection.tsx';
-import { showScene } from '../recut/actions.ts';
+import { showScene, hiddenScenesNow } from '../recut/actions.ts';
 import * as recutWords from '../recut/words.ts';
 import { useFilm } from '../stores/film.ts';
 import { editingShown, useWorking } from '../stores/working.ts';
-import { readRecord } from './record-documents.ts';
 
 /** The scenes hidden by hand, each with a way to show it again, as a section that folds. Nothing while none is hidden. */
 export function HiddenScenes(): ReactElement | null {
   useFilm((s) => s.records.recut);
   const listed = useFilm((s) => s.scenes?.scenes ?? null);
   const writable = useWorking(editingShown);
-  const hidden = listed === null ? [] : goneScenes(readRecord(RECUT_MODULE, parseRecutRecord), listed);
+  const hidden = listed === null ? [] : hiddenScenesNow();
   if (hidden.length === 0) return null;
   return (
     <FoldSection fold="hidden" title={recutWords.HIDDEN_SCENES}>

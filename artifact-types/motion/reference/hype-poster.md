@@ -64,7 +64,9 @@ anything else prints as key, and the film reports it. Shapes come from `G.rect(x
   points, width, ink)`: a bike's frame, a noodle, a lace, a stream. Steam rises from `G.steam(c, x, y, height, t)`.
 - `G.at(c, x, y, scale, degrees, (c) => …)` places a drawing. `G.hex(ink)` gives an ink's color, `G.on(ink)` the ink
   that reads on it.
-- `G.figure` draws nothing: this player has no drawn people, and the film reports the call.
+- `const pose = G.figure(c, performance, t, {colors: {jacket: 'a'}})` prints the figure in the poster's
+  inks at scene second `t`. Use `pose.p.handR` to meet the right hand. The same pose gives you the
+  silhouette in `pose.outline` and the scale in `pose.meter`. Set `shadow: false` to omit the floor shadow.
 
 **Time.** `G.key(t, [[s, v], …], ease)` (held before the first key and after the last), `G.pop(t, at)` (a landing),
 `G.step(t, beats)` (a count that lands on the beats), `G.seg(t, a, b)`, and the eases `G.out`, `G.in`, `G.io` and
@@ -157,8 +159,8 @@ sheet at full size, and redraw whatever is lumpy or hard to name before you writ
 top of the three. Draw their place from details that are its own (its tiles, its signs, its skyline), never a stock
 backdrop.
 
-**No people here.** This player draws none, and `G.figure` only reports that it was called. A verb is shown as a close
-view of the thing being done to, past whoever does it: a key turning in its lock, a stream landing on the food, a screen
+**Acting on paper.** Build a performance with `reference/people.md` and pass it to `G.figure`, choosing
+ink colors that hold against the stock. For a close view of an action you can show what it affects, a key turning in its lock, a stream landing on the food, a screen
 held over the code. A place looks lived in through what people leave and use (bikes parked, a queue's rope, lights
 on in the stalls), never through an empty plaza. No sheet is filler: each one tells a fact or a step.
 

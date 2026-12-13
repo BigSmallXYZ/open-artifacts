@@ -3,6 +3,8 @@
  * as they go, written as one step), duplicating, removing, lining them up.
  */
 
+import { uiText } from '../i18n/labels.ts';
+import { distributeOffsets } from './picks.ts';
 import { alignInfo, alignOffsets, announce, type AlignAction } from '@openartifactsai/editor-kit';
 import { removeLaidItem, upsertLaidItem, laidHasRoom, newLaidId, type LaidItem, type LaidRecord } from '@openartifactsai/motion-core';
 import { flattenLayers } from '@openartifactsai/motion-stage/layers';
@@ -292,7 +294,7 @@ export function removeGroup(): void {
   if (!removesAll(members, world)) return void toast.add({ title: words.CANT_HIDE_ONE });
   const hidden = members.filter((member): member is LayerMember => member.kind === 'layer' && !isTwin(member.row));
   const deleted = members.length - hidden.length;
-  const label = deleted === 0 ? layerWords.HIDE : hidden.length === 0 ? 'Delete' : words.REMOVE;
+  const label = deleted === 0 ? layerWords.HIDE : hidden.length === 0 ? uiText('Delete') : words.REMOVE;
   dropView();
   useGroup.setState({ members: NO_PICKS, live: null, menu: null });
   const done = joinUndo(label, () => {
@@ -302,24 +304,37 @@ export function removeGroup(): void {
       else if (member.kind === 'layer' && isTwin(member.row) && !deleteDuplicate(member.row)) return false;
     }
     const laid = members.filter((member): member is LaidMember => member.kind === 'laid');
-    if (laid.length > 0 && changeLaid('Delete', (record) => laid.reduce((now, member) => removeLaidItem(now, member.item.id), record)) === null) return false;
+    if (
+      laid.length > 0 &&
+      changeLaid(uiText('Delete'), (record) => laid.reduce((now, member) => removeLaidItem(now, member.item.id), record)) === null
+    )
+      return false;
     return true;
   });
   if (done) announce(deleted === 0 ? words.hiddenCount(hidden.length) : hidden.length === 0 ? words.deletedCount(deleted) : words.hiddenDeleted(hidden.length, deleted));
 }
 
 /** ⌥A, ⌥H…: lines the members up on an edge or middle of the box round them all. */
-export function alignGroup(action: AlignAction): void {
+export function alignGroup(action: AlignAction | 'across' | 'down'): void {
   const world = groupWorld();
   const members = groupMembers(world);
   if (!members.some(isPlaced)) return void toast.add({ title: words.CANT_MOVE_THESE });
   const boxes = members.map((member) => member.box);
-  const offsets = alignOffsets(boxes.map((box) => ({ left: box.x, top: box.y, width: box.w, height: box.h })), action);
-  const label = layerWords.undoLabel(PLACE_LABELS.move);
+  const spaced = action === 'across' || action === 'down';
+  if (spaced && (boxes.length < 3 || !members.every(isPlaced)))
+    return void toast.add({ title: uiText('Select at least three movable objects.') });
+  const offsets = spaced
+    ? distributeOffsets(boxes, action === 'across' ? 'x' : 'y')
+    : alignOffsets(
+        boxes.map((box) => ({ left: box.x, top: box.y, width: box.w, height: box.h })),
+        action,
+      );
+  const label = spaced ? uiText('Distribute objects') : layerWords.undoLabel(PLACE_LABELS.move);
   const done = joinUndo(label, () => {
     const planned: Planned = { layers: [], titles: [], laid: [] };
     members.forEach((member, index) => {
       const offset = offsets[index]!;
+      if (!offset.dx && !offset.dy) return;
       const to = landing(member, { k: 1, x: offset.dx, y: offset.dy }, world.film);
       if (member.kind === 'layer') {
         if (member.placed !== null && to.stand !== undefined) planned.layers.push({ member, to });
@@ -332,7 +347,8 @@ export function alignGroup(action: AlignAction): void {
     if (planned.laid.length > 0 && changeLaid(label, (record) => laidMoved(record, planned.laid)) === null) return false;
     return true;
   });
-  if (done) announce(alignInfo(action).done);
+  if (done)
+    announce(!spaced ? alignInfo(action).done : action === 'across' ? uiText('Distributed horizontally') : uiText('Distributed vertically'));
 }
 
 export { SAME_VIEW };

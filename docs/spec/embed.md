@@ -67,6 +67,11 @@ the `#name` of the view it shows (letters, digits and `._~-`; not `#comment-…`
 one and while another page loads. `leaveLosesWork: true` means closing now loses work: ask before you close the view.
 An older Shell sends no `saved`.
 
+Motion accepts `#page-<id>`, `#version-<id>`, `#watch` and moments such as `#t2.5`. A page or version
+can include a moment or watch mode, as in `#version-vnight1-watch-t3`. A page link opens a cut from
+that group. The film reports its selected version and watch mode in `place`. The time in a link is a
+one-time seek. Returning to the original with editing tools sends an empty `hash` to clear the old place.
+
 `open_browser` comes from "Open in browser" in the title menu (offered with `caps.browser`): open `url` in the computer's
 browser. `url` is the Shell's own address with the place the page shows (the last `place`, else the address's own
 fragment), without the view ticket `oa_view`. Unlike `open_external`, an undeclared host gets it too: it carries only the

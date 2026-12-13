@@ -2,11 +2,31 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { decodeFilm, type FilmAsset, type JsonObject } from '@openartifactsai/motion-core';
 import type { StageAsset } from '@openartifactsai/motion-stage';
-import { readsAsJson, stageKey, withBlankPictures } from '../src/engine/stage-film.ts';
+import { buildStageFilm, readsAsJson, stageKey, withBlankPictures } from '../src/engine/stage-film.ts';
 
 const bytesOf = (text: string): ArrayBuffer => new TextEncoder().encode(text).slice().buffer;
 
 describe('assets the stage is given', () => {
+  it('keeps separate excerpts and permissions for two cuts from the same source', async () => {
+    const ref = 'local:v1-100-' + 'a'.repeat(32);
+    const clip = (at: number, id: string) => ({ mime: 'video/mp4', ref, local: { bytes: 100, copies: true, preview: { ref: '_blob/' + id.repeat(32), at, dur: 2 } } });
+    const film = decodeFilm([
+      ['assets/open.mp4', clip(0.25, '1')],
+      ['assets/close.mp4', clip(2.75, '2')],
+      ['assets/middle.mp4', { mime: 'video/mp4', ref, local: { bytes: 100, copies: false } }],
+    ]);
+    const { stageFilm, missing } = await buildStageFilm(film, {script: '', modules: [], faces: null}, 'final', {
+      bytes: async () => null,
+      url: (ref) => ref.startsWith('_blob/') ? ref : null,
+    });
+    assert.deepEqual(missing, ['middle.mp4']);
+    const files = new Map(stageFilm.assets.map((a) => [a.name, [a.url, a.preview?.at]]));
+    assert.deepEqual(files.get('open.mp4'), ['_blob/' + '1'.repeat(32), 0.25]);
+    assert.deepEqual(files.get('close.mp4'), ['_blob/' + '2'.repeat(32), 2.75]);
+    const adjusted = decodeFilm([['assets/open.mp4', clip(1.5, '1')]]);
+    assert.notEqual(stageKey(adjusted),stageKey(decodeFilm([['assets/open.mp4', clip(0.25, '1')]])));
+  });
+
   it('keeps a JSON asset only when it is UTF-8 text that parses', () => {
     assert.equal(readsAsJson(bytesOf('{"a":[1,2]}')), true);
     assert.equal(readsAsJson(bytesOf('{"a":')), false);

@@ -1,8 +1,9 @@
+import { playableUrl, originalFile, usingPreview } from '../footage/files.ts';
 /**
  * Frames of a laid video shown along its bar: the file is opened in a hidden video of its own, and each frame asked for
  * (to the half second) is drawn once into a small canvas and kept, the newest {@link MAX_TILE_FRAMES} of them. A video
  * left with nothing to draw for {@link SOURCE_IDLE_MS} is let go (its frames stay); one that fails to open or seek is
- * not tried again for {@link RETRY_MS}. A file kept only on this computer (`local:`) is not fetched. At most
+ * not tried again for {@link RETRY_MS}. Local files stream from the picker or from a smaller copy. At most
  * {@link MAX_TILE_SOURCES} videos are open at once (idle ones are let go to open another), and a very wide one is drawn
  * no wider than {@link MAX_TILE_ASPECT} heights (lower instead).
  */
@@ -29,7 +30,7 @@ export function tileSize(videoWidth: number, videoHeight: number): [number, numb
 }
 
 /** True for a ref whose bytes can be fetched here. */
-export const fetchableRef = (ref: string): boolean => !ref.startsWith('local:');
+export const fetchableRef = (ref: string): boolean => !ref.startsWith('local:') || playableUrl(ref) !== null;
 
 interface Source {
   video: Promise<HTMLVideoElement | null>;
@@ -49,19 +50,20 @@ const frameKey = (ref: string, second: number): string => `${ref}@${second}`;
 
 function open(ref: string): Promise<HTMLVideoElement | null> {
   return (async () => {
-    const bytes = await assetBytes(ref);
-    if (bytes === null || typeof document === 'undefined') return null;
+    const file = originalFile(ref);
+    const bytes = file ? null : await assetBytes(ref);
+    if ((!file && bytes === null) || typeof document === 'undefined') return null;
     const video = document.createElement('video');
     video.muted = true;
     video.preload = 'auto';
     video.playsInline = true;
-    video.src = URL.createObjectURL(new Blob([bytes.slice(0)]));
+    video.src = URL.createObjectURL(file ?? new Blob([bytes!.slice(0)]));
     await new Promise<void>((resolve, reject) => {
       video.onloadeddata = () => resolve();
       video.onerror = () => reject(new Error('video'));
     });
     if (video.videoHeight > 0) ratios.set(ref, video.videoWidth / video.videoHeight);
-    if (Number.isFinite(video.duration) && video.duration > 0) lengths.set(ref, video.duration);
+    if (Number.isFinite(video.duration) && video.duration > 0) lengths.set(ref, video.duration + (usingPreview(ref)?.at ?? 0));
     return video;
   })().catch(() => null);
 }
@@ -78,6 +80,14 @@ function letGo(ref: string): void {
     video.load();
     if (url.startsWith('blob:')) URL.revokeObjectURL(url);
   });
+}
+
+export function resetTiles(ref: string): void {
+  letGo(ref);
+  failedAt.delete(ref);
+  ratios.delete(ref);
+  lengths.delete(ref);
+  for (const key of [...frames.keys()]) if (key.startsWith(`${ref}@`)) frames.delete(key);
 }
 
 function failed(ref: string): void {
@@ -132,7 +142,7 @@ export const tileSeconds = (ref: string): number | null => {
 
 /** The frame of the file at `second` (to the half second), drawn small; `null` when it cannot be read. */
 export function tileFrame(ref: string, second: number): Promise<HTMLCanvasElement | null> {
-  const at = snapTileSecond(second);
+  const at = snapTileSecond(Math.max(0, second - (usingPreview(ref)?.at ?? 0)));
   const key = frameKey(ref, at);
   const kept = frames.get(key);
   if (kept !== undefined) {

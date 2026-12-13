@@ -10,7 +10,7 @@ describe('what the pointer says while a film is made', () => {
     const lines = waitingLines({ of: 4, first: 'Morning bake' }, 'Agent', { edits: true, mouse: true });
     assert.equal(lines.first, 'Planned 4 scenes');
     assert.deepEqual(lines.doing, ['Making “\u2068Morning bake\u2069”…']);
-    assert.deepEqual(lines.tips, ['Pause and click text to edit it.', 'Drag a scene’s edge to change its length.', 'Ask the agent to change anything.', 'Edits save automatically.']);
+    assert.deepEqual(lines.tips, ['Pause and double-click text to edit it.', 'Drag a scene\u2019s edge to change its length.', 'Ask the agent to change anything.', 'Edits save automatically.']);
     assert.deepEqual(waitingLines({ of: 1, first: 'Only' }, 'Agent', { edits: false, mouse: true }).tips, ['Ask the agent to change anything.']);
   });
 

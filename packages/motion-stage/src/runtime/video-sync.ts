@@ -78,9 +78,10 @@ export function warnOnce(video: HTMLVideoElement, key: string, message: string):
 export function videoTime(video: HTMLVideoElement, t: FilmSeconds): { at: number; live: boolean; explicit: boolean } {
   const explicit = videoSeeks.has(video);
   const timed = clipSecondAt(video, t);
-  let at = explicit ? (videoSeeks.get(video) ?? 0) : timed.second;
+  const start = Number(video.dataset?.previewStart) || 0;
+  let at = (explicit ? (videoSeeks.get(video) ?? 0) : timed.second) - start;
   const duration = video.duration;
-  let live = explicit ? at >= 0 : timed.on;
+  let live = at >= 0 && (explicit || timed.on);
   if (duration > 0 && isFinite(duration)) {
     if (video.loop) {
       if (at >= 0) at = at % duration;

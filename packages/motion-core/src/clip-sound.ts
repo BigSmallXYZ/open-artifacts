@@ -35,6 +35,8 @@ export interface ClipSoundUse {
   rate: number;
   /** A voice the person recorded on the page: it plays on its own and the rest dips where it speaks. */
   take?: true;
+  /** File sounds follow pitch, unlike time-stretched footage. */
+  pitch?: number;
 }
 
 /** A speed as kit.video takes it: 1 when not a number above 0, otherwise held to {@link CLIP_SPEED_RANGE}. */

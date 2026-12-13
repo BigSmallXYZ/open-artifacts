@@ -15,6 +15,10 @@ export function placeOf(type: ShellBoot['type'], message: PageToShell): string |
       return type === 'docs' && typeof message.hash === 'string' && DOC_FRAGMENT.test(message.hash) ? message.hash : null;
     case 'sheet_page':
       return type === 'sheets' && typeof message.page === 'string' && message.page ? '#' + new URLSearchParams({ page: message.page }).toString() : null;
+    case 'film_place':
+      return type === 'motion' && typeof message.hash === 'string' && (message.hash === '' || FILM_PLACE_FRAGMENT.test(message.hash))
+        ? message.hash
+        : null;
     case 'page_anchor':
       return type === 'page' && typeof message.hash === 'string' && PAGE_FRAGMENT.test(message.hash) ? message.hash : null;
     default:

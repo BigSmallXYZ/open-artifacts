@@ -76,7 +76,8 @@ or two bars, and at the climax a burst of half-bar cuts when the tempo is 120 bp
 
 - `id`: lower-case letters, digits and `-`, a letter first, 32 at most. It never changes and no two are alike, because
   comments and the user's own edits hang on it. A bad `id`, `dur` or count stops the whole film.
-- `name`: one to three words (48 characters at most), for a listener: "The pour", not "Scene 2".
+- `name` appears beside the duration on the timeline and is read aloud. Use one to three words (48 characters
+  at most) that identify the shot, such as “The pour”.
 - `dur`: seconds, greater than 0. `desc`: a single sentence saying what happens, written in the film's language and
   readable by someone who can't see the picture: what appears, plus any text or color that means something. Revise it
   after you draw the scene. A person in it follows motion.md's rule on people, with head and body in the frame; no scene
@@ -251,7 +252,7 @@ Three things the page's own tools depend on:
 - **Markup goes in single-quoted strings, `style="…"` in double quotes, no quotes inside a style:** a nested quote silently
   ends the style, and the rest is lost.
 
-`modules/{retyped,recolored,refaced,fetched-fonts,recut,laid,hand-titles,retouched}.json` belong to the page and record its edits:
+`modules/{retyped,recolored,refaced,fetched-fonts,tuned,retouched,hand-titles,recut,laid,clip-music}.json` belong to the page and record its edits:
 you never write or delete them (the store refuses them for you). If the film holds one besides fetched-fonts.json, first read
 `reference/by-hand.md`.
 
@@ -259,7 +260,10 @@ A change, Scenes missing or broken, How rough, Finalize ("A rough cut redrawn"),
 
 ## Every document
 
-The whole store, and its limits. `SKILL.md` names the documents; this table says what each holds.
+Use [Controls](controls.md) for film and scene fields in `scenes.json` and their values at a given time.
+Assets kept on the computer use the special reference and `local` object in [Local video](local-footage.md).
+A pasted scene may have a `kit.from` header and keep its own shared files. Consult [Later turns](later.md)
+before editing any of those files.
 
 | Document | Holds |
 |---|---|
@@ -273,9 +277,14 @@ The whole store, and its limits. `SKILL.md` names the documents; this table says
 | `modules/scene-<id>.js` | One scene: one `kit.scene('<id>', {init, render, rough?})` call. |
 | `modules/score.js` | `kit.score((S, T) => …)`: the music and effects (`reference/sound.md`). |
 | `modules/narration.js` | `kit.narration((T) => ({lines: […]}))`: a voiceover, or a clip's own sound, and its captions (`reference/voice.md`). |
+| `modules/take-words.json` | An optional script for someone to read while recording. Follow [Voice](voice.md) for writing it once and the page's import. |
+| `modules/tuned.json` | The editor's chosen control values and keyframes. See [Controls](controls.md). |
+| `modules/clip-music.json` | The editor's soundtrack checks and decisions for imported files, shared across versions. |
+| `sources/list` and `sources/on` | Candidate sources and the user's selection in Media. You can publish the list. Only the page writes the selection. See [Their work](their-work.md). |
+| `look/ask`, `look/seen`, `look/brief`, `look/notes` | Optional requests for pictures and visual checks. Write only the request and brief. See [Looking at your film](look.md). |
 | `modules/<name>` | Any other module: `{"kind": "css" \| "html" \| "js" \| "json" \| "text", "text"}`, read with `kit.module(name)` or `kit.json(name)`. |
 | `assets/<name>` | `{"ref": "/_blob/<32 hex>" \| "data:…;base64,…", "mime", "w"?, "h"?}`: an image, font, clip or voice clip (`reference/film-api.md` §1). A clip's document may add `"note"`, at most 200 characters: which of their videos and which of its seconds it holds, never their file name (`reference/footage.md`). |
-| `film/versions`, `versions/<id>`, `version-modules/<id>.<module>`, `version-edits/<id>.<record>` | The film's other versions, each a whole edit of its own (`reference/versions.md`). `version-edits/` is the page's. |
+| `film/versions`, `film/first`, `versions/<id>`, `version-modules/<id>.<module>`, `version-edits/<id>.<record>` | The film's other versions, each a whole edit of its own (`reference/versions.md`). `version-edits/` is the page's. |
 
 On disk each is `db/<path>.json` (`db/modules/scene-pour.js.json`). Names match `[A-Za-z0-9][A-Za-z0-9_.-]{0,63}`. The
 player reserves `scenes.json`, `base.css`, `shared.js`, `score.js`, `narration.js`, and every name starting with

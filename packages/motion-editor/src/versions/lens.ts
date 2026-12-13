@@ -15,6 +15,8 @@ import {
   filmScenesSize,
   keepViewRatio,
   moduleDocumentPath,
+  pageLinkTarget,
+  versionAfterRemoval,
   readFilmVersions,
   routeVersionWrites,
   sameFilmView,
@@ -29,6 +31,7 @@ import { clearUndo } from '../engine/undo.ts';
 import { videoFlags } from '../host/flags.ts';
 import { filmSource, setFilmLens, storedFilmDocuments, writeStoredFilmDocuments, type FilmDocuments, type FilmLens } from '../host/live-film.ts';
 import { session } from '../host/session.ts';
+import { onShellCommand } from '../host/shell.ts';
 import { sizeLabel } from './custom-ratio.ts';
 import { useVersions } from './store.ts';
 import * as words from './words.ts';
@@ -81,6 +84,7 @@ export function startVersions(): () => void {
   const strays = new Map<string, number>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let listed = new Set<string>();
+  let place = typeof location === 'undefined' ? '' : location.hash;
 
   const dropStrays = (): void => {
     timer = undefined;
@@ -96,8 +100,14 @@ export function startVersions(): () => void {
     const versions = flags.versions ? readFilmVersions(stored) : readFilmVersions(new Map());
     const state = useVersions.getState();
     let view = state.view;
+    if (place && filmSource.loaded()) {
+      const version = pageLinkTarget(versions, place);
+      place = '';
+      if (version !== undefined) view = { version, ratio: null };
+    }
     if (view.version !== null && !versions.records.some((record) => record.id === view.version)) {
-      view = { version: null, ratio: view.ratio };
+      const near = versionAfterRemoval(state.versions, [view.version]);
+      view = { version: versions.records.some((r) => r.id === near) ? near : null, ratio: view.ratio };
       toast.add({ title: words.OPEN_DELETED });
     }
     view = keepViewRatio(versionFilmDocuments(stored, view.version, versions), view);
@@ -119,8 +129,19 @@ export function startVersions(): () => void {
 
   follow();
   const stop = filmSource.subscribe(follow);
+  const route = (hash: string) => {
+    if (!/^#(?:page|version)-/.test(hash)) return;
+    place = hash;
+    useVersions.setState({grid:false});
+    follow();
+  };
+  const stopPlace = onShellCommand((command) => { if (command.cmd === 'goto_moment') route(command.hash); });
+  const changed = () => route(location.hash);
+  window.addEventListener('hashchange',changed);
   return () => {
     stop();
+    window.removeEventListener('hashchange',changed);
+    stopPlace();
     if (timer !== undefined) clearTimeout(timer);
     setFilmLens(null);
     useVersions.setState({ view: MAIN_FILM_VIEW, grid: false });

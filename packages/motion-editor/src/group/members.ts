@@ -1,3 +1,4 @@
+import { shapeBounds } from '@openartifactsai/motion-core';
 /**
  * The things of a group as they are now, and where each goes under a view: layers through their place, titles by
  * their middle and size, laid things by their box.
@@ -125,8 +126,7 @@ export function collect(picks: readonly Pick[], world: GroupWorld, hidden = fals
     if (pick.kind === 'laid') {
       const item = world.laid.find((each) => each.id === pick.id);
       if (item === undefined) return [];
-      const box = item.box ?? { x: 0, y: 0, w: 1, h: 1 };
-      return [{ kind: 'laid', pick, item, box: { x: box.x * film.width, y: box.y * film.height, w: box.w * film.width, h: box.h * film.height } }];
+      return [{ kind: 'laid', pick, item, box: shapeBounds(item, film) }];
     }
     const row = rowOfPick(world.rows, pick);
     const seen = row?.wordsBox ?? row?.box ?? null;
@@ -162,9 +162,19 @@ export function landing(member: Member, view: View, film: FilmSize): Landing {
     return { box, ring: plainRing(box), title: { ...at, size: member.title.size * view.k } };
   }
   if (member.kind === 'laid') {
-    const box = viewRect(view, member.box, { w: Math.max(member.box.w * view.k, MIN_LAID_BOX_SIDE * film.width), h: Math.max(member.box.h * view.k, MIN_LAID_BOX_SIDE * film.height) });
-    const laid = { x: box.x / film.width, y: box.y / film.height, w: box.w / film.width, h: box.h / film.height };
-    return { box, ring: plainRing(box), laid };
+    const raw = member.item.box;
+    const endBox =
+      member.item.bend && raw ? { x: raw.x * film.width, y: raw.y * film.height, w: raw.w * film.width, h: raw.h * film.height } : member.box;
+    const box = viewRect(view, endBox, {
+      w: Math.max(endBox.w * view.k, MIN_LAID_BOX_SIDE * film.width),
+      h: Math.max(endBox.h * view.k, MIN_LAID_BOX_SIDE * film.height),
+    });
+    const laid =
+      raw && view.k === 1
+        ? { ...raw, x: raw.x + view.x / film.width, y: raw.y + view.y / film.height }
+        : { x: box.x / film.width, y: box.y / film.height, w: box.w / film.width, h: box.h / film.height };
+    const rendered = shapeBounds({ ...member.item, box: laid }, film);
+    return { box: rendered, ring: plainRing(rendered), laid };
   }
   const { placed, stand } = member;
   if (placed === null || stand === null) {

@@ -1,6 +1,8 @@
 /** The export dialog past its picks: the progress, what was saved, a file kept after its save failed, and what went wrong. */
 
+import { uiText } from '../i18n/labels.ts';
 import type { ReactNode } from 'react';
+import { formatPlaybackTime } from '../transport/time-format.ts';
 import { useWorking } from '../stores/working.ts';
 import { formatFileSize, formatFrameRate, heldWhere, progressPercent } from './options.ts';
 import type { ExportStep, Progress } from './store.ts';
@@ -66,6 +68,13 @@ function UnsavedView({ step }: { step: Extract<ExportStep, { kind: 'unsaved' }> 
 /** The body for every step but the picks. */
 export function ExportStatus({ step }: { step: Exclude<ExportStep, { kind: 'options' }> }): ReactNode {
   switch (step.kind) {
+    case 'warning':
+      return (
+        <div role="alert" className="flex flex-col gap-2">
+          <Line tone="warning">{uiText('Rapid flashing near {0} may affect viewers with photosensitivity.', formatPlaybackTime(step.at))}</Line>
+          <Line>{uiText('To reduce the flashing, slow down this section or reduce the contrast before exporting again.')}</Line>
+        </div>
+      );
     case 'running':
       return <ProgressView progress={step.progress} />;
     case 'done':

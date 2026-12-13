@@ -37,6 +37,7 @@ export async function readVideoFile(file: Blob, longest = false): Promise<VideoF
       width: size.width,
       height: size.height,
       fps: stats !== null && stats.averagePacketRate > 0 ? stats.averagePacketRate : null,
+      avc: video.codec === 'avc',
       hasSound: audio !== null && (await audio.canDecode()),
     };
   } catch (error) {

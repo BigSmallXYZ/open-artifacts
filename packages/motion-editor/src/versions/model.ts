@@ -4,7 +4,7 @@ import {
   ratiosToAdd,
   sameFilmView,
   versionFilmDocuments,
-  versionOrder,
+  pageForVersion,
   versionPlace,
   type FilmShapeId,
   type FilmSize,
@@ -58,7 +58,7 @@ export function stripModel(
   const tiles = tilesOf(versionFilmDocuments(stored, null, versions), null);
   const missing = options.ratios ? ratiosToAdd(own) : [];
   if (!options.versions) return { tiles, groups: null, missing };
-  const groups: ViewGroup[] = versionOrder(versions).map((id, index) => {
+  const groups: ViewGroup[] = pageForVersion(versions, view.version).versions.map((id, index) => {
     if (id === null) return { version: null, name: nameOf(null, index), tiles, making: false, place: 1, vary: false, blank: false };
     const record = versions.records.find((one) => one.id === id)!;
     const blank = isBlankVersion(versions, id);

@@ -110,14 +110,14 @@ export function pullFrame(ask: FrameAsk): void {
         try {
           rendered = false;
           const sampled = renderState.gavePromise;
-          let drawn = renderAt(ask.t);
+          let drawn = renderAt(ask.t, ask.captions);
           if (!renderState.ok) throw failure(renderState.error);
           if (drawn) {
             awaited = true;
             await drawn;
           }
           // A sample this draw began goes first, and this moment is drawn again: nothing else draws meanwhile, since this pull holds the stage.
-          const again = afterSample(sampled, ask.t);
+          const again = afterSample(sampled, ask.t, undefined, ask.captions);
           if (again) {
             awaited = true;
             drawn = (await again).q;

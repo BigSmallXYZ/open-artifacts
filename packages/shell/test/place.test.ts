@@ -48,6 +48,20 @@ describe('the place the host is told about', () => {
     assert.equal(gotoCommand('slides', '#t3'), null);
   });
 
+  it('keeps Motion links on their page or cut and clears a stale cut when returning to the original', () => {
+    for (const hash of ['#page-first', '#page-dawn-t2', '#version-b', '#version-b-watch-t0.125']) {
+      assert.deepEqual(gotoCommand('motion', hash), { cmd: 'goto_moment', hash });
+      assert.equal(sharedPlace('motion', hash), hash);
+      assert.equal(placeOf('motion', { openArtifacts: 'film_place', hash }), hash);
+      assert.equal(placeOf('page', { openArtifacts: 'film_place', hash }), null);
+    }
+    assert.equal(placeOf('motion', { openArtifacts: 'film_place', hash: '' }), '');
+    for (const hash of ['#version-B', '#version-', '#page-a&play', '#version-b-watch-t2.0764', '#render']) {
+      assert.equal(gotoCommand('motion', hash), null);
+      assert.equal(placeOf('motion', { openArtifacts: 'film_place', hash }), null);
+    }
+  });
+
   it('turns down a place that is not one of this type', () => {
     assert.equal(gotoCommand('slides', '#view-inline'), null);
     assert.equal(gotoCommand('slides', 7), null);

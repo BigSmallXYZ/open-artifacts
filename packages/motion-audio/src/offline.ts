@@ -207,6 +207,8 @@ export function renderInChunks(
 
 /** What stops one render pass, and what it tells of how far it has come (0 to 1). */
 interface PassControl {
+  /** Position of the first output sample in the film and how early the mix must begin. */
+  readonly excerpt?: { from: number; before: number };
   readonly signal?: AbortSignal | undefined;
   readonly onProgress?: ((fraction: number) => void) | undefined;
 }
@@ -222,7 +224,9 @@ async function renderPass(
 ): Promise<{ buffer: AudioBuffer; voices: number }> {
   const { signal, onProgress } = control;
   signal?.throwIfAborted();
-  const prerollFrames = Math.round(sampleRate * OFFLINE_PREROLL_SECONDS);
+  const from = control.excerpt?.from ?? 0;
+  const before = control.excerpt?.before ?? 0;
+  const prerollFrames = Math.round(sampleRate * (OFFLINE_PREROLL_SECONDS + before));
   const frames = Math.ceil(sampleRate * renderSeconds);
   const context = offlineContext(2, prerollFrames + frames, sampleRate);
   const output = context.createBuffer(2, frames, sampleRate);
@@ -236,13 +240,13 @@ async function renderPass(
     speech: withSpeech ? sound.speech : null,
     footage: withSpeech ? (sound.footage ?? null) : null,
     duration: sound.score.duration,
-    origin: prerollFrames / sampleRate,
+    origin: prerollFrames / sampleRate - from,
     rate: 1,
     band: sound.score.band ?? null,
     mix: sound.score.mix ?? null,
   });
   // The narration's takes are few and start up front; the score's sounds are scheduled by stretch where they can be.
-  if (withSpeech && hasVoices(sound)) session.speak(playSeconds(0));
+  if (withSpeech && hasVoices(sound)) session.speak(playSeconds(Math.max(0, from - before)));
   const { sounds } = sound.score;
   const schedule: ScheduleHeard = (bus, index) => {
     const heard = sounds[index];
@@ -449,6 +453,34 @@ export async function renderFilmAudio(sound: FilmSound, options: RenderOptions =
     gain,
     ...measurement,
   };
+}
+
+/**
+ * A scene shares the full mix's loudness and clock. Start early enough for reverb and
+ * for each note already playing at the cut, then discard that lead-in sample accurately.
+ * Long video and voice takes seek directly to the start of the lead-in.
+ */
+export async function mixExcerpt(sound: FilmSound, range: { from: number; to: number }, options: RenderOptions = {}): Promise<AudioBuffer> {
+  const { from, to } = range;
+  if (!(from >= 0 && to > from && Number.isFinite(to))) throw new RangeError('Invalid sound interval');
+  const { signal, onProgress } = options;
+  signal?.throwIfAborted();
+  const selected = sound.score.sounds.filter((note) => note.start < to && note.end > from - 2);
+  const gain = selected.length ? await unlessAborted(measureScoreGain(sound.score, 16000), signal) : 1;
+  signal?.throwIfAborted();
+  const earliest = selected.reduce((at, note) => Math.min(at, note.at, note.start), from - 2);
+  const before = from - Math.max(0, Math.floor(earliest));
+  const { buffer } = await renderPass(
+    { ...sound, score: { ...sound.score, sounds: selected } },
+    to - from,
+    options.sampleRate ?? DEFAULT_SAMPLE_RATE,
+    gain,
+    true,
+    true,
+    { signal, onProgress, excerpt: { from, before } },
+  );
+  onProgress?.(1);
+  return buffer;
 }
 
 /** The score alone at unity, at a low rate, for drawing its wave: nothing is normalized or said over it. */

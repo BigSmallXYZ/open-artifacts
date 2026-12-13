@@ -8,9 +8,11 @@
  * that loads nothing but what it is given and the page's own files.
  */
 
+import { uiText } from '../i18n/labels.ts';
 import { ECHO_DOCUMENT, STAGE_PERMISSIONS, STAGE_PROTOCOL_VERSION, openStagePort, stageDocument, stageSandbox } from '@openartifactsai/motion-stage';
 import type { PlaySeconds, RetouchedRecord } from '@openartifactsai/motion-core';
 import type { ErrorPhase, HostToStage, LayerSolo, RenderMode, StageFilm, StageOrigin, StagePort, StageToHost, TypingAsk } from '@openartifactsai/motion-stage';
+import { mediaForSandbox } from './sandbox-media.ts';
 import { videoFlags } from '../host/flags.ts';
 import { StageFrameError, StageGoneError } from './frame-errors.ts';
 import { STAGE_PULSE, StagePulse, type EchoFrame } from './stage-pulse.ts';
@@ -52,6 +54,7 @@ type FramePull = {
 export type LoadFailure = (phase: ErrorPhase, message: string, stack: string) => boolean;
 
 interface StageInstance {
+  fetching?: AbortController;
   frame: HTMLIFrameElement;
   port: StagePort | null;
   timer: ReturnType<typeof setTimeout> | undefined;
@@ -89,6 +92,7 @@ export class StageController {
   #retouched: RetouchedRecord | null = null;
   /** A person's titles, as last given. */
   #titles: string | null = null;
+  #tuning: string | null | undefined;
   /** The words being typed on the picture, without a point asked of them; a frame that comes up later is told too. */
   #typing: TypingAsk | null = null;
   #seq = 0;
@@ -196,8 +200,16 @@ export class StageController {
       if (loads > 1) return this.#navigated(instance);
       if (this.#pending !== instance) return;
       instance.port = openStagePort(frame, (message) => this.#hear(instance, message), undefined, this.#origin);
-      instance.port?.send({ type: 'load', film });
       this.#arm(instance);
+      if (this.#origin === 'same') instance.port?.send({ type: 'load', film });
+      else {
+        instance.fetching = new AbortController();
+        void mediaForSandbox(film, instance.fetching.signal).then((detached) => {
+          if (this.#pending === instance) instance.port?.send({type:'load',film:detached});
+        }, () => {
+          if (this.#pending === instance) this.#loadFailed(instance, uiText('Cannot prepare media for this stage.'), '');
+        });
+      }
     });
     container.appendChild(frame);
   }
@@ -220,6 +232,12 @@ export class StageController {
     if (JSON.stringify(record) === JSON.stringify(this.#retouched)) return;
     this.#retouched = record;
     this.send({ type: 'retouch', record });
+  }
+
+  tune(text: string | null): void {
+    if (text === this.#tuning) return;
+    this.#tuning = text;
+    this.send({ type: 'tune', text });
   }
 
   /** Gives the frame on show a person's titles (`hand-titles.json`'s text), when they changed; a frame that comes up later takes them too. */
@@ -267,6 +285,10 @@ export class StageController {
     solo?: LayerSolo;
     /** A frame of a file export: one whose canvases were lost makes the stage again when it may. */
     forFile?: boolean;
+    captions?: boolean;
+    check?: boolean;
+    toDraw?: PlaySeconds[];
+    space?: 'read' | 'end';
     /** Late, it waits this long for the stage to say whether it still answers; one that does gets a frame's time more. */
     moreMs?: number;
   }): Promise<FrameMessage> {
@@ -282,6 +304,10 @@ export class StageController {
       smallMedia: request.smallMedia ?? true,
       readFx: request.readFx ?? false,
       smooth: request.smooth ?? false,
+      ...(request.check ? {check:true} : {}),
+      ...(request.toDraw ? {toDraw:request.toDraw} : {}),
+      ...(request.space ? {space:request.space} : {}),
+      ...(request.captions === undefined ? {} : { captions: request.captions }),
       ...(request.lift === true ? { lift: true } : {}),
       ...(request.solo === undefined ? {} : { solo: request.solo }),
       ...(lost === undefined ? {} : { lost }),
@@ -365,6 +391,7 @@ export class StageController {
         if (isPending) {
           this.#promote(instance);
           if (this.#retouched !== null) instance.port?.send({ type: 'retouch', record: this.#retouched });
+          if (this.#tuning !== undefined) instance.port?.send({ type: 'tune', text: this.#tuning });
           if (this.#titles !== null) instance.port?.send({ type: 'titles', text: this.#titles });
           if (this.#typing !== null) instance.port?.send({ type: 'typing', ask: this.#typing });
         }
@@ -507,6 +534,7 @@ export class StageController {
     if (instance === null) return;
     if (instance.timer !== undefined) clearTimeout(instance.timer);
     instance.port?.close();
+    instance.fetching?.abort();
     instance.frame.remove();
     if (this.#pending === instance) this.#pending = null;
     if (this.#current === instance) this.#current = null;

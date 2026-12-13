@@ -1094,9 +1094,11 @@ at a file that exists in this repository.
   and keeps its JSON in the tab's session storage for the next view (`hot.data`, `hot.from`), and a page that
   registered `accept` is offered the change first (`__frame_hot_update`, answered `applied`, `deferred` or a reload).
   A page's `#name` (`PAGE_FRAGMENT`) goes up as `page_anchor` to the Shell's address and the host's `place`, and
-  comes back down as the `goto_anchor` chrome command. A motion film's place (`FILM_PLACE_FRAGMENT`: `#watch`, or a
-  moment `#t12.5` / `#watch-t12.5`) works the same way: the page reports `#watch` with `film_place` and asks for a
-  moment link with `copy_moment_link`, and the Shell hands a place on its address back as `goto_moment`.
+  comes back down as the `goto_anchor` chrome command. Motion uses `FILM_PLACE_FRAGMENT` for page and version
+  links, watch mode and moment links. The Shell delivers a fragment such as `#page-dawn-t2` or
+  `#version-short-watch-t4.5` via `goto_moment`. The film chooses the cut before seeking and reports its
+  lasting version and watch mode with `film_place`. The Shell updates its own URL and the host's `place`.
+  An empty fragment clears the host's saved place. `copy_moment_link` carries a requested fragment intact.
 
 - **Page artifacts on the Node site** (`packages/host/src/node/frames.ts`, `core/page-host.ts`): the rooms send
   `/page/…` on an artifact's content host (the inner shell and its API, under the viewer's page token) and every page
@@ -1519,16 +1521,17 @@ and its refusals in `e2e/library-import-link.test.mjs`.
 **A Motion film's source ZIP** (`packages/daemon/src/motion-source.ts`). `Daemon.importArchive` first hands every zip
 to `motionSourceArchive`, which answers `null` for anything else (an artifact's archive, a zip it cannot read: the
 archive import then says what it is). A source ZIP is one top folder holding `modules/scenes.json` and either
-`film/meta.json` (Motion on claude.ai: `film/script.js`, `modules/`, `README.md`) or `film.json` and `cut.js` (the
-Motion type's own **Code** export, `motion-export`'s `source/layout.ts`: also `assets/`, `fonts/`, `README.txt`,
-`index.html`, `score.mid`), and no `.artifact.json`; it is held to the import's limits (`ARTIFACT_IMPORT_LIMITS`,
-`checkZip`). Its files become the film's documents by `@openartifactsai/motion-core/film-store` (a dependency of the
+`film/meta.json` with `film/script.js` or `film.json` with `cut.js`. It has no `.artifact.json`. **Code** export
+in `motion-export`'s `source/layout.ts` also writes assets, a readme and, when available, fonts, `index.html`,
+`transcript.txt` and `score.mid`. The importer checks the archive limits (`ARTIFACT_IMPORT_LIMITS`, `checkZip`). Its files become the film's documents by `@openartifactsai/motion-core/film-store` (a dependency of the
 daemon): `db/film/meta.json` (`{v, title, updatedAt}`, from the meta's `title` and `updatedAt`, or `film.json`'s
 `created`), `db/film/script.json` (`{code}`), `db/modules/<name>.json` (`{kind, text}`, the kind from the name's
 ending by `moduleKindOfFile`; over 200 KiB split as `<name>~1`…`~99` by `splitModule`) and `db/assets/<name>.json`
 (`{ref, mime}`, the mime by `assetMimeOfFile`; the bytes an upload `_blobs/<first 32 hex of sha256>.<ext>`, an SVG a
 `data:` ref inside its document), each one line of JSON checked by `documentProblem`, plus a marker `{type: "motion"}`.
-What an export makes again is left out without a word (`MADE_AGAIN`: the readmes, `index.html`, `score.mid`, and
+A shared video excerpt keeps its original time range as `excerpt` from `film.json`'s `previews`. A browser that
+opens the film advertises Context in `sources/on`. This capability marker stays outside exports and history.
+What an export makes again is left out without a word (`MADE_AGAIN`: the readmes, `index.html`, `transcript.txt`, `score.mid`, and
 `fonts/`), and a computer's own files (dot files, `Thumbs.db`, `desktop.ini`); anything else is left out and named in
 `notes` ("Left out N files of the source ZIP that a Motion film does not keep: …"). No title, a name whose ending
 names no kind, text that is not UTF-8 or a document the store refuses is `invalid_argument`, a module too large even

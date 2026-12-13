@@ -1,3 +1,4 @@
+import type { Sampler } from './tables.ts';
 import { mix32 } from './numbers.ts';
 
 /** The largest noise seed a film may give: nine digits. */
@@ -132,7 +133,7 @@ export interface PictureValue {
 }
 
 /** A value given for a uniform, with colors already read as [r, g, b]. */
-export type UniformValue = number | boolean | readonly number[] | PictureValue;
+export type UniformValue = number | boolean | readonly number[] | PictureValue | Sampler;
 
 export const isPictureValue = (value: UniformValue | undefined): value is PictureValue =>
   typeof value === 'object' && value !== null && 'picture' in value;
@@ -142,6 +143,7 @@ export const isPictureValue = (value: UniformValue | undefined): value is Pictur
  * of numbers. A three-number color given to a vec4 gets alpha 1. Throws, saying which uniform, for anything else.
  */
 export function uniformNumbers(name: string, value: UniformValue, shape: UniformShape, size: number = 1): number[] {
+  if (typeof value==='object' && 'table' in value) throw new Error('Table assigned to numeric uniform '+name);
   if (isPictureValue(value)) throw new Error('uniform "' + name + '" is given a picture: only a sampler2D reads one');
   const list = typeof value === 'number' ? [value] : typeof value === 'boolean' ? [value ? 1 : 0] : Array.from(value, Number);
   if (!list.every(Number.isFinite)) throw new Error('uniform "' + name + '" is not a number');

@@ -4,6 +4,7 @@ import { bytesToText, isPlainObject, MOST_SWAPS, readSwap, withCurrentColor, wit
 import { stageElement } from './stage-size.ts';
 
 interface HeldAsset {
+  offset: number;
   url: string;
   mime: string;
   bytes: ArrayBuffer | null;
@@ -23,14 +24,20 @@ export function dataUrl(mime: string, bytes: ArrayBuffer): string {
 }
 
 /** Pictures and fonts become data: URLs, which a snapshot can see; a clip keeps its URL and streams. */
-export function addAssets(list: readonly StageAsset[]): void {
+const unlinked = new Set<string>();
+export const needsOriginal = (name: string): boolean => unlinked.has(name);
+export function addAssets(list: readonly StageAsset[], missing: readonly string[] = []): void {
+  unlinked.clear();
+  for (const name of missing) unlinked.add(name);
   for (const asset of list) {
-    const url = asset.bytes ? dataUrl(asset.mime, asset.bytes) : asset.url;
+    const url = asset.media ? URL.createObjectURL(asset.media) : asset.bytes ? dataUrl(asset.mime, asset.bytes) : asset.url;
     if (url === undefined) continue;
-    assets.set(asset.name, { url, mime: asset.mime, bytes: asset.bytes ?? null, w: asset.w, h: asset.h });
+    assets.set(asset.name, { url, mime: asset.mime, bytes: asset.bytes ?? null, w: asset.w, h: asset.h, offset: asset.preview?.at ?? 0 });
     if (/^font\//.test(asset.mime)) addFontAsset(asset.name, url);
   }
 }
+
+export const mediaOffset = (name: string): number => assets.get(name)?.offset ?? 0;
 
 export const assetUrl = (name: string): string | null => assets.get(name)?.url ?? null;
 
@@ -135,7 +142,7 @@ export const assetStore: AssetStore = {
   url(name, options) {
     const asset = assets.get(name);
     if (asset) return recolored(name, asset, options).url;
-    console.error('kit.assets: no asset ' + name);
+    if (!needsOriginal(name)) console.error('kit.assets: no asset ' + name);
     return '';
   },
   mime: (name) => assets.get(name)?.mime ?? '',

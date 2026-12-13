@@ -7,7 +7,7 @@ import { boxes, judge, marksOf } from './judge.ts';
 import { partsOf } from './parts.ts';
 import { find, kinOf, lineOf, peers, printOf, seat, wordsOf } from './seat.ts';
 import type { LineMemo } from './seat.ts';
-import { LAID, LAPSED, MARK, basis, beaten, entriesOf, home, rulesText, state, takes, toldAt, unmark } from './state.ts';
+import { markInkBoundaries, LAID, LAPSED, MARK, basis, beaten, entriesOf, home, rulesText, state, takes, toldAt, unmark } from './state.ts';
 import { wakePainted } from '../fx/painted.ts';
 import { bend, outlineKeyOf } from './bend.ts';
 import { drawCopy, keepCopies } from './copies.ts';
@@ -174,6 +174,7 @@ export function apply(scene: string | null, lo: number): void {
     // In a film that makes its nodes anew two entries seated on two nodes may meet on one.
     const w = on.get(el);
     if (w && !takes(e, w, lo)) return;
+    if (e.pairs.ink?.all) inOwnColors(() => markInkBoundaries(el));
     el.setAttribute(MARK, String(i));
     el.setAttribute(LAID, pulled ? (told.laid ? told.laid + ' points' : 'points') : told.laid);
     if (told.lapsed) el.setAttribute(LAPSED, told.lapsed);
@@ -185,6 +186,7 @@ export function apply(scene: string | null, lo: number): void {
   for (const { e, i, el, laid, lapsed } of copies) {
     const copy = drawCopy(el, e.id, i, laid, lapsed, e.says);
     if (copy === null) continue;
+    if (e.pairs.ink?.all) inOwnColors(() => markInkBoundaries(copy));
     state.marked.push(copy);
     on.set(copy, e);
   }

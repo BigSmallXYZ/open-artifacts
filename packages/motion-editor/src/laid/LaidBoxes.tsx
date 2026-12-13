@@ -3,11 +3,19 @@
  * picked shows its frame, its corner handles and sides (a line or an arrow: its two ends) and its card.
  */
 
+import { uiText } from '../i18n/labels.ts';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactElement } from 'react';
 import { cn } from '@openartifactsai/ui';
 import {
   isStrokeShape,
+  bendAt,
+  bendLine,
+  laidCurve,
+  lineTarget,
+  lineDrawing,
+  DEFAULT_LAID_WEIGHT,
   laidLineEnds,
+  laidStackPictures,
   laidLineFrom,
   laidSpan,
   newLaidId,
@@ -150,6 +158,13 @@ function track(
   window.addEventListener('keyup', onKey, true);
 }
 
+function targetOf(item: LaidItem, size: Picture) {
+  if (!isStrokeShape(item.shape)) return undefined;
+  const radius = Math.max(10, (item.weight ?? DEFAULT_LAID_WEIGHT) * Math.min(size.width, size.height) * 0.5 + 6);
+  const target = lineTarget(laidCurve(item, size), radius);
+  return { left: target.x, top: target.y, width: target.w, height: target.h, clipPath: target.clipPath };
+}
+
 function SelectedFrame({ item, size }: { item: LaidItem; size: Picture }): ReactElement {
   const box = item.box ?? { x: 0, y: 0, w: 1, h: 1 };
   const left = box.x * size.width;
@@ -160,7 +175,7 @@ function SelectedFrame({ item, size }: { item: LaidItem; size: Picture }): React
   const stroke = item.kind === 'shape' && isStrokeShape(item.shape);
 
   const onKey = (event: ReactKeyboardEvent): void => {
-    if (item.locked === true && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Delete', 'Backspace'].includes(event.key)) {
+    if (item.locked === true && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', uiText('Delete'), 'Backspace'].includes(event.key)) {
       event.preventDefault();
       refuseIfLocked(item);
       return;
@@ -232,8 +247,32 @@ function SelectedFrame({ item, size }: { item: LaidItem; size: Picture }): React
   };
 
   const ends = stroke ? laidLineEnds(box, item.points ?? ['w', 'e']) : null;
+  const curve = stroke ? laidCurve(item, size) : null;
+  const handle = curve && (item.bend || Math.hypot(curve.a.x - curve.b.x, curve.a.y - curve.b.y) > 34) ? curve.middle : null;
+  const bendLabel = uiText('Curve on the picture');
+  const setBend = (x: number, y: number, snap = 3) => {
+    if (!curve) return;
+    const bend = bendAt(curve, { x, y }, snap);
+    changeItem(item.id, bendLabel, (now) => bendLine(now, bend), bend ? uiText('Line curved') : uiText('Line straightened'));
+  };
   return (
     <>
+      {curve && (
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-visible text-chrome-accent"
+          width={size.width}
+          height={size.height}
+        >
+          <path
+            d={lineDrawing(curve, false, 1).d}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeDasharray={item.hidden ? '5 4' : undefined}
+          />
+        </svg>
+      )}
       <button
         type="button"
         aria-label={item.locked === true ? nameWithStates(words.onPicture(name), item) : `${nameWithStates(words.onPicture(name), item)}. ${words.MOVE_ON_PICTURE}`}
@@ -246,10 +285,55 @@ function SelectedFrame({ item, size }: { item: LaidItem; size: Picture }): React
           item.hidden === true ? 'outline-dashed' : 'outline-solid',
           item.locked === true ? 'cursor-default' : 'cursor-move',
         )}
-        style={{ left, top, width, height, pointerEvents: 'auto', touchAction: 'none' }}
+        style={{ left, top, width, height, ...targetOf(item, size), pointerEvents: 'auto', touchAction: 'none' }}
         onKeyDown={onKey}
         onPointerDown={startMove}
       />
+      {handle && curve && !item.locked && (
+        <button
+          type="button"
+          aria-label={bendLabel}
+          title={uiText('Drag to bend. Double-click to straighten.')}
+          data-laid-bend=""
+          className="absolute size-3.5 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-full border-2 border-white bg-chrome-accent shadow-sm outline-1 outline-chrome-accent before:absolute before:-inset-1.5"
+          style={{ left: handle.x, top: handle.y, pointerEvents: 'auto', touchAction: 'none' }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            changeItem(item.id, bendLabel, (now) => bendLine(now), uiText('Line straightened'));
+          }}
+          onKeyDown={(event) => {
+            const dir: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+            const delta = dir[event.key];
+            if (delta) {
+              event.preventDefault();
+              event.stopPropagation();
+              const amount = event.shiftKey ? 10 : 1;
+              setBend(handle.x + amount * delta[0], handle.y + amount * delta[1], 0);
+            } else if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              event.stopPropagation();
+              changeItem(item.id, bendLabel, (now) => bendLine(now, item.bend ? undefined : { u: 0.5, v: -0.2 }));
+            } else onKey(event);
+          }}
+          onPointerDown={(event) => {
+            const point = (dx: number, dy: number) => ({ x: handle.x + dx * size.width, y: handle.y + dy * size.height });
+            track(
+              event,
+              size,
+              (dx, dy, keys) => {
+                const bend = bendAt(curve, point(dx, dy), keys.altKey ? 0 : 3);
+                previewItem(item.id, (now) => bendLine(now, bend));
+              },
+              (dx, dy, moved, keys) => {
+                if (moved) {
+                  const p = point(dx, dy);
+                  setBend(p.x, p.y, keys.altKey ? 0 : 3);
+                }
+              },
+            );
+          }}
+        />
+      )}
       {item.locked === true || ends !== null
         ? null
         : EDGES.map((edge) => {
@@ -350,7 +434,7 @@ export function LaidBoxes({ context }: { context: StageOverlayContext }): ReactE
   if (playing || !writable || commenting || record.items.length === 0) return null;
   const size: Picture = { width: context.box.width, height: context.box.height, film: context.filmWidth };
   const picked = laidItem(record, selected);
-  const shown = record.items.filter((item) => item.kind !== 'sound' && item.id !== selected && shownAt(item, parts, time));
+  const shown = laidStackPictures(record).filter((item) => item.id !== selected && shownAt(item, parts, time));
   return (
     <div className="absolute inset-0" style={{ pointerEvents: 'none' }} data-laid-boxes="">
       {shown.reverse().map((item) => {
@@ -361,8 +445,18 @@ export function LaidBoxes({ context }: { context: StageOverlayContext }): ReactE
             type="button"
             aria-label={words.select(nameOf(item))}
             data-laid-pick={item.id}
-            className="absolute outline-1 outline-transparent hover:outline-chrome-accent/70 hover:outline-dashed focus-visible:outline-chrome-accent"
-            style={{ left: box.x * size.width, top: box.y * size.height, width: box.w * size.width, height: box.h * size.height, pointerEvents: 'auto' }}
+            className={cn(
+              'absolute outline-1 outline-transparent hover:outline-chrome-accent/70 hover:outline-dashed focus-visible:outline-chrome-accent',
+              item.layer === 'front' ? 'z-[8]' : 'z-[2]',
+            )}
+            style={{
+              left: box.x * size.width,
+              top: box.y * size.height,
+              width: box.w * size.width,
+              height: box.h * size.height,
+              ...targetOf(item, size),
+              pointerEvents: 'auto',
+            }}
             onClick={(event) => {
               event.stopPropagation();
               selectLaid(item.id);
@@ -370,7 +464,11 @@ export function LaidBoxes({ context }: { context: StageOverlayContext }): ReactE
           />
         );
       })}
-      {picked !== undefined && picked.kind !== 'sound' && shownAt(picked, parts, time) ? <SelectedFrame key={picked.id} item={picked} size={size} /> : null}
+      {picked !== undefined && picked.kind !== 'sound' && shownAt(picked, parts, time) ? (
+        <div className="absolute inset-0 z-[9]">
+          <SelectedFrame key={picked.id} item={picked} size={size} />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/labels.ts';
 import { useRef, type ReactElement } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { ChromeButton, Tip, ToolButton } from '@openartifactsai/editor-kit/react';
@@ -16,8 +17,10 @@ import { editingShown, useWorking } from '../stores/working.ts';
 import { TextSection } from '../text/TextSection.tsx';
 import { useText } from '../text/text-store.ts';
 import { TitlesSection } from '../titles/TitlesSection.tsx';
+import { ScriptSection } from '../recording/ScriptSection.tsx';
 import { VoiceoverSection } from '../voiceover/VoiceoverSection.tsx';
 import { resetAllChanges } from './reset-all.ts';
+import { ControlGroups } from '../controls/ControlGroups.tsx';
 import { HiddenScenes } from './HiddenScenes.tsx';
 import { SceneRowsFocus, SceneSection } from './SceneSection.tsx';
 import { SceneDescSection } from '../clips/PhotoDescRow.tsx';
@@ -86,7 +89,28 @@ function ResetAll(): ReactElement | null {
   );
 }
 
-/** Tweaks: the scene on show (name, length, pace), its text, its layers (not in full screen), the voiceover, and a way to take it all back. */
+export function ControlsPanel(): ReactElement {
+  const parts = useFilm((s) => s.clock?.parts ?? NO_PARTS);
+  const index = usePlayback((s) => partAt(parts, s.time));
+  const enabled = useWorking((s) => editingShown(s) && s.activity !== 'working');
+  const comments = useComments((s) => s.on);
+  const part = parts[index];
+  return (
+    <div className="flex min-h-full flex-col" data-motion-controls="">
+      <SceneNavigation parts={parts} index={index} />
+      {part && enabled && !comments ? (
+        <ControlGroups part={part} index={index} />
+      ) : (
+        <div className="p-4 text-xs text-chrome-muted">
+          {comments ? uiText('Leave comment mode to change the animation.') : uiText('Nothing to tweak here right now.')}
+        </div>
+      )}
+      <ResetAll />
+    </div>
+  );
+}
+
+/** Properties: the scene on show (name, length, pace), its text, its layers (not in full screen), the voiceover, and a way to take it all back. */
 export function TweaksPanel(): ReactElement {
   const parts = useFilm((s) => s.clock?.parts ?? NO_PARTS);
   const sceneFile = useFilm((s) => s.scenes !== null);
@@ -120,6 +144,7 @@ export function TweaksPanel(): ReactElement {
       <TitlesSection />
       <TextSection />
       {fullscreen ? null : <LayersSection />}
+      <ScriptSection />
       <VoiceoverSection />
       <ResetAll />
     </div>

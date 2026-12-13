@@ -3,6 +3,7 @@
 import type { ExportFormat, ExportProblem } from '@openartifactsai/motion-core';
 import type { ExportEstimate, ExportedFile, GifPresetName, HeldFrames } from '@openartifactsai/motion-export';
 import { create } from 'zustand';
+import type { MovieSelection } from './selection.ts';
 import type { Delivery } from './deliver.ts';
 import { defaultVideoOptions, type ExportFormatId, type VideoOptions } from './options.ts';
 import { OWN_SHAPE, type ShapeChoice } from './shapes.ts';
@@ -43,10 +44,13 @@ export interface MadeFile {
   leftOut: { fonts: readonly string[]; files: readonly string[] };
   /** The sound of an added video was not in time (or could not be read), so the file goes without it. */
   clipsSilent?: boolean;
+  voiceLost?:boolean;
+  flashAt?:number;
 }
 
 export type ExportStep =
   | { kind: 'options' }
+  | {kind:'warning';format:ExportFormatId;at:number;approve:()=>void}
   | { kind: 'running'; format: ExportFormatId; progress: Progress }
   | {
       kind: 'done';
@@ -71,7 +75,7 @@ export type ExportStep =
       file: ExportedFile | null;
     };
 
-export interface ExportState {
+export interface ExportState extends MovieSelection {
   open: boolean;
   format: ExportFormatId;
   video: VideoOptions;
@@ -83,12 +87,16 @@ export interface ExportState {
   videoAvailable: boolean | null;
   /** The browser encodes a 720p video but not a 1080p one. */
   videoOnly720: boolean;
+  disk:boolean;
+  fourK:boolean;
 }
 
 export const OPTIONS_STEP: ExportStep = { kind: 'options' };
 
 export const useExport = create<ExportState>()(() => ({
   open: false,
+  captions: 'picture',
+  scene: null,
   format: 'video',
   video: defaultVideoOptions(30),
   gif: 'standard',
@@ -97,6 +105,8 @@ export const useExport = create<ExportState>()(() => ({
   estimate: { kind: 'none' },
   videoAvailable: null,
   videoOnly720: false,
+  disk:false,
+  fourK:false,
 }));
 
 /** The video options an export uses: 720p while the browser makes nothing larger, whatever was picked. */

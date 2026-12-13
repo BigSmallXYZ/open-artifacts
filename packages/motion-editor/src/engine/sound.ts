@@ -3,6 +3,7 @@
  * Both are already on the play clock, so the sound player gets them on an identity timeline over the played length.
  */
 
+import { playbackRef } from '../footage/files.ts';
 import { decodeNarration, identityTimeline, planNarration, type FilmSoundInput } from '@openartifactsai/motion-audio';
 import { filmSeconds, type FilmAsset, type NarrationData, type ScoreData } from '@openartifactsai/motion-core';
 import type { NarrationReport, PlayedScore } from '@openartifactsai/motion-stage';
@@ -54,7 +55,7 @@ export async function loadFilmSound(give: (input: FilmSoundInput) => void, ready
     load.assets
       .filter((asset) => names.has(asset.name))
       .map(async (asset) => {
-        const bytes = await load.bytes(asset.ref);
+        const bytes = await load.bytes(playbackRef(asset));
         // decodeAudioData detaches what it is given; the kept copy stays whole.
         if (bytes !== null) takes.set(asset.name, bytes.slice(0));
       }),

@@ -4,6 +4,7 @@
  * converting, saving) they wait in a {@link FileQueue} and go once it is free.
  */
 
+import { importSounds, isSoundFile } from '../media/sound-files.ts';
 import { carriesFiles } from '@openartifactsai/editor-kit';
 import { maybeSession } from '../host/session.ts';
 import { useWorking } from '../stores/working.ts';
@@ -53,7 +54,13 @@ function onDragOver(event: DragEvent): void {
 
 function onDrop(event: DragEvent): void {
   if (event.defaultPrevented || !carriesFiles(event) || !canDrop()) return;
-  const media = [...(event.dataTransfer?.files ?? [])].filter((file) => isVideoFileLike(file) || (ADD_PHOTOS && isPhotoFileLike(file)));
+  const files = [...(event.dataTransfer?.files ?? [])];
+  const sounds = files.filter(isSoundFile);
+  if (sounds.length) {
+    event.preventDefault();
+    void importSounds(sounds);
+  }
+  const media = files.filter((file) => !isSoundFile(file) && (isVideoFileLike(file) || (ADD_PHOTOS && isPhotoFileLike(file))));
   if (media.length === 0) return;
   event.preventDefault();
   const state = useAddVideo.getState();

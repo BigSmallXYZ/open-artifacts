@@ -1,5 +1,6 @@
 /** When a scene card on the strip names its scene, and what it says. Pure. */
 
+import { uiText } from '../i18n/labels.ts';
 import type { SceneState } from '@openartifactsai/motion-stage';
 import { spokenSeconds } from '../transport/time-format.ts';
 import { formatSceneSeconds } from './timeline-math.ts';
@@ -37,13 +38,13 @@ export function sceneCardLabel({ label, index, count, seconds, byHand, changed =
   const place = `scene ${index + 1} of ${count}`;
   const name = label.trim();
   const mark = changed ? ', changed' : '';
-  return name === '' ? `Scene ${index + 1} of ${count}${mark}, ${length}. Scene options` : `${name}${mark}, ${place}, ${length}. Scene options`;
+  return name === '' ? uiText('Scene {0} of {1}{2}, {3}. Scene options', index + 1, count, mark, length) : `${name}${mark}, ${place}, ${length}. Scene options`;
 }
 
 /** What a card says of a scene that has no picture yet. */
 export function sceneStatusText(state: SceneState | null, making: boolean, agent: string): string | null {
   if (making) return `${agent} is making this scene`;
-  return state === 'todo' ? 'Not made yet' : null;
+  return state === 'todo' ? uiText('Not made yet') : null;
 }
 
 /** Where a plate `width` wide goes over a card, centred on it but kept within the part of the strip in view. */

@@ -4,6 +4,7 @@
  * {@link writeFilmDocument}. Leaving or hiding the page sends what is waiting; the Shell is told the save state.
  */
 
+import { uiText } from '../i18n/labels.ts';
 import type { ChromeCommand, ChromeReport } from '@openartifactsai/runtime';
 import { createLiveStore, localStorageCache, LiveWriteError, type DocumentValue, type LiveCodec, type LiveSnapshot, type LiveStore, type SyncTransport } from '@openartifactsai/live-store';
 import { jsonValueDepth } from '@openartifactsai/live-store/json';
@@ -31,8 +32,8 @@ const EMPTY: FilmDocuments = new Map();
 
 export function refuseFilmDocument(value: unknown): string | undefined {
   const bytes = new TextEncoder().encode(JSON.stringify(value) ?? '').length;
-  if (bytes > DB_LIMITS.maxDocumentBytes) return `it is larger than ${Math.floor(DB_LIMITS.maxDocumentBytes / 1024)} KB`;
-  if (jsonValueDepth(value, DB_LIMITS.maxDepth + 1) > DB_LIMITS.maxDepth) return `it nests deeper than ${DB_LIMITS.maxDepth} levels`;
+  if (bytes > DB_LIMITS.maxDocumentBytes) return uiText('it is larger than {0} KB', Math.floor(DB_LIMITS.maxDocumentBytes / 1024));
+  if (jsonValueDepth(value, DB_LIMITS.maxDepth + 1) > DB_LIMITS.maxDepth) return uiText('it nests deeper than {0} levels', DB_LIMITS.maxDepth);
   return undefined;
 }
 
@@ -44,7 +45,7 @@ function sameDocuments(a: FilmDocuments, b: FilmDocuments): boolean {
 
 export function createFilmCodec(): LiveCodec<FilmDocuments> {
   return {
-    collections: [...FILM_COLLECTIONS, ...VERSION_COLLECTIONS],
+    collections: [...FILM_COLLECTIONS, ...VERSION_COLLECTIONS, 'sources'],
     metaPath: FILM_META_PATH,
     keepsNulls: true,
     decompose: (value) => new Map(value),
@@ -106,7 +107,7 @@ export const filmSource: FilmSource = {
 let lastRefusal: { reason: string; at: number } | null = null;
 
 /** What a person is told when a change would grow a document or a collection past what the store holds. */
-export const storeFullMessage = (reason: string): string => `Not saved: ${reason}. Make it smaller or delete something first.`;
+export const storeFullMessage = (reason: string): string => uiText('Not saved: {0}. Make it smaller or delete something first.', reason);
 
 /**
  * Replaces or deletes (`null`) stored documents as they are, in one change. A change the store would refuse (a

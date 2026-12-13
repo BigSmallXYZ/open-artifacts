@@ -46,6 +46,7 @@ export const textStylesShowInk = (look: AskedLook | null): boolean => look !== n
 
 /** A number control: what it shows, its range and step, and what a drag, a typed value and Reset do. */
 export interface TypeNumberControl {
+  mixed?: boolean;
   value: number | null;
   min: number;
   max: number;
@@ -68,6 +69,7 @@ export interface TextStyleModel {
   weights: readonly number[];
   /** The weight on show (null: the stage gave none). */
   weight: number | null;
+  mixedWeight: boolean;
   setWeight(weight: number): void;
   bold: BoldToggle | null;
   /** Whether the line is italic (null: the stage gave no italics). */
@@ -77,7 +79,7 @@ export interface TextStyleModel {
   leading: TypeNumberControl | null;
   tracking: TypeNumberControl | null;
   /** The line's color as an opaque hex (null: no color control). */
-  ink: { value: string; live(picked: string): void; commit(picked: string): void; reset: (() => void) | null } | null;
+  ink: { value: string; mixed: string[]; live(picked: string): void; commit(picked: string): void; reset: (() => void) | null } | null;
   swatches: readonly ColorSwatch[];
   align: TextAlign | null;
   setAlign(align: TextAlign): void;
@@ -142,6 +144,17 @@ export function useTextStyles(row: LayerRow): TextStyles {
   const reset = (...properties: RetouchProperty[]): (() => void) | null =>
     properties.some(byHand) ? () => void setLayerProperties(properties.filter(byHand).map((property) => change(property, null)), words.UNDO_RESET) : null;
 
+  // A committed edit reaches all eligible words, even when its value equals the parent style.
+  const variants = look.variants;
+  const relative = (key: OwnTextStyle): boolean => entry?.[key]?.all !== 1 && variants?.relative.includes(key) === true;
+  const otherWeights = entry?.weight?.all === 1 ? [] : (variants?.weight ?? []);
+  const otherItalic = entry?.italic?.all === 1 ? [] : (variants?.italic ?? []);
+  const italic = look.italic === null ? null : (shown('italic') as number | null) === 1 && !otherItalic.includes(0);
+  const mixedWeight =
+    relative('weight') ||
+    relative('italic') ||
+    otherWeights.some((value) => value !== shown('weight')) ||
+    otherItalic.some((value) => value !== shown('italic'));
   // Weight, bold and italic.
   const weight = look.weight === null ? null : clampLoadedFontWeight(family, fonts, (shown('weight') as number | null) ?? look.weight);
   const filmWeight = look.weight === null ? null : clampLoadedFontWeight(family, fonts, look.weight);
@@ -164,6 +177,9 @@ export function useTextStyles(row: LayerRow): TextStyles {
   const pxValue = look.px === null ? null : roundTo((shown('px') as number | null) ?? look.px, 10);
   const leadingShown = shown('leading');
   // Letter spacing counts by the line's size, which the stage still tells where the words set their own.
+  const mixedSize =
+    relative('px') ||
+    (pxValue !== null && entry?.px?.all !== 1 && variants?.px.some((value) => Math.round(value) !== Math.round(pxValue)) === true);
   const spacingPx = spacingSize(pxValue, look.linePx, look.px === null ? (shown('px') as number | null) : null);
   const trackingValue = look.tracking === null || spacingPx === null ? null : trackingPx((shown('tracking') as number | null) ?? look.tracking, spacingPx);
 
@@ -201,7 +217,15 @@ export function useTextStyles(row: LayerRow): TextStyles {
     const fill = size.face === undefined ? null : fillOf(size.face);
     return fill === null || typeof fill === 'string' ? null : fill;
   };
-  const wornName = sizeRows === null ? null : wornSizeStyle(sizeRows, { px: pxValue, leading: look.leading === null ? null : (leadingShown as number | 'normal' | null) }, ownsStyle(look, 'px'), sizeFaces);
+  const wornName =
+    sizeRows === null || mixedSize
+      ? null
+      : wornSizeStyle(
+          sizeRows,
+          { px: pxValue, leading: look.leading === null ? null : (leadingShown as number | 'normal' | null) },
+          ownsStyle(look, 'px'),
+          sizeFaces,
+        );
   const sizes: TextSizeChoices | null =
     sizeRows === null
       ? null
@@ -224,6 +248,9 @@ export function useTextStyles(row: LayerRow): TextStyles {
 
   // Color.
   const inkShown = opaqueHexColor(shown('ink') as string | null) ?? null;
+  const colors = [
+    ...new Set([inkShown, ...(entry?.ink?.all === 1 ? [] : (variants?.ink ?? []).map(opaqueHexColor))].filter((v): v is string => !!v)),
+  ];
   const inkValue = (picked: string): string | null => pickedColor(picked, look.ink, true);
 
   return {
@@ -237,10 +264,11 @@ export function useTextStyles(row: LayerRow): TextStyles {
       weights,
       weight,
       setWeight,
-      bold: boldToggle(weight, filmWeight, weights),
-      italic: look.italic === null ? null : (shown('italic') as number | null) === 1,
+      mixedWeight,
+      bold: boldToggle(weight, filmWeight, weights, otherWeights),
+      italic,
       setItalic: (on) => set([change('italic', on ? 1 : 0)], words.ITALIC),
-      px: pxValue === null || pxRange === null ? null : number('px', words.FONT_SIZE, pxValue, pxRange, commitLive),
+      px: pxValue === null || pxRange === null ? null : { ...number('px', words.FONT_SIZE, pxValue, pxRange, commitLive), mixed: mixedSize },
       leading:
         look.leading === null
           ? null
@@ -253,6 +281,7 @@ export function useTextStyles(row: LayerRow): TextStyles {
           ? null
           : {
               value: inkShown,
+              mixed: colors.length > 1 ? colors : [],
               live: (picked) => {
                 const v = inkValue(picked);
                 if (v !== null) previewLayerProperties([change('ink', v)], words.undoLabel(words.TEXT_COLOR));

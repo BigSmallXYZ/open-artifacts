@@ -11,6 +11,8 @@ import { useFilm } from '../stores/film.ts';
 import { FaceOverlay } from './FaceOverlay.tsx';
 import { closeRecord } from './record.ts';
 import { RecordAfterMenuItem, RemoveRecordingMenuItem } from './RecordViews.tsx';
+import { installTakeWords } from './script-import.ts';
+import { ScriptMenuItem, RecordSceneMenuItem } from './ScriptSection.tsx';
 import { installTakeFiles } from './take-files.ts';
 import { dropVoiceTake, stopVoiceTake, voiceTakesShown } from './voice-take.ts';
 import { ReadAlongOverlay, RecordVoiceRow, TakeFaceOverlay, UnmuteAgentRow, VoiceHeads, unmuteAgentRowShown, voiceHeadsShown } from './VoiceViews.tsx';
@@ -51,7 +53,15 @@ export function installRecording(): () => void {
   const stops = [
     voiceHeadsLane(),
     installTakeFiles(),
-    registerSceneMenuItem({ id: 'record-after', order: RECORD_MENU_ORDER, writes: true, render: (context) => createElement(RecordAfterMenuItem, context) }),
+    installTakeWords(),
+    registerSceneMenuItem({ id: 'script', order: 34, writes: true, render: (context) => createElement(ScriptMenuItem, context) }),
+    registerSceneMenuItem({ id: 'narrate', order: 35, writes: true, render: (context) => createElement(RecordSceneMenuItem, context) }),
+    registerSceneMenuItem({
+      id: 'record-after',
+      order: RECORD_MENU_ORDER,
+      writes: true,
+      render: (context) => createElement(RecordAfterMenuItem, context),
+    }),
     registerStageOverlay({ id: 'recording-face', order: FACE_OVERLAY_ORDER, render: (context) => createElement(FaceOverlay, context) }),
     registerSceneMenuItem({ id: 'remove-recording', order: REMOVE_RECORDING_MENU_ORDER, writes: true, render: (context) => createElement(RemoveRecordingMenuItem, context) }),
     registerStageOverlay({ id: 'read-along', order: READ_ALONG_ORDER, render: (context) => createElement(ReadAlongOverlay, context) }),

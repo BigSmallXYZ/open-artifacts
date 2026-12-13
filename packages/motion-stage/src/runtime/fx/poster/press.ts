@@ -1,3 +1,4 @@
+import type { Geometry } from '../../figures/paint.ts';
 import { curve } from '../curve.ts';
 import { makeLayer } from '../paint.ts';
 import { rng } from '../numbers.ts';
@@ -182,6 +183,51 @@ export class Press {
     const k = Math.min(3, Math.max(0.1, (1.1 * this.px) / scale));
     pattern.setTransform(new DOMMatrix().scale(k));
     return pattern;
+  }
+
+  /** Register the clothes against the silhouette. A prop stays on top, exactly on its grip. */
+  figure(c: Ctx, frame: Geometry, colors: Record<string, string>, shadow: boolean): void {
+    const { meter, outline, lines, p } = frame;
+    const pitch = Math.max(5, meter / 36);
+    const left = p['toeL'];
+    const right = p['toeR'];
+    if (shadow && left && right) {
+      const spread = Math.hypot(left[0] - right[0], left[1] - right[1]);
+      const ground = this.oval((left[0] + right[0]) / 2, Math.max(left[1], right[1]), spread / 2 + meter * 0.24, meter * 0.048);
+      this.ink(c, ground, 'key', { tint: 0.45, over: true, pitch, reg: 0 });
+    }
+    const style = {
+      style: 'flat',
+      colors,
+      shadow: false,
+      shade: false,
+      paint: (target: Ctx, path: Path2D, name: string) => {
+        target.fillStyle = this.solid(target, name);
+        target.fill(path, 'evenodd');
+      },
+    };
+    c.save();
+    try {
+      if (!this.pull(c, 'key')) return;
+      c.fillStyle = this.hex('key');
+      c.fill(outline);
+      c.save();
+      try {
+        c.clip(outline);
+        const shift = this.flat ? 0 : meter / 95;
+        c.translate(shift, shift * 0.66);
+        frame.draw(c, { ...style, held: false });
+        this.ink(c, frame.shade, 'key', { tint: 0.3, over: true, pitch, reg: 0 });
+        c.fillStyle = this.hex('key');
+        c.globalAlpha *= 0.55;
+        c.fill(lines);
+      } finally {
+        c.restore();
+      }
+      frame.draw(c, { ...style, only: 'held' });
+    } finally {
+      c.restore();
+    }
   }
 
   private speckTile(): HTMLCanvasElement {

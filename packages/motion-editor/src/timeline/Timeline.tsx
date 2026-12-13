@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type RefObject } from 'react';
-import { TIMELINE_SETTINGS, playSeconds } from '@openartifactsai/motion-core';
+import { playSeconds } from '@openartifactsai/motion-core';
 import { announce } from '@openartifactsai/editor-kit';
 import { Tooltip } from '@openartifactsai/ui';
 import { pause, play, seekTo } from '../engine/actions.ts';
@@ -7,17 +7,19 @@ import { selectChapters, selectDuration, selectFps, selectParts, useFilm } from 
 import { usePlayback } from '../stores/playback.ts';
 import { useUi } from '../stores/ui.ts';
 import { formatPlaybackTime, spokenPosition } from '../transport/time-format.ts';
+import { KeyLane, useKeyTracks } from '../controls/KeyLane.tsx';
+import { snapScrub, type KeyMark } from '../controls/key-time.ts';
+import { TrackNotes } from '../comments/TrackNotes.tsx';
 import { TimelineMarks } from '../comments/TimelineMarks.tsx';
 import { LoopSpanBand } from '../review/LoopSpanBand.tsx';
 import { useTimelineSeams, type LaneContext } from './lanes.ts';
 import { SceneStrip } from './SceneStrip.tsx';
 import { partSpans, scrubTime, spanAt, timeToX } from './timeline-math.ts';
 import { useStill } from './use-still.ts';
-import { HiddenMarks } from './HiddenMarks.tsx';
 import { Ruler } from './Ruler.tsx';
 import { CARD_NAME_PX, DRAG_SLOP, STRIP_MIN_PX, clampStripHeight, heightAfterClick, heightAfterKey, setStripHeight, stripDefault, stripMost, useLowStrip, useShownStripHeight, useWindowHeight } from './strip-height.ts';
 import { OPEN_POPUP } from '../layers/press-away.ts';
-import { useFilmStrip, useStripForm } from './strip-fit.ts';
+import { useFilmStrip } from './strip-fit.ts';
 import { useTimelineGestures } from './gestures.ts';
 import { Overview } from './Overview.tsx';
 import { keepView, pannedBy, revealed, useTimelineView, wheelZoom, zoomViewBy } from './view.ts';
@@ -169,6 +171,7 @@ export function Timeline(): ReactElement | null {
   const total = useFilm(selectDuration);
   const fps = useFilm(selectFps);
   const parts = useFilm(selectParts);
+  const tracks = useKeyTracks();
   const lanes = useTimelineSeams((s) => s.lanes);
   const zoom = useTimelineView((s) => s.zoom);
   const offset = useTimelineView((s) => s.offset);
@@ -177,7 +180,7 @@ export function Timeline(): ReactElement | null {
   const railRef = useRef<HTMLDivElement | null>(null);
   const view = keepView({ zoom, offset }, total);
   const width = viewWidth * view.zoom;
-  const spans = useMemo(() => partSpans(parts, total, width), [parts, total, width]);
+  const spans = useMemo(() => partSpans(parts, total, width, true), [parts, total, width]);
   const context: LaneContext = useMemo(
     () => ({ total, width, spans, pxPerSecond: total > 0 ? width / total : 0, offset: view.offset, seen: total / view.zoom }),
     [total, width, spans, view.offset, view.zoom],
@@ -185,29 +188,28 @@ export function Timeline(): ReactElement | null {
   useFollowPlayhead(total);
   useWheel(windowRef, total);
   useTimelineGestures(windowRef, railRef, total);
-  const filmStrip = useFilmStrip();
-  const form = useStripForm((s) => s.form);
-  const strip = TIMELINE_SETTINGS.strip && form !== 'plain';
+  const strip = useFilmStrip();
   const shift = total > 0 ? (view.offset / total) * width : 0;
   return (
     <div ref={ref} role="group" aria-label={words.TIMELINE} className="relative flex shrink-0 flex-col px-3 pt-1 pb-3" data-video-timeline="">
-      {filmStrip && TIMELINE_SETTINGS.cards !== 'names' ? <HeightHandle /> : null}
+      {strip ? <HeightHandle /> : null}
       {total > 0 && viewWidth > 0 ? <Overview total={total} /> : null}
       {total === 0 && strip && viewWidth > 0 ? <BlankColumns width={viewWidth} /> : null}
       {total > 0 && viewWidth > 0 ? (
         <div ref={windowRef} className="overflow-clip" data-timeline-window="">
           <div className="relative flex flex-col gap-1.5" data-timeline-rows="" style={{ width: `${view.zoom * 100}%`, transform: `translateX(${-shift}px)` }}>
             {strip ? <Ruler total={total} width={width} /> : null}
-            <ScrubTrack total={total} fps={fps} width={width} rail={railRef} marks={!strip} />
-            <div className="relative">
+            <ScrubTrack keys={tracks.rows} total={total} fps={fps} width={width} rail={railRef} marks={!strip} />
+            <div data-comment-scenes="" className="relative">
               <SceneStrip context={context} />
-              <HiddenMarks context={context} />
             </div>
+            {tracks.rows.length ? <KeyLane tracks={tracks} context={context} rail={railRef} /> : null}
             {lanes.map((lane) => (
               <div key={lane.id} className="relative" style={{ height: lane.height }} data-timeline-lane={lane.id}>
                 {lane.render(context)}
               </div>
             ))}
+            <TrackNotes total={total} />
           </div>
         </div>
       ) : null}
@@ -240,7 +242,21 @@ function BlankColumns({ width }: { width: number }): ReactElement {
   );
 }
 
-function ScrubTrack({ total, fps, width, rail, marks }: { total: number; fps: number; width: number; rail: RefObject<HTMLDivElement | null>; marks: boolean }): ReactElement {
+function ScrubTrack({
+  keys,
+  total,
+  fps,
+  width,
+  rail,
+  marks,
+}: {
+  keys: KeyMark[][];
+  total: number;
+  fps: number;
+  width: number;
+  rail: RefObject<HTMLDivElement | null>;
+  marks: boolean;
+}): ReactElement {
   const time = usePlayback((s) => s.time);
   const chapters = useFilm(selectChapters);
   const parts = useFilm(selectParts);
@@ -249,7 +265,9 @@ function ScrubTrack({ total, fps, width, rail, marks }: { total: number; fps: nu
   const track = rail;
   const timeAt = (event: ReactPointerEvent): number => {
     const rect = track.current?.getBoundingClientRect();
-    return rect === undefined ? 0 : scrubTime(event.clientX - rect.left, total, rect.width, fps);
+    if (!rect) return 0;
+    const time = scrubTime(event.clientX - rect.left, total, rect.width, fps);
+    return event.ctrlKey ? time : snapScrub(keys, time, rect.width / total);
   };
   const down = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return;

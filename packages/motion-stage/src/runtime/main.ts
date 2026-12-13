@@ -1,3 +1,4 @@
+import { respectMotion } from './svg-motion.ts';
 import type { HostToStage } from '../protocol.ts';
 import { captureConsole, catchErrors } from './console.ts';
 import { installFilmClock, realNow } from './determinism.ts';
@@ -8,6 +9,7 @@ import { guardFilm } from './guard.ts';
 import { guardMarkup } from './markup-guard.ts';
 import { fxRepaint } from './fx/index.ts';
 import { setTitles } from './hand-titles/index.ts';
+import { showTuning } from './kit/controls.ts';
 import { loadFilm } from './load.ts';
 import { connect, say } from './port.ts';
 import { lookAt, readLayers, tryLook } from './questions.ts';
@@ -22,6 +24,7 @@ import { setTyping, untype } from './typing/index.ts';
 // Both are taken before the film clock and the film's own code can replace what they read.
 const hold = makeHoldFirstDraw();
 watchForcedColors();
+respectMotion(document);
 installFilmClock();
 watchNavigation();
 captureConsole();
@@ -76,12 +79,24 @@ function dispatch(message: HostToStage): void {
     case 'retouch':
       tryLook(message.record);
       return;
+    case 'captions': {
+      film.captionOverride = message.show;
+      const stage = stageParts()?.stage;
+      if (stage) film.captions?.draw(film.played, stage, message.show ?? !film.meta?.captionsOff);
+      return;
+    }
     case 'laid':
       film.laid?.set(message.record);
       drawLaid();
       return;
     case 'look':
       lookAt(message);
+      return;
+    case 'tune':
+      if (film.kit) {
+        showTuning(film.kit, message.text);
+        if (film.loaded) redraw();
+      }
       return;
     case 'titles':
       untype();

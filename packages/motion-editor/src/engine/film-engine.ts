@@ -7,9 +7,10 @@
  * `useCameUp` says which try is on show.
  */
 
-import { FilmSoundPlayer, type FilmSoundInput } from '@openartifactsai/motion-audio';
+import { FilmSoundPlayer, takeKey, type FilmSoundInput } from '@openartifactsai/motion-audio';
 import {
   HAND_TITLES_MODULE,
+  TUNED_MODULE,
   buildClock,
   decodeFilm,
   filmModule,
@@ -103,6 +104,23 @@ export class FilmEngine {
   #heldTrying: FilmTrying | null = null;
   #trying: FilmTrying | null = null;
   #key: string | null = null;
+  #voice: Promise<boolean> = Promise.resolve(true);
+
+  /** A frame may arrive before the spoken takes finish decoding. */
+  async voiceReady(signal: AbortSignal, ms: number): Promise<boolean> {
+    if (signal.aborted) return false;
+    return new Promise<boolean>((resolve) => {
+      const finish = (ok: boolean): void => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', cancel);
+        resolve(ok);
+      };
+      const cancel = (): void => finish(false);
+      const timer = setTimeout(cancel, ms);
+      signal.addEventListener('abort', cancel, { once: true });
+      void this.#voice.then(finish, cancel);
+    });
+  }
   #mode: RenderMode = 'rough';
   #loadToken = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -282,6 +300,7 @@ export class FilmEngine {
     const hasScript = film.script.trim() !== '';
     // Before the stores tell of it: a reading of the layers they set off is of the film with the record laid.
     this.stage.retouch(retouchedWithPaletteLinks(records.retouched, records.recolored?.colors ?? [], filmColors(film)));
+    this.stage.tune(filmModule(film, TUNED_MODULE)?.text ?? null);
     this.stage.titles(filmModule(film, HAND_TITLES_MODULE)?.text ?? null);
     useFilm.setState({
       film,
@@ -372,7 +391,10 @@ export class FilmEngine {
     tell(this.#stageListeners, message);
     const token = this.#loadToken;
     const film = this.#film;
+    let voicesReady = message.narration === null || message.narration.lines.length === 0 || message.narration.hush === 'all';
     const give = (input: FilmSoundInput): void => {
+      const narration = input.narration;
+      if (narration && !voicesReady) voicesReady = narration.plan.lines.every((line) => narration.takes.has(takeKey(line)));
       this.sound.load(input);
       tell(this.#soundListeners, input);
     };
@@ -386,10 +408,13 @@ export class FilmEngine {
       this.#footage = state;
       for (const listener of [...this.#footageListeners]) listener(state);
     };
-    loadFilmSound(withClipSound(give, message, load, told), message, load).catch((error: unknown) => {
-      console.warn('video: the sound could not be prepared', error);
-      toast.add({ title: SOUND_FAILED });
-    });
+    this.#voice = loadFilmSound(withClipSound(give, message, load, told), message, load)
+      .then(() => voicesReady)
+      .catch((error: unknown) => {
+        console.warn('video: the sound could not be prepared', error);
+        toast.add({ title: SOUND_FAILED });
+        return false;
+      });
   }
 
   /** Says which try came up; a later try is the film the stills and frames are taken of from now on. */

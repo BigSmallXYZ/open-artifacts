@@ -36,7 +36,7 @@ import * as words from './words.ts';
 /** Fields where typing is the field's own: Cmd+B and Cmd+I leave them alone, but for the words' own fields under Text. */
 const OTHER_FIELD = 'input:not([type="range"]), textarea, select, [contenteditable="true"], [contenteditable=""]';
 const WORD_FIELD = '[data-video-text]';
-const OPEN_OVERLAY = '[role="dialog"], [role="alertdialog"]';
+const OPEN_OVERLAY = '[role="dialog"]:not([data-toast]), [role="alertdialog"]:not([data-toast])';
 
 /** Whether the bar may show, as the stores have it now. */
 function useTextBarApplies(): boolean {
@@ -154,6 +154,8 @@ function TextStyleBar({ row, edges, view }: { row: LayerRow; edges: Edges; view:
             <ColorPicker
               aria-label={words.TEXT_COLOR}
               value={model.ink.value}
+              mixed={model.ink.mixed.length > 0}
+              mixedColors={model.ink.mixed}
               alpha={false}
               swatches={model.swatches}
               side="top"
@@ -161,7 +163,7 @@ function TextStyleBar({ row, edges, view }: { row: LayerRow; edges: Edges; view:
               onCommit={model.ink.commit}
               trigger={
                 <ChromeButton square aria-label={words.TEXT_COLOR} title={words.TEXT_COLOR}>
-                  <TextColorBox ink={model.ink.value} />
+                  <TextColorBox ink={model.ink.value} colors={model.ink.mixed} />
                 </ChromeButton>
               }
             />
@@ -241,7 +243,12 @@ function StyleChip({ model }: { model: TextStyleModel }): ReactElement {
   const [pane, setPane] = useState<'styles' | 'custom'>('styles');
   const weightText = weightOffered(model) && model.weight !== null ? (model.italic === true ? words.italicName(words.weightName(model.weight)) : words.weightName(model.weight)) : null;
   const sizes = model.sizes;
-  const label = sizes?.worn != null ? words.SIZE_STYLE_NAMES[sizes.worn] : styleChipLabel(weightText, model.px?.value ?? null, model.font !== null ? LINE_FONT_WORDS.label : words.SPACING);
+  const label =
+    model.mixedWeight || model.px?.mixed
+      ? words.MIXED
+      : sizes?.worn != null
+        ? words.SIZE_STYLE_NAMES[sizes.worn]
+        : styleChipLabel(weightText, model.px?.value ?? null, model.font !== null ? LINE_FONT_WORDS.label : words.SPACING);
   const fields = <StyleFields model={model} />;
   return (
     <ChromePopover
@@ -338,7 +345,8 @@ function StyleFields({ model }: { model: TextStyleModel }): ReactElement {
         <SelectInput
           aria-label={words.WEIGHT}
           className="col-span-2"
-          value={String(model.weight)}
+          value={model.mixedWeight ? '' : String(model.weight)}
+          placeholder={words.MIXED}
           options={model.weights.map((weight) => ({ value: String(weight), label: words.weightName(weight) }))}
           onChange={(value) => model.setWeight(Number(value))}
         />
@@ -348,7 +356,8 @@ function StyleFields({ model }: { model: TextStyleModel }): ReactElement {
           aria-label={words.FONT_SIZE}
           label={<ALargeSmall className="size-3.5" />}
           unit="px"
-          value={model.px.value}
+          value={model.px.mixed ? null : model.px.value}
+          placeholder={model.px.mixed ? words.MIXED : undefined}
           min={model.px.min}
           max={model.px.max}
           step={model.px.step}

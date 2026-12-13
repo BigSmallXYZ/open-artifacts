@@ -38,7 +38,8 @@ import {
   type AddVideoFilm,
   type LaidItem,
 } from '@openartifactsai/motion-core';
-import { VideoPartError, convertVideoPart, readVideoFile, type VideoFileFacts } from '@openartifactsai/motion-export';
+import { prepareVideo } from '../footage/prepare.ts';
+import { VideoPartError, readVideoFile, type VideoFileFacts } from '@openartifactsai/motion-export';
 import { filmSource, type FilmDocuments } from '../host/live-film.ts';
 import { maybeSession } from '../host/session.ts';
 import { agentName, editingShown, useWorking } from '../stores/working.ts';
@@ -413,7 +414,7 @@ export async function addVideoPart(askedOnRow = false): Promise<void> {
     return;
   }
   const seconds = state.end - state.start;
-  const typed = !onRow && over === null && state.facts.hasSound && state.cues === null ? cleanSaidText(state.said) : '';
+  const typed = state.facts.hasSound && state.cues === null ? cleanSaidText(state.said) : '';
   if (typed !== '' && !saidLinesFit(typed)) {
     useAddVideo.setState({ error: words.SAID_TOO_LONG });
     return;
@@ -432,9 +433,9 @@ export async function addVideoPart(askedOnRow = false): Promise<void> {
     running = null;
     useAddVideo.setState({ phase: 'choose', progress: 0, error: said, placing: false });
   };
-  let part: Awaited<ReturnType<typeof convertVideoPart>>;
+  let part: Awaited<ReturnType<typeof prepareVideo>>;
   try {
-    part = await convertVideoPart(state.file, {
+    part = await prepareVideo(state.file, {
       start: state.start,
       end: state.end,
       facts: state.facts,
@@ -448,10 +449,22 @@ export async function addVideoPart(askedOnRow = false): Promise<void> {
     return;
   }
   if (running !== controller) return;
+  const captions = await captionsFor(state, part, typed);
+  const said = part.from ? captions?.map((line) => ({ ...line, at: roundToMs(line.at + part.from) })) : captions;
+  if (running !== controller) return;
   useAddVideo.setState({ phase: 'saving' });
   if (over !== null) {
     const silent = state.facts.hasSound && !part.sound;
-    const problem = await swapLaidVideo(over, new Blob([part.bytes], { type: 'video/mp4' }), { w: part.width, h: part.height }, seconds, silent ? undefined : laidWords.mediaReplaced('video'));
+    const problem = await swapLaidVideo(
+      over,
+      part.file,
+      { w: part.width, h: part.height },
+      seconds,
+      silent ? undefined : laidWords.mediaReplaced('video'),
+      part.local,
+      part.from,
+      said,
+    );
     if (problem !== null) {
       fail(problem);
       return;
@@ -463,7 +476,15 @@ export async function addVideoPart(askedOnRow = false): Promise<void> {
     return;
   }
   if (onRow) {
-    const laid = await layVideoPart(new Blob([part.bytes], { type: 'video/mp4' }), { w: part.width, h: part.height }, seconds, words.VIDEO_ADDED_ON_ROW);
+    const laid = await layVideoPart(
+      part.file,
+      { w: part.width, h: part.height },
+      seconds,
+      words.VIDEO_ADDED_ON_ROW,
+      part.local,
+      part.from,
+      said,
+    );
     if ('problem' in laid) {
       fail(laid.problem);
       return;
@@ -488,17 +509,23 @@ export async function addVideoPart(askedOnRow = false): Promise<void> {
   }
   let url: string;
   try {
-    url = (await assets.upload(new Blob([part.bytes], { type: 'video/mp4' }), { name: videoSceneAsset(id) })).url;
+    url = part.local?.ref ?? (await assets.upload(part.file, { name: videoSceneAsset(id) })).url;
   } catch {
     fail(words.COULDNT_ADD);
     return;
   }
   if (running !== controller) return;
-  const said = await captionsFor(state, part, typed);
-  if (running !== controller) return;
   // The film may have changed while the video was converted: the scene goes into the film as it is now.
   const film = filmFor(filmSource.documents());
-  const texts = addVideoScene(film, { id, dur: seconds, width: part.width, height: part.height, after: state.after, ...(said !== undefined && said.length > 0 ? { said } : {}) });
+  const texts = addVideoScene(film, {
+    id,
+    from: part.from,
+    dur: seconds,
+    width: part.width,
+    height: part.height,
+    after: state.after,
+    ...(said !== undefined && said.length > 0 ? { said } : {}),
+  });
   if (texts === null) {
     const room = addVideoRoom(film);
     fail(room.ok ? words.COULDNT_ADD : roomWords(room.reason));
@@ -512,7 +539,7 @@ export async function addVideoPart(askedOnRow = false): Promise<void> {
       ]),
     ),
   );
-  changes.set(assetDocumentPath(videoSceneAsset(id)), { ref: url, mime: 'video/mp4', w: part.width, h: part.height });
+  changes.set(assetDocumentPath(videoSceneAsset(id)), part.local ?? { ref: url, mime: 'video/mp4', w: part.width, h: part.height });
   if (texts.script !== null) changes.set(FILM_SCRIPT_PATH, { code: texts.script });
   if (!writeStep(changes, words.ADD_VIDEO, words.ADD_VIDEO_STALE)) {
     fail(words.COULDNT_ADD);
@@ -530,14 +557,18 @@ export async function addVideoPart(askedOnRow = false): Promise<void> {
  * The added part's captions, in its own seconds: a caption file's that fall in the part, else the typed words timed to
  * the speech heard in it (spread evenly when none is heard in time).
  */
-async function captionsFor(state: AddVideoState, part: { bytes: Uint8Array<ArrayBuffer>; sound: boolean }, typed: string): Promise<SaidLine[] | undefined> {
+async function captionsFor(
+  state: AddVideoState,
+  part: { bytes: Uint8Array<ArrayBuffer> | null; sound: boolean },
+  typed: string,
+): Promise<SaidLine[] | undefined> {
   const seconds = state.end - state.start;
   if (state.cues !== null) {
     const lines = partCaptions(state.cues, state.start, state.end);
     return lines.length > 0 ? lines : undefined;
   }
   if (typed === '') return undefined;
-  if (!part.sound) return timeSaidLines(splitSaidText(typed), 0, seconds);
+  if (!part.sound || !part.bytes) return timeSaidLines(splitSaidText(typed), 0, seconds);
   return timeSaidToSpeech(typed, 0, seconds, await hearSpeech(part.bytes));
 }
 

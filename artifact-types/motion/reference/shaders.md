@@ -97,8 +97,17 @@ void main(){
   float crest = pow(1. - abs(tnoise(q * vec2(1.3, 3.)) * 2. - 1.), 10.);
   vec2 wobble = (vec2(wave, crest) - .5) * vec2(.02, .01) * (1. + below * 6.);
   vec2 mirror = vec2(uv.x, max(min(shoreline + below, 1.) + wobble.y, shoreline + .002)) + vec2(wobble.x, 0.);
-  vec4 seen = texture(shore, mirror);
-  vec3 set = seen.rgb;                                                  // the layer is opaque here
+  // A narrow cone of samples stretches the bright reflections along the ripples.
+  vec3 sumLight = vec3(0.), strongest = vec3(0.);
+  float widthY = (1. + 5. * below) / R.y;
+  for (int tap = -2; tap <= 2; ++tap) {
+    vec2 p = vec2(mirror.x, clamp(mirror.y + float(tap) * widthY, shoreline + .002, 1.));
+    vec3 incoming = texture(shore, p).rgb;
+    sumLight += incoming;
+    strongest = max(strongest, incoming);
+  }
+  float gleam = smoothstep(.62, .97, dot(strongest, vec3(.299, .587, .114)));
+  vec3 set = mix(sumLight * .2, strongest, gleam * .76);
   vec3 c = mix(deep, set, .35 + .45 * exp(-below * 5.));               // more mirror toward the far shore
   c *= .8 + .4 * smoothstep(.3, .8, wave);                              // dark troughs
   c += glint * set * crest;                                             // crests catch what they mirror
@@ -119,7 +128,7 @@ void main(){
 //   this.things = W.run(kit, 'lake', this.bg, { boat: W.boat }); this.front = this.bg.paint(W.lakeFront);
 // In render:
 //   this.back({ t, cam: this.still });
-//   this.water({ t, shoreline: 1 - 700 / kit.H, shore: this.shore, deep: 'var(--lake)', glint: W.tones().sun });
+//   this.water({ t, shoreline: 1 - 700 / kit.H, shore: this.shore, deep: 'var(--lake)', glint: FX.shade(W.tones().far, .7) });
 //   this.things(t); this.front({ t, cam: this.still });
 ```
 

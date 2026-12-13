@@ -139,9 +139,9 @@ export function drawOwn(T: number): boolean | null {
  * whether the redraw is still wanted then. null: no such sample; else the redraw's own promise, wrapped so it is
  * handed over as it is, or null where it drew at once or was not wanted.
  */
-export function afterSample(before: boolean, t: PlaySeconds | (() => PlaySeconds), again?: () => boolean): Promise<{ q: Promise<unknown> | null }> | null {
+export function afterSample(before: boolean, t: PlaySeconds | (() => PlaySeconds), again?: () => boolean, captions?: boolean): Promise<{ q: Promise<unknown> | null }> | null {
   if (before || !renderState.gavePromise) return null;
-  return Promise.resolve(rendersSettle()).then(() => ({ q: again && !again() ? null : renderAt(typeof t === 'function' ? t() : t) }));
+  return Promise.resolve(rendersSettle()).then(() => ({ q: again && !again() ? null : renderAt(typeof t === 'function' ? t() : t, captions) }));
 }
 
 /** A fault in laying what a person changed by hand costs their changes, not the film. */
@@ -185,7 +185,7 @@ function lay<T>(value: T): T {
 }
 
 /** Draws played moment `t`. Gives back the render's promise, bounded, if it gave one. */
-export function renderAt(t: PlaySeconds): Promise<unknown> | null {
+export function renderAt(t: PlaySeconds, captions?: boolean): Promise<unknown> | null {
   const cut = film.cut;
   const kit = film.kit;
   if (!cut || !kit) return null;
@@ -219,7 +219,7 @@ export function renderAt(t: PlaySeconds): Promise<unknown> | null {
   if (on) lay(undefined);
   drawAnimations(at.T);
   drawTitles(at.T);
-  film.captions?.draw(played, parts.stage);
+  film.captions?.draw(played, parts.stage, captions ?? film.captionOverride ?? !film.meta?.captionsOff);
   film.laid?.draw(played, parts.stage);
   if (!busy.framing) fxPaintLive(isPlaying(), realNow);
   if (!isThenable(drawn)) {
@@ -247,7 +247,7 @@ export function renderAt(t: PlaySeconds): Promise<unknown> | null {
       drawAnimations(at.T);
       drawTitles(at.T);
     }
-    if (now) film.captions?.draw(film.played, now.stage);
+    if (now) film.captions?.draw(film.played, now.stage, captions ?? film.captionOverride ?? !film.meta?.captionsOff);
     if (now) film.laid?.draw(film.played, now.stage);
     if (!busy.framing && renderState.drawnAt === t) fxPaintLive(isPlaying(), realNow);
     return value;

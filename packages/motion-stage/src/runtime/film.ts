@@ -29,6 +29,7 @@ export const film = {
   /** null: nobody retimed the scenes, so played time is the film's own. */
   clock: null as SceneClock | null,
   captions: null as CaptionLayer | null,
+  captionOverride: null as boolean | null,
   /** What a person laid over the film by hand (modules/laid.json). */
   laid: null as LaidLayer | null,
   loaded: false,

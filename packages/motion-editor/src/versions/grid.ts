@@ -7,6 +7,7 @@ export const GRID_FULL_HIGH = 540;
 export const GRID_NAME_HEIGHT = 32;
 export const GRID_RAIL_HEIGHT = 34;
 export const GRID_GAP = 32;
+export const GRID_CONTROLS = 56;
 export const GRID_MIN_ZOOM = 0.3;
 export const GRID_MAX_LIVE = 10;
 
@@ -60,7 +61,7 @@ const boardWidth = (size: FilmSize | null, high: number): number => (size === nu
 export function fitGridHigh(boards: readonly GridBoard[], room: { width: number; height: number }): number {
   if (boards.length === 0) return GRID_FULL_HIGH;
   const rows = Math.max(...boards.map((board) => board.row)) + 1;
-  const byHeight = (room.height - GRID_GAP - rows * (GRID_NAME_HEIGHT + GRID_RAIL_HEIGHT) - (rows - 1) * GRID_GAP) / rows;
+  const byHeight = (room.height - GRID_GAP - GRID_CONTROLS - rows * (GRID_NAME_HEIGHT + GRID_RAIL_HEIGHT) - (rows - 1) * GRID_GAP) / rows;
   let byWidth = Number.POSITIVE_INFINITY;
   for (let row = 0; row < rows; row++) {
     const inRow = boards.filter((board) => board.row === row);

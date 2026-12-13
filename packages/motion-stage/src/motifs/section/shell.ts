@@ -164,14 +164,6 @@ export function makeSection({ kit, palette, reel, name: asked, given, build }: S
   const carryKey = typeof o['carry'] === 'string' ? (/data-motif(?:-tile)?="\w+"/.exec(o['carry'])?.[0] ?? o['carry'].slice(0, 80)) : '';
   const seed = hashOf(reel.first + start.toFixed(2) + at0 + sn + carryKey);
 
-  // The people the player cannot draw.
-  for (const q of [o, ...listOf(o['shots'])]) {
-    if (isRecord(q) && q['people'] != null) {
-      said('has no drawn people in this player: show them in their photos, in photos or hold, and leave people out.');
-      break;
-    }
-  }
-
   const before = !first ? reel.last : null;
   const PHOTO_ENDS = ['.jpg', '.jpeg', '.webp'];
   const photoLike = (v: unknown): boolean => {

@@ -8,7 +8,6 @@ import { useUi } from '../stores/ui.ts';
 import { editingShown, useWorking } from '../stores/working.ts';
 import { coverTimes, stillFitsFilm } from '../engine/still-revisions.ts';
 import { useTimelineSeams, type LaneContext } from './lanes.ts';
-import { useCardsEndingOnMark } from './HiddenMarks.tsx';
 import { Folds, useFoldRoom } from '../recut/Folds.tsx';
 import { SceneMenu } from './SceneMenu.tsx';
 import { cancelSceneDrag, draggableScene, sceneClickHandlers, sceneDragHandlers, useSceneDrag } from './SceneDrag.ts';
@@ -53,9 +52,10 @@ function useArriving(waiting: boolean, key: string | null): boolean {
 export const STRIP_HEIGHT = 56;
 const THUMB_HEIGHT = 36;
 const NAME_LINE = CARD_NAME_PX;
-/** A card shows its menu once it is this wide; with a hidden scene's button on its end, once it is `MENU_BY_MARK_PX` wide. */
+/** Let a name-only card fit its menu and a generous click target. */
+const NAME_CARD_HEIGHT = 32;
+/** Minimum card width for showing its menu. */
 const MENU_PX = 48;
-const MENU_BY_MARK_PX = 72;
 
 /**
  * How tall the cards' pictures are: in film mode (the filmstrip with the floating tools) the timeline's height handle
@@ -91,7 +91,6 @@ export function SceneStrip({ context }: { context: LaneContext }): ReactElement 
   const picked = pickedPartIndex(pick, parts ?? [], at);
   const writable = useWorking(editingShown);
   const drag = useSceneDrag((s) => s.drag);
-  const markedEnds = useCardsEndingOnMark(context.spans);
   const foldRoom = useFoldRoom();
   const addingCard = useAddingCard((s) => s.card);
   useEffect(() => {
@@ -122,7 +121,7 @@ export function SceneStrip({ context }: { context: LaneContext }): ReactElement 
   // In film mode each still is `stripPx` wide (the stills fill the card between them); otherwise it keeps the film's shape.
   const thumbWidth = filmMode ? TIMELINE_SETTINGS.stripPx : Math.max(1, Math.round((Math.max(1, pictures) * filmWidth) / Math.max(1, filmHeight)));
   return (
-    <div role="list" aria-label={words.SCENES} className="relative" style={{ height: filmMode || pictures === 0 ? pictures + NAME_LINE : STRIP_HEIGHT, marginTop: foldRoom }}>
+    <div role="list" aria-label={words.SCENES} className="relative" style={{ height: pictures === 0 ? NAME_CARD_HEIGHT : filmMode ? pictures + NAME_LINE : STRIP_HEIGHT, marginTop: foldRoom }}>
       {context.spans.map((span) => {
         const state = states[span.index] ?? null;
         const lifted = moving?.from === span.index;
@@ -162,7 +161,7 @@ export function SceneStrip({ context }: { context: LaneContext }): ReactElement 
               thumbWidth={thumbWidth}
               pictures={pictures}
               fill={filmMode}
-              menuFrom={markedEnds.has(span.index) ? MENU_BY_MARK_PX : MENU_PX}
+              menuFrom={MENU_PX}
               picked={picked === span.index}
               making={making === span.index}
               agent={agent}

@@ -1,3 +1,4 @@
+import { shapeBounds } from '@openartifactsai/motion-core';
 /**
  * The snap lines on show while something is dragged on the picture, and the lines it can be caught by: the picture's
  * own and those of what else shows at the playhead (laid things, the scene's titles and, for a layer, the other layers). Cmd or Ctrl held turns
@@ -70,7 +71,7 @@ export function pictureGuides(moving: Moving, width: number, height: number, fil
   const laid = laidNow().items.flatMap((item): Rect[] => {
     if (item.kind === 'sound' || item.hidden === true || item.id === moving.laid || moving.group?.laid.includes(item.id) === true) return [];
     const span = laidSpan(item, parts, end);
-    return span !== null && time >= span.start && time < span.end ? [inPixels(item.box ?? { x: 0, y: 0, w: 1, h: 1 }, width, height)] : [];
+    return span !== null && time >= span.start && time < span.end ? [shapeBounds(item, { width, height })] : [];
   });
   const scene = titleSceneAt(time);
   const boxes = useTitles.getState().boxes;

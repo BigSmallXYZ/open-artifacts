@@ -35,12 +35,18 @@ export function useSpokenLines(): SpokenLine[] {
 
 /** The film on show as text, scene by scene, with what has been read of its words so far. */
 export function useSceneTexts(): SceneText[] {
+  const make = useSceneTextBuilder();
+  const reading = useFilmText();
+  return useMemo(() => make(), [make, reading]);
+}
+
+/** Snapshot the current edit. Resolve screen words after all outstanding layer reads. */
+export function useSceneTextBuilder(): () => SceneText[] {
   const parts = useFilm(selectParts);
   const duration = useFilm(selectDuration);
   const reports = useFilm(selectSceneReports);
   const scenes = useFilm((s) => s.scenes?.scenes ?? null);
   const meta = useFilm((s) => s.meta);
-  const reading = useFilmText();
   const retyped = useFilm((s) => s.records.retyped?.lines ?? NO_RETYPED);
   const spoken = useSpokenLines();
   const titlesText = useTitlesText();
@@ -53,17 +59,19 @@ export function useSceneTexts(): SceneText[] {
     const stretches = textParts(parts, duration);
     const sounds = score === null ? undefined : sceneSounds(score, stretches, duration).map(soundLines);
     const mimes = new Map((assets ?? []).map((asset) => [asset.name, asset.mime]));
-    const also = laidParts.length === stretches.length ? laidDescriptionsByPart(laid, laidParts, (name) => laidAssetKind(mimes.get(name))) : undefined;
-    return sceneTexts({
+    const also =
+      laidParts.length === stretches.length ? laidDescriptionsByPart(laid, laidParts, (name) => laidAssetKind(mimes.get(name))) : undefined;
+    return () =>
+      sceneTexts({
         parts: stretches,
         scenes,
         reports,
-        read: readingsToShow(reading, meta, retyped),
+        read: readingsToShow(useFilmText.getState(), meta, retyped),
         retyped,
         spoken,
         titles,
         ...(sounds === undefined ? {} : { sounds }),
         ...(also === undefined ? {} : { also }),
       });
-  }, [parts, duration, scenes, reports, reading, meta, retyped, spoken, titles, score, laid, laidParts, assets]);
+  }, [parts, duration, scenes, reports, meta, retyped, spoken, titles, score, laid, laidParts, assets]);
 }

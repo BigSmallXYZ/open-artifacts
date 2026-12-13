@@ -26,7 +26,7 @@ import { pushUndo } from '../engine/undo.ts';
 import { writeFilmDocument } from '../host/live-film.ts';
 import { useFilm } from '../stores/film.ts';
 import { useWorking } from '../stores/working.ts';
-import { applyChange, entryOf, entryTarget, knownEntryId, pairChange, takesEntries, touchKey, type EntryLook, type SeenTarget } from './entry.ts';
+import { appliesAcrossWords, applyChange, entryOf, entryTarget, knownEntryId, pairChange, takesEntries, touchKey, type EntryLook, type SeenTarget } from './entry.ts';
 import { liveKey, useLayers } from './store.ts';
 import { CANNOT_WRITE, CHANGE_STALE, RECORD_FULL } from './words.ts';
 import { TEXT_CHANGE_REDONE, TEXT_CHANGE_UNDONE, TEXT_CHANGED, TEXT_RESET, WORDS_STEP } from '../text/words.ts';
@@ -142,7 +142,7 @@ export function setLayerProperties(changes: readonly LayerChange[], label: strin
     if (!takesEntries(change.row, change.look)) continue;
     const look = change.look;
     const target = entryTarget(change.row, look, record, useLayers.getState().seen, lost, digits, change.property);
-    const pair = withPaletteLink(pairChange(change.property, look[change.property] as Value | undefined, change.v));
+    const pair = withPaletteLink(pairChange(change.property, look[change.property] as Value | undefined, change.v, appliesAcrossWords(look, change.property, entryOf(record, target.id))));
     if (pair === null) continue;
     const before = (entryOf(record, target.id)?.[change.property] ?? null) as RetouchChange['value'];
     const result = applyChange(record, target, pair);
@@ -260,7 +260,7 @@ function showLive(changes: readonly LayerChange[]): void {
     if (!takesEntries(change.row, change.look)) continue;
     live.set(liveKey(change.row.id, change.property), change.v ?? '');
     const target = entryTarget(change.row, change.look, record, state.seen, state.report?.lost ?? [], () => 0, change.property);
-    const pair = pairChange(change.property, change.look[change.property] as Value | undefined, change.v);
+    const pair = pairChange(change.property, change.look[change.property] as Value | undefined, change.v, appliesAcrossWords(change.look, change.property, entryOf(record, target.id)));
     if (pair !== null) record = applyChange(record, target, pair).record;
   }
   useLayers.setState({ live });

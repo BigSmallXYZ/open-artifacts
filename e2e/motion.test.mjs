@@ -162,9 +162,24 @@ describe(TYPE, { skip: skip() }, () => {
     assert.ok(!fs.existsSync(docPath(root, 'modules/retouched.json')));
   });
 
-  // 2026-11-26: the toolbar floats as two bars on top while they fit, and goes back to one bottom bar when not.
-  // 2026-12-02: in film mode (the floating tools on) playback is the play row over the timeline; the actions stay on top.
-  it('floats the action bar on top with the play row over the timeline, and joins them at the bottom when the page is narrow', { ...T, skip: browserSkip }, async () => {
+  it('uses the browser language in the editor and the export dialog while preserving the words in the film', { ...T, skip: browserSkip }, async () => {
+    const local = await launch({ args: ['--lang=zh-CN', '--accept-lang=zh-CN'] });
+    try {
+      const editor = await local.load(url, { ready: `document.querySelector('[data-video-transport] button')` });
+      assert.equal(await editor.evaluate('document.documentElement.lang'), 'zh-Hans');
+      assert.ok(await editor.waitFor(`document.querySelector('.headline')?.textContent === 'Hello motion'`, 10_000));
+      await editor.evaluate(`document.querySelector('button[aria-label="\u5bfc\u51fa"]').click()`);
+      const dialog = `document.querySelector('.motion-export-options')`;
+      assert.ok(await editor.waitFor(`${dialog}?.textContent.includes('\u683c\u5f0f')`, 10_000));
+      await editor.evaluate(`[...${dialog}.querySelectorAll('button')].find(b => b.textContent.trim() === 'GIF').click()`);
+      assert.ok(await editor.waitFor(`${dialog}?.textContent.includes('GIF \u6ca1\u6709\u58f0\u97f3\uff0c\u4f1a\u5faa\u73af\u64ad\u653e\u3002')`, 5_000));
+      assert.deepEqual(editor.problems, []);
+    } finally {
+      await local.close();
+    }
+  });
+
+  it('keeps playback above the picture and editing tools below the named scenes, with one bottom bar on narrow screens', { ...T, skip: browserSkip }, async () => {
     const bars = `JSON.stringify([...document.querySelectorAll('[data-video-transport]')].map((bar) => ({
       label: bar.getAttribute('aria-label'),
       top: Math.round(bar.getBoundingClientRect().top),
@@ -175,24 +190,43 @@ describe(TYPE, { skip: skip() }, () => {
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
       assert.ok(await page.waitFor(`document.querySelectorAll('[data-video-transport]').length === 2`, 10_000), await page.evaluate(bars));
       const top = JSON.parse(await page.evaluate(bars));
-      assert.deepEqual(top.map((bar) => bar.label), ['Actions', 'Playback']);
-      assert.ok(top[0].top < 40, JSON.stringify(top));
-      const timeline = await page.evaluate(`Math.round(document.querySelector('[data-video-timeline]').getBoundingClientRect().top)`);
-      assert.ok(top[1].row && top[1].top > 300 && top[1].top < timeline, JSON.stringify({ top, timeline }));
-      assert.deepEqual(top.map((bar) => bar.panel), [true, false]);
+      assert.deepEqual(top.map((bar) => bar.label), ['Playback', 'Actions']);
+      assert.ok(top[0].row && top[0].top < 40 && top[1].top === top[0].top, JSON.stringify(top));
+      assert.deepEqual(top.map((bar) => bar.panel), [false, true]);
+      assert.ok(await page.waitFor(`(() => {
+        const box = (selector) => document.querySelector(selector)?.getBoundingClientRect();
+        const stage = box('[data-video-stage]');
+        const play = box('[data-video-play]');
+        const tools = box('[data-edit-tools]');
+        const timeline = box('[data-video-timeline]');
+        return stage?.height > 0 && play?.height > 0 && play.bottom <= stage.top && tools?.height > 0 && tools.top >= timeline?.bottom;
+      })()`, 10_000), 'both toolbars leave the stage and scene cards clear');
+      const names = await page.evaluate(`[...document.querySelectorAll('[data-scene-name]')].map((name) => name.firstElementChild.textContent)`);
+      assert.deepEqual(names, ['Intro', 'Outro']);
+      assert.equal(await page.evaluate(`document.querySelectorAll('[data-timeline-ruler], [data-filmstrip], [data-timeline-height]').length`), 0);
       assert.equal(await page.evaluate(`document.querySelectorAll('button[aria-label="Theme"]').length`), 0);
 
-      // Export, full screen, More, the panel toggle and Watch on top, no shape menu and no Comments (the
-      // Shell's header has it). The play row: previous cut, play, next cut, then the
-      // time; loop and zoom on the right.
+      // Keep the cut buttons with playback, the zoom buttons by the timeline and the actions on the right.
       const controls = JSON.parse(await page.evaluate(`JSON.stringify([...document.querySelectorAll('[data-video-transport]')].map((bar) =>
         [...bar.querySelectorAll('button[aria-label], div[aria-hidden="true"].w-px')].map((el) => el.tagName === 'BUTTON' ? el.getAttribute('aria-label') : '|')))`));
-      const [actions, playback] = controls;
+      const [playback, actions] = controls;
       assert.deepEqual(playback.slice(0, 3).map((label) => (label === 'Pause' ? 'Play' : label)), ['Previous cut', 'Play', 'Next cut'], JSON.stringify(playback));
-      assert.deepEqual(playback.slice(3).filter((label) => label !== 'Mute' && label !== 'Unmute'), ['Loop', 'Zoom out', 'Zoom in'], JSON.stringify(playback));
+      assert.deepEqual(playback.slice(3).filter((label) => label !== 'Mute' && label !== 'Unmute'), ['Back to the start', '|', 'Loop'], JSON.stringify(playback));
       assert.deepEqual(actions.slice(-5).map((label) => label.startsWith('Full screen') ? 'Full screen' : label), ['Export', 'Full screen', 'More', 'Properties', 'Watch'], JSON.stringify(actions));
       assert.ok(!actions.includes('Comments') && !actions.includes('Make it in another shape'), JSON.stringify(actions));
-      assert.ok(await page.evaluate(`Boolean(document.querySelector('[data-edit-tools][role="toolbar"][aria-label="Editing tools"]'))`), 'the editing tools float under the stage');
+      assert.ok(await page.evaluate(`Boolean(document.querySelector('[data-edit-tools][role="toolbar"][aria-label="Editing tools"]'))`), 'the editing tools have a separate toolbar');
+      assert.ok(await page.waitFor(`(() => {
+        const bars = [...document.querySelectorAll('[data-video-transport]')].map(el => el.getBoundingClientRect());
+        const versions = document.querySelector('[data-ratio-strip]')?.getBoundingClientRect();
+        return versions?.left >= bars[0].right && versions.right <= bars[1].left && versions.top < bars[0].bottom;
+      })()`, 5_000), 'the page controls fit between the two bars');
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width: 688, height: 800, deviceScaleFactor: 1, mobile: false });
+      assert.ok(await page.waitFor(`(() => {
+        const box = (s) => document.querySelector(s)?.getBoundingClientRect();
+        const zoom = box('[data-timeline-zoom]');
+        const tools = box('[data-edit-tools]');
+        return box('[data-video-play]')?.bottom <= box('[data-video-stage]')?.top && zoom?.left >= tools?.right && zoom.top < tools.bottom;
+      })()`, 5_000), 'editing and zoom still fit with the width of a side panel taken out');
 
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 340, height: 800, deviceScaleFactor: 1, mobile: false });
       assert.ok(await page.waitFor(`document.querySelectorAll('[data-video-transport]').length === 1`, 10_000), await page.evaluate(bars));
@@ -313,17 +347,16 @@ describe(TYPE, { skip: skip() }, () => {
     await pickRow('Hello motion');
     assert.ok(await page.waitFor(`document.querySelector('[data-video-panel] button[aria-label^="Text color:"]') && !document.querySelector(${JSON.stringify(ownWeight)})`, 15_000));
 
-    // Change Text color via the ColorPicker hex field.
+    // With an unfocused synthetic input Escape could reach the layer row before the popup took focus.
     await page.evaluate(`document.querySelector('[data-video-panel] button[aria-label^="Text color:"]').click()`);
-    assert.ok(await page.waitFor(`document.querySelector('[role="dialog"] input[aria-label="Color value"]')`, 10_000));
-    await page.evaluate(`(() => {
-      const input = document.querySelector('[role="dialog"] input[aria-label="Color value"]');
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      setter.call(input, '#2244aa');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    })()`);
+    const colorInput = `document.querySelector('[role="dialog"] input[aria-label="Color value"]')`;
+    assert.ok(await page.waitFor(colorInput, 10_000));
+    await page.evaluate(`${colorInput}.focus(); ${colorInput}.select()`);
+    await page.type('#2244aa');
+    await page.press('Enter');
     await page.press('Escape');
+    assert.ok(await goneFromPage(page, '[role="dialog"] input[aria-label="Color value"]'), 'the color popup closes on Escape');
+    assert.ok(await page.evaluate(`Boolean(document.querySelector('[data-layers-tree] [role="treeitem"][aria-selected="true"]'))`), 'the layer stays selected');
 
     assert.ok(
       await until(() => {
@@ -458,7 +491,7 @@ describe(TYPE, { skip: skip() }, () => {
       assert.ok(await page.waitFor(`Boolean(document.querySelector('[data-video-text-bar-fields] [aria-label="Font size"]'))`, 5000), 'the style chip opens its fields');
       assert.deepEqual(await page.evaluate(`['Weight', 'Font size', 'Line height', 'Letter spacing', 'Common sizes'].filter((label) => document.querySelector('[data-video-text-bar-fields] [aria-label="' + label + '"]'))`), ['Weight', 'Font size', 'Line height', 'Letter spacing', 'Common sizes']);
       await page.press('Escape');
-      assert.ok(await page.waitFor(`!document.querySelector('[data-video-text-bar-fields]')`, 5000), 'Escape closes the fields');
+      assert.ok(await goneFromPage(page, '[data-video-text-bar-fields]'), 'Escape closes the fields');
       // Cmd+Shift+. (Ctrl elsewhere) takes the line up to the next common size.
       const CHIP = `[...${BAR}.querySelectorAll('button[aria-label]')].find((b) => b.getAttribute('aria-label').startsWith('Text style: '))`;
       const chipSize = async () => Number((await page.evaluate(`${CHIP}.getAttribute('aria-label')`)).split(' · ').pop());
@@ -470,7 +503,7 @@ describe(TYPE, { skip: skip() }, () => {
       await page.click(...(await settled(`[...${BAR}.querySelectorAll('button[aria-label]')].find((b) => b.getAttribute('aria-label').startsWith('Alignment: '))`)));
       assert.ok(await page.waitFor(`[...document.querySelectorAll('[role="menuitemradio"], [role="menuitemcheckbox"], [role="menuitem"]')].map((m) => m.textContent.trim()).join() === 'Left,Center,Right,Justify'`, 5000), `Alignment opens its menu: ${await page.evaluate(`[...document.querySelectorAll('[role^="menuitem"]')].map((m) => m.textContent.trim()).join()`)}`);
       await page.press('Escape');
-      assert.ok(await page.waitFor(`!document.querySelector('[role^="menuitem"]')`, 5000), 'Escape closes the menu');
+      assert.ok(await menuClosed(page), 'Escape closes the menu');
       // Narrow: what does not fit folds into More tools; Reset and Close stay on the bar. (Not while the focus is on
       // a control that would move: it goes back to the word's field first.)
       await page.evaluate(`document.querySelector('[aria-label="Text 1"]').focus()`);
@@ -501,7 +534,7 @@ describe(TYPE, { skip: skip() }, () => {
       // Close lets the bar go.
       assert.ok(await page.waitFor(`Boolean(${inBar('Close')})`, 5000));
       await page.click(...(await settled(inBar('Close'))));
-      assert.ok(await page.waitFor(`!${BAR}`, 5000), 'Close lets the bar go');
+      assert.ok(await goneFromPage(page, '[data-video-text-bar]'), 'Close lets the bar go');
       // The word's field taking the focus again does not bring it back; pressing the word again does.
       await page.evaluate(`document.querySelector('[aria-label="Text 1"]').blur(); document.querySelector('[aria-label="Text 1"]').focus()`);
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -515,18 +548,23 @@ describe(TYPE, { skip: skip() }, () => {
     // Out of full screen the bar does not come back, the layers are listed again and nothing is picked.
     assert.ok(await page.waitFor(`!document.fullscreenElement && Boolean(document.querySelector('[data-layers-tree] [role="treeitem"]'))`, 15_000));
     assert.equal(await page.evaluate(`Boolean(${BAR}) || Boolean(document.querySelector('[data-layers-tree] [role="treeitem"][aria-selected="true"]'))`), false);
-    // Out of comment mode the comment layer lets presses through: under Watch (while editing, a press on the picture
-    // picks what it lands on), a press on the picture away from the words plays.
+    // A press away from the words in Watch plays the film. The stage can resize twice as the panel closes
+    // and the edit tools give up their row. An old bottom corner can land on the playback toolbar instead.
     await page.evaluate(`document.querySelector('button[aria-label="Properties"]').click()`);
-    assert.ok(await page.waitFor(`!document.querySelector('[data-video-panel]')`, 5000));
-    await page.evaluate(`document.querySelector('button[data-watch="off"]')?.click()`);
-    assert.ok(await page.waitFor(`!document.querySelector('[data-edit-tools]')`, 5000), 'Watch hides the editing tools');
-    const corner = await page.evaluate(`(() => { const r = document.querySelector('[data-video-stage]').getBoundingClientRect(); return [r.left + 12, r.bottom - 12]; })()`);
-    await page.click(...corner);
-    assert.ok(await page.waitFor(`Boolean(document.querySelector('[data-video-transport] button[aria-label="Pause"]'))`, 5000), 'a press on the picture plays');
-    await page.evaluate(`document.querySelector('[data-video-transport] button[aria-label="Pause"]')?.click()`);
-    assert.ok(await page.waitFor(`Boolean(document.querySelector('[data-video-transport] button[aria-label="Play"]'))`, 5000));
-    await page.evaluate(`document.querySelector('button[data-watch="on"]')?.click()`);
+    assert.ok(await goneFromPage(page, '[data-video-panel]'));
+    await page.evaluate(`document.querySelector('button[data-watch="off"]').click()`);
+    try {
+      assert.ok(await page.waitFor(`document.querySelector('button[data-watch="on"]') && !document.querySelector('[data-edit-tools]')`, 5000), 'Watch hides the editing tools');
+      const stage = `document.querySelector('[data-video-stage]')`;
+      await settled(stage);
+      const corner = await page.evaluate(`(() => { const r = ${stage}.getBoundingClientRect(); return [r.left + 12, r.bottom - 12]; })()`);
+      await page.click(...corner);
+      assert.ok(await page.waitFor(`Boolean(document.querySelector('[data-video-transport] button[aria-label="Pause"]'))`, 5000), 'a press on the picture plays');
+      await page.evaluate(`document.querySelector('[data-video-transport] button[aria-label="Pause"]').click()`);
+      assert.ok(await page.waitFor(`Boolean(document.querySelector('[data-video-transport] button[aria-label="Play"]'))`, 5000));
+    } finally {
+      await page.evaluate(`document.querySelector('[data-video-transport] button[aria-label="Pause"]')?.click(); document.querySelector('button[data-watch="on"]')?.click()`);
+    }
     assert.ok(await page.waitFor(`Boolean(document.querySelector('[data-edit-tools]'))`, 5000), 'Edit brings the tools back');
     await page.evaluate(`document.querySelector('button[aria-label="Properties"]').click()`);
     assert.ok(await page.waitFor(`Boolean(document.querySelector('[data-video-panel]'))`, 5000));
@@ -1239,7 +1277,9 @@ kit.scene("${ID}", {
     assert.deepEqual(readDoc(root, `assets/${ID}.mp4`), assetWas);
   });
 
-  it('adds a chosen part of a video file to an empty film as a scene of its own', { ...T, timeout: 180_000, skip: browserSkip }, async (t) => {
+  const addVideo = (local) => it(local
+    ? 'keeps a chosen local video out of the film\u2019s blob store'
+    : 'adds a chosen part of a video file to an empty film as a scene of its own', { ...T, timeout: 180_000, skip: browserSkip }, async (t) => {
     const blank = path.join(tmpDir('motion-cut-blank'), 'film');
     const { url: blankUrl } = await run.json(['open', blank, '--type', TYPE, '--title', 'Blank film', '--json']);
     const other = await browser.load(new URL('index.html', blankUrl).href, { ready: READY });
@@ -1251,13 +1291,15 @@ kit.scene("${ID}", {
       const UPLOAD = `[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent.trim() === 'Video')`;
       assert.ok(await other.waitFor(UPLOAD, 10_000), 'its menu offers a video to upload');
       await other.evaluate(`${UPLOAD}.click()`);
-      assert.ok(await other.waitFor(`document.querySelector('[role="dialog"] input[type="file"]')`, 10_000));
+      const selector = local ? '[role="dialog"] input[aria-label="Choose local videos"]' : '[role="dialog"] input[type="file"]';
+      assert.ok(await other.waitFor(`document.querySelector('${selector}')`, 10_000));
       const { root: doc } = await other.cdp('DOM.getDocument', { depth: 0 });
-      const { nodeId } = await other.cdp('DOM.querySelector', { nodeId: doc.nodeId, selector: '[role="dialog"] input[type="file"]' });
+      const { nodeId } = await other.cdp('DOM.querySelector', { nodeId: doc.nodeId, selector });
       await other.cdp('DOM.setFileInputFiles', { nodeId, files: [clipFile] });
       const ADD_BUTTON = `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === 'Add')`;
       assert.ok(await other.waitFor(`${ADD_BUTTON} && !${ADD_BUTTON}.disabled`, 20_000), 'the file is read and its part can be chosen');
       assert.equal(await other.evaluate(`document.querySelectorAll('[role="dialog"] [role="slider"]').length`), 2);
+      assert.equal(await other.evaluate(`document.querySelector('[role="dialog"] input[aria-label="Keep clip.mp4 on this computer"]')?.checked`), local);
       // A typed end past the video is held at its end, and the note under the fields says so; text that is no number
       // changes nothing and is refused in red.
       const FIELD = (name) => `document.querySelector('[role="dialog"] input[aria-label="${name}"]')`;
@@ -1286,7 +1328,15 @@ kit.scene("${ID}", {
       assert.ok(Math.abs(scenes[0].dur - 6) < 0.05, `the whole six seconds fit: ${scenes[0].dur}`);
       const asset = readDoc(blank, `assets/${scenes[0].id}.mp4`);
       assert.equal(asset.mime, 'video/mp4');
-      assert.match(asset.ref, /^\/_blob\/[0-9a-f]{32}$/);
+      if (local) {
+        assert.match(asset.ref, /^local:v1-\d+-[0-9a-f]{32}$/);
+        assert.equal(asset.local.bytes, fs.statSync(clipFile).size);
+        assert.equal(asset.local.preview, undefined);
+        assert.deepEqual(fs.existsSync(path.join(blank, '_blobs')) ? fs.readdirSync(path.join(blank, '_blobs')) : [], []);
+      } else {
+        assert.match(asset.ref, /^\/_blob\/[0-9a-f]{32}$/);
+        assert.equal(asset.local, undefined);
+      }
       assert.match(readDoc(blank, `modules/scene-${scenes[0].id}.js`).text, /^const FROM = 0;\n/);
       assert.equal(readDoc(blank, 'film/script').code, 'window.CUT = kit.scenes();');
       const checked = await run.run(['check', blank, '--json']);
@@ -1295,6 +1345,8 @@ kit.scene("${ID}", {
       await other.close();
     }
   });
+  addVideo(false);
+  addVideo(true);
 });
 
 // A film in the current format (test-artifacts/motion/entrances): shared parts run in order, each scene comes on over a
@@ -1333,6 +1385,82 @@ describe(`${TYPE} current format`, { skip: skip() || (browserSkip && 'no Chrome'
     assert.equal(upgraded.code, 0, upgraded.stdout + upgraded.stderr);
     assert.equal(upgraded.json.already, true);
     assert.deepEqual(upgraded.json.wrote, []);
+  });
+
+  it('keeps the drawing seed, canvas and custom shapes local to a pasted scene', { ...T, timeout: 180_000 }, async () => {
+    const folder = path.join(tmpDir('motion-drawings'), 'film');
+    const record = (key, data) => {
+      const file = docPath(folder, key);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(data));
+    };
+    const manifest = (width, height, ids, things) => ({
+      kind: 'json',
+      text: JSON.stringify({
+        v: 1,
+        prompt: '2',
+        stage: 'final',
+        width,
+        height,
+        things,
+        background: '#234461',
+        scenes: ids.map((id) => ({ id, name: id, dur: 2 })),
+      }),
+    });
+    const sample = (id, seed, width, height) => `kit.scene('${id}', {
+      init(k) {
+        const tool=k.thing;
+        if (tool.seed!==${seed} || tool.frame.w!==${width} || tool.frame.h!==${height}) throw Error('wrong drawing context');
+        if (tool.paint!==k.paint || tool.weigh!==k.weigh || tool.kinds().includes('pennant')) throw Error('shared drawing tools');
+        if ('${id}'==='drift') tool.add('pennant',{parts:[{name:'flag',fill:'body',d:'M0 0L1 -.5L0 -1Z'}], colors:{body:'orange'}});
+        const layer=k.svgLayer();
+        const parts=['flame','smoke','steam','water','rain','snow','cloud'].map((kind,i) => tool({kind,h:68,w:73}).at(55+i*91,155));
+        const sun=k.paint(tool.ellipse(0,-15,15,15),{fill:'gold'}).at(92,280);
+        const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+        path.setAttribute('d',tool.round([[-15,0],[15,0],[15,-30],[-15,-30]],4));
+        layer.append(path);
+        const marker=k.weigh(path,{h:30,w:30}).at(222,256);
+        if (path.parentNode!==marker.el || marker.el.parentNode!==layer) throw Error('marker moved outside the scene');
+        layer.append(sun.el,...parts.map(d=>d.el));
+        this.parts=parts;
+      },
+      render(t,k) {
+        if(k.thing.seed!==${seed}) throw Error('another drawing context became active');
+        for(const prop of this.parts) {
+          if(prop.play(t)!==prop || !prop.el.querySelector('path[d]') || /NaN|Infinity/.test(prop.el.outerHTML)) throw Error('bad '+prop.kind);
+        }
+      }
+    });`;
+    record('film/meta', { v: 1, title: 'Coast' });
+    record('film/script', { code: 'window.CUT=kit.scenes();' });
+    record('modules/scenes.json', manifest(1280, 720, ['shore', 'borrowed', 'wind']));
+    record('modules/from-12345678.scenes.json', manifest(680, 420, ['drift'], 'scene-drift.js'));
+    record('modules/scene-shore.js', { kind: 'js', text: sample('shore', 98765, 1280, 720) });
+    record('modules/scene-borrowed.js', { kind: 'js', text: "kit.from('12345678','drift');\n" + sample('drift', 19915, 680, 420) });
+    record('modules/scene-wind.js', { kind: 'js', text: sample('wind', 98765, 1280, 720) });
+    const shot = await run.run(['stills', folder, '--at', '0.5,2.5,4.5', '--out', tmpDir('drawing-stills'), '--json'], { timeout: 150_000 });
+    assert.equal(shot.code, 0, shot.stdout + shot.stderr);
+    assert.deepEqual(shot.json.problems, []);
+    assert.deepEqual(
+      shot.json.log.filter((row) => row.level === 'error'),
+      [],
+    );
+    assert.deepEqual(
+      shot.json.film.scenes.map((s) => s.state),
+      ['final', 'final', 'final'],
+    );
+  });
+
+  it('keeps hand and mouth anchors when printing and moving the park cast', { ...T, timeout: 180_000 }, async () => {
+    const film = path.join(tmpDir('park-film'), 'film');
+    fs.cpSync(path.join(repoRoot, 'test-artifacts', 'motion', 'park', 'db'), path.join(film, 'db'), { recursive: true });
+    const shot = await run.run(['stills', film, '--at', '1.16,2.78,7.9,12.4,17.1', '--out', tmpDir('park-stills'), '--json'], { timeout: 150_000 });
+    assert.equal(shot.code, 0, shot.stdout + shot.stderr);
+    assert.deepEqual(shot.json.problems, []);
+    assert.deepEqual(shot.json.log.filter((issue) => issue.level === 'error'), []);
+    assert.deepEqual(shot.json.film.scenes.map((scene) => [scene.id, scene.state]),
+      ['ball', 'pond', 'walk', 'print'].map((id) => [id, 'final']));
+    assert.equal(shot.json.stills.length, 5);
   });
 
   it('draws two scenes at once in the middle of an entrance, in a still', { ...T, timeout: 180_000 }, async () => {
@@ -1602,6 +1730,76 @@ describe(`${TYPE} painted backdrops`, { skip: skip() || (browserSkip && 'no Chro
     await page.evaluate(`document.querySelector('[data-video-transport] button[aria-label="Pause"]')?.click()`);
     assert.ok(await page.waitFor(painted('Valley at sunrise'), 5_000));
     assert.deepEqual(page.problems.filter((p) => !p.includes('/favicon.ico')), []);
+  });
+
+  it('grades a still backdrop per frame and clears the grade on a seek', T, async () => {
+    const folder = path.join(tmpDir('motion-grade'), 'film');
+    const result = await run.json(['open', folder, '--type', TYPE, '--title', 'Tones', '--json']);
+    const scenes = { v: 1, prompt: '2', stage: 'final', width: 640, height: 360, fps: 30, background: '#405060',
+      scenes: [{ id: 'wash', name: 'Wash', dur: 6, controls: [
+        { id: 'shine', label: 'Shine', min: 0, max: 1, value: 0, keys: [[0, 0], [5, 1]], ease: 'linear' },
+      ] }] };
+    const code = `kit.scene('wash', {
+      init(kit) {
+        this.bg = FX.backdrop(kit, { label: 'Wash', flat: '#123456' });
+        this.paint = this.bg.paint(c => {
+          c.fillStyle = '#b46428';
+          c.fillRect(0, 0, 320, 360);
+          c.fillStyle = kit.control('shine', 0) > 0.5 ? '#ffff00' : '#222222';
+          c.fillRect(0, 180, 320, 180);
+        }, { still: true });
+        this.glow = this.bg.paint(c => {
+          c.fillStyle = kit.controlSum('seconds', 1) > 2 ? '#00ff00' : '#333333';
+          c.fillRect(320, 180, 320, 180);
+        }, { still: true, blur: 6 });
+      },
+      render(t) {
+        const i = Math.floor(t);
+        this.bg.el.dataset.step = String(i);
+        if (i === 1) this.bg.grade({ saturation: -1 });
+        this.paint();
+        this.glow();
+        if (i === 2) this.bg.grade({ exposure: 1 });
+        if (i === 3) this.bg.grade({ grain: 1 });
+        if (i === 4) this.bg.el.style.background = '#602020';
+        else this.bg.el.style.background = '#123456';
+      }
+    });`;
+    const wrote = await run.run(['write-db', folder, JSON.stringify([
+      { op: 'set', path: 'film/meta', data: { v: 1, title: 'Tones', updatedAt: Date.now() } },
+      { op: 'set', path: 'modules/scenes.json', data: { kind: 'json', text: JSON.stringify(scenes) } },
+      { op: 'set', path: 'modules/scene-wash.js', data: { kind: 'js', text: code } },
+      { op: 'set', path: 'film/script', data: { code: 'window.CUT = kit.scenes();' } },
+    ])]);
+    assert.equal(wrote.code, 0, wrote.stdout + wrote.stderr);
+    const tab = await browser.load(new URL('index.html', result.url).href, { ready: READY });
+    try {
+      const check = async (step, expression) => {
+        await playheadAt(tab, step + 0.4, 6);
+        const matches = `(() => {
+          const c = document.querySelector('[data-film-backdrop][data-step="${step}"]');
+          if (!c || c.width < 100) return false;
+          const ctx = c.getContext('2d');
+          const [r,g,b,a] = ctx.getImageData(10, 10, 1, 1).data;
+          const [right] = ctx.getImageData(c.width - 10, 10, 1, 1).data;
+          const [shine] = ctx.getImageData(c.width * 0.25, c.height * 0.75, 1, 1).data;
+          const [,glow] = ctx.getImageData(c.width * 0.75, c.height * 0.75, 1, 1).data;
+          return a === 255 && (${expression});
+        })()`;
+        assert.ok(await tab.waitFor(matches, 8_000), `step ${step} expected ${expression}. ${tab.problems.join(' ')}`);
+      };
+      await check(1, 'r === g && g === b');
+      await check(2, 'r > 190 && g > 105 && b > 45');
+      await check(3, 'new Set(ctx.getImageData(8, 8, 16, 16).data).size > 12');
+      await check(4, 'r === 180 && g === 100 && b === 40 && right === 96');
+      await check(0, 'r === 180 && g === 100 && b === 40 && right === 18 && shine < 60 && glow < 90');
+      await check(5, 'shine > 230 && glow > 230');
+      await check(0, 'shine < 60 && glow < 90');
+      await check(1, 'r === g && g === b');
+      assert.deepEqual(tab.problems.filter((p) => !p.includes('/favicon.ico')), []);
+    } finally {
+      await tab.close();
+    }
   });
 
   it('runs the cloud sea’s shader step among its paints', T, async () => {
@@ -1898,6 +2096,69 @@ describe(`${TYPE} band`, { skip: skip() || (browserSkip && 'no Chrome') }, () =>
   });
 });
 
+// Tuned scene effects are discovered by the stage. Keys on another scene remain reachable from the timeline.
+describe(`${TYPE} scene controls`, { skip: skip() || (browserSkip && 'no Chrome') }, () => {
+  let run, root, browser, page;
+  const marks = '[data-timeline-lane="keyframes"] button[data-key-id]';
+  const first = `document.querySelector('[data-key-id="side-a/rpm/0"]')`;
+  const arm = `document.querySelector('[data-key-id="side-b/tilt/0"]')`;
+  const undo = process.platform === 'darwin' ? { meta: true } : { ctrl: true };
+  const value = () => {
+    const doc = 'modules/tuned.json';
+    if (!fs.existsSync(docPath(root, doc))) return null;
+    const text = readDoc(root, doc)?.text;
+    return text ? JSON.parse(text).values.find((row) => row.scene === 'side-a' && row.id === 'rpm') : null;
+  };
+
+  before(async () => {
+    const { dir } = install(typePath(TYPE), TYPE);
+    run = cli(dir, { HOME: tmpDir('motion-knobs-home'), OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('motion-knobs-state'), OPEN_ARTIFACTS_USER: 'E2E' });
+    root = path.join(tmpDir('motion-knobs-film'), 'film');
+    fs.cpSync(path.join(repoRoot, 'test-artifacts', 'motion', 'turntable', 'db'), path.join(root, 'db'), { recursive: true });
+    const { url } = await run.json(['open', root, '--type', TYPE, '--json']);
+    browser = await launch();
+    page = await browser.load(new URL('index.html', url).href, { ready: `document.querySelector('[data-play-row] button')` });
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+    await page.evaluate(`if (!document.querySelector('[data-video-panel]')) document.querySelector('button[aria-label="Properties"]').click()`);
+    const tweaks = `[...document.querySelectorAll('[data-video-panel] [role="tab"]')].find((button) => button.textContent.trim() === 'Tweaks')`;
+    assert.ok(await page.waitFor(tweaks, 10_000));
+    await page.evaluate(`${tweaks}.click()`);
+    assert.ok(await page.waitFor(arm, 15_000));
+  });
+
+  after(async () => {
+    await browser?.close();
+    await run?.run(['stop']).catch(() => {});
+    removeTmp();
+  });
+
+  it('offers effects the scene draws, with no unedited values to apply to other scenes', T, async () => {
+    assert.ok(await page.waitFor(`document.querySelector('[data-control="_ease"]')`));
+    assert.equal(await page.evaluate(`[...document.querySelectorAll('[data-control^="_"]')].map((n) => n.dataset.control).sort().join()`), '_ease,_push,_shake');
+    assert.equal(await page.evaluate(`document.querySelector('[data-scene-controls]').innerText.includes('Use in every scene')`), false);
+    assert.equal(await page.evaluate(`document.querySelectorAll('${marks}').length`), 3);
+  });
+
+  it('navigates across scenes, nudges a key, then undoes the nudge and the new key separately', T, async () => {
+    await page.evaluate(`document.querySelector('button[aria-label="Add keyframe, Speed"]').click()`);
+    assert.ok(await page.waitFor(first, 10_000));
+    assert.ok(await until(() => value()?.keys?.v[0]?.[1] === 45, 10_000));
+    assert.equal(await page.evaluate(`document.querySelectorAll('${marks}[tabindex="0"]').length`), 1);
+    await page.evaluate(`${first}.focus()`);
+    await page.press('ArrowRight');
+    assert.ok(await page.waitFor(`document.activeElement === ${arm}`));
+    await page.press('ArrowLeft');
+    assert.ok(await page.waitFor(`document.activeElement === ${first}`));
+    await page.press('ArrowRight', { shift: true });
+    assert.ok(await until(() => value()?.keys?.v[0]?.[0] === 0.1, 10_000));
+    await page.press('z', undo);
+    assert.ok(await until(() => value()?.keys?.v[0]?.[0] === 0, 10_000));
+    await page.press('z', undo);
+    assert.ok(await until(() => !value(), 10_000));
+    assert.ok(await page.waitFor(`document.querySelectorAll('${marks}').length === 3`));
+  });
+});
+
 // The timeline in film mode: the ruler and filmstrip, zoom, the transition row writing what the entrance was and is
 // to recut.json, hiding a scene and bringing it back, and (with ffmpeg) moving and deleting video scenes, each one
 // undo step.
@@ -1930,7 +2191,7 @@ describe(`${TYPE} timeline`, { skip: skip() || (browserSkip && 'no Chrome') }, (
     removeTmp();
   });
 
-  it('shows the film mode: tools under the stage, the play row, the ruler and the filmstrip', { ...T, skip: browserSkip }, async () => {
+  it('keeps cut, zoom and editing controls available with just scene names', { ...T, skip: browserSkip }, async () => {
     const layout = JSON.parse(await page.evaluate(`JSON.stringify({
       tools: [...document.querySelectorAll('[data-edit-tools] button[aria-label]')].map((b) => b.getAttribute('aria-label')),
       row: [...document.querySelectorAll('[data-play-row] button[aria-label]')].map((b) => b.getAttribute('aria-label')),
@@ -1940,20 +2201,11 @@ describe(`${TYPE} timeline`, { skip: skip() || (browserSkip && 'no Chrome') }, (
     })`));
     assert.deepEqual(layout.tools, ['Media', 'Add title', 'Add shape', 'Split at playhead', 'Delete scene', 'Comment']);
     assert.deepEqual(layout.row.slice(0, 3), ['Previous cut', 'Play', 'Next cut']);
-    assert.ok(layout.row.includes('Zoom in') && layout.row.includes('Zoom out'), JSON.stringify(layout.row));
-    assert.ok(layout.ruler, 'the ruler is drawn');
-    assert.equal(layout.strips, 5);
-    assert.deepEqual(layout.bars, ['Actions', 'Playback']);
-
-    // The timeline's top edge: the arrow keys make the filmstrip taller, a step at a time.
-    const HANDLE = `document.querySelector('[role="separator"][aria-label="Timeline height"]')`;
-    const height = Number(await page.evaluate(`${HANDLE}.getAttribute('aria-valuenow')`));
-    await page.evaluate(`${HANDLE}.focus()`);
-    await page.press('ArrowUp');
-    assert.ok(await page.waitFor(`Number(${HANDLE}.getAttribute('aria-valuenow')) === ${height + 8}`, 5_000));
-    await page.press('ArrowDown');
-    assert.ok(await page.waitFor(`Number(${HANDLE}.getAttribute('aria-valuenow')) === ${height}`, 5_000));
-    await blur();
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('[data-edit-tools-place] [data-timeline-zoom] button')].map(b => b.getAttribute('aria-label'))`), ['Zoom out', 'Zoom in']);
+    assert.equal(layout.ruler, false);
+    assert.equal(layout.strips, 0);
+    assert.equal(await page.evaluate(`document.querySelectorAll('[data-scene-button]').length`), 5);
+    assert.deepEqual(layout.bars, ['Playback', 'Actions']);
   });
 
   it('zooms the timeline in to half again its width and back to the whole film', { ...T, skip: browserSkip }, async () => {
@@ -2287,11 +2539,12 @@ kit.scene("${id}", {
     const was = readDoc(root, 'modules/scenes.json').text;
     const center = (expression) => page.evaluate(`(() => { const r = ${expression}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     const ITEM = (label) => `[...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent.trim().startsWith('${label}'))`;
-    // A scene made by hand stays where it is.
+    // The last scene can move one place earlier even when it is drawn.
     const outro = await center(`document.querySelector('button[aria-label="Outro, scene 3, scene options"]')`);
     await page.click(outro.x, outro.y);
     assert.ok(await page.waitFor(`document.querySelector('[role="menu"]')`, 10_000));
-    assert.equal(await page.evaluate(`Boolean(${ITEM('Move earlier')})`), false);
+    assert.equal(await page.evaluate(`Boolean(${ITEM('Move earlier')})`), true);
+    assert.equal(await page.evaluate(`Boolean(${ITEM('Move later')})`), false, 'the last scene cannot move later');
     await page.press('Escape');
     assert.ok(await page.waitFor(`!document.querySelector('[role="menu"]')`, 5_000));
     const at = await center(`document.querySelector('button[aria-label="Alpha, scene 1, scene options"]')`);
@@ -2343,7 +2596,7 @@ kit.scene("${id}", {
     const was = readDoc(root, 'modules/scenes.json').text;
     const CARD = (id) => `document.querySelector('[data-scene-drag="${id}"]')`;
     assert.ok(await page.waitFor(CARD(A), 20_000), 'a video scene’s card can be dragged');
-    assert.equal(await page.evaluate(`Boolean(document.querySelector('[data-scene-drag="outro"]'))`), false, 'a scene made by hand cannot');
+    assert.equal(await page.evaluate(`Boolean(document.querySelector('[data-scene-drag="outro"]'))`), true, 'a drawn scene can move on the same strip');
     const box = await page.evaluate(`(() => { const r = ${CARD(A)}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 - 8, w: r.width }; })()`);
     const mouse = (type, x) => page.cdp('Input.dispatchMouseEvent', { type, x, y: box.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     await mouse('mousePressed', box.x);
@@ -3033,7 +3286,7 @@ describe(`${TYPE} the agent's undo, held views and the grid's export`, { skip: s
     assert.ok(await page.waitFor(`document.querySelectorAll('[role="menuitem"]').length > 0`, 5_000), 'the board’s menu opens');
     const rows = await page.evaluate(`[...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent.trim())`);
     // A whole version that isn't a variation offers variations; the last one in the strip can only move left.
-    assert.deepEqual(rows, ['Export', 'Ask the agent for variations', 'Rename', 'Duplicate', 'Move left', 'Delete']);
+    assert.deepEqual(rows, ['Export', 'Ask the agent for variations', 'Rename', 'Duplicate', 'Move to page', 'Move left', 'Delete']);
     await clickOn(page, `[...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent.trim() === 'Export')`);
     // The board is shown first; the export opens once the stage has it.
     assert.ok(await page.waitFor(`${board(label)}?.getAttribute('aria-current') === 'true' && document.querySelector('[role="dialog"]') && !document.querySelector('[role="dialog"]').textContent.includes('Checking this browser')`, 20_000), 'the export opens on the night version, tall');
@@ -3219,7 +3472,7 @@ kit.scene('talk', {
     await page.press('Enter');
     assert.ok(await page.waitFor(`document.querySelector('[data-caption-card]')`, 10_000), 'Enter opens the card');
     const buttons = JSON.parse(await page.evaluate(`JSON.stringify([...document.querySelectorAll('[data-caption-card] button')].map((button) => button.textContent.trim() || button.getAttribute('aria-label')))`));
-    assert.deepEqual(buttons, ['Close', 'Redo with the agent', 'Edit captions']);
+    assert.deepEqual(buttons, ['Close', 'Redo with the agent', 'Hide captions', 'Edit captions']);
     await page.press('Escape');
     assert.ok(await page.waitFor(`!document.querySelector('[data-caption-card]') && document.activeElement?.hasAttribute('data-caption-track')`, 10_000), 'Escape closes it, back on the row');
     await page.press('Enter');
@@ -3227,6 +3480,29 @@ kit.scene('talk', {
     await page.evaluate(`document.querySelector('[data-caption-type]').click()`);
     const inCaptions = await page.waitFor(`document.activeElement?.closest('[data-captions-of="talk"]') && document.activeElement.tagName === 'TEXTAREA'`, 10_000);
     assert.ok(inCaptions, await page.evaluate(`(document.activeElement?.outerHTML ?? '').slice(0, 160) + ' | ' + [...document.querySelectorAll('[data-captions-of]')].map((one) => one.getAttribute('data-captions-of')).join(',')`));
+  });
+
+  it('keeps a viewer\u2019s caption switch separate from the film setting, without losing the words', { ...T, skip: browserSkip }, async () => {
+    const editorSwitch = `document.querySelector('[data-caption-card] [data-film-captions]')`;
+    const viewerSwitch = (verb) => `document.querySelector('[data-video-transport] button[aria-label="${verb} captions in player"]')`;
+    const hidden = () => fs.existsSync(docPath(root, 'modules/laid.json')) && JSON.parse(readDoc(root, 'modules/laid.json').text).captions?.off === true;
+    const original = said();
+    await page.press('Escape');
+    assert.ok(await page.waitFor(viewerSwitch('Hide'), 10_000));
+    await page.evaluate(`${viewerSwitch('Hide')}.click()`);
+    assert.ok(await page.waitFor(viewerSwitch('Show'), 10_000));
+    assert.equal(hidden(), false);
+    await page.evaluate(`${viewerSwitch('Show')}.click()`);
+    for (const hide of [true, false]) {
+      await page.evaluate(`document.querySelector('[data-caption-track]').focus()`);
+      await page.press('Enter');
+      assert.ok(await page.waitFor(editorSwitch, 10_000));
+      assert.equal(await page.evaluate(`${editorSwitch}.textContent.trim()`), hide ? 'Hide captions' : 'Show captions');
+      await page.evaluate(`${editorSwitch}.click()`);
+      assert.ok(await until(() => hidden() === hide, 10_000));
+      assert.ok(await page.waitFor(viewerSwitch(hide ? 'Show' : 'Hide'), 10_000));
+      assert.deepEqual(said(), original);
+    }
   });
 
   it('lists the captions in Read as text and saves them as a subtitles file', { ...T, skip: browserSkip }, async () => {
@@ -3700,6 +3976,20 @@ describe(`${TYPE} filmstrip and play row`, { skip: skip() || (browserSkip && 'no
 
   before(async () => {
     const { dir } = install(typePath(TYPE), TYPE);
+    // Build only this installation with pictures. The regular build can omit the unused filmstrip code.
+    const { build } = await import('vite');
+    await build({
+      configFile: path.join(repoRoot, 'packages', 'motion-editor', 'vite.config.ts'),
+      logLevel: 'error',
+      build: { outDir: path.join(dir, 'scripts', 'editors', TYPE) },
+      plugins: [{
+        name: 'test-filmstrip',
+        enforce: 'pre',
+        transform(code, id) {
+          if (id.endsWith('/motion-core/src/settings.ts')) return code + "\nTIMELINE_SETTINGS.cards = 'thumbs';";
+        },
+      }],
+    });
     run = cli(dir, { HOME: tmpDir('motion-strip-home'), OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('motion-strip-state'), OPEN_ARTIFACTS_USER: 'E2E' });
     const root = path.join(tmpDir('motion-strip-film'), 'film');
     fs.cpSync(fixture, root, { recursive: true });
@@ -3714,6 +4004,32 @@ describe(`${TYPE} filmstrip and play row`, { skip: skip() || (browserSkip && 'no
     await browser?.close();
     await run?.run(['stop']).catch(() => {});
     removeTmp();
+  });
+
+  it('shows the film mode: tools under the stage, the play row, the ruler and the filmstrip', { ...T, skip: browserSkip }, async () => {
+    const layout = JSON.parse(await page.evaluate(`JSON.stringify({
+      tools: [...document.querySelectorAll('[data-edit-tools] button[aria-label]')].map((b) => b.getAttribute('aria-label')),
+      row: [...document.querySelectorAll('[data-play-row] button[aria-label]')].map((b) => b.getAttribute('aria-label')),
+      ruler: Boolean(document.querySelector('[data-timeline-ruler]')),
+      strips: document.querySelectorAll('[data-filmstrip]').length,
+      bars: [...document.querySelectorAll('[data-video-transport]')].map((bar) => bar.getAttribute('aria-label')),
+    })`));
+    assert.deepEqual(layout.tools, ['Media', 'Add title', 'Add shape', 'Split at playhead', 'Delete scene', 'Comment']);
+    assert.deepEqual(layout.row.slice(0, 3), ['Previous cut', 'Play', 'Next cut']);
+    assert.ok(layout.row.includes('Zoom in') && layout.row.includes('Zoom out'), JSON.stringify(layout.row));
+    assert.ok(layout.ruler, 'the ruler is drawn');
+    assert.equal(layout.strips, 2);
+    assert.deepEqual(layout.bars, ['Actions', 'Playback']);
+
+    // The timeline's top edge: the arrow keys make the filmstrip taller, a step at a time.
+    const HANDLE = `document.querySelector('[role="separator"][aria-label="Timeline height"]')`;
+    const height = Number(await page.evaluate(`${HANDLE}.getAttribute('aria-valuenow')`));
+    await page.evaluate(`${HANDLE}.focus()`);
+    await page.press('ArrowUp');
+    assert.ok(await page.waitFor(`Number(${HANDLE}.getAttribute('aria-valuenow')) === ${height + 8}`, 5_000));
+    await page.press('ArrowDown');
+    assert.ok(await page.waitFor(`Number(${HANDLE}.getAttribute('aria-valuenow')) === ${height}`, 5_000));
+    await page.evaluate(`document.activeElement?.blur?.()`);
   });
 
   it('makes each card a button that says its scene and opens its options from the keyboard', { ...T, skip: browserSkip }, async () => {
@@ -4004,8 +4320,8 @@ describe(`${TYPE} a picked drawing's colours`, { skip: skip() || (browserSkip &&
   });
 });
 
-describe(`${TYPE} the host's sidebar`, { skip: skip() || (browserSkip && 'no Chrome') }, () => {
-  it('hides the panel and the host’s sidebar together, then brings both back', { ...T, timeout: 120_000 }, async () => {
+describe(`${TYPE} the host's sidebar and film links`, { skip: skip() || (browserSkip && 'no Chrome') }, () => {
+  async function withHost(action) {
     const overrides = {
       OPEN_ARTIFACTS_HOME: tmpDir('motion-sidebar-daemon'),
       OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('motion-sidebar-state'),
@@ -4028,12 +4344,17 @@ describe(`${TYPE} the host's sidebar`, { skip: skip() || (browserSkip && 'no Chr
       assert.equal(made.error, undefined, JSON.stringify(made.error));
       const id = made.url.split('/').at(-1);
       fs.cpSync(path.join(repoRoot, 'test-artifacts', 'motion', 'bakery', 'db'), path.join(daemon.store.require(id).root, 'db'), { recursive: true });
+      const entry = path.join(daemon.store.require(id).root, 'db/versions/vnight1.json');
+      const version = JSON.parse(fs.readFileSync(entry, 'utf8'));
+      version.page = { id: 'evening', name: 'Evening', n: 2 };
+      fs.writeFileSync(entry, JSON.stringify(version));
       // The host answers hello with its sidebar shown, does what the page asks and tells its sidebar again.
-      const script = `window.asked = []; window.sidebar = true;
+      const script = `window.asked = []; window.places = []; window.sidebar = true;
         addEventListener('message', (event) => {
           const message = event.data;
           const tell = () => event.source.postMessage({ openArtifacts: 'host_hello', caps: {}, sidebar: window.sidebar }, event.origin);
           if (message?.openArtifacts === 'shell_hello') tell();
+          if (message?.openArtifacts === 'place') places.push(message.hash);
           if (message?.openArtifacts === 'sidebar') { asked.push(message.show); window.sidebar = message.show; tell(); }
         });`;
       hostServer = createServer((_req, res) => {
@@ -4044,6 +4365,19 @@ describe(`${TYPE} the host's sidebar`, { skip: skip() || (browserSkip && 'no Chr
       browser = await launch();
       const READY = `document.querySelector('[data-video-transport] button[aria-label="Play"], [data-video-transport] button[aria-label="Pause"]')`;
       const page = await browser.load(`http://127.0.0.1:${hostServer.address().port}/`, { ready: READY, timeout: 60_000 });
+      await action(page);
+    } finally {
+      await browser?.close();
+      await new Promise((resolve) => (hostServer ? (hostServer.closeAllConnections(), hostServer.close(resolve)) : resolve()));
+      await daemon?.close();
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  }
+
+  it('hides the panel and the host\u2019s sidebar together, then brings both back', { ...T, timeout: 120_000 }, () => withHost(async (page) => {
       const PANEL = `document.querySelector('button[aria-label="Properties"]')?.getAttribute('aria-pressed')`;
       const panel = async () => (await page.evaluateAll(PANEL)).find((value) => value === 'true' || value === 'false');
       const press = () =>
@@ -4064,16 +4398,23 @@ describe(`${TYPE} the host's sidebar`, { skip: skip() || (browserSkip && 'no Chr
       await press();
       assert.ok(await until(async () => (await page.evaluate('asked.join()')) === 'false,true', 5_000), 'the next press asks to show it again');
       assert.ok(await until(async () => (await panel()) === 'true', 5_000), 'and the side panel comes back');
-    } finally {
-      await browser?.close();
-      await new Promise((resolve) => (hostServer ? (hostServer.closeAllConnections(), hostServer.close(resolve)) : resolve()));
-      await daemon?.close();
-      for (const [key, value] of Object.entries(previous)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-    }
-  });
+  }));
+
+  it('opens a page at a specified frame and reports the cut to the embedding app', { ...T, timeout: 90_000 }, () => withHost(async (page) => {
+    const go = (hash) => page.evaluate(`document.querySelector('#framed').contentWindow.postMessage({ openArtifacts: 'goto', hash: ${JSON.stringify(hash)} }, '*')`);
+    const last = () => page.evaluate('places.at(-1)');
+    const at = (time) => page.waitFor(`Number(document.querySelector('[aria-label="Playhead"]')?.getAttribute('aria-valuenow')) === ${time}`, 10_000);
+    await go('#page-evening-t2');
+    assert.ok(await until(async () => (await last()) === '#version-vnight1', 8_000), 'page selects the night cut');
+    assert.ok(await at(2), 'the requested moment belongs to the new cut');
+    await go('#version-vnight1-watch-t3');
+    assert.ok(await until(async () => (await last()) === '#version-vnight1-watch', 8_000), 'watch mode keeps its version');
+    assert.ok(await at(3), 'a later moment in the same cut');
+    await go('#page-first-t1');
+    assert.ok(await until(async () => (await last()) === '', 8_000), 'return to the original, with tools');
+    assert.ok(await at(1));
+    assert.deepEqual(page.problems, []);
+  }));
 });
 
 // A MOV has no size limit: the dialog says how big a second is and nothing about stopping, and a MOV the browser

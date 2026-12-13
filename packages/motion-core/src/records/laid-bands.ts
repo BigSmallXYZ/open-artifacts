@@ -13,6 +13,9 @@ export interface LaidBandChange {
   level?: number;
   off?: boolean;
   muted?: boolean;
+  at?: number | null;
+  from?: number | null;
+  to?: number | null;
 }
 
 const roundLevel = (level: number): number => Math.round(Math.max(0, Math.min(1, level)) * 100) / 100;
@@ -37,6 +40,11 @@ export function withLaidBand(record: LaidRecord, name: LaidBandName, change: Lai
     ...(off ? { off: true as const } : {}),
     ...(level === 0 && was.loud !== undefined ? { loud: was.loud } : {}),
   };
+  for (const key of ['at', 'from', 'to'] as const) {
+    const value = change[key] === undefined ? was[key] : change[key];
+    if (value != null && value !== 0) next[key] = Math.round(value * 1000) / 1000;
+  }
+  if ((next.to ?? Infinity) - (next.from ?? 0) < 0.3 - 1e-6) return record;
   const { [name]: _gone, ...rest } = record;
   return Object.keys(next).length === 0 ? rest : { ...rest, [name]: next };
 }

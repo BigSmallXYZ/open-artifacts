@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
+import { CurrentStorage, KeepFiles, StorageChoice } from '../footage/Storage.tsx';
 import { ArrowUp, Film, ImageIcon, LoaderCircle, Pause, Play, Upload, X } from 'lucide-react';
 import { announce } from '@openartifactsai/editor-kit';
 import { Button, Dialog, ScrubNumberField, cn, minusIgnoredMessage } from '@openartifactsai/ui';
@@ -224,6 +225,7 @@ function PickView(): ReactElement {
           if (files.length > 0) void pickFiles(files);
         }}
       />
+      {!photo && <KeepFiles />}
     </div>
   );
 }
@@ -486,6 +488,9 @@ function BatchView(): ReactElement | null {
               {item.kind === 'photo' ? <ImageIcon className="size-3.5 shrink-0" aria-hidden /> : <Film className="size-3.5 shrink-0" aria-hidden />}
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate">{name}</span>
+                {item.facts && item.kind === 'video' && (
+                  <StorageChoice key={item.key + ':' + item.start} file={item.file} facts={item.facts} short />
+                )}
                 <span className={cn('text-xs', item.skip === null ? 'text-fg' : 'text-fg-muted')}>
                   {rowLine(item)}
                   {aside === null ? null : <span className="text-fg-muted"> · {aside}</span>}
@@ -741,7 +746,8 @@ export function AddVideoDialog(): ReactElement | null {
         {(batch === null || editing !== null) && photo === null && (phase === 'choose' || phase === 'preparing' || phase === 'saving') ? (
           <>
             <ChooseView />
-            {editing === null && over === null ? <SaidArea off={phase !== 'choose'} /> : null}
+            <CurrentStorage/>
+            {editing === null ? <SaidArea off={phase !== 'choose'} /> : null}
           </>
         ) : null}
         {phase === 'preparing' || phase === 'saving' ? <WorkingView /> : null}

@@ -1,3 +1,4 @@
+import { chord, lineDrawing } from '@openartifactsai/motion-core';
 import {
   LAID_VIDEO_LEAD,
   faceSpotOf,
@@ -16,7 +17,7 @@ import {
   type ResolvedLaidItem,
 } from '@openartifactsai/motion-core';
 import type { FilmPart } from '../../protocol.ts';
-import { assetStore } from '../assets.ts';
+import { assetStore, mediaOffset } from '../assets.ts';
 import { nudgedRate, RESEEK_SECONDS, warnOnce, watchVideo, type VideoMode } from '../video-sync.ts';
 
 /**
@@ -119,7 +120,11 @@ export function pointIn(point: LaidPoint, w: number, h: number): [number, number
   return [x, y];
 }
 
-const SVG = 'http://www.w3.org/2000/svg';
+function svgPart<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, number | string>): SVGElementTagNameMap[K] {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
+  return node;
+}
 
 /** The colour an ink stands for: a palette role read off the stage, else white; a hex colour as it is. */
 function inkColour(ink: string | undefined, stage: HTMLElement): string {
@@ -153,44 +158,26 @@ function drawShape(box: HTMLElement, item: ResolvedLaidItem, stage: HTMLElement,
   const h = item.box.h * height;
   const [a, b] = item.points ?? ['w', 'e'];
   const [x0, y0] = pointIn(a, w, h);
-  let [x1, y1] = pointIn(b, w, h);
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('width', String(w));
-  svg.setAttribute('height', String(h));
-  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-  svg.setAttribute('style', 'position:absolute;left:0;top:0;overflow:visible');
-  const parts: SVGElement[] = [];
-  if (item.shape === 'arrow') {
-    const length = Math.hypot(x1 - x0, y1 - y0) || 1;
-    const ux = (x1 - x0) / length;
-    const uy = (y1 - y0) / length;
-    const head = Math.min(length * 0.6, stroke * 4);
-    const tip: [number, number] = [x1, y1];
-    // The line stops where the head starts, so its round cap does not show past the tip.
-    x1 -= ux * head * 0.9;
-    y1 -= uy * head * 0.9;
-    const back: [number, number] = [tip[0] - ux * head, tip[1] - uy * head];
-    const side = head * 0.6;
-    const polygon = document.createElementNS(SVG, 'polygon');
-    polygon.setAttribute(
-      'points',
-      [tip, [back[0] - uy * side, back[1] + ux * side], [back[0] + uy * side, back[1] - ux * side]].map(([x, y]) => `${x},${y}`).join(' '),
+  const [x1, y1] = pointIn(b, w, h);
+  const drawing = lineDrawing(chord({ x: x0, y: y0 }, { x: x1, y: y1 }, item.bend), item.shape === 'arrow', stroke);
+  const svg = svgPart('svg', {
+    viewBox: [0, 0, w, h].join(' '),
+    width: w,
+    height: h,
+    style: 'position:absolute;left:0;top:0;overflow:visible',
+  });
+  svg.append(svgPart('path', { d: drawing.d, fill: 'none', stroke: colour, 'stroke-width': stroke, 'stroke-linecap': 'round' }));
+  if (drawing.head) {
+    svg.append(
+      svgPart('polygon', {
+        points: drawing.head,
+        stroke: colour,
+        fill: colour,
+        'stroke-width': stroke / 4,
+        'stroke-linejoin': 'round',
+      }),
     );
-    polygon.setAttribute('fill', colour);
-    polygon.setAttribute('stroke', colour);
-    polygon.setAttribute('stroke-linejoin', 'round');
-    polygon.setAttribute('stroke-width', String(stroke * 0.5));
-    parts.push(polygon);
   }
-  const line = document.createElementNS(SVG, 'line');
-  line.setAttribute('x1', String(x0));
-  line.setAttribute('y1', String(y0));
-  line.setAttribute('x2', String(x1));
-  line.setAttribute('y2', String(y1));
-  line.setAttribute('stroke', colour);
-  line.setAttribute('stroke-width', String(stroke));
-  line.setAttribute('stroke-linecap', 'round');
-  svg.append(line, ...parts);
   IMPORTANT(box.style, 'background', 'transparent');
   IMPORTANT(box.style, 'border', '0');
   box.replaceChildren(svg);
@@ -398,7 +385,7 @@ export function makeLaidLayer(loaded: LaidRecord | null, parts: readonly FilmPar
         if (video.error) continue;
         const on = t >= entry.start - LAID_VIDEO_LEAD && t < entry.end;
         const length = video.duration;
-        let second = entry.item.from + Math.max(0, t - entry.start);
+        let second = Math.max(0, entry.item.from + Math.max(0, t - entry.start) - mediaOffset(entry.item.asset ?? ''));
         if (length > 0 && Number.isFinite(length)) second = Math.min(second, length - 0.001);
         second += 0.0005;
         if (mode === 'play' && on && t >= entry.start) {

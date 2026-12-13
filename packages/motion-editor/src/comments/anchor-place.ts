@@ -45,8 +45,11 @@ export function anchorSpan(anchor: VideoAnchor, clock: AnchorClock): { from: num
       const at = toPlaybackAnchorTime(clock, anchor.t);
       return { from: at, to: at };
     }
-    case 'range':
-      return { from: toPlaybackAnchorTime(clock, anchor.from), to: toPlaybackAnchorTime(clock, anchor.to) };
+    case 'range': {
+      const a = toPlaybackAnchorTime(clock, anchor.from),
+        b = toPlaybackAnchorTime(clock, anchor.to);
+      return { from: Math.min(a, b), to: Math.max(a, b) };
+    }
     default: {
       const never: never = anchor;
       return never;
@@ -100,7 +103,7 @@ export function boxAnchorAt(a: Point, b: Point, film: FilmSize, t: FilmSeconds):
  * or one less than a pixel from where the pin was.
  */
 export function movedPointAnchor(anchor: VideoAnchor, drop: Point, film: FilmSize): CommentAnchor | null {
-  if (anchor.kind !== 'point' || !(film.width > 0 && film.height > 0)) return null;
+  if (anchor.kind !== 'point' || anchor.on !== undefined || !(film.width > 0 && film.height > 0)) return null;
   if (!(drop.x >= 0 && drop.y >= 0 && drop.x <= film.width && drop.y <= film.height)) return null;
   const dx = drop.x - anchor.x * film.width;
   const dy = drop.y - anchor.y * film.height;

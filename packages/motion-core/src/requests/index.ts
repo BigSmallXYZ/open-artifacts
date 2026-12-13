@@ -6,3 +6,4 @@ export * from './export.ts';
 export * from './versions.ts';
 export * from './music.ts';
 export * from './captions.ts';
+export * from './voices.ts';

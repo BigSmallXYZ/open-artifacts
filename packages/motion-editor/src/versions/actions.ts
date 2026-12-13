@@ -19,7 +19,9 @@ import {
   variationWrites,
   varyVersionRequest,
   varyVersionSay,
-  versionOrder,
+  pageForVersion,
+  pageOf,
+  versionAfterRemoval,
   versionPlace,
   versionToPromote,
   type FilmVersions,
@@ -86,7 +88,7 @@ export function duplicateVersion(id: string | null): boolean {
     return false;
   }
   const created = newVersionId(versions);
-  const writes = addVersionWrites(versions, created, words.copyOf(labelOf(id)), source);
+  const writes = addVersionWrites(versions, created, words.copyOf(labelOf(id)), source, pageOf(versions, id));
   if (versionWriteRefusal(stored, writes) !== null) {
     toast.add({ title: words.TOO_LARGE });
     return false;
@@ -115,7 +117,7 @@ export function deleteVersion(id: string): boolean {
   const label = labelOf(id);
   const taken = versionDocuments(stored, id);
   const writes = deleteVersionWrites(stored, versions, id);
-  if (useVersions.getState().view.version === id) showView({ ...useVersions.getState().view, version: null });
+  if (useVersions.getState().view.version === id) showView({ ...useVersions.getState().view, version: versionAfterRemoval(versions, [id]) });
   if (!writeStoredFilmDocuments(writes)) {
     toast.add({ title: words.NOT_SAVED });
     return false;
@@ -197,7 +199,7 @@ export function blankVersion(): boolean {
   }
   const versions = readFilmVersions(storedFilmDocuments());
   const created = newVersionId(versions);
-  if (!writeStoredFilmDocuments(blankVersionWrites(versions, created))) {
+  if (!writeStoredFilmDocuments(blankVersionWrites(versions, created, pageOf(versions, useVersions.getState().view.version)))) {
     toast.add({ title: words.NOT_SAVED });
     return false;
   }
@@ -288,7 +290,7 @@ export function moveVersion(id: string | null, by: -1 | 1): boolean {
   }
   const stored = storedFilmDocuments();
   const versions = readFilmVersions(stored);
-  const order = versionOrder(versions);
+  const order = pageForVersion(versions, id).versions;
   const at = order.indexOf(id);
   const to = at + by;
   if (at < 0 || to < 0 || to >= order.length) return false;

@@ -40,3 +40,21 @@ describe('a place set by hand', () => {
     assert.match(rules, /\[data-film-over="3"\]\[data-film-laid~="move"\]\{translate:0px 110px!important\}/);
   });
 });
+
+describe('inline words', () => {
+  it('inherits only properties selected for the whole line and protects superscripts and semantic colors', () => {
+    const line = {
+      id: 'board:2/h1', cls: 'title', kin: '0/1', at: 1,
+      px: { was: 66, v: 72, all: 1 },
+      weight: { was: 400, v: 700 },
+      ink: { was: '#445566', v: '#445566', all: 1 },
+      face: { was: 'sans', v: 'mono', all: 1 },
+    };
+    const rules = rulesText(entriesOf(parseRetouchedRecord({ v: 1, layers: [line] })));
+    assert.match(rules, /sup.*font-size:inherit/);
+    assert.match(rules, /mark.*color:inherit/);
+    assert.match(rules, /fill:inherit/);
+    assert.doesNotMatch(rules, /font-weight:inherit/);
+    assert.match(rules, /code.*font-family:inherit/);
+  });
+});

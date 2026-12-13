@@ -5,6 +5,7 @@
  */
 
 import {
+  CLIP_MUSIC_MODULE,
   FETCHED_FONTS_MODULE,
   HAND_TITLES_MODULE,
   RECOLORED_MODULE,
@@ -30,7 +31,8 @@ import { filmStageFaces } from '../engine/film-faces.ts';
 import type { FilmRecords } from '../engine/records.ts';
 import { readFilmRecords } from '../engine/records.ts';
 import { buildStageFilm } from '../engine/stage-film.ts';
-import { assetBytes, assetUrl } from '../host/assets.ts';
+import { portableAssets } from './portable.ts';
+import { sharedCopy } from '../footage/files.ts';
 import { pageFontsIo } from '../host/fonts.ts';
 import { useFilm } from '../stores/film.ts';
 import { exportFonts, licenceNotices } from './fonts.ts';
@@ -45,18 +47,9 @@ export interface CodeInput {
   sounds: boolean;
   /** The score as a MIDI file for the source ZIP; null to leave it out. */
   midi: Uint8Array | null;
+  transcript?: string;
   signal: AbortSignal;
   onProgress?: (done: number, total: number) => void;
-}
-
-/** A clip that streamed from its URL, now with its bytes; null when they cannot be read. */
-async function withBytes(asset: StageAsset, film: Film): Promise<StageAsset | null> {
-  if (asset.bytes !== undefined) return asset;
-  const source = film.assets.find((candidate) => candidate.name === asset.name);
-  const bytes = source === undefined ? null : await assetBytes(source.ref);
-  if (bytes === null) return null;
-  const { url: _url, ...rest } = asset;
-  return { ...rest, bytes };
 }
 
 /** The records the film on show plays with: without the colors, or the colors and the lines, when it could not play with them. */
@@ -77,15 +70,28 @@ export function exportedFilm(film: Film): Film {
 }
 
 /** The film as the standalone page plays it: records applied, typefaces on, every asset inlined. */
-export async function offlineStageFilm(shown: Film): Promise<StageFilm> {
+export async function offlineStageFilm(shown: Film, prepared?: Map<string, ArrayBuffer>): Promise<StageFilm> {
   const film = exportedFilm(shown);
+  const copies = prepared ?? (await portableAssets(film));
   const records = readFilmRecords(film);
   const applied = applyFilmRecords(film, recordsOnShow(records));
   // Storing fetched families is the editor's business, not an export's.
   const io = { builtin: pageFontsIo.builtin, fetcher: pageFontsIo.fetcher, stored: pageFontsIo.stored };
   const fonts = await filmStageFaces(applied.script, applied.modules, io);
-  const { stageFilm } = await buildStageFilm(film, { script: applied.script, modules: applied.modules, faces: fonts.faces }, 'final', { bytes: assetBytes, url: assetUrl });
-  const assets = await Promise.all(stageFilm.assets.map((asset) => withBytes(asset, film)));
+  const { stageFilm } = await buildStageFilm(film, { script: applied.script, modules: applied.modules, faces: fonts.faces }, 'final', {
+    bytes: async (ref) => copies.get(ref) ?? null,
+    preview: sharedCopy,
+    url: (ref) => (copies.has(ref) ? '' : null),
+  });
+  const assets = stageFilm.assets.flatMap((asset): StageAsset[] => {
+    const source = film.assets.find((own) => own.name === asset.name);
+    if (!source) return [];
+    const bytes = copies.get(sharedCopy(source)?.ref ?? source.ref);
+    if (!bytes) return [];
+    const copy = sharedCopy(source);
+    const { url: _, preview: __, ...rest } = asset;
+    return [{ ...rest, bytes, ...(copy ? { preview: { at: copy.at, dur: copy.dur } } : {}) }];
+  });
   // The page takes the look changed by hand as a message; a page with no host reads it as a module.
   const retouched = records.retouched === null ? null : exportedRetouchedText(records.retouched);
   // Likewise the titles a person wrote.
@@ -97,15 +103,17 @@ export async function offlineStageFilm(shown: Film): Promise<StageFilm> {
       ...(retouched === null ? [] : [{ name: RETOUCHED_MODULE, kind: 'json' as const, text: retouched }]),
       ...(titles === undefined ? [] : [{ name: HAND_TITLES_MODULE, kind: 'json' as const, text: titles.text }]),
     ],
-    assets: assets.flatMap((asset) => (asset === null ? [] : [asset])),
+    assets,
   };
 }
 
-async function pageFile(input: CodeInput, fonts: readonly SourceFont[]): Promise<ExportedFile> {
-  const film = await offlineStageFilm(input.film);
+async function pageFile(input: CodeInput, fonts: readonly SourceFont[], copies: Map<string, ArrayBuffer>): Promise<ExportedFile> {
+  const film = await offlineStageFilm(input.film, copies);
+  input.signal.throwIfAborted();
   return standaloneFile({
     title: input.facts.title,
     film,
+    ...(input.transcript ? { transcript: input.transcript } : {}),
     runtimeScript,
     playerScript,
     audioScript: input.sounds ? audioScript : null,
@@ -116,7 +124,7 @@ async function pageFile(input: CodeInput, fonts: readonly SourceFont[]): Promise
 }
 
 export async function exportStandalonePage(input: CodeInput): Promise<ExportedFile> {
-  return pageFile(input, await exportFonts(input.film, input.records));
+  return pageFile(input, await exportFonts(input.film, input.records), await portableAssets(exportedFilm(input.film), input.signal));
 }
 
 /** The film as its code says it once a person's words, colors and typefaces are written in. */
@@ -126,21 +134,27 @@ export function sourceFilm(film: Film, records: FilmRecords): Film {
   const modules =
     refaced === null
       ? applied.modules
-      : applied.modules.map((module) => (module.name === SCENES_MODULE ? { ...module, text: withRefacedSceneFonts(module.text, refaced) } : module));
-  return { ...film, script: applied.script, modules };
+      : applied.modules.map((module) =>
+          module.name === SCENES_MODULE ? { ...module, text: withRefacedSceneFonts(module.text, refaced) } : module,
+        );
+  return { ...film, script: applied.script, modules: modules.filter((m) => m.name !== CLIP_MUSIC_MODULE) };
 }
 
 /** The folder goes out without its index.html when the page cannot be made (too large, say). */
 export async function exportSourceZip(input: CodeInput): Promise<SourceZip> {
   const fonts = await exportFonts(input.film, input.records);
-  const page = await pageFile(input, fonts).catch(() => null);
+  const prepared = exportedFilm(input.film);
+  const copies = await portableAssets(prepared, input.signal);
+  const page = await pageFile(input, fonts, copies).catch(() => null);
+  input.signal.throwIfAborted();
   const standalone = page === null ? null : await page.blob.text();
   const { title: _title, ...facts } = input.facts;
   return buildSourceZip({
     title: input.facts.title,
-    film: sourceFilm(exportedFilm(input.film), input.records),
+    film: sourceFilm(prepared, input.records),
+    ...(input.transcript ? { transcript: input.transcript } : {}),
     readAsset: async (asset) => {
-      const bytes = await assetBytes(asset.ref);
+      const bytes = copies.get(sharedCopy(asset)?.ref ?? asset.ref) ?? null;
       return bytes === null ? null : new Uint8Array(bytes);
     },
     standalone,

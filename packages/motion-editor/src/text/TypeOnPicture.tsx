@@ -6,6 +6,7 @@ import type { StageOverlayContext } from '../player/overlays.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { endTyping, saveTyping, showTyping, useTyping, type TypingSession } from './typing.ts';
 import * as words from './words.ts';
+import { playButton } from '../transport/focus-play.ts';
 
 /** What may be pressed while typing on the picture without ending it. */
 const KEEPS_TYPING = '[data-type-on-picture], [data-video-text-bar]';
@@ -15,7 +16,7 @@ const percent = (fraction: number): string => `${fraction * 100}%`;
 function focusAfter(): void {
   const handle = document.querySelector<HTMLElement>('[data-layer-move], [data-laid-move]');
   if (handle !== null) handle.focus({ preventScroll: true });
-  else document.querySelector<HTMLElement>('[data-video-transport] button[aria-label="Play"], [data-video-transport] button[aria-label="Pause"]')?.focus({ preventScroll: true });
+  else playButton()?.focus({ preventScroll: true });
 }
 
 /** A caret move or a selection a press on the words makes: the stage says which unit is nearest the point. */

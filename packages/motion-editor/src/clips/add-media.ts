@@ -33,7 +33,8 @@ import {
   type AddVideoFilm,
   type AddedMediaKind,
 } from '@openartifactsai/motion-core';
-import { VideoPartError, convertVideoPart, readVideoFile } from '@openartifactsai/motion-export';
+import { prepareVideo } from '../footage/prepare.ts';
+import { VideoPartError, readVideoFile } from '@openartifactsai/motion-export';
 import { sendAgentRequest, type RequestOutcome } from '../agent/send.ts';
 import { filmSource, type FilmDocuments } from '../host/live-film.ts';
 import { maybeSession } from '../host/session.ts';
@@ -465,7 +466,7 @@ export async function addBatch(): Promise<void> {
           note(item, blockNote(room.reason));
           continue;
         }
-        const part = await convertVideoPart(item.file, {
+        const part = await prepareVideo(item.file, {
           start: item.start,
           end: item.start + item.seconds,
           facts: item.facts,
@@ -482,15 +483,15 @@ export async function addBatch(): Promise<void> {
           note(item, words.ROW_NOTES.failed);
           continue;
         }
-        const url = (await assets.upload(new Blob([part.bytes], { type: 'video/mp4' }), { name: videoSceneAsset(id) })).url;
+        const url = part.local?.ref ?? (await assets.upload(part.file, { name: videoSceneAsset(id) })).url;
         const film = filmFor(view);
-        const texts = addVideoScene(film, { id, dur: item.seconds, width: part.width, height: part.height, after });
+        const texts = addVideoScene(film, { id, from: part.from, dur: item.seconds, width: part.width, height: part.height, after });
         if (texts === null) {
           const now = addVideoRoom(film);
           note(item, now.ok ? words.ROW_NOTES.failed : blockNote(now.reason));
           continue;
         }
-        all.set(assetDocumentPath(videoSceneAsset(id)), { ref: url, mime: 'video/mp4', w: part.width, h: part.height });
+        all.set(assetDocumentPath(videoSceneAsset(id)), part.local ?? { ref: url, mime: 'video/mp4', w: part.width, h: part.height });
         take(view, id, texts);
         if (item.facts.hasSound && !part.sound) note(item, words.ADDED_WITHOUT_SOUND, false);
       }
@@ -550,7 +551,7 @@ async function addBatchOnRows(picked: readonly BatchFile[], batch: readonly Batc
         const encoded = await encodePhoto(bitmap, look.logo).finally(() => bitmap.close());
         ready.push({ file: encoded.blob, kind: 'photo', w: encoded.width, h: encoded.height, seconds: item.seconds, logo: look.logo, desc: cleanPhotoDesc(item.desc) });
       } else if (item.facts !== null) {
-        const part = await convertVideoPart(item.file, {
+        const part = await prepareVideo(item.file, {
           start: item.start,
           end: item.start + item.seconds,
           facts: item.facts,
@@ -560,7 +561,14 @@ async function addBatchOnRows(picked: readonly BatchFile[], batch: readonly Batc
           },
         });
         if (!isRunning(controller)) return;
-        ready.push({ file: new Blob([part.bytes], { type: 'video/mp4' }), kind: 'video', w: part.width, h: part.height, seconds: item.seconds });
+        ready.push({
+          file: part.file,
+          ...(part.local ? { local: part.local, from: part.from } : {}),
+          kind: 'video',
+          w: part.width,
+          h: part.height,
+          seconds: item.seconds,
+        });
         if (item.facts.hasSound && !part.sound) note(item, words.ADDED_WITHOUT_SOUND, false);
       }
     } catch (error) {

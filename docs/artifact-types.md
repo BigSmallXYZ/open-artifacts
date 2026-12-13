@@ -18,12 +18,13 @@ rename leaves the HTML intact. Editing the page's `<title>` gives it a new name.
 | `sheets` | [Sheets](types/sheets.md) | Budgets, trackers, schedules, record tables, financial models with live formulas | Workbook edit log (`sheet/sheet.json`) | CSV | XLSX, CSV (+ `.zip` archive) | No |
 | `data` | [Data](types/data.md) | Live dashboards, KPI scorecards, interactive charts, recurring reports, scroll stories | Live doc store (`db/dash/meta.json`) | CSV, TSV, JSON, text, Excel (converted), live MCP connectors | PDF, HTML, JSON (+ `.zip` archive) | Yes |
 | `docs` | [Docs](types/docs.md) | Proposals, specs, plans, reports, handbooks, memos, meeting notes | Tabbed block/char store (`doc/doc.json`) | Markdown, text, Word (`.docx`), PDF | Markdown, plain text, Word (`.docx`), PDF, HTML (+ `.zip` archive) | No |
-| `motion` | [Motion](types/motion.md) | Product promos, explainers, launch clips, walkthroughs, title cards, animated GIFs | Live doc store (`db/film/meta.json`) | Images, fonts, video/audio clips; a film's source ZIP (its own, or from Motion on claude.ai) | MP4, GIF, standalone HTML player, source ZIP | Yes |
+| `motion` | [Motion](types/motion.md) | Animated stories, screen demos, launch clips, explainers, title cards and GIFs | Live doc store (`db/film/meta.json`) | Images, fonts, audio, local or uploaded video, screen and camera recordings, film source ZIP | MP4, GIF, MOV, standalone HTML, source ZIP, SRT in ZIP | Yes |
 | `page` | [Page](types/page.md) | Small interactive pages no other type fits: widgets, tools, calculators, mini games, explainer pages, polls and checklists | The folder itself (`index.html`, capabilities in `.artifact.json`) | Any files the page loads; a page shared on claude.ai, from its link | — (publishes to a Node or Cloudflare site) | No |
 
 In Design you can zoom and pan while a prototype runs. Design also supports area comments that follow the reviewed part of a layout and tell your agent which elements were inside.
 
-In Motion, open **Version history** from the top bar to preview earlier cuts. Restoring one creates a
+In Motion, use the scene names and durations below the picture to find a shot. The editing tools sit below the timeline.
+Open **Version history** from the top bar to preview earlier cuts. Restoring one creates a
 new version. On a Page, the owner's sharing settings also apply to the page's built-in agent and download tools.
 
 ### Making one without an agent
@@ -32,8 +33,9 @@ The home page's type tiles, under **Make something new**, offer every type you c
 home tab groups the built-in ones by how they start). A tile makes an untitled artifact of its type and opens it.
 Docs, Sheets, Whiteboard, Slides and Design System start right away: the artifact gets its type's starting files and
 opens in its editor, so you can write it yourself; on a Design System's welcome page, **Start by hand** goes to its
-sections to add colors, type and spacing. Design, Data, Motion and Page are made for an agent to build, because
-building these by hand is not there yet: Design, Data and Motion open empty, on a page that hands them to an agent.
+sections to add colors, type and spacing. In the empty Motion editor you can start with a title, shape,
+video or recording. You can also ask an agent to build the film. Design, Data and Page need an agent to
+get started.
 Write what it should be in **What should it be?** (its subject, content, audience, brand), then pick who builds it
 under **Hand it to an agent** and click **Hand over**: a session that is online now in one of your agent apps, or a
 **New session** in an agent app that can start one: a connected app such as DeepSeek Harness, or Antigravity while it is running. For a new session, where the app lists its models, you also pick the model and its reasoning effort under the picker (an app lists an effort only when it has one): it starts on the app's default (**Default model**, which leaves the choice to the app, when the app names none), and your last choice for that app is kept for the next time. That session gets what you wrote and the artifact, the page
@@ -158,5 +160,5 @@ An export an agent makes (`export`, a snapshot) is not a page's: it goes where t
 - [Sheets](types/sheets.md) — Multi-sheet workbook with Rust/WASM formula engine, tables, charts, interactive panels, XLSX/CSV
 - [Data](types/data.md) — Live dashboards & reports from MCP connectors, CSV/JSON uploads, calculations, Sources & Remix
 - [Docs](types/docs.md) — Tabbed living documents with smart chips, tracked suggestions, charts, SVG and Mermaid diagrams, writing and review tools, Word/PDF import & export
-- [Motion](types/motion.md) — Deterministic HTML/CSS/JS animated films with score, voiceover, by-hand editing, MP4/GIF export
+- [Motion](types/motion.md) — Animate controls with keyframes, edit and narrate scenes, group alternate cuts and export a scene or a whole film.
 - [Page](types/page.md) — A free HTML page the agent writes, with the runtime capabilities it declares (database, uploads, comments, live messages, a model, connector tools)

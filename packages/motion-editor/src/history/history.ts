@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/labels.ts';
 import { readVersionFiles } from '@openartifactsai/editor-kit';
 import { FILM_COLLECTIONS, VERSION_COLLECTIONS, isPlainObject, type JsonObject } from '@openartifactsai/motion-core';
 import type { LiveSnapshot } from '@openartifactsai/live-store';
@@ -20,11 +21,11 @@ export async function readSavedFilm(history: Pick<HistoryCapability, 'files' | '
   const documents = new Map<string, JsonObject>();
   for (const [path, text] of files) {
     const value: unknown = JSON.parse(text);
-    if (!isPlainObject(value)) throw new Error(`Cannot preview invalid document ${path}.`);
+    if (!isPlainObject(value)) throw new Error(uiText('Cannot preview invalid document {0}.', path));
     documents.set(path.slice(3), value);
   }
   const missing = wanted.find((path) => !documents.has(path.slice(3)));
-  if (missing) throw new Error(`Cannot read ${missing} in version ${n}.`);
+  if (missing) throw new Error(uiText('Cannot read {0} in version {1}.', missing, n));
   return documents;
 }
 
@@ -38,14 +39,14 @@ export function createRestoreGuard(current: () => FilmSync | null) {
   let locked: FilmSync | null = null;
   async function withSavedFilm<T>(restore: () => Promise<T>): Promise<T> {
     const live = current();
-    if (!live || locked === live) throw new Error('Wait for the film to finish loading or restoring.');
+    if (!live || locked === live) throw new Error(uiText('Wait for the film to finish loading or restoring.'));
     locked = live;
     try {
       await live.flush();
       // A flush can resolve with a write waiting for a retry or a connection.
       const snapshot = live.getSnapshot();
       if (current() !== live || snapshot.pending !== 0 || snapshot.loadState !== 'live' || snapshot.status !== 'ready') {
-        throw new Error('Save the current film before restoring a version.');
+        throw new Error(uiText('Save the current film before restoring a version.'));
       }
       return await restore();
     } finally {
@@ -70,7 +71,7 @@ export function filmHistorySource(
     dismissNotice: (id) => history.dismissNotice(id),
     diff: (n, path) => history.diff(n, path),
     async restore(n, paths) {
-      const denied = 'You no longer have permission to restore this film.';
+      const denied = uiText('You no longer have permission to restore this film.');
       if (!allowed()) throw new Error(denied);
       return withSavedFilm(async () => {
         if (!(await history.list()).canRestore || !allowed()) throw new Error(denied);

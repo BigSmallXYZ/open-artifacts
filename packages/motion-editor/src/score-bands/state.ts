@@ -49,6 +49,7 @@ export interface BandWave {
 
 /** The card of a picked band, at `x` pixels into its row; `byKey` when it was opened from the keyboard. */
 export interface BandCard {
+  cue?: string;
   band: LaidBandName;
   x: number;
   byKey: boolean;
@@ -88,7 +89,7 @@ export const bandRowSelector = (band: LaidBandName): string => `[data-score-part
 export const bandRow = (band: LaidBandName): HTMLElement | null => document.querySelector<HTMLElement>(bandRowSelector(band));
 
 /** What a press leaves the band picked through: the rows, their card (and the list its select opens), and the delete tool. */
-export const BAND_KEEP_SELECTOR = '[data-score-part], [data-score-card], [data-score-delete], [role="listbox"]';
+export const BAND_KEEP_SELECTOR = '[data-score-part], [data-score-cue], [data-score-card], [data-score-delete], [role="listbox"]';
 
 export function partsOf(score: (Pick<ScoreData, 'take' | 'failed'> & { events: readonly { kind: ScoreData['events'][number]['kind'] }[] }) | null): ScoreParts | null {
   if (score === null) return null;

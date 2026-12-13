@@ -1,4 +1,5 @@
 import { areaOf, insideFrame, type Box } from './boxes.ts';
+import { sampleCanvas } from './canvas-sample.ts';
 import type { SpaceFrame, SpaceHurt, SpaceLine, SpaceScreen } from './space.ts';
 
 /** Marked by the motifs: their screens, words, the carried object, a join's layer and its phase, the moving ground. */
@@ -73,6 +74,7 @@ export function readSpace(stage: HTMLElement, fx: boolean): SpaceFrame {
 
   // The things the frame shows: pictures, and boxes filled with a color of their own; never its ground.
   const things: Painted[] = [];
+  const drawn = new Map<number, string>();
   const elements = [...stage.querySelectorAll('*')].slice(0, MOST_ELEMENTS);
   for (const element of elements) {
     if (element instanceof SVGElement && element.ownerSVGElement !== null) continue;
@@ -82,8 +84,28 @@ export function readSpace(stage: HTMLElement, fx: boolean): SpaceFrame {
     if (box === null || box.w < 2 || box.h < 2) continue;
     const near = areaOf(box) >= 0.9 * frameArea;
     if (PICTURE_TAGS.has(element.localName)) {
-      // A canvas over the whole frame is the player's own (effects, backdrop): what it holds can't be read here.
-      if (element.localName === 'canvas' && near) continue;
+      if (element.localName === 'canvas' && element.id === 'fx') continue;
+      if (element instanceof HTMLCanvasElement && (near || element.hasAttribute('data-motif-cast'))) {
+        const samples = sampleCanvas(element, F, cols, rows);
+        if (samples) {
+          let left = cols, right = -1, first = rows, last = -1;
+          samples.forEach((value, i) => {
+            if (!value) return;
+            const x = i % cols, y = Math.floor(i / cols);
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            first = Math.min(first, y);
+            last = Math.max(last, y);
+            drawn.set(i, (drawn.get(i) ?? '') + '/' + value);
+          });
+          if (right >= left) things.push({ element, box: {
+            x: F.x + left * cellW, y: F.y + first * cellH,
+            w: (right - left + 1) * cellW, h: (last - first + 1) * cellH,
+          } });
+          continue;
+        }
+        if (near) continue;
+      }
       things.push({ element, box });
       continue;
     }
@@ -265,6 +287,7 @@ export function readSpace(stage: HTMLElement, fx: boolean): SpaceFrame {
       shown.push(keyOf(top) + ':' + Math.round(rect.width / 8) + 'x' + Math.round(rect.height / 8) + ':' + Math.round(shows(top) * 10) + ':' + Math.round(rect.left / 16) + ',' + Math.round(rect.top / 16));
     }
 
+  for (const [i, token] of drawn) shown[i] += token;
   return { cols, rows, empty: empty / (cols * rows), main, lines, hurt, screens, texts, shows: shown, fx, joining };
 }
 

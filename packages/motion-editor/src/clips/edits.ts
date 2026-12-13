@@ -4,6 +4,7 @@
  * while nothing else has changed them since.
  */
 
+import { uiText } from '../i18n/labels.ts';
 import { announce } from '@openartifactsai/editor-kit';
 import type { DocumentValue } from '@openartifactsai/live-store';
 import { toast } from '@openartifactsai/ui';
@@ -12,6 +13,10 @@ import {
   LAID_MODULE,
   MODULES_COLLECTION,
   RECUT_MODULE,
+  TUNED_MODULE,
+  readTuning,
+  retimeTuning,
+  tuningText,
   RETOUCHED_MODULE,
   SCENES_MODULE,
   isModuleDocument,
@@ -152,6 +157,10 @@ export function trimScene(sceneId: string, from: number, to: number, number: num
   // Titles and the pieces of its muted sound keep their moment in the footage: they move with the start.
   const part = useFilm.getState().clock?.parts.find((candidate) => candidate.key === sceneId);
   const shift = (result.from - clip.form.from) / clip.form.speed;
+  const tuned = readTuning(recordText(TUNED_MODULE));
+  if (shift && tuned.some((row) => row.scene === sceneId && row.keys)) {
+    changes.set(TUNED_MODULE, tuningText(retimeTuning(tuned, sceneId, (t) => t - shift)));
+  }
   const titles = titlesAfterTrim(recordText(HAND_TITLES_MODULE), sceneId, shift);
   if (titles !== undefined) changes.set(HAND_TITLES_MODULE, titles);
   const played = part !== undefined && part.filmDur > 0 ? part.playDur / part.filmDur : 1;
@@ -164,7 +173,7 @@ export function trimScene(sceneId: string, from: number, to: number, number: num
   return true;
 }
 
-export type SplitBlock = ClipSplitBlock | 'wait';
+export type SplitBlock = ClipSplitBlock | 'wait' | 'controls';
 
 /** The scene's own second the playhead is at, or `null` when it is not in the scene. */
 function playheadInScene(sceneId: string): number | null {
@@ -177,6 +186,7 @@ function playheadInScene(sceneId: string): number | null {
 function splitWith(sceneId: string, write: boolean): SplitBlock | null {
   const clip = sceneClip(sceneId);
   if (clip === null) return 'other';
+  if (readTuning(recordText(TUNED_MODULE)).some((row) => row.scene === sceneId)) return 'controls';
   const documents = filmSource.documents();
   const listed = useFilm.getState().scenes?.scenes.find((scene) => scene.id === sceneId);
   const part = useFilm.getState().clock?.parts.find((candidate) => candidate.key === sceneId);
@@ -212,6 +222,8 @@ export const splitBlockWords = (block: SplitBlock): string => {
       return words.SPLIT_PLACE;
     case 'wait':
       return words.SPLIT_WAIT;
+    case 'controls':
+      return uiText('This scene has controls you changed, so it can\u2019t be split. Reset them to split it.');
     case 'looks':
       return words.SPLIT_LOOKS;
     case 'bare':

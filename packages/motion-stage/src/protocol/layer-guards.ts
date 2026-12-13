@@ -140,6 +140,13 @@ export function isAskedLook(value: unknown): value is AskedLook {
     isBoolean(value['home']) &&
     isListOf(value['lapsed'], isOneOf(PROPERTIES)) &&
     isString(value['family']) &&
+    (value['variants'] === undefined ||
+      (isFields(value['variants']) &&
+        isListOf(value['variants']['ink'], isColor) && value['variants']['ink'].length <= 4 &&
+        isListOf(value['variants']['px'], isNumber) && value['variants']['px'].length <= 4 &&
+        isListOf(value['variants']['weight'], isNumber) && value['variants']['weight'].length <= 4 &&
+        isListOf(value['variants']['italic'], (v): v is number => v === 0 || v === 1) && value['variants']['italic'].length <= 2 &&
+        isListOf(value['variants']['relative'], isOneOf(OWN_TEXT_STYLES)))) &&
     (value['own'] === undefined || isListOf(value['own'], isOneOf(OWN_TEXT_STYLES))) &&
     (value['linePx'] === undefined || (isNumber(value['linePx']) && value['linePx'] > 0)) &&
     (value['shows'] === undefined || isNullable(value['shows'], isString))

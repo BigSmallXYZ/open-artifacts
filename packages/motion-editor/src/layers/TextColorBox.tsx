@@ -3,7 +3,20 @@ import { cn } from '@openartifactsai/ui';
 import { inkGround } from './ink-ground.ts';
 
 /** The text colour control's face: an "A" in the colour, dashed when the text has none. */
-export function TextColorBox({ ink }: { ink: string | null }): ReactElement {
+export function TextColorBox({ ink, colors = [] }: { ink: string | null; colors?: readonly string[] }): ReactElement {
+  if (colors.length > 1)
+    return (
+      <span
+        aria-hidden="true"
+        className="flex size-4 shrink-0 overflow-hidden rounded-[4px] border border-chrome-line"
+        data-text-color-box=""
+        data-mixed=""
+      >
+        {colors.map((color) => (
+          <span key={color} className="flex-1" style={{ backgroundColor: color }} />
+        ))}
+      </span>
+    );
   const ground = ink === null ? 'plain' : inkGround(ink);
   return (
     <span

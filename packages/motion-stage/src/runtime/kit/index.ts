@@ -1,4 +1,7 @@
-import { assetStore, assetUrl } from '../assets.ts';
+import { drawingKey } from '@openartifactsai/motion-core';
+import { ground } from '../drawings/floor.ts';
+import { drawingTools, type DrawingTools } from '../drawings/index.ts';
+import { assetStore, assetUrl, mediaOffset, needsOriginal } from '../assets.ts';
 import type { AssetStore } from '../assets.ts';
 import { fontFamilies } from '../fonts.ts';
 import type { StackName } from '../fonts.ts';
@@ -11,6 +14,10 @@ import { videoSeeks, watchVideo } from '../video-sync.ts';
 import { clipAttributes, noteClip, noteSeek, prepareClip } from '../clips.ts';
 import { makeAnimation, seekAnimation } from '../anim/index.ts';
 import type { AnimationCanvas, AnimFileOptions } from '../anim/index.ts';
+import { animal } from '../figures/animal.ts';
+import { people } from '../figures/person.ts';
+import { activeScene, parameters, type SceneParameters } from './controls.ts';
+import { moves } from '../moves/index.ts';
 import { Camera } from './camera.ts';
 import { chip, show, spotlight } from './chip.ts';
 import type { ChipOptions, ShowOptions, SpotlightOptions } from './chip.ts';
@@ -61,9 +68,19 @@ const typingTimes: number[] = [];
  * The cut's whole world. A film made of scenes adds `scene`, `scenes`, `score` and `narration` (scenes/install.ts);
  * each scene sees a copy of it on its own clock and in its own box.
  */
-export interface Kit {
+export interface Kit extends SceneParameters {
   version: number;
   readonly W: number;
+  readonly start?: number;
+  readonly dur?: number;
+  move: ReturnType<typeof moves>;
+  person: ReturnType<typeof people>;
+  animal: typeof animal;
+  ground: typeof ground;
+  readonly thing: DrawingTools;
+  readonly paint: DrawingTools['paint'];
+  readonly weigh: DrawingTools['weigh'];
+  from(group: string, original: string): void;
   readonly H: number;
   readonly stage: HTMLElement;
   readonly fx: CanvasRenderingContext2D;
@@ -157,8 +174,30 @@ function beneathFx(node: Node): void {
 }
 
 export function makeKit(): Kit {
+  let drawings: DrawingTools | undefined;
   const kit: Kit = {
     version: KIT_VERSION,
+    move: moves(),
+    person: people(() => activeScene(kit)),
+    animal,
+    ground,
+    get thing() {
+      if (!drawings) {
+        const scenes = moduleNames()
+          .filter((n) => n.startsWith('scene'))
+          .map((name) => ({ name, text: findModule(name)?.text ?? '' }));
+        drawings = drawingTools(drawingKey(scenes), stageSize.width, stageSize.height);
+      }
+      return drawings;
+    },
+    get paint() {
+      return this.thing.paint;
+    },
+    get weigh() {
+      return this.thing.weigh;
+    },
+    // Read with the scene header, before shared code runs.
+    from() {},
     get W() {
       return stageSize.width;
     },
@@ -207,6 +246,7 @@ export function makeKit(): Kit {
     fonts: fontFamilies,
     typing: { times: typingTimes },
     ...math,
+    ...parameters(() => kit),
     rng,
     vnoise,
     typist: (text, start, cps, seed) => typist(text, start, cps, seed, typingTimes),
@@ -238,10 +278,18 @@ export function makeKit(): Kit {
       if (!(video instanceof HTMLVideoElement)) throw new Error('kit.video: no video element');
       prepareClip(video);
       let src = String(source || '');
+      if (needsOriginal(src)) {
+        video.dataset.unlinked = src;
+        video.style.backgroundColor = '#242424';
+        return video;
+      }
       const asset = assetUrl(src);
       noteClip(video, asset !== null ? src : null, options.sound, options.captions, options.lang);
-      if (asset !== null) src = asset;
-      else if (!/[:/]/.test(src)) console.error('kit.video: no asset ' + src);
+      if (asset !== null) {
+        const offset = mediaOffset(src);
+        if (offset) video.dataset.previewStart = String(offset);
+        src = asset;
+      } else if (!/[:/]/.test(src)) console.error('kit.video: no asset ' + src);
       watchVideo(video);
       video.src = src;
       return video;

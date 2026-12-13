@@ -13,6 +13,7 @@ import { CAPTION_THE_EDIT_SAY, captionTheEditRequest, type ClipSoundUse } from '
 import { sendAgentRequest } from '../agent/send.ts';
 import { useFilmDocuments } from '../clips/scene-clip.ts';
 import { filmSource } from '../host/live-film.ts';
+import { CaptionPreference } from './CaptionSwitch.tsx';
 import { useClipSound } from '../laid/sound.ts';
 import { useWave } from '../laid/waves.ts';
 import { useFilm } from '../stores/film.ts';
@@ -192,6 +193,7 @@ export function CaptionRow({ context }: { context: LaneContext }): ReactElement 
               <Button size="sm" data-caption-ask="" aria-busy={captioning || undefined} icon={captioning ? <Loader2 className="animate-spin" /> : undefined} onClick={ask}>
                 {captioned ? words.REDO_WITH_AGENT : words.CAPTION_WITH_AGENT}
               </Button>
+              <CaptionPreference after={close} />
               {typeAt !== null ? (
                 <Button
                   size="sm"

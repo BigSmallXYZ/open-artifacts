@@ -148,3 +148,26 @@ test('non-text inputs do not count as text-entry controls for shortcuts or undo'
   assert.equal(isTextEntryTarget({ tagName: 'DIV', isContentEditable: true }), true);
   assert.equal(isTextEntryTarget({ tagName: 'BUTTON' }), false);
 });
+
+test('editing requests advertise available controls, pages and recording without sharing script or sound choices', () => {
+  const context = videoViewContext({
+    panel: 'layers',
+    time: 0,
+    playing: false,
+    sceneKey: 'main',
+    place: { number: 1, count: 1 },
+    filmTime: 0,
+    picks: { entries: [], box: null },
+    dirty: false,
+    handEditRecords: ['modules/laid.json', 'modules/tuned.json', 'modules/clip-music.json', 'sources/on'],
+    versions: { most: 8, list: ['night'], version: 'night' },
+    editing: { record: true },
+  });
+  assert.equal(context['record'], 'on');
+  assert.equal(context['controls'], 'on');
+  assert.equal(context['pages'], 'on');
+  assert.equal(context['sources'], 'on');
+  assert.equal(context['version'], 'night');
+  assert.deepEqual(context['handEditRecords'], ['modules/laid.json', 'modules/tuned.json', 'modules/clip-music.json']);
+  assert.deepEqual(validateVideoViewContext(context), context);
+});

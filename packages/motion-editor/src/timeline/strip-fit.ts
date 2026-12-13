@@ -67,15 +67,15 @@ export function rowsRoom({ player, strip, plain, rem, sound }: { player: number;
 /** The form shown, and the room the laid rows have under it (see {@link rowsRoom}). */
 export const useStripForm = create<{ form: StripForm; rowsRoom: number | null }>()(() => ({ form: 'full', rowsRoom: null }));
 
-/** The tools float under the stage (with the play row over the timeline): the setting is on and the strip is shown. */
+/** Name cards need no extra space for a filmstrip, even in a short window. */
 export function useFloatingTools(): boolean {
   const form = useStripForm((s) => s.form);
-  return TOOLBAR_SETTINGS.floating && form !== 'plain';
+  return TOOLBAR_SETTINGS.floating && (TIMELINE_SETTINGS.cards === 'names' || form !== 'plain');
 }
 
 /** The filmstrip is shown: tall pictures on the cards, the ruler and the height handle. */
 export function useFilmStrip(): boolean {
-  return useFloatingTools() && TIMELINE_SETTINGS.strip;
+  return useFloatingTools() && TIMELINE_SETTINGS.cards === 'thumbs' && TIMELINE_SETTINGS.strip;
 }
 
 const rootFontPx = (): number => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;

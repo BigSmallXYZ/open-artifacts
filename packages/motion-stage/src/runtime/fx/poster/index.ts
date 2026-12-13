@@ -1,3 +1,4 @@
+import type { PerformanceArt } from '../../figures/paint.ts';
 import type { Kit } from '../../kit/index.ts';
 import { seamOf } from '../../scenes/seams.ts';
 import { makeLayer } from '../paint.ts';
@@ -292,9 +293,16 @@ export function makePoster(filmKit: Kit, fx: PosterFx): Record<string, unknown> 
     press.pulled = pulled;
   };
 
-  const figure = (): null => {
-    console.error('poster, G.figure: this player has no drawn people: show the thing at work on its own, or a part of it doing its job, and leave people out.');
-    return null;
+  const figure = (c: Ctx, actor: PerformanceArt, time: number, options: Record<string, unknown> = {}) => {
+    if (typeof actor?.at !== 'function') throw new TypeError('G.figure takes a performance returned by act().');
+    const frame = actor.at(time, [-0.8, -1]);
+    const names = options['colors'];
+    const colors: Record<string, string> = {};
+    if (isObject(names)) {
+      for (const [part, ink] of Object.entries(names)) if (typeof ink === 'string') colors[part] = hexOf(ink);
+    }
+    press.figure(c, frame, colors, options['shadow'] !== false);
+    return frame;
   };
 
   /** A sheet of the poster, as kit.scene takes it. */

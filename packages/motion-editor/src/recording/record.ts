@@ -3,6 +3,7 @@
  * and put in as a scene `rec-…` after the scene it was asked from (one undo step), or as the film's start.
  */
 
+import { uiText } from '../i18n/labels.ts';
 import { create } from 'zustand';
 import { announce } from '@openartifactsai/editor-kit';
 import type { DocumentValue } from '@openartifactsai/live-store';
@@ -78,12 +79,16 @@ const flow: { capture: Capture | null; take: CapturedTake | null; made: Made | n
 
 const set = (phase: RecordPhase): void => useRecord.setState({ phase });
 
+let asking: AbortController | null = null;
 let offer: RecordingOffer | null | undefined;
 /** What this page can record, read once. */
 export const recordOffer = (): RecordingOffer | null => (offer === undefined ? (offer = recordingOffer()) : offer);
 
 /** Whether Record is shown: the page can add to the film, and record. */
-export const recordShown = (): boolean => addVideoAvailable() && recordOffer() !== null;
+export const recordShown = (): boolean => {
+  const can = recordOffer();
+  return addVideoAvailable() && can !== null && (can.screen || can.camera);
+};
 
 /** The tip of the Record control: what it records here. */
 export function recordTip(): string {
@@ -120,7 +125,7 @@ export function startRecord(after: string | null): void {
 }
 
 /** Starts recording the screen or the camera (inside the press that chose it). */
-export async function recordNow(shows: 'screen' | 'camera'): Promise<void> {
+export async function recordNow(shows: 'screen' | 'camera' | 'both'): Promise<void> {
   const can = recordOffer();
   if (can === null) return;
   const room = recordingRoom(filmFor(filmSource.documents()));
@@ -134,17 +139,26 @@ export async function recordNow(shows: 'screen' | 'camera'): Promise<void> {
   const visible = asker?.matches(':focus-visible') === true;
   set({ kind: 'starting' });
   try {
-    flow.capture = await startCapture(shows, can, room.left + RECORDING_OVERRUN_SECONDS);
+    asking = new AbortController();
+    const capture = await startCapture(shows, can, room.left + RECORDING_OVERRUN_SECONDS, asking.signal);
+    if (mine !== flow.turn) {
+      capture.stop();
+      void capture.done.catch(() => undefined);
+      return;
+    }
+    flow.capture = capture;
   } catch (error) {
     if (mine !== flow.turn) return;
     set({ kind: 'idle' });
-    if (!(error instanceof CaptureError && error.kind === 'denied')) toast.add({ title: words.DIDNT_START });
+    toast.add({
+      title:
+        error instanceof CaptureError && error.kind === 'denied'
+          ? uiText('Recording cancelled. Allow access to the selected devices to record.')
+          : words.DIDNT_START,
+    });
     return;
   }
-  if (mine !== flow.turn) {
-    flow.capture.stop();
-    return;
-  }
+  asking = null;
   const going = flow.capture;
   set({ kind: 'recording', startedAt: going.startedAt, face: going.face, longest: room.left });
   announce(words.RECORDING_NOW);
@@ -341,6 +355,8 @@ export function retryRecord(): void {
 export function closeRecord(): void {
   stopFocusBack();
   flow.turn++;
+  asking?.abort();
+  asking = null;
   flow.capture?.stop();
   flow.capture = null;
   flow.take = null;

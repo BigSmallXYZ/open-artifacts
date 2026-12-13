@@ -120,8 +120,10 @@ A reel with no screens (an event, a year in review) still has them all: `place`,
 pictures and the hero figure, `pull` lays a picture over its strip, and `slam` accepts a chart or a picture where a
 screen would go.
 
-**People.** No section here draws people. Given `people` on `place` or `free`, a section reports it and draws nothing
-for it: bring people in through their own photos, in `photos` or `hold`.
+**People.** For `place` and `free` give `people` up to three actors. Use `{who:W.courier,do:'wave'}`
+to request an action. A performance created with `act` also works, in a space 1100 wide and 1000 high.
+Use `look` for its surface. Read `reference/people.md` before casting. The automatic arrangement uses
+one scale and a shared floor for everyone. Leave space for the full bodies and their gestures.
 
 ## Joins
 

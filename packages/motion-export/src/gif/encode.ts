@@ -15,6 +15,7 @@ export interface GifEncodeOptions {
   /** The film's length in seconds, as played. */
   duration: number;
   frame: ExportFrame;
+  inspect?: (bitmap: ImageBitmap | null, index: number) => void;
   maxBytes: number;
   surface?: SurfaceMaker;
   /** A lost canvas ends the export with a CanvasLostError. */
@@ -66,6 +67,7 @@ export async function encodeGif(options: GifEncodeOptions): Promise<EncodedGif> 
       plan,
       ...(options.onProgress !== undefined ? { onProgress: options.onProgress } : {}),
       draw: (bitmap, index) => {
+        options.inspect?.(bitmap, index);
         if (bitmap !== null || index === 0) target.paint(bitmap);
       },
       commit: async () => {

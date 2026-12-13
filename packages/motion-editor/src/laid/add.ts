@@ -3,6 +3,7 @@
  * the playhead on the scene there. Each is one undo step.
  */
 
+import type { LocalPart } from '../footage/prepare.ts';
 import { announce } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import {
@@ -17,6 +18,7 @@ import {
   placeLaidAt,
   upsertLaidItem,
   type LaidBox,
+  type LaidWord,
   type LaidItem,
   type LaidRecord,
   type LaidShape,
@@ -202,7 +204,15 @@ export function layAsset(asset: string, kind: 'photo' | 'video', size: { w: numb
  * the playhead, shown whole inside the picture (`fit: contain`); `said` is read out once it is in. One undo step takes
  * it off again. The new item's id, or why it could not go in.
  */
-export async function layVideoPart(video: Blob, size: { w: number; h: number }, dur: number, said: string): Promise<{ id: string } | { problem: string }> {
+export async function layVideoPart(
+  video: Blob,
+  size: { w: number; h: number },
+  dur: number,
+  said: string,
+  local?: LocalPart,
+  from = 0,
+  captions?: LaidWord[],
+): Promise<{ id: string } | { problem: string }> {
   const block = addBlock();
   if (block !== null) return { problem: block };
   const assets = maybeSession()?.assets ?? null;
@@ -210,11 +220,12 @@ export async function layVideoPart(video: Blob, size: { w: number; h: number }, 
   const name = assetName('video');
   let url: string;
   try {
-    url = (await assets.upload(video, { name })).url;
+    url = local?.ref ?? (await assets.upload(video, { name })).url;
   } catch {
     return { problem: words.COULDNT_STORE };
   }
-  if (!writeFilmDocument(assetDocumentPath(name), { ref: url, mime: video.type, w: size.w, h: size.h })) return { problem: words.COULDNT_STORE };
+  if (!writeFilmDocument(assetDocumentPath(name), local ?? { ref: url, mime: video.type, w: size.w, h: size.h }))
+    return { problem: words.COULDNT_STORE };
   const id = layOver(
     (record, next) => ({
       id: next,
@@ -224,7 +235,8 @@ export async function layVideoPart(video: Blob, size: { w: number; h: number }, 
       at: 0,
       dur: Math.min(Math.max(dur, 0.1), MAX_LAID_SECONDS),
       fit: 'contain',
-      from: 0,
+      from,
+      ...(captions?.length ? { said: captions } : {}),
       level: 1,
     }),
     { said },
@@ -275,6 +287,8 @@ export async function layPhotoPart(
 
 /** A prepared file of several to lay on rows one after another. */
 export interface FileInTurn {
+  local?: LocalPart;
+  from?: number;
   file: Blob;
   kind: 'photo' | 'video';
   w: number;
@@ -305,8 +319,9 @@ export async function layFilesInTurn(files: readonly FileInTurn[], label: string
   for (const file of files) {
     const name = assetName(file.kind);
     try {
-      const url = (await assets.upload(file.file, { name })).url;
-      if (!writeFilmDocument(assetDocumentPath(name), { ref: url, mime: file.file.type, w: file.w, h: file.h })) return { problem: words.COULDNT_STORE };
+      const url = file.local?.ref ?? (await assets.upload(file.file, { name })).url;
+      if (!writeFilmDocument(assetDocumentPath(name), file.local ?? { ref: url, mime: file.file.type, w: file.w, h: file.h }))
+        return { problem: words.COULDNT_STORE };
     } catch {
       return { problem: words.COULDNT_STORE };
     }
@@ -333,7 +348,7 @@ export async function layFilesInTurn(files: readonly FileInTurn[], label: string
               box: pictureBox(file.h > 0 ? file.w / file.h : 1, aspect(), file.logo === true),
               ...(file.desc === undefined || file.desc === '' ? {} : { desc: file.desc }),
             }
-          : { id, kind: 'video', asset: names[index]!, scene: '', at: 0, dur, fit: 'contain', from: 0, level: 1 };
+          : { id, kind: 'video', asset: names[index]!, scene: '', at: 0, dur, fit: 'contain', from: file.from ?? 0, level: 1 };
       next = upsertLaidItem(next, placeLaidAt(item, laidParts(), plan.starts[index]!));
     }
     return next;
@@ -406,7 +421,16 @@ export async function layTakeFiles(files: readonly TakeFile[], seconds: number):
  * Puts a converted video in place of laid video `item`'s file: the same row, time and look, its new length, one undo
  * step. `null` when it went in; else why not.
  */
-export async function swapLaidVideo(item: LaidItem, video: Blob, size: { w: number; h: number }, dur: number, said?: string): Promise<string | null> {
+export async function swapLaidVideo(
+  item: LaidItem,
+  video: Blob,
+  size: { w: number; h: number },
+  dur: number,
+  said?: string,
+  local?: LocalPart,
+  from = 0,
+  captions?: LaidWord[],
+): Promise<string | null> {
   const block = replaceBlock(item);
   if (block !== undefined) return block ?? words.REPLACE_FAILED;
   const assets = maybeSession()?.assets ?? null;
@@ -414,11 +438,11 @@ export async function swapLaidVideo(item: LaidItem, video: Blob, size: { w: numb
   const name = assetName('video');
   let url: string;
   try {
-    url = (await assets.upload(video, { name })).url;
+    url = local?.ref ?? (await assets.upload(video, { name })).url;
   } catch {
     return words.REPLACE_FAILED;
   }
-  if (!writeFilmDocument(assetDocumentPath(name), { ref: url, mime: video.type, w: size.w, h: size.h })) return words.REPLACE_FAILED;
+  if (!writeFilmDocument(assetDocumentPath(name), local ?? { ref: url, mime: video.type, w: size.w, h: size.h })) return words.REPLACE_FAILED;
   let found = false;
   const written = changeLaid(
     words.replacePrompt('video'),
@@ -428,7 +452,13 @@ export async function swapLaidVideo(item: LaidItem, video: Blob, size: { w: numb
         if (each.id !== item.id || each.asset !== item.asset) return each;
         found = true;
         const { from: _from, said: _said, lang: _lang, desc: _desc, ...rest } = each;
-        return { ...rest, asset: name, dur: Math.min(Math.max(dur, 0.1), MAX_LAID_SECONDS) };
+        return {
+          ...rest,
+          asset: name,
+          ...(from ? { from } : {}),
+          ...(captions?.length ? { said: captions } : {}),
+          dur: Math.min(Math.max(dur, 0.1), MAX_LAID_SECONDS),
+        };
       }),
     }),
     said,

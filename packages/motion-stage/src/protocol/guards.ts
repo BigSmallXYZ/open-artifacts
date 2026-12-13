@@ -55,7 +55,7 @@ function isAsset(value: unknown): value is StageAsset {
     isString(value['mime']) &&
     isNumber(value['w']) &&
     isNumber(value['h']) &&
-    (value['bytes'] instanceof ArrayBuffer || isString(value['url']))
+    (value['bytes'] instanceof ArrayBuffer || value['media'] instanceof Blob || isString(value['url']))
   );
 }
 
@@ -198,10 +198,13 @@ export function isHostToStage(value: unknown): value is HostToStage {
       );
     case 'retouch':
       return isNullable(message['record'], isRetouchedRecord);
+    case 'captions':
+      return isNullable(message['show'], isBoolean);
     case 'laid':
       return isNullable(message['record'], isLaidRecordShape);
     case 'look':
       return isNumber(message['seq']) && isString(message['id']) && isNullable(message['t'], isNumber) && (message['face'] === undefined || message['face'] === true);
+    case 'tune':
     case 'titles':
       return isNullable(message['text'], isString);
     case 'typing':
@@ -240,6 +243,7 @@ const isSceneReport = (value: unknown): value is SceneReport =>
   isString(value['id']) &&
   isString(value['state']) &&
   SCENE_STATES.includes(value['state']) &&
+  (value['effects'] === undefined || (isListOf(value['effects'], isString) && value['effects'].length <= 7)) &&
   (value['why'] === undefined || isFields(value['why'])) &&
   (value['first'] === undefined || (isFields(value['first']) && isFields(value['first']['why'])));
 
@@ -264,6 +268,13 @@ function isMeta(value: unknown): value is StageMeta {
     isNumber(value['duration']) &&
     isNumber(value['filmDuration']) &&
     isListOf(value['chapters'], isChapter) &&
+    isOptional(value['captionsOff'], isBoolean) &&
+    (value['narrators'] === undefined || (isFields(value['narrators']) &&
+      isOptional(value['narrators']['voice'],isString) && Array.isArray(value['narrators']['voices']) &&
+      value['narrators']['voices'].length<=65 && value['narrators']['voices'].every((entry:unknown)=>isFields(entry)&&isString(entry['id'])&&isOptional(entry['sample'],isString)))) &&
+    (value['captionCues'] === undefined || (Array.isArray(value['captionCues']) &&
+      value['captionCues'].every((cue: unknown) => isFields(cue) && isNumber(cue['from']) && isNumber(cue['to']) &&
+        isString(cue['text']) && isOptional(cue['lang'], isString)))) &&
     isNullable(value['scenes'], (inner: unknown): inner is SceneReport[] => isListOf(inner, isSceneReport)) &&
     Array.isArray(background) &&
     background.length === 2 &&
@@ -285,6 +296,10 @@ function isScoreEvent(value: unknown): boolean {
     isString(value['patch']) &&
     isNumber(value['midi']) &&
     isNumber(value['vel']) &&
+    isOptional(value['shift'],isNumber) && isOptional(value['level'],isNumber) &&
+    isOptional(value['off'],isBoolean) && isOptional(value['by'],isNumber) && isOptional(value['whole'],isNumber) &&
+    (value['cue']===undefined||(isFields(value['cue'])&&isString(value['cue']['scene'])&&isNumber(value['cue']['t'])&&
+    isString(value['cue']['sound'])&&isOptional(value['cue']['note'],isNumber))) &&
     (value['params'] === undefined || (isFields(value['params']) && Object.values(value['params']).every(isNumber))) &&
     (value['track'] === undefined || isBandTrack(value['track']))
   );

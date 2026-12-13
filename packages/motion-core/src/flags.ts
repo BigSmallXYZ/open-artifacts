@@ -4,6 +4,8 @@ import { readRecordInput } from './json.ts';
 export interface VideoFlags {
   /** Export a QuickTime Animation `.mov` that keeps a transparent background. */
   movExport: boolean;
+  /** Permit the owner page to answer requests for film contact sheets. */
+  answerLooks: boolean;
   /** Put the score in the code export as a `.mid` file. */
   midiExport: boolean;
   /** Run the stage on the page's own origin instead of an opaque one. */
@@ -18,6 +20,7 @@ export interface VideoFlags {
 
 export const DEFAULT_VIDEO_FLAGS: VideoFlags = {
   movExport: true,
+  answerLooks: true,
   midiExport: true,
   stageSameOrigin: true,
   versions: true,

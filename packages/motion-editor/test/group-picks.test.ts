@@ -1,6 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boundsOf, boxesTouch, composeView, coversFilm, fitShift, keyedScale, layerIdInside, limitScale, nudgeOf, oppositeCorner, togglePick, viewRect, zoomAbout, type Pick } from '../src/group/picks.ts';
+import {
+  distributeOffsets,
+  boundsOf,
+  boxesTouch,
+  composeView,
+  coversFilm,
+  fitShift,
+  keyedScale,
+  layerIdInside,
+  limitScale,
+  nudgeOf,
+  oppositeCorner,
+  togglePick,
+  viewRect,
+  zoomAbout,
+  type Pick,
+} from '../src/group/picks.ts';
 
 const film = { width: 1000, height: 500 };
 
@@ -24,7 +40,13 @@ test('views compose, and zooming holds its origin', () => {
 });
 
 test('boxes: bounds, touching, the backdrop, the far corner', () => {
-  assert.deepEqual(boundsOf([{ x: 0, y: 0, w: 10, h: 10 }, { x: 20, y: 5, w: 5, h: 20 }]), { x: 0, y: 0, w: 25, h: 25 });
+  assert.deepEqual(
+    boundsOf([
+      { x: 0, y: 0, w: 10, h: 10 },
+      { x: 20, y: 5, w: 5, h: 20 },
+    ]),
+    { x: 0, y: 0, w: 25, h: 25 },
+  );
   assert.equal(boundsOf([]), null);
   assert.equal(boxesTouch({ x: 0, y: 0, w: 10, h: 10 }, { x: 10, y: 10, w: 5, h: 5 }), true);
   assert.equal(boxesTouch({ x: 0, y: 0, w: 10, h: 10 }, { x: 11, y: 0, w: 5, h: 5 }), false);
@@ -49,6 +71,38 @@ test('the group scales only as far as every member can', () => {
 });
 
 test('a shift stops where the member that went least stopped', () => {
-  assert.deepEqual(fitShift({ x: 100, y: 0 }, [{ x: 100, y: 0 }, { x: 40, y: 0 }], film), { x: 40, y: 0 });
+  assert.deepEqual(
+    fitShift(
+      { x: 100, y: 0 },
+      [
+        { x: 100, y: 0 },
+        { x: 40, y: 0 },
+      ],
+      film,
+    ),
+    { x: 40, y: 0 },
+  );
   assert.deepEqual(fitShift({ x: -50, y: 20 }, [{ x: -50, y: 20 }], film), { x: -50, y: 20 });
+});
+
+test('distribution preserves the outside objects and equalizes the gaps in selection order', () => {
+  const boxes = [
+    { x: 125, y: 15, w: 12, h: 10 },
+    { x: 0, y: 0, w: 10, h: 5 },
+    { x: 30, y: 60, w: 60, h: 15 },
+  ];
+  assert.deepEqual(distributeOffsets(boxes, 'x'), [
+    { dx: 0, dy: 0 },
+    { dx: 0, dy: 0 },
+    { dx: 7.5, dy: 0 },
+  ]);
+  assert.deepEqual(distributeOffsets(boxes, 'y'), [
+    { dx: 0, dy: 12.5 },
+    { dx: 0, dy: 0 },
+    { dx: 0, dy: 0 },
+  ]);
+  assert.deepEqual(distributeOffsets(boxes.slice(1), 'x'), [
+    { dx: 0, dy: 0 },
+    { dx: 0, dy: 0 },
+  ]);
 });

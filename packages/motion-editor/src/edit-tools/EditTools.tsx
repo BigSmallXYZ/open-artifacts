@@ -7,6 +7,11 @@ import { MEDIA_MENU } from '../clips/words.ts';
 import { splitBlock, splitBlockWords, splitScene } from '../clips/edits.ts';
 import { isDrawnPart, recutSplitWhy, splitPart } from '../recut/trims.ts';
 import { SPLIT_WHY } from '../recut/words.ts';
+import { hideScene } from '../recut/actions.ts';
+import { aCopy, remove as removePasted } from '../scene-transfer/commands.ts';
+import { askDeleteScene } from '../agent/requests.ts';
+import { ConfirmDialog } from '@openartifactsai/ui';
+import { deleteSceneDescription, deleteSceneTitle } from '../timeline/words.ts';
 import { isRecordingSceneId } from '@openartifactsai/motion-core';
 import { canRemoveVideo, removeVideo } from '../clips/remove-video.ts';
 import { canRemoveRecording, removeRecording } from '../recording/scene.ts';
@@ -30,6 +35,7 @@ import * as objectWords from '../objects/words.ts';
 import { useBlankStartOffered } from '../blank/blank-start.ts';
 import { pause, seekTo } from '../engine/actions.ts';
 import { useWhenReady } from './when-ready.ts';
+import { ZoomControl } from '../timeline/ZoomControl.tsx';
 import { filmBehind } from './film-behind.ts';
 
 /** The Delete scene tool, where focus goes back after its note's Undo. */
@@ -90,8 +96,20 @@ function splitHere(): void {
 /** Deletes the scene at the playhead now, with the note that undoes it. */
 function deleteHere(): void {
   const parts = selectParts(useFilm.getState());
-  const sceneId = parts[partAt(parts, usePlayback.getState().time)]?.key ?? null;
-  if (sceneId !== null && (isRecordingSceneId(sceneId) ? removeRecording(sceneId) : removeVideo(sceneId))) showToolbarNote({ key: `deleted:${sceneId}`, text: words.SCENE_DELETED, action: words.UNDO, back: deleteTool });
+  const index = partAt(parts, usePlayback.getState().time);
+  const part = parts[index];
+  const sceneId = part?.key ?? null;
+  if (part && part.piece) {
+    pause();
+    hideScene(index);
+    return;
+  }
+  if (part && aCopy(useFilm.getState().film, sceneId)) {
+    removePasted(part);
+    return;
+  }
+  if (sceneId !== null && (isRecordingSceneId(sceneId) ? removeRecording(sceneId) : removeVideo(sceneId)))
+    showToolbarNote({ key: `deleted:${sceneId}`, text: words.SCENE_DELETED, action: words.UNDO, back: deleteTool });
 }
 
 const NAVIGATION_KEY = /^(Tab|Arrow|Home|End|Page)/;
@@ -202,9 +220,11 @@ function useToolKeys(
  * Under the stage: add a video, the tools other parts add (titles, shapes), split and delete the scene at the
  * playhead, and comment. Each tool says why when it cannot be used now.
  */
-export function EditTools(): ReactElement | null {
+export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
   const parts = useFilm(selectParts);
   const index = usePlayback((s) => partAt(parts, s.time));
+  // A seek within the current scene can bring the split point into range.
+  usePlayback((s) => (s.playing ? null : s.time));
   useFilm((s) => s.revision);
   const ready = useFilm((s) => s.stage === 'ready');
   const working = useWorking((s) => s.activity === 'working');
@@ -216,6 +236,8 @@ export function EditTools(): ReactElement | null {
   const pickedBand = useScoreBands((s) => s.picked);
   const laid = useLaidRecord();
   const blank = useBlankStartOffered();
+  const canAsk = useWorking((s) => s.canAsk);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const shown = writable && (ready || blank);
   useEffect(() => (shown ? placeToolbarNotes() : undefined), [shown]);
   useLayoutEffect(() => {
@@ -279,6 +301,9 @@ export function EditTools(): ReactElement | null {
     });
   };
   now.current = { busy, splitWhy, split };
+  const localDelete =
+    sceneId !== null &&
+    (canRemoveVideo(sceneId) || canRemoveRecording(sceneId) || Boolean(parts[index]?.piece) || aCopy(useFilm.getState().film, sceneId));
   const deleteWhy =
     busy ??
     (updating && !quiet
@@ -287,7 +312,7 @@ export function EditTools(): ReactElement | null {
         ? words.ONE_SCENE_LEFT
         : quiet
           ? null
-          : sceneId === null || !(canRemoveVideo(sceneId) || canRemoveRecording(sceneId))
+          : sceneId === null || (!localDelete && !canAsk)
             ? words.askAgent(agent)
             : null);
   // With a picture item picked, the delete tool removes that item instead of the scene.
@@ -295,6 +320,28 @@ export function EditTools(): ReactElement | null {
   const addWhy = busy ?? (addVideoAvailable() ? null : words.askAgent(agent));
   return (
     <div className="pointer-events-none relative flex shrink-0 flex-col items-center pb-2" data-edit-tools-place="">
+      {deleting !== null && (
+        <ConfirmDialog
+          open
+          title={deleteSceneTitle(parts.find((p) => p.key === deleting)?.label ?? deleting)}
+          description={deleteSceneDescription(agent)}
+          confirmLabel="Delete"
+          danger
+          onOpenChange={(open) => {
+            if (!open) setDeleting(null);
+          }}
+          onConfirm={() => {
+            const i = parts.findIndex((p) => p.key === deleting);
+            if (i !== -1 && !working) void askDeleteScene(i + 1, parts.length);
+            setDeleting(null);
+          }}
+        />
+      )}
+      {zoom && ready && (
+        <div className="pointer-events-auto absolute top-0 right-3 flex h-9 items-center">
+          <ZoomControl />
+        </div>
+      )}
       {/* Over the tools without taking room, so the page does not move when it comes and goes. */}
       <div className="pointer-events-auto absolute bottom-full z-20 mb-1.5">
         <Note />
@@ -358,7 +405,8 @@ export function EditTools(): ReactElement | null {
                   const place = placeNow();
                   deleteWait.press(() => {
                     backTo(place);
-                    deleteHere();
+                    if (localDelete) deleteHere();
+                    else setDeleting(place.key);
                   });
                 }}
               />

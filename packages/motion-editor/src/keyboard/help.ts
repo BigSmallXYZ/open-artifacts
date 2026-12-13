@@ -3,13 +3,14 @@
  * open it; with single-key shortcuts off, the rows that need a plain letter leave their letter out.
  */
 
+import { uiText } from '../i18n/labels.ts';
 import type { KeyChord } from '@openartifactsai/ui';
 import type { HelpGroup, HelpRow } from '@openartifactsai/editor-kit';
 import { create } from 'zustand';
 
 export { isSingleKey, sheetGroups, type HelpGroup, type HelpRow } from '@openartifactsai/editor-kit';
 
-export const KEYBOARD_SHORTCUTS = 'Keyboard shortcuts';
+export const KEYBOARD_SHORTCUTS = uiText('Keyboard shortcuts');
 export const HELP_CHORD: KeyChord = { mod: true, key: '/' };
 
 /** What the page offers now, which decides the rows. */
@@ -29,57 +30,94 @@ const row = (label: string, ...keys: KeyChord[]): HelpRow => ({ label, keys });
 export function helpGroups(offer: HelpOffer): HelpGroup[] {
   const groups: HelpGroup[] = [
     {
-      name: 'General',
+      name: uiText('General'),
       rows: [
-        ...(offer.edits ? [row('Undo', { mod: true, key: 'Z' }), row('Redo', { mod: true, shift: true, key: 'Z' })] : []),
-        row('Find', { mod: true, key: 'F' }),
-        ...(offer.comments ? [row('Comment', { mod: true, alt: true, key: 'M' }, { key: 'C' })] : []),
-        ...(offer.link ? [row('Copy link', { mod: true, alt: true, key: 'L' })] : []),
-        row('Show or hide panels', { mod: true, key: '\\' }),
+        ...(offer.edits ? [row(uiText('Undo'), { mod: true, key: 'Z' }), row(uiText('Redo'), { mod: true, shift: true, key: 'Z' })] : []),
+        row(uiText('Find'), { mod: true, key: 'F' }),
+        ...(offer.edits ? [row(uiText('Find and replace'), { mod: true, shift: true, key: 'H' })] : []),
+        ...(offer.comments ? [row(uiText('Comment'), { mod: true, alt: true, key: 'M' }, { key: 'C' })] : []),
+        ...(offer.link ? [row(uiText('Copy link'), { mod: true, alt: true, key: 'L' })] : []),
+        row(uiText('Show or hide panels'), { mod: true, key: '\\' }),
         row(KEYBOARD_SHORTCUTS, HELP_CHORD),
       ],
     },
     {
-      name: 'Playback',
+      name: uiText('Playback'),
       rows: [
-        row('Play or pause', { key: 'Space' }),
-        row('Full screen', { key: 'F' }),
-        row('Back 5 seconds', { key: 'ArrowLeft' }),
-        row('Forward 5 seconds', { key: 'ArrowRight' }),
-        row('Back one frame', { shift: true, key: 'ArrowLeft' }),
-        row('Forward one frame', { shift: true, key: 'ArrowRight' }),
-        row('Go to the start', { key: 'Home' }),
-        row('Go to the end', { key: 'End' }),
-        ...(offer.shuttles ? [row('Pause and go back a second', { key: 'J' }), row('Pause', { key: 'K' }), row('Play, or play faster', { key: 'L' })] : []),
+        row(uiText('Play or pause'), { key: 'Space' }),
+        row(uiText('Full screen'), { key: 'F' }),
+        row(uiText('Back 5 seconds'), { key: 'ArrowLeft' }),
+        row(uiText('Forward 5 seconds'), { key: 'ArrowRight' }),
+        row(uiText('Back one frame'), { shift: true, key: 'ArrowLeft' }),
+        row(uiText('Forward one frame'), { shift: true, key: 'ArrowRight' }),
+        row(uiText('Go to the start'), { key: 'Home' }),
+        row(uiText('Go to the end'), { key: 'End' }),
+        ...(offer.shuttles
+          ? [row(uiText('Pause and go back a second'), { key: 'J' }), row(uiText('Pause'), { key: 'K' }), row(uiText('Play, or play faster'), { key: 'L' })]
+          : []),
       ],
     },
   ];
+  if (offer.comments)
+    groups.push({
+      name: uiText('Placing a comment'),
+      rows: [
+        row(uiText('Select a point or area'), { key: 'P' }),
+        row(uiText('Draw an area'), { shift: true, key: 'ArrowRight' }),
+        row(uiText('Mark the start of a range'), { key: 'R' }, { shift: true, key: 'Enter' }),
+        row(uiText('Comment here'), { key: 'Enter' }),
+      ],
+    });
   if (offer.edits) {
     groups.push(
       {
-        name: 'Tools',
+        name: uiText('Tools'),
         rows: [
-          ...(offer.tools.title ? [row('Text', { key: 'T' })] : []),
+          ...(offer.tools.title ? [row(uiText('Text'), { key: 'T' })] : []),
           ...(offer.tools.shapes
-            ? [row('Rectangle', { key: 'R' }), row('Ellipse', { key: 'O' }), row('Line', { key: 'L' }), row('Arrow', { shift: true, key: 'L' })]
+            ? [row(uiText('Rectangle'), { key: 'R' }), row(uiText('Ellipse'), { key: 'O' }), row(uiText('Line'), { key: 'L' }), row(uiText('Arrow'), { shift: true, key: 'L' })]
             : []),
-          ...(offer.tools.split ? [row('Split at playhead', { key: 'S' })] : []),
+          ...(offer.tools.split ? [row(uiText('Split at playhead'), { key: 'S' })] : []),
         ],
       },
       {
-        name: 'Objects',
+        name: uiText('Side by side'),
         rows: [
-          ...(offer.tools.arrange ? [row('Duplicate', { mod: true, key: 'D' }), row('Lock or unlock', { mod: true, shift: true, key: 'L' })] : []),
-          ...(offer.tools.objects ? [row('Delete', { key: 'Backspace' })] : []),
+          row(uiText('Fit all'), { shift: true, key: '1' }),
+          row(uiText('Zoom to selection'), { shift: true, key: '2' }),
+          row(uiText('Zoom to 100%'), { mod: true, key: '0' }),
+          row(uiText('Zoom in'), { mod: true, key: '+' }),
+          row(uiText('Zoom out'), { mod: true, key: '-' }),
+        ],
+      },
+      {
+        name: uiText('Text formatting'),
+        rows: [
+          row(uiText('Bold'), { mod: true, key: 'B' }),
+          row(uiText('Italic'), { mod: true, key: 'I' }),
+          row(uiText('Increase font size'), { mod: true, shift: true, key: '.' }),
+          row(uiText('Decrease font size'), { mod: true, shift: true, key: ',' }),
+          row(uiText('Align left'), { mod: true, shift: true, key: 'L' }),
+          row(uiText('Center text'), { mod: true, shift: true, key: 'E' }),
+          row(uiText('Align right'), { mod: true, shift: true, key: 'R' }),
+        ],
+      },
+      {
+        name: uiText('Objects'),
+        rows: [
+          ...(offer.tools.arrange
+            ? [row(uiText('Duplicate'), { mod: true, key: 'D' }), row(uiText('Lock or unlock'), { mod: true, shift: true, key: 'L' })]
+            : []),
+          ...(offer.tools.objects ? [row(uiText('Delete'), { key: 'Backspace' })] : []),
           ...(offer.tools.arrange
             ? [
-                row('Bring to front', { key: ']' }),
-                row('Send to back', { key: '[' }),
-                row('Bring forward', { mod: true, key: ']' }),
-                row('Send backward', { mod: true, key: '[' }),
+                row(uiText('Bring to front'), { key: ']' }),
+                row(uiText('Send to back'), { key: '[' }),
+                row(uiText('Bring forward'), { mod: true, key: ']' }),
+                row(uiText('Send backward'), { mod: true, key: '[' }),
               ]
             : []),
-          ...(offer.tools.objects ? [row('Move a little', { key: 'ArrowRight' }), row('Move more', { shift: true, key: 'ArrowRight' })] : []),
+          ...(offer.tools.objects ? [row(uiText('Move a little'), { key: 'ArrowRight' }), row(uiText('Move more'), { shift: true, key: 'ArrowRight' })] : []),
         ],
       },
     );

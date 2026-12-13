@@ -204,6 +204,14 @@ export interface AskedLook extends TypeLook {
    * is null above. Absent: none.
    */
   own?: OwnTextStyle[];
+  /** Inline styles that a line-wide edit would replace. Animated styles are omitted. */
+  variants?: {
+    ink: string[];
+    weight: number[];
+    italic: number[];
+    px: number[];
+    relative: OwnTextStyle[];
+  };
   /**
    * The line's font size where its words set their own size but not their own letter spacing: letter spacing is laid
    * in ems of the line's size, and shown in pixels by it. Absent: `px` says it, or there is none to tell.

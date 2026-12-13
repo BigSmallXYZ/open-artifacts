@@ -11,7 +11,8 @@ import { createFlashAnalyzer, FLASH_RASTER_SCALE, FLASH_SAMPLE_FPS, flashesTooFa
 import { spaceStep } from '../runtime/look/space.ts';
 import { firstFlashSpan, flashSpans, MOST_FLASH_SECONDS, MOST_MISSED_PICTURES, type FlashScan } from './flash-spans.ts';
 import { toolsFilm } from './film.ts';
-import { sceneLevels } from './levels.ts';
+import { narrationHolds } from './holds.ts';
+import { sceneLevels, sceneSound } from './levels.ts';
 import { scoreReport } from './score.ts';
 import { TOOLS_GLOBAL } from './types.ts';
 import type { FilmTools, ToolsFiles, ToolsLoad, ToolsLogLine } from './types.ts';
@@ -34,6 +35,7 @@ interface Loaded {
   meta: StageMeta;
   score: PlayedScore | null;
   narration: NarrationReport | null;
+  clips: { at: number; dur: number }[];
 }
 
 interface Mounted {
@@ -90,7 +92,7 @@ function hear(own: Mounted, message: StageToHost): void {
       if (message.version !== STAGE_PROTOCOL_VERSION) own.settle.reject(new Error('the stage speaks version ' + message.version + ', not ' + STAGE_PROTOCOL_VERSION));
       return;
     case 'ready':
-      own.settle.resolve({ meta: message.meta, score: message.score, narration: message.narration });
+      own.settle.resolve({ meta: message.meta, score: message.score, narration: message.narration, clips: message.clips ?? [] });
       return;
     case 'presented':
       for (const [at, waiter] of own.shows) {
@@ -342,6 +344,34 @@ const tools: FilmTools = {
   scoreReport() {
     const loaded = mounted?.loaded ?? null;
     return loaded === null ? null : scoreReport(loaded.score, loaded.narration);
+  },
+  async holds(waitMs) {
+    const { own, loaded } = ready();
+    const finish = performance.now() + Math.min(6000, Math.max(waitMs, 0));
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return [];
+    return narrationHolds(
+      loaded.meta,
+      loaded.narration,
+      async (t, w, h) => {
+        canvas.width = w;
+        canvas.height = h;
+        const frame = await pull(own, within(t, loaded.meta), {
+          scale: Math.min(1, (2 * w) / loaded.meta.width),
+          smallMedia: true,
+          readFx: true,
+          smooth: false,
+        });
+        ctx.drawImage(frame, 0, 0, w, h);
+        return ctx.getImageData(0, 0, w, h).data;
+      },
+      () => mounted !== own || performance.now() > finish,
+    );
+  },
+  async sound() {
+    const { loaded } = ready();
+    return sceneSound(loaded.meta, loaded.score, loaded.clips);
   },
   async soundLevels() {
     const loaded = mounted?.loaded ?? null;

@@ -303,8 +303,10 @@ describe('importing a Motion film’s source ZIP', { skip: skip() }, () => {
     const first = filmFiles(ctx.made.root);
     const second = filmFiles(again.root);
     const own = files => [...files.keys()].filter(rel => rel !== 'db/film/meta.json' && !/^db\/film\/versions\.json$/.test(rel)).sort();
-    assert.deepEqual(own(second), own(first));
-    for (const rel of own(first)) assert.ok(second.get(rel).equals(first.get(rel)), `${rel}, byte for byte`);
+    // The editor advertises Context on open. An archive cannot enable it on another host.
+    const flag = 'db/sources/on.json';
+    assert.ok(first.has(flag));
+    assert.ok(!second.has(flag));
     const meta = JSON.parse(second.get('db/film/meta.json').toString('utf8'));
     assert.equal(meta.title, 'Hello film');
     assert.ok(!Number.isNaN(Date.parse(meta.updatedAt)), meta.updatedAt);
@@ -313,6 +315,10 @@ describe('importing a Motion film’s source ZIP', { skip: skip() }, () => {
     const opened = await ctx.browser.load(again.view_url, { ready: PLAYER, timeout: 60000, ignore: [/favicon/] });
     try {
       assert.ok(await opened.waitFor(`${TITLE} === 'Hello'`, 30000), `the round trip's first scene is not on the stage: ${JSON.stringify(await opened.evaluateAll(TITLE).catch(() => []))}`);
+      assert.ok(await until(() => fs.existsSync(path.join(again.root, flag)), 10000), 'the new page advertises Context');
+      const loaded = filmFiles(again.root);
+      assert.deepEqual(own(loaded), own(first));
+      for (const rel of own(first)) assert.ok(loaded.get(rel).equals(first.get(rel)), `${rel}, byte for byte`);
       assert.deepEqual(opened.problems, []);
     } finally {
       await opened.close();

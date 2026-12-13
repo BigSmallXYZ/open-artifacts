@@ -10,7 +10,7 @@ import type { DrawMoment } from './retouch.ts';
 import { stageOf } from './retouch.ts';
 import { fits, kinOf, like, pathOf, peers, standsAt } from './seat.ts';
 import { ID, blind, home, lapsedOn, marks, toldAt, unmark } from './state.ts';
-import { ownStyles } from './own-styles.ts';
+import { ownStyles, emptyVariants, variantKeys, sampleWords, omitVariant } from './own-styles.ts';
 import { TYPE_KEYS, familyHead, offerType, typeSeen } from './type-style.ts';
 import { copiable, originalOf } from './copies.ts';
 import { middleOf, type LaidPlace } from './place.ts';
@@ -80,8 +80,9 @@ export function ask(scene: string, id: string, lo: number, hi: number, at: numbe
     for (const key of TYPE_KEYS) type[key] = null;
   }
   // What every word sets for itself is not offered, and the page says why. Read before the looks below draw other moments.
+  const variants = emptyVariants();
   const own = read.worded
-    ? inOwnColors(() => ownStyles(stage, el, { weight: type.weight, italic: type.italic, px: type.px, tracking: type.tracking, ink: now.ink, face: faces ? type.face : null }))
+    ? inOwnColors(() => ownStyles(stage, el, { weight: type.weight, italic: type.italic, px: type.px, tracking: type.tracking, ink: now.ink, face: faces ? type.face : null }, variants))
     : [];
   // Letter spacing is shown in px of the line's size: where the words took the size but not the spacing, that size is still told.
   let linePx = own.includes('px') && !own.includes('tracking') ? type.px : null;
@@ -89,6 +90,8 @@ export function ask(scene: string, id: string, lo: number, hi: number, at: numbe
     if (key === 'ink') now.ink = null;
     else type[key] = null;
   }
+  const candidates = variantKeys(variants);
+  const initial = inOwnColors(() => sampleWords(el, candidates));
   for (let i = 0; i < LOOKS; i++) {
     const s = draw(lo + ((hi - lo) * i) / (LOOKS - 1));
     if (s === null) return null;
@@ -97,6 +100,8 @@ export function ask(scene: string, id: string, lo: number, hi: number, at: numbe
     const xs = x ? getComputedStyle(x) : null;
     if (!x || !xs || xs.display === 'none') continue;
     const h = inOwnColors(() => {
+      const sample = sampleWords(x, candidates);
+      for (const key of candidates) if (initial.get(key) !== sample.get(key)) omitVariant(variants, key);
       boxed = boxed || paints(xs, x);
       return hues(xs, x);
     });
@@ -125,6 +130,7 @@ export function ask(scene: string, id: string, lo: number, hi: number, at: numbe
     family,
     ...(twin ? { twin: true as const } : {}),
     ...(own.length > 0 ? { own } : {}),
+    ...(variantKeys(variants).length ? { variants } : {}),
     ...(linePx !== null ? { linePx } : {}),
     ...(faces ? { shows: type.face === null ? null : shows } : {}),
   };

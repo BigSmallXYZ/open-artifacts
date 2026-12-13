@@ -141,7 +141,7 @@ all of this (`OriginAllowlist`: `follow(oa)`, `allows(url)`, `trust(origin)`).
 | `onNewSession({ prompt, artifact })` | `new_session` | start a session with that prompt (or put it in the input) |
 | `onOpenSession({ session, harness, artifact })` | `open_session` | show the session that owns the artifact (`session` is `null` when none does) |
 | `onCommentSent({ text })` | `comment_summon` | optionally show the session; the comment itself arrives as a wake |
-| `onPlace({ artifact, hash })` | `place` | keep the fragment; send it back with `goto(hash)` |
+| `onPlace({ artifact, hash })` | `place` | Keep the full fragment for `goto(hash)`. For instance, `#version-vnight1-watch` reopens that Motion cut with the tools hidden. Clear the stored place on an empty `hash`. |
 | `onClose` | `close` | hide the pane (with `home: true`, go back to your library) |
 | `onOpenExternal(url)` | `open_external` | open an `http(s)` link your way (default `window.open`) |
 | `onOpenBrowser(url)` | `open_browser` | open the Shell's address in the computer's browser; passing it sets `caps.browser` |

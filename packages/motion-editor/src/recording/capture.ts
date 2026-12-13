@@ -1,7 +1,10 @@
+import { uiText } from '../i18n/labels.ts';
 /**
  * Recording on the page: the screen (or the camera) with the voice, and the face in a circle when a camera is there.
  * The browser asks the person which screen to share and whether the page may use the camera and microphone.
  */
+
+export type CaptureSource = 'screen' | 'camera' | 'both';
 
 /** What this page can record. */
 export interface RecordingOffer {
@@ -34,7 +37,7 @@ export function recordingOffer(): RecordingOffer | null {
   const screen = typeof devices.getDisplayMedia === 'function' && !phoneLike() && allows('display-capture');
   const camera = allows('camera');
   const microphone = allows('microphone');
-  return screen || camera ? { screen, camera, microphone } : null;
+  return screen || camera || microphone ? { screen, camera, microphone } : null;
 }
 
 /** What the recorder kept: the screen's (or the camera's) files in turn, and the face's. */
@@ -97,18 +100,33 @@ const pickerError = (error: unknown): CaptureError =>
  * voice from the microphone. Call it inside the press that asks for it: browsers ask only then.
  * `longest`: seconds after which the recording stops by itself.
  */
-export async function startCapture(shows: 'screen' | 'camera', offer: RecordingOffer, longest: number): Promise<Capture> {
+export async function startCapture(source: CaptureSource, offer: RecordingOffer, longest: number, signal?: AbortSignal): Promise<Capture> {
+  const shows = source === 'camera' ? 'camera' : 'screen';
+  const both = source === 'both';
+  const check = (): void => {
+    if (signal?.aborted) throw new DOMException(uiText('Cancelled'), 'AbortError');
+  };
   const devices = navigator.mediaDevices;
   let screen: MediaStream | null = null;
   let camera: MediaStream | null = null;
   try {
+    check();
     if (shows === 'screen') {
-      screen = await devices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
-      camera = await devices
-        .getUserMedia({ audio: offer.microphone, video: offer.camera ? { width: { ideal: 640 }, height: { ideal: 640 }, facingMode: 'user' } : false })
-        .catch(() => (offer.microphone ? devices.getUserMedia({ audio: true }).catch(() => null) : null));
-    } else {
-      camera = await devices.getUserMedia({ audio: offer.microphone, video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } });
+      if (!offer.screen) throw new Error(uiText('No screen capture'));
+      screen = await devices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 } }, audio: false });
+      check();
+      if (!screen.getVideoTracks().length) throw new Error(uiText('No display selected'));
+    }
+    // Screen alone never requests the camera. A denied camera or microphone aborts this
+    // choice so the person can decide which devices to retry with.
+    if (source !== 'screen' || offer.microphone) {
+      const video =
+        source === 'screen' ? false : { width: { ideal: both ? 640 : 1280 }, height: { ideal: both ? 640 : 720 }, facingMode: 'user' };
+      if (video && !offer.camera) throw new Error(uiText('No camera'));
+      camera = await devices.getUserMedia({ audio: offer.microphone, video });
+      check();
+      if (video && !camera.getVideoTracks().length) throw new Error(uiText('No video track'));
+      if (offer.microphone && !camera.getAudioTracks().length) throw new Error(uiText('No audio track'));
     }
   } catch (error) {
     stopTracks(screen, camera);
@@ -123,9 +141,9 @@ export async function startCapture(shows: 'screen' | 'camera', offer: RecordingO
     partStream = camera as MediaStream;
     voice = voiceTracks.length > 0 ? 'part' : null;
   } else if (faceTracks.length > 0) {
-    partStream = new MediaStream(screen?.getVideoTracks() ?? []);
-    faceStream = new MediaStream([...faceTracks, ...voiceTracks]);
-    voice = voiceTracks.length > 0 ? 'face' : null;
+    partStream = new MediaStream([...(screen?.getVideoTracks() ?? []), ...voiceTracks]);
+    faceStream = new MediaStream(faceTracks);
+    voice = voiceTracks.length > 0 ? 'part' : null;
   } else {
     partStream = new MediaStream([...(screen?.getVideoTracks() ?? []), ...voiceTracks]);
     voice = voiceTracks.length > 0 ? 'part' : null;
@@ -143,20 +161,28 @@ export async function startCapture(shows: 'screen' | 'camera', offer: RecordingO
   }
   const startedAt = performance.now();
   let stopped = false;
+  let endedAt = 0;
   let limit: ReturnType<typeof setTimeout> | undefined;
   const stop = (): void => {
     if (stopped) return;
     stopped = true;
+    endedAt = performance.now();
+    signal?.removeEventListener('abort', stop);
     clearTimeout(limit);
     for (const recorder of [part.recorder, face?.recorder]) if (recorder !== undefined && recorder.state !== 'inactive') recorder.stop();
     stopTracks(screen, camera);
   };
   limit = setTimeout(stop, Math.max(1, longest) * 1000);
   // The person stopping the share from the browser's own bar ends the recording too.
-  for (const track of screen?.getVideoTracks() ?? []) track.addEventListener('ended', stop);
+  signal?.addEventListener('abort', stop, { once: true });
+  for (const track of [...partStream.getTracks(), ...faceTracks]) {
+    track.addEventListener('ended', stop, { once: true });
+    if (track.readyState === 'ended') stop();
+  }
+  for (const recorder of [part.recorder, face?.recorder]) recorder?.addEventListener('error', stop, { once: true });
   const done = (async (): Promise<CapturedTake> => {
     const [partFile, faceFile] = await Promise.all([part.file, face?.file ?? Promise.resolve(null)]);
-    const seconds = (performance.now() - startedAt) / 1000;
+    const seconds = ((endedAt || performance.now()) - startedAt) / 1000;
     return { shows, parts: [{ file: partFile, at: 0 }], face: faceFile, voice, seconds };
   })();
   return { face: faceStream === null ? null : new MediaStream(faceTracks), startedAt, stop, done };

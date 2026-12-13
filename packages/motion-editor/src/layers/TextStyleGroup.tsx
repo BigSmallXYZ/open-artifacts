@@ -127,7 +127,8 @@ export function TextStyleGroup({ row }: { row: LayerRow }): ReactElement | null 
               <SelectInput
                 aria-label={words.WEIGHT}
                 className="min-w-0 flex-1"
-                value={String(shownWeight)}
+                value={model.mixedWeight ? '' : String(shownWeight)}
+                placeholder={words.MIXED}
                 options={weights.map((weight) => ({ value: String(weight), label: words.weightName(weight) }))}
                 onChange={(value) => setWeight(Number(value))}
               />
@@ -159,7 +160,18 @@ export function TextStyleGroup({ row }: { row: LayerRow }): ReactElement | null 
           </Row>
         ) : null}
         {px !== null ? (
-          <NumberRow label={words.FONT_SIZE} value={px.value} min={px.min} max={px.max} step={px.step} unit="px" onLive={px.live} onCommit={px.commit} onReset={px.reset} />
+          <NumberRow
+            label={words.FONT_SIZE}
+            value={px.mixed ? null : px.value}
+            placeholder={px.mixed ? words.MIXED : undefined}
+            min={px.min}
+            max={px.max}
+            step={px.step}
+            unit="px"
+            onLive={px.live}
+            onCommit={px.commit}
+            onReset={px.reset}
+          />
         ) : owns('px') ? (
           <OwnStyleRow label={words.FONT_SIZE}>
             <DashBox unit="px" className="flex-1" />
@@ -202,6 +214,8 @@ export function TextStyleGroup({ row }: { row: LayerRow }): ReactElement | null 
           <ColorRow
             label={words.TEXT_COLOR}
             value={ink.value}
+            mixed={ink.mixed.length > 0}
+            mixedColors={ink.mixed}
             swatches={swatches}
             onLive={ink.live}
             onCommit={ink.commit}

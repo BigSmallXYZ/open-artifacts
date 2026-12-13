@@ -37,8 +37,27 @@
  */
 
 import { copyShellLink, frameDenied } from './actions.ts';
-import { BOARD_PAGE_FRAGMENT, DESIGN_PLACE_FRAGMENT, DOC_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, HOST_PROTOCOL, MOMENT_FRAGMENT, PAGE_FRAGMENT, SLIDE_FRAGMENT, pinHostTheme } from '@openartifactsai/protocol';
-import type { ChromeCommand, ChromeExportItem, ChromeExportState, ChromeRenameState, PageToShell, ShellToHost, ShellToPage } from '@openartifactsai/protocol';
+import {
+  BOARD_PAGE_FRAGMENT,
+  DESIGN_PLACE_FRAGMENT,
+  DOC_FRAGMENT,
+  ELEMENT_FRAGMENT,
+  FILM_PLACE_FRAGMENT,
+  GROUP_FRAGMENT,
+  HOST_PROTOCOL,
+  PAGE_FRAGMENT,
+  SLIDE_FRAGMENT,
+  pinHostTheme,
+} from '@openartifactsai/protocol';
+import type {
+  ChromeCommand,
+  ChromeExportItem,
+  ChromeExportState,
+  ChromeRenameState,
+  PageToShell,
+  ShellToHost,
+  ShellToPage,
+} from '@openartifactsai/protocol';
 import { CHROME_DRAWS, CHROME_READY_TIMEOUT_MS, adoptLegacyEnvelope, isShellMessage, withLegacyEnvelope } from '@openartifactsai/protocol';
 import { toast } from '@openartifactsai/ui';
 import { mayComment, roleOf } from '../lib/cloud.ts';
@@ -381,13 +400,13 @@ function hostGoto(hash: unknown): void {
 
 function tellPlace(): void {
   const boot = useShell.getState().boot;
-  if (boot && place) toHost({ openArtifacts: 'place', artifact: boot.url, hash: place });
+  if (boot && place !== null) toHost({ openArtifacts: 'place', artifact: boot.url, hash: place });
 }
 
 function onPageMessage(message: PageToShell, event: MessageEvent): void {
   const store = useShell.getState();
   const reported = store.boot ? placeOf(store.boot.type, message) : null;
-  if (reported) {
+  if (reported !== null) {
     place = reported;
     tellPlace();
   }
@@ -427,7 +446,7 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
       }
       break;
     case 'copy_moment_link':
-      if (store.boot?.type === 'motion' && typeof message.hash === 'string' && MOMENT_FRAGMENT.test(message.hash)) {
+      if (store.boot?.type === 'motion' && typeof message.hash === 'string' && FILM_PLACE_FRAGMENT.test(message.hash)) {
         void copyShellLink(message.hash);
       }
       break;
@@ -437,9 +456,9 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
       }
       break;
     case 'film_place':
-      // `#watch` stays on the address while watching; any other film place goes once the film has taken it in.
-      if (store.boot?.type === 'motion' && (message.hash === '' || message.hash === '#watch') && location.hash !== message.hash) {
-        if (message.hash !== '' || FILM_PLACE_FRAGMENT.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search + message.hash);
+      // Retain the selected version and watch mode across reloads. The arrival frame is transient.
+      if (reported !== null && location.hash !== reported && (reported || FILM_PLACE_FRAGMENT.test(location.hash))) {
+        history.replaceState(history.state, '', location.pathname + location.search + reported);
       }
       break;
     case 'copy_sheet_link':

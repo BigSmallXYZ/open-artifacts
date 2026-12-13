@@ -32,9 +32,9 @@ export function xToTime(x: number, total: number, width: number): number {
   return (Math.min(width, Math.max(0, x)) / width) * total;
 }
 
-/** The scene cards' places; a film of one part (or none) has none. */
-export function partSpans(parts: readonly SpanInput[], total: number, width: number): PartSpan[] {
-  if (parts.length < 2) return [];
+/** The editor keeps a single card when its scene is editable, including a cut with hidden neighbors. */
+export function partSpans(parts: readonly SpanInput[], total: number, width: number, includeSingle = false): PartSpan[] {
+  if (parts.length < 2 && (!includeSingle || !parts[0]?.key)) return [];
   return parts.map((part, index) => {
     const left = timeToX(part.playStart, total, width);
     const right = timeToX(part.playStart + part.playDur, total, width);

@@ -27,6 +27,8 @@ import {
   type SceneEntry,
   sceneLengthAtSpeed,
 } from '@openartifactsai/motion-core';
+import { ADD_VIDEO_OR_PHOTO, ADD_VIDEO } from '../clips/words.ts';
+import { playButton } from '../transport/focus-play.ts';
 import { agentName } from '../stores/working.ts';
 import { showToolbarNote } from '../edit-tools/notes.ts';
 import { pushUndo } from '../engine/undo.ts';
@@ -291,7 +293,6 @@ function writeGone(id: string, hide: boolean): boolean {
   return writeRecord(RECUT_MODULE, serializeRecutRecord(next));
 }
 
-const ADD_VIDEO_TOOL = '[data-edit-tools] button[aria-label="Add video or photo"], [data-video-transport] button[aria-label="Play"]';
 const SHOWN_WAIT_MS = 10_000;
 
 /**
@@ -299,7 +300,9 @@ const SHOWN_WAIT_MS = 10_000;
  * never does) the add-video tool holds it.
  */
 function backToScene(id: string): HTMLElement | null {
-  const fallback = document.querySelector<HTMLElement>(ADD_VIDEO_TOOL);
+  const fallback = [...document.querySelectorAll<HTMLElement>('[data-edit-tools] button')].find(
+    (button) => button.offsetWidth && (button.ariaLabel === ADD_VIDEO_OR_PHOTO || button.ariaLabel === ADD_VIDEO),
+  ) ?? playButton();
   const cardOf = (): HTMLElement | null => {
     const index = clockParts().findIndex((part) => part.key === id);
     return index < 0 ? null : document.querySelector<HTMLElement>(`[data-scene-menu="${index}"]`);

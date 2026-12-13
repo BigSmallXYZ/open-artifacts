@@ -1,7 +1,21 @@
+import { uiText } from '../i18n/labels.ts';
 import type { ReactElement } from 'react';
 import { CaseSensitive, Trash2 } from 'lucide-react';
 import { Button, toast } from '@openartifactsai/ui';
-import { hasTakeWords, heardTakeAt, isLaidTake, laidVoiceOn, scriptOntoTakes, takeCaptionsKey, visibleCaptionIndices, withoutTakeWords, type LaidItem, type LaidRecord } from '@openartifactsai/motion-core';
+import { sendAgentRequest } from '../agent/send.ts';
+import {
+  readingCues,
+  hasTakeWords,
+  heardTakeAt,
+  isLaidTake,
+  laidVoiceOn,
+  scriptOntoTakes,
+  takeCaptionsKey,
+  visibleCaptionIndices,
+  withoutTakeWords,
+  type LaidItem,
+  type LaidRecord,
+} from '@openartifactsai/motion-core';
 import { pause } from '../engine/actions.ts';
 import { changeLaid, laidBlock, laidNow, laidParts, useLaidParts, useLaidRecord } from '../laid/state.ts';
 import { openTakeCaptions } from './open.ts';
@@ -24,7 +38,9 @@ function changeTakeWords(make: (record: LaidRecord) => LaidRecord, said: string)
 /** The agent's lines put onto the heard takes that have no words, or `null` when none would take any. */
 function scriptOnto(record: LaidRecord): LaidRecord | null {
   const spoken = useVoiceover.getState().lines;
-  return laidVoiceOn(record, 'agent') || spoken === null ? null : scriptOntoTakes(record, laidParts(), spoken);
+  const parts = laidParts();
+  const cues = readingCues(record, parts, laidVoiceOn(record, 'agent') ? null : spoken);
+  return cues.length ? scriptOntoTakes(record, parts, cues) : null;
 }
 
 /**
@@ -41,7 +57,8 @@ export function TakeCaptionRows({ off }: { off: boolean }): ReactElement | null 
   const here = heardTakeAt(record, parts, time);
   if (here === null) return null;
   const locked = off || busy;
-  const fromScript = !laidVoiceOn(record, 'agent') && spoken !== null && scriptOntoTakes(record, parts, spoken) !== null;
+  const cues = readingCues(record, parts, laidVoiceOn(record, 'agent') ? null : spoken);
+  const fromScript = cues.length > 0 && scriptOntoTakes(record, parts, cues) !== null;
   const worded = hasTakeWords(record);
   const look = { variant: 'ghost', size: 'sm', 'aria-disabled': locked || undefined, title: locked ? words.BUSY : undefined, className: locked ? 'opacity-40 focus-visible:opacity-100' : undefined } as const;
   const agent = agentName();
@@ -52,19 +69,26 @@ export function TakeCaptionRows({ off }: { off: boolean }): ReactElement | null 
       off={off}
       title={words.RECORDED_VOICE_CAPTIONS}
       foot={
-        fromScript || worded ? (
-          <>
+        <>
+          <Button
+            {...look}
+            data-take-ask=""
+            disabled={locked}
+            onClick={() => {
+              pause();
+              void sendAgentRequest({title:uiText('Caption my recorded voice'),text:'Transcribe the audible parts of my recorded voice. Write modules/take-words.json with takes keyed by file name and lines containing at, dur and text in file seconds. Leave script and other captions as they are.'});
+            }}>{uiText('Caption my recorded voice')}</Button>
             {fromScript ? (
               <Button
                 {...look}
                 data-take-script=""
                 onClick={() => {
                   pause();
-                  changeTakeWords((now) => scriptOnto(now) ?? now, words.agentScriptAdded(agent));
+                  changeTakeWords((now) => scriptOnto(now) ?? now, record.script ? uiText('Script added as captions') : words.agentScriptAdded(agent));
                 }}
               >
                 <CaseSensitive className="size-3.5" aria-hidden />
-                {words.useAgentScript(agent)}
+                {record.script ? uiText('Use script') : words.useAgentScript(agent)}
               </Button>
             ) : null}
             {worded ? (
@@ -82,7 +106,6 @@ export function TakeCaptionRows({ off }: { off: boolean }): ReactElement | null 
               </Button>
             ) : null}
           </>
-        ) : null
       }
     />
   );

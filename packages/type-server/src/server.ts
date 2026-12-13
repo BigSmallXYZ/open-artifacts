@@ -39,6 +39,8 @@ import { loopbackHostPort } from '@openartifactsai/protocol/local-names';
 import { MAX_TITLE_CHARS as MAX_FILM_TITLE } from '@openartifactsai/motion-core';
 import { refreshDataSnapshot } from './data.ts';
 import { groupUploadRecord, prepareSystemUpload, systemUploadLimit } from './design-system-upload.ts';
+import { keepMotionPicture, MotionPictures } from './motion-pictures.ts';
+import { MotionPreviews } from './motion-previews.ts';
 import type { StoredBlob } from './store.ts';
 import { syncSystems } from './ds-sync.ts';
 import { randomBytes } from 'node:crypto';
@@ -475,6 +477,8 @@ function pinReferrerPolicy(res: ServerResponse): (policy: string) => void {
 
 /** One open artifact. */
 class OpenArtifacts {
+  motionPreviews?: MotionPreviews;
+  motionPictures?: MotionPictures;
   readonly store: ArtifactStore;
   readonly clients = new Map<string, Client>();
   /** When each page last connected or told its presence: the owner's latest is the one a walkthrough goes to. */
@@ -774,6 +778,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
 
   /** The document store and comments of a db-backed artifact, wired to its pages and the agent. */
   const makeDbHost = (artifact: OpenArtifacts): DbHost => {
+    if (artifact.type === 'motion') artifact.motionPreviews = new MotionPreviews(artifact.store);
     const host = new DbHost({
       root: artifact.root,
       workspace: artifact.workspace,
@@ -786,12 +791,16 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       commentLock,
       emit: (name, payload, except) => emit(artifact, name, payload, except),
       onExternal: (paths) => {
+        artifact.motionPreviews?.changed(host, paths);
+        artifact.motionPictures?.changed(paths);
         artifact.history?.recordDocs(paths, HISTORY_AGENT);
         artifact.externalAt = Date.now();
         void refreshStatus(artifact).catch(() => undefined);
         void refreshIndexTitle(artifact);
       },
       onWrite: (paths, client) => {
+        artifact.motionPreviews?.changed(host, paths);
+        artifact.motionPictures?.changed(paths);
         artifact.history?.recordDocs(paths, personOf(artifact.clients.get(client)?.viewer ?? ownerOf(artifact.id)));
         void reportTouch(daemon, artifact.id, 'owner', paths.map((path) => `db/${path}.json`));
         void refreshIndexTitle(artifact);
@@ -814,6 +823,13 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       log,
     });
     host.start();
+    if (artifact.type === 'motion') {
+      artifact.motionPictures = new MotionPictures(artifact.store, host);
+      artifact.motionPictures.start();
+      const assets = host.list('assets').map((doc) => doc.path);
+      artifact.motionPictures.changed(assets);
+      artifact.motionPreviews?.changed(host, assets);
+    }
     return host;
   };
 
@@ -1321,6 +1337,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     if (!artifact) return false;
     stopIdle(artifact);
     stopWatching(artifact);
+    artifact.motionPictures?.stop();
     artifact.db?.stop();
     artifact.sheet?.close();
     for (const client of artifact.clients.values()) client.end();
@@ -1681,6 +1698,11 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         const bytes = await readBody(req, artifact.type === 'design-system' ? systemUploadLimit(name, type) : uploadLimitOf(artifact.type, hosting !== null));
         if (!bytes.length) throw new HttpError(400, 'invalid', 'Empty upload.');
         const blob = await artifact.store.putBlob(bytes, type);
+        if (name === 'motion-preview.mp4') artifact.motionPreviews?.uploaded(blob.id);
+        if (artifact.motionPictures && blob.contentType === 'image/jpeg') {
+          if (name === 'motion-look.jpg' && who.role === 'owner') await artifact.motionPictures.uploaded(blob.id, bytes);
+          else keepMotionPicture(artifact.store, blob.id);
+        }
         // A doc remembers who added each file and when, for its file list.
         artifact.doc?.noteUpload(blob.id, who);
         return sendJson(res, 200, { id: blob.id, url: `${BLOB_PREFIX}${blob.id}`, sizeBytes: blob.size, contentType: blob.contentType });
@@ -2223,6 +2245,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     const tooLarge = type === 'motion' ? motionUploadProblem(basename(file), mimeOf(file), bytes.length) : null;
     if (tooLarge !== null) throw new HttpError(400, 'invalid_argument', tooLarge);
     const blob = await store.putBlob(bytes, mimeOf(file));
+    if (type === 'motion' && blob.contentType === 'image/jpeg') keepMotionPicture(store, blob.id);
     const next = type === 'motion' ? motionUploadNext(basename(file), blob.contentType.split(';')[0] ?? '', `${BLOB_PREFIX}${blob.id}`) : null;
     return sendJson(res, 200, {
       upload: { url: `${BLOB_PREFIX}${blob.id}`, contentType: blob.contentType, size: blob.size, name: basename(file) },

@@ -2,7 +2,7 @@ import type { ClipSoundUse } from '@openartifactsai/motion-core';
 import { loudnessGain, measureIntegratedLoudness } from '../loudness.ts';
 import type { PcmSource } from '../loudness.ts';
 import type { TakeDecoder } from '../narration/decode.ts';
-import { FOOTAGE_LOUDNESS, FOOTAGE_MOST_BOOST_DB, placeFootage } from './footage.ts';
+import { FOOTAGE_MOST_SECONDS, FOOTAGE_LOUDNESS, FOOTAGE_MOST_BOOST_DB, placeFootage } from './footage.ts';
 import type { BufferMaker, Footage } from './footage.ts';
 
 /** A clip's file larger than this is not decoded for its sound. */
@@ -19,13 +19,19 @@ export interface FootageOptions {
   readonly isCurrent?: () => boolean;
   readonly decoder?: TakeDecoder | null;
   readonly make?: BufferMaker;
-  /** Told the name of a clip whose file could not be read, so its sound is left out. */
+  /** Observes a decoded source or an excerpt positioned at the given source offset. */
+  readonly onDecoded?: (name: string, sound: AudioBuffer, uses: readonly ClipSoundUse[], offset: number) => void;
+  /** The physical source may change without a change to its film name or size. */
+  readonly sourceKey?: (name: string) => string;
+  /** A fresh read of just the selected interval, for video files too big for decodeAudioData. */
+  readonly readPart?: (name: string, from: number, duration: number) => Promise<AudioBuffer | null> | undefined;
+  /** Called when the file itself is unavailable. */
   readonly onUnread?: (name: string) => void;
   /** The file's sound copied into a file the decoder may take instead (Opus from an MP4 into a WebM); null when not. */
   readonly rewrap?: (bytes: ArrayBuffer) => Promise<ArrayBuffer | null>;
 }
 
-/** What a decoded file's sound comes to, kept by its name and size so a reload of the same file is not decoded again. */
+/** What a decoded file's sound comes to, kept by its source and size so a reload of the same file is not decoded again. */
 interface Decoded {
   readonly buffer: AudioBuffer | null;
   readonly gain: number;
@@ -65,7 +71,11 @@ export function footageGain(buffer: PcmSource): number {
 }
 
 /** Decodes the sound copied into another file, giving up after {@link REWRAPPED_DECODE_MS}. */
-async function decodeRewrapped(bytes: ArrayBuffer, decoder: TakeDecoder, rewrap: NonNullable<FootageOptions['rewrap']>): Promise<AudioBuffer | null> {
+async function decodeRewrapped(
+  bytes: ArrayBuffer,
+  decoder: TakeDecoder,
+  rewrap: NonNullable<FootageOptions['rewrap']>,
+): Promise<AudioBuffer | null> {
   const copied = await rewrap(bytes).catch((): null => null);
   if (copied === null) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -77,8 +87,14 @@ async function decodeRewrapped(bytes: ArrayBuffer, decoder: TakeDecoder, rewrap:
   }
 }
 
-async function decodeFile(name: string, bytes: ArrayBuffer, decoder: TakeDecoder, rewrap?: FootageOptions['rewrap']): Promise<Decoded> {
-  const key = `${name}\n${bytes.byteLength}`;
+async function decodeFile(
+  name: string,
+  bytes: ArrayBuffer,
+  decoder: TakeDecoder,
+  rewrap?: FootageOptions['rewrap'],
+  source = name,
+): Promise<Decoded> {
+  const key = `${source}\n${bytes.byteLength}`;
   const kept = decodedFiles.get(key);
   if (kept !== undefined) return kept;
   let decoded: Decoded = { buffer: null, gain: 1 };
@@ -111,10 +127,40 @@ export async function loadFootage(
   if (uses.length === 0) return null;
   const decoder = options.decoder === undefined ? defaultDecoder() : options.decoder;
   if (decoder === null) return null;
-  const isCurrent = options.isCurrent ?? (() => true);
-  const names = [...new Set(uses.map((use) => use.name))];
+  const selected: ClipSoundUse[] = [];
   const sounds = new Map<string, AudioBuffer>();
   const gains = new Map<string, number>();
+  function keep(name: string, buffer: AudioBuffer, gain: number): void {
+    sounds.set(name, buffer);
+    gains.set(name, gain);
+  }
+  // Read bounded excerpts first. Other requests for the same upload share a single decode.
+  const names = new Set<string>();
+  const isCurrent = options.isCurrent ?? (() => true);
+  let streamed = 0;
+  for (const use of uses) {
+    if (!isCurrent()) return null;
+    const from = use.loop ? 0 : use.second;
+    const seconds = use.second - from + use.dur * use.rate;
+    if (streamed + use.dur > FOOTAGE_MOST_SECONDS) continue;
+    const read = options.readPart?.(use.name, from, seconds);
+    if (read === undefined) {
+      names.add(use.name);
+      selected.push(use);
+      continue;
+    }
+    streamed += use.dur;
+    const buffer = await read.catch(() => {
+      options.onUnread?.(use.name);
+      return null;
+    });
+    if (!buffer || !isCurrent()) continue;
+    const alias = '\0' + selected.length;
+    const part = { ...use, second: use.second - from };
+    options.onDecoded?.(use.name, buffer, [part], from);
+    selected.push({ ...part, name: alias });
+    keep(alias, buffer, footageGain(buffer));
+  }
   for (const name of names) {
     if (!isCurrent()) return null;
     const bytes = await bytesOf(name).catch((): null => null);
@@ -122,11 +168,11 @@ export async function loadFootage(
       options.onUnread?.(name);
       continue;
     }
-    const decoded = await decodeFile(name, bytes, decoder, options.rewrap);
+    const decoded = await decodeFile(name, bytes, decoder, options.rewrap, options.sourceKey?.(name));
     if (decoded.buffer === null) continue;
-    sounds.set(name, decoded.buffer);
-    gains.set(name, decoded.gain);
+    if (isCurrent()) options.onDecoded?.(name, decoded.buffer, uses, 0);
+    keep(name, decoded.buffer, decoded.gain);
   }
   if (!isCurrent() || sounds.size === 0) return null;
-  return placeFootage(uses, sounds, { gains, ...(options.make ? { make: options.make } : {}) });
+  return placeFootage(selected, sounds, { gains, ...(options.make ? { make: options.make } : {}) });
 }

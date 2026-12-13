@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/labels.ts';
 /**
  * What the agent's pointer says while it makes a new film: what it is doing (planning, then making the first scene),
  * then a few tips for the page, one at a time.
@@ -21,14 +22,14 @@ export const NEXT_LINE_MS = 5000;
 const NAME_MOST = 24;
 const NAME_LEAST = 8;
 
-export const PLANNING = 'Planning your scenes…';
-export const planned = (count: number): string => (count === 1 ? 'Planned 1 scene' : `Planned ${count} scenes`);
-export const makingScene = (name: string): string => `Making “${name}”…`;
-export const CLICK_TEXT_TIP = 'Pause and click text to edit it.';
-export const DRAG_EDGE_TIP = 'Drag a scene’s edge to change its length.';
-export const ASK_TIP = 'Ask the agent to change anything.';
-export const AUTOSAVE_TIP = 'Edits save automatically.';
-export const working = (agent: string): string => `${agent} is working…`;
+export const PLANNING = uiText('Planning your scenes\u2026');
+export const planned = (count: number): string => (count === 1 ? uiText('Planned 1 scene') : uiText('Planned {0} scenes', count));
+export const makingScene = (name: string): string => uiText('Making \u201c{0}\u201d\u2026', name);
+export const CLICK_TEXT_TIP = uiText('Pause and double-click text to edit it.');
+export const DRAG_EDGE_TIP = uiText('Drag a scene\u2019s edge to change its length.');
+export const ASK_TIP = uiText('Ask the agent to change anything.');
+export const AUTOSAVE_TIP = uiText('Edits save automatically.');
+export const working = (agent: string): string => uiText('{0} is working\u2026', agent);
 
 /** A scene name kept apart from the words around it, cut to `most` characters. */
 export function isolated(name: string, most: number): string {

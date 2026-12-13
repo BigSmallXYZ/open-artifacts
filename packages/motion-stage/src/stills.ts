@@ -12,7 +12,20 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stopChild } from '@openartifactsai/server-sdk/child';
 import { closeBrowserAt, removeProfile, waitForDevTools } from '@openartifactsai/server-sdk/chrome';
-import { BAND_TRACKS, documentsInViewRatio, filmExtraRatios, FILM_COLLECTIONS, isPlainObject, readFilmVersions, sameShape, shapeOfRatio, VERSION_COLLECTIONS, versionFilmDocuments, type JsonObject } from '@openartifactsai/motion-core';
+import {
+  BAND_TRACKS,
+  parseFilmAsset,
+  documentsInViewRatio,
+  filmExtraRatios,
+  FILM_COLLECTIONS,
+  isPlainObject,
+  readFilmVersions,
+  sameShape,
+  shapeOfRatio,
+  VERSION_COLLECTIONS,
+  versionFilmDocuments,
+  type JsonObject,
+} from '@openartifactsai/motion-core';
 import type { RenderMode } from './protocol.ts';
 import type { SceneLevels, ScoreReport, ToolsFiles, ToolsLoad, ToolsLogLine } from './tools/types.ts';
 import { flashFoundLine, LOOK_FLASH_SECONDS, type FlashScan } from './tools/flash-spans.ts';
@@ -50,6 +63,8 @@ export interface StillsJson {
   score: ScoreReport | null;
   /** The band's levels per scene; null for a score with no band, or when they could not be measured. */
   levels: SceneLevels[] | null;
+  heard?: string[];
+  holds?: string[];
   log: ToolsLogLine[];
 }
 
@@ -101,7 +116,12 @@ export function readStillsFilm(root: string, warn: (line: string) => void = () =
     if (!path.startsWith('assets/')) continue;
     let ref = '';
     try {
-      ref = String((JSON.parse(text) as { ref?: unknown }).ref ?? '');
+      const data: unknown = JSON.parse(text);
+      const asset = parseFilmAsset(path.slice(7), data);
+      if (asset?.local) {
+        if (asset.local.copies === false || !asset.local.preview) continue;
+        ref = asset.local.preview.ref;
+      } else ref = isPlainObject(data) && typeof data.ref === 'string' ? data.ref : '';
     } catch {
       continue;
     }
@@ -206,6 +226,8 @@ const CHROMIUM_ARGS = [
   '--force-color-profile=srgb',
   '--font-render-hinting=none',
   '--disable-lcd-text',
+  // Use the same antialiasing at rotated 2D edges across fresh processes. WebGL stays available.
+  '--disable-accelerated-2d-canvas',
   '--window-size=1920,1080',
   '--host-resolver-rules=MAP * ^NOTFOUND',
   '--proxy-server=http://127.0.0.1:9',
@@ -416,7 +438,23 @@ export async function drawStills(request: StillsRequest, toolsPage: string, say:
     report.score = await browser.evaluate<ScoreReport | null>('window.filmTools.scoreReport()');
     line('score: ' + JSON.stringify(report.score));
     // Levels are extra: a page that cannot measure them leaves them out and the stills stand.
-    report.levels = await browser.evaluate<SceneLevels[] | null>('window.filmTools.soundLevels?.() ?? null').catch(() => null);
+    const mix = await browser
+      .evaluate<{ levels: SceneLevels[] | null; faults: string[] } | null>('window.filmTools.sound?.() ?? null')
+      .catch(() => null);
+    report.levels = mix
+      ? mix.levels
+      : await browser.evaluate<SceneLevels[] | null>('window.filmTools.soundLevels?.() ?? null').catch(() => null);
+    if (mix?.faults.length) {
+      report.heard = mix.faults;
+      for (const note of mix.faults) line('sound \u00b7 ' + note);
+    }
+    if (request.times.length > 1) {
+      const notes = await browser.evaluate<string[]>('window.filmTools.holds?.(3500) ?? []').catch(() => []);
+      if (notes.length) {
+        report.holds = notes;
+        for (const note of notes) line('picture \u00b7 ' + note);
+      }
+    }
     for (const scene of report.levels ?? []) line(levelsLine(scene));
     // A look over a reel made with the motifs also reads how it uses its frame, start to end; what it finds is logged.
     if (request.times.length > 1) await browser.evaluate('window.filmTools.space(' + String(LOOK_SPACE_SECONDS * 1000) + ')').catch(() => null);

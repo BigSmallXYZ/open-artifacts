@@ -1,11 +1,18 @@
+import { lighting } from './light/index.ts';
+import { scriptGroup } from '../script-scope.ts';
+import { adjustment, markEffect, tuneRevision } from '../kit/controls.ts';
+import { film } from '../film.ts';
 import { mixRgb, rgbaText, shadeRgb, toHex } from './color.ts';
 import { readColor } from './css-color.ts';
 import { curve } from './curve.ts';
 import type { CurveTarget } from './curve.ts';
-import { Backdrop } from './backdrop.ts';
+import { table, tables } from './tables.ts';
+import { finish } from './finish.ts';
+import { flatWorld, project } from './projection.ts';
+import { Backdrop, uniforms } from './backdrop.ts';
 import type { FxHost } from './backdrop.ts';
 import { GlPainter, probeGl } from './gl.ts';
-import { tnoiseSource } from './glsl.ts';
+import { tnoiseSource, thashAt, tnoiseAt, noiseKey } from './glsl.ts';
 import { makeNature } from './nature.ts';
 import { hash, kick, noise, rng, spring } from './numbers.ts';
 import { makePoster } from './poster/index.ts';
@@ -42,6 +49,11 @@ export const namesFx = (texts: readonly string[]): boolean => texts.some((text) 
 export const ownsFx = (texts: readonly string[]): boolean => texts.some((text) => /\b(?:const|let|var|function|class)\s+FX\b/.test(text));
 
 const asNumber = (v: unknown, otherwise: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : otherwise);
+function springRate(): number {
+  if (film.kit) markEffect(film.kit, '_ease');
+  const value = film.kit ? adjustment(film.kit, '_ease') : 0;
+  return 1 + value * (value < 0 ? 0.4 : 0.8);
+}
 const rgbOf = (css: unknown): readonly [number, number, number] => {
   const c = readColor(css);
   return [c[0], c[1], c[2]];
@@ -59,6 +71,28 @@ function frameOf(f: unknown): Frame {
 function makeFx(state: Installed, stage: FxStage, flat: boolean): Record<string, unknown> {
   const posters = new WeakMap<object, Record<string, unknown>>();
   const fx: Record<string, unknown> = {
+    ...state.host.lighting,
+    rgb: rgbOf,
+    world: flatWorld,
+    finish: (kit: Kit, options?: Parameters<typeof finish>[2]) => finish(kit, stage.filmTime, options),
+    table: flat ? () => () => null : table,
+    tables: flat ? () => {} : tables,
+    shader(w: number, h: number, body: string) {
+      const painter = state.host.gl;
+      if (!painter) return flatWorld().draw;
+      const width = Math.max(1, Math.min(8192, Math.round(w)));
+      const height = Math.max(1, Math.min(8192, Math.round(h)));
+      painter.compile(body);
+      return (params: Record<string, unknown> = {}) =>
+        painter.draw(body, width, height, width, height, uniforms(new Map(Object.entries(params))));
+    },
+    tnoiseJS(seed: number) {
+      noiseKey(seed);
+      return {
+        thash: (x: number, y: number, z?: number) => thashAt(seed, x, y, z),
+        tnoise: (x: number, y: number, z?: number) => tnoiseAt(seed, x, y, z),
+      };
+    },
     TAU: Math.PI * 2,
     flat,
     mk: (w: number, h: number) => makeLayer(w, h),
@@ -71,14 +105,16 @@ function makeFx(state: Installed, stage: FxStage, flat: boolean): Record<string,
     glow: (c: Paintable, x: number, y: number, r: number, color: unknown, a: unknown = 1, blend?: unknown) =>
       glowAt(c, x, y, r, rgbOf(color), asNumber(a, 1), blendOf(blend, 'screen')),
     noise: (x: unknown, y: unknown = 0) => noise(asNumber(x, 0), asNumber(y, 0)),
-    spring: (t: unknown, hz: unknown, damp: unknown) => spring(asNumber(t, 0), asNumber(hz, 3), asNumber(damp, 6)),
+    spring: (t: unknown, hz: unknown, damp: unknown) => spring(asNumber(t, 0) * springRate(), asNumber(hz, 3), asNumber(damp, 6)),
     kick: (t: unknown, hz: unknown, damp: unknown) => kick(asNumber(t, 0), asNumber(hz, 4), asNumber(damp, 8)),
     curve: (c: CurveTarget, points: unknown, close: unknown) => curve(c, Array.isArray(points) ? points : [], close === true),
     cover: (c: Paintable, picture: CanvasImageSource, w: number, h: number) => coverBox(c, picture, w, h),
     rng: (seed: unknown) => rng(seed),
     hash: (n: unknown) => hash(asNumber(n, 0)),
-    grain: (c: Paintable, f: unknown, a: unknown = 0.08, blend?: unknown) => grainOver(c, frameOf(f), asNumber(a, 0.08), blendOf(blend, 'overlay')),
-    vignette: (c: Paintable, f: unknown, a: unknown = 0.35, color: unknown = '#000000') => vignetteOver(c, frameOf(f), asNumber(a, 0.35), rgbOf(color)),
+    grain: (c: Paintable, f: unknown, a: unknown = 0.08, blend?: unknown) =>
+      grainOver(c, frameOf(f), asNumber(a, 0.08) * (1 + Math.min(0, film.kit ? adjustment(film.kit, '_grain') : 0)), blendOf(blend, 'overlay')),
+    vignette: (c: Paintable, f: unknown, a: unknown = 0.35, color: unknown = '#000000') =>
+      vignetteOver(c, frameOf(f), asNumber(a, 0.35), rgbOf(color)),
     bloom: (c: Paintable, f: unknown, a: unknown = 0.35) => bloomOver(c, frameOf(f), asNumber(a, 0.35)),
     tnoise: (seed: unknown) => tnoiseSource(typeof seed === 'number' ? seed : NaN),
     nature: (kit: unknown, options?: unknown) =>
@@ -104,9 +140,12 @@ function makeFx(state: Installed, stage: FxStage, flat: boolean): Record<string,
       state.backdrops.push(made);
       return {
         el: made.canvas,
+        world: (world: Parameters<typeof project>[2], view?: Record<string, unknown>, files?: unknown) =>
+          project(made, state.host.frame, world, view, files),
         paint: (draw: unknown, how?: unknown) => made.paintStep(draw, how),
         thing: (name: unknown, how: unknown, draw?: unknown) => made.thingStep(name, how, draw),
         shader: (body: unknown) => made.shaderStep(body),
+        grade: (values: unknown) => made.grade(values),
       };
     },
   };
@@ -156,6 +195,10 @@ export function installFx(stage: FxStage): void {
     pace: newPace(report.soft),
     playing: false,
     host: {
+      lighting: lighting(
+        () => state.frame,
+        () => scriptGroup() + '/' + stage.ground() + '/' + (film.kit ? tuneRevision(film.kit) : 0),
+      ),
       frame: () => state.frame,
       filmTime: stage.filmTime,
       reseed: stage.reseed,

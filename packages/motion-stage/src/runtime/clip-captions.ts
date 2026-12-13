@@ -1,4 +1,4 @@
-import { MAX_CLIP_CAPTIONS, clearOfSpans, filmSeconds, playSeconds, type PlayedLaidLine } from '@openartifactsai/motion-core';
+import { MAX_CLIP_CAPTIONS, clearOfSpans, playSeconds, type PlayedLaidLine } from '@openartifactsai/motion-core';
 import type { NarrationReport } from '../protocol.ts';
 import { captionLayer } from './captions.ts';
 import type { CaptionLine } from './captions.ts';
@@ -6,7 +6,7 @@ import { clipCaptions } from './clips.ts';
 import { film } from './film.ts';
 import type { Cut } from './film.ts';
 import { fontFamilies } from './fonts.ts';
-import type { SceneClock } from './recut.ts';
+import { playedSpan, type SceneClock } from './recut.ts';
 
 const fields = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : null;
@@ -23,11 +23,18 @@ export interface LaidCaptions {
  * then the takes' (recorded over both). The narration's `captions: false` leaves out only its own lines; its
  * `{ style }` styles them all. A clip's lines move with the picture, as the clip does.
  */
-export function addClipCaptions(cut: Cut, narration: NarrationReport | null, clock: SceneClock, laid: LaidCaptions = { lines: [], hushed: [] }): void {
-  const clips: CaptionLine[] = clipCaptions(cut.duration).map((line) => {
-    const at = clock.back(line.at);
-    return { at, dur: Math.max(0, clock.back(filmSeconds(line.at + line.dur)) - at), text: line.text, ...(line.lang !== undefined ? { lang: line.lang } : {}) };
-  });
+export function addClipCaptions(
+  cut: Cut,
+  narration: NarrationReport | null,
+  clock: SceneClock,
+  laid: LaidCaptions = { lines: [], hushed: [] },
+): void {
+  const clips: CaptionLine[] = clipCaptions(cut.duration)
+    .filter((line) => !clock.hides(line.at))
+    .map((line) => {
+      const at = clock.back(line.at);
+      return { at, dur: playedSpan(clock, line.at, line.dur), text: line.text, ...(line.lang !== undefined ? { lang: line.lang } : {}) };
+    });
   if (clips.length === 0 && laid.lines.length === 0 && laid.hushed.length === 0) return;
   const placed = laid.lines.map((line) => ({ ...line, at: playSeconds(line.at) }));
   const said: Array<CaptionLine & { take?: true }> = [...clips, ...placed].sort((a, b) => a.at - b.at).slice(0, MAX_CLIP_CAPTIONS);

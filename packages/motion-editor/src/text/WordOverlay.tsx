@@ -88,7 +88,7 @@ export function WordOverlay({ filmWidth, filmHeight }: StageOverlayContext): Rea
             </Tip>
           ))
         : null}
-      {items.map(({ word, box, key }, index) => (
+      {items.map(({ word, box, key }) => (
         <button
           key={key}
           type="button"
@@ -100,7 +100,7 @@ export function WordOverlay({ filmWidth, filmHeight }: StageOverlayContext): Rea
             near === word.id && typingWord !== word.id && 'outline-2 outline-chrome-accent/70',
             active === word.id && typingWord !== word.id && 'outline-2 outline-chrome-accent',
           )}
-          style={{ ...placed(box, filmWidth, filmHeight), zIndex: index + 1 }}
+          style={placed(box, filmWidth, filmHeight)}
           onPointerEnter={() => useText.setState({ near: word.id })}
           onPointerLeave={() => useText.setState((state) => (state.near === word.id ? { near: null } : state))}
           onPointerDown={(event) => {

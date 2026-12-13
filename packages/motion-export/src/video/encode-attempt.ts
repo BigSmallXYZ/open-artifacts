@@ -14,7 +14,7 @@ import { avcDecodesInOrder, repairAvcColorSpace } from './avc.ts';
 import { onPhone, onWebKitPhone, stopIfLost, watchCanvasLoss } from '../canvas-loss.ts';
 import { undoubleAvcHeaders } from '@openartifactsai/editor-kit/video-codecs';
 import type { VideoPlan } from './format.ts';
-import { createMp4Output } from './output.ts';
+import { createMp4Output, fileOutput } from './output.ts';
 
 /** Errors a hardware encoder throws when it breaks: another set-up may work. */
 const RETRYABLE_ENCODER_ERRORS: readonly string[] = ['OperationError', 'EncodingError'];
@@ -28,7 +28,9 @@ const FRAME_RESENDS = 3;
 
 export interface VideoEncodeOptions {
   plan: VideoPlan;
+  destination?: import('../types.ts').MovieDestination;
   frame: ExportFrame;
+  inspect?: (bitmap: ImageBitmap | null, index: number) => void;
   /** The film's sound, rendered while the frames are drawn (every try waits for the same one); null for a silent file. */
   audio: Promise<AudioBuffer> | null;
   /** How far the sound's render has come, said while the file waits for it after the frames. */
@@ -110,7 +112,7 @@ export async function encodeVideoAttempt(options: VideoEncodeOptions, context: A
   const lost = watchCanvasLoss(canvas, draw);
   draw.imageSmoothingEnabled = true;
   draw.imageSmoothingQuality = 'high';
-  const { output, file } = createMp4Output();
+  const { output, file } = options.destination ? await fileOutput(options.destination) : createMp4Output();
   const controller = new AbortController();
   let packets = 0;
   let packetBytes = 0;
@@ -172,10 +174,13 @@ export async function encodeVideoAttempt(options: VideoEncodeOptions, context: A
     ...encoderAttemptOptions(attempt, plan, context.preferSoftware),
     onEncodedPacket,
   });
-  output.addVideoTrack(videoSource, { frameRate: plan.fps });
+  output.addVideoTrack(videoSource, { frameRate: plan.fps, ...(options.destination ? { maximumPacketCount: plan.frames * 2 + 16 } : {}) });
   const audioSource =
-    options.audio !== null && plan.format.audioCodec !== null ? new AudioBufferSource({ codec: plan.format.audioCodec, bitrate: EXPORT_AUDIO_BITRATE }) : null;
-  if (audioSource !== null) output.addAudioTrack(audioSource);
+    options.audio !== null && plan.format.audioCodec !== null
+      ? new AudioBufferSource({ codec: plan.format.audioCodec, bitrate: EXPORT_AUDIO_BITRATE })
+      : null;
+  if (audioSource !== null)
+    output.addAudioTrack(audioSource, options.destination ? { maximumPacketCount: Math.ceil((plan.frames / plan.fps) * 100) + 256 } : {});
   const sound = audioSource !== null && options.audio !== null ? options.audio : null;
   const soundAfterFrames = sound === null ? null : afterFrames(sound, plan.frames, onProgress, signal, options.audioHeadway);
 
@@ -286,6 +291,7 @@ export async function encodeVideoAttempt(options: VideoEncodeOptions, context: A
       ...(options.stalls !== undefined ? { stalls: options.stalls } : {}),
       onProgress: (progress) => onProgress({ ...progress, packets, bytes: packetBytes }),
       draw: (bitmap, index) => {
+        options.inspect?.(bitmap, index);
         // A frame that did not come keeps the one before it; only the very first is drawn black.
         if (bitmap !== null || index === 0) paintWhole(draw, bitmap, '#000');
       },

@@ -133,12 +133,12 @@ export function rowTracks(spans: readonly ({ start: number; end: number } | null
 export type Grip = 'move' | 'start' | 'end';
 
 /** The item changed by a drag of `grip` over `seconds`. */
-export function draggedItem(item: LaidItem, parts: readonly LaidPart[], grip: Grip, seconds: number, end?: number, latest?: number): LaidItem {
+export function draggedItem(item: LaidItem, parts: readonly LaidPart[], grip: Grip, seconds: number, end?: number, latest?: number, fileLength?: number): LaidItem {
   const span = laidSpan(item, parts, end);
   if (span === null) return item;
   if (grip === 'move') return placeLaidAt(item, parts, Math.max(0, span.start + seconds), latest);
   if (grip === 'start') return moveLaidStart(item, parts, span.start + seconds, end);
-  return setLaidDuration(item, span.end + seconds - span.start);
+  return setLaidDuration(item, span.end + seconds - span.start, fileLength);
 }
 
 /** A press of an arrow key moves a bar this far; with Shift, the larger step. */
@@ -173,8 +173,8 @@ export function barKeyOf(press: BarKeyPress): { what: BarKeyWhat; step: number }
 }
 
 /** The item a time key leaves: moved, its start moved, or its length changed by `step` seconds. */
-export function keyedItem(item: LaidItem, parts: readonly LaidPart[], what: Exclude<BarKeyWhat, 'order'>, step: number): LaidItem {
-  return draggedItem(item, parts, what === 'move' ? 'move' : what === 'head' ? 'start' : 'end', step);
+export function keyedItem(item: LaidItem, parts: readonly LaidPart[], what: Exclude<BarKeyWhat, 'order'>, step: number, fileLength?: number): LaidItem {
+  return draggedItem(item, parts, what === 'move' ? 'move' : what === 'head' ? 'start' : 'end', step, undefined, undefined, fileLength);
 }
 
 /**

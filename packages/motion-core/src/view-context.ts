@@ -1,6 +1,6 @@
 import { isPlainObject, utf8Bytes } from './json.ts';
 import { MAX_FILM_SECONDS } from './limits.ts';
-import { isPageOnlyPath } from './names.ts';
+import { isPageOnlyPath, SOURCE_SELECTION_PATH } from './names.ts';
 import { readRatioName } from './shape-ratio.ts';
 import type { PlaySeconds } from './units.ts';
 
@@ -64,6 +64,7 @@ export interface VideoViewOptions {
 
 /** A page record's path in the first version (`modules/recut.json`) or another (`version-edits/<id>.recut.json`). */
 function isHandEditPath(path: string): boolean {
+  if (path === SOURCE_SELECTION_PATH) return false;
   if (isPageOnlyPath(path)) return true;
   const match = /^version-edits\/([a-z][a-z0-9]{0,15})\.(.+)$/.exec(path);
   return match !== null && isPageOnlyPath(`modules/${match[2]}`);

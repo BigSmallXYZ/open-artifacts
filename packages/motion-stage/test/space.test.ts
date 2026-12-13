@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { cells } from '../src/runtime/look/canvas-sample.ts';
 import { SpaceScan, cutText, figuresIn, readSeconds, spaceStep, wordsIn, type SpaceFrame, type SpaceLine } from '../src/runtime/look/space.ts';
 
 const frame = (over: Partial<SpaceFrame> = {}): SpaceFrame => ({
@@ -92,6 +93,22 @@ test('a still stretch longer than a bar', () => {
   const still = frame({ lines: [line('Hold')] });
   const said = scan(10, (t) => (t < 4 ? still : frame({ lines: [line('Hold')], shows: still.shows.map((c, i) => c + (i < 20 ? Math.round(t * 5) : '')) })), 0.5, true);
   assert.deepEqual(said, ['nothing moves from 0.00 s, scene one: nothing arrives, turns or changes place for 3.8 s, more than a bar.']);
+});
+
+test('a fixed canvas can contain an animation, but plain fills and held frames stay still', () => {
+  const pixels = new Uint8ClampedArray(10 * 5 * 4);
+  const compare = () => cells(pixels, 2, 1);
+  assert.deepEqual(compare(), ['', '']);
+  pixels.fill(255);
+  assert.deepEqual(compare(), ['', '']);
+  pixels[0] = 0;
+  const left = compare();
+  assert.ok(left[0]);
+  assert.equal(left[1], '');
+  assert.deepEqual(compare(), left);
+  pixels[0] = 255;
+  pixels[20] = 0;
+  assert.deepEqual(compare(), ['', left[0]]);
 });
 
 test('a screen cut by the frame names its edges', () => {

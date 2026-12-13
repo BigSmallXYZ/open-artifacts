@@ -193,3 +193,124 @@ test('W.layer paints once per pixel scale and keeps it on W.painted', () => {
   );
   assert.ok((W as { painted?: unknown }).painted instanceof Map);
 });
+
+function motionSample(x: unknown, cam: unknown = 0) {
+  const { global, deps } = setUp([{ id: 'lake', dur: 4 }]);
+  const used = new Set<string>();
+  const frames: ThingPlace[] = [];
+  const settings: Record<string, number> = {};
+  Object.assign(deps, {
+    adjustment: (name: string) => settings[name] ?? 0,
+    mark: (id: string) => used.add(id),
+  });
+  global.W = { plan: { scenes: [{ id: 'lake', cam: { x: cam }, things: [{ id: 'dot', at: [0, 5, 8, 8], x }] }] } };
+  const W = global.W as Runner;
+  const bg: PlanGround = { thing: () => (place) => frames.push(place) };
+  const render = W.run?.(deps.kit(), 'lake', bg) as (t: number) => void;
+  const sample = (t: number) => {
+    frames.length = 0;
+    render(t);
+    return frames.at(-1)!.x;
+  };
+  return { used, settings, frames, sample, W };
+}
+
+test('reports actual object movements at the first frame without counting camera keys', () => {
+  const camera = [
+    [0, 0, 'outCubic'],
+    [1, 80],
+  ];
+  const fixed = motionSample(200, camera);
+  fixed.sample(0);
+  assert.equal(fixed.used.size, 0);
+  const animated = motionSample(camera);
+  animated.sample(0);
+  assert.deepEqual([...animated.used].sort(), ['_bounce', '_ease', '_trails']);
+  animated.settings._trails = 1;
+  animated.sample(0.5);
+  assert.equal(animated.frames.filter((p) => p.ghost).length, 5);
+  const moving = motionSample([
+    [0, 20],
+    [1, 40],
+  ]);
+  moving.sample(0);
+  assert.deepEqual([...moving.used], ['_trails']);
+});
+
+test('bounce affects only short eased arrivals, never the lens, linear motion, holds or exits', () => {
+  for (const [mode, end, duration] of [
+    ['linear', 10, 1],
+    ['hold', 10, 1],
+    ['inCubic', 10, 1],
+    ['outQuad', 10, 2],
+    ['outSine', 0, 1],
+  ] as const) {
+    const row = motionSample([
+      [0, 30, mode],
+      [duration, end],
+    ]);
+    const original = row.sample(0.36);
+    row.settings._bounce = 0.88;
+    near(row.sample(0.36), original);
+    assert.equal(row.used.has('_bounce'), false, mode);
+  }
+  const shot = motionSample(1, [
+    [0, 0, 'outCubic'],
+    [1, 14],
+  ]);
+  const clean = shot.sample(0.3);
+  shot.settings._ease = 1;
+  shot.settings._bounce = 1;
+  near(shot.sample(0.3), clean);
+  near(
+    Number(
+      shot.W.key?.(
+        [
+          [0, 0],
+          [1, 2],
+        ],
+        0.3,
+      ),
+    ),
+    0.6,
+  );
+  const snap = motionSample([
+    [0, 0, 'outQuad'],
+    [1, 16],
+  ]);
+  snap.settings._bounce = 1;
+  assert.ok(snap.sample(0.35) > 16);
+  assert.equal(snap.sample(1), 16);
+});
+
+test('an authored camera and a runner use the same lens, with a single correction per read', () => {
+  const { global, deps } = setUp([{ id: 'lake', dur: 4 }]);
+  const calls: boolean[] = [];
+  deps.lens = (id, t, view, explicit) => {
+    assert.equal(id, 'lake');
+    assert.equal(t, 1);
+    calls.push(explicit);
+    return { ...view, x: view.x + 7 };
+  };
+  global.W = { plan: { scenes: [{ id: 'lake', cam: { x: 13 }, things: [{ id: 'dot', at: [50, 100, 30, 10] }] }] } };
+  const W = global.W as Runner;
+  const dots: ThingPlace[] = [];
+  const bg: PlanGround = { thing: () => (spot) => dots.push(spot) };
+  const render = W.run?.(deps.kit(), 'lake', bg) as (t: number) => void;
+  assert.deepEqual(W.cam?.('lake', 1), { x: 20, y: 0, zoom: 1 });
+  render(1);
+  assert.deepEqual(calls, [true, false]);
+  near(dots[0]!.x, 30);
+});
+
+test('a sharper arrival reaches the overshoot earlier', () => {
+  const { settings, sample } = motionSample([
+    [0, 0, 'outCubic'],
+    [1, 30],
+  ]);
+  settings._bounce = 0.9;
+  const slow = sample(0.14);
+  settings._ease = 1;
+  assert.ok(sample(0.14) > slow);
+  near(sample(1), 30);
+});

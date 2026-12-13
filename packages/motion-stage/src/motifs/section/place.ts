@@ -1,5 +1,6 @@
 import { drawThings } from '../draw/index.ts';
 import { easeInOut, easeOut, isRecord, listOf, mix, within } from './basics.ts';
+import { cast } from './cast.ts';
 import { combine, landing, leaving } from './motion.ts';
 import { fitted, grid, rectCss } from './rects.ts';
 import type { Rect } from './rects.ts';
@@ -15,7 +16,7 @@ export function place(ctx: Ctx): void {
   const given = listOf(o['shots']);
   const shots: Options[] = (given.length > 0 ? given : [o]).map((q) => (isRecord(q) ? q : {}));
   if (shots.some((q) => ['back', 'row', 'hang', 'pile', 'screen', 'people'].every((k) => q[k] == null && (k !== 'back' || o['back'] == null))))
-    ctx.fail('place takes shots: a list of { back, row, hang, pile, days, deep, burst, screen }, each with more than days or a burst.');
+    ctx.fail('place takes shots: a list of { back, row, hang, pile, days, deep, burst, screen, people }, each with more than days or a burst.');
   const room = Math.max(1, Math.min(3, Math.floor(B / 4)));
   if (shots.length > room) ctx.said(`has time for ${room} shots; it got ${shots.length}.`);
   const used = shots.slice(0, room);
@@ -170,6 +171,7 @@ export function place(ctx: Ctx): void {
         });
       }
     }
+    cast(ctx, q, pic, s0, shot);
     if (q['screen'] != null) {
       const side = ctx.dir === 'left' ? 'left' : 'right';
       const roomR: Rect = { x: side === 'right' ? W * 0.62 : W * 0.04, y: pic.y + pic.h * 0.04, w: W * 0.34, h: pic.h * 0.92 };

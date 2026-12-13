@@ -58,6 +58,7 @@ import { cmdStills } from './stills-cli.ts';
 import { cmdMeasure, cmdMeasureCompare } from './measure-cli.ts';
 import { ShowArgsError, showArgsOf, showPlaceOf } from './show.ts';
 import { cmdUpgrade } from './upgrade-cli.ts';
+import { keepMotionPicture } from './motion-pictures.ts';
 import { motionUploadNext, motionUploadProblem } from './motion.ts';
 import { readEdits } from './agent.ts';
 import { SheetRefusalError } from '@openartifactsai/sheets-core';
@@ -314,6 +315,7 @@ async function cmdUpload(args: Args): Promise<void> {
     if (tooLarge !== null) throw new UsageError(tooLarge);
     const groupKey = isSystem ? await prepareSystemUpload(root, group, name, bytes.length) : assetKey(group ?? '');
     const blob = await store.putBlob(bytes, mimeOf(name));
+    if (detected === 'motion' && blob.contentType === 'image/jpeg') keepMotionPicture(store, blob.id);
     // A doc remembers who added each file and when: the agent's go in as the owner's, held back from deleting a while.
     if (detected === 'docs') noteUpload({ root: docDirOf(root) }, new WorkspaceDirectory(root), blob.id, 'owner');
     if (group === undefined) {

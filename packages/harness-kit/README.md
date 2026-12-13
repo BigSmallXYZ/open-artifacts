@@ -204,7 +204,9 @@ It answers `skill.get` (the protocol's template for your caps) and `commands.lis
   `onSaved` and `saved` give the page's save state, `onModelUse` and `onModelNotice` what the hidden Shell bar's AI
   mark and notice would show, `sidebar`, `setSidebar` and `onSidebar` let a page hide and show the app's sidebar with
   its own side panel) and
-  `embedLibrary` (the home page). Reference: [docs/spec/embed.md](../../docs/spec/embed.md).
+  `embedLibrary` (the home page). Store each artifact's `onPlace` hash intact and replay it with `goto(hash)`.
+  This preserves a Motion version and watch mode. Clear the previous place on an empty hash.
+  Reference: [docs/spec/embed.md](../../docs/spec/embed.md).
 - `./legacy` (also exported from `.`): the names from before 0.23, when Open Artifacts was "Open Artifact", that
   installs still use. `adoptLegacyEnv(env)` copies each `OPEN_ARTIFACT_*` variable to its `OPEN_ARTIFACTS_*` name when
   that one is unset (call it first thing in a process's entry; `ensureDaemon` and `createHarness` also read both).

@@ -108,7 +108,7 @@ oa.on('event', (event) => { if (event.type === 'embed/origins') update(event); }
 | `onNewSession({ prompt, artifact })` | `new_session` | 用这个提示新建会话（或放进输入框） |
 | `onOpenSession({ session, harness, artifact })` | `open_session` | 显示拥有该作品的会话（没有时 `session` 为 `null`） |
 | `onCommentSent({ text })` | `comment_summon` | 可以显示会话；评论本身会以唤醒的形式到达 |
-| `onPlace({ artifact, hash })` | `place` | 保存这个片段；之后用 `goto(hash)` 发回去 |
+| `onPlace({ artifact, hash })` | `place` | 保存完整片段，下次用 `goto(hash)` 发回。例如 `#version-vnight1-watch` 会打开该 Motion 版本并隐藏工具。`hash` 为空时清除旧位置。 |
 | `onClose` | `close` | 隐藏面板（有 `home: true` 时，回到你的作品库） |
 | `onOpenExternal(url)` | `open_external` | 按你的方式打开一个 `http(s)` 链接（默认 `window.open`） |
 | `onOpenBrowser(url)` | `open_browser` | 在电脑的浏览器里打开 Shell 的地址；给了它就设置 `caps.browser` |

@@ -7,6 +7,8 @@ export interface OfflineAsset {
   mime: string;
   w: number;
   h: number;
+  dur?: number;
+  preview?: { at: number; dur: number };
   base64?: string;
   url?: string;
 }

@@ -11,7 +11,7 @@ export interface LayerSolo {
 export type * from './layers.ts';
 
 /** Bumped when a message changes shape; the host refuses a stage that says another. */
-export const STAGE_PROTOCOL_VERSION = 2;
+export const STAGE_PROTOCOL_VERSION = 3;
 
 /**
  * The one message the host posts to the frame's window, on the frame's load, carrying the port every later message
@@ -36,6 +36,10 @@ export interface StageAsset {
   mime: string;
   w: number;
   h: number;
+  dur?: number;
+  /** Detached media for a frame without the page's origin. */
+  media?: Blob;
+  preview?: { at: number; dur: number };
   bytes?: ArrayBuffer;
   url?: string;
   /** An italic font file drawn from an upright stand-in: its faces are declared upright. */
@@ -74,6 +78,10 @@ export interface StageFilm {
   script: string;
   modules: StageModule[];
   assets: StageAsset[];
+  /** All uses of these files play without their original sound. */
+  silentMedia?: string[];
+  /** Video references this viewer needs to reconnect. */
+  unlinked?: string[];
   faces: StageFaces | null;
   /** null: this viewer gets no narration, so narration.js is not read. */
   narration: NarrationLimits | null;
@@ -115,6 +123,8 @@ export type SceneState = 'todo' | 'failed' | 'rough' | 'final';
 export interface SceneReport {
   id: string;
   state: SceneState;
+  /** Optional adjustments used in this scene's first draw. */
+  effects?: string[];
   /** A failed scene: why, with `n` of a scene's file its place in the list (from 1). */
   why?: SceneFault;
   /** A failed scene: the shared module that failed first, before it. */
@@ -135,7 +145,18 @@ export interface SceneEntrance {
   held: boolean;
 }
 
+export interface PictureCaption {
+  from: PlaySeconds;
+  to: PlaySeconds;
+  text: string;
+  lang?: string;
+}
+
 export interface StageMeta {
+  narrators?: import('@openartifactsai/motion-core').Narrators;
+  /** Timed words in drawing order. Kept even when their display is turned off. */
+  captionCues?: PictureCaption[];
+  captionsOff?: boolean;
   width: number;
   height: number;
   fps: 24 | 30 | 60;
@@ -296,6 +317,7 @@ export type HostToStage =
       readFx: boolean;
       smooth: boolean;
       lift?: boolean;
+      captions?: boolean;
       check?: boolean;
       toDraw?: PlaySeconds[];
       /** A look's scan of how a reel uses its frame: `read` this frame into it, `end` the scan (what is left is said). */
@@ -324,10 +346,12 @@ export type HostToStage =
    */
   | { type: 'retouch'; record: RetouchedRecord | null }
   /** A record of what is laid over the film (modules/laid.json, parsed), tried at once on the moment on show; null: the one it loaded with. */
+  | { type: 'captions'; show: boolean | null }
   | { type: 'laid'; record: LaidRecord | null }
   /** How the film itself draws the thing `id` names in the stretch on show; `t`: the moment on show, if not the last asked. */
   | { type: 'look'; seq: number; id: string; t: PlaySeconds | null; face?: true }
   /** A person's titles (modules/hand-titles.json, its text), drawn over the film from now on. null: none. */
+  | { type: 'tune'; text: string | null }
   | { type: 'titles'; text: string | null }
   /** Words being typed on the picture; null: none any more. */
   | { type: 'typing'; ask: TypingAsk | null }

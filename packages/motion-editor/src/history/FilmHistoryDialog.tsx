@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/labels.ts';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { HAND_TITLES_MODULE, filmModule, playSeconds, readFilmVersions, retouchedWithPaletteLinks, versionFilmDocuments, versionOrder } from '@openartifactsai/motion-core';
 import type { HistoryCapability } from '@openartifactsai/runtime';
@@ -28,7 +29,7 @@ function SavedPlayer({ documents }: { documents: FilmDocuments }): ReactElement 
     const stage = new StageController({
       runtime,
       origin: 'opaque',
-      title: 'Saved film',
+      title: uiText('Saved film'),
       events: {
         ready: ({ meta }) => {
           const t = stillTime(meta);
@@ -48,7 +49,7 @@ function SavedPlayer({ documents }: { documents: FilmDocuments }): ReactElement 
     const { builtin, fetcher, stored } = pageFontsIo;
     void viewStageFilm(documents, { builtin, fetcher, stored }).then((built) => {
       if (player.current !== stage) return;
-      if (!built) return setError('No animation in this version.');
+      if (!built) return setError(uiText('No animation in this version.'));
       const { source, records } = built;
       setMissing([...built.missing, ...source.problems.map(({ path }) => path)]);
       stage.retouch(retouchedWithPaletteLinks(records.retouched, records.recolored?.colors ?? [], filmColors(source)));
@@ -97,11 +98,11 @@ function SavedPlayer({ documents }: { documents: FilmDocuments }): ReactElement 
 
   return <>
     <div ref={host} inert className="pointer-events-none relative min-h-0 flex-1 overflow-hidden bg-stage" />
-    {missing.length > 0 && <p role="status" className="max-h-16 overflow-auto text-xs">Missing or unreadable: {missing.join(', ')}</p>}
-    {error || duration === null ? <p role="status">{error || 'Loading animation\u2026'}</p> :
+    {missing.length > 0 && <p role="status" className="max-h-16 overflow-auto text-xs">{uiText('Missing or unreadable:')} {missing.join(', ')}</p>}
+    {error || duration === null ? <p role="status">{error || uiText('Loading animation\u2026')}</p> :
       <div className="flex items-center gap-2">
-        <Button size="sm" onClick={() => playing ? seek(time) : setPlaying(true)}>{playing ? 'Pause' : 'Play from start'}</Button>
-        <input aria-label="Preview time" className="min-w-0 flex-1" type="range" min={0} max={duration} step={0.01} value={time} onChange={(event) => seek(event.target.valueAsNumber)} />
+        <Button size="sm" onClick={() => playing ? seek(time) : setPlaying(true)}>{playing ? 'Pause' : uiText('Play from start')}</Button>
+        <input aria-label={uiText('Preview time')} className="min-w-0 flex-1" type="range" min={0} max={duration} step={0.01} value={time} onChange={(event) => seek(event.target.valueAsNumber)} />
         <span className="text-xs tabular-nums">{time.toFixed(1)} / {duration.toFixed(1)} s</span>
       </div>}
   </>;
@@ -119,13 +120,13 @@ function SavedFilm({ history, n }: { history: HistoryCapability; n: number }): R
     );
     return () => { active = false; };
   }, [history, n]);
-  if (!stored) return <p role="status">{error || 'Loading version\u2026'}</p>;
+  if (!stored) return <p role="status">{error || uiText('Loading version\u2026')}</p>;
   const versions = readFilmVersions(stored);
   const title = stored.get('film/meta')?.title;
-  return <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 text-sm" aria-label="Read-only film preview">
+  return <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 text-sm" aria-label={uiText('Read-only film preview')}>
     <div className="flex items-center gap-2">
       <span className="flex-1 truncate">Version {n}{typeof title === 'string' && ` \u00b7 ${title}`}</span>
-      {versions.records.length > 0 && <select aria-label="Film cut" value={cut ?? ''} onChange={(event) => setCut(event.target.value || null)}>
+      {versions.records.length > 0 && <select aria-label={uiText('Film cut')} value={cut ?? ''} onChange={(event) => setCut(event.target.value || null)}>
         {versionOrder(versions).map((id) => <option key={id ?? ''} value={id ?? ''}>
           {versionLabel(versions, id, 'Original', (index) => `Cut ${index}`)}
         </option>)}
@@ -145,7 +146,7 @@ function HistoryContents({ history }: { history: HistoryCapability }): ReactElem
         onPreview={setPreview} onRestored={clearUndo} className={preview === null ? 'min-w-0 flex-1' : 'w-72 max-w-full shrink max-sm:h-1/2 max-sm:w-full'} />
       {preview !== null && <SavedFilm key={preview} history={history} n={preview} />}
     </div>
-    {canRestore && <p className="mt-2 text-xs text-fg-muted">Restoring creates a new version and keeps the current one in history.</p>}
+    {canRestore && <p className="mt-2 text-xs text-fg-muted">{uiText('Restoring creates a new version and keeps the current one in history.')}</p>}
   </>;
 }
 
@@ -154,7 +155,7 @@ export function FilmHistoryDialog(): ReactElement | null {
   const title = useFilm((s) => s.film?.meta?.title);
   const history = open && session().history;
   if (!history) return null;
-  return <Dialog open onOpenChange={(open) => useFilmHistory.setState({ open })} title={title || 'Saved versions'} className="w-[min(64rem,calc(100vw-2rem))]">
+  return <Dialog open onOpenChange={(open) => useFilmHistory.setState({ open })} title={title || uiText('Saved versions')} className="w-[min(64rem,calc(100vw-2rem))]">
     <HistoryContents history={history} />
   </Dialog>;
 }

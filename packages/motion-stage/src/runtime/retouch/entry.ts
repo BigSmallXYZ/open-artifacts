@@ -1,6 +1,7 @@
 import type { Corner, Key, Value } from './look.ts';
 
 export interface Pair {
+  all?: 1;
   was: Value;
   v: Value;
 }

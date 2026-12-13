@@ -11,6 +11,7 @@ import { AudioLines, EyeOff, Lock, Undo2, Volume2, VolumeX } from 'lucide-react'
 import { create } from 'zustand';
 import { cn } from '@openartifactsai/ui';
 import {
+  semitoneRate,
   isTitleStackId,
   laidItemsOffTimeline,
   laidLatestStart,
@@ -31,6 +32,7 @@ import {
 } from '@openartifactsai/motion-core';
 import { useComments } from '../comments/comments.ts';
 import { pause, seekTo } from '../engine/actions.ts';
+import { playbackRef, previewFor } from '../footage/files.ts';
 import { useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { editingShown, useWorking } from '../stores/working.ts';
@@ -108,6 +110,7 @@ function pressBar(event: ReactPointerEvent<HTMLElement>, item: LaidItem, parts: 
   selectLaid(item.id);
   const end = laidEndNow();
   const latest = laidLatestStart(parts, shownLaid().items, item);
+  const length = useFilm.getState().film?.assets.find((a) => a.name === item.asset)?.dur;
   const span = laidSpan(item, parts, end);
   if (span !== null) {
     const t = usePlayback.getState().time;
@@ -139,8 +142,8 @@ function pressBar(event: ReactPointerEvent<HTMLElement>, item: LaidItem, parts: 
     last = e;
     if (useBarTip.getState().id !== item.id) useBarTip.setState({ id: item.id, what: grip });
     const seconds = at(e);
-    previewItem(item.id, (now) => draggedItem(now, parts, grip, seconds, end, latest));
-    carry?.move(e.clientY, laidSpan(draggedItem(item, parts, grip, seconds, end, latest), parts, end));
+    previewItem(item.id, (now) => draggedItem(now, parts, grip, seconds, end, latest, length));
+    carry?.move(e.clientY, laidSpan(draggedItem(item, parts, grip, seconds, end, latest, length), parts, end));
   };
   const stop = (e: PointerEvent): void => {
     target.removeEventListener('pointermove', onMove);
@@ -153,14 +156,25 @@ function pressBar(event: ReactPointerEvent<HTMLElement>, item: LaidItem, parts: 
     const seconds = at(e);
     if (carry !== null && spot !== null) {
       const make = (record: LaidRecord): LaidRecord =>
-        carry.drop({ ...record, items: record.items.map((each) => (each.id === item.id ? draggedItem(each, parts, grip, seconds, end, latest) : each)) }, spot);
+        carry.drop(
+          {
+            ...record,
+            items: record.items.map((each) => (each.id === item.id ? draggedItem(each, parts, grip, seconds, end, latest, length) : each)),
+          },
+          spot,
+        );
       changeLaid(seconds === 0 ? words.ORDER_LAID : words.MOVE_LAID, make, rowSaid(make(laidNow()), item.id));
       return;
     }
-    const next = draggedItem(item, parts, grip, seconds, end, latest);
+    const next = draggedItem(item, parts, grip, seconds, end, latest, length);
     const span = laidSpan(next, parts, laidEndNow({ ...shownLaid(), items: [next] }, parts));
     const said = span === null ? undefined : grip === 'move' ? words.startsAt(span.start) : words.span(nameOf(item), span.start, span.end);
-    changeItem(item.id, grip === 'move' ? words.MOVE_LAID : words.TRIM_LAID, (now) => draggedItem(now, parts, grip, seconds, end, latest), said);
+    changeItem(
+      item.id,
+      grip === 'move' ? words.MOVE_LAID : words.TRIM_LAID,
+      (now) => draggedItem(now, parts, grip, seconds, end, latest, length),
+      said,
+    );
   };
   if (carry !== null) carry.onScroll(() => last !== null && onMove(last));
   target.addEventListener('pointermove', onMove);
@@ -326,7 +340,8 @@ function barKeys(event: ReactKeyboardEvent<HTMLElement>, item: LaidItem, parts: 
     next = { id: item.id, what: 'order', item: now, by };
     previewLaid(rowMoved(record, item.id, by));
   } else {
-    const changed = keyedItem(base?.item ?? now, parts, key.what, key.step);
+    const length = useFilm.getState().film?.assets.find((a) => a.name === item.asset)?.dur;
+    const changed = keyedItem(base?.item ?? now, parts, key.what, key.step, length);
     // Moved and trimmed in one run, it is called a move.
     next = { id: item.id, what: base !== null && base.what !== key.what ? 'move' : key.what, item: changed, by: 0 };
     previewItem(item.id, () => changed);
@@ -337,10 +352,26 @@ function barKeys(event: ReactKeyboardEvent<HTMLElement>, item: LaidItem, parts: 
 /** Writes a run of arrow presses still on show, before something else changes the record. */
 export const flushLaidKeys = (): void => commitHeld();
 
-const Wave = memo(function Wave({ asset, from, dur, px, level }: { asset: string | undefined; from: number; dur: number; px: number; level: number }): ReactElement | null {
+const Wave = memo(function Wave({
+  asset,
+  from,
+  dur,
+  px,
+  level,
+  original,
+}: {
+  original?: boolean;
+  asset: string | undefined;
+  from: number;
+  dur: number;
+  px: number;
+  level: number;
+}): ReactElement | null {
   const wave = useWave(asset);
+  const file = useFilm((s) => original && s.film?.assets.find((a) => a.name === asset));
+  const offset = file ? (previewFor(file)?.at ?? 0) : 0;
   const count = waveBarCount(px);
-  const path = useMemo(() => (wave === null || count === 0 ? '' : wavePath(waveBars(wave, from, dur, count, level))), [wave, from, dur, count, level]);
+  const path = useMemo(() => (wave === null || count === 0 ? '' : wavePath(waveBars(wave, from - offset, dur, count, level))), [wave, from, offset, dur, count, level]);
   if (path === '') return null;
   return (
     <svg aria-hidden="true" data-laid-wave="" viewBox={`0 0 ${count * WAVE_BAR_PX} 1`} preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full opacity-70">
@@ -378,9 +409,23 @@ function Tile({ asset, second, width, height, read, shown, onFlat }: { asset: st
   return <canvas ref={canvas} aria-hidden="true" className="h-full shrink-0" style={{ width }} />;
 }
 
-const VideoTiles = memo(function VideoTiles({ asset, from, dur, px, height }: { asset: string; from: number; dur: number; px: number; height: number }): ReactElement | null {
+const VideoTiles = memo(function VideoTiles({
+  asset: name,
+  from,
+  dur,
+  px,
+  height,
+}: {
+  asset: string;
+  from: number;
+  dur: number;
+  px: number;
+  height: number;
+}): ReactElement | null {
   const playing = usePlayback((s) => s.playing);
   const dragging = useLaidUi((s) => s.draft !== null);
+  const file = useFilm((s) => s.film?.assets.find((item) => item.name === name));
+  const asset = file ? playbackRef(file) : name;
   const [ratio, setRatio] = useState<number | null>(() => tileRatio(asset));
   useEffect(() => {
     if (ratio !== null) return;
@@ -710,8 +755,24 @@ export function SoundRow({ context }: { context: LaneContext }): ReactElement | 
         const span = laidSpan(item, parts, end);
         const px = span === null ? 0 : (span.end - span.start) * context.pxPerSecond;
         return (
-          <Bar key={item.id} item={item} parts={parts} context={context} locked={locked} track={track[index]} tracks={count} height={SOUND_TRACK_HEIGHT}>
-            <Wave asset={item.asset} from={item.from ?? 0} dur={span === null ? 0 : span.end - span.start} px={px} level={item.level ?? 1} />
+          <Bar
+            key={item.id}
+            item={item}
+            parts={parts}
+            context={context}
+            locked={locked}
+            track={track[index]}
+            tracks={count}
+            height={SOUND_TRACK_HEIGHT}
+          >
+            <Wave
+              original
+              asset={item.asset}
+              from={item.from ?? 0}
+              dur={span === null ? 0 : (span.end - span.start) * semitoneRate(item.pitch)}
+              px={px}
+              level={item.level ?? 1}
+            />
           </Bar>
         );
       })}

@@ -3,10 +3,11 @@
 The score is data. `S` only records notes and effects against the same timeline the picture uses, the player synthesizes it
 in sync, and Export renders the same events into the file.
 
-A voiceover is not part of the score. If they asked for one, or to use an audio recording or music file of theirs, the close
-says there is none, in the words of `reference/voice.md` (read it if it isn't in this conversation). Where the film
-speaks, voice.md's close for a film that speaks stands instead of the voiceover's sentence; one about their recording or
-music file stays.
+Keep the score, recorded takes, imported files and the audio inside clips separate. Read
+`reference/voice.md` for a requested narrator, a script or a recording supplied by the person.
+Check the editor's mix and existing placements in `reference/by-hand.md` before writing new notes.
+When they want their own song, leave that stretch open and explain how to place it from Media.
+A clip marked for a music check can stay silent until the owner has reviewed it. Preserve that decision.
 
 ## A song first, then the cut
 
@@ -14,6 +15,12 @@ Music is what carries the film. Compose it the way a producer makes a 30-second 
 continuous piece from its first bar to its last. If the cut follows the music, write the song ahead of the plan
 (finalize.md). Allow 5 to 10 KB for it. If they name a style, instrument, key or mood, that beats both the lookups and
 the sound choices below.
+
+When a design system sets the film's direction, start with the simple loop. Take tempo and swing
+from the mood in `reference/design-systems.md`. Step through the band table from the assigned
+number, skipping 0, 3, 6, a sound at odds with the mood and any line-up already used by a variation.
+Hold back on effects. Resolve on the logo once. For a launch in the Hype style, a sizzle, story,
+serious subject or a film timed by `reference/moves.md`, follow that film's own score direction.
 
 **Before writing, sketch a song sheet in thought:** the key and its color (below); the style (an upbeat film picks it
 by tempo, below; a calm one takes the simple loop) and the two or three sounds that define it; and one line per
@@ -154,10 +161,47 @@ S.master({ fadeOut: 2, loudness: -16 });
 });
 ```
 
-The example is one bar, only to show the calls: don't reuse its notes, sounds or tempo. Each scene gets exactly one
-`S.scene`, which plays that scene's share of the song (no `S.scene`, no sound in that scene; a scene lasting half a bar
-still plays its eight 16ths, counting from 0). One call of `n(track, beat, length in beats, MIDI note or null,
-loudness 0 to 1, instrument)` makes one note. There are seven tracks: lead, keys, pad, bass, drums, fx and air.
+Use this bar to learn the calls. Write the film's own notes. In `n(track, beat, beats, pitch, level, sound)`
+both time values are in beats, pitch can be a MIDI number, a chord or `null`, and level runs from 0 to 1.
+
+### Keep the groove through a cut
+
+Count bars from the film's opening. A cut halfway through bar 3 leaves the second half for the next
+scene. Schedule each onset exactly once. A held note can ring into the next scene. Here is a bass
+pattern in eighth notes that works even when the first cut falls after beat 6. Use the real scene ids
+in playing order, changing the arrangement for each section.
+
+```js
+kit.score((S, T) => {
+  S.tempo(108)
+  const order = ['field', 'basket', 'sky']
+  const bass = [41, 48, 46, 43]
+  for (let i = 0; i < order.length; ++i) {
+    const start = T[order[i]]
+    const end = T[order[i + 1] ?? 'END']
+    if (!Number.isFinite(start) || !Number.isFinite(end)) continue
+    const first = Math.round(S.toBeat(start))
+    const limit = Math.round(S.toBeat(end))
+    S.scene(start, (n, at) => {
+      for (let half = first * 2; half < limit * 2; ++half) {
+        const beat = half / 2 - first
+        const root = bass[Math.floor(half / 8) % bass.length]
+        if (half % 8 === 0) n('bass', beat, 1.5, root, .46, 'ebass')
+        if (half % 8 === 5) n('bass', beat, .4, root + 7, .33, 'ebass')
+        if (i > 0) n('drums', beat, .2, null, half % 2 ? .16 : .23, 'hat')
+      }
+      if (order[i] === 'basket') n('fx', at(.22), .25, null, .27, 'toggle')
+    })
+  }
+})
+```
+
+Check every `T` lookup after renaming, moving or removing scenes. A missing start skips that group.
+An invalid time or calculated beat can drop the cue and produce a warning. Write `0` explicitly for
+a sound that belongs at the opening. Use `at(seconds)` within a scene for a hit that follows the
+picture more closely than the beat.
+
+### Instrument names
 
 - On lead, keys, pad or bass (pitched): bell, box, brass, bassoon, celesta, chime, flute, glass, glock, harp, harpsi,
   horn, kazoo, koto, marimba, organ, pad, pan, pizz, rhodes, saw, strings, sub, tuba, uke, upright, vibes, wow.
@@ -167,7 +211,17 @@ loudness 0 to 1, instrument)` makes one note. There are seven tracks: lead, keys
 - On air, with no note, for long beds that can run over several scenes and cross-fade where two meet: city, crowd,
   fire, night, rain, room, sea, stream, wind, and hum (which takes a note).
 
-Most loudness values stay under 0.8.
+For a screen action, use `click` for contact, `toggle` when a switch latches, `swipe` for the slide,
+or `page` for paper. A short `typing` note makes a single keystroke. A longer one runs for its
+written length up to eight seconds. Pitch `notify` for a message, `success` for a completed task or
+`error` for a rejected one. A score keeps a common timbre for those sounds. Avoid following a
+confirmation with a second chime.
+
+Keep most levels below .8. Listen at normal volume and check the per-scene sound readings with
+the stills. From the effects row the editor can audition, replace, move, pitch, turn down or mute
+individual cues. Their saved edits follow the original scene, sound, pitch and time, so keep these
+stable on an unrelated revision. Trimmed music, effects and a manually placed sound can each have
+different start times.
 
 **More instruments.** Pitched: accordion, clarinet, ebass (electric bass), eguitar (clean electric), felt (soft
 piano), guitar, mute (muted electric), piano, timpani. Drums: big (a deep film drum), tamb. Fx with no note: click,
@@ -225,8 +279,9 @@ volume belong to the viewer.
 that many seconds into it, for an effect that must hit an exact frame. A list of MIDI notes plays a chord. When the
 film is cut to its music, `S.tempo` gets the number the scenes were cut to, and `W.beat` equals 60 divided by it.
 Otherwise choose a tempo that suits the cut: `S.tempo(bpm, {t0})`, with `t0` the second where beat 0 falls. A film
-that isn't a list of scenes puts `score(S, kit) {…}` on its cut and hands `S.scene` its own times. For typing, play a
-quiet `click` inside `S.scene(0, …)` at `at(t)` for every `t` in `kit.typing.times`. A drum, effect or bed the player
+that isn't a list of scenes puts `score(S, kit) {…}` on its cut and hands `S.scene` its own times.
+For a run of keys give `typing` the whole beat length. For single taps give it a short note at each
+`kit.typing.times` entry. Avoid both if `moves` already sounds the keys. A drum, effect or bed the player
 doesn't know makes no sound. Never try to synthesise speech or words in code.
 
 ## In every film

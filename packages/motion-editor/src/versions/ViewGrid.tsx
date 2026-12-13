@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
-import { Ellipsis, Minus, Plus } from 'lucide-react';
-import { announce } from '@openartifactsai/editor-kit';
+import { Ellipsis } from 'lucide-react';
+import { GridZoom } from './GridZoom.tsx';
 import { maybeSession } from '../host/session.ts';
 import { ToolButton, useExportAllowed } from '@openartifactsai/editor-kit/react';
 import { isComposingKey, Menu, MenuItem, MenuSeparator } from '@openartifactsai/ui';
@@ -10,7 +10,7 @@ import { useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { ParkingLot, parkingPlace } from './film-pool.ts';
 import { Follower } from './follower.ts';
-import { clampZoom, fitGridHigh, GRID_FULL_HIGH, GRID_GAP, GRID_MIN_ZOOM, GRID_NAME_HEIGHT, GRID_RAIL_HEIGHT, GRID_MAX_LIVE, gridBoardWidth, gridBoards, liveBoards, reducedRatio, wheelPan, type GridBoard } from './grid.ts';
+import { fitGridHigh, GRID_CONTROLS, GRID_GAP, GRID_NAME_HEIGHT, GRID_RAIL_HEIGHT, GRID_MAX_LIVE, gridBoardWidth, gridBoards, liveBoards, reducedRatio, type GridBoard } from './grid.ts';
 import { exportOf } from './grid-export.ts';
 import { useHeld } from './held.ts';
 import { pickView, viewDocuments } from './lens.ts';
@@ -20,8 +20,6 @@ import { useViewStill, useViewWash } from './stills.ts';
 import { useCanChange, useStrip } from './use-strip.ts';
 import { VersionGroupItems, ViewWash } from './ViewStrip.tsx';
 import * as words from './words.ts';
-
-const MOST_ZOOM = 4;
 
 /** Boards of the grid that went away, kept playing nothing out of sight in case they come back. */
 const parkedBoards = new ParkingLot<HTMLElement, Follower>(parkingPlace);
@@ -150,8 +148,6 @@ function Grid(): ReactElement {
   const boards = gridBoards(model);
   const fit = fitGridHigh(boards, room);
   const high = fit * zoom;
-  const pct = Math.round((high / GRID_FULL_HIGH) * 100);
-  const most = Math.max(1, (GRID_FULL_HIGH * MOST_ZOOM) / Math.max(1, fit));
   const live = liveBoards(boards, view);
   const liveNow = useRef(live);
   liveNow.current = live;
@@ -172,31 +168,6 @@ function Grid(): ReactElement {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-
-  const zoomBy = (next: (zoom: number) => number): void =>
-    setZoom((current) => {
-      const zoomed = clampZoom(next(current), most);
-      announce(words.zoomPct(Math.round(((fit * zoomed) / GRID_FULL_HIGH) * 100)));
-      return zoomed;
-    });
-
-  useEffect(() => {
-    const element = root.current;
-    if (element === null) return;
-    const wheel = (event: WheelEvent): void => {
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault();
-        return zoomBy((current) => current * Math.exp(-Math.min(60, Math.max(-60, event.deltaY)) * 0.01));
-      }
-      const pan = wheelPan(event);
-      if (pan === null) return;
-      event.preventDefault();
-      element.scrollLeft += pan.x;
-      element.scrollTop += pan.y;
-    };
-    element.addEventListener('wheel', wheel, { passive: false });
-    return () => element.removeEventListener('wheel', wheel);
-  });
 
   useEffect(() => {
     const key = (event: globalThis.KeyboardEvent): void => {
@@ -220,7 +191,15 @@ function Grid(): ReactElement {
   // up through here: only the grid's own background takes them.
   const grab = (event: PointerEvent<HTMLDivElement>): void => {
     const { target, currentTarget } = event;
-    if (event.button !== 0 || !(target instanceof Element) || !currentTarget.contains(target) || target.closest('[data-grid-cell]') !== null) return;
+    if (
+      event.pointerType === 'touch' ||
+      (event.button !== 0 && event.button !== 2) ||
+      !(target instanceof Element) ||
+      !currentTarget.contains(target)
+    )
+      return;
+    if (event.button === 0 && target.closest('[data-grid-cell]')) return;
+    if (event.button === 2) event.preventDefault();
     currentTarget.setPointerCapture(event.pointerId);
   };
   const drag = (event: PointerEvent<HTMLDivElement>): void => {
@@ -232,8 +211,20 @@ function Grid(): ReactElement {
   const rows = boards.length === 0 ? 0 : Math.max(...boards.map((board) => board.row)) + 1;
   return (
     <div data-film-grid="" className="absolute inset-0 z-[8] bg-chrome">
-      <div ref={root} data-grid-pan="" className="absolute inset-0 overflow-auto" onPointerDown={grab} onPointerMove={drag}>
-        <div role="group" aria-label={words.ASPECT_RATIOS} className="flex min-h-full w-max min-w-full flex-col items-center justify-center" style={{ gap: GRID_GAP, padding: GRID_GAP }}>
+      <div
+        ref={root}
+        data-grid-pan=""
+        className="absolute inset-0 overflow-auto"
+        onPointerDown={grab}
+        onPointerMove={drag}
+        onContextMenu={(event) => event.preventDefault()}
+      >
+        <div
+          role="group"
+          aria-label={words.ASPECT_RATIOS}
+          className="flex min-h-full w-max min-w-full flex-col items-center justify-center"
+          style={{ gap: GRID_GAP, padding: GRID_GAP, paddingBottom: GRID_CONTROLS }}
+        >
           {Array.from({ length: rows }, (_, row) => (
             <div key={row} className="flex items-start" style={{ gap: GRID_GAP }}>
               {boards
@@ -327,22 +318,7 @@ function Grid(): ReactElement {
           ))}
         </div>
       </div>
-      <div role="group" aria-label={words.ZOOM} className="absolute bottom-3 left-1/2 z-[1] flex -translate-x-1/2 items-center gap-0.5 rounded-[10px] bg-chrome p-0.5 shadow-chrome">
-        <ToolButton size="md" label={words.ZOOM_OUT} tipSide="top" icon={<Minus />} disabled={zoom <= GRID_MIN_ZOOM} onClick={() => zoomBy((current) => current * 0.8)} />
-        <button
-          type="button"
-          aria-label={words.zoomFit(pct)}
-          onClick={() => {
-            setZoom(1);
-            root.current?.scrollTo({ left: 0, top: 0 });
-            announce(words.zoomPct(Math.round((fit / GRID_FULL_HIGH) * 100)));
-          }}
-          className="h-7 min-w-12 rounded-[8px] px-1.5 text-[13px] tabular-nums hover:bg-chrome-hover"
-        >
-          {words.zoomPct(pct)}
-        </button>
-        <ToolButton size="md" label={words.ZOOM_IN} tipSide="top" icon={<Plus />} disabled={zoom >= most} onClick={() => zoomBy((current) => current * 1.25)} />
-      </div>
+      <GridZoom root={root} fit={fit} zoom={zoom} setZoom={setZoom} current={tabAt} boards={boards} />
     </div>
   );
 }

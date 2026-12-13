@@ -1,3 +1,4 @@
+import { mergeEffects, semitoneRate } from './sound-edits.ts';
 import type { ClipSoundUse } from '../clip-sound.ts';
 import type { PlaySeconds } from '../units.ts';
 import {
@@ -139,7 +140,10 @@ function laidAnchorAt(parts: readonly LaidPart[], time: number): { scene: string
 
 /** The longest the item may last: what is left of its file after where it starts in it, else 300 s. */
 export function laidDurationLimit(item: LaidItem, fileLength?: number): number {
-  const left = !isStillLaidKind(item.kind) && fileLength !== undefined && fileLength > 0 ? Math.max(MIN_LAID_SECONDS, fileLength - (item.from ?? 0)) : MAX_LAID_SECONDS;
+  const left =
+    !isStillLaidKind(item.kind) && fileLength !== undefined && fileLength > 0
+      ? Math.max(MIN_LAID_SECONDS, (fileLength - (item.from ?? 0)) / semitoneRate(item.pitch))
+      : MAX_LAID_SECONDS;
   return Math.min(MAX_LAID_SECONDS, left);
 }
 
@@ -155,17 +159,19 @@ export function moveLaidStart<T extends LaidItem>(item: T, parts: readonly LaidP
   const start = laidStart(item, parts, end);
   if (start === null) return item;
   const from = item.from ?? 0;
-  const earliest = isStillLaidKind(item.kind) ? -Infinity : start - from;
+  const rate = semitoneRate(item.pitch);
+  const earliest = isStillLaidKind(item.kind) ? -Infinity : start - from / rate;
   const wanted = clamp(time, Math.max(0, earliest, start + item.dur - MAX_LAID_SECONDS), start + item.dur - MIN_LAID_SECONDS);
   const placed = placeLaidAt(item, parts, wanted, item.kind === 'video' ? wanted : end - MIN_LAID_SECONDS);
   const moved = (laidStart(placed, parts, end) ?? wanted) - start;
   const next: T = { ...placed, dur: roundLaid(Math.min(MAX_LAID_SECONDS, item.dur - moved)) };
-  if (!isStillLaidKind(item.kind)) next.from = roundLaid(Math.min(MAX_LAID_SECONDS, Math.max(0, from + moved)));
+  if (!isStillLaidKind(item.kind)) next.from = roundLaid(Math.min(MAX_LAID_SECONDS, Math.max(0, from + moved * rate)));
   return next;
 }
 
 export function setLaidFrom<T extends LaidItem>(item: T, from: number, fileLength?: number): T {
-  const most = fileLength !== undefined && fileLength > 0 ? Math.max(0, fileLength - MIN_LAID_SECONDS) : Number.MAX_SAFE_INTEGER;
+  const most =
+    fileLength !== undefined && fileLength > 0 ? Math.max(0, fileLength - MIN_LAID_SECONDS * semitoneRate(item.pitch)) : Number.MAX_SAFE_INTEGER;
   return { ...item, from: roundLaid(clamp(from, 0, most)) };
 }
 
@@ -406,6 +412,26 @@ export function mergeLaid(base: LaidRecord, mine: LaidRecord, theirs: LaidRecord
   const owed = sameJson(base.owed ?? null, mine.owed ?? null) ? theirs.owed : mine.owed;
   delete merged.owed;
   if (owed !== undefined) merged.owed = owed;
+  const fx = mergeEffects(base.fx, mine.fx, theirs.fx);
+  if (fx.length) merged.fx = fx;
+  else delete merged.fx;
+  // Merge a paragraph at a time. An undo must not discard an edit to another scene or
+  // replace a newer draft someone else wrote in the meantime.
+  const script = new Map(Object.entries(theirs.script ?? {}));
+  const original = new Map(Object.entries(base.script ?? {}));
+  const edited = new Map(Object.entries(mine.script ?? {}));
+  for (const key of new Set([...original.keys(), ...edited.keys()])) {
+    if (script.get(key) !== original.get(key)) continue;
+    const text = edited.get(key);
+    if (text === undefined) script.delete(key);
+    else script.set(key, text);
+  }
+  if (script.size) merged.script = Object.fromEntries(script);
+  else delete merged.script;
+  if (base.captions?.off === theirs.captions?.off) {
+    if (mine.captions) merged.captions = mine.captions;
+    else delete merged.captions;
+  }
   // So do the music and the effects.
   for (const band of LAID_BANDS) {
     const kept = sameJson(base[band] ?? null, mine[band] ?? null) ? theirs[band] : mine[band];
@@ -559,7 +585,8 @@ export function planLaid(record: LaidRecord, parts: readonly LaidPart[], assetKi
       at: roundLaid(entry.start) as PlaySeconds,
       dur: roundLaid(entry.end - entry.start),
       second: entry.item.from,
-      rate: 1,
+      rate: semitoneRate(entry.item.pitch),
+      ...(entry.item.pitch ? { pitch: entry.item.pitch } : {}),
     }));
   const order = laidPictureOrder(kept.map((entry) => entry.item), record.stack);
   const byId = new Map(kept.map((entry) => [entry.item.id, entry]));

@@ -1,6 +1,7 @@
 /** What the export dialog offers and advises, worked out from the film and the person's picks. */
 
-import { SEND_SETTINGS, parseCssColor, type VideoFlags } from '@openartifactsai/motion-core';
+import { maybeSession } from '../host/session.ts';
+import { CODE_SETTINGS, SEND_SETTINGS, parseCssColor, type VideoFlags } from '@openartifactsai/motion-core';
 import { fitExportDimensions, storesWholeFrames } from '@openartifactsai/motion-export';
 import type { ExportDimensions, ExportEstimate, GifPresetName, HeldFrames, VideoHeight, VideoQuality } from '@openartifactsai/motion-export';
 import type { SceneReport } from '@openartifactsai/motion-stage';
@@ -13,7 +14,11 @@ export type ExportFormatId = (typeof EXPORT_FORMATS)[number];
 
 /** The formats this page offers: MOV only while its flag is on. */
 export const offeredFormats = (flags: Pick<VideoFlags, 'movExport'> = videoFlags()): readonly ExportFormatId[] =>
-  EXPORT_FORMATS.filter((format) => format !== 'mov' || flags.movExport);
+  EXPORT_FORMATS.filter((format) => {
+    if (format === 'mov') return flags.movExport;
+    if ((format === 'zip' || format === 'html') && CODE_SETTINGS.folder === 'editors') return maybeSession()?.canEdit !== false;
+    return true;
+  });
 
 /** Formats an estimate is made for: the ones drawn frame by frame. */
 export const isMeasured = (format: ExportFormatId): format is 'video' | 'gif' | 'mov' => format === 'video' || format === 'gif' || format === 'mov';

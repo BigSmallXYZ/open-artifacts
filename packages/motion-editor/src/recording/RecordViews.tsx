@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/labels.ts';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera, CircleDot, LoaderCircle, Monitor, Square, Trash2 } from 'lucide-react';
@@ -67,6 +68,9 @@ function RecordingBar({ startedAt, face, longest }: { startedAt: number; face: M
         <span className="tabular-nums text-chrome-muted">
           {clock(seconds)} / {clock(longest)}
         </span>
+        <Button size="sm" onClick={closeRecord} data-discard-recording="">
+          {uiText('Discard')}
+        </Button>
         <Button size="sm" variant="primary" icon={<Square className="size-3.5" />} onClick={stopRecord} autoFocus data-stop-recording="">
           {words.STOP_RECORDING}
         </Button>
@@ -97,6 +101,9 @@ function ChooseDialog(): ReactElement {
         </Button>
         <Button icon={<Camera className="size-4" />} onClick={() => void recordNow('camera')} data-record-camera="">
           {words.RECORD_CAMERA}
+        </Button>
+        <Button icon={<CircleDot className="size-4" />} onClick={() => void recordNow('both')} data-record-both="">
+          {uiText('Screen, camera and microphone')}
         </Button>
       </div>
     </Dialog>

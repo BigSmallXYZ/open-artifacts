@@ -249,6 +249,8 @@ const embed = embedArtifact(this.transport(request.view), {
 
 页面会告诉你人在哪里（`onPlace`）、选中了什么（`context()`，功能 `view.context`），并请你新建或打开会话（`onNewSession`、`onOpenSession`）。它也会说自己的保存状态（`onSaved`），这样关闭会丢失工作的视图前你的应用可以先问人；你的应用有标签页时，`switcher: true` 隐藏 Shell 自己的作品切换。`home: true` 让 Shell 顶栏最前面多一个回到你的作品库的首页按钮（它调用 `onClose`），代替关闭按钮；给了 `onOpenBrowser`，标题菜单里的“在浏览器中打开”会把地址交给你，在电脑的浏览器里打开，适合自己不开标签页的视图。要显示人在你的应用里挑的作品、没有 Agent 发起时，调用 `oa.view(url)`（功能 `view.open`）。[在你的界面里显示页面](integrating/embedding.zh-CN.md) 有完整列表和 webview 检查清单；[Embed 参考](spec/embed.zh-CN.md) 列出每条消息。
 
+按作品保存 `onPlace` 给出的位置片段。把完整片段传给 `goto`，就能保留嵌入的 Motion 影片所选的版本和观看模式。片段为空时，清除这份作品保存的位置。
+
 - **人看到什么：** 页面在聊天旁边打开；**Ask** 进入你的会话；作品库里出现缩略图。
 - **检查：** 你的 `open` 回调接下页面时，`main.mjs` 打印 `opened in-host`；你的视图只加载允许列表里的源。
 

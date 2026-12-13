@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/labels.ts';
 /**
  * Find in the film: the words it shows and says, each with when it is on (as played) and, where it was read, its box
  * on the picture; the matches of a query in reading order; and where the playhead goes for a match. Pure.
@@ -6,6 +7,8 @@
 /** A run of the film's words. */
 export interface FilmWords {
   text: string;
+  title?: string;
+  locked?: boolean;
   from: number;
   to: number;
   /** Film pixels: x, y, width, height; absent where its place is not known. */
@@ -28,7 +31,7 @@ export const WORDS_EDGE_S = 0.15;
 /** Spaces find treats as one: the plain ones and the no-break, figure and narrow no-break spaces. */
 const SPACES = ' \t\n\r\f\u00a0\u2007\u202f';
 const SPACE_RUN = new RegExp(`[${SPACES}]+`, 'g');
-const ALIKE: Record<string, string> = { '\u00a0': ' ', '\u2007': ' ', '\u202f': ' ', 'ς': 'σ', '‘': "'", '’': "'", '“': '"', '”': '"' };
+const ALIKE: Record<string, string> = { '\u00a0': ' ', '\u2007': ' ', '\u202f': ' ', \u03c2: '\u03c3', '\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"' };
 const KATAKANA = /[ァ-ヶ]/;
 
 /** One character as find compares it: lower case, without accents, half width, katakana as hiragana. */
@@ -56,17 +59,18 @@ export function foldForFind(text: string): string {
 export const oneLine = (text: string): string => text.replace(/\s+/g, ' ');
 
 /** Where `query` starts in `text`, compared folded, without overlaps. */
-export function findOffsets(text: string, query: string): number[] {
-  const needle = foldForFind(query.replace(SPACE_RUN, ' '));
+export function findOffsets(text: string, query: string, matchCase = false): number[] {
+  const compare = matchCase ? (s: string) => s : foldForFind;
+  const needle = compare(query.replace(SPACE_RUN, ' '));
   if (needle.trim() === '') return [];
-  const hay = foldForFind(text);
+  const hay = compare(text);
   const found: number[] = [];
   for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + needle.length)) found.push(at);
   return found;
 }
 
 /** Every match of `query` in the film's words, in the order they come. */
-export function filmMatches(words: readonly FilmWords[], query: string): FilmMatch[] {
+export function filmMatches(words: readonly FilmWords[], query: string, matchCase = false): FilmMatch[] {
   const asked = query.slice(0, MAX_QUERY_CHARS).replace(SPACE_RUN, ' ');
   if (asked.trim() === '') return [];
   const seen = new Map<string, number>();
@@ -75,7 +79,12 @@ export function filmMatches(words: readonly FilmWords[], query: string): FilmMat
     .flatMap((words) => {
       const count = seen.get(words.text) ?? 0;
       seen.set(words.text, count + 1);
-      return findOffsets(words.text, asked).map((start) => ({ key: `${count}|${start}|${words.text}`, words, start, length: asked.length }));
+      return findOffsets(words.text, asked, matchCase).map((start) => ({
+        key: `${count}|${start}|${words.text}`,
+        words,
+        start,
+        length: asked.length,
+      }));
     });
 }
 
@@ -98,7 +107,7 @@ export const countShown = (current: number, total: number): string => `${current
 
 /** The count read out: "2 of 5", with the scene where there are scenes; "No matches". */
 export function countSaid(current: number, total: number, place?: string): string {
-  if (total === 0) return 'No matches';
+  if (total === 0) return uiText('No matches');
   const count = `${current} of ${total}`;
   return place === undefined ? count : `${count}, ${place}`;
 }

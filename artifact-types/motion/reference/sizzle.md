@@ -73,9 +73,8 @@ decides, and on how to look at stills, `look.md` does.
 7. **Color is flat and saturated, from their palette**, and it shifts when the story turns. Their pale neutral grounds
    get one chapter at most, unless they asked otherwise. Text on a lifted piece has contrast of 4.5 to 1 or better. Red
    next to black and cream stays a small touch and never leads a chapter.
-8. **If the ask is about people** (a family, children, a team), those people are in the reel through their own photos
-   (`photos`, `hold`). This player does not draw people, and a section given `people` reports that. Nobody the ask names
-   is ever replaced by a card or an object.
+8. **Give people a part.** Preserve real photos in `photos` or `hold`. Use `reference/people.md` and the
+   `people` field of `place` or `free` for fictional illustrated people. Keep the named subject of the film visible.
 9. **Nothing throbs with the kick**, and no flash or cut comes faster than three a second. Sections respect both on
    their own; a `free` chapter has to as well.
 
@@ -129,7 +128,7 @@ decides, and on how to look at stills, `look.md` does.
    after. On `no asset`, or one of their pictures failing to load, `list` the `assets` a single time: fix one that is
    missing or wrongly named, and leave things alone when it is listed. A second look is only for a scene that failed or a
    still that showed harm. Questions about a painted world's light and depth are not for reels.
-8. **Hand over** with SKILL.md's close, using its one extra sentence for whatever you rebuilt or invented (siblings, a
+8. **Hand over** following `reference/second-draft.md` and the closing step in SKILL.md, using its one extra sentence for whatever you rebuilt or invented (siblings, a
    screen). After a mend that followed the last batch, the final line is "If you exported earlier, export again to get
    my latest changes." Should calls run out after the last batch, close anyway and name any harm you couldn't mend;
    should they run out before it, say only that the reel isn't finished and that Continue picks it up. Don't name the
@@ -220,7 +219,7 @@ Each is shown in use in `sizzle-sections.md`.
   `style="…"` in double quotes and no quotes inside a style. Nothing moves by itself: no CSS transitions or animations,
   no timers, no SVG `<animate>`, no animated GIF, WebP or PNG. All of it is drawn from `t`.
 - The page writes its own records in `modules/` (`retyped.json`, `recolored.json`, `refaced.json`,
-  `fetched-fonts.json`, `recut.json`, `laid.json`, `hand-titles.json`, `retouched.json`). Leave them alone, never write or
+  `fetched-fonts.json`, `recut.json`, `tuned.json`, `retouched.json`, `hand-titles.json`, `laid.json` and `clip-music.json`). Leave them alone, never write or
   delete one, and when there is any besides `fetched-fonts.json`, read `by-hand.md` before changing anything.
 
 ## Their reel, not yours

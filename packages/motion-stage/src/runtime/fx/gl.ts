@@ -1,3 +1,5 @@
+import { tables, sampler } from './tables.ts';
+import { sendUniform } from './uniform.ts';
 import { FILM_SIZE_UNIFORM, MOST_SHADER_PICTURES, VERTEX_SOURCE, fragmentSource, isPictureValue, shapeOf, uniformNumbers } from './glsl.ts';
 import type { UniformShape, UniformValue } from './glsl.ts';
 
@@ -170,9 +172,11 @@ export class GlPainter {
     if (surface.height !== ph) surface.height = ph;
     gl.viewport(0, 0, pw, ph);
     gl.useProgram(made.program);
+    tables(gl, made.program, Object.fromEntries(values));
     let unit = 0;
     for (const [name, uniform] of made.uniforms) {
       const value = name === 'R' ? [pw, ph] : name === FILM_SIZE_UNIFORM ? [W, H] : values.get(name);
+      if (sampler(value)) continue;
       if (uniform.shape.send === 'picture') {
         if (value !== undefined && !isPictureValue(value)) throw new Error('uniform "' + name + '" is a sampler2D: give it a canvas or an image');
         if (unit >= MOST_SHADER_PICTURES) throw new Error('a shader reads ' + MOST_SHADER_PICTURES + ' pictures at most');
@@ -181,7 +185,7 @@ export class GlPainter {
       }
       if (uniform.shape.send === 'none') continue;
       const numbers = value === undefined ? new Array<number>(uniform.shape.count * uniform.size).fill(0) : uniformNumbers(name, value, uniform.shape, uniform.size);
-      this.send(gl, uniform, numbers);
+      sendUniform(gl, uniform, numbers);
     }
     gl.disable(gl.BLEND);
     gl.clearColor(0, 0, 0, 0);
@@ -218,34 +222,6 @@ export class GlPainter {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  }
-
-  private send(gl: WebGL2RenderingContext, u: Uniform, n: number[]): void {
-    const at = u.at;
-    if (u.shape.send === 'float') {
-      const list = new Float32Array(n);
-      if (u.shape.count === 1) gl.uniform1fv(at, list);
-      else if (u.shape.count === 2) gl.uniform2fv(at, list);
-      else if (u.shape.count === 3) gl.uniform3fv(at, list);
-      else gl.uniform4fv(at, list);
-    } else if (u.shape.send === 'int') {
-      const list = new Int32Array(n.map(Math.round));
-      if (u.shape.count === 1) gl.uniform1iv(at, list);
-      else if (u.shape.count === 2) gl.uniform2iv(at, list);
-      else if (u.shape.count === 3) gl.uniform3iv(at, list);
-      else gl.uniform4iv(at, list);
-    } else if (u.shape.send === 'uint') {
-      const list = new Uint32Array(n.map((v) => Math.max(0, Math.round(v))));
-      if (u.shape.count === 1) gl.uniform1uiv(at, list);
-      else if (u.shape.count === 2) gl.uniform2uiv(at, list);
-      else if (u.shape.count === 3) gl.uniform3uiv(at, list);
-      else gl.uniform4uiv(at, list);
-    } else if (u.shape.send === 'matrix') {
-      const list = new Float32Array(n);
-      if (u.shape.count === 4) gl.uniformMatrix2fv(at, false, list);
-      else if (u.shape.count === 9) gl.uniformMatrix3fv(at, false, list);
-      else gl.uniformMatrix4fv(at, false, list);
-    }
   }
 
   /** Lets the browser have its WebGL context back: it keeps only a few. */

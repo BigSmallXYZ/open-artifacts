@@ -411,3 +411,11 @@ test('keys type into the picked layer’s words: a text layer’s first, another
   const twice: EditableWord = { ...word('Hi', 20), boxes: [{ x: 500, y: 0, w: 10, h: 10 }, { x: 20, y: 20, w: 10, h: 10 }] };
   assert.deepEqual(pickedPlace(twice, row({ box: [0, 0, 100, 100] })), { x: 20, y: 20, w: 10, h: 10 });
 });
+
+test('a line can take the parent style across mixed words even when its own value stays the same', () => {
+  assert.equal(pairChange('weight', 400, 400)?.value, null);
+  assert.deepEqual(pairChange('weight', 400, 400, true)?.value, { was: 400, v: 400, all: 1 });
+  assert.equal(pairChange('weight', 400, null, true)?.value, null);
+  assert.deepEqual(boldToggle(700, 700, [400, 700], [300, 700]), { pressed: false, to: 700 });
+  assert.deepEqual(boldToggle(700, 700, [400, 700], [700]), { pressed: true, to: 400 });
+});
