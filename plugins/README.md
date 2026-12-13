@@ -251,6 +251,9 @@ cache (`~/.cache/opencode/npm/opencode-open-artifacts@<spec>/<n>/node_modules/op
 folder is `dev`. Orca is set up only on macOS, through the command line inside its `.app`; DeepSeek Harness through the
 one inside its `.app` (macOS), else npm's `dsh` on PATH (its `web` profile, on any system).
 
+While DeepSeek Harness prepares to install a desktop update, the [DSH plugin](dsh/README.md#desktop-updates)
+pauses automatic opening and live library updates. Both resume if you cancel or installation fails.
+
 An app is found by its command line, its `.app` (macOS) or its configuration folder. Command lines are looked for in
 the PATH of the program that runs `agents`, then in the PATH of your login shell (an app started from the Finder has
 no terminal PATH), then in the usual places (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `~/.bun/bin`,

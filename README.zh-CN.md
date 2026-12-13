@@ -114,8 +114,8 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 换装就是运行 `open-artifacts agents migrate <应用>`，或者卸载旧插件，再按上表安装 `open-artifacts`；细节见 [Switching from the `open-artifact` plugin](plugins/README.md#switching-from-the-open-artifact-plugin)，
 各应用的命令在对应指南里。
 
-DeepSeek Harness 有新版时，可以在 Open Artifacts 页面点击「更新」。如果之前链接的是本地源码目录，先在插件页面
-移除该插件，再从 npm 添加 `dsh-open-artifacts`。
+在 DeepSeek Harness 中，可以在 Open Artifacts 页面点击「更新」来升级插件。如果之前链接的是本地源码目录，先在插件页面
+移除该插件，再从 npm 添加 `dsh-open-artifacts`。安装 DeepSeek Harness 桌面端更新时，可以保持插件启用。
 
 在新会话里试试下面的提示语。
 
