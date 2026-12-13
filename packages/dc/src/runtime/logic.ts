@@ -98,7 +98,9 @@ export function createLogicBase(getRenderer: () => TemplateRenderer, { remade = 
     createRef = createRef;
     override render(): ReactNode {
       const values = this.renderVals();
-      return getRenderer()(values && typeof values === 'object' ? values : {}, this);
+      const inputs = values && typeof values === 'object' ? values : {};
+      const { children } = this.props;
+      return getRenderer()(children === undefined ? inputs : { children, ...inputs }, this);
     }
   }
   return DCLogic as unknown as DCLogicClass;

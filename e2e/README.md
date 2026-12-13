@@ -163,6 +163,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
   - Rename in a selected artboard's right-click menu, with its title zoomed off screen: the canvas slides the title back into view at the same zoom, its name field takes focus, and Enter saves the new name to `canvas.json`;
   - zoomed out below 30 %, an artboard shows a snapshot at its own size and in its web font, and zooming back in shows the same frame without booting it again;
   - a snapshot of an artboard set in a big CJK web font carries a subset of the font that still draws the artboard's ideographs;
+  - A child receives an object and a callback through `dc-props`. Clicking its button changes the label passed between the parent's `<dc-import>` tags.
   - Pages → Add page writes the page to `canvas.json`;
   - a rectangle dragged on an artboard is written into its page with its `width` and `height` once each (the dragged size replaces the template's 120 px). Before, the style named both twice, so a later Width edit in the panel changed the first, hidden one and the box kept its drawn size;
   - a right-button drag that starts on an element of the artboard pans the canvas by the distance dragged, keeps the selection where it was, and opens no menu; a right-click without travel still opens the menu;

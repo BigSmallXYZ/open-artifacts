@@ -193,8 +193,8 @@ Rules that bite (each fails silently):
   `a`/`a:hover` colors. An element's hover, focus and pressed looks go in `style-hover`, `style-focus`,
   `style-focus-visible`, `style-active` (declarations, like `style`; `reference/format.md`). Lay out sibling
   groups with flex or grid plus `gap`.
-- `{{hole}}` is a dotted lookup into `renderVals()` only, never an expression; copy the viewer retypes stays literal
-  markup.
+- `{{hole}}` looks up a path in `renderVals()`. `{{children}}` also shows content passed between `<dc-import>`
+  tags. Keep expressions in logic and copy the viewer retypes in literal markup.
 - Always include the `<script type="text/x-dc" data-dc-script>` block, classic JS (`class Component extends
   DCLogic`, no imports); all UI is `<x-dc>` markup, never script-built (`innerHTML`, `appendChild`, your own
   `window.X`).

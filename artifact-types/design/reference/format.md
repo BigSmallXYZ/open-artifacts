@@ -269,8 +269,15 @@ Rules beyond SKILL.md's "Rules that bite":
   split into multiple props, one element each.
 - **Child DCs**: `<dc-import name="Card" item="{{ it }}"
   hint-size="100%,120px"></dc-import>` mounts the sibling file
-  `Card.dc.html` (which is also an artboard of its own); every other
-  attribute becomes a prop on the child (kebab→camel, read as
+  `Card.dc.html` (also an artboard). To pass several props, use
+  `dc-props="{{ more }}"` on `<dc-import>` or `<x-import>`. Return an object
+  in `more`, e.g. `return { more: { item, onSave } }`. Its keys pass through as written.
+  Later attributes win, including a later spread. Other value types are ignored.
+  Inside `<dc-import>`, content like `<b>{{ title }}</b>` uses the parent's values
+  and takes precedence over a `children` prop. Show it with `{{ children }}` in
+  the child's template or read `this.props.children` in its logic. A field named
+  `children` in `renderVals()` takes precedence in the template.
+  Regular attributes become props on the child (kebab→camel, read as
   `this.props.item` — declare it in the child's `data-props` with
   `"editor": null` when it is an object or callback; avoid a prop named
   `name`, which selects the component); `hint-size="W,H"` (CSS lengths)

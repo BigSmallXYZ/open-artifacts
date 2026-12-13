@@ -77,6 +77,7 @@ Open Artifacts uses three storage styles, plus the free page—knowing which sty
 1. **Project files (`slides`, `design`, `design-system`)**
    - Content lives as human-readable files under `<root>/project/` (index JSON + HTML/CSS/Markdown/tokens).
    - Agents write files directly into `<root>/project/` with their normal file tools (or `Artifact {action: "publish", url, files}`), and validate with `Artifact {action: "call", url, name: "check"}`.
+   - Design components can [receive props and child content](types/design.md#passing-data-and-content-to-a-component) from another artboard.
 2. **Live JSON document store (`whiteboard`, `data`, `motion`)**
    - Content lives as small JSON documents under `<root>/db/<collection>/<id>.json`, synced in real time via `@openartifactsai/live-store`.
    - Agents read and write through `ArtifactData` (`get`, `list`, `query`, `set`, `update`, `delete`, `str_replace`, `batch`) under a host, or `open-artifacts read-db` / `write-db` standalone.

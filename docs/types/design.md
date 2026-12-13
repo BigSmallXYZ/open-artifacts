@@ -141,6 +141,16 @@ On a Gemini model (in [Antigravity](../../plugins/antigravity/README.md) or anot
 - **Limits**: Up to 512 files and 1 GB total per canvas; `canvas.json` under 1 MiB.
 - **From claude.ai**: a link to a design canvas shared publicly on claude.ai becomes a design artifact with `Artifact {action: "import", source: "https://claude.ai/artifact/<id>"}`; the result's `notes` name any upload left out ([Bring a design over from claude.ai](#bring-a-design-over-from-claudeai)).
 
+### Passing data and content to a component
+
+Use `<dc-import name="Card" dc-props="{{ more }}" hint-size="320px,96px"><b>{{ title }}</b></dc-import>` to pass a group of
+props and a label. Return `more` as an object such as `{ item, onSave }`. Both `<dc-import>` and `<x-import>`
+apply the object's keys and individual attributes in the order written. Later values win. Non-objects are ignored.
+
+The parent supplies `title`. In `Card.dc.html`, use `{{ children }}` to show the label or read
+`this.props.children` in the script. Content between the tags overrides a passed `children` prop.
+The child's `renderVals()` can override the template value, for example to show a sample when viewed alone.
+
 ### Workflow & commands
 
 | Task | Under daemon (MCP tools) | Standalone CLI (`artifact-types/design/scripts/cli.mjs`) |

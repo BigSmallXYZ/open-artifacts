@@ -50,6 +50,7 @@ Open Artifacts 内部有三种存储模式，外加自由页面，了解它们�
 1. **项目文件型（`slides`、`design`、`design-system`）**
    - 内容以易读文件存放在 `<root>/project/` 下（索引 JSON + HTML/CSS/Markdown/tokens）。
    - Agent 直接使用常规文件工具写入 `<root>/project/`（或调用 `Artifact {action: "publish", url, files}`），并用 `Artifact {action: "call", url, name: "check"}` 校验。
+   - Design 组件可以[接收其他画板传来的属性和内容](types/design.zh-CN.md#向组件传递数据和内容)。
 2. **实时 JSON 文档库型（`whiteboard`、`data`、`motion`）**
    - 内容以小型 JSON 文档存放在 `<root>/db/<collection>/<id>.json`，通过 `@openartifactsai/live-store` 实时同步。
    - 在宿主下使用 `ArtifactData`（`get`、`list`、`query`、`set`、`update`、`delete`、`str_replace`、`batch`），独立模式下使用 `open-artifacts read-db` / `write-db`。

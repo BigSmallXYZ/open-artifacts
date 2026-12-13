@@ -3293,6 +3293,45 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       return [rect.left + (box.left + box.width / 2) * zoom, rect.top + (box.top + box.height / 2) * zoom];
     })()`;
 
+    it('dc-props passes an object and a callback to a child that shows content from its parent', T, async () => {
+      const component = (body, logic) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Reading list</title><script src="./support.js"></script></head><body><x-dc>${body}</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":560}}'>
+class Component extends DCLogic { ${logic} }
+</script></body></html>`;
+      const { url } = await ctx.openNew('component-props', (_, root) => {
+        copyFixture('design', root);
+        const index = canvasOf(root);
+        index.boards['Main.dc.html'].is_interactive = true;
+        index.boards['Book.dc.html'] = { x: 960, y: 0, w: 880, h: 560 };
+        index.order.push('Book.dc.html');
+        fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(index));
+        fs.writeFileSync(path.join(root, BOARD), component(
+          '<dc-import name="Book" dc-props="{{ more }}" hint-size="880px,560px"><b>{{ label }}</b></dc-import>',
+          `state = { saved: false };
+          renderVals() {
+            return { label: this.state.saved ? 'Saved' : 'Save', more: {
+              item: { title: 'Winter' }, onSave: () => this.setState({ saved: true })
+            }};
+          }`,
+        ));
+        fs.writeFileSync(path.join(root, 'project/Book.dc.html'), component(
+          '<button onClick="{{ save }}">{{ children }} {{ title }}</button>',
+          `renderVals() { return { title: this.props.item?.title ?? 'Sample', save: this.props.onSave }; }`,
+        ));
+      });
+      const button = `document.querySelector('iframe[data-board="Main.dc.html"]')?.contentDocument?.querySelector('button')`;
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `${button}?.textContent === "Save Winter"` });
+      try {
+        await playFromTitle(page, 'Main.dc.html');
+        assert.ok(await page.waitFor(playingShown('Main.dc.html')));
+        assert.ok(await page.waitFor(`${button}?.querySelector("b")?.textContent === "Save"`));
+        await page.evaluate(`${button}.click()`);
+        assert.ok(await page.waitFor(`${button}?.textContent === "Saved Winter"`));
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
     it('Copy and Paste properties: a box’s fill and border land on a shape as fill and stroke, a component instance takes none, ⌘Z undoes a paste in one step', T, async () => {
       const { root, url } = await ctx.openNew('paste-properties', (_ctx, root) => {
         copyFixture('design', root);

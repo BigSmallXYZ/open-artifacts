@@ -130,6 +130,12 @@ open-artifacts import https://claude.ai/artifact/<id> --folder ./landing   # 放
 - **限制**：单个画布最多 512 个文件、总计 1 GB；`canvas.json` 小于 1 MiB。
 - **来自 claude.ai**：claude.ai 上公开分享的设计画布，用 `Artifact {action: "import", source: "https://claude.ai/artifact/<id>"}` 就能变成一个 design 作品；有素材没搬过来时，结果的 `notes` 会写明（见[把 claude.ai 上的设计搬过来](#把-claudeai-上的设计搬过来)）。
 
+### 向组件传递数据和内容
+
+用 `<dc-import name="Card" dc-props="{{ more }}" hint-size="320px,96px"><b>{{ title }}</b></dc-import>` 一起传入多项属性和一段文字。让 `renderVals()` 返回的 `more` 是一个对象，例如 `{ item, onSave }`。`<dc-import>` 和 `<x-import>` 都按书写顺序处理对象里的键和单独写出的属性，后写的同名值生效。非对象值会被忽略。
+
+`title` 取自父组件。在 `Card.dc.html` 里，用 `{{ children }}` 显示这段内容，或在脚本中读取 `this.props.children`。标签之间的内容优先于传入的 `children` 属性。子组件的 `renderVals()` 可以覆盖模板中的这个值，例如单独预览时显示示例内容。
+
 ### 常用工作流与命令
 
 | 操作 | daemon 下（MCP 工具） | 独立 CLI（`artifact-types/design/scripts/cli.mjs`） |
