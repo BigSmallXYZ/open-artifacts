@@ -123,7 +123,7 @@ function ShapesMenu(): ReactNode {
         align="center"
         tip={{ label: 'More shapes', side: 'top' }}
         trigger={
-          <ChromeButton size="lg" aria-label="More shapes" className="w-5 rounded-l-none px-0">
+          <ChromeButton size="lg" aria-label="More shapes" className="w-5 rounded-l-none !px-0">
             {caret}
           </ChromeButton>
         }
@@ -195,7 +195,7 @@ function CommentButton(): ReactNode {
           align="end"
           tip={{ label: 'More comment options', side: 'top' }}
           trigger={
-            <ChromeButton size="lg" aria-label="More comment options" className="w-4 px-0">
+            <ChromeButton size="lg" aria-label="More comment options" className="w-4 !px-0">
               <ChevronDown className="size-3" />
             </ChromeButton>
           }

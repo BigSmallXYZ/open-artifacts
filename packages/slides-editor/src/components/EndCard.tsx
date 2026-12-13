@@ -99,7 +99,7 @@ function PresentMenu(): ReactNode {
       align="end"
       tip={{ label: 'Ways to present' }}
       trigger={
-        <ChromeButton aria-label="Ways to present" className="w-4 px-0">
+        <ChromeButton aria-label="Ways to present" className="w-4 !px-0">
           <ChevronDown className="size-3" />
         </ChromeButton>
       }

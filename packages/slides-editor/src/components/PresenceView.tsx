@@ -6,7 +6,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { Eye, MousePointer2, Radio, Sparkles, X } from 'lucide-react';
+import { MousePointer2, Radio, Sparkles, X } from 'lucide-react';
 import { cn } from '@openartifactsai/ui';
 import { Card, ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator } from '@openartifactsai/editor-kit/react';
 import { landAfterDismissPress } from '../lib/focus-landing.ts';
@@ -47,32 +47,23 @@ export interface PresenceMenuProps {
   onFollowAgent(on: boolean): void;
 }
 
-/** The follow menu in its own toolbar card. Avatars replace the eye when peers join. */
+/** Show the follow menu only while another person is here. */
 export function PresenceMenu({ peers, following, leading, followers, agent, onFollow, onLead, onFollowAgent }: PresenceMenuProps): ReactNode {
   const people = peers.filter((p) => p.kind === 'person');
-  if (peers.length === 0 && !agent) return null;
+  if (!people.length) return null;
   const shown = peers.slice(0, 3);
-  const eyeOnly = !shown.length && !leading && !followers;
   return (
     <Card data-open-artifacts-presence="" className="h-9 px-1">
       <ChromeMenu
         align="end"
         tip={{ label: followers ? `${followers} following you` : 'People here' }}
         trigger={
-          <ChromeButton
-            square={eyeOnly}
-            aria-label="People here and following"
-            className={cn('aria-expanded:bg-chrome-selected', !eyeOnly && 'gap-1.5 px-1.5')}
-          >
-            {shown.length ? (
-              <span className="flex -space-x-1.5">
-                {shown.map((peer) => (
-                  <Avatar key={peer.id} peer={peer} ring={peer.id === following} />
-                ))}
-              </span>
-            ) : (
-              <Eye className="size-4" strokeWidth={1.5} />
-            )}
+          <ChromeButton aria-label="People here and following" className="gap-1.5 px-1.5 aria-expanded:bg-chrome-selected">
+            <span className="flex -space-x-1.5">
+              {shown.map((peer) => (
+                <Avatar key={peer.id} peer={peer} ring={peer.id === following} />
+              ))}
+            </span>
             {peers.length > 3 ? <span className="text-xs text-chrome-muted">+{peers.length - 3}</span> : null}
             {leading || followers ? (
               <span className={cn('flex items-center gap-1 rounded-full px-1.5 text-[11px] tabular-nums', leading ? 'bg-chrome-pressed text-chrome-pressed-fg' : 'text-chrome-muted')}>
@@ -88,7 +79,6 @@ export function PresenceMenu({ peers, following, leading, followers, agent, onFo
           icon={<Radio className="size-4" strokeWidth={1.5} />}
           description={leading ? (followers ? `${followers} ${followers === 1 ? 'person is' : 'people are'} following you` : 'No one is following yet') : 'Everyone here sees what you are looking at'}
           onSelect={() => onLead(!leading)}
-          disabled={people.length === 0 && !leading}
         >
           Follow me
         </ChromeMenuItem>
@@ -102,23 +92,19 @@ export function PresenceMenu({ peers, following, leading, followers, agent, onFo
             Follow {agent.name}
           </ChromeMenuItem>
         ) : null}
-        {people.length ? (
-          <>
-            <ChromeMenuSeparator />
-            <ChromeMenuLabel>People here</ChromeMenuLabel>
-            {people.map((peer) => (
-              <ChromeMenuItem
-                key={peer.id}
-                checked={following === peer.id}
-                icon={<Avatar peer={peer} />}
-                description={peer.where}
-                onSelect={() => onFollow(following === peer.id ? null : peer.id)}
-              >
-                {following === peer.id ? `Following ${peer.name}` : `Follow ${peer.name}`}
-              </ChromeMenuItem>
-            ))}
-          </>
-        ) : null}
+        <ChromeMenuSeparator />
+        <ChromeMenuLabel>People here</ChromeMenuLabel>
+        {people.map((peer) => (
+          <ChromeMenuItem
+            key={peer.id}
+            checked={following === peer.id}
+            icon={<Avatar peer={peer} />}
+            description={peer.where}
+            onSelect={() => onFollow(following === peer.id ? null : peer.id)}
+          >
+            {following === peer.id ? `Following ${peer.name}` : `Follow ${peer.name}`}
+          </ChromeMenuItem>
+        ))}
       </ChromeMenu>
     </Card>
   );

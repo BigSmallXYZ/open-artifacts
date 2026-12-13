@@ -517,7 +517,7 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
       <ChromeMenu
         tip={{ label: 'Underline or strikethrough' }}
         trigger={
-          <ChromeButton aria-label="Underline or strikethrough" className="-ml-0.5 w-3 min-w-0 px-0">
+          <ChromeButton aria-label="Underline or strikethrough" className="-ml-0.5 w-3 min-w-0 !px-0">
             <ChevronDown className="size-3 text-chrome-muted" strokeWidth={1.5} />
           </ChromeButton>
         }

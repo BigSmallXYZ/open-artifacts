@@ -227,9 +227,9 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - The top-right card (with a shadow, within 16px of the stage's top and right edges) holds Download, Present, Properties, the pager (Previous slide, "n / N", Next slide) and the zoom in that order; on the first slide the back arrow stays, greyed. The zoom menu opens downward.
 - Media has a menu: Image and Video from this computer, and Embed a video link…, which opens the video link dialog. On a deck without slides the waiting insert tools are Text, Media, Table and Shapes.
 
-**Slides: who else is here** (`slides.test.mjs`, the two-slide inline-style deck in two tabs, Chrome only)
+**Slides: who else is here** (`slides.test.mjs`, Chrome only)
 
-- With a second viewer on the deck, the "People here and following" button shows at the top-right, level with the top-right card, and neither it nor anything around it up to that card has a background or a shadow: it is a plain button on the stage, not a floating card.
+- A waiting agent alone leaves the "People here and following" button hidden. When another viewer joins, the button appears in a card matching the adjacent toolbar and opens the follow menu. The card disappears when the other viewer leaves.
 
 **Slides: a narrow window and the Comment button** (`slides.test.mjs`, the two-slide inline-style deck in its Shell, Chrome only)
 

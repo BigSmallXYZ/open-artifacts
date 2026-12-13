@@ -55,8 +55,9 @@ when it would be larger, `wordsAt` goes first, then labels, then the oldest entr
   `"present"` (the full-screen show).
 - `deck`: always `null` (a deck is its own artifact).
 - `slideId`: the `id` of the `<section>` being edited, on stage while presenting, or current in the
-  grid (the one Present starts from). It changes as this viewer moves through their own show; no other
-  viewer's page moves with it. It is null on an empty deck, and otherwise matches
+  grid (the one Present starts from). During a show, viewers following the presenter see the same slide
+  in their editors. The **People here** follow menu appears only while another person has the deck open.
+  `slideId` is null on an empty deck, and otherwise matches
   `^[A-Za-z0-9_-]{1,64}$`; anything else, discard the whole record. Address the slide by this id: its
   file is `project/slides/<slideId>.html`. **Download → Current slide as image (.png)** uses this same slide ID.
 - `slideTitle`: that slide's first heading (else its first text) cut to about 60 characters; absent on

@@ -1408,6 +1408,7 @@ describe('slides', { skip: skipFor('slides') }, () => {
         assert.deepEqual(await tab.evaluate(tools), [['Text', true], ['Media', true], ['Table', true], ['Shapes', true]]);
         const ask = `document.querySelector('[role="toolbar"] input[aria-label^="Ask "]')`;
         assert.ok(await tab.waitFor(`${ask} && !${ask}.disabled`), 'no Ask field while the agent waits');
+        assert.equal(await tab.evaluate(`!!document.querySelector('[data-open-artifacts-presence]')`), false, 'a waiting agent alone showed People here');
         await tab.evaluate(`${ask}.focus()`);
         await tab.type('Make three slides');
         await tab.press('Enter');
@@ -1631,7 +1632,7 @@ describe('slides', { skip: skipFor('slides') }, () => {
       }
     });
 
-    it('shows People here in a floating card matching the adjacent toolbar', async () => {
+    it('shows People here in a floating card only while another viewer is present', async () => {
       const other = await openDeck();
       const tab = await browser.load(`${deckUrl}#slide-~shapes`, { ready: `document.querySelector('[data-open-artifacts-mode="edit"]')` });
       try {
@@ -1648,6 +1649,8 @@ describe('slides', { skip: skipFor('slides') }, () => {
         assert.ok(await tab.waitFor(menuItem('Follow me'), 5000), await tab.evaluate('document.body.innerText'));
         await tab.press('Escape');
         assert.ok(await tab.waitFor(`document.activeElement === ${trigger} && ${trigger}.getAttribute('aria-expanded') === 'false'`));
+        await other.cdp('Page.navigate', { url: 'about:blank' });
+        assert.ok(await tab.waitFor(`!${people}`, 8000), 'People here stayed after the other viewer left');
         assert.deepEqual(tab.problems, []);
       } finally {
         await other.close();
@@ -3334,6 +3337,7 @@ describe('slides', { skip: skipFor('slides') }, () => {
       try {
         await tab.hover(...(await middle(tab, presentButton)));
         assert.ok(await tab.waitFor(tipSaying('Present from the current slide'), 4000), 'no tip on Present');
+        assert.ok(await tab.evaluate(`${waysButton}.querySelector('svg')?.getBoundingClientRect().width >= 12`), 'the Present arrow was squeezed out of its button');
         await openMenu(tab);
         const rows = await tab.evaluate(`[...document.querySelectorAll('[role="menu"] [role^="menuitem"], [role="menu"] [role="separator"]')].map(el => el.getAttribute('role') === 'separator' ? '—' : el.querySelector('.flex-1').textContent)`);
         assert.deepEqual(rows, ['Full screen', 'This window', 'New window', 'From the beginning', '—', 'Speaker notes']);
