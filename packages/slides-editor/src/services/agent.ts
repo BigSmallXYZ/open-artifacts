@@ -11,6 +11,7 @@
  * Only what the viewer typed goes in as their own words.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   buildViewContext,
   contextId,
@@ -28,7 +29,7 @@ import {
   type SlidesViewContext,
 } from '@openartifactsai/slides-core';
 import { fenceUntrusted, type AgentSendResult, type AgentStatus, type Peer } from '@openartifactsai/runtime';
-import { ASK_TOO_LONG, agentResultMessage, askTooLong, createPresence, sendFailure, watchAgentStatus, type PeerView as KitPeerView } from '@openartifactsai/editor-kit';
+import { agentResultMessage, askTooLong, createPresence, sendFailure, watchAgentStatus, type PeerView as KitPeerView } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { create } from 'zustand';
 import { deckOrder, isDirty, useDeck } from '../state/deck.ts';
@@ -64,7 +65,7 @@ interface AgentState {
 
 /** Live agent status and follow state. */
 export const useAgent = create<AgentState>()((set, get) => ({
-  status: { available: false, busy: false, name: 'Agent' },
+  status: { available: false, busy: false, name: uiText('Agent') },
   following: null,
   followingLead: false,
   leading: false,
@@ -247,7 +248,7 @@ function followOnRoom(peers: readonly Peer[], self: string | null): void {
   useAgent.setState({ followers: outcome.followers, following, followingLead, leading, dismissedLead });
   // Someone asked everyone to follow them.
   const leader = outcome.joinedLeader ? views.find((p) => p.id === outcome.joinedLeader) : undefined;
-  if (leader) toast.add({ title: `Following ${leader.name}`, description: 'They asked everyone to follow them. Press Esc to stop.' });
+  if (leader) toast.add({ title: uiFormat`Following ${leader.name}`, description: uiText('They asked everyone to follow them. Press Esc to stop.') });
   const target = following && following !== FOLLOW_AGENT ? views.find((p) => p.id === following) : undefined;
   if (target) followTo(target);
 }
@@ -293,7 +294,31 @@ function showFollowed(slideId: string): void {
 
 /** Describes a send result to the viewer. */
 function reportResult(result: AgentSendResult): void {
-  toast.add(agentResultMessage(result, 'this deck', useAgent.getState().status));
+  const status = useAgent.getState().status;
+  const subject = uiText('this deck');
+  toast.add(agentResultMessage(result, subject, status, {
+    delivered: uiText('Sent to the agent'),
+    drafted: (name) => uiFormat`It is in the ${name?.trim() || uiText('agent')} conversation now: send it there.`,
+    waiting: (name) => {
+      const who = name || uiText('The agent');
+      return {
+        title: uiFormat`Queued for ${who}`,
+        description: uiFormat`${who} gets it on its next turn. If it is idle, send it a message there to start one.`,
+      };
+    },
+    queued: {
+      title: uiText('Queued for the agent'),
+      description: uiFormat`It will see the request the next time it checks ${subject}.`,
+    },
+    staged: {
+      title: uiText('Request prepared'),
+      description: uiText('Your agent will ask before acting on it.'),
+    },
+    failed: {
+      title: uiText('Could not reach the agent'),
+      description: uiText('Try again, or copy your request into the conversation.'),
+    },
+  }));
 }
 
 /** Sends the viewer's request with what they have selected; words over the Ask limit are refused, not cut. */
@@ -302,7 +327,7 @@ export async function sendToAgent(message: string): Promise<AgentSendResult | nu
   const text = message.trim();
   if (!agent || !text) return null;
   if (askTooLong(text)) {
-    toast.add({ title: ASK_TOO_LONG });
+    toast.add({ title: uiText('That\u2019s too long to send.') });
     return null;
   }
   const context = currentViewContext();
@@ -320,7 +345,7 @@ export async function sendToAgent(message: string): Promise<AgentSendResult | nu
   }
   try {
     const result = await agent.send({
-      title: 'Ask agent',
+      title: uiText('Ask agent'),
       text: parts.join('\n\n'),
       context: { view: context as unknown as Record<string, unknown> },
       userText: text,
@@ -343,7 +368,7 @@ export async function askAgentToFix(slideIds: readonly string[]): Promise<string
   const text = fixPrompt(errors);
   let result: AgentSendResult;
   try {
-    result = await agent.send({ title: 'Ask agent to fix', text, context: { slides: errors.map((e) => e.slide) } });
+    result = await agent.send({ title: uiText('Ask agent to fix'), text, context: { slides: errors.map((e) => e.slide) } });
   } catch (error) {
     result = sendFailure(error);
   }

@@ -12,14 +12,19 @@
  *   entered (Enter, or a double click), like a single element.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
+import { reconcileConnections } from '../lib/connections.ts';
 import { maybeSession } from './session.ts';
 import { slideHash } from './location.ts';
 import {
   addSectionAtGap,
+  acceptsLabel,
   addSectionAtSlide,
   boxPaints,
-  cloneNode,
+  cloneSelection,
+  translateConnector,
   comparePaths,
+  connectorBounds,
   DEFAULT_TEXT,
   deleteSection,
   describeSection,
@@ -56,13 +61,15 @@ import {
   patchNodeStyle,
   pinNode,
   pinnedRectOf,
-  pxValue,
+  nudgeLayer,
+  pathKey,
   reconcileSections,
   removeNodes,
   removeSlideFromSections,
   reorderNode,
   round2,
   samePath,
+  sectionGroups,
   sectionedDeck,
   sectionsMap,
   sectionsOf,
@@ -98,7 +105,8 @@ import { cellAfterChange, clampCell, type TableChange } from '../lib/cell-reentr
 import { pushedPlace } from '../lib/pin-order.ts';
 import { layerAnnouncement, undoRedoKey } from '../lib/shortcut-keys.ts';
 import { editablePart, GENERATED_REFUSAL, lockAnnouncement, lockRefusal, refusalGate, selectAllRefusal, sweepTargets, type LockedAction } from '../lib/locks.ts';
-import { deckOrder, useDeck, type SlideEntry } from '../state/deck.ts';
+import { applyAppearance, copyAppearance } from '../lib/copied-style.ts';
+import { deckFaces, deckOrder, useDeck, type SlideEntry } from '../state/deck.ts';
 import { useView } from '../state/view.ts';
 
 /* -------------------------------------------------------------------------- */
@@ -138,12 +146,12 @@ export function changeSlide(id: string, label: string, fn: (slide: Slide) => Sli
   if (!entry) return false;
   const next = fn(entry.slide);
   if (!next || next === entry.slide) return false;
-  useDeck.getState().apply(label, { slides: { [id]: next } }, { ...options, focus: id });
+  useDeck.getState().apply(label, { slides: { [id]: reconcileConnections(entry.slide, next) } }, { ...options, focus: id });
   return true;
 }
 
 /** Said when some of several slides could not take a change. */
-export const SOME_SLIDES_HELD = 'Some slides weren’t changed because their saved content needs fixing. Open one to see what to do.';
+export const SOME_SLIDES_HELD = uiText('Some slides weren\u2019t changed because their saved content needs fixing. Open one to see what to do.');
 
 /**
  * Changes several slides as one undo step. Slides whose saved content needs
@@ -162,7 +170,7 @@ export function changeSlides(ids: readonly string[], label: string, fn: (slide: 
       continue;
     }
     const next = fn(entry.slide);
-    if (next && next !== entry.slide) changed[id] = next;
+    if (next && next !== entry.slide) changed[id] = reconcileConnections(entry.slide, next);
   }
   if (held > 0) toast.add({ title: SOME_SLIDES_HELD });
   if (Object.keys(changed).length === 0) return false;
@@ -214,7 +222,7 @@ export function addSlide(layout: LayoutId = 'blank', after: string | null = useV
   const state = useDeck.getState();
   const ids = deckOrder(state);
   if (ids.length >= LIMITS.slides) {
-    toast.add({ title: `A deck holds at most ${LIMITS.slides} slides` });
+    toast.add({ title: uiFormat`A deck holds at most ${LIMITS.slides} slides` });
     return null;
   }
   const taken = new Set([...Object.keys(state.slides), ...Object.keys(state.trash)]);
@@ -222,7 +230,7 @@ export function addSlide(layout: LayoutId = 'blank', after: string | null = useV
   const slide = makeLayout(layout, id);
   const at = after ? ids.indexOf(after) + 1 : ids.length;
   const nextOrder = [...ids.slice(0, at), id, ...ids.slice(at)];
-  state.apply('Add slide', { slides: { [id]: slide }, index: { ...state.index, order: nextOrder } }, { focus: id });
+  state.apply(uiText('Add slide'), { slides: { [id]: slide }, index: { ...state.index, order: nextOrder } }, { focus: id });
   useView.getState().showSlide(id);
   return id;
 }
@@ -233,7 +241,7 @@ export function duplicateSlides(ids: readonly string[] = targetSlides()): string
   const state = useDeck.getState();
   const all = deckOrder(state);
   if (all.length + ids.length > LIMITS.slides) {
-    toast.add({ title: `A deck holds at most ${LIMITS.slides} slides` });
+    toast.add({ title: uiFormat`A deck holds at most ${LIMITS.slides} slides` });
     return [];
   }
   const taken = new Set([...Object.keys(state.slides), ...Object.keys(state.trash)]);
@@ -250,7 +258,7 @@ export function duplicateSlides(ids: readonly string[] = targetSlides()): string
   if (copies.length === 0) return [];
   const last = Math.max(...ids.map((id) => all.indexOf(id)));
   const nextOrder = [...all.slice(0, last + 1), ...copies, ...all.slice(last + 1)];
-  state.apply(copies.length === 1 ? 'Duplicate slide' : `Duplicate ${copies.length} slides`, { slides, index: { ...state.index, order: nextOrder } });
+  state.apply(copies.length === 1 ? uiText('Duplicate slide') : uiFormat`Duplicate ${copies.length} slides`, { slides, index: { ...state.index, order: nextOrder } });
   useView.getState().showSlide(copies[0]!);
   if (copies.length > 1) useView.getState().selectSlides(copies);
   return copies;
@@ -263,7 +271,7 @@ export function insertSlides(slides: readonly Slide[], after: string | null, lab
   const all = deckOrder(state);
   const room = LIMITS.slides - all.length;
   if (room <= 0) {
-    toast.add({ title: `A deck holds at most ${LIMITS.slides} slides` });
+    toast.add({ title: uiFormat`A deck holds at most ${LIMITS.slides} slides` });
     return [];
   }
   const taken = new Set([...Object.keys(state.slides), ...Object.keys(state.trash)]);
@@ -289,7 +297,7 @@ export function deleteSlides(ids: readonly string[] = targetSlides()): void {
   const all = deckOrder(state);
   const doomed = ids.filter((id) => state.slides[id]);
   if (doomed.length >= all.length) {
-    toast.add({ title: 'A deck keeps at least one slide' });
+    toast.add({ title: uiText('A deck keeps at least one slide') });
     return;
   }
   let sections = sectionsOf(state.index);
@@ -304,10 +312,10 @@ export function deleteSlides(ids: readonly string[] = targetSlides()): void {
   if (index.cover && doomed.includes(index.cover)) delete index.cover;
   const view = useView.getState();
   const firstAt = Math.min(...doomed.map((id) => all.indexOf(id)));
-  state.apply(doomed.length === 1 ? 'Delete slide' : `Delete ${doomed.length} slides`, { slides, index });
+  state.apply(doomed.length === 1 ? uiText('Delete slide') : uiFormat`Delete ${doomed.length} slides`, { slides, index });
   if (view.current && doomed.includes(view.current)) view.showSlide(remaining[Math.min(firstAt, remaining.length - 1)] ?? null);
   else view.selectSlides(view.current ? [view.current] : []);
-  if (doomed.length > 1) toast.add({ title: `Deleted ${doomed.length} slides` });
+  if (doomed.length > 1) toast.add({ title: uiFormat`Deleted ${doomed.length} slides` });
 }
 
 /** Skips (hides) or shows slides when presenting and exporting. */
@@ -321,7 +329,7 @@ export function setSlidesHidden(ids: readonly string[], hidden: boolean): void {
   }
   const count = Object.keys(slides).length;
   if (count === 0) return;
-  state.apply(hidden ? (count === 1 ? 'Skip slide' : `Skip ${count} slides`) : count === 1 ? 'Unskip slide' : `Unskip ${count} slides`, { slides });
+  state.apply(hidden ? (count === 1 ? uiText('Skip slide') : uiFormat`Skip ${count} slides`) : count === 1 ? uiText('Unskip slide') : uiFormat`Unskip ${count} slides`, { slides });
 }
 
 /** Makes a slide the deck's cover thumbnail. */
@@ -329,8 +337,8 @@ export function setCoverSlide(id: string): void {
   if (!canChange()) return;
   const state = useDeck.getState();
   if (state.index.cover === id) return;
-  state.apply('Set cover slide', { index: { ...state.index, cover: id } });
-  toast.add({ title: 'Cover thumbnail set' });
+  state.apply(uiText('Set cover slide'), { index: { ...state.index, cover: id } });
+  toast.add({ title: uiText('Cover thumbnail set') });
 }
 
 /** Moves slides to outline gap `gap` (a slide index in the full order, before the move). */
@@ -342,15 +350,15 @@ export function moveSlidesToGap(ids: readonly string[], gap: number): void {
   let next = moveSlidesToSection(deck, moving, destination.sectionKey, destination.index);
   if (!next) next = { ...deck, order: moveIdsToIndex(deck.order, moving, gap) };
   if (next.order.join() === deck.order.join() && next.sections === deck.sections) return;
-  if (applySections(moving.length === 1 ? 'Move slide' : `Move ${moving.length} slides`, next) && moving.length > 1) {
-    toast.add({ title: `Moved ${moving.length} slides` });
+  if (applySections(moving.length === 1 ? uiText('Move slide') : uiFormat`Move ${moving.length} slides`, next) && moving.length > 1) {
+    toast.add({ title: uiFormat`Moved ${moving.length} slides` });
   }
 }
 
 /** Moves slides into an existing section (null: the opening run) at `index` within it. */
 export function moveSlidesIntoSection(ids: readonly string[], sectionKey: string | null, index: number): void {
   const deck = sectioned();
-  applySections(ids.length === 1 ? 'Move slide' : `Move ${ids.length} slides`, moveSlidesToSection(deck, deck.order.filter((id) => ids.includes(id)), sectionKey, index));
+  applySections(ids.length === 1 ? uiText('Move slide') : uiFormat`Move ${ids.length} slides`, moveSlidesToSection(deck, deck.order.filter((id) => ids.includes(id)), sectionKey, index));
 }
 
 /** Moves the selected slides one place up (-1) or down (+1). */
@@ -371,29 +379,35 @@ export function slidesToNewSection(ids: readonly string[] = targetSlides()): voi
   const moving = deck.order.filter((id) => ids.includes(id));
   if (moving.length === 0) return;
   const gap = deck.order.indexOf(moving[0]!);
-  if (!applySections('Move to new section', moveSlidesIntoNewSection(deck, moving, gap))) {
-    toast.add({ title: `A deck holds at most ${LIMITS.sections} sections` });
+  const next = moveSlidesIntoNewSection(deck, moving, gap);
+  if (!next || !applySections(uiText('Move to new section'), next)) {
+    toast.add({ title: uiFormat`A deck holds at most ${LIMITS.sections} sections` });
+    return;
   }
+  const number = sectionGroups(next.sections, next.order).findIndex((part) => part.ids.includes(moving[0]!)) + 1;
+  const message = uiFormat`Moved ${moving.length === 1 ? uiText('one slide') : uiFormat`${moving.length} slides`} to Section ${number}`;
+  toast.add({ title: message });
+  announce(message);
 }
 
 /** Starts a section at a slide. */
 export function startSectionAt(slideId: string): void {
-  if (!applySections('Add section', addSectionAtSlide(sectioned(), slideId))) toast.add({ title: 'A section already starts here' });
+  if (!applySections(uiText('Add section'), addSectionAtSlide(sectioned(), slideId))) toast.add({ title: uiText('A section already starts here') });
 }
 
 /** Adds an empty section at an outline gap. */
 export function addSectionAt(gap: number): void {
-  if (!applySections('Add section', addSectionAtGap(sectioned(), gap))) toast.add({ title: `A deck holds at most ${LIMITS.sections} sections` });
+  if (!applySections(uiText('Add section'), addSectionAtGap(sectioned(), gap))) toast.add({ title: uiFormat`A deck holds at most ${LIMITS.sections} sections` });
 }
 
 /** Deletes a section (its slides stay where they are). */
 export function removeSection(key: string): void {
-  applySections('Delete section', deleteSection(sectioned(), key));
+  applySections(uiText('Delete section'), deleteSection(sectioned(), key));
 }
 
 /** Writes a section's one-sentence description. */
 export function setSectionDescription(key: string, text: string): void {
-  applySections('Describe section', describeSection(sectioned(), key, text));
+  applySections(uiText('Describe section'), describeSection(sectioned(), key, text));
 }
 
 /**
@@ -402,17 +416,17 @@ export function setSectionDescription(key: string, text: string): void {
  */
 export function describeOpeningRun(firstSlideId: string, text: string): void {
   if (!text) return;
-  applySections('Describe section', addSectionAtSlide(sectioned(), firstSlideId, text));
+  applySections(uiText('Describe section'), addSectionAtSlide(sectioned(), firstSlideId, text));
 }
 
 /** Moves a section and its slides to an outline gap (a gap between rows). */
 export function moveSection(key: string, gap: number): void {
-  applySections('Move section', moveSectionToGap(sectioned(), key, gap));
+  applySections(uiText('Move section'), moveSectionToGap(sectioned(), key, gap));
 }
 
 /** Moves several sections, in their order, to an outline gap. */
 export function moveSections(keys: readonly string[], gap: number): void {
-  applySections(keys.length > 1 ? 'Move sections' : 'Move section', moveSectionsToGap(sectioned(), keys, gap));
+  applySections(keys.length > 1 ? uiText('Move sections') : uiText('Move section'), moveSectionsToGap(sectioned(), keys, gap));
 }
 
 /** Shows the slide `delta` places away from the current one. */
@@ -492,7 +506,7 @@ export function selectAllBlocked(): string | null {
   const slide = currentSlide();
   if (!slide) return null;
   const candidates = selectAllCandidates(slide);
-  if (!candidates.length) return 'Nothing on this slide can be selected';
+  if (!candidates.length) return uiText('Nothing on this slide can be selected');
   return selectAllRefusal(slide, candidates, editableEntry(useView.getState().current) !== null);
 }
 
@@ -510,7 +524,7 @@ export function selectAll(): void {
   }
   const picked = sweepTargets(slide, candidates, editable);
   view.select(picked);
-  if (picked.length) announce(picked.length === 1 ? 'One object selected' : `${picked.length} objects selected`);
+  if (picked.length) announce(picked.length === 1 ? uiText('One object selected') : uiFormat`${picked.length} objects selected`);
 }
 
 /** Tab / Shift+Tab: the next or previous element. */
@@ -562,7 +576,7 @@ export function enterSelection(): void {
     announceObject(slide, [...path, 0]);
     return;
   }
-  if ((node.kind === 'text' || node.kind === 'list' || node.kind === 'textbox') && editableEntry(view.current)) {
+  if ((node.kind === 'text' || node.kind === 'list' || node.kind === 'textbox' || acceptsLabel(node)) && editableEntry(view.current)) {
     view.startTextEdit({ slideId: view.current, path });
   } else if (node.kind === 'table' && editableEntry(view.current)) {
     view.startTextEdit({ slideId: view.current, path, cell: [0, 0] });
@@ -645,7 +659,7 @@ export function toggleSelectionLock(): void {
   }
   const lock = toggle.kind === 'lock';
   const changed = lock ? toggle.paths.filter((p) => !isLocked(slide, p)).length : toggle.paths.length;
-  if (!changeCurrent(lock ? 'Lock' : 'Unlock', (s) => setLocked(s, toggle.paths, lock))) return;
+  if (!changeCurrent(lock ? uiText('Lock') : uiText('Unlock'), (s) => setLocked(s, toggle.paths, lock))) return;
   if (lock && useView.getState().cropping) useView.getState().setCropping(null);
   announce(lockAnnouncement(lock, Math.max(changed, 1)));
 }
@@ -654,7 +668,7 @@ export function toggleSelectionLock(): void {
 export function deleteSelection(): void {
   const paths = unlockedFor(topmost(selectedPaths()));
   if (!paths?.length) return;
-  if (changeCurrent(paths.length === 1 ? 'Delete' : `Delete ${paths.length} elements`, (slide) => removeNodes(slide, paths))) {
+  if (changeCurrent(paths.length === 1 ? uiText('Delete') : uiFormat`Delete ${paths.length} elements`, (slide) => removeNodes(slide, paths))) {
     useView.getState().select([]);
   }
 }
@@ -667,7 +681,7 @@ export function duplicateSelection(): void {
   const siblings = paths.filter((p) => samePath(p.slice(0, -1), parent));
   let copies: NodePath[] = [];
   if (
-    changeCurrent('Duplicate', (slide) => {
+    changeCurrent(uiText('Duplicate'), (slide) => {
       const result = duplicateNodes(slide, siblings);
       copies = result.paths;
       return result.slide;
@@ -714,7 +728,7 @@ export function nudgeSelection(dx: number, dy: number): void {
   if (!slide || !paths?.length) return;
   const pinned = paths.filter((p) => {
     const node = nodeAt(slide, p);
-    return node && isPinned(node) && pinnedRectOf(node);
+    return node && isPinned(node);
   });
   if (pinned.length === 0) {
     // Flow elements step through their siblings instead.
@@ -725,7 +739,7 @@ export function nudgeSelection(dx: number, dy: number): void {
       const parent = path.slice(0, -1);
       let moved: NodePath | null = null;
       changeCurrent(
-        'Move',
+        uiText('Move'),
         (s) => {
           const siblings = parent.length ? (nodeAt(s, parent) as Extract<SlideNode, { kind: 'box' }> | undefined)?.children : s.children;
           if (!siblings || index < 0 || index >= siblings.length) return null;
@@ -740,13 +754,17 @@ export function nudgeSelection(dx: number, dy: number): void {
     return;
   }
   changeCurrent(
-    'Move',
+    uiText('Move'),
     (s) => {
       let next = s;
       for (const path of pinned) {
         next = updateNodeAt(next, path, (node) => {
-          const r = pinnedRectOf(node)!;
-          return { ...node, style: { ...node.style, left: pxValue(r.x + dx), top: pxValue(r.y + dy) } } as SlideNode;
+          const el = document.querySelector<HTMLElement>(`[data-open-artifacts-stage] [data-open-artifacts-path="${pathKey(path)}"]`);
+          if (node.kind === 'connector') {
+            const host = el?.parentElement;
+            return translateConnector(node, dx, dy, host?.clientWidth, host?.clientHeight);
+          }
+          return nudgeLayer(node, dx, dy, el ? { x: el.offsetLeft, y: el.offsetTop } : undefined);
         });
       }
       return next;
@@ -772,7 +790,7 @@ export function reorderSelection(move: ZMove): void {
   if (!paths?.length) return;
   const ordered = move === 'front' || move === 'backward' ? paths : [...paths].reverse();
   let next: NodePath[] = [];
-  const changed = changeCurrent(move === 'front' ? 'Bring to front' : move === 'back' ? 'Send to back' : move === 'forward' ? 'Bring forward' : 'Send backward', (slide) => {
+  const changed = changeCurrent(move === 'front' ? uiText('Bring to front') : move === 'back' ? uiText('Send to back') : move === 'forward' ? uiText('Bring forward') : uiText('Send backward'), (slide) => {
     let s = slide;
     next = [];
     for (const path of ordered) {
@@ -791,16 +809,16 @@ export function groupSelection(): void {
   const paths = unlockedFor(topmost(selectedPaths()));
   if (!paths || paths.length < 2) return;
   if (paths.length > LIMITS.group) {
-    toast.add({ title: `A group holds at most ${LIMITS.group} elements` });
+    toast.add({ title: uiFormat`A group holds at most ${LIMITS.group} elements` });
     return;
   }
   const parent = paths[0]!.slice(0, -1);
   if (!paths.every((p) => samePath(p.slice(0, -1), parent))) {
-    toast.add({ title: 'Only elements side by side in one container can be grouped' });
+    toast.add({ title: uiText('Only elements side by side in one container can be grouped') });
     return;
   }
   let path: NodePath | null = null;
-  changeCurrent('Group', (slide) => {
+  changeCurrent(uiText('Group'), (slide) => {
     const result = groupNodes(slide, paths, { group: true });
     if (!result) return null;
     path = result.path;
@@ -820,7 +838,7 @@ export function ungroupSelection(): void {
     .sort((a, b) => comparePaths(b, a));
   if (!slide || paths.length === 0) return;
   let selected: NodePath[] = [];
-  changeCurrent('Ungroup', (s) => {
+  changeCurrent(uiText('Ungroup'), (s) => {
     let next = s;
     selected = [];
     for (const path of paths) {
@@ -833,27 +851,38 @@ export function ungroupSelection(): void {
   useView.getState().select(selected);
 }
 
-/** ⌥⌘C: copies the style of the first selected element. */
 export function copyStyle(): void {
   const slide = currentSlide();
-  const path = selectedPaths()[0];
-  const node = slide && path ? nodeAt(slide, path) : undefined;
+  const paths = selectedPaths();
+  if (!slide || paths.length !== 1) {
+    toast.add({ title: uiText('Select one element to copy its style.') });
+    return;
+  }
+  const node = nodeAt(slide, paths[0]!);
   if (!node) return;
-  const { position: _p, left: _l, top: _t, right: _r, bottom: _b, width: _w, height: _h, ...style } = node.style;
-  useView.getState().setStyleClipboard({ style, kind: node.kind });
-  toast.add({ title: 'Style copied' });
+  useView.getState().setStyleClipboard(copyAppearance(node));
+  toast.add({ title: uiText('Style copied') });
 }
 
-/** ⌥⌘V: pastes the copied style onto the selection (position and size stay). */
 export function pasteStyle(): void {
   const copied = useView.getState().styleClipboard;
   if (!copied) return;
-  updateSelection('Paste style', (node) => {
-    const keep = { position: node.style.position, left: node.style.left, top: node.style.top, right: node.style.right, bottom: node.style.bottom, width: node.style.width, height: node.style.height };
-    const style = { ...copied.style };
-    for (const [key, value] of Object.entries(keep)) if (value !== undefined) (style as Record<string, string>)[key] = value;
-    return { ...node, style } as SlideNode;
+  const paths = selectedPaths();
+  const faces = new Set(deckFaces(useDeck.getState().index));
+  let changed = 0;
+  changeCurrent(uiText('Paste style'), (slide) => {
+    let next = slide;
+    for (const path of paths) {
+      const node = nodeAt(next, path);
+      if (!node || isLocked(next, path)) continue;
+      const result = applyAppearance(node, copied, faces);
+      if (result === node) continue;
+      next = updateNodeAt(next, path, () => result);
+      changed++;
+    }
+    return next;
   });
+  if (changed !== paths.length) toast.add({ title: changed ? uiText('Some elements kept their style.') : uiText('No styles changed.') });
 }
 
 /** An edge or center line elements align on. */
@@ -872,25 +901,25 @@ export function alignEdgeForKey(event: { key: string; code: string; altKey: bool
 
 /** Why the selection cannot be aligned, or undefined when it can. */
 export function alignRefusal(nodes: readonly SlideNode[]): string | undefined {
-  if (nodes.length === 0) return 'Select something first';
-  return nodes.every((node) => pinnedRectOf(node)) ? undefined : 'Only pinned elements can be aligned';
+  if (nodes.length === 0) return uiText('Select something first');
+  return nodes.every((node) => node.kind === 'connector' ? node.points && !node.startTarget && !node.endTarget : pinnedRectOf(node)) ? undefined : uiText('Only pinned elements can be aligned');
 }
 
 /** Aligns pinned selected elements to the slide or to each other. */
 /** What aligning to each edge is called, and what is said once it is done. */
 export const ALIGN_WORDS: Record<AlignEdge, { name: string; said: string }> = {
-  left: { name: 'Align left', said: 'Aligned left' },
-  center: { name: 'Align horizontal centers', said: 'Aligned horizontal centers' },
-  right: { name: 'Align right', said: 'Aligned right' },
-  top: { name: 'Align top', said: 'Aligned top' },
-  middle: { name: 'Align vertical centers', said: 'Aligned vertical centers' },
-  bottom: { name: 'Align bottom', said: 'Aligned bottom' },
+  left: { name: uiText('Align left'), said: uiText('Aligned left') },
+  center: { name: uiText('Align horizontal centers'), said: uiText('Aligned horizontal centers') },
+  right: { name: uiText('Align right'), said: uiText('Aligned right') },
+  top: { name: uiText('Align top'), said: uiText('Aligned top') },
+  middle: { name: uiText('Align vertical centers'), said: uiText('Aligned vertical centers') },
+  bottom: { name: uiText('Align bottom'), said: uiText('Aligned bottom') },
 };
 
 /** What spacing evenly along an axis is called, and what is said once it is done. */
 export const DISTRIBUTE_WORDS = {
-  x: { name: 'Distribute horizontally', said: 'Distributed horizontally' },
-  y: { name: 'Distribute vertically', said: 'Distributed vertically' },
+  x: { name: uiText('Distribute horizontally'), said: uiText('Distributed horizontally') },
+  y: { name: uiText('Distribute vertically'), said: uiText('Distributed vertically') },
 } as const;
 
 /** The selected unlocked elements and their pinned boxes, or null after saying why they can't be moved. */
@@ -900,13 +929,26 @@ function pinnedSelection(): { paths: NodePath[]; rects: Rect[] } | null {
   if (!slide || !paths?.length) return null;
   const rects = paths.map((p) => {
     const node = nodeAt(slide, p);
+    if (node?.kind === 'connector') {
+      const parent = nodeAt(slide, p.slice(0, -1));
+      const host = parent && pinnedRectOf(parent);
+      return node.startTarget || node.endTarget ? null : connectorBounds(node, host?.w, host?.h);
+    }
     return node ? pinnedRectOf(node) : null;
   });
   if (rects.some((r) => !r)) {
-    toast.add({ title: 'Only pinned elements can be aligned' });
+    toast.add({ title: uiText('Only pinned elements can be aligned') });
     return null;
   }
   return { paths, rects: rects as Rect[] };
+}
+
+function placeForAlignment(slide: Slide, path: NodePath, rect: Rect, x: number, y: number): Slide {
+  const parent = nodeAt(slide, path.slice(0, -1));
+  const host = parent && pinnedRectOf(parent);
+  return updateNodeAt(slide, path, (node) => node.kind === 'connector'
+    ? translateConnector(node, x - rect.x, y - rect.y, host?.w, host?.h)
+    : pinNode(node, { ...rect, x: round2(x), y: round2(y) }));
 }
 
 /**
@@ -930,12 +972,12 @@ export function distributeSelection(axis: 'x' | 'y'): void {
     placed.set(i, at);
     at += size(rects[i]!) + gap;
   }
-  const done = changeCurrent('Distribute', (s) => {
+  const done = changeCurrent(uiText('Distribute'), (s) => {
     let next = s;
     paths.forEach((path, i) => {
       const r = rects[i]!;
       const value = round2(placed.get(i)!);
-      next = updateNodeAt(next, path, (node) => pinNode(node, axis === 'x' ? { ...r, x: value } : { ...r, y: value }));
+      next = placeForAlignment(next, path, r, axis === 'x' ? value : r.x, axis === 'y' ? value : r.y);
     });
     return next;
   });
@@ -954,13 +996,13 @@ export function alignSelection(edge: AlignEdge): void {
           const y = Math.min(...list.map((r) => r.y));
           return { x, y, w: Math.max(...list.map((r) => r.x + r.w)) - x, h: Math.max(...list.map((r) => r.y + r.h)) - y };
         })();
-  const done = changeCurrent('Align', (s) => {
+  const done = changeCurrent(uiText('Align'), (s) => {
     let next = s;
     paths.forEach((path, i) => {
       const r = list[i]!;
       const x = edge === 'left' ? bounds.x : edge === 'center' ? bounds.x + (bounds.w - r.w) / 2 : edge === 'right' ? bounds.x + bounds.w - r.w : r.x;
       const y = edge === 'top' ? bounds.y : edge === 'middle' ? bounds.y + (bounds.h - r.h) / 2 : edge === 'bottom' ? bounds.y + bounds.h - r.h : r.y;
-      next = updateNodeAt(next, path, (node) => pinNode(node, { x: round2(x), y: round2(y), w: r.w, h: r.h }));
+      next = placeForAlignment(next, path, r, x, y);
     });
     return next;
   });
@@ -973,18 +1015,18 @@ export function alignSelection(edge: AlignEdge): void {
 
 /** Why a row or column cannot be added to a table on the current slide, or null. */
 export function tableAddRefusal(table: TableNode, what: 'row' | 'column'): string | null {
-  if (what === 'row' && table.rows.length >= LIMITS.tableRows) return `A table holds at most ${LIMITS.tableRows} rows`;
-  if (what === 'column' && tableColumns(table) >= LIMITS.tableColumns) return `A table holds at most ${LIMITS.tableColumns} columns`;
+  if (what === 'row' && table.rows.length >= LIMITS.tableRows) return uiFormat`A table holds at most ${LIMITS.tableRows} rows`;
+  if (what === 'column' && tableColumns(table) >= LIMITS.tableColumns) return uiFormat`A table holds at most ${LIMITS.tableColumns} columns`;
   const slide = currentSlide();
   const added = what === 'row' ? Math.max(1, tableColumns(table)) : table.rows.length;
-  if (slide && countSlideCells(slide) + added > LIMITS.slideCells) return `A slide holds at most ${LIMITS.slideCells} table cells`;
+  if (slide && countSlideCells(slide) + added > LIMITS.slideCells) return uiFormat`A slide holds at most ${LIMITS.slideCells} table cells`;
   return null;
 }
 
 /** Why a row or column cannot be removed from a table, or null (the last one stays). */
 export function tableRemoveRefusal(table: TableNode, what: 'row' | 'column'): string | null {
-  if (what === 'row') return table.rows.length <= 1 ? 'A table keeps at least one row' : null;
-  return tableColumns(table) <= 1 ? 'A table keeps at least one column' : null;
+  if (what === 'row') return table.rows.length <= 1 ? uiText('A table keeps at least one row') : null;
+  return tableColumns(table) <= 1 ? uiText('A table keeps at least one column') : null;
 }
 
 /**
@@ -1095,7 +1137,7 @@ export function reentryHistory(kind: 'undo' | 'redo'): void {
 function changeTable(path: NodePath, change: TableChange, at?: number, opened?: TableTarget): boolean {
   const slide = currentSlide();
   if (opened && !targetTable(useView.getState().current, slide, opened)) {
-    toast.add({ title: 'The table changed while the menu was open, so it was left as it is' });
+    toast.add({ title: uiText('The table changed while the menu was open, so it was left as it is') });
     return false;
   }
   const node = slide ? nodeAt(slide, path) : undefined;
@@ -1109,7 +1151,7 @@ function changeTable(path: NodePath, change: TableChange, at?: number, opened?: 
   }
   const rows = node.rows.length;
   const cols = tableColumns(node);
-  const label = adding ? (what === 'row' ? 'Add row' : 'Add column') : what === 'row' ? 'Remove row' : 'Remove column';
+  const label = adding ? (what === 'row' ? uiText('Add row') : uiText('Add column')) : what === 'row' ? uiText('Remove row') : uiText('Remove column');
   return changeCurrent(label, (s) =>
     updateNodeAt(s, path, (n) => {
       if (n.kind !== 'table') return n;
@@ -1148,7 +1190,7 @@ export function moveTableLines(path: NodePath, axis: 'row' | 'column', lines: re
   const moves = gatherMoves(lines, edge);
   if (!moves.length) return false;
   const several = lines.length > 1;
-  const label = axis === 'row' ? (several ? 'Move rows' : 'Move row') : several ? 'Move columns' : 'Move column';
+  const label = axis === 'row' ? (several ? uiText('Move rows') : uiText('Move row')) : several ? uiText('Move columns') : uiText('Move column');
   changeTableAt(path, label, (table) => moves.reduce((t, [from, to]) => moveTableLine(t, { axis, from, to }), table), done);
   return true;
 }
@@ -1161,14 +1203,14 @@ export function deleteTableLines(path: NodePath, axis: 'row' | 'column', lines: 
   const count = axis === 'row' ? node.rows.length : tableColumns(node);
   if (!lines.length || lines.length >= count) return false;
   const several = lines.length > 1;
-  const label = axis === 'row' ? (several ? 'Remove rows' : 'Remove row') : several ? 'Remove columns' : 'Remove column';
+  const label = axis === 'row' ? (several ? uiText('Remove rows') : uiText('Remove row')) : several ? uiText('Remove columns') : uiText('Remove column');
   changeTableAt(path, label, (table) => removeTableLines(table, axis, lines), done);
   return true;
 }
 
 /** Turns the first row of the table at `path` into a header row or back. */
 export function setTableHeader(path: NodePath, on: boolean, done?: () => void): void {
-  changeTableAt(path, on ? 'Add header row' : 'Remove header row', (table) => setHeaderRow(table, on), done);
+  changeTableAt(path, on ? uiText('Add header row') : uiText('Remove header row'), (table) => setHeaderRow(table, on), done);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1184,27 +1226,33 @@ export function centeredRect(w: number, h: number, n = 0): Rect {
  * Adds pinned nodes to the current slide (on top of everything) and selects
  * them. Returns their paths.
  */
-export function insertPinned(label: string, nodes: readonly SlideNode[], options: { select?: boolean } = {}): NodePath[] {
-  const slide = currentSlide();
+export function insertPinned(label: string, nodes: readonly SlideNode[], options: {
+  /** Keep an asynchronous upload on its original slide. */
+  slideId?: string;
+  select?: boolean;
+  pasted?: boolean;
+  prepare?: (slide: Slide) => Slide;
+} = {}): NodePath[] {
+  const slide = options.slideId ? editableEntry(options.slideId)?.slide : currentSlide();
   if (!slide || nodes.length === 0) return [];
   const pinnedCount = slide.children.filter(isPinned).length;
   if (pinnedCount + nodes.length > LIMITS.pinnedPerHost) {
-    toast.add({ title: `A slide holds at most ${LIMITS.pinnedPerHost} pinned elements`, description: 'Group some of them first.' });
+    toast.add({ title: uiFormat`A slide holds at most ${LIMITS.pinnedPerHost} pinned elements`, description: uiText('Group some of them first.') });
     return [];
   }
   const taken = slideElementIds(slide);
-  const copies = nodes.map((n) => cloneNode(n, taken));
+  const copies = cloneSelection(nodes, taken, !options.pasted);
   const at = slide.children.length;
-  if (!changeCurrent(label, (s) => insertNodes(s, [], at, copies))) return [];
+  if (!changeSlide(slide.id, label, (s) => insertNodes(options.prepare?.(s) ?? s, [], at, copies))) return [];
   const paths = copies.map((_, i) => [at + i]);
-  if (options.select !== false) useView.getState().select(paths);
+  if (options.select !== false && slide.id === useView.getState().current) useView.getState().select(paths);
   return paths;
 }
 
 /** Adds a text box at `rect` and starts typing in it. */
 export function insertTextBox(rect: Rect = centeredRect(800, 120)): void {
   const id = useView.getState().current;
-  const [path] = insertPinned('Add text', [newTextBox(rect, DEFAULT_TEXT, { 'font-size': '48px' })]);
+  const [path] = insertPinned(uiText('Add text'), [newTextBox(rect, DEFAULT_TEXT, { 'font-size': '48px' })]);
   if (path && id) {
     freshTextBox = { slideId: id, path };
     useView.getState().startTextEdit({ slideId: id, path });
@@ -1227,15 +1275,15 @@ export function settleFreshTextBox(slideId: string, path: NodePath, typed: boole
   if (!current || !box || box.kind !== 'textbox' || isLocked(current, path)) return;
   const words = nodeText(box).trim();
   if (typed ? words !== '' : words !== DEFAULT_TEXT && words !== '') return;
-  changeSlide(slideId, 'Remove empty text box', (slide) => removeNodes(slide, [path]));
+  changeSlide(slideId, uiText('Remove empty text box'), (slide) => removeNodes(slide, [path]));
   if (useView.getState().selection.some((p) => p.join('.') === path.join('.'))) useView.getState().select([]);
-  announce('Empty text box removed');
+  announce(uiText('Empty text box removed'));
 }
 
 /** Adds a table. */
 export function insertTable(rows = 3, cols = 3, rect?: Rect): void {
   const height = rows * 72;
-  insertPinned('Add table', [newTable(rect ?? centeredRect(Math.min(1664, cols * 320), height), rows, cols, 'Column')]);
+  insertPinned(uiText('Add table'), [newTable(rect ?? centeredRect(Math.min(1664, cols * 320), height), rows, cols, 'Column')]);
 }
 
 /** Shapes the Insert menu and the drawing tools add. */
@@ -1303,12 +1351,12 @@ export function newShape(kind: InsertShapeKind, rect: Rect): SlideNode {
 export function insertShape(kind: InsertShapeKind, rect?: Rect): void {
   const line = kind === 'line' || kind === 'connector';
   const box = rect ?? centeredRect(line ? 480 : 300, line ? 16 : 300);
-  insertPinned(kind === 'connector' ? 'Add connector' : 'Add shape', [newShape(kind, box)]);
+  insertPinned(kind === 'connector' ? uiText('Add connector') : uiText('Add shape'), [newShape(kind, box)]);
 }
 
 /** Adds an icon. */
 export function insertIcon(name: IconName = 'Lightbulb', rect: Rect = centeredRect(160, 160)): void {
-  insertPinned('Add icon', [pinNode({ kind: 'icon', name, style: { color: deckAccent() } }, rect)]);
+  insertPinned(uiText('Add icon'), [pinNode({ kind: 'icon', name, style: { color: deckAccent() } }, rect)]);
 }
 
 /**
@@ -1346,7 +1394,7 @@ function travelHistory(direction: 'undo' | 'redo'): void {
   const deck = useDeck.getState();
   const outcome = direction === 'undo' ? deck.undoStep() : deck.redoStep();
   if (outcome.spared.length) toast.add({ title: sparedSlidesWords(direction, outcome.spared) });
-  else if (outcome.done) announce(direction === 'undo' ? 'Undone' : 'Redone');
-  else announce(direction === 'undo' ? 'Nothing to undo' : 'Nothing to redo');
+  else if (outcome.done) announce(direction === 'undo' ? uiText('Undone') : uiText('Redone'));
+  else announce(direction === 'undo' ? uiText('Nothing to undo') : uiText('Nothing to redo'));
   if (outcome.done && outcome.focus && outcome.focus !== view.current && useDeck.getState().slides[outcome.focus]) view.showSlide(outcome.focus, { keepSelection: false });
 }

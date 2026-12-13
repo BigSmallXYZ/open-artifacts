@@ -496,8 +496,11 @@ const INLINE_VIEW_TYPES: ReadonlySet<string> = new Set(['slides', 'data']);
  */
 export function inlineView(boot: Pick<ShellBoot, 'type'>, shellHref: string, embedded: boolean): boolean {
   if (!embedded || !INLINE_VIEW_TYPES.has(boot.type)) return false;
-  const { hash } = new URL(shellHref);
-  return hash === INLINE_VIEW_FRAGMENT || (boot.type === 'data' && (hash === DASHBOARD_PIECES || isDashboardAnchor(hash)));
+  const url = new URL(shellHref);
+  if (boot.type === 'data' && (url.hash === DASHBOARD_PIECES || isDashboardAnchor(url.hash))) return true;
+  return url.hash === INLINE_VIEW_FRAGMENT || (boot.type === 'slides' && (
+    ['#view-pieces', '#view-thumbnail', '#watch'].includes(url.hash) || url.searchParams.get('open_artifacts_card') === 'read'
+  ));
 }
 
 /**
@@ -516,7 +519,14 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
     // Under their names before the rename too: a type server's page on an older SDK or runtime finds its Shell by them.
     at.searchParams.set(LEGACY_SHELL_PARAMS.shell, shell.origin);
     at.searchParams.set(LEGACY_SHELL_PARAMS.id, boot.id);
-    if (boot.type === 'slides' && SLIDE_FRAGMENT.test(shell.hash)) at.hash = shell.hash;
+    if (boot.type === 'slides') {
+      const language = shell.searchParams.get('lang');
+      if (language !== null) at.searchParams.set('lang', language);
+      const path = boot.typeServer ? shell.pathname : `/a/${encodeURIComponent(boot.id)}`;
+      at.searchParams.set('slide_link_base', shell.origin + path);
+      if (embedded && shell.searchParams.get('open_artifacts_card') === 'edit') at.searchParams.set('open_artifacts_card', 'edit');
+      if (SLIDE_FRAGMENT.test(shell.hash)) at.hash = shell.hash;
+    }
     if (boot.type !== undefined && inlineView({ type: boot.type }, shell.href, embedded)) at.hash = shell.hash;
     if (boot.type === 'data') {
       const language = shell.searchParams.get('lang');

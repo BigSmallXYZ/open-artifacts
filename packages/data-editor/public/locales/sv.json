@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "Vissa läsare kanske saknar en anslutning. Du kan dela din åtkomst under Källor.",
   "Whole artifact": "Hela verket",
   "A comment can mention up to {1} people. Remove some mentions to post.": "Du kan nämna högst {1} personer i en kommentar. Ta bort några namn för att publicera.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "Du kan nämna högst {1} personer i en kommentar. Ta bort några namn för att spara."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "Du kan nämna högst {1} personer i en kommentar. Ta bort några namn för att spara.",
+  "1 more video waiting.": "1 video väntar.",
+  "Cancelled. The video wasn’t added.": "Avbruten. Videon lades inte till.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "Kunde inte få in denna video under {1} MB. Klipp den först.",
+  "Couldn’t shrink this video. Trim or compress it first.": "Kunde inte minska denna video. Klipp eller komprimer den först.",
+  "Drag with the right button to pan": "Dra med högerknappen för att flytta",
+  "Scroll to zoom": "Rulla för att zooma",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "Hjulzoomar vid pekarpunkten utan {1}. Skapad för mus: tvåfingrarscrollning på en trackpad zoomar också.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Denna video är för lång för att passa in {1} MB. Klipp den till cirka {2} eller mindre.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "Denna video minskades för att passa, men ljudet kunde inte behållas. För att behålla ljudet, klipp eller komprimera filen till under {1} MB och använd den filen istället.",
+  "Videos can be up to {1} MB.": "Videor kan vara upp till {1} MB.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "Videor större än {1} MB kan inte läggas till. Klipp eller komprimer denna först.",
+  "a minute": "en minut",
+  "two and a half minutes": "två och en halv minut",
+  "under a minute": "under en minut",
+  "{1} minutes": "{1} minuter",
+  "{1} more videos waiting.": "{1} videor väntar."
 }

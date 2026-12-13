@@ -6,10 +6,11 @@
  * request to the agent with what this viewer is looking at.
  */
 
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { uiFormat, uiText } from '../i18n/locale.ts';
+import { useId, useState, type ReactNode } from 'react';
 import { ArrowUp, ChevronDown, Circle, Diamond, Image, Images, Link, Loader2, MessageCircle, Minus, MoveRight, RectangleHorizontal, Shapes, Spline, Square, Table, Type, Video } from 'lucide-react';
 import { cn, isComposingKey, menuChordParts, type KeyChord } from '@openartifactsai/ui';
-import { getToolbarKeyTarget, isTextField } from '@openartifactsai/editor-kit';
+import { toolKeys } from './tool-keys.ts';
 import { useUi } from '../state/ui.ts';
 import { useView, type Tool } from '../state/view.ts';
 import { sendToAgent, useAgent } from '../services/agent.ts';
@@ -24,16 +25,16 @@ const SMALL = { className: 'size-4', strokeWidth: 1.5 } as const;
 
 /** Shape tools of the Shapes menu: [tool, label, icon, keys]. */
 const SHAPES: [Tool, string, ReactNode, KeyChord][] = [
-  ['rect', 'Rectangle', <Square key="r" {...SMALL} />, { key: 'R' }],
-  ['rounded', 'Rounded rectangle', <RectangleHorizontal key="rr" {...SMALL} />, { shift: true, key: 'R' }],
-  ['ellipse', 'Ellipse', <Circle key="e" {...SMALL} />, { key: 'O' }],
-  ['diamond', 'Diamond (decision)', <Diamond key="d" {...SMALL} />, { key: 'D' }],
+  ['rect', uiText('Rectangle'), <Square key="r" {...SMALL} />, { key: 'R' }],
+  ['rounded', uiText('Rounded rectangle'), <RectangleHorizontal key="rr" {...SMALL} />, { shift: true, key: 'R' }],
+  ['ellipse', uiText('Ellipse'), <Circle key="e" {...SMALL} />, { key: 'O' }],
+  ['diamond', uiText('Diamond (decision)'), <Diamond key="d" {...SMALL} />, { key: 'D' }],
 ];
 
 /** Line tools, drawn from point to point. */
 const LINES: [Tool, string, ReactNode, KeyChord][] = [
-  ['line', 'Line', <Minus key="l" {...SMALL} />, { key: 'L' }],
-  ['connector', 'Connector', <Spline key="c" {...SMALL} />, { shift: true, key: 'L' }],
+  ['line', uiText('Line'), <Minus key="l" {...SMALL} />, { key: 'L' }],
+  ['connector', uiText('Connector'), <Spline key="c" {...SMALL} />, { shift: true, key: 'L' }],
 ];
 
 /** Every drawing tool. */
@@ -41,10 +42,10 @@ const DRAW = [...SHAPES, ...LINES];
 
 /** Arrows placed at once (no drawing tool): [kind, label, icon]. */
 const ARROWS: [InsertShapeKind, string, ReactNode][] = [
-  ['arrow-right', 'Arrow right', <MoveRight key="ar" {...SMALL} />],
-  ['arrow-left', 'Arrow left', <MoveRight key="al" {...SMALL} className="size-4 rotate-180" />],
-  ['arrow-up', 'Arrow up', <MoveRight key="au" {...SMALL} className="size-4 -rotate-90" />],
-  ['arrow-down', 'Arrow down', <MoveRight key="ad" {...SMALL} className="size-4 rotate-90" />],
+  ['arrow-right', uiText('Arrow right'), <MoveRight key="ar" {...SMALL} />],
+  ['arrow-left', uiText('Arrow left'), <MoveRight key="al" {...SMALL} className="size-4 rotate-180" />],
+  ['arrow-up', uiText('Arrow up'), <MoveRight key="au" {...SMALL} className="size-4 -rotate-90" />],
+  ['arrow-down', uiText('Arrow down'), <MoveRight key="ad" {...SMALL} className="size-4 rotate-90" />],
 ];
 
 /** Picks files of `accept` and places them on the slide. */
@@ -98,9 +99,9 @@ function ShapesMenu(): ReactNode {
       <ChromeMenu
         side="top"
         align="center"
-        tip={{ label: 'Shapes', side: 'top' }}
+        tip={{ label: uiText('Shapes'), side: 'top' }}
         trigger={
-          <ChromeButton size="lg" aria-label="Shapes" className="gap-0 pl-1.5 pr-0.5">
+          <ChromeButton size="lg" aria-label={uiText('Shapes')} className="gap-0 pl-1.5 pr-0.5">
             <Shapes {...ICON} />
             {caret}
           </ChromeButton>
@@ -121,9 +122,9 @@ function ShapesMenu(): ReactNode {
       <ChromeMenu
         side="top"
         align="center"
-        tip={{ label: 'More shapes', side: 'top' }}
+        tip={{ label: uiText('More shapes'), side: 'top' }}
         trigger={
-          <ChromeButton size="lg" aria-label="More shapes" className="w-5 rounded-l-none !px-0">
+          <ChromeButton size="lg" aria-label={uiText('More shapes')} className="w-5 rounded-l-none !px-0">
             {caret}
           </ChromeButton>
         }
@@ -140,28 +141,28 @@ function MediaMenu(): ReactNode {
     <ChromeMenu
       side="top"
       align="center"
-      tip={{ label: 'Insert an image or video', side: 'top' }}
+      tip={{ label: uiText('Insert an image or video'), side: 'top' }}
       trigger={
-        <ChromeButton size="lg" aria-label="Media" data-open-artifacts-media="" className="gap-0 pl-1.5 pr-0.5">
+        <ChromeButton size="lg" aria-label={uiText('Media')} data-open-artifacts-media="" className="gap-0 pl-1.5 pr-0.5">
           <Images {...ICON} />
           <ChevronDown className="size-3.5 text-chrome-muted" strokeWidth={1.5} />
         </ChromeButton>
       }
     >
       <ChromeMenuItem icon={<Image {...SMALL} />} onSelect={() => pickMedia(IMAGE_ACCEPT)}>
-        Image
+        {uiText('Image')}
       </ChromeMenuItem>
       <ChromeMenuItem icon={<Video {...SMALL} />} onSelect={() => pickMedia(VIDEO_ACCEPT)}>
-        Video
+        {uiText('Video')}
       </ChromeMenuItem>
       <ChromeMenuItem icon={<Link {...SMALL} />} onSelect={() => useUi.getState().open('videoLink')}>
-        Embed a video link
+        {uiText('Embed a video link')}
       </ChromeMenuItem>
     </ChromeMenu>
   );
 }
 
-const VIEW_ONLY_COMMENTS = 'Commenting isn’t available with view-only access.';
+const VIEW_ONLY_COMMENTS = uiText('Commenting isn\u2019t available with view-only access.');
 
 /**
  * Comment: comment mode and the All comments panel, on and off together. The
@@ -177,14 +178,15 @@ function CommentButton(): ReactNode {
   return (
     <span data-comment-button="" className="inline-flex items-center">
       <TipButton
-        tip={viewOnly ? VIEW_ONLY_COMMENTS : on ? 'Done commenting' : 'Comment'}
+        tip={viewOnly ? VIEW_ONLY_COMMENTS : on ? uiText('Done commenting') : uiText('Comment')}
         shortcut={viewOnly ? undefined : 'C'}
         side="top"
         size="lg"
         square
         pressed={on}
         disabled={viewOnly}
-        aria-label="Comment"
+        aria-label={uiText('Comment')}
+        aria-description={viewOnly ? VIEW_ONLY_COMMENTS : uiFormat`${open === 1 ? uiText('1 open comment') : uiFormat`${open.toLocaleString()} open comments`}. Alt-click anywhere on a slide to comment.`}
         onClick={() => setCommenting(!on)}
       >
         <MessageCircle {...ICON} fill={on ? 'currentColor' : 'none'} />
@@ -193,19 +195,19 @@ function CommentButton(): ReactNode {
         <ChromeMenu
           side="top"
           align="end"
-          tip={{ label: 'More comment options', side: 'top' }}
+          tip={{ label: uiText('More comment options'), side: 'top' }}
           trigger={
-            <ChromeButton size="lg" aria-label="More comment options" className="w-4 !px-0">
+            <ChromeButton size="lg" aria-label={uiText('More comment options')} className="w-4 !px-0">
               <ChevronDown className="size-3" />
             </ChromeButton>
           }
         >
           <ChromeMenuItem shortcut={!listOpen && open > 0 ? open.toLocaleString() : undefined} onSelect={() => useComments.getState().setListOpen(!listOpen)}>
-            {listOpen ? 'Hide comments' : 'Show all comments'}
-            {!listOpen && open > 0 ? <span className="sr-only">, {open.toLocaleString()} open</span> : null}
+            {listOpen ? uiText('Hide comments') : uiText('Show all comments')}
+            {!listOpen && open > 0 ? <span className="sr-only">, {open === 1 ? uiText('1 open comment') : uiFormat`${open.toLocaleString()} open comments`}</span> : null}
           </ChromeMenuItem>
-          <ChromeMenuItem disabled={on} reason="Pins always show in comment mode." onSelect={() => useCommentPins.getState().setHidden(!pinsHidden)}>
-            {pinsHidden && !on ? 'Show comment pins' : 'Hide comment pins'}
+          <ChromeMenuItem disabled={on} reason={uiText('Pins always show in comment mode.')} onSelect={() => useCommentPins.getState().setHidden(!pinsHidden)}>
+            {pinsHidden && !on ? uiText('Show comment pins') : uiText('Hide comment pins')}
           </ChromeMenuItem>
         </ChromeMenu>
       )}
@@ -245,11 +247,11 @@ function AskField(): ReactNode {
         void send();
       }}
     >
-      {busy ? <Loader2 className="size-4 shrink-0 animate-spin text-chrome-muted" aria-label={`${name} is working`} /> : null}
+      {busy ? <Loader2 className="size-4 shrink-0 animate-spin text-chrome-muted" aria-label={uiFormat`${name} is working`} /> : null}
       <input
         value={text}
-        aria-label={`Ask ${name}`}
-        placeholder={open ? (selected ? `Ask ${name} about the selection…` : onSlide ? `Ask ${name} to change this slide…` : `Ask ${name} to make some slides…`) : `Ask ${name}`}
+        aria-label={uiFormat`Ask ${name}`}
+        placeholder={open ? (selected ? uiFormat`Ask ${name} about the selection\u2026` : onSlide ? uiFormat`Ask ${name} to change this slide\u2026` : uiFormat`Ask ${name} to make some slides\u2026`) : uiFormat`Ask ${name}`}
         className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-chrome-fg outline-none placeholder:text-chrome-muted"
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -264,7 +266,7 @@ function AskField(): ReactNode {
       {open ? (
         <button
           type="submit"
-          aria-label="Send"
+          aria-label={uiText('Send')}
           disabled={!text.trim() || sending}
           className="flex size-6 shrink-0 items-center justify-center rounded-full bg-chrome-fg text-chrome outline-none disabled:opacity-30"
         >
@@ -294,10 +296,10 @@ export interface FootToolbarProps {
 function BlockedInsert({ reason }: { reason: string }): ReactNode {
   const reasonId = useId();
   const tools: [string, ReactNode][] = [
-    ['Text', <Type key="t" {...ICON} />],
-    ['Media', <Images key="i" {...ICON} />],
-    ['Table', <Table key="tb" {...ICON} />],
-    ['Shapes', <Shapes key="s" {...ICON} />],
+    [uiText('Text'), <Type key="t" {...ICON} />],
+    [uiText('Media'), <Images key="i" {...ICON} />],
+    [uiText('Table'), <Table key="tb" {...ICON} />],
+    [uiText('Shapes'), <Shapes key="s" {...ICON} />],
   ];
   return (
     <>
@@ -328,34 +330,19 @@ export function FootToolbar({ editing, ask, comment = false, insertBlocked }: Fo
   const view = useView.getState;
   if (!editing && !ask && !comment) return null;
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (isComposingKey(event.nativeEvent) || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (isTextField(event.target)) return;
-    if (document.querySelector('[role="menu"], [role="listbox"]')) return;
-    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].filter(
-      (button) => !button.closest('form'),
-    );
-    const active = document.activeElement;
-    const index = active instanceof HTMLButtonElement ? buttons.indexOf(active) : -1;
-    const next = getToolbarKeyTarget(event.key, index, buttons.length);
-    if (next === null) return;
-    event.preventDefault();
-    buttons[next]?.focus();
-  };
-
   return (
-    <Card role="toolbar" aria-label={editing ? 'Insert' : ask ? 'Ask' : 'Comment'} className="max-w-full gap-1 p-1" onKeyDown={onKeyDown}>
+    <Card data-open-artifacts-toolbar="" role="toolbar" aria-label={editing ? uiText('Insert') : ask ? uiText('Ask') : uiText('Comment')} ref={toolKeys} className="max-w-full gap-1 p-1">
       {editing && insertBlocked ? <BlockedInsert reason={insertBlocked} /> : null}
       {editing && !insertBlocked ? (
         <>
-          <Tip label="Text" shortcut="T" side="top">
-            <ChromeButton size="lg" square pressed={tool === 'text'} aria-label="Text" onClick={() => view().setTool(tool === 'text' ? 'select' : 'text')}>
+          <Tip label={uiText('Text')} shortcut="T" side="top">
+            <ChromeButton size="lg" square pressed={tool === 'text'} aria-label={uiText('Text')} onClick={() => view().setTool(tool === 'text' ? 'select' : 'text')}>
               <Type {...ICON} />
             </ChromeButton>
           </Tip>
           <MediaMenu />
-          <Tip label="Table" side="top">
-            <ChromeButton size="lg" square aria-label="Table" onClick={() => useUi.getState().open('table')}>
+          <Tip label={uiText('Table')} side="top">
+            <ChromeButton size="lg" square aria-label={uiText('Table')} onClick={() => useUi.getState().open('table')}>
               <Table {...ICON} />
             </ChromeButton>
           </Tip>

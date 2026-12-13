@@ -57,6 +57,8 @@ make on the home page belongs to no agent session until one takes it over.
 
 ## Which type should I choose?
 
+For a slide review, open [Slides](types/slides.md), choose **Check layout** from the zoom menu and select a finding to see it in context. Copy a slide link to keep a comment pointed at the same page after a reorder.
+
 Both users and agents can use these rules to pick the right type quickly:
 
 - **Slides vs. Docs**: Choose **`slides`** when presenting in stages on a fixed 16:9 or 4:3 screen with speaker notes and builds; choose **`docs`** for long-form reading, multi-tab plans/specs, tracked suggestions, or exporting to Word/Markdown.

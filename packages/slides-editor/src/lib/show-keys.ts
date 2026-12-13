@@ -1,3 +1,5 @@
+import { uiText } from '../i18n/locale.ts';
+
 /**
  * Keys while presenting beyond the arrows: a slide number then Enter jumps
  * to it, Backspace or Shift+Space goes back, and (with single-key shortcuts
@@ -53,8 +55,8 @@ export function showKeyReader(): (event: ShowKey, numbers: readonly number[], at
 
 /** What a screen reader hears when a blank screen shows. */
 export function blankScreenWords(blank: BlankScreen): string {
-  return blank === 'black' ? 'Black screen' : blank === 'white' ? 'White screen' : 'End of presentation';
+  return blank === 'black' ? uiText('Black screen') : blank === 'white' ? uiText('White screen') : uiText('End of presentation');
 }
 
 /** The words on the end screen. */
-export const END_OF_SHOW = 'End of presentation. Click to exit.';
+export const END_OF_SHOW = uiText('End of presentation. Click to exit.');

@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "కొంతమంది వీక్షకుల వద్ద కనెక్టర్ లేకపోవచ్చు. మూలాల్లో మీ యాక్సెస్‌ను షేర్ చేయవచ్చు.",
   "Whole artifact": "మొత్తం కృతి",
   "A comment can mention up to {1} people. Remove some mentions to post.": "ఒక వ్యాఖ్యలో గరిష్ఠంగా {1} మందిని పేర్కొనవచ్చు. పోస్ట్ చేయడానికి కొన్ని పేర్లను తీసివేయండి.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "ఒక వ్యాఖ్యలో గరిష్ఠంగా {1} మందిని పేర్కొనవచ్చు. సేవ్ చేయడానికి కొన్ని పేర్లను తీసివేయండి."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "ఒక వ్యాఖ్యలో గరిష్ఠంగా {1} మందిని పేర్కొనవచ్చు. సేవ్ చేయడానికి కొన్ని పేర్లను తీసివేయండి.",
+  "1 more video waiting.": "ఒక వీడియో ఎదురుచూస్తుంది.",
+  "Cancelled. The video wasn’t added.": "రద్దు చేశారు. వీడియోను జోడించలేదు.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "ఈ వీడియోను {1} MB కిందకు తీసుకోలేకపోయాను. ముందుగా దీనిని కట్ చేయండి.",
+  "Couldn’t shrink this video. Trim or compress it first.": "ఈ వీడియోను చిన్నదిగా చేయలేకపోయాను. ముందుగా దీనిని కట్ చేయండి లేదా సంపీడనం (compress) చేయండి.",
+  "Drag with the right button to pan": "ప్యాన్ చేయడానికి కుడి బటన్‌తో లాగండి",
+  "Scroll to zoom": "జూమ్ చేయడానికి స్క్రోల్ చేయండి",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "{1} లేకుండా చక్రం (wheel) పాయింటర్ వద్ద జూమ్ చేస్తుంది. మౌస్ కోసం రూపొందించబడింది: ట్రాక్పాడ్‌పై రెండు వేళ్లతో స్క్రోల్ చేయడం కూడా జూమ్ చేస్తుంది.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "ఈ వీడియో {1} MB లోకి సరిపోదు. దీనిని {2} లేదా అంతకంటే తక్కువగా కట్ చేయండి.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "ఈ వీడియోను సరిపోయేలా చిన్నదిగా చేశాను, కానీ దాని శబ్దాన్ని కాపాడలేకపోయాను. శబ్దాన్ని కాపాడాలంటే, దీనిని {1} MB కిందకు కట్ చేయండి లేదా సంపీడనం (compress) చేసి, ఆ ఫైల్‌ను ఉపయోగించండి.",
+  "Videos can be up to {1} MB.": "వీడియోలు గరిష్టంగా {1} MB వరకు ఉండవచ్చు.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "{1} MB కంటే ఎక్కువ ఉన్న వీడియోలను జోడించలేము. దీనిని ముందుగా కట్ చేయండి లేదా సంపీడనం చేయండి.",
+  "a minute": "ఒక నిమిషం",
+  "two and a half minutes": "రెండు మరియు అర్ధ నిమిషాలు",
+  "under a minute": "నిమిషంలోపు",
+  "{1} minutes": "{1} నిమిషాలు",
+  "{1} more videos waiting.": "{1} వీడియోలు ఎదురుచూస్తున్నాయి."
 }

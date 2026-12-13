@@ -15,6 +15,7 @@
  * - `lint`        a layout estimate worth a look (never blocking).
  */
 
+import { readCard } from './cards.ts';
 import { parseHtml, VOID_ELEMENTS, type HtmlElement, type HtmlNode } from '@openartifactsai/dc/html';
 import {
   isCssProperty,
@@ -28,7 +29,7 @@ import {
   type ElementKind,
   type StyleContext,
 } from './css/properties.ts';
-import { contrastRatio, parseColor, toRgba, type Rgba } from './css/color.ts';
+import { composite, contrastRatio, parseColor, toRgba, type Rgba } from './css/color.ts';
 import { parseBackground } from './css/values.ts';
 import { isIconName } from './icons.ts';
 import { svgMarkupProblem } from './svg-guard.ts';
@@ -40,6 +41,9 @@ import {
   HEAD_KINDS,
   ROUTES,
   SHAPE_KINDS,
+  TEXT_TAGS,
+  nodeText,
+  labelProperty,
   TRANSITIONS,
   VIDEO_PROVIDERS,
   emptySlide,
@@ -80,6 +84,7 @@ import {
   WORDS_LOOK_PROPERTIES,
 } from './model.ts';
 import { badLanguageMessage, canonicalLanguageTag, LANG_PLACE_MESSAGE, textDirection } from './language.ts';
+import { connectorBend, parseTarget } from './connectors.ts';
 import { countMarks, isSafeHref, normalizeRuns, runsLength } from './text.ts';
 import { normalizeVideoLink, normalizeVideoStart } from './video.ts';
 
@@ -110,6 +115,8 @@ export interface CompileOptions {
    * `margin` on pinned elements, and say nothing of the attributes the reader leaves behind.
    */
   source?: boolean;
+  /** Expand merged cells from another application's clipboard into separate grid positions. */
+  clipboardTable?: boolean;
 }
 
 /** What {@link compileSlide} returns. */
@@ -143,6 +150,7 @@ interface Place {
   section: boolean;
   /** The parent's own layout. */
   parentDisplay: 'flex' | 'grid' | 'none';
+  autoAxes?: ('width' | 'height')[];
   /** Nesting depth of `<div>`s so far. */
   depth: number;
   /** Inherited text color and nearest solid background (for the contrast lint). */
@@ -219,6 +227,8 @@ class SlideCompiler {
   private embeds = 0;
   private builds = 0;
   private readonly ids = new Set<string>();
+  private readonly repeated = new Set<string>();
+  private readonly linked: [ConnectorNode, HtmlElement][] = [];
   private label = 'slide: ';
   /** The slide's own language and direction: text stores its own only where it differs. */
   private slideLang: string | undefined;
@@ -300,7 +310,24 @@ class SlideCompiler {
       return emptySlide(this.options.id ?? 'slide');
     }
     if (sections.length > 1) this.error(`${sections.length} <section>s — a slide file holds exactly one; split the rest into their own files`, sections[1]);
-    return this.section(sections[0]!);
+    const slide = this.section(sections[0]!);
+    // A target may be later in the file, so validate only after reading every id.
+    for (const [edge, el] of this.linked) {
+      for (const key of ['startTarget', 'endTarget'] as const) {
+        const id = edge[key]?.id;
+        if (!id) continue;
+        if (id === edge.id || this.repeated.has(id)) {
+          this.warn(`Ambiguous connector target "${id}". Give the target its own id.`, el);
+          delete edge[key];
+        } else if (!this.ids.has(id)) {
+          if (key === 'startTarget' && (CORNERS as readonly string[]).includes(id.toLowerCase())) {
+            this.note('A corner in from applies only to a flow connector.', el);
+            delete edge[key];
+          } else this.warn(`Missing connector target "${id}". Using the endpoint coordinates.`, el);
+        }
+      }
+    }
+    return slide;
   }
 
   /** Reports elements that are never closed (malformed markup). */
@@ -521,6 +548,7 @@ class SlideCompiler {
     const style: StyleMap = {};
     const tag = describe(el);
     for (const note of new Set(folded.notes)) this.note(`${tag} ${note}`, el);
+    let strokeColor: string | undefined;
     for (const [name, value] of declarations) {
       const result = parseDeclaration(name, value, ctx);
       if (!result.ok) {
@@ -531,6 +559,7 @@ class SlideCompiler {
       else if (result.note) this.note(`${tag} ${result.note}`, el);
       for (const [property, v] of result.set) {
         // A shorthand set later replaces its longhands set earlier, as in CSS.
+        if (ctx.element === 'connector' && property === 'color' && name.trim().toLowerCase() === 'border') strokeColor = v;
         if (property === 'border') {
           delete style['border-top'];
           delete style['border-right'];
@@ -544,6 +573,21 @@ class SlideCompiler {
         }
         style[property] = v;
       }
+    }
+    if (strokeColor) style.color = strokeColor;
+    if (style.background?.startsWith('url(')) {
+      const src = style.background.slice(4, style.background.indexOf(')'));
+      if (style['background-clip'] === 'text') {
+        if (!src.startsWith('data:')) this.assets.add(src);
+        style['-webkit-text-fill-color'] = 'transparent';
+      } else {
+        this.unsupported(`${tag} a picture inside letters requires background-clip:text`, el);
+        delete style.background;
+      }
+    }
+    if (style['background-clip'] === 'text' && !style.background) {
+      delete style['background-clip'];
+      delete style['-webkit-text-fill-color'];
     }
     // `flex-direction` / `flex-wrap` / `justify-content` without `display` mean flex.
     if (style['display'] === undefined && style['flex-direction']?.startsWith('row') && (base.element === 'div' || base.element === 'section')) {
@@ -641,6 +685,15 @@ class SlideCompiler {
 
   /** Reads attributes common to element nodes; reports the rest. */
   private common(node: NodeBase, el: HtmlElement, attrs: Map<string, string | null>, place: Place, extra: readonly string[], pinned: boolean): void {
+    if (pinned && !/^(?:div|p|h[1-3]|ol|ul)$/.test(el.tag)) {
+      for (const axis of place.autoAxes ?? []) {
+        const length = node.style[axis];
+        if (length?.endsWith('%')) {
+          node.style[axis] = `${Number.parseFloat(length)}px`;
+          this.note(`The parent has no fixed ${axis}. ${length} became ${node.style[axis]} on ${describe(el)}.`, el);
+        }
+      }
+    }
     const tag = describe(el);
     for (const [name, value] of attrs) {
       if (extra.includes(name)) continue;
@@ -650,7 +703,10 @@ class SlideCompiler {
         case 'id': {
           const id = (value ?? '').trim();
           if (!ID_PATTERN.test(id)) this.warn(`${tag} id="${id.slice(0, 40)}" — 1–64 letters, digits, _ or -; dropped`, el);
-          else if (this.ids.has(id)) this.warn(`${tag} id="${id}" is used twice on this slide; the second dropped`, el);
+          else if (this.ids.has(id)) {
+            this.repeated.add(id);
+            this.warn(`${tag} id="${id}" is used twice on this slide; the second dropped`, el);
+          }
           else {
             this.ids.add(id);
             node.id = id;
@@ -753,6 +809,12 @@ class SlideCompiler {
     return node;
   }
 
+  private markerColor(attrs: Map<string, string | null>, list: ListNode, level: number): void {
+    const raw = attrs.get('data-marker-color');
+    const color = raw && parseColor(raw);
+    if (color) list.markerColors = { ...list.markerColors, [level]: color };
+  }
+
   private list(el: HtmlElement, attrs: Map<string, string | null>, place: Place, inBox = false): ListNode {
     const pinned = this.rawPinned(attrs);
     const node: ListNode = { kind: 'list', tag: el.tag as 'ul' | 'ol', style: {}, items: [] };
@@ -760,26 +822,36 @@ class SlideCompiler {
       node.style = this.markerStyle(el, attrs.get('style') ?? '', `${describe(el)} inside <div data-text> takes only its markers — style the div`);
       for (const name of attrs.keys()) {
         if (name === 'start' || name === 'reversed') this.warn(`${describe(el)} ${name} inside <div data-text> is ignored; it counts from 1`, el);
-        else if (name !== 'style') this.attribute(name, el, describe(el));
+        else if (name !== 'style' && name !== 'data-marker-color') this.attribute(name, el, describe(el));
       }
     } else {
       node.style = this.style(el, attrs.get('style') ?? '', { element: 'list', pinned, ...this.placeContext(place, pinned) });
       this.numbering(node, el, attrs);
-      this.common(node, el, attrs, place, ['start', 'reversed', 'lang'], pinned);
+      this.common(node, el, attrs, place, ['start', 'reversed', 'lang', 'data-marker-color'], pinned);
       this.language(node, el, attrs, place, false);
     }
+    this.markerColor(attrs, node, 0);
     const looks = new Map<number, Set<string>>();
-    const margins: Array<{ read: ItemMarginRead; el: HtmlElement }> = [];
+    const margins: Array<{ read: ItemMarginRead; el: HtmlElement; level: number }> = [];
     this.listItems(el, 0, node, looks, margins);
-    const itemMargin = this.itemMargin(el, margins, inBox);
+    const itemMargin = this.itemMargin(el, margins.filter(item => !item.level), inBox);
     if (itemMargin) node.itemMargin = itemMargin;
+    for (const level of new Set(margins.map(item => item.level))) {
+      if (level === 0) continue;
+      const gap = this.itemMargin(el, margins.filter(item => item.level === level), inBox);
+      if (gap?.top !== itemMargin?.top || gap?.bottom !== itemMargin?.bottom) {
+        node.levelMargins = { ...node.levelMargins, [level]: gap ?? { top: 0, bottom: 0 } };
+      }
+    }
     for (const [level, seen] of looks) {
       if (seen.size > 1) {
-        this.warn(`${describe(el)}: the lists at level ${level + 1} have different markers; they all take the default`, el);
+        this.warn(`${describe(el)}: lists at level ${level + 1} disagree on styling. Using the default for that level.`, el);
         continue;
       }
-      const look = JSON.parse([...seen][0]!) as StyleMap;
-      if (Object.keys(look).length) node.levels = { ...node.levels, [level]: look };
+      const { tag, style, color } = JSON.parse([...seen][0]!) as { tag: 'ul' | 'ol'; style: StyleMap; color?: string };
+      if (tag !== node.tag) node.levelTags = { ...node.levelTags, [level]: tag };
+      if (color) node.markerColors = { ...node.markerColors, [level]: color };
+      if (Object.keys(style).length) node.levels = { ...node.levels, [level]: style };
     }
     const allRuns = node.items.flatMap((item) => item.runs);
     this.textLimits(allRuns, el);
@@ -792,7 +864,7 @@ class SlideCompiler {
    * (at most {@link LIST_LEVELS} levels), and `data-indent="N"` puts an item
    * N levels further in than where it sits.
    */
-  private listItems(el: HtmlElement, level: number, node: ListNode, looks: Map<number, Set<string>>, margins: Array<{ read: ItemMarginRead; el: HtmlElement }>): void {
+  private listItems(el: HtmlElement, level: number, node: ListNode, looks: Map<number, Set<string>>, margins: Array<{ read: ItemMarginRead; el: HtmlElement; level: number }>): void {
     for (const child of el.children) {
       if (child.type === 'comment') continue;
       if (child.type === 'text') {
@@ -818,25 +890,26 @@ class SlideCompiler {
           else this.warn(`<li data-indent="${steps.slice(0, 20)}"> — a number of levels 0–${LIST_LEVELS - 1}; ignored`, child);
         } else this.attribute(name, child, '<li>');
       }
-      margins.push({ read, el: child });
       if (itemLevel > LIST_LEVELS - 1) {
         this.warn(`a list item ${itemLevel + 1} levels in — lists go ${LIST_LEVELS} levels deep; kept at the last`, child);
         itemLevel = LIST_LEVELS - 1;
       }
+      margins.push({ read, el: child, level: itemLevel });
       const isSublist = (n: HtmlNode): n is HtmlElement => n.type === 'element' && (n.tag === 'ul' || n.tag === 'ol');
       const runs = trimRuns(normalizeRuns(this.inline(child.children.filter((n) => !isSublist(n)), {}, child)));
       node.items.push(itemLevel > 0 ? { runs, level: itemLevel } : { runs });
       for (const sub of child.children.filter(isSublist)) {
         const subLevel = Math.min(LIST_LEVELS - 1, itemLevel + 1);
         const subAttrs = attrMap(sub);
-        const look = this.markerStyle(sub, subAttrs.get('style') ?? '', `a nested <${sub.tag}> takes only its markers — style the outer list`);
+        const look = this.markerStyle(sub, subAttrs.get('style') ?? '', `a nested <${sub.tag}> takes markers, type, color and spacing`, true);
         for (const name of subAttrs.keys()) {
           if (name === 'start' || name === 'reversed') this.warn(`a nested <${sub.tag} ${name}> is ignored; it counts from 1`, sub);
-          else if (name !== 'style') this.attribute(name, sub, `<${sub.tag}>`);
+          else if (name !== 'style' && name !== 'data-marker-color') this.attribute(name, sub, `<${sub.tag}>`);
         }
         if (!looks.has(subLevel)) looks.set(subLevel, new Set());
-        looks.get(subLevel)!.add(JSON.stringify(look, Object.keys(look).sort()));
-        if (sub.tag !== el.tag && level === 0 && itemLevel === 0) this.note(`a nested <${sub.tag}> in <${el.tag}> takes the outer list's markers`, sub);
+        const color = parseColor(subAttrs.get('data-marker-color') ?? '') ?? undefined;
+        const style = Object.fromEntries(Object.entries(look).sort(([a], [b]) => a.localeCompare(b)));
+        looks.get(subLevel)!.add(JSON.stringify({ tag: sub.tag, style, color }));
         this.listItems(sub, subLevel, node, looks, margins);
       }
     }
@@ -863,15 +936,15 @@ class SlideCompiler {
   }
 
   /** The marker declarations of a list that takes nothing else; the rest is reported with `elsewhere`. */
-  private markerStyle(el: HtmlElement, text: string, elsewhere: string): StyleMap {
+  private markerStyle(el: HtmlElement, text: string, elsewhere: string, nested = false): StyleMap {
     const markers: string[] = [];
     const others: string[] = [];
     for (const [name, value] of splitDeclarations(text)) {
-      if (/^list-style(?:-type|-position)?$/i.test(name)) markers.push(`${name}:${value}`);
+      if (/^list-style(?:-type|-position)?$/i.test(name) || (nested && /^(?:font-size|line-height|color|opacity|margin-top|margin|font-weight|font-style|letter-spacing)$/i.test(name))) markers.push(`${name}:${value}`);
       else others.push(name.toLowerCase());
     }
     if (others.length) this.unsupported(`${elsewhere}; ${others.join(', ')} dropped`, el);
-    return markers.length ? this.style(el, markers.join(';'), { element: 'list', pinned: false, flowChild: false, gridChild: false }) : {};
+    return markers.length ? this.style(el, markers.join(';'), { element: 'list', pinned: false, flowChild: nested, gridChild: false }) : {};
   }
 
   /** `<ol start>` and `<ol reversed>`. */
@@ -1108,7 +1181,7 @@ class SlideCompiler {
     const pinned = this.rawPinned(attrs);
     const node: BoxNode = { kind: 'box', style: {}, children: [] };
     node.style = this.style(el, attrs.get('style') ?? '', { element: 'div', pinned, ...this.placeContext(place, pinned) });
-    this.common(node, el, attrs, place, ['data-group', 'lang', 'dir'], pinned);
+    this.common(node, el, attrs, place, ['data-group', 'data-artifact', 'data-live', 'data-card-size', 'lang', 'dir'], pinned);
     if (attrs.has('data-group')) node.group = true;
     const language = this.inheritLanguage(el, attrs, place);
     const depth = place.depth + 1;
@@ -1119,6 +1192,12 @@ class SlideCompiler {
     const inner: Place = {
       section: false,
       parentDisplay: displayOf(node.style),
+      autoAxes: node.style.position
+        ? (['width', 'height'] as const).filter(axis => {
+            const length = node.style[axis];
+            return !length || length === 'auto' || (length.endsWith('%') && place.autoAxes?.includes(axis));
+          })
+        : place.autoAxes,
       depth,
       color: rgba(node.style.color) ?? place.color,
       background: solidBackground(node.style) ?? place.background,
@@ -1126,6 +1205,12 @@ class SlideCompiler {
       ...language,
     };
     node.children = this.children(el.children, inner);
+    if (attrs.has('data-artifact')) {
+      const card = readCard(attrs.get('data-artifact') ?? '', attrs.get('data-live'), attrs.get('data-card-size'));
+      if (card && node.children.length) node.artifact = card;
+      else this.warn('A link card needs an artifact address and visible content. Kept the box alone.', el);
+      if (card && attrs.has('data-live') && !card.live) this.warn('Use read or edit for data-live. Kept the card closed.', el);
+    }
     const pinnedChildren = node.children.filter(isPinned).length;
     if (pinnedChildren > 0 && node.style.position !== 'relative' && !pinned) {
       this.note('position:absolute inside a <div> without position:relative pins to the slide', el);
@@ -1166,7 +1251,7 @@ class SlideCompiler {
     const isVideo = el.tag === 'video';
     const node: ImageNode = { kind: 'image', style: {} };
     node.style = this.style(el, attrs.get('style') ?? '', { element: 'img', pinned, ...this.placeContext(place, pinned) });
-    const handled = ['src', 'alt', 'data-alt', 'data-crop', 'poster', 'aria-label', 'data-video', 'data-video-at', 'data-video-start', 'data-video-delay', 'data-video-sound', 'data-video-loop', 'data-video-still', 'autoplay', 'loop', 'muted', 'playsinline', 'controls', 'width', 'height', ...VIDEO_PROVIDERS.map((p) => `data-video-${p}`)];
+    const handled = ['src', 'alt', 'data-alt', 'data-alt-kept', 'data-crop', 'poster', 'aria-label', 'data-video', 'data-video-at', 'data-video-start', 'data-video-delay', 'data-video-sound', 'data-video-loop', 'data-video-still', 'autoplay', 'loop', 'muted', 'playsinline', 'controls', 'width', 'height', ...VIDEO_PROVIDERS.map((p) => `data-video-${p}`)];
     this.common(node, el, attrs, place, handled, pinned);
     if (isVideo) this.note('<video> is saved as <img data-video>', el);
     const still = isVideo ? attrs.get('poster') : attrs.get('src');
@@ -1176,7 +1261,6 @@ class SlideCompiler {
       const text = alt.replace(/\s+/g, ' ').trim();
       if (text.length > LIMITS.alt) this.warn(`alt is over ${LIMITS.alt} characters; cut`, el);
       node.alt = text.slice(0, LIMITS.alt);
-      if (!isVideo && node.alt === '' && (attrs.get('data-alt') ?? '').trim().toLowerCase() === 'decorative') node.decorative = true;
     } else {
       this.warn(isVideo ? '<video> without aria-label — add a short description (aria-label="")' : '<img> without alt — add a short description (alt="")', el);
     }
@@ -1188,6 +1272,7 @@ class SlideCompiler {
     }
     const video = this.video(el, attrs, isVideo);
     if (video) node.video = video;
+    else if (node.src && node.alt === '') this.decoration(node, attrs);
     if (attrs.has('width') || attrs.has('height')) this.note('<img width/height> attributes are ignored — size it with style', el);
     this.contentless(isVideo ? { ...el, children: [] } : el);
     if (el.children.length && isVideo && el.children.some((n) => n.type === 'element')) {
@@ -1254,18 +1339,20 @@ class SlideCompiler {
     const node: TableNode = { kind: 'table', style: {}, rows: [] };
     node.style = this.style(el, attrs.get('style') ?? '', { element: 'table', pinned, ...this.placeContext(place, pinned) });
     this.common(node, el, attrs, place, [], pinned);
-    const rowEls: HtmlElement[] = [];
-    const collect = (nodes: HtmlNode[]): void => {
+    const rowEls: { rowEl: HtmlElement; band?: string }[] = [];
+    const collect = (nodes: HtmlNode[], band?: string): void => {
       for (const child of nodes) {
         if (child.type === 'comment') continue;
         if (child.type === 'text') {
           if (child.value.trim()) this.warn('text directly in <table> — dropped', child);
           continue;
         }
-        if (child.tag === 'tr') rowEls.push(child);
+        if (child.tag === 'tr') rowEls.push({ rowEl: child, band });
         else if (child.tag === 'thead' || child.tag === 'tbody' || child.tag === 'tfoot') {
           this.note(`<${child.tag}> is implied; its rows were kept`, child);
-          collect(child.children);
+          const group = attrMap(child).get('style');
+          const fill = group ? this.style(child, group, { element: 'tr', pinned: false, flowChild: false, gridChild: false }).background : undefined;
+          collect(child.children, fill ?? band);
         } else if (child.tag === 'caption' || child.tag === 'colgroup' || child.tag === 'col') {
           this.unsupported(`<${child.tag}> is not in the subset; dropped`, child);
         } else this.error(`<${child.tag}> in <table> — a table holds <tr> rows of <th>/<td> cells`, child);
@@ -1274,10 +1361,17 @@ class SlideCompiler {
     collect(el.children);
     let padding: string | undefined;
     let columns = 0;
-    for (const rowEl of rowEls) {
+    // A row span reserves its columns on subsequent rows. Bound expansion
+    // before allocating cells, even for malformed clipboard markup.
+    const filledUntil: number[] = [];
+    const extent = (value: string | undefined | null): number =>
+      value && /^\d+$/.test(value) ? Number(value) || 1 : 1;
+    for (const { rowEl, band } of rowEls) {
+      if (this.options.clipboardTable && node.rows.length > LIMITS.tableRows) break;
       const rowAttrs = attrMap(rowEl);
       const row: TableRow = { style: {}, cells: [] };
       row.style = this.style(rowEl, rowAttrs.get('style') ?? '', { element: 'tr', pinned: false, flowChild: false, gridChild: false });
+      if (band) row.style.background ??= band;
       for (const name of rowAttrs.keys()) if (name !== 'style') this.attribute(name, rowEl, '<tr>');
       for (const cellEl of rowEl.children) {
         if (cellEl.type === 'comment') continue;
@@ -1290,6 +1384,10 @@ class SlideCompiler {
           continue;
         }
         const cellAttrs = attrMap(cellEl);
+        if (this.options.clipboardTable) {
+          while ((filledUntil[row.cells.length] ?? 0) > node.rows.length) row.cells.push({ tag: 'td', runs: [], style: {} });
+          if (row.cells.length > LIMITS.tableColumns) break;
+        }
         const cell: TableCell = { tag: cellEl.tag, runs: [], style: {} };
         cell.style = this.style(cellEl, cellAttrs.get('style') ?? '', {
           element: 'cell',
@@ -1300,7 +1398,9 @@ class SlideCompiler {
         });
         for (const name of cellAttrs.keys()) {
           if (name === 'style') continue;
-          if (name === 'colspan' || name === 'rowspan') this.unsupported(`<${cellEl.tag} ${name}> — no merged cells; dropped`, cellEl);
+          if (name === 'colspan' || name === 'rowspan') {
+            if (!this.options.clipboardTable) this.unsupported(`<${cellEl.tag} ${name}> \u2014 no merged cells; dropped`, cellEl);
+          }
           else this.attribute(name, cellEl, `<${cellEl.tag}>`);
         }
         if (cell.style.padding !== undefined) {
@@ -1316,14 +1416,24 @@ class SlideCompiler {
         cell.runs = trimRuns(this.inline(cellEl.children, {}, cellEl));
         this.textLimits(cell.runs, cellEl);
         row.cells.push(cell);
-        this.cells++;
+        if (this.options.clipboardTable) {
+          const start = row.cells.length - 1;
+          const stop = Math.min(LIMITS.tableColumns + 1, start + extent(cellAttrs.get('colspan')));
+          const until = node.rows.length + Math.min(rowEls.length, extent(cellAttrs.get('rowspan')));
+          for (let x = start; x < stop; x++) {
+            filledUntil[x] = until;
+            if (x > start) row.cells.push({ tag: cell.tag, runs: [], style: {} });
+          }
+        }
       }
       columns = Math.max(columns, row.cells.length);
       node.rows.push(row);
     }
     if (node.rows.length > LIMITS.tableRows || columns > LIMITS.tableColumns) {
       this.error(`a table of ${node.rows.length} × ${columns} — at most ${LIMITS.tableRows} rows × ${LIMITS.tableColumns} columns`, el);
+      return node;
     }
+    this.cells += node.rows.length * columns;
     // Uneven rows heal to the widest row.
     for (const row of node.rows) {
       if (row.cells.length < columns) {
@@ -1335,12 +1445,27 @@ class SlideCompiler {
     return node;
   }
 
+  private decoration(node: ImageNode | SvgNode, attrs: Map<string, string | null>): void {
+    if (attrs.get('data-alt')?.trim().toLowerCase() !== 'decorative') return;
+    node.decorative = true;
+    node.alt = '';
+    if (attrs.has('data-alt-kept')) {
+      node.altKept = (attrs.get('data-alt-kept') ?? '').replace(/\s+/g, ' ').trim().slice(0, LIMITS.alt);
+    }
+  }
+
   private svg(el: HtmlElement, attrs: Map<string, string | null>, place: Place): SvgNode {
     const pinned = this.rawPinned(attrs);
     const raw = this.source.slice(el.start, el.end);
     const bytes = new TextEncoder().encode(raw).length;
     if (bytes > LIMITS.svgBytes) this.error(`an <svg> of ${Math.round(bytes / 1024)} KB — at most ${LIMITS.svgBytes / 1024} KB`, el);
     const node: SvgNode = { kind: 'svg', style: {}, markup: '' };
+    const label = attrs.get('aria-label')?.trim().replace(/\s+/g, ' ');
+    if (label) node.alt = label.slice(0, LIMITS.alt);
+    else if (attrs.get('data-alt') === 'none') {
+      node.missingAlt = true;
+      this.warn('This drawing needs a description. Add aria-label to the svg.', el);
+    } else this.decoration(node, attrs);
     node.style = this.style(el, attrs.get('style') ?? '', { element: 'svg', pinned, ...this.placeContext(place, pinned) });
     const own = ['id', 'style', 'data-build-in', 'data-build-out', 'data-fit', 'data-locked', SOURCE_MARK];
     this.common(node, el, new Map([...attrs].filter(([name]) => own.includes(name))), place, [], pinned);
@@ -1362,13 +1487,45 @@ class SlideCompiler {
     // Keep the markup minus the attributes the node carries itself.
     const kept = el.attrs.filter((attr) => {
       const name = attr.name.toLowerCase();
-      return !own.includes(name) && !name.startsWith('on') && !(name.startsWith('data-') && name !== 'data-name');
+      return name !== 'aria-label' && !own.includes(name) && !name.startsWith('on') && !(name.startsWith('data-') && name !== 'data-name');
     });
     const head = `<${el.rawTag}${kept.map((attr) => (attr.value === null ? ` ${attr.name}` : ` ${attr.name}="${escapeAttr(attr.value)}"`)).join('')}>`;
     const inner = el.closeStart >= 0 ? this.source.slice(el.openEnd, el.closeStart) : '';
     node.markup = `${head}${inner}</${el.rawTag}>`;
     if (!/\sxmlns=/.test(head)) node.markup = node.markup.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
     return node;
+  }
+
+  /** A glyph can carry one rich text block. Inline text is shorthand for a paragraph. */
+  private shapeText(el: HtmlElement, place: Place): TextBlock | undefined {
+    const meaningful = el.children.filter((c) => c.type === 'element' || (c.type === 'text' && c.value.trim()));
+    if (!meaningful.length) return;
+    const single = meaningful.length === 1 ? meaningful[0] : undefined;
+    let label: TextBlock;
+    if (meaningful.every((n) => n.type === 'text' || (n.type === 'element' && INLINE_TAGS.has(n.tag)))) {
+      const runs = trimRuns(this.inline(el.children, {}, el));
+      this.textLimits(runs, el);
+      label = { kind: 'text', tag: 'p', style: {}, runs };
+    } else if (single?.type === 'element' && ([...TEXT_TAGS, 'ol', 'ul'] as string[]).includes(single.tag)) {
+      const original = attrMap(single);
+      const attrs = new Map([...original].filter(([name]) => ['lang', 'dir', 'style', 'start', 'reversed', 'data-marker-color'].includes(name)));
+      const inside: Place = {
+        ...place, section: false, parentDisplay: 'none', autoAxes: [],
+        background: original.has('data-ink') ? null : place.background,
+      };
+      label = single.tag === 'ol' || single.tag === 'ul' ? this.list(single, attrs, inside) : this.text(single, attrs, inside);
+      if (original.has('data-ink')) delete label.style.color;
+      // The shape owns its bounds. Inner positioning would create a second independently movable box.
+      for (const key of Object.keys(label.style) as CssProperty[]) {
+        if (key === 'background' && label.style['background-clip'] === 'text') continue;
+        if (!labelProperty(key)) delete label.style[key];
+      }
+    } else {
+      this.warn('A shape takes one paragraph, heading or list. Ignoring the extra content.', el);
+      return;
+    }
+    if (label.kind === 'text') label.style['text-align'] ??= 'center';
+    if (nodeText(label).trim()) return label;
   }
 
   private shape(el: HtmlElement, attrs: Map<string, string | null>, place: Place): ShapeNode | null {
@@ -1381,7 +1538,15 @@ class SlideCompiler {
     const node: ShapeNode = { kind: 'shape', shape: kind as ShapeKind, style: {} };
     node.style = this.style(el, attrs.get('style') ?? '', { element: 'shape', shape: kind as ShapeKind, pinned, ...this.placeContext(place, pinned) });
     this.common(node, el, attrs, place, ['kind'], pinned);
-    this.contentless(el);
+    if (node.shape === 'line') this.contentless(el);
+    else {
+      // The renderer picks black or white for an unstyled label. Only explicit ink
+      // can conflict with this background, which includes a translucent shape fill.
+      const fill = rgba(node.style.background);
+      const background = fill && place.background ? composite(fill, place.background) : fill ?? place.background;
+      const label = this.shapeText(el, { ...place, color: null, background });
+      if (label) node.label = label;
+    }
     if (this.lintsOn && kind.startsWith('arrow-')) {
       const w = readPx(node.style.width);
       const h = readPx(node.style.height);
@@ -1447,7 +1612,7 @@ class SlideCompiler {
         delete node.style[property];
       }
     }
-    this.common(node, el, attrs, place, [...coordNames, 'head', 'head-start', 'head-end', 'route', 'from'], pinned);
+    this.common(node, el, attrs, place, [...coordNames, 'head', 'head-start', 'head-end', 'route', 'from', 'to', 'bend', 'was'], pinned);
     const head = (attrs.get('head') ?? 'end').trim().toLowerCase();
     if (head === 'end') [node.headStart, node.headEnd] = ['none', 'filled'];
     else if (head === 'both') [node.headStart, node.headEnd] = ['filled', 'filled'];
@@ -1462,12 +1627,30 @@ class SlideCompiler {
     const route = (attrs.get('route') ?? 'straight').trim().toLowerCase();
     if ((ROUTES as readonly string[]).includes(route)) node.route = route as Route;
     else this.warn(`route="${route}" — straight, elbow, hv or vh (using straight)`, el);
-    const from = attrs.get('from')?.trim().toLowerCase();
-    if (from !== undefined) {
-      if (pinned) this.note('<x-connector from> applies to flow connectors only; ignored', el);
-      else if ((CORNERS as readonly string[]).includes(from)) {
+    if (attrs.has('bend')) {
+      const terms = (attrs.get('bend') ?? '').trim().split(/\s+/).map(Number);
+      if (node.route !== 'straight' || terms.length !== 2 || !terms.every(Number.isFinite)) {
+        this.warn('A bend takes two numbers on a straight route. Ignoring bend.', el);
+      } else {
+        const curve = connectorBend(terms[0]!, terms[1]!);
+        if (curve) node.bend = curve;
+      }
+    }
+    if (attrs.get('was') === 'line') node.wasLine = true;
+    if (pinned) {
+      for (const [name, key] of [['from', 'startTarget'], ['to', 'endTarget']] as const) {
+        if (!attrs.has(name)) continue;
+        const target = parseTarget(attrs.get(name) ?? '');
+        if (target) node[key] = target;
+        else this.warn(`Invalid connector ${name}. Use an element id and an optional side or percentage pair.`, el);
+      }
+      if (node.startTarget || node.endTarget) this.linked.push([node, el]);
+    } else {
+      if (attrs.has('to')) this.warn('Set all four endpoint coordinates to link a connector to an element.', el);
+      const from = attrs.get('from')?.trim().toLowerCase();
+      if (from && (CORNERS as readonly string[]).includes(from)) {
         if (from !== 'tl') node.from = from as Corner;
-      } else this.warn(`from="${from}" — tl, tr, bl or br (using tl)`, el);
+      } else if (from !== undefined) this.warn(`from="${from}" \u2014 tl, tr, bl or br (using tl)`, el);
     }
     this.contentless(el);
     return node;

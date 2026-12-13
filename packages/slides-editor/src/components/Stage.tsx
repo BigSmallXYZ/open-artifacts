@@ -10,23 +10,26 @@
  * typing and the focus across a zoom step are scrolled into view.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { uiText } from '../i18n/locale.ts';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { EyeOff } from 'lucide-react';
-import { isAncestorPath, isLocked, isTextual, nodeAt, pathKey, rotationOf, samePath, SLIDE_HEIGHT, SLIDE_WIDTH, type NodePath, type SlideNode } from '@openartifactsai/slides-core';
-import { toast } from '@openartifactsai/ui';
+import { acceptsLabel, shapeText, isAncestorPath, isLocked, isTextual, nodeAt, pathKey, samePath, SLIDE_HEIGHT, SLIDE_WIDTH, type NodePath, type SlideNode } from '@openartifactsai/slides-core';
 import { installRightDragPan, isApplePlatform } from '@openartifactsai/editor-kit';
 import { COMMENT_CURSOR } from '@openartifactsai/editor-kit/react';
 import { SlideView, useElementSize, type RenderOptions } from '../render/SlideView.tsx';
 import { useDeck } from '../state/deck.ts';
 import { maxStageScale, stageScale, useView } from '../state/view.ts';
-import { isPlaceable, pickFiles, placeFiles, replaceImage } from '../services/assets.ts';
+import { chooseReplacement } from '../services/assets.ts';
+import { useMediaDrop } from './stage/MediaDrop.tsx';
 import { setClipboardRegion } from '../services/clipboard.ts';
-import { canChange, editableEntry, refuse } from '../services/commands.ts';
+import { editableEntry, refuse } from '../services/commands.ts';
 import { allLocked, LOCKED_REFUSAL, settledSelection } from '../lib/locks.ts';
 import { isMacControlClick } from '../lib/context-click.ts';
 import { caretRoom, insetBox, overlaps, REVEAL_FOCUS_EVENT, revealOffset, scaleToShow, unionBox, ZOOM_SELECTION_EVENT, ZOOM_STEP_EVENT, type Box } from '../lib/reveal.ts';
+import { StageLinkPreview, followsLink } from './StageLinkPreview.tsx';
+import { openAddress } from '../services/location.ts';
 import { useComments } from '../services/comments.ts';
-import { highlightMatches, useFind } from '../services/find.ts';
+import { clearHighlights, highlightMatches, useFind } from '../services/find.ts';
 import { resolveSrc } from '../services/session.ts';
 import { ContextMenu } from './ContextMenu.tsx';
 import { NotesEditor } from './NotesPane.tsx';
@@ -34,7 +37,7 @@ import { CHROME_BOTTOM, CHROME_TOP } from './StageChrome.tsx';
 import { sendCursor } from '../services/cursors.ts';
 import { StageCursors } from './Presence.tsx';
 import { CHANGE_LAYOUT_ROOM, ChangeLayout, useChangeLayoutShown } from './ChangeLayout.tsx';
-import { CommentPins } from './comments/CommentPins.tsx';
+import { CommentPins, watchCommentClick } from './comments/CommentPins.tsx';
 import { activeEditor, setPendingCaret, TextEditor } from './TextEditor.tsx';
 import { toSlidePoint } from './stage/geometry.ts';
 import { deepestAt, pickAt, startDraw, startMarquee, startMove, startPan, type StageContext } from './stage/gestures.ts';
@@ -43,11 +46,16 @@ import { Overlay } from './stage/Overlay.tsx';
 import { StageMenuItems, stageMenuFocus } from './stage/StageMenu.tsx';
 import { useStageGesture } from './stage/store.ts';
 import { useScale } from '../services/scale.ts';
+import { rotate } from './stage/geometry.ts';
+import { applyPictureEdit } from './stage/crop.ts';
+import { beginCrop, useCrop, zoomPicture } from './stage/crop-session.ts';
 
 /** Space kept left and right of the slide, px. */
 const SIDE = 24;
 /** Space above the slide: the top cards, px. */
-const TOP = CHROME_TOP;
+function headerRoom(): number {
+  return CHROME_TOP + useView.getState().topExtra;
+}
 /** Space below the slide: the bottom toolbar and a gap, px. */
 const BOTTOM = CHROME_BOTTOM + 24;
 /** Room kept under the slide for the speaker notes, px. */
@@ -61,7 +69,7 @@ const SLIDE_CORNER_MAX = 36;
 
 /** True for the node kinds edited in place. */
 function editsInPlace(node: SlideNode): boolean {
-  return isTextual(node) || node.kind === 'table';
+  return isTextual(node) || acceptsLabel(node) || node.kind === 'table';
 }
 
 /** The stage of the one-slide view. */
@@ -71,6 +79,7 @@ export function Stage(): ReactNode {
   const draft = useStageGesture((s) => s.draft);
   const scaled = useScale((s) => (s.session?.slideId === current ? s.session.preview : null));
   const scale = useView(stageScale);
+  const headRoom = CHROME_TOP + useView((s) => s.topExtra);
   const textEdit = useView((s) => s.textEdit);
   const tool = useView((s) => s.tool);
   const commentsOn = useComments((s) => s.on);
@@ -93,9 +102,9 @@ export function Stage(): ReactNode {
   const deckSize = useDeck((s) => s.index.size);
   useEffect(() => {
     if (!size || size.w <= 0 || size.h <= 0) return;
-    const high = size.h - TOP - BOTTOM - (showNotes ? NOTES_ROOM : layoutStrip ? CHANGE_LAYOUT_ROOM : 0);
+    const high = size.h - headRoom - BOTTOM - (showNotes ? NOTES_ROOM : layoutStrip ? CHANGE_LAYOUT_ROOM : 0);
     useView.getState().setFitScale(Math.max(0.05, Math.min((size.w - SIDE * 2) / SLIDE_WIDTH, high / SLIDE_HEIGHT)));
-  }, [size, showNotes, layoutStrip, deckSize]);
+  }, [size, showNotes, layoutStrip, deckSize, headRoom]);
 
   // The slide's root element (gestures and the overlay measure inside it).
   useLayoutEffect(() => {
@@ -110,6 +119,17 @@ export function Stage(): ReactNode {
     const el = stageElement;
     if (!el) return;
     const onWheel = (event: WheelEvent): void => {
+      const picture = useCrop.getState().session;
+      const pan = (event.target as Element)?.closest<HTMLElement>('[data-crop-pan]');
+      if (picture && pan && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        const box = pan.getBoundingClientRect();
+        const { window: frame, crop } = picture.live;
+        const { x, y } = rotate({ x: event.clientX - box.x - box.width / 2, y: event.clientY - box.y - box.height / 2 }, -Number(pan.dataset.cropPan));
+        const scale = stageScale(useView.getState());
+        zoomPicture(crop.zoom * Math.exp(-event.deltaY * .002), { x: frame.w / 2 + x / scale, y: frame.h / 2 + y / scale });
+        return;
+      }
       if (!(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
       const view = useView.getState();
@@ -136,9 +156,12 @@ export function Stage(): ReactNode {
     });
   }, [stageElement]);
 
-  const slide = draft && draft.slideId === current ? draft.slide : (scaled ?? entry?.slide);
+  const picture = useCrop(s => s.session);
+  const preview = useMemo(() => picture && entry?.slide && applyPictureEdit(entry.slide, picture, true), [picture, entry?.slide]);
+  const slide = preview ?? (draft && draft.slideId === current ? draft.slide : (scaled ?? entry?.slide));
   const ctx = useMemo<StageContext | null>(() => (root && current ? { root, scale, slideId: current } : null), [root, scale, current]);
 
+  const { onDragOver, onDrop, hint } = useMediaDrop(ctx);
   const options = useMemo<RenderOptions>(() => {
     const editing = textEdit && textEdit.slideId === current ? textEdit : null;
     return {
@@ -147,7 +170,7 @@ export function Stage(): ReactNode {
       override: editing
         ? (node, path) =>
             samePath(path, editing.path) && editsInPlace(node) ? (
-              <TextEditor key={pathKey(path)} node={node as Parameters<typeof TextEditor>[0]['node']} path={path} slideId={editing.slideId} cell={editing.cell} />
+              <TextEditor key={`${pathKey(path)}:${editing.refresh ?? 0}`} node={acceptsLabel(node) ? shapeText(node) : node as Parameters<typeof TextEditor>[0]['node']} insideShape={acceptsLabel(node)} path={path} slideId={editing.slideId} cell={editing.cell} />
             ) : undefined
         : undefined,
     };
@@ -194,6 +217,10 @@ export function Stage(): ReactNode {
       return;
     }
     if (event.button !== 0) return;
+    if (target.closest('a[href]') && !commentsOn && tool === 'select' && followsLink(event)) {
+      event.preventDefault();
+      return;
+    }
     // Typing: clicks inside the text place the caret.
     if (target.closest('[data-open-artifacts-editing]')) return;
     const active = document.activeElement as HTMLElement | null;
@@ -207,6 +234,7 @@ export function Stage(): ReactNode {
       startDraw(ctx, event, view.tool);
       return;
     }
+    watchCommentClick(ctx, event.nativeEvent);
     const path = pickAt(ctx, stored, event.clientX, event.clientY, view.selection);
     if (!path) {
       startMarquee(ctx, event, event.shiftKey);
@@ -252,7 +280,7 @@ export function Stage(): ReactNode {
     const path = selected && (samePath(selected, deepest) || isAncestorPath(selected, deepest)) ? selected : deepest;
     const node = nodeAt(stored, path);
     if (!node || !editableEntry(ctx.slideId)) return;
-    if (isTextual(node)) {
+    if (isTextual(node) || acceptsLabel(node)) {
       setPendingCaret({ x: event.clientX, y: event.clientY });
       view.startTextEdit({ slideId: ctx.slideId, path });
     } else if (node.kind === 'table') {
@@ -260,17 +288,12 @@ export function Stage(): ReactNode {
       setPendingCaret({ x: event.clientX, y: event.clientY });
       view.startTextEdit({ slideId: ctx.slideId, path, cell: cell && cell.length === 2 ? [cell[0]!, cell[1]!] : [0, 0] });
     } else if (node.kind === 'image') {
-      if (!node.src) {
-        void pickFiles('image/png,image/jpeg,image/gif,image/webp,image/svg+xml', false).then((files) => {
-          if (files[0]) void replaceImage(path, files[0]);
-        });
+      if (!node.src && !node.video) {
+        void chooseReplacement(path);
       } else if (isLocked(stored, path)) {
         refuse(LOCKED_REFUSAL);
-      } else if (rotationOf(node)) {
-        toast.add({ title: 'Straighten the picture to crop it' });
       } else {
-        view.select([path]);
-        view.setCropping(path);
+        beginCrop(path);
       }
     } else if (node.kind === 'box' && node.children.length) {
       view.select([deepest]);
@@ -300,33 +323,6 @@ export function Stage(): ReactNode {
     });
   };
 
-  /* -------------------------------- Files -------------------------------- */
-
-  const onDragOver = (event: DragEvent<HTMLDivElement>): void => {
-    if (!event.dataTransfer.types.includes('Files') || !canChange() || !editableEntry(current)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-  };
-
-  const onDrop = (event: DragEvent<HTMLDivElement>): void => {
-    if (!ctx || !event.dataTransfer.files.length) return;
-    event.preventDefault();
-    const files = Array.from(event.dataTransfer.files).filter(isPlaceable);
-    if (files.length === 0) {
-      toast.add({ title: 'Only pictures and video clips can be dropped here' });
-      return;
-    }
-    const stored = useDeck.getState().slides[ctx.slideId]?.slide;
-    const hit = stored ? pickAt(ctx, stored, event.clientX, event.clientY, []) : null;
-    const hitNode = stored && hit ? nodeAt(stored, hit) : undefined;
-    if (hit && hitNode?.kind === 'image' && files.length === 1 && files[0]!.type.startsWith('image/')) {
-      void replaceImage(hit, files[0]!);
-      return;
-    }
-    const p = toSlidePoint(ctx.root, event.clientX, event.clientY, ctx.scale);
-    void placeFiles(files, { x: Math.min(SLIDE_WIDTH, Math.max(0, p.x)), y: Math.min(SLIDE_HEIGHT, Math.max(0, p.y)) });
-  };
-
   const width = SLIDE_WIDTH * scale;
   const height = SLIDE_HEIGHT * scale;
   const corner = Math.min(SLIDE_CORNER, SLIDE_CORNER_MAX * scale);
@@ -344,6 +340,15 @@ export function Stage(): ReactNode {
         style={{ cursor }}
         onPointerDownCapture={onPointerDownCapture}
         onPointerDown={onPointerDown}
+        onClickCapture={(event) => {
+          const anchor = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
+          if (!anchor || !event.currentTarget.contains(anchor)) return;
+          event.preventDefault();
+          if (!commentsOn && tool === 'select' && followsLink(event)) {
+            event.stopPropagation();
+            openAddress(anchor.getAttribute('href')!);
+          }
+        }}
         onPointerMove={onPointerMove}
         onPointerLeave={() => {
           cancelAnimationFrame(hoverFrame.current);
@@ -360,9 +365,10 @@ export function Stage(): ReactNode {
         onDragOver={onDragOver}
         onDrop={onDrop}
       >
+        {hint}
         <div
           className="flex min-h-full min-w-full flex-col items-center justify-center"
-          style={{ paddingTop: TOP, paddingBottom: BOTTOM + (showNotes ? NOTES_ROOM : layoutStrip ? CHANGE_LAYOUT_ROOM : 0), paddingLeft: SIDE, paddingRight: SIDE, width: 'max-content', height: 'max-content' }}
+          style={{ paddingTop: headRoom, paddingBottom: BOTTOM + (showNotes ? NOTES_ROOM : layoutStrip ? CHANGE_LAYOUT_ROOM : 0), paddingLeft: SIDE, paddingRight: SIDE, width: 'max-content', height: 'max-content' }}
         >
           <div
             className="relative shrink-0 shadow-slide"
@@ -390,7 +396,7 @@ export function Stage(): ReactNode {
             ) : null}
             {slide.hidden ? (
               <div className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-chrome/90 px-2 py-0.5 text-[11px] text-chrome-secondary shadow-chrome">
-                <EyeOff className="size-3" /> Skipped when presenting
+                <EyeOff className="size-3" /> {uiText('Skipped when presenting')}
               </div>
             ) : null}
             {showNotes ? (
@@ -413,13 +419,14 @@ export function Stage(): ReactNode {
           </div>
         </div>
       </div>
+      {!commentsOn && !textEdit && tool === 'select' && <StageLinkPreview key={current} stage={stageElement} />}
     </ContextMenu>
   );
 }
 
 /** The part of the stage the floating cards leave uncovered (client coordinates). */
 function uncoveredStage(scroller: HTMLElement): Box {
-  return insetBox(scroller.getBoundingClientRect(), { top: CHROME_TOP, bottom: CHROME_BOTTOM });
+  return insetBox(scroller.getBoundingClientRect(), { top: headerRoom(), bottom: CHROME_BOTTOM });
 }
 
 /** The caret in the text being typed into, or null. */
@@ -562,10 +569,13 @@ function useFindHighlights(root: HTMLElement | null, current: string | null, sli
   const query = useFind((s) => s.query);
   const match = useFind((s) => s.matches[s.index]);
   useEffect(() => {
-    if (!root || !findOpen || !query.trim()) return;
-    const here = match && match.slideId === current ? { pathKey: pathKey(match.path as NodePath), occurrence: match.occurrence } : undefined;
+    if (!root || !findOpen) return;
+    const here = match?.slideId === current ? match : undefined;
     // Wait for the slide to paint before looking for the text.
     const frame = requestAnimationFrame(() => highlightMatches(root, query, here));
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearHighlights();
+    };
   }, [root, findOpen, query, match, current, slide]);
 }

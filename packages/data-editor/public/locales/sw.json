@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "Huenda baadhi ya watazamaji hawana kiunganishi. Unaweza kushiriki ruhusa yako ya kufikia data katika Vyanzo.",
   "Whole artifact": "Kazi nzima",
   "A comment can mention up to {1} people. Remove some mentions to post.": "Unaweza kutaja hadi watu {1} katika maoni moja. Ondoa baadhi ya majina ili uchapishe.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "Unaweza kutaja hadi watu {1} katika maoni moja. Ondoa baadhi ya majina ili uhifadhi."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "Unaweza kutaja hadi watu {1} katika maoni moja. Ondoa baadhi ya majina ili uhifadhi.",
+  "1 more video waiting.": "Video moja inachukua muda.",
+  "Cancelled. The video wasn’t added.": "Imekataliwa. Video hayajongezwa.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "Hakuweza kupunguza video hii chini ya {1} MB. Kipunguza kwanza.",
+  "Couldn’t shrink this video. Trim or compress it first.": "Haikuweza kupunguza video hii. Kuchoma au kugawanya kabla ya kufanya hivyo.",
+  "Drag with the right button to pan": "Piga kwenye kitufe cha kulia ili kusogeza",
+  "Scroll to zoom": "Sogeza gurudumu ili kukuza",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "Mzunguko unakuza ukubwa kwenye pointa bila {1}. Imetengenezwa kwa kompyuta ya mkononi: kuguska kwa mikono miwili kwenye trackpad pia huza ukubwa.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Video hii ni ndefu sana ili ifite kwenye {1} MB. Kipunguza hadi takriban {2} au chini.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "Video hii imefichwa ili ifite, lakini sauti yake haikuweza kuhifadhiwa. Ili kuhifadhi sauti, kipunguza au kushikilia faili hii chini ya {1} MB na tumia faili hiyo badala yake.",
+  "Videos can be up to {1} MB.": "Video zinaweza kuwa hadi {1} MB.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "Video zenye {1} MB hazijawezekana kuongezwa. Kufuta au kushikilia hii kwanza.",
+  "a minute": "dakika moja",
+  "two and a half minutes": "dakika mbili na nusu",
+  "under a minute": "chini ya dakika moja",
+  "{1} minutes": "dakika {1}",
+  "{1} more videos waiting.": "Video {1} zinaachukua muda."
 }

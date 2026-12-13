@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "Bazı kişilerde bağlayıcı eksik olabilir. Kaynaklar bölümünde erişiminizi paylaşabilirsiniz.",
   "Whole artifact": "Çalışmanın tümü",
   "A comment can mention up to {1} people. Remove some mentions to post.": "Bir yorumda en fazla {1} kişiden bahsedebilirsiniz. Göndermek için bazı adları kaldırın.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "Bir yorumda en fazla {1} kişiden bahsedebilirsiniz. Kaydetmek için bazı adları kaldırın."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "Bir yorumda en fazla {1} kişiden bahsedebilirsiniz. Kaydetmek için bazı adları kaldırın.",
+  "1 more video waiting.": "Bir video bekliyor.",
+  "Cancelled. The video wasn’t added.": "İptal edildi. Video eklenmedi.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "Bu videoyu {1} MB'nin altına indiremedi. Önce kırpın.",
+  "Couldn’t shrink this video. Trim or compress it first.": "Bu video küçültilemedi. Önce kırpın veya sıkıştırın.",
+  "Drag with the right button to pan": "Sağ tuşla sürükleyerek kaydırın",
+  "Scroll to zoom": "Tekerlekle yakınlaştır",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "Tekerlek {1} olmadan imleçte yakınlaştırıyor. Fare için tasarlandı: trackpad'de iki parmak kaydırma da yakınlaştırır.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Bu video, {1} MB'ye sığmayacak kadar uzun. Yaklaşık {2} veya daha azına kırpın.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "Video sığdırılmak için küçültüldü ancak sesi korunamadı. Sesi korumak için dosyayı {1} MB'nin altına kırpın veya sıkıştırın ve bu dosyayı kullanın.",
+  "Videos can be up to {1} MB.": "Videolar {1} MB'ye kadar olabilir.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "{1} MB'den büyük videolar eklenemez. Önce bu videoyu kısaltın veya sıkıştırın.",
+  "a minute": "bir dakika",
+  "two and a half minutes": "iki buçuk dakika",
+  "under a minute": "bir dakikadan az",
+  "{1} minutes": "{1} dakika",
+  "{1} more videos waiting.": "{1} video bekliyor."
 }

@@ -4,6 +4,7 @@
  * and the sync dot.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { Fragment, type ReactNode } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { AppWindow, ArrowDownToLine, Check, ChevronDown, ChevronLeft, ChevronRight, History, Maximize, Minus, Play, Plus, Rewind, SlidersHorizontal, SquareArrowOutUpRight } from 'lucide-react';
@@ -17,7 +18,8 @@ import { deckHasNotes, fullscreenAvailable, startShow } from '../services/show.t
 import { useCoarsePointer } from '../services/pointer.ts';
 import { ALL_SKIPPED, PRESENT_TIP, notesUnavailable, touchPresentTip } from '../lib/present-start.ts';
 import { useDeck } from '../state/deck.ts';
-import { maxStageScale, stageScale, useView } from '../state/view.ts';
+import { toolKeys } from './tool-keys.ts';
+import { propertiesWanted, maxStageScale, stageScale, useView } from '../state/view.ts';
 import { redo, stepSlide, undo } from '../services/commands.ts';
 import { slideHistory } from '../services/history.ts';
 import { retryNow } from '../services/sync.ts';
@@ -36,18 +38,18 @@ function DownloadMenu(): ReactNode {
   if (!useExportAllowed(session().downloads) || !formats.length) return null;
   if (formats.every((item) => item.disabled)) {
     return (
-      <TipButton tip={running ? 'Exporting…' : 'Nothing to export yet'} square aria-label="Download" disabled>
+      <TipButton tip={running ? uiText('Exporting\u2026') : uiText('Nothing to export yet')} square aria-label={uiText('Download')} disabled>
         <ArrowDownToLine {...ICON} />
       </TipButton>
     );
   }
   return (
     <ChromeMenu
-      tip={{ label: 'Download' }}
-      trigger={<ChromeButton square aria-label="Download"><ArrowDownToLine {...ICON} /></ChromeButton>}
+      tip={{ label: uiText('Download') }}
+      trigger={<ChromeButton square aria-label={uiText('Download')}><ArrowDownToLine {...ICON} /></ChromeButton>}
     >
       {formats.filter((item) => !item.variants).map((item) => (
-        <ChromeMenuItem key={item.format} disabled={item.disabled} onSelect={() => requestExport(item.format)}>
+        <ChromeMenuItem key={item.format} disabled={item.disabled} reason={item.disabledReason} onSelect={() => requestExport(item.format)}>
           {item.label}
         </ChromeMenuItem>
       ))}
@@ -84,7 +86,7 @@ function PresentMenu(): ReactNode {
   // Touch screens get one button; a disabled one keeps its tip (the reason) without a menu.
   if (coarse || disabled) {
     return (
-      <TipButton tip={tip} square aria-label="Present" disabled={disabled} onClick={() => startShow('current', 'screen', true)}>
+      <TipButton tip={tip} square aria-label={uiText('Present')} disabled={disabled} onClick={() => startShow('current', 'screen', true)}>
         <Play {...ICON} />
       </TipButton>
     );
@@ -92,33 +94,33 @@ function PresentMenu(): ReactNode {
   // Play presents from the current slide; the chevron beside it holds the ways to present.
   return (
     <span data-slides-present-entry="" className="inline-flex items-center">
-      <TipButton tip={tip} shortcut={`${MOD}↵`} square aria-label="Present" onClick={() => startShow('current', 'screen')}>
+      <TipButton tip={tip} shortcut={`${MOD}\u21b5`} square aria-label={uiText('Present')} onClick={() => startShow('current', 'screen')}>
         <Play {...ICON} />
       </TipButton>
       <ChromeMenu
       align="end"
-      tip={{ label: 'Ways to present' }}
+      tip={{ label: uiText('Ways to present') }}
       trigger={
-        <ChromeButton aria-label="Ways to present" className="w-4 !px-0">
+        <ChromeButton aria-label={uiText('Ways to present')} className="w-4 !px-0">
           <ChevronDown className="size-3" />
         </ChromeButton>
       }
     >
-      <div role="group" aria-label="Present">
-        <ChromeMenuLabel>Present</ChromeMenuLabel>
+      <div role="group" aria-label={uiText('Present')}>
+        <ChromeMenuLabel>{uiText('Present')}</ChromeMenuLabel>
         {fullscreen ? (
           <ChromeMenuItem icon={<Maximize {...ICON} />} shortcut={`${MOD}↵`} onSelect={() => startShow('current', 'screen')}>
-            Full screen
+            {uiText('Full screen')}
           </ChromeMenuItem>
         ) : null}
         <ChromeMenuItem icon={<AppWindow {...ICON} />} shortcut={fullscreen ? undefined : `${MOD}↵`} onSelect={() => startShow('current', 'page')}>
-          This window
+          {uiText('This window')}
         </ChromeMenuItem>
         <ChromeMenuItem icon={<SquareArrowOutUpRight {...ICON} />} onSelect={() => startShow('current', 'window')}>
-          New window
+          {uiText('New window')}
         </ChromeMenuItem>
         <ChromeMenuItem icon={<Rewind {...ICON} />} shortcut={`${SHIFT}${MOD}↵`} onSelect={() => startShow('start', 'screen')}>
-          From the beginning
+          {uiText('From the beginning')}
         </ChromeMenuItem>
       </div>
       <ChromeMenuSeparator />
@@ -128,16 +130,16 @@ function PresentMenu(): ReactNode {
         title={hasNotes ? undefined : notesUnavailable(readOnly)}
         onCheckedChange={(on) => useView.getState().setPresentNotes(on)}
       >
-        Speaker notes
+        {uiText('Speaker notes')}
       </ChromeMenuCheckboxItem>
     </ChromeMenu>
     </span>
   );
 }
 
-const BELOW_LIMIT = 'Below the zoom limit — that’s as far out as it goes';
-const PAST_LIMIT = 'Past the zoom limit — that’s as far in as it goes';
-const SELECT_TO_ZOOM = 'Select something to zoom to it.';
+const BELOW_LIMIT = uiText('Below the zoom limit \u2014 that\u2019s as far out as it goes');
+const PAST_LIMIT = uiText('Past the zoom limit \u2014 that\u2019s as far in as it goes');
+const SELECT_TO_ZOOM = uiText('Select something to zoom to it.');
 const MENU_ROW = 'flex h-7 cursor-default select-none items-center rounded-[8px] px-2.5 outline-none data-[highlighted]:bg-chrome-hover data-[disabled]:opacity-40';
 
 /** Why a zoom to `percent` can't be had, or undefined when it can. */
@@ -166,11 +168,11 @@ function ZoomStepper({ percent, min, max }: { percent: number; min: number; max:
   );
   return (
     <div data-zoom-steps="" className="flex h-8 items-center justify-between gap-4 ps-2.5">
-      <span id="slides-zoom-steps">Zoom</span>
+      <span id="slides-zoom-steps">{uiText('Zoom')}</span>
       <Menu.Group aria-labelledby="slides-zoom-steps" className="flex items-center">
-        {step('Zoom out', -1, zoomLimit(percent - 1, min, max), '-')}
+        {step(uiText('Zoom out'), -1, zoomLimit(percent - 1, min, max), '-')}
         <span aria-hidden="true" className="min-w-[5ch] px-1 text-center tabular-nums">{percent}%</span>
-        {step('Zoom in', 1, zoomLimit(percent + 1, min, max), '=')}
+        {step(uiText('Zoom in'), 1, zoomLimit(percent + 1, min, max), '=')}
       </Menu.Group>
     </div>
   );
@@ -194,9 +196,9 @@ function ZoomMenu(): ReactNode {
     <ChromeMenu
       align="end"
       className="slides-zoom-menu"
-      tip={{ label: 'Zoom', shortcut: `${MOD}+ / ${MOD}− / ${MOD}0` }}
+      tip={{ label: uiText('Zoom'), shortcut: `${MOD}+ / ${MOD}\u2212 / ${MOD}0` }}
       trigger={
-        <ChromeButton aria-label="Zoom" className="w-[66px] gap-1 aria-expanded:bg-chrome-selected">
+        <ChromeButton aria-label={uiText('Zoom')} className="w-[66px] gap-1 aria-expanded:bg-chrome-selected">
           <span className="min-w-[4ch] text-center text-[13px] tabular-nums">{percent}%</span>
           <ChevronDown className="size-3 shrink-0 text-chrome-muted" strokeWidth={2} />
         </ChromeButton>
@@ -205,12 +207,12 @@ function ZoomMenu(): ReactNode {
       <ZoomStepper percent={percent} min={minPercent} max={maxPercent} />
       <ChromeMenuSeparator />
       <ChromeMenuItem keys={{ mod: true, key: '0' }} onSelect={() => setZoom('fit')}>
-        Fit the slide
+        {uiText('Fit the slide')}
       </ChromeMenuItem>
       <ChromeMenuItem keys={singleKeys ? { shift: true, key: '2' } : undefined} disabled={!hasSelection} reason={hasSelection ? undefined : SELECT_TO_ZOOM} onSelect={zoomToSelection}>
-        Zoom to selection
+        {uiText('Zoom to selection')}
       </ChromeMenuItem>
-      <Menu.RadioGroup aria-label="Zoom level" value={percent === 100 ? 1 : null} onValueChange={setZoom}>
+      <Menu.RadioGroup aria-label={uiText('Zoom level')} value={percent === 100 ? 1 : null} onValueChange={setZoom}>
         <Menu.RadioItem
           value={1}
           disabled={fullSize !== undefined}
@@ -232,20 +234,23 @@ function ZoomMenu(): ReactNode {
       {!readOnly && (
         <>
           <ChromeMenuSeparator />
-          <ChromeMenuItem keys={{ mod: true, key: 'Z' }} disabled={!canUndo} reason={canUndo ? undefined : 'Nothing to undo yet'} closeOnClick={false} onSelect={undo}>
-            Undo
+          <ChromeMenuItem keys={{ mod: true, key: 'Z' }} disabled={!canUndo} reason={canUndo ? undefined : uiText('Nothing to undo yet')} closeOnClick={false} onSelect={undo}>
+            {uiText('Undo')}
           </ChromeMenuItem>
-          <ChromeMenuItem keys={{ mod: true, shift: true, key: 'Z' }} disabled={!canRedo} reason={canRedo ? undefined : 'Nothing to redo'} closeOnClick={false} onSelect={redo}>
-            Redo
+          <ChromeMenuItem keys={{ mod: true, shift: true, key: 'Z' }} disabled={!canRedo} reason={canRedo ? undefined : uiText('Nothing to redo')} closeOnClick={false} onSelect={redo}>
+            {uiText('Redo')}
           </ChromeMenuItem>
         </>
       )}
       <ChromeMenuSeparator />
       <ChromeMenuItem keys={{ mod: true, key: 'F' }} onSelect={() => useView.getState().toggle('findOpen', true)}>
-        Find
+        {uiText('Find')}
+      </ChromeMenuItem>
+      <ChromeMenuItem onSelect={() => useUi.getState().open('layoutCheck')}>
+        {uiText('Check layout')}
       </ChromeMenuItem>
       <ChromeMenuItem keys={{ mod: true, key: '/' }} onSelect={() => useUi.getState().open('shortcuts')}>
-        Keyboard shortcuts
+        {uiText('Keyboard shortcuts')}
       </ChromeMenuItem>
     </ChromeMenu>
   );
@@ -257,7 +262,7 @@ function SyncDot(): ReactNode {
   if (save === 'readonly') return null;
   const offline = save === 'offline';
   const busy = save === 'saving' || save === 'dirty';
-  const label = offline ? 'Couldn’t sync — click to retry' : busy ? 'Syncing…' : 'All changes synced';
+  const label = offline ? uiText('Couldn\u2019t sync \u2014 click to retry') : busy ? uiText('Syncing\u2026') : uiText('All changes synced');
   return (
     <Tip label={label}>
       <button
@@ -294,11 +299,11 @@ function SlidePager(): ReactNode {
   const last = at >= order.length - 1;
   return (
     <>
-      <TipButton tip={first ? 'First slide' : 'Previous slide'} shortcut={first ? undefined : 'PgUp'} square aria-label="Previous slide" aria-disabled={first || undefined} className={cn(first && 'opacity-40')} data-slide-turn="" onClick={() => !first && stepSlide(-1)}>
+      <TipButton tip={first ? uiText('First slide') : uiText('Previous slide')} shortcut={first ? undefined : 'PgUp'} square aria-label={uiText('Previous slide')} aria-disabled={first || undefined} className={cn(first && 'opacity-40')} data-slide-turn="" onClick={() => !first && stepSlide(-1)}>
         <ChevronLeft {...ICON} />
       </TipButton>
       <span className="px-1 text-[11px] tabular-nums whitespace-nowrap text-chrome-muted">{`${at + 1} / ${order.length}`}</span>
-      <TipButton tip={last ? 'Last slide' : 'Next slide'} shortcut={last ? undefined : 'PgDn'} square aria-label="Next slide" aria-disabled={last || undefined} className={cn(last && 'opacity-40')} data-slide-turn="" onClick={() => !last && stepSlide(1)}>
+      <TipButton tip={last ? uiText('Last slide') : uiText('Next slide')} shortcut={last ? undefined : 'PgDn'} square aria-label={uiText('Next slide')} aria-disabled={last || undefined} className={cn(last && 'opacity-40')} data-slide-turn="" onClick={() => !last && stepSlide(1)}>
         <ChevronRight {...ICON} />
       </TipButton>
     </>
@@ -307,24 +312,24 @@ function SlidePager(): ReactNode {
 
 /** The top-right card. */
 export function EndCard({ onStage }: EndCardProps): ReactNode {
-  const showProperties = useView((s) => s.showProperties);
+  const showProperties = useView(propertiesWanted);
   const readOnly = useDeck((s) => s.readOnly);
   const historyAvailable = slideHistory.store(s => s.available);
-  const label = showProperties ? 'Hide the properties panel' : 'Show the properties panel';
+  const label = showProperties ? uiText('Hide the properties panel') : uiText('Show the properties panel');
   // In a Shell its Share panel's Export tab lists the formats and its bar shows the save state.
   const shellSaved = useShellDraw(session().shell, 'saved');
   return (
-    <Card data-open-artifacts-end-row="" className="h-9 px-1">
-      {!session().shell && historyAvailable ? <Tip label="Version history">
-        <ChromeButton square aria-label="Version history" onClick={() => slideHistory.toggle(true)}><History {...ICON} /></ChromeButton>
+    <Card ref={toolKeys} role="toolbar" aria-label={uiText('Presentation controls')} data-open-artifacts-end-row="" className="h-9 px-1">
+      {!session().shell && historyAvailable ? <Tip label={uiText('Version history')}>
+        <ChromeButton square aria-label={uiText('Version history')} onClick={() => slideHistory.toggle(true)}><History {...ICON} /></ChromeButton>
       </Tip> : null}
       <DownloadMenu />
       <PresentMenu />
       {!readOnly ? (
         <>
           <ChromeDivider />
-          <Tip label={onStage ? label : 'Open a slide to edit its properties'} shortcut={onStage ? `${MOD}\\` : undefined}>
-            <ChromeButton square pressed={showProperties && onStage} disabled={!onStage} aria-label="Properties" onClick={() => useView.getState().toggle('showProperties')}>
+          <Tip label={onStage ? label : uiText('Open a slide to edit its properties')} shortcut={onStage ? `${MOD}\\` : undefined}>
+            <ChromeButton square pressed={showProperties && onStage} disabled={!onStage} data-properties-toggle="" aria-label={uiText('Properties')} onClick={() => useView.getState().toggle('showProperties')}>
               <SlidersHorizontal {...ICON} />
             </ChromeButton>
           </Tip>
@@ -333,7 +338,7 @@ export function EndCard({ onStage }: EndCardProps): ReactNode {
       {onStage ? (
         <>
           <ChromeDivider />
-          <div role="group" aria-label="Slides and zoom" className="flex items-center">
+          <div role="group" aria-label={uiText('Slides and zoom')} className="flex items-center">
             <SlidePager />
             <ZoomMenu />
           </div>

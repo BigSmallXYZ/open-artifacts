@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "일부 뷰어에게 커넥터가 없을 수 있습니다. 출처에서 액세스 권한을 공유할 수 있습니다.",
   "Whole artifact": "전체 작업물",
   "A comment can mention up to {1} people. Remove some mentions to post.": "댓글 하나에 최대 {1}명까지 언급할 수 있습니다. 일부를 삭제한 뒤 게시하세요.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "댓글 하나에 최대 {1}명까지 언급할 수 있습니다. 일부를 삭제한 뒤 저장하세요."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "댓글 하나에 최대 {1}명까지 언급할 수 있습니다. 일부를 삭제한 뒤 저장하세요.",
+  "1 more video waiting.": "1 개 더의 비디오가 대기 중입니다.",
+  "Cancelled. The video wasn’t added.": "취소되었습니다. 비디오가 추가되지 않았습니다.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "이 비디오를 {1} MB 이하로 줄일 수 없습니다. 먼저 잘라내세요.",
+  "Couldn’t shrink this video. Trim or compress it first.": "이 비디오를 줄일 수 없습니다. 먼저 잘라내거나 압축하세요.",
+  "Drag with the right button to pan": "오른쪽 버튼으로 드래그하여 이동합니다.",
+  "Scroll to zoom": "스크롤로 확대/축소",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "커서를 기준으로 휠이 줌됩니다. {1} 이 없는 경우입니다. 마우스를 위해 제작되었습니다: 트랙패드의 두 손가락 스크롤도 줌됩니다.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "이 비디오는 {1} MB 에 맞지 너무 깁니다. 약 {2} MB 이하로 잘라내세요.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "이 비디오는 크기를 줄여 맞췄지만 소리는 유지할 수 없습니다. 소리를 유지하려면 파일을 {1} MB 이하로 잘라내거나 압축한 후 해당 파일을 사용하세요.",
+  "Videos can be up to {1} MB.": "비디오는 최대 {1} MB 까지 가능합니다.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "{1} MB 이상의 동영상은 추가할 수 없습니다. 먼저 잘라내거나 압축하세요.",
+  "a minute": "1 분",
+  "two and a half minutes": "2 분 30 초",
+  "under a minute": "1분 미만",
+  "{1} minutes": "{1} 분",
+  "{1} more videos waiting.": "{1} 개 더의 비디오가 대기 중입니다."
 }

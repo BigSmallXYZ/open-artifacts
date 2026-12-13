@@ -60,6 +60,8 @@ export interface LinkCardProps {
   /** Shown under an address `normalize` refused. */
   invalidMessage?: string;
   onCopy(target: string): void;
+  /** Let the editor handle links within the current document. */
+  onOpen?: (href: string) => void;
   /** Writes a new address into the link; returns false when it could not. */
   onEdit(target: string): boolean;
   onRemove(): void;
@@ -82,7 +84,7 @@ export interface LinkCardProps {
 
 const keepTextFocus = (event: MouseEvent): void => event.preventDefault();
 
-export function LinkCard({ link, target, href, normalize, invalidMessage, onCopy, onEdit, onRemove, onReturn, above = false, avoid, editOnOpen = false, saveLabel, onCancelEdit, className }: LinkCardProps) {
+export function LinkCard({ link, target, href, normalize, invalidMessage, onCopy, onOpen, onEdit, onRemove, onReturn, above = false, avoid, editOnOpen = false, saveLabel, onCancelEdit, className }: LinkCardProps) {
   const { uiText } = useControlLabels();
   const card = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(editOnOpen);
@@ -192,7 +194,7 @@ export function LinkCard({ link, target, href, normalize, invalidMessage, onCopy
             <span className="text-fg-subtle">{shown.rest}</span>
           </span>
           {openable ? (
-            <IconButton size="sm" label={uiText('Open link')} icon={<ExternalLink className="size-3.5" />} onMouseDown={keepTextFocus} onClick={() => window.open(href, '_blank', 'noopener,noreferrer')} />
+            <IconButton size="sm" label={uiText('Open link')} icon={<ExternalLink className="size-3.5" />} onMouseDown={keepTextFocus} onClick={() => onOpen ? onOpen(href) : window.open(href, '_blank', 'noopener,noreferrer')} />
           ) : null}
           <IconButton size="sm" label={uiText('Copy link')} icon={<Copy className="size-3.5" />} onMouseDown={keepTextFocus} onClick={() => onCopy(target)} />
           <IconButton size="sm" label={uiText('Edit link')} data-edit-address="" icon={<Pencil className="size-3.5" />} onClick={startEdit} />

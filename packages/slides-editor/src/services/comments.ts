@@ -16,6 +16,7 @@
  * slide thumbnails.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import type { NodePath, Slide } from '@openartifactsai/slides-core';
 import type { CommentThread, JsonRecord } from '@openartifactsai/runtime';
 import { canSendComment, createComments } from '@openartifactsai/editor-kit';
@@ -37,6 +38,7 @@ const commenter = (): boolean => {
 
 /** The deck's comments. */
 export const slidesComments = createComments<SlideAnchor>({
+  labels: { uiText, uiFormat },
   parse: parseAnchor,
   serialize: (anchor) => JSON.stringify(anchor),
   label: (anchor) => anchorLabel(anchor),

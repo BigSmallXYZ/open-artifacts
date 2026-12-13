@@ -33,6 +33,7 @@ export interface FindBarProps {
   stopEscape?: boolean;
   /** Announce "n of m" through a polite live region. */
   liveStatus?: boolean;
+  literalSpaces?: boolean;
   /** Editors with a local dictionary can supply the other labels too. */
   words?: { previous: string; next: string; close: string; empty: string; count(current: number, total: number): string };
   /** Extra search controls placed beside the query. */
@@ -41,7 +42,7 @@ export interface FindBarProps {
   children?: ReactNode;
 }
 
-export function FindBar({ label, query, maxLength, count, index, onQuery, onStep, onClose, focusEvent, className, closeLabel = 'Close', f3, stopEscape, liveStatus, words, actions, children }: FindBarProps): ReactNode {
+export function FindBar({ label, query, maxLength, count, index, onQuery, onStep, onClose, focusEvent, className, closeLabel = 'Close', f3, stopEscape, liveStatus, literalSpaces, words, actions, children }: FindBarProps): ReactNode {
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -56,7 +57,7 @@ export function FindBar({ label, query, maxLength, count, index, onQuery, onStep
 
   const previous = words?.previous ?? 'Previous match';
   const next = words?.next ?? 'Next match';
-  const status = !query.trim() ? '' : count === 0 ? (words?.empty ?? 'No results') : (words?.count(index + 1, count) ?? `${index + 1} of ${count}`);
+  const status = !(literalSpaces ? query : query.trim()) ? '' : count === 0 ? (words?.empty ?? 'No results') : (words?.count(index + 1, count) ?? `${index + 1} of ${count}`);
 
   return (
     <Card role="search" className={className}>

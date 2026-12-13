@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "ผู้ชมบางคนอาจไม่มีตัวเชื่อมต่อ คุณแชร์สิทธิ์การเข้าถึงได้ในแหล่งข้อมูล",
   "Whole artifact": "ทั้งผลงาน",
   "A comment can mention up to {1} people. Remove some mentions to post.": "ความคิดเห็นหนึ่งระบุถึงผู้ใช้ได้สูงสุด {1} คน โปรดลบบางชื่อออกเพื่อโพสต์",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "ความคิดเห็นหนึ่งระบุถึงผู้ใช้ได้สูงสุด {1} คน โปรดลบบางชื่อออกเพื่อบันทึก"
+  "A comment can mention up to {1} people. Remove some mentions to save.": "ความคิดเห็นหนึ่งระบุถึงผู้ใช้ได้สูงสุด {1} คน โปรดลบบางชื่อออกเพื่อบันทึก",
+  "1 more video waiting.": "มีวิดีโออีก 1 รายการรออยู่",
+  "Cancelled. The video wasn’t added.": "ยกเลิกแล้ว วิดีโอไม่ได้ถูกเพิ่มเข้ามา",
+  "Couldn’t get this video under {1} MB. Trim it first.": "ไม่สามารถทำให้วิดีโอนี้มีขนาดไม่เกิน {1} MB ได้ ให้ตัดส่วนเกินออกก่อน",
+  "Couldn’t shrink this video. Trim or compress it first.": "ไม่สามารถย่อขนาดวิดีโอนี้ได้ ให้ตัดส่วนเกินหรือบีบอัดไฟล์ก่อน",
+  "Drag with the right button to pan": "ลากด้วยปุ่มขวาเพื่อเลื่อนภาพ",
+  "Scroll to zoom": "เลื่อนเพื่อซูม",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "ล้อหมุนที่ตัวชี้โดยไม่ใช้ {1} ออกแบบมาสำหรับเมาส์: การเลื่อนสองนิ้วบนแทรคแพดจะทำให้ซูมเช่นกัน",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "วิดีโอนี้ยาวเกินไปที่จะใส่ใน {1} MB ตัดส่วนเกินออกให้อยู่ประมาณ {2} หรือต่ำกว่า",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "วิดีโอนี้ถูกย่อขนาดให้พอดี แต่ไม่สามารถเก็บเสียงไว้ได้ หากต้องการเก็บเสียง ให้ตัดส่วนเกินหรือบีบอัดไฟล์ให้มีขนาดไม่เกิน {1} MB แล้วใช้ไฟล์นั้นแทน",
+  "Videos can be up to {1} MB.": "วิดีโอสามารถมีขนาดได้สูงสุด {1} MB",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "วิดีโอที่มีขนาดเกิน {1} MB ไม่สามารถเพิ่มได้ กรุณาตัดหรือบีบอัดวิดีโอนี้ก่อน",
+  "a minute": "หนึ่งนาที",
+  "two and a half minutes": "สองครึ่งนาที",
+  "under a minute": "ไม่ถึงหนึ่งนาที",
+  "{1} minutes": "{1} นาที",
+  "{1} more videos waiting.": "มีวิดีโออีก {1} รายการรออยู่"
 }

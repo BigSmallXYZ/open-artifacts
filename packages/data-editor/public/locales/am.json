@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "አንዳንድ ተመልካቾች አገናኝ ላይኖራቸው ይችላል። በምንጮች ውስጥ የመዳረሻ ፈቃድዎን ማጋራት ይችላሉ።",
   "Whole artifact": "ሙሉ ሥራ",
   "A comment can mention up to {1} people. Remove some mentions to post.": "በአንድ አስተያየት እስከ {1} ሰዎችን መጥቀስ ይቻላል። ለማተም የተወሰኑ ስሞችን ያስወግዱ።",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "በአንድ አስተያየት እስከ {1} ሰዎችን መጥቀስ ይቻላል። ለማስቀመጥ የተወሰኑ ስሞችን ያስወግዱ።"
+  "A comment can mention up to {1} people. Remove some mentions to save.": "በአንድ አስተያየት እስከ {1} ሰዎችን መጥቀስ ይቻላል። ለማስቀመጥ የተወሰኑ ስሞችን ያስወግዱ።",
+  "1 more video waiting.": "አንድ ቪዲዮ እየተጠበቀ ነው።",
+  "Cancelled. The video wasn’t added.": "ተሰርቷል። ቪዲዮው አልተጨመረም።",
+  "Couldn’t get this video under {1} MB. Trim it first.": "{1} MB ላይ ከዚህ በታች ማስገባት አልቻልኩም። በመጀመሪያ ይቀልሉት።",
+  "Couldn’t shrink this video. Trim or compress it first.": "ይህንን ቪዲዮ ማቀነስ አልቻልኩም። በመጀመሪያ ይቀልሉ ወይም ይጠፋው።",
+  "Drag with the right button to pan": "ለመግፋት የቀኝ ቡጥሩን ይጎትቱ",
+  "Scroll to zoom": "ለማጉላት ያሸብልሉ",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "ድንጋይው በ{1} ያለመሆን በመሳብ ይጠፋል። ለማውስ የተዘጋጀ ነው፤ በትራክፓድ ሁለት እጅ ስክሮሊንግ ሲደረግ ድንጋይውም ይጠፋል።",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "ይህ ቪዲዮ በ{1} ሜጋባይት ሊገባ አይችልም። ወደ {2} ወይም ከዚያ በታች ይቀንሱት።",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "ይህ ቪዲዮ ለማስገባት ተቀንሷል፣ ነገር ግን ድምጹ ሊጠበቅ አልቻልም። ድምጹን ለማስጠበቅ፣ ፋይሉን ወደ {1} MB በታች ይቀልሉ ወይም ይጠፋው፣ ከዚያም ይህንን ፋይል ይጠቀሙ።",
+  "Videos can be up to {1} MB.": "ቪዲዮዎች እስከ {1} MB ድረስ ሊሆኑ ይችላሉ።",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "ከ{1} ሜባይት በላይ ያሉ ቪዲዮዎች መጨመር አይቻልም። ይህንን በመጀመሪያ አቀጣጥሉ ወይም ያቀናጁ።",
+  "a minute": "አንድ ደቂቃ",
+  "two and a half minutes": "ሁለት እና ግማሽ ደቂቃ",
+  "under a minute": "ከአንድ ደቂቃ በታች",
+  "{1} minutes": "{1} ደቂቃ",
+  "{1} more videos waiting.": "{1} ቪዲዮዎች እየተጠበቁ ናቸው።"
 }

@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "Maaaring walang connector ang ilang tumitingin. Puwede mong ibahagi ang access mo sa Mga source.",
   "Whole artifact": "Buong artifact",
   "A comment can mention up to {1} people. Remove some mentions to post.": "Hanggang {1} tao ang puwedeng banggitin sa komento. Mag-alis ng ilang pangalan para maipost.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "Hanggang {1} tao ang puwedeng banggitin sa komento. Mag-alis ng ilang pangalan para ma-save."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "Hanggang {1} tao ang puwedeng banggitin sa komento. Mag-alis ng ilang pangalan para ma-save.",
+  "1 more video waiting.": "May higit pa na 1 video na naghahanda.",
+  "Cancelled. The video wasn’t added.": "Nasisira. Hindi idinagdag ang video.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "Hindi naaangkop ang video na ito sa {1} MB. I-trim muna ito.",
+  "Couldn’t shrink this video. Trim or compress it first.": "Hindi naaangkop ang pagbabawas ng video na ito. I-trim o i-compress muna ito.",
+  "Drag with the right button to pan": "I-drag gamit ang kanang buton para mag-pan",
+  "Scroll to zoom": "Mag-scroll para mag-zoom",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "Ang wheel ay nag-zoom sa pointer nang walang {1}. Ginawa para sa mouse: ang two-finger scrolling sa trackpad ay nag-zoom din.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Masyadong mahaba ang video na ito upang ma-fit sa {1} MB. I-trim ito sa higit sa {2} o mas mababa.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "Binabawasan ang video na ito upang ma-fit, ngunit hindi naaangkop ang tunog. Upang mapanatili ang tunog, i-trim o i-compress ang file sa ilalim ng {1} MB at gamitin ang file na iyon sa halip.",
+  "Videos can be up to {1} MB.": "Maaaring hanggang {1} MB ang mga video.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "Hindi magdagdag ng video na higit sa {1} MB. I-trim o i-compress muna ito.",
+  "a minute": "isang minuto",
+  "two and a half minutes": "dalawang at kalahating minuto",
+  "under a minute": "wala pang isang minuto",
+  "{1} minutes": "{1} minutes",
+  "{1} more videos waiting.": "May higit pa na {1} video na naghahanda."
 }

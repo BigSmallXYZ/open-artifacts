@@ -12,6 +12,7 @@
  * a thumbnail and on a full-screen slide alike. They live inside the slide, whose own CSS (css.ts) draws them.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Pause, Play, SkipBack, Volume2, VolumeX } from 'lucide-react';
 
@@ -30,7 +31,7 @@ export function ClipSign({ small = false }: { small?: boolean }): ReactNode {
 }
 
 /** The play button of a video that waits to be played. */
-export function ClipPlayButton({ label = 'Play video', onPlay, waiting }: { label?: string; onPlay(): void; waiting?: boolean }): ReactNode {
+export function ClipPlayButton({ label = uiText('Play video'), onPlay, waiting }: { label?: string; onPlay(): void; waiting?: boolean }): ReactNode {
   return (
     <span className="open-artifacts-clip-play">
       <button
@@ -117,10 +118,10 @@ export function ClipPlayer({ src, poster, sound, loop, style }: ClipPlayerProps)
           toggle();
         }}
       >
-        <span role="group" aria-label="Video" className="open-artifacts-clip-bar" onFocus={wake}>
+        <span role="group" aria-label={uiText('Video')} className="open-artifacts-clip-bar" onFocus={wake}>
           <button
             type="button"
-            aria-label="Restart"
+            aria-label={uiText('Restart')}
             onClick={(event) => {
               event.stopPropagation();
               const el = video.current;
@@ -133,7 +134,7 @@ export function ClipPlayer({ src, poster, sound, loop, style }: ClipPlayerProps)
           </button>
           <button
             type="button"
-            aria-label={paused ? 'Play' : 'Pause'}
+            aria-label={paused ? uiText('Play') : uiText('Pause')}
             onClick={(event) => {
               event.stopPropagation();
               toggle();
@@ -143,7 +144,7 @@ export function ClipPlayer({ src, poster, sound, loop, style }: ClipPlayerProps)
           </button>
           <button
             type="button"
-            aria-label={muted ? 'Unmute' : 'Mute'}
+            aria-label={muted ? uiText('Unmute') : uiText('Mute')}
             onClick={(event) => {
               event.stopPropagation();
               setMuted(!muted);

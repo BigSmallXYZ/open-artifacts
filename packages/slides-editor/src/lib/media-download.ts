@@ -3,6 +3,7 @@
  * saved, which extension its type gets, and the name it is saved under.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { altIsFileName, type ImageNode } from '@openartifactsai/slides-core';
 
 /** A picture or clip that can be saved. */
@@ -43,12 +44,12 @@ export function mediaExtension(type: string): string | undefined {
 
 /** The button's words. */
 export function downloadWords(kind: MediaDownload['kind']): string {
-  return kind === 'video' ? 'Download video' : 'Download image';
+  return kind === 'video' ? uiText('Download video') : uiText('Download image');
 }
 
 /** Said when saving fails. */
 export function downloadFailedWords(kind: MediaDownload['kind']): string {
-  return kind === 'video' ? 'Couldn’t download the video.' : 'Couldn’t download the image.';
+  return kind === 'video' ? uiText('Couldn\u2019t download the video.') : uiText('Couldn\u2019t download the image.');
 }
 
 /** The base name a download is saved under: the description (a file-name alt loses its extension), else image / video. */

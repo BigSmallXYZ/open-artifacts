@@ -3,6 +3,7 @@
  * Shift- or Cmd-click picks, and where on the table a point falls.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import type { TableMove } from '@openartifactsai/slides-core';
 
 export type LineAxis = 'row' | 'column';
@@ -24,26 +25,26 @@ function noun(row: boolean, n: number): string {
 
 /** What the handles, their menus and their announcements say. */
 export const lineWords = {
-  name: (row: boolean): string => (row ? 'Row options' : 'Column options'),
+  name: (row: boolean): string => (row ? uiText('Row options') : uiText('Column options')),
   tip: (row: boolean, movable: boolean): string =>
-    !movable ? 'Click for row options' : row ? 'Click for row options · drag to move' : 'Click for column options · drag to move',
-  moved: (row: boolean): string => (row ? 'Row moved' : 'Column moved'),
-  movedSeveral: (row: boolean, n: number): string => `${noun(row, n)} moved`,
-  remove: (row: boolean, n: number): string => `Delete ${noun(row, n)}`,
-  chosen: (row: boolean, n: number): string => `${noun(row, n)} selected`,
-  removed: (row: boolean, n: number): string => `${noun(row, n)} deleted`,
-  header: 'Header row',
-  headerNow: (on: boolean): string => (on ? 'Header row on' : 'Header row off'),
-  move: 'Move',
-  moveTo: { up: 'Row up', down: 'Row down', left: 'Column left', right: 'Column right' } satisfies Record<TableMove, string>,
-  table: 'Table',
+    !movable ? uiText('Click for row options') : row ? uiText('Click for row options \u00b7 drag to move') : uiText('Click for column options \u00b7 drag to move'),
+  moved: (row: boolean): string => (row ? uiText('Row moved') : uiText('Column moved')),
+  movedSeveral: (row: boolean, n: number): string => uiFormat`${noun(row, n)} moved`,
+  remove: (row: boolean, n: number): string => uiFormat`Delete ${noun(row, n)}`,
+  chosen: (row: boolean, n: number): string => uiFormat`${noun(row, n)} selected`,
+  removed: (row: boolean, n: number): string => uiFormat`${noun(row, n)} deleted`,
+  header: uiText('Header row'),
+  headerNow: (on: boolean): string => (on ? uiText('Header row on') : uiText('Header row off')),
+  move: uiText('Move'),
+  moveTo: { up: uiText('Row up'), down: uiText('Row down'), left: uiText('Column left'), right: uiText('Column right') } satisfies Record<TableMove, string>,
+  table: uiText('Table'),
   command: {
-    'row-above': 'Insert row above',
-    'row-below': 'Insert row below',
-    'row-delete': 'Delete row',
-    'column-left': 'Insert column left',
-    'column-right': 'Insert column right',
-    'column-delete': 'Delete column',
+    'row-above': uiText('Insert row above'),
+    'row-below': uiText('Insert row below'),
+    'row-delete': uiText('Delete row'),
+    'column-left': uiText('Insert column left'),
+    'column-right': uiText('Insert column right'),
+    'column-delete': uiText('Delete column'),
   } satisfies Record<LineCommand, string>,
 };
 

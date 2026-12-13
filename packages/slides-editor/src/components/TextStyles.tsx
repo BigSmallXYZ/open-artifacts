@@ -5,6 +5,7 @@
  * every element wearing that style, as one undo step.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { ChevronRight } from 'lucide-react';
@@ -37,19 +38,19 @@ export function TextStyles({ entries, faces, disabled }: { entries: readonly { i
     for (const face of Object.values(faces)) if (!out.has(face.family.toLowerCase())) out.set(face.family.toLowerCase(), face.family);
     return out;
   }, [faces]);
-  const familyLabel = (family: string): string => (family ? (families.get(family.toLowerCase()) ?? family) : 'Default font');
+  const familyLabel = (family: string): string => (family ? (families.get(family.toLowerCase()) ?? family) : uiText('Default font'));
   if (styles.length === 0) return null;
   const change = (style: DeckTextStyle & { key: string }, patch: TextStylePatch): void => {
     changeSlides(
       entries.map((entry) => entry.id),
-      'Text style',
+      uiText('Text style'),
       (slide) => restyleText(slide, style.key, patch),
     );
   };
   return (
-    <Section title="Text styles" collapsible summary={textStylesCount(styles.length)}>
+    <Section title={uiText('Text styles')} collapsible summary={textStylesCount(styles.length)}>
       {styles.map((style) => (
-        <StyleRow key={style.key} style={style} detail={textStyleDetail(style, styles, familyLabel)} families={families} familyLabel={familyLabel} disabled={disabled} onChange={(patch) => change(style, patch)} />
+        <StyleRow key={style.first} style={style} detail={textStyleDetail(style, styles, familyLabel)} families={families} familyLabel={familyLabel} disabled={disabled} onChange={(patch) => change(style, patch)} />
       ))}
     </Section>
   );
@@ -72,7 +73,7 @@ function StyleRow({
 }): ReactNode {
   const [open, setOpen] = useState(false);
   const familyOptions = [
-    { value: DEFAULT_FAMILY, label: 'Default font' },
+    { value: DEFAULT_FAMILY, label: uiText('Default font') },
     ...[...families].map(([key, family]) => ({ value: key, label: family })),
     ...(style.family && !families.has(style.family.toLowerCase()) ? [{ value: style.family.toLowerCase(), label: style.family }] : []),
   ];
@@ -81,7 +82,7 @@ function StyleRow({
     fontFamily: style.family || undefined,
     fontWeight: style.fontWeight,
     fontStyle: style.italic ? 'italic' : 'normal',
-    letterSpacing: style.letterSpacing ? `${style.letterSpacing / 2}px` : undefined,
+    letterSpacing: style.letterSpacing ? `${Math.round(1000 * style.letterSpacing / style.fontSize) / 1000}em` : undefined,
     textTransform: style.textTransform === 'none' ? undefined : style.textTransform,
   } as const;
   return (
@@ -101,18 +102,18 @@ function StyleRow({
         </Collapsible.Trigger>
       </h4>
       <Collapsible.Panel className="flex min-w-0 flex-col pb-2">
-        <Row label="Font">
+        <Row label={uiText('Font')}>
           <SelectInput<string>
-            aria-label="Font"
+            aria-label={uiText('Font')}
             value={style.family ? style.family.toLowerCase() : DEFAULT_FAMILY}
             options={familyOptions}
             disabled={disabled}
             onChange={(value) => onChange({ stack: value === DEFAULT_FAMILY ? '' : familyStack(families.get(value) ?? value) })}
           />
         </Row>
-        <Row label="Weight">
+        <Row label={uiText('Weight')}>
           <SelectInput<string>
-            aria-label="Weight"
+            aria-label={uiText('Weight')}
             value={variantKey({ weight: style.fontWeight, italic: style.italic })}
             options={faceOptions}
             disabled={disabled}
@@ -122,14 +123,14 @@ function StyleRow({
             }}
           />
         </Row>
-        <Row label="Size">
-          <NumberInput label="Size" value={style.fontSize} min={8} max={400} unit="px" disabled={disabled} onCommit={(value) => value !== null && onChange({ fontSize: value })} />
+        <Row label={uiText('Size')}>
+          <NumberInput aria-label={uiText('Size')} label={uiText('Size')} value={style.fontSize} min={8} max={400} unit="px" disabled={disabled} onCommit={(value) => value !== null && onChange({ fontSize: value })} />
         </Row>
-        <Row label="Line height">
-          <NumberInput label="Line height" value={style.lineHeight} min={0.5} max={4} step={0.05} disabled={disabled} onCommit={(value) => value !== null && onChange({ lineHeight: value })} />
+        <Row label={uiText('Line height')}>
+          <NumberInput aria-label={uiText('Line height')} label={uiText('Line height')} value={style.lineHeight} min={0.5} max={4} step={0.05} disabled={disabled} onCommit={(value) => value !== null && onChange({ lineHeight: value })} />
         </Row>
-        <Row label="Letter spacing">
-          <NumberInput label="Letter spacing" title="Letter spacing (px)" value={style.letterSpacing} min={-24} max={32} unit="px" disabled={disabled} onCommit={(value) => value !== null && onChange({ letterSpacing: value })} />
+        <Row label={uiText('Letter spacing')}>
+          <NumberInput aria-label={uiText('Letter spacing')} label={uiText('Letter spacing')} title={uiText('Letter spacing (px)')} value={style.letterSpacing} min={-24} max={32} unit="px" disabled={disabled} onCommit={(value) => value !== null && onChange({ letterSpacing: value })} />
         </Row>
       </Collapsible.Panel>
     </Collapsible.Root>

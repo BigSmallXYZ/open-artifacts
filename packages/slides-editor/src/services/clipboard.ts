@@ -9,10 +9,15 @@
  * the clip; other text becomes a text box.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   compileSlide,
   isPinned,
-  nodeText,
+  countSlideCells,
+  LIMITS,
+  pinNode,
+  tableColumns,
+  translateConnector,
   pinnedRectOf,
   pxValue,
   serializeNode,
@@ -23,6 +28,8 @@ import {
 } from '@openartifactsai/slides-core';
 import { toast } from '@openartifactsai/ui';
 import { announce } from '@openartifactsai/editor-kit';
+import { copyText, pastedTable, tableMarkup } from '../lib/table-paste.ts';
+import { pastedCardAddress, pasteCard } from './linked-artifacts.ts';
 import { resolveSrc } from './session.ts';
 import { cleanPaste, pasteNote, pictureAltIn } from '../lib/paste-clean.ts';
 import { useDeck } from '../state/deck.ts';
@@ -52,9 +59,9 @@ type Payload =
   | { openArtifacts: 'slides'; v: 1; kind: 'slides'; slides: string[]; home?: string }
   | { openArtifacts: 'slides'; v: 1; kind: 'elements'; from: string; nodes: string[]; home?: string };
 
-const VIDEO_LEFT_OUT = 'The video was left out: a video can’t be copied to another presentation.';
-const IMAGES_LEFT_OUT = 'Images stored in another presentation were left out. Add them here again.';
-const PASTED_ONTO_SLIDE = 'Pasted onto the slide';
+const VIDEO_LEFT_OUT = uiText('The video was left out: a video can\u2019t be copied to another presentation.');
+const IMAGES_LEFT_OUT = uiText('Images stored in another presentation were left out. Add them here again.');
+const PASTED_ONTO_SLIDE = uiText('Pasted onto the slide');
 
 /** This deck, as a copy records where it came from. */
 const home = (): string => location.origin + location.pathname;
@@ -105,7 +112,7 @@ function gridTarget(): 'here' | 'grid' | null {
   if (view.mode !== 'grid') return 'here';
   const selected = targetSlides();
   if (view.slideSelection.length !== 1 || selected.length !== 1) {
-    toast.add({ title: view.slideSelection.length === 0 ? 'Select a slide to insert onto it' : 'Select one slide to insert onto it' });
+    toast.add({ title: view.slideSelection.length === 0 ? uiText('Select a slide to insert onto it') : uiText('Select one slide to insert onto it') });
     return null;
   }
   if (view.current !== selected[0]) view.showSlide(selected[0]!, { keepSelection: true });
@@ -123,7 +130,7 @@ const LEGACY_CLIPBOARD = { attribute: 'data-open-artifact-clipboard', key: 'open
 const escapeAttr = (text: string): string => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 /** Builds the payload of the current selection. */
-function currentPayload(): { payload: Payload; text: string } | null {
+function currentPayload(): { payload: Payload; text: string; markup?: string } | null {
   if (clipboardRegion() === 'slides') {
     const deck = useDeck.getState();
     const slides = targetSlides()
@@ -139,16 +146,17 @@ function currentPayload(): { payload: Payload; text: string } | null {
   const nodes = paths.map((p) => nodeAt(slide, p)).filter((n): n is SlideNode => Boolean(n));
   return {
     payload: { openArtifacts: 'slides', v: 1, kind: 'elements', from: slide.id, nodes: nodes.map((n) => serializeNode(unlockedCopy(n))), home: home() },
-    text: nodes.map(nodeText).filter(Boolean).join('\n'),
+    text: nodes.map(copyText).filter(Boolean).join('\n'),
+    markup: nodes.length === 1 && nodes[0]?.kind === 'table' ? tableMarkup(nodes[0], slide.dir === 'rtl') : undefined,
   };
 }
 
 /** Writes the payload into a clipboard event. */
-function write(event: ClipboardEvent, payload: Payload, text: string): void {
+function write(event: ClipboardEvent, payload: Payload, text: string, markup?: string): void {
   memory = payload;
   if (!event.clipboardData) return;
   event.clipboardData.setData('text/plain', text);
-  event.clipboardData.setData('text/html', `<div data-open-artifacts-clipboard="${escapeAttr(JSON.stringify(payload))}">${escapeAttr(text)}</div>`);
+  event.clipboardData.setData('text/html', `<div data-open-artifacts-clipboard="${escapeAttr(JSON.stringify(payload))}">${markup ?? escapeAttr(text)}</div>`);
   event.preventDefault();
 }
 
@@ -210,8 +218,8 @@ function pastePayload(payload: Payload): void {
     const slides = compileSlides(payload.slides).map((slide) => ({ ...slide, children: keep(slide.children) }));
     if (slides.length === 0) return;
     const at = targetSlides().slice(-1)[0] ?? useView.getState().current;
-    const ids = insertSlides(slides, at, slides.length === 1 ? 'Paste slide' : `Paste ${slides.length} slides`);
-    if (ids.length > 1) toast.add({ title: `Pasted ${ids.length} slides` });
+    const ids = insertSlides(slides, at, slides.length === 1 ? uiText('Paste slide') : uiFormat`Paste ${slides.length} slides`);
+    if (ids.length > 1) toast.add({ title: uiFormat`Pasted ${ids.length} slides` });
     after(slides.flatMap((slide) => slide.children));
     return;
   }
@@ -223,6 +231,7 @@ function pastePayload(payload: Payload): void {
   const nodes = keep(compileNodes(payload.nodes)).map((pasted) => {
     const node = unlockedCopy(pasted);
     if (isPinned(node)) {
+      if (sameSlide && node.kind === 'connector') return translateConnector(node, 24, 24, undefined, undefined, true);
       const r = pinnedRectOf(node);
       return r && sameSlide ? ({ ...node, style: { ...node.style, left: pxValue(r.x + 24), top: pxValue(r.y + 24) } } as SlideNode) : node;
     }
@@ -230,7 +239,7 @@ function pastePayload(payload: Payload): void {
     const rect = centeredRect(Number.parseFloat(node.style.width ?? '') || 800, Number.parseFloat(node.style.height ?? '') || 200);
     return { ...node, style: { ...node.style, position: 'absolute', left: pxValue(rect.x), top: pxValue(rect.y), width: pxValue(rect.w), height: pxValue(rect.h) } } as SlideNode;
   });
-  insertPinned(nodes.length === 1 ? 'Paste' : `Paste ${nodes.length} elements`, nodes);
+  insertPinned(nodes.length === 1 ? uiText('Paste') : uiFormat`Paste ${nodes.length} elements`, nodes, { pasted: true });
   if (place === 'grid') announce(PASTED_ONTO_SLIDE);
   after(nodes);
 }
@@ -245,7 +254,7 @@ function pasteText(text: string): void {
   const lines = trimmed.split(/\r?\n/).length;
   const box = newTextBox(centeredRect(1100, Math.min(800, 80 + lines * 56)), '', { 'font-size': '40px' });
   const node = { ...box, blocks: [{ kind: 'text' as const, tag: 'p' as const, style: {}, runs: plainRuns(trimmed.slice(0, 20000)) }] };
-  insertPinned('Paste text', [node]);
+  insertPinned(uiText('Paste text'), [node]);
   if (place === 'grid') announce(PASTED_ONTO_SLIDE);
 }
 
@@ -267,7 +276,7 @@ export function installClipboard(): () => void {
   const onCopy = (event: ClipboardEvent): void => {
     if (document.querySelector('[aria-modal="true"]') || inTextField(event.target) || useView.getState().presenting) return;
     const current = currentPayload();
-    if (current) write(event, current.payload, current.text);
+    if (current) write(event, current.payload, current.text, current.markup);
   };
   const onCut = (event: ClipboardEvent): void => {
     if (document.querySelector('[aria-modal="true"]') || inTextField(event.target) || useView.getState().presenting || !canChange()) return;
@@ -279,7 +288,7 @@ export function installClipboard(): () => void {
     }
     const current = currentPayload();
     if (!current) return;
-    write(event, current.payload, current.text);
+    write(event, current.payload, current.text, current.markup);
     if (current.payload.kind === 'slides') deleteSlides(targetSlides());
     else deleteSelection();
   };
@@ -294,7 +303,8 @@ export function installClipboard(): () => void {
       pastePayload(payload);
       return;
     }
-    const cleaned = cleanPaste(before, takePlainAsked());
+    const plain = takePlainAsked();
+    const cleaned = cleanPaste(before, plain);
     const note = pasteNote(before, cleaned, false);
     if (note) toast.add({ title: note });
     if (cleaned === 'nothing') {
@@ -309,6 +319,30 @@ export function installClipboard(): () => void {
       void placeFiles(files, undefined, cleaned.text === '' ? pictureAltIn(cleaned.html) : '').then(() => {
         if (place === 'grid') announce(PASTED_ONTO_SLIDE);
       });
+      return;
+    }
+    const address = !plain && pastedCardAddress(cleaned.text);
+    if (address) {
+      event.preventDefault();
+      const place = gridTarget();
+      if (!place) return;
+      pasteCard(address);
+      if (place === 'grid') announce(PASTED_ONTO_SLIDE);
+      return;
+    }
+    const table = plain ? undefined : pastedTable(cleaned.text, cleaned.html);
+    if (table) {
+      event.preventDefault();
+      const slide = currentSlide();
+      if (!slide || !gridTarget()) return;
+      if (table === 'over' || countSlideCells(slide) + table.rows.length * tableColumns(table) > LIMITS.slideCells) {
+        toast.add({ title: uiText('That has a table with too many rows or columns for a slide, so it wasn\u2019t pasted.') });
+        return;
+      }
+      const rect = centeredRect(Math.min(1600, tableColumns(table) * 320), Math.min(900, table.rows.length * 72));
+      const placed = pinNode(table, rect);
+      delete placed.style.height;
+      insertPinned(uiText('Paste table'), [placed]);
       return;
     }
     const text = cleaned.text;
@@ -333,7 +367,7 @@ export function installClipboard(): () => void {
 /** The plain text a payload was copied with (to match a paste that lost its HTML). */
 function currentPayloadText(payload: Payload): string {
   if (payload.kind === 'slides') return compileSlides(payload.slides).map((s) => s.id).join('\n');
-  return compileNodes(payload.nodes).map(nodeText).filter(Boolean).join('\n');
+  return compileNodes(payload.nodes).map(copyText).filter(Boolean).join('\n');
 }
 
 /** Menu Paste (no clipboard event): uses the copy kept in memory. */
@@ -354,7 +388,7 @@ export function copySlidesToMemory(ids: readonly string[]): void {
   const slides = ids.map((id) => deck.slides[id]).filter((e) => e && !e.held).map((e) => e!.slide);
   if (slides.length === 0) return;
   memory = { openArtifacts: 'slides', v: 1, kind: 'slides', slides: slides.map((s) => serializeSlide(s)) };
-  toast.add({ title: slides.length === 1 ? 'Slide copied' : `${slides.length} slides copied` });
+  toast.add({ title: slides.length === 1 ? uiText('Slide copied') : uiFormat`${slides.length} slides copied` });
 }
 
 /** Inserts a text box (the T tool's click without a drag). */

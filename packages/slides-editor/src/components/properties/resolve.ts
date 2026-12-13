@@ -30,7 +30,8 @@ export interface ResolvedText {
 
 /** The rendered element at `path` on the stage. */
 export function stageElement(path: NodePath): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`[data-open-artifacts-stage] [data-open-artifacts-path="${pathKey(path)}"]`);
+  const el = document.querySelector<HTMLElement>(`[data-open-artifacts-stage] [data-open-artifacts-path="${pathKey(path)}"]`);
+  return el?.querySelector<HTMLElement>(':scope > [data-shape-label] > *') ?? el;
 }
 
 /** The font size the node at `path` shows on the stage, in px. */

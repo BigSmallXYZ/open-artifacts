@@ -76,6 +76,8 @@ export interface FindAdapter<M> {
   reveal(match: M, index: number, count: number): void;
   /** A non-blank query found nothing. */
   noResults?(): void;
+  /** The editor can search for a run of spaces. */
+  literalSpaces?: boolean;
   /** After the state was reset on close: hide the bar, remove highlights. */
   onClose(): void;
 }
@@ -93,7 +95,7 @@ export function createFind<M>(adapter: FindAdapter<M>): UseBoundStore<StoreApi<F
       const matches = adapter.search(query);
       const index = matches.length ? (adapter.start?.(matches) ?? 0) : -1;
       set({ query, matches, index });
-      if (!query.trim()) return;
+      if (!(adapter.literalSpaces ? query : query.trim())) return;
       if (matches.length) adapter.reveal(matches[index]!, index, matches.length);
       else adapter.noResults?.();
     },

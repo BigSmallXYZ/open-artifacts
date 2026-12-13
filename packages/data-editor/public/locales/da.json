@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "Nogle seere mangler muligvis en forbindelse. Du kan dele din adgang under Kilder.",
   "Whole artifact": "Hele artefaktet",
   "A comment can mention up to {1} people. Remove some mentions to post.": "Du kan nævne op til {1} personer i en kommentar. Fjern nogle navne for at slå kommentaren op.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "Du kan nævne op til {1} personer i en kommentar. Fjern nogle navne for at gemme."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "Du kan nævne op til {1} personer i en kommentar. Fjern nogle navne for at gemme.",
+  "1 more video waiting.": "1 mere video venter.",
+  "Cancelled. The video wasn’t added.": "Annulleret. Videoen blev ikke tilføjet.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "Kunne ikke få denne video under {1} MB. Klip den først.",
+  "Couldn’t shrink this video. Trim or compress it first.": "Kunne ikke reducere denne video. Klip eller komprimer den først.",
+  "Drag with the right button to pan": "Træk med højre knap for at flytte rundt",
+  "Scroll to zoom": "Rul for at zoome",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "Hjulene zoomer ved pejlappen uden {1}. Lavet til en mus: to-fingre scrolling på et trackpad zoomer også.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Denne video er for lang til at passe i {1} MB. Klip den til ca. {2} eller mindre.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "Denne video er blevet reduceret for at passe, men lyden kunne ikke beholdes. For at beholde lyden, klip eller komprimer filen til under {1} MB og brug denne fil i stedet.",
+  "Videos can be up to {1} MB.": "Videos kan være op til {1} MB.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "Videoer på mere end {1} MB kan ikke tilføjes. Klip eller komprimer denne først.",
+  "a minute": "et minut",
+  "two and a half minutes": "to og et halvt minut",
+  "under a minute": "under et minut",
+  "{1} minutes": "{1} minutter",
+  "{1} more videos waiting.": "{1} flere videos venter."
 }

@@ -87,6 +87,22 @@ export function runsLength(runs: readonly Run[]): number {
   return n;
 }
 
+/**
+ * Emphasis can change inside a single link. Keep the address on the whole
+ * phrase so editing its destination or tabbing over it takes one action.
+ */
+export function linkPhrases(runs: readonly Run[]): Array<{ href: string | undefined; runs: Run[] }> {
+  const phrases: Array<{ href: string | undefined; runs: Run[] }> = [];
+  for (const run of runs) {
+    if (!run.text) continue;
+    const href = run.marks?.href;
+    const last = phrases.at(-1);
+    if (last && last.href === href) last.runs.push(run);
+    else phrases.push({ href, runs: [run] });
+  }
+  return phrases;
+}
+
 /** Counts inline marks the way the limit counts them (one per marked run per mark). */
 export function countMarks(runs: readonly Run[]): number {
   let n = 0;
@@ -198,5 +214,6 @@ export function plainRuns(text: string): Run[] {
 
 /** True when a link target is allowed (http or https only). */
 export function isSafeHref(href: string): boolean {
-  return /^https?:\/\/[^\s<>"]+$/i.test(href.trim());
+  const address = href.trim();
+  return address.length <= 2048 && /^https?:\/\/[^\s<>"\x00-\x1f]+$/i.test(address);
 }

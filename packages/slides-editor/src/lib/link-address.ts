@@ -1,3 +1,5 @@
+import { uiFormat, uiText } from '../i18n/locale.ts';
+
 /** What a typed link address becomes: a full http(s) address, or null when it is not one. */
 
 const SCHEMES = ['https://', 'http://'];
@@ -43,17 +45,17 @@ export function normalizeLinkAddress(text: string): string | null {
 
 /** The words of the link field. */
 export const linkWords = {
-  field: 'Link URL',
-  placeholder: 'Paste a link',
-  invalid: 'Enter a web address like https://example.com',
-  open: 'Open link',
-  openOff: 'Type an address to open it',
-  remove: 'Remove link',
-  removeTip: 'Remove the link',
-  save: 'Save link',
-  changed: 'This text changed in the meantime, so its link wasn’t changed. The address is still here to copy.',
-  unsaved: 'The link field closed. The address you typed wasn’t saved.',
+  field: uiText('Link URL'),
+  placeholder: uiText('Paste a link'),
+  invalid: uiText('Enter a web address like https://example.com'),
+  open: uiText('Open link'),
+  openOff: uiText('Type an address to open it'),
+  remove: uiText('Remove link'),
+  removeTip: uiText('Remove the link'),
+  save: uiText('Save link'),
+  changed: uiText('This text changed in the meantime, so its link wasn\u2019t changed. The address is still here to copy.'),
+  unsaved: uiText('The link field closed. The address you typed wasn\u2019t saved.'),
   /** The strip's link button: while typing it edits or sets the link; on a selected element it removes the link or links all of the text. */
   button: (typing: boolean, href: string | undefined): string =>
-    typing ? (href !== undefined ? `Edit the link (${href})` : 'Set the link') : href !== undefined ? `Remove the link (${href})` : 'Link the whole text',
+    typing ? (href !== undefined ? uiFormat`Edit the link (${href})` : uiText('Set the link')) : href !== undefined ? uiFormat`Remove the link (${href})` : uiText('Link the whole text'),
 };

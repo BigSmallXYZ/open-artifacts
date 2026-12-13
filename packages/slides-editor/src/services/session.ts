@@ -32,7 +32,14 @@ export const session = slot.session;
 export const maybeSession = slot.maybeSession;
 
 /** Connects to the host. Rejects when the artifact capability is unavailable. */
-export async function startSession(): Promise<Session> {
+let connecting: Promise<Session> | undefined;
+
+export function startSession(): Promise<Session> {
+  if (!connecting) connecting = connect().catch(error => { connecting = undefined; throw error; });
+  return connecting;
+}
+
+async function connect(): Promise<Session> {
   const { caps, viewer, abilities, shell } = await connectHost(['artifact', 'assets', 'agent', 'room', 'downloads', 'comments']);
   const { artifact, assets, agent, room, downloads, comments } = caps;
   if (!artifact) throw new Error('This page could not reach its artifact. Open it again from your agent.');

@@ -5,6 +5,7 @@
  * it for another layout (ChangeLayout.tsx).
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { LAYOUT_NAMES, type LayoutId } from '@openartifactsai/slides-core';
 import { cn } from '@openartifactsai/ui';
@@ -65,14 +66,14 @@ export function StartDeck({ agent }: { agent: string | null }): ReactNode {
         ...systems.map(systemCard),
         {
           key: 'plain',
-          name: 'Plain',
+          name: uiText('Plain'),
           layout: 'title',
           onPick: () => void start('title'),
         },
       ]
     : START_LAYOUTS.map((layout) => ({
         key: layout,
-        name: LAYOUT_NAMES[layout],
+        name: uiText(LAYOUT_NAMES[layout]),
         layout,
         onPick: () => void start(layout),
       }));

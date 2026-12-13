@@ -24,13 +24,14 @@
  *   no full screen; Escape returns to the editor at that slide.
  */
 
-import { reportSlide } from '../../services/location.ts';
+import { uiFormat, uiText } from '../../i18n/locale.ts';
+import { localSlide, reportSlide } from '../../services/location.ts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { ChevronLeft, ChevronRight, Maximize, Minimize, StickyNote, X } from 'lucide-react';
 import { SLIDE_HEIGHT, SLIDE_WIDTH, slideTitle, type Slide } from '@openartifactsai/slides-core';
-import { Button, IconButton, cn, shortcutLetter, toast } from '@openartifactsai/ui';
+import { Button, IconButton, cn, isComposingKey, shortcutLetter, toast } from '@openartifactsai/ui';
 import { useDeck } from '../../state/deck.ts';
 import { useView } from '../../state/view.ts';
 import { buildPhases, buildSteps, hiddenFragments, playableSlides } from '../../services/present.ts';
@@ -124,6 +125,20 @@ function ShowSlide({
   );
 }
 
+const ownsPress = 'a, button, input, textarea, select, video, iframe, [contenteditable], [data-open-artifacts-clip-controls], [data-presenter-controls], [data-presenter-notes]';
+
+/** Keep Tab in the open show. A slide still fading out can have a second copy of a link. */
+function cycleShow(root: HTMLElement, current: HTMLElement | null, backward: boolean, blank: boolean): void {
+  const stops = [...root.querySelectorAll<HTMLElement>('button, a[href], textarea, input, select, [tabindex]')].filter((item) => {
+    if (item.tabIndex < 0 || item.matches(':disabled') || item.closest('[hidden], [inert], [aria-hidden="true"], [data-base-ui-focus-guard], [data-focus-guard]')) return false;
+    if (item.closest('[data-open-artifacts-mode="present"]') && (blank || !current?.contains(item))) return false;
+    return item.getClientRects().length > 0 && getComputedStyle(item).visibility === 'visible';
+  });
+  const now = stops.indexOf(root.ownerDocument.activeElement as HTMLElement);
+  const at = now < 0 ? (backward ? stops.length - 1 : 0) : (now + (backward ? -1 : 1) + stops.length) % stops.length;
+  (stops[at] ?? root).focus({ preventScroll: true });
+}
+
 /** The show. Mounted while `view.presenting` is set. */
 export function Presenter(): ReactNode {
   const presenting = useView((s) => s.presenting);
@@ -172,7 +187,8 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
   const leavingRoot = useRef<HTMLDivElement>(null);
   const finishTransition = useRef<(() => void) | null>(null);
   /** Where a touch began (swipes turn slides on touch screens). */
-  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const swipe = useRef<{ x: number; y: number; pointer: number } | null>(null);
+  const swiped = useRef(false);
   const host = showWindow ?? window;
   const [size, setSize] = useState({ w: host.innerWidth, h: host.innerHeight });
   const screenStarted = mode === 'screen';
@@ -349,9 +365,17 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
   const readKey = useMemo(showKeyReader, []);
   const onKey = useCallback(
     (event: KeyboardEvent) => {
+      if (event.defaultPrevented || isComposingKey(event) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === 'Tab' && !only && event.currentTarget === window && root.current) {
+        event.preventDefault();
+        wake();
+        cycleShow(root.current, currentRoot.current, event.shiftKey, !!blank);
+        return;
+      }
       const target = event.target as HTMLElement | null;
-      if (target?.closest('textarea, input, [contenteditable="true"]')) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (target?.closest?.('textarea, input, [contenteditable="true"]')) return;
+      if (target?.closest?.('a,button,video') && (event.key === 'Enter' || event.key === ' ')) return;
+      if (event.key !== 'Escape' && target?.closest?.('video,[data-open-artifacts-clip-controls]')) return;
       const key = event.key;
       const list = playableSlides();
       const order = useDeck.getState().index.order;
@@ -404,7 +428,7 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
           return;
       }
     },
-    [next, previous, go, exit, index, only, showWindow, toggleFullscreen, readKey, position.done, blank, showBlank],
+    [next, previous, go, exit, index, only, showWindow, toggleFullscreen, readKey, position.done, blank, showBlank, wake],
   );
 
   useEffect(() => {
@@ -440,6 +464,18 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
       if (idle.current) clearTimeout(idle.current);
     };
   }, [only, host, screenStarted, wake, enterFullscreen]);
+
+  useLayoutEffect(() => {
+    if (only || showWindow) return;
+    const owner = root.current;
+    const prior = document.activeElement as HTMLElement | null;
+    owner?.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement !== document.body && !owner?.contains(document.activeElement)) return;
+      const fallback = document.querySelector<HTMLElement>('[data-slides-present-entry] button');
+      (prior?.isConnected && prior !== document.body ? prior : fallback)?.focus({ preventScroll: true });
+    };
+  }, [only, showWindow]);
 
   // When this window last gained focus: a press right after only focuses it.
   const focusedAt = useRef(-Infinity);
@@ -511,7 +547,17 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
   usePopupClosed(showWindow, exit);
 
   // The show ends: the popup closes with it.
-  useEffect(() => () => speakerWindow?.close(), [speakerWindow]);
+  useEffect(() => {
+    const away = (): void => {
+      speakerWindow?.close();
+      showWindow?.close();
+    };
+    window.addEventListener('pagehide', away);
+    return () => {
+      window.removeEventListener('pagehide', away);
+      speakerWindow?.close();
+    };
+  }, [speakerWindow, showWindow]);
 
   const onStartClip = useCallback((key: string) => setStartedClips((set) => new Set([...set, key])), []);
 
@@ -519,7 +565,7 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
   const nextId = playable[index + 1] ?? null;
 
   const stage = (
-    <div className="absolute inset-x-0 top-0" style={{ height: stageH }}>
+    <div className="absolute inset-x-0 top-0 isolate" style={{ height: stageH }}>
       {leaving ? <ShowSlide slide={leaving.slide} done={leaving.done} animate={false} scale={scale} rootRef={leavingRoot} className="z-[1]" showWindow={showWindow !== null} /> : null}
       <ShowSlide
         key={position.id}
@@ -565,8 +611,8 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
       ref={root}
       role={only ? 'group' : 'dialog'}
       aria-modal={only ? undefined : true}
-      aria-label={only ? pagerText(index, playable.length, slideTitle(slide)).announcement : 'Presentation'}
-      tabIndex={only ? 0 : undefined}
+      aria-label={only ? pagerText(index, playable.length, slideTitle(slide)).announcement : uiText('Presentation')}
+      tabIndex={only ? 0 : -1}
       data-presenter-only={only ? '' : undefined}
       className={cn(
         'fixed inset-0 z-[2000] select-none overflow-hidden',
@@ -576,7 +622,9 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
       style={only ? { background: backdrop(slide) ?? '#000' } : undefined}
       onPointerMove={only ? undefined : () => wake()}
       onPointerDown={(event) => {
-        swipe.current = { x: event.clientX, y: event.clientY };
+        swiped.current = false;
+        swipe.current = event.button === 0 && event.isPrimary && !(event.target as Element).closest(ownsPress)
+          ? { x: event.clientX, y: event.clientY, pointer: event.pointerId } : null;
         focusing.current = isFocusingPress({
           pointerType: event.pointerType,
           fullscreen: Boolean(document.fullscreenElement),
@@ -584,19 +632,38 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
           sinceFocus: event.timeStamp - focusedAt.current,
         });
       }}
+      onPointerCancel={() => { swipe.current = null; }}
       onPointerUp={(event) => {
         const startAt = swipe.current;
         swipe.current = null;
-        if (!startAt) return;
+        if (!startAt || startAt.pointer !== event.pointerId) return;
         const dx = event.clientX - startAt.x;
         if (event.pointerType !== 'mouse' && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(event.clientY - startAt.y)) {
+          swiped.current = true;
           if (dx < 0) next();
           else previous();
         }
       }}
       onClick={(event) => {
+        if (swiped.current && event.detail > 0) {
+          event.preventDefault();
+          swiped.current = false;
+          return;
+        }
         const target = event.target as HTMLElement;
-        if (target.closest('a, button, video, iframe, [data-presenter-controls], [data-presenter-notes]')) return;
+        const anchor = target.closest('a[href]');
+        if (anchor && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+          const linked = localSlide(anchor.getAttribute('href')!);
+          const destination = linked ? playable.indexOf(linked) : -1;
+          if (destination >= 0) {
+            event.preventDefault();
+            setBlank(null);
+            if (destination !== index) go(destination, destination > index ? 1 : -1, { cut: true, allDone: only });
+            wake();
+          }
+          return;
+        }
+        if (target.closest(ownsPress)) return;
         if (event.detail > 1) return;
         if (focusing.current) {
           focusing.current = false;
@@ -611,6 +678,7 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
         next();
       }}
       onContextMenu={(event) => {
+        if ((event.target as Element).closest(ownsPress)) return;
         event.preventDefault();
         previous();
       }}
@@ -618,7 +686,7 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
       {stage}
 
       {blank ? (
-        <div data-presenter-blank={blank} className="absolute inset-0 flex items-center justify-center" style={{ background: blank === 'white' ? '#fff' : '#000', height: size.h - (notesUnder ? size.h - stageH : 0) }}>
+        <div data-presenter-blank={blank} className="absolute inset-0 z-10 flex items-center justify-center" style={{ background: blank === 'white' ? '#fff' : '#000', height: size.h - (notesUnder ? size.h - stageH : 0) }}>
           {blank === 'end' ? <p className="text-sm text-white/60">{END_OF_SHOW}</p> : null}
         </div>
       ) : null}
@@ -626,30 +694,31 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
       {notesUnder ? (
         <div data-presenter-notes className="absolute inset-x-0 bottom-0 flex flex-col border-t border-white/15 bg-neutral-950 text-white" style={{ height: size.h - stageH }}>
           <div className="flex items-center gap-2 px-4 pt-2 text-[11px] uppercase tracking-wide text-white/50">
-            <span className="flex-1">Speaker notes · Slide {index + 1} of {playable.length}</span>
+            <span className="flex-1">{uiFormat`Speaker notes \u00b7 Slide ${index + 1} of ${playable.length}`}</span>
             <NotesSizeControl size={notesSize} onSize={setNotesSize} />
           </div>
           <div className="min-h-0 flex-1" style={{ fontSize: 18 * notesSize }}>
-            <NotesEditor key={position.id} slideId={position.id} label="Speaker notes" className="h-full w-full resize-none bg-transparent px-4 py-2 leading-relaxed text-white outline-none placeholder:text-white/40 [font-size:inherit]" />
+            <NotesEditor key={position.id} slideId={position.id} label={uiText('Speaker notes')} className="h-full w-full resize-none bg-transparent px-4 py-2 leading-relaxed text-white outline-none placeholder:text-white/40 [font-size:inherit]" />
           </div>
         </div>
       ) : null}
 
       {only ? null : <div
         data-presenter-controls
+        onFocus={() => wake()}
         className={cn(
-          'absolute bottom-4 left-1/2 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-[1.75rem] bg-neutral-900/85 px-2 py-1 text-white shadow-lg backdrop-blur transition-opacity duration-300',
+          'absolute bottom-4 left-1/2 z-20 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-[1.75rem] bg-neutral-900/85 px-2 py-1 text-white shadow-lg backdrop-blur transition-opacity duration-300',
           controls ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
         style={notesUnder ? { bottom: size.h - stageH + 16 } : undefined}
       >
-        <IconButton label="Previous" shortcut="←" icon={<ChevronLeft className="size-4" />} className="text-white hover:bg-white/15 hover:text-white" disabled={index === 0 && position.done === 0} onClick={previous} />
+        <IconButton label={uiText('Previous')} shortcut={'\u2190'} icon={<ChevronLeft className="size-4" />} className="text-white hover:bg-white/15 hover:text-white" disabled={index === 0 && position.done === 0} onClick={previous} />
         <span className="min-w-16 text-center text-xs tabular-nums text-white/80">
           {index + 1}
           <span className="text-white/50"> / {playable.length}</span>
         </span>
         <IconButton
-          label="Next"
+          label={uiText('Next')}
           shortcut="→"
           icon={<ChevronRight className="size-4" />}
           className="text-white hover:bg-white/15 hover:text-white"

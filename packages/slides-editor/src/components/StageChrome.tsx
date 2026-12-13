@@ -10,7 +10,7 @@
  * The layer itself lets pointer events through; only the cards take them.
  */
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useDeck } from '../state/deck.ts';
 import { useAgent } from '../services/agent.ts';
 import { useComments } from '../services/comments.ts';
@@ -20,6 +20,7 @@ import { watchDraftHere } from '../services/draft-here.ts';
 import { EndCard } from './EndCard.tsx';
 import { FormatBar } from './FormatBar.tsx';
 import { TextLinkCard } from './TextLinkCard.tsx';
+import { useView } from '../state/view.ts';
 import { FootToolbar } from './FootToolbar.tsx';
 import { FollowingPill, PresenceCard } from './Presence.tsx';
 import { StartCard } from './StartCard.tsx';
@@ -72,19 +73,30 @@ export function StageChrome({ onStage, startCard, emptyDeck = false }: StageChro
   // The comments store is available once its host answers.
   // View-only viewers see Comment too, turned off with the reason.
   const comment = useComments((s) => s.available);
+  const header = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bar = header.current;
+    if (!bar) return;
+    const update = (): void => {
+      const topExtra = Math.max(0, bar.offsetHeight - CHROME_CARD);
+      if (useView.getState().topExtra !== topExtra) useView.setState({ topExtra });
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    update();
+    return () => observer.disconnect();
+  }, []);
   const editing = !readOnly && canChange();
   // Landing on the slide that holds the unsent comment says so.
   useEffect(() => (onStage ? watchDraftHere() : undefined), [onStage]);
   return (
     <>
-      {startCard ? (
-        <div className="pointer-events-none absolute left-3 top-3 z-10 flex">
-          <StartCard />
+      <div data-slide-header="" ref={header} className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
+        {startCard ? <StartCard /> : null}
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap justify-end gap-1">
+          <PresenceCard />
+          <EndCard onStage={onStage} />
         </div>
-      ) : null}
-      <div className="pointer-events-none absolute right-3 top-3 z-10 flex gap-1">
-        <PresenceCard />
-        <EndCard onStage={onStage} />
       </div>
       <FollowingPill />
       {onStage || emptyDeck ? <FootRow editing={editing} ask={agentAvailable && !readOnly} comment={comment && onStage} insertBlocked={onStage ? undefined : EMPTY_DECK_INSERT} /> : null}

@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "У некоторых читателей может не быть коннектора. Доступ можно предоставить в разделе «Источники».",
   "Whole artifact": "Весь материал",
   "A comment can mention up to {1} people. Remove some mentions to post.": "В комментарии можно упомянуть не более {1} человек. Удалите несколько упоминаний, чтобы опубликовать его.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "В комментарии можно упомянуть не более {1} человек. Удалите несколько упоминаний, чтобы сохранить его."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "В комментарии можно упомянуть не более {1} человек. Удалите несколько упоминаний, чтобы сохранить его.",
+  "1 more video waiting.": "Ожидается еще 1 видео.",
+  "Cancelled. The video wasn’t added.": "Отменено. Видео не было добавлено.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "Не удалось уменьшить это видео до {1} МБ. Сначала обрежьте его.",
+  "Couldn’t shrink this video. Trim or compress it first.": "Не удалось уменьшить это видео. Сначала обрежьте или сжимайте его.",
+  "Drag with the right button to pan": "Перетащите правой кнопкой для панорамирования",
+  "Scroll to zoom": "Масштабирование прокруткой",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "Колесо прокрутки работает на указателе без {1}. Создано для мыши: двухпальцевая прокрутка на трекпаде также увеличивает масштаб.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Это видео слишком длинное, чтобы поместиться в {1} МБ. Обрежьте его до примерно {2} или меньше.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "Это видео было уменьшено для вставки, но его звук не мог быть сохранен. Чтобы сохранить звук, обрежьте или сжимайте файл до менее {1} МБ и используйте этот файл вместо него.",
+  "Videos can be up to {1} MB.": "Видео могут быть до {1} МБ.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "Видео размером более {1} МБ нельзя добавлять. Сначала обрежьте или сжатое это видео.",
+  "a minute": "одна минута",
+  "two and a half minutes": "две с половиной минуты",
+  "under a minute": "меньше минуты",
+  "{1} minutes": "{1} минут",
+  "{1} more videos waiting.": "Ожидается еще {1} видео."
 }

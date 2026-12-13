@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "コネクタを持たない閲覧者がいる可能性があります。「データソース」でアクセス権を共有できます。",
   "Whole artifact": "作品全体",
   "A comment can mention up to {1} people. Remove some mentions to post.": "1 件のコメントでメンションできるのは {1} 人までです。いくつか削除してから投稿してください。",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "1 件のコメントでメンションできるのは {1} 人までです。いくつか削除してから保存してください。"
+  "A comment can mention up to {1} people. Remove some mentions to save.": "1 件のコメントでメンションできるのは {1} 人までです。いくつか削除してから保存してください。",
+  "1 more video waiting.": "1 つの動画が待機中です。",
+  "Cancelled. The video wasn’t added.": "キャンセルしました。動画は追加されませんでした。",
+  "Couldn’t get this video under {1} MB. Trim it first.": "この動画を {1} MB 以下に収めることができませんでした。まずトリミングしてください。",
+  "Couldn’t shrink this video. Trim or compress it first.": "この動画を縮小できませんでした。まずトリミングまたは圧縮してください。",
+  "Drag with the right button to pan": "右ボタンでドラッグしてパanning",
+  "Scroll to zoom": "スクロールでズーム",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "ポインターでホイールを操作すると {1} がないとズームします。マウス用：トラックパッドでの 2 指スクロールもズームします。",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "この動画は {1} MB に収まりません。約 {2} MB 以下にトリミングしてください。",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "この動画は収まるように縮小されましたが、音声は保持できませんでした。音声を保持するには、ファイルを {1} MB 以下にトリミングまたは圧縮し、そのファイルを使用してください。",
+  "Videos can be up to {1} MB.": "動画は最大 {1} MB です。",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "{1} MB を超える動画は追加できません。まずトリミングまたは圧縮してください。",
+  "a minute": "1 分",
+  "two and a half minutes": "2 分半",
+  "under a minute": "1分未満",
+  "{1} minutes": "{1} 分",
+  "{1} more videos waiting.": "{1} つの動画が待機中です。"
 }

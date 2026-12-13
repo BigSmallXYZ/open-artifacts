@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "Sebagian pelihat mungkin tidak memiliki konektor. Anda dapat membagikan akses di Sumber.",
   "Whole artifact": "Seluruh artefak",
   "A comment can mention up to {1} people. Remove some mentions to post.": "Satu komentar dapat menyebut hingga {1} orang. Hapus beberapa sebutan untuk memposting.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "Satu komentar dapat menyebut hingga {1} orang. Hapus beberapa sebutan untuk menyimpan."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "Satu komentar dapat menyebut hingga {1} orang. Hapus beberapa sebutan untuk menyimpan.",
+  "1 more video waiting.": "1 video lagi menunggu.",
+  "Cancelled. The video wasn’t added.": "Dibatalkan. Video tidak ditambahkan.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "Tidak bisa membuat video ini di bawah {1} MB. Potong terlebih dahulu.",
+  "Couldn’t shrink this video. Trim or compress it first.": "Tidak bisa memperkecil video ini. Potong atau kompres terlebih dahulu.",
+  "Drag with the right button to pan": "Tarik dengan tombol kanan untuk geser",
+  "Scroll to zoom": "Gulir untuk memperbesar atau memperkecil",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "Roda zoom tanpa {1} di pointer. Dibuat untuk mouse: dua jari scroll di trackpad juga akan zoom.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Video ini terlalu panjang untuk muat di {1} MB. Potong menjadi sekitar {2} atau kurang.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "Video ini diperkecil untuk muat, tetapi suaranya tidak bisa dipertahankan. Untuk mempertahankan suara, potong atau kompres file menjadi di bawah {1} MB dan gunakan file tersebut.",
+  "Videos can be up to {1} MB.": "Video bisa hingga {1} MB.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "Video di atas {1} MB tidak bisa ditambahkan. Potong atau kompres video ini terlebih dahulu.",
+  "a minute": "satu menit",
+  "two and a half minutes": "dua setengah menit",
+  "under a minute": "kurang dari satu menit",
+  "{1} minutes": "{1} menit",
+  "{1} more videos waiting.": "{1} video lagi menunggu."
 }

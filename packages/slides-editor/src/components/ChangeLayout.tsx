@@ -4,6 +4,7 @@
  * has only that slide. Blank goes once the person types into its first text box.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import type { ReactNode } from 'react';
 import { LAYOUT_NAMES, type LayoutId } from '@openartifactsai/slides-core';
 import { useDeck } from '../state/deck.ts';
@@ -16,7 +17,7 @@ import { LayoutPreview } from './Dialogs.tsx';
 function changeLayout(layout: LayoutId): void {
   const started = useStarted.getState().started;
   if (!started || started.layout === layout) return;
-  const changed = changeSlide(started.slideId, 'Change layout', (slide) => inCurrentLook(slide.id, slideInLayout(slide, started.layout, layout)));
+  const changed = changeSlide(started.slideId, uiText('Change layout'), (slide) => inCurrentLook(slide.id, slideInLayout(slide, started.layout, layout)));
   if (changed) useStarted.setState({ started: { ...started, layout } });
 }
 
@@ -38,7 +39,7 @@ export function ChangeLayout({ slideId }: { slideId: string }): ReactNode {
   const shown = useChangeLayoutShown(slideId);
   if (!shown || !started || !slide) return null;
   return (
-    <div role="group" aria-label="Change layout" data-change-layout="" className="mt-4 flex max-w-full gap-2 overflow-x-auto px-1 pb-1">
+    <div role="group" aria-label={uiText('Change layout')} data-change-layout="" className="mt-4 flex max-w-full gap-2 overflow-x-auto px-1 pb-1">
       {changeLayoutChoices(slide, started).map((layout) => (
         <button
           key={layout}
@@ -50,8 +51,8 @@ export function ChangeLayout({ slideId }: { slideId: string }): ReactNode {
           <span aria-hidden="true" className="block overflow-hidden rounded-[4px] ring-1 ring-line group-aria-[current]:ring-2 group-aria-[current]:ring-chrome-accent">
             <LayoutPreview layout={layout} />
           </span>
-          <span data-start-name="" title={LAYOUT_NAMES[layout]} className="block truncate px-0.5">
-            {LAYOUT_NAMES[layout]}
+          <span data-start-name="" title={uiText(LAYOUT_NAMES[layout])} className="block truncate px-0.5">
+            {uiText(LAYOUT_NAMES[layout])}
           </span>
         </button>
       ))}

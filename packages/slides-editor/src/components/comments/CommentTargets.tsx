@@ -5,6 +5,7 @@
  * top-right corner. The targets let the pointer through to the click layer.
  */
 
+import { uiFormat, uiText } from '../../i18n/locale.ts';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { SLIDE_HEIGHT, SLIDE_WIDTH, pathKey, type NodePath, type Slide } from '@openartifactsai/slides-core';
 import { COMMENT_TARGET as COMMENT_RING } from '@openartifactsai/editor-kit/react';
@@ -17,7 +18,7 @@ import type { StageContext } from '../stage/gestures.ts';
 import { useStageGesture } from '../stage/store.ts';
 
 /** Said when Tab takes focus out of the targets while comment mode stays on. */
-const COMMENT_MODE_PAUSED = 'Comment mode paused';
+const COMMENT_MODE_PAUSED = uiText('Comment mode paused');
 
 interface Target {
   key: string;
@@ -92,7 +93,7 @@ export function CommentTargets({ ctx, slide }: { ctx: StageContext; slide: Slide
           role="button"
           tabIndex={0}
           {...{ [COMMENT_TARGET]: '' }}
-          aria-label={`Comment on ${anchorLabel(elementAnchor(slide, target.path))}`}
+          aria-label={uiFormat`Comment on ${anchorLabel(elementAnchor(slide, target.path))}`}
           aria-describedby={`${describedBy}-${target.path ? 'element' : 'slide'}`}
           className="group pointer-events-none absolute outline-none"
           style={{ left: target.box.x * ctx.scale, top: target.box.y * ctx.scale, width: target.box.w * ctx.scale, height: target.box.h * ctx.scale }}

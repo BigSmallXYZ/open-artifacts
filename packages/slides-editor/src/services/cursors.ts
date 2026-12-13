@@ -8,6 +8,7 @@
  * cursors (kept on this device).
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { create } from 'zustand';
 import { announce } from '@openartifactsai/editor-kit';
 
@@ -141,7 +142,7 @@ export function toggleOthersCursors(): void {
   } catch {
     // Kept for this page only.
   }
-  announce(shown ? 'Others’ cursors shown' : 'Others’ cursors hidden');
+  announce(shown ? uiText('Others\u2019 cursors shown') : uiText('Others\u2019 cursors hidden'));
 }
 
 /** Whether menus offer "Show others’ cursors": always once hidden, else only with another person in the room. */

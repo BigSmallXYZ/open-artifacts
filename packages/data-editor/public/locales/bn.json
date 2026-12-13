@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "কিছু দর্শকের কাছে কানেক্টর না-ও থাকতে পারে। উৎস থেকে আপনি নিজের অ্যাক্সেস শেয়ার করতে পারেন।",
   "Whole artifact": "পুরো কাজ",
   "A comment can mention up to {1} people. Remove some mentions to post.": "একটি মন্তব্যে সর্বোচ্চ {1} জনকে উল্লেখ করা যায়। পোস্ট করতে কিছু নাম সরান।",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "একটি মন্তব্যে সর্বোচ্চ {1} জনকে উল্লেখ করা যায়। সংরক্ষণ করতে কিছু নাম সরান।"
+  "A comment can mention up to {1} people. Remove some mentions to save.": "একটি মন্তব্যে সর্বোচ্চ {1} জনকে উল্লেখ করা যায়। সংরক্ষণ করতে কিছু নাম সরান।",
+  "1 more video waiting.": "আরও ১টি ভিডিও অপেক্ষমান।",
+  "Cancelled. The video wasn’t added.": "বাতিল করা হয়েছে। ভিডিওটি যোগ করা হয়নি।",
+  "Couldn’t get this video under {1} MB. Trim it first.": "এই ভিডিওটিকে {1} এমবি-তে আনা যায়নি। আগে এটি কাটা দিন।",
+  "Couldn’t shrink this video. Trim or compress it first.": "এই ভিডিওটি ছোট করা যাচ্ছে না। আগে এটি কেটে বা সংকুচিত করুন।",
+  "Drag with the right button to pan": "ডান বাটনে টেনে ড্র্যাগ করুন প্যান করতে",
+  "Scroll to zoom": "জুম করতে স্ক্রল করুন",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "চাকা পয়েন্টারে জুম করে {1} ছাড়া। মাউসের জন্য তৈরি: ট্র্যাকপ্যাডে দু-ফিঙ্গার স্ক্রলিংও জুম করে।",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "এই ভিডিওটি {1} এমবি-তে ফিট করতে খুব দীর্ঘ। এটি প্রায় {2} বা তার কম করে কাটা দিন।",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "এই ভিডিওটিকে ফিট করতে ছোট করা হয়েছে, কিন্তু এর শব্দটি রাখা সম্ভব হয়নি। শব্দটি রাখতে ফাইলটি {1} এমবি-এর নিচে কাটা বা সংকুচিত করে সেই ফাইলটি ব্যবহার করুন।",
+  "Videos can be up to {1} MB.": "ভিডিওগুলোর আকার {1} MB পর্যন্ত হতে পারে।",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "{1} এমবি এর বেশি ভিডিও যোগ করা যাবে না। প্রথমে এটি কেটে বা সংকুচিত করুন।",
+  "a minute": "এক মিনিট",
+  "two and a half minutes": "দুই এবং অর্ধেক মিনিট",
+  "under a minute": "এক মিনিটের কম",
+  "{1} minutes": "{1} মিনিট",
+  "{1} more videos waiting.": "আরও {1}টি ভিডিও অপেক্ষমান।"
 }

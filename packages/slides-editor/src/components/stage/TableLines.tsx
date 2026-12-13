@@ -142,7 +142,7 @@ export function TableLines({ root, path, table, slideId }: { root: HTMLElement; 
       setPick(null);
     };
     const onDown = (event: PointerEvent): void => {
-      if (!live.current.menu && !(event.target as Element).closest?.('[data-open-artifacts-table-line]')) setPick(null);
+      if (!live.current.menu && !(event.target as Element).closest?.('[data-open-artifacts-table-line],[data-open-artifacts-format-bar],[data-open-artifacts-properties],[data-base-ui-portal]')) setPick(null);
     };
     const listening = new AbortController();
     doc.addEventListener('keydown', onKey, { capture: true, signal: listening.signal });

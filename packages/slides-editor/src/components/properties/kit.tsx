@@ -8,6 +8,7 @@
  * section reads the same whichever look it is drawn with.
  */
 
+import { uiFormat, uiText } from '../../i18n/locale.ts';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { NumberField as BaseNumberField } from '@base-ui/react/number-field';
 import { Popover as BasePopover, type PopoverRootChangeEventDetails } from '@base-ui/react/popover';
@@ -114,8 +115,8 @@ export function Row({ label, children, className, tip, onReset, resetLabel }: Ro
           <button
             type="button"
             {...NO_LANDING_MARK}
-            aria-label={resetLabel ?? `Reset ${typeof label === 'string' ? label : ''}`.trim()}
-            title={resetLabel ?? `Reset ${typeof label === 'string' ? label : ''}`.trim()}
+            aria-label={resetLabel ?? uiFormat`Reset ${typeof label === 'string' ? label : ''}`.trim()}
+            title={resetLabel ?? uiFormat`Reset ${typeof label === 'string' ? label : ''}`.trim()}
             onClick={onReset}
             className="flex size-4 shrink-0 items-center justify-center rounded-[4px] text-chrome-muted opacity-0 outline-none hover:bg-chrome-hover hover:text-chrome-fg focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(pointer:coarse)]:opacity-100"
           >
@@ -310,11 +311,11 @@ function retype(field: HTMLInputElement, text: string): boolean {
 }
 
 /** A number field that commits on blur, Enter, a step or the end of a scrub; its label scrubs the value. */
-export function NumberInput({ value, onChange, onCommit, label, unit, min, max, step = 1, placeholder, className, steppers = true, disabled, title, inherited = false, onLimit, strict = false, staysOnCommit = false, ...aria }: NumberInputProps): ReactNode {
+export function NumberInput({ value, onChange, onCommit, label, unit, min, max, step = 1, placeholder, className, steppers = true, disabled, title, inherited = false, onLimit, strict = true, staysOnCommit = false, ...aria }: NumberInputProps): ReactNode {
   const [scrubbed, setScrubbed] = useState<number | null>(null);
   const last = useRef<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  /** Text the number field would not take in (a strict field only), shown in its place until settled. */
+  /** Text the number field would not take in (expressions and units), shown in its place until settled. */
   const [foreign, setForeign] = useState<string | null>(null);
   /** Bumped to remount the number field, which drops the text it still holds after a text it could not read. */
   const [generation, setGeneration] = useState(0);
@@ -332,7 +333,7 @@ export function NumberInput({ value, onChange, onCommit, label, unit, min, max, 
   const tell = (limits: readonly NumberLimit[]): void => {
     if (limits.length === 0) return;
     if (onLimit) return onLimit(limits);
-    announce(numberLimitMessage(limits, { name, unit, format: numberText }));
+    announce(numberLimitMessage(limits, { name, unit, format: numberText, labels: { uiText, uiFormat } }));
   };
   /**
    * The value to pass on for one the field reports. Typed text with a refused minus sign keeps its number
@@ -361,7 +362,7 @@ export function NumberInput({ value, onChange, onCommit, label, unit, min, max, 
     refocus.current = keepFocus;
     setGeneration((n) => n + 1);
     if (!settled) {
-      announce(notANumberMessage(name, unit));
+      announce(notANumberMessage(name, unit, { uiText, uiFormat }));
       return true;
     }
     if (settled.value !== value) onCommit(settled.value);
@@ -445,12 +446,23 @@ export function NumberInput({ value, onChange, onCommit, label, unit, min, max, 
           const arrow = (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.ctrlKey && !event.metaKey;
           const amount = event.altKey ? 0.1 : event.shiftKey ? 10 : step;
           if (event.key === 'Enter' || (staysOnCommit && isSaveChord(event))) {
-            if (settleForeign(field, 0, true)) return;
+            if (settleForeign(field, 0, true)) {
+              event.preventDefault();
+              event.preventBaseUIHandler();
+              return;
+            }
             // Enter commits what was typed (the field commits on blur), keeping the focus.
             field.blur();
             if (!staysOnCommit) field.focus();
             else if (event.key !== 'Enter' || !coarsePointer(field.ownerDocument)) stayCommitted(field);
-          } else if (strict && isForeignKey(event.key) && !event.ctrlKey && !event.metaKey) {
+          } else if (event.key === 'Escape' && foreign !== null) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.preventBaseUIHandler();
+            setForeign(null);
+            refocus.current = true;
+            setGeneration((n) => n + 1);
+          } else if (strict && !event.ctrlKey && !event.metaKey && (isForeignKey(event.key) || (isMinusSign(event.key) && (field.selectionStart ?? 0) > 0))) {
             // Taken in, to be refused (or read with its unit) when it is committed.
             event.preventBaseUIHandler();
           } else if (refusesMinus(bounds) && isMinusSign(event.key) && !event.ctrlKey && !event.metaKey) {
@@ -458,7 +470,7 @@ export function NumberInput({ value, onChange, onCommit, label, unit, min, max, 
             if (!event.repeat) tell([{ reason: 'no-minus', limit: min ?? 0 }]);
           } else if (!strict && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !NUMBER_KEY.test(event.key)) {
             event.preventDefault();
-            if (!event.repeat) announce(`Character ignored. ${name ?? 'This field'} takes only numbers.`);
+            if (!event.repeat) announce(uiFormat`Character ignored. ${name ?? uiText('This field')} takes only numbers.`);
           } else if (arrow && settleForeign(field, event.key === 'ArrowUp' ? amount : -amount, true)) {
             event.preventDefault();
             event.preventBaseUIHandler();
@@ -493,10 +505,10 @@ export function NumberInput({ value, onChange, onCommit, label, unit, min, max, 
       {unit ? <span className="shrink-0 pr-2 text-[12px] text-chrome-muted group-focus-within/num:hidden">{unit}</span> : null}
       {steppers ? (
         <span className="hidden h-full shrink-0 flex-col justify-center pr-0.5 group-focus-within/num:flex [@media(pointer:coarse)]:!hidden">
-          <BaseNumberField.Increment tabIndex={-1} aria-label="Increase" className="flex h-2.5 w-4 items-center justify-center rounded-[3px] text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg">
+          <BaseNumberField.Increment tabIndex={-1} aria-label={uiText('Increase')} className="flex h-2.5 w-4 items-center justify-center rounded-[3px] text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg">
             <ChevronUp className="size-3" strokeWidth={2} />
           </BaseNumberField.Increment>
-          <BaseNumberField.Decrement tabIndex={-1} aria-label="Decrease" className="flex h-2.5 w-4 items-center justify-center rounded-[3px] text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg">
+          <BaseNumberField.Decrement tabIndex={-1} aria-label={uiText('Decrease')} className="flex h-2.5 w-4 items-center justify-center rounded-[3px] text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg">
             <ChevronDown className="size-3" strokeWidth={2} />
           </BaseNumberField.Decrement>
         </span>
@@ -778,13 +790,13 @@ export type Quad = [number, number, number, number];
 
 const SIDE_NAMES: readonly SideName[] = ['top', 'right', 'bottom', 'left'];
 const CORNER_NAMES: readonly CornerName[] = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
-const SIDE_LABELS = ['Top', 'Right', 'Bottom', 'Left'];
-const CORNER_LABELS = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
+const SIDE_LABELS = [uiText('Top'), uiText('Right'), uiText('Bottom'), uiText('Left')];
+const CORNER_LABELS = [uiText('Top left'), uiText('Top right'), uiText('Bottom right'), uiText('Bottom left')];
 /** Where each part sits in the 2 × 2 grid: sides T R / B L, corners TL TR / BL BR. */
 const GRID_ORDER = { sides: [0, 1, 2, 3], corners: [0, 1, 3, 2] } as const;
 
 /** Why the per-part toggle can't fold the fields back into one. */
-export const PARTS_DIFFER_REASON = 'The values differ — make them equal to use one field';
+export const PARTS_DIFFER_REASON = uiText('The values differ \u2014 make them equal to use one field');
 
 /** Props of {@link QuadRow}. */
 export interface QuadRowProps {
@@ -817,7 +829,7 @@ export function QuadRow({ label, kind, values, unit, min, max, step, placeholder
   useEffect(() => {
     if (differ) setOpen(true);
   }, [differ]);
-  const per = kind === 'sides' ? 'Per side' : 'Per corner';
+  const per = kind === 'sides' ? uiText('Per side') : uiText('Per corner');
   const lower = label.toLowerCase();
   const reason = toggleDisabledReason ?? (open && differ ? PARTS_DIFFER_REASON : undefined);
   const labels = kind === 'sides' ? SIDE_LABELS : CORNER_LABELS;
@@ -828,7 +840,7 @@ export function QuadRow({ label, kind, values, unit, min, max, step, placeholder
         <NumberInput
           aria-label={label}
           value={single}
-          placeholder={values === null ? 'Mixed' : differ ? per : placeholder}
+          placeholder={values === null ? uiText('Mixed') : differ ? per : placeholder}
           unit={unit}
           min={min}
           max={max}
@@ -837,7 +849,9 @@ export function QuadRow({ label, kind, values, unit, min, max, step, placeholder
           onCommit={(v) => v !== null && onCommit([v, v, v, v])}
         />
         <IconButton
-          label={`${open ? 'Hide' : 'Edit'} ${lower} per ${kind === 'sides' ? 'side' : 'corner'}`}
+          label={kind === 'sides'
+            ? open ? uiFormat`Hide ${lower} per side` : uiFormat`Edit ${lower} per side`
+            : open ? uiFormat`Hide ${lower} per corner` : uiFormat`Edit ${lower} per corner`}
           icon={kind === 'sides' ? <SidesIcon /> : <CornersIcon />}
           active={open}
           disabled={disabled || reason !== undefined}
@@ -854,7 +868,7 @@ export function QuadRow({ label, kind, values, unit, min, max, step, placeholder
               title={labels[i]}
               label={kind === 'sides' ? <SideIcon side={SIDE_NAMES[i]!} /> : <CornerIcon corner={CORNER_NAMES[i]!} />}
               value={values === null ? null : values[i]!}
-              placeholder={values === null ? 'Mixed' : placeholder}
+              placeholder={values === null ? uiText('Mixed') : placeholder}
               unit={unit}
               min={min}
               max={max}
@@ -977,7 +991,7 @@ export function PanelField({ title, text, swatch, children, disabled, open: cont
           <BasePopover.Popup {...popover.popup} className="w-64 rounded-[14px] bg-chrome pb-2 text-chrome-fg shadow-chrome-popup outline-none origin-[var(--transform-origin)] transition-[opacity,transform] duration-100 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <div className="flex h-11 items-center gap-2 pl-4 pr-2">
               <BasePopover.Title className="min-w-0 flex-1 truncate text-[13px] font-[520]">{title}</BasePopover.Title>
-              <BasePopover.Close aria-label="Close" title="Close" className="flex size-7 shrink-0 items-center justify-center rounded-[8px] text-chrome-secondary outline-none hover:bg-chrome-hover hover:text-chrome-fg focus-visible:outline-2 focus-visible:outline-chrome-accent">
+              <BasePopover.Close aria-label={uiText('Close')} title={uiText('Close')} className="flex size-7 shrink-0 items-center justify-center rounded-[8px] text-chrome-secondary outline-none hover:bg-chrome-hover hover:text-chrome-fg focus-visible:outline-2 focus-visible:outline-chrome-accent">
                 <X className="size-4" strokeWidth={1.5} />
               </BasePopover.Close>
             </div>

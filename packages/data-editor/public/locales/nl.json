@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "Sommige kijkers missen mogelijk een connector. Je kunt je toegang delen via Bronnen.",
   "Whole artifact": "Hele werk",
   "A comment can mention up to {1} people. Remove some mentions to post.": "Je kunt maximaal {1} mensen noemen in een reactie. Verwijder enkele vermeldingen om te plaatsen.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "Je kunt maximaal {1} mensen noemen in een reactie. Verwijder enkele vermeldingen om op te slaan."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "Je kunt maximaal {1} mensen noemen in een reactie. Verwijder enkele vermeldingen om op te slaan.",
+  "1 more video waiting.": "1 video wacht.",
+  "Cancelled. The video wasn’t added.": "Geannuleerd. De video is niet toegevoegd.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "Kon deze video niet onder de {1} MB krijgen. Knip deze eerst.",
+  "Couldn’t shrink this video. Trim or compress it first.": "Kon deze video niet verkleinen. Knip of comprimeer het eerst.",
+  "Drag with the right button to pan": "Sleep met de rechterknop om te pannen",
+  "Scroll to zoom": "Scrollen om te zoomen",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "De wielen zoomt op de pointer zonder {1}. Gemaakt voor een muis: twee-vinger scrollen op een trackpad zoomt ook.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Deze video is te lang om in {1} MB te passen. Knip deze tot ongeveer {2} of minder.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "Deze video is verkleind om te passen, maar het geluid kon niet behouden worden. Om het geluid te behouden, knip of comprimeer het bestand tot onder {1} MB en gebruik dat bestand in plaats daarvan.",
+  "Videos can be up to {1} MB.": "Video's kunnen tot {1} MB zijn.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "Video's groter dan {1} MB kunnen niet worden toegevoegd. Knip of comprimeer deze eerst.",
+  "a minute": "een minuut",
+  "two and a half minutes": "twee en een half minuut",
+  "under a minute": "minder dan een minuut",
+  "{1} minutes": "{1} minuten",
+  "{1} more videos waiting.": "{1} video's wachten."
 }

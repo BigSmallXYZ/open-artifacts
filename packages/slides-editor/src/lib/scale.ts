@@ -277,6 +277,16 @@ export function scaleNode(node: SlideNode, factor: number, path: NodePath, measu
   switch (node.kind) {
     case 'box':
       return { ...node, style, children: node.children.map((child, i) => scaleNode(child, factor, [...path, i], measured, false)) };
+    case 'shape': {
+      if (!node.label) return { ...node, style };
+      const block = node.label;
+      const ink = scaleStyle(block.style, factor, false);
+      if (!ink['font-size']) ink['font-size'] = pxValue(32 * factor);
+      const label = block.kind === 'text'
+        ? { ...block, style: ink, runs: scaleRuns(block.runs, factor) }
+        : { ...block, style: ink, items: scaleItems(block.items, factor) };
+      return { ...node, style, label };
+    }
     case 'textbox':
       return {
         ...node,
@@ -370,7 +380,7 @@ export function scaleSlide(slide: Slide, target: ScaleTarget, factor: number, sh
         y: placeAt(unit.host.y + rect.y, box.y, factor, shift.y) - unit.host.y,
         w: rect.w * factor,
         h: rect.h * factor,
-      });
+      }, false);
       // A size the element leaves to its content (text with no height) stays that way: the content scales.
       const style: StyleMap = { ...pinned.style };
       if (scaled.style.width === undefined) delete style.width;

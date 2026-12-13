@@ -4,22 +4,26 @@
  * around them does not.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SLIDE_HEIGHT, SLIDE_WIDTH, type Slide } from '@openartifactsai/slides-core';
 import { deckOrder, useDeck } from '../state/deck.ts';
 import { assertMayExport } from '@openartifactsai/editor-kit';
 import { maybeSession } from './session.ts';
+import { fontsReady } from '../render/fonts.ts';
+import { embedStillsReady } from '../render/embed-still.ts';
 import { PrintDeck } from '../components/PrintDeck.tsx';
 
-export const PRINT_LOADING = 'This is still loading. You can print when it’s done.';
-export const PRINT_NOTHING = 'This can’t be printed as it is. You may be able to export a PDF instead.';
+export const PRINT_LOADING = uiText('This is still loading. You can print when it\u2019s done.');
+export const PRINT_NOTHING = uiText('This can\u2019t be printed as it is. You may be able to export a PDF instead.');
 
 const ROOT_ID = 'open-artifacts-print';
 /** How long printing waits for pictures to load. */
 const PICTURES_WAIT_MS = 5000;
 
-const PRINT_CSS =
+// The deck's aspect ratio is applied after the module loads.
+const printStyles = (): string =>
   `#${ROOT_ID}{position:fixed;left:-100000px;top:0;pointer-events:none}` +
   `@media print{@page{size:${SLIDE_WIDTH}px ${SLIDE_HEIGHT}px;margin:0}` +
   `html,body{margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important;height:auto!important}` +
@@ -31,6 +35,7 @@ const PRINT_CSS =
 export function printRefusal(): string | null {
   const deck = useDeck.getState();
   if (deck.status !== 'ready') return PRINT_LOADING;
+  if (typeof window.print !== 'function') return uiText('This browser cannot print slides. Download the deck as a PDF instead.');
   return printableSlides().length === 0 ? PRINT_NOTHING : null;
 }
 
@@ -47,12 +52,26 @@ const frames = (): Promise<void> => new Promise((done) => requestAnimationFrame(
 
 /** Waits until the pictures in `root` have loaded (or failed), for at most a few seconds. */
 async function picturesLoaded(root: HTMLElement): Promise<void> {
-  const pending = [...root.querySelectorAll('img')].filter((img) => !img.complete);
-  const loaded = Promise.all(pending.map((img) => new Promise<void>((done) => {
-    img.addEventListener('load', () => done(), { once: true });
-    img.addEventListener('error', () => done(), { once: true });
-  })));
-  await Promise.race([loaded, new Promise((done) => setTimeout(done, PICTURES_WAIT_MS))]);
+  const images = [...root.querySelectorAll('img')];
+  const stop = new AbortController();
+  const pending = images.map(async (img) => {
+    if (!img.complete) await new Promise<void>((done) => {
+      const options = { once: true, signal: stop.signal };
+      img.addEventListener('load', () => done(), options);
+      img.addEventListener('error', () => done(), options);
+    });
+    await img.decode?.().catch(() => {});
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.all(pending),
+      new Promise<void>((done) => { timer = setTimeout(done, PICTURES_WAIT_MS); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    stop.abort();
+  }
 }
 
 let printing = false;
@@ -60,17 +79,25 @@ let printing = false;
 /** Opens the print dialog with the deck's slides. Returns the reason when it can't. */
 export async function printDeck(): Promise<string | null> {
   const refusal = printRefusal();
-  if (refusal !== null || printing) return refusal;
+  if (printing) return uiText('A print job is already in progress.');
+  if (refusal !== null) return refusal;
   printing = true;
   const style = document.createElement('style');
-  style.textContent = PRINT_CSS;
+  style.textContent = printStyles();
   const host = document.createElement('div');
   host.id = ROOT_ID;
   host.setAttribute('aria-hidden', 'true');
   document.head.append(style);
   document.body.append(host);
   const root = createRoot(host);
+  let stopped = false;
+  let fallback: ReturnType<typeof setTimeout> | undefined;
   const done = (): void => {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(fallback);
+    window.removeEventListener('afterprint', done);
+    window.removeEventListener('pagehide', done);
     root.unmount();
     host.remove();
     style.remove();
@@ -80,19 +107,15 @@ export async function printDeck(): Promise<string | null> {
     await assertMayExport(maybeSession()?.downloads);
     root.render(createElement(PrintDeck, { slides: printableSlides() }));
     await frames();
-    await document.fonts.ready;
+    await Promise.all([fontsReady(), embedStillsReady(host)]);
     await picturesLoaded(host);
     await frames();
     await assertMayExport(maybeSession()?.downloads);
     window.addEventListener('afterprint', done, { once: true });
+    window.addEventListener('pagehide', done, { once: true });
     window.print();
-    // Some browsers return from print() before afterprint; the page is printed by then.
-    setTimeout(() => {
-      if (printing) {
-        window.removeEventListener('afterprint', done);
-        done();
-      }
-    }, 1000);
+    // A dismissed dialog need not send afterprint. Each attempt owns just its own surface.
+    if (!stopped) fallback = setTimeout(done, 1500);
     return null;
   } catch (error) {
     done();

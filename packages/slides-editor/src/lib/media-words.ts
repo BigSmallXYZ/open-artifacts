@@ -1,3 +1,5 @@
+import { uiFormat, uiText } from '../i18n/locale.ts';
+
 /**
  * What the editor says when a picture or a clip can't go in as it is, and
  * the checks behind it that need only the file.
@@ -10,29 +12,29 @@ export type ClipRefusal = 'unsupported_type' | 'old_quicktime' | 'too_large' | '
 export function clipRefusalWords(reason: ClipRefusal, replacing: boolean, limitMb: number): string {
   switch (reason) {
     case 'unsupported_type':
-      return replacing ? 'Only .mp4, .mov and .webm videos can be used. Convert it to .mp4 (H.264) first.' : 'Only .mp4, .mov and .webm videos can be added. Convert it to .mp4 (H.264) first.';
+      return replacing ? uiText('Only .mp4, .mov and .webm videos can be used. Convert it to .mp4 (H.264) first.') : uiText('Only .mp4, .mov and .webm videos can be added. Convert it to .mp4 (H.264) first.');
     case 'old_quicktime':
       return replacing
-        ? 'This .mov is in an older QuickTime format that can’t be used. Convert it to .mp4 (H.264) first.'
-        : 'This .mov is in an older QuickTime format that can’t be added. Convert it to .mp4 (H.264) first.';
+        ? uiText('This .mov is in an older QuickTime format that can\u2019t be used. Convert it to .mp4 (H.264) first.')
+        : uiText('This .mov is in an older QuickTime format that can\u2019t be added. Convert it to .mp4 (H.264) first.');
     case 'too_large':
-      return replacing ? `Videos over ${limitMb} MB can’t be used. Trim or compress this one first.` : `Videos over ${limitMb} MB can’t be added. Trim or compress this one first.`;
+      return replacing ? uiFormat`Videos over ${limitMb} MB can\u2019t be used. Trim or compress this one first.` : uiFormat`Videos over ${limitMb} MB can\u2019t be added. Trim or compress this one first.`;
     case 'unplayable':
-      return replacing ? 'This browser can’t play that video, so the video wasn’t replaced. Try an H.264 .mp4.' : 'This browser can’t play that video, so it wasn’t added. Try an H.264 .mp4.';
+      return replacing ? uiText('This browser can\u2019t play that video, so the video wasn\u2019t replaced. Try an H.264 .mp4.') : uiText('This browser can\u2019t play that video, so it wasn\u2019t added. Try an H.264 .mp4.');
     case 'probe_timeout':
-      return 'Couldn’t read that video. Try again.';
+      return uiText('Couldn\u2019t read that video. Try again.');
     case 'quota':
-      return replacing ? 'No more files can be uploaded here right now (storage may be full).' : 'No more uploads can be added here right now (storage may be full).';
+      return replacing ? uiText('No more files can be uploaded here right now (storage may be full).') : uiText('No more uploads can be added here right now (storage may be full).');
     case 'unavailable':
-      return replacing ? 'Uploads aren’t available in this view, so the video can’t be replaced.' : 'Uploads aren’t available in this view, so videos can’t be added.';
+      return replacing ? uiText('Uploads aren\u2019t available in this view, so the video can\u2019t be replaced.') : uiText('Uploads aren\u2019t available in this view, so videos can\u2019t be added.');
     case 'failed':
-      return 'The video couldn’t be uploaded. Try again in a moment.';
+      return uiText('The video couldn\u2019t be uploaded. Try again in a moment.');
   }
 }
 
 /** The title of a refusal toast. */
 export function couldNotAdd(video: boolean): string {
-  return video ? 'Couldn’t add the video.' : 'Couldn’t add the image.';
+  return video ? uiText('Couldn\u2019t add the video.') : uiText('Couldn\u2019t add the image.');
 }
 
 /** The extensions a clip may have. */
@@ -68,19 +70,19 @@ export function patchyPhotoFormat(file: { type: string; name?: string }): 'HEIC'
 
 /** What a photo the browser couldn't open says, for HEIC and TIFF. */
 export function unopenedPhotoWords(format: 'HEIC' | 'TIFF'): string {
-  return `${format} files can’t be opened here. Save as JPEG or PNG and try again.`;
+  return uiFormat`${format} files can\u2019t be opened here. Save as JPEG or PNG and try again.`;
 }
 
 /** The largest animated GIF kept moving; a larger one goes in as a still. */
 export const GIF_MAX_BYTES = 2 * 1024 * 1024;
 
-export const GIF_STILL = 'GIFs over 2 MB are added as still pictures.';
-export const COMPRESSED_COPY = 'Stored a compressed copy of the image (this file type or size can’t be uploaded as-is).';
-export const STILL_UPLOADING = 'Still uploading the last file.';
-export const PICK_IMAGE = 'Pick an image file here. To add a video, choose Video in the toolbar or drop it onto the slide.';
-export const PICK_IMAGE_FOR_VIDEO = 'Pick an image file here. To replace the video, use Video in Properties.';
-export const PICK_VIDEO = 'Pick a video file here. To set a cover image, use Cover image in Properties.';
-export const CROP_LOST = 'The picture changed while you were cropping, so the crop was not kept.';
+export const GIF_STILL = uiText('GIFs over 2 MB are added as still pictures.');
+export const COMPRESSED_COPY = uiText('Stored a compressed copy of the image (this file type or size can\u2019t be uploaded as-is).');
+export const STILL_UPLOADING = uiText('Still uploading the last file.');
+export const PICK_IMAGE = uiText('Pick an image file here. To add a video, choose Video in the toolbar or drop it onto the slide.');
+export const PICK_IMAGE_FOR_VIDEO = uiText('Pick an image file here. To replace the video, use Video in Properties.');
+export const PICK_VIDEO = uiText('Pick a video file here. To set a cover image, use Cover image in Properties.');
+export const CROP_LOST = uiText('The picture changed while you were cropping, so the crop was not kept.');
 
 /** Picture types uploaded as they are; others the browser can open are stored as a compressed copy. */
 export const KEPT_IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|svg\+xml)$/i;

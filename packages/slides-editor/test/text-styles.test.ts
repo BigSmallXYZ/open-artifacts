@@ -11,6 +11,18 @@ const deck = [
 ];
 
 describe('text styles', () => {
+  it('uses the actual size for em spacing and restyles a label without changing its shape', () => {
+    const s = slide('a', '<x-shape kind="rounded" style="width:550px;height:200px;background:#df7733"><p style="font-size:60px;letter-spacing:0.1em">Phase</p></x-shape>');
+    const styles = deckTextStyles([s]);
+    assert.equal(styles[0]!.letterSpacing, 6);
+    for (const letterSpacing of [-24, 0, 32]) {
+      const result = restyleText(s, styles[0]!.key, { letterSpacing });
+      assert.equal(deckTextStyles([result])[0]!.letterSpacing, letterSpacing);
+      assert.equal(result.children[0]!.style.background, '#df7733');
+      assert.equal(result.children[0]!.style['letter-spacing'], undefined);
+    }
+  });
+
   it('groups text by how it looks, headings first, and names further styles of a role', () => {
     const styles = deckTextStyles(deck);
     assert.deepEqual(

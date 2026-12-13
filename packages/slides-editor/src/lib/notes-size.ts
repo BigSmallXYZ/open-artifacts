@@ -1,3 +1,5 @@
+import { uiFormat } from '../i18n/locale.ts';
+
 /** The sizes speaker notes step through in the presenter views, as factors of the base size. */
 export const NOTES_SIZES = [0.85, 1, 1.25, 1.5, 2, 2.5, 3] as const;
 
@@ -9,15 +11,15 @@ export function notesSizeStep(size: number, direction: 1 | -1): number | undefin
 
 /** What a screen reader hears after a step. */
 export function notesSizeWords(size: number): string {
-  return `Notes text size: ${Math.round(size * 100)}%`;
+  return uiFormat`Notes text size: ${Math.round(size * 100)}%`;
 }
 
 /** The name of a slide's notes field: its number, and its title when it has one. */
 export function notesFieldName(index: number, title: string | undefined): string {
-  return title ? `Speaker notes for slide ${index + 1}: ${title}` : `Speaker notes for slide ${index + 1}`;
+  return title ? uiFormat`Speaker notes for slide ${index + 1}: ${title}` : uiFormat`Speaker notes for slide ${index + 1}`;
 }
 
 /** What the notes field says when typing or pasting went past the limit. */
 export function notesCutWords(max: number): string {
-  return `Speaker notes stop at ${max.toLocaleString('en-US')} characters, so the rest wasn’t added.`;
+  return uiFormat`Speaker notes stop at ${max.toLocaleString('en-US')} characters, so the rest wasn\u2019t added.`;
 }

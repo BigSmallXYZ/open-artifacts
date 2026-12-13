@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "Wasu masu kallo na iya rasa mahaɗi. Za ka iya raba damar shiga a Tushe.",
   "Whole artifact": "Aikin duka",
   "A comment can mention up to {1} people. Remove some mentions to post.": "Za a iya ambaton mutane har {1} a sharhi ɗaya. Cire wasu sunaye don wallafawa.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "Za a iya ambaton mutane har {1} a sharhi ɗaya. Cire wasu sunaye don adana sharhin."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "Za a iya ambaton mutane har {1} a sharhi ɗaya. Cire wasu sunaye don adana sharhin.",
+  "1 more video waiting.": "Sauran bidiyo ɗaya yana jira.",
+  "Cancelled. The video wasn’t added.": "An soke. Ba a ƙara bidiyon ba.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "An kasa rage wannan bidiyo ƙasa da {1} MB. Fara da yanke wani sashe.",
+  "Couldn’t shrink this video. Trim or compress it first.": "An kasa rage bidiyon. Fara da yankewa ko matsa shi.",
+  "Drag with the right button to pan": "Riƙe maɓallin dama ka ja don matsawa",
+  "Scroll to zoom": "Gungura don ƙara girma",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "Juya ƙafar linzamin kwamfuta don zuƙowa a inda kibiya take ba tare da {1} ba. Shafa yatsu biyu a kan faifan taɓawa ma zai yi zuƙowa.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Bidiyon ya yi tsawo sosai don ya shiga cikin {1} MB. Rage shi zuwa kusan {2} ko ƙasa da haka.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "An rage bidiyon amma ba a iya adana sautinsa ba. Don kiyaye sauti, yanke ko matse fayil ɗin zuwa ƙasa da {1} MB sannan ka yi amfani da shi.",
+  "Videos can be up to {1} MB.": "Iyakar girman bidiyo ita ce {1} MB.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "Bidiyon da ya wuce {1} MB ba za a iya ƙara su ba. Raba ko rage shi na farko.",
+  "a minute": "minti ɗaya",
+  "two and a half minutes": "minti biyu da rabi",
+  "under a minute": "ƙasa da minti ɗaya",
+  "{1} minutes": "minti {1}",
+  "{1} more videos waiting.": "Sauran bidiyoyi {1} suna jira."
 }

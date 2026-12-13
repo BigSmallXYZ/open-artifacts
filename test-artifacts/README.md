@@ -42,6 +42,7 @@ and stop its server before running the generator again. The generator replaces t
 node test-artifacts/design-system/tidepool.gen.mjs
 node test-artifacts/whiteboard/elements.gen.mjs     # or: node test-artifacts/open.mjs whiteboard/elements --reset
 node test-artifacts/sheets/sales.gen.mjs            # or: node test-artifacts/open.mjs sheets/sales --reset
+node test-artifacts/slides/ferry.gen.mjs
 node test-artifacts/slides/locks.gen.mjs
 node test-artifacts/slides/language.gen.mjs
 ```
@@ -68,6 +69,7 @@ stays out of git.
 | `motion/turntable` | A record player with controls on each side, shared settings, an animated tonearm and a speed dial. Use Tweaks to add keys, set the hold and switch the lamp off. |
 | `motion/entrances` | A twelve-second, five-scene film in the current format (`"prompt":"2"`): a plan and its runner in `shared.js`, `shared-1-kit.js` and `shared-2-scenery.js`, each scene coming on in a different way (cut, fade, push, a 0.8 s wipe, a 1 s iris) and a score of one `S.scene` per scene on the band's tracks. Use it to watch the entrances play, pull stills in the middle of one, and export. |
 | `sheets/sales` | A three-row sales table with a total of 240 and a Summary tab that reads the total. Edit an amount to test recalculation, filter by region, or select `Sales!A1:B4` to insert a chart. |
+| `slides/ferry` | A ferry guide. Drag Pine Island to reroute both arrows, change list levels on the boarding slide, then edit the last departure and its link. Search for North Quay across the slides and try the layout check and presentation downloads. |
 | `slides/locks` | Locked and unlocked elements on one slide: unlocked text, a locked text box, a locked drawing, a locked shape under an unlocked one, and a 2×2 table; a second slide to page to. Try ⇧⌘L and the menu's Lock, deleting, dragging or selecting all with something locked, ⌘] and ⌥⌘], the table cell menu, and the Opacity field and slider. |
 | `slides/language` | A right-to-left Arabic slide with an English paragraph, a list and a word set in its own face, a French slide with an English box, and three pictures: one described, one marked decorative, one whose alt is only a file name. Try typing in the right-to-left heading, the Alt text row and its Decorative box, replacing a picture, and the PowerPoint and HTML downloads. |
 | `whiteboard/brushes` | Compare crayon, marker and watercolor strokes. Drag the highlighted words. Move the sail to see its stripe travel with it. Hide edits to see the original sail color and the water before erasing. Try clearing edits on one layer, undoing, copying the picture and exporting. |

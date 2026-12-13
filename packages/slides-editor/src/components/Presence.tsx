@@ -4,6 +4,7 @@
  * (follow state) and others' cursors.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useMemo, useState, type ReactNode } from 'react';
 import { MenuCheckboxItem, MenuSeparator } from '@openartifactsai/ui';
 import { useShallow } from 'zustand/react/shallow';
@@ -12,7 +13,7 @@ import { offersCursorsRow, toggleOthersCursors, useCursors, useCursorsShown, typ
 import { FollowingBanner, PeerCursorLayer, PresenceMenu, type PresencePeer } from './PresenceView.tsx';
 
 function presencePeer(peer: PeerView): PresencePeer {
-  const where = peer.state?.slideIndex ? `On slide ${peer.state.slideIndex}` : undefined;
+  const where = peer.state?.slideIndex ? uiFormat`On slide ${peer.state.slideIndex}` : undefined;
   const drawn = { id: peer.id, name: peer.name, kind: peer.kind, color: peer.color };
   return where ? { ...drawn, where } : drawn;
 }
@@ -82,7 +83,7 @@ export function OthersCursorsRow(): ReactNode {
     <>
       <MenuSeparator />
       <MenuCheckboxItem checked={shown} closeOnClick onCheckedChange={() => toggleOthersCursors()}>
-        Show others’ cursors
+        {uiText('Show others\u2019 cursors')}
       </MenuCheckboxItem>
     </>
   );

@@ -12,6 +12,7 @@
     "./keys": "./src/keys.ts",
     "./language": "./src/language.ts",
     "./link-card": "./src/link-card.ts",
+    "./numbers": "./src/numbers.ts",
     "./number-entry": "./src/number-entry.ts",
     "./number-limits": "./src/number-limits.ts",
     "./tab-strip": "./src/tab-strip.tsx",

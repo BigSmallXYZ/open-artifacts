@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "कुछ लोग के लगे कनेक्टर ना हो सकेला। रउआ स्रोत में आपन पहुँच साझा कर सकत बानी।",
   "Whole artifact": "पूरा रचना",
   "A comment can mention up to {1} people. Remove some mentions to post.": "एगो टिप्पणी में अधिकतम {1} लोग के जिकिर हो सकेला। पोस्ट करे खातिर कुछ नाँव हटाईं।",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "एगो टिप्पणी में अधिकतम {1} लोग के जिकिर हो सकेला। सहेजे खातिर कुछ नाँव हटाईं।"
+  "A comment can mention up to {1} people. Remove some mentions to save.": "एगो टिप्पणी में अधिकतम {1} लोग के जिकिर हो सकेला। सहेजे खातिर कुछ नाँव हटाईं।",
+  "1 more video waiting.": "एक और वीडियो इंतज़ार कर रहल है।",
+  "Cancelled. The video wasn’t added.": "रद्द करल। वीडियो जोड़ा नइकै।",
+  "Couldn’t get this video under {1} MB. Trim it first.": "इस वीडियो को {1} MB से कम नइकै कर सकी। इसे पहले काट लीं।",
+  "Couldn’t shrink this video. Trim or compress it first.": "इस वीडियो को छोटा नइकै कर सकी। इसे पहले काटें या संपीड़ित करीं।",
+  "Drag with the right button to pan": "राइट बटन के साथ ड्रैग करके पैन करीं",
+  "Scroll to zoom": "जूम करे खातिर स्क्रॉल करीं",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "व्हील बिना {1} के पॉइंटर पर जूम करे। यह माउस के लिए बनाया गया है: ट्रैकपैड पर दो-अंगूठे स्क्रॉलिंग से भी जूम होयega।",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "यह वीडियो {1} MB में फिट नइकै। इसे लगभग {2} या उससे कम तक काट लीं।",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "यह वीडियो फिट होने के लिए छोटा करल, लेकिन उसका आवाज बचा नइकै। आवाज बचाने के लिए फाइल को {1} MB से कम तक काटें या संपीड़ित करके उस फाइल का उपयोग करीं।",
+  "Videos can be up to {1} MB.": "वीडियो {1} MB तक हो सकेगे।",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "{1} MB से बड़ी वीडियो जोड़ल नहि सकत। पहिले एही कोट या संपीड़ित करो।",
+  "a minute": "एक मिनट",
+  "two and a half minutes": "दो और आधा मिनट",
+  "under a minute": "एक मिनट से कम",
+  "{1} minutes": "{1} मिनट",
+  "{1} more videos waiting.": "{1} और वीडियो इंतज़ार कर रहल है।"
 }

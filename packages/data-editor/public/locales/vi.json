@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "Một số người xem có thể thiếu trình kết nối. Bạn có thể chia sẻ quyền truy cập trong phần Nguồn.",
   "Whole artifact": "Toàn bộ sản phẩm",
   "A comment can mention up to {1} people. Remove some mentions to post.": "Bạn có thể nhắc đến tối đa {1} người trong một bình luận. Hãy xóa bớt tên để đăng.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "Bạn có thể nhắc đến tối đa {1} người trong một bình luận. Hãy xóa bớt tên để lưu."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "Bạn có thể nhắc đến tối đa {1} người trong một bình luận. Hãy xóa bớt tên để lưu.",
+  "1 more video waiting.": "1 video khác đang chờ.",
+  "Cancelled. The video wasn’t added.": "Đã hủy. Video không được thêm vào.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "Không thể đưa video này xuống dưới {1} MB. Hãy cắt ngắn nó trước.",
+  "Couldn’t shrink this video. Trim or compress it first.": "Không thể thu nhỏ video này. Hãy cắt ngắn hoặc nén nó trước.",
+  "Drag with the right button to pan": "Kéo bằng nút phải để di chuyển",
+  "Scroll to zoom": "Cuộn để thu phóng",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "Bánh xe phóng to tại con trỏ mà không có {1}. Được thiết kế cho chuột: cuộn hai ngón trên trackpad cũng phóng to.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Video này quá dài để phù hợp trong {1} MB. Hãy cắt ngắn nó xuống khoảng {2} hoặc ít hơn.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "Video này đã được thu nhỏ để phù hợp, nhưng âm thanh không thể giữ lại. Để giữ âm thanh, hãy cắt ngắn hoặc nén tệp xuống dưới {1} MB và sử dụng tệp đó thay vào.",
+  "Videos can be up to {1} MB.": "Video có thể lên đến {1} MB.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "Video lớn hơn {1} MB không thể thêm. Hãy cắt hoặc nén video này trước.",
+  "a minute": "một phút",
+  "two and a half minutes": "hai rưỡi phút",
+  "under a minute": "dưới một phút",
+  "{1} minutes": "{1} phút",
+  "{1} more videos waiting.": "{1} video khác đang chờ."
 }

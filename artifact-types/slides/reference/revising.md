@@ -36,8 +36,8 @@ longer following `project/deck.css`: a flat slide (`<section data-flat …>`). A
 
 A slide can carry marks you didn't write. Keep any `data-` attribute you didn't write (`data-crop`, `data-video…`,
 `data-group`; people's crops, groups and comments key on them, and on section and element `id`s), with two
-exceptions: when a picture gets a new `src` or `poster`, remove its `data-crop`, `data-video-still` and `data-alt`
-and its previous `alt` (a clip keeps its `alt`, which describes the clip, when only its still changes); to bring a flat slide back to
+exceptions: when a picture gets a new `src` or `poster`, discard the saved crop (`data-crop`) and frame
+(`data-video-still`). Remove `data-alt`, any cached description in `data-alt-kept` and the previous `alt` (a clip keeps its `alt`, which describes the clip, when only its still changes); to bring a flat slide back to
 the shared rules, rewrite it in classes and drop its `data-flat`. Otherwise edit it as it stands (a flat slide in the
 inline format). The new picture's `alt`, like that of any picture you add, comes only from what you know: what the
 person said it shows, a picture file of theirs you looked at yourself, a chart or drawing you made, or a file name
@@ -66,7 +66,7 @@ even to make room, and don't add or remove the mark unless asked.
    before deleting it, and if it changed since you read it, ask before deleting. Reorder or rename the deck = the
    index alone; a slide's own title is the heading in its file. The index ONLY when it changes: read again right
    before you change it, THEN Edit it, never Write it.
-4. Then `open-artifacts check` until it reports no errors, the link, and Creating's step 5 on verifying.
+4. Then `open-artifacts check` until it reports no errors, share the link and follow the preview guidance in `SKILL.md`.
 
 The page writes slides back normalized (its own whitespace, attribute order and canonical values; HTML comments
 dropped), and pins things people dragged out of the flow: keep what you find, compare by meaning, never by bytes.

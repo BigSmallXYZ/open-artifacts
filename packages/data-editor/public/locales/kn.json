@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "ಕೆಲವು ವೀಕ್ಷಕರ ಬಳಿ ಕನೆಕ್ಟರ್ ಇಲ್ಲದಿರಬಹುದು. ಮೂಲಗಳಲ್ಲಿ ನಿಮ್ಮ ಪ್ರವೇಶವನ್ನು ಹಂಚಿಕೊಳ್ಳಬಹುದು.",
   "Whole artifact": "ಇಡೀ ಕೃತಿ",
   "A comment can mention up to {1} people. Remove some mentions to post.": "ಒಂದು ಕಾಮೆಂಟ್‌ನಲ್ಲಿ ಗರಿಷ್ಠ {1} ಜನರನ್ನು ಉಲ್ಲೇಖಿಸಬಹುದು. ಪೋಸ್ಟ್ ಮಾಡಲು ಕೆಲವು ಉಲ್ಲೇಖಗಳನ್ನು ತೆಗೆದುಹಾಕಿ.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "ಒಂದು ಕಾಮೆಂಟ್‌ನಲ್ಲಿ ಗರಿಷ್ಠ {1} ಜನರನ್ನು ಉಲ್ಲೇಖಿಸಬಹುದು. ಉಳಿಸಲು ಕೆಲವು ಉಲ್ಲೇಖಗಳನ್ನು ತೆಗೆದುಹಾಕಿ."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "ಒಂದು ಕಾಮೆಂಟ್‌ನಲ್ಲಿ ಗರಿಷ್ಠ {1} ಜನರನ್ನು ಉಲ್ಲೇಖಿಸಬಹುದು. ಉಳಿಸಲು ಕೆಲವು ಉಲ್ಲೇಖಗಳನ್ನು ತೆಗೆದುಹಾಕಿ.",
+  "1 more video waiting.": "ಒಂದು ವೀಡಿಯೋ ಕಾಯುತ್ತಿದೆ.",
+  "Cancelled. The video wasn’t added.": "ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ. ವೀಡಿಯೋವನ್ನು ಸೇರಿಸಲಾಗಿಲ್ಲ.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "ಈ ವೀಡಿಯೋವನ್ನು {1} MB ಗಿಂತ ಕಡಿಮೆ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮೊದಲು ಇದನ್ನು ಕತ್ತರಿಸಿ.",
+  "Couldn’t shrink this video. Trim or compress it first.": "ಈ ವೀಡಿಯೋವನ್ನು ಕಡಿಮೆ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮೊದಲು ಇದನ್ನು ಕತ್ತರಿಸಿ ಅಥವಾ ಸಂಕೋಚಿಸಿ.",
+  "Drag with the right button to pan": "ಪ್ಯಾನ್ ಮಾಡಲು ಬಲ ಬಟನ್‌ನೊಂದಿಗೆ ಎಳೆಯಿರಿ",
+  "Scroll to zoom": "ಝೂಮ್ ಮಾಡಲು ಸ್ಕ್ರಾಲ್ ಮಾಡಿ",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "{1} ಇಲ್ಲದೆ ಕರ್ಪೂರದ ಚಕ್ರವು ಕರ್ಪೂರದ ಸೂಚಕದ ಮೇಲೆ ಜೂಮ್ ಆಗುತ್ತದೆ. ಟ್ರ್ಯಾಕ್‌ಪ್ಯಾಡ್‌ನಲ್ಲಿ ಎರಡು ಅಂಗುಲಗಳನ್ನು ಬಳಸಿ ಸ್ಕ್ರೋಲ್ ಮಾಡುವುದು ಕೂಡ ಜೂಮ್ ಆಗುತ್ತದೆ.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "ಈ ವೀಡಿಯೋವನ್ನು {1} MB ನಲ್ಲಿ ಹೊಂದಿಸಲು ತುಂಬಾ ದೀರ್ಘವಾಗಿದೆ. ಇದನ್ನು ಸುಮಾರು {2} ಅಥವಾ ಕಡಿಮೆಗೆ ಕತ್ತರಿಸಿ.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "ಇದನ್ನು ಹೊಂದಿಸಲು ಕಡಿಮೆ ಮಾಡಲಾಗಿದೆ, ಆದರೆ ಅದರ ಶಬ್ದವನ್ನು ಸಾಕಷ್ಟು ಇಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಶಬ್ದವನ್ನು ಇಡಲು, {1} MB ಗಿಂತ ಕಡಿಮೆಗೆ ಕತ್ತರಿಸಿ ಅಥವಾ ಸಂಕೋಚಿಸಿ ಮತ್ತು ಆ ಫೈಲ್‌ನ ಬದಲಿಗೆ ಬಳಸಿ.",
+  "Videos can be up to {1} MB.": "ವೀಡಿಯೋಗಳು {1} MB ವರೆಗೆ ಇರಬಹುದು.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "{1} MB ಗಿಂತ ಹೆಚ್ಚಿನ ವೀಡಿಯೋಗಳನ್ನು ಸೇರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ಇದನ್ನು ಮೊದಲು ಕತ್ತರಿಸಿ ಅಥವಾ ಸಂಕುಚಿತಗೊಳಿಸಿ.",
+  "a minute": "ಒಂದು ನಿಮಿಷ",
+  "two and a half minutes": "ಎರಡು ಅರ್ಧ ನಿಮಿಷಗಳು",
+  "under a minute": "ಒಂದು ನಿಮಿಷಕ್ಕಿಂತ ಕಡಿಮೆ",
+  "{1} minutes": "{1} ನಿಮಿಷಗಳು",
+  "{1} more videos waiting.": "{1} ವೀಡಿಯೋಗಳು ಕಾಯುತ್ತಿವೆ."
 }

@@ -3,6 +3,7 @@
  * with Undo last mark at its corner while it waits.
  */
 
+import { uiText } from '../../i18n/locale.ts';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Undo2 } from 'lucide-react';
 import { InkPaths } from '@openartifactsai/editor-kit/react';
@@ -41,8 +42,8 @@ export function InkDrawing({ scale }: { scale: number }): ReactNode {
           ref={undo}
           type="button"
           data-ink-undo=""
-          aria-label="Undo last mark"
-          title="Undo last mark"
+          aria-label={uiText('Undo last mark')}
+          title={uiText('Undo last mark')}
           className="pointer-events-auto absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md border border-chrome-sep bg-chrome text-chrome-fg shadow-sm outline-none hover:bg-chrome-hover focus-visible:ring-2 focus-visible:ring-accent"
           style={{ left: box.x * scale, top: box.y * scale }}
           onClick={(event) => {

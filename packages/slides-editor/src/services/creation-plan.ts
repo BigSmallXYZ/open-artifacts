@@ -1,3 +1,5 @@
+import { uiFormat, uiText } from '../i18n/locale.ts';
+
 /**
  * The pure half of creation progress (services/creation.ts): which planned
  * slides are not written yet, the timing of the rotating tips, and what is
@@ -32,14 +34,14 @@ export const CREATION_TIMING = {
 
 /** Tips shown while the agent writes (`{agent}` is the agent's name). */
 export const CREATION_TIPS: readonly string[] = [
-  'Double-click any text to edit it.',
-  'Comment on any slide, and {agent} can revise it.',
-  'Use @ in a comment to mention someone.',
-  'Drag an image from your computer onto a slide.',
-  'Every edit saves automatically.',
-  'People you share with see your changes live.',
-  'Drag a slide thumbnail to change the order.',
-  'Select anything on a slide to comment on it.',
+  uiText('Double-click any text to edit it.'),
+  uiText('Comment on any slide, and {agent} can revise it.'),
+  uiText('Use @ in a comment to mention someone.'),
+  uiText('Drag an image from your computer onto a slide.'),
+  uiText('Every edit saves automatically.'),
+  uiText('People you share with see your changes live.'),
+  uiText('Drag a slide thumbnail to change the order.'),
+  uiText('Select anything on a slide to comment on it.'),
 ];
 
 /** Ids listed in the index order with no file yet (planned, not written), each once. */
@@ -53,8 +55,8 @@ export function plannedIds(order: readonly string[], files: ReadonlySet<string> 
   });
 }
 
-export const WORKING_USUAL = 'Usually a few minutes';
-export const WORKING_LATE = 'Taking longer than usual';
+export const WORKING_USUAL = uiText('Usually a few minutes');
+export const WORKING_LATE = uiText('Taking longer than usual');
 
 /** A line of the status: the label, how long it usually takes, a tip (its index), or that it is late. */
 export type WorkingLine = 'label' | 'usual' | 'late' | number;
@@ -78,7 +80,7 @@ export function workingLine(elapsed: number, tips: number, timing: TipTiming = C
 export function workingText(line: WorkingLine, agent: string): string {
   if (line === 'usual') return WORKING_USUAL;
   if (line === 'late') return WORKING_LATE;
-  if (line === 'label' || CREATION_TIPS.length === 0) return `${agent} is working…`;
+  if (line === 'label' || CREATION_TIPS.length === 0) return uiFormat`${agent} is working\u2026`;
   return CREATION_TIPS[line % CREATION_TIPS.length]!.replace('{agent}', agent);
 }
 
@@ -102,11 +104,11 @@ export interface TurnSummary {
 export function turnAnnouncement(summary: TurnSummary): string | null {
   const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
   if (summary.creating && summary.after > 0 && (summary.touched > 0 || summary.after !== summary.before)) {
-    return `Presentation ready, ${plural(summary.after, 'slide', 'slides')}`;
+    return uiFormat`Presentation ready, ${plural(summary.after, 'slide', 'slides')}`;
   }
-  if (summary.touched > 0) return `${plural(summary.touched, 'slide', 'slides')} updated`;
+  if (summary.touched > 0) return uiFormat`${plural(summary.touched, 'slide', 'slides')} updated`;
   if (summary.after !== summary.before) {
-    return summary.after === 0 ? 'Presentation updated, no slides left' : `Presentation updated, ${plural(summary.after, 'slide', 'slides')} in all`;
+    return summary.after === 0 ? uiText('Presentation updated, no slides left') : uiFormat`Presentation updated, ${plural(summary.after, 'slide', 'slides')} in all`;
   }
   return null;
 }

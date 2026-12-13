@@ -12,10 +12,12 @@ import { CommentCapture, CommentPins as SharedPins, type CommentInk } from '@ope
 import type { Box, PinPlace, Point } from '@openartifactsai/editor-kit';
 import { useAgent } from '../../services/agent.ts';
 import { useCommentPins } from '../../state/comment-pins.ts';
-import { anchorOf, anchorPath, elementAnchor, slidesComments, useComments, type AnchorPart, type SlideAnchor } from '../../services/comments.ts';
+import { anchorOf, anchorPath, canComment, elementAnchor, requestAnchoredComment, slidesComments, useComments, type AnchorPart, type SlideAnchor } from '../../services/comments.ts';
 import { partFromMarks } from '../../lib/comment-anchor.ts';
-import { elementOf, measure } from '../stage/geometry.ts';
-import { hitPath, pickAt, type StageContext } from '../stage/gestures.ts';
+import { useDeck } from '../../state/deck.ts';
+import { useView } from '../../state/view.ts';
+import { elementOf, measure, toSlidePoint } from '../stage/geometry.ts';
+import { DRAG_THRESHOLD, hitPath, pickAt, type StageContext } from '../stage/gestures.ts';
 import { useStageGesture } from '../stage/store.ts';
 import { CommentTargets } from './CommentTargets.tsx';
 import { InkDrawing } from './InkDrawing.tsx';
@@ -58,6 +60,45 @@ function partAt(root: HTMLElement, clientX: number, clientY: number, picked: Nod
     return path && part ? { path, part } : null;
   }
   return null;
+}
+
+/** Resolve the same point for clicks, shortcuts and pin drops, including nested tables. */
+function slidePointAnchor(ctx: StageContext, slide: Slide, world: Point): SlideAnchor {
+  const box = ctx.root.getBoundingClientRect();
+  const [x, y] = [box.left + world.x * ctx.scale, box.top + world.y * ctx.scale];
+  const path = pickAt(ctx, slide, x, y, []);
+  const hit = path ? partAt(ctx.root, x, y, path) : null;
+  // On a list item or a cell, the comment names the list or table (even inside a group) and the part.
+  if (hit) {
+    const precise = elementAnchor(slide, hit.path, world, undefined, hit.part);
+    if (precise.item !== undefined || precise.cell !== undefined) return precise;
+  }
+  return elementAnchor(slide, path, world);
+}
+
+function inPage(point: Point): boolean {
+  return point.x >= 0 && point.x <= SLIDE_WIDTH && point.y >= 0 && point.y <= SLIDE_HEIGHT;
+}
+
+/** Alt-drag copies an object. Wait for release so a drag never starts a thread as well. */
+export function watchCommentClick(ctx: StageContext, down: PointerEvent): void {
+  if (!down.altKey || down.shiftKey || down.ctrlKey || down.metaKey || down.pointerType !== 'mouse' || !canComment()) return;
+  const at = toSlidePoint(ctx.root, down.clientX, down.clientY, ctx.scale);
+  if (!inPage(at)) return;
+
+  const watch = new AbortController();
+  const options = { capture: true, signal: watch.signal };
+  const stop = (): void => watch.abort();
+  const moved = (e: PointerEvent): boolean => e.pointerId !== down.pointerId || Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) >= DRAG_THRESHOLD;
+  for (const name of ['blur', 'pointerdown', 'pointercancel', 'pagehide']) window.addEventListener(name, stop, options);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') stop(); }, options);
+  window.addEventListener('pointermove', (e) => { if (moved(e)) stop(); }, options);
+  window.addEventListener('pointerup', (e) => {
+    stop();
+    if (moved(e) || useComments.getState().on || useView.getState().current !== ctx.slideId || !ctx.root.isConnected) return;
+    const slide = useDeck.getState().slides[ctx.slideId]?.slide;
+    if (slide) requestAnchoredComment(slidePointAnchor(ctx, slide, at));
+  }, options);
 }
 
 /** The room a card has from the slide's top-left corner to the stage's far edges (screen px). */
@@ -106,18 +147,7 @@ export function CommentPins({ ctx, slide }: { ctx: StageContext; slide: Slide })
   );
   // A dragged pin lands on the element under its tip, at that point.
   const anchorAt = useCallback(
-    (world: Point): SlideAnchor => {
-      const box = ctx.root.getBoundingClientRect();
-      const [x, y] = [box.left + world.x * ctx.scale, box.top + world.y * ctx.scale];
-      const path = pickAt(ctx, slide, x, y, []);
-      const hit = path ? partAt(ctx.root, x, y, path) : null;
-      // On a list item or a cell, the comment names the list or table (even inside a group) and the part.
-      if (hit) {
-        const precise = elementAnchor(slide, hit.path, world, undefined, hit.part);
-        if (precise.item !== undefined || precise.cell !== undefined) return precise;
-      }
-      return elementAnchor(slide, path, world);
-    },
+    (world: Point): SlideAnchor => slidePointAnchor(ctx, slide, world),
     [ctx, slide],
   );
   const camera = useMemo(() => ({ x: 0, y: 0, zoom: ctx.scale }), [ctx.scale]);
@@ -169,7 +199,10 @@ export function CommentPins({ ctx, slide }: { ctx: StageContext; slide: Slide })
         viewport={layout.viewport}
         place={place}
         highlight={highlight}
-        anchorAt={anchorAt}
+        onMove={(id, tip) => {
+          const point = { x: tip.x / ctx.scale, y: tip.y / ctx.scale };
+          if (inPage(point)) void slidesComments.move(id, anchorAt(point), { checked: true });
+        }}
         agent={{ available: agent.available, name: agent.name, wakesIdle: agent.wakesIdle, ...(agent.session ? { session: agent.session } : {}) }}
         piles={false}
       />

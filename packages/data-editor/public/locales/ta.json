@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "சில பார்வையாளர்களிடம் இணைப்பான் இல்லாமல் இருக்கலாம். மூலங்களில் உங்கள் அணுகலைப் பகிரலாம்.",
   "Whole artifact": "முழுப் படைப்பு",
   "A comment can mention up to {1} people. Remove some mentions to post.": "ஒரு கருத்தில் அதிகபட்சம் {1} பேரைக் குறிப்பிடலாம். இடுகையிட சில பெயர்களை நீக்கவும்.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "ஒரு கருத்தில் அதிகபட்சம் {1} பேரைக் குறிப்பிடலாம். சேமிக்க சில பெயர்களை நீக்கவும்."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "ஒரு கருத்தில் அதிகபட்சம் {1} பேரைக் குறிப்பிடலாம். சேமிக்க சில பெயர்களை நீக்கவும்.",
+  "1 more video waiting.": "ஒரு வீடியோ காத்திருக்கிறது.",
+  "Cancelled. The video wasn’t added.": "ரத்து செய்யப்பட்டது. வீடியோ சேர்க்கப்படவில்லை.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "இந்த வீடியோ {1} MB-க்குள் கொண்டு வர முடியவில்லை. முதலில் வெட்டுங்கள்.",
+  "Couldn’t shrink this video. Trim or compress it first.": "இந்த வீடியோவைச் சுருக்க முடியவில்லை. முதலில் வெட்டுவதோ அல்லது சுருக்குவதோ செய்யவும்.",
+  "Drag with the right button to pan": "பான செய்ய வலது பட்டனை இழுக்கவும்",
+  "Scroll to zoom": "பெரிதாக்க உருட்டவும்",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "சுட்டியில் சுழலும் வட்டம் {1} இல்லாமல். ஒரு மவுஸ்-க்காக உருவாக்கப்பட்டது: ட்ராக்பேட்டில் இரண்டு விரல்களால் ஸ்க்ரோல் செய்வதும் அதிகமாக சுழலும்.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "இந்த வீடியோ {1} MB-க்குள் பொருந்தாது. அதை {2} அல்லது அதற்குக் குறைவாக வெட்டுங்கள்.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "இந்த வீடியோ பொருந்த அளவு குறைக்கப்பட்டது, ஆனால் அதன் ஒலி பாதுகாக்கப்படவில்லை. ஒலியைப் பாதுகாக்க, {1} MB-க்குக் குறைவாக அந்தக் கோப்பை வெட்டுவதோ அல்லது சுருக்குவதோ செய்து, அதைப் பயன்படுத்தவும்.",
+  "Videos can be up to {1} MB.": "வீடியோக்கள் {1} MB வரை இருக்கலாம்.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "{1} MB-ஐ விட அதிகமான வீடியோக்கள் சேர்க்க முடியாது. இதை முதலில் குறைக்க அல்லது சுருக்கவும்.",
+  "a minute": "ஒரு நிமிடம்",
+  "two and a half minutes": "இரண்டு அரை நிமிடங்கள்",
+  "under a minute": "ஒரு நிமிடத்துக்குள்",
+  "{1} minutes": "{1} நிமிடங்கள்",
+  "{1} more videos waiting.": "{1} வீடியோக்கள் காத்திருக்கின்றன."
 }

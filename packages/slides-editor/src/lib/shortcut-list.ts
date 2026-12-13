@@ -4,6 +4,7 @@
  * rows left with no key go.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { chordLabel, type KeyChord } from '@openartifactsai/ui';
 
 /** A key of a row: a chord, or words shown as they are (`1–9`). */
@@ -20,7 +21,7 @@ export interface ShortcutGroup {
 }
 
 /** The groups in the order the list shows them. */
-export const GROUP_ORDER = ['General', 'Tools', 'Text', 'While typing', 'Objects', 'View'] as const;
+export const GROUP_ORDER = [uiText('General'), uiText('Tools'), uiText('Text'), uiText('While typing'), uiText('Objects'), uiText('View')] as const;
 
 /** A key of one character, Shift allowed: what single-key shortcuts turn on and off. */
 export function isSingleCharacter(key: ListedKey): boolean {
@@ -41,13 +42,13 @@ export interface ShortcutListInput {
 
 /** The drawing tools, as the Tools group lists them. */
 const TOOL_ROWS: ShortcutRow[] = [
-  { label: 'Text', keys: [k('T')] },
-  { label: 'Rectangle', keys: [k('R')] },
-  { label: 'Rounded rectangle', keys: [k('R', { shift: true })] },
-  { label: 'Ellipse', keys: [k('O')] },
-  { label: 'Diamond (decision)', keys: [k('D')] },
-  { label: 'Line', keys: [k('L')] },
-  { label: 'Connector', keys: [k('L', { shift: true })] },
+  { label: uiText('Text'), keys: [k('T')] },
+  { label: uiText('Rectangle'), keys: [k('R')] },
+  { label: uiText('Rounded rectangle'), keys: [k('R', { shift: true })] },
+  { label: uiText('Ellipse'), keys: [k('O')] },
+  { label: uiText('Diamond (decision)'), keys: [k('D')] },
+  { label: uiText('Line'), keys: [k('L')] },
+  { label: uiText('Connector'), keys: [k('L', { shift: true })] },
 ];
 
 /** The groups of the list, in display order, without the keys single-key shortcuts leave out. */
@@ -55,92 +56,97 @@ export function shortcutGroups({ readOnly, comments, singleKeys, apple }: Shortc
   // Off Apple platforms ⌥⌘ is taken: Shift with the command key moves to the front or back.
   const layerEnd = (key: string): KeyChord => mod(key, apple ? { alt: true } : { shift: true });
   const view: ShortcutGroup = {
-    name: 'View',
+    name: uiText('View'),
     rows: [
-      { label: 'Next slide', keys: [k('PageDown'), k('ArrowRight'), k('ArrowDown')] },
-      { label: 'Previous slide', keys: [k('PageUp'), k('ArrowLeft'), k('ArrowUp')] },
-      { label: 'Go to slide 1 to 9', keys: singleKeys ? [{ text: '1–9', single: true }] : [] },
-      { label: 'Present', keys: [mod('Enter')] },
-      { label: 'Present from the beginning', keys: [mod('Enter', { shift: true })] },
-      { label: 'Canvas', keys: [mod('0', { shift: true })] },
-      { label: 'Zoom in', keys: [mod('+')] },
-      { label: 'Zoom out', keys: [mod('-')] },
-      { label: 'Zoom to fit', keys: [mod('0')] },
-      { label: 'Zoom to 100%', keys: [k('0', { shift: true })] },
-      { label: 'Zoom to selection', keys: [k('2', { shift: true })] },
-      { label: 'Hold to move the view', keys: [k('Space')] },
-      { label: 'Show or hide panels', keys: [mod('\\')] },
+      { label: uiText('Next slide'), keys: [k('PageDown'), k('ArrowRight'), k('ArrowDown')] },
+      { label: uiText('Previous slide'), keys: [k('PageUp'), k('ArrowLeft'), k('ArrowUp')] },
+      { label: uiText('First and last slides'), keys: [k('Home'), k('End')] },
+      { label: uiText('Extend a slide selection'), keys: [k('ArrowDown', { shift: true }), k('ArrowUp', { shift: true })] },
+      { label: uiText('Go to slide 1 to 9'), keys: singleKeys ? [{ text: '1\u20139', single: true }] : [] },
+      { label: uiText('Present'), keys: [mod('Enter')] },
+      { label: uiText('Present from the beginning'), keys: [mod('Enter', { shift: true })] },
+      { label: uiText('Canvas'), keys: [mod('0', { shift: true })] },
+      { label: uiText('Zoom in'), keys: [mod('+')] },
+      { label: uiText('Zoom out'), keys: [mod('-')] },
+      { label: uiText('Zoom to fit'), keys: [mod('0')] },
+      { label: uiText('Zoom to 100%'), keys: [k('0', { shift: true })] },
+      { label: uiText('Zoom to selection'), keys: [k('2', { shift: true })] },
+      { label: uiText('Hold to move the view'), keys: [k('Space')] },
+      { label: uiText('Show or hide panels'), keys: [mod('\\')] },
     ],
   };
   const general: ShortcutRow[] = [
-    { label: 'Find', keys: [mod('F')] },
-    ...(comments ? [{ label: 'Comment', keys: [k('C')] }] : []),
-    { label: 'Copy link to slide', keys: [mod('L', { alt: true })] },
-    { label: 'Keyboard shortcuts', keys: [mod('/')] },
+    { label: uiText('Find'), keys: [mod('F')] },
+    ...(!readOnly ? [{ label: uiText('Find and replace'), keys: [mod('H', { shift: apple })] }] : []),
+    ...(comments ? [{ label: uiText('Comment'), keys: [k('C')] }] : []),
+    { label: uiText('Copy link to slide'), keys: [mod('L', { alt: true })] },
+    { label: uiText('Keyboard shortcuts'), keys: [mod('/')] },
   ];
   const groups: ShortcutGroup[] = readOnly
-    ? [{ name: 'General', rows: general }, view]
+    ? [{ name: uiText('General'), rows: general }, view]
     : [
         {
-          name: 'General',
+          name: uiText('General'),
           rows: [
-            { label: 'Undo', keys: [mod('Z')] },
-            { label: 'Redo', keys: [mod('Z', { shift: true })] },
-            { label: 'Cut', keys: [mod('X')] },
-            { label: 'Copy', keys: [mod('C')] },
-            { label: 'Paste', keys: [mod('V')] },
-            { label: 'Delete', keys: [k('Backspace')] },
-            { label: 'Select all', keys: [mod('A')] },
+            { label: uiText('Undo'), keys: [mod('Z')] },
+            { label: uiText('Redo'), keys: [mod('Z', { shift: true })] },
+            { label: uiText('Cut'), keys: [mod('X')] },
+            { label: uiText('Copy'), keys: [mod('C')] },
+            { label: uiText('Paste'), keys: [mod('V')] },
+            { label: uiText('Delete'), keys: [k('Backspace')] },
+            { label: uiText('Select all'), keys: [mod('A')] },
             ...general,
           ],
         },
-        { name: 'Tools', rows: [{ label: 'New slide', keys: [{ key: 'M', ctrl: true }] }, ...TOOL_ROWS] },
+        { name: uiText('Tools'), rows: [{ label: uiText('New slide'), keys: [{ key: 'M', ctrl: true }] }, ...TOOL_ROWS] },
         view,
         {
-          name: 'Text',
+          name: uiText('Text'),
           rows: [
-            { label: 'Bold', keys: [mod('B')] },
-            { label: 'Italic', keys: [mod('I')] },
-            { label: 'Underline', keys: [mod('U')] },
-            { label: 'Strikethrough', keys: [mod('X', { shift: true })] },
-            { label: 'Link', keys: [mod('K')] },
-            { label: 'Bulleted list', keys: [mod('8', { shift: true })] },
-            { label: 'Numbered list', keys: [mod('7', { shift: true })] },
-            { label: 'Bigger text', keys: [mod('.', { shift: true })] },
-            { label: 'Smaller text', keys: [mod(',', { shift: true })] },
+            { label: uiText('Bold'), keys: [mod('B')] },
+            { label: uiText('Italic'), keys: [mod('I')] },
+            { label: uiText('Underline'), keys: [mod('U')] },
+            { label: uiText('Strikethrough'), keys: [mod('X', { shift: true })] },
+            { label: uiText('Link'), keys: [mod('K')] },
+            { label: uiText('Bulleted list'), keys: [mod('8', { shift: true })] },
+            { label: uiText('Numbered list'), keys: [mod('7', { shift: true })] },
+            { label: uiText('Bigger text'), keys: [mod('.', { shift: true })] },
+            { label: uiText('Smaller text'), keys: [mod(',', { shift: true })] },
           ],
         },
         {
-          name: 'While typing',
+          name: uiText('While typing'),
           rows: [
-            { label: 'Align text left', keys: [mod('L', { shift: true })] },
-            { label: 'Center text', keys: [mod('E', { shift: true })] },
-            { label: 'Align text right', keys: [mod('R', { shift: true })] },
+            { label: uiText('Align text left'), keys: [mod('L', { shift: true })] },
+            { label: uiText('Center text'), keys: [mod('E', { shift: true })] },
+            { label: uiText('Align text right'), keys: [mod('R', { shift: true })] },
+            { label: uiText('Change list level'), keys: [k('Tab'), k('Tab', { shift: true })] },
+            { label: uiText('Move between cells'), keys: [k('Tab'), k('Tab', { shift: true })] },
           ],
         },
         {
-          name: 'Objects',
+          name: uiText('Objects'),
           rows: [
-            { label: 'Edit or open what is selected', keys: [k('Enter')] },
-            { label: 'Duplicate', keys: [mod('D')] },
-            { label: 'Group', keys: [mod('G')] },
-            { label: 'Ungroup', keys: [mod('G', { shift: true })] },
-            { label: 'Lock or unlock', keys: [mod('L', { shift: true })] },
-            { label: 'Bring to front', keys: [k(']'), layerEnd(']')] },
-            { label: 'Send to back', keys: [k('['), layerEnd('[')] },
-            { label: 'Bring forward', keys: [mod(']')] },
-            { label: 'Send backward', keys: [mod('[')] },
-            { label: 'Copy properties', keys: [mod('C', { alt: true })] },
-            { label: 'Paste properties', keys: [mod('V', { alt: true })] },
-            { label: 'Scale', keys: [k('K')] },
-            { label: 'Move a little', keys: [k('ArrowRight')] },
-            { label: 'Move more', keys: [k('ArrowRight', { shift: true })] },
-            { label: 'Align left', keys: [k('A', { alt: true })] },
-            { label: 'Align horizontal centers', keys: [k('H', { alt: true })] },
-            { label: 'Align right', keys: [k('D', { alt: true })] },
-            { label: 'Align top', keys: [k('W', { alt: true })] },
-            { label: 'Align vertical centers', keys: [k('V', { alt: true })] },
-            { label: 'Align bottom', keys: [k('S', { alt: true })] },
+            { label: uiText('Edit or open what is selected'), keys: [k('Enter')] },
+            { label: uiText('Duplicate'), keys: [mod('D')] },
+            { label: uiText('Group'), keys: [mod('G')] },
+            { label: uiText('Ungroup'), keys: [mod('G', { shift: true })] },
+            { label: uiText('Lock or unlock'), keys: [mod('L', { shift: true })] },
+            { label: uiText('Bring to front'), keys: [k(']'), layerEnd(']')] },
+            { label: uiText('Send to back'), keys: [k('['), layerEnd('[')] },
+            { label: uiText('Bring forward'), keys: [mod(']')] },
+            { label: uiText('Send backward'), keys: [mod('[')] },
+            { label: uiText('Copy properties'), keys: [mod('C', { alt: true })] },
+            { label: uiText('Paste properties'), keys: [mod('V', { alt: true })] },
+            { label: uiText('Scale'), keys: [k('K')] },
+            { label: uiText('Move a little'), keys: [k('ArrowRight')] },
+            { label: uiText('Move more'), keys: [k('ArrowRight', { shift: true })] },
+            { label: uiText('Align left'), keys: [k('A', { alt: true })] },
+            { label: uiText('Align horizontal centers'), keys: [k('H', { alt: true })] },
+            { label: uiText('Align right'), keys: [k('D', { alt: true })] },
+            { label: uiText('Align top'), keys: [k('W', { alt: true })] },
+            { label: uiText('Align vertical centers'), keys: [k('V', { alt: true })] },
+            { label: uiText('Align bottom'), keys: [k('S', { alt: true })] },
           ],
         },
       ];

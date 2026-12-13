@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "ചില കാഴ്ചക്കാർക്ക് കണക്ടർ ഇല്ലായിരിക്കാം. ഉറവിടങ്ങളിൽ നിങ്ങളുടെ ആക്‌സസ് പങ്കിടാം.",
   "Whole artifact": "സൃഷ്ടി മുഴുവൻ",
   "A comment can mention up to {1} people. Remove some mentions to post.": "ഒരു അഭിപ്രായത്തിൽ പരമാവധി {1} പേരെ പരാമർശിക്കാം. പോസ്റ്റ് ചെയ്യാൻ ചില പരാമർശങ്ങൾ നീക്കുക.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "ഒരു അഭിപ്രായത്തിൽ പരമാവധി {1} പേരെ പരാമർശിക്കാം. സംരക്ഷിക്കാൻ ചില പരാമർശങ്ങൾ നീക്കുക."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "ഒരു അഭിപ്രായത്തിൽ പരമാവധി {1} പേരെ പരാമർശിക്കാം. സംരക്ഷിക്കാൻ ചില പരാമർശങ്ങൾ നീക്കുക.",
+  "1 more video waiting.": "കൂടുതൽ ഒരു വീഡിയോ കാത്തിരിക്കുന്നു.",
+  "Cancelled. The video wasn’t added.": "റദ്ദാക്കപ്പെട്ടു. വീഡിയോ ചേർക്കപ്പെട്ടില്ല.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "ഇത് {1} MB-ൽ താഴെ കൊണ്ടുവരാൻ സാധിച്ചില്ല. ആദ്യം ക്രോപ്പ് ചെയ്യുക.",
+  "Couldn’t shrink this video. Trim or compress it first.": "ഇത് ചെറുക്കാൻ സാധിച്ചില്ല. ആദ്യം ക്രോപ്പ് അല്ലെങ്കിൽ കംപ്രസ് ചെയ്യുക.",
+  "Drag with the right button to pan": "റൈറ്റ് ബട്ടണിൽ ഡ്രാഗ് ചെയ്ത് പാൻ ചെയ്യുക",
+  "Scroll to zoom": "സൂം ചെയ്യാൻ സ്ക്രോൾ ചെയ്യുക",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "{1} അമർത്താതെ വീൽ തിരിക്കുമ്പോൾ പോയിന്ററുള്ളിടത്ത് സൂം ചെയ്യും. മൗസിനുള്ള ഈ സൗകര്യം ട്രാക്ക്പാഡിൽ രണ്ടു വിരലുകൾ കൊണ്ട് സ്ക്രോൾ ചെയ്യുമ്പോഴും സൂം ചെയ്യും.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "ഇത് {1} MB-ൽ ഉൾപ്പെടുത്താൻ വീഡിയോ വളരെ നീളമുള്ളതാണ്. ഇതിനെ ഏകദേശം {2} അല്ലെങ്കിൽ അതിൽ കുറവായി ക്രോപ്പ് ചെയ്യുക.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "ഇത് ഉൾപ്പെടുത്താൻ ചെറുത്തു, എന്നാൽ ശബ്ദം സൂക്ഷിക്കാൻ സാധിച്ചില്ല. ശബ്ദം സൂക്ഷിക്കാൻ ഫയലിനെ {1} MB-ൽ താഴെ ക്രോപ്പ് അല്ലെങ്കിൽ കംപ്രസ് ചെയ്ത് ആ ഫയൽ ഉപയോഗിക്കുക.",
+  "Videos can be up to {1} MB.": "വീഡിയോകൾ {1} MB വരെ ആകാം.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "{1} MB-ൽ കൂടുതലുള്ള വീഡിയോകൾ ചേർക്കാനാവില്ല. ആദ്യം ഇത് മുറിക്കുക അല്ലെങ്കിൽ ചുരുക്കുക.",
+  "a minute": "ഒരു മിനിറ്റ്",
+  "two and a half minutes": "രണ്ട് അർദ്ധ മിനിറ്റ്",
+  "under a minute": "ഒരു മിനിറ്റിൽ താഴെ",
+  "{1} minutes": "{1} മിനിറ്റ്",
+  "{1} more videos waiting.": "കൂടുതൽ {1} വീഡിയോകൾ കാത്തിരിക്കുന്നു."
 }

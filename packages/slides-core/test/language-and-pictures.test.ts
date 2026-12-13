@@ -12,11 +12,13 @@ import {
   patchSourceSlide,
   readSourceSlide,
   serializeSlide,
+  setImageSource,
   setVideo,
   withDecorative,
   withMark,
   withTypedAlt,
   type ImageNode,
+  type SvgNode,
   type ListNode,
   type TextNode,
 } from '../src/index.ts';
@@ -135,6 +137,49 @@ describe('describing pictures', () => {
     assert.deepEqual(withDecorative(decorative, false, 'A cat'), image);
     assert.equal(withTypedAlt(decorative, '   ').alt, undefined);
     assert.equal(withTypedAlt(image, 'x'.repeat(LIMITS.alt + 5)).alt?.length, LIMITS.alt);
+  });
+
+  it('keeps the description on disk when hiding a picture or drawing from readers', () => {
+    const parse = (html: string) => compileSlide(html, { id: 's1' }).slide;
+    for (const html of [picture('alt="Hill &amp; sea"'), '<section id="s1"><svg viewBox="0 0 8 8" aria-label="Hill &amp; sea"><path d="M0 0h8"/></svg></section>']) {
+      const slide = parse(html);
+      const node = slide.children[0] as ImageNode | SvgNode;
+      assert.equal(node.alt, 'Hill & sea');
+      const marked = withDecorative(node, true);
+      assert.ok(isDecorative(marked));
+      const saved = serializeSlide({ ...slide, children: [marked] });
+      assert.match(saved, /data-alt="decorative" data-alt-kept="Hill &amp; sea"/);
+      assert.doesNotMatch(saved, /aria-label/);
+      const restored = withDecorative(parse(saved).children[0] as ImageNode | SvgNode, false);
+      assert.equal(restored.alt, 'Hill & sea');
+      const updated = serializeSlide({ ...slide, children: [withTypedAlt(restored, '"Bay" & hill')] });
+      assert.doesNotMatch(updated, /data-alt/);
+      assert.equal((parse(updated).children[0] as ImageNode | SvgNode).alt, '"Bay" & hill');
+    }
+  });
+
+  it('removes stale decoration on replacement but keeps the description of a clip when replacing its cover', () => {
+    const named: ImageNode = { kind: 'image', style: {}, src: BLOB, alt: 'Road', crop: { x: 10, y: 90, zoom: 2 } };
+    const fresh = setImageSource(withDecorative(named, true), BLOB + '1');
+    assert.deepEqual(fresh, { kind: 'image', style: {}, src: BLOB + '1' });
+    const cover = setImageSource(setVideo(named, { src: BLOB, still: 'clip' }), BLOB + '2');
+    assert.equal(cover.alt, 'Road');
+    assert.equal(cover.video?.still, undefined);
+    assert.equal(cover.crop, undefined);
+    const blank = withDecorative({ ...named, alt: '' }, true);
+    assert.equal(blank.altKept, '');
+    assert.equal(withDecorative(blank, false).alt, undefined);
+  });
+
+  it('remembers a missing SVG description until one is entered', () => {
+    const { slide, diagnostics } = compileSlide('<section id="s1"><svg data-alt="none" viewBox="0 0 8 8"><circle r="3"/></svg></section>', { id: 's1' });
+    assert.ok(diagnostics.some(d => /aria-label/.test(d.message)));
+    assert.match(serializeSlide(slide), /data-alt="none"/);
+    const node = slide.children[0] as SvgNode;
+    const updated = serializeSlide({ ...slide, children: [withTypedAlt(node, 'Disk')] });
+    assert.match(updated, /aria-label="Disk"/);
+    assert.doesNotMatch(updated, /data-alt=/);
+    assert.match(serializeSlide({ ...slide, children: [withTypedAlt(node, '')] }), /data-alt="none"/);
   });
 
   it('forgets an empty or file-name alt and the decoration when the picture changes', () => {

@@ -177,7 +177,7 @@ function DiffRow({ line }: { line: DiffLine }) {
 
 /** A file's line diff, changed parts with three lines of context. */
 export function HistoryDiffView({ diff }: { diff: HistoryPanelDiff }) {
-  const { uiText } = useControlLabels();
+  const { uiText, uiFormat } = useControlLabels();
   const lines = useMemo(() => (diff.binary || diff.tooLarge ? [] : diffLines(diff.before, diff.after)), [diff]);
   const hunks = useMemo(() => diffHunks(lines), [lines]);
   if (diff.binary) return <p className="p-3 text-xs text-fg-muted">{uiText('A binary file: no text to compare.')}</p>;
@@ -192,7 +192,7 @@ export function HistoryDiffView({ diff }: { diff: HistoryPanelDiff }) {
       {hunks.map((hunk, index) => (
         <div key={index} className="overflow-x-auto rounded-control border border-line font-mono text-[11px] leading-[18px]">
           {hunk.skippedBefore > 0 ? (
-            <div className="border-b border-line bg-surface-2 px-2 text-fg-subtle">⋯ {hunk.skippedBefore} unchanged line{hunk.skippedBefore === 1 ? '' : 's'}</div>
+            <div className="border-b border-line bg-surface-2 px-2 text-fg-subtle">{'\u22ef '}{hunk.skippedBefore === 1 ? uiText('1 unchanged line') : uiFormat`${hunk.skippedBefore} unchanged lines`}</div>
           ) : null}
           {hunk.lines.map((line, i) => (
             <DiffRow key={i} line={line} />
@@ -243,7 +243,7 @@ export function HistoryPanel({ history, viewerId, onPreview, previewing = null, 
     return () => {
       live = false;
     };
-  }, [history, file]);
+  }, [history, file, uiText]);
 
   const days = useMemo(() => groupVersions(listing?.versions ?? []), [listing]);
   const byN = useMemo(() => new Map((listing?.versions ?? []).map((v) => [v.n, v])), [listing]);

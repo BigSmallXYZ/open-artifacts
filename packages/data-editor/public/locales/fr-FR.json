@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "Il manque peut-être un connecteur à certains lecteurs. Vous pouvez partager votre accès dans Sources.",
   "Whole artifact": "Artefact entier",
   "A comment can mention up to {1} people. Remove some mentions to post.": "Un commentaire peut mentionner jusqu’à {1} personnes. Retirez des mentions pour publier.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "Un commentaire peut mentionner jusqu’à {1} personnes. Retirez des mentions pour enregistrer."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "Un commentaire peut mentionner jusqu’à {1} personnes. Retirez des mentions pour enregistrer.",
+  "1 more video waiting.": "1 vidéo en attente.",
+  "Cancelled. The video wasn’t added.": "Annulé. La vidéo n'a pas été ajoutée.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "Impossible de réduire cette vidéo en dessous de {1} Mo. Coupez-la d'abord.",
+  "Couldn’t shrink this video. Trim or compress it first.": "Impossible de réduire cette vidéo. Coupez-la ou compressez-la d'abord.",
+  "Drag with the right button to pan": "Glissez avec le bouton droit pour déplacer la vue",
+  "Scroll to zoom": "Zoomer avec la molette",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "La roue zoome sur le pointeur sans {1}. Conçu pour une souris : le défilement à deux doigts sur un trackpad zoome aussi.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Cette vidéo est trop longue pour tenir dans {1} Mo. Coupez-la à environ {2} ou moins.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "Cette vidéo a été réduite pour tenir, mais son son n'a pas pu être conservé. Pour conserver le son, coupez ou compressez le fichier en dessous de {1} Mo et utilisez ce fichier à la place.",
+  "Videos can be up to {1} MB.": "Les vidéos peuvent atteindre {1} Mo.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "Les vidéos de plus de {1} Mo ne peuvent pas être ajoutées. Coupez ou compressez cette vidéo en premier.",
+  "a minute": "une minute",
+  "two and a half minutes": "deux minutes et demie",
+  "under a minute": "moins d’une minute",
+  "{1} minutes": "{1} minutes",
+  "{1} more videos waiting.": "{1} vidéos en attente."
 }

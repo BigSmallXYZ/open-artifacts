@@ -29,7 +29,8 @@ or base64 (all errors). Nothing fetches URLs: save the image as a file and uploa
 - Any other format (`bmp`, `tiff`, `heic`, a PDF page): convert it to png or webp first.
 - Cannot upload? Never write the picture into the slide another way. Leave an empty frame where it
   belongs, `<img alt="what goes here" style="width:…;height:…">` with no `src`: it keeps its box and
-  people can fill it on the page. Tell the person which pictures are missing.
+  people can fill it on the page. The editor shows a checkerboard in a frame with neither a picture
+  nor a background. That pattern disappears during the show. Tell the person which pictures are missing.
 
 In short. Pictures: png, jpg, gif, webp, avif or svg (SVG rules: SVG, below); clips: mp4 (H.264) or
 webm; fonts: woff2, woff, ttf or otf; 25 MB each at most. Any other format: convert it first. A
@@ -41,6 +42,8 @@ face instead; say which files.
 When you read a slide, its `src` values are uploads (`/_blob/<id>`) or a design system's files
 (`project/ds/<folder>/…`). Keep every `src` exactly as it is when you edit the slide, and keep
 `data-crop` (a person's crop, `ZOOM X% Y%`) unless the `src` changes.
+Preserve `data-alt` and `data-alt-kept` on the same picture. On replacement, follow `revising.md` so
+a later change to the decorative setting cannot bring back the previous picture's description.
 
 ## Video
 

@@ -108,6 +108,10 @@ describe('shell model', () => {
   it('opens the linked slide in the editor frame and scopes slide links to decks', () => {
     const boot = { id: 'deck', page: 'http://localhost:8000/', type: 'slides' };
     const address = 'http://localhost:8100/a/deck';
+    const localized = new URL(pageAddress(boot, address + '?lang=zh-TW&private=1#slide-~intro')!);
+    assert.equal(localized.searchParams.get('lang'), 'zh-TW');
+    assert.equal(localized.searchParams.has('private'), false);
+    assert.equal(localized.hash, '#slide-~intro');
     for (const hash of ['#slide-~7', '#slide-~intro', '#slide-2']) {
       assert.equal(new URL(pageAddress(boot, address + hash)!).hash, hash);
     }

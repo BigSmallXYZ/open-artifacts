@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "部分檢視者可能缺少連接器。你可以在「來源」中共用存取權。",
   "Whole artifact": "整個作品",
   "A comment can mention up to {1} people. Remove some mentions to post.": "每則留言最多可以提及 {1} 人。請移除部分提及後再發佈。",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "每則留言最多可以提及 {1} 人。請移除部分提及後再儲存。"
+  "A comment can mention up to {1} people. Remove some mentions to save.": "每則留言最多可以提及 {1} 人。請移除部分提及後再儲存。",
+  "1 more video waiting.": "還有 1 部影片待處理。",
+  "Cancelled. The video wasn’t added.": "已取消。影片未新增。",
+  "Couldn’t get this video under {1} MB. Trim it first.": "無法將此影片壓縮至 {1} MB 以下，請先進行剪輯。",
+  "Couldn’t shrink this video. Trim or compress it first.": "無法縮放此影片，請先進行剪輯或壓縮。",
+  "Drag with the right button to pan": "按住右鍵拖曳以平移",
+  "Scroll to zoom": "捲動縮放",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "滑鼠游標處可進行無 {1} 的旋轉縮放。專為滑鼠設計：觸控板上的兩指滾動也會縮放。",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "此影片長度超過 {1} MB，請剪輯至約 {2} MB 或更短。",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "此影片已縮放以適應，但無法保留音訊。若要保留音訊，請將檔案剪輯或壓縮至 {1} MB 以下，並使用該檔案。",
+  "Videos can be up to {1} MB.": "影片大小可達 {1} MB。",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "超過 {1} MB 的影片無法新增。請先剪輯或壓縮此檔案。",
+  "a minute": "一分鐘",
+  "two and a half minutes": "兩分半鐘",
+  "under a minute": "不到一分鐘",
+  "{1} minutes": "{1} 分鐘",
+  "{1} more videos waiting.": "還有 {1} 部影片待處理。"
 }

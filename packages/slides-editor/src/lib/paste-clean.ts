@@ -1,3 +1,5 @@
+import { uiText } from '../i18n/locale.ts';
+
 /**
  * Pastes from other apps, tidied before the editor reads them: placeholder
  * characters go, chat-app emoji pictures turn back into emoji, the picture a
@@ -15,8 +17,8 @@ export interface PasteContent {
 /** A tidied paste, or `'nothing'` when it brings nothing to add. */
 export type CleanPaste = PasteContent | 'nothing';
 
-export const NOTHING_TO_PASTE = 'That app didn’t share anything to paste. Try a screenshot instead.';
-export const ONLY_TEXT_PASTED = 'Only the text was pasted. Copy images on their own to add them.';
+export const NOTHING_TO_PASTE = uiText('That app didn\u2019t share anything to paste. Try a screenshot instead.');
+export const ONLY_TEXT_PASTED = uiText('Only the text was pasted. Copy images on their own to add them.');
 
 const MAX_HTML = 40_000_000;
 const MAX_PICTURES = 20;

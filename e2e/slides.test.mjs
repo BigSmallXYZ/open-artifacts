@@ -91,6 +91,8 @@ describe('slides', { skip: skipFor('slides') }, () => {
     url = new URL('index.html', publicUrl).href;
     if (!browserSkip) {
       browser = await launch();
+      // Large files are written by the browser instead of the host.
+      await browser.downloadsTo(downloads);
       page = await browser.load(url, { ready: `document.querySelectorAll('${rail}').length === 3` });
     }
   });
@@ -257,6 +259,27 @@ describe('slides', { skip: skipFor('slides') }, () => {
     }
   });
 
+  it('leaves focus in the editor after export and opens the conversion notes on demand', { skip: browserSkip }, async () => {
+    const tab = await browser.load(url + '#slide-~plan', { ready: `document.querySelector('button[aria-label="Download"]')` });
+    const open = `document.querySelector('button[aria-label="Download"]')`;
+    const details = `[...document.querySelectorAll('[data-toast] button')].find(b => b.textContent.trim() === 'Details')`;
+    try {
+      await tab.click(...await middle(tab, open));
+      const pptx = menuItem('PowerPoint, basic fonts');
+      assert.ok(await tab.waitFor(pptx, 3000));
+      await tab.click(...await middle(tab, pptx));
+      assert.ok(await tab.waitFor(details, 8000), await tab.evaluate('document.body.innerText'));
+      assert.equal(await tab.evaluate(`!!document.querySelector('[role="dialog"]:not([data-toast])')`), false);
+      await tab.evaluate(`${details}.focus()`);
+      await tab.press('Enter');
+      const dialog = `document.querySelector('[role="dialog"]:not([data-toast])')`;
+      assert.ok(await tab.waitFor(`${dialog}?.textContent.includes('Build animations')`, 4000));
+      await tab.press('Escape');
+      assert.ok(await tab.waitFor(`!${dialog} && document.activeElement !== document.body && !document.activeElement.closest('[data-toast]')`, 3500));
+      assert.deepEqual(tab.problems, []);
+    } finally { await tab.close(); }
+  });
+
   it('returns cancellation to the global export menu for both option dialogs', { skip: browserSkip }, async () => {
     for (const item of ['PDF', 'Web page']) {
       await chooseExport(item);
@@ -272,6 +295,7 @@ describe('slides', { skip: skipFor('slides') }, () => {
 
   it('exports a navigable HTML deck with the same build order', { skip: browserSkip }, async () => {
     const file = await download('Web page', '.html', true);
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /Opening notes/, 'notes travel only when requested');
     const player = await browser.load(pathToFileURL(file).href, { ready: 'document.querySelector(".open-artifacts-on")' });
     try {
       // The page names no language: neither its root nor anything on the slides.
@@ -298,6 +322,156 @@ describe('slides', { skip: skipFor('slides') }, () => {
     } finally { await player.close(); }
   });
 
+  async function sampleVideo() {
+    const maker = await browser.load('about:blank');
+    const base64 = await maker.evaluate(`(async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
+      const g = canvas.getContext('2d');
+      const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm;codecs=vp8' });
+      const parts = [];
+      recorder.ondataavailable = (e) => parts.push(e.data);
+      let frame = 0;
+      const draw = setInterval(() => { g.fillStyle = 'hsl(' + (frame++ * 7) % 360 + ' 60% 50%)'; g.fillRect(0, 0, 160, 90); }, 33);
+      recorder.start();
+      await new Promise((done) => setTimeout(done, 2000));
+      const stopped = new Promise((done) => { recorder.onstop = done; });
+      recorder.stop();
+      await stopped;
+      clearInterval(draw);
+      const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
+      let text = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(text);
+    })()`, { timeout: 20_000 });
+    await maker.close();
+    return Buffer.from(base64, 'base64');
+  }
+
+  it('plays a shared video offline, accepts media keys and releases it on navigation', { skip: browserSkip }, async () => {
+    const slide = path.join(root, 'project/slides/end.html');
+    const saved = fs.readFileSync(slide);
+    const dir = tmpDir('slides-offline-clip');
+    const src = path.join(dir, 'coast.webm');
+    await wrapped?.close();
+    wrapped = null;
+    try {
+      fs.writeFileSync(src, await sampleVideo());
+      const uploaded = await run.run(['upload', root, src]);
+      assert.equal(uploaded.code, 0, uploaded.stdout + uploaded.stderr);
+      const key = uploaded.stdout.trim().split('\t')[0];
+      const clip = left => `<img data-video="${key}" data-video-start="click" src="project/ds/fixture/photo.svg" alt="The coast" style="position:absolute;left:${left}px;top:250px;width:550px;height:310px">`;
+      fs.writeFileSync(slide, `<section id="end">${clip(100)}${clip(830)}<p>File index data:,open-artifacts-file-5000</p></section>`);
+      const file = await download('Web page', '.html', true);
+      const html = fs.readFileSync(file, 'utf8');
+      assert.equal(html.match(/data:video\/webm;base64,/g)?.length, 1);
+      assert.doesNotMatch(html, /127\.0\.0\.1|\/_blob\//);
+      const player = await browser.load(pathToFileURL(file).href + '#3', { ready: 'document.querySelector(".open-artifacts-on video")' });
+      const clipAt = i => `document.querySelectorAll('video')[${i}]`;
+      try {
+        assert.equal(await player.evaluate(`${clipAt(0)}.paused && ${clipAt(1)}.paused`), true);
+        await player.press('ArrowRight');
+        assert.ok(await player.waitFor(`!${clipAt(0)}.paused && ${clipAt(0)}.currentTime > 0`, 5000));
+        await player.press('k');
+        assert.equal(await player.evaluate(`${clipAt(0)}.paused`), true);
+        await player.press('m');
+        assert.equal(await player.evaluate(`${clipAt(0)}.muted`), false);
+        await player.press('ArrowRight');
+        assert.ok(await player.waitFor(`!${clipAt(1)}.paused && ${clipAt(1)}.currentTime > 0`, 5000));
+        assert.equal(await player.evaluate(`${clipAt(0)}.currentSrc === ${clipAt(1)}.currentSrc`), true);
+        await player.press('ArrowLeft');
+        assert.ok(await player.waitFor(`location.hash === '#2' && ${clipAt(1)}.paused && !${clipAt(1)}.hasAttribute('src')`, 3000));
+        assert.deepEqual(player.problems, []);
+      } finally { await player.close(); }
+    } finally {
+      await wrapped?.close();
+      wrapped = null;
+      fs.writeFileSync(slide, saved);
+    }
+  });
+
+  it('offers optional speaker notes and single-key controls in an offline web page', { skip: browserSkip }, async () => {
+    const file = await download('Web page', '.html', 'notes', async () => {
+      const choice = `document.querySelector('[role="dialog"] [aria-label="Include speaker notes"]')`;
+      assert.ok(await wrapped.waitFor(`${choice}?.getAttribute('aria-checked') === 'false'`, 3000));
+    });
+    const player = await browser.load(pathToFileURL(file).href, { ready: 'document.querySelector(".open-artifacts-on")' });
+    try {
+      await player.evaluate(`(() => {
+        const open = window.open;
+        window.open = function (...args) { return window.notesWindow = open.apply(window, args); };
+      })()`);
+      // A key owned by the input method must not advance the deck.
+      assert.equal(await player.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'ArrowRight', keyCode: 229, bubbles: true, cancelable: true
+      }))`), true);
+      await player.press('n');
+      const note = `window.notesWindow?.document.body.innerText`;
+      assert.ok(await player.waitFor(`${note}?.includes('Opening notes')`, 3000), 'notes missing from the speaker window');
+      const fromSpeaker = key => player.evaluate(`window.notesWindow.dispatchEvent(new window.notesWindow.KeyboardEvent('keydown', { key:'${key}' }))`);
+      await fromSpeaker('3');
+      assert.ok(await player.waitFor(`location.hash === '#3' && !${note}.includes('Opening notes')`, 3000));
+      await fromSpeaker('ArrowLeft');
+      assert.ok(await player.waitFor(`location.hash === '#2'`, 3000));
+      await fromSpeaker('Escape');
+      assert.ok(await player.waitFor('window.notesWindow.closed', 3000));
+      const summary = `document.querySelector('summary[aria-label="More"]')`;
+      await player.click(...await middle(player, summary));
+      const toggle = `document.querySelector('[role="switch"]')`;
+      await player.click(...await middle(player, toggle));
+      assert.equal(await player.evaluate(`${toggle}.getAttribute('aria-checked')`), 'false');
+      await player.press('Escape');
+      assert.equal(await player.evaluate(`document.activeElement === ${summary} && !${summary}.parentElement.open`), true);
+      await chord(player, '1', 'Digit1', 49);
+      assert.equal(await player.evaluate('location.hash'), '#2');
+      await player.evaluate('document.activeElement.blur()');
+      await chord(player, ' ', 'Space', 32, { shift: true });
+      assert.ok(await player.waitFor(`location.hash === '#1'`, 3000));
+      await player.click(...await middle(player, summary));
+      await player.click(...await middle(player, toggle));
+      await player.press('Escape');
+      await chord(player, '3', 'Digit3', 51);
+      assert.ok(await player.waitFor(`location.hash === '#3'`, 3000));
+      assert.deepEqual(player.problems, []);
+    } finally {
+      await player.evaluate('window.notesWindow?.close()').catch(() => {});
+      await player.close();
+    }
+  });
+
+  it('keeps picture text legible and deck links local in a standalone web page', { skip: browserSkip }, async () => {
+    const file = path.join(root, 'project/slides/end.html');
+    const saved = fs.readFileSync(file);
+    const broken = path.join(root, 'project/ds/fixture/faded.png');
+    const closeShell = async () => {
+      await wrapped?.close();
+      wrapped = null;
+    };
+    await closeShell();
+    try {
+      fs.writeFileSync(broken, 'unreadable');
+      const paint = (name) => `background:url(project/ds/fixture/${name}) center / cover;background-clip:text;-webkit-text-fill-color:transparent;color:#287344`;
+      fs.writeFileSync(file, `<section id="end"><h1 style="${paint('photo.svg')}">Landscape</h1><p style="${paint('faded.png')}">Legible</p><p><a href="${url}#slide-~cover">Go back</a></p></section>`);
+      const output = await download('Web page', '.html', true);
+      const player = await browser.load(pathToFileURL(output).href + '#3', { ready: 'document.querySelector(".open-artifacts-on")' });
+      try {
+        const words = (label) => `[...document.querySelectorAll('p,h1')].find(x => x.textContent === '${label}')`;
+        assert.ok(await player.waitFor(`${words('Landscape')}?.closest('.open-artifacts-on')`, 3500));
+        assert.match(await player.evaluate(`getComputedStyle(${words('Landscape')}).backgroundImage`), /^url\("data:image\/svg/);
+        assert.equal(await player.evaluate(`getComputedStyle(${words('Legible')}).webkitTextFillColor`), 'rgb(40, 115, 68)');
+        const jump = `document.querySelector('.open-artifacts-on a[href="#1"]')`;
+        await player.click(...await middle(player, jump));
+        assert.ok(await player.waitFor("location.hash === '#1'", 3000));
+        assert.deepEqual(player.problems, []);
+      } finally {
+        await player.close();
+      }
+    } finally {
+      await closeShell();
+      fs.writeFileSync(file, saved);
+      fs.rmSync(broken, { force: true });
+    }
+  });
+
   it('exports the rendered embed into the 4:3 PNG', { skip: browserSkip }, async () => {
     const file = await download('Current slide as image', '.png');
     const data = fs.readFileSync(file);
@@ -312,6 +486,146 @@ describe('slides', { skip: skipFor('slides') }, () => {
     })()`);
     assert.deepEqual(pixels, [[24, 170, 68, 255], [17, 34, 238, 255]], await page.evaluate('document.body.innerText'));
   });
+  async function exportLastSlide(source, option = 'Current fonts') {
+    const slide = path.join(root, 'project/slides/end.html');
+    const original = fs.readFileSync(slide);
+    await wrapped?.close();
+    wrapped = null;
+    try {
+      fs.writeFileSync(slide, source);
+      const file = await download('PowerPoint \u00b7 ' + option, '.pptx');
+      const xml = name => execFileSync('unzip', ['-p', file, name], { encoding: 'utf8' });
+      return { file, xml, last: xml('ppt/slides/slide3.xml') };
+    } finally {
+      await wrapped?.close();
+      wrapped = null;
+      fs.writeFileSync(slide, original);
+    }
+  }
+
+  it('preserves list levels, counters, marker colors and proofing languages in editable text', { skip: browserSkip }, async () => {
+    const { xml, last } = await exportLastSlide(`<section id="end" lang="fr">
+      <ol start="4" data-marker-color="#194374" style="list-style-type:lower-roman;font-size:32px">
+        <li><span style="color:#B8314C">D\u00e9part</span><ul style="list-style-type:square"><li>Nord</li></ul></li>
+        <li>Arriv\u00e9e</li>
+      </ol>
+      <ol reversed start="6" style="list-style-type:upper-alpha"><li>Six</li><li>Cinq</li></ol>
+      <ol start="0" style="list-style-position:inside"><li>Z\u00e9ro</li><li>Un</li></ol>
+      <p lang="pt-BR">Roteiro</p>
+      <aside>\u4e2d\u6587\u5907\u6ce8</aside>
+    </section>`);
+    const paragraphs = Array.from(last.matchAll(/<a:p>[^]*?<\/a:p>/g), m => m[0]);
+    const part = text => paragraphs.find(p => p.includes(`<a:t>${text}</a:t>`)) ?? '';
+    assert.match(part('D\u00e9part'), /<a:buAutoNum type="romanLcPeriod" startAt="4"\/>/);
+    assert.match(part('D\u00e9part'), /<a:buClr><a:srgbClr val="194374"/);
+    assert.match(part('D\u00e9part'), /<a:rPr lang="fr-FR"[^]*?val="B8314C"/);
+    assert.match(part('Nord'), /lvl="1"[^]*?<a:buChar char="\u25aa"/);
+    assert.match(part('Arriv\u00e9e'), /<a:buAutoNum type="romanLcPeriod"\/>/);
+    assert.match(part('Six'), /<a:buNone\/>[^]*?<a:t>F\.\t<\/a:t>/);
+    assert.match(part('Cinq'), /<a:t>E\.\t<\/a:t>/);
+    assert.match(part('Z\u00e9ro'), /<a:t>0\. <\/a:t>/);
+    assert.match(part('Un'), /<a:t>1\. <\/a:t>/);
+    assert.match(part('Roteiro'), /lang="pt-BR"/);
+    assert.match(xml('ppt/notesSlides/notesSlide3.xml'), /lang="zh-CN"[^]*?\u4e2d\u6587\u5907\u6ce8/);
+  });
+
+  it('lays out RTL table columns in reading order with a real header, rich text and layered cell fills', { skip: browserSkip }, async () => {
+    const { xml, last } = await exportLastSlide(`<section id="end" lang="ar" dir="rtl">
+      <table style="width:960px;font-size:32px">
+        <thead style="background:#c0dcff"><tr><th style="width:30%;text-align:right;padding:12px 16px">\u0627\u0644\u062d\u0627\u0644\u0629</th><th>\u0627\u0644\u0645\u0633\u0627\u0631</th></tr></thead>
+        <tr style="background:#0000ff;color:#ffffff"><td style="background:rgba(255,0,0,0.5)"><b>\u062c\u0627\u0647\u0632</b></td>
+        <td><a href="https://example.org/course"><i>\u0627\u0628\u062f\u0623</i></a> <span style="color:#ffee44">\u0647\u0646\u0627</span></td></tr>
+      </table>
+    </section>`);
+    const table = last.match(/<a:tbl>[^]*?<\/a:tbl>/)?.[0] ?? '';
+    assert.match(table, /<a:tblPr firstRow="1"/);
+    const cols = [...table.matchAll(/<a:gridCol w="(\d+)"/g)].map(m => Number(m[1]));
+    assert.equal(cols.length, 2);
+    assert.ok(Math.abs(cols[1] / (cols[0] + cols[1]) - 0.3) < 0.005);
+    const cells = [...table.matchAll(/<a:tc>[^]*?<\/a:tc>/g)].map(m => m[0]);
+    assert.deepEqual(cells.map(cell => cell.match(/<a:t>([^<]+)/)?.[1]), ['\u0627\u0644\u0645\u0633\u0627\u0631', '\u0627\u0644\u062d\u0627\u0644\u0629', '\u0627\u0628\u062f\u0623', '\u062c\u0627\u0647\u0632']);
+    for (const cell of cells) {
+      assert.match(cell, /<a:pPr[^>]*rtl="1"/);
+      assert.match(cell, /<a:rPr lang="ar-EG"/);
+      assert.match(cell, /<a:tcPr marL="101600" marR="101600" marT="76200" marB="76200"/);
+      for (const edge of ['L', 'R', 'T', 'B']) assert.ok(cell.includes(`<a:ln${edge} w="6350"`), cell);
+    }
+    assert.ok(cells.slice(0, 2).every(cell => cell.includes('val="C0DCFF"')));
+    assert.match(cells[2], /i="1"[^]*?<a:hlinkClick[^]*?val="FFEE44"/);
+    assert.match(xml('ppt/slides/_rels/slide3.xml.rels'), /Target="https:\/\/example.org\/course"/);
+    assert.match(cells[3], /algn="r"[^]*? b="1"[^]*?val="800080"/);
+  });
+
+  it('keeps a labeled shape editable, reuses media and keeps slide jumps and descriptions offline', { skip: browserSkip }, async () => {
+    const { xml, last } = await exportLastSlide(`<section id="end">
+      <p><a href="${url}#slide-~cover">Back to the first page</a></p>
+      <img src="project/ds/fixture/photo.svg" alt="Blue and green panels" style="position:absolute;left:128px;top:260px;width:300px;height:180px">
+      <img src="project/ds/fixture/photo.svg" alt="" data-alt="decorative" data-alt-kept="Do not announce this" style="position:absolute;left:460px;top:260px;width:300px;height:180px">
+      <svg aria-label="Blue circle" viewBox="0 0 10 10" style="position:absolute;left:840px;top:260px;width:180px;height:180px"><circle cx="5" cy="5" r="4" fill="#1870e0"/></svg>
+      <x-shape kind="diamond" style="position:absolute;left:180px;top:550px;width:400px;height:340px;background:#115874"><p>Review</p></x-shape>
+      <x-connector x1="610" y1="720" x2="860" y2="720" bend="0.5 -0.38" head="arrow" style="border-width:5px"></x-connector>
+      <x-shape kind="rounded" style="position:absolute;left:900px;top:610px;width:440px;height:220px;background:#184932"><p>Publish</p></x-shape>
+    </section>`);
+    const pics = Array.from(last.matchAll(/<p:pic>[^]*?<\/p:pic>/g), m => m[0]);
+    assert.equal(pics.length, 3);
+    assert.match(pics[0], /descr="Blue and green panels"/);
+    assert.match(pics[1], /<adec:decorative [^>]*val="1"/);
+    assert.doesNotMatch(pics[1], /descr=|Do not announce/);
+    assert.match(pics[2], /descr="Blue circle"/);
+    const rel = pic => pic.match(/r:embed="([^"]+)/)?.[1];
+    assert.ok(rel(pics[0]));
+    assert.equal(rel(pics[0]), rel(pics[1]));
+    const shapes = Array.from(last.matchAll(/<p:sp>[^]*?<\/p:sp>/g), m => m[0]);
+    assert.match(shapes.find(s => s.includes('>Review<')) ?? '', /<a:custGeom>[^]*?val="115874"/);
+    assert.match(shapes.find(s => s.includes('>Publish<')) ?? '', /prst="roundRect"[^]*?val="184932"/);
+    assert.match(last, /<a:quadBezTo>/);
+    assert.match(last, /action="ppaction:\/\/hlinksldjump"/);
+    const rels = xml('ppt/slides/_rels/slide3.xml.rels');
+    assert.match(rels, /\/slide" Target="slide1.xml"/);
+    assert.doesNotMatch(rels, /127\.0\.0\.1|localhost/);
+  });
+
+  it('carries the usable WOFF2 face inside the editable deck, only with Current fonts', { skip: browserSkip }, async () => {
+    const slide = path.join(root, 'project/slides/end.html');
+    const index = path.join(root, 'project/deck.json');
+    const saved = fs.readFileSync(slide);
+    const original = fs.readFileSync(index);
+    const src = 'project/ds/fixture/math.woff2';
+    const font = path.join(root, src);
+    const reset = async () => {
+      await wrapped?.close();
+      wrapped = null;
+    };
+    await reset();
+    try {
+      const bytes = fs.readFileSync(new URL('../node_modules/katex/dist/fonts/KaTeX_Main-Regular.woff2', import.meta.url));
+      fs.writeFileSync(font, bytes);
+      fs.writeFileSync(slide, '<section id="end"><p style="font-family: KaTeX_Main">Math 101</p></section>');
+      fs.writeFileSync(index, JSON.stringify({ ...JSON.parse(original), faces: { main: { family: 'KaTeX_Main', src } } }));
+      for (const option of ['Current fonts', 'Basic fonts']) {
+        const file = await download('PowerPoint \u00b7 ' + option, '.pptx');
+        const members = execFileSync('unzip', ['-Z1', file], { encoding: 'utf8' }).split('\n').filter(x => x.endsWith('.fntdata'));
+        if (option === 'Basic fonts') {
+          assert.deepEqual(members, []);
+          continue;
+        }
+        const xml = name => execFileSync('unzip', ['-p', file, name], { encoding: 'utf8' });
+        assert.match(xml('ppt/slides/slide3.xml'), /typeface="KaTeX_Main"/);
+        assert.equal(members.length, 1, await wrapped.evaluate('document.body.innerText'));
+        assert.match(xml('ppt/presentation.xml'), /<p:embeddedFont>[^]*?typeface="KaTeX_Main"[^]*?<p:regular /);
+        const eot = execFileSync('unzip', ['-p', file, members[0]]);
+        assert.equal(eot.readUInt32LE(0), eot.length);
+        assert.equal(eot.readUInt32LE(4), bytes.readUInt32BE(16));
+        assert.equal(eot.readUInt32BE(eot.length - eot.readUInt32LE(4)), 0x10000);
+      }
+    } finally {
+      await reset();
+      fs.writeFileSync(slide, saved);
+      fs.writeFileSync(index, original);
+      fs.rmSync(font, { force: true });
+    }
+  });
+
   it('downloads editable PowerPoint with East Asian text, notes and a 4:3 picture deck', { skip: browserSkip }, async () => {
     const xml = (file, name) => execFileSync('unzip', ['-p', file, name], { encoding: 'utf8' });
     for (const option of ['current fonts', 'basic fonts', 'slides as pictures']) {
@@ -350,6 +664,24 @@ describe('slides', { skip: skipFor('slides') }, () => {
     }
   });
 
+  it('prints the loaded page size with no editor controls or leftover print surface', { skip: browserSkip }, async () => {
+    const tab = await browser.load(url + '#slide-~cover', { ready: `document.querySelector('[data-open-artifacts-mode="edit"]')` });
+    try {
+      // Use the browser's PDF printer while the native dialog is intercepted.
+      await tab.evaluate("window.print = () => { window.printCalls = (window.printCalls || 0) + 1; }");
+      await tab.click(...await middle(tab, "document.querySelector('[aria-label=Download]')"));
+      assert.ok(await tab.waitFor(menuItem('Print'), 3000));
+      await tab.evaluate(`${menuItem('Print')}.click()`);
+      assert.ok(await tab.waitFor('window.printCalls === 1', 8000));
+      assert.equal(await tab.evaluate('document.querySelectorAll("[data-print-slide]").length'), 3);
+      const { data } = await tab.cdp('Page.printToPDF', { preferCSSPageSize: true, printBackground: true });
+      const pdf = Buffer.from(data, 'base64').toString('latin1');
+      const sizes = [...pdf.matchAll(/\/MediaBox\s*\[([^\]]+)\]/g)].map(m => m[1].trim().split(/\s+/).map(Number));
+      assert.deepEqual(sizes, Array(3).fill([0, 0, 1080, 810]));
+      assert.ok(await tab.waitFor("!document.querySelector('[data-print-slide]')", 2500));
+      assert.deepEqual(tab.problems, []);
+    } finally { await tab.close(); }
+  });
   it('downloads a 4:3 PDF with a separate notes page', { skip: browserSkip }, async () => {
     const file = await download('PDF', '.pdf', 'notes');
     const pdf = fs.readFileSync(file).toString('latin1');
@@ -928,6 +1260,44 @@ describe('slides', { skip: skipFor('slides') }, () => {
       } finally {
         await placing.close();
       }
+
+      await shell.evaluate("location.hash = '#slide-~end'");
+      assert.ok(await shell.waitFor(stage('end')));
+      // A real link card, including the host's metadata lookup and a second editor in a frame.
+      const linked = await api(state, 'tools.call', {
+        name: 'Artifact', arguments: { action: 'publish', type_url: 'open-artifacts://type/slides', title: 'Budget review' },
+        caller: { harness: 'e2e', session: 'slide-cards', workspace: tmpDir('slides-card-workspace') },
+      });
+      assert.equal(linked.error, undefined, JSON.stringify(linked.error));
+      const otherId = linked.url.split('/').at(-1);
+      fs.cpSync(path.join(root, 'project'), path.join(daemon.store.require(otherId).root, 'project'), { recursive: true });
+      const saved = () => fs.readFileSync(path.join(daemon.store.require(id).root, 'project/slides/end.html'), 'utf8');
+      const action = label => `[...document.querySelectorAll('button')].find(el => el.textContent.trim() === '${label}')`;
+      await shell.evaluateAll(`if (${stage('end')}) {
+        const data = new DataTransfer();
+        data.setData('text/plain', ${JSON.stringify(linked.url + '#slide-~plan')});
+        document.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData: data }));
+      }`);
+      assert.ok(await shell.waitFor(`document.querySelector('[data-open-artifacts-card="link"]')?.textContent.includes('Budget review')`, 9000));
+      assert.ok(await until(() => saved().includes('data-artifact=')));
+      assert.doesNotMatch(saved(), /data-live=|<iframe/);
+      await shell.evaluateAll(`if (${stage('end')}) document.querySelector('[aria-label="Show the properties panel"]')?.click()`);
+      assert.ok(await shell.waitFor(action('Show in slide'), 5000));
+      await shell.evaluateAll(`if (${stage('end')}) (${action('Show in slide')})?.click()`);
+      const frame = view => `document.querySelector('iframe[data-open-artifacts-card="${view}"]')`;
+      assert.ok(await shell.waitFor(frame('read'), 5000));
+      assert.ok(await shell.waitFor(inlineSlide('plan'), 9000));
+      assert.ok(await until(() => saved().includes('data-live="read"')));
+      await shell.evaluateAll(`if (${stage('end')}) document.querySelector('[aria-label="Allow edits"]')?.click()`);
+      assert.ok(await shell.waitFor(frame('edit'), 5000));
+      assert.ok(await shell.waitFor(stage('plan'), 9000));
+      assert.ok(await until(() => saved().includes('data-live="edit"')));
+      await shell.evaluateAll(`if (${stage('end')}) (${action('Show as card')})?.click()`);
+      assert.ok(await shell.waitFor(`document.querySelector('[data-open-artifacts-card="link"]')`));
+      assert.ok(await until(() => !saved().includes('data-live=') && !saved().includes('data-card-size=')));
+      assert.match(saved(), /width:\s*640px/);
+      assert.match(saved(), /height:\s*112px/);
+      assert.deepEqual(shell.problems, []);
     } finally {
       await shell?.close();
       await daemon?.close();
@@ -936,6 +1306,47 @@ describe('slides', { skip: skipFor('slides') }, () => {
         else process.env[key] = value;
       }
     }
+  });
+
+  it('opens a plain embedded slide at the requested place without edit controls', { skip: browserSkip }, async () => {
+    for (const [fragment, id] of [['#slide-~plan', 'plan'], ['#view-pieces', 'cover']]) {
+      const host = await framing(url + fragment);
+      const viewer = await browser.load(host.url, { ready: inlineSlide(id) });
+      try {
+        assert.deepEqual((await viewer.evaluateAll(`document.querySelectorAll('${rail},[contenteditable="true"]').length`)).filter(n => n > 0), []);
+        assert.deepEqual(viewer.problems, []);
+      } finally {
+        await viewer.close();
+        await host.close();
+      }
+    }
+  });
+
+  it('loads a single static thumbnail without fetching the other slides or publishing a file', { skip: browserSkip }, async () => {
+    const viewer = await browser.load(url + '#slide-~plan', { ready: `!!(${stageNode(0)})` });
+    try {
+      const prior = await viewer.evaluate('performance.timeOrigin');
+      await viewer.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+        document.addEventListener('readystatechange', () => document.documentElement?.setAttribute('data-frame-capture', ''));
+        const native = fetch.bind(window);
+        window.filesRead = [];
+        window.published = 0;
+        window.fetch = (input, init) => {
+          const url = new URL(input.url ?? input, document.baseURI);
+          const path = url.searchParams.get('path');
+          if (path?.startsWith('project/slides/')) window.filesRead.push(path);
+          if (url.pathname.endsWith('/_api/publish')) window.published++;
+          return native(input, init);
+        };
+      })()` });
+      await viewer.cdp('Page.reload', {});
+      assert.ok(await viewer.waitFor(`performance.timeOrigin !== ${prior} && document.documentElement.hasAttribute('data-thumb-ready')`, 12_000));
+      assert.equal(await viewer.evaluate('JSON.parse(document.documentElement.dataset.thumbPlace).slide'), 'plan');
+      assert.deepEqual(await viewer.evaluate('window.filesRead'), ['project/slides/plan.html']);
+      assert.equal(await viewer.evaluate('window.published'), 0);
+      assert.equal(await viewer.evaluate(`document.querySelectorAll('${rail},[contenteditable="true"]').length`), 0);
+      assert.deepEqual(viewer.problems, []);
+    } finally { await viewer.close(); }
   });
 
   it('shows a framed deck read only at #view-inline: one slide with every build, a pager, and changes on disk in place', { skip: browserSkip }, async () => {
@@ -1177,6 +1588,751 @@ describe('slides', { skip: skipFor('slides') }, () => {
       return (await tab.evaluate(wide)) || tab.evaluate(`JSON.stringify([${stage}.scrollWidth, ${stage}.clientWidth, document.activeElement?.outerHTML.slice(0, 80)])`);
     };
 
+    it('preserves mixed list levels, marker colors and descending numbers through typing', async () => {
+      const source = '<section id="shapes"><ol reversed start="7" data-marker-color="#223377" style="font-size:52px;color:#5a1624">' +
+        '<li>Autumn<ul data-marker-color="#008877" style="list-style-type:square;font-size:30px;color:#635214"><li>Leaf</li></ul></li><li>Winter</li></ol></section>';
+      const tab = await openDeck('shapes', source);
+      try {
+        const rows = `[...${back}.querySelectorAll('li')]`;
+        const colors = `${rows}.map(el => getComputedStyle(el, '::marker').color)`;
+        const expected = ['rgb(34, 51, 119)', 'rgb(0, 136, 119)', 'rgb(34, 51, 119)'];
+        assert.deepEqual(await tab.evaluate(colors), expected);
+        await tab.clickTimes(...(await middle(tab, `${rows}[1]`)), 2);
+        assert.ok(await tab.waitFor(`${back}.isContentEditable`, 4000));
+        assert.deepEqual(await tab.evaluate(colors), expected);
+        assert.deepEqual(await tab.evaluate(`${rows}.map(el => el.value)`), [7, 0, 6]);
+        assert.equal(await tab.evaluate(`getComputedStyle(${rows}[1]).listStyleType`), 'square');
+        await tab.evaluate(`(() => { const range = document.createRange(); range.selectNodeContents(${rows}[1]); const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range); document.execCommand('insertText', false, 'Snow'); })()`);
+        await tab.press('Escape');
+        assert.ok(await until(() => fs.readFileSync(shapesFile(), 'utf8').includes('Snow')));
+        const saved = fs.readFileSync(shapesFile(), 'utf8');
+        assert.match(saved, /<ol[^>]+reversed/);
+        assert.match(saved, /<ul[^>]*font-size:30px[^>]*data-marker-color="#008877"/);
+        assert.deepEqual(await tab.evaluate(colors), expected);
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    it('bends a connector, snaps it to a shape and follows the shape through save and reopen', async () => {
+      const file = () => fs.readFileSync(shapesFile(), 'utf8');
+      const deck = '<section id="shapes">' +
+        '<x-connector x1="15%" y1="640" x2="960" y2="640" style="border-width:9px"></x-connector>' +
+        '<x-shape kind="diamond" style="position:absolute;left:1230px;top:470px;width:340px;height:340px;background:#446699"></x-shape></section>';
+      let tab = await openDeck('shapes', deck);
+      const handle = `document.querySelector('[data-bend-handle]')`;
+      const end = `document.querySelector('[data-connector-end="1"]')`;
+      const hit = `${back}.querySelector("path")`;
+      const d = `${hit}.getAttribute("d")`;
+      const tip = `(() => { const p = ${hit}; const t = p.getPointAtLength(p.getTotalLength()); return [t.x, t.y] })()`;
+      const left = `(() => { const r = ${stageNode(1)}.getBoundingClientRect(); return [r.x, r.y + r.height / 2] })()`;
+      try {
+        assert.ok(await tab.waitFor(`${hit}?.getAttribute("d")?.includes("288.00")`));
+        await tab.click(...await middle(tab, hit));
+        assert.ok(await tab.waitFor(`!!${handle}`), 'no middle handle');
+        const [x, y] = await middle(tab, handle);
+        await tab.dragMouse([x, y], [x - 12, y - 50]);
+        assert.ok(await tab.waitFor(`${d}.includes("Q")`), 'the hit path stayed straight');
+        assert.ok(await until(() => /bend="/.test(file())));
+        const curve = file().match(/bend="[^"]+"/)[0];
+        await tab.dragMouse(await middle(tab, end), await tab.evaluate(left));
+        const target = () => file().match(/<x-shape\b[^>]*\bid="([\w-]+)"/)?.[1];
+        assert.ok(await until(() => target() && file().includes(`to="${target()} left"`)), 'no target on disk');
+        const link = `to="${target()} left"`;
+        assert.match(file(), /x1="15%"/);
+        assert.ok(file().includes(curve), 'moving an endpoint lost the curve');
+        assert.ok(await tab.waitFor(`Math.abs(${tip}[0] - 1230) < 1`));
+        const [cx, cy] = await middle(tab, stageNode(1));
+        await tab.dragMouse([cx, cy], [cx + 32, cy - 61]);
+        assert.ok(await until(() => !file().includes('top:470px') && file().includes(link)));
+        assert.ok(await tab.waitFor(`${tip}[1] < 600`), 'the curve did not follow the shape');
+        const saved = file();
+        const moved = await tab.evaluate(tip);
+        assert.deepEqual(tab.problems, []);
+        await tab.close();
+        tab = await openDeck('shapes', saved);
+        assert.ok(await tab.waitFor(`${hit} && Math.abs(${tip}[1] - ${moved[1]}) < 1`), 'the connection moved on reopen');
+        const nearStart = await tab.evaluate(`(() => { const p = ${hit}; const t = p.getPointAtLength(60).matrixTransform(p.getScreenCTM()); return [t.x, t.y] })()`);
+        await tab.click(...nearStart);
+        assert.ok(await tab.waitFor(`!!${handle}`));
+        await tab.clickTimes(...await middle(tab, handle), 2);
+        assert.ok(await until(() => !file().includes('bend="')), 'double-click did not straighten');
+        const free = await middle(tab, end);
+        await tab.dragMouse(free, [free[0] - 75, free[1] + 18]);
+        assert.ok(await until(() => !file().includes(' to="')), 'dragging away kept the target');
+        await undoKey(tab);
+        assert.ok(await until(() => file().includes(' to="')));
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    it('turns a line into a curve and back without losing its stroke', async () => {
+      const tab = await openDeck('shapes', '<section id="shapes"><x-shape kind="line" style="position:absolute;left:450px;top:620px;width:900px;height:12px;border:12px dashed #345678"></x-shape></section>');
+      const handle = `document.querySelector('[data-bend-handle]')`;
+      const file = () => fs.readFileSync(shapesFile(), 'utf8');
+      try {
+        await selectBack(tab);
+        assert.ok(await tab.waitFor(`!!${handle}`));
+        const [x, y] = await middle(tab, handle);
+        await tab.dragMouse([x, y], [x, y - 60]);
+        assert.ok(await until(() => file().includes('was="line"')));
+        assert.match(file(), /bend="/);
+        await tab.clickTimes(...await middle(tab, handle), 2);
+        assert.ok(await until(() => file().includes('kind="line"')));
+        assert.match(file(), /12px dashed #345678/);
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    it('accepts IME typing inside a selected shape, preserves rich labels and keeps empty shapes empty', async () => {
+      const file = () => fs.readFileSync(shapesFile(), 'utf8');
+      const doc = '<section id="shapes">' +
+        '<x-shape kind="ellipse" style="position:absolute;left:300px;top:320px;width:560px;height:320px;background:#132f46"></x-shape>' +
+        '<x-shape kind="diamond" style="position:absolute;left:1130px;top:280px;width:450px;height:420px;background:#ffc544"><p style="color:#8c3d21"><b>Success</b>?</p></x-shape></section>';
+      let tab = await openDeck('shapes', doc);
+      const label = `${back}.querySelector('[data-shape-label] > p')`;
+      const other = `${stageNode(1)}.querySelector('[data-shape-label] > p')`;
+      try {
+        await tab.clickTimes(...await middle(tab, back), 2);
+        assert.ok(await tab.waitFor(`${label}?.isContentEditable`));
+        await tab.press('Escape');
+        assert.ok(await tab.waitFor(`!${label}`));
+        assert.equal(file(), doc);
+        await tab.click(...await middle(tab, back));
+        await tab.typeIme('\u786e\u8ba4');
+        assert.ok(await tab.waitFor(`${label}?.textContent === '\u786e\u8ba4'`));
+        await tab.press('Escape');
+        assert.ok(await until(() => /data-ink[^>]*>\u786e\u8ba4/.test(file())), 'no label saved');
+        const saved = file();
+        assert.match(saved, /<b>Success<\/b>\?/);
+        assert.deepEqual(tab.problems, []);
+        await tab.close();
+        tab = await openDeck('shapes', saved);
+        assert.ok(await tab.waitFor(`${label}?.textContent === '\u786e\u8ba4'`));
+        assert.equal(await tab.evaluate(`getComputedStyle(${label}).color`), 'rgb(255, 255, 255)');
+        assert.equal(await tab.evaluate(`getComputedStyle(${other}).color`), 'rgb(140, 61, 33)');
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    it('commits composed text once in a blank cell and never saves unfinished syllables', async () => {
+      const deck = '<section id="shapes"><table style="position:absolute;left:210px;top:360px;width:1500px"><tr><td></td><td>West</td></tr><tr><td>South</td><td>North</td></tr></table></section>';
+      const tab = await openDeck('shapes', deck);
+      const cell = `document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-cell="0:0"]')`;
+      const file = () => fs.readFileSync(shapesFile(), 'utf8');
+      try {
+        await tab.clickTimes(...await middle(tab, cell), 2);
+        assert.ok(await tab.waitFor(`${cell}?.isContentEditable`));
+        for (const text of ['d', 'dong']) await tab.cdp('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+        assert.equal(await tab.evaluate(`${cell}.textContent`), 'dong');
+        await new Promise((done) => setTimeout(done, 1200));
+        assert.equal(file(), deck);
+        await tab.cdp('Input.insertText', { text: '\u4e1c' });
+        await tab.press('Tab');
+        assert.ok(await until(() => file().includes('\u4e1c')));
+        assert.doesNotMatch(file(), /d\u4e1c|dong/);
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    it('checks measured text on each slide and selects the object named in a layout finding', async () => {
+      const source = [
+        '<section id="shapes" style="background:#ffffff">',
+        '<p style="position:absolute;left:2px;top:160px;width:400px">Margin</p>',
+        '<p style="position:absolute;left:128px;top:330px;width:400px;color:#efefef">Faint label</p>',
+        '<p style="position:absolute;left:128px;top:520px;width:500px">First overlap</p>',
+        '<p style="position:absolute;left:132px;top:522px;width:500px">Second overlap</p>',
+        '<p style="position:absolute;left:1050px;top:420px;width:600px">Hidden caption</p>',
+        '<x-shape kind="rect" style="position:absolute;left:1020px;top:400px;width:620px;height:130px;background:#135799"></x-shape>',
+        '<p style="position:absolute;left:120px;top:730px;width:550px">Read this before sending</p>',
+        '<x-connector x1="120" y1="752" x2="660" y2="752" head="none"></x-connector>',
+        '<p style="position:absolute;left:1170px;top:740px;width:380px">Correct label</p>',
+        '</section>',
+      ].join('\n');
+      const tab = await openDeck('shapes', source);
+      try {
+        await tab.click(...await middle(tab, `document.querySelector('button[aria-label="Zoom"]')`));
+        assert.ok(await tab.waitFor(menuItem('Check layout'), 4000));
+        await tab.click(...await middle(tab, menuItem('Check layout')));
+        assert.ok(await tab.waitFor('!!document.querySelector("[data-layout-done]")', 12000));
+        const items = await tab.evaluate(`[...document.querySelectorAll('[data-layout-finding]')].map(e => [e.dataset.layoutFinding, e.textContent])`);
+        for (const code of ['edge', 'contrast', 'collision', 'covered', 'crossed']) {
+          assert.ok(items.some(([k]) => k === code), JSON.stringify(items));
+        }
+        assert.ok(items.some(([code, text]) => code === 'contrast' && text.includes('line 3')));
+        assert.ok(!items.some(([, text]) => text.includes('Correct')));
+        await tab.click(...await middle(tab, `document.querySelector('[data-layout-finding="edge"]')`));
+        assert.ok(await tab.waitFor(`${selectedCount} === 1 && !document.querySelector('[data-layout-done]')`));
+        assert.equal(fs.readFileSync(shapesFile(), 'utf8'), source);
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    it('finds across styles and replaces in cells and notes as one undoable action', async () => {
+      const original = '<section id="shapes"><p><b>A</b><i>1 words</i> a1 \u00c11</p><aside>Note A1</aside></section>\n';
+      const gridFile = path.join(deck, 'project/slides/grid.html');
+      const grid = () => fs.readFileSync(gridFile, 'utf8');
+      const tab = await openDeck('shapes', original);
+      const bar = `document.querySelector('[role="search"]')`;
+      const status = `${bar}?.querySelector('[aria-live]')?.textContent`;
+      const button = (name) => `[...${bar}.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent).trim() === '${name}')`;
+      const press = async (name) => tab.click(...await middle(tab, button(name)));
+      const choose = (scope) => tab.evaluate(`{ const s = ${bar}.querySelector('select'); s.value = '${scope}'; s.dispatchEvent(new Event('change', { bubbles: true })); }`);
+      const expect = async (n) => assert.ok(await tab.waitFor(`${status}?.endsWith('of ${n}')`, 2500), await tab.evaluate(status));
+      try {
+        await chord(tab, 'f', 'KeyF', 70, { mod: true, mac });
+        assert.ok(await tab.waitFor(`document.activeElement === ${bar}?.querySelector('input')`));
+        await tab.cdp('Input.insertText', { text: 'A1' });
+        await expect(5);
+        assert.ok(await tab.waitFor(`[...(CSS.highlights.get('open-artifacts-find-current') ?? [])][0]?.toString() === 'A1'`, 3000));
+        await choose('slide');
+        await expect(4);
+        await press('Match case');
+        await expect(2);
+        await press('Next match');
+        assert.ok(await tab.waitFor(`document.querySelector('[data-speaker-notes]')?.selectionStart === 5`, 3000));
+        await press('Notes');
+        await expect(1);
+        await press('Notes');
+        await press('Match case');
+        await choose('deck');
+        await expect(5);
+        await chord(tab, 'h', 'KeyH', 72, { mod: true, mac, shift: mac });
+        await expect(4);
+        const replace = `${bar}.querySelector('input[aria-label="Replace with"]')`;
+        await tab.click(...await middle(tab, replace));
+        await tab.cdp('Input.insertText', { text: '\u4e00' });
+        await press('Replace all');
+        assert.ok(await until(() => shapes().includes('<b>\u4e00</b><i> words</i> \u4e00 \u00c11') && shapes().includes('Note \u4e00') && grid().includes('<td>\u4e00</td>')), shapes());
+        await tab.press('Escape');
+        await undoKey(tab);
+        assert.ok(await until(() => shapes().includes('<b>A</b><i>1 words</i> a1 \u00c11') && shapes().includes('Note A1') && grid().includes('<td>A1</td>')), shapes());
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+        fs.writeFileSync(gridFile, GRID);
+      }
+    });
+
+    it('continues after a replacement containing its own query and waits for notes composition', async () => {
+      const tab = await openDeck('shapes', '<section id="shapes"><p>wind</p><aside>wind</aside></section>');
+      const field = `document.querySelector('[data-speaker-notes]')`;
+      try {
+        await chord(tab, 'h', 'KeyH', 72, { mod: true, shift: mac, mac });
+        const replacement = `document.querySelector('input[aria-label="Replace with"]')`;
+        assert.ok(await tab.waitFor(replacement, 3000));
+        await tab.type('wind');
+        await tab.click(...await middle(tab, replacement));
+        await tab.type('windy');
+        await tab.press('Enter');
+        assert.ok(await tab.waitFor(`${field}?.selectionEnd === 4 && document.querySelector('[data-open-artifacts-notes] mark')?.textContent === 'wind'`, 3000));
+        await tab.press('Escape');
+        assert.ok(await until(() => shapes().includes('windy') && /<aside>\s*wind\s*<\/aside>/.test(shapes())), shapes());
+        await tab.evaluate(`{ const field = ${field}; field.focus(); field.select(); }`);
+        await tab.cdp('Input.imeSetComposition', { text: 'feng', selectionStart: 4, selectionEnd: 4 });
+        await new Promise((done) => setTimeout(done, 1200));
+        assert.ok(!shapes().includes('feng'));
+        await tab.cdp('Input.insertText', { text: '\u98ce' });
+        assert.ok(await until(() => /<aside>\s*\u98ce\s*<\/aside>/.test(shapes())), shapes());
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    it('opens a jump in this deck from a link, the caret and a running show', async () => {
+      const href = deckUrl + '#slide-~grid';
+      const tab = await openDeck('shapes', `<section id="shapes"><p style="font-size:48px">See <a href="${href}">the table</a> next</p></section>`);
+      const editLink = `document.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="shapes"] a')`;
+      const playing = (id) => `document.querySelector('[data-open-artifacts-mode="present"][data-open-artifacts-slide="${id}"]')`;
+      const goBack = async () => {
+        assert.ok(await tab.waitFor(`location.hash === '#slide-~grid'`, 3000));
+        await tab.evaluate(`location.hash = '#slide-~shapes'`);
+        assert.ok(await tab.waitFor(editLink, 3000));
+      };
+      try {
+        await tab.evaluate('window.__out = []; window.open = (url) => { window.__out.push(url); return null; };');
+        await tab.hover(...await middle(tab, editLink));
+        assert.ok(await tab.waitFor(`document.querySelector('[data-slide-link-preview]')`, 3000));
+        await tab.press('Escape');
+        assert.ok(await tab.waitFor(`!document.querySelector('[data-slide-link-preview]')`));
+        await tab.click(...await middle(tab, editLink), { meta: mac, ctrl: !mac });
+        await goBack();
+        await tab.clickTimes(...await middle(tab, editLink), 2);
+        const card = `document.querySelector('[data-open-artifacts-link-card]')`;
+        assert.ok(await tab.waitFor(card, 3000));
+        await tab.press('Escape');
+        assert.ok(await tab.waitFor(`!${card} && document.activeElement.isContentEditable`, 2000));
+        await chord(tab, 'k', 'KeyK', 75, { mod: true, mac });
+        assert.ok(await tab.waitFor(`document.activeElement?.getAttribute('aria-label') === 'Link address'`, 2000));
+        await tab.press('Escape');
+        assert.ok(await tab.waitFor('document.activeElement.isContentEditable', 2000));
+        await tab.press('Enter', { alt: true });
+        await goBack();
+        await tab.press('Enter', { meta: mac, ctrl: !mac });
+        assert.ok(await tab.waitFor(playing('shapes'), 3500));
+        const liveLink = `${playing('shapes')}.querySelector('a')`;
+        assert.ok(await tab.waitFor(`(() => {
+          const link = ${liveLink}, r = link.getBoundingClientRect();
+          return r.width > 1 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('a') === link;
+        })()`, 3000));
+        await tab.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+        await tab.click(...await middle(tab, liveLink));
+        assert.ok(await tab.waitFor(playing('grid'), 3000));
+        assert.deepEqual(await tab.evaluate('window.__out'), []);
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    it('previews and undoes theme letter spacing in text and shape labels together', async () => {
+      const tab = await openDeck('shapes', '<section id="shapes"><p>Plan</p><x-shape kind="rounded" style="width:500px;height:280px"><p>Delivery</p></x-shape></section>');
+      const panel = `document.querySelector('[data-open-artifacts-properties]')`;
+      const button = (label) => `[...${panel}.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('${label}'))`;
+      const input = `${panel}.querySelector('[data-text-style] input[aria-label="Letter spacing"]')`;
+      const tabPreference = 'open-artifacts-slides:properties-tab';
+      const previous = await tab.evaluate(`localStorage.getItem('${tabPreference}')`);
+      try {
+        if (!(await tab.evaluate(`Boolean(${panel})`))) await propertiesKey(tab);
+        assert.ok(await tab.waitFor(panel));
+        await tab.evaluate(`${button('Theme')}.click()`);
+        assert.ok(await tab.waitFor(button('Text styles'), 2500));
+        await tab.evaluate(`${button('Text styles')}.click()`);
+        const title = `${panel}.querySelector('[data-text-style] h4 button')`;
+        assert.ok(await tab.waitFor(title, 2500));
+        await tab.evaluate(`${title}.click()`);
+        assert.ok(await tab.waitFor(input, 2500));
+        for (const value of [-24, 32]) {
+          await tab.evaluate(`{ const el = ${input}; el.focus(); el.select(); }`);
+          await tab.cdp('Input.insertText', { text: String(value) });
+          await tab.press('Enter');
+          assert.ok(await until(() => shapes().split(`letter-spacing:${value}px`).length === 3), shapes());
+          assert.ok(await tab.waitFor(`${title}.querySelector('[aria-hidden]').style.letterSpacing.endsWith('em')`, 2500));
+        }
+        await tab.evaluate('document.activeElement.blur()');
+        await undoKey(tab);
+        assert.ok(await until(() => shapes().split('letter-spacing:-24px').length === 3), shapes());
+        await tab.press('z', { meta: mac, ctrl: !mac, shift: true });
+        assert.ok(await until(() => shapes().split('letter-spacing:32px').length === 3), shapes());
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        // The theme tab has its own preference, separate from the panel's visibility.
+        await tab.evaluate(previous === null
+          ? `localStorage.removeItem('${tabPreference}')`
+          : `localStorage.setItem('${tabPreference}', ${JSON.stringify(previous)})`);
+        await forgetView(tab);
+        await tab.close();
+      }
+    });
+
+    it('edits a link with two type styles as one address', async () => {
+      const original = SHAPES.replace('Caption text', '<a href="https://example.org/"><b>Welcome</b> home</a>');
+      const tab = await openDeck('shapes', original);
+      try {
+        const single = `${caption}.querySelectorAll('a').length === 1 && ${caption}.querySelector('a').textContent === 'Welcome home'`;
+        assert.ok(await tab.evaluate(single), await tab.evaluate(`${caption}.innerHTML`));
+        await tab.clickTimes(...await middle(tab, caption), 2);
+        assert.ok(await tab.waitFor('document.activeElement.isContentEditable', 3000));
+        assert.ok(await tab.evaluate(single), await tab.evaluate(`${caption}.innerHTML`));
+        await tab.press('Escape');
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('copies a style onto selected words without resizing the paragraph or losing its link', async () => {
+      const original = '<section id="shapes"><p style="position:absolute;left:80px;top:80px;width:820px;font-size:52px;color:#ab2255">Guide</p>' +
+        '<p style="position:absolute;left:400px;top:560px;width:820px;font-size:28px">Visit <a href="https://example.org">the lake</a> first</p></section>';
+      const tab = await openDeck('shapes', original);
+      try {
+        await tab.click(...await middle(tab, back));
+        await chord(tab, 'c', 'KeyC', 67, { mod: true, alt: true, mac });
+        const second = stageNode(1);
+        await tab.clickTimes(...await middle(tab, second), 2);
+        assert.ok(await tab.waitFor(`${second}?.isContentEditable`, 2500));
+        await tab.evaluate(`{ const range = document.createRange(); range.selectNodeContents(${second}.querySelector('a')); document.getSelection().removeAllRanges(); document.getSelection().addRange(range); }`);
+        await chord(tab, 'v', 'KeyV', 86, { mod: true, alt: true, mac });
+        assert.ok(await tab.waitFor(`${second}.querySelector('[data-words]')?.textContent === 'the lake'`, 2000), await tab.evaluate(`${second}.innerHTML`));
+        assert.equal(await tab.evaluate('document.getSelection().toString()'), 'the lake');
+        await chord(tab, '>', 'Period', 190, { mod: true, shift: true, mac });
+        assert.equal(await tab.evaluate(`getComputedStyle(${second}).fontSize`), '28px');
+        assert.ok(await tab.evaluate(`parseFloat(getComputedStyle(${second}.querySelector('[data-words]')).fontSize)>52`), await tab.evaluate(`${second}.innerHTML`));
+        await tab.press('Escape');
+        if (await tab.evaluate('document.activeElement.isContentEditable')) await tab.press('Escape');
+        assert.ok(await until(() => shapes().includes('data-words') && shapes().includes('href="https://example.org"')), shapes());
+        assert.match(shapes(), /left:400px/);
+        assert.equal(shapes().match(/#ab2255|rgb\(171, 34, 85\)/g)?.length, 2, shapes());
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    it('indents a branch of a styled list, undoes it and outdents at the start of an item', async () => {
+      const source = '<section id="shapes"><ol style="font-size:44px" start="6"><li>One</li><li>Two<ul data-marker-color="#326466"><li>Child</li></ul></li><li>Three</li></ol></section>';
+      const tab = await openDeck('shapes', source);
+      try {
+        await tab.clickTimes(...await middle(tab, `${back}.children[0]`), 2);
+        assert.ok(await tab.waitFor(`${back}.isContentEditable`, 3000));
+        const setCaret = (index) => tab.evaluate(`document.getSelection().collapse(${back}.children[${index}].firstChild,0)`);
+        const levels = () => tab.evaluate(`Array.from(${back}.children,li=>Number(li.dataset.level || 0))`);
+        await setCaret(0);
+        await tab.press('Tab');
+        assert.deepEqual(await levels(), [0, 0, 1, 0]);
+        await setCaret(1);
+        await tab.press('Tab');
+        assert.deepEqual(await levels(), [0, 1, 2, 0]);
+        assert.equal(await tab.evaluate(`getComputedStyle(${back}.children[1],'::marker').color`), 'rgb(50, 100, 102)');
+        await undoKey(tab);
+        assert.deepEqual(await levels(), [0, 0, 1, 0]);
+        await tab.press('z', { meta: mac, ctrl: !mac, shift: true });
+        assert.deepEqual(await levels(), [0, 1, 2, 0]);
+        await tab.press('Backspace');
+        assert.deepEqual(await levels(), [0, 0, 1, 0]);
+        assert.equal(await tab.evaluate(`${back}.children[1].textContent`), 'Two');
+        await tab.press('Tab');
+        await tab.press('Escape');
+        assert.ok(await until(() => shapes().includes('start="6"') && /<li>One\s*<ul/.test(shapes())), shapes());
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    function cropPage(style, name = 'blue.png') {
+      const dir = path.join(deck, 'project/ds/fixture');
+      fs.mkdirSync(dir, { recursive: true });
+      const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+      fs.writeFileSync(path.join(dir, name), dot);
+      return `<section id="shapes"><img src="project/ds/fixture/${name}" alt="Lake" style="${style}width:600px;height:360px"></section>`;
+    }
+    const panArea = `document.querySelector('[data-crop-pan]')`;
+    const picture = `${back}.querySelector('img')`;
+    const cropEdge = edge => `document.querySelector('[data-crop-edge="${edge}"]')`;
+    const cropStyle = 'position:absolute;left:640px;top:360px;';
+    const startCrop = async tab => {
+      assert.ok(await tab.waitFor(`${picture}?.naturalWidth > 0`, 4000));
+      await tab.clickTimes(...await middle(tab, back), 2);
+      assert.ok(await tab.waitFor(`${panArea} && document.activeElement === ${panArea}`, 4000));
+    };
+    const enlarge = tab => chord(tab, '=', 'Equal', 187, { mac });
+
+    it('keeps all crop adjustments local until done and reverses them with one undo', async () => {
+      const original = cropPage(cropStyle + 'transform:rotate(15deg);');
+      const tab = await openDeck('shapes', original);
+      try {
+        await startCrop(tab);
+        await enlarge(tab);
+        await tab.press('ArrowDown', { shift: true });
+        assert.ok(await tab.waitFor(`parseFloat(${picture}.style.width) > 109`, 2500));
+        assert.equal(shapes(), original);
+        await undoKey(tab);
+        assert.ok(await tab.waitFor(`!${panArea} && parseFloat(${picture}.style.width) === 100`, 2500));
+        assert.equal(shapes(), original);
+        await startCrop(tab);
+        await enlarge(tab);
+        const [x, y] = await middle(tab, cropEdge('w'));
+        await tab.dragMouse([x, y], [x + 38, y + 10]);
+        assert.ok(await tab.waitFor(`${back}.offsetWidth < 580`, 2500));
+        await tab.evaluate(`${cropEdge('s')}.focus()`);
+        await tab.press('ArrowUp', { shift: true });
+        assert.ok(await tab.waitFor(`${back}.offsetHeight < 355`, 2500));
+        assert.equal(shapes(), original);
+        await tab.press('Enter');
+        assert.ok(await until(() => shapes().includes('data-crop=')), shapes());
+        assert.match(shapes(), /rotate\(15deg\)/);
+        assert.doesNotMatch(shapes(), /width:600px|height:360px/);
+        await undoKey(tab);
+        assert.ok(await until(() => !shapes().includes('data-crop=') && shapes().includes('width:600px') && shapes().includes('height:360px')), shapes());
+      } finally { await tab.close(); }
+    });
+
+    it('limits flow crop handles and discards the preview if the picture changes on disk', async () => {
+      const original = cropPage('');
+      const tab = await openDeck('shapes', original);
+      try {
+        await startCrop(tab);
+        assert.deepEqual(await tab.evaluate(`[...document.querySelectorAll('[data-crop-edge][aria-disabled=false]')].map(n => n.dataset.cropEdge).sort()`), ['e', 's', 'se']);
+        await enlarge(tab);
+        assert.ok(await tab.waitFor(`parseFloat(${picture}.style.width) > 109`, 2500));
+        const replacement = cropPage('', 'grey.png');
+        fs.writeFileSync(shapesFile(), replacement);
+        assert.ok(await tab.waitFor(`!${panArea} && ${picture}?.src.includes('grey.png')`, 15000));
+        assert.equal(shapes(), replacement);
+      } finally { await tab.close(); }
+    });
+
+    it('adds a dropped photo, replaces only with Alt and removes GPS before upload', async () => {
+      const tab = await openDeck('shapes', cropPage(cropStyle));
+      try {
+        const drop = alt => tab.evaluate(`(async () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 240; canvas.height = 160;
+          const image = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg'));
+          const packet = new TextEncoder().encode('http://ns.adobe.com/xap/1.0/\\x00<rdf:Description dc:title="Terrace" exif:GPSLatitude="GPS-CANARY"/>');
+          const f = new File([image.slice(0,2), Uint8Array.of(255,225,0,packet.length+2), packet, image.slice(2)], 'terrace.jpg', { type: 'image/jpeg' });
+          const transfer = new DataTransfer();
+          transfer.items.add(f);
+          const el = ${back};
+          const r = el.getBoundingClientRect();
+          const send = type => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer,
+            clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, altKey: ${alt} }));
+          send('dragover');
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+          const hint = document.querySelector('[data-media-drop]')?.dataset.mediaDrop;
+          send('drop');
+          return hint;
+        })()`);
+        assert.equal(await drop(false), 'hint');
+        assert.ok(await until(() => (shapes().match(/<img/g) || []).length === 2), shapes());
+        assert.match(shapes(), /blue\.png/);
+        await undoKey(tab);
+        assert.ok(await until(() => (shapes().match(/<img/g) || []).length === 1), shapes());
+        assert.equal(await drop(true), 'target');
+        assert.ok(await until(() => !shapes().includes('blue.png') && shapes().includes('/_blob/')), shapes());
+        assert.equal(shapes().match(/<img/g)?.length, 1);
+        assert.match(shapes(), /width:600px/);
+        assert.match(shapes(), /alt="Lake"/);
+        assert.ok(await tab.waitFor(`${picture}.naturalWidth === 240`, 4000));
+        const stored = await tab.evaluate(`fetch(${picture}.src).then(res => res.text()).then(bytes => [bytes.includes('Terrace'),bytes.includes('GPS-CANARY')])`);
+        assert.deepEqual(stored, [true, false]);
+        await undoKey(tab);
+        assert.ok(await until(() => shapes().includes('blue.png')), shapes());
+      } finally { await tab.close(); }
+    });
+
+    it('recovers a failed face once on reconnect and retires it when removed from the deck', async () => {
+      const index = path.join(deck, 'project/deck.json');
+      const original = fs.readFileSync(index, 'utf8');
+      const src = 'project/ds/fixture/returning.woff2';
+      const file = path.join(deck, src);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'not a font');
+      fs.writeFileSync(shapesFile(), '<section id="shapes"><p style="font-family:Returning">Return to the city</p></section>');
+      fs.writeFileSync(index, JSON.stringify({ ...JSON.parse(original), faces: { returning: { family: 'Returning', src } } }));
+      const statuses = `Array.from(document.fonts).filter(f => f.family.includes('Returning')).map(f => f.status)`;
+      let page;
+      try {
+        page = await browser.load(`${deckUrl}#slide-~shapes`, { ready: `${statuses}.includes('error')`, ignore: [/returning\.woff2|OTS parsing error/i] });
+        assert.ok(await page.waitFor(`${statuses}.includes('error')`, 3500), 'initial load fails');
+        await page.evaluate(`(() => {
+          window.retries = 0;
+          const native = window.fetch.bind(window);
+          window.fetch = async (url, ...options) => {
+            if (String(url).endsWith('returning.woff2')) { ++window.retries; await new Promise(resolve => setTimeout(resolve, 200)); }
+            return native(url, ...options);
+          };
+        })()`);
+        fs.copyFileSync(new URL('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', import.meta.url), file);
+        await page.evaluate(`[0, 70, 140].forEach(delay => setTimeout(() => dispatchEvent(new Event('online')), delay))`);
+        assert.ok(await page.waitFor(`${statuses}.includes('loaded')`, 6000), 'a fresh face is usable');
+        assert.equal(await page.evaluate('window.retries'), 1);
+        assert.equal(await page.evaluate(`${statuses}.filter(s => s === 'loaded').length`), 1);
+        // When the regular face loads, it takes over from the temporary one.
+        await page.evaluate(`(async () => {
+          const bytes = await (await fetch('${src}')).arrayBuffer();
+          const font = await new FontFace('Returning', bytes).load();
+          document.fonts.add(font);
+          document.fonts.dispatchEvent(new FontFaceSetLoadEvent('loadingdone', { fontfaces: [font] }));
+          window.originalFace = font;
+        })()`);
+        assert.ok(await page.waitFor(`${statuses}.filter(s => s === 'loaded').length === 1 && document.fonts.has(window.originalFace)`, 3000));
+        await page.evaluate('document.fonts.delete(window.originalFace)');
+        fs.writeFileSync(index, original);
+        assert.ok(await page.waitFor(`${statuses}.length === 0`, 12000), 'no stale face after removing it from the deck');
+      } finally {
+        await page?.close();
+        fs.writeFileSync(index, original);
+        fs.rmSync(file, { force: true });
+      }
+    });
+
+    it('keeps composed words and a concurrent change in another cell of the same row', async () => {
+      const deck = '<section id="shapes"><table style="position:absolute;left:210px;top:360px;width:1500px"><tr><td></td><td>West</td></tr><tr><td>South</td><td>North</td></tr></table></section>';
+      const tab = await openDeck('shapes', deck);
+      const cell = i => `document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-cell="0:${i}"]')`;
+      const file = () => fs.readFileSync(shapesFile(), 'utf8');
+      try {
+        await tab.clickTimes(...await middle(tab, cell(0)), 2);
+        assert.ok(await tab.waitFor(`${cell(0)}?.isContentEditable`));
+        await tab.cdp('Input.imeSetComposition', { text: 'dong', selectionStart: 4, selectionEnd: 4 });
+        const other = deck.replace('West', 'Revised');
+        fs.writeFileSync(shapesFile(), other);
+        await new Promise(done => setTimeout(done, 1300));
+        assert.equal(file(), other);
+        assert.equal(await tab.evaluate(`${cell(0)}.textContent`), 'dong');
+        await tab.cdp('Input.insertText', { text: '\u4e1c' });
+        assert.ok(await tab.waitFor(`${cell(1)}?.textContent === 'Revised'`, 8000));
+        assert.ok(await tab.evaluate(`document.activeElement === ${cell(0)} && ${cell(0)}.textContent === '\u4e1c'`));
+        assert.ok(await until(() => file().includes('\u4e1c') && file().includes('Revised')));
+        assert.doesNotMatch(file(), /dong|West/);
+        await tab.cdp('Input.insertText', { text: '\u4eac' });
+        await tab.press('Escape');
+        assert.ok(await until(() => file().includes('\u4e1c\u4eac') && file().includes('Revised')));
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('refreshes a focused word when a newer version arrives without copying stale text back', async () => {
+      const deck = '<section id="shapes"><p id="caption" style="position:absolute;left:160px;top:370px;font-size:52px">Early text</p></section>';
+      const tab = await openDeck('shapes', deck);
+      try {
+        await tab.clickTimes(...await middle(tab, back), 2);
+        assert.ok(await tab.waitFor(`${back}?.isContentEditable`));
+        await tab.press('End');
+        fs.writeFileSync(shapesFile(), deck.replace('Early', 'Later'));
+        assert.ok(await tab.waitFor(`${back}?.isContentEditable && ${back}?.textContent === 'Later text'`, 8000));
+        assert.ok(await tab.evaluate(`document.activeElement === ${back}`));
+        await tab.cdp('Input.insertText', { text: '!' });
+        await tab.press('Escape');
+        assert.ok(await until(() => fs.readFileSync(shapesFile(), 'utf8').includes('Later text!')));
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('shows a second editor\u2019s selection on the exact table cell and clears it when they leave', async () => {
+      const tab = await openDeck('grid');
+      const other = await browser.load(`${deckUrl}#slide-~grid`, { ready: `!!(${back})` });
+      const cell = `document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-cell="1:0"]')`;
+      const ring = `document.querySelector('[data-peer-selection]')?.parentElement`;
+      try {
+        await other.clickTimes(...await middle(other, cell), 2);
+        assert.ok(await other.waitFor(`${cell}?.isContentEditable`));
+        assert.ok(await tab.waitFor(`!!(${ring})`, 6000));
+        assert.ok(await tab.waitFor(`(() => {
+          const r = (${ring})?.getBoundingClientRect(), c = ${cell}.getBoundingClientRect();
+          return r && Math.abs(r.left - c.left) < 3 && Math.abs(r.top - c.top) < 3 && Math.abs(r.width - c.width) < 3;
+        })()`, 4000));
+        assert.equal(await other.evaluate(`!!(${ring})`), false);
+        await other.press('Escape');
+        await other.press('Escape');
+        assert.ok(await tab.waitFor(`!(${ring})`, 5000));
+        assert.deepEqual([...tab.problems, ...other.problems], []);
+      } finally {
+        await other.close();
+        await tab.close();
+      }
+    });
+
+    it('distinguishes Alt-click to comment, Alt-drag to duplicate and dragging the pin to move its thread', async () => {
+      fs.writeFileSync(shapesFile(), SHAPES);
+      const shell = await browser.load(`${deckPublic}#slide-~shapes`, { ready: "document.querySelector('[data-comments-button]')" });
+      const frame = `document.querySelector('iframe[name="open-artifacts-shell"]')`;
+      const doc = `${frame}.contentDocument`;
+      const shape = `${doc}.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-path="0"]')`;
+      const marked = (el) => shell.evaluate(`(() => {
+        const target = ${el}, rect = target.getBoundingClientRect();
+        const offset = target.ownerDocument === document ? {left:0,top:0} : ${frame}.getBoundingClientRect();
+        return [offset.left + rect.x + rect.width / 2, offset.top + rect.y + rect.height / 2];
+      })()`);
+      const move = async ([x, y], dx = 0, dy = 0) => {
+        const send = (type, t, buttons) => shell.cdp('Input.dispatchMouseEvent', { type, x: x + dx * t, y: y + dy * t, modifiers: 1, button: 'left', buttons, clickCount: 1 });
+        await send('mousePressed', 0, 1);
+        if (dx || dy) for (const t of [0.25, 0.5, 0.75, 1]) await send('mouseMoved', t, 1);
+        await send('mouseReleased', 1, 0);
+      };
+      const read = async () => (await (await fetch(new URL('_api/comments', deckPublic))).json()).threads.find(t => t.messages.some(m => m.text === 'Move this pin'));
+      try {
+        assert.ok(await shell.waitFor(shape, 5000));
+        const xy = await marked(shape);
+        await move(xy, 160, 0);
+        assert.ok(await until(() => shapes().split('<div').length === 4), 'no copy');
+        assert.equal(await shell.evaluate(`Boolean(${doc}.querySelector('[data-comment-capture]'))`), false);
+        await move(await marked(shape));
+        assert.ok(await shell.waitFor("document.activeElement?.shadowRoot?.activeElement?.matches('textarea')", 4000), 'no composer');
+        await shell.type('Move this pin');
+        await shell.press('Enter');
+        assert.ok(await until(read), 'no thread');
+        const thread = await read();
+        const old = JSON.parse(thread.anchor);
+        assert.equal(old.slide, 'shapes');
+        assert.ok(old.el && Math.abs(old.x - 400) < 3, thread.anchor);
+        const pin = `[...${doc}.querySelectorAll('[data-comment-layer]'), ...document.querySelectorAll('[data-comment-layer]')].map(l => l.shadowRoot?.querySelector('[data-comment-pin="${thread.id}"]')).find(Boolean)`;
+        assert.ok(await shell.waitFor(pin, 4000), 'no pin');
+        await move(await marked(pin), 40, 70);
+        assert.ok(await until(async () => JSON.parse((await read()).anchor).y > old.y + 70), 'pin did not move');
+        const updated = await read();
+        assert.equal(updated.id, thread.id);
+        assert.equal(JSON.parse(updated.anchor).slide, old.slide);
+      } finally { await shell.close(); }
+    });
+
+    it('localizes the editor without translating or rewriting slide content', async () => {
+      const original = SHAPES.replace('Caption text', 'Download &amp; Text {1}');
+      fs.writeFileSync(shapesFile(), original);
+      const tab = await browser.load(`${deckUrl}?lang=zh-CN#slide-~shapes`, { ready: caption });
+      try {
+        const platform = await tab.evaluate("navigator.platform.includes('Mac')");
+        assert.equal(await tab.evaluate('document.documentElement.lang'), 'zh-Hans');
+        assert.equal(await tab.evaluate(`${caption}.textContent`), 'Download & Text {1}');
+        const panel = `document.querySelector('[data-open-artifacts-properties]')`;
+        const toggle = `document.querySelector('[data-properties-toggle]')`;
+        assert.equal(await tab.evaluate(`${toggle}.getAttribute('aria-label')`), '\u5c5e\u6027');
+        assert.equal(await tab.evaluate(`!!document.querySelector('button[aria-label="\u653e\u6620"]')`), true);
+        await tab.click(...await middle(tab, caption));
+        if (!await tab.evaluate(`!!${panel}`)) await tab.click(...await middle(tab, toggle));
+        assert.ok(await tab.waitFor(`${panel}?.textContent.includes('\u4e3b\u9898')`, 3000));
+        await tab.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+        await tab.cdp('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: false });
+        assert.ok(await tab.waitFor(`!${panel}`, 3000));
+        await tab.click(...await middle(tab, toggle));
+        const close = `document.querySelector('[aria-label="\u5173\u95ed\u5c5e\u6027"]')`;
+        assert.ok(await tab.waitFor(close, 3000));
+        await tab.click(...await middle(tab, close));
+        assert.ok(await tab.waitFor(`!${panel} && document.activeElement === ${toggle}`, 3000));
+        await chord(tab, 'f', 'KeyF', 70, { mod: true, mac: platform });
+        assert.ok(await tab.waitFor(`document.activeElement?.getAttribute('aria-label') === '\u5728\u6f14\u793a\u6587\u7a3f\u4e2d\u67e5\u627e'`, 3000));
+        await tab.press('Escape');
+        assert.equal(shapes(), original);
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('uses the page language from the host before formatting any tools', async () => {
+      const tab = await openDeck();
+      try {
+        await tab.cdp('Page.addScriptToEvaluateOnNewDocument', {
+          source: `window.openArtifactsSlidesLanguage = { lang: "it", words: new Promise(resolve => setTimeout(() => resolve({ Properties: "Pannello", "Rounded rectangle": "Rettangolo arrotondato" }), 90)) };`,
+        });
+        await tab.cdp('Page.navigate', { url: `${deckUrl}?lang=fr#slide-~shapes` });
+        assert.ok(await tab.waitFor(`document.documentElement.lang === 'it' && document.querySelector('[aria-label="Pannello"]')`, 4500));
+        assert.equal(await tab.evaluate(`!!document.querySelector('button[aria-label="Present"]')`), true);
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('positions text from the far edges and draws the declared border on a curved path', async () => {
+      const tab = await openDeck('shapes', '<section id="shapes">' +
+        '<p style="position:absolute;right:calc(10% + 30px);bottom:calc(5% - 10px);width:320px">Departure</p>' +
+        '<x-connector x1="120" y1="526" x2="840" y2="526" bend="0.5 0.25" style="border:9px dashed #1e7368"></x-connector></section>');
+      try {
+        assert.ok(await tab.waitFor(`${back}?.offsetLeft === 1378 && ${back}.offsetTop + ${back}.offsetHeight === 1036`));
+        const arc = `${stageNode(1)}.querySelector('path[stroke="#1e7368"]')`;
+        assert.ok(await tab.waitFor(`${arc}?.getAttribute('d').includes('Q') && ${arc}.getAttribute('stroke-width') === '9' && ${arc}.hasAttribute('stroke-dasharray')`));
+        await tab.click(...await middle(tab, back));
+        await tab.press('ArrowUp');
+        assert.ok(await until(() => shapes().includes('border-width:9px')), 'the painted stroke did not survive a save');
+        assert.equal(await tab.evaluate(`${back}.offsetLeft`), 1378);
+        assert.match(shapes(), /bottom:calc\(5% - 9px\)/);
+        assert.equal(await tab.evaluate(`${back}.offsetTop + ${back}.offsetHeight`), 1035);
+        await tab.press('ArrowRight', { shift: true });
+        assert.ok(await until(() => shapes().includes('right:calc(10% + 20px)')));
+        assert.equal(await tab.evaluate(`${back}.offsetLeft`), 1388);
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
     it('locks an element from its menu: the file gains a bare data-locked, and the element holds still until it is unlocked', async () => {
       const tab = await openDeck();
       try {
@@ -1327,6 +2483,29 @@ describe('slides', { skip: skipFor('slides') }, () => {
       }
     });
 
+    it('accepts arithmetic with the field unit and rejects other units without an intermediate change', async () => {
+      const tab = await openDeck();
+      try {
+        await selectBack(tab);
+        const field = `document.querySelector('input[aria-label="Opacity"]')`;
+        assert.ok(await tab.waitFor(field));
+        const commit = async (value) => {
+          await tab.evaluate(`${field}.focus(), ${field}.select()`);
+          await tab.type(value);
+          await tab.press('Enter');
+        };
+        await commit('(\u0664\u06f0 + \uff12\uff10) \u00f7 2%');
+        assert.ok(await until(() => shapes().includes('opacity:0.3')), shapes());
+        await commit('40px');
+        assert.ok(await tab.waitFor(`${field}.value === '30'`, 2000), await tab.evaluate(`${field}.value`));
+        await commit('85-5');
+        assert.ok(await until(() => shapes().includes('opacity:0.8')), shapes());
+        await commit('10/0');
+        assert.ok(await tab.waitFor(`${field}.value === '80'`, 2000));
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
     it('says why the opacity field turns down a minus sign and a value past 100', async () => {
       const tab = await openDeck();
       try {
@@ -1372,6 +2551,68 @@ describe('slides', { skip: skipFor('slides') }, () => {
         await tab.evaluate(`localStorage.removeItem('open-artifacts-slides:properties-width')`).catch(() => {});
         await tab.close();
       }
+    });
+
+    it('uses a single Tab stop on each toolbar, skipping hidden tools and focus guards in both directions', async () => {
+      const tab = await openDeck();
+      try {
+        const tools = `document.querySelector('[data-open-artifacts-toolbar]')`;
+        const label = `document.activeElement?.getAttribute('aria-label')`;
+        const move = async (key, target) => {
+          await tab.press(key);
+          assert.equal(await tab.evaluate(label), target, key);
+        };
+        assert.ok(await tab.waitFor(`${tools} && document.querySelector('[data-open-artifacts-thumbs]')`));
+        assert.equal(await tab.evaluate(`[...${tools}.querySelectorAll('button')].filter(b => b.tabIndex === 0).length`), 1);
+        await tab.evaluate(`(() => {
+          const group = ${tools};
+          group.querySelector('[aria-label="Media"]').style.visibility = 'hidden';
+          for (const flag of ['data-focus-guard', 'data-base-ui-focus-guard']) {
+            const guard = document.createElement('button');
+            guard.setAttribute(flag, '');
+            group.lastElementChild.before(guard);
+          }
+          group.querySelector('[aria-label="Text"]').focus();
+        })()`);
+        await move('ArrowRight', 'Table');
+        await move('End', 'Shapes');
+        await move('ArrowRight', 'Text');
+        await move('ArrowLeft', 'Shapes');
+        await move('Home', 'Text');
+        await tab.evaluate(`${tools}.dir = 'rtl'`);
+        await move('ArrowRight', 'Shapes');
+        await move('ArrowLeft', 'Text');
+        await tab.evaluate(`${tools}.querySelector('[aria-label="Text"]').disabled = true`);
+        assert.ok(await tab.waitFor(`${tools}.querySelector('[aria-label="Table"]').tabIndex === 0`, 2000));
+        assert.ok(await tab.evaluate(`document.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="shapes"]') !== null`));
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('makes room for wrapped controls and temporary properties below the slide on a touch screen', async () => {
+      const tab = await openDeck();
+      try {
+        const panel = "document.querySelector('[data-open-artifacts-properties]')";
+        const slide = "document.querySelector('[data-open-artifacts-mode=edit]')";
+        const show = "document.querySelector('[data-open-artifacts-end-row] [aria-label=Properties]')";
+        const normal = await tab.evaluate(`Boolean(${panel})`);
+        const resize = (width) => tab.cdp('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: false });
+        await tab.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+        await resize(393);
+        assert.ok(await tab.waitFor(`!${panel} && ${slide}.getBoundingClientRect().width > 330`, 3000));
+        await tab.click(...await middle(tab, show));
+        assert.ok(await tab.waitFor(`(() => {
+          const p = ${panel}?.getBoundingClientRect(), s = ${slide}.getBoundingClientRect();
+          const a = document.querySelector('[data-open-artifacts-start-card]').getBoundingClientRect();
+          const b = document.querySelector('[data-open-artifacts-end-row]').getBoundingClientRect();
+          return p && p.width >= 390 && p.top > s.bottom && a.bottom < b.top && b.right <= 393 && b.bottom < s.top && s.width > 330;
+        })()`, 4000));
+        await tab.click(...await middle(tab, `${panel}.querySelector('[aria-label="Close properties"]')`));
+        assert.ok(await tab.waitFor(`!${panel} && document.activeElement === ${show}`, 3000));
+        await resize(1400);
+        assert.ok(await tab.waitFor(`!!${panel} === ${normal} && document.querySelector('[data-open-artifacts-thumbs]')`, 3000));
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
     });
 
     it('keeps the focus where it was when a toolbar tooltip is pressed', async () => {
@@ -1701,6 +2942,183 @@ describe('slides', { skip: skipFor('slides') }, () => {
         await shell.close();
       }
     });
+
+    it('resizes thumbnails along either edge and remembers the bottom strip when reopened', async () => {
+      let tab = await openDeck();
+      const handle = `document.querySelector('[aria-label="Resize slide thumbnails"]')`;
+      const rail = `document.querySelector('[data-rail-position]')`;
+      const width = `Number(${handle}?.getAttribute('aria-valuenow'))`;
+      const current = `document.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="shapes"]')`;
+      try {
+        assert.ok(await tab.waitFor(`${handle} && ${rail}.dataset.railPosition === 'side'`));
+        await tab.evaluate(`${handle}.focus()`);
+        await tab.press('ArrowRight');
+        assert.equal(await tab.evaluate(width), 143);
+        await tab.press('ArrowLeft', { shift: true });
+        assert.equal(await tab.evaluate(width), 124);
+        assert.ok(await tab.evaluate(`!!${current}`));
+        await tab.click(...await middle(tab, "document.querySelector('[aria-label=View]')"));
+        const item = `[...document.querySelectorAll('[role^="menuitem"]')].find(el => el.textContent.trim() === 'Thumbnails at the bottom')`;
+        assert.ok(await tab.waitFor(item, 2500));
+        await tab.evaluate(`${item}.click()`);
+        assert.ok(await tab.waitFor(`${rail}?.dataset.railPosition === 'bottom' && !document.querySelector('[role=menu]')`, 2500));
+        await tab.evaluate(`${handle}.focus()`);
+        await tab.press('ArrowUp');
+        assert.equal(await tab.evaluate(width), 132);
+        await tab.press('ArrowDown');
+        assert.equal(await tab.evaluate(width), 124);
+        const [x,y] = await middle(tab, handle);
+        await tab.dragMouse([x,y], [x,y-45]);
+        assert.ok(await tab.waitFor(`${width} > 180`, 2500), 'the strip did not grow');
+        const saved = await tab.evaluate(width);
+        await tab.close();
+        tab = await openDeck();
+        assert.ok(await tab.waitFor(`${rail}?.dataset.railPosition === 'bottom' && ${width} === ${saved}`, 3000));
+        const box = (key) => `document.querySelector('[data-slide-id="${key}"]').getBoundingClientRect()`;
+        assert.ok(await tab.evaluate(`${box('grid')}.x > ${box('shapes')}.right && ${box('grid')}.y === ${box('shapes')}.y`));
+        const xy = await tab.evaluate(`[${box('shapes')}.x - 25, ${box('shapes')}.y + 15]`);
+        await tab.dragMouse(xy, await middle(tab, "document.querySelector('[data-slide-id=grid]')"));
+        assert.ok(await tab.waitFor(`document.querySelectorAll('[data-slide-index][aria-selected=true]').length === 2`, 3000));
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await forgetView(tab);
+        await tab.close();
+      }
+    });
+
+    it('sweeps the rail and grid, extends in reverse, cancels a drag and files a selection under one new section', async () => {
+      const root = tmpDir('slides-range');
+      const dir = path.join(root, 'project/slides');
+      fs.mkdirSync(dir, { recursive: true });
+      const index = path.join(root, 'project/deck.json');
+      const read = () => JSON.parse(fs.readFileSync(index, 'utf8'));
+      const order = ['a','b','c','d','e','f','g','h','i'];
+      fs.writeFileSync(index, JSON.stringify({ v: 5, lists: 'css', title: 'Picking pages', order, cover: 'a', createdOnFiles: { v: 1, at: '2026-11-15T00:00:00Z' }, sections: {}, faces: {}, designSystems: [] }));
+      for (const id of order) fs.writeFileSync(path.join(dir, id + '.html'), `<section id="${id}"><h1>Page ${id}</h1></section>`);
+      const opened = await run.json(['open', root, '--json']);
+      const thumb = id => `document.querySelector('[data-slide-id="${id}"][data-slide-index]')`;
+      const tab = await browser.load(new URL('index.html', opened.url).href, { ready: 'document.querySelector("[data-open-artifacts-stage]")' });
+      const selected = `[...document.querySelectorAll('[data-slide-index][aria-selected=true]')].map(e=>e.dataset.slideId).join('')`;
+      const expect = async value => assert.ok(await tab.waitFor(`${selected} === '${value}'`, 2600), `wanted ${value}, got ${await tab.evaluate(selected)}`);
+      const point = async (id, edge) => tab.evaluate(`(() => { const box = ${thumb(id)}.getBoundingClientRect(); return [${edge ?? 'box.x + box.width / 2'}, box.y + box.height / 2]; })()`);
+      const send = ([x, y], type, modifiers = 0) => tab.cdp('Input.dispatchMouseEvent', { type: 'mouse' + type, x, y, modifiers, button:'left', buttons: type === 'Released' ? 0 : 1, clickCount:1 });
+      const toggle = async (id, modifiers) => {
+        const xy = await point(id);
+        await send(xy, 'Pressed', modifiers);
+        await send(xy, 'Released', modifiers);
+      };
+      try {
+        await tab.cdp('Emulation.setDeviceMetricsOverride', { width: 1300, height: 850, deviceScaleFactor: 1, mobile: false });
+        assert.ok(await tab.waitFor(thumb('e')));
+        await tab.dragMouse(await point('d','5'), await point('b','8'));
+        await expect('bcd');
+        assert.ok(await tab.waitFor(`document.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="b"]')`, 2500));
+        await tab.press('ArrowDown', {shift:true});
+        await expect('cd');
+        await toggle('c', 1);
+        await expect('d');
+        await toggle('b', 8);
+        await expect('bcd');
+        await tab.press('Escape');
+        await expect('b');
+        await tab.click(...await middle(tab, `document.querySelector('[aria-label="View"]')`));
+        assert.ok(await tab.waitFor(menuItem('Grid')));
+        await tab.evaluate(`${menuItem('Grid')}.click()`);
+        assert.ok(await tab.waitFor(`document.querySelector('[data-open-artifacts-grid-columns]')`));
+        await tab.dragMouse(await point('a', '15'), await point('c'));
+        await expect('abc');
+        await tab.press('End', { shift: true });
+        await expect(order.join(''));
+        assert.ok(await tab.waitFor(`${announced} === 'All 9 slides selected'`, 3000));
+        await tab.press('Home');
+        await expect('a');
+        await toggle('c', 1);
+        await expect('ac');
+        const last = await point('e');
+        await send(await point('a'), 'Pressed');
+        await send(last, 'Moved');
+        await tab.press('Escape');
+        await send(last, 'Released');
+        await expect('ac');
+        assert.deepEqual(read().order, order);
+        await tab.rightClick(...await point('c'));
+        assert.ok(await tab.waitFor(menuItem('Move to new section'), 3000));
+        await tab.evaluate(`${menuItem('Move to new section')}.click()`);
+        assert.ok(await until(() => Object.values(read().sections).some(s => s.start === 'a')), JSON.stringify(read()));
+        assert.deepEqual(read().order.slice(0, 3), ['a','c','b']);
+        await tab.press('z', await tab.evaluate("navigator.platform.includes('Mac')") ? { meta: true } : { ctrl: true });
+        assert.ok(await until(() => !Object.keys(read().sections).length), JSON.stringify(read()));
+        assert.deepEqual(read().order, order);
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('keeps zoom commands issued while the canvas is starting', async () => {
+      const tab = await openDeck();
+      try {
+        const mac = await tab.evaluate("navigator.platform.includes('Mac')");
+        const view = `document.querySelector('[aria-label="View"]')`;
+        const level = `document.querySelector('[aria-label="Canvas zoom options"]')`;
+        await tab.evaluate(`(() => {
+          const compile = WebAssembly.compile;
+          WebAssembly.compile = async (...args) => {
+            WebAssembly.compile = compile;
+            await new Promise(resolve => { window.resumeCanvas = resolve; });
+            return compile(...args);
+          };
+        })()`);
+        await tab.click(...await middle(tab, view));
+        assert.ok(await tab.waitFor(menuItem('Canvas')));
+        await tab.evaluate(`${menuItem('Canvas')}.click()`);
+        assert.ok(await tab.waitFor(`!document.querySelector('[role=menu]') && ${level} && !!window.resumeCanvas`, 6000));
+        await chord(tab, ')', 'Digit0', 48, { shift: true, mac });
+        await chord(tab, '=', 'Equal', 187, { mod: true, mac });
+        await tab.evaluate('window.resumeCanvas()');
+        assert.ok(await tab.waitFor(`parseInt(${level}?.textContent, 10) === 125`, 5000), 'lost startup zoom');
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    for (const mode of ['engine','dom']) {
+      it(`zooms the ${mode} canvas by key and frames the selected slide without changing the editor scale`, async () => {
+        fs.writeFileSync(shapesFile(), SHAPES);
+        const tab = await browser.load(`${deckUrl}${mode === 'dom' ? '?open_artifacts_engine=off' : ''}#slide-~shapes`, { ready: back });
+        const mac = await tab.evaluate("navigator.platform.includes('Mac')");
+        const view = `document.querySelector('[aria-label="View"]')`;
+        const reading = `document.querySelector('[aria-label="Canvas zoom options"]')`;
+        const level = `parseInt(${reading}?.textContent, 10)`;
+        const regular = `document.querySelector('[aria-label="Zoom"]')?.textContent`;
+        try {
+          assert.ok(await tab.waitFor(`parseInt(${regular}, 10) > 5`));
+          const normal = await tab.evaluate(regular);
+          await tab.click(...await middle(tab, view));
+          assert.ok(await tab.waitFor(menuItem('Canvas')));
+          await tab.evaluate(`${menuItem('Canvas')}.click()`);
+          assert.ok(await tab.waitFor(`!document.querySelector('[role=menu]') && ${level} > 0`, 6000));
+          assert.equal(await tab.evaluate('!!document.querySelector("[data-open-artifacts-canvas-engine]")'), mode === 'engine');
+          await chord(tab, ')', 'Digit0', 48, { shift: true, mac });
+          assert.ok(await tab.waitFor(`${level} === 100`, 3000), 'actual size');
+          await chord(tab, '=', 'Equal', 187, { mod: true, mac });
+          assert.ok(await tab.waitFor(`${level} > 100`, 3000), 'zoom in');
+          await chord(tab, '0', 'Digit0', 48, { mod: true, mac });
+          assert.ok(await tab.waitFor(`${level} <= 100`, 3000), 'fit');
+          await pause(400);
+          const all = await tab.evaluate(level);
+          await chord(tab, '@', 'Digit2', 50, { shift: true, mac });
+          assert.ok(await tab.waitFor(`${level} > ${all}`, 3000), 'selection');
+          await pause(350);
+          await tab.click(...await middle(tab, reading));
+          assert.ok(await tab.waitFor(menuItem('Fit all slides'), 3000));
+          await tab.evaluate(`${menuItem('Fit all slides')}.click()`);
+          assert.ok(await tab.waitFor(`${level} === ${all} && !document.querySelector('[role=menu]')`, 3000));
+          await chord(tab, ')', 'Digit0', 48, { shift: true, mod: true, mac });
+          assert.ok(await tab.waitFor(`${regular} === ${JSON.stringify(normal)}`, 4000));
+          await chord(tab, '/', 'Slash', 191, { mod: true, mac });
+          assert.ok(await tab.waitFor(`document.querySelector('[role=dialog]')?.textContent.includes('Find and replace')`, 4000));
+          assert.deepEqual(tab.problems, []);
+        } finally { await tab.close(); }
+      });
+    }
 
     it('pans the Canvas view with a right-button drag, opening no menu', async () => {
       const tab = await openDeck();
@@ -2143,29 +3561,9 @@ describe('slides', { skip: skipFor('slides') }, () => {
       deck = tmpDir('slides-videos');
       fs.mkdirSync(path.join(deck, 'project/slides'), { recursive: true });
       // A short silent WebM, recorded in the browser (the suite needs no ffmpeg), and a still for the hosted video.
-      const maker = await browser.load('about:blank');
-      const base64 = await maker.evaluate(`(async () => {
-        const canvas = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
-        const g = canvas.getContext('2d');
-        const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm;codecs=vp8' });
-        const parts = [];
-        recorder.ondataavailable = (e) => parts.push(e.data);
-        let frame = 0;
-        const draw = setInterval(() => { g.fillStyle = 'hsl(' + (frame++ * 7) % 360 + ' 60% 50%)'; g.fillRect(0, 0, 160, 90); }, 33);
-        recorder.start();
-        await new Promise((done) => setTimeout(done, 2000));
-        const stopped = new Promise((done) => { recorder.onstop = done; });
-        recorder.stop();
-        await stopped;
-        clearInterval(draw);
-        const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
-        let text = '';
-        for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        return btoa(text);
-      })()`, { timeout: 20_000 });
-      await maker.close();
+      const bytes = await sampleVideo();
       const media = tmpDir('slides-videos-media');
-      fs.writeFileSync(path.join(media, 'clip.webm'), Buffer.from(base64, 'base64'));
+      fs.writeFileSync(path.join(media, 'clip.webm'), bytes);
       fs.writeFileSync(path.join(media, 'still.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#336"/></svg>');
       const uploaded = await run.run(['upload', deck, path.join(media, 'clip.webm'), path.join(media, 'still.svg')]);
       assert.equal(uploaded.code, 0, uploaded.stdout + uploaded.stderr);
@@ -2196,6 +3594,16 @@ describe('slides', { skip: skipFor('slides') }, () => {
         const playButton = `${present('clip')}.querySelector('button[aria-label="Play video"]')`;
         assert.equal(await tab.evaluate(`!!${playButton}`), false, 'the play button shows over a playing clip');
         // Moving over the clip shows the bar at its bottom-left.
+        await tab.evaluate(`(() => {
+          const control = ${bar}.querySelector('button[aria-label="Restart"]');
+          control.focus();
+          for (const [type, x] of [['pointerdown', 320], ['pointerup', 110]]) control.dispatchEvent(new PointerEvent(type, {
+            isPrimary:true, pointerType:'touch', pointerId: 7, clientX:x, clientY:99, bubbles:true
+          }));
+        })()`);
+        await tab.press('ArrowRight');
+        await new Promise(resolve => setTimeout(resolve, 120));
+        assert.ok(await tab.evaluate(`Boolean(${clip})`), 'video controls advanced the presentation');
         const [x, y] = await steadyMiddle(tab, controls);
         await tab.hover(x, y);
         assert.ok(await tab.waitFor(`${controls}.hasAttribute('data-awake') && getComputedStyle(${bar}).opacity === '1'`), 'moving over the clip did not show its bar');
@@ -2687,6 +4095,176 @@ describe('slides', { skip: skipFor('slides') }, () => {
     }
     const stashed = tab => tab.evaluate(`localStorage.getItem(${stashKey}) !== null`);
 
+    it('shows the requested slide read-only while another page is loading', async () => {
+      fs.writeFileSync(slideFile('one'), ONE);
+      fs.writeFileSync(slideFile('two'), TWO);
+      const tab = await browser.load(`${deckUrl}#slide-~two`, { ready: `document.querySelectorAll('${rail}').length === 2` });
+      try {
+        const script = `(() => {
+          const native = fetch.bind(window);
+          const pending = new Promise(done => { window.finishOpening = done; });
+          window.fetch = async (input, init) => {
+            const url = new URL(input.url ?? input, document.baseURI);
+            if (url.searchParams.get('path') === 'project/slides/one.html') await pending;
+            return native(input, init);
+          };
+        })()`;
+        await tab.cdp('Page.addScriptToEvaluateOnNewDocument', { source: script });
+        await tab.cdp('Page.reload', {});
+        assert.ok(await tab.waitFor(`document.querySelector('[data-opening=preview] [inert] h1')?.textContent === 'Second'`, 9000));
+        assert.equal(await tab.evaluate(`document.querySelector('[data-open-artifacts-stage]') === null`), true);
+        await tab.evaluate('window.finishOpening()');
+        assert.ok(await tab.waitFor(`document.querySelector('[data-open-artifacts-mode="edit"] h1')?.textContent === 'Second'`, 8000));
+        assert.equal(await tab.evaluate(`document.querySelector('[data-opening]') === null`), true);
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('offers a late draft only after the previous tab closes and restores it in one undo step', async () => {
+      const tab = await openDeck({});
+      try {
+        const key = await tab.evaluate(`(async () => {
+          const locks = (await navigator.locks.query()).held;
+          const id = (await window.openartifacts.use('artifact')).id;
+          const current = locks.find(lock => lock.name.startsWith('open-artifacts-slides:drafts:' + encodeURIComponent(id) + ':')).name;
+          const previous = current.slice(0, current.lastIndexOf(':') + 1) + 'previous';
+          const opened = new Promise(resolve => {
+            navigator.locks.request(previous, () => new Promise(done => { window.releasePrevious = done; resolve(); }));
+          });
+          await opened;
+          localStorage.setItem(previous, JSON.stringify({ v: 1, at: Date.now(), slides: { two: ${JSON.stringify(MINE)} }, bases: { two: ${JSON.stringify(TWO)} } }));
+          return previous;
+        })()`);
+        assert.equal(await tab.waitFor(`!!(${banner})`, 2400), false, 'the other tab still owns its draft');
+        await tab.evaluate('releasePrevious()');
+        assert.ok(await tab.waitFor(`${bannerText} === 'Restore your unsaved edits to slide 2?'`, 7000));
+        await tab.click(...await middle(tab, button('Restore')));
+        assert.ok(await until(() => fs.readFileSync(slideFile('two'), 'utf8').includes('Second, unsaved')));
+        assert.equal(await tab.evaluate(`localStorage.getItem(${JSON.stringify(key)})`), null);
+        const apple = await tab.evaluate("navigator.platform.includes('Mac')");
+        await chord(tab, 'z', 'KeyZ', 90, { mod: true, mac: apple });
+        assert.ok(await until(() => !fs.readFileSync(slideFile('two'), 'utf8').includes('Second, unsaved')));
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('keeps a new write to the same recovery slot after an older offer is discarded', async () => {
+      const tab = await openDeck({ stash: { at: Date.now(), slides: { two: MINE } } });
+      try {
+        assert.ok(await tab.waitFor(`!!(${banner})`, 3000));
+        const next = JSON.stringify({ at: Date.now(), slides: { two: THEIRS } });
+        await tab.evaluate(`localStorage.setItem(${stashKey}, ${JSON.stringify(next)})`);
+        await tab.click(...await middle(tab, button('Discard')));
+        assert.ok(await tab.waitFor(`!(${banner})`, 3000));
+        assert.equal(await tab.evaluate(`localStorage.getItem(${stashKey})`), next);
+        assert.equal(fs.readFileSync(slideFile('two'), 'utf8'), TWO);
+      } finally {
+        await tab.evaluate(`localStorage.removeItem(${stashKey})`);
+        await tab.close();
+      }
+    });
+
+    const hostFailures = `(() => {
+      const native = fetch.bind(window);
+      window.attempts = 0;
+      window.fetch = (input, init) => {
+        const url = new URL(input.url ?? input, document.baseURI);
+        if (url.pathname.endsWith('/_api/publish')) {
+          window.attempts++;
+          if (window.saveFailure) return Promise.resolve(new Response('{}', { status: window.saveFailure }));
+        }
+        if (window.readFailure && url.searchParams.get('path') === 'project/slides/one.html') {
+          return Promise.resolve(new Response('{}', { status: window.readFailure }));
+        }
+        return native(input, init);
+      };
+    })();`;
+    const messageOnScreen = words => `[...document.querySelectorAll('[role="status"]')].some(b => b.textContent.includes(${JSON.stringify(words)}))`;
+
+    it('retries opening in place without losing the requested page', async () => {
+      fs.writeFileSync(slideFile('one'), ONE);
+      fs.writeFileSync(slideFile('two'), TWO);
+      const tab = await browser.load(`${deckUrl}#slide-~two`, { ready: `document.querySelectorAll('${rail}').length === 2` });
+      try {
+        await tab.cdp('Page.addScriptToEvaluateOnNewDocument', { source: hostFailures + 'window.readFailure = 403;' });
+        await tab.cdp('Page.reload', {});
+        assert.ok(await tab.waitFor(`!!(${button('Try again')})`, 10_000));
+        const start = await tab.evaluate('performance.timeOrigin');
+        await tab.evaluate('window.readFailure = 0');
+        await tab.click(...await middle(tab, button('Try again')));
+        assert.ok(await tab.waitFor(`document.querySelector('[data-open-artifacts-mode="edit"] h1')?.textContent === 'Second'`, 9000));
+        assert.equal(await tab.evaluate('performance.timeOrigin'), start);
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('leaves the previous slide visible during a failed refresh and retries it', async () => {
+      const tab = await openDeck({ script: hostFailures });
+      try {
+        await tab.click(...await middle(tab, `document.querySelector('${rail}')`));
+        assert.ok(await tab.waitFor(`document.querySelector('[data-open-artifacts-mode="edit"] h1')?.textContent === 'First'`));
+        await tab.evaluate('window.readFailure = 503');
+        fs.writeFileSync(slideFile('one'), ONE.replace('First', 'Revised first'));
+        assert.ok(await tab.waitFor(messageOnScreen('Could not load recent changes'), 8000));
+        assert.equal(await tab.evaluate(`document.querySelector('[data-open-artifacts-mode="edit"] h1')?.textContent`), 'First');
+        await tab.evaluate('window.readFailure = 0');
+        await tab.click(...await middle(tab, button('Retry loading')));
+        assert.ok(await tab.waitFor(`document.querySelector('[data-open-artifacts-mode="edit"] h1')?.textContent === 'Revised first'`, 6000));
+        assert.equal(await tab.evaluate(messageOnScreen('Could not load recent changes')), false);
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('keeps a rate limited change, pauses on a newer outline and saves after repair', async () => {
+      const file = path.join(deck, 'project/deck.json');
+      const original = fs.readFileSync(file, 'utf8');
+      const tab = await openDeck({ script: hostFailures + 'window.saveFailure = 429;', stash: { at: Date.now(), slides: { two: MINE } } });
+      try {
+        assert.ok(await tab.waitFor(`!!(${button('Restore')})`, 5000));
+        await tab.click(...await middle(tab, button('Restore')));
+        assert.ok(await tab.waitFor(messageOnScreen('slow down'), 6000));
+        assert.ok(await tab.evaluate(messageOnScreen('up to 3 days')));
+        fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(original), v: 99 }));
+        assert.ok(await tab.waitFor(messageOnScreen('newer version of Slides'), 7000));
+        await tab.evaluate('window.saveFailure = 0');
+        const attempts = await tab.evaluate('window.attempts');
+        assert.equal(await tab.waitFor(`window.attempts > ${attempts}`, 4300), false);
+        assert.equal(fs.readFileSync(slideFile('two'), 'utf8'), TWO);
+        fs.writeFileSync(file, original);
+        assert.ok(await until(() => fs.readFileSync(slideFile('two'), 'utf8').includes('Second, unsaved')));
+        assert.equal(await tab.evaluate(messageOnScreen('newer version of Slides')), false);
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+        if (fs.readFileSync(file, 'utf8') !== original) fs.writeFileSync(file, original);
+      }
+    });
+
+    it('keeps the old recovery copy if storage fills up and waits for a correction after rejection', async () => {
+      const script = hostFailures + `(() => {
+        window.saveFailure = 413;
+        const write = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(key, value) {
+          if (key.startsWith('open-artifacts-slides:drafts:')) throw new DOMException('Full', 'QuotaExceededError');
+          return write.call(this, key, value);
+        };
+      })()`;
+      const tab = await openDeck({ script, stash: { at: Date.now(), slides: { two: MINE } } });
+      try {
+        assert.ok(await tab.waitFor(`!!(${button('Restore')})`, 5000));
+        await tab.click(...await middle(tab, button('Restore')));
+        assert.ok(await tab.waitFor(messageOnScreen('rejected this edit'), 6000));
+        assert.ok(await tab.evaluate(messageOnScreen('Keep this tab open')));
+        assert.ok(await stashed(tab));
+        assert.equal(await tab.waitFor('window.attempts > 1', 4300), false);
+        await tab.evaluate('window.saveFailure = 0');
+        await tab.click(...await middle(tab, button('Retry save')));
+        assert.ok(await until(() => fs.readFileSync(slideFile('two'), 'utf8').includes('Second, unsaved')));
+        assert.ok(await tab.waitFor(`localStorage.getItem(${stashKey}) === null`, 3000));
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
     it('keeps the unsaved edits for the next visit when the restore offer is dismissed with × or Escape', async () => {
       for (const how of ['button', 'Escape']) {
         const tab = await openDeck({ stash: { at: Date.now(), slides: { two: MINE } } });
@@ -2849,14 +4427,19 @@ describe('slides', { skip: skipFor('slides') }, () => {
       }
     });
 
-    it('marks a picture Decorative from Properties and brings its description back', async () => {
-      const tab = await openDeck();
+    it('marks a picture Decorative from Properties and brings its description back after reopening', async () => {
+      let tab = await openDeck();
       try {
         await tab.click(...(await middle(tab, `document.querySelector('[data-open-artifacts-mode="edit"] img')`)));
         const box = `[...document.querySelectorAll('[data-open-artifacts-properties] label')].find(l => l.textContent.startsWith('Decorative'))`;
         assert.ok(await tab.waitFor(box), 'no Decorative checkbox');
         await tab.click(...(await middle(tab, box)));
         assert.ok(await until(() => /alt="" data-alt="decorative"/.test(fs.readFileSync(file(), 'utf8'))), fs.readFileSync(file(), 'utf8'));
+        assert.match(fs.readFileSync(file(), 'utf8'), /data-alt-kept="A blue field"/);
+        await tab.close();
+        const picture = `document.querySelector('[data-open-artifacts-mode="edit"] img')`;
+        tab = await browser.load(`${deckUrl}#slide-~words`, { ready: picture });
+        await tab.click(...(await middle(tab, picture)));
         assert.ok(await tab.waitFor(`document.querySelector('[data-open-artifacts-properties]')?.textContent.includes('Uncheck Decorative to edit')`));
         await tab.click(...(await middle(tab, box)));
         assert.ok(await until(() => fs.readFileSync(file(), 'utf8').includes('alt="A blue field"')), fs.readFileSync(file(), 'utf8'));
@@ -2967,6 +4550,31 @@ describe('slides', { skip: skipFor('slides') }, () => {
       } finally {
         await tab.close();
       }
+    });
+
+    it('explains the two color axes and lifts the color input over a touch keyboard', async () => {
+      const tab = await openSelected(0);
+      const hex = `document.querySelector('[role="dialog"] input[aria-label="Hex color"]')`;
+      const custom = `[...document.querySelectorAll('[role="dialog"] [role="tab"]')].find(t => t.textContent.trim() === 'Custom')`;
+      const square = `document.querySelector('[role=slider][aria-label="Saturation and brightness"]')`;
+      try {
+        assert.ok(await tab.waitFor(fillField));
+        await tab.click(...await middle(tab, fillField));
+        assert.ok(await tab.waitFor(`${hex} || ${custom}`));
+        if (!(await tab.evaluate(`Boolean(${hex})`))) await tab.click(...await middle(tab, custom));
+        assert.ok(await tab.waitFor(`${square} && ${hex}`));
+        assert.match(await tab.evaluate(`${square}.getAttribute('aria-description') ?? ''`), /Left.*Right.*Up.*Down/i);
+        await tab.evaluate(`${square}.focus()`);
+        const text = `${square}.getAttribute('aria-valuetext')`;
+        const original = await tab.evaluate(text);
+        await tab.press('ArrowLeft', { shift: true });
+        assert.notEqual(await tab.evaluate(text), original);
+        await tab.evaluate(`${hex}.focus(); Object.defineProperty(visualViewport, 'height', {value: 372, configurable: true}); visualViewport.dispatchEvent(new Event('resize'))`);
+        assert.ok(await tab.waitFor(`${hex}?.getBoundingClientRect().bottom <= 372 && document.querySelector('[data-slide-workspace]').clientHeight === 372`, 3000));
+        await tab.evaluate("delete visualViewport.height; visualViewport.dispatchEvent(new Event('resize'))");
+        assert.ok(await tab.waitFor(`document.querySelector('[data-slide-workspace]').clientHeight === innerHeight`, 3000));
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
     });
 
     it('keeps the hex field after Enter, and ⌘Z there undoes the color in the deck', async () => {
@@ -3085,6 +4693,72 @@ describe('slides', { skip: skipFor('slides') }, () => {
         assert.ok(await tab.evaluate(`Boolean(${menuOpen})`), '⌘C closed the menu, as if Copy had run');
         await tab.press('Escape');
         assert.ok(await tab.waitFor(`!${menuOpen}`));
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    it('pastes a rich table from another app and offers table markup as well as text on copy', async () => {
+      const tab = await openDeck('grid');
+      try {
+        const target = '[data-open-artifacts-mode="edit"] table';
+        await tab.click(...(await middle(tab, stageNode(0))));
+        await tab.evaluate(`(() => {
+          const data = new DataTransfer();
+          data.setData('text/plain', 'Name\\tCount\\nOak\\t23');
+          data.setData('text/html', '<table><tr><th>Name</th><th>Count</th></tr><tr><td><b>Oak</b></td><td>23</td></tr></table>');
+          document.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData: data }));
+        })()`);
+        assert.ok(await tab.waitFor(`document.querySelectorAll('${target}').length === 2`, 5000), read('grid'));
+        const [text, html] = await tab.evaluate(`(() => {
+          const data = new DataTransfer();
+          document.body.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, clipboardData: data }));
+          return [data.getData('text/plain'), data.getData('text/html')];
+        })()`);
+        assert.equal(text, 'Name\tCount\nOak\t23');
+        assert.match(html, /<table[ >]/);
+        assert.match(html, /<b>Oak<\/b>/);
+        assert.ok(await until(() => read('grid').includes('<b>Oak</b>')), read('grid'));
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.close();
+      }
+    });
+
+    it('formats one table cell and moves between cells without adding lines or touching its neighbors', async () => {
+      const tab = await openDeck('grid');
+      try {
+        const cell = at => `document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-cell="${at}"]')`;
+        const typing = at => `${cell(at)} === document.activeElement && document.activeElement.isContentEditable`;
+        await tab.clickTimes(...(await middle(tab, cell('0:0'))), 2);
+        assert.ok(await tab.waitFor(typing('0:0')));
+        await tab.press('Tab');
+        assert.ok(await tab.waitFor(typing('0:1')));
+        await tab.press('Tab', { shift: true });
+        assert.ok(await tab.waitFor(typing('0:0')));
+        await tab.press('Enter');
+        assert.ok(await tab.waitFor(typing('1:0')));
+        const bold = `document.querySelector('[data-open-artifacts-format-bar] button[aria-label="Bold"]')`;
+        assert.ok(await tab.waitFor(bold, 5000), await tab.evaluate(`document.querySelector('[data-open-artifacts-format-bar]')?.textContent`));
+        await tab.evaluate(`new Promise(resolve => {
+          const button = ${bold};
+          let prior = null;
+          let remaining = 12;
+          const poll = () => {
+            const rect = button.getBoundingClientRect();
+            const place = [rect.left, rect.top, rect.width].join();
+            if (prior === place || --remaining === 0) return resolve();
+            prior = place;
+            requestAnimationFrame(poll);
+          };
+          requestAnimationFrame(poll);
+        })`);
+        await tab.click(...(await middle(tab, bold)));
+        assert.ok(await until(() => /font-weight:700[^>]*>A2<\//.test(read('grid'))), read('grid'));
+        assert.match(read('grid'), /<td>B2<\/td>/);
+        await tab.press('Enter', { meta: mac, ctrl: !mac });
+        assert.ok(await tab.waitFor('!document.activeElement?.isContentEditable'));
         assert.deepEqual(tab.problems, []);
       } finally {
         await tab.close();
@@ -3471,6 +5145,40 @@ describe('slides', { skip: skipFor('slides') }, () => {
         await follower.close();
         await leader.close();
       }
+    });
+
+    it('cycles only through visible presentation controls and keeps a real notes window in step until exit', async () => {
+      const tab = await openTab();
+      try {
+        await choose(tab, 'This window');
+        assert.ok(await tab.waitFor(onShow('cover'), 4000));
+        await tab.press('b');
+        assert.ok(await tab.waitFor(`document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('[data-presenter-blank]')`, 2500), 'the black screen is behind the slide');
+        await tab.press('b');
+        assert.ok(await tab.waitFor(`!document.querySelector('[data-presenter-blank]')`, 2500));
+        const inside = `${show}?.contains(document.activeElement)`;
+        const first = `${controls}.querySelector('button:not(:disabled)')`;
+        const last = `[...${controls}.querySelectorAll('button:not(:disabled)')].at(-1)`;
+        await tab.evaluate(`${last}.focus()`);
+        await tab.press('Tab');
+        assert.ok(await tab.evaluate(`${inside} && document.activeElement === ${first}`));
+        await tab.press('Tab', { shift: true });
+        assert.ok(await tab.evaluate(`${inside} && document.activeElement === ${last}`));
+        const notes = `${controls}.querySelector('button[aria-label^="Show speaker notes"]')`;
+        await tab.click(...await middle(tab, notes));
+        const note = "window.__opened?.document.querySelector('textarea')";
+        assert.ok(await tab.waitFor(`${note}?.value === 'Opening notes'`, 5000), 'expected a live notes popup');
+        const keyIn = (place, key) => tab.evaluate(`${place}.dispatchEvent(new window.__opened.KeyboardEvent('keydown', { key:'${key}', bubbles:true }))`);
+        await keyIn(note, 'End');
+        assert.ok(await tab.evaluate(`!!${onShow('cover')}`), 'arrows in the notes belong to the text');
+        await keyIn('window.__opened.document.body', 'End');
+        assert.ok(await tab.waitFor(`${onShow('end')} && ${note}?.value === ''`, 4000), 'the notes did not follow the new slide');
+        await keyIn('window.__opened.document.body', 'Home');
+        assert.ok(await tab.waitFor(`${onShow('cover')} && ${note}?.value === 'Opening notes'`, 4000));
+        await keyIn('window.__opened.document.body', 'Escape');
+        assert.ok(await tab.waitFor(`${not(show)} && window.__opened.closed`, 3000));
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
     });
 
     it('takes a press that only focuses the window as a wake-up, not a step', async () => {

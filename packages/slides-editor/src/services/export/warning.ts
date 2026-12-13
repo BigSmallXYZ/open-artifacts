@@ -5,6 +5,7 @@
  * it appears while the dialog is open, and what to say once it is gone.
  */
 
+import { uiFormat, uiText } from '../../i18n/locale.ts';
 import { slideList } from './notes.ts';
 import { ALL_SLIDES_ARRIVED, partialDownloadWords } from '../../lib/arrival-words.ts';
 
@@ -32,7 +33,7 @@ export function exportWarning(facts: WarningFacts): WarningPart[] {
   const parts: WarningPart[] = [];
   if (facts.writing) {
     const { written, planned, adding = true } = facts.writing;
-    const lead = adding ? 'The agent is still adding slides.' : 'Some slides haven’t been added.';
+    const lead = adding ? uiText('The agent is still adding slides.') : uiText('Some slides haven\u2019t been added.');
     parts.push({
       kind: 'writing',
       line: `${lead} ${partialDownloadWords(written, planned, adding).message}`,
@@ -45,9 +46,10 @@ export function exportWarning(facts: WarningFacts): WarningPart[] {
     const one = held.length === 1;
     parts.push({
       kind: 'held',
-      line: `${one ? 'Slide' : 'Slides'} ${slideList(held)} ${one ? 'has' : 'have'} errors and will be left out.`,
-      say: `${held.length} ${one ? 'slide' : 'slides'} will be left out.`,
-      cleared: 'Every slide can be included now.',
+      line: one ? uiFormat`Slide ${slideList(held)} has errors and will be left out.`
+        : uiFormat`Slides ${slideList(held)} have errors and will be left out.`,
+      say: one ? uiText('1 slide will be left out.') : uiFormat`${held.length} slides will be left out.`,
+      cleared: uiText('Every slide can be included now.'),
     });
   }
   return parts;

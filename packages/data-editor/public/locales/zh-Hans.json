@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "部分查看者可能缺少连接器。你可以在“来源”中共享访问权限。",
   "Whole artifact": "整个作品",
   "A comment can mention up to {1} people. Remove some mentions to post.": "每条评论最多可以提及 {1} 人。请移除一些提及后再发布。",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "每条评论最多可以提及 {1} 人。请移除一些提及后再保存。"
+  "A comment can mention up to {1} people. Remove some mentions to save.": "每条评论最多可以提及 {1} 人。请移除一些提及后再保存。",
+  "1 more video waiting.": "还有 1 个视频等待。",
+  "Cancelled. The video wasn’t added.": "已取消。未添加视频。",
+  "Couldn’t get this video under {1} MB. Trim it first.": "无法将此视频压缩至 {1} MB。请先修剪。",
+  "Couldn’t shrink this video. Trim or compress it first.": "无法缩小此视频。请先修剪或压缩。",
+  "Drag with the right button to pan": "右键拖动以平移",
+  "Scroll to zoom": "滚动缩放",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "滚轮在指针处缩放，无需 {1}。专为鼠标设计：触控板的双指滚动也会缩放。",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "此视频太长，无法放入 {1} MB。请将其修剪至约 {2} 或更小。",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "此视频已缩小以适应，但无法保留声音。若要保留声音，请将文件修剪或压缩至 {1} MB 以下，并使用该文件。",
+  "Videos can be up to {1} MB.": "视频最大可达 {1} MB。",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "超过 {1} MB 的视频无法添加。请先裁剪或压缩该视频。",
+  "a minute": "一分钟",
+  "two and a half minutes": "两分半钟",
+  "under a minute": "不到一分钟",
+  "{1} minutes": "{1} 分钟",
+  "{1} more videos waiting.": "还有 {1} 个视频等待。"
 }

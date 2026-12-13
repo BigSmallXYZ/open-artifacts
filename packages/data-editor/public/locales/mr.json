@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "काही जणांकडे कनेक्टर नसू शकतो. तुम्ही स्रोतांमधून तुमचा प्रवेश शेअर करू शकता.",
   "Whole artifact": "संपूर्ण कलाकृती",
   "A comment can mention up to {1} people. Remove some mentions to post.": "एका टिप्पणीमध्ये जास्तीत जास्त {1} लोकांचा उल्लेख करता येतो. पोस्ट करण्यासाठी काही उल्लेख काढा.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "एका टिप्पणीमध्ये जास्तीत जास्त {1} लोकांचा उल्लेख करता येतो. सेव्ह करण्यासाठी काही उल्लेख काढा."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "एका टिप्पणीमध्ये जास्तीत जास्त {1} लोकांचा उल्लेख करता येतो. सेव्ह करण्यासाठी काही उल्लेख काढा.",
+  "1 more video waiting.": "आणखी एक व्हिडिओ वाटत आहे.",
+  "Cancelled. The video wasn’t added.": "रद्द केले. व्हिडिओ जोडला गेला नाही.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "हे व्हिडिओ {1} MB च्या आत आणता आले नाही. त्याला प्रथम कापून टाका.",
+  "Couldn’t shrink this video. Trim or compress it first.": "हे व्हिडिओ लहान करता आले नाही. त्याला प्रथम कापून किंवा संपादित करा.",
+  "Drag with the right button to pan": "ड्रॅग करण्यासाठी उजव्या बटणाचा वापर करा",
+  "Scroll to zoom": "झूमसाठी स्क्रोल करा",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "व्हील बिंदूवर ज़ूम करते आहे {1} नशिवा. माऊससाठी बनवले: ट्रॅकपॅडवर दोन-फिंगर स्क्रॉलिंग देखील ज़ूम करते.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "हे व्हिडिओ {1} MB मध्ये बसण्यासाठी खूप लांब आहे. ते सुमारे {2} किंवा त्यापेक्षा कमी करण्यासाठी कापून टाका.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "हे व्हिडिओ बसण्यासाठी लहान केले गेले, परंतु त्याचा आवाज राखता आला नाही. आवाज राखण्यासाठी फाईलला {1} MB च्या आत कापून किंवा संपादित करा आणि त्या फाईलचा वापर करा.",
+  "Videos can be up to {1} MB.": "व्हिडिओ {1} MB पर्यंत असू शकतात.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "{1} MB पेक्षा जास्त असलेल्या व्हिडिओ जोडता येत नाहीत. प्रथम हे कापून किंवा संपादित करा.",
+  "a minute": "एक मिनिट",
+  "two and a half minutes": "दोन आणि अर्धा मिनिट",
+  "under a minute": "एका मिनिटापेक्षा कमी",
+  "{1} minutes": "{1} मिनिटे",
+  "{1} more videos waiting.": "आणखी {1} व्हिडिओ वाटत आहेत."
 }

@@ -22,6 +22,7 @@
  * selected text.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Popover as BasePopover } from '@base-ui/react/popover';
 import {
@@ -51,17 +52,24 @@ import {
   Underline,
   Unlink,
 } from 'lucide-react';
-import { LIMITS, isTextual, nodeAt, nodeHasMark, nodeUniformLink, resizeTable, setListKind, setNodeMark, tableColumns, toggleNodeMark, type NodePath, type SlideNode, type TableNode } from '@openartifactsai/slides-core';
+import { LIMITS, isTextual, nodeAt, nodeHasMark, nodeUniformLink, resizeTable, changeList, textSubject, setNodeMark, tableColumns, toggleNodeMark, type NodePath, type SlideNode, type TableNode } from '@openartifactsai/slides-core';
 import { Popover, cn, isComposingKey, toast } from '@openartifactsai/ui';
+import { alignTableColumns, cellStyle, fillTableCells, formatTableCells, tableMarkActive, toggleTableMark, type TableMark, type TableScope } from '@openartifactsai/slides-core';
+import { Crop, PaintBucket } from 'lucide-react';
+import { cropRefusal } from './stage/crop.ts';
+import { beginCrop } from './stage/crop-session.ts';
+import { usePickedLines } from '../state/started.ts';
+import { useTableScope } from '../state/table.ts';
 import { useSelectedNodes } from '../state/selection.ts';
 import { useUi } from '../state/ui.ts';
-import { useView } from '../state/view.ts';
+import { propertiesWanted, useView } from '../state/view.ts';
 import { ALIGN_KEYS, DISTRIBUTE_WORDS, alignRefusal, alignSelection, canChange, currentSlide, distributeSelection, patchSelectionStyle, selectionLockRefusal, updateSelection, type AlignEdge } from '../services/commands.ts';
 import { placeFloatingAcross, placeFloatingToolbar, stripMiddle, type StripSpot } from '../lib/floating.ts';
 import { isLinkKey } from '../lib/shortcut-keys.ts';
+import { openAddress } from '../services/location.ts';
 import { linkWords, normalizeLinkAddress } from '../lib/link-address.ts';
 import { linkPromptBox } from '../lib/link-prompt.ts';
-import { activeEditor, editorHasMark, editorSelectionCollapsed, editorSelectionHref, editorSelectionInLink, editorSelectionRange, editorCaretOffset, focusEditor, focusEditorAt, formatEditor, linkEditorSelection } from './TextEditor.tsx';
+import { activeEditor, sizeSelectedWords, editorHasMark, editorSelectionCollapsed, editorSelectionHref, editorSelectionInLink, editorSelectionRange, editorCaretOffset, focusEditor, focusEditorAt, formatEditor, linkEditorSelection } from './TextEditor.tsx';
 import { useStageGesture } from './stage/store.ts';
 import { ScaleStrip } from './ScaleStrip.tsx';
 import { useScale } from '../services/scale.ts';
@@ -91,10 +99,10 @@ const HANDLE_CLEARANCE = 16;
 const ICON = { className: 'size-4', strokeWidth: 1.75 } as const;
 
 const ALIGNS = [
-  ['left', 'Align left', AlignLeft],
-  ['center', 'Center', AlignCenter],
-  ['right', 'Align right', AlignRight],
-  ['justify', 'Justify', AlignJustify],
+  ['left', uiText('Align left'), AlignLeft],
+  ['center', uiText('Center'), AlignCenter],
+  ['right', uiText('Align right'), AlignRight],
+  ['justify', uiText('Justify'), AlignJustify],
 ] as const;
 
 type Align = (typeof ALIGNS)[number][0];
@@ -102,20 +110,20 @@ type Align = (typeof ALIGNS)[number][0];
 /** Aligning several elements to each other, in two rows: across, then down. */
 const ITEM_ALIGNS = [
   [
-    ['left', 'Align left', AlignStartVertical],
-    ['center', 'Align horizontal centers', AlignCenterVertical],
-    ['right', 'Align right', AlignEndVertical],
+    ['left', uiText('Align left'), AlignStartVertical],
+    ['center', uiText('Align horizontal centers'), AlignCenterVertical],
+    ['right', uiText('Align right'), AlignEndVertical],
   ],
   [
-    ['top', 'Align top', AlignStartHorizontal],
-    ['middle', 'Align vertical centers', AlignCenterHorizontal],
-    ['bottom', 'Align bottom', AlignEndHorizontal],
+    ['top', uiText('Align top'), AlignStartHorizontal],
+    ['middle', uiText('Align vertical centers'), AlignCenterHorizontal],
+    ['bottom', uiText('Align bottom'), AlignEndHorizontal],
   ],
 ] as const satisfies readonly (readonly (readonly [AlignEdge, string, unknown])[])[];
 
 /** True when a node has text the strip formats. */
 function hasText(node: SlideNode): boolean {
-  return isTextual(node) || node.kind === 'table';
+  return isTextual(textSubject(node)) || node.kind === 'table';
 }
 
 /** True when marks should go to the text selected in the editor. */
@@ -142,7 +150,7 @@ function TypeASize({ current, onPick }: { current: number | null; onPick: (size:
   const [typed, setTyped] = useState('');
   const { min, max } = FONT_SIZE_RANGE;
   const matches = sizesMatching(typed, [current ?? undefined], min, max);
-  const outOfRange = `Enter a whole number from ${new Intl.NumberFormat().format(min)} to ${new Intl.NumberFormat().format(max)}.`;
+  const outOfRange = uiFormat`Enter a whole number from ${new Intl.NumberFormat().format(min)} to ${new Intl.NumberFormat().format(max)}.`;
   const said = typed.trim() === '' ? null : matches[0] === undefined ? outOfRange : new Intl.NumberFormat().format(matches[0]);
   useEffect(() => {
     if (said !== null) announce(said);
@@ -151,8 +159,8 @@ function TypeASize({ current, onPick }: { current: number | null; onPick: (size:
     <div className="flex flex-col">
       <div className="px-1 pb-1">
         <TextInput
-          aria-label="Type a size"
-          placeholder="Type a size"
+          aria-label={uiText('Type a size')}
+          placeholder={uiText('Type a size')}
           inputMode="numeric"
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
@@ -165,7 +173,7 @@ function TypeASize({ current, onPick }: { current: number | null; onPick: (size:
           }}
         />
       </div>
-      <div role="group" aria-label="Type a size" className="max-h-60 overflow-y-auto">
+      <div role="group" aria-label={uiText('Type a size')} className="max-h-60 overflow-y-auto">
         {matches.length === 0 ? <p className="px-2.5 py-1 text-[12px] text-chrome-muted">{outOfRange}</p> : null}
         {matches.map((n) => (
           <ChromeMenuItem key={n} checked={n === current} onSelect={() => onPick(n)}>
@@ -180,7 +188,7 @@ function TypeASize({ current, onPick }: { current: number | null; onPick: (size:
 /** A line menu row's name: "— mixed" when only some of the selection has the line. */
 function lineLabel(name: string, on: readonly boolean[]): string {
   const base = name.replace(/ \(whole text box\)$/, '');
-  return on.some(Boolean) && !on.every(Boolean) ? `${base} — mixed` : name;
+  return on.some(Boolean) && !on.every(Boolean) ? uiFormat`${base} \u2014 mixed` : name;
 }
 
 /** Buttons of the strip must not take the focus (and the selection) from the text. */
@@ -243,7 +251,7 @@ function measureAnchor(paths: readonly NodePath[]): Anchor | null {
     top: Math.round(top),
     bottom: Math.round(bottom),
     // The top cards and the bottom toolbar float over the stage: stay between them.
-    band: { left: Math.round(s.left), right: Math.round(s.right), top: Math.round(s.top + CHROME_INSET + CHROME_CARD), bottom: Math.round(s.bottom - CHROME_CARD - CHROME_INSET) },
+    band: { left: Math.round(s.left), right: Math.round(s.right), top: Math.round(s.top + CHROME_INSET + CHROME_CARD + useView.getState().topExtra), bottom: Math.round(s.bottom - CHROME_CARD - CHROME_INSET) },
   };
 }
 
@@ -343,10 +351,12 @@ function FormatStrip(): ReactNode {
   const cropping = useView((s) => s.cropping);
   const gesturing = useStageGesture((s) => Boolean(s.move || s.draft || s.marquee || s.draw));
   const measuring = useStageGesture((s) => s.measuring);
-  //.
-  const showProperties = useView((s) => s.showProperties);
+  const picked = usePickedLines(s => s.picked);
+  const showProperties = useView(propertiesWanted);
   const scaleOn = useScale((s) => s.session !== null);
-  const visible = scaleOn || (!readOnly && canChange() && !showProperties && nodes.length > 0 && nodes.every(hasText) && tool === 'select' && !cropping && !gesturing);
+  const picture = nodes.length === 1 && nodes[0]?.kind === 'image';
+  const noCrop = slide && picture ? selectionLockRefusal() ?? cropRefusal(slide, paths[0]!) : null;
+  const visible = scaleOn || (!readOnly && canChange() && (!showProperties || !!textEdit?.cell || !!picked) && nodes.length > 0 && (picture || nodes.every(hasText)) && tool === 'select' && !cropping && !gesturing);
   const anchor = useAnchor(visible ? paths : null);
   const strip = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -399,10 +409,14 @@ function FormatStrip(): ReactNode {
     >
       {scaleOn ? (
         <ScaleStrip />
-      ) : nodes.length === 1 && nodes[0]!.kind === 'table' && !textEdit ? (
+      ) : picture ? (
+        <div className="pointer-events-auto rounded-control border border-line bg-surface p-1 shadow-popup" title={noCrop ?? uiText('Double-click the picture to crop')}>
+          <Button icon={<Crop className="size-4" />} disabled={!!noCrop} onClick={() => beginCrop(paths[0]!)}>{uiText('Crop')}</Button>
+        </div>
+      ) : nodes.length === 1 && nodes[0]!.kind === 'table' ? (
         <TableStrip table={nodes[0] as TableNode} path={paths[0]!} fold={fold} />
       ) : (
-        <Strip nodes={nodes} fold={fold} />
+        <Strip nodes={nodes.map(textSubject)} fold={fold} />
       )}
     </div>
   );
@@ -433,7 +447,7 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
 
   const mark = (key: 'b' | 'i' | 'u'): void => {
     if (onSelectedText()) formatEditor(key === 'b' ? 'bold' : key === 'i' ? 'italic' : 'underline');
-    else updateSelection(key === 'b' ? 'Bold' : key === 'i' ? 'Italic' : 'Underline', (node) => toggleNodeMark(node, key));
+    else updateSelection(key === 'b' ? uiText('Bold') : key === 'i' ? uiText('Italic') : uiText('Underline'), (node) => toggleNodeMark(node, key));
   };
   const markOn = (key: 'b' | 'i' | 'u'): boolean =>
     editing && activeEditor() ? editorHasMark(key === 'b' ? 'bold' : key === 'i' ? 'italic' : 'underline') : nodes.every((n) => nodeHasMark(n, key));
@@ -444,20 +458,20 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
   };
   const setList = (kind: 'ul' | 'ol' | null): void => {
     const caret = editing ? editorCaretOffset() : null;
-    updateSelection('List', (node) => (node.kind === 'text' || node.kind === 'list' ? setListKind(node, kind) : node));
+    updateSelection(uiText('List'), (node) => changeList(node, kind));
     refocusEditor(caret);
   };
 
   return (
-    <FoldToolbar aria-label="Text format" className="min-w-0" rowClassName="h-10 gap-0.5 px-1" fold {...fold} onMouseDown={keepTextFocus}>
+    <FoldToolbar moreLabel={uiText('More tools')} aria-label={uiText('Text format')} className="min-w-0" rowClassName="h-10 gap-0.5 px-1" fold {...fold} onMouseDown={keepTextFocus}>
       {textNode ? (
         <>
           <FoldGroup>
           <ChromeMenu
-            tip={{ label: 'Text style' }}
+            tip={{ label: uiText('Text style') }}
             trigger={
-              <ChromeButton aria-label="Text style" className="max-w-[148px] gap-0.5 pl-2 pr-1">
-                <span className="min-w-0 truncate">{styleMenu.options.find((o) => o.value === styleMenu.value)?.label ?? 'Custom'}</span>
+              <ChromeButton aria-label={uiText('Text style')} className="max-w-[148px] gap-0.5 pl-2 pr-1">
+                <span className="min-w-0 truncate">{styleMenu.options.find((o) => o.value === styleMenu.value)?.label ?? uiText('Custom')}</span>
                 <ChevronDown className="size-4 shrink-0 text-chrome-muted" strokeWidth={1.5} />
               </ChromeButton>
             }
@@ -478,7 +492,7 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
             <ChromeSubmenu
               label={
                 <span className="flex items-baseline gap-1.5">
-                  <span>Custom</span>
+                  <span>{uiText('Custom')}</span>
                   {textSize !== null ? <span className="text-[11px] tabular-nums text-chrome-muted">{new Intl.NumberFormat().format(textSize)} px</span> : null}
                 </span>
               }
@@ -487,7 +501,7 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
               <TypeASize
                 current={textSize}
                 onPick={(n) => {
-                  patchSelectionStyle('Font size', { 'font-size': `${n}px` });
+                  if (!sizeSelectedWords(n)) patchSelectionStyle(uiText('Font size'), { 'font-size': `${n}px` });
                   refocusEditor();
                 }}
               />
@@ -499,34 +513,34 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
       ) : null}
       <FoldGroup>
       <TextColor value={first.style.color ?? null} />
-      <Tip label="Bold" shortcut={`${MOD}B`}>
-        <ChromeButton square aria-label="Bold" pressed={markOn('b')} onClick={() => mark('b')}>
+      <Tip label={uiText('Bold')} shortcut={`${MOD}B`}>
+        <ChromeButton square aria-label={uiText('Bold')} pressed={markOn('b')} onClick={() => mark('b')}>
           <Bold {...ICON} />
         </ChromeButton>
       </Tip>
-      <Tip label="Italic" shortcut={`${MOD}I`}>
-        <ChromeButton square aria-label="Italic" pressed={markOn('i')} onClick={() => mark('i')}>
+      <Tip label={uiText('Italic')} shortcut={`${MOD}I`}>
+        <ChromeButton square aria-label={uiText('Italic')} pressed={markOn('i')} onClick={() => mark('i')}>
           <Italic {...ICON} />
         </ChromeButton>
       </Tip>
-      <Tip label="Underline" shortcut={`${MOD}U`}>
-        <ChromeButton square aria-label="Underline" pressed={markOn('u')} onClick={() => mark('u')}>
+      <Tip label={uiText('Underline')} shortcut={`${MOD}U`}>
+        <ChromeButton square aria-label={uiText('Underline')} pressed={markOn('u')} onClick={() => mark('u')}>
           <Underline {...ICON} />
         </ChromeButton>
       </Tip>
       <ChromeMenu
-        tip={{ label: 'Underline or strikethrough' }}
+        tip={{ label: uiText('Underline or strikethrough') }}
         trigger={
-          <ChromeButton aria-label="Underline or strikethrough" className="-ml-0.5 w-3 min-w-0 !px-0">
+          <ChromeButton aria-label={uiText('Underline or strikethrough')} className="-ml-0.5 w-3 min-w-0 !px-0">
             <ChevronDown className="size-3 text-chrome-muted" strokeWidth={1.5} />
           </ChromeButton>
         }
       >
         <ChromeMenuItem icon={<Underline className="size-4" />} checked={markOn('u')} keys={{ mod: true, key: 'U' }} onSelect={() => { mark('u'); refocusEditor(); }}>
-          {lineLabel('Underline', nodes.map((n) => nodeHasMark(n, 'u')))}
+          {lineLabel(uiText('Underline'), nodes.map((n) => nodeHasMark(n, 'u')))}
         </ChromeMenuItem>
         <ChromeMenuItem icon={<Strikethrough className="size-4" />} checked={struck.every(Boolean)} keys={{ mod: true, shift: true, key: 'X' }} onSelect={() => { strike(); refocusEditor(); }}>
-          {editing && activeEditor() ? 'Strikethrough' : lineLabel('Strikethrough (whole text box)', struck)}
+          {editing && activeEditor() ? uiText('Strikethrough') : lineLabel(uiText('Strikethrough (whole text box)'), struck)}
         </ChromeMenuItem>
       </ChromeMenu>
       <LinkButton node={single} />
@@ -534,9 +548,9 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
       <FoldDivider />
       <FoldGroup>
       <ChromeMenu
-        tip={{ label: 'Alignment' }}
+        tip={{ label: uiText('Alignment') }}
         trigger={
-          <ChromeButton aria-label="Alignment" className="gap-0 pl-1.5 pr-0.5">
+          <ChromeButton aria-label={uiText('Alignment')} className="gap-0 pl-1.5 pr-0.5">
             <AlignIcon {...ICON} />
             <ChevronDown className="size-3.5 text-chrome-muted" strokeWidth={1.5} />
           </ChromeButton>
@@ -548,7 +562,7 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
             checked={alignSame && align === value}
             icon={<Icon className="size-4" />}
             onSelect={() => {
-              patchSelectionStyle('Align', { 'text-align': value === 'left' ? undefined : value });
+              patchSelectionStyle(uiText('Align'), { 'text-align': value === 'left' ? undefined : value });
               refocusEditor();
             }}
           >
@@ -559,22 +573,22 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
       {nodes.length > 1 ? <AlignItems nodes={nodes} /> : null}
       {single && (single.kind === 'text' || single.kind === 'list') ? (
         <ChromeMenu
-          tip={{ label: 'List' }}
+          tip={{ label: uiText('List') }}
           trigger={
-            <ChromeButton aria-label="List" pressed={listKind !== null} className="gap-0 pl-1.5 pr-0.5">
+            <ChromeButton aria-label={uiText('List')} pressed={listKind !== null} className="gap-0 pl-1.5 pr-0.5">
               {listKind === 'ol' ? <ListOrdered {...ICON} /> : <List {...ICON} />}
               <ChevronDown className="size-3.5 text-chrome-muted" strokeWidth={1.5} />
             </ChromeButton>
           }
         >
           <ChromeMenuItem checked={listKind === null} onSelect={() => setList(null)}>
-            No list
+            {uiText('No list')}
           </ChromeMenuItem>
           <ChromeMenuItem checked={listKind === 'ul'} icon={<List className="size-4" />} onSelect={() => setList('ul')}>
-            Bulleted list
+            {uiText('Bulleted list')}
           </ChromeMenuItem>
           <ChromeMenuItem checked={listKind === 'ol'} icon={<ListOrdered className="size-4" />} onSelect={() => setList('ol')}>
-            Numbered list
+            {uiText('Numbered list')}
           </ChromeMenuItem>
         </ChromeMenu>
       ) : null}
@@ -591,8 +605,8 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
 function PropertiesButton(): ReactNode {
   const folded = useFolded();
   return (
-    <Tip label="Open the Properties panel" shortcut={`${MOD}\\`}>
-      <ChromeButton square aria-label="Properties" data-fold-more="" onClick={() => useView.getState().toggle('showProperties', true)}>
+    <Tip label={uiText('Open the Properties panel')} shortcut={`${MOD}\\`}>
+      <ChromeButton square aria-label={uiText('Properties')} data-fold-more="" onClick={() => useView.getState().toggle('showProperties', true)}>
         {folded ? <PanelRight {...ICON} /> : <Ellipsis {...ICON} />}
       </ChromeButton>
     </Tip>
@@ -617,32 +631,74 @@ function ColumnsIcon(): ReactNode {
   );
 }
 
-/** A selected table (not a cell being typed into): its rows and columns, then the actions. */
+const tableMarks = [
+  ['b', uiText('Bold'), 'bold', Bold],
+  ['i', uiText('Italic'), 'italic', Italic],
+  ['u', uiText('Underline'), 'underline', Underline],
+] as const;
+
+function tableFocus(scope: TableScope): readonly [number, number] {
+  if (!scope) return [0, 0];
+  if ('cell' in scope) return scope.cell;
+  return scope.axis === 'row' ? [scope.lines[0] ?? 0, 0] : [0, scope.lines[0] ?? 0];
+}
+
 function TableStrip({ table, path, fold }: { table: TableNode; path: NodePath; fold: StripFold }): ReactNode {
+  useSelectionTick();
+  const scope = useTableScope(path);
   const rows = table.rows.length;
   const cols = tableColumns(table);
+  const [r, c] = tableFocus(scope);
+  const style = table.rows[r]?.cells[c] ? cellStyle(table, r, c) : table.style;
+  const align = style['text-align'] ?? 'left';
+  const AlignIcon = ALIGNS.find(([position]) => position === align)?.[2] ?? AlignLeft;
+  const mark = (key: TableMark, command: 'bold' | 'italic' | 'underline', label: string): void => {
+    if (onSelectedText()) formatEditor(command);
+    else updateTable(path, label, t => toggleTableMark(t, scope, key));
+  };
   return (
-    <FoldToolbar aria-label="Table" className="min-w-0" rowClassName="h-10 gap-1 px-1" fold {...fold}>
+    <FoldToolbar moreLabel={uiText('More tools')} aria-label={uiText('Table')} className="min-w-0" rowClassName="h-10 gap-1 px-1" fold {...fold} onMouseDown={keepTextFocus}>
+      <FoldGroup>
+        <TextColor value={style.color ?? null} apply={color => updateTable(path, uiText('Text color'), t => formatTableCells(t, scope, { color }))} />
+        {tableMarks.map(([key, label, command, Icon]) => (
+          <Tip key={key} label={label} shortcut={`${MOD}${key.toUpperCase()}`}>
+            <ChromeButton square aria-label={label} pressed={onSelectedText() ? editorHasMark(command) : tableMarkActive(table, scope, key)} onClick={() => mark(key, command, label)}>
+              <Icon {...ICON} />
+            </ChromeButton>
+          </Tip>
+        ))}
+        {scope && 'cell' in scope ? <LinkButton node={null} /> : null}
+        <TextColor fill value={style.background ?? null} apply={color => updateTable(path, uiText('Cell fill'), t => fillTableCells(t, scope, color))} />
+        <ChromeMenu tip={{ label: uiText('Alignment') }} trigger={<ChromeButton square aria-label={uiText('Alignment')}><AlignIcon {...ICON} /></ChromeButton>}>
+          {ALIGNS.filter(([position]) => position !== 'justify').map(([position, label, Icon]) => (
+            <ChromeMenuItem key={position} icon={<Icon {...ICON} />} checked={align === position} onSelect={() => {
+              updateTable(path, uiText('Column alignment'), t => alignTableColumns(t, scope, position));
+              refocusEditor();
+            }}>{label}</ChromeMenuItem>
+          ))}
+        </ChromeMenu>
+      </FoldGroup>
+      <FoldDivider />
       <FoldGroup className="gap-1">
       <NumberInput
-        aria-label="Rows"
-        title="Rows. Fewer rows drop the bottom rows’ text (undoable)"
+        aria-label={uiText('Rows')}
+        title={uiText('Rows. Fewer rows drop the bottom rows\u2019 text (undoable)')}
         label={<RowsIcon />}
         value={rows}
         min={1}
         max={LIMITS.tableRows}
         className="w-[76px] shrink-0"
-        onCommit={(v) => v && v !== rows && updateTable(path, 'Table rows', (t) => resizeTable(t, v, tableColumns(t)))}
+        onCommit={(v) => v && v !== rows && updateTable(path, uiText('Table rows'), (t) => resizeTable(t, v, tableColumns(t)))}
       />
       <NumberInput
-        aria-label="Columns"
-        title="Columns. Fewer columns drop the rightmost columns’ text (undoable)"
+        aria-label={uiText('Columns')}
+        title={uiText('Columns. Fewer columns drop the rightmost columns\u2019 text (undoable)')}
         label={<ColumnsIcon />}
         value={cols}
         min={1}
         max={LIMITS.tableColumns}
         className="w-[76px] shrink-0"
-        onCommit={(v) => v && v !== cols && updateTable(path, 'Table columns', (t) => resizeTable(t, t.rows.length, v))}
+        onCommit={(v) => v && v !== cols && updateTable(path, uiText('Table columns'), (t) => resizeTable(t, t.rows.length, v))}
       />
       </FoldGroup>
       <FoldDivider />
@@ -658,8 +714,8 @@ function AlignItems({ nodes }: { nodes: SlideNode[] }): ReactNode {
   const refused = alignRefusal(nodes) ?? selectionLockRefusal();
   if (refused) {
     return (
-      <Tip label={`Align items. ${refused}`}>
-        <ChromeButton square aria-label="Align items" disabled>
+      <Tip label={uiFormat`Align items. ${refused}`}>
+        <ChromeButton square aria-label={uiText('Align items')} disabled>
           <AlignStartVertical {...ICON} />
         </ChromeButton>
       </Tip>
@@ -667,9 +723,9 @@ function AlignItems({ nodes }: { nodes: SlideNode[] }): ReactNode {
   }
   return (
     <ChromeMenu
-      tip={{ label: 'Align items' }}
+      tip={{ label: uiText('Align items') }}
       trigger={
-        <ChromeButton aria-label="Align items" className="gap-0 pl-1.5 pr-0.5">
+        <ChromeButton aria-label={uiText('Align items')} className="gap-0 pl-1.5 pr-0.5">
           <AlignStartVertical {...ICON} />
           <ChevronDown className="size-3.5 text-chrome-muted" strokeWidth={1.5} />
         </ChromeButton>
@@ -699,7 +755,8 @@ function AlignItems({ nodes }: { nodes: SlideNode[] }): ReactNode {
 }
 
 /** Text color: of the selected text while typing, else of the element. */
-function TextColor({ value }: { value: string | null }): ReactNode {
+function TextColor({ value, apply, fill }: { value: string | null; apply?: (color?: string) => void; fill?: boolean }): ReactNode {
+  const label = fill ? uiText('Cell fill') : uiText('Text color');
   const groups = useColorGroups();
   const [open, setOpen] = useState(false);
   return (
@@ -712,8 +769,8 @@ function TextColor({ value }: { value: string | null }): ReactNode {
         if (!next) refocusEditor();
       }}
       trigger={
-        <ChromeButton square aria-label="Text color" title="Text color" className="flex-col gap-0">
-          <span className="text-[14px] font-semibold leading-none">A</span>
+        <ChromeButton square aria-label={label} title={label} className="flex-col gap-0">
+          {fill ? <PaintBucket {...ICON} /> : <span className="text-[14px] font-semibold leading-none">A</span>}
           <span className="mt-0.5 h-[3px] w-4 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]" style={{ background: value ?? 'currentColor' }} />
         </ChromeButton>
       }
@@ -722,18 +779,21 @@ function TextColor({ value }: { value: string | null }): ReactNode {
         <ColorPanel
           value={value}
           groups={groups}
+          allowNone={fill}
           onClose={() => {
             setOpen(false);
             refocusEditor();
           }}
           onPick={(color) => {
+            if (fill) return apply?.(color ?? undefined);
             if (!color) return;
             if (onSelectedText()) {
               // Coloring a run puts focus back in the text, so the popover
               // closes with it: otherwise Escape would end the edit under it.
               formatEditor('foreColor', color);
               setOpen(false);
-            } else patchSelectionStyle('Text color', { color }, { coalesce: 'text-color' });
+            } else if (apply) apply(color);
+            else patchSelectionStyle(uiText('Text color'), { color }, { coalesce: 'text-color' });
           }}
         />
       </div>
@@ -775,7 +835,7 @@ function LinkFields({ node, onDone, draft }: { node: SlideNode | null; onDone: (
     if (onSelectedText() || editorSelectionInLink()) linkEditorSelection(address);
     else {
       if (changedMeanwhile()) return;
-      updateSelection('Link', (n) => setNodeMark(n, 'href', address));
+      updateSelection(uiText('Link'), (n) => setNodeMark(n, 'href', address));
     }
     onDone('saved');
   };
@@ -791,7 +851,7 @@ function LinkFields({ node, onDone, draft }: { node: SlideNode | null; onDone: (
   const remove = (): void => {
     if (activeEditor()) formatEditor('unlink');
     else if (changedMeanwhile()) return;
-    else updateSelection('Remove link', (n) => setNodeMark(n, 'href', undefined));
+    else updateSelection(uiText('Remove link'), (n) => setNodeMark(n, 'href', undefined));
     onDone('saved');
   };
   const openOff = address ? null : typed ? linkWords.invalid : linkWords.openOff;
@@ -835,7 +895,7 @@ function LinkFields({ node, onDone, draft }: { node: SlideNode | null; onDone: (
           title={openOff ?? linkWords.open}
           disabled={openOff !== null}
           onClick={() => {
-            if (address) window.open(address, '_blank', 'noopener,noreferrer');
+            if (address) openAddress(address);
           }}
         >
           <ArrowUpRight {...ICON} />
@@ -845,7 +905,7 @@ function LinkFields({ node, onDone, draft }: { node: SlideNode | null; onDone: (
             <Unlink {...ICON} />
           </ChromeButton>
         ) : null}
-        <ChromeButton square aria-label={linkWords.save} title={`${linkWords.save} (Enter)`} disabled={problem !== null || typed === ''} onClick={save}>
+        <ChromeButton square aria-label={linkWords.save} title={uiFormat`${linkWords.save} (Enter)`} disabled={problem !== null || typed === ''} onClick={save}>
           <Check {...ICON} />
         </ChromeButton>
       </div>
@@ -894,7 +954,7 @@ function LinkButton({ node }: { node: SlideNode | null }): ReactNode {
       onOpenChange={(next) => {
         if (next && !typing && current !== undefined) {
           // A selected element's link button takes its link off.
-          updateSelection('Remove link', (n) => setNodeMark(n, 'href', undefined));
+          updateSelection(uiText('Remove link'), (n) => setNodeMark(n, 'href', undefined));
           return;
         }
         if (next) {
@@ -906,7 +966,7 @@ function LinkButton({ node }: { node: SlideNode | null }): ReactNode {
         refocusEditor();
       }}
       trigger={
-        <ChromeButton square aria-label="Link" title={`${tip} (${MOD}K)`} pressed={Boolean(current)} data-fold-keep="">
+        <ChromeButton square aria-label={uiText('Link')} title={uiFormat`${tip} (${MOD}K)`} pressed={Boolean(current)} data-fold-keep="">
           <Link2 {...ICON} />
         </ChromeButton>
       }
@@ -970,7 +1030,7 @@ function LinkPrompt(): ReactNode {
     >
       <BasePopover.Portal>
         <BasePopover.Positioner anchor={anchor} side="top" align="start" sideOffset={8} collisionPadding={8} className="z-[1000]">
-          <BasePopover.Popup aria-label="Link" finalFocus={false} className={cn(POPUP_LOOK, 'p-3')}>
+          <BasePopover.Popup aria-label={uiText('Link')} finalFocus={false} className={cn(POPUP_LOOK, 'p-3')}>
             <LinkFields
               node={nodes.length === 1 ? nodes[0]! : null}
               draft={promptDraft}

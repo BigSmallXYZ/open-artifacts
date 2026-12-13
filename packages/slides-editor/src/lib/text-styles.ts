@@ -5,6 +5,7 @@
  * element in it.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   familyList,
   matchTextStyle,
@@ -84,6 +85,7 @@ export function walkText(slide: Slide, visit: (node: TextNode, family: string) =
     for (const node of nodes) {
       const family = firstFamily(node.style['font-family']) || inherited;
       if (node.kind === 'box') walk(node.children, family);
+      else if (node.kind === 'shape' && node.label) walk([node.label], family);
       else if (node.kind === 'text') visit(node, family);
     }
   };
@@ -97,15 +99,18 @@ const keyOf = (look: TextLook): string =>
 export const textStyleKey = keyOf;
 
 /** The deck's styles, by role (in the menu's order), then larger first. */
-export function deckTextStyles(slides: readonly Slide[]): (DeckTextStyle & { key: string })[] {
-  const found = new Map<string, TextLook & { count: number }>();
+export function deckTextStyles(slides: readonly Slide[]): (DeckTextStyle & { key: string; first: string })[] {
+  // Editing the style changes its key and can move the row. Keep the opened controls on its first member.
+  const found = new Map<string, TextLook & { count: number; first: string }>();
   for (const slide of slides) {
+    let ordinal = 0;
     walkText(slide, (node, family) => {
+      const first = `${slide.id}:${ordinal++}`;
       const look = lookOf(node, family);
       const key = keyOf(look);
       const had = found.get(key);
       if (had) had.count += 1;
-      else found.set(key, { ...look, count: 1 });
+      else found.set(key, { ...look, count: 1, first });
     });
   }
   const sorted = [...found].sort(([, a], [, b]) => TEXT_STYLE_IDS.indexOf(a.role) - TEXT_STYLE_IDS.indexOf(b.role) || b.fontSize - a.fontSize || b.count - a.count);
@@ -122,14 +127,14 @@ const shown = (value: number): string => String(Math.round(value * 100) / 100);
 /** A style's name: "Body", or "Body (2)" for the second style of a role. */
 export function textStyleName(style: Pick<DeckTextStyle, 'role' | 'id'>): string {
   const number = /-(\d+)$/.exec(style.id)?.[1];
-  const name = TEXT_STYLE_NAMES[style.role];
+  const name = uiText(TEXT_STYLE_NAMES[style.role]);
   return number ? `${name} (${number})` : name;
 }
 
 /** "Semibold", "Bold italic". */
 export const faceName = (style: Pick<TextLook, 'fontWeight' | 'italic'>): string => variantLabel({ weight: style.fontWeight, italic: style.italic });
 
-const caseName = (value: TextCase): string => (value === 'uppercase' ? 'Uppercase' : value === 'lowercase' ? 'Lowercase' : value === 'capitalize' ? 'Capitalize' : 'As typed');
+const caseName = (value: TextCase): string => (value === 'uppercase' ? uiText('Uppercase') : value === 'lowercase' ? uiText('Lowercase') : value === 'capitalize' ? uiText('Capitalize') : uiText('As typed'));
 
 /** What tells a style apart from others of its role, size and face, as few details as do it ([] when nothing like it). */
 export function textStyleDetail(style: DeckTextStyle, all: readonly DeckTextStyle[], familyLabel: (family: string) => string): string[] {
@@ -137,8 +142,8 @@ export function textStyleDetail(style: DeckTextStyle, all: readonly DeckTextStyl
   if (alike.length < 2) return [];
   const details: ((s: DeckTextStyle) => string)[] = [
     (s) => familyLabel(s.family),
-    (s) => `Line height ${shown(s.lineHeight)}`,
-    (s) => `Letter spacing ${shown(s.letterSpacing)} px`,
+    (s) => uiFormat`Line height ${shown(s.lineHeight)}`,
+    (s) => uiFormat`Letter spacing ${shown(s.letterSpacing)} px`,
     (s) => caseName(s.textTransform),
   ];
   // The smallest set of details, earliest first, that no other alike style shares in full.
@@ -154,17 +159,17 @@ export function textStyleDetail(style: DeckTextStyle, all: readonly DeckTextStyl
 
 /** The style's screen-reader name: "Body (2), Regular, 32 px, Line height 1.6". */
 export function textStyleTitle(style: DeckTextStyle, detail: readonly string[]): string {
-  const base = `${textStyleName(style)}, ${faceName(style)}, ${shown(style.fontSize)} px`;
+  const base = uiFormat`${textStyleName(style)}, ${faceName(style)}, ${shown(style.fontSize)} px`;
   return detail.length > 0 ? `${base}, ${detail.join(', ')}` : base;
 }
 
 /** The style's summary: "Regular · 32 px", or its telling details and size. */
 export function textStyleSummary(style: DeckTextStyle, detail: readonly string[]): string {
-  return detail.length > 0 ? `${detail.join(' · ')} · ${shown(style.fontSize)} px` : `${faceName(style)} · ${shown(style.fontSize)} px`;
+  return detail.length > 0 ? uiFormat`${detail.join(' \u00b7 ')} \u00b7 ${shown(style.fontSize)} px` : uiFormat`${faceName(style)} \u00b7 ${shown(style.fontSize)} px`;
 }
 
 /** The section's summary: "5 styles". */
-export const textStylesCount = (count: number): string => (count === 1 ? '1 style' : `${count} styles`);
+export const textStylesCount = (count: number): string => (count === 1 ? uiText('1 style') : uiFormat`${count} styles`);
 
 /** A change to a style. */
 export type TextStylePatch = Partial<Pick<TextLook, 'fontWeight' | 'italic' | 'fontSize' | 'lineHeight' | 'letterSpacing'>> & { stack?: string };
@@ -199,6 +204,10 @@ export function restyleText(slide: Slide, key: string, patch: TextStylePatch): S
       if (node.kind === 'box') {
         const children = walk(node.children, family);
         return children.every((child, i) => child === node.children[i]) ? node : { ...node, children };
+      }
+      if (node.kind === 'shape' && node.label) {
+        const label = walk([node.label], family)[0] as typeof node.label;
+        return label === node.label ? node : { ...node, label };
       }
       if (node.kind !== 'text' || keyOf(lookOf(node, family)) !== key) return node;
       changed = true;

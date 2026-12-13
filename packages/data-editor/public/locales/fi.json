@@ -975,5 +975,21 @@
   "Some viewers may be missing a connector. You can share your access in Sources.": "Joiltakin katselijoilta saattaa puuttua yhdistin. Voit jakaa käyttöoikeutesi kohdassa Lähteet.",
   "Whole artifact": "Koko työ",
   "A comment can mention up to {1} people. Remove some mentions to post.": "Kommentissa voi mainita enintään {1} henkilöä. Poista mainintoja ennen julkaisua.",
-  "A comment can mention up to {1} people. Remove some mentions to save.": "Kommentissa voi mainita enintään {1} henkilöä. Poista mainintoja ennen tallennusta."
+  "A comment can mention up to {1} people. Remove some mentions to save.": "Kommentissa voi mainita enintään {1} henkilöä. Poista mainintoja ennen tallennusta.",
+  "1 more video waiting.": "Yksi video odottaa.",
+  "Cancelled. The video wasn’t added.": "Peruutettu. Videota ei lisätty.",
+  "Couldn’t get this video under {1} MB. Trim it first.": "Videota ei saatu alle {1} MB:n. Leikkaa se ensin.",
+  "Couldn’t shrink this video. Trim or compress it first.": "Tätä videota ei voitu pienentää. Leikkaa tai purista se ensin.",
+  "Drag with the right button to pan": "Vedä oikealla painikkeella panoraamataksesi",
+  "Scroll to zoom": "Zoomaa vierittämällä",
+  "The wheel zooms at the pointer without {1}. Made for a mouse: two-finger scrolling on a trackpad zooms too.": "Pyörä zoomaa osoittimen kohdalle ilman {1}. Tehdyt hiirelle: kahden sormen vieritys trackpadilla zoomaa myös.",
+  "This video is too long to fit in {1} MB. Trim it to about {2} or less.": "Tämä video on liian pitkä mahtuakseen {1} MB:n sisään. Leikkaa se noin {2} tai lyhyemmäksi.",
+  "This video was shrunk to fit, but its sound couldn’t be kept. To keep the sound, trim or compress the file to under {1} MB and use that file instead.": "Tämä video on pienennetty mahtumaan, mutta ääntä ei voitu säilyttää. Äänen säilyttämiseksi leikkaa tai purista tiedosto alle {1} MB:n ja käytä sitä tiedostoa.",
+  "Videos can be up to {1} MB.": "Videot voivat olla enintään {1} MB:n kokoisia.",
+  "Videos over {1} MB can’t be added. Trim or compress this one first.": "Yli {1} MB:n videot eivät voi lisätä. Leikkaa tai purista tämä ensin.",
+  "a minute": "minuutti",
+  "two and a half minutes": "kaksi ja puoli minuuttia",
+  "under a minute": "alle minuutti",
+  "{1} minutes": "{1} minuuttia",
+  "{1} more videos waiting.": "{1} videota odottaa."
 }

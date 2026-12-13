@@ -3,6 +3,7 @@
  * set of sizes, kept on this device, and says the new size.
  */
 
+import { uiText } from '../../i18n/locale.ts';
 import { useState, type ReactNode } from 'react';
 import { Minus, Plus, Type } from 'lucide-react';
 import { Button } from '@openartifactsai/ui';
@@ -64,12 +65,12 @@ export function NotesSizeControl({ size, onSize }: { size: number; onSize(size: 
     setSaid(notesSizeWords(next));
   };
   return (
-    <span role="group" aria-label="Notes text size" data-notes-size="" className="inline-flex flex-none items-center gap-1">
-      <StepButton label="Make text smaller" off={notesSizeStep(size, -1) === undefined} onPress={() => step(-1)}>
+    <span role="group" aria-label={uiText('Notes text size')} data-notes-size="" className="inline-flex flex-none items-center gap-1">
+      <StepButton label={uiText('Make text smaller')} off={notesSizeStep(size, -1) === undefined} onPress={() => step(-1)}>
         <Minus className="size-3.5" />
       </StepButton>
       <Type className="size-4 opacity-60" aria-hidden />
-      <StepButton label="Make text larger" off={notesSizeStep(size, 1) === undefined} onPress={() => step(1)}>
+      <StepButton label={uiText('Make text larger')} off={notesSizeStep(size, 1) === undefined} onPress={() => step(1)}>
         <Plus className="size-3.5" />
       </StepButton>
       <span role="status" className="sr-only">
