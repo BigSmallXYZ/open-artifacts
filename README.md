@@ -136,8 +136,9 @@ working, and its runtime keeps updating, until you switch. To switch, run `open-
 uninstall it and install `open-artifacts` as above; [Switching from the `open-artifact` plugin](plugins/README.md#switching-from-the-open-artifact-plugin) has the
 details, and each app's guide the commands.
 
-In DeepSeek Harness, use **Update** on the Open Artifacts page when a new version is offered. If you previously
+In DeepSeek Harness, use **Update** on the Open Artifacts page to update the plugin. If you previously
 linked a local checkout, remove the linked plugin in Plugins and add `dsh-open-artifacts` from npm.
+You can leave the plugin enabled when installing a DeepSeek Harness desktop update.
 
 In a new session, try one of these prompts.
 
