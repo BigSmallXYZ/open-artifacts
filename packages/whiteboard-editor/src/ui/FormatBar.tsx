@@ -2,7 +2,7 @@
  * The format controls of the typing bar: what the selection bar shows in
  * place of its usual commands while text is edited in place. Bold and
  * italic (pressed when all of the selection has them), a link (⌘K too),
- * and a bulleted list; the selection bar puts them among the element's own
+ * and a list style; the selection bar puts them among the element's own
  * controls (kind, size, color, alignment, fill, lock and the rest).
  *
  * The link control turns the whole bar into a web address field for the
@@ -17,23 +17,21 @@
  *
  * Given a `whole` item (one note, shape or text selected, not being typed
  * into), the same controls act on all of its text: bold and italic toggle
- * the mark over the whole text; link and bullets start editing with all of
- * the text selected, then run as they would while typing.
+ * the mark over the whole text; the link field starts editing with all of the
+ * text selected, and a list choice applies to all its lines.
  */
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
-import { Bold, Italic, Link2, List, LocateFixed } from 'lucide-react';
+import { LocateFixed } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_TEXT_PROFILE, MAX_TEXT_CHARS, anchorTitle, elementAnchor, elementAnchorId, textProfileForElement, type InlineToken } from '@openartifactsai/whiteboard-core';
 import { markCoverage, markDisabledReason, type RichTextItem } from '../elements/mark-across.ts';
 import {
-  LIST_PRESS_EVENT,
   LINK_CHORD_EVENT,
   captureLinkTarget,
   editableRootOfRange,
   linkEditCostInRange,
   linkSelectionTo,
-  needsWholeBulletToggle,
   readSelectionFormat,
   relinkLink,
   toggleInlineStyle,
@@ -60,6 +58,8 @@ import { selectionEditable, typeIntoWhole } from '../services/whole-text.ts';
 import { useBoard } from '../state/board.ts';
 import { useSelection } from '../state/selection.ts';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuLabel, ToolButton, type ChromeSide } from './chrome.tsx';
+import { SelectionIcon } from './SelectionIcon.tsx';
+import { ListPicker } from './ListPicker.tsx';
 import { LineMarksControl } from './LineMarks.tsx';
 
 /** Said when a link field opens: on a link, or on none. */
@@ -70,10 +70,10 @@ export const LINK_FIELD_MESSAGES = {
 
 /** The format buttons, for the selection bar to place. */
 export interface FormatControls {
-  /** Bold, italic and link. */
+  /** Bold, italic and the underline/strikethrough control. */
   marks: ReactNode[];
-  /** The bulleted list button (none when it cannot work here). */
-  bullets: ReactNode;
+  list: ReactNode;
+  link: ReactNode;
 }
 
 /** Props of {@link FormatBar}. */
@@ -82,11 +82,7 @@ export interface FormatBarProps {
   side: ChromeSide;
   /** Whether a table cell is being edited. */
   cell: boolean;
-  /**
-   * The selected item when its text is not being typed: the controls then
-   * work on all of its text (bold and italic at once; link and bullets
-   * start typing with everything selected, then act).
-   */
+  /** Outside editing, the controls apply to all the text of the selected item. */
   whole?: RichTextItem;
   /** Lays the bar out around the format buttons (not called while the link field shows). */
   children(controls: FormatControls): ReactNode;
@@ -174,42 +170,34 @@ function wholeControls(item: RichTextItem, side: ChromeSide): FormatControls {
         tip={reason !== '' ? reason : undefined}
         tipSide={side}
         shortcut={chordLabel(mark === 'bold' ? 'B' : 'I')}
-        icon={mark === 'bold' ? <Bold aria-hidden="true" /> : <Italic aria-hidden="true" />}
+        icon={<SelectionIcon name={mark} />}
         pressed={markCoverage(item.text, profile, mark).all}
         disabled={!marksOn || reason !== ''}
         onClick={() => toggleSelectionMark(mark)}
       />
     );
   };
-  const bulleted = blocks.length > 0 && blocks.every((block) => block.kind === 'ul');
   const line = (mark: 'underline' | 'strike') => ({ pressed: markCoverage(item.text, profile, mark).all, onClick: () => void toggleSelectionMark(mark) });
   return {
     marks: [
       markButton('bold'),
       markButton('italic'),
       marksOn ? <LineMarksControl key="lines" side={side} keys="both" name="whole-lines" underline={line('underline')} strike={line('strike')} /> : null,
+    ],
+    link: (
       <ToolButton
         key="link"
         label={uiText("Link")}
         data-fold-keep=""
         tip={links[0] !== undefined ? uiFormat`Edit the link to ${visibleLinkHref(links[0])}` : words ? uiText('Link the whole text') : uiText('Add a link')}
         tipSide={side}
-        icon={<Link2 aria-hidden="true" />}
+        icon={<SelectionIcon name="link" />}
         pressed={links.length > 0}
         disabled={!marksOn}
         onClick={() => typeIntoWhole(item.id, () => document.dispatchEvent(new CustomEvent(LINK_CHORD_EVENT)))}
-      />,
-    ],
-    bullets: profile.lists ? (
-      <ToolButton
-        key="bullets"
-        label={uiText("Bulleted list")}
-        tipSide={side}
-        icon={<List aria-hidden="true" />}
-        pressed={bulleted}
-        onClick={() => typeIntoWhole(item.id, (root) => root.dispatchEvent(new CustomEvent(LIST_PRESS_EVENT)))}
       />
-    ) : null,
+    ),
+    list: profile.lists ? <ListPicker key="list" whole={item} side={side} /> : null,
   };
 }
 
@@ -452,7 +440,7 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
   const editable = selectionEditable();
   const marksOn = editable?.dataset.marks === 'on';
   const locks: MarkLocks = { bold: !marksOn || editable?.hasAttribute('data-bold-off') === true, italic: !marksOn, lines: !marksOn };
-  const format = editable ? readSelectionFormat(document, locks) : { allBold: false, allItalic: false, allUnder: false, allStruck: false, ul: false, ol: false };
+  const format = editable ? readSelectionFormat(document, locks) : { allBold: false, allItalic: false, allUnder: false, allStruck: false };
   const links = editable ? (captureLinkTarget(document)?.chips ?? []) : [];
   const selection = document.getSelection();
   const linkTip = links[0]
@@ -468,7 +456,7 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
       label={MARK_LABELS[mark]}
       tipSide={side}
       shortcut={chordLabel(mark === 'bold' ? 'B' : 'I')}
-      icon={mark === 'bold' ? <Bold aria-hidden="true" /> : <Italic aria-hidden="true" />}
+      icon={<SelectionIcon name={mark} />}
       pressed={mark === 'bold' ? format.allBold : format.allItalic}
       disabled={editable === null || locks[mark]}
       onClick={() => {
@@ -484,9 +472,6 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
       bump();
     },
   });
-  const wholeBullets = editable !== null && needsWholeBulletToggle(editable);
-  const bulletsShown = editable?.hasAttribute('data-lists') === true && !(wholeBullets && cell);
-
   return children({
     marks: [
       markButton('bold'),
@@ -494,6 +479,8 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
       editable !== null && marksOn ? (
         <LineMarksControl key="lines" side={side} keys="both" name="text-lines" underline={line('underline')} strike={line('strike')} onMenuClosed={() => editable.focus({ preventScroll: true })} />
       ) : null,
+    ],
+    link: (
       <ToolButton
         key="link"
         label={uiText("Link")}
@@ -501,25 +488,12 @@ export function FormatBar({ side, cell, whole, children }: FormatBarProps): Reac
         tip={linkTip}
         tipSide={side}
         shortcut={chordLabel('K')}
-        icon={<Link2 aria-hidden="true" />}
+        icon={<SelectionIcon name="link" />}
         pressed={links.length > 0}
         disabled={editable === null || !marksOn}
         onClick={startLinking}
-      />,
-    ],
-    bullets: bulletsShown ? (
-      <ToolButton
-        key="bullets"
-        label={uiText("Bulleted list")}
-        tipSide={side}
-        shortcut={chordLabel('8', true)}
-        icon={<List aria-hidden="true" />}
-        pressed={format.ul}
-        onClick={() => {
-          editable?.dispatchEvent(new CustomEvent(LIST_PRESS_EVENT));
-          bump();
-        }}
       />
-    ) : null,
+    ),
+    list: <ListPicker key="list" cell={cell} side={side} />,
   });
 }

@@ -6189,6 +6189,65 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await p.press('Enter');
     };
 
+    it('keeps the selection bar carets clear of their icons with a mouse and on touch', async () => {
+      const { board } = makeBoard('whiteboard-carets', { box: { type: 'shape', kind: 'rect', x: 0, y: 0, w: 180, h: 90, color: 'gray', size: 'body', text: 'Box' } });
+      const p = await openBoard(board);
+      const bar = '[data-wb-bar="selection"]';
+      const measure = `(() => {
+        const strip = ${at(bar)};
+        const controls = [...strip.querySelectorAll('button')].filter(b => b.querySelector('svg + [data-caret]'));
+        return [strip.offsetHeight, ...controls.map(button => {
+          const [icon, caret] = [...button.querySelectorAll('svg')].map(s => s.getBoundingClientRect());
+          return [button.getAttribute('aria-label').split(':')[0], button.offsetWidth, caret.left - icon.right,
+            (caret.top + caret.bottom - icon.top - icon.bottom) / 2];
+        })];
+      })()`;
+      try {
+        await selectBox(p, 'box');
+        assert.ok(await p.waitFor(at(bar + ' [data-wb-lines="whole-lines-underline"]')));
+        assert.deepEqual(await p.evaluate(measure), [36, ['Kind', 40, 1, 0], ['List', 40, 1, 0], ['Alignment', 40, 1, 0]]);
+        await p.click(...await p.evaluate(center(bar + ' button[aria-label^="Kind:"] [data-caret]')));
+        assert.ok(await p.waitFor(at('[role=dialog][aria-label="Kind"]')), 'the caret is part of the kind button');
+        await p.press('Escape');
+        await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+        assert.ok(await p.waitFor(`!${at(bar + ' [data-wb-lines="whole-lines-underline"]')} && ${at(bar + ' [data-fold-more]')}`));
+        assert.deepEqual(await p.evaluate(measure), [44, ['Kind', 42, 4, 0], ['Underline or strikethrough', 42, 4, 0], ['List', 42, 4, 0], ['Alignment', 42, 4, 0]]);
+        await p.cdp('Emulation.setDeviceMetricsOverride', { width: 340, height: 640, deviceScaleFactor: 1, mobile: true });
+        const row = at(bar + ' [data-fold-row]');
+        assert.ok(await p.waitFor(`${row}.clientWidth <= 324 && ${row}.scrollWidth > ${row}.clientWidth && !${at(bar + ' [data-fold-toggle]')}`), 'a narrow touch strip scrolls');
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); await run.run(['stop', board]); }
+    });
+
+    it('sets and clears list styles from the selection bar on a shape and during typing', async () => {
+      const { board, saved } = makeBoard('whiteboard-list-picker', { box: { type: 'shape', kind: 'rect', x: 0, y: 0, w: 200, h: 140, color: 'gray', text: 'One\n**Two**' } });
+      const p = await openBoard(board);
+      const list = '[data-wb-bar="selection"] button[aria-label="List"]';
+      const option = name => `[role=dialog][aria-label="List"] button[aria-label="${name}"]`;
+      const pick = async name => {
+        await clickOn(p, at(list), 'List');
+        await clickOn(p, at(option(name)), name);
+        assert.ok(await p.waitFor(`!${at(option(name))}`));
+      };
+      try {
+        await selectBox(p, 'box');
+        await pick('Numbered list');
+        assert.ok(await until(() => saved('box').text === '1. One\n2. **Two**'), saved('box').text);
+        assert.ok(await p.waitFor(`${at(list)}?.getAttribute('aria-description') === 'Numbered list'`));
+        await pick('Bulleted list');
+        assert.ok(await until(() => saved('box').text === '- One\n- **Two**'), saved('box').text);
+        await p.evaluate(`${at('[data-testid="board-surface"]')}.focus()`);
+        await p.press('Enter');
+        assert.ok(await p.waitFor('document.activeElement.isContentEditable'));
+        await p.press('a', { ...mod, commands: ['selectAll'] });
+        await pick('None');
+        assert.ok(await p.waitFor('document.activeElement.isContentEditable && !document.activeElement.querySelector("li")'), 'the editor keeps focus');
+        await p.press('Escape');
+        assert.ok(await until(() => saved('box').text === 'One\n**Two**'), saved('box').text);
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); await run.run(['stop', board]); }
+    });
+
     it('picks a custom text size from "Type a size" beside the text size panel', { timeout: 60000 }, async () => {
       const { board, saved } = makeBoard('whiteboard-type-a-size', { box: { type: 'shape', kind: 'rect', x: 0, y: 0, w: 200, h: 100, color: 'yellow', text: 'Box', size: 31 } });
       const p = await openBoard(board);

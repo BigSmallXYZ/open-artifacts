@@ -102,7 +102,7 @@ Open Artifacts 只凭确定的迹象判断「另一台设备」：运行它的�
 - [Slides（幻灯片）](types/slides.zh-CN.md) — 16:9 / 4:3 演示文稿、演讲者备注、逐项动画、全屏演示、跟随协作者翻页、面板和照片的多边形裁剪、导出 PDF/PPTX
 - [Design（设计画布）](types/design.zh-CN.md) — 用分区整理画板，跨页查找替换名称和文字，预览视频，在原型中搜索屏幕，导出屏幕预览或印刷稿。
 - [Design System（设计系统）](types/design-system.zh-CN.md) — 品牌手册、多主题令牌与对比度检查、实时组件预览、素材分组
-- [Whiteboard（白板）](types/whiteboard.zh-CN.md) — 多人共享无限白板、便利贴、图形、智能箭头、手绘、表格、交互网页嵌入。蜡笔、斜头马克笔和水彩笔支持压感和倾角。可以在整幅画或单个图层上涂改、换色，也能隐藏或清除涂改。刷新标签页后会恢复原来的页面和视图。
+- [Whiteboard（白板）](types/whiteboard.zh-CN.md) — 多人共享无限白板、便利贴、图形、智能箭头、手绘、表格、交互网页嵌入。浮动工具栏的「列表」菜单可添加或去掉项目符号和编号。蜡笔、斜头马克笔和水彩笔支持压感和倾角。可以在整幅画或单个图层上涂改、换色，也能隐藏或清除涂改。刷新标签页后会恢复原来的页面和视图。
 - [Sheets（电子表格）](types/sheets.zh-CN.md) — 多工作表表格、Rust/WASM 公式引擎、筛选表、图表、交互控制面板、XLSX/CSV
 - [Data（数据看板）](types/data.zh-CN.md) — 连接 MCP 数据源/本地文件/实时计算的交互看板、Sources 溯源与 Remix 重构
 - [Docs（协作文档）](types/docs.zh-CN.md) — 多标签页活文档、智能芯片、修订建议、图表、SVG 和 Mermaid 图示、写作与审阅工具、Word/PDF 导入导出

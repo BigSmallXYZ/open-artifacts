@@ -1,7 +1,7 @@
 
 import { uiText } from '../i18n/locale.ts';
 import { useMemo } from 'react';
-import { Blocks, ChevronDown } from 'lucide-react';
+import { Blocks } from 'lucide-react';
 import { useAttachedFiles } from '../collab/attached-files.ts';
 import { useComments } from '../collab/comments.ts';
 import { conversionRefusal, destinations, selectionBrief, type Format, type SelectionBrief } from '../lib/convert-selection.ts';
@@ -12,6 +12,7 @@ import { useAsk } from '../state/ask.ts';
 import { useBoard } from '../state/board.ts';
 import { useMeasures } from '../state/measures.ts';
 import { useSelection } from '../state/selection.ts';
+import { SelectionCaret } from './SelectionIcon.tsx';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, Tip, type ChromeSide } from './chrome.tsx';
 
 const choices: Record<Format, { title: string; request: string }> = {
@@ -56,7 +57,7 @@ export function ConvertSelection({ brief, side }: { brief: SelectionBrief; side:
   const button = (
     <ChromeButton data-testid="wb-turn-into" aria-label={uiText("Turn into")} aria-disabled={reason ? true : undefined}
       aria-description={reason} onClick={reason ? () => { refuse(reason); } : undefined}>
-      <Blocks aria-hidden />{uiText("Turn into")}<ChevronDown aria-hidden className="!size-3" />
+      <Blocks aria-hidden />{uiText("Turn into")}<SelectionCaret />
     </ChromeButton>
   );
   if (reason) return <Tip side={side} label={reason}>{button}</Tip>;

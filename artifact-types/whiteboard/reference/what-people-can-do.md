@@ -50,7 +50,9 @@ with ⇧⌘H on a Mac or Ctrl+H elsewhere. Select **This page** or **All pages**
 for exact capitalisation. **Replace** changes one result. **Replace all** gives one Undo for the
 batch. Some hits, such as locked items and words inside a sketch, are searchable only.
 
-**Working with a selection.** Select several items on a desktop and choose **Turn into** to start
+**Working with a selection.** Select a note, shape or text box, or edit its text. Open **List** on the
+floating toolbar and choose **Bulleted list** or **Numbered list**. Choose **None** to remove the markers.
+Select several items on a desktop and choose **Turn into** to start
 a request for another kind of artifact. Review the request before sending. On a supported link
 card, **Show in page** opens a preview. Keep **Allow edits** off for a read-only view.
 

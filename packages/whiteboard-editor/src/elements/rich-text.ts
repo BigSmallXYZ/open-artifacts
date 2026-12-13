@@ -656,6 +656,40 @@ export function buildEditorNodes<N>(blocks: readonly EditorBlock[], make: RichNo
 /** The list kind a typed line start makes. */
 export type ListKind = 'ul' | 'ol';
 
+/** The list picker can also turn list items back into paragraphs. */
+export type ListChoice = ListKind | 'none';
+
+/** Blank paragraphs do not make a list mixed. Nested items of another kind do. */
+export function textListChoice(text: string): ListChoice | null {
+  const { rows } = parseTextRows(text, DEFAULT_TEXT_PROFILE);
+  let choice: ListChoice | undefined;
+  for (const row of rows) {
+    if (row.kind === 'p' && row.text.trim() === '') continue;
+    const kind = row.kind === 'p' ? 'none' : row.kind;
+    if (choice !== undefined && choice !== kind) return null;
+    choice = kind;
+  }
+  return choice ?? 'none';
+}
+
+/** Change every line together, preserving the inline markup and numbering each level independently. */
+export function setListLines(text: string, choice: ListChoice): string {
+  const { rows } = parseTextRows(text, DEFAULT_TEXT_PROFILE);
+  const numbers: number[] = [];
+  return rows
+    .map((row) => {
+      if (choice === 'none') return escapeListMarker(row.text);
+      if (row.kind === 'p' && row.text.trim() === '') return row.text;
+      const indent = '  '.repeat(row.level);
+      if (choice === 'ul') return `${indent}- ${row.text}`;
+      numbers.length = row.level + 1;
+      const number = (numbers[row.level] ?? (row.kind === 'ol' ? row.n - 1 : 0)) + 1;
+      numbers[row.level] = number;
+      return `${indent}${Math.min(number, 999)}. ${row.text}`;
+    })
+    .join('\n');
+}
+
 /** Line starts that make a list once their space is typed. */
 export const LIST_SHORTCUTS: readonly (readonly [string, ListKind])[] = [
   ['- ', 'ul'],
@@ -686,7 +720,7 @@ export function listShortcutStart(lineStart: string): number {
 }
 
 /**
- * The bullets button on a whole stored text (when the surface holds
+ * The bullets shortcut on a whole stored text (when the surface holds
  * chips the browser's list command would break): every line with text
  * becomes a bullet (numbered items too, keeping their nesting), or, when
  * all of them already are bullets, plain lines again. Empty lines stay.

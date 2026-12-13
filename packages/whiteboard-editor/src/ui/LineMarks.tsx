@@ -5,7 +5,7 @@
  */
 
 import { uiText } from '../i18n/locale.ts';
-import { ChevronDown, Strikethrough, Underline } from 'lucide-react';
+import { CaretFace, SelectionCaret, SelectionIcon } from './SelectionIcon.tsx';
 import type { ReactNode } from 'react';
 import { isApplePlatform } from '../lib/tools.ts';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, ToolButton, type ChromeSide } from './chrome.tsx';
@@ -36,7 +36,7 @@ export interface LineMarksControlProps {
 export const LINE_MARKS_LABEL = uiText('Underline or strikethrough');
 
 const NAMES: Readonly<Record<LineChoice, string>> = { underline: uiText('Underline'), strike: uiText('Strikethrough') };
-const ICONS: Readonly<Record<LineChoice, ReactNode>> = { underline: <Underline aria-hidden="true" />, strike: <Strikethrough aria-hidden="true" /> };
+const ICONS: Readonly<Record<LineChoice, ReactNode>> = { underline: <SelectionIcon name="underline" />, strike: <SelectionIcon name="strike" /> };
 
 /** The line the button shows when the text has both or neither: the one pressed last. */
 let lastChosen: LineChoice = 'underline';
@@ -66,13 +66,12 @@ export function LineMarksControl({ underline, strike, keys, side, name = 'lines'
       {...(onMenuClosed !== undefined ? { onOpenChange: (open: boolean) => void (open || requestAnimationFrame(onMenuClosed)) } : {})}
       trigger={
         coarse ? (
-          <ChromeButton size="xl" aria-label={LINE_MARKS_LABEL} aria-pressed={underline.pressed || strike.pressed} data-wb-lines={`${name}-menu`} className="gap-0.5 px-1.5">
-            {ICONS[shown]}
-            <ChevronDown aria-hidden="true" className="!size-3.5 text-chrome-muted" />
+          <ChromeButton size="xl" aria-label={LINE_MARKS_LABEL} aria-pressed={underline.pressed || strike.pressed} data-wb-lines={`${name}-menu`} className="wb-caret-button">
+            <CaretFace>{ICONS[shown]}</CaretFace>
           </ChromeButton>
         ) : (
-          <ChromeButton size="xl" aria-label={LINE_MARKS_LABEL} data-wb-lines={`${name}-menu`} className="!w-4 !min-w-0 !px-0">
-            <ChevronDown aria-hidden="true" className="!size-3.5 text-chrome-muted" />
+          <ChromeButton size="xl" aria-label={LINE_MARKS_LABEL} data-wb-lines={`${name}-menu`} className="wb-lines-caret mx-0.5 px-0!">
+            <SelectionCaret />
           </ChromeButton>
         )
       }

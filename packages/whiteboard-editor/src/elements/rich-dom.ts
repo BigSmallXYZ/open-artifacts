@@ -32,6 +32,7 @@ import {
   serializeEditorText,
   type ArrowCaretContext,
   type DrawnArrow,
+  type ListChoice,
   type ListKind,
   type RichNodeFactory,
 } from './rich-text.ts';
@@ -44,12 +45,9 @@ import { RICH_TEXT_CLIPBOARD_TYPE, hasInlineFormat, richClipboardHtml } from '..
 /** Dispatched (bubbling) on the editing surface for ⌘K: the format bar opens its link field. */
 export const LINK_CHORD_EVENT = 'wb-link-chord';
 
-/**
- * Dispatched on the editing surface by the format bar's bullets button, or
- * by the list keys pressed with an item selected: the editor toggles a
- * numbered list when the event's detail is `'ol'`, a bulleted list otherwise.
- */
+/** The list keys toggle a kind. The picker sets a specific style. */
 export const LIST_PRESS_EVENT = 'wb-list-press';
+export type ListPress = ListKind | { set: ListChoice; whole: boolean };
 
 /**
  * Dispatched on the editing surface with stored text as its `detail` (a link
@@ -365,14 +363,12 @@ export function toggleLineMark(mark: 'underline' | 'strike', doc: Document = doc
   pick(head.start, tail.end);
 }
 
-/** What the selection shows: bold, italic, underlined or struck all over, in a bulleted or numbered list. */
+/** What the selection shows: bold, italic, underlined or struck all over. */
 export interface SelectionFormat {
   allBold: boolean;
   allItalic: boolean;
   allUnder: boolean;
   allStruck: boolean;
-  ul: boolean;
-  ol: boolean;
 }
 
 /**
@@ -380,7 +376,7 @@ export interface SelectionFormat {
  * character has it (at a caret, when typing would get it).
  */
 export function readSelectionFormat(doc: Document = document, locks?: MarkLocks): SelectionFormat {
-  const state: SelectionFormat = { allBold: false, allItalic: false, allUnder: false, allStruck: false, ul: false, ol: false };
+  const state: SelectionFormat = { allBold: false, allItalic: false, allUnder: false, allStruck: false };
   const selection = doc.getSelection();
   const range = selection && selection.rangeCount > 0 && !selection.isCollapsed ? selection.getRangeAt(0) : null;
   if (!range && locks && selection?.rangeCount) {
@@ -401,16 +397,12 @@ export function readSelectionFormat(doc: Document = document, locks?: MarkLocks)
     if (element.matches(ITALIC_ELEMENT_SELECTOR)) state.allItalic = true;
     if (element.matches(UNDER_ELEMENT_SELECTOR)) state.allUnder = true;
     if (element.matches(STRUCK_ELEMENT_SELECTOR)) state.allStruck = true;
-    if (!state.ul && !state.ol && element.tagName === 'UL') state.ul = true;
-    else if (!state.ul && !state.ol && element.tagName === 'OL') state.ol = true;
   }
   if (editable && range) {
     let bold = true;
     let italic = true;
     let under = true;
     let struck = true;
-    let ul = true;
-    let ol = true;
     let sawText = false;
     // Chips are not marked by typing: with other words selected, the marks go by those words.
     const typed = new Set(coveredTexts(editable, range).flatMap(({ text }) => (inChip(text) ? [] : [text])));
@@ -419,8 +411,6 @@ export function readSelectionFormat(doc: Document = document, locks?: MarkLocks)
       if (!range.intersectsNode(text)) continue;
       sawText = true;
       const parent = text.parentElement;
-      ul &&= !!parent?.closest('ul');
-      ol &&= !!parent?.closest('ol');
       if (typed.size > 0 && !typed.has(text)) continue;
       bold &&= !!parent?.closest(BOLD_ELEMENT_SELECTOR);
       italic &&= !!parent?.closest(ITALIC_ELEMENT_SELECTOR);
@@ -431,10 +421,6 @@ export function readSelectionFormat(doc: Document = document, locks?: MarkLocks)
     state.allItalic ||= sawText && italic;
     state.allUnder ||= sawText && under;
     state.allStruck ||= sawText && struck;
-    if (!state.ul && !state.ol) {
-      state.ul = sawText && ul;
-      state.ol = sawText && !ul && ol;
-    }
   }
   return state;
 }
@@ -483,7 +469,32 @@ export function selectedListItem(root: HTMLElement): HTMLLIElement | undefined {
   );
 }
 
-/** Whether the bullets button must work on the whole text (chips, or a selection reaching out of a list). */
+/** The innermost list at the caret, or shared by all selected words. */
+export function selectionListChoice(root: HTMLElement, whole = false): ListChoice | null {
+  const kindOf = (node: Node): ListChoice => {
+    const list = elementOf(node)?.closest('li')?.parentElement?.tagName;
+    return list === 'UL' ? 'ul' : list === 'OL' ? 'ol' : 'none';
+  };
+  const doc = root.ownerDocument;
+  const selection = doc.getSelection();
+  if (!selection?.rangeCount) return 'none';
+  const range = whole ? doc.createRange() : selection.getRangeAt(0);
+  if (whole) range.selectNodeContents(root);
+  if (range.collapsed) return kindOf(range.startContainer);
+  let choice: ListChoice | undefined;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!range.intersectsNode(node)) continue;
+    const words = node.nodeValue?.slice(node === range.startContainer ? range.startOffset : 0, node === range.endContainer ? range.endOffset : undefined);
+    if (!words?.trim()) continue;
+    const kind = kindOf(node);
+    if (choice !== undefined && choice !== kind) return null;
+    choice = kind;
+  }
+  return choice ?? kindOf(range.startContainer);
+}
+
+/** Whether the list controls must work on the whole text (chips, or a selection reaching out of a list). */
 export function needsWholeBulletToggle(root: HTMLElement): boolean {
   const selection = root.ownerDocument.getSelection();
   const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : undefined;
@@ -595,7 +606,7 @@ export function toggleListPreservingCaret(kind: ListKind, doc: Document = docume
 }
 
 /**
- * ⌘⇧8 / ⌘⇧7 and the bullets button: in a list item, switches the whole
+ * ⌘⇧8 / ⌘⇧7 and the list picker: in a list item, switches the whole
  * list it is in (keeping the caret in its item); elsewhere, makes the
  * selected lines a list.
  */

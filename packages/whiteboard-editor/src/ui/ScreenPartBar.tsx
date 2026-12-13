@@ -6,13 +6,14 @@
  */
 
 import type { ReactNode } from 'react';
-import { ChevronDown, EyeOff, Layers } from 'lucide-react';
+import { EyeOff, Layers } from 'lucide-react';
 import type { ScreenPart } from '@openartifactsai/whiteboard-core';
 import { drawnImagePen, drawnImageSrcForPen } from '../export/drawn-svg.ts';
 import { LAYER_MESSAGES, layerLabel, layerNameLabel } from '../lib/layer-picking.ts';
 import { SCREEN_LAYER_MESSAGES, screenPartDepth, screenPartName, screenPartRowName } from '../lib/screen-parts.ts';
 import { chooseScreenPart, hidePartRefusal, hidePickedPart, type PickedScreenPart, type ScreenScene } from '../services/screen-parts.ts';
 import { useColorScheme } from '../state/theme.ts';
+import { SelectionCaret } from './SelectionIcon.tsx';
 import { ChromeButton, ChromeDivider, ChromeMenu, ChromeMenuItem, ToolButton, type ChromeSide } from './chrome.tsx';
 import { LayerThumb } from './LayerBar.tsx';
 
@@ -78,7 +79,7 @@ export function ScreenPartToolbar({ picked, side }: { picked: PickedScreenPart; 
             <span dir="auto" className="inline-block w-24 truncate text-start">
               {layerLabel(name)}
             </span>
-            <ChevronDown aria-hidden="true" className="!size-4 text-chrome-muted" />
+            <SelectionCaret />
           </ChromeButton>
         }
       >

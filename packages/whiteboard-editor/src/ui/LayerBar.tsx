@@ -6,12 +6,13 @@
  */
 
 import { useMemo, type ReactNode } from 'react';
-import { BringToFront, ChevronDown, EyeOff, Layers, SendToBack } from 'lucide-react';
+import { BringToFront, EyeOff, Layers, SendToBack } from 'lucide-react';
 import { drawingLayerAlone, svgToBase64DataUrl, type DrawingLayer, type LayerBox } from '@openartifactsai/whiteboard-core';
 import { drawnImageSrcForPen, type DrawnPen } from '../export/drawn-svg.ts';
 import { useDrawnPen } from '../elements/hooks.ts';
 import { LAYER_MESSAGES, layerLabel, layerNameLabel } from '../lib/layer-picking.ts';
 import { chooseLayer, layerActionRefusals, runLayerAction, type LayeredDrawing, type LayerAction, type PickedDrawingLayer } from '../services/drawing-layers.ts';
+import { SelectionCaret } from './SelectionIcon.tsx';
 import { ChromeButton, ChromeDivider, ChromeMenu, ChromeMenuItem, ToolButton, type ChromeSide } from './chrome.tsx';
 import { PaintEditsRows } from './PaintTray.tsx';
 
@@ -118,7 +119,7 @@ export function LayerToolbar({ picked, side }: { picked: PickedDrawingLayer; sid
             <span dir="auto" className="inline-block w-24 truncate text-start">
               {name}
             </span>
-            <ChevronDown aria-hidden="true" className="!size-4 text-chrome-muted" />
+            <SelectionCaret />
           </ChromeButton>
         }
       >

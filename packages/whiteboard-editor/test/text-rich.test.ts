@@ -20,7 +20,9 @@ import {
   plainCopyText,
   serializeEditorText,
   serializeNoteMarkdown,
+  setListLines,
   storedTextCost,
+  textListChoice,
   toggleBulletLines,
   visibleLinkHref,
   type RichNode,
@@ -214,12 +216,35 @@ test('list shortcuts', () => {
   assert.equal(listShortcutStart('- '), 1);
 });
 
-test('the bullets button on a whole text', () => {
+test('the bullets shortcut on a whole text', () => {
   assert.equal(toggleBulletLines('a\n\n  b'), '- a\n\n- b');
   assert.equal(toggleBulletLines('- a\n  1. b\nc'), '- a\n  - b\n- c');
   assert.equal(toggleBulletLines('- a\n  - b'), 'a\nb');
   assert.equal(toggleBulletLines('[x](https://x.example)'), '- [x](https://x.example)');
   assert.equal(toggleBulletLines(''), '');
+});
+
+test('the list picker ignores blank lines and checks nested items for a mixed list', () => {
+  assert.equal(textListChoice(''), 'none');
+  assert.equal(textListChoice('\\- literal\nwords'), 'none');
+  assert.equal(textListChoice('- first\n\n• second\n  * nested'), 'ul');
+  assert.equal(textListChoice('3. first\n  1. nested\n4. second'), 'ol');
+  assert.equal(textListChoice('- first\n  1. nested'), null);
+  assert.equal(textListChoice('heading\n- first'), null);
+});
+
+test('whole-list choices preserve chips, marks, nesting and blank lines', () => {
+  const mixed = '**first**\n- [link](https://example.com)\n  - `code`\n  - next\n- last\n  - nested\n\nend';
+  const numbered = '1. **first**\n2. [link](https://example.com)\n  1. `code`\n  2. next\n3. last\n  1. nested\n\n4. end';
+  const bullets = '- **first**\n- [link](https://example.com)\n  - `code`\n  - next\n- last\n  - nested\n\n- end';
+  const plain = '**first**\n[link](https://example.com)\n`code`\nnext\nlast\nnested\n\nend';
+  assert.equal(setListLines(mixed, 'ol'), numbered);
+  assert.equal(setListLines(numbered, 'ul'), bullets);
+  assert.equal(setListLines(bullets, 'ul'), bullets);
+  assert.equal(setListLines(bullets, 'none'), plain);
+  assert.equal(setListLines('7. first\n- second', 'ol'), '7. first\n8. second');
+  assert.equal(setListLines('- - literal\n1. 3. also literal', 'none'), '\\- literal\n3\\. also literal');
+  for (const text of [numbered, bullets, plain]) assert.equal(roundTrip(text), text);
 });
 
 test('typed arrows are drawn in two undo steps', () => {

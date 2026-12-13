@@ -9,17 +9,16 @@
  * One note, shape or text (selected, or being typed into), or a table cell
  * being typed into, gets the text bar, groups split by dividers:
  *
- *   [kind] | size, (text color), bold, italic, link | bullets, alignment |
- *   fill, (cell color), border, lock | open link, comment, (delete), (More actions)
+ *   [kind], size, bold, italic, lines, colors, border | list, alignment, link, lock |
+ *   open link, comment, (delete), (More actions)
  *
  * (kind for shapes and texts only, text color for texts only, cell color
  * and heat maps for a table cell; while typing there is no lock, and the
  * format buttons of `FormatBar.tsx` act on the typed selection rather than
  * the whole text; no comment button while typing). Anything else gets:
  *
- *   [video] | [kind or arrow shape] | size, text color, alignment |
- *   fill, arrow start, border / line / ink, arrow end, crop, picture link,
- *   align items, lock | open link, comment, (delete), (More actions)
+ *   [video] | [kind or arrow shape], size, marks, colors, stroke, arrow ends |
+ *   image controls, alignment, align items, lock | open link, comment, (delete), (More actions)
  *
  * each control only when every selected item takes it (arrows aside).
  * Delete is on the bar for touch only; layer order, group, tidy up,
@@ -33,7 +32,7 @@
  */
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignLeft, AlignCenter, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Accessibility, ArrowUpRight, Bold, Check, ChevronDown, CircleDot, Crop, Ellipsis, Italic, Link2, LocateFixed, Lock, MessageCircle, Minus, MoveLeft, MoveRight, Shapes, Trash2, Type, Unlink } from 'lucide-react';
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Accessibility, ArrowUpRight, Check, CircleDot, Crop, Ellipsis, LocateFixed, Minus, MoveLeft, MoveRight, Shapes, Trash2, Type, Unlink } from 'lucide-react';
 import { forwardRef, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { FoldDivider, FoldGroup, FoldToolbar } from '@openartifactsai/editor-kit/react';
 import {
@@ -112,7 +111,7 @@ import { boardToScreen } from '../lib/camera.ts';
 import { tableHeadColors, textInkColor } from '../export/look.ts';
 import { useElementView } from '../elements/view-state.ts';
 import { TABLE_HEAT_LABELS, heatColorFor, heatRampGradient, heatRefusal, takesRowHeat } from '../lib/table-heat.ts';
-import { ALIGN_SHORTCUT_LETTERS, SHAPE_MENU_KINDS, gridStep, isApplePlatform, shownShapeKind, type AlignEdge } from '../lib/tools.ts';
+import { ALIGN_SHORTCUT_LETTERS, SHAPE_MENU_KINDS, isApplePlatform, shownShapeKind, type AlignEdge } from '../lib/tools.ts';
 import { blockKindOf, isKindChangeable, type BlockKind } from '../selection/kind-change.ts';
 import { useContextMenu } from '../selection/menu-store.ts';
 import { useInteraction } from '../selection/store.ts';
@@ -147,6 +146,7 @@ import {
   LINE_THICKNESS_LABEL,
   toggleLockSelection,
 } from '../services/actions.ts';
+import { CaretFace, SelectionCaret, SelectionIcon } from './SelectionIcon.tsx';
 import { ArrowRouteIcon } from './ArrowRouteIcon.tsx';
 import { ColorPopover, TextColorChip, hexOf, useInkSwatches } from './ColorPopover.tsx';
 import { currentInkSwatch, highlighterSwatches, inkCode, namedInkSwatches } from '../lib/color-rows.ts';
@@ -165,7 +165,7 @@ import { openCropFields } from '../services/size-fields.ts';
 import { useTableHeat } from '../state/table-heat.ts';
 import { useColorScheme } from '../state/theme.ts';
 import { effectiveTool, useTool } from '../state/tool.ts';
-import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromePopover, Tip, TipGroup, ToolButton, type ChromeButtonProps, type ChromeSide, type Swatch } from './chrome.tsx';
+import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromePopover, Tip, TipGroup, ToolButton, isPlainArrowUpOrDown, moveInGrid, type ChromeButtonProps, type ChromeSide, type Swatch } from './chrome.tsx';
 import { layeredDrawing, usePickedLayer } from '../services/drawing-layers.ts';
 import { LayerToolbar, LayersMenuButton } from './LayerBar.tsx';
 import { screenScene, usePickedScreenPart } from '../services/screen-parts.ts';
@@ -192,12 +192,12 @@ import { DrawOnDrawingButton } from './PaintTray.tsx';
 /* ------------------------------------------------------------------------ */
 
 /**
- * The bar's height and its gap to the selection, screen pixels; a finger gets more air.
- * gap clears the side dot above the selection (12px out) and the turn zones' reach.
+ * Height and gap in screen pixels. The gap clears the 12px offset of the
+ * side dot and its radius. Tables also need room for their handles.
  */
 export const SELECTION_BAR_METRICS = {
-  fine: { height: 48, air: 24 },
-  coarse: { height: 48, air: 32 },
+  fine: { height: 36, air: 20, tableAir: 24 },
+  coarse: { height: 44, air: 32, tableAir: 32 },
 } as const;
 
 /** Room kept between the bar and the viewport edges, screen pixels. */
@@ -650,7 +650,7 @@ function severalMarkButtons(selected: readonly BoardElement[], side: ChromeSide,
         label={name}
         tipSide={side}
         shortcut={shortcutLabel(mark === 'bold' ? 'B' : 'I', { mod: true })}
-        icon={mark === 'bold' ? <Bold aria-hidden="true" /> : <Italic aria-hidden="true" />}
+        icon={<SelectionIcon name={mark} />}
         pressed={state}
         {...(mixed ? { 'aria-pressed': 'mixed' as const } : {})}
         onClick={() => (table !== undefined ? toggleTableMark(table.id, mark) : toggleSelectedItemsMark(mark))}
@@ -675,17 +675,6 @@ const BLOCK_KINDS: readonly BlockKind[] = [...SHAPE_MENU_KINDS, 'text'];
 
 /** Columns of the kind grid. */
 const KIND_COLUMNS = 5;
-
-/** Arrow keys move between the buttons of a grid laid `across` to a row. */
-function moveInGrid(event: KeyboardEvent<HTMLElement>, across: number): void {
-  if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
-  const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')];
-  const at = items.findIndex((item) => item === event.target);
-  const next = gridStep(at, items.length, across, event.key, getComputedStyle(event.currentTarget).direction === 'rtl');
-  if (next === undefined) return;
-  event.preventDefault();
-  items[next]?.focus();
-}
 
 /** Arrow end styles as named in the menu. */
 const ARROW_HEAD_LABELS: Readonly<Record<ArrowHeadKind, string>> = {
@@ -719,9 +708,9 @@ const DISTRIBUTE_AXES: readonly { axis: DistributeAxis; icon: ReactNode }[] = [
 
 /** Text alignment icons. */
 const TEXT_ALIGN_ICONS: Readonly<Record<TextAlign, ReactNode>> = {
-  left: <AlignLeft aria-hidden="true" />,
-  center: <AlignCenter aria-hidden="true" />,
-  right: <AlignRight aria-hidden="true" />,
+  left: <SelectionIcon name="left" />,
+  center: <SelectionIcon name="center" />,
+  right: <SelectionIcon name="right" />,
 };
 
 /** A solid, dashed, flowing or missing line, drawn like a lucide icon. */
@@ -753,6 +742,7 @@ function ArrowHeadIcon({ kind, end }: { kind: ArrowHeadKind | undefined; end: 's
 
 /** The icon of a block kind. */
 function BlockKindIcon({ kind }: { kind: BlockKind }) {
+  if (kind === 'rect') return <SelectionIcon name="rect" />;
   return kind === 'text' ? <Type aria-hidden="true" /> : <ShapeKindIcon kind={kind} />;
 }
 
@@ -815,7 +805,7 @@ function KindPicker({ current, side }: SideProps & { current: BlockKind | undefi
         <ToolButton
           label={uiFormat`Kind: ${label}`}
           tipSide={side}
-          className="w-auto px-1.5"
+          className="wb-caret-button"
           icon={<CaretFace>{current === undefined ? <Shapes aria-hidden="true" /> : <BlockKindIcon kind={current} />}</CaretFace>}
         />
       }
@@ -843,12 +833,6 @@ function KindPicker({ current, side }: SideProps & { current: BlockKind | undefi
 const SIZE_ITEM = 'button[data-size-item]';
 /** The text size panel's planned height: a 28px row per size, the divider, Custom and the padding. */
 const TEXT_SIZE_PANEL_HEIGHT = TEXT_SIZES.length * 28 + 9 + 36 + 12;
-
-/** An unmodified Arrow Up or Down: on the text size button it opens the panel. */
-function isPlainArrowUpOrDown(event: KeyboardEvent): boolean {
-  const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey;
-  return !modified && ['ArrowUp', 'ArrowDown'].includes(event.key);
-}
 
 /** Moves focus between the named sizes of the text size panel with the arrow keys, Home and End. */
 function moveBetweenSizes(event: KeyboardEvent<HTMLDivElement>): void {
@@ -878,9 +862,11 @@ const TextSizeButton = forwardRef<HTMLButtonElement, ChromeButtonProps & { tipSi
   return (
     <Tip label={uiText("Text style")} side={tipSide}>
       <ChromeButton ref={ref} size="xl" className="gap-1 ps-2 pe-1.5" {...rest}>
-        <span className="max-w-24 truncate">{chip.name}</span>
-        {chip.size === undefined ? null : <span className="text-chrome-muted tabular-nums max-sm:hidden">{chip.size}</span>}
-        <ChevronDown aria-hidden="true" data-caret="" className="!size-3 opacity-70" />
+        <span className="flex items-baseline gap-1.5">
+          <span className="max-w-24 truncate">{chip.name}</span>
+          {chip.size === undefined ? null : <span className="tabular-nums opacity-65 max-[336px]:hidden">{chip.size}</span>}
+        </span>
+        <SelectionCaret />
       </ChromeButton>
     </Tip>
   );
@@ -999,16 +985,6 @@ function TextSizeMenu({ current, px, chip, side }: SideProps & { current: BoardT
   );
 }
 
-/** A menu trigger's face with a small down caret after it. */
-function CaretFace({ children }: { children: ReactNode }) {
-  return (
-    <span className="flex items-center">
-      {children}
-      <ChevronDown aria-hidden="true" data-caret="" className="-ml-0.5 !size-3 opacity-70" />
-    </span>
-  );
-}
-
 /**
  * The columns of a lone table the alignment menu works on: the one typed
  * in, or the ones picked with the column handles (`cols` empty: the whole
@@ -1036,7 +1012,7 @@ function TextAlignMenu({ current: shown, side }: SideProps & { current: TextAlig
       align="center"
       tip={{ label: name, side }}
       trigger={
-        <ChromeButton size="xl" aria-label={name} className="px-1.5">
+        <ChromeButton size="xl" aria-label={name} className="wb-caret-button">
           <CaretFace>{TEXT_ALIGN_ICONS[current ?? 'left']}</CaretFace>
         </ChromeButton>
       }
@@ -1356,7 +1332,7 @@ function LineStylePopover({ stroke, thickness, side }: SideProps & { stroke: Str
     else paintLines('ink', 'border', true, stroke.targets);
   };
   return (
-    <ChromePopover side={side} label={name} className="flex flex-col gap-1.5 p-1.5" trigger={<ToolButton label={name} tipSide={side} icon={<LineWeightIcon />} />}>
+    <ChromePopover side={side} label={name} className="flex flex-col gap-1.5 p-1.5" trigger={<ToolButton label={name} tipSide={side} icon={<SelectionIcon name="border" />} />}>
       <div role="radiogroup" aria-label={border ? uiText('Border style') : uiText('Line style')} className="flex items-center gap-0.5">
         {styles.map((style) => (
           <ChromeButton
@@ -1405,7 +1381,7 @@ function ArrowRoutePicker({ current, side }: SideProps & { current: ArrowRoute |
       side={side}
       label={uiText("Arrow shape")}
       className="p-1.5"
-      trigger={<ToolButton label={label} tipSide={side} className="w-auto px-1.5" data-testid="wb-route" icon={<CaretFace><ArrowRouteIcon route={current} /></CaretFace>} />}
+      trigger={<ToolButton label={label} tipSide={side} className="wb-caret-button" data-testid="wb-route" icon={<CaretFace><ArrowRouteIcon route={current} /></CaretFace>} />}
     >
       <div role="group" aria-label={label} className="flex items-center gap-0.5" onKeyDown={(event) => moveInGrid(event, ARROW_ROUTES.length)}>
         {ARROW_ROUTES.map((route) => (
@@ -1437,7 +1413,7 @@ function ArrowEndPicker({ end, current, side }: SideProps & { end: 'start' | 'en
       align="center"
       tip={{ label, side }}
       trigger={
-        <ChromeButton size="xl" aria-label={label} className="px-1.5">
+        <ChromeButton size="xl" aria-label={label} className="wb-caret-button">
           <CaretFace>
             <ArrowHeadIcon kind={current} end={end} />
           </CaretFace>
@@ -1493,7 +1469,7 @@ function PictureLinkButton({ image, side }: SideProps & { image: ImageElement })
           data-fold-keep=""
           tip={image.href === undefined ? uiText('Link the image') : uiFormat`Edit the link to ${linkDisplayUrl(image.href)}`}
           tipSide={side}
-          icon={<Link2 aria-hidden="true" />}
+          icon={<SelectionIcon name="link" />}
           pressed={image.href !== undefined}
         />
       }
@@ -1720,7 +1696,7 @@ function AlignItemsPopover({ side, refused, distributable }: SideProps & { refus
             </CaretFace>
           }
           aria-disabled={refused !== undefined || undefined}
-          className="aria-disabled:opacity-40 w-auto px-1.5"
+          className="aria-disabled:opacity-40 wb-caret-button"
         />
       }
     >
@@ -1786,8 +1762,8 @@ function withDividers(groups: readonly (readonly ReactNode[])[]): ReactNode[] {
     const name = isValidElement(first) && first.key !== null ? first.key : String(index);
     const tail = hasTail && index === shown.length - 1 && index > 0;
     return [
-      ...(index > 0 ? [<FoldDivider key={`divider-${name}`} />] : []),
-      <FoldGroup key={`group-${name}`} tail={tail} className="gap-1">
+      ...(index > 0 ? [<FoldDivider key={`divider-${name}`} className="mx-0! h-3.5!" />] : []),
+      <FoldGroup key={`group-${name}`} tail={tail} className="gap-0.5 pointer-coarse:gap-2">
         {group}
       </FoldGroup>,
     ];
@@ -1845,10 +1821,11 @@ export function SelectionBar(): ReactNode {
     [visible, selected, byId, measures, camera.zoom],
   );
 
+  const metrics = coarse ? SELECTION_BAR_METRICS.coarse : SELECTION_BAR_METRICS.fine;
   const barRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ width: number; height: number }>({
     width: 0,
-    height: SELECTION_BAR_METRICS.fine.height,
+    height: metrics.height,
   });
   const shown = visible && bounds !== undefined;
   useLayoutEffect(() => {
@@ -1869,10 +1846,15 @@ export function SelectionBar(): ReactNode {
 
   const topLeft = boardToScreen(camera, { x: bounds.x, y: bounds.y });
   const onScreen: Box = { x: topLeft.x, y: topLeft.y, w: bounds.w * camera.zoom, h: bounds.h * camera.zoom };
-  const metrics = coarse ? SELECTION_BAR_METRICS.coarse : SELECTION_BAR_METRICS.fine;
   const [lone] = selected;
   const loneTable = selected.length === 1 && lone?.type === 'table' ? lone : undefined;
-  const placement = placeSelectionBar(onScreen, size, { width: viewWidth, height: viewHeight }, metrics.air, loneTable !== undefined ? tableBarRoom(coarse) : undefined);
+  const placement = placeSelectionBar(
+    onScreen,
+    size,
+    { width: viewWidth, height: viewHeight },
+    loneTable ? metrics.tableAir : metrics.air,
+    loneTable ? tableBarRoom(coarse) : undefined,
+  );
   const surface = surfaceRef.current?.getBoundingClientRect();
   const style: CSSProperties = {
     left: (surface?.left ?? 0) + placement.x,
@@ -1927,7 +1909,7 @@ export function SelectionBar(): ReactNode {
       tipSide={side}
       shortcut={shortcutLabel('L', { mod: true, shift: true })}
       pressed={model.allLocked}
-      icon={<Lock aria-hidden="true" />}
+      icon={<SelectionIcon name="lock" />}
       onClick={() => toggleLockSelection()}
     />
   );
@@ -1940,7 +1922,7 @@ export function SelectionBar(): ReactNode {
         data-testid="wb-copy-link"
         tipSide={side}
         shortcut={shortcutLabel('L', { mod: true, alt: true })}
-        icon={<Link2 aria-hidden="true" />}
+        icon={<SelectionIcon name="link" />}
         onClick={() => void copyElementLink(onlySelected.id)}
       />
     ) : null;
@@ -1971,7 +1953,7 @@ export function SelectionBar(): ReactNode {
         tip={uiText("Comment on this element")}
         tipSide={side}
         data-testid="wb-bar-comment"
-        icon={<MessageCircle aria-hidden="true" />}
+        icon={<SelectionIcon name="comment" />}
         onClick={() => {
           const [first] = selected;
           if (first !== undefined) commentOnItem(first, selected.length > 1 ? new Set(selected.map((element) => element.id)) : undefined);
@@ -2019,8 +2001,12 @@ export function SelectionBar(): ReactNode {
     // The text bar: the format controls work on the typed selection, or on all of the item's text.
     content = (
       <FormatBar side={side} cell={cell} {...(typing ? {} : { whole: model.textItem })}>
-        {({ marks, bullets }) =>
-          withDividers([[kindControl], [sizeControl, textColorControl, ...marks], [bullets, alignControl], [fillControl, cellColorControl, lineColorControl, strokeControl, thicknessControl, lockControl], actions])
+        {({ marks, list, link }) =>
+          withDividers([
+            [kindControl, sizeControl, ...marks, textColorControl, fillControl, cellColorControl, lineColorControl, strokeControl, thicknessControl],
+            [list, alignControl, link, lockControl],
+            actions,
+          ])
         }
       </FormatBar>
     );
@@ -2044,9 +2030,12 @@ export function SelectionBar(): ReactNode {
     const markButtons = viewWidth >= SEVERAL_MARKS_MIN_WIDTH && !model.allLocked ? severalMarkButtons(selected, side, picked) : [];
     content = withDividers([
       [videoControl],
-      [kindControl, routeControl],
-      [wide(sizeControl, tablePick !== undefined), ...markButtons, wide(textColorControl, tablePick !== undefined), wide(alignControl, tablePick?.axis === 'rows')],
       [
+        kindControl,
+        routeControl,
+        wide(sizeControl, tablePick !== undefined),
+        ...markButtons,
+        wide(textColorControl, tablePick !== undefined),
         linesFillControl ?? fillControl,
         lineColorControl,
         model.arrowEnds ? <ArrowEndPicker key="start" end="start" current={model.arrowEnds.start} side={side} /> : null,
@@ -2054,7 +2043,10 @@ export function SelectionBar(): ReactNode {
         thicknessControl,
         model.arrowEnds ? <ArrowEndPicker key="end" end="end" current={model.arrowEnds.end} side={side} /> : null,
         styleControl,
+      ],
+      [
         ...imageControls,
+        wide(alignControl, tablePick?.axis === 'rows'),
         model.alignable ? <AlignItemsPopover key="align-items" side={side} refused={model.allLocked ? LOCKED_MESSAGE : undefined} distributable={model.distributable} /> : null,
         sectionLinkControl,
         brief ? <ConvertSelection key="turn-into" brief={brief} side={side} /> : null,
@@ -2074,9 +2066,8 @@ export function SelectionBar(): ReactNode {
         data-wb-bar="selection"
         data-wb-region="selection"
         {...(typing ? { 'data-wb-format-bar': '' } : {})}
-        className="fixed z-[30]"
-        rowClassName="p-1.5"
-        size="xl"
+        className="wb-selection-bar fixed z-[30]"
+        rowClassName="pointer-coarse:gap-2 pointer-coarse:p-1.5"
         style={style}
         fold
         foldKey={ids.join()}

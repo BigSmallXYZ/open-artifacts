@@ -28,6 +28,7 @@ import { useEffect, useLayoutEffect, useRef, type ClipboardEvent, type DragEvent
 import {
   MAX_HTML_CHARS,
   MAX_LABEL_CHARS,
+  MAX_LIST_INDENT_LEVEL,
   autoFitPatchWithRoom,
   boardPageAnchor,
   clipboardTextIsFileNames,
@@ -87,14 +88,16 @@ import {
   runEditCommand,
   selectAllOf,
   selectedListItem,
+  selectionListChoice,
   textBeforeCaret,
   toggleInlineStyle,
   toggleLineMark,
   toggleListAtCaret,
   toggleListPreservingCaret,
+  type ListPress,
   type MarkLocks,
 } from './rich-dom.ts';
-import { BOLD_ELEMENT_SELECTOR, ITALIC_ELEMENT_SELECTOR, normalizeTextLinkUrl, serializeEditorText, storedTextCost, toggleBulletLines, type ListKind } from './rich-text.ts';
+import { BOLD_ELEMENT_SELECTOR, ITALIC_ELEMENT_SELECTOR, normalizeTextLinkUrl, serializeEditorText, setListLines, storedTextCost, toggleBulletLines, type ListKind } from './rich-text.ts';
 import { isBareWebAddress, linkTypedAddresses } from './typed-links.ts';
 import type { ViewStyle } from './style.ts';
 
@@ -544,22 +547,40 @@ function RichTextEditor({
     else toggleListAtCaret(root, kind);
   };
 
-  /**
-   * The bullets button and ⌘⇧8: a bulleted list on the selected lines, or,
-   * when the surface holds chips the browser's list command would break,
-   * on the whole text (not in table cells, whose bar hides the button then).
-   */
-  const bullets = () => {
-    const root = box.current;
-    if (!root || !profile.lists) return;
-    if (!needsWholeBulletToggle(root)) return toggleList('ul');
-    if (target.kind === 'cell') return;
-    const next = toggleBulletLines(session.latest.current);
+  /** Apply whole-text changes without letting the browser break link and code chips. */
+  const replaceListLines = (root: HTMLElement, next: string) => {
     if ([...next].length > limit) return notifyOnce(textLimitNotice(limit));
     renderIntoEditor(root, next, profile);
     lockEditorLinks(root);
     placeCaretAtEnd(root);
     write();
+  };
+
+  const pressList = (action: ListPress) => {
+    const root = box.current;
+    if (!root || !profile.lists) return;
+    if (action === 'ol') return toggleList('ol');
+    if (action === 'ul') {
+      if (!needsWholeBulletToggle(root)) return toggleList('ul');
+      if (target.kind !== 'cell') replaceListLines(root, toggleBulletLines(session.latest.current));
+      return;
+    }
+    const { set, whole } = action;
+    if (whole || needsWholeBulletToggle(root) || (set === 'none' && selectionListChoice(root) === null)) {
+      if (target.kind === 'cell') return;
+      // A list on an empty item needs a live caret so its first words can be typed.
+      if (root.textContent === '' && set !== 'none') return toggleList(set);
+      replaceListLines(root, setListLines(session.latest.current, set));
+      if (whole) session.finish();
+      return;
+    }
+    if (set !== 'none') return toggleList(set);
+    // The browser may lift an item only one level at a time.
+    for (let depth = 0; depth <= MAX_LIST_INDENT_LEVEL; depth++) {
+      const kind = selectionListChoice(root);
+      if (!kind || kind === 'none') break;
+      toggleList(kind);
+    }
   };
 
   /** Inserts pasted or dropped plain text, within the cap. */
@@ -644,7 +665,7 @@ function RichTextEditor({
   }, []);
 
   // Native listeners: input checks (before the arrow drawing, so a refused
-  // insert draws nothing), the bullets button, picked page links, and presses on editor chrome.
+  // insert draws nothing), list choices, picked page links, and presses on editor chrome.
   useLayoutEffect(() => {
     const root = box.current;
     if (!root) return;
@@ -699,7 +720,7 @@ function RichTextEditor({
         notifyOnce(textLimitNotice(limit));
       }
     };
-    const onList = (event: Event) => (event instanceof CustomEvent && event.detail === 'ol' ? toggleList('ol') : bullets());
+    const onList = (event: Event) => pressList((event as CustomEvent<ListPress>).detail ?? 'ul');
     const onPress = (event: PointerEvent) => {
       lastPress.current = { target: event.target, time: event.timeStamp };
     };
@@ -829,8 +850,7 @@ function RichTextEditor({
     }
     if (event.shiftKey && (event.code === 'Digit8' || event.code === 'Digit7')) {
       event.preventDefault();
-      if (event.code === 'Digit8') bullets();
-      else toggleList('ol');
+      pressList(event.code === 'Digit8' ? 'ul' : 'ol');
       return;
     }
     // ⌘U underlines, ⇧⌘X strikes through.

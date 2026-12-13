@@ -178,7 +178,8 @@ Colours, never more than four marks on a board: a block or section takes yellow 
 purple | gray (the plain one; left out, a block is green); text, pen lines, arrows and a block's `stroke` take ink | terracotta |
 blue | green | purple; either takes any `#rrggbb`. `text` is plain, up to 4,000 characters: `\n` breaks a line, and
 `**bold**`, `*italic*`, `***bold italic***`, code in backticks and `[label](https://…)` (or `[label](#element=<id>)` and `[label](#page-<id>)`, `reference/links.md`) are the only inline marks,
-never nested; a line that starts `- ` or `1. ` is a list item; headings and HTML show as typed. Words that don't fit
+never nested. Start lines with `- ` for bullets or `1. ` for numbers. People can change or remove these markers in
+the floating toolbar’s **List** menu. Headings and HTML show as typed. Words that don't fit
 a block are either clipped or spill onto what sits next to it, so give the box room to spare. Kinds other than rect, rounded and
 pill fit fewer words, so make them larger.
 

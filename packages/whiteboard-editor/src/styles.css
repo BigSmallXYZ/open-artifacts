@@ -383,6 +383,77 @@ body {
 
 /* ---- Floating chrome ------------------------------------------------------ */
 
+/* The selection strip and its folded controls share the same sizing. */
+.wb-selection-bar {
+  --wb-control: 28px;
+  --wb-hit: 1px;
+  box-shadow: 0 0 0 1px var(--wbc-line), 0 0 16px rgb(0 0 0 / 0.08);
+}
+
+.wb-selection-bar button {
+  position: relative;
+  height: var(--wb-control);
+  min-width: var(--wb-control);
+  width: auto;
+}
+
+/* Keep the space around the smaller controls clickable. */
+.wb-selection-bar button::before {
+  content: "";
+  position: absolute;
+  inset: -4px calc(-1 * var(--wb-hit));
+}
+
+.wb-selection-bar button svg:where(:not([data-swatch-chip] > svg)),
+.wb-selection-bar [data-swatch-chip] {
+  width: 20px;
+  height: 20px;
+}
+
+.wb-selection-bar [data-swatch-chip] {
+  border-color: color-mix(in srgb, var(--wbc-fg) 22%, transparent);
+}
+
+.wb-selection-bar button svg[stroke-width="2"] {
+  stroke-width: 1.5;
+}
+
+/* The icon starts 5px in. Its 20px box, 1px gap and 8px caret leave 6px at the end. */
+.wb-selection-bar .wb-caret-button {
+  padding-inline: 5px 6px;
+}
+
+.wb-selection-bar button [data-caret] {
+  width: 8px;
+  height: 12px;
+  opacity: 0.65;
+}
+
+.wb-selection-bar .wb-lines-caret {
+  width: 12px;
+  min-width: 0;
+}
+
+.wb-selection-bar .wb-lines-caret::before {
+  inset-inline: -2px;
+}
+
+@media (pointer: coarse) {
+  .wb-selection-bar {
+    --wb-control: 32px;
+    --wb-hit: 4px;
+  }
+
+  .wb-selection-bar .wb-caret-button {
+    padding-inline-start: 4px;
+  }
+
+  .wb-selection-bar [data-fold-card-row] {
+    padding: 6px;
+    gap: 8px;
+  }
+}
+
 /* The bottom stack: a tray (pen colors, shapes) above the tool bar. */
 .wb-foot {
   position: absolute;

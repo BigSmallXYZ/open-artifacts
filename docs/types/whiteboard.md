@@ -27,6 +27,7 @@ Or start with no agent: on the home page, click the **Whiteboard** tile under **
 
 ### Edit a board
 
+- Select a sticky note, shape or text box, or edit its text. Open **List** on the floating toolbar and choose **Bulleted list** or **Numbered list**. Choose **None** to remove the bullets or numbers.
 - Open **Find and replace** with **Ctrl+H** or **Command+Shift+H**. Limit a correction to one page or review matches across the board. One Undo reverses the whole replacement.
 - Align a column independently in a table. Drop votes on cells and drag a row to see the votes move with it. Label colour keys explicitly, for example “Green = Done”, to make them useful to screen readers.
 - Select several items on a desktop and use **Turn into** to prepare a request for a different artifact. Review it before sending. For supported local links, use **Show in page** to view an artifact in place. Editing requires **Allow edits** and access to that artifact.
