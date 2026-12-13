@@ -14,7 +14,8 @@ import { TimelineMarks } from '../comments/TimelineMarks.tsx';
 import { LoopSpanBand } from '../review/LoopSpanBand.tsx';
 import { useTimelineSeams, type LaneContext } from './lanes.ts';
 import { SceneStrip } from './SceneStrip.tsx';
-import { partSpans, scrubTime, spanAt, timeToX } from './timeline-math.ts';
+import { partSpans, scrubTime, spanAt, timeToX, type PartSpan } from './timeline-math.ts';
+import { hoverPlace, hoverStillTime } from './scene-names.ts';
 import { useStill } from './use-still.ts';
 import { Ruler } from './Ruler.tsx';
 import { CARD_NAME_PX, DRAG_SLOP, STRIP_MIN_PX, clampStripHeight, heightAfterClick, heightAfterKey, setStripHeight, stripDefault, stripMost, useLowStrip, useShownStripHeight, useWindowHeight } from './strip-height.ts';
@@ -196,6 +197,7 @@ export function Timeline(): ReactElement | null {
       {total > 0 && viewWidth > 0 ? <Overview total={total} /> : null}
       {total === 0 && strip && viewWidth > 0 ? <BlankColumns width={viewWidth} /> : null}
       {total > 0 && viewWidth > 0 ? (
+        <div className="relative">
         <div ref={windowRef} className="overflow-clip" data-timeline-window="">
           <div className="relative flex flex-col gap-1.5" data-timeline-rows="" style={{ width: `${view.zoom * 100}%`, transform: `translateX(${-shift}px)` }}>
             {strip ? <Ruler total={total} width={width} /> : null}
@@ -211,6 +213,8 @@ export function Timeline(): ReactElement | null {
             ))}
             <TrackNotes total={total} />
           </div>
+        </div>
+        <HoverPreview total={total} width={width} seen={viewWidth} shift={shift} spans={spans} />
         </div>
       ) : null}
     </div>
@@ -260,7 +264,6 @@ function ScrubTrack({
   const time = usePlayback((s) => s.time);
   const chapters = useFilm(selectChapters);
   const parts = useFilm(selectParts);
-  const hover = useUi((s) => s.hoverTime);
   const scrubbing = useRef<{ resume: boolean } | null>(null);
   const track = rail;
   const timeAt = (event: ReactPointerEvent): number => {
@@ -273,12 +276,14 @@ function ScrubTrack({
     if (event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     scrubbing.current = { resume: usePlayback.getState().playing };
+    useUi.setState({ hoverTime: null });
     pause();
     seekTo(timeAt(event));
   };
   const move = (event: ReactPointerEvent<HTMLDivElement>): void => {
     const t = timeAt(event);
-    useUi.setState({ hoverTime: playSeconds(t) });
+    // While scrubbing the picture itself shows the moment: no preview over it.
+    useUi.setState({ hoverTime: scrubbing.current === null ? playSeconds(t) : null });
     if (scrubbing.current !== null) seekTo(t);
   };
   const up = (): void => {
@@ -334,7 +339,6 @@ function ScrubTrack({
           style={{ left: `${(Math.min(time, total) / total) * 100}%` }}
         />
       </div>
-      {hover !== null && scrubbing.current === null ? <HoverPreview t={hover} total={total} width={width} /> : null}
     </div>
   );
 }
@@ -345,19 +349,29 @@ function chapterAt(chapters: readonly { t: number; label: string }[], time: numb
   return label;
 }
 
-/** A still and the time under the pointer, above the track. */
-function HoverPreview({ t, total, width }: { t: number; total: number; width: number }): ReactElement {
+/**
+ * The still and the time under the pointer while it is over the scrub track or the scene strip, with the scene (or
+ * chapter) it is in. Drawn above the timeline's window, which clips what it holds, within the part in view.
+ */
+function HoverPreview({ total, width, seen, shift, spans }: { total: number; width: number; seen: number; shift: number; spans: readonly PartSpan[] }): ReactElement | null {
+  const t = useUi((s) => s.hoverTime);
+  const chapters = useFilm(selectChapters);
   const filmWidth = useFilm((s) => s.meta?.width ?? 1920);
   const filmHeight = useFilm((s) => s.meta?.height ?? 1080);
-  const url = useStill(t, PREVIEW_WIDTH);
+  const url = useStill(t === null ? null : hoverStillTime(t), PREVIEW_WIDTH);
+  if (t === null) return null;
   const height = Math.round((PREVIEW_WIDTH * filmHeight) / Math.max(1, filmWidth));
-  const left = Math.min(Math.max(0, timeToX(t, total, width) - PREVIEW_WIDTH / 2), Math.max(0, width - PREVIEW_WIDTH));
+  const left = Math.min(Math.max(0, timeToX(t, total, width) - shift - PREVIEW_WIDTH / 2), Math.max(0, seen - PREVIEW_WIDTH));
+  const place = hoverPlace(spans, chapters, t);
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute bottom-full z-10 mb-1 flex flex-col items-center gap-1" style={{ left, width: PREVIEW_WIDTH }}>
-      <div className="overflow-hidden rounded-md border border-chrome-line bg-[var(--vid-track)] shadow-chrome" style={{ width: PREVIEW_WIDTH, height }}>
-        {url === null ? null : <img src={url} alt="" className="block h-full w-full" />}
+    <div aria-hidden="true" data-hover-preview="" className="pointer-events-none absolute bottom-full z-40 mb-1 flex flex-col overflow-hidden rounded-md border border-chrome-line bg-chrome shadow-chrome" style={{ left, width: PREVIEW_WIDTH }}>
+      <div className="bg-[var(--vid-track)]" style={{ height }}>
+        {url === null ? null : <img src={url} alt="" draggable={false} className="block h-full w-full object-cover" />}
       </div>
-      <span className="rounded bg-chrome px-1.5 py-0.5 text-[11px] tabular-nums shadow-chrome">{formatPlaybackTime(t)}</span>
+      <span className="truncate px-1.5 py-0.5 text-center text-[11px] tabular-nums">
+        {place === null ? null : <span className="text-chrome-muted">{place} · </span>}
+        {formatPlaybackTime(t)}
+      </span>
     </div>
   );
 }

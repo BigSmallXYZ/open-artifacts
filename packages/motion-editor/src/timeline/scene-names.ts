@@ -3,7 +3,8 @@
 import { uiText } from '../i18n/labels.ts';
 import type { SceneState } from '@openartifactsai/motion-stage';
 import { spokenSeconds } from '../transport/time-format.ts';
-import { formatSceneSeconds } from './timeline-math.ts';
+import { formatSceneSeconds, spanAt, type PartSpan } from './timeline-math.ts';
+import { sceneName } from './words.ts';
 
 /** A name gets this much room on its card at least, or it is not shown there. */
 export const NAME_MIN_PX = 28;
@@ -30,6 +31,22 @@ export function makingSceneIndex(states: readonly (SceneState | null)[], working
 
 /** The length after a card's name: ` · 4s`, after a no-break space so it stays with the name. */
 export const lengthSuffix = (seconds: number): string => ` · ${formatSceneSeconds(seconds)}`;
+
+/** The hover preview asks for its still at the hovered moment to the nearest quarter second, so a moving pointer asks for few. */
+export const HOVER_STILL_STEP = 0.25;
+export const hoverStillTime = (t: number): number => Math.round(t / HOVER_STILL_STEP) * HOVER_STILL_STEP;
+
+/**
+ * What the hover preview names before its time: the scene under the moment when the strip has scenes, else the
+ * chapter it is in; `null` for neither.
+ */
+export function hoverPlace(spans: readonly PartSpan[], chapters: readonly { t: number; label: string }[], t: number): string | null {
+  const span = spans.length > 0 ? spanAt(spans, t) : null;
+  if (span !== null) return sceneName(span.label, span.index);
+  let label: string | null = null;
+  for (const mark of chapters) if (mark.t <= t + 1e-6) label = mark.label;
+  return label === null || label.trim() === '' ? null : label;
+}
 
 /** What a screen reader says of a card. */
 export function sceneCardLabel({ label, index, count, seconds, byHand, changed = false }: { label: string; index: number; count: number; seconds: number; byHand: boolean; changed?: boolean }): string {

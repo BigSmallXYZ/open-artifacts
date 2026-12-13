@@ -8,7 +8,7 @@ import { fetchableRef, snapTileSecond } from '../src/laid/tiles.ts';
 import { firstRaised, moveForBuilds, nextBehind, reachedStop, runStart, stopFor, type SceneBuild } from '../src/player/autoplay-plan.ts';
 import { onceEvery, toastFoot, TOAST_GAP_PX } from '../src/player/toast-place.ts';
 import { CUT_GRACE_S, cutAfter, cutBefore, cutTimes } from '../src/timeline/cuts.ts';
-import { lengthSuffix, makingSceneIndex, nameRoom, NAME_MIN_PX, plateLeft, sceneCardLabel, sceneStatusText, showsSceneName } from '../src/timeline/scene-names.ts';
+import { hoverPlace, hoverStillTime, lengthSuffix, makingSceneIndex, nameRoom, NAME_MIN_PX, plateLeft, sceneCardLabel, sceneStatusText, showsSceneName } from '../src/timeline/scene-names.ts';
 import { stripFormFor, stripLeavesRoom, wantedForm } from '../src/timeline/strip-fit.ts';
 import { HEIGHT_PAGE_STEP, STRIP_MIN_PX, heightAfterClick, stripDefault } from '../src/timeline/strip-height.ts';
 import { boxNeedsReveal, edgeScrollStep, EDGE_ZONE_PX } from '../src/timeline/view.ts';
@@ -229,5 +229,23 @@ describe('autoplay', () => {
     assert.deepEqual(moveForBuilds({ ...change, before: after, playing: true, playingOwn: true, time: 4 }), { kind: 'stop-at', stop: 6 });
     assert.equal(reachedStop(6, 5.95), true);
     assert.equal(reachedStop(null, 100), false);
+  });
+});
+
+describe('timeline hover preview', () => {
+  const span = (index: number, label: string, start: number, dur: number) => ({ index, key: `s${index}`, label, start, dur, left: start * 10, width: dur * 10 });
+  const spans = [span(0, 'Opening', 0, 16.2), span(1, '', 16.2, 5)];
+  it('names the scene under the moment, not the one the card starts at', () => {
+    assert.equal(hoverPlace(spans, [], 12), 'Opening');
+    assert.equal(hoverPlace(spans, [], 18), sceneName('', 1));
+  });
+  it('falls back to the chapter, and to nothing', () => {
+    assert.equal(hoverPlace([], [{ t: 0, label: 'Intro' }, { t: 10, label: 'Middle' }], 12), 'Middle');
+    assert.equal(hoverPlace([], [{ t: 5, label: 'Later' }], 2), null);
+    assert.equal(hoverPlace([], [], 2), null);
+  });
+  it('asks for the still at the nearest quarter second', () => {
+    assert.equal(hoverStillTime(16.2), 16.25);
+    assert.equal(hoverStillTime(0.1), 0);
   });
 });

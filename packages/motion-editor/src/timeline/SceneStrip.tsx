@@ -1,7 +1,7 @@
 import { videoFlags } from '../host/flags.ts';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
 import { cn } from '@openartifactsai/ui';
-import { TIMELINE_SETTINGS } from '@openartifactsai/motion-core';
+import { TIMELINE_SETTINGS, playSeconds } from '@openartifactsai/motion-core';
 import type { SceneState } from '@openartifactsai/motion-stage';
 import { useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
@@ -12,7 +12,7 @@ import { useTimelineSeams, type LaneContext } from './lanes.ts';
 import { Folds, useFoldRoom } from '../recut/Folds.tsx';
 import { SceneMenu } from './SceneMenu.tsx';
 import { cancelSceneDrag, draggableScene, sceneClickHandlers, sceneDragHandlers, useSceneDrag } from './SceneDrag.ts';
-import { spanAt, startsAfterMove, thumbnailTimes, type PartSpan } from './timeline-math.ts';
+import { spanAt, startsAfterMove, thumbnailTimes, xToTime, type PartSpan } from './timeline-math.ts';
 import { CARD_NAME_PX, useShownStripHeight } from './strip-height.ts';
 import { useFilmStrip } from './strip-fit.ts';
 import { setFocusedSceneCard, useSceneStripFocus } from './scene-focus.ts';
@@ -122,7 +122,19 @@ export function SceneStrip({ context }: { context: LaneContext }): ReactElement 
   // In film mode each still is `stripPx` wide (the stills fill the card between them); otherwise it keeps the film's shape.
   const thumbWidth = filmMode ? TIMELINE_SETTINGS.stripPx : Math.max(1, Math.round((Math.max(1, pictures) * filmWidth) / Math.max(1, filmHeight)));
   return (
-    <div role="list" aria-label={words.SCENES} className="relative" style={{ height: pictures === 0 ? NAME_CARD_HEIGHT : filmMode ? pictures + NAME_LINE : STRIP_HEIGHT, marginTop: foldRoom }}>
+    <div
+      role="list"
+      aria-label={words.SCENES}
+      className="relative"
+      style={{ height: pictures === 0 ? NAME_CARD_HEIGHT : filmMode ? pictures + NAME_LINE : STRIP_HEIGHT, marginTop: foldRoom }}
+      onPointerMove={(event) => {
+        // The moment under the pointer, for the timeline's hover preview; none while a button is down (a drag).
+        const box = event.currentTarget.getBoundingClientRect();
+        const t = event.buttons === 0 && moving === null ? playSeconds(xToTime(event.clientX - box.left, context.total, box.width)) : null;
+        if (useUi.getState().hoverTime !== t) useUi.setState({ hoverTime: t });
+      }}
+      onPointerLeave={() => useUi.setState({ hoverTime: null })}
+    >
       {context.spans.map((span) => {
         const state = states[span.index] ?? null;
         const lifted = moving?.from === span.index;
@@ -320,12 +332,6 @@ const SceneCard = memo(function SceneCard({
         onFocus={focused}
         onBlur={blurred}
         onKeyDown={keys}
-        onPointerEnter={() => {
-          if (!lifted && nameCut()) setPlate(true);
-        }}
-        onPointerLeave={(event) => {
-          if (!event.currentTarget.matches(':focus-visible')) setPlate(false);
-        }}
       >
         {pictures > 0 ? (
           <div className="flex shrink-0 overflow-hidden bg-[var(--vid-track)]" style={{ height: pictures }} data-filmstrip="">
