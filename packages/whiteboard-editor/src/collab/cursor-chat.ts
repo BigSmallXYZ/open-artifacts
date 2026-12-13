@@ -12,6 +12,7 @@
  * alone it fades and closes, sooner as a chat line than as a request.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { create } from 'zustand';
 import { isComposingKey } from '@openartifactsai/ui/keys';
 import { describeElement } from '../elements/describe.ts';
@@ -48,7 +49,7 @@ export const CHAT_FADE_MS = 600;
 export const CHAT_ASK_HOLD_MS = 15_000;
 
 /** Said when the line closes by itself while the keyboard is in it. */
-export const CURSOR_CHAT_CLOSED = 'Cursor chat closed';
+export const CURSOR_CHAT_CLOSED = uiText('Cursor chat closed');
 
 /** The name a chat line mentions the agent by. */
 const AGENT_TAG_NAME = 'Agent';
@@ -142,7 +143,7 @@ export function cursorAskAbout(): string | undefined {
 export function toggleCursorChatAsking(): void {
   const { asking, text } = useCursorChat.getState();
   if (!asking && !useAgent.getState().available) {
-    announce('No agent is connected to this board.');
+    announce(uiText('No agent is connected to this board.'));
     return;
   }
   const next = !asking;
@@ -151,12 +152,12 @@ export function toggleCursorChatAsking(): void {
   publishPresence({ chat: clipped.trim() === '' ? null : clipped, chatAsk: next && clipped.trim() !== '' ? true : null });
   keepCursorChatOpen();
   const about = next ? cursorAskAbout() : undefined;
-  announce(next ? `Ready to ask the agent. Colleagues still read this. ${about !== undefined ? `${about} ` : ''}${cursorAskSendHint()} Tab stops asking. Escape keeps it for the chat box.` : 'Chat with colleagues.');
+  announce(next ? uiFormat`Ready to ask the agent. Colleagues still read this. ${about !== undefined ? `${about} ` : ''}${cursorAskSendHint()} Tab stops asking. Escape keeps it for the chat box.` : uiText('Chat with colleagues.'));
 }
 
 /** What Tab on the line does, said to screen readers: asks the agent, opens a comment, or nothing. */
 export function cursorChatTabHint(agent: boolean, comments: boolean): string | undefined {
-  return agent ? 'Tab asks the agent' : comments ? 'Tab opens a comment' : undefined;
+  return agent ? uiText('Tab asks the agent') : comments ? uiText('Tab opens a comment') : undefined;
 }
 
 /** Tab on the line: asking the agent on or off when one is here, otherwise a comment at the spot (the line closes once it opens). */

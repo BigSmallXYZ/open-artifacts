@@ -17,6 +17,7 @@
  *   window gets focus back.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { isElementLocked, type ElementId, type PageId } from '@openartifactsai/whiteboard-core';
 import { writeClipboardText } from '@openartifactsai/editor-kit';
 import { ShellNoAnswerError } from '@openartifactsai/runtime';
@@ -57,15 +58,15 @@ const LEAVE_WINDOW_MS = 1000;
 export const LINK_CARD_SELECTOR = '[data-wb-link-card]';
 
 /** Told when a link was copied. */
-export const LINK_COPIED_MESSAGE = 'Link copied';
+export const LINK_COPIED_MESSAGE = uiText('Link copied');
 
 /** Told when copying the address fails. */
-export const LINK_COPY_FAILED_MESSAGE = 'The link couldn’t be copied. Try again.';
+export const LINK_COPY_FAILED_MESSAGE = uiText('The link couldn\u2019t be copied. Try again.');
 
 /** What a failed copy of a link to a place on this board says: try again, or reload first when the Shell did not answer. */
 export const PLACE_COPY_FAILED_MESSAGES = {
-  again: 'Couldn’t copy the link. Try again in a moment.',
-  refresh: 'Couldn’t copy the link. Refresh the page, then try again.',
+  again: uiText('Couldn\u2019t copy the link. Try again in a moment.'),
+  refresh: uiText('Couldn\u2019t copy the link. Refresh the page, then try again.'),
 } as const;
 
 /** How long the same failure is not said again, ms. */
@@ -181,10 +182,10 @@ function followElementLink(id: ElementId): boolean {
 }
 
 /** Said when an address opens a place that is no longer on the board. */
-export const PLACE_GONE_MESSAGE = 'Couldn’t find what this link points to. It may have changed or been deleted.';
+export const PLACE_GONE_MESSAGE = uiText('Couldn\u2019t find what this link points to. It may have changed or been deleted.');
 
 /** Said when a link opens a page that was deleted. */
-export const PAGE_LINK_GONE_MESSAGE = 'The page this links to was deleted.';
+export const PAGE_LINK_GONE_MESSAGE = uiText('The page this links to was deleted.');
 
 function followPageLink(page: PageId): boolean {
   cancelPendingLinkOpen();

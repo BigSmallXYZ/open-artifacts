@@ -91,7 +91,7 @@ interface TextTag {
 }
 
 /** A direct child of the root, with where it ends and its id (white space folded to spaces). */
-interface TopPart extends TextTag {
+export interface TopPart extends TextTag {
   to: number;
   id?: string;
 }
@@ -167,7 +167,7 @@ function walkTags(svg: string, onTag: (tag: TextTag) => void, onEnd: (depth: num
 }
 
 /** The direct children of the root `<svg>`, or `undefined` when the text does not read or an id or transform holds an entity. */
-function topParts(svg: string): TopPart[] | undefined {
+export function topParts(svg: string): TopPart[] | undefined {
   const parts: TopPart[] = [];
   const read = walkTags(
     svg,

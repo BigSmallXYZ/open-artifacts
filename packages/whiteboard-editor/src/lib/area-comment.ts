@@ -5,6 +5,7 @@
  * spot in view a comment on the board goes to.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import type { Box } from '@openartifactsai/whiteboard-core';
 import { screenToBoard, type Camera, type Point } from './camera.ts';
 import { hintKeyNames } from './item-hints.ts';
@@ -36,16 +37,16 @@ export const COMMENT_LIST_PX = 320;
 /** The words of commenting, with the Return key's name. */
 export function commentWords(key: string = hintKeyNames().enter) {
   return {
-    comment: 'Comment',
-    onArea: 'Comment on an area…',
-    choose: 'Choose an area to comment on',
-    opposite: 'Choose the opposite corner',
-    how: 'Click two corners, or use arrow keys.',
-    howBox: `Use arrow keys to move, Shift+arrow keys to resize, and ${key} to comment.`,
-    tap: 'Tap two corners.',
-    keys: `Marking an area: arrow keys to move, Shift+arrow keys to resize, ${key} to comment, Escape to cancel.`,
-    armed: `Press ${key} again to start a new comment here.`,
-    noSpot: 'No empty spot in view. You can zoom out or move around the board.',
+    comment: uiText('Comment'),
+    onArea: uiText('Comment on an area\u2026'),
+    choose: uiText('Choose an area to comment on'),
+    opposite: uiText('Choose the opposite corner'),
+    how: uiText('Click two corners, or use arrow keys.'),
+    howBox: uiFormat`Use arrow keys to move, Shift+arrow keys to resize, and ${key} to comment.`,
+    tap: uiText('Tap two corners.'),
+    keys: uiFormat`Marking an area: arrow keys to move, Shift+arrow keys to resize, ${key} to comment, Escape to cancel.`,
+    armed: uiFormat`Press ${key} again to start a new comment here.`,
+    noSpot: uiText('No empty spot in view. You can zoom out or move around the board.'),
   };
 }
 
@@ -93,10 +94,10 @@ export function startArea(camera: Camera, view: AreaView, item: Box | undefined)
 
 /** What a box covers, said: its size, then nothing, the one item's name or how many. */
 export function areaCoverMessage(box: Box, names: readonly string[]): string {
-  const size = `${Math.round(box.w).toLocaleString()} by ${Math.round(box.h).toLocaleString()}`;
-  if (names.length === 0) return `${size}, covers nothing`;
-  if (names.length === 1) return `${size}, covers ${names[0]}`;
-  return `${size}, covers ${names.length.toLocaleString()} items`;
+  const size = uiFormat`${Math.round(box.w).toLocaleString()} by ${Math.round(box.h).toLocaleString()}`;
+  if (names.length === 0) return uiFormat`${size}, covers nothing`;
+  if (names.length === 1) return uiFormat`${size}, covers ${names[0]}`;
+  return uiFormat`${size}, covers ${names.length.toLocaleString()} items`;
 }
 
 /** Where a comment on an item is pinned: near its top right corner, inside the part of it in view (board units). */

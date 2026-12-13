@@ -18,6 +18,7 @@
  * `comments_mode` and `comments_list` commands here.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { create } from 'zustand';
 import { toast } from '@openartifactsai/ui';
 import type { CommentThread } from '@openartifactsai/runtime';
@@ -86,7 +87,7 @@ export const boardComments = createComments<BoardAnchor>({
   notify: (message) => toast.add(message),
   parse: (anchor) => ({ anchor }),
   serialize: (anchor) => anchor.anchor,
-  label: (anchor) => anchor.label ?? 'Board',
+  label: (anchor) => anchor.label ?? uiText('Board'),
   detail: (anchor) => anchor.detail,
   location: (anchor) => anchor.location ?? {},
   canComment: () => maybeSession()?.canComment ?? false,

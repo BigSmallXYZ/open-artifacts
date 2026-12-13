@@ -7,6 +7,7 @@
  * change left them. Typing drops what could be redone.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import type { ElementId } from '@openartifactsai/whiteboard-core';
 import { fieldStepFits, fieldStepOf, withFields, type FieldStep } from '../lib/edit-field-steps.ts';
 import { onLocalChange, updateElements, useBoard } from '../state/board.ts';
@@ -14,7 +15,7 @@ import { useSelection } from '../state/selection.ts';
 import { announce } from './announce.ts';
 
 /** Said when a change made while typing is taken back or brought again. */
-export const EDIT_FIELD_MESSAGES = { undo: 'Undone', redo: 'Redone' } as const;
+export const EDIT_FIELD_MESSAGES = { undo: uiText('Undone'), redo: uiText('Redone') } as const;
 
 let editing: ElementId | null = null;
 let steps: { undo: FieldStep[]; redo: FieldStep[] } = { undo: [], redo: [] };

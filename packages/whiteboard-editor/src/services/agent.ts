@@ -4,6 +4,7 @@
  * answers by writing to the board's store, never through this page.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { create } from 'zustand';
 import { watchAgentStatus } from '@openartifactsai/editor-kit';
 import type { AgentRequest, AgentSendResult, AgentStatus } from '@openartifactsai/runtime';
@@ -101,7 +102,7 @@ export function askedRecently(withinMs: number): boolean {
 /** Sends a request to the agent (a turn now, or queued while it is away). */
 export async function sendToAgent(request: AgentRequest): Promise<AgentSendResult & { uncertain?: boolean }> {
   const agent = maybeSession()?.agent;
-  if (!agent) return { status: 'failed', reason: 'No agent is connected to this board.' };
+  if (!agent) return { status: 'failed', reason: uiText('No agent is connected to this board.') };
   try {
     lastAskAt = Date.now();
     return await agent.send(request, { deliver: 'send' });

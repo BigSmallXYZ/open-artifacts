@@ -9,6 +9,7 @@
  * a click of its play button, one at a time (`video-playback.ts`).
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { ArrowUpRight, Play } from 'lucide-react';
@@ -195,7 +196,7 @@ export const ImageView = memo(function ImageView({ element }: { element: ImageEl
         </>
       )}
       {target !== undefined ? (
-        <PassiveLink href={target} link={element.href} className="wb-image-link" aria-label={boardLinkElement(element.href!) !== undefined ? 'Go to the linked item' : `Open ${linkDisplayUrl(target)}`}>
+        <PassiveLink href={target} link={element.href} className="wb-image-link" aria-label={boardLinkElement(element.href!) !== undefined ? uiText('Go to the linked item') : uiFormat`Open ${linkDisplayUrl(target)}`}>
           <span className="wb-image-go" data-wb-opens="" aria-hidden="true">
             <ArrowUpRight size={14} />
           </span>
@@ -296,15 +297,15 @@ function BoardVideo({ id, src, poster, crop }: BoardVideoProps) {
   // Starting and stopping are announced (unless a stop showed its own notice).
   useEffect(() => {
     if (!asked) return undefined;
-    announce('Playing video.');
+    announce(uiText('Playing video.'));
     return () => {
       const told = takeToldStop();
-      if (!told && !unmounted.current) announce('Stopped video.');
+      if (!told && !unmounted.current) announce(uiText('Stopped video.'));
     };
   }, [asked]);
   const wasPaused = useRef(paused);
   useEffect(() => {
-    if (asked && paused !== wasPaused.current) announce(paused ? 'Paused video.' : 'Playing video.');
+    if (asked && paused !== wasPaused.current) announce(paused ? uiText('Paused video.') : uiText('Playing video.'));
     wasPaused.current = paused;
   }, [asked, paused]);
 
@@ -357,7 +358,7 @@ function BoardVideo({ id, src, poster, crop }: BoardVideoProps) {
 
   const failToLoad = () => {
     stopVideo(id, true);
-    notify('This video couldn’t be loaded, so only its still is shown.');
+    notify(uiText('This video couldn\u2019t be loaded, so only its still is shown.'));
   };
   const mode: VideoPlayMode = asked && !paused ? 'playing' : viewer ? 'sign' : 'pressable';
   const size = videoPlayButtonSize(frame * zoom, coarse && !viewer);
@@ -375,7 +376,7 @@ function BoardVideo({ id, src, poster, crop }: BoardVideoProps) {
           preload="auto"
           disablePictureInPicture
           disableRemotePlayback
-          aria-label="Video"
+          aria-label={uiText("Video")}
           onError={failToLoad}
           style={crop}
         />
@@ -398,9 +399,9 @@ function BoardVideo({ id, src, poster, crop }: BoardVideoProps) {
 /** The name of whoever placed a face sticker: the viewer, a peer, or "Someone". */
 function useFaceName(authorId: string | undefined): string {
   const peer = usePresence((state) => (authorId === undefined ? undefined : state.peers.get(authorId)?.name));
-  if (authorId === undefined) return 'Someone';
+  if (authorId === undefined) return uiText('Someone');
   const viewer = maybeSession()?.viewer;
-  return viewer && viewer.id === authorId ? viewer.name : (peer ?? 'Someone');
+  return viewer && viewer.id === authorId ? viewer.name : (peer ?? uiText('Someone'));
 }
 
 /** A sticker: an emoji, an icon from the catalog, or the face of whoever placed it (a vote). */
@@ -433,7 +434,7 @@ export const StickerView = memo(function StickerView({ element }: { element: Sti
       ) : (
         <StickerGlyph {...(element.art !== undefined ? { art: element.art } : {})} glyph={element.glyph} {...(face ? { who: { id: element.authorId ?? '', name } } : {})} size={size} play={play} />
       )}
-      {face ? <span className="wb-sr">Placed by {name}</span> : null}
+      {face ? <span className="wb-sr">{uiText("Placed by")} {name}</span> : null}
       {face && featured ? (
         <span className="wb-by-chip" data-wb-chrome="" dir="auto" aria-hidden="true">
           {name}

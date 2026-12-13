@@ -3,20 +3,21 @@
  * what to ask the agent, and the words it shows.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { BOARD_THEME_COLORS, blueprintWordInk, screenSketchTrouble, type BoardElement, type ColorScheme, type ImageElement, type ScreenSketchTrouble, type SketchWord } from '@openartifactsai/whiteboard-core';
 
 /** Why a screen sketch could not be drawn, as a sentence. */
 const COULD_NOT_DRAW: Readonly<Record<ScreenSketchTrouble, string>> = {
-  budget: 'Couldn’t draw this screen sketch: too many screens on this board',
-  over: 'Couldn’t draw this screen sketch: too much on this screen',
-  fault: 'Couldn’t draw this screen sketch',
+  budget: uiText('Couldn\u2019t draw this screen sketch: too many screens on this board'),
+  over: uiText('Couldn\u2019t draw this screen sketch: too much on this screen'),
+  fault: uiText('Couldn\u2019t draw this screen sketch'),
 };
 
 /** What to ask the agent for, by why it was not drawn. */
 const ASK_THE_AGENT: Readonly<Record<ScreenSketchTrouble, string>> = {
-  budget: 'Ask the agent to remove some screens.',
-  over: 'Ask the agent to split it into smaller screens.',
-  fault: 'Ask the agent to draw it again.',
+  budget: uiText('Ask the agent to remove some screens.'),
+  over: uiText('Ask the agent to split it into smaller screens.'),
+  fault: uiText('Ask the agent to draw it again.'),
 };
 
 /** The line shown in place of a sketch that was not drawn. */

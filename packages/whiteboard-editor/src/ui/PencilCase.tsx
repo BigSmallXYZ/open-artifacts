@@ -13,6 +13,7 @@
  * the pen is put down they drop before it goes.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { Eraser, Highlighter, Spline, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { isComposingKey } from '@openartifactsai/ui';
@@ -463,7 +464,7 @@ function CaseColors({ pen, kit, wide, scheme, onKit, onMixing }: { pen: InkSlot;
       </div>
       <span className="wb-case-any" data-worn={laidOut ? undefined : ''}>
         <ColorPopover
-          label="Any color"
+          label={uiText("Any color")}
           side="top"
           testid="wb-case-ink"
           rows={offered.map((entry) => ({ name: entry.ink, label: entry.label, value: drawn(entry.ink), ...(isCustomInkColor(entry.ink) ? { code: entry.ink } : {}) }))}

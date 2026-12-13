@@ -41,8 +41,11 @@ const OUTWARD: Readonly<Record<ArrowSide, ArrowEndPoint>> = {
 };
 
 /** The control point of the curve from `a` to `b` that bows by `bow`. */
-export function bowControl(a: ArrowEndPoint, b: ArrowEndPoint, bow: number): ArrowEndPoint {
-  return { x: (a.x + b.x) / 2 - (b.y - a.y) * bow, y: (a.y + b.y) / 2 + (b.x - a.x) * bow };
+export function bowControl(a: ArrowEndPoint, b: ArrowEndPoint, bow: number, bowAt = 0.5): ArrowEndPoint {
+  // A quadratic at t = 1/2 gives its control point half the weight.
+  const slide = bow === 0 ? 0 : (bowAt - 0.5) * 2;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  return { x: (a.x + b.x) / 2 + dx * slide - dy * bow, y: (a.y + b.y) / 2 + dy * slide + dx * bow };
 }
 
 /** The point `t` (0–1) of the way along the curve from `a` to `b` with control point `c`. */
@@ -123,17 +126,17 @@ function exitClears(end: BowEnd, from: ArrowEndPoint, toward: ArrowEndPoint, lay
 }
 
 /** Each end where the line from the other end (or the curve's control point) meets it. */
-function placeEnds(ends: readonly [BowEnd, BowEnd], bow: number, layoutBox: ElementLayoutBoxResolver): EndPair {
+function placeEnds(ends: readonly [BowEnd, BowEnd], bow: number, layoutBox: ElementLayoutBoxResolver, atFraction: number): EndPair {
   const both = (pick: (end: BowEnd, index: number) => ArrowEndPoint): EndPair => [pick(ends[0], 0), pick(ends[1], 1)];
   const anchors = both((end) => (end.stated !== undefined ? end.onSide : end.center));
   const first = both((end, index) => aimedAt(end, anchors[1 - index]!, layoutBox) ?? end.onSide);
   let at = both((end, index) => (first[1 - index] === ends[1 - index]!.onSide ? (aimedAt(end, first[1 - index]!, layoutBox) ?? end.onSide) : first[index]!));
   if (bow === 0) return at;
-  const halfway = bowControl(at[0], at[1], bow / 2);
+  const halfway = bowControl(at[0], at[1], bow / 2, 0.25 + atFraction / 2);
   const before = at;
   at = both((end, index) => aimedAt(end, halfway, layoutBox) ?? before[index]!);
   for (let pass = 0; pass < 2; pass++) {
-    const control = bowControl(at[0], at[1], bow);
+    const control = bowControl(at[0], at[1], bow, atFraction);
     const was = at;
     at = both((end, index) =>
       end.stated !== undefined || exitClears(end, was[index]!, control, layoutBox) ? was[index]! : (aimedAt(end, control, layoutBox) ?? was[index]!),
@@ -150,7 +153,7 @@ const lineCache = new WeakMap<object, { by: readonly unknown[]; line: ArrowGeome
  * bow is 0, otherwise along a curve (`curve`).
  */
 export function bowedArrowGeometry(
-  arrow: Pick<ArrowRouteFields, 'from' | 'to' | 'fromSide' | 'toSide'>,
+  arrow: Pick<ArrowRouteFields, 'from' | 'to' | 'fromSide' | 'toSide' | 'bowAt'>,
   bow: number,
   from: ArrowEndGeometry,
   to: ArrowEndGeometry,
@@ -158,7 +161,7 @@ export function bowedArrowGeometry(
   layoutBox: ElementLayoutBoxResolver,
 ): ArrowGeometry {
   const endElement = (ref: ArrowElement['from']): BoardElement | undefined => (typeof ref === 'string' ? board.get(ref) : undefined);
-  const by = [bow, arrow.fromSide, arrow.toSide, endElement(arrow.from), endElement(arrow.to), ...Object.values(from), ...Object.values(to)];
+  const by = [bow, arrow.bowAt, arrow.fromSide, arrow.toSide, endElement(arrow.from), endElement(arrow.to), ...Object.values(from), ...Object.values(to)];
   const cached = lineCache.get(arrow);
   if (cached && cached.by.length === by.length && cached.by.every((value, index) => value === by[index])) return cached.line;
 
@@ -181,36 +184,62 @@ export function bowedArrowGeometry(
     stated: 'w' in geometry ? stated : undefined,
     center: arrowEndCenter(geometry),
   });
-  const ends: [BowEnd, BowEnd] = [endOf(arrow.from, from, findArrowSide(arrow.fromSide), 0), endOf(arrow.to, to, findArrowSide(arrow.toSide), 1)];
+  const compute = (at: number): ArrowGeometry => {
+    const ends: [BowEnd, BowEnd] = [endOf(arrow.from, from, findArrowSide(arrow.fromSide), 0), endOf(arrow.to, to, findArrowSide(arrow.toSide), 1)];
 
-  let points = placeEnds(ends, bow, layoutBox);
-  // A stated side the line would double back from no longer holds.
-  for (let pass = 0; pass < 2; pass++) {
-    const toward = (index: number): ArrowEndPoint => (bow === 0 ? points[1 - index]! : bowControl(points[0], points[1], bow));
-    const broken = ends.filter((end, index) => end.stated !== undefined && !exitClears(end, end.onSide, toward(index), layoutBox));
-    if (broken.length === 0) break;
-    for (const end of broken) end.stated = undefined;
-    points = placeEnds(ends, bow, layoutBox);
-  }
+    let points = placeEnds(ends, bow, layoutBox, at);
+    // A stated side the line would double back from no longer holds.
+    for (let pass = 0; pass < 2; pass++) {
+      const toward = (index: number): ArrowEndPoint => (bow === 0 ? points[1 - index]! : bowControl(points[0], points[1], bow, at));
+      const broken = ends.filter((end, index) => end.stated !== undefined && !exitClears(end, end.onSide, toward(index), layoutBox));
+      if (broken.length === 0) break;
+      for (const end of broken) end.stated = undefined;
+      points = placeEnds(ends, bow, layoutBox, at);
+    }
 
-  // Keep the ends a little clear of the outlines.
-  const gap = Math.min(END_GAP, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y) / 3);
-  const clear = (end: BowEnd, index: number): ArrowEndPoint => {
-    const at = points[index]!;
-    if (!('w' in end.geometry)) return at;
-    const other = points[1 - index]!;
-    const way =
-      end.stated !== undefined ? OUTWARD[end.stated] : at === end.onSide ? { x: other.x - at.x, y: other.y - at.y } : { x: at.x - end.center.x, y: at.y - end.center.y };
-    const scale = gap / (Math.hypot(way.x, way.y) || 1);
-    return { x: at.x + way.x * scale, y: at.y + way.y * scale };
+    // Keep the ends a little clear of the outlines.
+    const gap = Math.min(END_GAP, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y) / 3);
+    const clear = (end: BowEnd, index: number): ArrowEndPoint => {
+      const at = points[index]!;
+      if (!('w' in end.geometry)) return at;
+      const other = points[1 - index]!;
+      const way =
+        end.stated !== undefined ? OUTWARD[end.stated] : at === end.onSide ? { x: other.x - at.x, y: other.y - at.y } : { x: at.x - end.center.x, y: at.y - end.center.y };
+      const scale = gap / (Math.hypot(way.x, way.y) || 1);
+      return { x: at.x + way.x * scale, y: at.y + way.y * scale };
+    };
+    const start = clear(ends[0], 0);
+    const end = clear(ends[1], 1);
+
+    let line: ArrowGeometry = { x1: start.x, y1: start.y, x2: end.x, y2: end.y };
+    if (bow !== 0) {
+      const c = bowControl(start, end, bow, at);
+      line = { ...line, curve: { c, points: curvePoints(start, c, end) } };
+    }
+    return line;
   };
-  const start = clear(ends[0], 0);
-  const end = clear(ends[1], 1);
-
-  let line: ArrowGeometry = { x1: start.x, y1: start.y, x2: end.x, y2: end.y };
-  if (bow !== 0) {
-    const c = bowControl(start, end, bow);
-    line = { ...line, curve: { c, points: curvePoints(start, c, end) } };
+  const at = arrow.bowAt ?? 0.5;
+  let line = compute(at);
+  if (bow !== 0 && at !== 0.5 && (typeof arrow.from === 'string' || typeof arrow.to === 'string')) {
+    // Move an off-center handle back just far enough to clear both hosts.
+    const hits = (candidate: ArrowGeometry) => [arrow.from, arrow.to].some((ref) => {
+      const item = endElement(ref);
+      if (!item) return false;
+      const points = candidate.curve?.points ?? [];
+      return points.some(([x, y], i) => {
+        const prev = points[i - 1];
+        return !!prev && outlineHitFraction(item, { x: prev[0], y: prev[1] }, { x, y }, layoutBox) !== undefined;
+      });
+    });
+    if (hits(line)) {
+      let safe = 0.5, near = at;
+      for (let i = 0; i < 5; i++) {
+        const test = (safe + near) / 2;
+        if (hits(compute(test))) near = test;
+        else safe = test;
+      }
+      line = compute(safe);
+    }
   }
   lineCache.set(arrow, { by, line });
   return line;

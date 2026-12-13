@@ -24,7 +24,7 @@ import {
   type ArrowEndChoice,
   type InkColor,
 } from '@openartifactsai/whiteboard-core';
-import { keptBow, newArrowLabel, trailBow } from '../lib/arrow-bow.ts';
+import { keptBow, newArrowLabel, trailBow, trailPosition } from '../lib/arrow-bow.ts';
 import type { Point } from '../lib/camera.ts';
 import { addedMessage, announce } from '../services/announce.ts';
 import { editContent } from '../services/actions.ts';
@@ -64,7 +64,10 @@ export function arrowDrawGesture(sample: PointerSample, from: ArrowEndChoice, op
   const route = useTool.getState().arrowRoute;
   let bow = arrowRouteBow(route);
   const trail = bow !== undefined && bow !== 0 ? [start.x, start.y] : undefined;
-  const look = (): { bow?: number; weight?: number } => ({ ...(bow !== undefined ? { bow: keptBow(bow) } : {}), ...newArrowWeight() });
+  const look = (): { bow?: number; weight?: number; bowAt?: number } => {
+    const bowAt = trail && trailPosition(trail);
+    return { ...(bow !== undefined ? { bow: keptBow(bow) } : {}), ...(bowAt !== undefined ? { bowAt } : {}), ...newArrowWeight() };
+  };
   interaction.setTransform('arrow');
   interaction.setArrowDraft({ from: origin(), to: start, color: options.color, ...look() });
   let drop: ArrowEndChoice | undefined;

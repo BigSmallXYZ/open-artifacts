@@ -18,7 +18,8 @@
 import { useSyncExternalStore } from 'react';
 import { createFollower, IDLE_FOLLOW, type Follower, type FollowState } from '@openartifactsai/editor-kit';
 import { useComments } from '../collab/comments.ts';
-import { changedOutOfView, followBoxes, followEndZoom, fromFollowCamera, FOLLOW_AGENT_ANNOUNCEMENTS, followScreen, isArrowKey, isChangedKey, toFollowCamera, withChangedBoxes } from '../lib/follow-agent.ts';
+import { describeElement } from '../elements/describe.ts';
+import { agentViewDescription, changedOutOfView, followBoxes, followEndZoom, fromFollowCamera, FOLLOW_AGENT_ANNOUNCEMENTS, followScreen, isArrowKey, isChangedKey, toFollowCamera, withChangedBoxes } from '../lib/follow-agent.ts';
 import { MIN_ZOOM, screenToBoard } from '../lib/camera.ts';
 import { onRemoteChange, useBoard } from '../state/board.ts';
 import { useCamera } from '../state/camera.ts';
@@ -26,7 +27,7 @@ import { currentMeasures } from '../state/measures.ts';
 import { usePresence } from '../state/presence.ts';
 import { useAgent } from './agent.ts';
 import { turnActive, turnChanges, turnTracked, useTurn } from './agent-turn.ts';
-import { announce } from './announce.ts';
+import { announce, announceIfIdle } from './announce.ts';
 import { isTypingTarget } from './keyboard.ts';
 import { glideCamera, stopCameraGlide } from './viewport.ts';
 
@@ -123,10 +124,34 @@ export function startFollowAgent(): () => void {
     if (sayLater !== undefined) clearTimeout(sayLater);
     sayUnseen(FOLLOW_AGENT_ANNOUNCEMENTS.hidden);
   };
+  // Wait until the camera has settled and the start message has had time to be spoken.
+  let lastArea = '';
+  let afterMove: ReturnType<typeof setTimeout> | undefined;
+  const describeArea = (): void => {
+    clearTimeout(afterMove);
+    if (!instance.state().following) {
+      lastArea = '';
+      return;
+    }
+    afterMove = setTimeout(() => {
+      if (!instance.state().following || document.hidden) return;
+      const { camera, width, height } = useCamera.getState();
+      const { top, bottom } = insets();
+      const from = screenToBoard(camera, { x: 0, y: top });
+      const to = screenToBoard(camera, { x: width, y: height - bottom });
+      const { board, byId } = useBoard.getState();
+      const measures = currentMeasures();
+      const message = agentViewDescription(board.content.elements, { ...from, w: to.x - from.x, h: to.y - from.y },
+        item => describeElement(item, byId, measures), measures);
+      if (lastArea !== message) announceIfIdle(message);
+      lastArea = message;
+    }, 1150);
+  };
   const offState = instance.subscribe(() => {
     const state = instance.state();
     const began = state.following && !said.following && !beganThisRun;
     const more = state.unseen > said.unseen;
+    if (state.following !== said.following) describeArea();
     said = state;
     if (began) {
       beganThisRun = true;
@@ -147,7 +172,10 @@ export function startFollowAgent(): () => void {
     instance.working(state.busy);
   });
   const remoteChanged = (): void => {
-    if (follower === instance) instance.remoteChanged();
+    if (follower === instance) {
+      instance.remoteChanged();
+      describeArea();
+    }
   };
   const offRemote = onRemoteChange(() => (turnActive() ? setTimeout(remoteChanged, TURN_EDIT_DELAY_MS) : queueMicrotask(remoteChanged)));
   // A turn starts afresh; once it ends, its new items are framed when they are not all in view.
@@ -161,7 +189,10 @@ export function startFollowAgent(): () => void {
     }
   });
   const offCamera = useCamera.subscribe((state, previous) => {
-    if (state.camera !== previous.camera || state.width !== previous.width || state.height !== previous.height) instance.viewChanged();
+    if (state.camera !== previous.camera || state.width !== previous.width || state.height !== previous.height) {
+      instance.viewChanged();
+      describeArea();
+    }
   });
   const offPresence = usePresence.subscribe((state, previous) => {
     if (state.following === previous.following) return;
@@ -201,6 +232,7 @@ export function startFollowAgent(): () => void {
     offCamera();
     offPresence();
     offComments();
+    clearTimeout(afterMove);
     if (sayLater !== undefined) clearTimeout(sayLater);
     for (const type of INTERRUPTS) window.removeEventListener(type, press, true);
     window.removeEventListener('keydown', key, true);

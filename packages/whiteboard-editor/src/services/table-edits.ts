@@ -13,6 +13,7 @@
  * order they happened.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   TEXT_CUT_NOTICE,
   exceedsTableCellLimit,
@@ -35,17 +36,17 @@ import { useBoard } from '../state/board.ts';
 import { useSelection } from '../state/selection.ts';
 import { useTableHeat } from '../state/table-heat.ts';
 import { TABLE_MESSAGES, ensureEditable } from './actions.ts';
-import { LOCKED_MESSAGE, announce, colorUpdatedMessage, notify, refuse, textAlignedMessage } from './announce.ts';
+import { LOCKED_MESSAGE, announce, notify, refuse, textAlignedMessage } from './announce.ts';
 
 /** Names of the buttons that add a row or a column. */
-export const TABLE_ADD_LABELS = { row: 'Add a row', column: 'Add a column' } as const;
+export const TABLE_ADD_LABELS = { row: uiText('Add a row'), column: uiText('Add a column') } as const;
 
 /** Read to screen readers while a cell is being edited. */
-export const TABLE_EDITOR_HINT = 'Tab and Return move between cells. Shift+F10 opens row and column actions. Escape goes back to the table.';
+export const TABLE_EDITOR_HINT = uiText('Tab and Return move between cells. Shift+F10 opens row and column actions. Escape goes back to the table.');
 
 /** What the table edits say beyond the editor's own refusals. */
 export const TABLE_EDIT_MESSAGES = {
-  fullTyping: 'This table is full: what you type from here won’t be kept. Put it in another table.',
+  fullTyping: uiText('This table is full: what you type from here won\u2019t be kept. Put it in another table.'),
 } as const;
 
 /** The running table editor (set while the live board is up). */
@@ -171,7 +172,7 @@ export function setTableCellFill(id: ElementId, cells: readonly { row: string; c
     id,
     cells.map(({ row, col }) => [row, col, color] as const),
   );
-  if (changed) announce(color === '' ? TABLE_TINT_MESSAGES.fillRemoved : TABLE_TINT_MESSAGES.fill);
+  if (changed) announce(color === '' ? TABLE_TINT_MESSAGES.fillRemoved : TABLE_TINT_MESSAGES.fillUpdated(color));
   return changed;
 }
 
@@ -213,7 +214,11 @@ export function tintPickedTableLines(id: ElementId, picked: PickedLines, color: 
           id,
           tint.cells.map(({ row, col }) => [row, col, color] as const),
         );
-  if (changed) announce(colorUpdatedMessage('fill'));
+  if (changed) {
+    announce(tint.heat !== undefined && line !== undefined
+      ? heatChangeMessage(target.table.heat, picked.axis, line, color)
+      : color === '' ? TABLE_TINT_MESSAGES.fillRemoved : TABLE_TINT_MESSAGES.fillUpdated(color));
+  }
   return changed;
 }
 
@@ -280,9 +285,9 @@ export function moveTableCellLine(id: ElementId, cell: { row: string; col: strin
 }
 
 /** Sets the alignment of columns of table `id` as one step. */
-export function setTableColumnAligns(id: ElementId, cols: readonly string[], align: TextAlign): boolean {
+export function setTableColumnAligns(id: ElementId, cols: readonly string[], align: TextAlign | undefined): boolean {
   const target = editableTable(id);
   const changed = target !== undefined && target.tables.setAligns(id, cols, align);
-  if (changed) announce(textAlignedMessage(align));
+  if (changed) announce(align === undefined ? uiText('Columns follow the table alignment') : textAlignedMessage(align));
   return changed;
 }

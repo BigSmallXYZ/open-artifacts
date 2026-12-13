@@ -23,6 +23,7 @@ import { BLUEPRINT_PALETTES, blueprintTone, drawBlueprint, isBlueprintInk } from
 import { hexToLch } from './look-color.ts';
 import { COMIC_LOOK, DRAFT_LOOK, drawHandLook } from './look-vector.ts';
 import { XmlElement } from './xml.ts';
+import { labelBox } from './lettering.ts';
 
 export { seededLookRandom } from './look-geometry.ts';
 
@@ -173,7 +174,10 @@ function paintedShapes(root: XmlElement, skip: ReadonlySet<XmlElement>): Array<{
       for (const child of element.children) visit(child, state);
       return;
     }
-    if (SHAPE_TAGS.has(element.localName)) found.push({ element, state });
+    if (element.localName === 'text') {
+      const box = labelBox(element);
+      if (box) found.push({ element: box, state });
+    } else if (SHAPE_TAGS.has(element.localName)) found.push({ element, state });
   };
   visit(root, ROOT_PAINT);
   return found;

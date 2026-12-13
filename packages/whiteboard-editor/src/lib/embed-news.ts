@@ -9,6 +9,7 @@
  * the screen reader is idle are tried once more if they were not said.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import type { BoardElement } from '@openartifactsai/whiteboard-core';
 
 /** The timings of embed news, ms (see the module comment). */
@@ -36,7 +37,7 @@ export function clipName(text: string, most: number): string {
 
 /** How an embed is named in news: by its page title when it has one. */
 export function embedNewsName(title: string | undefined): string {
-  return title === undefined ? 'A web embed' : `Web embed “${clipName(title, 30)}”`;
+  return title === undefined ? uiText('A web embed') : uiFormat`Web embed \u201c${clipName(title, 30)}\u201d`;
 }
 
 /** What an embed did to an item. */
@@ -57,20 +58,20 @@ export function sameItemsNews(embed: string, did: EmbedDid, n: number): string {
 
 /** News of items added, changed (or moved) and deleted together; some of them are not zero. */
 export function mixedItemsNews(embed: string, added: number, changed: number, deleted: number): string {
-  if (added === 0) return `${embed} changed ${items(changed)} and deleted ${count(deleted)}`;
-  if (changed === 0) return `${embed} added ${items(added)} and deleted ${count(deleted)}`;
-  if (deleted === 0) return `${embed} added ${items(added)} and changed ${count(changed)}`;
-  return `${embed} added ${items(added)}, changed ${count(changed)}, and deleted ${count(deleted)}`;
+  if (added === 0) return uiFormat`${embed} changed ${items(changed)} and deleted ${count(deleted)}`;
+  if (changed === 0) return uiFormat`${embed} added ${items(added)} and deleted ${count(deleted)}`;
+  if (deleted === 0) return uiFormat`${embed} added ${items(added)} and changed ${count(changed)}`;
+  return uiFormat`${embed} added ${items(added)}, changed ${count(changed)}, and deleted ${count(deleted)}`;
 }
 
 /** News of a view the embed moved. */
 export function viewMovedNews(embed: string, item: string): string {
-  return `${embed} moved the view to ${item}`;
+  return uiFormat`${embed} moved the view to ${item}`;
 }
 
 /** News of a view the embed asked for that already showed the item. */
 export function alreadyInViewNews(item: string): string {
-  return `${item} is already in view`;
+  return uiFormat`${item} is already in view`;
 }
 
 /** Field names whose values differ between two elements. */

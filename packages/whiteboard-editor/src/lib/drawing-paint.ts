@@ -4,6 +4,7 @@
  * line a screen reader says about its edits.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   IDENTITY_MATRIX,
   decodeReplaySamples,
@@ -42,59 +43,59 @@ function hexToLch(hex: string): { lightness: number; chroma: number; hue: number
 
 /** What the tools for a drawing say. */
 export const PAINT_MESSAGES = {
-  paint: 'Draw',
-  named: 'Draw on this drawing',
-  tray: 'Tools for this drawing',
-  notLoaded: 'Couldn\u2019t load the drawing tools. Check your connection and try again.',
-  ink: 'Ink',
-  anyColor: 'Any color',
-  eraseAll: 'Clear edits',
-  erased: 'Edits cleared',
-  full: 'This drawing can\u2019t hold more edits. To clear them, pick the eraser and choose Clear edits.',
-  fullOnLayer: 'This drawing can\u2019t hold more edits. To clear them, choose Select, then Draw, pick the eraser, and choose Clear edits.',
-  edits: 'Edits',
-  hide: 'Hide edits',
-  show: 'Show edits',
-  hidden: 'Edits hidden',
-  shown: 'Edits shown',
-  drew: 'Stroke added',
-  rubbed: 'Erased part of the drawing',
-  shapes: 'Shapes to color',
-  partsErased: 'Parts are erased.',
+  paint: uiText('Draw'),
+  named: uiText('Draw on this drawing'),
+  tray: uiText('Tools for this drawing'),
+  notLoaded: uiText('Couldn\u2019t load the drawing tools. Check your connection and try again.'),
+  ink: uiText('Ink'),
+  anyColor: uiText('Any color'),
+  eraseAll: uiText('Clear edits'),
+  erased: uiText('Edits cleared'),
+  full: uiText('This drawing can\u2019t hold more edits. To clear them, pick the eraser and choose Clear edits.'),
+  fullOnLayer: uiText('This drawing can\u2019t hold more edits. To clear them, choose Select, then Draw, pick the eraser, and choose Clear edits.'),
+  edits: uiText('Edits'),
+  hide: uiText('Hide edits'),
+  show: uiText('Show edits'),
+  hidden: uiText('Edits hidden'),
+  shown: uiText('Edits shown'),
+  drew: uiText('Stroke added'),
+  rubbed: uiText('Erased part of the drawing'),
+  shapes: uiText('Shapes to color'),
+  partsErased: uiText('Parts are erased.'),
 } as const;
 
 /** What each tool is called in the tray. */
-export const PAINT_TOOL_NAMES: Readonly<Record<DrawingStrokeTool, string>> = { line: 'Pen', pencil: 'Crayon', fill: 'Marker', away: 'Eraser' };
+export const PAINT_TOOL_NAMES: Readonly<Record<DrawingStrokeTool, string>> = { line: uiText('Pen'), pencil: uiText('Crayon'), fill: uiText('Marker'), away: uiText('Eraser') };
 
 /** The fill tool on a watercolor drawing is a brush. */
 export function paintToolName(tool: DrawingStrokeTool, style: DrawingStrokeStyle | undefined): string {
-  return tool === 'fill' && style === 'watercolor' ? 'Brush' : PAINT_TOOL_NAMES[tool];
+  return tool === 'fill' && style === 'watercolor' ? uiText('Brush') : PAINT_TOOL_NAMES[tool];
 }
 
 /** The undo label of a stroke made with each tool, as the board's own pens. */
 export function strokeStepLabel(tool: DrawingStrokeTool, style: DrawingStrokeStyle): string {
-  if (tool === 'away') return 'Rub out';
-  if (tool === 'line') return 'Draw';
-  return tool === 'pencil' ? 'Draw crayon' : style === 'watercolor' ? 'Draw brush' : 'Draw marker';
+  if (tool === 'away') return uiText('Rub out');
+  if (tool === 'line') return uiText('Draw');
+  return tool === 'pencil' ? uiText('Draw crayon') : style === 'watercolor' ? uiText('Draw brush') : uiText('Draw marker');
 }
 
 /** Undo labels of the other edits. */
-export const PAINT_STEP_LABELS = { recolor: 'Recolor', clear: 'Erase', restyle: 'Restyle' } as const;
+export const PAINT_STEP_LABELS = { recolor: uiText('Recolor'), clear: uiText('Erase'), restyle: uiText('Restyle') } as const;
 
 export function editsOnLayerMessage(layer: string): string {
-  return `Edits on ${layer}`;
+  return uiFormat`Edits on ${layer}`;
 }
 
 export function strokeAddedMessage(layer?: string): string {
-  return layer === undefined ? PAINT_MESSAGES.drew : `Stroke added to ${layer}`;
+  return layer === undefined ? PAINT_MESSAGES.drew : uiFormat`Stroke added to ${layer}`;
 }
 
 export function erasedMessage(layer?: string): string {
-  return layer === undefined ? PAINT_MESSAGES.rubbed : `Erased from ${layer}`;
+  return layer === undefined ? PAINT_MESSAGES.rubbed : uiFormat`Erased from ${layer}`;
 }
 
 /** How to color shapes from the keyboard. */
-export const SHAPES_HINT = 'Use the arrow keys to pick a shape, then \u23ce to color it.';
+export const SHAPES_HINT = uiText('Use the arrow keys to pick a shape, then \u23ce to color it.');
 
 /**
  * Named colors and the colors that stand for each: a color is called by
@@ -144,12 +145,12 @@ export function paletteColorName(color: string, palette: readonly string[]): str
 /** What a shape to color is called: where it is and its color. */
 export function shapeLabel(color: string, palette: readonly string[], layer?: string): string {
   const name = paletteColorName(color, palette);
-  return layer === undefined ? `Shape, ${name}` : `Shape in ${layer}, ${name}`;
+  return layer === undefined ? uiFormat`Shape, ${name}` : uiFormat`Shape in ${layer}, ${name}`;
 }
 
 /** What is said once a shape is colored. */
 export function shapeColorMessage(color: string, palette: readonly string[]): string {
-  return `Shape color: ${paletteColorName(color, palette)}`;
+  return uiFormat`Shape color: ${paletteColorName(color, palette)}`;
 }
 
 /** Most colors the tray offers, extras included. */
@@ -193,15 +194,15 @@ export function startingColor(tool: DrawingStrokeTool, style: DrawingStrokeStyle
 /** Where on a drawing something is, from a box in its frame: a third of each side, or across it. */
 type Where = 'topLeft' | 'top' | 'topRight' | 'left' | 'middle' | 'right' | 'bottomLeft' | 'bottom' | 'bottomRight';
 const WHERE_WORDS: Readonly<Record<Where, string>> = {
-  topLeft: 'At the top left.',
-  top: 'At the top.',
-  topRight: 'At the top right.',
-  left: 'On the left.',
-  middle: 'In the middle.',
-  right: 'On the right.',
-  bottomLeft: 'At the bottom left.',
-  bottom: 'At the bottom.',
-  bottomRight: 'At the bottom right.',
+  topLeft: uiText('At the top left.'),
+  top: uiText('At the top.'),
+  topRight: uiText('At the top right.'),
+  left: uiText('On the left.'),
+  middle: uiText('In the middle.'),
+  right: uiText('On the right.'),
+  bottomLeft: uiText('At the bottom left.'),
+  bottom: uiText('At the bottom.'),
+  bottomRight: uiText('At the bottom right.'),
 };
 const GRID: readonly (readonly Where[])[] = [
   ['topLeft', 'top', 'topRight'],
@@ -236,7 +237,7 @@ export function whereOnDrawing(box: Box, frame: Box, turn: number): string {
   const rotation: SvgMatrix = [cos, sin, -sin, cos, 0, 0];
   const [b, f] = [placedBox(box, rotation), placedBox(frame, rotation)];
   const [w, h] = [f[2] - f[0], f[3] - f[1]];
-  if (w <= 0 || h <= 0 || (b[2] - b[0]) / w > 2 / 3 || (b[3] - b[1]) / h > 2 / 3) return 'Across the drawing.';
+  if (w <= 0 || h <= 0 || (b[2] - b[0]) / w > 2 / 3 || (b[3] - b[1]) / h > 2 / 3) return uiText('Across the drawing.');
   const third = (share: number): number => (share < 1 / 3 ? 0 : share < 2 / 3 ? 1 : 2);
   return WHERE_WORDS[GRID[third(((b[1] + b[3]) / 2 - f[1]) / h)]![third(((b[0] + b[2]) / 2 - f[0]) / w)]!];
 }
@@ -260,11 +261,11 @@ export function editsDescription(brushed: Readonly<Record<string, DrawingStroke>
   const drawn = seen.filter(({ stroke }) => stroke.tool !== 'away');
   const parts: string[] = [];
   if (drawn.length > 0) {
-    parts.push(drawn.length === 1 ? 'Edits: 1 stroke.' : `Edits: ${drawn.length} strokes.`);
+    parts.push(drawn.length === 1 ? uiText('Edits: 1 stroke.') : uiFormat`Edits: ${drawn.length} strokes.`);
     const layers = new Set(drawn.map(({ stroke }) => stroke.layer));
     const only = layers.size === 1 ? [...layers][0] : undefined;
     const name = only === undefined ? undefined : layerName(only);
-    if (name !== undefined) parts.push(`On ${name}.`);
+    if (name !== undefined) parts.push(uiFormat`On ${name}.`);
     else {
       const union = drawn.slice(1).reduce<Box>((all, { box }) => joinedBox(all, box), drawn[0]!.box);
       parts.push(whereOnDrawing(union, frame, turn));
@@ -276,7 +277,7 @@ export function editsDescription(brushed: Readonly<Record<string, DrawingStroke>
 }
 
 /** The size names said when stepping a tool's size. */
-export const PAINT_SIZE_NAMES = ['Thin', 'Medium', 'Thick'] as const;
+export const PAINT_SIZE_NAMES = [uiText('Thin'), uiText('Medium'), uiText('Thick')] as const;
 
 /** Whether a drawing's edits show now, and how: `all`, only what the eraser took (`cuts`), or not at all. */
 export function editsShown(element: { readonly brushed?: Readonly<Record<string, DrawingStroke>> | undefined; readonly brushedOff?: true | undefined }, paused: boolean, engine: boolean, capture: boolean): 'all' | 'cuts' | 'none' {

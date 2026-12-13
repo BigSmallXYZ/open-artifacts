@@ -284,11 +284,13 @@ export interface FoldToolbarProps extends HTMLAttributes<HTMLDivElement> {
   onTabOut?: () => boolean;
   /** Before folding, give controls with a short form the room they free (`data-fold-short` on the strip). */
   shortens?: boolean;
+  /** Accessible name and tip for the card of folded controls. */
+  moreLabel?: string;
 }
 
 /** A floating toolbar strip that folds what does not fit into a "More tools" card. */
 export const FoldToolbar = forwardRef<HTMLDivElement, FoldToolbarProps>(function FoldToolbar(
-  { fold = false, foldKey, band, placed = 'above', limit, rowClassName, size = 'md', arrowKeys = true, onTabOut, shortens = false, className, style, children, onKeyDown, onKeyDownCapture, onKeyUpCapture, onBlurCapture, onFocusCapture, onPointerDownCapture, ...rest },
+  { moreLabel = MORE_TOOLS, fold = false, foldKey, band, placed = 'above', limit, rowClassName, size = 'md', arrowKeys = true, onTabOut, shortens = false, className, style, children, onKeyDown, onKeyDownCapture, onKeyUpCapture, onBlurCapture, onFocusCapture, onPointerDownCapture, ...rest },
   ref,
 ) {
   const narrowTouch = useSyncExternalStore(subscribeNarrowTouch, isNarrowTouch, () => false);
@@ -582,13 +584,13 @@ export const FoldToolbar = forwardRef<HTMLDivElement, FoldToolbarProps>(function
           {foldable ? (
             // Hidden until a measure folds the strip, so a measure put off by an open popup never shows it on a strip that fits.
             <span data-fold-toggle-group="" data-fold-gone={folded ? undefined : ''} className="flex shrink-0 items-center data-[fold-gone]:hidden">
-              <Tip label={MORE_TOOLS} side={placed === 'below' ? 'bottom' : 'top'}>
+              <Tip label={moreLabel} side={placed === 'below' ? 'bottom' : 'top'}>
                 <ChromeButton
                   ref={toggleRef}
                   square
                   size={size}
                   data-fold-toggle=""
-                  aria-label={MORE_TOOLS}
+                  aria-label={moreLabel}
                   aria-expanded={open}
                   aria-controls={cardId}
                   className={cn(size === 'xl' && '[&_svg]:size-[18px]', open && 'bg-chrome-hover')}
@@ -607,7 +609,7 @@ export const FoldToolbar = forwardRef<HTMLDivElement, FoldToolbarProps>(function
           ref={cardRef}
           id={cardId}
           role="group"
-          aria-label={MORE_TOOLS}
+          aria-label={moreLabel}
           data-fold-card=""
           data-fold-escape=""
           data-side={placed}

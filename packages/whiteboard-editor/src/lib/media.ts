@@ -7,9 +7,11 @@
  * Everything here needs a DOM (canvas, `createImageBitmap`, `<video>`).
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { videoLimit } from '@openartifactsai/editor-kit/video-shrink';
 import { blobToDataUrl, drawScaled, edgeScale, encodePreferringWebp } from '@openartifactsai/export-kit';
 import { isArtifactError } from '@openartifactsai/runtime';
+import { withoutLocation } from './media-location.ts';
 
 /** Picture types the board takes. */
 export const IMAGE_MIME_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'];
@@ -121,7 +123,7 @@ export function undecodedRefusal(file: Pick<File, 'type' | 'name'>): MediaRefusa
 
 /** Said of a HEIC or TIFF file this browser cannot open. */
 export function unopenedFormatMessage(format: PartlyOpenedFormat): string {
-  return `${format} files can\u2019t be opened here. Save as JPEG or PNG and try again.`;
+  return uiFormat`${format} files can\u2019t be opened here. Save as JPEG or PNG and try again.`;
 }
 
 /** The message for a refusal. */
@@ -132,25 +134,25 @@ export function mediaRefusalMessage(reason: MediaRefusal, video: boolean): strin
     case 'tiff_unopened':
       return unopenedFormatMessage('TIFF');
     case 'unsupported_type':
-      return video ? 'Only .mp4, .mov and .webm videos can be added. Convert it to .mp4 (H.264) first.' : 'The board takes PNG, JPEG, GIF, WebP, SVG, AVIF and BMP pictures.';
+      return video ? uiText('Only .mp4, .mov and .webm videos can be added. Convert it to .mp4 (H.264) first.') : uiText('The board takes PNG, JPEG, GIF, WebP, SVG, AVIF and BMP pictures.');
     case 'too_large':
-      return video ? `Videos over ${videoLimitMegabytes()} MB can’t be added. Trim or compress this one first.` : 'That picture is too large.';
+      return video ? uiFormat`Videos over ${videoLimitMegabytes()} MB can\u2019t be added. Trim or compress this one first.` : uiText('That picture is too large.');
     case 'old_quicktime':
-      return 'This .mov is in an older QuickTime format that can’t be added. Convert it to .mp4 (H.264) first.';
+      return uiText('This .mov is in an older QuickTime format that can\u2019t be added. Convert it to .mp4 (H.264) first.');
     case 'unplayable':
-      return 'This browser can’t play that video, so it wasn’t added. Try an H.264 .mp4.';
+      return uiText('This browser can\u2019t play that video, so it wasn\u2019t added. Try an H.264 .mp4.');
     case 'unavailable':
-      return video ? 'Uploads aren’t available in this view, so videos can’t be added.' : 'Uploads aren’t available in this view.';
+      return video ? uiText('Uploads aren\u2019t available in this view, so videos can\u2019t be added.') : uiText('Uploads aren\u2019t available in this view.');
     case 'decode_failed':
-      return 'This file couldn’t be read as an image. Try another file.';
+      return uiText('This file couldn\u2019t be read as an image. Try another file.');
     case 'svg_unreadable':
-      return 'This SVG couldn’t be read as an image. Try a PNG or JPEG instead.';
+      return uiText('This SVG couldn\u2019t be read as an image. Try a PNG or JPEG instead.');
     case 'svg_timeout':
-      return 'Reading this SVG took too long. Try a PNG or JPEG instead.';
+      return uiText('Reading this SVG took too long. Try a PNG or JPEG instead.');
     case 'add_failed':
-      return video ? 'Couldn\u2019t add the video.' : 'Couldn\u2019t add the image.';
+      return video ? uiText('Couldn\u2019t add the video.') : uiText('Couldn\u2019t add the image.');
     case 'upload_failed':
-      return video ? 'The video couldn’t be uploaded. Try again in a moment.' : 'The picture couldn’t be uploaded. Try again in a moment.';
+      return video ? uiText('The video couldn\u2019t be uploaded. Try again in a moment.') : uiText('The picture couldn\u2019t be uploaded. Try again in a moment.');
   }
 }
 
@@ -164,15 +166,15 @@ export function mediaReplaceRefusalMessage(reason: MediaRefusal, video: boolean)
   if (!video) return mediaRefusalMessage(reason, false);
   switch (reason) {
     case 'unsupported_type':
-      return 'Only .mp4, .mov and .webm videos can be used. Convert it to .mp4 (H.264) first.';
+      return uiText('Only .mp4, .mov and .webm videos can be used. Convert it to .mp4 (H.264) first.');
     case 'old_quicktime':
-      return 'This .mov is in an older QuickTime format that can’t be used. Convert it to .mp4 (H.264) first.';
+      return uiText('This .mov is in an older QuickTime format that can\u2019t be used. Convert it to .mp4 (H.264) first.');
     case 'too_large':
-      return `Videos over ${videoLimitMegabytes()} MB can’t be used. Trim or compress this one first.`;
+      return uiFormat`Videos over ${videoLimitMegabytes()} MB can\u2019t be used. Trim or compress this one first.`;
     case 'unplayable':
-      return 'This browser can’t play that video, so the video wasn’t replaced. Try an H.264 .mp4.';
+      return uiText('This browser can\u2019t play that video, so the video wasn\u2019t replaced. Try an H.264 .mp4.');
     case 'unavailable':
-      return 'Uploads aren’t available in this view, so the video can’t be replaced.';
+      return uiText('Uploads aren\u2019t available in this view, so the video can\u2019t be replaced.');
     default:
       return mediaRefusalMessage(reason, true);
   }
@@ -183,9 +185,9 @@ export const VIDEO_FILE_ACCEPT = 'video/mp4,video/webm,video/quicktime';
 
 /** What replacing a picture or video says and offers. */
 export const REPLACE_MEDIA_MESSAGES = {
-  button: (video: boolean): string => (video ? 'Replace video' : 'Replace image'),
-  done: (video: boolean): string => (video ? 'Video replaced' : 'Image replaced'),
-  wrongKind: (video: boolean): string => (video ? 'Pick a video file to replace a video.' : 'Pick an image file to replace an image.'),
+  button: (video: boolean): string => (video ? uiText('Replace video') : uiText('Replace image')),
+  done: (video: boolean): string => (video ? uiText('Video replaced') : uiText('Image replaced')),
+  wrongKind: (video: boolean): string => (video ? uiText('Pick a video file to replace a video.') : uiText('Pick an image file to replace an image.')),
 } as const;
 
 /* -------------------------------------------------------------------------- */
@@ -226,16 +228,16 @@ export type InlineCopyOf = 'image' | 'cover';
 
 /** Said when a picture was kept as an inline copy. */
 export function inlineCopyMessage(reason: InlineCopyReason, of: InlineCopyOf): string {
-  const what = of === 'image' ? 'the image' : 'the video\u2019s cover image';
+  const what = of === 'image' ? uiText('the image') : uiText('the video\u2019s cover image');
   switch (reason) {
     case 'no_uploads':
-      return `Stored a compressed copy of ${what} (uploads aren\u2019t available in this view).`;
+      return uiFormat`Stored a compressed copy of ${what} (uploads aren\u2019t available in this view).`;
     case 'gif_too_large':
-      return 'GIFs over 2 MB are added as still pictures.';
+      return uiText('GIFs over 2 MB are added as still images.');
     case 'not_as_is':
-      return 'Stored a compressed copy of the image (this file type or size can\u2019t be uploaded as-is).';
+      return uiText('Stored a compressed copy of the image (this file type or size can\u2019t be uploaded as-is).');
     case 'upload_failed':
-      return `Stored a compressed copy of ${what} (the upload didn\u2019t go through).`;
+      return uiFormat`Stored a compressed copy of ${what} (the upload didn\u2019t go through).`;
   }
 }
 
@@ -415,10 +417,12 @@ const STORED_LIMITS = { maxEdge: MAX_STORED_IMAGE_EDGE, maxBytes: MAX_STORED_IMA
  */
 export async function prepareImageUpload(file: Blob): Promise<Blob> {
   const type = fileMimeType(file as File);
-  if (type === 'image/gif') return file;
+  if (type === 'image/gif' && file.size <= MAX_IMAGE_UPLOAD_BYTES) return withoutLocation(file);
   if (TRANSCODED_IMAGE_TYPES.includes(type) || declaresPartlyOpened(file.type)) return downsampleImage(file, STORED_LIMITS);
   const size = await imagePixelSize(file);
-  if (file.size <= MAX_STORED_IMAGE_BYTES && size !== undefined && Math.max(size.w, size.h) <= storedImageEdge(size)) return file;
+  if (type !== 'image/gif' && file.size <= MAX_STORED_IMAGE_BYTES && size !== undefined && Math.max(size.w, size.h) <= storedImageEdge(size)) {
+    return withoutLocation(file).catch(() => downsampleImage(file, STORED_LIMITS));
+  }
   return downsampleImage(file, STORED_LIMITS);
 }
 

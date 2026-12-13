@@ -4,6 +4,7 @@
  * with, so a tray icon always matches what it places.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   Frame,
   Hand,
@@ -74,11 +75,11 @@ export function ToolPickIcon({ pick }: { pick: ToolPick }) {
 export function toolPickLabel(pick: ToolPick): string {
   switch (pick.tool) {
     case 'shape':
-      return SHAPE_KIND_LABELS[shownShapeKind(pick.kind ?? 'rect')];
+      return uiText(SHAPE_KIND_LABELS[shownShapeKind(pick.kind ?? 'rect')]);
     case 'container':
-      return 'Section';
+      return uiText('Section');
     case 'note':
-      return 'Note';
+      return uiText('Note');
     default:
       return pick.tool.charAt(0).toUpperCase() + pick.tool.slice(1);
   }

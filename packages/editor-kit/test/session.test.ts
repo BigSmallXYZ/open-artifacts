@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRuntime, createShellProvider, type CapabilityMap, type CapabilityProvider, type DownloadsCapability, type Viewer } from '@openartifactsai/runtime';
 import { assertMayExport, saveFile } from '../src/downloads.ts';
-import { connectHost } from '../src/session.ts';
+import { connectHost, viewerInCard } from '../src/session.ts';
 
 const local: Viewer = { id: 'v', name: 'Viewer', role: 'viewer' };
 const site: Viewer = { ...local, kind: 'guest' };
@@ -47,4 +47,11 @@ test('on a local host a Shell timeout preserves both LAN and owner download rout
   const owner = await connect({ ...local, role: 'owner' }, disk, true);
   assert.equal(owner.caps.downloads, disk);
   assert.equal(owner.abilities.canSaveToHost, true);
+});
+
+test('an embedded card may request fewer controls but cannot grant access', () => {
+  const owner: Viewer = { ...local, role: 'owner' };
+  assert.deepEqual(viewerInCard(owner, true, '?open_artifacts_card=read'), local);
+  assert.equal(viewerInCard(owner, false, '?open_artifacts_card=read'), owner);
+  assert.equal(viewerInCard(local, true, '?open_artifacts_card=edit'), local);
 });

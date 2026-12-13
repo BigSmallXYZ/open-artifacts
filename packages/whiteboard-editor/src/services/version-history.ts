@@ -14,6 +14,7 @@
  * menu has the entry.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { toast } from '@openartifactsai/ui';
 import { boardFromHistoryFiles, boardHistoryPaths, pageContent, restoreElementsFrom, type Board, type ElementId } from '@openartifactsai/whiteboard-core';
 import type { HistoryCapability } from '@openartifactsai/runtime';
@@ -118,10 +119,10 @@ export async function restoreVersion(n: number): Promise<void> {
   if (!history || !useVersionHistory.getState().canRestore) return;
   try {
     const result = await history.restore(n);
-    toast.add({ title: result.changed.length ? `Restored version ${n}` : `The board already matches version ${n}` });
+    toast.add({ title: result.changed.length ? uiFormat`Restored version ${n}` : uiFormat`The board already matches version ${n}` });
     await previewVersion(null);
   } catch (error) {
-    toast.add({ title: 'The version could not be restored', description: error instanceof Error ? error.message : String(error) });
+    toast.add({ title: uiText('The version could not be restored'), description: error instanceof Error ? error.message : String(error) });
   }
 }
 
@@ -141,10 +142,10 @@ export function restorePickedElements(): number {
       count = picked.filter((id) => before.get(id) !== content.elements.find((element) => element.id === id)).length;
       return { ...board, content };
     },
-    { label: `Restore from version ${preview.n}` },
+    { label: uiFormat`Restore from version ${preview.n}` },
   );
   toast.add({
-    title: changed ? `Restored ${count === 1 ? 'an element' : `${count} elements`} from version ${preview.n}` : `Already as in version ${preview.n}`,
+    title: changed ? uiFormat`Restored ${count === 1 ? uiText('an element') : uiFormat`${count} elements`} from version ${preview.n}` : uiFormat`Already as in version ${preview.n}`,
   });
   if (changed) useVersionHistory.setState({ picked: [] });
   return changed ? count : 0;

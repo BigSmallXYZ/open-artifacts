@@ -22,7 +22,7 @@ export interface LeftOutFacts {
 const QUIET_WHEN_REFUSED = ['cut', 'copy', 'duplicate', 'copy-element-link', 'ungroup', 'tidy', 'heat-cols', 'heat-rows'] as const;
 
 /** Rows that move, turn or reshape items. */
-const SHAPING = ['move', 'move-start', 'move-end', 'bend', 'turn', 'size-turn', 'resize'] as const;
+const SHAPING = ['move', 'move-start', 'move-end', 'bend', 'curve', 'turn', 'size-turn', 'resize'] as const;
 
 /** Rows that change the stacking or grouping of items. */
 const ARRANGING = ['front', 'back', 'group', 'ungroup', 'tidy'] as const;

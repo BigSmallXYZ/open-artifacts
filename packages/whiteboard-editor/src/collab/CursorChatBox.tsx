@@ -6,6 +6,7 @@
  * a request then shows how to get back to it.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { isComposingKey } from '@openartifactsai/ui/keys';
 import { boardToScreen } from '../lib/camera.ts';
@@ -81,18 +82,19 @@ export function CursorChatBox() {
     }
   };
 
-  const placeholder = asking && at ? cursorAskPlaceholder(cursorAskItems(elements, selection, at, currentMeasures()).length) : agent ? 'Say something or ask @Agent' : 'Say something';
-  const describedBy = asking ? sendHintId : tabHint !== undefined ? hintId : undefined;
+  const placeholder = asking && at ? cursorAskPlaceholder(cursorAskItems(elements, selection, at, currentMeasures()).length) : agent ? uiText('Say something or ask @Agent') : uiText('Say something');
+  const describedBy = asking ? sendHintId : hintId;
   const about = asking ? cursorAskAbout() : undefined;
 
   return (
     <div className="wb-own-chat" data-asking={asking ? '' : undefined} data-fading={leaving ? '' : undefined} data-wb-chrome="" style={style}>
       {asking ? <span className="wb-cursor-chat-tag">@Agent</span> : null}
-      {tabHint !== undefined ? (
+      {!asking && (
         <span id={hintId} hidden>
-          {tabHint}
+          {uiText("Others here see what you type, beside your pointer. This field closes by itself after a few quiet seconds.")}
+          {tabHint ? ` ${tabHint}` : ''}
         </span>
-      ) : null}
+      )}
       {asking ? (
         <span id={sendHintId} className="wb-own-chat-hint" hidden={cursorAsksSent() >= ASK_HINT_SHOWINGS}>
           {about !== undefined ? <span className="sr-only">{`${about} `}</span> : null}
@@ -101,7 +103,7 @@ export function CursorChatBox() {
       ) : null}
       {asking ? (
         <span className="wb-own-chat-away" hidden={editing}>
-          Press / to type
+          {uiText("Press / to type")}
         </span>
       ) : null}
       <input
@@ -110,7 +112,7 @@ export function CursorChatBox() {
         value={text}
         maxLength={asking ? MAX_CHAT_ASK_CHARS : MAX_CHAT_CHARS}
         placeholder={placeholder}
-        aria-label={asking ? 'Ask the agent' : 'Cursor chat'}
+        aria-label={asking ? uiText('Ask the agent') : uiText('Cursor chat')}
         aria-describedby={describedBy}
         onChange={(event) => setCursorChatText(event.target.value)}
         onKeyDown={onKeyDown}

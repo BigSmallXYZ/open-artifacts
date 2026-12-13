@@ -13,6 +13,7 @@
  * nodes; tests pass small fakes). `rich-dom.ts` holds the DOM side.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   DEFAULT_TEXT_PROFILE,
   ESCAPED_LIST_MARKER_PATTERN,
@@ -875,4 +876,4 @@ export function normalizeTextLinkUrl(input: string): string | null {
 /** Told when the link field holds no web address. */
 export const INVALID_LINK_MESSAGE = INVALID_WEB_ADDRESS_MESSAGE;
 /** Told when a link would take the text over its limit. */
-export const LINK_TOO_LONG_MESSAGE = 'The text is too long to hold this link';
+export const LINK_TOO_LONG_MESSAGE = uiText('The text is too long to hold this link');

@@ -8,10 +8,23 @@
  * Pure: unit-tested. The crop frame (`SelectionOverlay.tsx`) listens.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { DEFAULT_IMAGE_CROP, centerUncroppedImageAxes, imageCropsEqual, type Board, type BoardElement, type ElementId, type ImageCrop, type ImageElement } from '@openartifactsai/whiteboard-core';
 
 /** Said when cropping stops because someone else changed the picture. */
-export const CROP_IMAGE_CHANGED_ELSEWHERE = 'The picture changed while you were cropping, so the crop was not kept.';
+export const MISSING_CROP_IMAGE = uiText('This image isn\u2019t showing, so there is nothing to crop.');
+
+export function cropPreview(id: ElementId): HTMLImageElement | null {
+  if (typeof document === 'undefined') return null;
+  return document.querySelector<HTMLImageElement>(`.wb-surface [data-wb-id="${CSS.escape(id)}"] img`);
+}
+
+export function cropAvailable(id: ElementId): boolean {
+  const image = cropPreview(id);
+  return image !== null && image.complete && image.naturalWidth > 0 && image.naturalHeight > 0;
+}
+
+export const CROP_IMAGE_CHANGED_ELSEWHERE = uiText('The image changed while you were cropping, so the crop was not kept.');
 
 /** A picture's frame on the board and its crop. */
 export interface ImageFraming {
@@ -50,7 +63,7 @@ export function cropPictureChanged(previous: BoardElement | undefined, next: Boa
   if (previous === next) return false;
   if (next?.type !== 'image') return true;
   if (previous?.type !== 'image') return true;
-  return next.src !== previous.src || next.w !== previous.w || next.h !== previous.h;
+  return next.src !== previous.src || next.video !== previous.video || next.w !== previous.w || next.h !== previous.h;
 }
 
 /** Whether the remote change `previous` → `next` changed image `id` being cropped. */
@@ -70,5 +83,5 @@ export function cropEndMessage(from: ImageFraming, to: ImageFraming, natural: { 
   const [before, after] = [crop(from), crop(to)];
   const moved = from.box.x !== to.box.x || from.box.y !== to.box.y || from.box.w !== to.box.w || from.box.h !== to.box.h;
   if (!moved && imageCropsEqual(after, before)) return undefined;
-  return moved || after !== undefined ? 'Cropped.' : 'Crop removed.';
+  return moved || after !== undefined ? uiText('Cropped.') : uiText('Crop removed.');
 }

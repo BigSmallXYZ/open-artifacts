@@ -20,9 +20,9 @@ export interface DraftArrowLook {
 }
 
 /** The preview of an arrow from `from` to `to`, bowed by `bow` (straight without one) at `weight` (the default without one). */
-export function draftArrowLook(from: Spot, to: Spot, bow: number | undefined, weight: number | undefined): DraftArrowLook {
+export function draftArrowLook(from: Spot, to: Spot, bow: number | undefined, weight: number | undefined, bowAt?: number): DraftArrowLook {
   const look = arrowStrokeLook(weight);
-  const control = bow === undefined || bow === 0 ? undefined : bowControl(from, to, bow);
+  const control = bow === undefined || bow === 0 ? undefined : bowControl(from, to, bow, bowAt);
   const geometry: ArrowGeometry = { x1: from.x, y1: from.y, x2: to.x, y2: to.y, ...(control ? { curve: { c: control, points: curvePoints(from, control, to) } } : {}) };
   const line = control ? `M ${from.x} ${from.y} Q ${control.x} ${control.y} ${to.x} ${to.y}` : `M ${from.x} ${from.y} L ${to.x} ${to.y}`;
   const long = Math.hypot(to.x - from.x, to.y - from.y) > look.head;

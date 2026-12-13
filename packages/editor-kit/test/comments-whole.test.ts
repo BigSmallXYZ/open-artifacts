@@ -131,6 +131,29 @@ describe('comments on the whole artifact', () => {
     assert.equal(state().draftText, 'Too small');
   });
 
+  it('saves a late response without replacing a second comment or its draft text', async () => {
+    const fake = fakeCapability();
+    let finish!: (value: CommentThread) => void;
+    const response = new Promise<CommentThread>((resolve) => { finish = resolve; });
+    const comments = createComments(adapter([]));
+    await comments.start({ ...fake.capability, create: () => response });
+    const state = () => comments.store.getState();
+    const first = { at: 'box' };
+    state().setDraft(first);
+    state().setDraftText('On the box');
+    const posted = comments.create(first, 'On the box');
+    state().setDraft(null);
+    state().setDraft({ at: 'empty spot' });
+    state().setDraftText('Another thought');
+    finish(thread('a', 'box'));
+    assert.equal(await posted, true);
+    assert.equal(state().threads[0]?.id, 'a');
+    assert.equal(state().active, null);
+    assert.deepEqual(state().draft, { at: 'empty spot' });
+    assert.equal(state().draftText, 'Another thought');
+    assert.deepEqual(state().writing, []);
+  });
+
   it('keeps the panel composer shut while a write is on its way or an edit has changes, and says why', async () => {
     const fake = fakeCapability([thread('t1', 'here')]);
     let answer: (value: CommentThread) => void = () => {};

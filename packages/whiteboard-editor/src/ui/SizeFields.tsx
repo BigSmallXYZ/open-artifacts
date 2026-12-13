@@ -14,6 +14,8 @@ import {
   COLUMN_WIDTH_LIMITS,
   DEFAULT_IMAGE_CROP,
   MAX_ELEMENT_SIZE,
+  MAX_ARROW_BOW,
+  arrowBow,
   columnWidth,
   elementTurn,
   isElementLocked,
@@ -25,11 +27,13 @@ import {
 } from '@openartifactsai/whiteboard-core';
 import { ScrubNumberField, isComposingKey, minusIgnoredMessage, type NumberLimit } from '@openartifactsai/ui';
 import { SIZE_FIELD_WORDS as WORDS, shownAngle, sizeFieldsName, unchangedMessage } from '../lib/size-fields.ts';
+import { MoveHorizontal } from 'lucide-react';
+import { gestureKey } from '../tools/gesture.ts';
 import { announce } from '../services/announce.ts';
 import { canEditBoard, rotateSelectionBy } from '../services/actions.ts';
 import { undo, redo } from '../services/commands.ts';
 import { undoKeyCommand } from '../services/keyboard.ts';
-import { closeSizeFields, finishCropFromFields, pickSizeColumn, setSizeColumnWidth, useSizeFields, type SizeFieldsOpen } from '../services/size-fields.ts';
+import { closeSizeFields, finishCropFromFields, pickSizeColumn, setCurvePercent, setSizeColumnWidth, useSizeFields, type SizeFieldsOpen } from '../services/size-fields.ts';
 import { cancelCrop, setCropSide, setCropZoom } from '../services/crop.ts';
 import { CROP_FIELD_WORDS, cropFields } from '../lib/crop-fields.ts';
 import { canResizeByKeys, resizeSelectionByKeys } from '../selection/key-shape.ts';
@@ -52,7 +56,7 @@ interface SizeField {
   step: number;
   /** Return goes on to the next field instead of closing. */
   picks?: boolean;
-  set(value: number): void;
+  set(value: number, coalesce?: string): void;
 }
 
 /** Whether the selection can be turned here and now. */
@@ -88,6 +92,23 @@ function cropFieldsFor(id: string, elements: readonly BoardElement[]): { fields:
 function fieldsFor(open: SizeFieldsOpen, elements: readonly BoardElement[], ids: readonly string[]): { fields: SizeField[]; name: string } | undefined {
   if (open.crop !== undefined) return cropFieldsFor(open.crop, elements);
   const editable = canEditBoard();
+  if (open.curve) {
+    const arrow = elements.find((item) => item.id === open.curve?.id);
+    if (!editable || arrow?.type !== 'arrow' || isElementLocked(arrow)) return undefined;
+    const bow = arrowBow(arrow);
+    if (bow === undefined) return undefined;
+    const at = bow ? arrow.bowAt ?? 0.5 : open.curve.at;
+    const half = MAX_ARROW_BOW * 50;
+    const fields: SizeField[] = [
+      { label: WORDS.curve, said: WORDS.curve, value: Math.round(bow * 50) || 0, unit: '%', min: -half, max: half, step: 1,
+        set: (value, key) => setCurvePercent('curve', value, key) },
+    ];
+    if (at !== undefined) fields.push({
+      label: WORDS.curveAt, said: WORDS.curveAt, value: Math.round(at * 100) || 0, unit: '%', min: 50 - half, max: 50 + half, step: 1,
+      set: (value, key) => setCurvePercent('at', value, key),
+    });
+    return { fields, name: WORDS.curve };
+  }
   const resizes = editable && canResizeByKeys();
   const turns = editable && turnsNow(elements, ids);
   const chosen = new Set(ids);
@@ -164,6 +185,8 @@ export function SizeFields(): ReactNode {
   const typedIn = useRef<EventTarget | null>(null);
   /** The last value set since this render (a field that commits again as it closes sets nothing twice). */
   const lastSet = useRef<string | undefined>(undefined);
+  const scrub = useRef<string | undefined>(undefined);
+  if (!open?.curve) scrub.current = undefined;
   lastSet.current = undefined;
   /** The field stepped to: its text is selected again once a new value shows in it (until something is typed). */
   const stepped = useRef<HTMLInputElement | null>(null);
@@ -253,6 +276,13 @@ export function SizeFields(): ReactNode {
               min={field.min}
               max={field.max}
               step={field.step}
+              {...(open.curve ? {
+                label: <MoveHorizontal className="size-3.5" aria-hidden="true" />,
+                onChange: (next: number) => {
+                  const key = scrub.current ??= gestureKey('curve', field.label);
+                  field.set(next, key);
+                },
+              } : {})}
               smallStep={1}
               className="w-28"
               {...(field.picks ? { onLimit: (limits: readonly NumberLimit[]) => limits.some((limit) => limit.reason === 'no-minus') && announce(minusIgnoredMessage()) } : {})}
@@ -260,7 +290,8 @@ export function SizeFields(): ReactNode {
                 typedIn.current = null;
                 if (lastSet.current === field.label + String(value)) return;
                 lastSet.current = field.label + String(value);
-                field.set(value);
+                field.set(value, scrub.current);
+                scrub.current = undefined;
               }}
             />
           </label>

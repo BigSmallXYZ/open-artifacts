@@ -10,6 +10,7 @@
  * board and closes once a page is picked.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { ConfirmDialog, cn, useRenameField } from '@openartifactsai/ui';
 import { MAX_PAGES, cleanPageName, dropPlace, pageAncestors, type ListedPage, type PageId, type PagePlace } from '@openartifactsai/whiteboard-core';
 import { ChevronDown, ChevronRight, Ellipsis, FileText, Plus } from 'lucide-react';
@@ -312,6 +313,8 @@ export function PagesBar() {
             ref={button}
             data-wb-pages-button=""
             aria-expanded={shown}
+            aria-keyshortcuts={shown ? 'ArrowDown' : undefined}
+            aria-description={shown ? (pops ? uiText('Press Down Arrow to move into the list.') : uiText('The list of pages is open beside the board. Press Down Arrow to move into the list.')) : undefined}
             aria-label={changed.size > 0 ? changedName(PAGE_MESSAGES.button(current.name, pages.length)) : PAGE_MESSAGES.button(current.name, pages.length)}
             className="relative min-w-0 gap-1.5 pl-2 pr-1.5"
             onClick={(event) => {
@@ -442,6 +445,7 @@ export function PagesBar() {
         title={asking ? PAGE_MESSAGES.removeTitle(asking.name) : ''}
         description={asking ? PAGE_MESSAGES.removeMessage(asking.items, `${modKey()}Z`, asking.subpages) : ''}
         confirmLabel={PAGE_MESSAGES.confirmRemove}
+        cancelLabel={uiText("Cancel")}
         danger
         guardEarlyPress
         onConfirm={() => {

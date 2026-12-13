@@ -6,6 +6,7 @@
  */
 
 import type { BoardElement, ElementId } from '@openartifactsai/whiteboard-core';
+import { itemDetails } from '../lib/color-key.ts';
 import { boardListItemProps, describeElement, type BoardListItemProps } from './describe.ts';
 import { embedItemName } from './embed.ts';
 import { useEmbedStops } from './embed-control.ts';
@@ -17,6 +18,7 @@ import { useCurrentItemHints } from '../state/item-hints.ts';
 export interface ElementItemProps extends BoardListItemProps {
   id: string;
   tabIndex: -1;
+  'aria-description'?: string;
   'data-wb-id': ElementId;
   'data-wb-type': BoardElement['type'];
   'data-wb-locked'?: true;
@@ -39,6 +41,7 @@ export function useItemProps(element: BoardElement): ElementItemProps {
     const current = state.byId.get(element.id);
     return current ? describeElement(current, state.byId, measures) : '';
   }, element.id);
+  const details = useBoardDerived(state => itemDetails(state.board.content.elements, element.id), element.id);
   // An embed that is not running normally says so after its name.
   const embed = useEmbedStops((state) => (element.type === 'html' ? state.shown.get(element.id) : undefined));
   const pos = useElementView((state) => state.reading.get(element.id));
@@ -50,6 +53,7 @@ export function useItemProps(element: BoardElement): ElementItemProps {
   return {
     ...boardListItemProps(embedItemName(label, embed), pos, size, hints),
     id: elementDomId(element.id),
+    ...(details && { 'aria-description': details }),
     tabIndex: -1,
     'data-wb-id': element.id,
     'data-wb-type': element.type,

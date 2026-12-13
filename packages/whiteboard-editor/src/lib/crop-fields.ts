@@ -5,6 +5,7 @@
  * stays where it is; only the frame's edges move.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   MAX_ELEMENT_SIZE,
   cropImageToRect,
@@ -27,20 +28,20 @@ export const CROP_SIDES: readonly CropSide[] = ['w', 'n', 'e', 's'];
 
 /** The words of the fields. */
 export const CROP_FIELD_WORDS = {
-  name: 'Exact crop',
-  moves: 'Arrow keys move the picture.',
-  canceled: 'Cropping canceled.',
-  doneTitle: (key: string = hintKeyNames().enter): string => `Done cropping (or press ${key})`,
-  zoom: { label: 'Zoom', said: 'Zoom, percent' },
-  w: { label: 'Left', said: 'Left, percent cropped' },
-  n: { label: 'Top', said: 'Top, percent cropped' },
-  e: { label: 'Right', said: 'Right, percent cropped' },
-  s: { label: 'Bottom', said: 'Bottom, percent cropped' },
+  name: uiText('Exact crop'),
+  moves: uiText('Arrow keys move the image.'),
+  canceled: uiText('Cropping canceled.'),
+  doneTitle: (key: string = hintKeyNames().enter): string => uiFormat`Done cropping (or press ${key})`,
+  zoom: { label: uiText('Zoom'), said: uiText('Zoom, percent') },
+  w: { label: uiText('Left'), said: uiText('Left, percent cropped') },
+  n: { label: uiText('Top'), said: uiText('Top, percent cropped') },
+  e: { label: uiText('Right'), said: uiText('Right, percent cropped') },
+  s: { label: uiText('Bottom'), said: uiText('Bottom, percent cropped') },
 } as const;
 
 /** Said as the fields open: how to use them. */
 export function cropFieldsHow(key: string): string {
-  return `Cropping. Tab for the next field, ${key} when done. Escape closes the fields.`;
+  return uiFormat`Cropping. Tab for the next field, ${key} when done. Escape closes the fields.`;
 }
 
 /** The smallest a frame gets from the fields, board units. */
@@ -119,10 +120,11 @@ export function cropZoomTo(frame: Size, natural: Size, crop: ImageCrop, percent:
 }
 
 /** Said as cropping starts: the keys it takes. */
-export function croppingKeysMessage(sides: boolean): string {
+export function croppingKeysMessage(sides: boolean, field = false): string {
+  if (field) return uiText('Cropping. Press Enter when done. Arrow keys adjust the selected field. Focus the picture to move it with arrow keys and zoom with plus or minus.');
   return sides
-    ? 'Cropping. Press Enter when done. Drag an edge to crop. Arrow keys move the picture. Plus and minus zoom it.'
-    : 'Cropping. Press Enter when done. Arrow keys move the picture. Plus and minus zoom it.';
+    ? uiText('Cropping. Press Enter when done. Drag an edge to crop. Arrow keys move the image. Plus and minus zoom it.')
+    : uiText('Cropping. Press Enter when done. Arrow keys move the image. Plus and minus zoom it.');
 }
 
 /** What takes its own Return and Space while cropping (the crop bar's buttons, links). */
@@ -155,7 +157,7 @@ export type CropKeyAction =
   | { kind: 'pass' };
 
 /** What `event` does while a picture is cropped. */
-export function cropKeyAction(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey'>): CropKeyAction {
+export function cropKeyAction(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'altKey' | 'metaKey' | 'ctrlKey'>, singleKeys: boolean): CropKeyAction {
   const command = event.metaKey || event.ctrlKey;
   if (event.key === 'Enter' || event.key === 'Escape') return { kind: 'done' };
   // ⌘Z and ⌘Y belong to the board's undo (which cancels the crop); the browser's zoom keys stay its own.
@@ -168,6 +170,7 @@ export function cropKeyAction(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'a
     }
     if (event.key === '+' || event.key === '=') return { kind: 'zoom', factor: CROP_KEY_ZOOM };
     if (event.key === '-' || event.key === '_') return { kind: 'zoom', factor: 1 / CROP_KEY_ZOOM };
+    if (!singleKeys && event.key.length === 1) return { kind: 'pass' };
   }
   if (event.key === ' ' || event.key === 'Tab' || HELD_KEYS.has(event.key)) return { kind: 'pass' };
   return { kind: 'leave' };

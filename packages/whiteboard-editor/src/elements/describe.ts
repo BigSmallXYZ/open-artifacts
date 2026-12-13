@@ -5,8 +5,10 @@
  * in the list of board items, and the labels of edit actions.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { sketchNotDrawnName, sketchNotDrawnWhy, sketchWordsText } from '../lib/screen-sketch.ts';
-import { colorName } from '../lib/color-names.ts';
+import { fillColorLabel } from '../lib/color-names.ts';
+export { fillColorLabel } from '../lib/color-names.ts';
 import { textSizeName } from '../lib/text-style-chip.ts';
 import { shownShapeKind } from '../lib/tools.ts';
 import {
@@ -42,7 +44,7 @@ import {
   type ArrowEnd,
   type LineMark,
   type BoardElement,
-  type TextElement,
+  questionForAnswer,
   type FillTone,
   type TableAxis,
   type TableElement,
@@ -52,22 +54,22 @@ import {
 } from '@openartifactsai/whiteboard-core';
 
 /** Name of the list of board items. */
-export const BOARD_ITEMS_LIST_LABEL = 'Board items';
+export const BOARD_ITEMS_LIST_LABEL = uiText('Board items');
 
 /** Prefix of the action that comments on an element. */
-export const COMMENT_ON_PREFIX = 'Comment on ';
+export const COMMENT_ON_PREFIX = uiText('Comment on ');
 
 /** Most characters of an element's text quoted in a description. */
 export const SPOKEN_QUOTE_MAX = 40;
 
 /** "N item(s)". */
 export function formatItemCount(count: number): string {
-  return `${count} ${count === 1 ? 'item' : 'items'}`;
+  return count === 1 ? uiFormat`${count} item` : uiFormat`${count} items`;
 }
 
 /** Name of the whole board region: "Whiteboard, N items". */
 export function whiteboardRegionLabel(count: number): string {
-  return `Whiteboard, ${formatItemCount(count)}`;
+  return uiFormat`Whiteboard, ${formatItemCount(count)}`;
 }
 
 /** Text as one spoken line: list markers kept, marks dropped, whitespace collapsed. */
@@ -122,9 +124,9 @@ export function describeLineMarks(element: BoardElement, pageName?: (href: strin
       }
   }
   const [struck, under] = LINE_MARKS.map((mark) => quoteWords(stretches[mark].filter((words) => words !== '').join(', '), 3 * SPOKEN_QUOTE_MAX));
-  if (struck !== undefined && under !== undefined) return `Struck through: ${struck}. Underlined: ${under}.`;
-  if (struck !== undefined) return `Struck through: ${struck}.`;
-  return under === undefined ? undefined : `Underlined: ${under}.`;
+  if (struck !== undefined && under !== undefined) return uiFormat`Struck through: ${struck}. Underlined: ${under}.`;
+  if (struck !== undefined) return uiFormat`Struck through: ${struck}.`;
+  return under === undefined ? undefined : uiFormat`Underlined: ${under}.`;
 }
 
 /** Palette colors spoken by the palette's name rather than the name they are stored by. */
@@ -138,12 +140,6 @@ export function spokenFillWord(element: BoardElement): string {
   return tone !== undefined && (RENAMED_TONES.includes(tone) || element.color === tone) ? tone : '';
 }
 
-/** A fill's name as a menu shows it: the palette's name, else a plain name for the color. */
-export function fillColorLabel(color: string): string {
-  const tone = fillTone(color);
-  return tone !== undefined ? capitalizeFirstLetter(tone) : (colorName(color) ?? color.toUpperCase());
-}
-
 /** Which way a table's heat map runs (by column first), if any line has one. */
 function tableHeatAxis(table: TableElement): TableAxis | undefined {
   const head = table.head ? tableRowIds(table)[0] : undefined;
@@ -152,43 +148,43 @@ function tableHeatAxis(table: TableElement): TableAxis | undefined {
 
 /** The spoken kind of an element ("yellow sticky note", "large text", "video"…), lowercase. */
 export function describeElementKind(element: BoardElement): string {
-  if (element.type === 'stroke' && element.brush === 'highlighter') return 'highlight';
+  if (element.type === 'stroke' && element.brush === 'highlighter') return uiText('highlight');
   const word = spokenFillWord(element);
-  const color = word === '' ? '' : `${word} `;
+  const color = word === '' ? '' : `${uiText(capitalizeFirstLetter(word)).toLowerCase()} `;
   switch (element.type) {
     case 'note':
-      return `${color}sticky note`;
+      return uiFormat`${color}sticky note`;
     case 'shape':
-      return `${color}${SHAPE_KIND_LABELS[shownShapeKind(element.kind)].toLowerCase()}`;
+      return `${color}${uiText(SHAPE_KIND_LABELS[shownShapeKind(element.kind)]).toLowerCase()}`;
     case 'container':
-      return 'section';
+      return uiText('section');
     case 'text':
-      return element.size === 'body' || typeof element.size === 'number' ? 'text' : `${textSizeName(element.size).toLowerCase()} text`;
+      return element.size === 'body' || typeof element.size === 'number' ? uiText('text') : uiFormat`${textSizeName(element.size).toLowerCase()} text`;
     case 'sticker':
-      return element.art === 'face' ? 'face sticker' : `sticker ${stickerLabel(element)}`;
+      return element.art === 'face' ? uiText('face sticker') : uiFormat`sticker ${stickerLabel(element)}`;
     case 'image':
-      if (element.sketch !== undefined) return 'screen sketch';
-      return element.video !== undefined ? 'video' : element.href !== undefined ? 'linked image' : 'image';
+      if (element.sketch !== undefined) return uiText('screen sketch');
+      return element.video !== undefined ? uiText('video') : element.href !== undefined ? uiText('linked image') : uiText('image');
     case 'stroke':
-      return 'sketch';
+      return uiText('sketch');
     case 'html':
-      return 'web embed';
+      return uiText('web embed');
     case 'timer':
-      return 'shared timer';
+      return uiText('shared timer');
     case 'link':
-      return `${linkKindLabel(element).toLowerCase()} link`;
+      return uiFormat`${linkKindLabel(element).toLowerCase()} link`;
     case 'table':
-      return 'table';
+      return uiText('table');
     case 'arrow':
-      return 'arrow';
+      return uiText('arrow');
   }
 }
 
 /** One end of an arrow, spoken: the quoted text or kind of what it points at. */
 export function describeArrowEnd(end: ArrowEnd, byId: ElementsById): string {
-  if (typeof end !== 'string') return 'a spot on the board';
+  if (typeof end !== 'string') return uiText('a spot on the board');
   const target = byId.get(end);
-  if (!target || target.type === 'arrow') return 'unknown';
+  if (!target || target.type === 'arrow') return uiText('unknown');
   const text = 'text' in target && typeof target.text === 'string' ? quoteSpokenText(target.text, target) : quoteImageAlt(target);
   return text ?? describeElementKind(target);
 }
@@ -202,11 +198,11 @@ export function quoteImageAlt(element: BoardElement): string | undefined {
 function arrowKind(heads: readonly [string, string]): string {
   const arrows = heads.filter((head) => head === 'arrow').length;
   const circles = heads.filter((head) => head === 'circle').length;
-  if (arrows === 2) return 'two-way arrow';
-  if (arrows === 1) return circles > 0 ? 'arrow with a circle at its tail' : 'arrow';
-  if (circles === 2) return 'line with circles at both ends';
-  if (circles === 1) return `line with a circle at its ${heads[0] === 'circle' ? 'start' : 'end'}`;
-  return 'line';
+  if (arrows === 2) return uiText('two-way arrow');
+  if (arrows === 1) return circles > 0 ? uiText('arrow with a circle at its tail') : uiText('arrow');
+  if (circles === 2) return uiText('line with circles at both ends');
+  if (circles === 1) return uiFormat`line with a circle at its ${heads[0] === 'circle' ? uiText('start') : uiText('end')}`;
+  return uiText('line');
 }
 
 /** An item's words as spoken after its kind: its text, a picture's alt, or a screen sketch's words. */
@@ -222,7 +218,7 @@ export function describeElement(element: BoardElement, byId: ElementsById, measu
     case 'note':
     case 'shape':
     case 'text': {
-      if (showsTextPlaceholder(element)) return `${kind}, empty, hint ${quoteSpokenText(element.placeholder) ?? ''}`;
+      if (showsTextPlaceholder(element)) return uiFormat`${kind}, empty, hint ${quoteSpokenText(element.placeholder) ?? ''}`;
       const quote = quoteSpokenText(element.text, element);
       return quote ? `${kind}, ${quote}` : kind;
     }
@@ -230,18 +226,18 @@ export function describeElement(element: BoardElement, byId: ElementsById, measu
       const box = elementLayoutBox(element, measures);
       const count = box ? elementsWithinBox(box, [...byId.values()], measures, element.id).length : 0;
       const title = quoteSpokenText(element.text, element);
-      return `Section${title ? `, ${title}` : ''}, ${formatItemCount(count)}`;
+      return uiFormat`Section${title ? `, ${title}` : ''}, ${formatItemCount(count)}`;
     }
     case 'arrow': {
       const style = arrowLineStyle(element);
-      const name = `${style === 'solid' ? '' : `${style} `}${arrowKind(arrowHeads(element))}`;
-      const ends = arrowEndIds(element).length === 0 ? ', not attached' : (() => {
+      const name = `${style === 'solid' ? '' : `${uiText(style)} `}${arrowKind(arrowHeads(element))}`;
+      const ends = arrowEndIds(element).length === 0 ? uiText(', not attached') : (() => {
         const { from, to } = arrowDirectedEnds(element);
-        return ` from ${describeArrowEnd(from, byId)} to ${describeArrowEnd(to, byId)}`;
+        return uiFormat` from ${describeArrowEnd(from, byId)} to ${describeArrowEnd(to, byId)}`;
       })();
       const label = element.label ? quoteSpokenText(element.label) : undefined;
       const route = arrowRoute(element);
-      return `${capitalizeFirstLetter(name)}${ends}${label ? `, ${label}` : ''}${route === 'elbow' ? '' : `, ${route}`}`;
+      return `${capitalizeFirstLetter(name)}${ends}${label ? `, ${label}` : ''}${route === 'elbow' ? '' : `, ${uiText(route)}`}`;
     }
     case 'timer': {
       const now = Date.now();
@@ -257,10 +253,12 @@ export function describeElement(element: BoardElement, byId: ElementsById, measu
       const rows = tableRowIds(element).length;
       const cols = tableColumnIds(element).length;
       const text = quoteSpokenText(elementPlainText(element));
-      const name = `Table, ${rows} ${rows === 1 ? 'row' : 'rows'} by ${cols} ${cols === 1 ? 'column' : 'columns'}${text ? `, ${text}` : ''}`;
-      const headed = element.head && !isSameBlockColor(element.color, 'white') ? `${name}, header row: ${fillColorLabel(element.color)}` : name;
+      const rowCount = rows === 1 ? uiFormat`${rows} row` : uiFormat`${rows} rows`;
+      const columnCount = cols === 1 ? uiFormat`${cols} column` : uiFormat`${cols} columns`;
+      const name = uiFormat`Table, ${rowCount} by ${columnCount}${text ? `, ${text}` : ''}`;
+      const headed = element.head && !isSameBlockColor(element.color, 'white') ? uiFormat`${name}, header row: ${fillColorLabel(element.color)}` : name;
       const heat = tableHeatAxis(element);
-      return heat === undefined ? headed : `${headed}, with a heat map by ${heat === 'rows' ? 'row' : 'column'}`;
+      return heat === undefined ? headed : uiFormat`${headed}, with a heat map by ${heat === 'rows' ? uiText('row') : uiText('column')}`;
     }
     case 'image': {
       const alt = quoteImageAlt(element);
@@ -268,7 +266,7 @@ export function describeElement(element: BoardElement, byId: ElementsById, measu
         const why = sketchNotDrawnWhy(element);
         if (why !== undefined) return sketchNotDrawnName(why, alt);
         const words = alt ?? quoteSpokenText(sketchWordsText(element));
-        return words !== undefined ? `Screen sketch, ${words}` : 'Screen sketch';
+        return words !== undefined ? uiFormat`Screen sketch, ${words}` : uiText('Screen sketch');
       }
       return alt ? `${kind}, ${alt}` : kind;
     }
@@ -276,7 +274,7 @@ export function describeElement(element: BoardElement, byId: ElementsById, measu
       const host = highlightedItem(element, byId, measures);
       if (host === undefined) return kind;
       const words = spokenWordsOf(host);
-      return `Highlight on ${describeElementKind(host)}${words !== undefined ? `, ${words}` : ''}`;
+      return uiFormat`Highlight on ${describeElementKind(host)}${words !== undefined ? `, ${words}` : ''}`;
     }
     case 'sticker':
       return kind;
@@ -300,16 +298,11 @@ export function placeholderHintId(id: ElementId): string {
  * agent's suggestion.
  */
 export function describeAnswer(element: BoardElement, elements: readonly BoardElement[]): string | undefined {
-  if (element.type !== 'text' || element.placeholder === undefined || element.groups === undefined) return undefined;
-  const groups = element.groups.join();
-  let question: TextElement | undefined;
-  for (const other of elements) {
-    if (other.type !== 'text' || other.groups?.join() !== groups || other.wrap !== element.wrap || other.y >= element.y || Math.abs(other.x - element.x) >= 1) continue;
-    if (question === undefined || other.y > question.y) question = other;
-  }
-  const quoted = question !== undefined && question.placeholder === undefined ? quoteSpokenText(question.text) : undefined;
+  const question = questionForAnswer(element, elements);
+  if (!question) return;
+  const quoted = quoteSpokenText(question.text);
   if (quoted === undefined) return undefined;
-  return showsTextPlaceholder(element) ? `The agent\u2019s suggested answer to ${quoted}` : `Answer to ${quoted}`;
+  return showsTextPlaceholder(element) ? uiFormat`Not answered yet: ${quoted}` : uiFormat`Answer to ${quoted}`;
 }
 
 /** The DOM id of the hidden line naming an answer's question. */
@@ -321,17 +314,17 @@ export function answerHintId(id: ElementId): string {
 export function editTextActionLabel(element: Pick<BoardElement, 'type'>): string {
   switch (element.type) {
     case 'note':
-      return 'Edit sticky note text';
+      return uiText('Edit sticky note text');
     case 'shape':
-      return 'Edit shape text';
+      return uiText('Edit shape text');
     case 'container':
-      return 'Edit section title';
+      return uiText('Edit section title');
     case 'arrow':
-      return 'Edit arrow label';
+      return uiText('Edit arrow label');
     case 'html':
-      return 'Edit embed HTML';
+      return uiText('Edit embed HTML');
     default:
-      return 'Edit text';
+      return uiText('Edit text');
   }
 }
 
@@ -349,7 +342,7 @@ export function boardListItemProps(label: string, pos?: number, size?: number, d
   const placed = pos !== undefined && size !== undefined && size > 0;
   return {
     role: 'listitem',
-    'aria-label': placed ? `${label}, ${pos} of ${size}` : label,
+    'aria-label': placed ? uiFormat`${label}, ${pos} of ${size}` : label,
     ...(placed ? { 'aria-posinset': pos, 'aria-setsize': size } : {}),
     ...(describedBy !== undefined ? { 'aria-describedby': describedBy } : {}),
   };

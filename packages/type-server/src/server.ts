@@ -779,6 +779,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       workspace: artifact.workspace,
       // A project-style type with comments gets the comment store alone.
       documents: TYPES[artifact.type].store === 'db',
+      ...(TYPES[artifact.type].documentProblem ? { documentProblem: TYPES[artifact.type].documentProblem } : {}),
       ...(TYPES[artifact.type].writesProblem ? { writesProblem: TYPES[artifact.type].writesProblem } : {}),
       ...(TYPES[artifact.type].commenterWrites ? { commenterWrites: TYPES[artifact.type].commenterWrites } : {}),
       viewerName: ownerOf(artifact.id).name,
@@ -1920,7 +1921,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     if (name.startsWith('open-artifacts.comments.') && !TYPES[type].comments) throw new HttpError(404, 'unknown_action', `No action ${name}: this type has no comments.`);
     if (!name.startsWith('open-artifacts.comments.') && TYPES[type].store !== 'db') throw new HttpError(404, 'unknown_action', `No action ${name}: this type keeps no document store.`);
     const args = body.args && typeof body.args === 'object' ? body.args : {};
-    const host = open?.db ?? new DbHost({ root, documents: TYPES[type].store === 'db', ...(TYPES[type].writesProblem ? { writesProblem: TYPES[type].writesProblem } : {}), viewerName: ownerOf(open?.id ?? opened?.id).name, commentLock, emit: () => undefined, log });
+    const host = open?.db ?? new DbHost({ root, documents: TYPES[type].store === 'db', ...(TYPES[type].documentProblem ? { documentProblem: TYPES[type].documentProblem } : {}), ...(TYPES[type].writesProblem ? { writesProblem: TYPES[type].writesProblem } : {}), viewerName: ownerOf(open?.id ?? opened?.id).name, commentLock, emit: () => undefined, log });
     if (name === DATA_REFRESH_ACTION) return sendJson(res, 200, await refreshData(type, host, open, args));
     const run = () => host.runReserved(name, args);
     try {

@@ -460,7 +460,7 @@ function startTelling(room: RoomCapability): () => void {
     }
     const current = begin('draft');
     if (current === null) return;
-    current.draft = { from: [draft.from.x, draft.from.y], to: [draft.to.x, draft.to.y], color: draft.color, ...(draft.bow !== undefined ? { bow: draft.bow } : {}) };
+    current.draft = { from: [draft.from.x, draft.from.y], to: [draft.to.x, draft.to.y], color: draft.color, ...(draft.bow !== undefined ? { bow: draft.bow } : {}), ...(draft.bowAt !== undefined ? { bowAt: draft.bowAt } : {}) };
     current.dirty = true;
     schedule();
   });

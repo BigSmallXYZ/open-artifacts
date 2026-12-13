@@ -5,11 +5,12 @@
  * board. Small screens are not offered the setting.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { announce } from './announce.ts';
 import { usePreferences } from '../state/preferences.ts';
 
-export const PAGE_ZOOM_LABEL = 'Zoom shortcuts enlarge everything';
-export const PAGE_ZOOM_HINT = 'The zoom keys and pinching use your browser’s zoom, so toolbars grow too. This menu still zooms the board.';
+export const PAGE_ZOOM_LABEL = uiText('Zoom shortcuts enlarge everything');
+export const PAGE_ZOOM_HINT = uiText('The zoom keys and pinching use your browser\u2019s zoom, so toolbars grow too. This menu still zooms the board.');
 
 /** Whether this screen is offered the setting. */
 export function pageZoomOffered(): boolean {

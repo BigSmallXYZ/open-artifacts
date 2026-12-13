@@ -49,7 +49,7 @@ export type BoardIndex = ReadonlyMap<ElementId, BoardElement>;
 export type ElementLayoutBoxResolver = (element: BoardElement) => RouteBox | undefined;
 
 /** The route-relevant fields of an arrow (a stored arrow or a draft being drawn). */
-export type ArrowRouteFields = Pick<ArrowElement, 'from' | 'to' | 'fromSide' | 'toSide' | 'jog' | 'bends' | 'bow'> & { id?: ElementId };
+export type ArrowRouteFields = Pick<ArrowElement, 'from' | 'to' | 'fromSide' | 'toSide' | 'jog' | 'bends' | 'bow' | 'bowAt'> & { id?: ElementId };
 
 /** How an arrow's ends spread along their sides and how its Z middle leg staggers. */
 export interface ArrowSpread {
@@ -601,14 +601,14 @@ const draftBoardCache = new WeakMap<BoardIndex, Array<{ key: string; board: Boar
 export function boardWithDraftArrow(board: BoardIndex, draft: ArrowRouteFields & Partial<Omit<ArrowElement, 'type' | 'id'>>): BoardIndex {
   const recent = draftBoardCache.get(board) ?? [];
   draftBoardCache.set(board, recent);
-  const key = JSON.stringify([draft.id, draft.from, draft.to, draft.fromSide, draft.toSide, draft.jog, draft.bends, draft.bow]);
+  const key = JSON.stringify([draft.id, draft.from, draft.to, draft.fromSide, draft.toSide, draft.jog, draft.bends, draft.bow, draft.bowAt]);
   const hit = recent.find((entry) => entry.key === key);
   if (hit) {
     recent.unshift(...recent.splice(recent.indexOf(hit), 1));
     return hit.board;
   }
   const existing = draft.id !== undefined ? board.get(draft.id) : undefined;
-  const { fromSide: _fromSide, toSide: _toSide, jog: _jog, bends: _bends, bow: _bow, ...base }: ArrowElement = existing?.type === 'arrow' ? existing : { ...DRAFT_ARROW, id: draft.id ?? DRAFT_ARROW.id };
+  const { fromSide: _fromSide, toSide: _toSide, jog: _jog, bends: _bends, bow: _bow, bowAt: _bowAt, ...base }: ArrowElement = existing?.type === 'arrow' ? existing : { ...DRAFT_ARROW, id: draft.id ?? DRAFT_ARROW.id };
   const { id: _draftId, ...draftProps } = draft;
   const nextBoard = new Map(board).set(base.id, { ...base, ...draftProps } as ArrowElement);
   recent.unshift({ key, board: nextBoard });
@@ -619,7 +619,7 @@ export function boardWithDraftArrow(board: BoardIndex, draft: ArrowRouteFields &
 /** The spread plan of one arrow (a stored arrow or a draft), planned with the rest of the board. */
 export function routePlanForArrow(arrow: ArrowRouteFields, board: BoardIndex, layoutBox: ElementLayoutBoxResolver): ArrowSpread {
   const stored = arrow.id !== undefined ? board.get(arrow.id) : undefined;
-  const routeKey = (candidate: ArrowRouteFields): string => JSON.stringify([candidate.from, candidate.to, candidate.fromSide, candidate.toSide, candidate.jog, candidate.bends, candidate.bow]);
+  const routeKey = (candidate: ArrowRouteFields): string => JSON.stringify([candidate.from, candidate.to, candidate.fromSide, candidate.toSide, candidate.jog, candidate.bends, candidate.bow, candidate.bowAt]);
   const unchanged = stored === arrow || (stored?.type === 'arrow' && routeKey(stored) === routeKey(arrow));
   return planBoardArrows(unchanged ? board : boardWithDraftArrow(board, arrow), layoutBox).get(arrow.id ?? DRAFT_ARROW.id) ?? NO_ARROW_SPREAD;
 }

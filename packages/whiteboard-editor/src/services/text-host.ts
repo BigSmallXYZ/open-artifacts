@@ -16,6 +16,7 @@
  *   placeholder is kept, empty).
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   elementBounds,
   isElementLocked,
@@ -156,7 +157,7 @@ function nextItem(target: TextEditTarget): boolean {
   if ((source.type === 'text' && source.text.trim() === '') || !canEditBoard()) return false;
   useSelection.getState().edit(null);
   const next = nextItemAfter(source);
-  if (next !== null) placeElement(next.item, { label: `Add ${source.type}`, keepTool: true, ...(next.grows !== undefined ? { grows: next.grows } : {}) });
+  if (next !== null) placeElement(next.item, { label: uiFormat`Add ${source.type}`, keepTool: true, ...(next.grows !== undefined ? { grows: next.grows } : {}) });
   return true;
 }
 
@@ -194,12 +195,12 @@ function removeIfBlank(target: TextEditTarget): void {
   }
   if (showsTextPlaceholder(element)) {
     finishTextPush(element.id, true);
-    if (element.text !== '') patchElements([element.id], (next) => (next.type === 'text' ? { ...next, text: '' } : next), { label: 'Edit text', coalesce: editCoalesceKey(element.id) });
+    if (element.text !== '') patchElements([element.id], (next) => (next.type === 'text' ? { ...next, text: '' } : next), { label: uiText('Edit text'), coalesce: editCoalesceKey(element.id) });
     return;
   }
   finishTextPush(element.id, false);
   const ids = new Set<ElementId>([element.id]);
-  const removed = editContent((content) => removeElements(content, ids), { label: 'Remove empty', coalesce: editCoalesceKey(element.id) });
+  const removed = editContent((content) => removeElements(content, ids), { label: uiText('Remove empty'), coalesce: editCoalesceKey(element.id) });
   if (!removed) return;
   useSelection.getState().prune((id) => id !== element.id);
   announce(emptyBlockRemovedMessage(element.type));

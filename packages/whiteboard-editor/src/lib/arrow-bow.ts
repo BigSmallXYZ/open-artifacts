@@ -4,6 +4,7 @@
  * drawing it, how a bow is kept, and what the keys do and say.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { CURVED_ARROW_BOW, MAX_ARROW_BOW, type ArrowRoute } from '@openartifactsai/whiteboard-core';
 
 /** A point, board units. */
@@ -28,7 +29,7 @@ export function keptBow(bow: number): number {
 
 /** The undo label of a new arrow: Connect (it joins two items) or Draw arrow, then its shape unless it is routed. */
 export function newArrowLabel(joins: boolean, route: ArrowRoute): string {
-  const made = joins ? 'Connect' : 'Draw arrow';
+  const made = joins ? uiText('Connect') : uiText('Draw arrow');
   return route === 'elbow' ? made : `${made} ${route}`;
 }
 
@@ -98,6 +99,27 @@ export function keyedBow(bow: number, up: boolean, fine: boolean, a: Spot, b: Sp
 export function curvedBowMessage(bow: number, a: Spot, b: Spot): string {
   const onUpSide = Math.sign(bow) === upTurn(a, b);
   const way = upright(a, b) ? (onUpSide ? 'left' : 'right') : onUpSide ? 'up' : 'down';
-  const bent = `Curved ${way} ${Math.round(Math.abs(bow) * 100).toLocaleString()}%`;
-  return Math.abs(bow) === MAX_ARROW_BOW ? `${bent}, the most` : bent;
+  const bent = uiFormat`Curved ${way} ${Math.round(Math.abs(bow) * 100).toLocaleString()}%`;
+  return Math.abs(bow) === MAX_ARROW_BOW ? uiFormat`${bent}, the most` : bent;
+}
+
+/** Estimate the along-chord position from where the pen moved furthest
+ * off the straight line. Ignore short trails and nearly straight pulls. */
+export function trailPosition(trail: readonly number[]): number | undefined {
+  if (trail.length < 6) return undefined;
+  const [x, y] = trail;
+  const dx = trail.at(-2)! - x, dy = trail.at(-1)! - y;
+  const squared = dx * dx + dy * dy;
+  if (squared < 24 * 24) return undefined;
+  let strongest = 0.045;
+  let position: number | undefined;
+  for (let i = 2; i < trail.length - 2; i += 2) {
+    const rx = trail[i]! - x, ry = trail[i + 1]! - y;
+    const across = Math.abs(rx * dy - ry * dx) / squared;
+    const t = (rx * dx + ry * dy) / squared;
+    if (across <= strongest || t <= TRAIL_EDGE || t >= 1 - TRAIL_EDGE) continue;
+    strongest = across;
+    position = Math.round(1000 * t) / 1000;
+  }
+  return position !== undefined && Math.abs(position - 0.5) > 0.04 ? position : undefined;
 }

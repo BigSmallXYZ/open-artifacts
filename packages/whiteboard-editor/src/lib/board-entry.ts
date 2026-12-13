@@ -5,11 +5,12 @@
  * which, while there is something to say (`boardEntryDescribed`).
  */
 
-import { hintKeyNames, type HintKeyNames } from './item-hints.ts';
+import { uiFormat, uiText } from '../i18n/locale.ts';
+import { hintKeyNames, placementHint, type PlacementHint, type HintKeyNames } from './item-hints.ts';
 import type { ToolName } from './tools.ts';
 
 /** The sentence the entry stop is described by. */
-export type BoardEntryHint = 'edit' | 'block' | 'note' | 'table' | 'sticker' | 'read' | 'comment' | 'commentEmpty';
+export type BoardEntryHint = 'edit' | PlacementHint | 'read' | 'comment' | 'commentEmpty';
 
 /** What decides the entry stop's sentence. */
 export interface BoardEntryFacts {
@@ -24,9 +25,7 @@ export interface BoardEntryFacts {
 export function boardEntryHint({ readOnly, tool, commenting, empty }: BoardEntryFacts): BoardEntryHint {
   if (commenting) return empty ? 'commentEmpty' : 'comment';
   if (readOnly) return 'read';
-  if (tool === 'text' || tool === 'shape') return 'block';
-  if (tool === 'note' || tool === 'table' || tool === 'sticker') return tool;
-  return 'edit';
+  return placementHint(tool) ?? 'edit';
 }
 
 /** The words of an entry sentence with these key names. */
@@ -34,27 +33,29 @@ export function boardEntryHintText(hint: BoardEntryHint, names: HintKeyNames = h
   const key = names.enter;
   switch (hint) {
     case 'edit':
-      return `Press ${key} to go onto the board, or Tab to skip it.`;
+      return uiFormat`Press ${key} to go onto the board, or Tab to skip it.`;
     case 'block':
-      return `Press ${key} to add a block here, or Tab to skip the board.`;
+      return uiFormat`Press ${key} to add a block here, or Tab to skip the board.`;
+    case 'section':
+      return uiFormat`Press ${key} to add a section here, or Tab to skip the board.`;
     case 'note':
-      return `Press ${key} to add a sticky note here, or Tab to skip the board.`;
+      return uiFormat`Press ${key} to add a sticky note here, or Tab to skip the board.`;
     case 'table':
-      return `Press ${key} to add a table here, or Tab to skip the board.`;
+      return uiFormat`Press ${key} to add a table here, or Tab to skip the board.`;
     case 'sticker':
-      return `Press ${key} to add the sticker, or Tab to skip the board.`;
+      return uiFormat`Press ${key} to add the sticker, or Tab to skip the board.`;
     case 'read':
-      return `Press ${key} to read the board\u2019s items, or Tab to skip it.`;
+      return uiFormat`Press ${key} to read the board\u2019s items, or Tab to skip it.`;
     case 'comment':
-      return `Press ${key} to pick an item to comment on, Shift+${key} to comment on an empty spot, or Tab to skip the board.`;
+      return uiFormat`Press ${key} to pick an item to comment on, Shift+${key} to comment on an empty spot, or Tab to skip the board.`;
     case 'commentEmpty':
-      return 'Press Return to comment on the board, or Tab to skip it.';
+      return uiText('Press Return to comment on the board, or Tab to skip it.');
   }
 }
 
 /** The sentence added in comment mode: the keys that choose an area to comment on. */
 export function areaCommentHintText(names: HintKeyNames = hintKeyNames()): string {
-  return `Press ${names.alt} ${names.enter} to comment on an area.`;
+  return uiFormat`Press ${names.alt} ${names.enter} to comment on an area.`;
 }
 
 /**

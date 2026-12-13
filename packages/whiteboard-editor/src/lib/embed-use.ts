@@ -9,6 +9,7 @@
  */
 
 /** How long one click or key lets an embed change the board, ms. */
+import { uiText } from '../i18n/locale.ts';
 export const EMBED_USE_MS = 60_000;
 
 /** How lately the board must have heard from the embed while it held the keyboard, ms. */
@@ -71,4 +72,4 @@ export function canTellActivation(): boolean {
 }
 
 /** Said when an embed asks after its minute ran out. */
-export const EMBED_LAPSED_MESSAGE = 'The board stopped responding to this web embed. Press a control in it to continue.';
+export const EMBED_LAPSED_MESSAGE = uiText('The board stopped responding to this web embed. Press a control in it to continue.');

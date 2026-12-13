@@ -6,6 +6,7 @@
  * comment being written.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Box } from '@openartifactsai/whiteboard-core';
 import { boardToScreen, screenToBoard, type Point } from '../lib/camera.ts';
@@ -79,11 +80,11 @@ export function AreaGrips() {
   const commentArea = draft && isCommentDraft(draft) && 'w' in draft.at ? draft.at : undefined;
   return (
     <>
-      {askArea ? <Grip box={askArea} label="Drag to resize the area" color={myColor} resize={(rect) => useAsk.getState().show({ kind: 'area', rect })} /> : null}
+      {askArea ? <Grip box={askArea} label={uiText("Drag to resize the area")} color={myColor} resize={(rect) => useAsk.getState().show({ kind: 'area', rect })} /> : null}
       {commentArea ? (
         <Grip
           box={commentArea}
-          label="Drag to resize the area"
+          label={uiText("Drag to resize the area")}
           resize={(rect) => {
             const elements = useBoard.getState().board.content.elements;
             const zoom = useCamera.getState().camera.zoom;

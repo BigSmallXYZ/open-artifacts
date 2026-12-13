@@ -8,6 +8,7 @@
  * nearest edge, shown by a drop line.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { elementTurn, exceedsTableCellLimit, tableColumnIds, tableRowIds, type TableAxis, type TableElement } from '@openartifactsai/whiteboard-core';
@@ -207,6 +208,7 @@ export function TableLineHandles({ element, scale, controls }: { element: TableE
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
+        announce(uiText('Whole table selected'));
         return clearPickedTableLines(id);
       }
       if (target?.closest(`[data-table-line], ${BAR}`) || keepsPick(event)) return;

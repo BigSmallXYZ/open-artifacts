@@ -28,6 +28,7 @@ export interface ArrowDraft {
   to: Point;
   color: InkColor;
   bow?: number;
+  bowAt?: number;
   weight?: number;
 }
 

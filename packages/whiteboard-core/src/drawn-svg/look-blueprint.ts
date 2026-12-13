@@ -301,6 +301,7 @@ function blueprintMarks(pass: BlueprintPass, marks: readonly LookMark[], bounds:
   };
 
   const fillOf = (mark: LookMark, fill: LookPaint): XmlElement[] => {
+    if (mark.lettering) return [flat(mark, palette.ink, fill.alpha)];
     if (mark.stroke?.color === fill.color && isAccent(fill.color)) return [flat(mark, accentColor(palette, fill.color), fill.alpha)];
     if (!isOpaqueMark(mark)) {
       if (isBlueprintInk(fill.color) && fill.alpha > 0.6) return [flat(mark, palette.solid, 0.9 * fill.alpha)];

@@ -10,6 +10,7 @@
  * board, over chrome and while a press runs.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { ShapeFace } from '../elements/ShapeFace.tsx';
 import { useEffect, useRef, type ReactNode } from 'react';
 import {
@@ -173,7 +174,7 @@ function BlockGhost({ ghost }: { ghost: Exclude<Ghost, { kind: 'sticker' }> }): 
   if (ghost.kind === 'text') {
     return (
       <div className="wb-el wb-text wb-text-body" style={{ left: 0, top: TEXT_TEMPLATE_Y, '--wb-ink': inkTextColor('ink', scheme) } as React.CSSProperties}>
-        Text
+        {uiText("Text")}
       </div>
     );
   }

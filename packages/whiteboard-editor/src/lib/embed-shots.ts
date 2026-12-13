@@ -8,6 +8,7 @@
  * (`elements/embed-control.ts`) and `export/paint.ts` draws the pictures.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import type { Box, BoardElement, ElementId, HtmlElement } from '@openartifactsai/whiteboard-core';
 import { MAX_EMBED_SHOT_EDGE } from '../elements/embed.ts';
 
@@ -54,15 +55,15 @@ export function planEmbedShots(elements: readonly BoardElement[], scale: number,
 
 /** What the board says after saving its picture: that only this page is in it (`paged`), and how many web embeds are blank in it. */
 export function boardPictureNotes(blank: number, paged: boolean): string[] {
-  const embeds = (count: number): string => (count === 1 ? '1 web embed is' : `${count.toLocaleString('en-US')} web embeds are`);
-  if (blank > 0 && paged) return [`The picture shows only this page, and ${embeds(blank)} blank in it.`];
-  if (blank > 0) return [`${embeds(blank)} blank in the picture.`];
-  return paged ? ['The picture shows only this page.'] : [];
+  const embeds = (count: number): string => (count === 1 ? uiText('1 web embed is') : uiFormat`${count.toLocaleString('en-US')} web embeds are`);
+  if (blank > 0 && paged) return [uiFormat`The picture shows only this page, and ${embeds(blank)} blank in it.`];
+  if (blank > 0) return [uiFormat`${embeds(blank)} blank in the picture.`];
+  return paged ? [uiText('The picture shows only this page.')] : [];
 }
 
 /** The title of the notice listing what a board picture leaves out: the first note, and how many more. */
 export function pictureNotesTitle(notes: readonly string[]): string | undefined {
   const [first] = notes;
   if (first === undefined) return undefined;
-  return notes.length > 1 ? `Export notes: ${first} (+${notes.length - 1} more)` : `Export notes: ${first}`;
+  return notes.length > 1 ? uiFormat`Export notes: ${first} (+${notes.length - 1} more)` : uiFormat`Export notes: ${first}`;
 }

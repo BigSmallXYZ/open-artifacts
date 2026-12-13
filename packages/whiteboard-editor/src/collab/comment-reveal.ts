@@ -6,6 +6,7 @@
  * drops it.
  */
 
+import { uiFormat } from '../i18n/locale.ts';
 import { describeElement } from '../elements/describe.ts';
 import { zoomPercent } from '../lib/camera.ts';
 import { announce, announceItem, commentItemMessage, NOW_ON_COMMENT_ITEM } from '../services/announce.ts';
@@ -44,7 +45,7 @@ export function sayCommentShown(id: string | undefined, zoomBefore: number): voi
   const onBoard = keyboardOnBoard();
   waiting = onBoard ? undefined : id;
   if (onBoard && useCurrentItemHints.getState().id !== null && id !== undefined && moveKeyboardTo(id, commentItemMessage(zoomed, zoom))) return;
-  if (zoomed) announce(`Zoom ${zoomPercent(zoom)}`);
+  if (zoomed) announce(uiFormat`Zoom ${zoomPercent(zoom)}`);
 }
 
 /** The comments list's open state, as its store gives it. */

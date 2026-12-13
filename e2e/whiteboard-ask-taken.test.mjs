@@ -143,12 +143,16 @@ describe('a whiteboard request the owner session took from its inbox', { skip: s
       assert.ok(await says('Sent to the agent'), 'the row does not say Sent to the agent');
       await call({ action: 'call', url: made.url, name: 'asking' });
       assert.ok(await until(() => says('The agent needs you in the chat.'), 15000), 'the row did not ask for a reply');
+      const badge = () => onBoard(page, `document.querySelector('[data-wb-ask]')?.getAttribute('data-wb-ask-notice')`);
+      assert.equal(await badge(), 'question');
       assert.equal(await askStatus(page), 'delivered', 'asking does not change the request status');
       await call({ action: 'call', url: made.url, name: 'asking', args: { done: true } });
       assert.ok(await until(() => says('Sent to the agent'), 15000), 'the row still asks for a reply');
 
       // (c) The turn ends with no claim written: the request is done.
       await ctx.host.status(caller(), 'idle');
+      assert.ok(await until(async () => await badge() === 'reply', 10000), 'the Ask button announces a new reply');
+      assert.equal(await onBoard(page, `document.querySelector('[data-wb-ask]')?.getAttribute('aria-label')`), 'Ask Holder, new reply');
       assert.ok(await until(async () => ['done', undefined].includes(await askStatus(page)), 15000), `the request is ${await askStatus(page)} after the turn`);
       assert.deepEqual(page.problems, []);
     } finally {

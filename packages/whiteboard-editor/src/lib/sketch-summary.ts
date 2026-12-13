@@ -5,6 +5,7 @@
  * counted ("and 3 others"). Only parts that have a role and drew something.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { screenSketchParts, type BoardElement, type SketchPart, type SketchPartRole } from '@openartifactsai/whiteboard-core';
 
 /** Parts said by name; lists past this many are still said. */
@@ -23,12 +24,12 @@ function spokenPartWords(words: string): string {
 
 /** "and 1 other", "and 3 others". */
 function andOthers(count: number): string {
-  return `and ${count} ${count === 1 ? 'other' : 'others'}`;
+  return (count === 1 ? uiFormat`and ${count} other` : uiFormat`and ${count} others`);
 }
 
-const LIST_NAMES = { tabs: 'Tabs', steps: 'Steps', menu: 'Menu' } as const;
+const LIST_NAMES = { tabs: uiText('Tabs'), steps: uiText('Steps'), menu: uiText('Menu') } as const;
 
-const BARE_NAMES = { heading: 'Heading.', button: 'Button.', field: 'Field.', image: 'Image.', table: 'Table.', bar: 'Progress bar.' } as const;
+const BARE_NAMES = { heading: uiText('Heading.'), button: uiText('Button.'), field: uiText('Field.'), image: uiText('Image.'), table: uiText('Table.'), bar: uiText('Progress bar.') } as const;
 
 /** What one part says ('' for a list without items). */
 export function sketchPartSentence(role: SketchPartRole): string {
@@ -43,18 +44,18 @@ export function sketchPartSentence(role: SketchPartRole): string {
     return `${LIST_NAMES[role.kind]}: ${all.join(', ')}.`;
   }
   if (role.kind === 'checkbox') {
-    const state = role.on ? 'checked' : 'not checked';
-    return role.words === '' ? `Checkbox, ${state}.` : `Checkbox: ${spokenPartWords(role.words)}, ${state}.`;
+    const state = role.on ? uiText('checked') : uiText('not checked');
+    return role.words === '' ? uiFormat`Checkbox, ${state}.` : uiFormat`Checkbox: ${spokenPartWords(role.words)}, ${state}.`;
   }
   if (role.kind === 'radio') {
-    const state = role.on ? 'selected' : 'not selected';
-    return role.words === '' ? `Radio button, ${state}.` : `Radio button: ${spokenPartWords(role.words)}, ${state}.`;
+    const state = role.on ? uiText('selected') : uiText('not selected');
+    return role.words === '' ? uiFormat`Radio button, ${state}.` : uiFormat`Radio button: ${spokenPartWords(role.words)}, ${state}.`;
   }
   if (role.words === '') return BARE_NAMES[role.kind];
   const words = spokenPartWords(role.words);
-  if (role.kind === 'heading') return `Heading: ${words}.`;
-  if (role.kind === 'button') return `Button: ${words}.`;
-  return `Field: ${words}.`;
+  if (role.kind === 'heading') return uiFormat`Heading: ${words}.`;
+  if (role.kind === 'button') return uiFormat`Button: ${words}.`;
+  return uiFormat`Field: ${words}.`;
 }
 
 /** What a sketch's parts say, in drawing order ('' when none has a role). */

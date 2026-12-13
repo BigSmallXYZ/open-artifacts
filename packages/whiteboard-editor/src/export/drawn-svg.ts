@@ -30,6 +30,8 @@ import {
   brushSvgStrokes,
   comicDrawnSvg,
   decodeSvgDataUrl,
+  drawPeople,
+  outlineDrawingLabels,
   drawingCutParts,
   drawingLayerGroups,
   drawingLookOf,
@@ -122,6 +124,11 @@ const RESTYLABLE_ATTRIBUTES: ReadonlySet<string> = new Set([
   'font-size',
   'font-weight',
   'text-anchor',
+  'textLength',
+  'dominant-baseline',
+  'font-style',
+  'data-person',
+  'data-drawn',
 ]);
 
 /** Most elements a drawing may have and still be restyled. */
@@ -217,7 +224,8 @@ interface RestylableDrawing {
  * colors written as hex. `undefined` when the drawing is too big, animated
  * or already layered by the board.
  */
-export function parseRestylableDrawnSvg(svg: string): RestylableDrawing | undefined {
+export function parseRestylableDrawnSvg(source: string, look?: DrawingStyle): RestylableDrawing | undefined {
+  const svg = drawPeople(source);
   if (svg.length > MAX_SVG_SOURCE_CHARS || svg.split('xmlns:').length > 3) return undefined;
   const root = parseSvgTree(svg);
   if (typeof root === 'string') return undefined;
@@ -226,6 +234,7 @@ export function parseRestylableDrawnSvg(svg: string): RestylableDrawing | undefi
     if (empty && node.localName === 'text' && /^[ \t\r\n]*$/.test(node.textContent) && node.attributes.every((attribute) => RESTYLABLE_ATTRIBUTES.has(attribute.name))) node.remove();
     else if (empty && /^(?:title|desc|metadata)$/.test(node.localName)) node.remove();
   }
+  if (look && svg.includes('<text')) outlineDrawingLabels(root, look);
   const nodes = root.descendants();
   if (nodes.length > MAX_RESTYLABLE_ELEMENTS || nodes.some((node) => node.namespaceURI !== SVG_NAMESPACE || /^(?:style|set|animate.*|discard)$/.test(node.localName))) return undefined;
   const all = [root, ...nodes];
@@ -280,7 +289,15 @@ function sketchPaperForPen(svg: string, pen: DrawnPen): string {
  * restyling cannot read just get the pen color.
  */
 export function applyPenToDrawnSvg(source: string, pen: DrawnPen): string {
-  const svg = sketchPaperForPen(source, pen);
+  let svg = sketchPaperForPen(drawPeople(source), pen);
+  if (svg.includes('<text')) {
+    const root = parseSvgTree(svg);
+    if (typeof root !== 'string' && outlineDrawingLabels(root, 'plain')) {
+      if (!root.hasAttribute('color')) root.setAttribute('color', penColor(pen));
+      const labeled = serializeXml(root);
+      if (labeled.length <= MAX_LOOK_SVG_CHARS) return labeled;
+    }
+  }
   const openTag = /currentcolor/i.test(svg) ? SVG_OPEN_TAG_PATTERN.exec(svg)?.[0] : undefined;
   if (openTag === undefined || /\scolor\s*=/.test(openTag)) return svg;
   const color = penColor(pen);
@@ -338,7 +355,7 @@ export function applyLookToDrawnSvg(svg: string, look: DrawingStyle, pen: DrawnP
   const plain = (): string => applyPenToDrawnSvg(svg, pen);
   if (look === 'plain' || drawingLookRenderer(look) === 'raster') return plain();
   try {
-    const drawing = parseRestylableDrawnSvg(look === 'blueprint' ? svg : sketchPaperForPen(svg, pen));
+    const drawing = parseRestylableDrawnSvg(look === 'blueprint' ? svg : sketchPaperForPen(svg, pen), look);
     if (drawing === undefined) return plain();
     const { root, shut, cuts, layers } = drawing;
     const scheme = drawnPenScheme(pen);

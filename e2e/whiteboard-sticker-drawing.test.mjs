@@ -160,6 +160,13 @@ describe('the agent draws a sticker on a whiteboard', { skip: skip() }, () => {
 
     await clickBoard(page, `document.querySelector('[aria-label="Board tools"] button[aria-label="Stickers"]')`, 'the Stickers button');
     await until(() => inBoard(page, `${search}?.getAttribute('aria-label') === 'Search or make a sticker'`), 10000, 'the picker to offer making a sticker');
+    const make = `document.querySelector('[aria-label="Make your own sticker"]')`;
+    await clickBoard(page, make, 'the make-your-own button');
+    await until(() => inBoard(page, `${search}?.getAttribute('aria-label') === 'Describe your sticker' && document.activeElement === ${search}`), 5000, 'a focused description');
+    await page.press('Enter');
+    assert.equal(await inBoard(page, `!!${search} && ${search}.value === ''`), true);
+    await page.press('Escape');
+    await until(() => inBoard(page, `!!${make} && ${search}?.getAttribute('aria-label') === 'Search or make a sticker'`), 5000, 'returns to the pack');
     await clickBoard(page, search, 'the search field');
     await page.type(WORD);
     await until(() => inBoard(page, `!!(${button('Make this sticker')}) && /No matching stickers/.test(document.body.textContent)`), 5000, 'the stage to offer making the word');

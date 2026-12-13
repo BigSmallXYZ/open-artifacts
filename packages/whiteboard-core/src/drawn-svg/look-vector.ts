@@ -418,7 +418,12 @@ function drawHandMarks(pass: HandPass, marks: readonly LookMark[], frame: Readon
     const random = seededLookRandom(mark.seed);
     const rim = rimsWanted ? rimsOf(mark, index) : { fill: false, stroke: false };
     if (rim.fill) rims += fillRimPath(mark, unit, format, budget);
-    if (mark.fill !== undefined)
+    if (mark.fill && (mark.lettering || (mark.portrait && Math.min(mark.box[2] - mark.box[0], mark.box[3] - mark.box[1]) < unit * 35))) {
+      const shape = shapeOf(mark, true);
+      shape.setAttribute('fill', mark.fill.color === LOOK_INK ? inkFillColor(mark, index) : colorOf(mark.fill.color));
+      shape.setAttribute('fill-opacity', String(mark.fill.alpha));
+      drawn.push(shape);
+    } else if (mark.fill !== undefined)
       for (const { mark: part, whole } of fillParts(mark)) {
         if (!budget.spend(200) || limit.chars < 0) return undefined;
         const area = areaOf(part, index, random);

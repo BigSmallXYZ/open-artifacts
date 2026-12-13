@@ -26,7 +26,7 @@ function sameRoute(a: readonly RoutePoint[] | undefined, b: readonly RoutePoint[
 export function liftArrow(arrow: ArrowElement, board: BoardIndex, layoutBox: ElementLayoutBoxResolver): ArrowElement | undefined {
   const drawn = arrowGeometry(arrow, board, layoutBox);
   if (drawn === undefined) return undefined;
-  const { fromSide: _fromSide, toSide: _toSide, jog: _jog, bends: _bends, bow: _bow, ...plain } = arrow;
+  const { fromSide: _fromSide, toSide: _toSide, jog: _jog, bends: _bends, bow: _bow, bowAt: _bowAt, ...plain } = arrow;
   const loose: ArrowElement = { ...plain, from: [drawn.x1, drawn.y1], to: [drawn.x2, drawn.y2] };
   const start = { x: drawn.x1, y: drawn.y1 };
   const end = { x: drawn.x2, y: drawn.y2 };
@@ -49,5 +49,7 @@ export function liftArrow(arrow: ArrowElement, board: BoardIndex, layoutBox: Ele
   const control = drawn.curve.c;
   const lengthSquared = along.x * along.x + along.y * along.y || 1;
   const bow = ((control.x - middle.x) * -along.y + (control.y - middle.y) * along.x) / lengthSquared;
-  return { ...loose, bow: Math.max(-MAX_ARROW_BOW, Math.min(MAX_ARROW_BOW, Math.round(bow * 100) / 100)) };
+  const slide = ((control.x - middle.x) * along.x + (control.y - middle.y) * along.y) / lengthSquared;
+  const bowAt = Math.round((1 + Math.min(MAX_ARROW_BOW, Math.max(-MAX_ARROW_BOW, slide))) * 500) / 1000;
+  return { ...loose, bow: Math.max(-MAX_ARROW_BOW, Math.min(MAX_ARROW_BOW, Math.round(bow * 100) / 100)), ...(bowAt === 0.5 ? {} : { bowAt }) };
 }

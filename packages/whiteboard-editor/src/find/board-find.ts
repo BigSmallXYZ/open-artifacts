@@ -23,21 +23,24 @@
  * gets a ring round its item, kept up to date as the zoom changes.
  */
 
-import { boardPages, orderElementsForReading, pageElements, type ElementId } from '@openartifactsai/whiteboard-core';
+import { uiText } from '../i18n/locale.ts';
+import { boardFitsStorage, boardPages, type BoardElement, orderElementsForReading, pageElements, type ElementId } from '@openartifactsai/whiteboard-core';
 import { screenToBoard } from '../lib/camera.ts';
 import { elementDomId } from '../elements/item.tsx';
 import { centreElementsIfHidden, revealBox } from '../services/navigation.ts';
-import { openPage } from '../services/pages.ts';
-import { useBoard } from '../state/board.ts';
+import { canEditBoard } from '../services/actions.ts';
+import { openPage, recordAcrossPages } from '../services/pages.ts';
+import { changeWholeBoard, useBoard } from '../state/board.ts';
 import { useCamera } from '../state/camera.ts';
 import { currentMeasures } from '../state/measures.ts';
 import { useSelection } from '../state/selection.ts';
 import type { FindAdapter, FindMatch } from './find-controller.ts';
 import { FIND_BAR_ATTR, clearFindHighlights, findTextRanges, nextFrame, paintFindHighlights, rangeRect, rectsOverlap } from './find-dom.ts';
+import { mergeReplacement, planReplacement, type SearchHit, type TextChange } from './replace.ts';
 import { countInWords, elementWords } from './page-words.ts';
 
 /** The parts of an item that hold its words. */
-export const FIND_WORDS_SELECTOR = '.wb-note-paper, .wb-shape-text, .wb-el.wb-text, .wb-container-title-text, .wb-table td, .wb-table th, .wb-sketch-word, .wb-alt';
+export const FIND_WORDS_SELECTOR = '.wb-note-paper, .wb-shape-text, .wb-el.wb-text, .wb-container-title-text, .wb-table td, .wb-table th, .wb-sketch-word, .wb-alt, .wb-arrow-label:not(.wb-arrow-label-under)';
 /** Parts inside them that are not its words. */
 export const FIND_SKIP_SELECTOR = '.wb-sr, .sr-only, [aria-hidden="true"]:not(.wb-alt), [contenteditable]:not([contenteditable="false"]), .wb-note-author, .wb-container-hint, [data-wb-chrome]';
 export { FIND_BAR_ATTR } from './find-dom.ts';
@@ -63,9 +66,9 @@ function markFound(node: Element | null): void {
 const skipNonWords = (element: Element): boolean => element.matches(FIND_SKIP_SELECTOR);
 
 /** The ranges of a query in one item's words. */
-export function findWordRanges(item: Element, query: string): AbstractRange[] {
+export function findWordRanges(item: Element, query: string, matchCase = false): AbstractRange[] {
   const holders = item.matches(FIND_WORDS_SELECTOR) ? [item] : [...item.querySelectorAll(FIND_WORDS_SELECTOR)];
-  return holders.flatMap((holder) => findTextRanges(holder, query, { skip: skipNonWords }));
+  return holders.flatMap((holder) => findTextRanges(holder, query, { skip: skipNonWords, matchCase }));
 }
 
 /** An item's view, unless its text is being edited. */
@@ -149,32 +152,77 @@ function showClientRect(rect: DOMRect): void {
 /** Creates the board's find adapter. `subscribe` hears when the searched words may have changed. */
 export function createBoardFindAdapter(subscribe: (listener: () => void) => () => void): FindAdapter {
   let query = '';
+  let matchCase = false;
+  const hits = new Map<ElementId, SearchHit>();
   const ring = createSmallMatchRing();
   const rangesFor = (id: ElementId): AbstractRange[] => {
     const node = itemNode(id);
-    return node ? findWordRanges(node, query) : [];
+    return node ? findWordRanges(node, query, matchCase) : [];
   };
   return {
-    search(text) {
+    search(text, _signal, filters) {
+      hits.clear();
+      matchCase = filters?.matchCase ?? false;
       query = text;
       if (text === '') return [];
       const { board, whole, page: open } = useBoard.getState();
       const pages = boardPages(whole.content);
       const matches: FindMatch[] = [];
-      const add = (id: ElementId, count: number, page: string | undefined): void => {
+      const add = (snapshot: BoardElement, count: number, page: string | undefined): void => {
+        const id = snapshot.id;
+        if (count > 0) hits.set(id, { snapshot, count });
         for (let nth = 0; nth < count; nth++) matches.push({ key: `${id}|${nth}`, id, nth, ...(page !== undefined ? { page } : {}) });
       };
       for (const listed of pages.length > 1 ? pages : [undefined]) {
         if (listed === undefined || listed.id === open) {
           for (const element of orderElementsForReading(board.content.elements, currentMeasures())) {
             const node = itemNode(element.id);
-            if (node) add(element.id, findWordRanges(node, text).length, listed?.id);
+            if (node) add(element, findWordRanges(node, text, matchCase).length, listed?.id);
           }
           continue;
         }
-        for (const element of orderElementsForReading(pageElements(whole.content, listed.id))) add(element.id, countInWords(elementWords(element), text), listed.id);
+        if (filters?.currentPage) continue;
+        for (const element of orderElementsForReading(pageElements(whole.content, listed.id))) add(element, countInWords(elementWords(element), text, matchCase), listed.id);
       }
       return matches;
+    },
+    replace(matches, insertion) {
+      if (!canEditBoard()) return { changed: 0, skipped: matches.length };
+      const chosen = new Map<ElementId, Set<number>>();
+      for (const { id, nth } of matches) {
+        if (!chosen.has(id)) chosen.set(id, new Set());
+        chosen.get(id)!.add(nth);
+      }
+      const edits = new Map<ElementId, TextChange>();
+      for (const [id, indices] of chosen) {
+        const hit = hits.get(id);
+        const edit = hit && planReplacement(hit, indices, query, insertion, matchCase);
+        if (edit) edits.set(id, edit);
+      }
+      const apply = (undo: boolean): number => {
+        const written = new Set<ElementId>();
+        let count = 0;
+        const saved = changeWholeBoard((board) => {
+          const elements = board.content.elements.map((element) => {
+            const edit = edits.get(element.id);
+            if (!edit || useSelection.getState().editing?.id === element.id) return element;
+            const updated = mergeReplacement(element, edit, undo);
+            if (updated !== element) {
+              written.add(element.id);
+              count += edit.count;
+            }
+            return updated;
+          });
+          if (!count) return board;
+          const result = { ...board, content: { ...board.content, elements } };
+          return boardFitsStorage(result) ? result : board;
+        }, { history: false });
+        for (const id of edits.keys()) if (!saved || !written.has(id)) edits.delete(id);
+        return saved ? count : 0;
+      };
+      const changed = apply(false);
+      if (changed) recordAcrossPages({ label: uiText('replace text'), do: () => { apply(false); }, undo: () => { apply(true); } });
+      return { changed, skipped: matches.length - changed };
     },
     startAt(found) {
       const view = clearView();
@@ -248,6 +296,7 @@ export function createBoardFindAdapter(subscribe: (listener: () => void) => () =
     },
     clear() {
       query = '';
+      hits.clear();
       markFound(null);
       ring(null);
       clearFindHighlights();

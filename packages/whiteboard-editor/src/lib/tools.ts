@@ -4,6 +4,7 @@
  * shape tray's order.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { isApplePlatform } from '@openartifactsai/editor-kit';
 import { SHAPE_KIND_LABELS, type ShapeKind } from '@openartifactsai/whiteboard-core';
 import { SLOT_NAMES, type PenSlot } from './pen-kit.ts';
@@ -36,25 +37,25 @@ export const DRAW_TOOLS: readonly ToolName[] = ['pen', 'arrow'];
 
 /** Single-key shortcuts, first match wins (the first entry per tool is the one shown). */
 export const TOOL_SHORTCUTS: readonly ToolShortcut[] = [
-  { key: 'V', tool: 'select', label: 'Select' },
-  { key: 'H', tool: 'hand', label: 'Hand' },
-  { key: 'T', tool: 'text', label: 'Text' },
-  { key: 'S', tool: 'note', label: 'Note' },
-  { key: 'P', tool: 'pen', pen: 'pen', label: 'Pen' },
-  { key: 'E', tool: 'sticker', label: 'Sticker' },
-  { key: 'A', tool: 'container', label: 'Section' },
-  { key: 'R', tool: 'shape', kind: 'rect', label: SHAPE_KIND_LABELS.rect },
-  { key: 'O', tool: 'shape', kind: 'ellipse', label: SHAPE_KIND_LABELS.ellipse },
-  { key: 'D', tool: 'shape', kind: 'diamond', label: 'Diamond' },
-  { key: 'L', tool: 'arrow', label: 'Arrow' },
-  { key: 'shift+T', tool: 'table', label: 'Table' },
-  { key: 'N', tool: 'note', label: 'Note' },
-  { key: 'shift+L', tool: 'arrow', label: 'Arrow' },
-  { key: 'X', tool: 'arrow', label: 'Arrow' },
-  { key: 'F', tool: 'container', label: 'Section' },
-  { key: 'shift+S', tool: 'container', label: 'Section' },
-  { key: 'M', tool: 'pen', pen: 'pen', label: 'Pen' },
-  { key: 'shift+P', tool: 'pen', pen: 'pen', label: 'Pen' },
+  { key: 'V', tool: 'select', label: uiText('Select') },
+  { key: 'H', tool: 'hand', label: uiText('Hand') },
+  { key: 'T', tool: 'text', label: uiText('Text') },
+  { key: 'S', tool: 'note', label: uiText('Note') },
+  { key: 'P', tool: 'pen', pen: 'pen', label: uiText('Pen') },
+  { key: 'E', tool: 'sticker', label: uiText('Sticker') },
+  { key: 'A', tool: 'container', label: uiText('Section') },
+  { key: 'R', tool: 'shape', kind: 'rect', label: uiText(SHAPE_KIND_LABELS.rect) },
+  { key: 'O', tool: 'shape', kind: 'ellipse', label: uiText(SHAPE_KIND_LABELS.ellipse) },
+  { key: 'D', tool: 'shape', kind: 'diamond', label: uiText('Diamond') },
+  { key: 'L', tool: 'arrow', label: uiText('Arrow') },
+  { key: 'shift+T', tool: 'table', label: uiText('Table') },
+  { key: 'N', tool: 'note', label: uiText('Note') },
+  { key: 'shift+L', tool: 'arrow', label: uiText('Arrow') },
+  { key: 'X', tool: 'arrow', label: uiText('Arrow') },
+  { key: 'F', tool: 'container', label: uiText('Section') },
+  { key: 'shift+S', tool: 'container', label: uiText('Section') },
+  { key: 'M', tool: 'pen', pen: 'pen', label: uiText('Pen') },
+  { key: 'shift+P', tool: 'pen', pen: 'pen', label: uiText('Pen') },
   { key: 'U', tool: 'pen', pen: 'highlighter', label: SLOT_NAMES.highlighter },
   { key: 'W', tool: 'pen', pen: 'eraser', label: SLOT_NAMES.eraser },
 ];

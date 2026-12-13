@@ -5,6 +5,7 @@
  * middle of the view (where new things go when nothing says otherwise).
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   boardPages,
   centerCameraOn,
@@ -67,7 +68,7 @@ export function titledSections(elements: readonly BoardElement[], measures: Elem
 export const JUMP_FLASH_MS = 1400;
 
 /** Told when a link points at an element that is no longer on the board. */
-export const MISSING_LINK_TARGET_MESSAGE = "That item isn't on this board anymore";
+export const MISSING_LINK_TARGET_MESSAGE = uiText("That item isn't on this board anymore");
 
 let flashTimer: ReturnType<typeof setTimeout> | undefined;
 let flashSerial = 0;
@@ -200,8 +201,8 @@ export function revealBox(box: Box): void {
 }
 
 export const VIEW_WORDS = {
-  center: 'Center view here',
-  centered: 'View centered',
+  center: uiText('Center view here'),
+  centered: uiText('View centered'),
 } as const;
 
 /** Glides the view so a board point is in the middle of what shows (clear of the chrome), then says so. */

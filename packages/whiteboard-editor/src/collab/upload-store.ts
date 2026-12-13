@@ -4,6 +4,7 @@
  * to date).
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { create } from 'zustand';
 import type { HeardUploads, UploadBox } from './upload-wire.ts';
 
@@ -31,5 +32,5 @@ export const useUploads = create<UploadsState>()(() => ({ own: [], heard: NO_HEA
 /** What this page is uploading, said while it lasts. */
 export function uploadStatusText(own: readonly OwnUpload[]): string {
   const [first] = own;
-  return first === undefined ? '' : first.video === true ? 'Uploading video' : 'Uploading image';
+  return first === undefined ? '' : first.video === true ? uiText('Uploading video') : uiText('Uploading image');
 }

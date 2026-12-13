@@ -1,3 +1,6 @@
+import { uiText } from '../i18n/locale.ts';
+import { capitalizeFirstLetter, fillTone } from '@openartifactsai/whiteboard-core';
+
 /**
  * Plain names for any color ("Light blue", "Dark gray"), for colors people
  * add themselves: buttons and screen readers say the name, not a hex code.
@@ -93,7 +96,13 @@ export function colorName(hex: string): string | undefined {
   const full = digits.length <= 4 ? [...digits].map((digit) => digit + digit).join('') : digits;
   const [r, g, b, a = 255] = (full.match(/../g) ?? []).map((pair) => Number.parseInt(pair, 16));
   if (r === undefined || g === undefined || b === undefined || a === 0) return undefined;
-  const name = nameOf(oklch(r, g, b));
+  const name = uiText(nameOf(oklch(r, g, b)));
   const alpha = a / 255;
   return alpha < 0.995 ? `${name} ${Math.round(alpha * 100)}%` : name;
+}
+
+/** A fill's name as a menu shows it: the palette's name, else a plain name for the color. */
+export function fillColorLabel(color: string): string {
+  const tone = fillTone(color);
+  return tone !== undefined ? uiText(capitalizeFirstLetter(tone)) : (colorName(color) ?? color.toUpperCase());
 }

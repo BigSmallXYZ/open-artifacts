@@ -55,7 +55,7 @@ export interface GestureFrame {
   /** The pen stroke being drawn: its ink, pen width and flat `x, y` points (board units), its brush, and its widths when a plain pen drew it with pressure. */
   ink?: { color: InkColor; width: number; points: number[]; widths?: string; brush?: StrokeBrush };
   /** The arrow being drawn: where it starts and ends, its ink, and its bow when it is straight or curved. */
-  draft?: { from: WirePoint; to: WirePoint; color: InkColor; bow?: number };
+  draft?: { from: WirePoint; to: WirePoint; color: InkColor; bow?: number; bowAt?: number };
 }
 
 /** One part of a frame. */
@@ -136,6 +136,7 @@ export function encodeGestureFrame(n: number, s: number, frame: GestureFrame): G
             to: [roundCoord(frame.draft.to[0]), roundCoord(frame.draft.to[1])],
             color: frame.draft.color,
             ...(frame.draft.bow !== undefined ? { bow: frame.draft.bow } : {}),
+            ...(frame.draft.bow && frame.draft.bowAt !== undefined ? { bowAt: frame.draft.bowAt } : {}),
           },
         }
       : {}),
@@ -212,7 +213,9 @@ export function readGestureFrame(json: string): GestureFrame | undefined {
     const to = readPoint(raw.draft.to);
     const bow = raw.draft.bow;
     const bowOk = typeof bow === 'number' && Number.isFinite(bow) && Math.abs(bow) <= MAX_ARROW_BOW;
-    if (color && from && to) frame.draft = { from, to, color, ...(bowOk ? { bow } : {}) };
+    const at = raw.draft.bowAt;
+    const offset = bowOk && bow && typeof at === 'number' && Math.abs(at - 0.5) <= MAX_ARROW_BOW / 2 ? { bowAt: at } : {};
+    if (color && from && to) frame.draft = { from, to, color, ...(bowOk ? { bow } : {}), ...offset };
   }
   return frame;
 }

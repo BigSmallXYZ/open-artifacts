@@ -101,6 +101,7 @@ export interface DbHostOptions {
    * and no `db/` folder is made or watched. Default true.
    */
   documents?: boolean;
+  documentProblem?(path: string, next: unknown, previous: unknown): string | undefined;
   /** Refuses an agent's batch the type's page would drop part of (the type's `writesProblem`). */
   writesProblem?(writes: readonly unknown[], read: (path: string) => unknown, collection?: (collection: string) => readonly unknown[]): { code: string; message: string } | null;
   /** The documents a commenter may write, by their id (the type's `commenterWrites`); without it, none. */
@@ -814,7 +815,10 @@ export class DbHost {
           }
         });
         if (problem) throw new HttpError(400, 'invalid', `${problem.message} Nothing was written.`, { refused: problem.code });
-        const results = guarded(() => this.db.writeDb(writes, { requireIfMatch: args.require_if_match === true }));
+        const results = guarded(() => this.db.writeDb(writes, {
+          requireIfMatch: args.require_if_match === true,
+          ...(this.options.documentProblem ? { documentProblem: this.options.documentProblem } : {}),
+        }));
         const changes: Record<string, JsonRecord | null> = {};
         for (const result of results) {
           const path = String(result.path);

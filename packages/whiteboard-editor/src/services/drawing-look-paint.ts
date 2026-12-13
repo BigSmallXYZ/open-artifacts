@@ -44,7 +44,7 @@ export function canvasIsFaithful(): boolean {
 export async function paintLookJob(job: LookJob): Promise<Blob | null> {
   try {
     if (typeof OffscreenCanvas === 'undefined' || !canvasIsFaithful()) return null;
-    const drawing = parseRestylableDrawnSvg(job.svg);
+    const drawing = parseRestylableDrawnSvg(job.svg, job.look);
     const painting = drawing === undefined ? undefined : paintDrawingLook(drawing.root, drawing.shut, job.look, job.width, job.scheme === 'dark', drawing.layers);
     if (painting === undefined) return null;
     const canvas = new OffscreenCanvas(painting.wide, painting.tall);

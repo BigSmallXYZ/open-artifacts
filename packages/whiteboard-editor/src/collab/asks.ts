@@ -11,6 +11,7 @@
  * everyone sees whose request a claimed area answers.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { create } from 'zustand';
 import { ASK_TOO_LONG, agentResultMessage, askTooLong } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
@@ -160,7 +161,7 @@ export function askScopeContext(target: AskTarget): JsonRecord {
 
 /** Tells the person how the host took a request. */
 function reportResult(result: AgentSendResult): void {
-  toast.add(agentResultMessage(result, 'this board', useAgent.getState()));
+  toast.add(agentResultMessage(result, uiText('this board'), useAgent.getState()));
 }
 
 /** Short titles of requests, by where they were made. */
@@ -273,11 +274,11 @@ export async function sendThreadToAgent(thread: CommentThread, target: AskTarget
     noteThreadChanged(sent);
     const drafted = sent.agent?.status === 'delivered' && sent.agent.drafted === true;
     if (useAsks.getState().asks.get(key)?.status === 'sending') patchAsk(key, { status: threadAskStatus(sent) ?? 'queued', ...(drafted ? { drafted: true } : {}) });
-    toast.add(agentResultMessage({ status: sent.agent?.status === 'delivered' ? 'delivered' : 'queued', ...(drafted ? { drafted: true as const } : {}) }, 'this board', useAgent.getState()));
+    toast.add(agentResultMessage({ status: sent.agent?.status === 'delivered' ? 'delivered' : 'queued', ...(drafted ? { drafted: true as const } : {}) }, uiText('this board'), useAgent.getState()));
     return true;
   } catch (error) {
     patchAsk(key, { status: 'failed', uncertain: sendMayHaveArrived(error) });
-    toast.add({ title: 'Could not reach the agent', description: error instanceof Error ? error.message : String(error) });
+    toast.add({ title: uiText('Could not reach the agent'), description: error instanceof Error ? error.message : String(error) });
     return false;
   }
 }

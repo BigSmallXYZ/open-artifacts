@@ -14,6 +14,7 @@ import { elementIdOfPath } from '@openartifactsai/whiteboard-core';
 import { useCollabPeers } from '../collab/peers.ts';
 import { createTurn, REST_TURN, TURN_DONE_MS, turnDoneLine, type Turn, type TurnState } from '../lib/agent-turn.ts';
 import { onLocalChange, onRemoteChange, useBoard } from '../state/board.ts';
+import { startEntrances } from './entrance.ts';
 import { useAgent } from './agent.ts';
 import { announce } from './announce.ts';
 import { maybeSession } from './session.ts';
@@ -81,6 +82,7 @@ export function startAgentTurn(): () => void {
   const offTurn = turn.subscribe(() => useTurn.setState({ turn: turn.state() }));
 
   // The items the agent wrote a moment ago.
+  const reveal = startEntrances();
   const wrote = new Map<string, number>();
   const byAgent = (id: string): boolean => {
     const at = wrote.get(id);
@@ -102,6 +104,7 @@ export function startAgentTurn(): () => void {
     queueMicrotask(() => {
       if (current !== turn) return;
       turn.changed(previous.content.elements, next.content.elements, byAgent);
+      reveal.changed(previous.content.elements, next.content.elements, byAgent);
       // The newest item the agent added is where it is now.
       const known = new Set(previous.content.elements.map((element) => element.id));
       const newest = next.content.elements.filter((element) => !known.has(element.id) && element.type !== 'arrow' && byAgent(element.id)).at(-1);
@@ -130,6 +133,7 @@ export function startAgentTurn(): () => void {
   turn.activity();
 
   return () => {
+    reveal.dispose();
     offTurnStart();
     offTurn();
     offDb();

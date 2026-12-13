@@ -14,14 +14,15 @@
  */
 
 /** Window events that end a shown tip: a scroll, or a pinch on a trackpad. */
+import { uiFormat, uiText } from '../i18n/locale.ts';
 export const TIP_ENDING_EVENTS = ['wheel', 'gesturestart'] as const;
 
 /** The working line first says the agent is working for this long, ms. */
 export const WAITING_LABEL_MS = 3000;
 /** After this long the working line says it takes longer than usual, ms. */
 export const WAITING_LATE_MS = 240_000;
-export const WAITING_USUAL = 'Usually a minute or two';
-export const WAITING_LATE = 'Taking longer than usual';
+export const WAITING_USUAL = uiText('Usually a minute or two');
+export const WAITING_LATE = uiText('Taking longer than usual');
 
 /** Keys that leave the tip up: focus moves and modifiers. */
 export const NON_DISMISSING_KEY_PATTERN =
@@ -74,12 +75,12 @@ export interface EmptyTipOptions {
 /** How tips name the agent: its name, or "the agent" for the generic one. */
 export function agentWho(name: string): string {
   const trimmed = name.trim();
-  return trimmed === '' || /^agent$/i.test(trimmed) ? 'the agent' : trimmed;
+  return trimmed === '' || /^agent$/i.test(trimmed) ? uiText('the agent') : trimmed;
 }
 
 /** The name of the tool bar's Ask button. */
 export function askButtonName(name: string): string {
-  return `Ask ${name.trim() || 'Agent'}`;
+  return uiFormat`Ask ${name.trim() || 'Agent'}`;
 }
 
 /** The ⌘K (Ctrl+K) key caps. */
@@ -92,19 +93,19 @@ export function emptyBoardTips(options: EmptyTipOptions): EmptyTip[] {
   const who = agentWho(options.name);
   return [
     ...(options.touch
-      ? [{ words: `Tap ${askButtonName(options.name)}` }]
+      ? [{ words: uiFormat`Tap ${askButtonName(options.name)}` }]
       : [
-          { words: `Press {} to ask ${who}`, keys: askKeys(options.mac), scene: 'cmdk' as const },
-          { words: `Drag across an empty spot to ask ${who}`, scene: 'drag' as const },
-          ...(options.slash ? [{ words: `Press {} to type at your cursor, and @${options.name.trim() || 'Agent'}`, keys: ['/'], scene: 'slash' as const }] : []),
+          { words: uiFormat`Press ${'{}'} to ask ${who}`, keys: askKeys(options.mac), scene: 'cmdk' as const },
+          { words: uiFormat`Drag across an empty spot to ask ${who}`, scene: 'drag' as const },
+          ...(options.slash ? [{ words: uiFormat`Press ${'{}'} to type at your cursor, and @${options.name.trim() || 'Agent'}`, keys: ['/'], scene: 'slash' as const }] : []),
         ]),
-    ...(options.embeds ? [{ words: `Ask ${who} for a clickable prototype`, scene: 'prototype' as const }] : []),
-    { words: `Ask ${who} for a sketch`, scene: 'sketch' },
-    { words: `Ask ${who} to map out a system`, scene: 'flowchart' },
-    { words: `Ask ${who} to brainstorm ideas`, scene: 'brainstorm' },
-    { words: `Ask ${who} to explain a topic`, scene: 'explain' },
-    { words: `Ask ${who} for a project timeline`, scene: 'timeline' },
-    { words: `Ask ${who} to set up a retro`, scene: 'retro' },
+    ...(options.embeds ? [{ words: uiFormat`Ask ${who} for a clickable prototype`, scene: 'prototype' as const }] : []),
+    { words: uiFormat`Ask ${who} for a sketch`, scene: 'sketch' },
+    { words: uiFormat`Ask ${who} to map out a system`, scene: 'flowchart' },
+    { words: uiFormat`Ask ${who} to brainstorm ideas`, scene: 'brainstorm' },
+    { words: uiFormat`Ask ${who} to explain a topic`, scene: 'explain' },
+    { words: uiFormat`Ask ${who} for a project timeline`, scene: 'timeline' },
+    { words: uiFormat`Ask ${who} to set up a retro`, scene: 'retro' },
   ];
 }
 
@@ -115,13 +116,13 @@ export function pickTip(tips: readonly EmptyTip[], chance: number): EmptyTip | u
 
 /** The line screen readers hear about getting started. */
 export function startedLine(options: Pick<EmptyTipOptions, 'touch' | 'name' | 'mac'>): string {
-  return options.touch ? `To get started: tap ${askButtonName(options.name)}.` : `To get started: press ${options.mac ? '⌘K' : 'Ctrl+K'} to ask ${agentWho(options.name)}.`;
+  return options.touch ? uiFormat`To get started: tap ${askButtonName(options.name)}.` : uiFormat`To get started: press ${options.mac ? '\u2318K' : 'Ctrl+K'} to ask ${agentWho(options.name)}.`;
 }
 
 /** The working line: "The agent is working…" (or the agent's name). */
 export function workingLabel(name: string): string {
   const who = agentWho(name);
-  return `${who.charAt(0).toUpperCase()}${who.slice(1)} is working…`;
+  return uiFormat`${who.charAt(0).toUpperCase()}${who.slice(1)} is working\u2026`;
 }
 
 /** The working line `elapsed` ms into the agent's work on the empty board, and how long until it changes. */

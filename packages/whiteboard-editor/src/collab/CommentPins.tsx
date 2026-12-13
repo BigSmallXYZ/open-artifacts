@@ -11,6 +11,7 @@
  * Comment text, labels and author names are untrusted: rendered as text.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useCallback, useMemo } from 'react';
 import type { CommentThread } from '@openartifactsai/runtime';
 import { elementBounds } from '@openartifactsai/whiteboard-core';
@@ -29,11 +30,11 @@ import { usePinsChoice } from './pins-choice.ts';
 export function agentStateLabel(thread: CommentThread): string | undefined {
   switch (thread.agent?.status) {
     case 'pending':
-      return 'Sent to the agent';
+      return uiText('Sent to the agent');
     case 'delivered':
-      return 'The agent has it';
+      return uiText('The agent has it');
     case 'replied':
-      return 'The agent replied';
+      return uiText('The agent replied');
     default:
       return undefined;
   }

@@ -14,6 +14,7 @@
  * by a stream of requests) and stop when the leader stops.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { boardPages, cameraFittingArea, easeCameraToward, FIRST_PAGE_ID } from '@openartifactsai/whiteboard-core';
 import { toast } from '@openartifactsai/ui';
 import { clampZoom } from '../lib/camera.ts';
@@ -38,8 +39,8 @@ const FOLLOW_TURN_GAP_MS = 1000;
 
 /** Why "Follow me" is not offered. */
 export const FOLLOW_MESSAGES = {
-  viewOnly: 'With view-only access you cannot ask others to follow',
-  alone: 'Nobody else here can follow right now',
+  viewOnly: uiText('With view-only access you cannot ask others to follow'),
+  alone: uiText('Nobody else here can follow right now'),
 } as const;
 
 /** Starts following and "Follow me"; returns a function that stops. */
@@ -179,7 +180,7 @@ export function startFollow(): () => void {
       }
       lead(state.leading);
       if (state.leading && useCollabPeers.getState().peers.size === 0) toast.add({ title: FOLLOW_MESSAGES.alone });
-      announce(state.leading ? 'You asked everyone to follow you' : 'Stopped asking others to follow');
+      announce(state.leading ? uiText('You asked everyone to follow you') : uiText('Stopped asking others to follow'));
     }),
   );
   stops.push(() => {

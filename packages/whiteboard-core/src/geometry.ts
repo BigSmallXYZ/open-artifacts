@@ -87,6 +87,8 @@ export interface ElementMeasure {
   w?: number;
   h?: number;
   sectionH?: number;
+  /** Per-row heights, keyed by row id so reordering cannot swap them. */
+  rows?: Readonly<Record<string, number>>;
   titleMost?: number;
   label?: LabelMeasure;
 }

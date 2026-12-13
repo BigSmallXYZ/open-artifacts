@@ -65,7 +65,7 @@ export const LINKED_FIELD_GROUPS: readonly (readonly string[])[] = [
   // A stroke's pen widths and replay recipe belong to its points.
   ['points', 'widths', 'wet'],
   // A route is its bends or its bow, never both.
-  ['bow', 'bends', 'jog'],
+  ['bow', 'bowAt', 'bends', 'jog'],
   // What an embed may do with the board goes with the page that does it.
   ['html', 'board'],
   ...Object.values(FIELD_GROUPS),

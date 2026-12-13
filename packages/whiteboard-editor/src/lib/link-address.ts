@@ -7,7 +7,8 @@
  */
 
 /** Said when the link field holds no web address. */
-export const INVALID_WEB_ADDRESS_MESSAGE = 'Enter a web address like https://example.com';
+import { uiText } from '../i18n/locale.ts';
+export const INVALID_WEB_ADDRESS_MESSAGE = uiText('Enter a web address like https://example.com');
 
 /** True when `input`, typed without a scheme, cannot be taken for a web address. */
 export function isUnlikelyWebAddress(input: string): boolean {

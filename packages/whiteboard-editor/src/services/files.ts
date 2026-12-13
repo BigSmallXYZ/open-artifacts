@@ -22,6 +22,7 @@
  * ({@link replaceImageFile}); see `lib/image-replace.ts` for where it goes.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   canShrinkVideos,
   EncoderMissing,
@@ -53,6 +54,7 @@ import {
   measureImage,
   SvgReadTimeout,
   mediaRefusalMessage,
+  MAX_IMAGE_UPLOAD_BYTES,
   prepareImageUpload,
   probeVideo,
   undecodedRefusal,
@@ -66,6 +68,7 @@ import {
   type UploadMiss,
   type VideoProbe,
 } from '../lib/media.ts';
+import { withoutLocation } from '../lib/media-location.ts';
 import { storeAskingAgain, type StoreOutcome, type StoreTry } from '../lib/upload-retry.ts';
 import { pastedPictureAlt } from '../lib/paste-tidy.ts';
 import { offerFilesToAsk } from '../collab/AskPanel.tsx';
@@ -149,7 +152,7 @@ async function sizeMedia(file: File): Promise<{ size: PixelSize; probe?: VideoPr
 
 /** Why a picture is not uploaded before it is tried: a GIF too large to keep moving, or no uploads here. */
 function inlineFromTheStart(file: File): InlineCopyReason | undefined {
-  if (fileMimeType(file) === 'image/gif' && file.size > 2 * 1024 * 1024) return 'gif_too_large';
+  if (fileMimeType(file) === 'image/gif' && file.size > MAX_IMAGE_UPLOAD_BYTES) return 'gif_too_large';
   return maybeSession()?.assets ? undefined : 'no_uploads';
 }
 
@@ -179,7 +182,9 @@ const videoMissRefusal = (missed: UploadMiss): MediaRefusal => (missed === 'no_u
 
 /** Uploads one video and its first frame (both need uploads). */
 async function uploadVideo(file: File, probe: VideoProbe): Promise<UploadedMedia | VideoMissed> {
-  const video = await upload(withMimeType(file, probe.type), file.name);
+  const clean = await withoutLocation(withMimeType(file, probe.type)).catch(() => null);
+  if (!clean) return { missed: 'file_refused' };
+  const video = await upload(clean, file.name);
   if (typeof video !== 'string') return video;
   const poster = await upload(probe.poster, `${file.name}.poster`);
   if (typeof poster === 'string') return { src: poster, video };
@@ -312,11 +317,11 @@ export async function insertFiles(files: readonly File[], at?: Point, place?: Ro
   });
   if (refused.length > 0) {
     const [reason, file] = refused[0]!;
-    toast.add({ title: mediaRefusalMessage(reason, isVideoFile(file)), ...(refused.length > 1 ? { description: `${refused.length} files were not added.` } : {}) });
+    toast.add({ title: mediaRefusalMessage(reason, isVideoFile(file)), ...(refused.length > 1 ? { description: uiFormat`${refused.length} files were not added.` } : {}) });
   }
   const added =
     elements.length > 0 &&
-    changeElements((current) => [...current, ...elements], { label: elements.length === 1 ? (elements[0]!.video ? 'Add video' : 'Add picture') : 'Add pictures' });
+    changeElements((current) => [...current, ...elements], { label: elements.length === 1 ? (elements[0]!.video ? uiText('Add video') : uiText('Add picture')) : uiText('Add pictures') });
   const stored = new Set(added ? elements.map((element) => element.id) : []);
   for (const item of ready) {
     endUpload(item.element.id, stored.has(item.element.id) ? item.element.id : undefined);
@@ -343,7 +348,7 @@ function shrinkMessage(error: unknown): string | undefined {
 }
 
 /** Label of the button that stores a shrunk video again after its upload missed. */
-export const STORE_AGAIN_LABEL = 'Try again';
+export const STORE_AGAIN_LABEL = uiText('Try again');
 
 /** Puts a missed upload to the person: `message` with Try again; `false` when the notice is closed instead. */
 function askToStoreAgain(message: string): Promise<boolean> {
@@ -394,7 +399,7 @@ async function addShrunkVideo(item: PlacedMedia & { probe: VideoProbe }, selecte
       return;
     }
     const element: ImageElement = { ...item.element, type: 'image', src: uploaded.src, ...(uploaded.video !== undefined ? { video: uploaded.video } : {}) };
-    added = changeElements((current) => [...current, element], { label: 'Add video' });
+    added = changeElements((current) => [...current, element], { label: uiText('Add video') });
     if (!added) return;
     const selection = useSelection.getState();
     if (selection.editing !== null) selectAdded([element.id]);
@@ -477,7 +482,7 @@ export async function replaceImageFile(id: ElementId, file: File): Promise<void>
     }
     const [box] = placeMedia([sized.size], { x: original.x + original.w / 2, y: original.y + original.h / 2 });
     const element: ImageElement = { ...box!, type: 'image', src: uploaded.src, ...(uploaded.video !== undefined ? { video: uploaded.video } : {}) };
-    if (!changeElements((elements) => [...elements, element], { label: video ? 'Add video' : 'Add picture' })) return;
+    if (!changeElements((elements) => [...elements, element], { label: video ? uiText('Add video') : uiText('Add picture') })) return;
     stored = element.id;
     useSelection.getState().select([element.id]);
     sayInlineCopy(uploaded.inline, video ? 'cover' : 'image');

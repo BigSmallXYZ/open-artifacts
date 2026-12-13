@@ -14,6 +14,8 @@ describe('board entry stop', () => {
     assert.equal(boardEntryHint({ ...base, tool: 'shape' }), 'block');
     assert.equal(boardEntryHint({ ...base, tool: 'note' }), 'note');
     assert.equal(boardEntryHint({ ...base, tool: 'table' }), 'table');
+    assert.equal(boardEntryHint({ ...base, tool: 'container' }), 'section');
+    assert.equal(boardEntryHintText('section', pc), 'Press Enter to add a section here, or Tab to skip the board.');
     assert.equal(boardEntryHint({ ...base, tool: 'sticker' }), 'sticker');
     assert.equal(boardEntryHint({ ...base, tool: 'note', readOnly: true }), 'read');
     assert.equal(boardEntryHint({ ...base, readOnly: true, commenting: true }), 'comment');

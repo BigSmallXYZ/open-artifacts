@@ -3,6 +3,7 @@
  * copy told them (an embed that can is described so on the board).
  */
 
+import { uiText } from '../i18n/locale.ts';
 import type { ElementId } from '@openartifactsai/whiteboard-core';
 import { create } from 'zustand';
 
@@ -30,4 +31,4 @@ export function embedCanChangeId(id: ElementId): string {
 }
 
 /** What describes an embed that can change the board. */
-export const EMBED_CAN_CHANGE_WORDS = 'It can change the board.';
+export const EMBED_CAN_CHANGE_WORDS = uiText('It can change the board.');

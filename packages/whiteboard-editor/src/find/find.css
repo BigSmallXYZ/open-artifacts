@@ -6,9 +6,9 @@
 .wb-find-bar {
   position: absolute;
   z-index: 31;
-  right: 16px;
+  inset-inline-end: 16px;
   top: calc(60px + env(safe-area-inset-top, 0px));
-  width: min(320px, calc(100% - 32px));
+  width: min(392px, calc(100% - 32px));
 }
 
 ::highlight(wb-find) {

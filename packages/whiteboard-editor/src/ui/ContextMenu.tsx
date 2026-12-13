@@ -16,10 +16,12 @@
  * as its tooltip.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import {
   GROUPING_REFUSALS,
   MAX_PAGES,
+  arrowBow,
   arrowNeedsEndsMessage,
   boardPages,
   expandSelectionToGroups,
@@ -115,7 +117,7 @@ import { CURSOR_WORDS, toggleOthersCursors } from '../collab/cursor-pref.ts';
 /* ------------------------------------------------------------------------ */
 
 /** Why table row and column commands are off when the table is gone. */
-const TABLE_GONE_MESSAGE = 'That table is no longer on the board';
+const TABLE_GONE_MESSAGE = uiText('That table is no longer on the board');
 
 /** The table cell under a DOM node (table views mark cells with `data-wb-row` and `data-wb-col`). */
 function cellAt(node: Element | null): { row: string; col: string } | undefined {
@@ -272,13 +274,13 @@ type ItemCommand =
   | 'ask';
 
 /** The aiming commands of the item menu (Resize… and Rotate… open the size fields). */
-type AimMenuCommand = AimCommand;
+type AimMenuCommand = AimCommand | 'curve';
 
 /** Aiming commands a read-only board refuses (Select more still works). */
-const AIM_EDITS: readonly AimMenuCommand[] = ['move', 'turn', 'size-turn', 'resize', 'connect', 'move-start', 'move-end', 'bend'];
+const AIM_EDITS: readonly AimMenuCommand[] = ['move', 'turn', 'size-turn', 'resize', 'connect', 'move-start', 'move-end', 'bend', 'curve'];
 
 /** Aiming commands a locked selection refuses. */
-const AIM_LOCKED: readonly AimMenuCommand[] = ['move', 'turn', 'size-turn', 'resize', 'move-start', 'move-end', 'bend'];
+const AIM_LOCKED: readonly AimMenuCommand[] = ['move', 'turn', 'size-turn', 'resize', 'move-start', 'move-end', 'bend', 'curve'];
 
 /** Heat map commands on a table cell: turn its column's or row's heat map on or off, or remove it. */
 type TableHeatCommand = 'heat-cols' | 'heat-rows' | 'heat-cols-off' | 'heat-rows-off';
@@ -299,7 +301,7 @@ type BoardCommand = 'paste' | 'select-all' | 'fit' | 'center' | 'cursors' | 'sna
 /** Why the agent cannot be asked now (absent when it can). */
 function askRefusal(editable: boolean, agentAvailable: boolean): string | undefined {
   if (!editable) return READ_ONLY_MESSAGE;
-  return agentAvailable ? undefined : 'No agent is connected to this board.';
+  return agentAvailable ? undefined : uiText('No agent is connected to this board.');
 }
 
 /** Why each item command cannot run on the selection (absent when it can). */
@@ -334,8 +336,8 @@ function itemRefusals(
   if (allLocked) {
     for (const command of ['alt', 'rename', 'cut', 'front', 'back', 'group', 'ungroup', 'tidy', 'delete', ...AIM_LOCKED] as const) refusals[command] ??= LOCKED_MESSAGE;
   } else {
-    if (arrangedContent(content, ids, 'front') === content) refusals.front = 'Already at the front';
-    if (arrangedContent(content, ids, 'back') === content) refusals.back = 'Already at the back';
+    if (arrangedContent(content, ids, 'front') === content) refusals.front = uiText('Already at the front');
+    if (arrangedContent(content, ids, 'back') === content) refusals.back = uiText('Already at the back');
     const group = groupingRefusal(planGroupSelection(elements, ids));
     if (group) refusals.group = group;
     const ungroup = groupingRefusal(planUngroupSelection(elements, ids));
@@ -425,6 +427,7 @@ function runItemCommand(command: ItemCommand, cell: MenuCell | null, board: Poin
     case 'resize':
     case 'turn':
     case 'size-turn':
+    case 'curve':
       openSizeFields();
       return;
     case 'open-link':
@@ -533,7 +536,7 @@ function runBoardCommand(command: BoardCommand, board: Point | null): void {
       toggleBoardSnap();
       return;
     case 'add-note':
-      placeElement(createNoteAt(snappedNoteCenter(board ?? viewCenter(), boardSnaps(), hitContext())), { label: 'Add note' });
+      placeElement(createNoteAt(snappedNoteCenter(board ?? viewCenter(), boardSnaps(), hitContext())), { label: uiText('Add note') });
       return;
     case 'comment': {
       const byKey = useContextMenu.getState().keyboard || chosenByKey;
@@ -637,7 +640,7 @@ function ItemMenuItems({ cell, board }: { cell: MenuCell | null; board: Point | 
       {...(danger ? { danger } : {})}
     />
   );
-  const lockItem = item('lock', locked ? 'Unlock' : 'Lock', keyLabel('L', { mod: true, shift: true }));
+  const lockItem = item('lock', locked ? uiText('Unlock') : uiText('Lock'), keyLabel('L', { mod: true, shift: true }));
   const table = cell ? content.elements.find((element) => element.id === cell.table) : undefined;
   // Where the cell sat when the menu opened: its table rows are built from it.
   const placeOf = useRef<{ cell: MenuCell | null; place: TableCellPlace | undefined }>({ cell: null, place: undefined });
@@ -677,7 +680,7 @@ function ItemMenuItems({ cell, board }: { cell: MenuCell | null; board: Point | 
     first.push(
       <CommandItem
         key="open-link"
-        label={links.length === 1 ? action.label : 'Open link'}
+        label={links.length === 1 ? action.label : uiText('Open link')}
         refusal={links.length > 1 ? severalLinksMessage(coarse) : undefined}
         onSelect={run('open-link')}
         {...(links.length === 1 ? { description: action.description } : {})}
@@ -685,7 +688,7 @@ function ItemMenuItems({ cell, board }: { cell: MenuCell | null; board: Point | 
     );
   }
   if (selected.length === 1 && only?.type === 'image') first.push(item('alt', imageAltText(only) !== '' ? ALT_TEXT_MESSAGES.edit : ALT_TEXT_MESSAGES.add));
-  if (section) first.push(item('rename', section.text.trim() === '' ? 'Add a title' : 'Rename'));
+  if (section) first.push(item('rename', section.text.trim() === '' ? uiText('Add a title') : uiText('Rename')));
   // Comment first, then rows about the items themselves, then (in a table cell) the cell's rows and columns.
   const groups: ReactNode[][] = [commenting ? [item('comment', commentWords().comment)] : [], first];
   if (cellShape !== undefined)
@@ -724,6 +727,7 @@ function ItemMenuItems({ cell, board }: { cell: MenuCell | null; board: Point | 
             {item('move-start', words.moveStart)}
             {item('move-end', words.moveEnd)}
             {aims.includes('bend') ? item('bend', words.bend) : null}
+            {selected[0]?.type === 'arrow' && arrowBow(selected[0]) !== undefined ? item('curve', uiText('Curve\u2026')) : null}
           </ChromeSubmenu>
         );
       if (sends && command === 'move')
@@ -771,11 +775,11 @@ function ItemMenuItems({ cell, board }: { cell: MenuCell | null; board: Point | 
     ]);
   }
   groups.push([
-    item('cut', 'Cut', keyLabel('X', { mod: true })),
-    item('copy', 'Copy', keyLabel('C', { mod: true })),
+    item('cut', uiText('Cut'), keyLabel('X', { mod: true })),
+    item('copy', uiText('Copy'), keyLabel('C', { mod: true })),
     item('copy-element-link', COPY_LINK_LABELS[linkPlaceOf(content.elements, idSet)?.kind ?? 'item'], keyLabel('L', { mod: true, alt: true })),
-    item('paste', 'Paste', keyLabel('V', { mod: true })),
-    item('duplicate', 'Duplicate', keyLabel('D', { mod: true })),
+    item('paste', uiText('Paste'), keyLabel('V', { mod: true })),
+    item('duplicate', uiText('Duplicate'), keyLabel('D', { mod: true })),
     lockItem,
   ]);
   // Someone who can only look can still center the view where they pressed.
@@ -783,11 +787,11 @@ function ItemMenuItems({ cell, board }: { cell: MenuCell | null; board: Point | 
   if (aimRows.length > 0) groups.push([...aimRows, ...centerHere]);
   groups.push(
     [
-      item('front', 'Bring to front', keysOn ? ']' : isApplePlatform() ? keyLabel(']', { mod: true, alt: true }) : keyLabel(']', { mod: true, shift: true })),
-      item('back', 'Send to back', keysOn ? '[' : isApplePlatform() ? keyLabel('[', { mod: true, alt: true }) : keyLabel('[', { mod: true, shift: true })),
-      item('group', 'Group', keyLabel('G', { mod: true })),
-      item('ungroup', 'Ungroup', keyLabel('G', { mod: true, shift: true })),
-      item('tidy', 'Tidy up'),
+      item('front', uiText('Bring to front'), keysOn ? ']' : isApplePlatform() ? keyLabel(']', { mod: true, alt: true }) : keyLabel(']', { mod: true, shift: true })),
+      item('back', uiText('Send to back'), keysOn ? '[' : isApplePlatform() ? keyLabel('[', { mod: true, alt: true }) : keyLabel('[', { mod: true, shift: true })),
+      item('group', uiText('Group'), keyLabel('G', { mod: true })),
+      item('ungroup', uiText('Ungroup'), keyLabel('G', { mod: true, shift: true })),
+      item('tidy', uiText('Tidy up')),
     ],
     [
       picked !== undefined || pickedPart !== undefined ? (
@@ -802,7 +806,7 @@ function ItemMenuItems({ cell, board }: { cell: MenuCell | null; board: Point | 
       ),
     ],
   );
-  if (refusals.ask === undefined) groups.push([item('ask', 'Ask the agent', modKey() + 'K')]);
+  if (refusals.ask === undefined) groups.push([item('ask', uiText('Ask the agent'), modKey() + 'K')]);
   return <MenuGroups groups={groups} />;
 }
 
@@ -866,16 +870,16 @@ function BoardMenuItems({ board }: { board: Point | null }) {
     <MenuGroups
       groups={[
         commenting ? [item('comment', words.comment), item('comment-area', words.onArea)] : [],
-        [item('paste', 'Paste', keyLabel('V', { mod: true })), item('select-all', 'Select all', keyLabel('A', { mod: true }))],
+        [item('paste', uiText('Paste'), keyLabel('V', { mod: true })), item('select-all', uiText('Select all'), keyLabel('A', { mod: true }))],
         [...sectionLink, ...pageLink],
         [
-          item('fit', 'Fit the board', keysOn ? keyLabel('1', { shift: true }) : undefined),
+          item('fit', uiText('Fit the board'), keysOn ? keyLabel('1', { shift: true }) : undefined),
           ...(byPointer && board !== null ? [item('center', VIEW_WORDS.center)] : []),
           ...(editable ? [<ChromeMenuItem key="snap" checked={snaps} onSelect={() => runBoardCommand('snap', board)}>{SNAP_WORDS.menu}</ChromeMenuItem>] : []),
           ...(!cursorsShown || othersHere ? [<ChromeMenuItem key="cursors" checked={cursorsShown} onSelect={() => runBoardCommand('cursors', board)}>{CURSOR_WORDS.show}</ChromeMenuItem>] : []),
-          item('add-note', 'Add a note here'),
+          item('add-note', uiText('Add a note here')),
         ],
-        [item('ask', 'Ask the agent', modKey() + 'K')],
+        [item('ask', uiText('Ask the agent'), modKey() + 'K')],
       ]}
     />
   );
@@ -952,7 +956,7 @@ function BoardMenuPopup() {
     });
   }, [open]);
   const anchor = useMemo(() => ({ getBoundingClientRect: () => DOMRect.fromRect({ x: at.x, y: at.y, width: 0, height: 0 }) }), [at]);
-  const name = kind === 'board' ? 'Board actions' : picked ? LAYER_MESSAGES.menu : count > 1 ? 'Actions for ' + String(count) + ' items' : 'Item actions';
+  const name = kind === 'board' ? uiText('Board actions') : picked ? LAYER_MESSAGES.menu : count > 1 ? uiFormat`Actions for ${count} items` : uiText('Item actions');
   return (
     <BaseMenu.Root
       open={open}

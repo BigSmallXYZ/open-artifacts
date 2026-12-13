@@ -4,31 +4,34 @@
  * angle they show.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { normalizeTurnDegrees } from '@openartifactsai/whiteboard-core';
 
 /** The words of the size fields. */
 export const SIZE_FIELD_WORDS = {
-  size: 'Size',
-  sizeAndAngle: 'Size and rotation',
-  width: 'Width',
-  height: 'Height',
-  angle: 'Rotation',
-  angleSaid: 'Rotation, in degrees clockwise',
-  angleBy: 'Rotate by',
-  angleBySaid: 'Rotate by, in degrees clockwise',
-  whichColumn: 'Which column',
-  columnWidth: 'Column width',
+  size: uiText('Size'),
+  sizeAndAngle: uiText('Size and rotation'),
+  width: uiText('Width'),
+  curve: uiText('Curve'),
+  curveAt: uiText('Curve at'),
+  height: uiText('Height'),
+  angle: uiText('Rotation'),
+  angleSaid: uiText('Rotation, in degrees clockwise'),
+  angleBy: uiText('Rotate by'),
+  angleBySaid: uiText('Rotate by, in degrees clockwise'),
+  whichColumn: uiText('Which column'),
+  columnWidth: uiText('Column width'),
 } as const;
 
 /** Said when Escape puts back what was typed in a field. */
 export function unchangedMessage(value: string): string {
-  return `Not changed, still ${value}`;
+  return uiFormat`Not changed, still ${value}`;
 }
 
 /** Said when a table's column is picked or resized in the fields. */
 export function columnMessage(n: number, words: string, width: number): string {
-  const px = `${width} ${width === 1 ? 'pixel' : 'pixels'} wide`;
-  return words === '' ? `Column ${n}, ${px}` : `Column ${n}, “${words}”, ${px}`;
+  const px = (width === 1 ? uiFormat`${width} pixel wide` : uiFormat`${width} pixels wide`);
+  return words === '' ? uiFormat`Column ${n}, ${px}` : uiFormat`Column ${n}, \u201c${words}\u201d, ${px}`;
 }
 
 /** The name of the fields: what they change. */

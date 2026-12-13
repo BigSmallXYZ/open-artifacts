@@ -11,6 +11,7 @@
  * pieces as it goes, and the whole rub is one Rub out step.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   arrowLineBounds,
   createElementId,
@@ -104,10 +105,10 @@ export function eraserPress(sample: PointerSample): Gesture | null {
 const MOST_ARROW_LOOKS = 60;
 
 /** The undo name of taking whole lines. */
-export const ERASE_ACTION = 'Erase';
+export const ERASE_ACTION = uiText('Erase');
 
 /** Said when a rub is done. */
-export const RUBBED_OUT_MESSAGE = 'Rubbed out';
+export const RUBBED_OUT_MESSAGE = uiText('Rubbed out');
 
 /**
  * The unlocked arrows in `elements` (not in `taken`) that a move from

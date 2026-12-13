@@ -9,6 +9,7 @@
  * the next time.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { X } from 'lucide-react';
@@ -80,6 +81,8 @@ export interface StickerDrawingRowOptions {
   kind: StickerDrawKind;
   /** The word may be drawn (long enough). */
   offer: boolean;
+  /** A dedicated description was requested from the pack. */
+  making: boolean;
   /** Ask afresh: a drawn sticker with this title is already shown. */
   again: boolean;
   /** Draw in place of the list: nothing matches, or a drawing began here. */
@@ -170,7 +173,7 @@ export function useStickerDrawingRow(options: StickerDrawingRowOptions): Sticker
       setSketch(undefined);
       setDrawing({ how: 'drawing', word });
     });
-    announce(`The agent is drawing ${word}.`);
+    announce(uiFormat`The agent is drawing ${word}.`);
     const result = await drawStickerWithAgent({
       word,
       kind,
@@ -185,7 +188,7 @@ export function useStickerDrawingRow(options: StickerDrawingRowOptions): Sticker
     const next = result.how === 'drawn' ? result.made : undefined;
     if (next !== undefined) setMadeSticker(next);
     const stillMounted = mounted.current;
-    if (result.how === 'drawn') announce(!stillMounted || touch ? `The agent drew ${word}.` : `The agent drew ${word}. Enter uses it, or type a change.`);
+    if (result.how === 'drawn') announce(!stillMounted || touch ? uiFormat`The agent drew ${word}.` : uiFormat`The agent drew ${word}. Enter uses it, or type a change.`);
     else if (result.how === 'failed') announce(stickerFailureText(result.why, change !== undefined));
     if (!stillMounted) return;
     setDrawing(result.how === 'failed' && result.why !== 'away' ? { how: 'failed', why: result.why, change: change !== undefined } : IDLE);
@@ -205,7 +208,7 @@ export function useStickerDrawingRow(options: StickerDrawingRowOptions): Sticker
   };
 
   const failureText = drawing.how === 'failed' ? stickerFailureText(drawing.why, drawing.change) : undefined;
-  const showStage = drawingWord !== undefined || made !== undefined || (availability === 'yes' && options.offer && options.lead);
+  const showStage = options.making || drawingWord !== undefined || made !== undefined || (availability === 'yes' && options.offer && options.lead);
 
   useEffect(() => {
     const list = options.list.current;
@@ -240,9 +243,7 @@ export function useStickerDrawingRow(options: StickerDrawingRowOptions): Sticker
           className="flex w-full min-w-0 items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] text-chrome-fg outline-none hover:bg-chrome-hover focus-visible:ring-2 focus-visible:ring-chrome-accent disabled:opacity-50 disabled:hover:bg-transparent"
         >
           <Placeholder kind={options.kind} size={20} />
-          <span className="flex min-w-0 whitespace-pre">
-            Make your own “<span className="truncate">{options.word}</span>” sticker
-          </span>
+          <span className="min-w-0 truncate">{uiFormat`Make your own \u201c${options.word}\u201d sticker`}</span>
         </button>
       </div>
     ) : null;
@@ -259,7 +260,7 @@ export function useStickerDrawingRow(options: StickerDrawingRowOptions): Sticker
         type="button"
         {...{ [STICKER_DRAG_ATTRIBUTE]: '' }}
         {...stickerDrawingAttributes(made.drawing)}
-        aria-label={`Pick sticker: ${made.word}`}
+        aria-label={uiFormat`Pick sticker: ${made.word}`}
         onClick={() => options.use(made.drawing)}
         className="cursor-grab touch-pan-y rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-chrome-accent"
       >
@@ -272,12 +273,12 @@ export function useStickerDrawingRow(options: StickerDrawingRowOptions): Sticker
   const buttons =
     drawingWord !== undefined ? (
       <Button variant="ghost" size="sm" disabled className="max-w-full">
-        <span className="truncate">{made !== undefined ? `Redrawing “${drawingWord}”…` : `Drawing “${drawingWord}”…`}</span>
+        <span className="truncate">{made !== undefined ? uiFormat`Redrawing \u201c${drawingWord}\u201d\u2026` : uiFormat`Drawing \u201c${drawingWord}\u201d\u2026`}</span>
       </Button>
     ) : made !== undefined ? (
       <>
         <Button variant={options.note === '' ? 'primary' : 'secondary'} size="sm" onClick={() => options.use(made.drawing)}>
-          Use it{options.note === '' ? enterHint : null}
+          {uiText("Use it")}{options.note === '' ? enterHint : null}
         </Button>
         {awayTip(
           <Button
@@ -287,14 +288,14 @@ export function useStickerDrawingRow(options: StickerDrawingRowOptions): Sticker
             {...(availability === 'away' ? {} : { title: USAGE_DRAWDOWN_TEXT })}
             onClick={() => void drawSticker(options.note === '' ? undefined : options.note)}
           >
-            {options.note === '' ? 'Try again' : 'Redraw'}
+            {options.note === '' ? uiText('Try again') : uiText('Redraw')}
             {options.note === '' ? null : enterHint}
           </Button>,
         )}
       </>
     ) : (
-      <Button variant="primary" size="sm" title={USAGE_DRAWDOWN_TEXT} onClick={() => void drawSticker()}>
-        Make this sticker{enterHint}
+      <Button variant="primary" size="sm" disabled={!options.offer || availability !== 'yes'} title={availability === 'away' ? AGENT_AWAY_TEXT : USAGE_DRAWDOWN_TEXT} onClick={() => void drawSticker()}>
+        {uiText("Make this sticker")}{enterHint}
       </Button>
     );
 
@@ -303,7 +304,7 @@ export function useStickerDrawingRow(options: StickerDrawingRowOptions): Sticker
       {drawingWord === undefined && options.note === '' ? (
         <button
           type="button"
-          aria-label="Back to the stickers"
+          aria-label={uiText("Back to the stickers")}
           onClick={goBack}
           className="absolute right-0 top-0 grid size-7 place-items-center rounded-[6px] text-chrome-muted outline-none hover:bg-chrome-hover hover:text-chrome-fg focus-visible:ring-2 focus-visible:ring-chrome-accent"
         >
@@ -330,7 +331,7 @@ export function useStickerDrawingRow(options: StickerDrawingRowOptions): Sticker
     enter() {
       if (drawingWord !== undefined) return;
       if (made === undefined) {
-        if (showStage && availability === 'yes') void drawSticker();
+        if (showStage && options.offer && availability === 'yes') void drawSticker();
         return;
       }
       if (options.note === '') options.use(made.drawing);

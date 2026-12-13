@@ -8,6 +8,7 @@
  * Each writes the board on every frame under one coalesced undo step.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   ARROW_LEG_GRAB_PX,
   ELEMENT_KIND_AFFORDANCES,
@@ -15,7 +16,7 @@ import {
   applyResizeDrag,
   arrowBow,
   bendsForDraggedSegment,
-  bowForDraggedHandle,
+  curveForDraggedHandle,
   captureRotationStart,
   carriedArrowEnds,
   elementLayoutBox,
@@ -187,14 +188,14 @@ export function resizeGesture(sample: PointerSample, handle: HandleName): Gestur
         box = resizeRectFromEdges(start, edge, dx, dy, min, max);
         useInteraction.getState().setGuides(guideLines(guidesTouchingEdges(box, edge, candidates), still, box, context.view, context.zoom));
       }
-      editContent((content) => ({ ...content, elements: applyResizeDrag(content.elements, drag, box, RESIZE_FITTING) }), { label: 'Resize', coalesce: key });
+      editContent((content) => ({ ...content, elements: applyResizeDrag(content.elements, drag, box, RESIZE_FITTING) }), { label: uiText('Resize'), coalesce: key });
     },
     up() {
       useInteraction.getState().reset();
     },
     cancel() {
       useInteraction.getState().reset();
-      editContent((content) => ({ ...content, elements: applyResizeDrag(content.elements, drag, start, RESIZE_FITTING) }), { label: 'Resize', coalesce: key });
+      editContent((content) => ({ ...content, elements: applyResizeDrag(content.elements, drag, start, RESIZE_FITTING) }), { label: uiText('Resize'), coalesce: key });
     },
   };
 }
@@ -238,7 +239,7 @@ export function turnGesture(sample: PointerSample, options: { knob?: boolean } =
     move(next) {
       degrees = rotationAngle(start, from, next.board, next.event.shiftKey, base);
       if (options.knob && !next.event.shiftKey) degrees = normalizeTurnDegrees(snapKnobTurn(base + degrees) - base);
-      editContent((content) => ({ ...content, elements: rotateElements(content.elements, start, degrees) }), { label: 'Turn', coalesce: key });
+      editContent((content) => ({ ...content, elements: rotateElements(content.elements, start, degrees) }), { label: uiText('Turn'), coalesce: key });
       useInteraction.getState().setTurnDegrees(normalizeTurnDegrees(base + degrees));
     },
     up() {
@@ -247,7 +248,7 @@ export function turnGesture(sample: PointerSample, options: { knob?: boolean } =
     },
     cancel() {
       useInteraction.getState().reset();
-      editContent((content) => ({ ...content, elements: rotateElements(content.elements, start, 0) }), { label: 'Turn', coalesce: key });
+      editContent((content) => ({ ...content, elements: rotateElements(content.elements, start, 0) }), { label: uiText('Turn'), coalesce: key });
     },
   };
 }
@@ -272,7 +273,7 @@ export function arrowEndGesture(sample: PointerSample, arrowId: ElementId, end: 
   const key = gestureKey('arrow-end', arrowId);
   useInteraction.getState().setTransform('arrow');
   const write = (next: ArrowElement): void => {
-    editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrowId ? next : element)) }), { label: 'Move arrow end', coalesce: key });
+    editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrowId ? next : element)) }), { label: uiText('Move arrow end'), coalesce: key });
   };
   void sample;
   return {
@@ -305,14 +306,14 @@ const BOW_SNAP_PX = 8;
 
 /** True when two arrows have the same manual route. */
 function sameRoute(a: ArrowElement, b: ArrowElement): boolean {
-  return a.jog === b.jog && a.bow === b.bow && (a.bends ?? []).join() === (b.bends ?? []).join();
+  return a.jog === b.jog && a.bow === b.bow && (a.bowAt ?? 0.5) === (b.bowAt ?? 0.5) && (a.bends ?? []).join() === (b.bends ?? []).join();
 }
 
 /**
  * Starts dragging leg `leg` of an arrow sideways to bend its route
  * ({@link bendsForDraggedSegment}); `route` is the route drawn when the
  * press started. Dragging back onto the automatic route clears the bends.
- * A bowed arrow's one handle curves it instead ({@link bowForDraggedHandle}).
+ * A bowed arrow's one handle curves it instead ({@link curveForDraggedHandle}).
  */
 export function arrowLegGesture(sample: PointerSample, arrowId: ElementId, leg: number, route: readonly RoutePoint[]): Gesture | null {
   const arrow = useBoard.getState().byId.get(arrowId);
@@ -327,7 +328,7 @@ export function arrowLegGesture(sample: PointerSample, arrowId: ElementId, leg: 
     if (sameRoute(next, held)) return;
     held = next;
     editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrowId && element.type === 'arrow' ? withRouteOf(element, next) : element)) }), {
-      label: 'Move arrow route',
+      label: uiText('Move arrow route'),
       coalesce: key,
     });
   };
@@ -338,8 +339,8 @@ export function arrowLegGesture(sample: PointerSample, arrowId: ElementId, leg: 
       if (!moved) return;
       scrollAtEdges();
       if (arrowBow(arrow) !== undefined) {
-        const bow = bowForDraggedHandle(arrow, next.board.x - sample.board.x, next.board.y - sample.board.y, BOW_SNAP_PX / currentZoom(), useBoard.getState().byId, layoutBoxResolver(currentMeasures()));
-        write(setArrowBow(arrow, bow ?? arrow.bow));
+        const curve = curveForDraggedHandle(arrow, next.board.x - sample.board.x, next.board.y - sample.board.y, BOW_SNAP_PX / currentZoom(), useBoard.getState().byId, layoutBoxResolver(currentMeasures()));
+        write(curve ? setArrowBow(arrow, curve.bow, curve.bowAt) : arrow);
         return;
       }
       const bends = bendsForDraggedSegment(arrow, route, leg, next.board.x, next.board.y, ARROW_LEG_GRAB_PX / currentZoom(), useBoard.getState().byId, layoutBoxResolver(currentMeasures()));
@@ -361,12 +362,13 @@ export function arrowLegGesture(sample: PointerSample, arrowId: ElementId, leg: 
 
 /** `current` with the manual route (`bends`, `jog` and `bow`) of `route`; other fields stay as they are now. */
 function withRouteOf(current: ArrowElement, route: ArrowElement): ArrowElement {
-  const { bends: _bends, jog: _jog, bow: _bow, ...rest } = current;
+  const { bends: _bends, jog: _jog, bow: _bow, bowAt: _bowAt, ...rest } = current;
   return normalizeArrow({
     ...rest,
     ...(route.bends !== undefined ? { bends: route.bends } : {}),
     ...(route.jog !== undefined ? { jog: route.jog } : {}),
     ...(route.bow !== undefined ? { bow: route.bow } : {}),
+    ...(route.bowAt !== undefined ? { bowAt: route.bowAt } : {}),
   });
 }
 
@@ -416,7 +418,7 @@ export function sideDotItem(
 export function addNextItemAtDot(element: BoardElement, side: ArrowSide, tilt = newNoteTilt()): boolean {
   const next = sideDotItem(element, side, tilt);
   if (!next || !ensureRoom()) return false;
-  const added = editContent((content) => ({ ...content, elements: [...content.elements, next] }), { label: next.type === 'note' ? 'Add note' : 'Add shape' });
+  const added = editContent((content) => ({ ...content, elements: [...content.elements, next] }), { label: next.type === 'note' ? uiText('Add note') : uiText('Add shape') });
   if (!added) return false;
   useSideDotHover.setState({ dot: null });
   useSelection.getState().select([next.id]);
@@ -466,7 +468,7 @@ export function writeImageCrop(id: ElementId, crop: ImageCrop | undefined, key: 
         return crop ? { ...rest, crop } : rest;
       }),
     }),
-    { label: 'Crop', coalesce: key },
+    { label: uiText('Crop'), coalesce: key },
   );
 }
 
@@ -517,7 +519,7 @@ export function writeImageFrame(id: ElementId, box: Pick<ImageElement, 'x' | 'y'
         return crop ? { ...rest, ...box, crop } : { ...rest, ...box };
       }),
     }),
-    { label: 'Crop', coalesce: key },
+    { label: uiText('Crop'), coalesce: key },
   );
 }
 

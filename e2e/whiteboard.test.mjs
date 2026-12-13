@@ -1169,7 +1169,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const { url: boardUrl } = await run.json(['open', board, '--type', 'whiteboard', '--json']);
     const p = await browser.load(boardUrl, { ready });
     const write = async (text, what) => {
-      assert.ok(await p.waitFor(`${field} && document.querySelector('[data-comment-layer]').shadowRoot.activeElement === ${field}`, 5000), `${what}: the comment box opens, ready to type`);
+      assert.ok(await p.waitFor(`${field} && !${field}.readOnly && document.querySelector('[data-comment-layer]').shadowRoot.activeElement === ${field}`, 5000), `${what}: the comment box opens, ready to type`);
       await p.type(text);
       await p.press('Enter');
       assert.ok(await until(() => threads().some(thread => thread.messages[0]?.text === text)), `${what}: the comment is saved`);
@@ -1844,7 +1844,10 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     fs.writeFileSync(path.join(board, '_blobs', pictureId), bytes);
     fs.writeFileSync(path.join(board, '_blobs', pictureId + '.json'), JSON.stringify({ name: 'square.png', contentType: 'image/png', bytes: bytes.length }));
     const saved = id => JSON.parse(fs.readFileSync(path.join(board, 'db/elements', id + '.json')));
-    const meta = () => JSON.parse(fs.readFileSync(path.join(board, 'db/board/meta.json')));
+    const savedPin = () => {
+      const file = path.join(board, 'db/board/style.json');
+      return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)).pinnedStyle : undefined;
+    };
     const at = selector => `document.querySelector('${selector}')`;
     const center = selector => `(() => { const r = ${at(selector)}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`;
     const hint = 'textarea[placeholder="Describe it for people who can’t see it"]';
@@ -1875,7 +1878,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await p.waitFor(`document.querySelectorAll('[data-wb-style]').length === 7`, 3000), 'seven styles');
       assert.equal(await p.evaluate(`${at('[data-wb-style="draft"]')}.getAttribute('aria-pressed')`), 'true');
       await p.evaluate(`${at('[data-wb-pin="marker"]')}.click(); 1`);
-      assert.ok(await until(() => meta().pinnedStyle === 'marker'), 'the pin lands in the board\'s meta');
+      assert.ok(await until(() => savedPin() === 'marker'), 'the board saves the drawing preference separately');
       assert.ok(await p.waitFor(`${at('[data-wb-pin="marker"]')}.getAttribute('aria-pressed') === 'true'`, 3000));
       const comic = await p.evaluate(center('[data-wb-style="comic"]'));
       await p.hover(comic[0] - 4, comic[1]);
@@ -1884,7 +1887,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await until(() => saved('drawing').style === 'comic'), 'a mouse pick restyles the drawing');
       assert.ok(await p.waitFor(`!document.querySelector('[data-wb-style]')`, 3000), 'and closes the menu');
       assert.equal(saved('drawing').alt, 'A green hill', 'a restyle keeps the alt text');
-      assert.equal(meta().pinnedStyle, 'marker', 'and the pin');
+      assert.equal(savedPin(), 'marker', 'and the pin');
       assert.deepEqual(p.problems, []);
     } finally { await p.close(); await run.run(['stop', board]); }
   });
@@ -2319,7 +2322,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await p.waitFor("!document.querySelector('[data-wb-size-fields]')", 2000), 'Escape closes the fields');
       assert.equal(await p.evaluate(focused), 'Exact crop', 'and gives the keys to the Exact crop button');
       assert.ok(await p.evaluate("Boolean(document.querySelector('.wb-crop'))"), 'still cropping');
-      assert.ok(await p.waitFor(`${said} === 'Arrow keys move the picture.'`, 3000), 'says the arrow keys move a picture that spills past its frame');
+      assert.ok(await p.waitFor(`${said} === 'Arrow keys move the image.'`, 3000), 'says the arrow keys move a picture that spills past its frame');
 
       const before = saved().crop;
       await p.press('ArrowRight');
@@ -5326,7 +5329,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       try {
         const at = await p.evaluate(`(r => [r.left + r.width * 0.7, r.top + r.height / 2])(${surface}.getBoundingClientRect())`);
         await fileDrag(p, at, [{ name: 'moving.gif', gif: true }]);
-        assert.ok(await p.waitFor(said('GIFs over 2 MB are added as still pictures.'), 10000), 'the still GIF is not mentioned');
+        assert.ok(await p.waitFor(said('GIFs over 2 MB are added as still images.'), 10000), 'the still GIF is not mentioned');
         assert.ok(await until(() => Object.values(saved()).some(e => e.type === 'image'), 10000), 'the GIF went on the board');
         await fileDrag(p, at, [{ name: 'scan.tiff', type: 'image/tiff' }]);
         assert.ok(await p.waitFor(said('TIFF files can\u2019t be opened here. Save as JPEG or PNG and try again.'), 10000), 'the unopened TIFF is not mentioned');
@@ -5394,7 +5397,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await until(() => saved().pic.crop !== undefined), 'the crop is saved as it is dragged');
         const cropped = saved().pic;
         fs.writeFileSync(path.join(board, 'db/elements/pic.json'), JSON.stringify({ ...cropped, src: '_blob/' + otherPicture }));
-        assert.ok(await p.waitFor(said('The picture changed while you were cropping, so the crop was not kept.'), 10000), 'the board did not say why cropping stopped');
+        assert.ok(await p.waitFor(said('The image changed while you were cropping, so the crop was not kept.'), 10000), 'the board did not say why cropping stopped');
         assert.ok(await p.waitFor("!document.querySelector('.wb-crop')", 3000), 'cropping stopped');
         assert.ok(await until(() => saved().pic.crop === undefined, 5000), `the crop stayed: ${JSON.stringify(saved().pic)}`);
         const { x: px, y: py, w, h, src } = saved().pic;
@@ -6013,7 +6016,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.click(...await p.evaluate(center(green)));
         assert.ok(await until(() => Object.keys(saved().fills?.r3 ?? {}).sort().join() === 'c1,c2,c3'), `every cell of the row is colored: ${JSON.stringify(saved().fills)}`);
         assert.equal(saved().fills?.r2, undefined, 'the other rows are not');
-        assert.ok(await p.waitFor(said('Fill color updated'), 3000));
+        assert.ok(await p.waitFor(said('Fill color updated to Green'), 3000));
         assert.ok(await p.waitFor(picked, 3000), 'the row stays picked');
 
         const bold = '[data-wb-bar="selection"] button[aria-label="Bold"]';
@@ -7788,7 +7791,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.deepEqual(await p.evaluate(`${bench}.state().selection.slice().sort()`), ['q1', 'q2', 'q3'], 'the whole group is selected');
         await p.press('Tab');
         assert.ok(await p.waitFor(`${bench}.state().selection[0] === 'q2'`, 3000), `Tab went on from the item, not past the group: ${await p.evaluate(`JSON.stringify(${bench}.state().selection)`)}`);
-        const answer = 'The agent\u2019s suggested answer to \u201cYour name?\u201d';
+        const answer = 'Not answered yet: \u201cYour name?\u201d';
         assert.ok(await p.waitFor(heard(answer), 3000), `the answer said ${await p.evaluate(saidSoFar)}`);
         assert.equal(await p.evaluate(`document.getElementById('wb-q2-answers')?.textContent`), answer);
         assert.match(await p.evaluate(`${at('q2')}.getAttribute('aria-describedby')`), /^wb-q2-answers/);
@@ -8156,11 +8159,14 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await a.press('ArrowRight', { shift: true });
         assert.ok(await b.waitFor(`${bench}.elements(['mk'])[0]?.x === 10`, 10000), 'the other tab sees the nudge');
         assert.equal(await b.evaluate(`document.querySelector('#wb-mk').dataset.wbBrush`), 'marker');
-        await run.json(['write-db', board, JSON.stringify([
+        // An editor can store the texture record together with its stroke.
+        // Authoring commands only read these records.
+        const { DbStore } = await import('../packages/server-sdk/src/frame/db.ts');
+        new DbStore(board).writeDb([
           { op: 'set', path: 'paint/nw~n1', data: { wet: recipe } },
           { op: 'set', path: 'elements/nw', data: { type: 'stroke', x: 0, y: 500, points: [0, 0, 300, 40], color: 'green', width: 16, brush: 'watercolor', paint: { n1: true } } },
           { op: 'update', path: 'board/meta', data: { order: ['hl', 'pc', 'wc', 'mk', 'nw'] } },
-        ])]);
+        ]);
         for (const p of [a, b]) {
           assert.ok(await p.waitFor(`document.querySelector('#wb-nw')?.dataset.wbBrush === 'watercolor'`, 10000), 'both tabs draw the new stroke');
           assert.deepEqual(await p.evaluate(`${bench}.elements(['nw'])[0].wet`), recipe);

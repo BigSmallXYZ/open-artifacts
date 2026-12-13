@@ -5,6 +5,7 @@
  * another way (words, a mention or a card).
  */
 
+import { uiText } from '../i18n/locale.ts';
 import {
   PAGE_CARD_SIZE,
   boardPageAnchor,
@@ -78,7 +79,7 @@ export function addPageCard(page: PageId, at?: { x: number; y: number }, beside?
 
 /** Adds `card` to the open page and selects it. */
 function putCard(card: LinkElement): boolean {
-  if (!addElements([card], 'Paste link')) return false;
+  if (!addElements([card], uiText('Paste link'))) return false;
   announce(addedMessage('link'));
   return true;
 }
@@ -127,7 +128,7 @@ export function showPageLinkAs(anchor: HTMLElement, look: PageLinkLook): void {
         ? false
         : element.type === 'table'
           ? at !== undefined && setTableCellText(element.id, at.row, at.col, next)
-          : updateElements([element.id], (each) => withText(each, next), { label: 'Link' });
+          : updateElements([element.id], (each) => withText(each, next), { label: uiText('Link') });
     announce(changed ? LINK_EDIT_MESSAGES.changed : LINK_EDIT_MESSAGES.kept);
     return;
   }
@@ -135,17 +136,17 @@ export function showPageLinkAs(anchor: HTMLElement, look: PageLinkLook): void {
   const place = { id: element.id, x: Math.round(element.x), y: Math.round(element.y), ...(element.groups !== undefined ? { groups: element.groups } : {}) };
   if (look !== 'card') {
     const words: BoardElement = { type: 'text', ...place, text: pageLinkMarkup(listed.name, href, look), size: 'body', color: 'ink' };
-    editContent((content) => ({ ...content, elements: content.elements.map((each) => (each.id === element.id ? words : each)) }), { label: 'Link' });
+    editContent((content) => ({ ...content, elements: content.elements.map((each) => (each.id === element.id ? words : each)) }), { label: uiText('Link') });
     return;
   }
   if (element.type === 'link') return;
   const onlyLink = element.type === 'text' && /^\[[^\][]+\]\(([^)\s[]+)\)$/.exec(element.text.trim())?.[1] === stored;
   if (onlyLink) {
     const card: BoardElement = { ...pageCard(listed.id), ...place };
-    editContent((content) => ({ ...content, elements: content.elements.map((each) => (each.id === element.id ? card : each)) }), { label: 'Link' });
+    editContent((content) => ({ ...content, elements: content.elements.map((each) => (each.id === element.id ? card : each)) }), { label: uiText('Link') });
     return;
   }
-  addElements([cardBeside(listed.id, element)], 'Link', { select: false });
+  addElements([cardBeside(listed.id, element)], uiText('Link'), { select: false });
 }
 
 /**

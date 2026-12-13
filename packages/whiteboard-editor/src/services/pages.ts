@@ -4,6 +4,7 @@
  * page also deletes what is on it, and undoing brings both back.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import {
   COORDINATE_LIMIT,
   FIRST_PAGE_ID,
@@ -54,82 +55,82 @@ import { fitOpenPage, revealElements } from './navigation.ts';
 
 /** What the page list and its menus say. */
 export const PAGE_MESSAGES = {
-  list: 'Pages',
-  tipEdit: 'Pages: switch, add, rename, or delete a page',
-  tipView: 'Pages: switch pages',
-  add: 'New page',
-  rename: 'Rename page',
-  duplicate: 'Duplicate page',
-  duplicated: (name: string): string => `Page \u201c${name}\u201d duplicated`,
-  name: 'Page name',
-  addUnder: 'Add subpage',
-  addUnderNamed: (name: string): string => `Add subpage to “${name}”`,
-  addCard: 'Add card to current page',
-  copyLink: 'Copy link to page',
-  move: 'Move',
-  moveUp: 'Move up',
-  moveDown: 'Move down',
-  moveIn: 'Move into the page above',
-  onThis: 'Within this page…',
-  toNew: 'To a new page',
-  to: (name: string): string => `To “${name}”`,
-  sent: (count: number, name: string): string => (count === 1 ? `Moved 1 item to “${name}”.` : `Moved ${count.toLocaleString('en-US')} items to “${name}”.`),
+  list: uiText('Pages'),
+  tipEdit: uiText('Pages: switch, add, rename, or delete a page'),
+  tipView: uiText('Pages: switch pages'),
+  add: uiText('New page'),
+  rename: uiText('Rename page'),
+  duplicate: uiText('Duplicate page'),
+  duplicated: (name: string): string => uiFormat`Page \u201c${name}\u201d duplicated`,
+  name: uiText('Page name'),
+  addUnder: uiText('Add subpage'),
+  addUnderNamed: (name: string): string => uiFormat`Add subpage to \u201c${name}\u201d`,
+  addCard: uiText('Add card to current page'),
+  copyLink: uiText('Copy link to page'),
+  move: uiText('Move'),
+  moveUp: uiText('Move up'),
+  moveDown: uiText('Move down'),
+  moveIn: uiText('Move into the page above'),
+  onThis: uiText('Within this page\u2026'),
+  toNew: uiText('To a new page'),
+  to: (name: string): string => uiFormat`To \u201c${name}\u201d`,
+  sent: (count: number, name: string): string => (count === 1 ? uiFormat`Moved 1 item to \u201c${name}\u201d.` : uiFormat`Moved ${count.toLocaleString('en-US')} items to \u201c${name}\u201d.`),
   sentHiding: (count: number, name: string): string =>
     count === 1
-      ? `Moved 1 item to “${name}”. Arrows that connect it to the other page are hidden.`
-      : `Moved ${count.toLocaleString('en-US')} items to “${name}”. Arrows that connect them to the other page are hidden.`,
-  moveOut: 'Move out one level',
-  movedUp: 'Page moved up',
-  movedDown: 'Page moved down',
-  moved: (name: string): string => `Moved “${name}”`,
-  movedTo: (name: string, parent: string | undefined): string => (parent === undefined ? `Moved “${name}” to the top level` : `Moved “${name}” under “${parent}”`),
-  folded: (shut: boolean): string => (shut ? 'Subpages hidden' : 'Subpages shown'),
-  fold: (name: string, open: boolean): string => (open ? `Hide subpages of “${name}”` : `Show subpages of “${name}”`),
-  under: (name: string): string => `Subpage of “${name}”`,
-  remove: 'Delete page',
-  last: 'A board needs at least one page.',
-  locked: 'Unlock the locked items on this page first.',
-  full: `This board is at its page limit (${MAX_PAGES}).`,
-  filled: 'The page stays, because someone has added to it.',
-  confirmRemove: 'Delete page',
-  button: (page: string, count: number): string => (count === 1 ? `${page}, pages` : `${page}, ${count.toLocaleString('en-US')} pages`),
-  actions: (name: string): string => `Page “${name}” actions`,
-  shown: (name: string): string => `Page “${name}”`,
-  agentOn: (name: string): string => `The agent’s changes are on “${name}”`,
-  deleted: (name: string): string => `Page “${name}” deleted`,
+      ? uiFormat`Moved 1 item to \u201c${name}\u201d. Arrows that connect it to the other page are hidden.`
+      : uiFormat`Moved ${count.toLocaleString('en-US')} items to \u201c${name}\u201d. Arrows that connect them to the other page are hidden.`,
+  moveOut: uiText('Move out one level'),
+  movedUp: uiText('Page moved up'),
+  movedDown: uiText('Page moved down'),
+  moved: (name: string): string => uiFormat`Moved \u201c${name}\u201d`,
+  movedTo: (name: string, parent: string | undefined): string => (parent === undefined ? uiFormat`Moved \u201c${name}\u201d to the top level` : uiFormat`Moved \u201c${name}\u201d under \u201c${parent}\u201d`),
+  folded: (shut: boolean): string => (shut ? uiText('Subpages hidden') : uiText('Subpages shown')),
+  fold: (name: string, open: boolean): string => (open ? uiFormat`Hide subpages of \u201c${name}\u201d` : uiFormat`Show subpages of \u201c${name}\u201d`),
+  under: (name: string): string => uiFormat`Subpage of \u201c${name}\u201d`,
+  remove: uiText('Delete page'),
+  last: uiText('A board needs at least one page.'),
+  locked: uiText('Unlock the locked items on this page first.'),
+  full: uiFormat`This board is at its page limit (${MAX_PAGES}).`,
+  filled: uiText('The page stays, because someone has added to it.'),
+  confirmRemove: uiText('Delete page'),
+  button: (page: string, count: number): string => (count === 1 ? uiFormat`${page}, pages` : uiFormat`${page}, ${count.toLocaleString('en-US')} pages`),
+  actions: (name: string): string => uiFormat`Page \u201c${name}\u201d actions`,
+  shown: (name: string): string => uiFormat`Page \u201c${name}\u201d`,
+  agentOn: (name: string): string => uiFormat`The agent\u2019s changes are on \u201c${name}\u201d`,
+  deleted: (name: string): string => uiFormat`Page \u201c${name}\u201d deleted`,
   deletedAbove: (name: string, count: number, parent: string | undefined): string =>
     parent === undefined
       ? count === 1
-        ? `Page “${name}” deleted. Its subpage is now at the top level.`
-        : `Page “${name}” deleted. Its ${count.toLocaleString('en-US')} subpages are now at the top level.`
+        ? uiFormat`Page \u201c${name}\u201d deleted. Its subpage is now at the top level.`
+        : uiFormat`Page \u201c${name}\u201d deleted. Its ${count.toLocaleString('en-US')} subpages are now at the top level.`
       : count === 1
-        ? `Page “${name}” deleted. Its subpage is now under “${parent}”.`
-        : `Page “${name}” deleted. Its ${count.toLocaleString('en-US')} subpages are now under “${parent}”.`,
-  removeTitle: (name: string): string => `Delete page “${name}”?`,
+        ? uiFormat`Page \u201c${name}\u201d deleted. Its subpage is now under \u201c${parent}\u201d.`
+        : uiFormat`Page \u201c${name}\u201d deleted. Its ${count.toLocaleString('en-US')} subpages are now under \u201c${parent}\u201d.`,
+  removeTitle: (name: string): string => uiFormat`Delete page \u201c${name}\u201d?`,
   removeMessage: (items: number, keys: string, subpages = false): string =>
     (items === 1
-      ? `Its one item will be deleted too. Undo (${keys}) brings it back until the board reloads.`
-      : `Its ${items.toLocaleString('en-US')} items will be deleted too. Undo (${keys}) brings them back until the board reloads.`) +
-    (subpages ? ' Its subpages stay and move up a level.' : ''),
+      ? uiFormat`Its one item will be deleted too. Undo (${keys}) brings it back until the board reloads.`
+      : uiFormat`Its ${items.toLocaleString('en-US')} items will be deleted too. Undo (${keys}) brings them back until the board reloads.`) +
+    (subpages ? uiText(' Its subpages stay and move up a level.') : ''),
   stepIsOn: (direction: 'undo' | 'redo', page: string): string =>
-    direction === 'undo' ? `The change to undo is on “${page}”. Undo again to take it back.` : `The change to redo is on “${page}”. Redo again to apply it.`,
-  deletedByOther: (name: string): string => `Someone deleted “${name}”.`,
-  big: 'This page is getting big. Ask the agent to move work into a new page to keep things quick.',
-  region: (page: string, count: number): string => `Whiteboard, ${page}, ${count.toLocaleString('en-US')} ${count === 1 ? 'item' : 'items'}`,
-  mention: 'Mention a page',
-  listClosed: 'Page suggestions closed',
-  noPage: 'No other pages match',
-  linked: (name: string): string => `Link to page “${name}” added`,
+    direction === 'undo' ? uiFormat`The change to undo is on \u201c${page}\u201d. Undo again to take it back.` : uiFormat`The change to redo is on \u201c${page}\u201d. Redo again to apply it.`,
+  deletedByOther: (name: string): string => uiFormat`Someone deleted \u201c${name}\u201d.`,
+  big: uiText('This page is getting big. Ask the agent to move work into a new page to keep things quick.'),
+  region: (page: string, count: number): string => (count === 1 ? uiFormat`Whiteboard, ${page}, ${count.toLocaleString('en-US')} item` : uiFormat`Whiteboard, ${page}, ${count.toLocaleString('en-US')} items`),
+  mention: uiText('Mention a page'),
+  listClosed: uiText('Page suggestions closed'),
+  noPage: uiText('No other pages match'),
+  linked: (name: string): string => uiFormat`Link to page \u201c${name}\u201d added`,
   // These name the key Enter on every platform, unlike the item hints, which say Return on a Mac.
   offered: (name: string, count: number): string =>
-    count === 1 ? `Mention “${name}”: press Enter.` : `Mention “${name}”: press Enter. ${count.toLocaleString('en-US')} pages match.`,
+    count === 1 ? uiFormat`Mention \u201c${name}\u201d: press Enter.` : uiFormat`Mention \u201c${name}\u201d: press Enter. ${count.toLocaleString('en-US')} pages match.`,
   offeredFirst: (name: string, count: number, look: string): string =>
     count === 1
-      ? `Mention “${name}”: press Enter. Show as ${look}. Left and Right arrows change it.`
-      : `Mention “${name}”: press Enter. ${count.toLocaleString('en-US')} pages match. Show as ${look}. Left and Right arrows change it.`,
-  showAs: 'Show as',
-  showingAs: (look: string): string => `Show as ${look}`,
-  look: { link: 'Link', mention: 'Mention', card: 'Card' },
+      ? uiFormat`Mention \u201c${name}\u201d: press Enter. Show as ${look}. Left and Right arrows change it.`
+      : uiFormat`Mention \u201c${name}\u201d: press Enter. ${count.toLocaleString('en-US')} pages match. Show as ${look}. Left and Right arrows change it.`,
+  showAs: uiText('Show as'),
+  showingAs: (look: string): string => uiFormat`Show as ${look}`,
+  look: { link: uiText('Link'), mention: uiText('Mention'), card: uiText('Card') },
 } as const;
 
 /** Why a page cannot be deleted now. */
@@ -143,6 +144,11 @@ export interface PageHistory {
 }
 
 let pageHistory: PageHistory | null = null;
+
+/** Edits spanning pages share the undo stack used by page operations. */
+export function recordAcrossPages(step: HistoryStep): void {
+  pageHistory?.seed(step);
+}
 
 /** Connects page steps to the board's history (`null` to disconnect). */
 export function setPageHistory(next: PageHistory | null): void {
@@ -262,7 +268,7 @@ export function addPage(under?: PageId): PageId | undefined {
   writePages(() => [page]);
   openPage(page.id);
   pageHistory?.seed({
-    label: 'add page',
+    label: uiText('add page'),
     do() {
       writePages((now) => {
         const { gone: _gone, ...entry } = (now.pages ?? []).find((each) => each.id === page.id) ?? page;
@@ -308,7 +314,7 @@ export function renamePage(page: PageId, name: string): boolean {
       return [{ ...entry, name: value }];
     });
   named(clean)();
-  pageHistory?.seed({ label: 'rename page', do: named(clean), undo: named(listed.name) });
+  pageHistory?.seed({ label: uiText('rename page'), do: named(clean), undo: named(listed.name) });
   return true;
 }
 
@@ -386,7 +392,7 @@ export function duplicatePage(page: PageId): boolean {
   fill();
   switchPage(fresh.id);
   pageHistory?.seed({
-    label: 'duplicate page',
+    label: uiText('duplicate page'),
     do() {
       writePlaces();
       fill();
@@ -471,7 +477,7 @@ export function movePageTo(page: PageId, place: PagePlace, says?: string): boole
       }),
     );
   writePlaces(placed)();
-  pageHistory?.seed({ label: 'move page', do: writePlaces(placed), undo: writePlaces(before) });
+  pageHistory?.seed({ label: uiText('move page'), do: writePlaces(placed), undo: writePlaces(before) });
   const parentName = place.under === undefined ? undefined : pages.find((each) => each.id === place.under)?.name;
   announce(says ?? (place.under === listed.under ? PAGE_MESSAGES.moved(listed.name) : PAGE_MESSAGES.movedTo(listed.name, parentName)));
   return true;
@@ -507,7 +513,7 @@ export function deletePage(page: PageId): boolean {
   };
   remove();
   pageHistory?.seed({
-    label: 'delete page',
+    label: uiText('delete page'),
     do: remove,
     undo() {
       writePages((content) => {
@@ -622,7 +628,7 @@ export function sendToPage(ids: ReadonlySet<ElementId>, target?: PageId): SentIt
   carry(from, to, dx)();
   if (moved.length === 0) return undefined;
   pageHistory?.seed({
-    label: 'move to page',
+    label: uiText('move to page'),
     do: () => {
       carry(from, to, dx)();
       switchPage(to.id);

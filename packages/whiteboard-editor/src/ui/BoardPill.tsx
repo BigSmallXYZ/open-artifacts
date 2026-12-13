@@ -12,6 +12,7 @@
  * here, the zoom menu switches them.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { LIVE_MESSAGES, hasFlowingArrow } from '@openartifactsai/whiteboard-core';
 import { ChevronDown, CloudOff, Loader2, Lock, MessageCircle, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -38,7 +39,7 @@ import { useCollabPeers } from '../collab/peers.ts';
 import { BoardTimer } from './Timer.tsx';
 import { useVersionHistoryEntry } from './VersionHistory.tsx';
 import { toggleVersionHistory } from '../services/version-history.ts';
-import { openFindBar } from '../find/FindBar.tsx';
+import { openFindBar, openReplaceBar } from '../find/FindBar.tsx';
 import { setShortcutSheet } from '../services/shortcut-sheet.ts';
 import { KEYBOARD_SHORTCUTS } from '../lib/shortcut-sheet.ts';
 import { useCoarsePointer } from './hooks.ts';
@@ -52,7 +53,7 @@ export function BoardPill() {
   const lockLabel = readOnlyLabel(session?.viewer.role ?? 'viewer');
   return (
     <>
-      <Card role="toolbar" aria-label="Board view" data-wb-region={corner ? 'document' : 'zoom'} className="wb-pill h-9 px-1">
+      <Card role="toolbar" aria-label={uiText("Board view")} data-wb-region={corner ? 'document' : 'zoom'} className="wb-pill h-9 px-1">
         {readOnly ? null : <UndoMenu />}
         {readOnly ? null : <SaveStatus />}
         <BoardTimer />
@@ -69,11 +70,11 @@ function UndoItems({ canUndo, canRedo }: { canUndo: boolean; canRedo: boolean })
   const mod = modKey();
   return (
     <>
-      <ChromeMenuItem shortcut={`${mod}Z`} disabled={!canUndo} reason={canUndo ? undefined : 'Nothing to undo yet'} onSelect={undo} closeOnClick={false}>
-        Undo
+      <ChromeMenuItem shortcut={`${mod}Z`} disabled={!canUndo} reason={canUndo ? undefined : uiText('Nothing to undo yet')} onSelect={undo} closeOnClick={false}>
+        {uiText("Undo")}
       </ChromeMenuItem>
-      <ChromeMenuItem shortcut={`⇧${mod}Z`} disabled={!canRedo} reason={canRedo ? undefined : 'Nothing to redo'} onSelect={redo} closeOnClick={false}>
-        Redo
+      <ChromeMenuItem shortcut={`\u21e7${mod}Z`} disabled={!canRedo} reason={canRedo ? undefined : uiText('Nothing to redo')} onSelect={redo} closeOnClick={false}>
+        {uiText("Redo")}
       </ChromeMenuItem>
     </>
   );
@@ -87,9 +88,9 @@ function UndoMenu() {
     <ChromeMenu
       side="bottom"
       align="start"
-      tip={{ label: 'Undo or redo' }}
+      tip={{ label: uiText('Undo or redo') }}
       trigger={
-        <ChromeButton className="px-1.5" aria-label="Undo or redo" data-testid="wb-undo-menu">
+        <ChromeButton className="px-1.5" aria-label={uiText("Undo or redo")} data-testid="wb-undo-menu">
           <RotateCcw className="size-4" aria-hidden="true" />
           <ChevronDown className="!size-3 text-chrome-muted" strokeWidth={2} aria-hidden="true" />
         </ChromeButton>
@@ -102,8 +103,8 @@ function UndoMenu() {
 
 /** What a viewer who cannot change the board sees in the bar: “Read-only” (or “Comment only”) and why. */
 function ReadOnlyBadge({ commenter }: { commenter: boolean }) {
-  const label = commenter ? 'Comment only' : 'Read-only';
-  const reason = commenter ? 'You can add and reply to comments, but not change the board.' : 'You can view this board, but not change it.';
+  const label = commenter ? uiText('Comment only') : uiText('Read-only');
+  const reason = commenter ? uiText('You can add and reply to comments, but not change the board.') : uiText('You can view this board, but not change it.');
   return (
     <Tip label={reason}>
       <span role="status" aria-label={`${label}: ${reason}`} data-wb-read-only="" className="flex h-7 items-center gap-1 px-1.5 text-[12px] text-chrome-muted">
@@ -133,7 +134,7 @@ function CornerZoom({ readOnly, badge }: { readOnly: boolean; badge: ReactNode }
     place();
     return () => observer.disconnect();
   }, []);
-  return <Card ref={ref} role="toolbar" aria-label="Board zoom" data-wb-region="zoom" className="wb-corner-zoom">
+  return <Card ref={ref} role="toolbar" aria-label={uiText("Board zoom")} data-wb-region="zoom" className="wb-corner-zoom">
     <ZoomMenu readOnly={readOnly} corner />
     {badge}
   </Card>;
@@ -168,7 +169,7 @@ function ZoomMenu({ readOnly, corner = false }: { readOnly: boolean; corner?: bo
       align="end"
       tip={{ label: <ZoomTip mod={mod} wheelZooms={wheelZooms} browserZooms={browserZooms} /> }}
       trigger={
-        <ChromeButton className="pl-2 pr-1.5 tabular-nums" aria-label={`Zoom ${percent}`} aria-description={zoomKeysDescription({ apple: isApplePlatform(), singleKeys: keysOn, browserZooms })}>
+        <ChromeButton className="pl-2 pr-1.5 tabular-nums" aria-label={uiFormat`Zoom ${percent}`} aria-description={zoomKeysDescription({ apple: isApplePlatform(), singleKeys: keysOn, browserZooms })}>
           <span className="grid">
             <span className="invisible col-start-1 row-start-1" aria-hidden="true">
               100%
@@ -180,25 +181,25 @@ function ZoomMenu({ readOnly, corner = false }: { readOnly: boolean; corner?: bo
       }
     >
       <ChromeMenuItem shortcut={browserZooms ? undefined : `${mod}+`} disabled={zoom >= Math.min(MAX_ZOOM, range.max) - 1e-6} onSelect={() => (stopCameraGlideAloud(), zoomStep(1), announceZoom())} closeOnClick={false}>
-        Zoom in
+        {uiText("Zoom in")}
       </ChromeMenuItem>
       <ChromeMenuItem shortcut={browserZooms ? undefined : `${mod}−`} disabled={zoom <= range.min + 1e-6} onSelect={() => (stopCameraGlideAloud(), zoomStep(-1), announceZoom())} closeOnClick={false}>
-        Zoom out
+        {uiText("Zoom out")}
       </ChromeMenuItem>
       <ChromeMenuItem shortcut={keysOn ? '⇧1' : undefined} disabled={empty} onSelect={() => (fitBoard(), announceZoom())}>
-        Fit the board
+        {uiText("Fit the board")}
       </ChromeMenuItem>
       <ChromeMenuItem
         shortcut={keysOn ? '⇧2' : undefined}
         disabled={!hasSelection}
-        reason={hasSelection ? undefined : 'Select something to zoom to it.'}
+        reason={hasSelection ? undefined : uiText('Select something to zoom to it.')}
         onSelect={() => (fitSelection(), announceZoom())}
       >
-        Zoom to selection
+        {uiText("Zoom to selection")}
       </ChromeMenuItem>
       <SectionItems />
       <ChromeMenuSeparator />
-      {preset ? null : <ChromeMenuLabel>Now {percent}</ChromeMenuLabel>}
+      {preset ? null : <ChromeMenuLabel>{uiText("Now")} {percent}</ChromeMenuLabel>}
       {ZOOM_PRESETS.map((value) => (
         <ChromeMenuItem key={value} checked={Math.abs(value - zoom) < 1e-4} shortcut={value === 1 ? fullSizeKey : undefined} onSelect={() => (zoomTo(value), announceZoom())}>
           {Math.round(value * 100)}%
@@ -212,7 +213,10 @@ function ZoomMenu({ readOnly, corner = false }: { readOnly: boolean; corner?: bo
       )}
       <ChromeMenuSeparator />
       <ChromeMenuItem shortcut={`${mod}F`} onSelect={openFindBar}>
-        Find
+        {uiText("Find")}
+      </ChromeMenuItem>
+      <ChromeMenuItem shortcut={isApplePlatform() ? '\u21e7\u2318H' : 'Ctrl+H'} onSelect={openReplaceBar}>
+        {uiText("Find and replace")}
       </ChromeMenuItem>
       {touchScreen ? null : (
         <ChromeMenuItem shortcut={`${mod}/`} onSelect={() => setShortcutSheet(true)}>
@@ -223,7 +227,7 @@ function ZoomMenu({ readOnly, corner = false }: { readOnly: boolean; corner?: bo
       <FollowItems />
       {touchScreen ? (
         <ChromeMenuItem checked={keysOn} onSelect={() => usePreferences.getState().setLetterKeys(!keysOn)}>
-          Single-key tool shortcuts
+          {uiText("Single-key tool shortcuts")}
         </ChromeMenuItem>
       ) : null}
       {pageZoomOffered() ? (
@@ -234,19 +238,19 @@ function ZoomMenu({ readOnly, corner = false }: { readOnly: boolean; corner?: bo
       <WheelZoomMenuItem />
       {timer ? (
         <ChromeMenuItem checked={chime} onSelect={() => usePreferences.getState().setTimerChime(!chime)}>
-          Timer chime
+          {uiText("Timer chime")}
         </ChromeMenuItem>
       ) : null}
       {flowing ? (
         <ChromeMenuItem checked={animateLines} onSelect={() => usePreferences.getState().setAnimateLines(!animateLines)}>
-          Animate lines
+          {uiText("Animate lines")}
         </ChromeMenuItem>
       ) : null}
       {history.shown ? (
         <>
           <ChromeMenuSeparator />
           <ChromeMenuItem checked={history.open} onSelect={() => toggleVersionHistory()}>
-            Version history
+            {uiText("Version history")}
           </ChromeMenuItem>
         </>
       ) : null}
@@ -257,14 +261,14 @@ function ZoomMenu({ readOnly, corner = false }: { readOnly: boolean; corner?: bo
 /** The zoom readout's tooltip: what it opens, and how the wheel zooms and pans with Scroll to zoom on or off (the keys are in its description). */
 function ZoomTip({ mod, wheelZooms, browserZooms }: { mod: string; wheelZooms: boolean; browserZooms: boolean }) {
   // With the browser's zoom on, pinching and the modified wheel enlarge the page: only plain scrolling stays the board's.
-  const zoomAt = wheelZooms ? (browserZooms ? 'Scroll' : 'Scroll or pinch') : browserZooms ? undefined : `${mod}scroll or pinch`;
+  const zoomAt = wheelZooms ? (browserZooms ? uiText('Scroll') : uiText('Scroll or pinch')) : browserZooms ? undefined : uiFormat`${mod}scroll or pinch`;
   const rows: [string, string][] = [
-    ...(zoomAt === undefined ? [] : [['Zoom at the pointer', zoomAt] as [string, string]]),
-    ['Pan', wheelZooms ? 'Drag with the right or middle button' : 'Scroll, or drag with the right or middle button'],
+    ...(zoomAt === undefined ? [] : [[uiText('Zoom at the pointer'), zoomAt] as [string, string]]),
+    [uiText('Pan'), wheelZooms ? uiText('Drag with the right or middle button') : uiText('Scroll, or drag with the right or middle button')],
   ];
   return (
     <span className="grid gap-0.5">
-      <span>Zoom</span>
+      <span>{uiText("Zoom")}</span>
       {rows.map(([label, keys]) => (
         <span key={label} className="flex justify-between gap-3 text-tip-fg/70">
           <span>{label}</span>
@@ -290,7 +294,7 @@ function FollowItems() {
   return (
     <>
       {people.length > 0 ? (
-        <ChromeSubmenu label="Follow">
+        <ChromeSubmenu label={uiText("Follow")}>
           {people.map((peer) => (
             <ChromeMenuItem
               key={peer.id}
@@ -306,10 +310,10 @@ function FollowItems() {
       <ChromeMenuItem
         checked={leading}
         disabled={cannotLead !== undefined}
-        description={cannotLead ?? (leading ? 'Everyone sees what you see' : undefined)}
+        description={cannotLead ?? (leading ? uiText('Everyone sees what you see') : undefined)}
         onSelect={() => usePresence.getState().setLeading(!leading)}
       >
-        Follow me
+        {uiText("Follow me")}
       </ChromeMenuItem>
       <ChromeMenuSeparator />
     </>
@@ -322,7 +326,7 @@ function SectionItems() {
   const sections = useMemo(() => titledSections(elements), [elements]);
   if (sections.length === 0) return null;
   return (
-    <ChromeSubmenu label="Go to section">
+    <ChromeSubmenu label={uiText("Go to section")}>
       {sections.map((section) => (
         <ChromeMenuItem key={section.id} onSelect={() => goToSection(section.id)}>
           {section.text.trim()}
@@ -364,10 +368,10 @@ function SaveStatus() {
   if (refusal) shown = { label: refusal, icon: <TriangleAlert className="size-3.5 text-danger" aria-hidden="true" /> };
   else if (status === 'cached') shown = { label: pending > 0 ? LIVE_MESSAGES.cachedEdits : LIVE_MESSAGES.cached, icon: <CloudOff className="size-3.5" aria-hidden="true" /> };
   else if (saveWhy !== null) shown = { label: saveWhy, icon: <CloudOff className="size-3.5" aria-hidden="true" /> };
-  else if (saveOverdue) shown = { label: 'Could not save', icon: <TriangleAlert className="size-3.5 text-danger" aria-hidden="true" /> };
-  else if (status === 'offline') shown = { label: 'Offline: changes will save when you reconnect', icon: <CloudOff className="size-3.5" aria-hidden="true" /> };
-  else if (status === 'error') shown = { label: 'Could not save', icon: <TriangleAlert className="size-3.5 text-danger" aria-hidden="true" /> };
-  else if (slow && !shellDraws) shown = { label: 'Saving…', icon: <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> };
+  else if (saveOverdue) shown = { label: uiText('Could not save'), icon: <TriangleAlert className="size-3.5 text-danger" aria-hidden="true" /> };
+  else if (status === 'offline') shown = { label: uiText('Offline: changes will save when you reconnect'), icon: <CloudOff className="size-3.5" aria-hidden="true" /> };
+  else if (status === 'error') shown = { label: uiText('Could not save'), icon: <TriangleAlert className="size-3.5 text-danger" aria-hidden="true" /> };
+  else if (slow && !shellDraws) shown = { label: uiText('Saving\u2026'), icon: <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> };
   if (!shown) return null;
   return (
     <Tip label={shown.label}>

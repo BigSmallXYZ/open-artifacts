@@ -85,7 +85,7 @@ describe('inline copies', () => {
     assert.equal(inlineCopyReasonOf('file_refused'), 'not_as_is');
     assert.equal(inlineCopyReasonOf('failed'), 'upload_failed');
     assert.equal(inlineCopyMessage('no_uploads', 'image'), 'Stored a compressed copy of the image (uploads aren\u2019t available in this view).');
-    assert.equal(inlineCopyMessage('gif_too_large', 'image'), 'GIFs over 2 MB are added as still pictures.');
+    assert.equal(inlineCopyMessage('gif_too_large', 'image'), 'GIFs over 2 MB are added as still images.');
     assert.equal(inlineCopyMessage('not_as_is', 'image'), 'Stored a compressed copy of the image (this file type or size can\u2019t be uploaded as-is).');
     assert.equal(inlineCopyMessage('upload_failed', 'cover'), 'Stored a compressed copy of the video\u2019s cover image (the upload didn\u2019t go through).');
   });

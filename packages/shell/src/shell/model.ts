@@ -523,7 +523,12 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
       at.hash = shell.hash;
     }
     if (boot.type === 'sheets') at.hash = sheetPageFragment(shell.hash);
-    if (boot.type === 'whiteboard' && (ELEMENT_FRAGMENT.test(shell.hash) || GROUP_FRAGMENT.test(shell.hash) || BOARD_PAGE_FRAGMENT.test(shell.hash))) at.hash = shell.hash;
+    if (boot.type === 'whiteboard') {
+      const language = shell.searchParams.get('lang');
+      if (language !== null) at.searchParams.set('lang', language);
+      if (ELEMENT_FRAGMENT.test(shell.hash) || GROUP_FRAGMENT.test(shell.hash) || BOARD_PAGE_FRAGMENT.test(shell.hash)) at.hash = shell.hash;
+    }
+    if (embedded && shell.searchParams.get('open_artifacts_card') === 'read') at.searchParams.set('open_artifacts_card', 'read');
     if (boot.type === 'page' && PAGE_FRAGMENT.test(shell.hash)) at.hash = shell.hash;
     if (boot.type === 'motion' && FILM_PLACE_FRAGMENT.test(shell.hash)) at.hash = shell.hash;
     if (boot.type === 'design') {

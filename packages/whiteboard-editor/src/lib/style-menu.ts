@@ -4,6 +4,7 @@
  * restyles, and how a tile frames its preview.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { isDrawingStyle, type BoardElement, type DrawingStyle, type ElementId, type ImageElement } from '@openartifactsai/whiteboard-core';
 
 /** The styles, as the menu lists them. */
@@ -11,28 +12,28 @@ export const STYLE_MENU_ORDER: readonly DrawingStyle[] = ['draft', 'marker', 'wa
 
 /** Each style's name. */
 export const DRAWING_STYLE_NAMES: Readonly<Record<DrawingStyle, string>> = {
-  draft: 'Draft',
-  marker: 'Marker',
-  watercolor: 'Watercolor',
-  blueprint: 'Blueprint',
-  comic: 'Comic',
-  paper: 'Paper',
-  plain: 'Plain',
+  draft: uiText('Draft'),
+  marker: uiText('Marker'),
+  watercolor: uiText('Watercolor'),
+  blueprint: uiText('Blueprint'),
+  comic: uiText('Comic'),
+  paper: uiText('Paper'),
+  plain: uiText('Plain'),
 };
 
 /** The menu's words. */
 export const STYLE_MESSAGES = {
-  name: 'Style',
+  name: uiText('Style'),
   /** The trigger's name with the selection's style (`undefined`: the drawings differ). */
-  label: (style: DrawingStyle | undefined): string => `Style: ${style === undefined ? 'Mixed' : DRAWING_STYLE_NAMES[style]}`,
+  label: (style: DrawingStyle | undefined): string => uiFormat`Style: ${style === undefined ? uiText('Mixed') : DRAWING_STYLE_NAMES[style]}`,
   /** Said after a restyle. */
-  restyled: (style: DrawingStyle): string => `Style: ${DRAWING_STYLE_NAMES[style]}`,
-  pin: 'Pin for the agent’s next drawings',
-  unpin: 'Unpin',
-  pinLabel: (style: DrawingStyle): string => `Pin ${DRAWING_STYLE_NAMES[style]} for the agent’s next drawings`,
+  restyled: (style: DrawingStyle): string => uiFormat`Style: ${DRAWING_STYLE_NAMES[style]}`,
+  pin: uiText('Pin for the agent\u2019s next drawings'),
+  unpin: uiText('Unpin'),
+  pinLabel: (style: DrawingStyle): string => uiFormat`Pin ${DRAWING_STYLE_NAMES[style]} for the agent\u2019s next drawings`,
   /** Said after pinning (`undefined`: unpinned). */
-  pinned: (style: DrawingStyle | undefined): string => (style === undefined ? 'Unpinned' : `${DRAWING_STYLE_NAMES[style]} pinned`),
-  refused: (style: DrawingStyle): string => `${DRAWING_STYLE_NAMES[style]} doesn’t work on this drawing.`,
+  pinned: (style: DrawingStyle | undefined): string => (style === undefined ? uiText('Unpinned') : uiFormat`${DRAWING_STYLE_NAMES[style]} pinned`),
+  refused: (style: DrawingStyle): string => uiFormat`${DRAWING_STYLE_NAMES[style]} doesn\u2019t work on this drawing.`,
 } as const;
 
 /** Characters of styled drawings, front to back, past which the menu leaves the rest out. */

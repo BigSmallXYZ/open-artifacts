@@ -3,6 +3,7 @@
  * read and change the board's content and title.
  */
 
+import { needsMeetingSave } from '../meeting.ts';
 import { BOARD_RECORD_CODEC, type DocumentMap, type OrderCarry } from '../codec.ts';
 import { STRAY_PAINT_TTL_MS, strayPaintChanges } from '../paint-docs.ts';
 import { persistedElementByDerived } from '../derived.ts';
@@ -10,6 +11,7 @@ import type { ElementMeasures } from '../geometry.ts';
 import { canonicalValuesEqual } from '../json.ts';
 import { normalizeElement, parseBoardContent } from '../normalize.ts';
 import { MAX_BOARD_ELEMENTS, type Board, type BoardContent, type BoardElement, type DrawingStyle, type ElementId } from '../schema.ts';
+import { storedStickerOrder } from '../table-stickers.ts';
 import { followStickerHosts, rebindStickersToHosts, unmarkFollowedStickers } from '../sticker-hosts.ts';
 import { createLiveStore, type LiveCache, type LiveCodec, type LiveStore } from './engine.ts';
 import { SYSTEM_TIMERS, type SyncTimers, type SyncTransport, type SyncWrite } from './transport.ts';
@@ -43,9 +45,12 @@ export function shareUnchangedContent(previous: BoardContent, next: BoardContent
     return kept;
   });
   const share = <V>(a: V | undefined, b: V | undefined): V | undefined => (a === b || (a !== undefined && b !== undefined && canonicalValuesEqual(a, b)) ? a : b);
+  const order = storedStickerOrder.get(next.elements);
+  if (order) storedStickerOrder.set(sameElements ? previous.elements : elements, order);
   const timer = share(previous.timer, next.timer);
   const inks = share(previous.inks, next.inks);
   const claimed = share(previous.claimed, next.claimed);
+  const meeting = share(previous.meeting, next.meeting);
   const pages = share(previous.pages, next.pages);
   const paged = share(previous.paged, next.paged);
   if (
@@ -53,6 +58,7 @@ export function shareUnchangedContent(previous: BoardContent, next: BoardContent
     timer === previous.timer &&
     inks === previous.inks &&
     claimed === previous.claimed &&
+    meeting === previous.meeting &&
     pages === previous.pages &&
     paged === previous.paged &&
     next.pinnedStyle === previous.pinnedStyle &&
@@ -65,6 +71,7 @@ export function shareUnchangedContent(previous: BoardContent, next: BoardContent
     ...(timer !== undefined ? { timer } : {}),
     ...(inks !== undefined ? { inks } : {}),
     ...(claimed !== undefined ? { claimed } : {}),
+    ...(meeting ? { meeting } : {}),
     ...(next.pinnedStyle !== undefined ? { pinnedStyle: next.pinnedStyle } : {}),
     ...(next.snap !== undefined ? { snap: next.snap } : {}),
     ...(pages !== undefined ? { pages } : {}),
@@ -172,7 +179,11 @@ function withSnap(content: BoardContent, snap: boolean | undefined): BoardConten
 
 /** `content` with `elements`, or `content` itself when they are the same array. */
 function withElements(content: BoardContent, elements: readonly BoardElement[]): BoardContent {
-  return elements === content.elements ? content : { ...content, elements: [...elements] };
+  if (elements === content.elements) return content;
+  const copy = [...elements];
+  const stored = storedStickerOrder.get(elements);
+  if (stored) storedStickerOrder.set(copy, stored);
+  return { ...content, elements: copy };
 }
 
 /**
@@ -225,7 +236,10 @@ export function createLiveBoardDocument(options: LiveBoardOptions): LiveBoardDoc
     const board = store.value();
     if (content === board.content) return store.canEdit();
     const elements = rebindStickersToHosts(board.content.elements, content.elements, measures());
-    return store.commit({ title: board.title, content: withSnap(withPin(withElements(content, elements), board.content.pinnedStyle), board.content.snap) });
+    const next = withSnap(withPin(withElements(content, elements), board.content.pinnedStyle), board.content.snap);
+    // History can restore a section, but it must not rewind the meeting feed.
+    return store.commit({ title: board.title, content: board.content.meeting && next.meeting !== board.content.meeting
+      ? { ...next, meeting: board.content.meeting } : next });
   };
 
   // Store the positions of stickers that followed a host someone else moved.
@@ -245,7 +259,21 @@ export function createLiveBoardDocument(options: LiveBoardOptions): LiveBoardDoc
       if (elements !== board.content.elements) store.commit({ title: board.title, content: withElements(board.content, elements) });
     }, delay);
   };
+  // Only an editable live document can publish a projection. A second editor
+  // may have saved it while we were waiting. Always read the latest value.
+  let meetingTimer: unknown;
+  let lastLayout: BoardContent['meeting'];
   const unsubscribe = store.subscribe((change) => {
+    const layout = store.value().content.meeting;
+    if (layout && layout !== lastLayout && needsMeetingSave(layout) && store.getSnapshot().loadState === 'live' && store.canEdit()) {
+      lastLayout = layout;
+      timers.clearTimeout(meetingTimer);
+      meetingTimer = timers.setTimeout(() => {
+        const board = store.value();
+        if (board.content.meeting !== layout || !store.canEdit() || store.getSnapshot().loadState !== 'live') return;
+        store.commit({ ...board });
+      }, 250 + timers.random() * 500);
+    }
     if (!change.remote || !store.canEdit()) return;
     firstRemoteAt ??= timers.now();
     // A steady stream of remote edits must not postpone the write forever.
@@ -273,6 +301,7 @@ export function createLiveBoardDocument(options: LiveBoardOptions): LiveBoardDoc
     },
     dispose() {
       unsubscribe();
+      timers.clearTimeout(meetingTimer);
       timers.clearTimeout(settleTimer);
       timers.clearTimeout(paintTimer);
       store.dispose();

@@ -9,6 +9,7 @@
  * only when the look draws it.
  */
 
+import { isLetterShape } from './lettering.ts';
 import { parseRgbaColor } from '../theme.ts';
 import { boxesOverlap, outlineFromPolyline, outlinesBox, polylineSpan, type LookBox, type LookOutline, type LookPoint } from './look-geometry.ts';
 import { flattenSvgShape, IDENTITY_MATRIX, isSimilarityMatrix, parseSvgTransform, type SvgMatrix } from './svg-geometry.ts';
@@ -33,6 +34,9 @@ export interface LookStroke extends LookPaint {
 
 /** One shape of a drawing, ready for a look. */
 export interface LookMark {
+  /** Details that would disappear if filled with sparse hatching. */
+  lettering?: boolean;
+  portrait?: boolean;
   outlines: LookOutline[];
   evenOdd: boolean;
   fill: LookPaint | undefined;
@@ -122,6 +126,7 @@ const SHAPE_GEOMETRY: Readonly<Record<string, readonly string[]>> = {
 
 /** What a part inherits from the groups around it. */
 interface Inheritance {
+  figure?: boolean;
   said: Readonly<Record<string, string>>;
   opacity: number;
   cut: boolean;
@@ -200,7 +205,9 @@ function shapeMarks(element: XmlElement, inherited: Inheritance, unit: number, d
     const dashText = said['stroke-dasharray'] ?? 'none';
     const dashes = dashText === 'none' ? [] : dashText.split(/[ ,]+/).map(Number);
     if (
-      !isSimilarityMatrix(inherited.at) ||
+      // A figure's yaw foreshortens the face and torso. The projected
+      // width is already scaled by the geometric mean of the two axes.
+      (!inherited.figure && !isSimilarityMatrix(inherited.at)) ||
       !(width >= unit / 8000) ||
       dashes.length > MAX_LOOK_DASHES ||
       dashes.some((dash) => !Number.isFinite(dash) || !(dash * scale >= unit / 8000)) ||
@@ -216,6 +223,8 @@ function shapeMarks(element: XmlElement, inherited: Inheritance, unit: number, d
   if (drawn.length > 0 && (fill !== undefined || stroke !== undefined))
     marks.push({
       outlines: drawn,
+      lettering: isLetterShape(element),
+      portrait: inherited.figure,
       evenOdd: said['fill-rule'] === 'evenodd',
       fill,
       stroke,
@@ -283,7 +292,7 @@ export function readLookMarks(root: XmlElement, size: [number, number], skip: Re
     const at = element === root || element === part.still ? inherited.at : parseSvgTransform(inherited.at, element.getAttribute('transform') ?? '');
     if (skip.has(element) || at === undefined || !hasReadablePaint(element)) return keep(element, inherited);
     const opacity = fraction(element.getAttribute('opacity') ?? undefined);
-    const state: Inheritance = { said: { ...inherited.said, ...own }, opacity: inherited.opacity * opacity, cut: inherited.cut || cuts.has(element), at };
+    const state: Inheritance = { figure: inherited.figure || element.hasAttribute('data-drawn'), said: { ...inherited.said, ...own }, opacity: inherited.opacity * opacity, cut: inherited.cut || cuts.has(element), at };
     if (element !== root && element.localName !== 'g') {
       const found = SHAPE_GEOMETRY[element.localName] === undefined ? undefined : shapeMarks(element, state, unit, detail);
       if (found === undefined) keep(element, inherited);

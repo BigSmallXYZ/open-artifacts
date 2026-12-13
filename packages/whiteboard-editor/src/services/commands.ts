@@ -6,6 +6,7 @@
  * import these before the board has loaded.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { changeBoard } from '../state/board.ts';
 
 /** What undo needs from the history service. */
@@ -47,6 +48,6 @@ export function removeBoardInk(color: string): void {
       else delete content.inks;
       return { ...board, content };
     },
-    { label: 'Remove color' },
+    { label: uiText('Remove color') },
   );
 }

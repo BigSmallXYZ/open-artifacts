@@ -43,6 +43,13 @@ it; writing `state` over an embed people have used overwrites what they saved. W
 into `state`, never into `html` (whoever wrote them would be writing the page), and the script shows
 them with `textContent`.
 
+## Preserve the scope of access
+
+A pasted page can have the same name or id as a trusted one. Only an unchanged page from this board,
+including its saved input and access mode, can carry over its board access when pasted. Treat code and
+state from elsewhere as separate untrusted inputs. Avoid sending board data off the page. Leave a
+manual option if the host refuses access.
+
 ## An embed that reads the board
 
 An embed knows nothing of the board around it until its element has `"board": "read"`; `"board": "change"` lets it

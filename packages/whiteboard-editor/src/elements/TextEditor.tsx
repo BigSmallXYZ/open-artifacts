@@ -23,6 +23,7 @@
  * format bar (or a menu it opens) does not.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useEffect, useLayoutEffect, useRef, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import {
   MAX_HTML_CHARS,
@@ -128,7 +129,7 @@ export function writeElementText(id: ElementId, text: string): void {
           return element;
       }
     },
-    { coalesce: editCoalesceKey(id), label: 'Edit text' },
+    { coalesce: editCoalesceKey(id), label: uiText('Edit text') },
   );
 }
 
@@ -144,7 +145,7 @@ export function writeArrowLabel(id: ElementId, text: string, final = false): voi
       const { label: _dropped, ...rest } = element;
       return rest;
     },
-    { coalesce: editCoalesceKey(id), label: 'Edit label' },
+    { coalesce: editCoalesceKey(id), label: uiText('Edit label') },
   );
 }
 
@@ -763,7 +764,10 @@ function RichTextEditor({
     // The link card first: Escape hides it, Tab moves into it; Alt+Enter opens the link at the caret.
     if ((chord === 'Escape' && linkCardFromEditor()) || (chord === 'Tab' && focusLinkCard())) {
       event.preventDefault();
-      if (chord === 'Escape') hideLinkCard();
+      if (chord === 'Escape') {
+        hideLinkCard();
+        announce(LINK_EDIT_MESSAGES.dismissed);
+      }
       return;
     }
     const caretHref = chord === 'Alt+Return' ? selectedLinkChip(root.ownerDocument)?.dataset.href : undefined;

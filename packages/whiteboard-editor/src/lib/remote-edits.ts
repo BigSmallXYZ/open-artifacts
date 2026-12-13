@@ -4,13 +4,14 @@
  * they type (their typing then replaces it).
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { tableCellValue, type BoardElement, type ElementId } from '@openartifactsai/whiteboard-core';
 import type { TextEditTarget } from '../state/selection.ts';
 
 export const REMOTE_EDIT_MESSAGES = {
-  typingGone: 'The item you were typing in was deleted by someone else.',
-  onGone: 'The item you were on was deleted by someone else.',
-  overwrite: 'Someone else or the agent changed this item. If you keep typing, your words will replace theirs. If you leave it now, yours may be lost.',
+  typingGone: uiText('The item you were typing in was deleted by someone else.'),
+  onGone: uiText('The item you were on was deleted by someone else.'),
+  overwrite: uiText('Someone else or the agent changed this item. If you keep typing, your words will replace theirs. If you leave it now, yours may be lost.'),
 } as const;
 
 /** How long the overwrite warning shows, ms. */

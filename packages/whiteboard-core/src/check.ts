@@ -8,12 +8,14 @@
  * on its own; info notes are harmless oddities.
  */
 
+import { MEETING_INPUT, MEETING_PATH } from './meeting.ts';
 import { anchoredIds } from './anchors.ts';
 import {
   BOARD_CLAIM_PREFIX,
   BOARD_GRID_PATH,
   BOARD_INKS_PATH,
   BOARD_META_PATH,
+  BOARD_STYLE_PATH,
   BOARD_TIMER_PATH,
   ELEMENTS_COLLECTION,
   MAX_SYNC_BOARD_BYTES,
@@ -32,6 +34,8 @@ import { normalizeStrokeReplay } from './stroke-replay.ts';
 import { BOARD_PAGES_PATH, FIRST_PAGE_ID, isPageId } from './pages.ts';
 import {
   DRAWING_STYLES,
+  TEXT_ALIGNMENTS,
+  MAX_ARROW_BOW,
   ELEMENT_ID_PATTERN,
   MAX_BOARD_ELEMENTS,
   FILL_COLOR_NAMES,
@@ -318,6 +322,10 @@ export function pagesFindings(record: Record<string, unknown>): Array<[BoardChec
 function isKnownPath(path: string): boolean {
   return (
     path === BOARD_META_PATH ||
+    path === BOARD_STYLE_PATH ||
+    path === MEETING_PATH ||
+    MEETING_INPUT.test(path) ||
+    path.startsWith('looks/') ||
     path === BOARD_TIMER_PATH ||
     path === BOARD_INKS_PATH ||
     path === BOARD_GRID_PATH ||
@@ -342,6 +350,9 @@ export function checkBoardDocuments(
   const add = (path: string, level: BoardCheckLevel, message: string): void => void findings.push({ path, level, message });
 
   // The meta document: title and drawing order.
+  const pin = documents.get(BOARD_STYLE_PATH)?.pinnedStyle;
+  if (pin !== undefined && pin !== false && !(DRAWING_STYLES as readonly unknown[]).includes(pin))
+    add(BOARD_STYLE_PATH, 'warning', 'The drawing style is unknown. Choose one of ' + DRAWING_STYLES.join(', ') + '.');
   const meta = documents.get(BOARD_META_PATH);
   const order: unknown[] = Array.isArray(meta?.order) ? meta.order : [];
   if (meta === undefined) {
@@ -408,6 +419,8 @@ export function checkBoardDocuments(
       }
     }
     if (stored?.type === 'arrow') {
+      if (stored.bowAt !== undefined && (typeof stored.bowAt !== 'number' || Math.abs(stored.bowAt - 0.5) > MAX_ARROW_BOW / 2))
+        add(path, 'warning', 'The curve position bowAt should be a number between -0.25 and 1.25.');
       for (const [level, message] of arrowFlowFindings(stored)) add(path, level, message);
     }
     if (raw.type === 'stroke') {
@@ -424,7 +437,27 @@ export function checkBoardDocuments(
     if (element.id !== raw.id) add(path, 'warning', `The id ${raw.id} is taken: the board gives this element the id ${element.id}.`);
     const size = textSizeFinding(stored?.size, element);
     if (size !== undefined) add(path, 'error', size);
+    if (element.type === 'sticker' && stored?.cell !== undefined) {
+      if (!element.cell) add(path, 'warning', 'The sticker needs a table id and a row id to follow a cell.');
+      else {
+        const [id, row] = element.cell;
+        const table = documents.get(`elements/${id}`);
+        if (table?.type !== 'table' || !table.rows || !Object.hasOwn(table.rows, row))
+          add(path, 'warning', 'The referenced table row is missing. The sticker keeps its last location.');
+      }
+    }
     if (element.type === 'table') {
+      const aligns = stored?.aligns;
+      if (aligns !== undefined) {
+        if (!aligns || typeof aligns !== 'object' || Array.isArray(aligns))
+          add(path, 'warning', 'Set aligns to a map of column ids and alignments.');
+        else for (const [col, side] of Object.entries(aligns)) {
+          if (side === '') continue;
+          if (!Object.hasOwn(element.cols, col)) add(path, 'warning', `The column "${col}" in aligns is missing.`);
+          else if (!(TEXT_ALIGNMENTS as readonly unknown[]).includes(side))
+            add(path, 'warning', `Choose left, center, right or an empty string for the alignment of column "${col}".`);
+        }
+      }
       for (const [level, message] of [...tableColumnFindings(stored?.cols, element), ...tableTintFindings(stored?.fills, stored?.heat, element)]) add(path, level, message);
     }
     taken.add(element.id);

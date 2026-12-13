@@ -4,6 +4,7 @@
  * both. On a touch screen the menu is the whole control.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { ChevronDown, Strikethrough, Underline } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { isApplePlatform } from '../lib/tools.ts';
@@ -32,9 +33,9 @@ export interface LineMarksControlProps {
 }
 
 /** The name of the whole control. */
-export const LINE_MARKS_LABEL = 'Underline or strikethrough';
+export const LINE_MARKS_LABEL = uiText('Underline or strikethrough');
 
-const NAMES: Readonly<Record<LineChoice, string>> = { underline: 'Underline', strike: 'Strikethrough' };
+const NAMES: Readonly<Record<LineChoice, string>> = { underline: uiText('Underline'), strike: uiText('Strikethrough') };
 const ICONS: Readonly<Record<LineChoice, ReactNode>> = { underline: <Underline aria-hidden="true" />, strike: <Strikethrough aria-hidden="true" /> };
 
 /** The line the button shows when the text has both or neither: the one pressed last. */

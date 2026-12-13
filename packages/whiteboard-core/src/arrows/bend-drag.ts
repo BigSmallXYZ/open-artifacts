@@ -58,7 +58,7 @@ export const ARROW_LEG_HANDLE_REACH = { fine: 24, coarse: 40 } as const;
 
 /** The arrow without a manual route (no `bends`, `jog` or `bow`). */
 function withoutRoute(arrow: ArrowElement): ArrowElement {
-  const { bends: _bends, jog: _jog, bow: _bow, ...rest } = arrow;
+  const { bends: _bends, jog: _jog, bow: _bow, bowAt: _bowAt, ...rest } = arrow;
   return rest;
 }
 
@@ -260,4 +260,23 @@ export function bowForDraggedHandle(arrow: ArrowElement, dx: number, dy: number,
     else high = tried;
   }
   return Math.round(((low + high) / 2) * 100) / 100 + 0;
+}
+
+/** Project the dragged handle onto the chord as well as its normal.
+ * The half-way snap is in board units, independent of arrow length. */
+export function curveForDraggedHandle(
+  arrow: ArrowElement, dx: number, dy: number, snap: number, board: BoardIndex, layoutBox: ElementLayoutBoxResolver,
+): Pick<ArrowElement, 'bow' | 'bowAt'> | undefined {
+  const geometry = arrowGeometry(arrow, board, layoutBox);
+  if (!geometry || arrowBow(arrow) === undefined) return undefined;
+  const vx = geometry.x2 - geometry.x1, vy = geometry.y2 - geometry.y1;
+  const length = Math.hypot(vx, vy);
+  if (length < 1e-6) return { bow: arrow.bow, bowAt: arrow.bowAt };
+  const shift = (dx * vx + dy * vy) / (length * length);
+  const start = arrow.bow ? (arrow.bowAt ?? 0.5) : 0.5;
+  const fraction = Math.abs(start + shift - 0.5) * length < snap ? 0.5 : start + shift;
+  const bound = MAX_ARROW_BOW / 2;
+  const bowAt = Math.round(Math.min(0.5 + bound, Math.max(0.5 - bound, fraction)) * 1000) / 1000;
+  const bow = bowForDraggedHandle({ ...arrow, bowAt }, dx, dy, snap, board, layoutBox);
+  return bow && bowAt !== 0.5 ? { bow, bowAt } : { bow };
 }

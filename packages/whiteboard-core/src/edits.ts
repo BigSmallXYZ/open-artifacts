@@ -40,7 +40,6 @@ import {
   type BoardContent,
   type BoardElement,
   type ElementId,
-  type HtmlElement,
   type LinkElement,
   type NoteElement,
   type ShapeElement,
@@ -376,14 +375,14 @@ export function setArrowEnds(arrow: ArrowElement, ends: { from?: ArrowEndChoice;
  */
 export function setArrowBends(arrow: ArrowElement, bends: ArrowBends | undefined): ArrowElement {
   const bow = arrowBow(arrow);
-  const { jog: _jog, bends: _bends, bow: _bow, ...rest } = arrow;
-  return normalizeArrow({ ...rest, ...(bends !== undefined ? { bends } : bow !== undefined ? { bow } : {}) });
+  const { jog: _jog, bends: _bends, bow: _bow, bowAt: _bowAt, ...rest } = arrow;
+  return normalizeArrow({ ...rest, ...(bends !== undefined ? { bends } : bow !== undefined ? { bow, ...(bow && arrow.bowAt !== undefined ? { bowAt: arrow.bowAt } : {}) } : {}) });
 }
 
 /** Draws an arrow straight (0) or curved by `bow` instead of by a route; `undefined` goes back to the elbow route. */
-export function setArrowBow(arrow: ArrowElement, bow: number | undefined): ArrowElement {
-  const { jog: _jog, bends: _bends, bow: _bow, ...rest } = arrow;
-  return normalizeArrow({ ...rest, ...(bow !== undefined ? { bow } : {}) });
+export function setArrowBow(arrow: ArrowElement, bow: number | undefined, bowAt?: number): ArrowElement {
+  const { jog: _jog, bends: _bends, bow: _bow, bowAt: _bowAt, ...rest } = arrow;
+  return normalizeArrow({ ...rest, ...(bow !== undefined ? { bow } : {}), ...(bow && bowAt !== undefined && bowAt !== 0.5 ? { bowAt } : {}) });
 }
 
 /** Sets an arrow's end styles. */
@@ -394,7 +393,7 @@ export function setArrowHeads(arrow: ArrowElement, heads: readonly [ArrowHeadKin
 
 /** The arrow's fields in their stored order, absent optional fields dropped. */
 export function normalizeArrow(arrow: ArrowElement): ArrowElement {
-  const { type, id, from, to, fromSide, toSide, jog, bends, bow, head, heads, dash, flow, weight, color, label, locked, groups } = arrow;
+  const { type, id, from, to, fromSide, toSide, jog, bends, bow, bowAt, head, heads, dash, flow, weight, color, label, locked, groups } = arrow;
   return {
     type,
     id,
@@ -405,6 +404,7 @@ export function normalizeArrow(arrow: ArrowElement): ArrowElement {
     ...(jog !== undefined ? { jog } : {}),
     ...(bends !== undefined ? { bends } : {}),
     ...(bow !== undefined ? { bow } : {}),
+    ...(bowAt !== undefined ? { bowAt } : {}),
     head,
     ...(heads !== undefined ? { heads } : {}),
     dash,
@@ -538,7 +538,16 @@ export function reattachCopiedStickers(
   };
   return copies.map((copy): BoardElement => {
     if (copy.type === 'sticker') {
-      const { on: _oldHost, ...unhosted } = copy;
+      const { on: _oldHost, cell, ...unhosted } = copy;
+      const host = cell && copyById.get(idMap.get(cell[0]) ?? '');
+      if (cell && host?.type === 'table') {
+        const [, row, col, x, y] = cell;
+        return {
+          ...unhosted,
+          on: [host.id, host.x, host.y, copy.x, copy.y],
+          cell: col === undefined ? [host.id, row] : x === undefined || y === undefined ? [host.id, row, col] : [host.id, row, col, x, y],
+        };
+      }
       return { ...unhosted, ...hostRecord(copy) };
     }
     if (copy.type === 'stroke') {
@@ -658,19 +667,27 @@ export function pasteElements<T extends BoardContent>(
   cut: PastedCut = {},
 ): { content: T; newIds: ElementId[]; rejoined: ElementId[] } {
   const room = MAX_BOARD_ELEMENTS - content.elements.length;
+  const sameBoard = boards.from === undefined || boards.here === undefined || boards.from === boards.here;
   const granted = embedAccessKeys(content.elements);
+  if (sameBoard && keepState) for (const key of cut.access ?? []) granted.add(key);
   const access = (element: BoardElement): BoardElement => {
     const key = embedAccessKey(element);
-    if (key === undefined || granted.has(key) || (keepState && cut.access?.has(key) === true)) return element;
-    const { board: _board, ...rest } = element as HtmlElement;
-    return rest;
+    if (key === undefined || granted.has(key)) return element;
+    if (element.type === 'link') {
+      const { preview, ...card } = element;
+      return card;
+    }
+    if (element.type === 'html') {
+      const { board, ...widget } = element;
+      return { ...widget, html: widget.html.normalize('NFC') };
+    }
+    return element;
   };
   const { copies, idMap } = copyElements(elements, dx, dy, (element) => access(keepState ? omitAuthorshipFields(element) : copyableElementFields(element)));
   copyArrows(elements, copies, idMap, dx, dy, keepState);
   const complete = keptCopiesRelinked(reattachCopiedStickers(copies, elements, idMap), idMap, room, boards);
   const added = remapCopiedGroups(complete, () => 'new');
   if (added.length === 0) return { content, newIds: [], rejoined: [] };
-  const sameBoard = boards.from === undefined || boards.here === undefined || boards.from === boards.here;
   const kept = new Map([...idMap].filter(([, copy]) => added.some((element) => element.id === copy)));
   const existing = keepState && sameBoard && kept.size > 0 ? followPastedLinks(content.elements, kept) : content.elements;
   const ends = new Map([...content.elements.map((element): [ElementId, ElementId] => [element.id, element.id]), ...kept]);
@@ -690,12 +707,23 @@ export interface PastedCut {
   access?: ReadonlySet<string>;
 }
 
-/** The key of an embed's access to its board (the access with the embed's markup); `undefined` without access. */
+/**
+ * Clipboard data cannot grant capabilities. Match an embed's saved input
+ * too, since its script can use that data to decide what to change. An
+ * interactive card needs the same target, dimensions and editing mode.
+ */
 function embedAccessKey(element: BoardElement): string | undefined {
-  return element.type === 'html' && element.board !== undefined ? `${element.board}\n${element.html}` : undefined;
+  if (element.type === 'html' && element.board) {
+    return JSON.stringify(['html', element.board, element.html, element.state]);
+  }
+  if (element.type === 'link' && element.preview) {
+    const { w, h, editable } = element.preview;
+    return JSON.stringify(['link', element.href, w, h, editable]);
+  }
+  return undefined;
 }
 
-/** The keys of the board access the embeds among `elements` have. */
+/** Local grants to compare against a paste or remember with a cut. */
 export function embedAccessKeys(elements: readonly BoardElement[]): Set<string> {
   return new Set(elements.flatMap((element) => embedAccessKey(element) ?? []));
 }

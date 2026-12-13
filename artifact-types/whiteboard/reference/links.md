@@ -7,12 +7,21 @@ board) from what is on a board.
 back to the board in it, and on the board you add `{"type": "link", "x", "y", "href", "title", "kind"}`,
 a card 320×56, next to that thing (for the whole board, under its title) and covering nothing. `href` is
 the new artifact's address (`open-artifacts://artifact/<id>` under a host) or an `http(s)` URL; `kind` is whiteboard,
-design, design-system, slides, doc, dashboard, motion or web. Give it a `title`: the board can't look one up for
-you. Each artifact gets one card, by its own item: never a second one for an artifact that has a card. Making
+design, design-system, slides, doc, dashboard, motion or web. Supply a fallback `title`. A connected host can show the current title for a local artifact. Each artifact gets one card, by its own item: never a second one for an artifact that has a card. Making
 several, put each card by the item it belongs to, never stacked together or listed somewhere else, so people find
 each one where they would look for it. A link card is wider than a block: move things to make
 room for its 320×56, never resize them. What you make with no such address (a file, another folder) gets no card:
 give its path in your reply instead. If you can't write to the board, say so and give the link in your reply.
+
+## View another artifact in the page
+
+When the host recognises a local document, slide deck, sheet, design, data or motion project, select
+its link card and use **Show in page**. **Show as card** collapses it. Other boards and ordinary web
+addresses stay links. Keep a preview's `w` and `h` under `preview` when you change a title.
+
+The preview starts in view mode. **Allow edits** is for the person using the board. Leave that choice
+alone in agent writes. It still takes permission to edit the linked artifact. A pasted copy with an
+unrecognised source or a different destination needs a new choice.
 
 **Links on the board.** A link can point at an element of the same board: `#element=<id>`. A card
 `{"type": "link", "x", "y", "href": "#element=<id>"}` (320×56, no `kind`; `title` only as a fallback) shows that
