@@ -2,7 +2,8 @@
  * {@link ScrubNumberField}: a number field whose label is dragged sideways
  * to change the value, the way design tools do it.
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useControlLabels } from './control-language.ts';
 import { cn } from './cn.ts';
 import { isComposingKey, shortcutLetter } from './keys.ts';
 import { blurredWithWindow } from './focusables.ts';
@@ -33,6 +34,8 @@ export interface ScrubNumberFieldProps {
   unit?: string;
   /** Other units the user may type (`em`, `rem`); a typed one is passed to `onCommit`. */
   units?: readonly string[];
+  /** Resolve the unit, bounds and step when typed units change the scale (for example, from px to rem). */
+  inputScale?: (typedUnit: string | undefined, arithmetic: boolean) => { unit: string; min?: number; max?: number; step: number };
   min?: number;
   max?: number;
   /** Arrow-key and scrub step (default 1). */
@@ -88,7 +91,7 @@ export interface ScrubNumberFieldProps {
  *   Cmd+S / Ctrl+S commits before the page saves. A comma is a decimal point in a field whose bounds both
  *   lie within 1000 either way (unless it groups thousands, `1,250`); other
  *   text with a comma is no number.
- * - After Enter or a step key, until something is typed, Cmd+Z in the field is
+ * - After Enter, a step or a drag, until something is typed, Cmd+Z in the field is
  *   the page's undo (`data-ui-committed`).
  * - When `min` is zero or more, a minus sign can't start the number: the
  *   key does nothing there, and typed text that starts with one keeps its
@@ -106,6 +109,7 @@ export function ScrubNumberField({
   label,
   unit,
   units,
+  inputScale,
   min,
   max,
   step = 1,
@@ -122,6 +126,8 @@ export function ScrubNumberField({
   onRefuse,
   ...aria
 }: ScrubNumberFieldProps) {
+  const labels = useControlLabels();
+  const { uiText } = labels;
   const big = largeStep ?? step * 10;
   const small = smallStep ?? step / 10;
   const decimals = precision ?? Math.max(stepDecimals(step), stepDecimals(small));
@@ -140,23 +146,19 @@ export function ScrubNumberField({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, mixed, decimals]);
 
-  // An undo from the field puts its value back selected, ready for the next undo or a new value.
-  useEffect(() => {
+  // Wait for React to put the new draft in the input. A frame after a history
+  // change can run before that write, which would then collapse the selection.
+  useLayoutEffect(() => {
     const field = inputRef.current;
-    const view = field?.ownerDocument.defaultView;
-    if (!field || !view || !field.hasAttribute(COMMITTED_FIELD_ATTRIBUTE)) return undefined;
-    const frame = view.requestAnimationFrame(() => {
-      if (field.hasAttribute(COMMITTED_FIELD_ATTRIBUTE) && field.ownerDocument.activeElement === field) field.select();
-    });
-    return () => view.cancelAnimationFrame(frame);
-  }, [value]);
+    if (field?.hasAttribute(COMMITTED_FIELD_ATTRIBUTE) && field.ownerDocument.activeElement === field && !scrubbing) field.select();
+  }, [draft, scrubbing]);
 
   const fit = (v: number) => roundTo(clampNumber(v, min, max), decimals);
   const bounds = { min, max };
-  const tell = (limits: readonly NumberLimit[]) => {
+  const tell = (limits: readonly NumberLimit[], suffix = unit) => {
     if (limits.length === 0) return;
     if (onLimit) return onLimit(limits);
-    if (inputRef.current) noticeFromField<HTMLSpanElement>(inputRef.current, numberLimitMessage(limits, { name: aria['aria-label'], unit, format: (v) => formatNumber(v, decimals) }));
+    if (inputRef.current) noticeFromField<HTMLSpanElement>(inputRef.current, numberLimitMessage(limits, { labels, name: aria['aria-label'], unit: suffix, format: (v) => formatNumber(v, decimals) }));
   };
   /** A leading minus sign the field refuses: on a number, not on arithmetic, which is worked out as typed. */
   const refusedMinus = (text: string) => refusesMinus(bounds) && startsWithMinus(text) && !looksLikeArithmetic(text);
@@ -166,30 +168,33 @@ export function ScrubNumberField({
   };
   const unmarkCommitted = () => inputRef.current?.removeAttribute(COMMITTED_FIELD_ATTRIBUTE);
 
+  const readDraft = (text: string) => {
+    const typed = evaluateNumberInput(text, commaIsDecimal(text, bounds) ? 'decimal' : 'refuse');
+    if (!typed) return null;
+    const suffix = typed.unit;
+    if (suffix !== undefined && suffix !== unit?.toLowerCase() && !units?.some((u) => u.toLowerCase() === suffix)) return null;
+    const scale = inputScale?.(suffix, looksLikeArithmetic(text)) ?? { min, max, step, unit: suffix ?? unit };
+    const changedUnit = scale.unit?.toLowerCase() !== unit?.toLowerCase() ? scale.unit : undefined;
+    return { value: typed.value, scale, changedUnit };
+  };
+
   const commitText = () => {
-    const typedByUser = editing.current;
+    if (!editing.current) return;
     editing.current = false;
     const text = draft.trim();
-    if (!text) {
+    const typed = readDraft(text);
+    if (!typed) {
       setDraft(shown(value));
-      if (typedByUser) onRefuse?.(true);
+      if (!text || (strict && onRefuse)) onRefuse?.(!text);
+      else if (strict && inputRef.current) noticeFromField<HTMLSpanElement>(inputRef.current, notANumberMessage(aria['aria-label'], unit ?? units?.[0], labels));
       return;
     }
-    const typed = evaluateNumberInput(text, commaIsDecimal(text, bounds) ? 'decimal' : 'refuse');
-    const typedUnit = typed?.unit;
-    const allowed = typedUnit === undefined || typedUnit === unit?.toLowerCase() || units?.some((u) => u.toLowerCase() === typedUnit);
-    if (!typed || !allowed) {
-      setDraft(shown(value));
-      if (strict && typedByUser && onRefuse) onRefuse(false);
-      else if (strict && typedByUser && inputRef.current) noticeFromField<HTMLSpanElement>(inputRef.current, notANumberMessage(aria['aria-label'], unit ?? units?.[0]));
-      return;
-    }
-    const settled = settleNumber(typed.value, typedByUser && startsWithMinus(text) && !looksLikeArithmetic(text), bounds);
-    const next = fit(settled.value);
-    const otherUnit = typedUnit !== undefined && typedUnit !== unit?.toLowerCase() ? typedUnit : undefined;
+    const { scale, changedUnit } = typed;
+    const settled = settleNumber(typed.value, startsWithMinus(text) && !looksLikeArithmetic(text), scale);
+    const next = roundTo(settled.value, decimals);
     setDraft(formatNumber(next, decimals));
-    if (next !== value || mixed || otherUnit) onCommit(next, otherUnit);
-    if (typedByUser) tell(limitsKept(settled.limits, next));
+    if (next !== value || mixed || changedUnit !== undefined) onCommit(next, changedUnit);
+    tell(limitsKept(settled.limits, next), scale.unit);
   };
 
   /** Puts `target` (fitted) in the field and commits it. */
@@ -203,7 +208,7 @@ export function ScrubNumberField({
 
   /** Steps from the text being typed, else the value, else {@link stepStart}. */
   const stepBy = (delta: number) => {
-    const typed = editing.current ? evaluateNumberInput(draft, commaIsDecimal(draft, bounds) ? 'decimal' : 'refuse') : null;
+    const typed = editing.current ? readDraft(draft.trim()) : null;
     if (typed === null) {
       settleAt((mixed || value === null ? stepStart(min, max) : value) + delta);
       return;
@@ -211,10 +216,15 @@ export function ScrubNumberField({
     // A step from typed text starts at its number, without a minus sign the field refuses.
     const minusDropped = refusedMinus(draft);
     const from = minusDropped ? Math.abs(typed.value) : typed.value;
-    const next = fit(from + delta);
-    settleAt(next);
-    const held = settleNumber(from, false, bounds).limits;
-    tell([...(minusDropped ? [{ reason: 'no-minus' as const, limit: min ?? 0 }] : []), ...limitsKept(held, next)]);
+    const { scale, changedUnit } = typed;
+    const change = inputScale && step ? (delta / step) * scale.step : delta;
+    const next = roundTo(clampNumber(from + change, scale.min, scale.max), decimals);
+    editing.current = false;
+    setDraft(formatNumber(next, decimals));
+    onChange?.(next);
+    onCommit(next, changedUnit);
+    const held = settleNumber(from, false, scale).limits;
+    tell([...(minusDropped ? [{ reason: 'no-minus' as const, limit: scale.min ?? 0 }] : []), ...limitsKept(held, next)], scale.unit);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -242,7 +252,7 @@ export function ScrubNumberField({
     }
     if (!event.ctrlKey && !event.metaKey && !event.altKey && refusesCharacter(event.key, unit !== undefined || (units?.length ?? 0) > 0)) {
       event.preventDefault();
-      if (!event.repeat) noticeFromField<HTMLSpanElement>(event.currentTarget, characterIgnoredMessage(aria['aria-label']));
+      if (!event.repeat) noticeFromField<HTMLSpanElement>(event.currentTarget, characterIgnoredMessage(aria['aria-label'], labels));
       return;
     }
     const unitStep = event.shiftKey ? big : event.altKey ? small : step;
@@ -313,7 +323,11 @@ export function ScrubNumberField({
     inputRef.current?.focus();
     inputRef.current?.select();
     if (state.travel < pixelsPerStep) return;
-    if (state.current !== state.start || mixed) onCommit(state.current);
+    if (state.current !== state.start || mixed) {
+      editing.current = false;
+      onCommit(state.current);
+      markCommitted();
+    }
   };
 
   const onPointerDown = (event: PointerEvent<HTMLSpanElement>) => {
@@ -376,7 +390,7 @@ export function ScrubNumberField({
         <span
           aria-hidden="true"
           data-scrub-for={inputId}
-          title={title ?? 'Drag to change'}
+          title={title ?? uiText('Drag to change')}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={(event) => endScrub(event.currentTarget, true)}
@@ -402,12 +416,12 @@ export function ScrubNumberField({
         aria-valuenow={numeric}
         aria-valuemin={min}
         aria-valuemax={max}
-        aria-valuetext={mixed ? 'Mixed' : numeric !== undefined ? `${formatNumber(numeric, decimals)}${unit ?? ''}` : undefined}
+        aria-valuetext={mixed ? uiText('Mixed') : numeric !== undefined ? `${formatNumber(numeric, decimals)}${unit ?? ''}` : undefined}
         disabled={disabled}
         value={draft}
-        placeholder={mixed ? 'Mixed' : placeholder}
+        placeholder={mixed ? uiText('Mixed') : placeholder}
         onFocus={(event) => {
-          event.currentTarget.select();
+          if (!editing.current) event.currentTarget.select();
           prepareFieldAnnounce<HTMLSpanElement>(event.currentTarget);
         }}
         onChange={(event) => {
@@ -417,7 +431,8 @@ export function ScrubNumberField({
         }}
         onPointerDown={unmarkCommitted}
         onBlur={(event) => {
-          if (!blurredWithWindow(event.currentTarget)) unmarkCommitted();
+          if (blurredWithWindow(event.currentTarget)) return;
+          unmarkCommitted();
           commitText();
         }}
         onKeyDown={onKeyDown}

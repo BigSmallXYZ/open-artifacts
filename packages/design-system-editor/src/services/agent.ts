@@ -8,6 +8,7 @@
  * data. Only what the viewer typed goes in as their own words.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { fenceUntrusted, type AgentRequest, type AgentSendResult, type AgentStatus } from '@openartifactsai/runtime';
 import { ASK_TOO_LONG, agentResultMessage, askTooLong, sendFailure, watchAgentStatus } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
@@ -79,7 +80,7 @@ export function startPresence(): void {
 
 /** Describes a send result to the viewer. */
 function report(result: AgentSendResult): void {
-  toast.add(agentResultMessage(result, 'this design system', useAgent.getState().status));
+  toast.add(agentResultMessage(result, uiText('this design system'), useAgent.getState().status, { uiText, uiFormat }));
 }
 
 /** Describes what the viewer focused, fenced (names come from the system's files). */
@@ -98,11 +99,11 @@ async function send(
 ): Promise<AgentSendResult | null> {
   const { agent, isOwner } = session();
   if (!isOwner) {
-    toast.add({ title: 'Only the owner can send requests to the agent', description: 'Leave a comment instead.' });
+    toast.add({ title: uiText('Only the owner can send requests to the agent'), description: uiText('Leave a comment instead.') });
     return null;
   }
   if (!agent) {
-    toast.add({ title: 'No agent is connected', description: 'Ask your agent to open this design system again.' });
+    toast.add({ title: uiText('No agent is connected'), description: uiText('Ask your agent to open this design system again.') });
     return null;
   }
   try {
@@ -121,7 +122,7 @@ export async function sendToAgent(message: string): Promise<AgentSendResult | nu
   const text = message.trim();
   if (!text) return null;
   if (askTooLong(text)) {
-    toast.add({ title: ASK_TOO_LONG });
+    toast.add({ title: uiText(ASK_TOO_LONG) });
     return null;
   }
   const focus = useView.getState().focus;
@@ -172,6 +173,8 @@ export const REQUESTS = {
   fromUploads:
     'I uploaded brand files to this design system (fonts in fonts/, files in assets/). Build the tokens, README and cover from them.',
   cover: 'Change the cover of this design system: ',
+  finishImport:
+    'Review this imported design system. Check tokens, components, previews and the README against the sources. Fix broken references, keep intentional local edits and report what changed. When the checks pass, record the completion time as source.upgradedAt.',
   finishSetup:
     'Finish setting up this design system: it has `editing: "off"` in design-system.json. Run the checks, fix what they report (tokens, components, previews, README), then remove `editing` so the page can edit it again. Tell me what you changed.',
   resyncFromCode:

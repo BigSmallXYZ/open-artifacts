@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { ChromeMenu, ChromeMenuItem } from '@openartifactsai/editor-kit/react';
-import { fontSizeChoices } from '../lib/font-sizes.ts';
+import { fontSizeChoices } from '@openartifactsai/ui';
 
 const LABEL = 'Common sizes';
 

@@ -167,7 +167,21 @@ preview rule.
   previews: leave their `@font-face` rules out of `bundle.css`, name the family in `type.families`, and say
   previews fall back.
 
+## Keeping token outputs current
+
+The stylesheet starts with a CSS comment ending in `generated from tokens.json */`.
+A new `api/tokens.md` starts with `<!-- @generated`. Older token cards begin with
+`# Tokens` and the standard sentence about custom properties. Both forms refresh
+when you save or run `generate`. The first line stays intact. A file at either
+path without its identifying text stays as written. Run `check` to find these
+files before reusing the values in another artifact.
+
 ## The preview.html contract
+
+A library of plain HTML and CSS previews can have a `namespace` and no
+`components/bundle.js`. Supply the bundle when the system declares libraries
+or when a preview uses the namespace in a script, refers to a local script
+or includes a custom element. The editor checks the whole set of previews.
 
 A complete small HTML document per component (or just its body: the page wraps it), rendered LIVE in a frame
 (`sandbox="allow-scripts allow-same-origin"`) on the page's origin. Into its `<head>` the page puts a `<base>` at

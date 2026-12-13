@@ -442,13 +442,18 @@ export function assetGroupOf(path: string): { group: string; name: string } {
   return slash === -1 ? { group: 'Other', name: rest } : { group: rest.slice(0, slash), name: rest.slice(slash + 1) };
 }
 
+/** Both live uploads and indexed files address blobs by a 128-bit lowercase hex id. */
+export function isUploadId(value: unknown): value is string {
+  return typeof value === 'string' && value.length === 32 && !/[^0-9a-f]/.test(value);
+}
+
 /** Uploads restored to their logical paths when an exported system has no physical copy. */
 export function indexedUploads(index: SystemIndex): Map<string, AssetRecord> {
   const uploads = new Map<string, AssetRecord>();
   const collect = (entries: Record<string, unknown>, prefix: string) => {
     for (const value of Object.values(entries)) {
       const record = value as AssetRecord | null;
-      if (!record || typeof record.name !== 'string' || !/^[0-9a-f]{32}$/.test(record.blob)) continue;
+      if (!record || typeof record.name !== 'string' || !isUploadId(record.blob)) continue;
       const path = prefix + record.name;
       if (!pathProblem(path) && (path.startsWith('assets/') || path.startsWith('fonts/'))) uploads.set(path, record);
     }

@@ -9,8 +9,8 @@ import { MEDIA_TYPES, mediaTypeOf, withLegacyEnvelope, type FrameDeniedReason } 
 export const MIME: Readonly<Record<string, string>> = MEDIA_TYPES;
 
 /** Media type of a path. */
-export function mimeOf(path: string): string {
-  return mediaTypeOf(path);
+export function mimeOf(path: string, bytes?: Uint8Array): string {
+  return mediaTypeOf(path, bytes);
 }
 
 /** Extension for a media type (for stored blobs). */

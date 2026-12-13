@@ -5,7 +5,7 @@ const KNOWN_EXTENSIONS: ReadonlySet<string> = new Set([
   'png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'avif', 'svg', 'ico', 'bmp',
   'mp4', 'webm', 'mov', 'mp3', 'wav', 'ogg', 'oga', 'opus',
   'woff2', 'woff', 'ttf', 'otf',
-  'pdf', 'zip', 'json', 'lottie', 'docx', 'pptx', 'xlsx', 'fig',
+  'pdf', 'zip', 'json', 'lottie', 'docx', 'pptx', 'xlsx', 'fig', 'msg',
   'md', 'mdx', 'txt', 'css', 'js', 'html',
 ]);
 

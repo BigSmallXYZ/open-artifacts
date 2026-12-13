@@ -8,6 +8,7 @@
  * With `mentions`, `@` opens a list of whom the comment can name (see ../mentions/mention-list.tsx). A comment that mentions the
  * agent goes to it: the checkbox shows ticked and cannot be cleared while the mention is in the text.
  */
+import { useControlLabels } from '@openartifactsai/ui';
 import { useContext, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
 import { Badge, Button, cn, mergeRefs, panelClass, panelVars, PlainEditor, useCdsRoot } from './cds.tsx';
 import { COMMENT_TEXT_BYTES } from '../comments.ts';
@@ -58,15 +59,16 @@ export function CommentComposer({
   onChange,
   onSubmit: submitWith,
   onCancel,
-  placeholder = 'Add your comment',
+  placeholder,
   sendBox,
   busy = false,
   form,
   context,
-  label = 'Comment',
+  label,
   textareaRef,
   mentions,
 }: CommentComposerProps) {
+  const { uiText } = useControlLabels();
   const { dark } = useCdsRoot();
   const inReplyField = useContext(ReplyFieldContext);
   const reply = inReplyField || form === 'reply';
@@ -86,7 +88,7 @@ export function CommentComposer({
     submitWith(text, { send: sends, to: sends && !named.includes(AGENT_KEY) ? [AGENT_KEY, ...named] : named });
   };
   /** The send button says where the comment goes. */
-  const namedFor = sends && sendBox ? { 'aria-label': sendBox.label } : {};
+  const sendLabel = sends && sendBox ? sendBox.label : uiText('Send');
   const empty = value.trim() === '';
   const idle = inReplyField && !busy && empty;
   const footerIdle = idle && hasSendBox;
@@ -155,7 +157,6 @@ export function CommentComposer({
       variant="ghost"
       iconOnly
       icon="ArrowUp"
-      aria-label="Send"
       shortcut="enter"
       disabled={empty && !busy}
       busy={busy}
@@ -166,7 +167,7 @@ export function CommentComposer({
       }}
       className="shrink-0"
       data-cds-part="send"
-      {...namedFor}
+      aria-label={sendLabel}
     />
   );
 
@@ -189,8 +190,8 @@ export function CommentComposer({
           onFocus={field.onCaret}
           onBlur={field.onBlur}
           {...(mentions ? field.aria : {})}
-          placeholder={tagged ? undefined : placeholder}
-          aria-label={label}
+          placeholder={tagged ? undefined : placeholder ?? uiText('Add your comment')}
+          aria-label={label ?? uiText('Comment')}
           maxLength={COMMENT_TEXT_BYTES}
           readOnly={busy}
           aria-disabled={busy || undefined}

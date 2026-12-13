@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { STILL_CSS, stillSvgText } from '../src/lib/still-svg.ts';
+import { STILL_CSS, stillSvgText, stillSvgDataUrl, svgDataUrl, BLANK_SVG } from '../src/lib/still-svg.ts';
 
 const svg = (inner: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${inner}</svg>`;
 const style = `<style xmlns="http://www.w3.org/2000/svg">${STILL_CSS}</style>`;
@@ -67,6 +67,29 @@ describe('still SVG pictures', () => {
   it('reads past comments and namespaced or quoted markup', () => {
     const out = stillSvgText('<?xml version="1.0"?><!-- <animate> --><svg:svg xmlns:svg="http://www.w3.org/2000/svg" data-note="a > b"><svg:rect><svg:animate attributeName="x" values="0;1" dur="1s" repeatCount="indefinite"/></svg:rect></svg:svg>');
     assert.equal(out, `<?xml version="1.0"?><!-- <animate> --><svg:svg xmlns:svg="http://www.w3.org/2000/svg" data-note="a > b">${style}<svg:rect></svg:rect></svg:svg>`);
+  });
+
+  it('holds a visible poster, preserves fragments, handles UTF-8 and keeps static data URLs intact', () => {
+    const body = svg('<text>\u96ea</text><circle r="5" opacity="0"><animate attributeName="opacity" values="0;.8;0" dur="2s" repeatCount="indefinite"/></circle>');
+    for (const url of [svgDataUrl(body), 'data:image/svg+xml;base64,' + Buffer.from(body).toString('base64')]) {
+      const still = stillSvgDataUrl(url + '#mark', { poster: true });
+      assert.ok(still.endsWith('#mark'));
+      const markup = decodeURIComponent(still.slice(still.indexOf(',') + 1));
+      assert.match(markup, /<text>\u96ea<\/text>/);
+      assert.match(markup, /values="\.8"/);
+      assert.doesNotMatch(markup, /0;\.8;0/);
+    }
+    const staticURL = svgDataUrl(svg('<rect width="12" height="6"/>'));
+    assert.equal(stillSvgDataUrl(staticURL), staticURL);
+    assert.equal(stillSvgText('<svg/>'), '<svg/>');
+  });
+
+  it('handles broken encoding without damaging unrelated URLs', () => {
+    for (const bad of ['data:image/svg+xml,%F2', 'data:image/svg+xml;base64,*', 'data:image/svg+xml,missing']) {
+      assert.equal(stillSvgDataUrl(bad), bad);
+      assert.equal(stillSvgDataUrl(bad, { onError: 'blank' }), BLANK_SVG);
+    }
+    assert.equal(stillSvgDataUrl('data:image/png,abc', { onError: 'blank' }), 'data:image/png,abc');
   });
 
   it('leaves text that is not an SVG alone', () => {

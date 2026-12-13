@@ -5,6 +5,7 @@
  * (hex, rgb, hsl, oklch), a text field, the browser's eyedropper, swatches
  * (design tokens) and recent colors, and an optional WCAG contrast check.
  */
+import { useControlLabels } from './control-language.ts';
 import { Popover as BasePopover } from '@base-ui/react/popover';
 import { Pipette, X } from 'lucide-react';
 import {
@@ -128,6 +129,7 @@ export interface ContrastBadgeProps {
  * Renders nothing when either color cannot be read (a `var()`).
  */
 export function ContrastBadge({ color, against, level = 'AA', large = false, onFix, className }: ContrastBadgeProps) {
+  const { uiFormat, uiText } = useControlLabels();
   const ratio = contrastRatio(color, against);
   if (ratio === null) return null;
   const target = contrastTarget(level, large);
@@ -145,16 +147,16 @@ export function ContrastBadge({ color, against, level = 'AA', large = false, onF
         Aa
       </span>
       <span className={cn('min-w-0 flex-1 truncate', passes ? 'text-fg-muted' : 'text-warning')}>
-        {passes ? `Contrast ${shown}` : `Contrast poor, ${shown}`}
+        {passes ? uiFormat`Contrast ${shown}` : uiFormat`Contrast poor, ${shown}`}
       </span>
       <span
         className={cn(
           'shrink-0 rounded px-1 py-px text-[10px] font-semibold',
           passes ? 'bg-accent-soft text-accent' : 'bg-hover text-warning',
         )}
-        title={`WCAG ${level}${large ? ' (large text)' : ''} needs ${target}:1`}
+        title={large ? uiFormat`WCAG ${level} (large text) needs ${target}:1` : uiFormat`WCAG ${level} needs ${target}:1`}
       >
-        {reached === 'Fail' ? 'Fail' : reached}
+        {reached === 'Fail' ? uiText('Fail') : reached}
       </span>
       {fix ? (
         <button
@@ -162,9 +164,9 @@ export function ContrastBadge({ color, against, level = 'AA', large = false, onF
           onClick={() => onFix?.(fix)}
           onKeyDown={preventRepeatedActivation}
           className="shrink-0 rounded px-1 text-accent outline-none hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-          title={`Use ${fix}`}
+          title={uiFormat`Use ${fix}`}
         >
-          Fix
+          {uiText('Fix')}
         </button>
       ) : null}
     </div>
@@ -264,6 +266,7 @@ export function ColorPickerPanel({
   onClear,
   className,
 }: ColorPickerPanelProps) {
+  const { uiText } = useControlLabels();
   const parsed = useMemo(() => (value ? parseColor(value) : null), [value]);
   const [format, setFormat] = useState<ColorFormat>(() => (parsed ? editFormat(parsed.notation) : (formatProp ?? 'hex')));
   /** Notation details kept while the format stays the value's own (commas, hex case). */
@@ -377,7 +380,7 @@ export function ColorPickerPanel({
     <div className={cn('flex w-60 flex-col gap-3', className)}>
       <ColorArea hsva={seen} onDrag={drag} onSettle={settle} />
       <ColorSlider
-        label="Hue"
+        label={uiText('Hue')}
         value={seen.h / 360}
         background="linear-gradient(to right, #f00 0%, #ff0 16.67%, #0f0 33.33%, #0ff 50%, #00f 66.67%, #f0f 83.33%, #f00 100%)"
         thumb={`hsl(${seen.h} 100% 50%)`}
@@ -389,7 +392,7 @@ export function ColorPickerPanel({
       />
       {alpha ? (
         <ColorSlider
-          label="Opacity"
+          label={uiText('Opacity')}
           value={seen.a}
           background={`linear-gradient(to right, transparent, ${solid}), ${CHECKERBOARD}`}
           thumb={formatColor({ ...rgb, a: seen.a }, 'rgb')}
@@ -398,7 +401,7 @@ export function ColorPickerPanel({
           onSettle={(t) => settle({ ...hsva, a: Math.round(t * 100) / 100 })}
         />
       ) : null}
-      <Segmented<ColorFormat> aria-label="Color format" value={parsed || value === null ? format : null} options={FORMAT_OPTIONS} onChange={switchFormat} className="text-[11px]" />
+      <Segmented<ColorFormat> aria-label={uiText('Color format')} value={parsed || value === null ? format : null} options={FORMAT_OPTIONS} onChange={switchFormat} className="text-[11px]" />
       <div className="flex items-center gap-1.5">
         <span
           aria-hidden="true"
@@ -406,7 +409,7 @@ export function ColorPickerPanel({
           style={{ background: `linear-gradient(${formatColor(hsvaToRgba(seen), 'rgb')}, ${formatColor(hsvaToRgba(seen), 'rgb')}), ${CHECKERBOARD}` }}
         />
         <CommitInput
-          aria-label="Color value"
+          aria-label={uiText('Color value')}
           aria-invalid={refused ? true : undefined}
           aria-describedby={refused ? refusedId : undefined}
           value={shownText}
@@ -418,8 +421,8 @@ export function ColorPickerPanel({
         {dropper ? (
           <button
             type="button"
-            aria-label="Pick a color from the screen"
-            title="Pick a color from the screen"
+            aria-label={uiText('Pick a color from the screen')}
+            title={uiText('Pick a color from the screen')}
             onKeyDown={preventRepeatedActivation}
             onClick={() => {
               void new dropper()
@@ -438,8 +441,8 @@ export function ColorPickerPanel({
         {onClear ? (
           <button
             type="button"
-            aria-label="No color"
-            title="No color"
+            aria-label={uiText('No color')}
+            title={uiText('No color')}
             onKeyDown={preventRepeatedActivation}
             onClick={onClear}
             className="flex size-7 shrink-0 items-center justify-center rounded-control text-fg-muted outline-none hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
@@ -467,7 +470,7 @@ export function ColorPickerPanel({
         />
       ) : null}
       {groups.map(([group, items]) => (
-        <SwatchGrid key={group || '_'} title={group || (groups.length > 1 || recentColors.length ? 'Colors' : undefined)} label={group || 'Swatches'}>
+        <SwatchGrid key={group || '_'} title={group || (groups.length > 1 || recentColors.length ? uiText('Colors') : undefined)} label={group || uiText('Swatches')}>
           {items.map((swatch) => (
             <SwatchButton
               key={`${swatch.name}:${swatch.css ?? swatch.value}`}
@@ -480,7 +483,7 @@ export function ColorPickerPanel({
         </SwatchGrid>
       ))}
       {recentColors.length ? (
-        <SwatchGrid title="Recent" label="Recent colors">
+        <SwatchGrid title={uiText('Recent')} label={uiText('Recent colors')}>
           {recentColors.map((color) => (
             <SwatchButton key={color} name={color} color={color} selected={false} onPick={() => pickSwatch({ value: color })} />
           ))}
@@ -509,6 +512,7 @@ const THUMB = 'pointer-events-none absolute size-3.5 -translate-x-1/2 -translate
 
 /** The saturation (x) / brightness (y) area at the current hue. */
 function ColorArea({ hsva, onDrag, onSettle }: { hsva: Hsva; onDrag: (next: Hsva) => void; onSettle: (next: Hsva) => void }) {
+  const { uiText } = useControlLabels();
   const last = useRef(hsva);
   last.current = hsva;
   const at = (event: PointerEvent<HTMLDivElement>) => {
@@ -536,7 +540,7 @@ function ColorArea({ hsva, onDrag, onSettle }: { hsva: Hsva; onDrag: (next: Hsva
     <div
       role="slider"
       tabIndex={0}
-      aria-label="Saturation and brightness"
+      aria-label={uiText('Saturation and brightness')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(hsva.s * 100)}
@@ -758,10 +762,11 @@ export function ColorPicker({
   'aria-describedby': describedBy,
   ...panel
 }: ColorPickerProps) {
+  const { uiFormat, uiText } = useControlLabels();
   const { value, fallback, swatches } = panel;
   const label = panel['aria-label'];
   const token = value ? swatches?.find((swatch) => swatch.css === value || (swatch.css === undefined && swatch.value === value)) : undefined;
-  const text = mixed ? 'Mixed' : value === null ? placeholder : (token?.name ?? value);
+  const text = mixed ? uiText('Mixed') : value === null ? placeholder : (token?.name ?? value);
   const alphaText = (() => {
     if (mixed || !value) return null;
     const a = parseColor(value)?.rgba.a;
@@ -804,7 +809,7 @@ export function ColorPicker({
       <BasePopover.Trigger render={element} disabled={disabled} onKeyDown={preventRepeatedActivation} />
       <BasePopover.Portal>
         <BasePopover.Positioner side={side} align={align} sideOffset={6} collisionPadding={8} className="z-[1000]">
-          <BasePopover.Popup ref={handoffRef} aria-label={`${label} color`} className={cn(POPUP_CLASS, 'p-3')}>
+          <BasePopover.Popup ref={handoffRef} aria-label={uiFormat`${label} color`} className={cn(POPUP_CLASS, 'p-3')}>
             <ColorPickerPanel {...panel} value={mixed ? null : value} />
           </BasePopover.Popup>
         </BasePopover.Positioner>

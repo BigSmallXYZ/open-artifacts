@@ -68,6 +68,8 @@ export interface MenuProps {
   align?: 'start' | 'center' | 'end';
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Restore the text selection in an editor instead of focusing the trigger. */
+  finalFocus?: BaseMenu.Popup.Props['finalFocus'];
   /**
    * Whether the open menu holds the page (outside clicks and scrolling blocked, focus kept in it). Left out: as a
    * menu does by default.
@@ -89,7 +91,7 @@ function pointAnchor(at: { x: number; y: number }): { getBoundingClientRect: () 
  * Space typed mid-search is part of the search). A held Enter or Space
  * presses the trigger and each row once.
  */
-export function Menu({ trigger, children, side = 'bottom', align = 'start', open, onOpenChange, modal, at, onPopupWheel }: MenuProps) {
+export function Menu({ trigger, children, side = 'bottom', align = 'start', open, onOpenChange, finalFocus, modal, at, onPopupWheel }: MenuProps) {
   const handoffRef = useEscapeHandoffRef();
   const { tree, popupProps } = useMenuShortcutPopup();
   const x = at?.x;
@@ -110,6 +112,7 @@ export function Menu({ trigger, children, side = 'bottom', align = 'start', open
         <BaseMenu.Positioner side={side} align={align} sideOffset={anchor === undefined ? 6 : 2} className="z-[1000]" {...(anchor === undefined ? {} : { anchor })}>
           <BaseMenu.Popup
             ref={handoffRef}
+            finalFocus={finalFocus}
             className={POPUP_CLASS}
             {...popupProps}
             onFocus={(event) => landing.focused(event.currentTarget, event.target, event.relatedTarget)}

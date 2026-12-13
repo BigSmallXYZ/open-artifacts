@@ -4,6 +4,7 @@
  * Pure; the editor shows the message (a toast).
  */
 
+import { plainLabels, type MessageLabels } from './messages.ts';
 import type { AgentCapability, AgentSendResult, AgentSessionInfo, AgentStatus, SelectionSnapshot } from '@openartifactsai/runtime';
 
 /** What {@link selectionSnapshotOf} takes: the selection as the request's `text` names it, taken when Send is pressed. */
@@ -65,20 +66,24 @@ export function agentResultMessage(
   result: Pick<AgentSendResult, 'status' | 'reason' | 'drafted'>,
   subject: string,
   agent?: Pick<AgentStatus, 'name' | 'wakesIdle'>,
+  labels?: MessageLabels,
 ): AgentResultMessage {
+  const { uiText, uiFormat } = labels ?? plainLabels;
   switch (result.status) {
     case 'delivered':
-      return result.drafted ? { title: draftedText(agent?.name).sent } : { title: 'Sent to the agent' };
+      return result.drafted
+        ? { title: labels ? uiFormat`It is in the ${agent?.name?.trim() || uiText('agent')} conversation now: send it there.` : draftedText(agent?.name).sent }
+        : { title: uiText('Sent to the agent') };
     case 'queued':
       if (agent?.wakesIdle === false) {
-        const name = agent.name || 'The agent';
-        return { title: `Queued for ${name}`, description: `${name} gets it on its next turn. If it is idle, send it a message there to start one.` };
+        const name = agent.name || uiText('The agent');
+        return { title: uiFormat`Queued for ${name}`, description: uiFormat`${name} gets it on its next turn. If it is idle, send it a message there to start one.` };
       }
-      return { title: 'Queued for the agent', description: `It will see the request the next time it checks ${subject}.` };
+      return { title: uiText('Queued for the agent'), description: uiFormat`It will see the request the next time it checks ${subject}.` };
     case 'staged':
-      return { title: 'Request prepared', description: 'Your agent will ask before acting on it.' };
+      return { title: uiText('Request prepared'), description: uiText('Your agent will ask before acting on it.') };
     default:
-      return { title: 'Could not reach the agent', description: result.reason ?? 'Try again, or copy your request into the conversation.' };
+      return { title: uiText('Could not reach the agent'), description: result.reason ?? uiText('Try again, or copy your request into the conversation.') };
   }
 }
 
@@ -87,14 +92,15 @@ export function agentResultMessage(
  * app), then the model with its effort (`“Fix the header” · Gemini 4 Carbon (High)`); `tip` says each part on a line of
  * its own. `null` when the status names no session (a guest's page, a host that does not say).
  */
-export function agentSessionLine(session: AgentSessionInfo | null | undefined): { text: string; tip: string } | null {
+export function agentSessionLine(session: AgentSessionInfo | null | undefined, labels?: MessageLabels): { text: string; tip: string } | null {
   if (!session) return null;
+  const { uiText, uiFormat } = labels ?? plainLabels;
   const { app, title, model, effort } = session;
   const where = title ? `“${title}”` : app;
-  const what = model ? (effort ? `${model} (${effort})` : model) : effort ? `Effort: ${effort}` : undefined;
+  const what = model ? (effort ? `${model} (${effort})` : model) : effort ? uiFormat`Effort: ${effort}` : undefined;
   const text = [where, what].filter(Boolean).join(' · ');
   if (!text || (!title && !model && !effort)) return null;
-  const tip = [title ? `${app ? `${app} session` : 'Session'}: ${title}` : app, model ? `Model: ${model}` : undefined, effort ? `Effort: ${effort}` : undefined].filter(Boolean).join('\n');
+  const tip = [title ? `${app ? uiFormat`${app} session` : uiText('Session')}: ${title}` : app, model ? uiFormat`Model: ${model}` : undefined, effort ? uiFormat`Effort: ${effort}` : undefined].filter(Boolean).join('\n');
   return { text, tip };
 }
 

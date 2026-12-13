@@ -22,3 +22,4 @@ export * from './doc-api.ts';
 export * from './shell.ts';
 export * from './untrusted.ts';
 export * from './sample.ts';
+export { isSavedMessage, mediaTypeOf } from '@openartifactsai/protocol';

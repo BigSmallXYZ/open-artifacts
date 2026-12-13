@@ -8,7 +8,8 @@ import { errorToast, toast } from '@openartifactsai/ui';
 import { ApiError, answerOf, api, errorText, subscribeLibraryEvents } from '../lib/api.ts';
 import { folderListHref, openingFolder, readingFolder } from '../home/folder-address.ts';
 import { rememberTrash } from '../lib/trash-notice.ts';
-import { copyText, fileNameOf } from '../lib/format.ts';
+import { archiveName, archiveSummary, ARCHIVE_BUFFER, readArchive } from '../lib/archive.ts';
+import { bytesText, copyText, fileNameOf } from '../lib/format.ts';
 import { t, type MessageKey } from '../lib/i18n.ts';
 import { thumbnailProblem, wordsProblem } from '../lib/thumbnail-picture.ts';
 import {
@@ -912,17 +913,24 @@ class ArchiveRefused extends Error {}
  * Downloads the artifact's folder as a zip (the Export tab's last row): a
  * `HEAD` first, so a folder that will not zip (too large, or a type that
  * cannot) says so here instead of in the browser's download list; then a
- * plain link, which the browser streams to disk however large it is.
+ * plain link for large folders, with progress and cancellation while a
+ * bounded design system archive is being prepared.
  */
 export async function downloadArchive(): Promise<void> {
   if (zipping) return;
   zipping = true;
   const boot = bootOf();
   const url = api.archiveUrl(boot.id);
+  const control = new AbortController();
+  const signal = control.signal;
+  const progress = boot.type === 'design-system' ? toast.add({
+    title: t('archivePreparing'), timeout: 0,
+    actionProps: { children: t('archiveCancel'), onClick: () => control.abort() },
+  }) : null;
   try {
     let head: Response;
     try {
-      head = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+      head = await fetch(url, { method: 'HEAD', cache: 'no-store', signal });
     } catch (error) {
       throw new Error(t('archiveFailed', { error: errorText(error) }));
     }
@@ -931,24 +939,57 @@ export async function downloadArchive(): Promise<void> {
       if (head.status === 409) throw new ArchiveRefused(t('archiveUnsupported', { type: boot.typeTitle }));
       // A HEAD has no body: the site's refusal (a plugin's sentence) is read from a GET, refused just as early.
       if (head.status === 403) {
-        const refusal = await fetch(url, { cache: 'no-store' }).then((response) => response.json() as Promise<{ message?: unknown }>).catch(() => null);
+        const refusal = await fetch(url, { cache: 'no-store', signal }).then((response) => response.json() as Promise<{ message?: unknown }>).catch(() => null);
         if (typeof refusal?.message === 'string' && refusal.message) throw new ArchiveRefused(refusal.message);
       }
       throw new Error(t('archiveFailed', { error: `HTTP ${head.status}` }));
     }
+    const name = archiveName(fileNameOf(head.headers.get('Content-Disposition')));
+    const estimate = progress ? archiveSummary(head.headers) : null;
+    let blob: Blob | undefined;
+    let count: number | undefined;
+    let omitted = estimate?.omitted ?? 0;
+    if (progress && estimate && estimate.bound <= ARCHIVE_BUFFER) {
+      const answer = await fetch(url, { cache: 'no-store', signal });
+      if (!answer.ok) throw new Error(t('archiveFailed', { error: `HTTP ${answer.status}` }));
+      const latest = archiveSummary(answer.headers) ?? estimate;
+      let next = 0;
+      const result = await readArchive(answer, (bytes) => {
+        const now = performance.now();
+        if (now < next) return;
+        next = now + 150;
+        toast.update(progress, { title: t('archiveReceiving', { size: bytesText(bytes) }) });
+      });
+      if (!result) throw new Error(t('archiveIncomplete'));
+      count = result.files;
+      omitted = latest.omitted + Math.max(0, latest.files - result.files);
+      blob = result.blob;
+    }
+    signal.throwIfAborted();
     const link = document.createElement('a');
-    link.href = url;
-    link.download = '';
+    const href = blob ? URL.createObjectURL(blob) : url;
+    link.href = href;
+    link.download = blob ? name : '';
     link.style.display = 'none';
     document.body.append(link);
-    link.click();
-    link.remove();
-    toast.add({ title: t('archiveStarted', { name: fileNameOf(head.headers.get('Content-Disposition')) || 'folder.zip' }), description: t('archiveHint') });
+    try {
+      link.click();
+    } finally {
+      link.remove();
+      if (blob) setTimeout(() => URL.revokeObjectURL(href), 60_000);
+    }
+    const description = [
+      count === undefined ? '' : t('archiveFiles', { count }),
+      omitted ? t('archiveOmitted', { count: omitted }) : t('archiveHint'),
+    ].filter(Boolean).join(' ');
+    toast.add({ title: t('archiveStarted', { name }), description, ...(omitted ? { type: 'warning', timeout: 0 } : {}) });
   } catch (error) {
+    if (signal.aborted) return notify(t('archiveCancelled'));
     // A refusal says why and what to do instead; anything else is a download that broke.
     if (error instanceof ArchiveRefused) notify(error.message);
     else toast.add({ title: errorText(error), type: 'error' });
   } finally {
+    if (progress) toast.close(progress);
     zipping = false;
   }
 }

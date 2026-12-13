@@ -341,7 +341,7 @@ export class HistoryHost {
         const sha = this.history.stateAt(n)?.get(path);
         const bytes = sha ? this.history.read(sha) : null;
         if (!sha || !bytes) throw new HttpError(404, 'not_found', `${path} did not exist after version ${n}.`);
-        send(res, 200, bytes, path.startsWith(DOC_PREFIX) ? 'application/json; charset=utf-8' : mimeOf(path), { [SHA_HEADER]: sha, 'cache-control': 'no-store' });
+        send(res, 200, bytes, path.startsWith(DOC_PREFIX) ? 'application/json; charset=utf-8' : mimeOf(path, bytes), { [SHA_HEADER]: sha, 'cache-control': 'no-store' });
         return true;
       }
       case API.historyDiff: {
