@@ -5,6 +5,7 @@
 
 
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { MessageCircle } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { CommentThread } from '@openartifactsai/runtime';
@@ -12,7 +13,8 @@ import { AllComments, CommentComposer, CommentPopover, CommentsLayer, ThreadCard
 import { cn } from '@openartifactsai/ui';
 import type { Focus } from '../state/view.ts';
 import { useAgent } from '../services/agent.ts';
-import { anchorLabel, parseAnchor, serializeAnchor, threadsByAnchor, type SystemAnchor } from '../lib/comment-anchors.ts';
+import { itemLabel } from '../i18n/items.ts';
+import { parseAnchor, serializeAnchor, threadsByAnchor, type SystemAnchor } from '../lib/comment-anchors.ts';
 import { canComment, closeComments, openComments, systemComments, useCommentScope, useComments } from '../services/comments.ts';
 import { maybeSession } from '../services/session.ts';
 
@@ -44,8 +46,8 @@ export function CommentBadge({ focus, className }: { focus: Focus; className?: s
       type="button"
       data-comment-badge={key}
       data-comment-parked={parked ? '' : undefined}
-      aria-label={parked ? 'Your draft comment' : count ? `${count} comments on ${anchorLabel(focus)}` : `Comment on ${anchorLabel(focus)}`}
-      title={parked ? 'Your draft comment' : count ? `${count} open ${count === 1 ? 'comment' : 'comments'}` : 'Comment'}
+      aria-label={parked ? uiText('Your draft comment') : count ? uiFormat`${count} comments on ${itemLabel(focus)}` : uiFormat`Comment on ${itemLabel(focus)}`}
+      title={parked ? uiText('Your draft comment') : count ? (count === 1 ? uiText('1 open comment') : uiFormat`${count} open comments`) : uiText('Comment')}
       onClick={(event) => {
         event.stopPropagation();
         if (canStart || parked) openComments(focus);
@@ -150,7 +152,7 @@ export function CommentsOverlay(): ReactNode {
           <ItemCards scope={scope} agent={agent} />
         </CommentsLayer>
       ) : null}
-      <AllComments comments={systemComments} agent={agent} top={TOP} hint="Turn on Comments, then select a token, text style, component, asset or section." />
+      <AllComments comments={systemComments} agent={agent} top={TOP} hint={uiText('Turn on Comments, then select a token, text style, component, asset or section.')} />
     </>
   );
 }

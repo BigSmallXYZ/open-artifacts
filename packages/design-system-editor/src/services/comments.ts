@@ -13,6 +13,8 @@
  * `SystemAnchor` uses it for the whole system.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
+import { itemLabel } from '../i18n/items.ts';
 import { canSendComment, createComments } from '@openartifactsai/editor-kit';
 import type { CommentThread, JsonRecord } from '@openartifactsai/runtime';
 import { toast } from '@openartifactsai/ui';
@@ -47,10 +49,12 @@ function showItem(anchor: SystemAnchor): void {
 }
 
 export const systemComments = createComments<CommentTarget>({
+  labels: { uiText, uiFormat },
   notify: (message) => toast.add(message),
   parse: (text) => ({ anchor: parseAnchor(text) }),
   serialize: (target) => serializeAnchor(target.anchor),
   label: (target) => anchorLabel(target.anchor),
+  displayLabel: (target) => itemLabel(target.anchor),
   location: (target) => locationOf(target.anchor),
   // A row of the "All comments" panel: the item comes into view with its cards beside its badge.
   reveal(target) {
@@ -63,9 +67,9 @@ export const systemComments = createComments<CommentTarget>({
   },
   canSendToAgent: () => canSendComment(maybeSession(), useAgent.getState().status),
   canRemove: () => maybeSession()?.canRemoveComments ?? false,
-  agentName: () => useAgent.getState().status.name || 'the agent',
+  agentName: () => useAgent.getState().status.name || uiText('the agent'),
   agentWakesIdle: () => useAgent.getState().status.wakesIdle,
-  noun: 'design system',
+  noun: uiText('design system'),
   maxThreads: 500,
   // The whole system: written from the "All comments" panel, its card beside the panel.
   wholeArtifact: () => ({ anchor: null }),

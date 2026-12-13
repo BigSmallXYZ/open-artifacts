@@ -12,6 +12,8 @@
  * reader hears about them. No DOM.
  */
 
+import { plainControlLabels, type ControlLabels } from './control-text.ts';
+
 /* --------------------------------- reading --------------------------------- */
 
 /** A field's bounds. */
@@ -73,7 +75,7 @@ export function readTypedNumber(text: string, decimal = '.'): number | null {
 
 /**
  * Carried by a number field while nothing was typed in it since its value
- * was committed with Return or stepped with a key: undo there is the page's
+ * was committed by Return, a step or a scrub: undo there is the page's
  * (it takes back that change), not the field's own text undo.
  */
 export const COMMITTED_FIELD_ATTRIBUTE = 'data-ui-committed';
@@ -204,28 +206,36 @@ export function limitsKept(limits: readonly NumberLimit[], kept: number | null):
 /* --------------------------------- words ---------------------------------- */
 
 /** The field's name in a sentence: its accessible name, or "This field". */
-function fieldSubject(name: string | undefined): string {
-  return name?.trim() || 'This field';
+function fieldSubject(name: string | undefined, { uiText }: ControlLabels): string {
+  return name?.trim() || uiText('This field');
 }
 
 /** Said when a field that takes no negative numbers drops a minus sign (typed, pasted, or pressed). */
-export function minusIgnoredMessage(name?: string): string {
-  return `Minus sign ignored. ${fieldSubject(name)} doesn’t take negative numbers.`;
+export function minusIgnoredMessage(name?: string, labels = plainControlLabels): string {
+  const { uiFormat } = labels;
+  return uiFormat`Minus sign ignored. ${fieldSubject(name, labels)} doesn\u2019t take negative numbers.`;
 }
 
 /** Said when a typed value was held at a bound; `shown` is the bound as the field writes it, with its unit. */
-export function heldAtLimitMessage(reason: 'max' | 'min', shown: string, name?: string): string {
-  return `Changed to ${shown}. ${fieldSubject(name)} can’t go ${reason === 'max' ? 'higher' : 'lower'}.`;
+export function heldAtLimitMessage(reason: 'max' | 'min', shown: string, name?: string, labels = plainControlLabels): string {
+  const { uiFormat } = labels;
+  const field = fieldSubject(name, labels);
+  return reason === 'max'
+    ? uiFormat`Changed to ${shown}. ${field} can\u2019t go higher.`
+    : uiFormat`Changed to ${shown}. ${field} can\u2019t go lower.`;
 }
 
 /** Said when the text committed is no number, so nothing changed. */
-export function notANumberMessage(name?: string, unit?: string): string {
-  return `Nothing changed. ${fieldSubject(name)} takes a number ${unit ? `in ${unit}` : 'only'}.`;
+export function notANumberMessage(name?: string, unit?: string, labels = plainControlLabels): string {
+  const { uiFormat } = labels;
+  const field = fieldSubject(name, labels);
+  return unit ? uiFormat`Nothing changed. ${field} takes a number in ${unit}.` : uiFormat`Nothing changed. ${field} takes a number only.`;
 }
 
 /** Said when a key types a character a number field never takes. */
-export function characterIgnoredMessage(name?: string): string {
-  return `Character ignored. ${fieldSubject(name)} takes only numbers.`;
+export function characterIgnoredMessage(name?: string, labels = plainControlLabels): string {
+  const { uiFormat } = labels;
+  return uiFormat`Character ignored. ${fieldSubject(name, labels)} takes only numbers.`;
 }
 
 /** Characters a number field may take somewhere in what is typed: digits, decimal and group marks, signs, parentheses, spaces. */
@@ -242,6 +252,7 @@ export function refusesCharacter(key: string, units: boolean): boolean {
 
 /** How a message names the field and writes a value. */
 export interface NumberLimitWording {
+  labels?: ControlLabels;
   /** The field's name (its accessible name); "This field" without one. */
   name?: string;
   /** The unit written after the value, after a space. */
@@ -261,7 +272,7 @@ export function numberLimitMessage(limits: readonly NumberLimit[], wording: Numb
   const format = wording.format ?? ((value: number) => new Intl.NumberFormat().format(value));
   const shown = (value: number) => (wording.unit ? `${format(value)} ${wording.unit}` : format(value));
   return limits
-    .map((limit) => (limit.reason === 'no-minus' ? minusIgnoredMessage(wording.name) : heldAtLimitMessage(limit.reason, shown(limit.limit), wording.name)))
+    .map((limit) => (limit.reason === 'no-minus' ? minusIgnoredMessage(wording.name, wording.labels) : heldAtLimitMessage(limit.reason, shown(limit.limit), wording.name, wording.labels)))
     .join(' ');
 }
 

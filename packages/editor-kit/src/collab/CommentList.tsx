@@ -13,14 +13,14 @@
 
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { isComposingKey } from '@openartifactsai/ui';
+import { isComposingKey, useControlLabels } from '@openartifactsai/ui';
 import type { CommentThread } from '@openartifactsai/runtime';
 import { Button, CheckboxMark, cn, Icon, MENU_ITEM, Menu, MenuPopup, panelClass, panelVars, RobotGlyph, Tooltip, useCdsRoot, type MenuItemSpec } from './cds/cds.tsx';
 import { Actions, Comment, CommentCard, DeleteConfirm, MoreMenu, ResolveAction, useLayerMenu } from './cds/comment-card.tsx';
 import { CommentsLayer } from './cds/layer.tsx';
 import { commentMarkdown } from './cds/markdown.tsx';
 import { sentMentionNames } from './mentions.ts';
-import { commentAgo } from './cds/time.ts';
+import { commentAgo } from './time.ts';
 import { WAIT_FOR_STATUS_CHANGE, type ComposeRefusal, type CommentsController } from './comments.ts';
 import { CommentComposer, CommentPopover, ThreadCard, type AgentBadge } from './CommentViews.tsx';
 
@@ -33,14 +33,14 @@ export const ALL_COMMENTS_RIGHT = PANEL_WIDTH + PANEL_GAP * 2;
 const WHOLE_CARD_WIDTH = 330;
 
 /** Why "Add comment" did not open the composer, said under it while the reason holds. */
-const COMPOSE_REFUSED: Record<ComposeRefusal, string> = {
-  posting: 'Wait until the comment finishes posting.',
-  writing: 'Finish or discard the comment you’re writing first.',
-  editing: 'Finish or discard the comment you’re editing first.',
-};
+function composeRefused(uiText: (word: string) => string): Record<ComposeRefusal, string> {
+  return {
+    posting: uiText('Wait until the comment finishes posting.'),
+    writing: uiText('Finish or discard the comment you\u2019re writing first.'),
+    editing: uiText('Finish or discard the comment you\u2019re editing first.'),
+  };
+}
 /** The empty panel's line when it has a composer. */
-const EMPTY_WITH_COMPOSER = 'Add a comment on the whole artifact, or press the comment button to comment on a specific spot.';
-
 /** A part of the artifact the panel lists comments under (a chapter of a film): its name and a word on where it is. */
 export interface CommentPage {
   id: string;
@@ -161,6 +161,7 @@ function useOpenPageInView(panel: { current: HTMLElement | null }, open: string 
 }
 
 function Panel<A>({ comments, agent, top, hint, fill, pages }: Required<Omit<AllCommentsProps<A>, 'hint' | 'pages'>> & { hint?: string; pages: CommentPages<A> | null }): ReactNode {
+  const { uiText, uiFormat } = useControlLabels();
   const { dark } = useCdsRoot();
   const threads = comments.store((s) => s.threads);
   const showResolved = comments.store((s) => s.showResolved);
@@ -190,7 +191,7 @@ function Panel<A>({ comments, agent, top, hint, fill, pages }: Required<Omit<All
   return (
     <section
       ref={panel}
-      aria-label="All comments"
+      aria-label={uiText('All comments')}
       data-comments-panel=""
       className={cn(panelClass(true), 'fixed flex flex-col text-body text-primary')}
       style={{
@@ -214,9 +215,9 @@ function Panel<A>({ comments, agent, top, hint, fill, pages }: Required<Omit<All
       }}
     >
       <div className="flex shrink-0 items-center gap-xs" style={{ padding: '10px 10px 6px 16px' }}>
-        <span className="min-w-0 flex-1 truncate font-medium">All comments</span>
+        <span className="min-w-0 flex-1 truncate font-medium">{uiText('All comments')}</span>
         <FilterMenu showResolved={showResolved} onShowResolved={(next) => comments.store.getState().setShowResolved(next)} />
-        <Button variant="ghost" iconOnly aria-label="Close" icon={<Icon name="X" size="sm" />} onClick={close} />
+        <Button variant="ghost" iconOnly aria-label={uiText('Close')} icon={<Icon name="X" size="sm" />} onClick={close} />
       </div>
       {compose ? (
         composing ? (
@@ -235,11 +236,11 @@ function Panel<A>({ comments, agent, top, hint, fill, pages }: Required<Omit<All
         ) : (
           <div className="flex shrink-0 flex-col items-start gap-xs" style={{ padding: '0 12px 8px' }}>
             <Button data-comments-compose="" data-size="sm" variant="secondary" onClick={startComposing}>
-              Add comment
+              {uiText('Add comment')}
             </Button>
             {refused && refusal ? (
               <span role="status" data-comments-compose-refused="" className="text-caption text-secondary">
-                {COMPOSE_REFUSED[refusal]}
+                {composeRefused(uiText)[refusal]}
               </span>
             ) : null}
           </div>
@@ -249,19 +250,21 @@ function Panel<A>({ comments, agent, top, hint, fill, pages }: Required<Omit<All
       <div className={cn('flex min-h-0 flex-col gap-xs overflow-y-auto [--cds-comment-card-bg:var(--cds-surface-2)]', fill && 'flex-1')} style={{ padding: '0 12px 12px' }}>
         {all.length === 0 ? (
           <div data-comments-empty="" className="flex flex-1 flex-col items-center justify-center gap-xs px-lg text-center" style={{ paddingBlock: 'var(--cds-pad-xl)' }}>
-            <span className="text-body font-medium text-secondary">No comments yet</span>
+            <span className="text-body font-medium text-secondary">{uiText('No comments yet')}</span>
             <span className="text-caption text-muted">
-              {compose ? EMPTY_WITH_COMPOSER : comments.canComment() ? (hint ?? 'Press the comment button, then click anywhere on the artifact to add one.') : 'Only people with comment access can add one.'}
+              {compose ? uiText('Add a comment on the whole artifact, or press the comment button to comment on a specific spot.')
+                : comments.canComment() ? (hint ?? uiText('Press the comment button, then click anywhere on the artifact to add one.'))
+                  : uiText('Only people with comment access can add one.')}
             </span>
           </div>
         ) : shown.length === 0 ? (
           <span data-comments-filtered-empty="" className="px-lg text-center text-caption text-muted" style={{ paddingBlock: 'var(--cds-pad-xl)' }}>
-            No open comments.
+            {uiText('No open comments.')}
             {resolved > 0 ? (
               <>
                 {' '}
                 <button type="button" className="cds-text-link cds-text-link-underline inline text-inherit" onClick={() => comments.store.getState().setShowResolved(true)}>
-                  {`Show ${resolved} resolved`}
+                  {uiFormat`Show ${resolved} resolved`}
                 </button>
               </>
             ) : null}
@@ -320,11 +323,12 @@ function FilterGlyph(): ReactNode {
 }
 
 function FilterMenu({ showResolved, onShowResolved }: { showResolved: boolean; onShowResolved(on: boolean): void }): ReactNode {
+  const { uiText } = useControlLabels();
   const [open, setOpen] = useLayerMenu();
   return (
     <Menu.Root open={open} onOpenChange={setOpen} modal={false}>
       <Tooltip content="Filter" disabled={open}>
-        <Menu.Trigger render={<Button variant="ghost" iconOnly tooltip={false} aria-label="Filter" icon={<FilterGlyph />} />} />
+        <Menu.Trigger render={<Button variant="ghost" iconOnly tooltip={false} aria-label={uiText('Filter')} icon={<FilterGlyph />} />} />
       </Tooltip>
       <MenuPopup align="end">
         <BaseMenu.CheckboxItem
@@ -334,7 +338,7 @@ function FilterMenu({ showResolved, onShowResolved }: { showResolved: boolean; o
           className={cn(MENU_ITEM, 'group/cb text-primary data-[highlighted]:bg-fill-ghost-hover')}
         >
           <CheckboxMark />
-          <span className="min-w-0 flex-1 truncate">Show resolved</span>
+          <span className="min-w-0 flex-1 truncate">{uiText('Show resolved')}</span>
         </BaseMenu.CheckboxItem>
       </MenuPopup>
     </Menu.Root>
@@ -347,12 +351,13 @@ function FilterMenu({ showResolved, onShowResolved }: { showResolved: boolean; o
  * says so instead of sending again.
  */
 function SendAll<A>({ comments, agent, threads }: { comments: CommentsController<A>; agent: AgentBadge; threads: readonly CommentThread[] }): ReactNode {
+  const { uiFormat } = useControlLabels();
   const [sending, setSending] = useState(false);
   const [justSent, setJustSent] = useState(false);
   const open = threads.filter((t) => t.status === 'open' && t.messages.some((m) => m.author.kind === 'person'));
   if (!comments.canSendToAgent() || !agent.available || open.length === 0) return null;
   const nothingNew = !open.some((t) => comments.canSendThread(t));
-  const reason = nothingNew ? (justSent ? `These comments were just sent to ${agent.name}.` : `${agent.name} has every comment.`) : undefined;
+  const reason = nothingNew ? (justSent ? uiFormat`These comments were just sent to ${agent.name}.` : uiFormat`${agent.name} has every comment.`) : undefined;
   return (
     <div className="flex shrink-0 flex-col items-end gap-sm" style={{ padding: '0 12px 8px' }}>
       <Tooltip content={reason} side="bottom">
@@ -372,7 +377,7 @@ function SendAll<A>({ comments, agent, threads }: { comments: CommentsController
               .finally(() => setSending(false));
           }}
         >
-          {`Send all to ${agent.name}`}
+          {uiFormat`Send all to ${agent.name}`}
         </Button>
       </Tooltip>
     </div>
@@ -385,6 +390,7 @@ function SendAll<A>({ comments, agent, threads }: { comments: CommentsController
  * shows the thread where it is.
  */
 function PanelThread<A>({ comments, agent, thread, current }: { comments: CommentsController<A>; agent: AgentBadge; thread: CommentThread; current: boolean }): ReactNode {
+  const { uiText, uiFormat, lang } = useControlLabels();
   const [confirming, setConfirming] = useState(false);
   const deleting = comments.store((s) => s.writing.includes(`delete:${thread.id}`));
   const change = comments.store((s) => s.statusChange);
@@ -393,10 +399,10 @@ function PanelThread<A>({ comments, agent, thread, current }: { comments: Commen
   const replies = thread.messages.length - 1;
   const resolved = thread.status === 'resolved';
   const canResolve = comments.canResolve(thread);
-  const author = first.author.kind === 'agent' ? first.author.name || agent.name : first.author.name || 'Someone';
+  const author = first.author.kind === 'agent' ? first.author.name || agent.name : first.author.name || uiText('Someone');
   const items: MenuItemSpec[] = [
-    ...(resolved && canResolve ? [{ label: 'Reopen', icon: 'Comment' as const, onSelect: () => void comments.resolve(thread.id, false) }] : []),
-    ...(comments.canRemove(thread) ? [{ label: 'Delete thread', icon: 'Trash' as const, variant: 'danger' as const, onSelect: () => setConfirming(true) }] : []),
+    ...(resolved && canResolve ? [{ label: uiText('Reopen'), icon: 'Comment' as const, onSelect: () => void comments.resolve(thread.id, false) }] : []),
+    ...(comments.canRemove(thread) ? [{ label: uiText('Delete thread'), icon: 'Trash' as const, variant: 'danger' as const, onSelect: () => setConfirming(true) }] : []),
   ];
 
   return (
@@ -407,13 +413,13 @@ function PanelThread<A>({ comments, agent, thread, current }: { comments: Commen
         agent={first.author.kind === 'agent'}
         timestamp={
           <>
-            {commentAgo(first.at)}
-            {resolved && ' · Resolved'}
-            {comments.isWhole(thread) ? <span data-comment-whole-artifact=""> · Whole artifact</span> : null}
+            {commentAgo(first.at, undefined, lang)}
+            {resolved && ` \xb7 ${uiText('Resolved')}`}
+            {comments.isWhole(thread) ? <span data-comment-whole-artifact="">{` \xb7 ${uiText('Whole artifact')}`}</span> : null}
             {thread.agent ? (
               <span
                 role="img"
-                aria-label={`Sent to ${agent.name}`}
+                aria-label={uiFormat`Sent to ${agent.name}`}
                 className="inline-flex"
                 style={{ width: 18, height: 18, marginInlineStart: 4, verticalAlign: 'middle', color: 'var(--cds-fill-brand)' }}
               >
@@ -439,7 +445,7 @@ function PanelThread<A>({ comments, agent, thread, current }: { comments: Commen
             <MoreMenu
               items={items}
               disabled={change !== null && change.id !== thread.id}
-              waitReason={change?.id === thread.id ? WAIT_FOR_STATUS_CHANGE : undefined}
+              waitReason={change?.id === thread.id ? uiText(WAIT_FOR_STATUS_CHANGE) : undefined}
             />
           </Actions>
         }
@@ -448,7 +454,7 @@ function PanelThread<A>({ comments, agent, thread, current }: { comments: Commen
       </Comment>
       {replies > 0 && !confirming ? (
         <button type="button" data-cds-part="replies-toggle" className="self-start text-body font-normal text-accent hover:underline">
-          {replies === 1 ? '1 reply' : `${replies} replies`}
+          {replies === 1 ? uiText('1 reply') : uiFormat`${replies} replies`}
         </button>
       ) : null}
     </CommentCard>

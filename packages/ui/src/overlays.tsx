@@ -1,6 +1,7 @@
 /**
  * Popover and dialog wrappers.
  */
+import { useControlLabels } from './control-language.ts';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { Popover as BasePopover } from '@base-ui/react/popover';
 import { X } from 'lucide-react';
@@ -101,7 +102,8 @@ function useDialogSelectAll(popupRef: RefObject<HTMLElement | null>, open: boole
 /** Props of {@link Dialog}. */
 export interface DialogProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  /** The reason lets forms distinguish clicking away from cancelling a draft. */
+  onOpenChange: (open: boolean, reason?: string) => void;
   title: ReactNode;
   description?: ReactNode;
   children?: ReactNode;
@@ -139,6 +141,7 @@ export interface DialogPlace {
  * that first, wherever the focus is.
  */
 export function Dialog({ open, onOpenChange, title, description, children, footer, className, onOpenChangeComplete, onKeyCapture, initialFocus, finalFocus, keepOnOutsideClick, place }: DialogProps) {
+  const { uiText } = useControlLabels();
   const enterHeld = useRef(false);
   const wasOpen = useRef(open);
   const [handoff] = useState(createEscapeHandoff);
@@ -166,7 +169,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
       open={open}
       disablePointerDismissal={keepOnOutsideClick === true || (place ?? null) !== null}
       onOpenChange={(next, details) => {
-        if (!handEscapeToPopup(handoff, details)) onOpenChange(next);
+        if (!handEscapeToPopup(handoff, details)) onOpenChange(next, details.reason);
       }}
       onOpenChangeComplete={onOpenChangeComplete}
     >
@@ -177,6 +180,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
           <BaseDialog.Backdrop className="fixed inset-0 z-[900] bg-black/30 transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0" />
         )}
         <BaseDialog.Popup
+          data-modal-dialog=""
           ref={popupMounted}
           className={
             place != null
@@ -206,7 +210,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
               <BaseDialog.Title className="text-[15px] font-semibold">{title}</BaseDialog.Title>
               {description ? <BaseDialog.Description className="mt-1 text-fg-muted">{description}</BaseDialog.Description> : null}
             </div>
-            <BaseDialog.Close aria-label="Close" className="rounded-md p-1 text-fg-muted hover:bg-hover">
+            <BaseDialog.Close aria-label={uiText('Close')} className="rounded-md p-1 text-fg-muted hover:bg-hover">
               <X className="size-4" />
             </BaseDialog.Close>
           </div>
@@ -264,7 +268,8 @@ function confirmFocusTarget(button: HTMLElement | null): HTMLElement | true {
 }
 
 /** A yes/no dialog. */
-export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger, guardEarlyPress, initialFocus, finalFocus, onConfirm }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, cancelLabel, danger, guardEarlyPress, initialFocus, finalFocus, onConfirm }: ConfirmDialogProps) {
+  const { uiText } = useControlLabels();
   const times = useRef<EarlyPressTimes | null>(null);
   const cancel = useRef<HTMLButtonElement | null>(null);
   const confirm = useRef<HTMLButtonElement | null>(null);
@@ -287,7 +292,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
       } : undefined}
       footer={
         <>
-          <Button ref={cancel} onClick={() => onOpenChange(false)}>{cancelLabel}</Button>
+          <Button ref={cancel} onClick={() => onOpenChange(false)}>{cancelLabel ?? uiText('Cancel')}</Button>
           <Button
             ref={confirm}
             variant={danger ? 'danger' : 'primary'}
@@ -296,7 +301,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
               onOpenChange(false);
             }}
           >
-            {confirmLabel}
+            {confirmLabel ?? uiText('Confirm')}
           </Button>
         </>
       }

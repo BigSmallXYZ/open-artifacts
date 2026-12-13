@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/locale.ts';
 /**
  * Link addresses typed and never saved. One left behind (focus moved away
  * before Enter) waits for the same words: picking them and adding a link
@@ -24,8 +25,8 @@ export function linkDraftKey(before: string, words: string): string {
 /** How the link field closed. */
 export type LinkFieldEnd = 'saved' | 'cancelled' | 'left';
 
-export const LINK_NOT_SAVED = 'The link address was not saved.';
-export const LINK_KEPT = 'The link address was not saved. It is kept for these words.';
+export const LINK_NOT_SAVED = uiText('The link address was not saved.');
+export const LINK_KEPT = uiText('The link address was not saved. It is kept for these words.');
 
 export class LinkDrafts {
   private readonly kept = new Map<string, string>();

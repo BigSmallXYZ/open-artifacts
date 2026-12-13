@@ -27,6 +27,11 @@ function withType(raw: RawTokens, patch: Json): RawTokens {
   return { ...raw, type: { ...node.rest, fonts: node.fonts, families: node.families, groups: node.groups, ...patch } };
 }
 
+/** Count entries, even ones with a duplicate name or unreadable size. */
+export function storedStyleCount(raw: RawTokens): number {
+  return typeNode(raw).groups.reduce<number>((n, group) => n + (isObject(group) && Array.isArray(group.styles) ? group.styles.length : 0), 0);
+}
+
 /** Every style name in use. */
 export function styleNames(raw: RawTokens): Set<string> {
   const names = new Set<string>();
@@ -296,6 +301,19 @@ export function ensureFamily(raw: RawTokens, family: string, css: string): { raw
 
 /** The range a unitless line height is kept in. */
 export const LINE_HEIGHT_RANGE = { min: 0.5, max: 4 } as const;
+
+export type StyleLength = 'fontSize' | 'letterSpacing' | 'lineHeight';
+
+/** The floor for sizes is one CSS pixel at a 16px base. A line height without a unit is a ratio. */
+export function measurement(field: StyleLength, unit: string) {
+  if (field === 'letterSpacing') {
+    return unit === 'px' ? { unit, min: -20, max: 40, step: 0.5 } : { unit, min: -1, max: 2, step: 0.01 };
+  }
+  if (field === 'lineHeight' && !unit) return { unit, ...LINE_HEIGHT_RANGE, step: 0.05 };
+  const relative = unit === 'em' || unit === 'rem';
+  const px = relative ? 1 / 16 : unit === '%' ? 100 / 16 : 1;
+  return { unit, min: field === 'fontSize' ? px : 0, max: 9999, step: relative ? 0.05 : 1 };
+}
 
 /**
  * A typed line height held to its range when it has no unit (`10` → `4`),

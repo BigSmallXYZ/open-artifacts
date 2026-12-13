@@ -1666,7 +1666,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       case API.file: {
         const path = url.searchParams.get('path') ?? '';
         const { bytes, sha256: hash } = await artifact.store.read(path);
-        return send(res, 200, bytes, mimeOf(path), { [SHA_HEADER]: hash });
+        return send(res, 200, bytes, mimeOf(path, bytes), { [SHA_HEADER]: hash });
       }
 
       case API.publish: {
@@ -2287,7 +2287,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         const id = requestUrl(req).searchParams.get('id');
         const artifact = id ? byId.get(id) : undefined;
         if (!artifact) throw new HttpError(404, 'not_found', 'This artifact is not open here: open it first.');
-        return sendArchive(req, res, artifact.root);
+        return sendArchive(req, res, artifact.root, { summary: artifact.type === 'design-system' });
       }
       case 'health': {
         const health: TypeServerHealth = { openArtifacts: 1, type: [...hosted].join(','), version: SERVER_VERSION, open: byId.size };
@@ -2695,7 +2695,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         const bytes = await readFile(blob.file);
         return { bytes, sha256: sha256(bytes) };
       });
-      const type = mimeOf(rel);
+      const type = mimeOf(rel, bytes);
       // Artifact HTML opened directly runs in an opaque origin, away from the page API.
       const headers: Record<string, string> = { [SHA_HEADER]: hash };
       if (type.startsWith('text/html') || type.startsWith('image/svg')) headers['content-security-policy'] = `sandbox allow-scripts allow-popups${hosting ? `; frame-ancestors ${fileAncestors}` : ''}`;

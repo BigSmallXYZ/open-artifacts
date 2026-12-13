@@ -3,6 +3,7 @@
  * a host already did) and resolves the capabilities the editor uses.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import type {
   AgentCapability,
   ArtifactCapability,
@@ -48,7 +49,7 @@ export const session = slot.session;
 export async function startSession(): Promise<Session> {
   const { caps, viewer, abilities, shell } = await connectHost(['artifact', 'assets', 'agent', 'room', 'downloads', 'comments', 'history']);
   const { artifact, ...rest } = caps;
-  if (!artifact) throw new Error('This page could not reach its artifact. Open it again from your agent.');
+  if (!artifact) throw new Error(uiText('This page could not reach its artifact. Open it again from your agent.'));
   // The owner alone may ask the agent and save on the sharing computer.
   return slot.set({ artifact, ...rest, viewer, canEdit: abilities.canEdit, canRemoveComments: abilities.canRemoveComments, isOwner: abilities.canAsk && abilities.canSaveToHost, shell });
 }

@@ -321,6 +321,7 @@ const CONTENT_TYPES: Record<string, string> = {
   '.webm': 'video/webm',
   '.pdf': 'application/pdf',
   '.wasm': 'application/wasm',
+  '.msg': 'application/vnd.ms-outlook',
   '.glb': 'model/gltf-binary',
   '.fbx': 'model/x-fbx',
   '.stl': 'model/stl',
@@ -2913,6 +2914,8 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     const headers: Record<string, string> = { 'Content-Type': 'application/zip', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
     const disposition = answer.headers.get('content-disposition');
     if (disposition) headers['Content-Disposition'] = disposition;
+    const summary = answer.headers.get('x-open-artifacts-zip');
+    if (record.type === 'design-system' && summary && /^\d{1,5},\d{1,10},\d{1,10}$/.test(summary)) headers['X-Open-Artifacts-Zip'] = summary;
     if (head || !answer.body) {
       void answer.body?.cancel();
       res.writeHead(200, headers).end();

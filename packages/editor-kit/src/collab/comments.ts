@@ -12,6 +12,7 @@
 import { useCapability, type CommentAuthor, type CommentSendOptions, type CommentsCapability, type CommentThread, type JsonRecord, type Peer } from '@openartifactsai/runtime';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { AGENT_KEY, foldName, MENTION_PEOPLE_LIMIT, mentionLimitText, peopleNamed, type MentionPerson } from './mentions.ts';
+import { plainLabels, type MessageLabels } from '../messages.ts';
 import type { AnchorState } from './pins.ts';
 
 /**
@@ -39,6 +40,8 @@ export function commentTextBytes(text: string): number {
 
 /** What an editor tells the comments controller. `A` is its anchor type. */
 export interface CommentsAdapter<A> {
+  /** Localizes notices in this editor, independently of what is stored. */
+  labels?: MessageLabels;
   /** Shows a short message (a toast); default: nothing. */
   notify?(message: { title: string; description?: string }): void;
   /** Reads a stored anchor; anything unreadable should come back as a whole-document anchor. */
@@ -46,6 +49,8 @@ export interface CommentsAdapter<A> {
   serialize(anchor: A): string;
   /** A short label of what the anchor names ("Button “Sign up” in Home"). */
   label(anchor: A): string;
+  /** Optional viewer-facing wording. The stored label stays independent of language. */
+  displayLabel?(anchor: A): string;
   /** Location details stored with the thread for the agent. */
   location?(anchor: A): JsonRecord;
   /** How the anchor resolves now (default `ok`). */
@@ -282,15 +287,17 @@ export interface MessageOptions {
 }
 
 /** Under a thread sent to the agent that has not taken it yet; one that is not woken while it idles needs a message. */
-export function queuedNote(agent: { name: string; wakesIdle?: boolean }): string {
-  return agent.wakesIdle === false ? `${agent.name} gets this on its next turn: send it a message to start one` : 'Waiting for the agent';
+export function queuedNote(agent: { name: string; wakesIdle?: boolean }, labels?: MessageLabels): string {
+  const { uiFormat, uiText } = labels ?? plainLabels;
+  return agent.wakesIdle === false ? uiFormat`${agent.name} gets this on its next turn: send it a message to start one` : uiText('Waiting for the agent');
 }
 
 /** The toast after a thread goes to the agent; one that is not woken while it idles needs a message from the person. */
-export function sentNotice(name: string, wakesIdle: boolean | undefined): { title: string; description?: string } {
+export function sentNotice(name: string, wakesIdle: boolean | undefined, labels?: MessageLabels): { title: string; description?: string } {
+  const uiFormat = labels?.uiFormat ?? plainLabels.uiFormat;
   return wakesIdle === false
-    ? { title: `Sent to ${name}`, description: `${name} gets it on its next turn. If it is idle, send it a message there to start one.` }
-    : { title: `Sent to ${name}` };
+    ? { title: uiFormat`Sent to ${name}`, description: uiFormat`${name} gets it on its next turn. If it is idle, send it a message there to start one.` }
+    : { title: uiFormat`Sent to ${name}` };
 }
 
 export function openCount(threads: readonly CommentThread[]): number {
@@ -311,6 +318,7 @@ function defaultStateNote(state: AnchorState | undefined): string | null {
 /** Creates an editor's comments controller. */
 export function createComments<A>(adapter: CommentsAdapter<A>): CommentsController<A> {
   const maxThreads = adapter.maxThreads ?? 500;
+  const { uiFormat, uiText } = adapter.labels ?? plainLabels;
   const noun = adapter.noun ?? 'document';
   const notify = (message: { title: string; description?: string }): void => adapter.notify?.(message);
   let capability: CommentsCapability | null = null;
@@ -463,7 +471,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
   };
 
   const failed = (error: unknown): void => {
-    notify({ title: 'The comment could not be saved', description: error instanceof Error ? error.message : String(error) });
+    notify({ title: uiText('The comment could not be saved'), description: error instanceof Error ? error.message : String(error) });
   };
   const put = (thread: CommentThread): void => {
     keep(stored.map((t) => (t.id === thread.id ? thread : t)));
@@ -474,7 +482,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
     const body = text.trim();
     if (!body) return undefined;
     if (commentTextBytes(body) > COMMENT_TEXT_BYTES) {
-      notify({ title: COMMENT_TOO_LONG });
+      notify({ title: uiText(COMMENT_TOO_LONG) });
       return undefined;
     }
     return body;
@@ -487,7 +495,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
   const recipients = (options: MessageOptions | undefined, verb: 'post' | 'save'): { to?: string[] } | undefined => {
     const to = [...new Set(options?.to ?? [])];
     if (peopleNamed(to) > MENTION_PEOPLE_LIMIT) {
-      notify({ title: mentionLimitText(verb) });
+      notify({ title: mentionLimitText(verb, adapter.labels) });
       return undefined;
     }
     return to.length ? { to } : {};
@@ -551,7 +559,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       if (!state.editing?.changed) return null;
       return state.draft !== null ? 'writing' : 'editing';
     },
-    labelOf: (anchor) => adapter.label(anchor),
+    labelOf: (anchor) => adapter.displayLabel?.(anchor) ?? adapter.label(anchor),
     stateOf: (anchor) => (isWholeAnchor(anchor) ? 'ok' : (adapter.state?.(anchor) ?? 'ok')),
     stateNote: (state) => (adapter.stateNote ? adapter.stateNote(state ?? 'ok') : defaultStateNote(state)),
     async create(anchor, text, options) {
@@ -561,7 +569,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       const named = recipients(options, 'post');
       if (!named) return false;
       if (store.getState().threads.length >= maxThreads) {
-        notify({ title: `This ${noun} already has ${maxThreads} comments` });
+        notify({ title: uiFormat`This ${noun} already has ${maxThreads} comments` });
         return false;
       }
       const cap = capability;
@@ -674,7 +682,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       } catch (error) {
         keep(stored, { statusChange: null });
         notify({
-          title: resolved ? 'Couldn\u2019t resolve the comment thread. Try again.' : 'Couldn\u2019t reopen the comment thread. Try again.',
+          title: resolved ? uiText('Couldn\u2019t resolve the comment thread. Try again.') : uiText('Couldn\u2019t reopen the comment thread. Try again.'),
           description: error instanceof Error ? error.message : String(error),
         });
         const now = store.getState();
@@ -714,7 +722,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       const cap = capability;
       try {
         put(await writing('send', () => (parts?.userText || parts?.selectionSnapshot ? cap.sendToAgent(id, parts) : cap.sendToAgent(id))));
-        notify(sentNotice(adapter.agentName?.() || 'the agent', adapter.agentWakesIdle?.()));
+        notify(sentNotice(adapter.agentName?.() || uiText('the agent'), adapter.agentWakesIdle?.(), adapter.labels));
         return true;
       } catch (error) {
         failed(error);
@@ -741,7 +749,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
           sent++;
         }
       }
-      if (sent) notify(sentNotice(adapter.agentName?.() || 'the agent', adapter.agentWakesIdle?.()));
+      if (sent) notify(sentNotice(adapter.agentName?.() || uiText('the agent'), adapter.agentWakesIdle?.(), adapter.labels));
       const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
       if (failure) failed(failure.reason);
     },

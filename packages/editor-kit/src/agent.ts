@@ -4,6 +4,7 @@
  * Pure; the editor shows the message (a toast).
  */
 
+import { plainLabels, type MessageLabels } from './messages.ts';
 import type { AgentCapability, AgentSendResult, AgentSessionInfo, AgentStatus, SelectionSnapshot } from '@openartifactsai/runtime';
 
 /** What {@link selectionSnapshotOf} takes: the selection as the request's `text` names it, taken when Send is pressed. */
@@ -104,14 +105,15 @@ export function agentResultMessage(
  * app), then the model with its effort (`“Fix the header” · Gemini 4 Carbon (High)`); `tip` says each part on a line of
  * its own. `null` when the status names no session (a guest's page, a host that does not say).
  */
-export function agentSessionLine(session: AgentSessionInfo | null | undefined): { text: string; tip: string } | null {
+export function agentSessionLine(session: AgentSessionInfo | null | undefined, labels?: MessageLabels): { text: string; tip: string } | null {
   if (!session) return null;
+  const { uiText, uiFormat } = labels ?? plainLabels;
   const { app, title, model, effort } = session;
   const where = title ? `“${title}”` : app;
-  const what = model ? (effort ? `${model} (${effort})` : model) : effort ? `Effort: ${effort}` : undefined;
+  const what = model ? (effort ? `${model} (${effort})` : model) : effort ? uiFormat`Effort: ${effort}` : undefined;
   const text = [where, what].filter(Boolean).join(' · ');
   if (!text || (!title && !model && !effort)) return null;
-  const tip = [title ? `${app ? `${app} session` : 'Session'}: ${title}` : app, model ? `Model: ${model}` : undefined, effort ? `Effort: ${effort}` : undefined].filter(Boolean).join('\n');
+  const tip = [title ? `${app ? uiFormat`${app} session` : uiText('Session')}: ${title}` : app, model ? uiFormat`Model: ${model}` : undefined, effort ? uiFormat`Effort: ${effort}` : undefined].filter(Boolean).join('\n');
   return { text, tip };
 }
 

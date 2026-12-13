@@ -522,6 +522,10 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
       if (tab) at.searchParams.set('tab', tab);
       at.hash = shell.hash;
     }
+    if (boot.type === 'design-system') {
+      const lang = shell.searchParams.get('lang');
+      if (lang !== null) at.searchParams.set('lang', lang);
+    }
     if (boot.type === 'sheets') at.hash = sheetPageFragment(shell.hash);
     if (boot.type === 'whiteboard') {
       const language = shell.searchParams.get('lang');

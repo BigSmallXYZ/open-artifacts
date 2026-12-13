@@ -13,7 +13,7 @@
 
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type UIEvent, type WheelEvent } from 'react';
-import { isComposingKey } from '@openartifactsai/ui';
+import { isComposingKey, useControlLabels } from '@openartifactsai/ui';
 import type { AgentSessionInfo, CommentMessage, CommentThread } from '@openartifactsai/runtime';
 import { Avatar, Button, cn, Icon, Menu, MenuItems, MenuPopup, Tooltip, type MenuItemSpec } from './cds/cds.tsx';
 import { Actions, Comment, CommentCard, DeleteConfirm, EditField, MoreMenu, Replies, ReplyField, ResolveAction, useLayerMenu, type WorkingState } from './cds/comment-card.tsx';
@@ -22,7 +22,7 @@ import { type MentionsSpec } from './mentions/mention-list.tsx';
 import { EdgePiles, edgePiles, stackPins } from './cds/edge-piles.tsx';
 import { CommentsLayer, InLayer } from './cds/layer.tsx';
 import { commentMarkdown } from './cds/markdown.tsx';
-import { commentTime } from './cds/time.ts';
+import { commentTime } from './time.ts';
 import { openMessageCount, queuedNote, WAIT_FOR_STATUS_CHANGE, type CommentsController } from './comments.ts';
 import { ALL_COMMENTS_RIGHT } from './CommentList.tsx';
 import { agentSessionLine, draftedText } from '../agent.ts';
@@ -917,6 +917,7 @@ export function ThreadCard<A>(props: ThreadCardProps<A>): ReactNode {
 }
 
 function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose }: ThreadCardProps<A>): ReactNode {
+  const { uiText, uiFormat, lang } = useControlLabels();
   const [confirming, setConfirming] = useState(false);
   // What is being edited and what is on its way live in the store: the panel's composer waits for them.
   const editing = comments.store((s) => (s.editing?.thread === thread.id ? s.editing : null));
@@ -947,16 +948,16 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
   if (!top) return null;
   const close = onClose ?? (() => comments.store.getState().setActive(null));
   const note = comments.stateNote(state ?? comments.stateOf(comments.anchorOf(thread)));
-  const sendLabel = `Send to ${agent.name}`;
+  const sendLabel = uiFormat`Send to ${agent.name}`;
   const deliveryNote = comments.deliveryNote?.(thread);
   const status = thread.status === 'open' ? thread.agent?.status : undefined;
   const working: WorkingState | undefined = status === 'pending' ? 'queued' : status === 'delivered' ? 'working' : undefined;
   const setDraft = (next: { text: string; send: boolean }): void => comments.store.getState().setReply(thread.id, next);
   const editItem = (message: CommentMessage): MenuItemSpec[] =>
-    comments.canEdit(message.author) ? [{ label: 'Edit', icon: 'Edit', onSelect: () => setEditing({ id: message.id, send: false }) }] : [];
+    comments.canEdit(message.author) ? [{ label: uiText('Edit'), icon: 'Edit', onSelect: () => setEditing({ id: message.id, send: false }) }] : [];
   const topItems: MenuItemSpec[] = [
     ...editItem(top),
-    ...(comments.canRemove(thread) ? [{ label: 'Delete thread', icon: 'Trash' as const, variant: 'danger' as const, onSelect: () => setConfirming(true) }] : []),
+    ...(comments.canRemove(thread) ? [{ label: uiText('Delete thread'), icon: 'Trash' as const, variant: 'danger' as const, onSelect: () => setConfirming(true) }] : []),
   ];
   /** The edit box in place of a message's text, while it is the one being edited. */
   const editor = (message: CommentMessage): ReactNode =>
@@ -996,8 +997,8 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
         commenting && (
           <ReplyField>
             <CdsComposer
-              label="Reply"
-              placeholder={thread.status === 'resolved' ? 'Reply to reopen…' : sendable && draft.send ? 'What do you want to edit?' : undefined}
+              label={uiText('Reply')}
+              placeholder={thread.status === 'resolved' ? uiText('Reply to reopen\u2026') : sendable && draft.send ? uiText('What do you want to edit?') : undefined}
               value={draft.text}
               onChange={(text) => setDraft({ ...draft, text })}
               sendBox={sendable ? { label: sendLabel, checked: draft.send, onCheckedChange: (send) => setDraft({ ...draft, send }) } : undefined}
@@ -1017,7 +1018,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
         nameId={nameId}
         authorName={authorName(top, agent)}
         agent={top.author.kind === 'agent'}
-        timestamp={commentTime(top.at)}
+        timestamp={commentTime(top.at, undefined, lang)}
         footnote={note ?? undefined}
         editor={editor(top)}
         confirm={
@@ -1042,7 +1043,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
               <MoreMenu
                 items={topItems}
                 disabled={change !== null && change.id !== thread.id}
-                waitReason={change?.id === thread.id ? WAIT_FOR_STATUS_CHANGE : undefined}
+                waitReason={change?.id === thread.id ? uiText(WAIT_FOR_STATUS_CHANGE) : undefined}
               />
             </Actions>
           ) : undefined
@@ -1057,7 +1058,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
               key={message.id}
               authorName={authorName(message, agent)}
               agent={message.author.kind === 'agent'}
-              timestamp={commentTime(message.at)}
+              timestamp={commentTime(message.at, undefined, lang)}
               editor={editor(message)}
               actions={
                 comments.canEdit(message.author) ? (
@@ -1071,7 +1072,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
             </Comment>
           ))}
           {working ? (
-            <Comment authorName={agent.name} agent working={working} footnote={working === 'queued' ? queuedNote(agent) : thread.agent?.drafted ? draftedText(agent.name).label : 'Working…'}>
+            <Comment authorName={agent.name} agent working={working} footnote={working === 'queued' ? queuedNote(agent, { uiText, uiFormat }) : thread.agent?.drafted ? (lang ? uiText('In the conversation, for you to send') : draftedText(agent.name).label) : uiText('Working\u2026')}>
               <SessionLine session={agent.session} />
             </Comment>
           ) : null}
@@ -1084,7 +1085,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
 
 /** Where the agent works on a thread: the session in its app, the model and its effort ({@link agentSessionLine}). */
 function SessionLine({ session }: { session: AgentSessionInfo | undefined }): ReactNode {
-  const line = agentSessionLine(session);
+  const line = agentSessionLine(session, useControlLabels());
   if (!line) return null;
   return (
     <span data-agent-session="" title={line.tip} className="block truncate text-caption text-[color:var(--cds-text-stays-secondary,var(--cds-text-muted))]">
@@ -1096,9 +1097,6 @@ function SessionLine({ session }: { session: AgentSessionInfo | undefined }): Re
 /* -------------------------------------------------------------------------- */
 /* The new comment's composer                                                  */
 /* -------------------------------------------------------------------------- */
-
-/** The panel composer's prompt and name. */
-const WHOLE_PLACEHOLDER = 'Add a comment';
 
 export interface CommentComposerProps<A> {
   comments: CommentsController<A>;
@@ -1119,6 +1117,7 @@ export function CommentComposer<A>(props: CommentComposerProps<A>): ReactNode {
 }
 
 function ComposerBody<A>({ comments, agent, anchor, onCancel }: CommentComposerProps<A>): ReactNode {
+  const { uiText, uiFormat } = useControlLabels();
   const text = comments.store((s) => s.draftText);
   const send = comments.store((s) => s.sendNew);
   const busy = comments.store((s) => s.writing.includes('new'));
@@ -1135,10 +1134,10 @@ function ComposerBody<A>({ comments, agent, anchor, onCancel }: CommentComposerP
     <CdsComposer
       textareaRef={field}
       context={whole ? undefined : comments.labelOf(anchor)}
-      {...(whole ? { placeholder: WHOLE_PLACEHOLDER, label: WHOLE_PLACEHOLDER } : {})}
+      {...(whole ? { placeholder: uiText('Add a comment'), label: uiText('Add a comment') } : {})}
       value={text}
       onChange={(next) => comments.store.getState().setDraftText(next)}
-      sendBox={sendable ? { label: `Send to ${agent.name}`, checked: send, onCheckedChange: (on) => comments.store.getState().setSendNew(on) } : undefined}
+      sendBox={sendable ? { label: uiFormat`Send to ${agent.name}`, checked: send, onCheckedChange: (on) => comments.store.getState().setSendNew(on) } : undefined}
       mentions={mentions}
       busy={busy}
       onSubmit={(body, how) => {
@@ -1173,17 +1172,18 @@ export function CommentsButton<A>({ comments, shortcut = 'C', side = 'bottom' }:
 }
 
 function ButtonBody<A>({ comments, shortcut, side }: Required<CommentsButtonProps<A>>): ReactNode {
+  const { uiText, uiFormat } = useControlLabels();
   const [menuOpen, setMenuOpen] = useLayerMenu();
   const count = comments.store((s) => openMessageCount(s.threads));
   const on = comments.store((s) => s.on);
   const panelOpen = comments.store((s) => s.listOpen);
   const waiting = !on && count > 0;
-  const tip = on ? 'Done commenting' : count > 0 && !panelOpen ? `Comment, ${count} open` : 'Comments';
+  const tip = on ? uiText('Done commenting') : count > 0 && !panelOpen ? uiFormat`Comment, ${count} open` : uiText('Comments');
   const setPanel = (open: boolean): void => {
     setMenuOpen(false);
     comments.store.getState().setListOpen(open);
   };
-  const item: MenuItemSpec = panelOpen ? { label: 'Hide comments', onSelect: () => setPanel(false) } : { label: 'Show all comments', ...(count > 0 ? { name: `Show all comments, ${count} open` } : {}), trailing: count, onSelect: () => setPanel(true) };
+  const item: MenuItemSpec = panelOpen ? { label: uiText('Hide comments'), onSelect: () => setPanel(false) } : { label: uiText('Show all comments'), ...(count > 0 ? { name: uiFormat`Show all comments, ${count} open` } : {}), trailing: count, onSelect: () => setPanel(true) };
   return (
     <span className="flex shrink-0 items-center">
       {comments.canComment() ? (
@@ -1192,7 +1192,7 @@ function ButtonBody<A>({ comments, shortcut, side }: Required<CommentsButtonProp
             variant="ghost"
             iconOnly
             tooltip={false}
-            aria-label="Comments"
+            aria-label={uiText('Comments')}
             aria-pressed={on}
             icon={
               <span className="relative inline-flex">
@@ -1207,10 +1207,10 @@ function ButtonBody<A>({ comments, shortcut, side }: Required<CommentsButtonProp
         </Tooltip>
       ) : null}
       <Menu.Root open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
-        <Tooltip content="More comment options" disabled={menuOpen} side={side}>
+        <Tooltip content={uiText('More comment options')} disabled={menuOpen} side={side}>
           <Menu.Trigger
             render={
-              <Button variant="ghost" aria-label="More comment options" style={{ paddingInline: 2 }}>
+              <Button variant="ghost" aria-label={uiText('More comment options')} style={{ paddingInline: 2 }}>
                 <Icon name="CaretDown" size="xs" />
               </Button>
             }

@@ -56,6 +56,8 @@ export interface CommitInputProps extends Omit<InputHTMLAttributes<HTMLInputElem
   value: string;
   /** Called on Enter or blur, only when the text changed. Returning `false` refuses the text: the field shows `value` again. */
   onCommit: (value: string) => void | boolean;
+  /** Retain unfinished typing when the same field receives a new value from elsewhere. */
+  keepDraft?: boolean;
   /** Called with the draft as it is typed, and with `value` again when Escape puts it back. */
   onDraftChange?: (draft: string) => void;
 }
@@ -66,14 +68,23 @@ export interface CommitInputProps extends Omit<InputHTMLAttributes<HTMLInputElem
  * keystroke does not become a document write. ⌘S / Ctrl+S commits the draft
  * and lets the key go on to the page's save, keeping focus in the field.
  */
-export function CommitInput({ value, onCommit, onDraftChange, className, ...rest }: CommitInputProps) {
+export function CommitInput({ value, onCommit, onDraftChange, keepDraft = false, className, ...rest }: CommitInputProps) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const started = useRef<string | null>(null);
+  useEffect(() => {
+    if (!keepDraft || started.current === null) setDraft(value);
+  }, [value, keepDraft]);
   /** Set by Enter and Escape, which already decided: the blur they cause commits nothing more. */
   const settled = useRef(false);
   const commit = () => {
     if (settled.current) {
       settled.current = false;
+      return;
+    }
+    const before = started.current;
+    started.current = null;
+    if (keepDraft && (before === null || draft === before)) {
+      setDraft(value);
       return;
     }
     if (draft !== value && onCommit(draft) === false) {
@@ -87,10 +98,13 @@ export function CommitInput({ value, onCommit, onDraftChange, className, ...rest
       className={cn(INPUT_CLASS, className)}
       value={draft}
       onChange={(event) => {
+        if (keepDraft) started.current ??= value;
         setDraft(event.target.value);
         onDraftChange?.(event.target.value);
       }}
-      onBlur={commit}
+      onBlur={(event) => {
+        if (!blurredWithWindow(event.currentTarget)) commit();
+      }}
       onKeyDown={(event) => {
         if (isComposingKey(event.nativeEvent)) return;
         if ((event.metaKey || event.ctrlKey) && !event.altKey && shortcutLetter(event) === 's') {
@@ -102,6 +116,7 @@ export function CommitInput({ value, onCommit, onDraftChange, className, ...rest
           settled.current = false;
         } else if (event.key === 'Escape') {
           settled.current = true;
+          started.current = null;
           setDraft(value);
           onDraftChange?.(value);
           (event.target as HTMLInputElement).blur();

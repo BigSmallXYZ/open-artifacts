@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { NO_SELECTION, clickSelection, draggedTiles, edgePull, moveTiles, pruneSelection } from '../src/lib/asset-selection.ts';
+import { NO_SELECTION, adjacentTile, extendSelection, nextSurvivor, clickSelection, draggedTiles, edgePull, moveTiles, pruneSelection } from '../src/lib/asset-selection.ts';
 
 const ORDER = ['a', 'b', 'c', 'd', 'e'];
 const plain = { shiftKey: false, metaKey: false, ctrlKey: false, altKey: false };
@@ -33,6 +33,31 @@ describe('picking asset tiles', () => {
     assert.deepEqual(pruneSelection({ selected: ['a', 'c'], anchor: 'c' }, ['a', 'b']), { selected: ['a'], anchor: 'a' });
     const same = { selected: ['a'], anchor: 'a' };
     assert.equal(pruneSelection(same, ORDER), same);
+  });
+});
+
+describe('keyboard selection', () => {
+  it('uses the closest column across differently sized groups and reaches collapsed files', () => {
+    const boxes = [[0, 0], [80, 0], [0, 70], [50, 70], [100, 70]];
+    const order = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const box = (name: string) => {
+      const corners = boxes[order.indexOf(name)];
+      if (!corners) return undefined;
+      const [x, y] = corners as [number, number];
+      return { top: y, bottom: y + 40, left: x, height: 40, width: 40 } as DOMRect;
+    };
+    assert.equal(adjacentTile(order, 'b', 'ArrowDown', box), 'e');
+    assert.equal(adjacentTile(order, 'e', 'ArrowDown', box), 'f');
+    assert.equal(adjacentTile(order, 'a', 'ArrowLeft', box), 'a');
+    assert.equal(adjacentTile(order, 'd', 'ArrowUp', box), 'b');
+  });
+
+  it('keeps an anchor while reversing and finds a focus target after a batch deletion', () => {
+    assert.deepEqual(extendSelection(ORDER, 'c', 'b'), { anchor: 'c', selected: ['c', 'b'] });
+    assert.deepEqual(extendSelection(ORDER, 'c', 'c'), { anchor: 'c', selected: ['c'] });
+    assert.equal(nextSurvivor(ORDER, new Set(['a', 'b', 'd'])), 'c');
+    assert.equal(nextSurvivor(ORDER, new Set(ORDER.slice(1))), 'a');
+    assert.equal(nextSurvivor(ORDER, new Set(ORDER)), undefined);
   });
 });
 

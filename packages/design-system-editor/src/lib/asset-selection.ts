@@ -13,6 +13,43 @@ export interface AssetSelection {
 
 export const NO_SELECTION: AssetSelection = { selected: [], anchor: null };
 
+/** Shift+Arrow always extends or shrinks a range, including as it crosses the anchor. */
+export function extendSelection(order: readonly string[], anchor: string, to: string): AssetSelection {
+  return { anchor, selected: span(order, anchor, to) };
+}
+
+/** Keep the column when the next row is shorter or uses a different tile size. */
+export function adjacentTile(order: string[], current: string, arrow: string, rect: (id: string) => DOMRect | undefined): string {
+  const step = arrow === 'ArrowLeft' || arrow === 'ArrowUp' ? -1 : 1;
+  const next = order[order.indexOf(current) + step];
+  if (!next || arrow === 'ArrowLeft' || arrow === 'ArrowRight' || !rect(next)) return next ?? current;
+  const here = rect(current);
+  if (!here) return current;
+  const x = here.left + here.width / 2;
+  let best = current;
+  let line = Infinity;
+  let offset = Infinity;
+  for (const id of order) {
+    const box = rect(id);
+    if (!box?.height) continue;
+    const gap = step > 0 ? box.top - here.bottom : here.top - box.bottom;
+    if (gap < -box.height / 2 || gap > line + 1) continue;
+    const delta = Math.abs(box.left + box.width / 2 - x);
+    if (gap < line - 1 || delta < offset) {
+      best = id;
+      line = gap;
+      offset = delta;
+    }
+  }
+  return best;
+}
+
+/** After deleting, prefer the next surviving asset, then the nearest earlier one. */
+export function nextSurvivor(order: readonly string[], removed: ReadonlySet<string>): string | undefined {
+  const first = order.findIndex((id) => removed.has(id));
+  return order.slice(first + 1).find((id) => !removed.has(id)) ?? order[first - 1];
+}
+
 export interface ClickKeys {
   shiftKey: boolean;
   metaKey: boolean;
@@ -59,7 +96,8 @@ export function clickSelection(selection: AssetSelection, order: readonly string
 
 /** The selection with tiles no longer in `order` dropped; the anchor falls back to the last picked. */
 export function pruneSelection(selection: AssetSelection, order: readonly string[]): AssetSelection {
-  const selected = selection.selected.filter((name) => order.includes(name));
+  const present = new Set(order);
+  const selected = selection.selected.filter((name) => present.has(name));
   const anchor = selection.anchor !== null && order.includes(selection.anchor) ? selection.anchor : (selected.at(-1) ?? null);
   return selected.length === selection.selected.length && anchor === selection.anchor ? selection : { selected, anchor };
 }

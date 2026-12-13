@@ -12,6 +12,7 @@
  *   link that opens in a new tab) and Copy link.
  */
 
+import { useControlLabels } from './control-language.ts';
 import { Check, Copy, ExternalLink, Pencil, Unlink } from 'lucide-react';
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent } from 'react';
 import { IconButton } from './button.tsx';
@@ -77,7 +78,8 @@ export interface LinkCardProps {
 
 const keepTextFocus = (event: MouseEvent): void => event.preventDefault();
 
-export function LinkCard({ link, target, href, normalize, invalidMessage = 'Not a link address', onCopy, onEdit, onRemove, onReturn, above = false, avoid, editOnOpen = false, className }: LinkCardProps) {
+export function LinkCard({ link, target, href, normalize, invalidMessage, onCopy, onEdit, onRemove, onReturn, above = false, avoid, editOnOpen = false, className }: LinkCardProps) {
+  const { uiText } = useControlLabels();
   const card = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(editOnOpen);
   const [draft, setDraft] = useState(editOnOpen ? target : '');
@@ -127,7 +129,7 @@ export function LinkCard({ link, target, href, normalize, invalidMessage = 'Not 
     <div
       ref={card}
       role="dialog"
-      aria-label="Link"
+      aria-label={uiText('Link')}
       data-link-card=""
       className={cn('fixed z-50 flex max-w-[min(420px,calc(100vw-12px))] items-center gap-1 rounded-control border border-line bg-surface p-1 text-[12px] shadow-lg', className)}
       style={place ? { top: place.top, left: place.left } : { top: -9999, left: -9999 }}
@@ -144,7 +146,7 @@ export function LinkCard({ link, target, href, normalize, invalidMessage = 'Not 
         <>
           <input
             autoFocus
-            aria-label="Link address"
+            aria-label={uiText('Link address')}
             aria-invalid={invalid || undefined}
             value={draft}
             spellCheck={false}
@@ -159,7 +161,7 @@ export function LinkCard({ link, target, href, normalize, invalidMessage = 'Not 
               save();
             }}
           />
-          {invalid ? <span role="alert" className="px-1 text-danger">{invalidMessage}</span> : null}
+          {invalid ? <span role="alert" className="px-1 text-danger">{invalidMessage ?? uiText('Not a link address')}</span> : null}
         </>
       ) : (
         <>
@@ -168,11 +170,11 @@ export function LinkCard({ link, target, href, normalize, invalidMessage = 'Not 
             <span className="text-fg-subtle">{shown.rest}</span>
           </span>
           {openable ? (
-            <IconButton size="sm" label="Open link" icon={<ExternalLink className="size-3.5" />} onMouseDown={keepTextFocus} onClick={() => window.open(href, '_blank', 'noopener,noreferrer')} />
+            <IconButton size="sm" label={uiText('Open link')} icon={<ExternalLink className="size-3.5" />} onMouseDown={keepTextFocus} onClick={() => window.open(href, '_blank', 'noopener,noreferrer')} />
           ) : null}
-          <IconButton size="sm" label="Copy link" icon={<Copy className="size-3.5" />} onMouseDown={keepTextFocus} onClick={() => onCopy(target)} />
-          <IconButton size="sm" label="Edit link" icon={<Pencil className="size-3.5" />} onClick={startEdit} />
-          <IconButton size="sm" label="Remove link" icon={<Unlink className="size-3.5" />} onMouseDown={keepTextFocus} onClick={onRemove} />
+          <IconButton size="sm" label={uiText('Copy link')} icon={<Copy className="size-3.5" />} onMouseDown={keepTextFocus} onClick={() => onCopy(target)} />
+          <IconButton size="sm" label={uiText('Edit link')} data-edit-address="" icon={<Pencil className="size-3.5" />} onClick={startEdit} />
+          <IconButton size="sm" label={uiText('Remove link')} icon={<Unlink className="size-3.5" />} onMouseDown={keepTextFocus} onClick={onRemove} />
         </>
       )}
     </div>

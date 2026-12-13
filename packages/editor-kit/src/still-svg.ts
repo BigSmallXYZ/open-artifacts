@@ -7,7 +7,8 @@
  * never-ending animation that keeps its element visible (fading it in from
  * nothing, growing it from no size): dropping it would leave the element
  * hidden, so it keeps running, and so do the other never-ending animations
- * that move the same element.
+ * that move the same element. Asset thumbnails can instead request a
+ * still poster, using a visible sample of each such animation.
  */
 
 /** Finishes CSS animations and transitions at once. */
@@ -17,6 +18,13 @@ const ANIMATIONS = new Set(['animate', 'animateTransform', 'animateMotion', 'ani
 
 /** Attributes that time an animation or say how it moves between values: replaced when it is held. */
 const TIMING = new Set(['begin', 'end', 'dur', 'min', 'max', 'restart', 'repeatCount', 'repeatDur', 'fill', 'from', 'to', 'by', 'values', 'keyTimes', 'keySplines', 'keyPoints', 'calcMode', 'accumulate', 'additive']);
+
+export interface PictureOptions {
+  /** A visible sample for loops that would otherwise leave no drawing. */
+  poster?: boolean;
+  /** How to handle ambiguous or partial SVG data. */
+  onError?: 'keep' | 'blank';
+}
 
 /** Attributes whose animation, when it never ends, may be what makes its element visible. */
 const SHOWING = ['opacity', 'fill-opacity', 'stroke-opacity', 'visibility', 'display'];
@@ -146,11 +154,42 @@ function heldAtEnd(animation: Tag, text: string): string {
   }
   const values = animation.attributes.get('values');
   const end = values !== undefined ? values.split(';').map((value) => value.trim()).filter(Boolean).at(-1) : (animation.attributes.get('to') ?? undefined);
+  if (end === undefined && animation.attributes.has('by')) {
+    const by = animation.attributes.get('by')!;
+    const origin = animation.attributes.get('from');
+    return `<${animation.name} ${[...kept, ...at(origin, 'from'), ...at(by, 'by'), at0].join(' ')}/>`;
+  }
   return end === undefined ? '' : `<${animation.name} ${[...kept, ...at(end, 'values'), at0].join(' ')}/>`;
 }
 
+/** Keep the highest opacity or largest non-zero size that the author supplied. */
+function posterFrame(animation: Tag): string | undefined {
+  const attr = animatedAttribute(animation);
+  if (!attr || attr === 'transform' && animation.attributes.get('type') !== 'scale') return;
+  const values = (animation.attributes.get('values') ?? [animation.attributes.get('from'), animation.attributes.get('to')].join(';'))
+    .split(';').map((part) => part.trim()).filter(Boolean);
+  if (!values.length) return;
+  let frame: string | undefined;
+  if (attr === 'display' || attr === 'visibility') frame = values.find((v) => !/^(none|hidden|collapse)$/i.test(v));
+  else if (attr === 'd' || attr === 'points') frame = values.find((value) => value !== 'none');
+  else if (attr === 'transform' || Object.hasOwn(SIZES, attr) || attr.endsWith('opacity')) {
+    let score = 0;
+    for (const value of values) {
+      const size = Math.min(...value.split(/[,\s]+/).map((n) => Math.abs(parseFloat(n))));
+      if (size > score) {
+        frame = value;
+        score = size;
+      }
+    }
+  }
+  if (!frame) return;
+  // Every sampled instant is identical. Preserve the animation type and any target reference.
+  const attrs = animation.written.filter(([key]) => !TIMING.has(key)).map(([key, value]) => `${key}="${escapeAttribute(value)}"`);
+  return `<${animation.name} ${attrs.join(' ')} values="${escapeAttribute(frame)}" begin="0s" dur="1s" repeatCount="indefinite"/>`;
+}
+
 /** The SVG with its motion stood still (see the module comment); text that is not an SVG comes back unchanged. */
-export function stillSvgText(svg: string): string {
+export function stillSvgText(svg: string, options: PictureOptions = {}): string {
   const tags = tagsOf(svg);
   const root = tags.find((tag) => tag.name === 'svg');
   if (!root || root.opened === root.to) return svg;
@@ -179,7 +218,19 @@ export function stillSvgText(svg: string): string {
   let out = '';
   let from = 0;
   for (const animation of animations) {
-    if (running.has(animation)) continue;
+    if (animation.from < from || animation.from < root.opened || animation.to > root.to) continue;
+    if (running.has(animation)) {
+      if (!options.poster) continue;
+      const target = targetOf(animation);
+      const visible = target && hiddenWithout(animation, target);
+      if (visible) {
+        const sample = posterFrame(animation);
+        if (!sample) continue;
+        out += svg.slice(from, animation.from) + sample;
+        from = animation.to;
+        continue;
+      }
+    }
     const holds = !startsByItself(animation) ? false : animation.name === 'set'
       ? animation.attributes.get('fill') === 'freeze' || !animation.attributes.has('dur')
       : !endless(animation) && animation.attributes.get('fill') === 'freeze';
@@ -198,3 +249,36 @@ export function svgDataUrl(svg: string): string {
 
 /** An empty picture, shown while a still version is being made. */
 export const BLANK_SVG = svgDataUrl('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
+
+/** A still URL from decoded SVG content. Keep the original address when the drawing is already static. */
+export function stillSvgFileUrl(content: string, fragment: string, options: PictureOptions = {}): string | null {
+  const invalid = options.onError === 'blank' ? BLANK_SVG : null;
+  if (!/<(?:[\w.-]+:)?svg(?=[\s/>])/.test(content)) return invalid;
+  if (!/<(?:[\w.-]+:)?(?:animate\w*|set)\b|keyframes|animation\s*:|transition\s*:/i.test(content)) return null;
+  const still = stillSvgText(content, options);
+  if (still === content) return invalid;
+  return svgDataUrl(still.replace(/(<\?xml\b[^>]*\bencoding\s*=\s*["'])[^"']+/i, '$1utf-8')) + fragment;
+}
+
+/** Read an inline picture without a request. A fragment can identify a particular symbol or view. */
+export function stillSvgDataUrl(url: string, options: PictureOptions = {}): string {
+  if (!/^data:image\/svg\+xml(?:;|,)/i.test(url)) return url;
+  const fail = () => options.onError === 'blank' ? BLANK_SVG : url;
+  const comma = url.indexOf(',');
+  if (comma < 0) return fail();
+  const hash = url.indexOf('#', comma);
+  const fragment = hash === -1 ? '' : url.slice(hash);
+  const metadata = url.slice(0, comma);
+  let content: string;
+  try {
+    content = decodeURIComponent(url.slice(comma + 1, hash === -1 ? undefined : hash));
+    if (/;base64\s*$/i.test(metadata)) {
+      const bytes = Uint8Array.from(atob(content), (ch) => ch.charCodeAt(0));
+      const encoding = /;charset=["']?([^;"'\s]+)/i.exec(metadata)?.[1] ?? 'utf-8';
+      content = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+    }
+    return stillSvgFileUrl(content, fragment, options) ?? url;
+  } catch {
+    return fail();
+  }
+}

@@ -4,7 +4,12 @@
  * uploads are written at once.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { assetGroupKey, assetGroupOf, assetKey, isAssetGroupName, pathProblem, serializeTokens, type AssetGroup, type AssetItem, type RawTokens } from '@openartifactsai/design-system-core';
+import { useCapability } from '@openartifactsai/runtime';
+import { announce } from '@openartifactsai/editor-kit';
+import { planSelectionMove } from '../lib/asset-move.ts';
+import { readableImage, storeAsset } from '../lib/asset-upload.ts';
 import { toast } from '@openartifactsai/ui';
 import { isDirty, useFiles } from '../state/files.ts';
 import { deriveModel } from '../state/model.ts';
@@ -18,28 +23,43 @@ const INDEX = 'design-system.json';
 
 /** Edits `tokens.json`; true when it changed. Same-key edits in quick succession are one undo step. */
 export function editTokens(update: (raw: RawTokens) => RawTokens, key?: string): boolean {
-  const model = deriveModel(useFiles.getState());
+  const state = useFiles.getState();
+  if (state.preview !== null || state.readOnly) return false;
+  const model = deriveModel(state);
   if (model.tokensError) {
-    toast.add({ title: 'tokens.json cannot be edited here', description: model.tokensError });
+    toast.add({ title: uiText('tokens.json cannot be edited here'), description: model.tokensError });
     return false;
   }
   const next = update(model.raw);
   if (next === model.raw) return false;
-  useFiles.getState().edit({ 'tokens.json': serializeTokens(next) }, key);
+  const text = serializeTokens(next);
+  if (text === state.texts['tokens.json']) return false;
+  state.edit({ 'tokens.json': text }, key);
   return true;
 }
 
-/** Edits the index as raw JSON (unknown keys kept). */
-export function editIndex(update: (index: Record<string, unknown>) => Record<string, unknown>, key?: string): void {
-  const text = useFiles.getState().texts[INDEX];
-  let raw: Record<string, unknown>;
+function editableIndex(): Record<string, unknown> | null {
+  const state = useFiles.getState();
+  if (state.readOnly || state.preview !== null) return null;
+  const text = state.texts[INDEX];
   try {
-    raw = JSON.parse(text ?? '{}') as Record<string, unknown>;
+    const index = JSON.parse(text ?? '{}');
+    if (!index || typeof index !== 'object' || Array.isArray(index)) throw new Error();
+    return index;
   } catch {
-    toast.add({ title: 'design-system.json cannot be edited here', description: 'It is not valid JSON. Fix it in Files first.' });
-    return;
+    toast.add({ title: uiText('design-system.json cannot be edited here'), description: uiText('It is not valid JSON. Fix it in Files first.') });
+    return null;
   }
-  useFiles.getState().edit({ [INDEX]: `${JSON.stringify(update(raw), null, 2)}\n` }, key);
+}
+
+/** Edits the index as raw JSON (unknown keys kept). */
+export function editIndex(update: (index: Record<string, unknown>) => Record<string, unknown>, key?: string): boolean {
+  const raw = editableIndex();
+  if (!raw) return false;
+  const next = update(raw);
+  if (next === raw) return false;
+  useFiles.getState().edit({ [INDEX]: `${JSON.stringify(next, null, 2)}\n` }, key);
+  return true;
 }
 
 /** Writes a text file (`null` deletes it). */
@@ -82,30 +102,32 @@ export function cleanGroupName(name: string): string {
 export function addAssetGroup(name: string): string | null {
   const group = cleanGroupName(name);
   if (!group) return null;
-  editIndex((index) => {
+  const added = editIndex((index) => {
     const groups = groupsOf(index);
     const key = assetGroupKey(groups, group);
     if (Object.hasOwn(groups, key)) return index;
     const order = Array.isArray(index.groups) ? (index.groups as string[]) : [];
     return { ...index, groups: [...new Set([...order, key])], assetGroups: { ...groups, [key]: { name: group, order: [], files: {} } } };
   });
-  return group;
+  return added ? group : null;
 }
 
 export type ImportedFile = { file: File; asset: AssetItem } | { file: File; fontPath: string };
 
 /** Media uploads use the index, while supporting files stay readable under assets/<group>/. */
 export async function uploadAssets(group: string, files: readonly File[], keepFolderPaths = false, added?: ImportedFile[]): Promise<number> {
-  const { assets } = session();
-  if (useFiles.getState().readOnly || !isAssetGroupName(group)) return 0;
+  if (!isAssetGroupName(group) || !editableIndex()) return 0;
   let written = 0;
   const records: { file: File; name: string; blob: string; size: number; type: string }[] = [];
   for (const file of files) {
+    if (useFiles.getState().readOnly) break;
     try {
       const subpath = keepFolderPaths && file.webkitRelativePath ? file.webkitRelativePath.split('/').slice(1).join('/') : '';
       const name = subpath || file.name;
-      if (pathProblem(`assets/${group}/${name}`)) throw new Error('Choose a project file name without reserved names or characters.');
-      if (!assets || !/\.(?:avif|gif|jpe?g|png|svg|webp|mp4|webm|pdf)$/i.test(name)) {
+      if (pathProblem(`assets/${group}/${name}`)) throw new Error(uiText('Choose a project file name without reserved names or characters.'));
+      if (!await readableImage(file)) throw new Error(uiText('The image could not be read.'));
+      if (useFiles.getState().readOnly) break;
+      if (!session().assets || !/\.(?:avif|gif|jpe?g|png|svg|webp|mp4|webm|pdf)$/i.test(name)) {
         const prefix = `assets/${group}/`;
         const taken = [...namesIn(group), ...Object.keys(useFiles.getState().listing).filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length))];
         const dest = freeName(taken, name);
@@ -116,14 +138,23 @@ export async function uploadAssets(group: string, files: readonly File[], keepFo
         }
         continue;
       }
-      const record = await assets.upload(file, { name: file.name });
+      const record = await storeAsset(file,
+        async () => {
+          const current = await useCapability('assets');
+          return useFiles.getState().readOnly ? null : current;
+        },
+        (delay) => {
+          announce(uiFormat`Retrying ${file.name} in a moment.`);
+          return new Promise((ready) => setTimeout(ready, delay));
+        },
+      );
       records.push({ file, name, blob: record.id, size: record.sizeBytes, type: record.contentType || file.type });
     } catch (error) {
-      toast.add({ title: `Could not upload ${file.name}`, description: error instanceof Error ? error.message : String(error) });
+      toast.add({ title: uiFormat`Could not upload ${file.name}`, description: error instanceof Error ? error.message : String(error) });
     }
   }
   if (!records.length || useFiles.getState().readOnly) return written;
-  editIndex((index) => {
+  const indexed = editIndex((index) => {
     const groups = groupsOf(index);
     const key = assetGroupKey(groups, group);
     const current: AssetGroup = groups[key] ?? { name: group, order: [], files: {} };
@@ -143,7 +174,7 @@ export async function uploadAssets(group: string, files: readonly File[], keepFo
       assetGroups: { ...groups, [key]: { ...current, order: names, files: filesByKey } },
     };
   });
-  return written + records.length;
+  return written + (indexed ? records.length : 0);
 }
 
 /** Sets the tile order of a group. */
@@ -161,7 +192,7 @@ export async function renameAsset(item: AssetItem, to: string): Promise<void> {
   const name = renamedFileName(item.name, to.trim());
   if (name === item.name) return;
   if (namesIn(item.group).includes(name)) {
-    toast.add({ title: `${name} already exists in ${item.group}` });
+    toast.add({ title: uiFormat`${name} already exists in ${item.group}` });
     return;
   }
   if (item.path) {
@@ -183,81 +214,118 @@ export async function renameAsset(item: AssetItem, to: string): Promise<void> {
   });
 }
 
-/** Removes an asset: an upload leaves the index; a file moves to `archived/`. */
-export async function removeAsset(item: AssetItem): Promise<boolean> {
-  if (item.path) {
-    let target = `archived/${item.path}`;
-    for (let n = 2; target in useFiles.getState().listing; n++) target = `archived/${item.path}.${n}`;
-    if (!(await moveFile(item.path, target))) return false;
-  }
-  editIndex((index) => {
-    const groups = groupsOf(index);
-    const key = assetGroupKey(groups, item.group);
-    const current = groups[key];
-    if (!current) return index;
-    const files = { ...current.files };
-    delete files[assetKey(item.name)];
-    return { ...index, assetGroups: { ...groups, [key]: { ...current, files, order: (current.order ?? []).filter((n) => n !== item.name) } } };
-  });
-  return true;
-}
-
-/** Move a selection into another group, or rename/archive an entire group (including its README). */
-export async function relocateAssets(from: string, to: string | null, selection?: readonly string[]): Promise<boolean> {
-  await flush();
+/** An upload is undoable. Moving files and updating their groups must succeed together. */
+export async function removeAssets(items: readonly AssetItem[]): Promise<boolean> {
+  if (!items.length || useFiles.getState().readOnly) return false;
+  const archive = items.some((item) => item.path);
+  if (archive) await flush();
   const state = useFiles.getState();
-  if (state.readOnly || isDirty(state)) {
-    toast.add({ title: 'Wait for the current edits to save before moving assets.' });
+  if (state.readOnly) return false;
+  if (archive && isDirty(state)) {
+    toast.add({ title: uiText('Wait for the current edits to save before moving assets.') });
     return false;
   }
-  const { assets, index } = deriveModel(state);
+  const index = editableIndex();
+  if (!index) return false;
+  const live = new Map(deriveModel(state).assets.flatMap(({ items }) => items.map((item) => [`${item.group}/${item.name}`, item] as const)));
+  const byGroup = new Map<string, Set<string>>();
+  const moves = new Map<string, string>();
+  const taken = Object.keys(state.listing);
+  for (const item of items) {
+    const found = live.get(`${item.group}/${item.name}`);
+    if (!found || found.path !== item.path || found.blob !== item.blob) {
+      toast.add({ title: uiText('Some files changed. Select them again.') });
+      return false;
+    }
+    const names = byGroup.get(item.group) ?? new Set<string>();
+    names.add(item.name);
+    byGroup.set(item.group, names);
+    if (item.path) {
+      const dest = freeName(taken, `archived/${item.path}`);
+      moves.set(item.path, dest);
+      taken.push(dest);
+    }
+  }
+
+  const groups = { ...groupsOf(index) };
+  for (const [name, removed] of byGroup) {
+    const key = assetGroupKey(groups, name);
+    const group = groups[key] ?? { name, files: {}, order: [] };
+    const files = { ...group.files };
+    for (const [id, upload] of Object.entries(files)) {
+      if (removed.has(upload.name)) delete files[id];
+    }
+    groups[key] = { ...group, files, order: (group.order ?? []).filter((file) => !removed.has(file)) };
+  }
+  const update = { ...index, assetGroups: groups };
+  if (archive) return publishAssetMove(moves, update);
+  return editIndex(() => update);
+}
+
+/** Re-read the index after pending writes. A selection move and a group rename
+ * both submit their file operations and index together. */
+async function assetMoveState() {
+  await flush();
+  const state = useFiles.getState();
+  if (state.preview || state.readOnly) return null;
+  if (isDirty(state)) {
+    toast.add({ title: uiText('Wait for the current edits to save before moving assets.') });
+    return null;
+  }
+  const raw = editableIndex();
+  return raw && { state, raw, model: deriveModel(state) };
+}
+
+export async function moveSelectedAssets(selection: readonly AssetItem[], to: string, create: boolean): Promise<boolean> {
+  const latest = await assetMoveState();
+  if (!latest) return false;
+  const { raw, model } = latest;
+  const plan = planSelectionMove(groupsOf(raw), model.index.groups, model.assets, selection, to, create);
+  if ('error' in plan) {
+    toast.add({ title: plan.error === 'name' ? uiText('Choose a valid group name.')
+      : plan.error === 'collision' ? uiText('A group or file with that name already exists.')
+        : uiText('Files changed during the move. Try again after they sync.') });
+    return false;
+  }
+  return publishAssetMove(plan.moves, { ...raw, groups: plan.groups, assetGroups: plan.assetGroups });
+}
+
+/** Rename/archive an entire group, including its README. */
+export async function relocateAssets(from: string, to: string | null): Promise<boolean> {
+  const latest = await assetMoveState();
+  if (!latest) return false;
+  const { state, raw, model: { assets, index } } = latest;
   const source = assets.find((entry) => entry.name === from);
   const dest = assets.find((entry) => entry.name === to);
   if (!source || from === to) return false;
   if (to !== null && (!to || cleanGroupName(to) !== to || pathProblem(`assets/${to}/file`))) {
-    toast.add({ title: 'Choose a valid group name.' });
+    toast.add({ title: uiText('Choose a valid group name.') });
     return false;
   }
-  const chosen = new Set(selection ?? source.items.map((item) => item.name));
-  if (dest && (!selection || dest.items.some((item) => chosen.has(item.name)))) {
-    toast.add({ title: 'A group or file with that name already exists.' });
+  if (dest) {
+    toast.add({ title: uiText('A group or file with that name already exists.') });
     return false;
   }
-  const raw = JSON.parse(state.texts[INDEX]!) as Record<string, unknown>;
   const groups = { ...groupsOf(raw) };
   const srcKey = assetGroupKey(groups, from);
   const src = groups[srcKey] ?? { name: from, order: [], files: {} };
-  const srcFiles = { ...src.files };
   const moves = new Map<string, string>();
   for (const path of Object.keys(state.listing)) {
     if (!path.startsWith('assets/')) continue;
     const { group, name } = assetGroupOf(path);
-    if (group !== from || (selection && !chosen.has(name))) continue;
+    if (group !== from) continue;
     const target = to ? `assets/${to}/${name}` : freeName(Object.keys(state.listing), `archived/${path}`);
     moves.set(path, target);
   }
   let order = [...index.groups];
   if (to !== null) {
     const key = assetGroupKey(groups, to);
-    const destGroup = selection ? groups[key] ?? { name: to, files: {}, order: [] } : src;
-    const files = { ...destGroup.files };
-    for (const [id, record] of Object.entries(srcFiles)) {
-      if (!selection || chosen.has(record.name)) {
-        files[id] = record;
-        delete srcFiles[id];
-      }
-    }
-    const ordered = selection ? [...(dest?.items.map((item) => item.name) ?? []), ...chosen] : src.order;
-    groups[key] = { ...destGroup, name: to, files, order: ordered ?? [] };
-    if (!selection) order = order.map((id) => id === srcKey ? key : id);
+    groups[key] = { ...src, name: to };
+    order = order.map((id) => id === srcKey ? key : id);
     if (!order.includes(key)) order.push(key);
   }
-  if (selection) {
-    groups[srcKey] = { ...src, files: srcFiles, order: (src.order ?? []).filter((name) => !chosen.has(name)) };
-  } else {
-    delete groups[srcKey];
-    order = order.filter((id) => id !== srcKey);
-  }
+  delete groups[srcKey];
+  order = order.filter((id) => id !== srcKey);
   return publishAssetMove(moves, { ...raw, groups: order, assetGroups: groups });
 }
 
@@ -273,7 +341,7 @@ export async function uploadFonts(files: readonly File[], added?: ImportedFile[]
   const fonts = files.filter((file) => FONT.test(file.name));
   if (useFiles.getState().readOnly) return [];
   if (!fonts.length) {
-    toast.add({ title: 'Choose .woff2, .woff, .ttf or .otf files' });
+    toast.add({ title: uiText('Choose .woff2, .woff, .ttf or .otf files') });
     return [];
   }
   const taken = Object.keys(useFiles.getState().listing);
@@ -297,7 +365,7 @@ export async function uploadFonts(files: readonly File[], added?: ImportedFile[]
     for (const family of families) next = ensureFamily(next, family, `"${family}", sans-serif`).raw;
     return next;
   });
-  toast.add({ title: `Added ${fonts.length} font ${fonts.length === 1 ? 'file' : 'files'}`, description: families.join(', ') });
+  toast.add({ title: fonts.length === 1 ? uiText('Added 1 font file') : uiFormat`Added ${fonts.length} font files`, description: families.join(', ') });
   return families;
 }
 
@@ -342,7 +410,7 @@ export async function removeImportedFile(item: ImportedFile): Promise<boolean> {
     if (!(await deleteFiles([item.fontPath])).length) return false;
     editTokens((raw) => removeFontFile(raw, item.fontPath));
   } else {
-    return removeAsset(item.asset);
+    return removeAssets([item.asset]);
   }
   return true;
 }

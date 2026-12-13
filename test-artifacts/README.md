@@ -39,6 +39,7 @@ Edits made on the page change the artifact's data (`db/` for dashboards and whit
 and stop its server before running the generator again. The generator replaces the data and runs the type's `check`.
 
 ```bash
+node test-artifacts/design-system/tidepool.gen.mjs
 node test-artifacts/whiteboard/elements.gen.mjs     # or: node test-artifacts/open.mjs whiteboard/elements --reset
 node test-artifacts/sheets/sales.gen.mjs            # or: node test-artifacts/open.mjs sheets/sales --reset
 node test-artifacts/slides/locks.gen.mjs
@@ -58,6 +59,7 @@ stays out of git.
 | `data/saved-rows` | A form that saves team notes. Open it in two tabs to check that a new note appears in both and survives a reload. |
 | `design/sections` | Trail atlas. Move or duplicate Weekend loops and play the two linked screens. Edit a curved arrow. Switch to Pocket edition for nested sections and a locked note. Find Cedar Ridge across both pages. |
 | `design/locks` | Locked and unlocked layers side by side: a locked heading, card, drawing (its shapes locked through the `<svg>`) and absolutely placed badge next to unlocked ones, a locked artboard, and a locked and an unlocked note. Try ⌘L, the lock in the selection bar, the outline's unlock buttons, and moving, resizing or deleting what is locked. |
+| `design-system/tidepool` | A shore guide with Day and Dusk themes, linked field notes, color aliases, text styles, layered shadows, two HTML components and four SVGs. Search for “violet star”, rename `sea`, then try Undo. Check the moving tide mark with reduced motion on. |
 | `docs/review` | A bike library pilot with a chart, a process diagram, one suggestion, a toggle and a footnote. Select a bar to see its source. Select a diagram label to edit it. |
 | `motion/playback` | A five-second, two-scene film in the current format (`"prompt":"2"`: a plan and its runner in `shared.js`, the cards in `shared-1-kit.js`) with editable text, an animated SVG group, two palettes, a score of one `S.scene` per scene on the band's tracks and a captioned narration clip. Use it to try scrubbing, scene timing, layer edits, anchored comments and exports. |
 | `motion/painted` | An eleven-second, two-scene film painted on FX backdrops: a valley at sunrise whose balloon and windmill are things with rows in Layers, and a sea of cloud drawn by a fragment shader, painted flat where WebGL is off. Its code is in `motion/painted-src/`, the same modules paint.md and shaders.md show. Use it to try backdrops, things in Layers, shaders, stills and exports. |

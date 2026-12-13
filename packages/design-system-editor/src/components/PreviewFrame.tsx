@@ -14,6 +14,7 @@
  * Frames mount when scrolled near and stay mounted.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { compileTokensCss, parseCardMarker, type Library } from '@openartifactsai/design-system-core';
@@ -107,6 +108,7 @@ export interface PreviewFrameProps {
 export function PreviewFrame({ component, designWidth, height, className, eager = false }: PreviewFrameProps) {
   const preview = useFiles((s) => s.texts[`components/${component}/preview.html`]);
   const head = useSystemHead();
+  const missing = useModel().missingPreviews;
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [visible, setVisible] = useState(eager);
@@ -166,8 +168,12 @@ export function PreviewFrame({ component, designWidth, height, className, eager 
     return () => window.removeEventListener('message', onMessage);
   }, [id]);
 
-  const srcDoc = useMemo(() => (preview && visible ? previewDocument(component, preview, head, id) : null), [preview, visible, component, head, id]);
+  const srcDoc = useMemo(() => (preview && visible && !missing.length ? previewDocument(component, preview, head, id) : null), [preview, visible, component, head, id, missing]);
   useEffect(() => setError(null), [srcDoc]);
+
+  const problem = missing.length === 1
+    ? uiFormat`Previews can\u2019t run: ${missing[0]} is missing.`
+    : missing.length ? uiFormat`Previews can\u2019t run: ${missing.length} files are missing. ${missing.join(', ')}` : error;
 
   const scale = layoutWidth && width ? Math.min(1, width / layoutWidth) : 1;
   const frameWidth = layoutWidth && width ? layoutWidth : width;
@@ -177,7 +183,7 @@ export function PreviewFrame({ component, designWidth, height, className, eager 
       {srcDoc && width ? (
         <iframe
           ref={frame}
-          title={`${component} preview`}
+          title={uiFormat`${component} preview`}
           sandbox="allow-scripts allow-same-origin"
           onLoad={fit}
           srcDoc={srcDoc}
@@ -185,15 +191,15 @@ export function PreviewFrame({ component, designWidth, height, className, eager 
           style={{ width: frameWidth, height: rowHeight, transform: `scale(${scale})`, transformOrigin: '0 0' }}
         />
       ) : null}
-      {preview === undefined ? <div className="flex size-full items-center justify-center text-[12px] text-fg-subtle">No preview</div> : null}
-      {error ? (
+      {preview === undefined ? <div className="flex size-full items-center justify-center text-[12px] text-fg-subtle">{uiText('No preview')}</div> : null}
+      {problem ? (
         <div className="absolute inset-x-2 bottom-2 flex items-center gap-2 rounded-lg bg-surface/95 px-2 py-1.5 text-[12px] text-fg shadow-popup">
           <AlertTriangle className="size-3.5 shrink-0 text-danger" />
-          <span className="min-w-0 flex-1 truncate" title={error}>
-            {error}
+          <span className="min-w-0 flex-1 truncate" title={problem}>
+            {problem}
           </span>
-          <Button size="sm" onClick={() => void askToFixPreview(component, error)}>
-            Ask agent to fix
+          <Button size="sm" onClick={() => void askToFixPreview(component, problem)}>
+            {uiText('Ask agent to fix')}
           </Button>
         </div>
       ) : null}
@@ -231,7 +237,7 @@ export function LivePropsFrame({ component, props, height = 160, className }: { 
   }, [id]);
   return (
     <div className={cn('relative', className)}>
-      <iframe ref={frame} title={`${component} with live props`} sandbox="allow-scripts allow-same-origin" srcDoc={srcDoc} className="block w-full border-0 bg-white" style={{ height }} />
+      <iframe ref={frame} title={uiFormat`${component} with live props`} sandbox="allow-scripts allow-same-origin" srcDoc={srcDoc} className="block w-full border-0 bg-white" style={{ height }} />
       {error ? (
         <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-danger/10 px-2 py-1 text-[11px] text-danger">
           <AlertTriangle className="size-3 shrink-0" />
