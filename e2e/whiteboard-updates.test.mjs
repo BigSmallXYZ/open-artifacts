@@ -456,6 +456,37 @@ describe('whiteboard editing across pages and layers', { skip: skipFor('whiteboa
     await shot(p, 'whiteboard-answer-key.png');
     assert.deepEqual(p.problems, []);
   });
+
+  it('keeps the page button inside its card on wide and narrow boards', async t => {
+    const button = query('[data-wb-pages-button]');
+    async function checkCard(page) {
+      const { inside, clear, label } = await page.evaluate(`(() => {
+        const button = ${button};
+        const card = button.closest('[data-wb-bar="pages"]').getBoundingClientRect();
+        const bounds = button.getBoundingClientRect();
+        return {
+          inside: card.left <= bounds.left && bounds.right <= card.right,
+          clear: card.right < document.querySelector('.wb-pill').getBoundingClientRect().left,
+          label: button.querySelector('bdi').clientWidth,
+        };
+      })()`);
+      assert.ok(inside, 'the card surrounds the page name and dropdown arrow');
+      assert.ok(clear, 'the page menu leaves room for the board controls');
+      assert.ok(label > 0, 'the page name is visible');
+      return label;
+    }
+
+    const single = await openBoard(t, {}, '[data-wb-pages-button]');
+    await checkCard(single.page);
+    const pages = { p1: { name: 'A long name for the first page of the workshop', at: 1 }, p2: { name: 'Notes', at: 2 } };
+    const { page } = await openBoard(t, {}, '[data-page-count]', { pages });
+    const wide = await checkCard(page);
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 640, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await checkCard(page) < wide, 'a long page name takes less space on a narrow board');
+    await clickOn(page, button);
+    assert.ok(await page.waitFor(query('[data-wb-pages-list]'), 3000));
+  });
+
   it('offers section placement at the board entry stop and creates one with Enter', async t => {
     const { page: p, folder, item } = await openBoard(t, { idea: { ...note, text: 'One' } }, '#wb-idea');
     const section = query('[aria-label="Board tools"] button[data-wb-drags="container"]');

@@ -710,7 +710,7 @@ body {
   gap: 2px;
 }
 
-/* The pages bar at the top left, and the list it opens under it. */
+/* Size the card to its button. The page name uses .wb-root for its container units. */
 .wb-pages {
   position: absolute;
   z-index: 30;
@@ -720,11 +720,11 @@ body {
   top: calc(12px + env(safe-area-inset-top, 0px));
   padding: 4px;
   max-width: calc(100% - 200px);
-  container-type: inline-size;
 }
 
 .wb-pages > * {
   min-width: 0;
+  flex-shrink: 1;
 }
 
 .wb-pages-panel {
