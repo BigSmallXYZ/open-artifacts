@@ -142,16 +142,16 @@ export function refOf(target: CellTarget): CellRef {
 
 /** Finds a cell again: by its id, else at its position. */
 export function resolveRef(state: EditorState, ref: CellRef): CellTarget | null {
-  if (ref.bid) {
-    let found: number | null = null;
-    state.doc.descendants((node, pos) => {
-      if (found !== null) return false;
-      if (node.type.spec.tableRole === 'cell' && node.attrs.bid === ref.bid) found = pos;
-      return found === null && !node.isTextblock;
-    });
-    if (found !== null) return targetOf(state, found);
-  }
-  return targetOf(state, ref.pos);
+  // Hover and drag resolve the same cell every frame. Search only if the document moved it.
+  const here = targetOf(state, ref.pos);
+  if (!ref.bid || here?.cell.attrs.bid === ref.bid) return here;
+  let found: number | null = null;
+  state.doc.descendants((node, pos) => {
+    if (found !== null) return false;
+    if (node.type.spec.tableRole === 'cell' && node.attrs.bid === ref.bid) found = pos;
+    return found === null && !node.isTextblock;
+  });
+  return found === null ? here : targetOf(state, found);
 }
 
 /** The cells an edit applies to: the selected ones, or the cursor's. */

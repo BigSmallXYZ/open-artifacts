@@ -192,7 +192,7 @@ export function docPlugins(actions: EditorActions, options: { writable: boolean 
   ];
   if (options.writable) {
     plugins.unshift(columnResizing({ cellMinWidth: 48, defaultCellMinWidth: 48, View: FitTableView }));
-    // Before it: a table across the page trades width between neighbouring columns instead.
+    // Use document pixels when dragging a divider. Full-width tables trade width between neighbours.
     plugins.unshift(fullTableResizePlugin());
     // A change no one typed is refused before any other plugin sees it.
     plugins.unshift(outsideChangesPlugin());

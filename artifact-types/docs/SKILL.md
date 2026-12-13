@@ -115,6 +115,8 @@ When a visual helps the reader decide, describe it in the pending block's `inten
 `reference/chart-definition.md` for comparisons, trends and data tables, or `reference/diagram.md` for an
 SVG diagram with labels people can edit. A fenced `mermaid` block also works for a flow or sequence.
 Use a numbered list for a fixed sequence of steps and a table when readers need to look up individual values.
+Tables can extend beyond the text. In the editor, drag the handles to move rows and columns or resize the table.
+See `reference/writing.md` under Tables for column widths and the controls on the page.
 
 The floating toolbar offers **Text color**, **Fill color** and **Link options → Copy link to selection**.
 For the **Selection** tools in **More → Review**, writing with a model or catching up on discussions, read

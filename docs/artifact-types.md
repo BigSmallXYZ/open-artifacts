@@ -159,6 +159,6 @@ An export an agent makes (`export`, a snapshot) is not a page's: it goes where t
 - [Whiteboard](types/whiteboard.md) — Shared infinite board with stickies, shapes, arrows, ink, tables, live embeds and cursors. Use **List** on the floating toolbar to add or remove bullets and numbering. Draw with a crayon, chisel marker or watercolor brush using pressure and tilt, mark up a single layer, change fills and hide or clear edits. Each tab remembers its open page and view on reload.
 - [Sheets](types/sheets.md) — Multi-sheet workbook with Rust/WASM formula engine, tables, charts, interactive panels, XLSX/CSV
 - [Data](types/data.md) — Live dashboards & reports from MCP connectors, CSV/JSON uploads, calculations, Sources & Remix
-- [Docs](types/docs.md) — Living documents with a tab and heading outline, a floating formatting toolbar, smart chips, tracked suggestions, charts, SVG and Mermaid diagrams, writing and review tools, Word/PDF import & export
+- [Docs](types/docs.md) — Living documents with a tab and heading outline, a floating formatting toolbar, tables with draggable rows and columns, smart chips, tracked suggestions, charts, SVG and Mermaid diagrams, writing and review tools, Word/PDF import & export
 - [Motion](types/motion.md) — Animate controls with keyframes, edit and narrate scenes, group alternate cuts and export a scene or a whole film.
 - [Page](types/page.md) — A free HTML page the agent writes, with the runtime capabilities it declares (database, uploads, comments, live messages, a model, connector tools)

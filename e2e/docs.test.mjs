@@ -2867,6 +2867,12 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const item = word => `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.trim().startsWith(${JSON.stringify(word)}))`;
     const cell = text => `[...document.querySelectorAll('.doc-text td p, .doc-text th p')].find(p => p.textContent === ${JSON.stringify(text)})`;
     const notice = `document.querySelector('[data-suggest-notice]')?.textContent ?? ''`;
+    const clickCellItem = async (page, label) => {
+      assert.ok(await page.waitFor(`!!${item(label)}`, 5000), `the cell menu has no ${label}`);
+      // For a selection further down the page, the bottom of the cell menu scrolls.
+      await page.evaluateAll(`${item(label)}?.scrollIntoView({ block: 'nearest' })`);
+      await clickInEditor(page, item(label));
+    };
     const start = async (name, markdown) => {
       const root = path.join(tmpDir(`docs-${name}`), name);
       const source = path.join(tmpDir(`docs-${name}-src`), `${name}.md`);
@@ -2878,6 +2884,65 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       return { root, tab, url, view, ids, onDisk: async () => (await ctx.cli.run(['export', root, '--tab', tab])).stdout };
     };
     const TABLE = '# Plan\n\nAbove the table.\n\n| Item | Cost |\n| --- | --- |\n| Pens | 4 |\n| Ink | 9 |\n| Tape | 2 |\n';
+
+    it('dragging a divider at 150% sets just that column in document pixels and undoes in one step', T, async () => {
+      const doc = await start('drag-divider', TABLE);
+      const browser = await launch();
+      const mod = process.platform === 'darwin' ? { meta: true } : { ctrl: true };
+      const first = "document.querySelector('.doc-text tr:first-child > :first-child')";
+      const widths = "Array.from(document.querySelectorAll('.doc-text tr'), row => Array.from(row.cells, c => Number(c.dataset.colwidth) || null))";
+      try {
+        const page = await browser.load(doc.url, { ready: textIn('Above the table.'), settle: 1500, ignore: [/\/favicon\.ico$/] });
+        await page.click(...await page.evaluate(placeOf(cell('Pens'))));
+        await page.press('=', mod);
+        assert.ok(await page.waitFor(`document.querySelector('[data-doc-zoom]')?.style.zoom === '1.25'`, 5000), 'did not zoom to 125%');
+        await page.press('=', mod);
+        assert.ok(await page.waitFor(`document.querySelector('[data-doc-zoom]')?.style.zoom === '1.5'`, 5000), 'did not zoom to 150%');
+        const original = await inEditor(page, `${first}?.getBoundingClientRect().width`);
+        const edge = await page.evaluate(placeOf(first, 'rect.width - 2'));
+        await page.hover(...edge);
+        assert.ok(await page.waitFor("document.querySelector('.doc-text.resize-cursor')", 5000), 'no divider');
+        await page.dragMouse(edge, [edge[0] + 60, edge[1]], { steps: 6 });
+        assert.ok(await page.waitFor(`${first}?.dataset.colwidth`, 5000), 'the divider did not move');
+        const set = await inEditor(page, `${first} && ${widths}`);
+        assert.ok(Math.abs(set[0][0] - (original + 60) / 1.5) <= 1, `the first column went from ${original} screen pixels to ${set[0][0]} document pixels`);
+        assert.deepEqual(set, Array(4).fill([set[0][0], null]));
+        await page.click(...await page.evaluate(placeOf(cell('Pens'))));
+        await page.press('z', mod);
+        assert.ok(await page.waitFor(`${first} && !document.querySelector('.doc-text [data-colwidth]')`, 5000), 'undo left a set width');
+        assert.deepEqual(page.problems, []);
+      } finally {
+        await Promise.all([browser.close(), ctx.cli.run(['stop', doc.root])]);
+      }
+    });
+
+    it('the grips follow the hovered cell and dragging the column grip moves the heading and every value', T, async () => {
+      const doc = await start('drag-column', TABLE);
+      const browser = await launch();
+      const grip = kind => `document.querySelector('[data-table-grip][data-kind=${kind}]')`;
+      const over = text => `(() => {
+        const col = ${grip('col')}?.getBoundingClientRect(), row = ${grip('row')}?.getBoundingClientRect();
+        const cell = ${cell(text)}?.closest('td, th')?.getBoundingClientRect();
+        return col && row && cell && Math.abs(col.x + col.width / 2 - cell.x - cell.width / 2) <= 1
+          && Math.abs(row.y + row.height / 2 - cell.y - cell.height / 2) <= 1;
+      })()`;
+      try {
+        const page = await browser.load(doc.url, { ready: textIn('Above the table.'), settle: 1500, ignore: [/\/favicon\.ico$/] });
+        for (const text of ['Pens', '9']) {
+          await page.hover(...await page.evaluate(placeOf(cell(text))));
+          assert.ok(await page.waitFor(over(text), 5000), `the grips did not follow the pointer to ${text}`);
+        }
+        const startAt = await page.evaluate(placeOf(grip('col')));
+        const [left] = await page.evaluate(placeOf(cell('Item'), 0));
+        await page.dragMouse(startAt, [left, startAt[1]]);
+        const saved = async () => (await doc.onDisk()).split('\n').filter(line => line.startsWith('| ') && !line.startsWith('| ---'));
+        assert.ok(await until(async () => (await saved())[0] === '| Cost | Item |', 8000), `the column did not move: ${await saved()}`);
+        assert.deepEqual(await saved(), ['| Cost | Item |', '| 4 | Pens |', '| 9 | Ink |', '| 2 | Tape |']);
+        assert.deepEqual(page.problems, []);
+      } finally {
+        await Promise.all([browser.close(), ctx.cli.run(['stop', doc.root])]);
+      }
+    });
 
     it('a row grip drags several selected rows together; too few rows apart from merged cells, or a suggestion over them, keeps them where they are', T, async () => {
       const doc = await start('rows-together', '# Plan\n\nAbove the table.\n\n| Item | Cost |\n| --- | --- |\n| A | 1 |\n| B | 2 |\n| C | 3 |\n| D | 4 |\n| E | 5 |\n| F | 6 |\n');
@@ -2913,8 +2978,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
         // D and E merged in the first column: rows dragged past them, and rows with them, stay where they are.
         await selectRows('D', 'E');
         await page.rightClick(...await page.evaluate(placeOf(cell('E'))));
-        assert.ok(await page.waitFor(`!!${item('Merge cells')}`, 5000), 'the cell menu has no Merge cells');
-        await clickInEditor(page, item('Merge cells'));
+        await clickCellItem(page, 'Merge cells');
         assert.ok(await page.waitFor(`!!document.querySelector('.doc-text td[rowspan="2"]')`, 8000), 'the cells were not merged');
         await sleep(1000);
         const merged = await order();
@@ -2965,8 +3029,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
         // Pens down to Ink, across the suggested row.
         await page.dragMouse(await page.evaluate(placeOf(cell('Pens'))), await page.evaluate(placeOf(cell('Ink'))));
         await page.rightClick(...await page.evaluate(placeOf(cell('Ink'))));
-        assert.ok(await page.waitFor(`!!${item('Merge cells')}`, 5000), 'the cell menu has no Merge cells');
-        await clickInEditor(page, item('Merge cells'));
+        await clickCellItem(page, 'Merge cells');
         const cellsNow = `(() => [...document.querySelector('iframe[name="open-artifacts-shell"]').contentDocument.querySelectorAll('.doc-text tr')].map(row => [...row.children].map(td => td.textContent + (td.rowSpan > 1 ? '^' + td.rowSpan : '')).join('|')).join(' / '))()`;
         assert.ok(await page.waitFor(`(${notice}).includes('A suggested row was moved below the merged cell')`, 8000), `no sentence: ${await page.evaluateAll(notice)} ${await page.evaluate(cellsNow)}`);
         // On the server the row is still the agent\u2019s suggestion, below the merged rows.
@@ -3019,8 +3082,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
         await clickInEditor(page, item('Suggesting'));
         await clickInEditor(page, cell('Ink'));
         await page.rightClick(...await page.evaluate(placeOf(cell('Ink'))));
-        assert.ok(await page.waitFor(`!!${item('Align center')}`, 5000), 'the cell menu has no Align center');
-        await clickInEditor(page, item('Align center'));
+        await clickCellItem(page, 'Align center');
         const card = `document.querySelector('[data-suggest-card]')`;
         assert.ok(await page.waitFor(`${card}?.textContent.includes('Format: Align: none \u2192 center')`, 8000), `no Format card: ${await page.evaluateAll(`${card}?.textContent ?? ''`)}`);
         assert.doesNotMatch(await doc.view(), /<cell id='[^']+' h='[^']+' align='center'>/);
@@ -3215,7 +3277,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
-  it('a table wider than the page starts at the text and scrolls into the space left of it; one that fits does not move', T, async () => {
+  it('a table wider than the page scrolls sideways while a slightly wider table uses both text margins', T, async () => {
     const root = path.join(tmpDir('docs-lead'), 'lead');
     const row = cells => `| ${cells.join(' | ')} |`;
     const letters = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
@@ -3243,6 +3305,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       const hit = document.elementFromPoint(pageLeft + 40, table.top + table.height / 2);
       return {
         fromText: Math.round(table.left - textLeft),
+        pastText: Math.round(table.right - textLeft - text.clientWidth),
         wrapperFromPage: Math.round(box.left - pageLeft),
         rightGap: Math.round(box.left + wrapper.clientLeft + wrapper.clientWidth - table.right),
         textLeftOfPage: Math.round(textLeft - pageLeft),
@@ -3280,9 +3343,10 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       assert.equal(end.scrollLeft, end.overflow);
       assert.ok(end.rightGap >= 0 && end.rightGap <= 3, JSON.stringify(end));
 
-      // A table wider than the text that fits the room beside it starts at the text and does not scroll.
+      // When the table is only a little wider than the text, it can extend equally into both margins without scrolling.
       const fitting = await inEditor(page, where(0));
-      assert.deepEqual([fitting.fromText, fitting.overflow, fitting.clip], [0, 0, null], JSON.stringify(fitting));
+      assert.ok(fitting.fromText < 0 && Math.abs(fitting.fromText + fitting.pastText) <= 1, JSON.stringify(fitting));
+      assert.deepEqual([fitting.overflow, fitting.clip], [0, null], JSON.stringify(fitting));
       assert.deepEqual(page.problems, []);
     } finally {
       await Promise.all([browser.close(), ctx.cli.run(['stop', root])]);
@@ -3512,19 +3576,22 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       const before = ['Tables', 'Above the table.', 'table', 'Below the table.', 'The last line of the doc.'];
       assert.deepEqual(await inEditor(page, order), before);
 
-      // Over a paragraph: no handle. Over the table: one, its top level with the table's, 18 px left of the table.
+      // Over a paragraph: no handle. Near the table's left edge the dots sit beside the first row.
       await page.hover(...await page.evaluate(placeOf(paragraph('Above the table.'))));
       await sleep(300);
       assert.equal(await inEditor(page, `${handle} ? true : null`), null, 'a handle beside a paragraph');
       await page.hover(...await page.evaluate(placeOf(cell('The prompt'))));
       assert.ok(await page.waitFor(handle, 5000), 'no handle beside the table');
+      await page.hover(...await page.evaluate(placeOf(handle)));
       const placed = await inEditor(page, `(() => {
         const grip = ${handle}?.getBoundingClientRect();
         const table = document.querySelector('.doc-text table').getBoundingClientRect();
+        const first = document.querySelector('.doc-text tr').getBoundingClientRect();
         const page = document.querySelector('.doc-page').getBoundingClientRect();
-        return grip ? { label: ${handle}.getAttribute('aria-label'), gap: Math.round(table.left - grip.right), top: Math.round(grip.top - table.top), inPage: grip.left >= page.left } : null;
+        return grip ? { label: ${handle}.getAttribute('aria-label'), gap: Math.round(table.left - grip.right),
+          level: Math.abs(grip.top + grip.height / 2 - first.top - first.height / 2) <= 1, inPage: grip.left >= page.left } : null;
       })()`);
-      assert.deepEqual(placed, { label: 'More actions', gap: 18, top: 0, inPage: true });
+      assert.deepEqual(placed, { label: 'More actions', gap: 6, level: true, inPage: true });
 
       // A click opens the table's menu: what can be done to the whole table, how it looks, and deleting it.
       const tableMenu = `[...document.querySelectorAll('[role="menu"]')].find(menu => menu.textContent.includes('Delete table'))`;
@@ -3817,9 +3884,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
-  it("a table's grips are thin pills that fill out and show their dots on hover, and its corner handle resizes every column in proportion", T, async () => {
-    // 2026-12-03: the grips were always drawn full with an icon, and a table had no handle at its corner: its width
-    // could only be changed one column at a time.
+  it("a table's grips respond independently, its right edge scales the columns, and its plus buttons add a row and a column", T, async () => {
     const root = path.join(tmpDir('docs-resize'), 'resize');
     const source = path.join(tmpDir('docs-resize-src'), 'resize.md');
     fs.writeFileSync(source, ['# Widths', '', 'Above the table.', '', '| Layer | Where it comes from | Decides |', '| --- | --- | --- |',
@@ -3829,14 +3894,15 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const { url } = await ctx.cli.json(['open', root, '--json']);
     const browser = await launch();
     const grip = kind => `document.querySelector('[data-table-grip][data-kind=${kind}]')`;
-    const corner = "document.querySelector('[data-table-resize]')";
+    const append = kind => `document.querySelector('[data-table-append=${kind}]')`;
+    const resize = "document.querySelector('[data-table-resize]')";
     const cell = text => `[...document.querySelectorAll('.doc-text td p, .doc-text th p')].find(p => p.textContent === ${JSON.stringify(text)})`;
     const paragraph = text => `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent === ${JSON.stringify(text)})`;
-    const pseudo = (element, which) => `(el => el ? (style => ({ width: style.width, height: style.height, shown: style.display !== 'none' }))(getComputedStyle(el, '${which}')) : null)(${element})`;
+    const pill = element => `(el => el ? (style => [style.width, style.height])(getComputedStyle(el, '::before')) : null)(${element})`;
     // The table's width, the room beside the text, and the width each column is set to (none: null).
     const sizes = `(table => table ? (wrapper => (style => ({
       width: Math.round(table.getBoundingClientRect().width),
-      room: Math.floor(wrapper.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
+      room: Math.min(1200, wrapper.clientWidth - parseFloat(style.paddingRight)),
       set: [...table.rows[0].cells].map(c => c.getAttribute('data-colwidth') && Number(c.getAttribute('data-colwidth'))),
       drawn: [...table.rows[0].cells].map(c => Math.round(c.getBoundingClientRect().width)),
     }))(getComputedStyle(wrapper)))(table.parentElement) : null)(document.querySelector('.doc-text table'))`;
@@ -3844,36 +3910,44 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     try {
       const page = await browser.load(url, { ready: textIn('Above the table.'), settle: 1500, ignore: [/\/favicon\.ico$/] });
 
-      // At rest, a grip is a thin pill with no dots, and the table's handle shows its dots.
+      // A cell away from the last row and column still offers both plus buttons. Moving onto a grip keeps them.
+      const pluses = `${append('col')} && ${append('row')}`;
       await page.hover(...await page.evaluate(placeOf(cell('Rules'))));
-      assert.ok(await page.waitFor(`${grip('col')} && ${grip('row')} && ${corner}`, 5000), 'no grips or corner handle over the table');
-      await sleep(300);
-      assert.deepEqual(await inEditor(page, pseudo(grip('col'), '::before')), { width: '24px', height: '8px', shown: true });
-      assert.equal((await inEditor(page, pseudo(grip('col'), '::after'))).shown, false, 'a resting grip shows its dots');
-      assert.deepEqual(await inEditor(page, pseudo(grip('row'), '::before')), { width: '8px', height: '24px', shown: true });
-      assert.deepEqual(await inEditor(page, pseudo("document.querySelector('[data-table-handle] button')", '::after')), { width: '8px', height: '12px', shown: true });
+      assert.ok(await page.waitFor(`${grip('col')} && ${grip('row')} && ${resize} && ${pluses}`, 5000), 'missing table controls');
+      assert.deepEqual(await inEditor(page, pill(grip('col'))), ['18px', '12px']);
+      assert.deepEqual(await inEditor(page, pill(grip('row'))), ['12px', '18px']);
+      const ink = kind => inEditor(page, `(el => el && [getComputedStyle(el).color, getComputedStyle(el, '::before').borderColor,
+        getComputedStyle(el, '::before').backgroundColor, getComputedStyle(el, '::after').backgroundColor].join(' '))(${grip(kind)})`);
+      const resting = { col: await ink('col'), row: await ink('row') };
+      for (const kind of ['col', 'row']) {
+        const other = kind === 'col' ? 'row' : 'col';
+        await page.hover(...await page.evaluate(placeOf(grip(kind))));
+        const tip = `Click for ${kind === 'col' ? 'column' : 'row'} options · drag to move`;
+        assert.ok(await page.waitFor(textIn(tip), 5000), `missing tooltip: ${tip}`);
+        assert.ok(await until(async () => (await ink(kind)) !== resting[kind] && (await ink(other)) === resting[other]),
+          `only the hovered ${kind} grip should change colour`);
+        assert.ok(await page.waitFor(`document.querySelectorAll('.table-tint-${kind}').length === 3 && !document.querySelector('.table-tint-${other}')`, 5000),
+          `the hovered ${kind} grip should highlight just its cells`);
+        assert.ok(await page.waitFor(pluses, 5000), 'the plus buttons disappeared over a grip');
+      }
 
-      // Hovered, the pill fills the grip's box and shows its dots.
-      await page.hover(...await page.evaluate(placeOf(grip('col'))));
-      await sleep(400);
-      assert.deepEqual(await inEditor(page, pseudo(grip('col'), '::before')), { width: '24px', height: '14px', shown: true });
-      assert.deepEqual(await inEditor(page, pseudo(grip('col'), '::after')), { width: '12px', height: '8px', shown: true });
-
-      // The corner handle sits just past the table's bottom-right corner.
+      // The resize handle straddles the right border, halfway down the table.
       await page.hover(...await page.evaluate(placeOf(cell('Which type fits'))));
-      assert.ok(await page.waitFor(corner, 5000), 'no corner handle');
+      assert.ok(await page.waitFor(resize, 5000), 'no resize handle');
       const placed = await inEditor(page, `(() => {
-        const handle = ${corner}?.getBoundingClientRect();
+        const handle = ${resize}?.getBoundingClientRect();
         const table = document.querySelector('.doc-text table').getBoundingClientRect();
-        return handle ? { label: ${corner}.getAttribute('aria-label'), dx: Math.round(handle.left - table.right), dy: Math.round(handle.top - table.bottom), size: handle.width } : null;
+        return handle ? { label: ${resize}.getAttribute('aria-label'), dx: Math.round(handle.left + handle.width / 2 - table.right),
+          dy: Math.round(handle.top + handle.height / 2 - table.top - table.height / 2) } : null;
       })()`);
-      assert.deepEqual(placed, { label: 'Resize table', dx: 0, dy: 0, size: 24 });
+      assert.deepEqual(placed, { label: 'Resize table', dx: 0, dy: 0 });
+      assert.deepEqual(await inEditor(page, pill(resize)), ['8px', '36px']);
 
       // Dragged 150 px left: the table is 150 px narrower, each column set, in the order of their widths before, and
       // drawn at the widths set.
       const before = await inEditor(page, sizes);
       assert.deepEqual(before.set, [null, null, null]);
-      const [x, y] = await page.evaluate(placeOf(corner));
+      const [x, y] = await page.evaluate(placeOf(resize));
       await page.dragMouse([x, y], [x - 150, y], { steps: 8 });
       assert.ok(await until(async () => (await inEditor(page, sizes)).set.every(Boolean), 5000), `no width set: ${JSON.stringify(await inEditor(page, sizes))}`);
       const narrower = await inEditor(page, sizes);
@@ -3892,8 +3966,8 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
 
       // Dragged far right: no wider than the room beside the text.
       await page.hover(...await page.evaluate(placeOf(cell('Which type fits'))));
-      assert.ok(await page.waitFor(corner, 5000), 'no corner handle');
-      const [x2, y2] = await page.evaluate(placeOf(corner));
+      assert.ok(await page.waitFor(resize, 5000), 'no resize handle');
+      const [x2, y2] = await page.evaluate(placeOf(resize));
       await page.dragMouse([x2, y2], [x2 + 2000, y2], { steps: 8 });
       assert.ok(await until(async () => (await inEditor(page, sizes)).set.every(Boolean), 5000), 'no width set');
       const widest = await inEditor(page, sizes);
@@ -3906,42 +3980,29 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       assert.ok(await until(async () => (shares => shares.length === 3 && shares.every((pct, i) => Math.abs(pct - share[i]) < 0.1))(await savedShares()), 10000),
         `saved ${await savedShares()}, set ${share}`);
 
-      // As wide as the room, past the text: with the pointer in its last column it still has its handle, and the bar
-      // that adds a column, beside the table, its strip level with the corner handle's square.
-      const append = kind => `document.querySelector('[data-table-append=${kind}]')`;
-      await page.hover(...await page.evaluate(placeOf(cell('Which type fits'))));
-      assert.ok(await page.waitFor(`document.querySelector('[data-table-handle]') && ${append('col')} && ${append('row')} && ${corner}`, 5000),
-        `over the last cell: ${await inEditor(page, `JSON.stringify({ handle: !!document.querySelector('[data-table-handle]'), col: !!${append('col')}, row: !!${append('row')} })`)}`);
-      const bars = await inEditor(page, `(() => {
+      // Once the table stretches past the text, the plus buttons still sit by the first row and under the first column.
+      await page.hover(...await page.evaluate(placeOf(cell('Layer'))));
+      assert.ok(await page.waitFor(pluses, 5000), 'no plus buttons over the first cell');
+      const buttons = await inEditor(page, `(() => {
         const table = document.querySelector('.doc-text table').getBoundingClientRect();
-        const col = ${append('col')}.getBoundingClientRect(), row = ${append('row')}.getBoundingClientRect(), resize = ${corner}.getBoundingClientRect();
-        const strip = el => (style => ({ left: parseFloat(style.left), width: parseFloat(style.width) }))(getComputedStyle(el, '::before'));
+        const first = document.querySelector('.doc-text tr').getBoundingClientRect();
+        const col = ${append('col')}.getBoundingClientRect(), row = ${append('row')}.getBoundingClientRect();
         return {
           labels: [${append('col')}.getAttribute('aria-label'), ${append('row')}.getAttribute('aria-label')],
-          col: { dx: Math.round(col.left - table.right), top: Math.round(col.top - table.top), height: Math.round(col.height - table.height), width: col.width },
-          row: { dy: Math.round(row.top - table.bottom), left: Math.round(row.left - table.left), width: Math.round(row.width - table.width), height: row.height },
-          level: Math.round(col.left + strip(${append('col')}).left) === Math.round(resize.left + strip(${corner}).left) && strip(${append('col')}).width === strip(${corner}).width,
+          col: col.left >= table.right - 1 && col.left - table.right <= 8 && col.width <= 32 && col.height === 24 && Math.abs(col.top + col.height / 2 - first.top - first.height / 2) <= 1,
+          row: row.top >= table.bottom - 1 && row.top - table.bottom <= 6 && row.width === 24 && row.height <= 30 && Math.abs(row.left - table.left) <= 1,
         };
       })()`);
-      assert.deepEqual(bars, { labels: ['Add column', 'Add row'], col: { dx: 0, top: 0, height: 0, width: 18 }, row: { dy: 0, left: 0, width: 0, height: 18 }, level: true });
-      // Over a cell that is in neither the last column nor the last row: neither bar.
-      await page.hover(...await page.evaluate(placeOf(cell('Layer'))));
-      assert.ok(await until(async () => (await inEditor(page, `${append('col')} || ${append('row')} ? true : null`)) === null, 5000), 'a bar beside a first cell');
+      assert.deepEqual(buttons, { labels: ['Add column', 'Add row'], col: true, row: true });
 
-      // Clicked, each adds one, the caret in the new cell level with the click.
+      // Click the actual icons. Each adds one line and puts the caret in its first cell.
       const shape = `(t => t ? { rows: t.rows.length, cols: t.rows[0].cells.length, caret: (cell => cell ? [cell.parentElement.rowIndex, cell.cellIndex] : null)(getSelection().anchorNode?.parentElement?.closest('td, th')) } : null)(document.querySelector('.doc-text table'))`;
-      await page.hover(...await page.evaluate(placeOf(cell('Which type fits'))));
-      assert.ok(await page.waitFor(append('col'), 5000), 'no bar to add a column');
-      const [cx] = await page.evaluate(placeOf(append('col')));
-      const [, ry] = await page.evaluate(placeOf(cell('Which type fits')));
-      await page.click(cx, ry);
+      await clickInEditor(page, append('col'));
       assert.ok(await until(async () => (await inEditor(page, shape))?.cols === 4, 5000), `no column added: ${JSON.stringify(await inEditor(page, shape))}`);
-      assert.deepEqual(await inEditor(page, shape), { rows: 3, cols: 4, caret: [2, 3] });
+      assert.deepEqual(await inEditor(page, shape), { rows: 3, cols: 4, caret: [0, 3] });
       await page.hover(...await page.evaluate(placeOf(cell('Types'))));
-      assert.ok(await page.waitFor(append('row'), 5000), 'no bar to add a row');
-      const [, by] = await page.evaluate(placeOf(append('row')));
-      const [tx] = await page.evaluate(placeOf(cell('Types')));
-      await page.click(tx, by);
+      assert.ok(await page.waitFor(append('row'), 5000), 'no button to add a row');
+      await clickInEditor(page, append('row'));
       assert.ok(await until(async () => (await inEditor(page, shape))?.rows === 4, 5000), `no row added: ${JSON.stringify(await inEditor(page, shape))}`);
       assert.deepEqual(await inEditor(page, shape), { rows: 4, cols: 4, caret: [3, 0] });
       assert.deepEqual(page.problems, []);

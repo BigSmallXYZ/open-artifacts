@@ -121,6 +121,12 @@ to change words only, use `text`, which keeps them.
 
 ## Tables
 
+The page fits a table to its contents, using the margins if needed. Wider tables scroll sideways.
+Point at a cell and drag the handle above its column or beside its row to reorder it. The round **+** below
+the table adds a row and the one on the right adds a column. Drag a divider to resize one column. With
+**Full page width** on, the two adjacent columns share the same total width. With default or left alignment
+and two or more columns, drag the vertical handle on the right edge to resize all columns in proportion.
+
 - Column width: `colwidth` in pixels (48–4000), given to all the column's cells by a single `set`:
   `{"op": "set", "target": {"kind": "blocks", "ids": ["<cell>", "<cell>"]}, "attrs": {"colwidth": [200]}}`. The
   table itself has no width.

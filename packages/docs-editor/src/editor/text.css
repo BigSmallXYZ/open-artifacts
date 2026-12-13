@@ -498,7 +498,7 @@
 .doc-text .tableWrapper {
   overflow-x: auto;
   margin: 2px -10px -8px -48px;
-  padding: 16px 10px 18px 48px;
+  padding: 16px 10px 32px 48px;
 }
 
 .doc-text table {
@@ -511,7 +511,7 @@
 
 .doc-text td,
 .doc-text th {
-  border: 1px solid var(--doc-table-rule);
+  border: 1px solid var(--doc-line);
   padding: 6px 10px;
   vertical-align: top;
   box-sizing: border-box;
@@ -539,8 +539,7 @@
 }
 
 /*
- * A table of its own starts at the text's left edge and may be as wide as the room beside the text, up to the comments
- * column or the page's gutter (`--table-room`, tables/fit.ts). Its wrapper reaches left to the page's gutter
+ * A table of its own can extend into both margins. The text stays put. The wrapper reaches left to the page's gutter
  * (`--table-left`), so a table too wide for that room scrolls into the space left of the text; its edge is drawn on
  * each side where it is cut off.
  */
@@ -608,7 +607,12 @@
     max-width: 100%;
   }
 
-  .doc-text .tableWrapper:is([data-fit], [data-fit-lock]) > table[style^="width:"]:has(> colgroup):not(:has([colspan])) {
+  .doc-text > .tableWrapper:is([data-fit], [data-fit-lock]) > table:not([data-align]) {
+    margin-left: var(--table-offset, 0px);
+    max-width: var(--table-limit, 100%);
+  }
+
+  .doc-text .tableWrapper:is([data-fit], [data-fit-lock]) > table[style*="width:"]:not([style*="min-width:"]):has(> colgroup):not(:has([colspan])) {
     max-width: max-content;
   }
 
@@ -650,7 +654,7 @@
   top: 0;
   bottom: -2px;
   width: 4px;
-  background-color: var(--doc-accent);
+  background-color: color-mix(in srgb, var(--doc-text) 52%, var(--doc-page));
   pointer-events: none;
   z-index: 2;
 }
@@ -1389,7 +1393,7 @@ img.ProseMirror-separator {
 @media screen {
   .doc-text > .tableWrapper > table[data-align="full"] {
     --full-text: var(--table-text, 100%);
-    --full-wide: min(var(--table-columns, 0px), calc(var(--table-room, 100%) + var(--table-left, 0px)));
+    --full-wide: min(max(1200px, var(--table-columns, 0px)), calc(var(--table-room, 100%) + var(--table-left, 0px)));
     --full-gain: calc(var(--full-wide) - var(--full-text));
     --table-full: calc(var(--full-text) + max(0px, min(var(--full-gain), calc((var(--full-gain) - 96px) * 100000))));
     width: var(--table-full);
