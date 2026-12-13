@@ -3,11 +3,12 @@
  * strip, Add title among the editing tools, and a note when a title's scene goes.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { createElement } from 'react';
 import { Type } from 'lucide-react';
 import { ToolButton } from '@openartifactsai/editor-kit/react';
 import { toast } from '@openartifactsai/ui';
-import { HAND_TITLES_MODULE, TIMELINE_SETTINGS, newTitleTimes, titleParts, titleSpan, titlesOnScene } from '@openartifactsai/motion-core';
+import { HAND_TITLES_MODULE, newTitleTimes, titleParts, titleSpan, titlesOnScene } from '@openartifactsai/motion-core';
 import type { TitleBox } from '@openartifactsai/motion-stage';
 import { pause, seekTo } from '../engine/actions.ts';
 import { filmEngine } from '../engine/engine-context.ts';
@@ -93,7 +94,7 @@ function pressAddTitle(): void {
   const meta = useFilm.getState().meta;
   const scene = titleSceneAt(time);
   let times: { from: number; to: number } | undefined;
-  if (TIMELINE_SETTINGS.strip && meta !== null && scene !== null) {
+  if (videoFlags().timelineRows && meta !== null && scene !== null) {
     const part = titleParts(meta.parts).find((each) => each.scene === scene && time >= each.p0 && time < each.p0 + each.dur);
     if (part !== undefined) times = newTitleTimes(part, time);
   }
@@ -140,7 +141,7 @@ function laneWhileTitles(): () => void {
     const text = recordText(HAND_TITLES_MODULE);
     const parts = meta === null ? [] : titleParts(meta.parts);
     const titles = allTitlesNow(text);
-    const wanted = TIMELINE_SETTINGS.strip && TIMELINE_SETTINGS.rows && meta !== null && titlesOffered(text) && laneHasTitles(titles, parts);
+    const wanted = videoFlags().timelineRows && meta !== null && titlesOffered(text) && laneHasTitles(titles, parts);
     const onRows = wanted && useTimelineSeams.getState().sharedRows;
     if (wanted && !onRows && unregister === null) {
       unregister = registerTimelineLane({ id: 'titles', order: LANE_ORDER, height: TITLE_LANE_HEIGHT, render: (context) => createElement(TitleLane, { context }) });

@@ -3,6 +3,7 @@
  * and put in as a scene `rec-…` after the scene it was asked from (one undo step), or as the film's start.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { uiText } from '../i18n/labels.ts';
 import { create } from 'zustand';
 import { announce } from '@openartifactsai/editor-kit';
@@ -86,6 +87,7 @@ export const recordOffer = (): RecordingOffer | null => (offer === undefined ? (
 
 /** Whether Record is shown: the page can add to the film, and record. */
 export const recordShown = (): boolean => {
+  if (!videoFlags().recording) return false;
   const can = recordOffer();
   return addVideoAvailable() && can !== null && (can.screen || can.camera);
 };

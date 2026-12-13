@@ -18,8 +18,9 @@ export interface ViewInputs {
   ratio?: string | null;
   /** The timeline has its Music row, where a variation of the music is picked. */
   music?: boolean;
+  pages?: boolean;
   /** Editing surfaces the current viewer can use. */
-  editing?: { record: boolean };
+  editing?: { record: boolean; controls: boolean; sources: boolean };
 }
 
 /** The mode a panel puts the page in: Export is `export`, any other panel `tweaks`, none `player`. */
@@ -43,10 +44,10 @@ export function videoViewContext(inputs: ViewInputs): VideoViewContext {
     ...(inputs.ratios === true ? { ratios: true, ratio: inputs.ratio ?? null } : {}),
     ...(inputs.music === true ? { music: true } : {}),
   });
-  if (inputs.versions) context['pages'] = 'on';
+  if (inputs.versions && inputs.pages) context['pages'] = 'on';
   if (inputs.editing) {
-    context['controls'] = 'on';
-    context['sources'] = 'on';
+    if (inputs.editing.controls) context['controls'] = 'on';
+    if (inputs.editing.sources) context['sources'] = 'on';
     if (inputs.editing.record) context['record'] = 'on';
   }
   return context;

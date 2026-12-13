@@ -3,6 +3,7 @@
  * files are decoded here and every sound input given to the player from then on carries the footage with it.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { previewFor, playbackRef, originalFile } from '../footage/files.ts';
 import { MOST_FOOTAGE_FILE_BYTES, loadFootage, type FilmSoundInput, type Footage } from '@openartifactsai/motion-audio';
 import { localAudio, opusSoundAsWebm } from '@openartifactsai/motion-export';
@@ -53,6 +54,7 @@ export function withClipSound(
       return file && file.size > MOST_FOOTAGE_FILE_BYTES ? localAudio(file, from, seconds, load.isCurrent) : undefined;
     },
     onDecoded: (name, sound, selected, from) => {
+      if (!videoFlags().musicCheck) return;
       const asset = load.assets.find((item) => item.name === name);
       if (asset && typeof Worker !== 'undefined' && !globalThis.location?.hash.startsWith('#render')) {
         void import('../music/check.ts').then(({ reviewSound }) => {

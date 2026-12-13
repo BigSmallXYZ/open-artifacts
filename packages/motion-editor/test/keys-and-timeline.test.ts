@@ -161,7 +161,8 @@ test('editing requests advertise available controls, pages and recording without
     dirty: false,
     handEditRecords: ['modules/laid.json', 'modules/tuned.json', 'modules/clip-music.json', 'sources/on'],
     versions: { most: 8, list: ['night'], version: 'night' },
-    editing: { record: true },
+    pages: true,
+    editing: { record: true, controls: true, sources: true },
   });
   assert.equal(context['record'], 'on');
   assert.equal(context['controls'], 'on');

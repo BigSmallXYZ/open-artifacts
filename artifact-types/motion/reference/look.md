@@ -1,5 +1,7 @@
 # Looking at your film
 
+Use the stills command or a host snapshot by default. The owner page can answer sheet requests only when enabled. If the page returns `off`, continue with stills.
+
 You arrive here from finalize.md §5 once the last batch of a film made this turn has gone out, or from [Rebuild](rebuild.md), [Controls](controls.md) or [Aspect ratios](ratios.md). You look at the whole
 film once, in stills, mend what they show, and look again at what you mended. A still shows where things are, never how
 they move: judge speed and rhythm from the seconds in `render`, and never say you watched it play. Make no video or

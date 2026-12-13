@@ -4,6 +4,7 @@
  * has changed it since.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { uiText } from '../i18n/labels.ts';
 import { announce } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
@@ -153,7 +154,7 @@ export function recutSplitWhy(index: number): words.SplitWhy | null {
 
 function splitWith(index: number, write: boolean): words.SplitWhy | null {
   const part = clockParts()[index];
-  if (!SCENE_SETTINGS.split || part === undefined || !isDrawnPart(index)) return 'other';
+  if (!videoFlags().splitScenes || part === undefined || !isDrawnPart(index)) return 'other';
   if (!recutUpToDate()) return 'wait';
   if (Math.min(part.filmDur, part.playDur) < 2 * SHORTEST_PIECE) return 'short';
   const at = playheadInPart(index);
@@ -191,7 +192,7 @@ export function sayWhy(said: string): void {
 
 /** The part at `index` has a piece of the same scene right before it (`previous`) or right after it (`next`). */
 export function canJoin(index: number, side: 'previous' | 'next'): boolean {
-  return SCENE_SETTINGS.split && joinsPrevious(trimParts(), side === 'previous' ? index : index + 1);
+  return videoFlags().splitScenes && joinsPrevious(trimParts(), side === 'previous' ? index : index + 1);
 }
 
 /** Why the part cannot be joined with that neighbour now, or `null`. */

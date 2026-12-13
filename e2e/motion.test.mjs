@@ -17,9 +17,24 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { findChrome, launch, screenshots } from './lib/browser.mjs';
+import { findChrome, launch as launchBrowser, screenshots } from './lib/browser.mjs';
+import { enableMotionTools } from './lib/motion.mjs';
 import { cli } from './lib/cli.mjs';
 import { buttonNamed, clickOn, textIn } from './lib/editor.mjs';
+
+// Exercise optional tools with explicit preferences in an isolated browser profile.
+const optionalTools = [
+  'versions', 'pages', 'ratios', 'shapeMenu',
+  'layers', 'titles', 'shapes', 'sceneCopy', 'hideScenes', 'trimScenes', 'splitScenes', 'moveScenes', 'transitions',
+  'timelineRows', 'musicRows', 'captionRows', 'workingCursor',
+  'addClips', 'trimClips', 'clipCaptions', 'soundFiles', 'restoreLinks', 'musicCheck',
+  'media', 'sources', 'controls', 'script', 'recording', 'voiceover',
+  'fontSlots', 'fetchFonts', 'colorRows',
+  'storyboard', 'answerLooks', 'lookFlashes', 'lookNotes', 'undoAgent', 'smoothRestart', 'phoneEditing',
+  'movExport', 'sceneExport', 'sourceExport',
+];
+const tools = Object.fromEntries(optionalTools.map((key) => [key, true]));
+const launch = (options) => launchBrowser({ ...options, initialStorage: { 'open-artifacts.video.flags': JSON.stringify(tools) } });
 
 /** Waits until the page itself shows no menu (`waitFor` would take any frame's answer); plain keys stay in a closing menu. */
 async function menuClosed(page, ms = 5_000) {
@@ -160,6 +175,29 @@ describe(TYPE, { skip: skip() }, () => {
     ]);
     assert.equal(refused.code, 1, refused.stdout);
     assert.ok(!fs.existsSync(docPath(root, 'modules/retouched.json')));
+  });
+
+  it('starts with basic tools, named scenes, playback above the picture and no extra tracks', { ...T, skip: browserSkip }, async () => {
+    const fresh = await launchBrowser();
+    try {
+      const editor = await fresh.load(url, { ready: `document.querySelectorAll('[data-scene-name]').length === 2` });
+      assert.ok(await editor.evaluate(`document.querySelector('[data-video-play]').getBoundingClientRect().bottom <=
+        document.querySelector('[data-video-stage]').getBoundingClientRect().top`));
+      assert.equal(await editor.evaluate(`document.querySelectorAll('[data-ratio-strip], [data-add-media], [data-timeline-lane], [data-filmstrip], [data-clip-music]').length`), 0);
+      assert.deepEqual(await editor.evaluate(`[...document.querySelectorAll('[data-edit-tools] button')].map(b => b.getAttribute('aria-label'))`), ['Comment']);
+      await editor.evaluate(`document.querySelector('button[aria-label="Properties"]').click()`);
+      assert.ok(await editor.waitFor(`document.querySelector('[data-video-tweaks]')`));
+      assert.equal(await editor.evaluate(`document.querySelectorAll('[data-video-panel] [role="treeitem"], [data-motion-controls], [data-video-panel] [role="tab"][aria-label="Media"]').length`), 0);
+      await editor.evaluate(`document.querySelector('button[aria-label="Export"]').click()`);
+      assert.ok(await editor.waitFor(`document.querySelector('.motion-export-options')`));
+      const text = await editor.evaluate(`document.querySelector('.motion-export-options').innerText`);
+      assert.match(text, /MP4/);
+      assert.match(text, /GIF/);
+      assert.doesNotMatch(text, /MOV|HTML|ZIP|Entire film/);
+      assert.deepEqual(editor.problems, []);
+    } finally {
+      await fresh.close();
+    }
   });
 
   it('uses the browser language in the editor and the export dialog while preserving the words in the film', { ...T, skip: browserSkip }, async () => {
@@ -1019,7 +1057,7 @@ describe(`${TYPE} clips`, { skip: skip() || (browserSkip && 'no Chrome') }, () =
     const { url: publicUrl } = await run.json(['open', root, '--type', TYPE, '--title', 'Clip film', '--json']);
     url = new URL('index.html', publicUrl).href;
     // Sound starts without a click here, so the page's audio graph runs as it would after one.
-    browser = await launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+    browser = await launchBrowser({ args: ['--autoplay-policy=no-user-gesture-required'] });
 
     // A short WebM with a tone, recorded in the browser: the suite needs no ffmpeg.
     const maker = await browser.load('about:blank');
@@ -1096,6 +1134,9 @@ describe(`${TYPE} clips`, { skip: skip() || (browserSkip && 'no Chrome') }, () =
       JSON.stringify(await page.evaluate(`window.__started`)),
     );
     assert.ok(await page.waitFor(`document.body.innerText.includes('Said in the clip')`, 20_000), 'the clip’s caption is shown');
+    const assets = await page.evaluate(`performance.getEntriesByType('resource').map(r => new URL(r.name).pathname)`);
+    assert.ok(!assets.some(name => /\/music[.-].*\.(?:bin|js)$/.test(name)), 'no music classifier or worker on playback');
+    assert.ok(!fs.existsSync(docPath(root, 'modules/clip-music.json')), 'playback alone leaves the music review untouched');
   });
 
   it('counts a figure up from half to the words in the markup', { ...T, skip: browserSkip }, async () => {
@@ -3299,9 +3340,22 @@ describe(`${TYPE} the agent's undo, held views and the grid's export`, { skip: s
     }
     await page.evaluate(`${MP4}.click()`);
     await shots(page, 'grid-export-dialog.png');
-    await page.evaluate(`[...document.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent.trim() === 'Export').click()`);
-    // While it runs, the other boards can't be opened, and say why.
-    assert.ok(await page.waitFor(`${board('Original, Wide, 16:9')}?.getAttribute('aria-disabled') === 'true' && ${board('Original, Wide, 16:9')}.title === 'Exporting. Playback returns when it’s done.'`, 20_000), 'the other boards are held');
+    const actions = '[role="dialog"]:not([data-toast]) button:enabled';
+    const exportButton = `Array.from(document.querySelectorAll('${actions}')).find(action => action.innerText.trim() === 'Export')`;
+    assert.ok(await page.waitFor(exportButton, 20_000), 'the tall cut is ready to export');
+    // A short export can finish between DevTools polls. Observe the other board before clicking.
+    const held = await page.evaluate(`new Promise(resolve => {
+      const check = () => {
+        const other = ${board('Original, Wide, 16:9')};
+        if (other?.getAttribute('aria-disabled') === 'true' && other.title === 'Exporting. Playback returns when it\u2019s done.') finish(true);
+      };
+      const observer = new MutationObserver(check);
+      const finish = result => { observer.disconnect(); clearTimeout(timer); resolve(result); };
+      const timer = setTimeout(() => finish(false), 20000);
+      observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['aria-disabled', 'title'] });
+      ${exportButton}.click();
+    })`);
+    assert.ok(held, 'the other boards are held');
     assert.ok(await until(() => fs.existsSync(downloads) && fs.readdirSync(downloads).some((file) => file.endsWith('.mp4')), 240_000, 500), 'an MP4 file is saved');
     const file = path.join(downloads, fs.readdirSync(downloads).find((one) => one.endsWith('.mp4')));
     let size = -1;
@@ -4362,7 +4416,7 @@ describe(`${TYPE} the host's sidebar and film links`, { skip: skip() || (browser
         res.end(`<!doctype html><script>${script}</script><iframe id="framed" src="${state.url}/a/${id}" style="width:1200px;height:800px;border:0"></iframe>`);
       });
       await new Promise((resolve) => hostServer.listen(0, '127.0.0.1', resolve));
-      browser = await launch();
+      browser = await launchBrowser();
       const READY = `document.querySelector('[data-video-transport] button[aria-label="Play"], [data-video-transport] button[aria-label="Pause"]')`;
       const page = await browser.load(`http://127.0.0.1:${hostServer.address().port}/`, { ready: READY, timeout: 60_000 });
       await action(page);
@@ -4401,6 +4455,7 @@ describe(`${TYPE} the host's sidebar and film links`, { skip: skip() || (browser
   }));
 
   it('opens a page at a specified frame and reports the cut to the embedding app', { ...T, timeout: 90_000 }, () => withHost(async (page) => {
+    await enableMotionTools(page, { versions: true, pages: true });
     const go = (hash) => page.evaluate(`document.querySelector('#framed').contentWindow.postMessage({ openArtifacts: 'goto', hash: ${JSON.stringify(hash)} }, '*')`);
     const last = () => page.evaluate('places.at(-1)');
     const at = (time) => page.waitFor(`Number(document.querySelector('[aria-label="Playhead"]')?.getAttribute('aria-valuenow')) === ${time}`, 10_000);

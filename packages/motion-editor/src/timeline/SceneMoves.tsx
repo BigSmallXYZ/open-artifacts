@@ -1,7 +1,7 @@
+import { videoFlags } from '../host/flags.ts';
 import { createElement, type ReactElement } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
 import { MenuItem } from '@openartifactsai/ui';
-import { TIMELINE_SETTINGS } from '@openartifactsai/motion-core';
 import { shortcuts } from '../keyboard/registry.ts';
 import { useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
@@ -51,7 +51,7 @@ const hasScenes = (): boolean => (useFilm.getState().clock?.parts.length ?? 0) >
 
 /** Move earlier / later in the scene menu and on Alt+Shift+Left / Right, while `timeline.move` is on. */
 export function installSceneMoves(): () => void {
-  if (!TIMELINE_SETTINGS.move) return () => undefined;
+  if (!videoFlags().moveScenes) return () => undefined;
   const stops = [
     registerSceneMenuItem({ id: 'scene-move', order: MOVE_MENU_ORDER, writes: true, render: (context) => createElement(MoveItems, context) }),
     shortcuts.register({ id: 'scene-earlier', keys: [{ key: 'ArrowLeft', alt: true, shift: true }], label: words.MOVE_EARLIER, when: hasScenes, run: () => moveAndFollow(movingPart(), -1) }),

@@ -1,3 +1,4 @@
+import { videoFlags } from '../host/flags.ts';
 import { uiText } from '../i18n/labels.ts';
 import { useRef, type ReactElement } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
@@ -135,17 +136,17 @@ export function TweaksPanel(): ReactElement {
         {index >= 0 && !commentsOn && writable ? (
           <>
             <SceneSection parts={parts} index={index} off={playing} />
-            {parts[index]?.key ? <SaidSection key={parts[index].key} sceneId={parts[index].key} off={playing} /> : null}
+            {videoFlags().clipCaptions && parts[index]?.key ? <SaidSection key={parts[index].key} sceneId={parts[index].key} off={playing} /> : null}
             <SceneDescSection sceneId={parts[index]?.key ?? null} off={playing} />
           </>
         ) : null}
       </SceneRowsFocus>
-      <HiddenScenes />
-      <TitlesSection />
+      {videoFlags().hideScenes && <HiddenScenes />}
+      {videoFlags().titles && <TitlesSection />}
       <TextSection />
-      {fullscreen ? null : <LayersSection />}
-      <ScriptSection />
-      <VoiceoverSection />
+      {!fullscreen && videoFlags().layers && <LayersSection />}
+      {videoFlags().script && <ScriptSection />}
+      {videoFlags().voiceover && <VoiceoverSection />}
       <ResetAll />
     </div>
   );

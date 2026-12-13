@@ -1,3 +1,4 @@
+import { videoFlags } from '../host/flags.ts';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Clapperboard, Images, MessageSquarePlus, Scissors, Trash2 } from 'lucide-react';
 import { ChromeButton, ChromeDivider, ChromeMenu, ToolButton } from '@openartifactsai/editor-kit/react';
@@ -176,7 +177,7 @@ function Note(): ReactElement | null {
 function useToolKeys(
   shown: boolean,
   tools: readonly EditTool[],
-  now: { current: { busy: string | null; splitWhy: string | null; split: () => void } },
+  now: { current: { busy: string | null; canSplit: boolean; splitWhy: string | null; split: () => void } },
 ): void {
   useEffect(() => {
     if (!shown) return;
@@ -202,7 +203,7 @@ function useToolKeys(
         id: 'tool.split',
         keys: [{ key: 's' }],
         label: words.SPLIT_AT_PLAYHEAD,
-        when: free,
+        when: () => now.current.canSplit && free(),
         run: () => {
           const why = now.current.splitWhy;
           if (why === null) now.current.split();
@@ -238,14 +239,17 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
   const blank = useBlankStartOffered();
   const canAsk = useWorking((s) => s.canAsk);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const shown = writable && (ready || blank);
+  const flags = videoFlags();
+  const shown = writable && (ready || (blank && (flags.addClips || flags.titles || flags.shapes)));
+  // A comment button on its own has no letter keys that conflict with playback.
+  const toolsUp = shown && flags.shapes;
   useEffect(() => (shown ? placeToolbarNotes() : undefined), [shown]);
   useLayoutEffect(() => {
-    if (!shown) return;
+    if (!toolsUp) return;
     useEditToolsUp.setState({ up: true });
     return () => useEditToolsUp.setState({ up: false });
-  }, [shown]);
-  const now = useRef<{ busy: string | null; splitWhy: string | null; split: () => void }>({ busy: null, splitWhy: null, split: () => undefined });
+  }, [toolsUp]);
+  const now = useRef<{ busy: string | null; canSplit: boolean; splitWhy: string | null; split: () => void }>({ busy: null, canSplit: false, splitWhy: null, split: () => undefined });
   useToolKeys(shown, tools, now);
   const behind = useFilm(() => filmBehind());
   const updating = behind && !working && !commenting;
@@ -274,6 +278,7 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
   const clip = sceneId === null ? null : sceneClip(sceneId);
   const block = sceneId === null || clip === null ? null : splitBlock(sceneId);
   const drawn = clip === null && isDrawnPart(index);
+  const canSplit = clip ? flags.trimClips : flags.splitScenes;
   const drawnWhy = drawn ? recutSplitWhy(index) : null;
   const splitWhy =
     busy ??
@@ -300,7 +305,7 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
       splitHere();
     });
   };
-  now.current = { busy, splitWhy, split };
+  now.current = { busy, canSplit, splitWhy, split };
   const localDelete =
     sceneId !== null &&
     (canRemoveVideo(sceneId) || canRemoveRecording(sceneId) || Boolean(parts[index]?.piece) || aCopy(useFilm.getState().film, sceneId));
@@ -317,6 +322,7 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
             : null);
   // With a picture item picked, the delete tool removes that item instead of the scene.
   const pickedItem = picked === null ? undefined : laid.items.find((item) => item.id === picked && item.kind !== 'sound');
+  const canDeleteScene = flags.hideScenes || flags.addClips;
   const addWhy = busy ?? (addVideoAvailable() ? null : words.askAgent(agent));
   return (
     <div className="pointer-events-none relative flex shrink-0 flex-col items-center pb-2" data-edit-tools-place="">
@@ -337,7 +343,7 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
           }}
         />
       )}
-      {zoom && ready && (
+      {flags.timelineRows && zoom && ready && (
         <div className="pointer-events-auto absolute top-0 right-3 flex h-9 items-center">
           <ZoomControl />
         </div>
@@ -352,7 +358,7 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
         className="pointer-events-auto flex h-9 items-center gap-0.5 rounded-xl bg-chrome px-1 shadow-chrome"
         data-edit-tools=""
       >
-        {addWhy === null && addsMore() ? (
+        {!flags.addClips ? null : addWhy === null && addsMore() ? (
           <ChromeMenu
             side="top"
             align="start"
@@ -377,8 +383,8 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
           ))}
         {ready ? (
           <>
-            <ChromeDivider />
-            <Tool label={words.SPLIT_AT_PLAYHEAD} why={splitWhy} icon={<Scissors />} waiting={splitWait.waiting} onPress={split} />
+            {(flags.addClips || tools.some((tool) => tool.shown())) && <ChromeDivider />}
+            {canSplit && <Tool label={words.SPLIT_AT_PLAYHEAD} why={splitWhy} icon={<Scissors />} waiting={splitWait.waiting} onPress={split} />}
             {pickedBand !== null && pickedItem === undefined ? (
               <span className="contents" data-score-delete="">
                 <Tool
@@ -395,7 +401,7 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
                 icon={<Trash2 />}
                 onPress={() => deleteObject({ kind: 'laid', id: pickedItem.id })}
               />
-            ) : (
+            ) : canDeleteScene ? (
               <Tool
                 label={words.DELETE_SCENE}
                 why={deleteWhy}
@@ -410,8 +416,8 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
                   });
                 }}
               />
-            )}
-            <ChromeDivider />
+            ) : null}
+            {(canSplit || canDeleteScene || pickedItem || pickedBand) && <ChromeDivider />}
             <ToolButton
               label={words.COMMENT}
               tip={words.COMMENT_TIP}

@@ -1,7 +1,7 @@
 /** Captions of video scenes: their row on the timeline, the item in a scene's menu, and the caption changed on the picture. */
 
+import { videoFlags } from '../host/flags.ts';
 import { createElement } from 'react';
-import { TIMELINE_SETTINGS } from '@openartifactsai/motion-core';
 import { filmSource } from '../host/live-film.ts';
 import { registerStageOverlay } from '../player/overlays.ts';
 import { useFilm } from '../stores/film.ts';
@@ -54,7 +54,7 @@ export function installCaptions(): () => void {
     registerStageOverlay({ id: 'caption', order: OVERLAY_ORDER, render: (context) => createElement(CaptionOnPicture, context) }),
     registerSceneMenuItem({ id: 'captions', order: MENU_ORDER, writes: true, render: (context) => createElement(CaptionsMenuItem, context) }),
   ];
-  if (TIMELINE_SETTINGS.rows) stops.push(laneWhileCaptions());
+  if (videoFlags().timelineRows && videoFlags().captionRows) stops.push(laneWhileCaptions());
   return () => {
     for (const stop of stops.reverse()) stop();
   };

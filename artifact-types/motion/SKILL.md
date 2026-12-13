@@ -14,6 +14,11 @@ A film lives in `<root>/db/`. Its page plays the scenes, shows your writes live 
 person's edits in its own records. Each scene module draws from time `t`. Shared modules supply
 the plan, layout, drawings and sound. Read each guide in `reference/` as its task comes up.
 
+Check the open film's context before suggesting optional tools. The usual workflow is to edit the scene
+documents, review the result in the player and export an MP4 or GIF. Only offer the versions strip,
+pages, alternate ratios, sliders, recording or extra media sources when the page reports those features.
+Keep any saved variants and editing records intact. Use offline stills if the page declines a preview.
+
 **With a host**, reuse the given film. To create one use `Artifact {action: "publish", type_url:
 "open-artifacts://type/motion", title, open: "after_first_write"}`. Keep the returned `url`,
 `view_url` and `root`. Pass the film's `url` to ArtifactData for `get`, `list`, `query`, `set`,
@@ -156,8 +161,8 @@ describes. A folder of videos or a `local:` asset requires `reference/local-foot
    `modules/scenes.json`, whole, with `"stage": "final"` and `"prompt": "2"` kept, so the film is whole however the turn
    ends.
 7. **Check and look.** Run `open-artifacts check <root>`. Fix errors and inspect each scene.
-   A failed scene can show only its name card. Ask the owner page for a sheet using `look/ask`,
-   or use `open-artifacts stills` or a host snapshot as `reference/look.md` describes. Check
+   A failed scene can show only its name card. Use `open-artifacts stills` or a host snapshot.
+   If the viewer supports preview requests, `reference/look.md` also covers `look/ask`. Check
    timed changes and alternate views. After repairs inspect the affected moments again.
 8. **Deliver.** Include `view_url` or `url` once and say how to play the film and hear its sound.
    State any omission or unverified part briefly. For a recording, a local video or a set of versions
@@ -205,7 +210,7 @@ words, not of the store, its documents or this guide.
 
 Sharing is the person's: `Artifact {action: "open", url, panel: "share"}` opens the Share panel for them, `Artifact
 {action: "share", url}` tells you how it is shared. Never turn it on yourself. From the page's Export dialog (`panel:
-"export"`) the person saves an MP4, a GIF, a MOV with alpha, standalone HTML or a source ZIP: `reference/exports.md`.
+"export"`) the person saves an MP4 or GIF. Optional formats include MOV with alpha, standalone HTML and source ZIP. See `reference/exports.md`.
 Use `open-artifacts import <file.zip>` for a compatible source ZIP. See that guide for the limits of import.
 
 **Version history** lets people preview and restore earlier saves where supported. Leave undo to them.

@@ -1,5 +1,6 @@
+import { videoFlags } from '../host/flags.ts';
 import type { ReactElement } from 'react';
-import { ENTER_CHOICES, TIMELINE_SETTINGS } from '@openartifactsai/motion-core';
+import { ENTER_CHOICES } from '@openartifactsai/motion-core';
 import { Menu, MenuCheckboxItem } from '@openartifactsai/ui';
 import { sceneEntrance, setSceneEnter } from '../recut/actions.ts';
 import * as recutWords from '../recut/words.ts';
@@ -70,6 +71,6 @@ function TransitionRow({ context }: { context: LaneContext }): ReactElement | nu
 
 /** Adds the entrances row to the timeline, when the timeline has rows. */
 export function installTransitionRow(): () => void {
-  if (!TIMELINE_SETTINGS.rows) return () => undefined;
+  if (!videoFlags().timelineRows || !videoFlags().transitions) return () => undefined;
   return registerTimelineLane({ id: 'transitions', order: 10, height: TRANSITION_ROW_HEIGHT, render: (context) => <TransitionRow context={context} /> });
 }

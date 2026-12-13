@@ -1,6 +1,7 @@
+import { videoFlags } from '../host/flags.ts';
 import { FootageMenu } from '../footage/Links.tsx';
 import { useLocalVideos } from '../clips/local-videos.ts';
-import { ClipMusic } from '../music/ClipMusic.tsx';
+import { ClipMusic, useHasClipMusic } from '../music/ClipMusic.tsx';
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type WheelEvent } from 'react';
 import { Grid2x2, LoaderCircle, Plus, RectangleHorizontal } from 'lucide-react';
 import { announce } from '@openartifactsai/editor-kit';
@@ -254,7 +255,7 @@ export function VersionGroupItems({ group, order }: { group: ViewGroup; order: R
       <MenuItem data-version-row="duplicate" onSelect={() => duplicateVersion(version)} disabled={copyHeld !== null} title={copyHeld ?? undefined}>
         {words.DUPLICATE}
       </MenuItem>
-      {version ? <PageDestination version={version} /> : null}
+      {version && videoFlags().pages ? <PageDestination version={version} /> : null}
       {moves.map(([by, label]) => (
         <MenuItem key={by} data-version-row={by < 0 ? 'earlier' : 'later'} onSelect={() => moveVersion(version, by)} disabled={moveOff !== null} title={moveOff ?? undefined}>
           {label}
@@ -331,7 +332,8 @@ export function ViewStrip({ inset }: { inset: number | undefined }): ReactElemen
   const openColors = useViewWash(view);
   const canChange = useCanChange();
   const localFiles = useLocalVideos((s) => s.rows.length > 0);
-  const multiplePages = useVersions((s) => s.versions.records.some((record) => !!record.page));
+  const music = useHasClipMusic() && canChange;
+  const multiplePages = useVersions((s) => videoFlags().versions && videoFlags().pages && s.versions.records.some((record) => !!record.page));
   const held = useHeld();
   const working = useWorking((s) => s.activity === 'working');
   const root = useRef<HTMLDivElement>(null);
@@ -343,9 +345,8 @@ export function ViewStrip({ inset }: { inset: number | undefined }): ReactElemen
   } | null>(null);
   const versionsOn = model.groups !== null;
   const picks = model.missing.filter((shape) => !waiting.some((one) => sameShape(one, shape)));
-  // Another ratio can always be typed in, so the "+" is there whenever the film may change.
-  const canAdd = canChange;
-  if (!localFiles && !multiplePages && !stripShows(model, waiting, canAdd)) return null;
+  const canAdd = canChange && (versionsOn || videoFlags().ratios);
+  if (!localFiles && !multiplePages && !music && !stripShows(model, waiting, canAdd)) return null;
   const openGroup = model.groups?.find((group) => group.version === view.version) ?? null;
 
   const menuFor = (group: ViewGroup | null): OpenMenu | null =>
@@ -420,9 +421,9 @@ export function ViewStrip({ inset }: { inset: number | undefined }): ReactElemen
       style={inline ? { gridArea: '1 / 1', marginInline: inset } : undefined}
       className="flex h-12 items-center justify-center-safe gap-2.5 overflow-x-auto px-3"
     >
-      {versionsOn ? <Pages editable={canChange} /> : null}
+      {versionsOn && videoFlags().pages ? <Pages editable={canChange} /> : null}
       {localFiles && <FootageMenu />}
-      {canChange && <ClipMusic />}
+      {music && <ClipMusic />}
       {gridOffered(model) ? <GridToggle className="mr-2" /> : null}
       {model.groups === null ? (
         <div role="radiogroup" aria-label={words.ASPECT_RATIOS} className="flex items-center gap-2.5">
@@ -464,8 +465,8 @@ export function ViewStrip({ inset }: { inset: number | undefined }): ReactElemen
         <span data-ratio-add="" className="inline-flex shrink-0">
           <Menu side="bottom" align="start" trigger={<ToolButton size="md" label={versionsOn ? words.NEW_VERSION : words.ADD_RATIO} tipSide="bottom" icon={<Plus />} />}>
             {versionsOn ? <VersionAskItems version={view.version} name={openGroup?.name ?? ''} own={false} /> : null}
-            {versionsOn ? <MenuSeparator /> : null}
-            <RatioAskItems picks={model.missing} waiting={waiting} tiles={openGroup?.tiles ?? model.tiles} all={!versionsOn} />
+            {versionsOn && videoFlags().ratios ? <MenuSeparator /> : null}
+            {videoFlags().ratios && <RatioAskItems picks={model.missing} waiting={waiting} tiles={openGroup?.tiles ?? model.tiles} all={!versionsOn} />}
           </Menu>
         </span>
       ) : null}

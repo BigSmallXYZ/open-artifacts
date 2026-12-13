@@ -4,6 +4,7 @@
  * in it yet becomes a film of scenes with this one. One undo step takes the scene back out.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { create } from 'zustand';
 import { announce } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
@@ -56,7 +57,7 @@ export const VIDEO_FILE_ACCEPT = 'video/*,.mov,.m4v,.mp4,.webm,.mkv';
 export const MEDIA_FILE_ACCEPT = `${VIDEO_FILE_ACCEPT},image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.avif,.svg`;
 export const PHOTO_FILE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.avif,.svg';
 /** Photos can be added too. */
-export const ADD_PHOTOS = true;
+export const ADD_PHOTOS = videoFlags().addClips;
 /** The most files one add takes. */
 export const ADD_AT_ONCE = 12;
 const VIDEO_EXTENSIONS = /\.(mov|m4v|mp4|webm|mkv)$/i;
@@ -240,6 +241,7 @@ export const roomWords = (reason: AddVideoBlock): string => {
 
 /** The page can add videos here at all: it may write, and the host stores uploads. */
 export function addVideoAvailable(): boolean {
+  if (!videoFlags().addClips) return false;
   const current = maybeSession();
   return current !== null && current.assets !== null && current.canEdit && !current.inline && editingShown(useWorking.getState());
 }
@@ -253,7 +255,7 @@ function addBlock(): { said: string } | { longest: number; blank: boolean } {
 
 /** The timeline shows rows of laid things that a new one can join. */
 export function rowsShown(): boolean {
-  return TIMELINE_SETTINGS.rows && rowsNow().length > 0 && rowBlock() === null;
+  return videoFlags().timelineRows && rowsNow().length > 0 && rowBlock() === null;
 }
 
 /** Whether the film is blank: nothing to play yet (the place to offer a video). */
@@ -381,7 +383,7 @@ export function placeOf(documents: FilmDocuments, id: string): number {
 
 /** Why the video cannot go on its own row now, or `null` when the dialog may offer it. */
 export function onRowBlock(): string | null {
-  return TIMELINE_SETTINGS.rows ? rowBlock() : words.COULDNT_ADD;
+  return videoFlags().timelineRows ? rowBlock() : words.COULDNT_ADD;
 }
 
 /** Opens the dialog on `file` to replace laid video `item` with a part of it, converted as an add is. */

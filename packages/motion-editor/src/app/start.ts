@@ -3,6 +3,7 @@
  * comments, full screen and the view context. Resolves to a function that stops it all.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { watchChangedScenes } from '../timeline/changed-scenes.ts';
 import { watchScenePick } from '../timeline/scene-pick.ts';
 import { create } from 'zustand';
@@ -69,6 +70,7 @@ export const useAppPhase = create<{ phase: AppPhase; error: string | null }>()((
 export async function startVideoApp(): Promise<() => void> {
   const unmarkInspector = markInspector();
   const page = await startVideoPage();
+  const flags = videoFlags();
   const engine = new FilmEngine({ runtime, source: filmSource, assets: { bytes: assetBytes, url: assetUrl }, fonts: pageFontsIo });
   setFilmEngine(engine);
   const stops: (() => void)[] = [
@@ -89,18 +91,18 @@ export async function startVideoApp(): Promise<() => void> {
     watchFullscreenTab(),
     registerUndoShortcuts(),
     installTweaks(),
-    installLayers(),
+    ...(flags.layers ? [installLayers()] : []),
     installStyle(),
-    installMedia(),
+    ...(flags.media ? [installMedia()] : []),
     watchKeyboardLift(window),
     installVoiceover(),
     installExport(),
     installReading(),
     installClips(),
-    installRecording(),
+    ...(flags.recording || flags.script ? [installRecording()] : []),
     installLaid(),
-    installScoreBands(),
-    installTitles(),
+    ...(flags.timelineRows && flags.musicRows ? [installScoreBands()] : []),
+    ...(flags.titles ? [installTitles()] : []),
     installCaptions(),
     installTransitionRow(),
     installSceneMoves(),
@@ -111,17 +113,18 @@ export async function startVideoApp(): Promise<() => void> {
     registerMorePlaybackRows(),
     installThumbnail(),
     installReview(),
-    registerStoryboard(),
+    ...(flags.storyboard ? [registerStoryboard()] : []),
     installSnapGuides(),
-    installGroups(),
-    watchBlankStart(),
+    ...(flags.layers || flags.shapes || flags.titles ? [installGroups()] : []),
+    ...(flags.addClips || flags.shapes || flags.titles ? [watchBlankStart()] : []),
     watchChangedScenes(engine),
     watchScenePick(),
   ];
   if (page.session !== null) {
     stops.push(installVersions(), answerRenames(), startFilmHistory(), resumeOnReload(engine));
+    if (flags.media && flags.sources) stops.push(installContextList());
     engine.start();
-    stops.push(answerInspections(page.session), installContextList(), startViewContext(), startEditActivity(), startRetypedUpkeep(), startSpeed());
+    stops.push(answerInspections(page.session), startViewContext(), startEditActivity(), startRetypedUpkeep(), startSpeed());
   }
   useAppPhase.setState({ phase: 'ready' });
   return () => {

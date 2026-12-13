@@ -1,4 +1,5 @@
 /** Local videos keep the same film reference when a file is found, replaced by its preview, or disconnected. */
+import { videoFlags } from '../host/flags.ts';
 import { uiText } from '../i18n/labels.ts';
 import { create } from 'zustand';
 import { toast } from '@openartifactsai/ui';
@@ -169,7 +170,7 @@ export function watchLocalVideos(): () => void {
     });
     publish(files, changes);
     const unknown = refs.filter((ref) => !checked.has(ref) && !originalFile(ref));
-    if (!unknown.length) return;
+    if (!videoFlags().restoreLinks || !unknown.length) return;
     for (const ref of unknown) checked.add(ref);
     void followLinks(
       unknown,

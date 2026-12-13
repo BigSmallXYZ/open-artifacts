@@ -3,8 +3,9 @@
  * picks, an export with its progress and cancel, the file handed over, and what went wrong said in the page's words.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { uiText } from '../i18n/labels.ts';
-import { FILM_SHAPES, SHAPE_SETTINGS, EXPORT_SETTINGS, exportProblemRequest, type ExportFormat, type FilmShape } from '@openartifactsai/motion-core';
+import { FILM_SHAPES, EXPORT_SETTINGS, exportProblemRequest, type ExportFormat, type FilmShape } from '@openartifactsai/motion-core';
 import {
   EncoderFailure,
   EncoderSilentError,
@@ -334,7 +335,7 @@ function otherRatio(format: ExportFormatId) {
   const film = filmFacts();
   const role = useWorking.getState();
   if (
-    SHAPE_SETTINGS.afterExport !== 'both' ||
+    !videoFlags().ratios ||
     suggested ||
     !film ||
     !isMeasured(format) ||

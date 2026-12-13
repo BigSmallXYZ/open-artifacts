@@ -1,3 +1,4 @@
+import { videoFlags } from '../host/flags.ts';
 import { uiText } from '../i18n/labels.ts';
 import { createElement } from 'react';
 import { registerPanel } from '../panels/registry.ts';
@@ -15,7 +16,7 @@ import { PROPERTIES } from './words.ts';
 export function installTweaks(): () => void {
   const stops = [
     registerPanel({ id: TWEAKS_PANEL, label: PROPERTIES, order: TOOLBAR_ORDER.tweaks, render: () => createElement(TweaksPanel) }),
-    registerPanel({ id: 'controls', label: uiText('Tweaks'), order: TOOLBAR_ORDER.tweaks + 1, when: (state) => !!state.scenes, render: () => createElement(ControlsPanel) }),
+    registerPanel({ id: 'controls', label: uiText('Tweaks'), order: TOOLBAR_ORDER.tweaks + 1, when: (state) => videoFlags().controls && !!state.scenes, render: () => createElement(ControlsPanel) }),
     registerToolbarItem({ id: TWEAKS_PANEL, side: 'last', order: TOOLBAR_ORDER.tweaks, render: () => createElement(TweaksButton) }),
     registerSceneMenuItem({ id: 'scene-properties', order: SCENE_MENU_ORDER.properties, render: (context) => createElement(ScenePropertiesItem, context) }),
     registerSceneMenuItem({ id: 'scene-name', order: SCENE_MENU_ORDER.name, writes: true, render: (context) => createElement(SceneNameItems, context) }),

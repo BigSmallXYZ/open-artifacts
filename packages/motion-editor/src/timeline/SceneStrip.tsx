@@ -1,6 +1,7 @@
+import { videoFlags } from '../host/flags.ts';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
 import { cn } from '@openartifactsai/ui';
-import { TIMELINE_SETTINGS, WORKING_SETTINGS } from '@openartifactsai/motion-core';
+import { TIMELINE_SETTINGS } from '@openartifactsai/motion-core';
 import type { SceneState } from '@openartifactsai/motion-stage';
 import { useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
@@ -179,7 +180,7 @@ export function SceneStrip({ context }: { context: LaneContext }): ReactElement 
       })}
       {adding !== null && addingCard !== null ? <AddingSceneCard left={adding.left} width={adding.width} name={addingCard.name} progress={addingCard.progress} /> : null}
       <Folds context={context} />
-      {WORKING_SETTINGS.cursor ? <WorkingCursor spans={context.spans} making={making} working={working} name={agent} seenFrom={seen.from} seenTo={seen.to} /> : null}
+      {videoFlags().workingCursor ? <WorkingCursor spans={context.spans} making={making} working={working} name={agent} seenFrom={seen.from} seenTo={seen.to} /> : null}
       {ownRowCard !== undefined ? (
         <span
           aria-hidden="true"

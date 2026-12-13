@@ -1,5 +1,7 @@
+import { DEFAULT_VIDEO_FLAGS as defaults } from './flags.ts';
+
 export const EXPORT_SETTINGS = {
-  scenes:true,
+  scenes: defaults.sceneExport,
   captions:true,
   diskFromS:60,
   maxMb: 48,
@@ -82,14 +84,14 @@ export const SCENE_SETTINGS = {
   flashAhead: 4,
   flashAheadRange: [1, 8],
   /** A scene can be hidden from the film as played, and shown again. */
-  hide: true,
+  hide: defaults.hideScenes,
   /**
    * Trimming a drawn scene by hand: `on` gives its Start and End in the side panel and trims to the playhead; `edges`
    * also puts two ends on its timeline bar in place of the length grip; `off` neither.
    */
-  trim: 'on' as SceneTrimSetting,
+  trim: (defaults.trimScenes ? 'on' : 'off') as SceneTrimSetting,
   /** A drawn scene can be split at the playhead, and its parts joined again. */
-  split: true,
+  split: defaults.splitScenes,
   /** How far (px) a dragged scene edge is drawn to a speed of 0.5×, 1× or 2×; 0: not at all, 1 and 2 count as 3. */
   stickPx: 8,
   stickPxRange: [0, 16],
@@ -104,7 +106,7 @@ export function sceneStickPx(value: unknown): number {
 
 export type SceneTrimSetting = 'on' | 'edges' | 'off';
 
-export const SHAPE_SETTINGS = { label: true, afterExport: 'both' } as const;
+export const SHAPE_SETTINGS = { label: defaults.ratios, afterExport: defaults.ratios ? 'both' : 'off' } as const;
 
 /** Versions of a film: how many it may have, the first counted (2 to 32), and how many copies "Ask the agent for variations" makes (1 to 3). */
 export const VERSION_SETTINGS = { most: 8, variations: 3 } as const;
@@ -128,10 +130,10 @@ export interface TimelineSettings {
 }
 
 export const TIMELINE_SETTINGS: TimelineSettings = {
-  rows: true,
-  move: true,
+  rows: defaults.timelineRows,
+  move: defaults.moveScenes,
   cards: 'names',
-  strip: true,
+  strip: defaults.timelineRows,
   stripPx: 160,
   stripPxRange: [80, 360],
   descriptions: true,
@@ -151,18 +153,18 @@ export const TOOLBAR_SETTINGS: ToolbarSettings = { floating: true };
 export const SNAPSHOT_SETTINGS = { fx: 'read' } as const;
 
 export const TEXT_SETTINGS = {
-  styles: true,
+  styles: defaults.layers,
   /** A person can write titles on a scene (`modules/hand-titles.json`). */
-  titles: true,
+  titles: defaults.titles,
   /** How many typefaces a person may pick for single lines of words; 0: lines offer no Font. */
-  faces: 8,
+  faces: defaults.layers ? 8 : 0,
 } as const;
 
 /** Theme, Colors: a row for each color `base.css` names, `most` of them at most. */
-export const COLORS_SETTINGS = { rows: true, most: 16, mostRange: [4, 64] } as const;
+export const COLORS_SETTINGS = { rows: defaults.colorRows, most: 16, mostRange: [4, 64] } as const;
 
 export const FONT_SETTINGS = {
-  fetch: 'all',
+  fetch: defaults.fetchFonts ? 'all' : 'off',
   held: 'saved',
   heldNote: true,
   sheetMs: 2000,
@@ -170,7 +172,7 @@ export const FONT_SETTINGS = {
   fileMs: 2500,
   lateMs: 15_000,
   lateMsRange: [0, 30_000],
-  rows: 'slots',
+  rows: defaults.fontSlots ? 'slots' : 'off',
   seenBp: 10,
   offer: null,
 } as const;
@@ -185,7 +187,7 @@ export const TIME_LEFT_SETTINGS = {
 } as const;
 
 export const WORKING_SETTINGS = {
-  cursor: true,
+  cursor: defaults.workingCursor,
   afterIdle: true,
   unsaidAfterS: 90,
   unsaidAfterSRange: [0, 3600],
@@ -199,11 +201,11 @@ export const GIF_SETTINGS = {
   small: { shortSide: 270, delayCs: 10 },
 } as const;
 
-export const CODE_SETTINGS = { folder: 'editors', phones: true, maxMb: 64, fonts: 'licensed' } as const;
+export const CODE_SETTINGS = { folder: defaults.sourceExport ? 'editors' : 'off', phones: defaults.sourceExport, maxMb: 64, fonts: 'licensed' } as const;
 
 export const MISC_SETTINGS = {
-  smoothRestart: true,
-  phoneEditing: true,
+  smoothRestart: defaults.smoothRestart,
+  phoneEditing: defaults.phoneEditing,
   phoneBar: 'banded',
   agentEditsPresence: true,
 } as const;

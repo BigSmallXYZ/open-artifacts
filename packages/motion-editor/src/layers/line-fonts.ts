@@ -1,5 +1,6 @@
 /** What the film offers every line's Font: the typefaces it is drawn with, the shelf, and how many lines may be picked in. */
 
+import { videoFlags } from '../host/flags.ts';
 import { useMemo } from 'react';
 import {
   TEXT_SETTINGS,
@@ -32,7 +33,7 @@ export function useLineFonts(): LineFonts | null {
   const layers = useFilm((state) => state.records.retouched?.layers ?? NO_LAYERS);
   const families = useMemo(() => (typeof fetch === 'function' ? normalizeOfferedFontFamilies(null) : []), []);
   return useMemo(() => {
-    const most: number = TEXT_SETTINGS.faces;
+    const most: number = videoFlags().layers ? 8 : 0;
     if (film === null || most === 0) return null;
     try {
       const ground = lineFontGround({ script: film.script, modules: film.modules, assets: film.assets, faces }, layers);

@@ -1,3 +1,4 @@
+import { videoFlags } from '../host/flags.ts';
 import { useMemo, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import {
@@ -46,7 +47,7 @@ export function useTitlesText(): string | null {
 /** Whether a person may add and change titles: the setting is on, the page can write, and the record is one it reads whole. */
 export function titlesOffered(text: string | null = readTitlesText()): boolean {
   return (
-    TEXT_SETTINGS.titles &&
+    videoFlags().titles &&
     editingShown(useWorking.getState()) &&
     useFilm.getState().hasScript &&
     handTitlesVersion(text) !== 'later'
@@ -57,7 +58,7 @@ export function useTitlesOffered(): boolean {
   const text = useTitlesText();
   const writable = useWorking(editingShown);
   const hasScript = useFilm((s) => s.hasScript);
-  return TEXT_SETTINGS.titles && writable && hasScript && handTitlesVersion(text) !== 'later';
+  return videoFlags().titles && writable && hasScript && handTitlesVersion(text) !== 'later';
 }
 
 /** The scene titles go on now: the one at the playhead (its id, or `_<n>`), once the stage plays it and the agent is not at work. */

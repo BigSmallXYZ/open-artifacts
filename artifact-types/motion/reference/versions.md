@@ -1,5 +1,7 @@
 # Versions of one film
 
+Use the strip when the current context includes `versions`. Page management additionally needs `pages: "on"`. Both start disabled. A hidden strip does not mean a saved version can be discarded.
+
 A film can carry several versions side by side. A version is a full edit: scenes, order, length, words, `base.css`,
 shared modules, score and narration are all its own. Versions share the film title, `assets/`, source selection and soundtrack review for imported media.
 Each version keeps its own controls, placements and keyframes. The page lines the versions up in a strip above the player, where the person chooses which one plays.

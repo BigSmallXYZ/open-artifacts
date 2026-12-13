@@ -1,3 +1,4 @@
+import { videoFlags } from '../host/flags.ts';
 import { uiText } from '../i18n/labels.ts';
 import { useState, type ReactElement } from 'react';
 import { Check, Music2, Volume2, VolumeX } from 'lucide-react';
@@ -7,6 +8,14 @@ import { seekTo } from '../engine/actions.ts';
 import { useFilm } from '../stores/film.ts';
 import { formatPlaybackTime } from '../transport/time-format.ts';
 import { chooseMusic, currentChoice, useHeard } from './check.ts';
+
+export function useHasClipMusic(): boolean {
+  return useFilm(({ film }) => {
+    if (!videoFlags().musicCheck || !film) return false;
+    const report = musicReport(film.modules.find((m) => m.name === CLIP_MUSIC_MODULE)?.text);
+    return film.assets.some((asset) => report.get(musicKey(asset.ref))?.music);
+  });
+}
 
 export function ClipMusic(): ReactElement | null {
   const [open, setOpen] = useState(false);

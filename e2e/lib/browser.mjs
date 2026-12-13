@@ -198,9 +198,10 @@ export async function crashes() {
 
 /**
  * `args`: more Chrome switches, such as `--host-resolver-rules=MAP *.lan 127.0.0.1` for made-up LAN names.
+ * `initialStorage`: local storage entries for the main document, set before the app starts.
  * `callTimeout`: ms a DevTools call may wait for its answer (0: for ever).
  */
-export async function launch({ chrome = findChrome(), width = 1440, height = 900, args = [], callTimeout = CALL_TIMEOUT_MS } = {}) {
+export async function launch({ chrome = findChrome(), width = 1440, height = 900, args = [], initialStorage, callTimeout = CALL_TIMEOUT_MS } = {}) {
   if (!chrome) throw new Error('no Chrome found (set E2E_CHROME)');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'open-artifacts-e2e-chrome-'));
   // 2026-11-02: stderr goes to a file, not a pipe. Chrome's crash handler and Google's updater inherit it and can outlive
@@ -832,6 +833,13 @@ export async function launch({ chrome = findChrome(), width = 1440, height = 900
       if (userAgent) await send('Emulation.setUserAgentOverride', { userAgent }, top);
       pagesOpen.add(page);
       pages.add(page);
+      if (initialStorage && /^https?:/.test(url)) {
+        await send('Page.addScriptToEvaluateOnNewDocument', {
+          source: `if (window === window.top && location.origin === ${JSON.stringify(new URL(url).origin)}) {
+            for (const [key, value] of Object.entries(${JSON.stringify(initialStorage)})) localStorage.setItem(key, value);
+          }`,
+        }, top);
+      }
       await send('Page.navigate', { url }, top);
       const until = Date.now() + timeout;
       while (!loaded && Date.now() < until) await sleep(100);

@@ -4,6 +4,7 @@
  * `voice-xxxxxx.mp4` file (their camera video, or a tiny blank picture, with the voice) laid as a take, one step.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { create } from 'zustand';
 import { announce } from '@openartifactsai/editor-kit';
 import type { DocumentValue } from '@openartifactsai/live-store';
@@ -103,7 +104,7 @@ function startOfSceneAt(parts: readonly LaidPart[], t: number): number {
 }
 
 /** The page can record a voice here. */
-export const voiceTakesShown = (): boolean => recordOffer()?.microphone === true;
+export const voiceTakesShown = (): boolean => videoFlags().recording && recordOffer()?.microphone === true;
 
 /** And with the camera. */
 export const voiceCameraShown = (): boolean => voiceTakesShown() && recordOffer()?.camera === true;

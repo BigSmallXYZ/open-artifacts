@@ -1,5 +1,5 @@
+import { videoFlags } from './host/flags.ts';
 import { useEffect, useRef, type ReactElement } from 'react';
-import { TIMELINE_SETTINGS } from '@openartifactsai/motion-core';
 import { LoaderCircle } from 'lucide-react';
 import { Announcer } from '@openartifactsai/editor-kit/react';
 import { FilmAllComments } from './comments/CommentPages.tsx';
@@ -46,7 +46,7 @@ function VideoPage(): ReactElement {
   useToastPlacement();
   useAutoplay();
   useFollowChanges();
-  useStripFit(root, stage, TIMELINE_SETTINGS.strip, fullscreen, useStripGrowth());
+  useStripFit(root, stage, videoFlags().timelineRows, fullscreen, useStripGrowth());
   const floating = useFloatingTools();
   const strip = useFilmStrip();
   const wide = useToolbarPlace() === 'top';

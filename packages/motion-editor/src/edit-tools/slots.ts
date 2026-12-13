@@ -22,7 +22,7 @@ export interface EditTool {
 
 export const useEditTools = create<{ tools: readonly EditTool[] }>()(() => ({ tools: [] }));
 
-/** Whether the editing tools are on screen now; J, K and L stay off while they are, so L can add a line. */
+/** Whether shape tools occupy the shuttle keys. L adds a line while they are on screen. */
 export const useEditToolsUp = create<{ up: boolean }>()(() => ({ up: false }));
 
 export function registerEditTool(tool: EditTool): () => void {

@@ -1,3 +1,4 @@
+import { videoFlags } from '../host/flags.ts';
 import { uiText } from '../i18n/labels.ts';
 import { useLayoutEffect, type ReactElement } from 'react';
 import { handFocusBack } from './focus-back.ts';
@@ -51,7 +52,7 @@ export function AddMediaItems({ after }: { after: string | null }): ReactElement
           {recordWords.RECORD}
         </ChromeMenuItem>
       ) : null}
-      {laidParts().length > 0 && (
+      {videoFlags().soundFiles && laidParts().length > 0 && (
         <ChromeMenuItem icon={<AudioLines />} onSelect={() => pickSounds()}>
           {uiText('Sound file')}
         </ChromeMenuItem>

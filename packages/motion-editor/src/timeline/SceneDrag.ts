@@ -5,9 +5,9 @@
  * playhead there; Escape, or losing the pointer, puts the card back.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import type { MouseEvent, PointerEvent } from 'react';
 import { create } from 'zustand';
-import { TIMELINE_SETTINGS } from '@openartifactsai/motion-core';
 import { seekTo } from '../engine/actions.ts';
 import { pickScene } from './scene-pick.ts';
 import type { LaneContext } from './lanes.ts';
@@ -39,7 +39,7 @@ export const useSceneDrag = create<{ drag: SceneDrag | null }>()(() => ({ drag: 
 export const cancelSceneDrag = (): void => useSceneDrag.setState({ drag: null });
 
 /** The card can be dragged: while scenes can be moved and the page can write. */
-export const draggableScene = (span: PartSpan, writable: boolean): boolean => TIMELINE_SETTINGS.move && writable && span.key !== null;
+export const draggableScene = (span: PartSpan, writable: boolean): boolean => videoFlags().moveScenes && writable && span.key !== null;
 
 /** Controls on or over the card keep their own presses: its menu button, its ends, and anything drawn from it elsewhere. */
 const CARD_CONTROLS = 'button, input, a, [role="slider"], [role="menu"], [role="menuitem"], [role="dialog"]';

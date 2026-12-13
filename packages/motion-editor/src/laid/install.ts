@@ -3,6 +3,7 @@
  * something), Add shape in the editing tools or on the toolbar, and what the stage says of the clips' sound.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { createElement } from 'react';
 import { laidItemsOffTimeline, laidSpan, type LaidItem, type LaidShape } from '@openartifactsai/motion-core';
 import { EDIT_TOOL_ORDER, registerEditTool } from '../edit-tools/slots.ts';
@@ -38,6 +39,7 @@ const SHAPE_TOOLBAR_ORDER = 91;
  * the clips' sound change.
  */
 function laneWhile(lane: Omit<TimelineLane, 'height'>, height: () => number): () => void {
+  if (!videoFlags().timelineRows) return () => {};
   let unregister: (() => void) | null = null;
   let shown = 0;
   const follow = (): void => {
@@ -93,7 +95,7 @@ export function installLaid(): () => void {
     watchClipSound(),
     registerStageOverlay({ id: 'laid', order: BOXES_OVERLAY_ORDER, render: (context) => createElement(LaidBoxes, { context }) }),
     registerStageOverlay({ id: 'laid-card', order: BOXES_OVERLAY_ORDER, render: () => createElement(LaidCardHost) }),
-    shareRows(),
+    ...(videoFlags().timelineRows ? [shareRows()] : []),
     laneWhile({ id: LAID_ROWS_LANE, order: LANE_ORDER.rows, render: (context) => createElement(PictureRows, { context }) }, picturesHeight),
     laneWhile({ id: 'laid-lost', order: LANE_ORDER.lost, render: () => createElement(LostRows) }, lostHeight),
     laneWhile(
@@ -107,7 +109,7 @@ export function installLaid(): () => void {
     registerEditTool({
       id: 'shape',
       order: EDIT_TOOL_ORDER.shape,
-      shown: () => true,
+      shown: () => videoFlags().shapes,
       render: ({ off }) => createElement(ShapeMenu, { off }),
       keys: SHAPE_KEYS.map(({ shape, key, shift }) => ({
         key,
@@ -118,7 +120,7 @@ export function installLaid(): () => void {
         },
       })),
     }),
-    registerToolbarItem({ id: 'laid-shape', side: 'start', order: SHAPE_TOOLBAR_ORDER, render: () => createElement(ShapeToolbarItem) }),
+    ...(videoFlags().shapes ? [registerToolbarItem({ id: 'laid-shape', side: 'start', order: SHAPE_TOOLBAR_ORDER, render: () => createElement(ShapeToolbarItem) })] : []),
   ];
   return () => {
     for (const stop of stops.reverse()) stop();

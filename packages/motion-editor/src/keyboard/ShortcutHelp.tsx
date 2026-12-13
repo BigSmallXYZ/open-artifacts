@@ -1,3 +1,4 @@
+import { videoFlags } from '../host/flags.ts';
 import { createElement, type ReactElement } from 'react';
 import { MenuItem, SwitchInput, chordLabel, onApplePlatform } from '@openartifactsai/ui';
 import { ShortcutsSheet } from '@openartifactsai/editor-kit/react';
@@ -29,7 +30,7 @@ export function ShortcutHelp(): ReactElement {
     comments,
     shuttles: film && !toolsUp,
     link: momentLinksOn(),
-    tools: { title: titles, shapes: true, split: true, objects: true, arrange: true },
+    tools: { title: titles, shapes: videoFlags().shapes, split: videoFlags().splitScenes || videoFlags().trimClips, objects: videoFlags().layers, arrange: videoFlags().layers },
   });
   return (
     <ShortcutsSheet

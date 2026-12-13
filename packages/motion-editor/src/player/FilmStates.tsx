@@ -1,7 +1,8 @@
+import { videoFlags } from '../host/flags.ts';
 import type { ReactElement, ReactNode } from 'react';
 import { CircleAlert, Clapperboard, LoaderCircle } from 'lucide-react';
 import { Button } from '@openartifactsai/ui';
-import { SHAPE_SETTINGS, WORKING_SETTINGS, ratioName, shapeIdOfSize, shownRatio, type ScenesFile } from '@openartifactsai/motion-core';
+import { ratioName, shapeIdOfSize, shownRatio, type ScenesFile } from '@openartifactsai/motion-core';
 import { askFixError } from '../agent/requests.ts';
 import { EmptyFilmAdd } from '../clips/AddVideoEntries.tsx';
 import { useFilm, type StageProblem } from '../stores/film.ts';
@@ -85,13 +86,13 @@ export function FilmStates(): ReactElement | null {
     case 'starting': {
       const plan = filmPlan(scenes);
       const said = waitsOnYou ? words.WAITING_FOR_YOU : plan === null ? words.gettingStarted(agent) : words.makingYourAnimation(agent);
-      if (WORKING_SETTINGS.cursor && activity === 'working')
+      if (videoFlags().workingCursor && activity === 'working')
         return (
           <Cover>
             <WaitingCursor plan={plan} waitsOnYou={waitsOnYou} />
             <p className="sr-only">{said}</p>
             <p className="text-[13px] text-chrome-muted">{words.PLAYS_HERE_YOURS}</p>
-            {SHAPE_SETTINGS.label && scenes !== null ? (
+            {videoFlags().ratios && scenes !== null ? (
               <p data-film-shape="" className="text-xs text-chrome-muted">
                 {shapeText(scenes)}
               </p>
@@ -103,7 +104,7 @@ export function FilmStates(): ReactElement | null {
           {waitsOnYou ? null : <LoaderCircle className="size-5 animate-spin text-chrome-muted" aria-hidden="true" />}
           <p className="text-[15px] font-medium">{said}</p>
           <p className="text-[13px] text-chrome-muted">{words.PLAYS_HERE_YOURS}</p>
-          {SHAPE_SETTINGS.label && scenes !== null ? (
+          {videoFlags().ratios && scenes !== null ? (
             <p data-film-shape="" className="text-xs text-chrome-muted">
               {shapeText(scenes)}
             </p>

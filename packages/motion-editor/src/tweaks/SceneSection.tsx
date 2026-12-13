@@ -1,3 +1,4 @@
+import { videoFlags } from '../host/flags.ts';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { EyeOff, RotateCcw } from 'lucide-react';
 import { ChromeButton, ToolButton } from '@openartifactsai/editor-kit/react';
@@ -163,11 +164,11 @@ export function SceneSection({ parts, index, off }: { parts: readonly ClockPart[
         <SpeedField key={key} index={index} filmDur={part.filmDur} playDur={part.playDur} lengths={bounds} off={off} />
         <span className="size-8 shrink-0" />
       </PanelRow>
-      <TransitionPicker index={index} off={off} />
-      <ClipRows sceneId={part.key} number={index + 1} off={off} />
-      <TakeCaptionRows off={off} />
+      {videoFlags().transitions && <TransitionPicker index={index} off={off} />}
+      {videoFlags().trimClips && <ClipRows sceneId={part.key} number={index + 1} off={off} />}
+      {videoFlags().clipCaptions && <TakeCaptionRows off={off} />}
       <TrimRows index={index} off={off} />
-      {SCENE_SETTINGS.hide && part.key !== null && parts.length > 1 ? (
+      {videoFlags().hideScenes && part.key !== null && parts.length > 1 ? (
         <div className="flex px-3 pt-1">
           <ChromeButton disabled={off} onClick={() => hideScene(index)}>
             <EyeOff className="size-4" />

@@ -5,6 +5,7 @@
  * moved scene and, when focus was on the strip, so does focus.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { announce } from '@openartifactsai/editor-kit';
 import type { DocumentValue } from '@openartifactsai/live-store';
 import { toast } from '@openartifactsai/ui';
@@ -76,7 +77,7 @@ const sceneOrder = (text: string): string[] => {
 
 /** What a move of the scene at `index` to place `to` among the other parts would do, or why it cannot. */
 export function sceneMove(index: number, to: number): SceneMove | string {
-  if (!TIMELINE_SETTINGS.move) return words.SCENE_CANT_MOVE;
+  if (!videoFlags().moveScenes) return words.SCENE_CANT_MOVE;
   const parts = clockParts();
   const part = parts[index];
   const id = part?.key ?? null;
@@ -168,7 +169,7 @@ function planSceneMove(index: number, to: number): OrderChange | string {
     state = useFilm.getState(),
     parts = clockParts();
   const id = parts[index]?.key;
-  if (!TIMELINE_SETTINGS.move || !id || !raw || !state.scenes || state.film?.cut || index === to || to < 0 || to >= parts.length)
+  if (!videoFlags().moveScenes || !id || !raw || !state.scenes || state.film?.cut || index === to || to < 0 || to >= parts.length)
     return words.SCENE_CANT_MOVE;
   const text = recordText(RECUT_MODULE);
   if (recordVersion(text, 'scenes') === 'later' || !recutUpToDate()) return words.SCENE_CANT_MOVE;

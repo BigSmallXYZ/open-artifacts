@@ -1,5 +1,6 @@
 /** Trimming and splitting video scenes on the timeline, adding a video or photo from the toolbar or a scene's menu, and taking one back out. */
 
+import { videoFlags } from '../host/flags.ts';
 import { installTransfers } from '../scene-transfer/entries.tsx';
 import { createElement } from 'react';
 import { setSceneEnds } from '../timeline/lanes.ts';
@@ -27,21 +28,24 @@ const ADD_PHOTO_MENU_ORDER = 40.5;
 const ADD_VIDEO_TOOLBAR_ORDER = 90;
 
 export function installClips(): () => void {
+  const flags = videoFlags();
   const stops = [
-    setSceneEnds((span, context, edge) => createElement(SceneEnds, { span, context, grip: edge })),
-    registerToolbarItem({ id: 'add-video', side: 'start', order: ADD_VIDEO_TOOLBAR_ORDER, render: () => createElement(AddVideoToolbar) }),
-    registerSceneMenuItem({ id: 'add-video', order: ADD_VIDEO_MENU_ORDER, writes: true, render: (context) => createElement(AddVideoMenuItem, context) }),
-    registerSceneMenuItem({ id: 'add-photo', order: ADD_PHOTO_MENU_ORDER, writes: true, render: (context) => createElement(AddPhotoMenuItem, context) }),
+    ...(flags.trimClips ? [setSceneEnds((span, context, edge) => createElement(SceneEnds, { span, context, grip: edge }))] : []),
     watchLocalVideos(),
     watchCopies(),
     registerStageOverlay({ id: 'share-copies', order: 960, render: () => createElement(ShareCopies) }),
     registerStageOverlay({ id: 'footage', order: 950, render: () => createElement(FootageSign) }),
-    installTransfers(),
+    ...(flags.sceneCopy ? [installTransfers()] : []),
+  ];
+  if (flags.addClips) stops.push(
+    registerToolbarItem({ id: 'add-video', side: 'start', order: ADD_VIDEO_TOOLBAR_ORDER, render: () => createElement(AddVideoToolbar) }),
+    registerSceneMenuItem({ id: 'add-video', order: ADD_VIDEO_MENU_ORDER, writes: true, render: (context) => createElement(AddVideoMenuItem, context) }),
+    registerSceneMenuItem({ id: 'add-photo', order: ADD_PHOTO_MENU_ORDER, writes: true, render: (context) => createElement(AddPhotoMenuItem, context) }),
     watchPastedMedia(),
     watchDroppedMedia(),
     feedAddingCard(),
     registerSceneMenuItem({ id: 'remove-video', order: REMOVE_VIDEO_MENU_ORDER, writes: true, render: (context) => createElement(RemoveVideoMenuItem, context) }),
-  ];
+  );
   return () => {
     closeAddVideo();
     for (const stop of stops) stop();

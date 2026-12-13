@@ -99,14 +99,17 @@ describe('version names and the view context', () => {
   it('tells the agent the versions, the open one and its ratio, with hand edits at the open version’s paths', () => {
     const stored = film(night, { ratios: ['9:16'] });
     useVersions.setState({ versions: readFilmVersions(stored), view: { version: 'vnight1', ratio: '9:16' } });
-    const context = versionContext(['modules/scene-one.js']);
+    const edits = ['modules/scene-one.js'];
+    assert.deepEqual(versionContext(edits), { handEditRecords: edits });
+    const flags = { versions: true, ratios: true };
+    const context = versionContext(edits, flags);
     assert.deepEqual(context.handEditRecords, ['version-modules/vnight1.scene-one.js']);
     assert.deepEqual(context.versions?.list, ['vnight1', 'vnew']);
     assert.equal(context.versions?.version, 'vnight1');
     assert.equal(context.ratios, true);
     assert.equal(context.ratio, '9:16');
     useVersions.setState({ view: MAIN_FILM_VIEW });
-    assert.deepEqual(versionContext(['modules/scene-one.js']).handEditRecords, ['modules/scene-one.js']);
+    assert.deepEqual(versionContext(edits, flags).handEditRecords, ['modules/scene-one.js']);
   });
 });
 

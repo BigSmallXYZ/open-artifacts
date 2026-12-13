@@ -1,5 +1,6 @@
 /** Recording a scene: in a scene's menu, recording after it and taking a recording back out; on the picture, its face. */
 
+import { videoFlags } from '../host/flags.ts';
 import { createElement } from 'react';
 import { registerStageOverlay } from '../player/overlays.ts';
 import { registerSceneMenuItem } from '../timeline/scene-menu.ts';
@@ -53,8 +54,8 @@ export function installRecording(): () => void {
   const stops = [
     voiceHeadsLane(),
     installTakeFiles(),
-    installTakeWords(),
-    registerSceneMenuItem({ id: 'script', order: 34, writes: true, render: (context) => createElement(ScriptMenuItem, context) }),
+    ...(videoFlags().script ? [installTakeWords()] : []),
+    ...(videoFlags().script ? [registerSceneMenuItem({ id: 'script', order: 34, writes: true, render: (context) => createElement(ScriptMenuItem, context) })] : []),
     registerSceneMenuItem({ id: 'narrate', order: 35, writes: true, render: (context) => createElement(RecordSceneMenuItem, context) }),
     registerSceneMenuItem({
       id: 'record-after',

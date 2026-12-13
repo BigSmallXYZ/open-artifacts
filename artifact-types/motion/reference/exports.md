@@ -1,12 +1,15 @@
 # Saving a film
 
+The initial format choices are MP4 and GIF, covering the complete timeline. The range selector, MOV, HTML
+and source ZIP in this guide each depend on the options available in the open film.
+
 Use Export in the editor, or open its export panel from a host that offers it. The page warns
 about a rough cut. Pick the intended version and aspect ratio first. For an additional shape,
 follow `reference/ratios.md`. Reuse the film unless the person asked for a separate one.
 
 ## Movie and GIF
 
-In a film with multiple scenes, choose the whole timeline or one scene. The latter starts at
+When the range selector is visible, choose the whole timeline or one scene. The latter starts at
 zero in the file. Cuts, trims, playing speed and the sound mix apply. Where there are captions,
 choose words on the picture or off. MP4 also offers a separate selectable track in compatible
 players. **Save subtitles** downloads a ZIP containing an SRT file for the selection.

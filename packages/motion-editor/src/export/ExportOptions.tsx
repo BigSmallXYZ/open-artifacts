@@ -1,5 +1,6 @@
 /** The export dialog's picks: the file, its settings, and the shape, with the estimate and notes under them. */
 
+import { videoFlags } from '../host/flags.ts';
 import { uiText } from '../i18n/labels.ts';
 import { localSummary, useLocalVideos } from '../clips/local-videos.ts';
 import { FILM_SHAPES, FILM_SHAPE_IDS, GIF_SETTINGS, type FilmShapeId } from '@openartifactsai/motion-core';
@@ -196,7 +197,7 @@ export function ExportOptions(): ReactNode {
   return (
     <div className="motion-export-options flex flex-col gap-3">
       {away && <Note tone="warning">{away}</Note>}
-      {laid ? null : <ShapeRow own={own} />}
+      {laid || !videoFlags().shapeMenu ? null : <ShapeRow own={own} />}
       {ownShape ? (
         <>
           <Row label={words.FORMAT}>

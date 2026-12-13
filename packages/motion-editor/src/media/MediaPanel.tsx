@@ -1,3 +1,4 @@
+import { videoFlags } from '../host/flags.ts';
 import { playbackRef } from '../footage/files.ts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { Film as FilmIcon, Image as ImageIcon, Mic, Plus } from 'lucide-react';
@@ -157,8 +158,8 @@ export function MediaPanel(): ReactElement {
   };
   return (
     <div role="tabpanel" aria-label={words.MEDIA} className="h-full min-h-0 overflow-y-auto" data-video-media="">
-      <ContextList />
-      <SoundFiles edit={writable} />
+      {videoFlags().sources && <ContextList />}
+      {videoFlags().soundFiles && <SoundFiles edit={writable} />}
       {listed.length === 0 ? (
         <p className="px-4 py-3 text-[12px] text-chrome-muted">{words.MEDIA_EMPTY}</p>
       ) : (

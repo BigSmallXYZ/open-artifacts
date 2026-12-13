@@ -1,8 +1,8 @@
+import { videoFlags } from '../host/flags.ts';
 import { Fragment, useState, type ReactElement, type ReactNode } from 'react';
 import { hideScene } from '../recut/actions.ts';
 import { pause } from '../engine/actions.ts';
 import { HIDE_SCENE } from '../recut/words.ts';
-import { SCENE_SETTINGS } from '@openartifactsai/motion-core';
 import { EyeOff, Ellipsis, MessageSquarePlus, Trash2 } from 'lucide-react';
 import { ConfirmDialog, Menu, MenuItem, MenuSeparator } from '@openartifactsai/ui';
 import { askDeleteScene } from '../agent/requests.ts';
@@ -31,7 +31,7 @@ export function SceneMenu({ span, count, open, onOpenChange }: { span: PartSpan;
   const items = writable ? added : added.filter((item) => item.writes !== true);
   // A part cut from a scene by hand is joined back, not deleted.
   const piece = useFilm((s) => s.clock?.parts[span.index]?.piece !== undefined);
-  const canHide = SCENE_SETTINGS.hide && writable && count > 1 && span.key !== null;
+  const canHide = videoFlags().hideScenes && writable && count > 1 && span.key !== null;
   const working = useWorking((s) => s.activity === 'working');
   const canDelete = canAsk && count > 1 && !piece;
   if (!canDelete && !canComment && items.length === 0) return null;

@@ -1,3 +1,4 @@
+import { videoFlags } from '../host/flags.ts';
 import { uiText } from '../i18n/labels.ts';
 import { FlashSequence } from '@openartifactsai/motion-export';
 import { sceneSound, narrationHolds, flashSpans } from '@openartifactsai/motion-stage/tools';
@@ -93,7 +94,7 @@ async function pictures(stage: CheckStage, ask: Inspection, report: (error: stri
         ? [await contactSheet(tiles.slice(0, split), true), await contactSheet(tiles.slice(split), true)]
         : [await contactSheet(tiles, false)];
     if (whole) {
-      await flashes(stage, report).catch(() => {});
+      if (videoFlags().lookFlashes) await flashes(stage, report).catch(() => {});
       const until = performance.now() + 3500;
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', { willReadFrequently: true });

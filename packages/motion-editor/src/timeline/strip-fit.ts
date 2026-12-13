@@ -6,6 +6,7 @@
  * page looks again every {@link FIT_SETTLE_MS}. In full screen the form stays as it is.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { create } from 'zustand';
 import { TIMELINE_SETTINGS, TOOLBAR_SETTINGS } from '@openartifactsai/motion-core';
@@ -75,7 +76,7 @@ export function useFloatingTools(): boolean {
 
 /** The filmstrip is shown: tall pictures on the cards, the ruler and the height handle. */
 export function useFilmStrip(): boolean {
-  return useFloatingTools() && TIMELINE_SETTINGS.cards === 'thumbs' && TIMELINE_SETTINGS.strip;
+  return useFloatingTools() && TIMELINE_SETTINGS.cards === 'thumbs' && videoFlags().timelineRows;
 }
 
 const rootFontPx = (): number => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;

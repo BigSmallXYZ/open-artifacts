@@ -28,6 +28,7 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch } from './lib/browser.mjs';
+import { enableMotionTools } from './lib/motion.mjs';
 import { kindOf, nextDownload, filesIn, noDownload, zipNames } from './lib/downloads.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, fixtures, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
@@ -402,6 +403,7 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
 
   it('Motion: MP4, GIF, a page and the code from its Export dialog', T, async () => {
     const page = await open(ctx.owner, 'motion');
+    await enableMotionTools(page, { sourceExport: true });
     // Toasts are dialogs too (non-modal): the export dialog is the other one.
     const DIALOG = '[role=dialog]:not([data-toast])';
     const formats = { MP4: ['mp4', 'mp4'], GIF: ['gif', 'gif'], Page: ['html', 'html'], Code: ['zip', 'zip'] };
@@ -495,10 +497,10 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
       assert.ok(await page.waitFor(`${IN_PAGE} && ${button}`, 10000), 'the toolbar did not allow export again');
       await clickInPage(page, button);
       const dialog = '[role=dialog]:not([data-toast])';
-      await clickInPage(page, `[...document.querySelectorAll('${dialog} [aria-label=Format] button')].find(b => b.textContent.trim() === 'Page')`);
+      await clickInPage(page, `[...document.querySelectorAll('${dialog} [aria-label=Format] button')].find(b => b.textContent.trim() === 'GIF')`);
       await clickInPage(page, `[...document.querySelectorAll('${dialog} button')].find(b => b.textContent.trim() === 'Export' && !b.disabled)`);
-      const file = await nextDownload(dl, seen, 30000);
-      assert.ok(file && kindOf(file.bytes) === 'html', 'the permitted export did not download');
+      const file = await nextDownload(dl, seen, 60000);
+      assert.ok(file && kindOf(file.bytes) === 'gif', 'the permitted export did not download');
     } finally {
       for (const person of people) await person.browser.close();
       await owner.close();

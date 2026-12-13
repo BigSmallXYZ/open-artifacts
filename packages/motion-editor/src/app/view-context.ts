@@ -4,6 +4,7 @@
  * when it changed.
  */
 
+import { videoFlags } from '../host/flags.ts';
 import { recordingOffer } from '../recording/capture.ts';
 import { filmPending, filmSource } from '../host/live-film.ts';
 import { maybeSession } from '../host/session.ts';
@@ -24,6 +25,7 @@ export const VIEW_CONTEXT_EVERY_MS = 750;
 
 function currentInputs(): ViewInputs {
   const { clock, film } = useFilm.getState();
+  const flags = videoFlags();
   const current = maybeSession();
   const editing = current?.canEdit && !current.inline;
   const changes = film?.modules.flatMap(({ name }) =>
@@ -41,10 +43,13 @@ function currentInputs(): ViewInputs {
     filmTime: clock ? clock.toFilm(playSeconds(time)) : null,
     picks: currentPicks(),
     dirty: filmPending() > 0,
-    music: true,
-    ...versionContext(changes),
+    music: flags.timelineRows && flags.musicRows,
+    pages: flags.pages,
+    ...versionContext(changes, flags),
     ...(editing ? { editing: {
-      record: current.viewer.role === 'owner' && current.assets !== null && recordingOffer()?.microphone === true,
+      controls: flags.controls,
+      sources: flags.media && flags.sources,
+      record: flags.recording && current.viewer.role === 'owner' && current.assets !== null && recordingOffer()?.microphone === true,
     } } : {}),
   };
 }

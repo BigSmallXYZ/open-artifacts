@@ -1,3 +1,4 @@
+import { videoFlags } from '../host/flags.ts';
 import { uiText } from '../i18n/labels.ts';
 import { Button, Row, Segmented, SelectInput } from '@openartifactsai/ui';
 import type { ReactNode } from 'react';
@@ -19,7 +20,7 @@ export function SceneOptions(): ReactNode {
   const value = captions === 'track' && !track ? 'picture' : captions;
   return (
     <>
-      {scenes.length > 0 && (
+      {videoFlags().sceneExport && scenes.length > 0 && (
         <Row label={uiText('Scene')}>
           <SelectInput
             className="min-w-0 flex-1"

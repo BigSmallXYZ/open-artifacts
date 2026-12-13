@@ -1,4 +1,4 @@
-import { keepViewRatio, MISC_SETTINGS, sameFilmView, versionFilmDocuments } from '@openartifactsai/motion-core';
+import { keepViewRatio, sameFilmView, versionFilmDocuments } from '@openartifactsai/motion-core';
 import { play, seekTo, setMuted } from '../engine/actions.ts';
 import type { FilmEngine } from '../engine/film-engine.ts';
 import { filmSource, storedFilmDocuments } from '../host/live-film.ts';
@@ -55,7 +55,7 @@ function remember(): void {
 }
 
 export function resumeOnReload(engine: FilmEngine): () => void {
-  if (!MISC_SETTINGS.smoothRestart || location.hash.startsWith('#render') || location.hash.startsWith('#inline')) return () => {};
+  if (!videoFlags().smoothRestart || location.hash.startsWith('#render') || location.hash.startsWith('#inline')) return () => {};
   let saved = take();
   const drop = () => {
     saved = null;
