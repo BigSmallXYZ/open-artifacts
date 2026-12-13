@@ -239,8 +239,11 @@ It is a Harness API host like the examples, built on `@openartifactsai/harness-k
   CSS hot updates, using Desktop's React for shared components too. Only unpackaged apps accept
   `OA_DESKTOP_RENDERER_URL`, restricted to `http://127.0.0.1:<port>/dev.html`; IPC accepts only that exact main-frame
   page. Packaged apps always load the built file with its production CSP. The runner watches authored inputs, ignores
-  generated output, serializes rebuilds, and asks Electron to quit over process IPC through the unsaved-work guard.
-  Runtime rebuilds stop the profile's daemon before replacing its carried files; an explicit `daemon.bin` and bundled
+  generated output and serializes rebuilds. It never restarts Electron by itself (a restart takes the focus): runtime
+  rebuilds are put in while the app runs, over process IPC (`desktop:dev:runtime:stop`, which a tab with unsaved work
+  answers `held`, then `desktop:dev:runtime:start`: the service panel's stop and start, after which the tabs reload);
+  main/preload changes wait for `r` typed in the launcher's terminal, which asks Electron to quit over process IPC
+  through the unsaved-work guard and launches it again. The daemon is stopped before its carried files are replaced; an explicit `daemon.bin` and bundled
   update policy plus the development profile's version pin keep the run on this checkout. The gitignored `.desktop-dev/` profile and port 4890 are defaults
   (a guarded profile also gives its daemon `OPEN_ARTIFACTS_HOME_WORKSPACE=<home>-workspace`, `profile.workspace`, so
   its artifacts never land in the person's `~/OpenArtifacts`);

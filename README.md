@@ -231,8 +231,9 @@ node scripts/build-plugins.mjs
 For local plugin development, use `dist/plugins/` wherever the installation guides use the extracted folder.
 
 To run Desktop from the latest local sources with hot updates, use `npm run desktop` at the repository root. It
-installs missing dependencies, builds the runtime and app, and watches changes. React/CSS update in place; main-process,
-preload and runtime changes rebuild and restart. The development profile is `.desktop-dev/`, the daemon port is 4890;
+installs missing dependencies, builds the runtime and app, and watches changes. React/CSS update in place; runtime changes
+rebuild and restart only the daemon (the open tabs reload); main-process and preload changes wait until you type `r`
+in its terminal, so the app never jumps to the front by itself. The development profile is `.desktop-dev/`, the daemon port is 4890;
 override them with `npm run desktop -- --home /tmp/oa-desktop --port 4891`. Your agents use another daemon, so to
 build artifacts with them from Desktop, run `npm run desktop -- --shared-home`. See the [Desktop development guide](apps/desktop/DEVELOPMENT.md).
 

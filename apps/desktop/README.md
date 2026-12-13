@@ -396,7 +396,8 @@ TypeScript development and validation: [English](DEVELOPMENT.md) · [简体中�
 ## Running it in development
 
 From the repository root, `npm run desktop` handles missing dependencies, builds the latest local runtime and app,
-then starts Vite React/CSS hot updates and watches main/preload/runtime changes for rebuilds and restarts. It defaults
+then starts Vite React/CSS hot updates and watches changes: runtime changes rebuild and restart only the daemon (tabs
+reload), main/preload changes wait for `r` typed in its terminal, so the app is never brought to the front by an edit. It defaults
 to `<repo>/.desktop-dev/` and daemon port 4890; `npm run desktop -- --home /tmp/oa-desktop --port 4891` overrides them.
 Such a run keeps new artifacts in `<home>-workspace/artifacts/`, and your agents do not see it: `--shared-home` runs on
 your own library and the daemon they use.

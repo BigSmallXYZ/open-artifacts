@@ -182,8 +182,10 @@ E2E tests copy built `artifact-types/` folders into isolated temporary directori
 
 From the root, `npm run desktop` (`scripts/dev-desktop.mjs`) installs missing dependencies/Electron, always builds
 the root runtime and skill plus Desktop, then serves the renderer through loopback Vite with React Fast Refresh and
-CSS hot updates. Main/preload changes rebuild and restart Electron; runtime inputs also rebuild, stop the dedicated
-daemon and copy the runtime before restarting, so same-version source changes take effect. Defaults: gitignored
+CSS hot updates. Runtime inputs rebuild the runtime while Electron keeps running: over Node IPC
+(`desktop:dev:runtime:stop` / `:start`) the app stops its dedicated daemon, the runtime is copied in, and the app starts
+it again and reloads its tabs, so same-version source changes take effect (a tab with unsaved work holds the swap).
+Main/preload changes restart Electron only when `r` is typed in the launcher's terminal, since a restart takes the focus. Defaults: gitignored
 `.desktop-dev/`, daemon port 4890, new artifacts in `<home>-workspace/` (guarded runs pass
 `OPEN_ARTIFACTS_HOME_WORKSPACE`); override with `--home` / `--port`. Agents use the default home's daemon, so a
 take-over prompt copied from this run does not reach them (the agent is told so); use `--shared-home` to try that. `--shared-home` runs on the default home and the
