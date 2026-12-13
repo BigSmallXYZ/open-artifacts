@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./react": "./src/react.ts",
+    "./language": "./src/language.ts",
     "./video-shrink": "./src/video-shrink/index.ts",
     "./video-shrink/notice": "./src/VideoShrinkNotice.tsx",
     "./video-codecs": "./src/video-codecs/index.ts",

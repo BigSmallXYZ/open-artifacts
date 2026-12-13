@@ -2,6 +2,7 @@
  * Form controls used by inspectors: text, number (with scrubbing), select,
  * switch, slider, segmented control and color.
  */
+import { useControlLabels } from './control-language.ts';
 import { NumberField as BaseNumberField } from '@base-ui/react/number-field';
 import { Select as BaseSelect } from '@base-ui/react/select';
 import { Slider as BaseSlider } from '@base-ui/react/slider';
@@ -135,6 +136,8 @@ export interface NumberInputProps {
   onChange?: (value: number | null) => void;
   /** Final value after typing (blur), scrub release or a step. */
   onCommit: (value: number | null) => void;
+  /** Starting point for the first keyboard step when the empty field inherits a value. */
+  emptyStepFrom?: number;
   /** Short label drawn in the scrub area, e.g. `W`, `X` or an icon. */
   label?: ReactNode;
   unit?: string;
@@ -202,8 +205,9 @@ function retype(field: HTMLInputElement, text: string): boolean {
  * comma is a decimal point (`1,5` is 1.5) unless it groups thousands.
  * Cmd+S / Ctrl+S commits what is typed before the page saves.
  */
-export function NumberInput({ value, onChange, onCommit, label, unit, min, max, step = 1, placeholder, className, onLimit, caret, ...aria }: NumberInputProps) {
+export function NumberInput({ value, onChange, onCommit, emptyStepFrom, label, unit, min, max, step = 1, placeholder, className, onLimit, caret, ...aria }: NumberInputProps) {
   const input = useRef<HTMLInputElement>(null);
+  const labels = useControlLabels();
   /** The text in the field was typed or pasted and not committed yet. */
   const typed = useRef(false);
   const decimal = useMemo(localeDecimal, []);
@@ -212,7 +216,7 @@ export function NumberInput({ value, onChange, onCommit, label, unit, min, max, 
     if (limits.length === 0) return;
     if (onLimit) return onLimit(limits);
     const name = aria['aria-label'] ?? (typeof label === 'string' ? label : undefined);
-    if (input.current) noticeFromField<HTMLSpanElement>(input.current, numberLimitMessage(limits, { name, unit }));
+    if (input.current) noticeFromField<HTMLSpanElement>(input.current, numberLimitMessage(limits, { name, unit, labels }));
   };
   /**
    * The value to pass on for one the field reports. Typed text that starts with a minus sign the field refuses
@@ -281,10 +285,12 @@ export function NumberInput({ value, onChange, onCommit, label, unit, min, max, 
             // The field turns the key down too, except with Alt (which types dashes on a Mac).
             event.preventDefault();
             if (!event.repeat) tell([{ reason: 'no-minus', limit: min ?? 0 }]);
-          } else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.ctrlKey && !event.metaKey && typed.current && refusesMinus(bounds) && startsWithMinus(field.value)) {
+          } else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.ctrlKey && !event.metaKey &&
+            ((typed.current && refusesMinus(bounds) && startsWithMinus(field.value)) || (field.value === '' && emptyStepFrom !== undefined))) {
             // Left to the field, a step from "-5" would start at -5 and stop at the minimum.
             const amount = event.altKey ? SMALL_STEP : event.shiftKey ? LARGE_STEP : step;
-            const stepped = stepTypedText(field.value, event.key === 'ArrowUp' ? amount : -amount, bounds, decimal);
+            const start = field.value || String(emptyStepFrom);
+            const stepped = stepTypedText(start, event.key === 'ArrowUp' ? amount : -amount, bounds, decimal);
             if (stepped === null) return;
             event.preventDefault();
             const next = stepped.value;
@@ -659,6 +665,7 @@ export interface ColorInputProps {
  * CSS color (hex, rgb, oklch, `var(--token)`), and optional token swatches.
  */
 export function ColorInput({ value, onCommit, swatches, placeholder = 'none', ...aria }: ColorInputProps) {
+  const { uiFormat, uiText } = useControlLabels();
   const hex = value && /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000';
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -666,12 +673,12 @@ export function ColorInput({ value, onCommit, swatches, placeholder = 'none', ..
         <label
           className="relative size-7 shrink-0 overflow-hidden rounded-control border border-line"
           style={{ background: value ?? 'transparent' }}
-          title="Pick a color"
+          title={uiText('Pick a color')}
         >
           <input
             type="color"
             value={hex}
-            aria-label={aria['aria-label'] ? `${aria['aria-label']} picker` : 'Color picker'}
+            aria-label={aria['aria-label'] ? uiFormat`${aria['aria-label']} picker` : uiText('Color picker')}
             onChange={(event) => onCommit(event.target.value)}
             className="absolute inset-0 cursor-pointer opacity-0"
           />

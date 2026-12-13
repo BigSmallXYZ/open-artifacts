@@ -548,6 +548,18 @@ describe('peers and following', async () => {
   const { MAX_CHROME_PEERS } = await import('@openartifactsai/protocol');
   const { followedPeer, inkOnColor, normalizeReport, offersFollow, ownName, peerColorOf, peerInitials } = await import('../src/shell/model.ts');
 
+  it('offers invitations only with Follow and keeps only recognized actions in a sharing warning', () => {
+    assert.equal(normalizeReport({ following: null, leading: false }).leading, false);
+    assert.equal(normalizeReport({ following: null, leading: 'no' }).leading, undefined);
+    assert.equal(normalizeReport({ leading: true }).leading, undefined);
+    const notice = { tone: 'warning', text: 'Check who can see these results.' };
+    const action = { id: 'sources', label: 'View sources' };
+    assert.deepEqual(normalizeReport({ shareNotice: { ...notice, action } }).shareNotice, { ...notice, action });
+    for (const item of [{ id: 'grant', label: 'Grant' }, { id: 'publish', label: '  ' }, 1]) {
+      assert.deepEqual(normalizeReport({ shareNotice: { ...notice, action: item } }).shareNotice, notice);
+    }
+  });
+
   it('keeps valid peers once each, and following as a key or null', () => {
     const report = normalizeReport({
       peers: [

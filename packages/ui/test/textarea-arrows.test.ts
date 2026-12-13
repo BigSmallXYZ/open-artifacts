@@ -1,6 +1,7 @@
 /** Where Safari's arrows go astray in textareas with right-to-left text. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { caretLevels, finalRow, linePieces } from '../src/caret-lines.ts';
 import { arrowGoesAstray, lastWordWraps, numberEndBeforeCaret, tabbedLastLine } from '../src/textarea-arrows.ts';
 
 describe('arrowGoesAstray', () => {
@@ -64,5 +65,40 @@ describe('numberEndBeforeCaret', () => {
     const mid = 'مرحبا\n١٢٣\nx';
     assert.equal(numberEndBeforeCaret({ value: mid, caret: 9, wraps: never }, false), 9);
     assert.equal(numberEndBeforeCaret({ value: mid, caret: 8, wraps: never }, false), undefined);
+  });
+});
+
+describe('mixed directions on the last visible row', () => {
+  it('handles units, European and Persian numbers, and a change of strong direction', () => {
+    assert.deepEqual(caretLevels('a1,2 $3', false), [0, 0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(caretLevels('\u05d1 $4.5', false), [1, 1, 2, 2, 2, 2]);
+    assert.deepEqual(caretLevels('\u05d1 X', true), [1, 1, 2]);
+    assert.deepEqual(caretLevels('\u0627\u06f1\u06f7', false), [1, 2, 2]);
+    assert.deepEqual(caretLevels('\ud834\udd1e\ud802\ude60\u0663\u2044\u0662', false), [0, 1, 2, 2, 2]);
+  });
+
+  it('uses the next tab stop and only breaks at eligible hyphens', () => {
+    assert.deepEqual(linePieces('abc-4-\u0661\u0660-c'), ['abc-', '4-\u0661\u0660-', 'c']);
+    assert.deepEqual(linePieces('-2--x'), ['-2-', '-', 'x']);
+    const metrics = { width: 6, tab: 4, measure: (token: string) => token.length };
+    assert.equal(finalRow('a\t22', metrics), 'a\t22');
+    assert.equal(finalRow('a\t222', metrics), '222');
+    assert.equal(finalRow('\u0645 abc-27', metrics), '27');
+    assert.equal(finalRow('a  b  c', metrics), 'c');
+  });
+
+  it('corrects a wrapped number and only corrects a Latin suffix at an interior plain-text line boundary', () => {
+    for (const suffix of ['1/3', '\u0661\u0662\u066b\u0663\u0664', '\u06f1\u06f6', '18.3']) {
+      const value = '\u05e2\u05d1\u05e8\u05d9\u05ea\n' + suffix;
+      assert.equal(numberEndBeforeCaret({ value, caret: value.length }, false), value.length);
+    }
+    const value = '\u0645\u0631\u062d\u0628\u0627 caf\u00e9\nnext';
+    const row = () => 'caf\u00e9';
+    const caret = value.indexOf('\n');
+    assert.equal(numberEndBeforeCaret({ value, caret, row, plaintext: true }, false), caret);
+    assert.equal(numberEndBeforeCaret({ value, caret, row, plaintext: false }, false), undefined);
+    assert.equal(numberEndBeforeCaret({ value: value.slice(0, caret), caret, row, plaintext: true }, false), undefined);
+    const combined = '\u0645\u0631\u062d\u0628\u0627 e\u0301\nabc';
+    assert.equal(numberEndBeforeCaret({ value: combined, caret: combined.indexOf('\n'), row, plaintext: true }, false), undefined);
   });
 });

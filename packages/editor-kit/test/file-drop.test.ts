@@ -57,6 +57,28 @@ describe('guardFileDrops', () => {
     assert.equal(fire('dragover', ['text/plain']).defaultPrevented, true);
   });
 
+  it('only dismisses a popup for incoming files and forgets an accepted target when the drag moves on', () => {
+    const { win, fire, count } = fakeWindow();
+    let focused = 0;
+    let dismissed = 0;
+    const stop = guardFileDrops({ ...win, document: { hasFocus: () => false }, focus: () => focused++ }, () => dismissed++);
+    fire('dragstart', ['Files']);
+    assert.equal(fire('dragenter', ['Files']).defaultPrevented, false);
+    fire('dragend', []);
+    fire('dragenter', ['text/plain']);
+    assert.equal(dismissed, 0);
+    fire('dragover', ['Files'], { defaultPrevented: true });
+    assert.equal(fire('dragenter', ['Files']).defaultPrevented, true);
+    assert.equal(dismissed, 1);
+    fire('drop', ['Files']);
+    assert.equal(focused, 0);
+    fire('dragover', ['Files'], { defaultPrevented: true });
+    fire('drop', ['Files']);
+    assert.equal(focused, 1);
+    stop();
+    assert.equal(count(), 0);
+  });
+
   it('leaves enabled file inputs alone, but blocks drops on disabled ones', () => {
     const { win, fire } = fakeWindow();
     guardFileDrops(win);

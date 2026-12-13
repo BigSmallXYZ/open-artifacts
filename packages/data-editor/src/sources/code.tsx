@@ -198,6 +198,7 @@ export function CollapsibleCodeBlock({ label, unwrapped = false, corner, childre
         tabIndex={0}
         role="region"
         aria-label={label}
+        data-clipped={!expanded && overflows ? '' : undefined}
         style={expanded ? undefined : { maxHeight: COLLAPSED_CODE_HEIGHT }}
         className={cn(
           CODE_BOX_CLASS,

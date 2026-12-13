@@ -3,7 +3,7 @@
  * at a width the viewer drags or clicks through (kept in this browser, with
  * the last width dragged to as a stop of its own). Sources and History
  * keep their own open flags (`state/sources-ui.ts`, `history/store.ts`);
- * this module keeps them exclusive and closes Sources and Design while
+ * this module keeps them exclusive and closes Sources and Properties while
  * comments are on.
  */
 
@@ -114,7 +114,7 @@ export function clampPanelWidth(width: number, viewport = Number.POSITIVE_INFINI
   return Math.round(Math.min(max, Math.max(PANEL_MIN_WIDTH, width)));
 }
 
-/** The panel shown for the open flags (History, then Design, then Sources). */
+/** The panel shown for the open flags (History, then Properties, then Sources). */
 export function shownPanel(open: { sources: boolean; design: boolean; history: boolean }): PanelId | null {
   if (open.history) return 'history';
   if (open.design) return 'design';
@@ -254,7 +254,7 @@ const OPEN_WORDS: Record<PanelId, [string, string]> = {
   history: [HISTORY_OPEN_MESSAGE, HISTORY_CLOSED_MESSAGE],
 };
 
-/** Keeps one panel open at a time, closes Sources and Design while comments are on and reads the changes out. */
+/** Keeps one panel open at a time, closes Sources and Properties while comments are on and reads the changes out. */
 export function startPanels(): () => void {
   const opened = (id: PanelId): void => {
     if (id !== 'sources' && useSourcesUi.getState().open) closeSources();

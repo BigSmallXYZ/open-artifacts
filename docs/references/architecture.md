@@ -1327,6 +1327,20 @@ what the page shows is the server's documents with the page's own unsaved and un
   it (`listCollection` in `engine.ts`; `e2e/shell-save.test.mjs` (c)).
 - Whiteboard inks are ordered by `at`; `addInk` stamps one past the newest so a page with a slow clock still lands last.
 
+### Dashboard navigation and presence
+
+The page publishes its current view to the agent separately from the position shared with readers.
+`packages/data-core/src/room.ts` accepts the navigation fields used by followers. The type server supplies the
+viewer identity and caps the payload. The Shell relays `follow` and `lead` from the people menu. The Data editor
+resolves a tab, finds a nearby element and applies a relative scroll position. Local input ends following.
+An agent's `show` can supply `at`, `in` and `filters`. The server removes filter values for other viewers.
+The live page applies those choices without rewriting `dash/params`. For embedding and address handling see
+[the Shell protocol](../spec/embed.md).
+
+The Data editor loads one language pack at startup and keeps page code, ids and data in their original form.
+File validation and the owner's browser report are separate. The type server includes `pageCheck` in the check
+response and compares the report time with file changes. The first visit between turns records failures only.
+
 ## Project file sync (`files`)
 
 `design` and `slides` keep their project as files under `<root>/project/`, saved and merged by editor-kit's

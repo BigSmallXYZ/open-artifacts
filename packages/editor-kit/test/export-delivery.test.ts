@@ -20,7 +20,7 @@ import { useExportNotes } from '../src/export-notes.ts';
 
 const file = (name: string, refusal: DeliveredFile['refusal'], bytes = 3000): DeliveredFile => ({ name, data: new Blob([new Uint8Array(bytes)], { type: 'image/png' }), refusal });
 
-const reset = (): void => useExportDelivery.setState({ files: [], open: false, last: null, hostRefused: false });
+const reset = (): void => useExportDelivery.setState({ files: [], open: false, last: null, hostRefused: false, deferred: false });
 
 describe('saveRefusal', () => {
   it('tells a role the host does not let save from a host without a save, a file too large, and the rest', () => {
@@ -56,7 +56,8 @@ describe('what the Export ready dialog says', () => {
   it('names the size a host would not save, rounded up to a tenth of a MB', () => {
     const big = file('Plan.png', 'too_large', 1_048_576 * 2 + 1);
     assert.deepEqual(deliveryNote(big, false), {
-      lead: 'This host wouldn\u2019t save Plan.png at 2.1 MB. Drag the file out of this window onto your desktop or a folder instead (Chrome or Edge; may not work in the desktop app).',
+      lead: 'This host wouldn\u2019t save Plan.png at 2.1 MB.',
+      hint: 'Drag the file out of this window onto your desktop or a folder instead (Chrome or Edge; may not work in the desktop app).',
     });
   });
 
@@ -135,6 +136,7 @@ describe('the Export ready list', () => {
     assert.equal(useExportDelivery.getState().last, b);
     useExportDelivery.getState().answered(b, 'saved');
     assert.equal(useExportDelivery.getState().open, true);
+    assert.deepEqual(useExportDelivery.getState().files, [a, b]);
     assert.equal(useExportDelivery.getState().last, null);
   });
 
@@ -189,5 +191,77 @@ describe('the Export notes dialog', () => {
     useExportNotes.getState().close();
     assert.equal(useExportNotes.getState().open, false);
     assert.deepEqual(useExportNotes.getState().notes, ['A.', 'B.']);
+  });
+});
+
+describe('files left for the person', () => {
+  beforeEach(reset);
+
+  it('keeps a replacement while typing, then forgets files saved elsewhere or dismissed', () => {
+    const state = useExportDelivery.getState;
+    state().handOver(file('A.csv', 'not_saved'), true);
+    state().handOver(file('B.csv', 'not_saved'), true);
+    const updated = file('A.csv', 'not_saved', 32);
+    state().handOver(updated, true);
+    assert.equal(state().open, false);
+    assert.equal(state().deferred, true);
+    assert.deepEqual(state().files.map((x) => [x.name, x.data.size]), [['B.csv', 3000], ['A.csv', 32]]);
+    state().heardHost(null, 'A.csv');
+    assert.deepEqual(state().files.map((x) => x.name), ['B.csv']);
+    assert.equal(state().last, state().files[0]);
+    state().setOpen(true);
+    assert.equal(state().deferred, false);
+    state().handOver({ ...file('C.csv', 'not_saved'), removeOnSave: true }, true);
+    assert.equal(state().open, true);
+    state().answered(state().files[1]!, 'saved');
+    assert.deepEqual(state().files.map((x) => x.name), ['B.csv']);
+    state().answered(state().files[0]!, 'saved');
+    assert.equal(state().open, false);
+    state().settled();
+    assert.deepEqual(state().files, []);
+  });
+
+  it('skips a cancelled download and drops all offers as soon as exports are withheld', async () => {
+    const state = useExportDelivery.getState;
+    const current = file('A.csv', 'not_saved');
+    state().handOver(current);
+    for (const reason of [new DOMException('Cancelled', 'AbortError'), { code: 'declined' }, { code: 'aborted' }]) {
+      const answer = await saveExport({ save: async () => { throw reason; } }, current.name, current.data);
+      assert.deepEqual(answer, { refusal: 'cancelled' });
+      assert.deepEqual(state().files, [current]);
+    }
+    const refused = await saveExport({ allowed: false, save: async () => { throw new Error('must not start'); } }, current.name, current.data);
+    assert.deepEqual(refused, { refusal: 'withheld' });
+    assert.equal(state().open, false);
+    assert.equal(state().files.length, 0);
+    assert.equal(state().hostRefused, true);
+    assert.equal(downloadBlocked(file('A.csv', 'withheld'), false), DOWNLOADS_WITHHELD_MESSAGE);
+  });
+
+  it('does not turn a managed browser into an unguarded fallback', async () => {
+    let calls = 0;
+    const downloads: DownloadsCapability = {
+      browser: true,
+      check: async () => { calls++; throw new ArtifactError('not_writer', 'Export turned off'); },
+      save: async () => { throw new Error('must not start'); },
+    };
+    assert.deepEqual(await saveExport(downloads, 'B.csv', new Blob()), { refusal: 'withheld' });
+    assert.equal(calls, 1);
+    downloads.check = async () => { calls++; };
+    downloads.save = async () => { throw Object.assign(new Error('No save'), { name: 'ArtifactError', code: 'unsupported' }); };
+    assert.deepEqual(await saveExport(downloads, 'B.csv', new Blob()), { refusal: 'host_unavailable' });
+    assert.equal(calls, 2);
+  });
+
+  it('explains permanent refusals with no advice to drag on touch screens', () => {
+    for (const code of ['rejected_extension', 'extension_not_enabled', 'host_unavailable', 'too_large'] as const) {
+      const entry = file('a.b.csv', code);
+      assert.equal(saveRefusal({ code }), code);
+      assert.ok(downloadBlocked(entry, true));
+      assert.doesNotMatch(deliveryNote(entry, true)?.lead ?? '', /drag/i);
+      assert.equal(deliveryNote(entry, true)?.hint, undefined);
+      assert.equal(canDragOut(entry, false), code !== 'host_unavailable');
+      if (code.endsWith('extension') || code === 'extension_not_enabled') assert.match(deliveryNote(entry, false)?.lead ?? '', /\.csv files/);
+    }
   });
 });

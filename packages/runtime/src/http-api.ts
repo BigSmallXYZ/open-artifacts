@@ -136,6 +136,8 @@ export interface DataSharesResponse {
 export interface DataShareRequest {
   connector: string;
   calls: SharedConnectorCall[];
+  /** A query save can update only the approval it was made under. */
+  ifSharedAt?: number;
 }
 
 export interface DataShareResponse {
@@ -158,7 +160,7 @@ export interface DataSharedRequest {
 }
 
 /** Why a shared call gave no result. */
-export type SharedCallCode = 'not_shared' | 'invalid_call' | 'not_approved' | 'value_refused' | 'tool_error' | 'too_large' | 'timeout' | 'connector_unavailable';
+export type SharedCallCode = 'not_shared' | 'invalid_call' | 'not_approved' | 'value_refused' | 'tool_error' | 'tool_missing' | 'too_large' | 'timeout' | 'connector_unavailable';
 
 export type SharedCallAnswer =
   | (ConnectorShareHolder & { ok: true; result: Record<string, unknown>; ranAt: number })

@@ -9,6 +9,7 @@
  * {@link CommentsController.start}.
  */
 
+import { uiText } from './language.ts';
 import { useCapability, type CommentAuthor, type CommentSendOptions, type CommentsCapability, type CommentThread, type JsonRecord, type Peer } from '@openartifactsai/runtime';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { AGENT_KEY, foldName, MENTION_PEOPLE_LIMIT, mentionLimitText, peopleNamed, type MentionPerson } from './mentions.ts';
@@ -26,7 +27,7 @@ export const COMMENT_TEXT_BYTES = 4096;
 export const WHOLE_ARTIFACT = '';
 
 /** What the default check says when a comment is over {@link COMMENT_TEXT_BYTES}. */
-export const COMMENT_TOO_LONG = 'That comment is too long.';
+export const COMMENT_TOO_LONG = uiText('That comment is too long.');
 
 /** Longest docs comment, in characters: the docs composer counts toward it. */
 export const COMMENT_TEXT_MAX = 4000;
@@ -191,7 +192,7 @@ export interface StatusChange {
 }
 
 /** What a menu says while a status change is on its way. */
-export const WAIT_FOR_STATUS_CHANGE = 'Wait for the current change to finish.';
+export const WAIT_FOR_STATUS_CHANGE = uiText('Wait for the current change to finish.');
 
 /** The threads as shown: the stored ones, with an unconfirmed status change already applied. */
 export function withStatusChange(threads: CommentThread[], change: StatusChange | null): CommentThread[] {
@@ -310,8 +311,8 @@ export function openMessageCount(threads: readonly CommentThread[]): number {
 
 /** The default note of a card whose anchor moved away. */
 function defaultStateNote(state: AnchorState | undefined): string | null {
-  if (state === 'detached') return 'What this was on is gone; shown on what held it.';
-  if (state === 'orphaned') return 'What this was on has been deleted.';
+  if (state === 'detached') return uiText('What this was on is gone; shown on what held it.');
+  if (state === 'orphaned') return uiText('What this was on has been deleted.');
   return null;
 }
 
@@ -770,7 +771,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       if (thread.status === 'resolved' && !store.getState().showResolved) store.getState().setShowResolved(true);
       controller.reveal(thread);
     },
-    viewerName: () => adapter.viewerName?.() || 'You',
+    viewerName: () => adapter.viewerName?.() || uiText('You'),
   };
   return controller;
 }

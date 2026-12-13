@@ -7,6 +7,7 @@
  * takes the focus: its first row's main control, else the panel itself.
  */
 
+import { uiFormat } from '../i18n/locale.ts';
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
 import type { DashboardFile, Dataset } from '@openartifactsai/data-core';
@@ -47,8 +48,8 @@ import {
 import { CLOSE_PANEL_LABEL, DESIGN_PANEL_NAME, HISTORY_PANEL_NAME, RESIZE_PANEL_LABEL, RESIZE_SHEET_LABEL, SOURCES_PANEL_NAME } from './words.ts';
 
 const KEY_STEP = 16;
-const panelWidthText = (width: number): string => `${width} pixels wide`;
-const sheetHeightText = (height: number): string => `${height} pixels tall`;
+const panelWidthText = (width: number): string => uiFormat`${width} pixels wide`;
+const sheetHeightText = (height: number): string => uiFormat`${height} pixels tall`;
 const NAMES: Record<PanelId, string> = { sources: SOURCES_PANEL_NAME, design: DESIGN_PANEL_NAME, history: HISTORY_PANEL_NAME };
 
 /** How the page uses each source, from the page's snapshot. */
@@ -358,7 +359,7 @@ export function SidePanel({ usage, onAskWhy }: SidePanelProps): ReactElement | n
     const active = document.activeElement;
     if (active === null || active === document.body) panelReturnTarget(closed)?.focus({ preventScroll: true });
   }, [panel]);
-  // Asking going away in the Design panel takes its controls with it; the focus they had goes to the Design button.
+  // Asking going away in the Properties panel takes its controls with it; the focus they had goes to the Properties button.
   const canAsk = useCanAskAgent();
   useEffect(() => {
     if (!canAsk && panel === 'design' && document.hasFocus() && document.activeElement === document.body) panelButton('design')?.focus({ preventScroll: true });

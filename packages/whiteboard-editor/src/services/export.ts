@@ -366,6 +366,7 @@ async function runShellExport(request: string, format: string, variant: string |
     const notes = format === 'png' ? boardPictureNotes(blankEmbeds, boardPages(useBoard.getState().whole.content).length > 1) : [];
     const answer = await saveExport(maybeSession()?.downloads, file.name, file.data, OBJECT_URL_LIFETIME_MS);
     if ('refusal' in answer) {
+      if (answer.refusal === 'cancelled') return shell.exportState(request, 'declined');
       deliverRefused(request, file, answer.refusal, notes);
       return;
     }

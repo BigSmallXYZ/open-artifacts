@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkDataProject, dataHistoryIgnores, DASH_META_PATH, scaffoldDataProject } from '../src/index.ts';
+import { checkDataProject, dashboardCheckSummary, dataHistoryIgnores, DASH_META_PATH, scaffoldDataProject } from '../src/index.ts';
 import type { CheckFinding, DataCheckContext } from '../src/index.ts';
 
 const BLOB = '0123456789abcdef0123456789abcdef';
@@ -308,5 +308,34 @@ describe('saved rows', () => {
   it('lists the store among the kinds a source can have', () => {
     const findings = checkDataProject(project({ ...GOOD, 'datasets/odd': { title: 'Odd', source: { kind: 'sheet' } } }), CONTEXT);
     assert.ok(errors(findings).some(([, message]) => message === 'source.kind "sheet" isn’t one the page loads; use "call", "file" or "store".'));
+  });
+});
+
+describe('browser check summary', () => {
+  const path = 'data/users/owner/check';
+  const files = { 'files/index.html': { text: '<p>February</p>' } };
+
+  it('does not treat a missing report as success or pick up another reader\u2019s status', () => {
+    assert.equal(dashboardCheckSummary(project({})), undefined);
+    const docs = project({ ...files, 'data/users/guest/check': { status: 'passed' } });
+    const summary = dashboardCheckSummary(docs);
+    assert.equal(summary?.status, null);
+    assert.match(summary?.note ?? '', /data\/users\/owner\/runs/);
+    assert.equal(dashboardCheckSummary(docs, { ownerId: 'guest' })?.status, 'passed');
+    for (const value of ['{', null, [], { status: 'constructor' }, { status: 'none' }]) {
+      assert.equal(dashboardCheckSummary(project({ ...files, [path]: value }))?.status, null);
+    }
+  });
+
+  it('identifies progress, failure and reports older than the page', () => {
+    for (const status of ['passed', 'checking', 'not_shown', 'still_loading', 'failed']) {
+      const docs = project({ ...files, [path]: { status, at: 9, page: [{ message: 'omitted' }] } });
+      const check = dashboardCheckSummary(docs, { modifiedAt: (name) => name === path ? 10 : 11 });
+      assert.equal(check?.status, status);
+      assert.equal(check?.at, 9);
+      assert.equal(check?.stale, true);
+      assert.ok(!JSON.stringify(check).includes('omitted'));
+      assert.equal(dashboardCheckSummary(docs, { modifiedAt: () => 10 })?.stale, undefined);
+    }
   });
 });

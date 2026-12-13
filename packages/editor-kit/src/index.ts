@@ -8,6 +8,8 @@ export * from './collab/pin-choice.ts';
 export * from './collab/history.ts';
 export * from './collab/history-wiring.ts';
 export * from './collab/presence.ts';
+export * from './collab/invitations.ts';
+export * from './collab/presence-sender.ts';
 export * from './collab/peer-colors.ts';
 export * from './collab/collab.ts';
 export * from './collab/pins.ts';

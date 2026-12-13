@@ -13,6 +13,8 @@ import {
 import { notLoadedPageDataResult, type DataEngine, type PageDataResult } from '../data/engine.ts';
 import { getDatasetLoadKey } from '../data/query-store.ts';
 import { applyPageLanguage } from '../platform/color-scheme.ts';
+import { measureLoadingSpace, type LoadingSpace } from './loading-space.ts';
+import { reportPlace } from './anchors.ts';
 import { isInlineViewLink, showPageLink } from '../platform/inline-view.ts';
 import { sessionPageCapabilities, type PageCapabilities } from './capabilities.ts';
 import { createMutableD3Namespace, type DashboardD3 } from './d3.ts';
@@ -31,7 +33,8 @@ import {
   type PageFault,
   type PageFaultTracker,
 } from './faults.ts';
-import { EMPTY_VALUE_PATTERN, MAX_MARK_NUMBER_CHARACTERS, getLocaleCompactMultipliers, truncateRawText } from './numbers.ts';
+import { emptyReading, observeReadings, PLACEHOLDER_CLASS } from './mark-observer.ts';
+import { MAX_MARK_NUMBER_CHARACTERS, getLocaleCompactMultipliers, truncateRawText } from './numbers.ts';
 import {
   isReparseStable,
   matchDraftTwins,
@@ -403,6 +406,7 @@ export interface PageHandle {
   /** Hears every change of the snapshot or the page's DOM state. */
   subscribe(listener: () => void): () => void;
   update(update: PageUpdate): void;
+  restart(): void;
   /** Runs the `dash.onData` callbacks and drawings again on the next frame. */
   redraw(): void;
   redrawPending(): boolean;
@@ -426,6 +430,7 @@ export interface PageHandle {
 }
 
 interface MountedPage {
+  space?: LoadingSpace | undefined;
   n: number;
   files: readonly DashboardFile[];
   draws: (() => void)[];
@@ -563,12 +568,7 @@ export function mountDashboardPage(root: HTMLElement, options: PageMountOptions)
       ...underlyingDatasets(id).map(datasetState),
     ];
   };
-  const markState = (element: Element, ids: string[]): PageSourceState | undefined => {
-    const state = strongestMarkState(ids.flatMap(sourceStates));
-    if (state !== undefined) return state;
-    const text = (element.textContent ?? '').trim();
-    return text !== '' && EMPTY_VALUE_PATTERN.test(text) ? 'empty' : undefined;
-  };
+  const readings = observeReadings(root, isDataOnlyMark, notify);
 
   /** One-writer pages: a mark under `[hidden]` holds its sources back until it has been seen outside one. */
   const isHeldByHidden = (mounted: MountedPage, element: Element): boolean => {
@@ -593,26 +593,53 @@ export function mountDashboardPage(root: HTMLElement, options: PageMountOptions)
   const updateSourceStates = (mounted: MountedPage): void => {
     const ids = new Set(mounted.asked);
     const current = new Set<Element>();
+    const filled: Element[] = [];
+    const sources = new Map<string, { state?: PageSourceState; busy: boolean; available: boolean }>();
+    const dimmed = `[${SOURCE_STATE_ATTRIBUTE}=refreshing],[${SOURCE_STATE_ATTRIBUTE}=stale]`;
+    for (const element of sourceStateElements) {
+      if (!element.hasAttribute(MARK_SOURCE_ATTRIBUTE)) element.removeAttribute(SOURCE_STATE_ATTRIBUTE);
+    }
     for (const element of root.querySelectorAll(`[${MARK_SOURCE_ATTRIBUTE}]`)) {
       if (isHeldByHidden(mounted, element)) continue;
-      const marked = getMarkedSourceIds(element);
-      for (const id of marked) ids.add(id);
-      writeOptionalAttribute(element, SOURCE_STATE_ATTRIBUTE, markState(element, marked));
-      writeOptionalAttribute(
-        element,
-        'aria-busy',
-        marked.some((id) => underlyingDatasets(id).some((dataset) => engine.getRun(dataset.id).status === 'running')) ? 'true' : undefined,
-      );
+      const key = element.getAttribute(MARK_SOURCE_ATTRIBUTE) ?? '';
+      let summary = sources.get(key);
+      if (!summary) {
+        const list = getMarkedSourceIds(element);
+        for (const id of list) ids.add(id);
+        const state = strongestMarkState(list.flatMap(sourceStates));
+        summary = {
+          state,
+          busy: list.some((id) => underlyingDatasets(id).some((item) => engine.getRun(item.id).status === 'running')),
+          available: list.length > 0 && list.every(isKnownSource) && (!state || state === 'stale'),
+        };
+        sources.set(key, summary);
+      }
+      const text = (element.textContent ?? '').trim();
+      const empty = emptyReading(text);
+      readings.remember(element, text);
+      const state = summary.state ?? (empty ? 'empty' : undefined);
+      const dimmedAbove = (state === 'refreshing' || state === 'stale') && element.parentElement?.closest(dimmed);
+      writeOptionalAttribute(element, SOURCE_STATE_ATTRIBUTE, dimmedAbove ? undefined : state);
+      writeOptionalAttribute(element, 'aria-busy', summary.busy ? 'true' : undefined);
+      if (element.classList.contains(PLACEHOLDER_CLASS) && summary.available && !empty && (text || element.firstElementChild))
+        filled.push(element);
       current.add(element);
     }
     for (const element of sourceStateElements)
       if (!current.has(element)) for (const name of [SOURCE_STATE_ATTRIBUTE, 'aria-busy']) element.removeAttribute(name);
     sourceStateElements.clear();
     for (const element of current) sourceStateElements.add(element);
+    readings.checked();
     const states = [...ids].flatMap(sourceStates);
-    const loading = [...ids].flatMap((id) => baseDataset(id) ?? []).map(datasetState).includes('loading');
-    if (!loading) mounted.spell = null;
-    else mounted.spell ??= createSpell(mounted);
+    const loading = [...ids].some((id) => {
+      const source = baseDataset(id);
+      return source && datasetState(source) === 'loading';
+    });
+    if (loading) mounted.spell ??= createSpell(mounted);
+    else {
+      mounted.spell = null;
+      for (const element of filled) element.classList.remove(PLACEHOLDER_CLASS);
+    }
     writeOptionalAttribute(
       root,
       PAGE_STATE_ATTRIBUTE,
@@ -755,8 +782,13 @@ export function mountDashboardPage(root: HTMLElement, options: PageMountOptions)
       redrawFrame = null;
       const mounted = page;
       if (mounted === null || !mounted.current) return;
-      for (const draw of mounted.draws) draw();
-      mounted.drawings.pass();
+      mounted.space?.before();
+      try {
+        for (const draw of mounted.draws) draw();
+        mounted.drawings.pass();
+      } finally {
+        mounted.space?.after();
+      }
       notify();
     });
   };
@@ -788,6 +820,7 @@ export function mountDashboardPage(root: HTMLElement, options: PageMountOptions)
 
   const stopDrawings = (): void => {
     if (page === null) return;
+    page.space?.dispose();
     page.drawings.stop();
     page.guard.stop();
     restoreTranslate();
@@ -886,6 +919,7 @@ export function mountDashboardPage(root: HTMLElement, options: PageMountOptions)
       setLink(fragment) {
         if (typeof fragment !== 'string' || !mounted.current || isInlineViewLink(fragment)) return;
         showPageLink(fragment);
+        reportPlace(fragment);
         onLink?.(fragment);
       },
     };
@@ -940,6 +974,7 @@ export function mountDashboardPage(root: HTMLElement, options: PageMountOptions)
         });
       }
       root.toggleAttribute(ONE_WRITER_ATTRIBUTE, oneWriter);
+      root.toggleAttribute('data-page-direction', files.some(file => /\bdirection["']?\s*[=:,]\s*["']?(rtl|ltr)\b/i.test(file.text)));
       if (oneWriter) mounted.guard = createOneWriterGuard(root);
       if (oneWriter && kept !== null && isReparseStable(kept.stored)) mounted.kept = kept;
       publish({ oneWriter });
@@ -948,6 +983,7 @@ export function mountDashboardPage(root: HTMLElement, options: PageMountOptions)
       runPageScripts(scripts, dash, capabilities, (file, error) => recordFailure(mounted, file, error), (run) => mounted.guard.during(run));
       drawings.pass();
       scriptsRan = true;
+      mounted.space = measureLoadingSpace(root, files, () => asked.flatMap(sourceStates), scroller);
       applyEditing();
     } catch (error) {
       mounted.stops.push(describeMountFailure(error));
@@ -1091,6 +1127,9 @@ export function mountDashboardPage(root: HTMLElement, options: PageMountOptions)
       }
       mount(files);
     },
+    restart() {
+      if (!disposed && !editing && page) mount(page.files);
+    },
     redraw: scheduleRedraw,
     redrawPending: () => redrawFrame !== null,
     stopDrawings() {
@@ -1133,6 +1172,7 @@ export function mountDashboardPage(root: HTMLElement, options: PageMountOptions)
       resizeObserver.disconnect();
       fonts?.removeEventListener('loadingdone', onFontsLoaded);
       hiddenObserver.disconnect();
+      readings.dispose();
       stopData();
       stopStore();
       if (page !== null && window.dash === page.dash) delete window.dash;

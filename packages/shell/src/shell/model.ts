@@ -3,7 +3,7 @@
  * store, so it runs under `node --test`.
  */
 
-import { BOARD_PAGE_FRAGMENT, DESIGN_PLACE_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, INLINE_VIEW_FRAGMENT, LEGACY_SHELL_PARAMS, PAGE_FRAGMENT, SLIDE_FRAGMENT, TAKE_OVER_OTHER_HOME, VIEW_TICKET_PARAM, adoptLegacyEnvelope, hostToShellOf, type ArtifactRequest, type RequestState, type SessionModelChoice, type SessionModelsResult } from '@openartifactsai/protocol';
+import { BOARD_PAGE_FRAGMENT, DASHBOARD_PIECES, isDashboardAnchor, DESIGN_PLACE_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, INLINE_VIEW_FRAGMENT, LEGACY_SHELL_PARAMS, PAGE_FRAGMENT, SLIDE_FRAGMENT, TAKE_OVER_OTHER_HOME, VIEW_TICKET_PARAM, adoptLegacyEnvelope, hostToShellOf, type ArtifactRequest, type RequestState, type SessionModelChoice, type SessionModelsResult } from '@openartifactsai/protocol';
 import {
   CHROME_PEER_KEY,
   FRAME_DENIED_REASONS,
@@ -495,7 +495,9 @@ const INLINE_VIEW_TYPES: ReadonlySet<string> = new Set(['slides', 'data']);
  * read-only view.
  */
 export function inlineView(boot: Pick<ShellBoot, 'type'>, shellHref: string, embedded: boolean): boolean {
-  return embedded && INLINE_VIEW_TYPES.has(boot.type) && new URL(shellHref).hash === INLINE_VIEW_FRAGMENT;
+  if (!embedded || !INLINE_VIEW_TYPES.has(boot.type)) return false;
+  const { hash } = new URL(shellHref);
+  return hash === INLINE_VIEW_FRAGMENT || (boot.type === 'data' && (hash === DASHBOARD_PIECES || isDashboardAnchor(hash)));
 }
 
 /**
@@ -516,6 +518,14 @@ export function pageAddress(boot: Pick<ShellBoot, 'page' | 'id'> & Partial<Pick<
     at.searchParams.set(LEGACY_SHELL_PARAMS.id, boot.id);
     if (boot.type === 'slides' && SLIDE_FRAGMENT.test(shell.hash)) at.hash = shell.hash;
     if (boot.type !== undefined && inlineView({ type: boot.type }, shell.href, embedded)) at.hash = shell.hash;
+    if (boot.type === 'data') {
+      const language = shell.searchParams.get('lang');
+      if (language !== null) at.searchParams.set('lang', language);
+      if (isDashboardAnchor(shell.hash)) {
+        at.hash = shell.hash;
+        if (embedded) at.searchParams.set('dashboard_view', 'part');
+      }
+    }
     if (boot.type === 'docs') {
       at.searchParams.set('doc_link_base', shell.origin + shell.pathname);
       const tab = shell.searchParams.get('tab');
@@ -934,10 +944,16 @@ export function normalizeReport(raw: unknown): ChromeReport {
   }
   if (isRecord(raw.shareNotice) && raw.shareNotice.tone === 'warning' && typeof raw.shareNotice.text === 'string' && raw.shareNotice.text.trim()) {
     out.shareNotice = { text: raw.shareNotice.text.slice(0, 2000), tone: 'warning' };
+    const action = raw.shareNotice.action;
+    if (isRecord(action) && (action.id === 'publish' || action.id === 'sources')) {
+      const label = shortText(action.label, 80);
+      if (label) out.shareNotice.action = { id: action.id, label };
+    }
   }
   if (Array.isArray(raw.peers)) out.peers = peersOf(raw.peers);
   if (raw.following === null) out.following = null;
   else if (typeof raw.following === 'string' && CHROME_PEER_KEY.test(raw.following)) out.following = raw.following;
+  if (typeof raw.leading === 'boolean' && out.following !== undefined) out.leading = raw.leading;
   const toastPlace = toastPlaceOf(raw.toastPlace);
   if (toastPlace) out.toastPlace = toastPlace;
   return out;

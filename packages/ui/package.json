@@ -10,6 +10,7 @@
     "./drag-cover": "./src/drag-cover.ts",
     "./key-chord": "./src/key-chord.ts",
     "./keys": "./src/keys.ts",
+    "./language": "./src/language.ts",
     "./link-card": "./src/link-card.ts",
     "./number-entry": "./src/number-entry.ts",
     "./number-limits": "./src/number-limits.ts",

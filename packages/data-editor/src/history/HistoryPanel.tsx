@@ -7,6 +7,7 @@
  * versions, each with Restore.
  */
 
+import { uiFormat } from '../i18n/locale.ts';
 import { ArrowLeft, Bot, ChevronRight, LoaderCircle, Pencil } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { announce } from '@openartifactsai/editor-kit';
@@ -144,7 +145,7 @@ function OpenDraftRow({ now }: { now: number }): ReactNode {
   if (head === null) return null;
   const changed = head.changed !== undefined && head.changed <= now + DRAFT_WHEN_MS ? formatVersionDay(head.changed, now) : null;
   const chip = publishing ? PUBLISHING_LABEL : changed !== null ? OPEN_DRAFT_LABEL : null;
-  const label = changed === null ? describeVersionRowLabel(OPEN_DRAFT_LABEL, false, who) : who === '' ? `${changed}, draft` : `${changed}, draft, ${who}`;
+  const label = changed === null ? describeVersionRowLabel(OPEN_DRAFT_LABEL, false, who) : who === '' ? uiFormat`${changed}, draft` : uiFormat`${changed}, draft, ${who}`;
   return (
     <li className="group/version relative" data-open-draft="">
       <button

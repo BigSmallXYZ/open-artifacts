@@ -17,6 +17,7 @@
  *   agent (kind, name, opening tag, text, what was clicked).
  */
 
+import { pointAt } from '../page/point.ts';
 export const ROOT_ID = 'dash-root';
 
 /** Elements a person names by what they are, whatever their style. */
@@ -254,15 +255,7 @@ function clickedIn(target: Element, start: Element): string | undefined {
     ].filter((part): part is string => part !== null);
     return parts.join(', ');
   }
-  if (!isSvgPart(start) || start === target) return undefined;
-  const data = (start as Element & { __data__?: unknown }).__data__;
-  if (data === undefined || data === null || typeof data === 'function') return undefined;
-  try {
-    const json = JSON.stringify(data);
-    return json ? `a ${tagOf(start)} mark whose data is ${json.length > 240 ? `${json.slice(0, 240)}…` : json}` : undefined;
-  } catch {
-    return undefined;
-  }
+  return pointAt(start, target) || undefined;
 }
 
 /** The target a click on `start` (at viewport `point`) picks, with its anchor and names. */

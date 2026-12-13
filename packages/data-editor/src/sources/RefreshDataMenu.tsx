@@ -1,7 +1,9 @@
+import { uiText } from '../i18n/locale.ts';
 import type { ReactElement } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button, Dialog, Menu, MenuRadioGroup, MenuRadioItem, Section, toast } from '@openartifactsai/ui';
 import type { DashboardUpdateSetting } from '@openartifactsai/data-core';
+import { useSharedAccess } from '../data/shared-access.ts';
 import { joinSentences } from '../data/util.ts';
 import { useDocument } from '../state/document.ts';
 import { SETTING_NOT_SAVED_MESSAGE, getUpdatesChoices, updatesLabel } from './refresh.ts';
@@ -76,6 +78,7 @@ export interface AboutSourcesDialogProps {
 
 /** What sources are and how their results are kept; its section starts closed. */
 export function AboutSourcesDialog({ open, onOpenChange, queries }: AboutSourcesDialogProps): ReactElement {
+  const sharing = useSharedAccess((state) => state.supported);
   const saved = [SAVED_FILES_MESSAGE, ...(queries ? [RESULTS_REUSED_MESSAGE, REFRESH_LOADS_NOW_MESSAGE] : [])];
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={ABOUT_SOURCES_TITLE} description={SOURCES_LOAD_FROM_MESSAGE}>
@@ -86,6 +89,16 @@ export function AboutSourcesDialog({ open, onOpenChange, queries }: AboutSources
           ))}
         </ul>
       </Section>
+      {queries && sharing ? (
+        <Section title={uiText('Live sharing')} defaultOpen={false}>
+          <ul className="m-0 flex list-disc flex-col gap-1 ps-4 text-[13px] text-fg-muted">
+            <li>{uiText('By default only the owner can run queries on this computer.')}</li>
+            <li>{uiText('Viewers can see everything a shared query returns, even if it\u2019s not on the page.')}</li>
+            <li>{uiText('Viewers can change filter values within the query\u2019s rules. The owner\u2019s connection runs the query.')}</li>
+            <li>{uiText('The owner can stop sharing at any time by choosing Their access in Sources.')}</li>
+          </ul>
+        </Section>
+      ) : null}
     </Dialog>
   );
 }

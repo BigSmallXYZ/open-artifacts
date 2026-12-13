@@ -3,7 +3,7 @@
  * slide, a Docs tab or block, a sheet. Pure, so it runs under `node --test`.
  */
 
-import { BOARD_PAGE_FRAGMENT, DOC_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, PAGE_FRAGMENT, SLIDE_FRAGMENT, type ChromeCommand, type PageToShell, type ShellBoot } from '@openartifactsai/protocol';
+import { BOARD_PAGE_FRAGMENT, isDashboardAnchor, DOC_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, PAGE_FRAGMENT, SLIDE_FRAGMENT, type ChromeCommand, type PageToShell, type ShellBoot } from '@openartifactsai/protocol';
 import { designPlaceFragment, sheetPageFragment } from './model.ts';
 
 /** The fragment a page message reports as its place, or null when it reports none. */
@@ -20,10 +20,15 @@ export function placeOf(type: ShellBoot['type'], message: PageToShell): string |
         ? message.hash
         : null;
     case 'page_anchor':
-      return type === 'page' && typeof message.hash === 'string' && PAGE_FRAGMENT.test(message.hash) ? message.hash : null;
+      return typeof message.hash === 'string' && acceptsAnchor(type, message.hash) ? message.hash : null;
     default:
       return null;
   }
+}
+
+export function acceptsAnchor(type: string | undefined, hash: string): boolean {
+  if (type === 'data') return isDashboardAnchor(hash);
+  return type === 'page' && PAGE_FRAGMENT.test(hash);
 }
 
 /** What the page is told to show for a fragment the host sent, or null when the fragment is not a place of this type. */
@@ -36,7 +41,7 @@ export function gotoCommand(type: ShellBoot['type'], hash: unknown): ChromeComma
     return BOARD_PAGE_FRAGMENT.test(hash) ? { cmd: 'goto_board_page', page: hash.slice('#page-'.length) } : null;
   }
   if (type === 'docs') return DOC_FRAGMENT.test(hash) ? { cmd: 'goto_doc', hash } : null;
-  if (type === 'page') return PAGE_FRAGMENT.test(hash) ? { cmd: 'goto_anchor', hash } : null;
+  if (acceptsAnchor(type, hash)) return { cmd: 'goto_anchor', hash };
   if (type === 'motion') return FILM_PLACE_FRAGMENT.test(hash) ? { cmd: 'goto_moment', hash } : null;
   if (type === 'sheets') {
     const page = new URLSearchParams(sheetPageFragment(hash).slice(1)).get('page');

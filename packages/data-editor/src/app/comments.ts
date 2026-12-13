@@ -13,11 +13,13 @@
  *   and its `comments_mode` / `comments_list` commands come here.
  */
 
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { toast } from '@openartifactsai/ui';
 import { isComposingKey } from '@openartifactsai/ui/keys';
 import { canSendComment, createComments, openMessageCount } from '@openartifactsai/editor-kit';
 import { maybeSession } from '../services/session.ts';
 import { onShellCommand, setShellReport } from '../services/shell.ts';
+import { opensPanel, showPanelOf } from '../page/tabs.ts';
 import { setCommenting } from '../state/shown.ts';
 import { useAgentActivity } from '../platform/agent-activity.ts';
 import { describeTarget, findTarget, inField, pickElement, readTarget } from './comment-targets.ts';
@@ -43,6 +45,7 @@ export interface PageAnchor {
 }
 
 export const pageComments = createComments<PageAnchor>({
+  labels: { uiText, uiFormat },
   notify: (message) => toast.add(message),
   parse: (text) => ({ selector: text }),
   serialize: (anchor) => anchor.selector,
@@ -56,7 +59,7 @@ export const pageComments = createComments<PageAnchor>({
   canRemove: () => maybeSession()?.canRemoveComments ?? false,
   agentName: () => useAgentActivity.getState().name,
   agentWakesIdle: () => useAgentActivity.getState().wakesIdle,
-  viewerName: () => maybeSession()?.viewer.name ?? 'You',
+  viewerName: () => maybeSession()?.viewer.name ?? uiText('You'),
   noun: 'dashboard',
   maxThreads: MAX_THREADS,
   reveal: (anchor) => revealTarget(anchor.selector),
@@ -88,6 +91,7 @@ function pick(el: Element | null): void {
 export function revealTarget(selector: string): void {
   const el = findTarget(document, selector);
   if (el === null) return;
+  showPanelOf(el);
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   pick(el);
   flashTimer = setTimeout(() => {
@@ -106,23 +110,34 @@ function reportToShell(): void {
   setShellReport({ comments: { available, on, open: listOpen, count: openMessageCount(threads), pageButton: false } });
 }
 
+function composeAt(target: NonNullable<ReturnType<typeof readTarget>>, selection?: string): void {
+  const state = useComments.getState();
+  if (!state.available || !pageComments.canComment()) return;
+  hover(null);
+  pick(target.el);
+  const { label, detail } = describeTarget(target);
+  state.setActive(null);
+  state.setDraft({ selector: target.anchor, label, detail: selection ? detail + '\\n' + selection : detail });
+}
+
+/** Start one comment from the selection toolbar, without changing how the next page click works. */
+export function commentHere(element: Element, selection?: string): void {
+  const target = readTarget(element, window);
+  if (target) composeAt(target, selection);
+}
+
 /** Comment mode's presses on the page, its hover outline and its keys. */
 function watchPage(): () => void {
   const press = (event: MouseEvent): void => {
     const { on } = useComments.getState();
-    if (!on || event.button !== 0) return;
+    if (!on || event.button !== 0 || opensPanel(event)) return;
     const target = readTarget(event.target, window, { x: event.clientX, y: event.clientY });
     if (target === null) return;
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
     if (event.type !== 'click') return;
-    hover(null);
-    pick(target.el);
-    const { label, detail } = describeTarget(target);
-    const state = useComments.getState();
-    state.setActive(null);
-    state.setDraft({ selector: target.anchor, label, detail });
+    composeAt(target);
   };
   let frame = 0;
   const move = (event: PointerEvent): void => {

@@ -37,7 +37,7 @@
 import { ARTIFACT_ID, ARTIFACT_INFO_MAX_LINKS, DATA_REFRESH_ACTION, OpenArtifactsError, SHELL_PARAMS, shellComputer, shellPath, type ShellBoot, type TypeApiArtifactInfo } from '@openartifactsai/protocol';
 import { loopbackHostPort } from '@openartifactsai/protocol/local-names';
 import { MAX_TITLE_CHARS as MAX_FILM_TITLE } from '@openartifactsai/motion-core';
-import { refreshDataSnapshot } from './data.ts';
+import { dataPeerState, refreshDataSnapshot } from './data.ts';
 import { groupUploadRecord, prepareSystemUpload, systemUploadLimit } from './design-system-upload.ts';
 import { keepMotionPicture, MotionPictures } from './motion-pictures.ts';
 import { MotionPreviews } from './motion-previews.ts';
@@ -106,7 +106,7 @@ import { SHEET_ACTIONS, SheetsCommandError, assertSheetFor, isSheetsCommand, run
 import { DOC_API, type DocCallRequest, type DocHistoryRequest, type DocReadRequest, type DocRestoreRequest, type DocSessionRequest, type DocVersionRequest } from '@openartifactsai/runtime/doc-api';
 import { DocHost, DocRequestError } from './docs/host.ts';
 import { DOC_ACTIONS, type DocActionName, isDocAction, runDocAction } from './docs/actions.ts';
-import { DESIGN_ACTIONS, ShowArgsError, ShownPlace, showPlaceOf } from './show.ts';
+import { dashboardPlaceOf, showActions, ShowArgsError, ShownPlace, showPlaceOf } from './show.ts';
 import { exportDocFile, importDocFile, DocTransferError } from './docs/transfer.ts';
 import { formatOf } from './docs/import.ts';
 import { SAMPLE_ROUTES, handleSample, sampleApiOf } from './sample.ts';
@@ -226,7 +226,7 @@ export interface TypeAction {
  * types a server hosts; this is the list per type, for a caller that must know whose action is whose.
  */
 export function actionsOfType(type: TypeName): readonly TypeAction[] {
-  const own: readonly TypeAction[] = type === 'sheets' ? SHEET_ACTIONS : type === 'docs' ? DOC_ACTIONS : type === 'design' ? DESIGN_ACTIONS : type === 'motion' ? MOTION_ACTIONS : [];
+  const own: readonly TypeAction[] = type === 'sheets' ? SHEET_ACTIONS : type === 'docs' ? DOC_ACTIONS : type === 'motion' ? MOTION_ACTIONS : showActions(type === 'design', type === 'data');
   return [...SERVER_ACTIONS, ...own];
 }
 
@@ -499,7 +499,7 @@ class OpenArtifacts {
   externalAt = 0;
   /** Last agent status sent. */
   agent: AgentStatus = { available: false, busy: false, name: 'Agent' };
-  /** A design: the place the agent last asked its pages to show (`show`). */
+  /** The place the agent last asked these pages to show. */
   readonly shown = new ShownPlace();
   watcher: FSWatcher | null = null;
   rescanTimer: NodeJS.Timeout | null = null;
@@ -679,13 +679,18 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
    * host says ({@link TypeServerHosting.mayExport}: the role and the owner's setting); on this computer nobody else.
    */
   const mayExport = (id: string, who: Viewer): boolean => who.role === 'owner' || hosting?.mayExport?.(id, who) === true;
-  /** What a viewer hears of the agent: only a page that may send to it sees it available. */
   /**
    * The agent status as one viewer gets it: one who may not ask gets it as unavailable. The owner session's name, model
    * and effort (`session`) go only to the owner's pages on this computer, never to a guest or from a hosted server.
    */
   const agentFor = (id: string, who: Viewer, status: AgentStatus): AgentStatus => {
     const { session, ...rest } = status;
+    // The owner's temporary filter values are not part of what they share.
+    if (who.role !== 'owner' && rest.shows?.filters) {
+      const { at, in: section, n } = rest.shows;
+      if (at || section) rest.shows = { n, ...(at ? { at } : {}), ...(section ? { in: section } : {}) };
+      else delete rest.shows;
+    }
     const shown = session && !hosting && who.role === 'owner' ? { ...rest, session } : rest;
     return mayAskAgent(id, who) ? shown : { ...shown, available: false };
   };
@@ -1751,8 +1756,15 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         if (who.role !== 'owner') throw new HttpError(403, 'not_granted', 'Only the owner can share connector access.');
         const body = await readJson<Partial<DataShareRequest>>(req, MAX_MCP_ARGS);
         if (typeof body.connector !== 'string' || !Array.isArray(body.calls)) throw new HttpError(400, 'invalid', 'connector and calls are required.');
+        const shares = connectorShares();
+        if (body.ifSharedAt !== undefined) {
+          const previous = shares.list(artifact.id).find(({ connector }) => connector === body.connector);
+          if (previous?.at !== body.ifSharedAt || previous.sharer.id !== who.id) {
+            throw new HttpError(409, 'share_changed', 'Sharing changed. Check the connector in Sources.');
+          }
+        }
         try {
-          return sendJson(res, 200, connectorShares().share(artifact.id, body.connector, body.calls, { id: who.id, name: who.name }));
+          return sendJson(res, 200, shares.share(artifact.id, body.connector, body.calls, { id: who.id, name: who.name }));
         } catch (error) {
           if (error instanceof ShareRefusal) throw new HttpError(400, 'invalid_argument', error.message);
           throw error;
@@ -1836,7 +1848,13 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
             if (typeof reporter?.context === 'function') void reporter.context(artifact.id, at).catch(() => undefined);
           }
         }
-        artifact.peers.set(body.client, { ...peer, state });
+        // Writing agent context may have overlapped a newer position from the same page.
+        if (artifact.type === 'data') {
+          const current = artifact.peers.get(body.client);
+          if (current && !('data' in body.patch) && current.name === who.name) return sendJson(res, 200, { ok: true });
+          const position = dataPeerState(who.id, canEdit(who.role), current?.state ?? {}, body.patch);
+          artifact.peers.set(body.client, { ...peer, state: position });
+        } else artifact.peers.set(body.client, { ...peer, state });
         emit(artifact, 'peers', peerList(artifact));
         return sendJson(res, 200, { ok: true });
       }
@@ -2140,16 +2158,17 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     return sendJson(res, answer.status, answer.body);
   };
 
-  /** A design's `show`: its open pages bring the place into view (they follow the agent there). */
+  /** Ask the open pages to bring a dashboard element or a place on the canvas into view. */
   const runShow = async (body: Partial<ActionRequest>, res: ServerResponse): Promise<void> => {
     const { root, open, type } = await callTargetOf(body);
-    if (type !== 'design' || !hosted.has(type)) throw new HttpError(404, 'unknown_action', `No action show: ${root} is not a design.`);
+    if ((type !== 'design' && type !== 'data') || !hosted.has(type))
+      throw new HttpError(404, 'unknown_action', `No action show for ${root}.`);
     if (!open) throw new HttpError(409, 'not_open', `${root} is not open here: open it first, then show.`);
     const args = body.args && typeof body.args === 'object' ? (body.args as Record<string, unknown>) : {};
     if (args.done === true) open.shown.set(null);
     else {
       try {
-        open.shown.set(showPlaceOf(args));
+        open.shown.set(type === 'data' ? dashboardPlaceOf(args) : showPlaceOf(args));
       } catch (error) {
         if (error instanceof ShowArgsError) throw new HttpError(400, 'invalid_argument', `show: ${error.message}`);
         throw error;
@@ -2216,8 +2235,8 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     }
     if (name === 'check') {
       // Hosted: no stale-copy notes, which read the folder a design system was installed from.
-      const { findings } = await runCheck(root, type, hosting ? { staleCopies: false } : {});
-      return sendJson(res, 200, { check: { problems: findings.filter((f) => f.level === 'error').length, findings } });
+      const { findings, pageCheck } = await runCheck(root, type, hosting ? { staleCopies: false } : {});
+      return sendJson(res, 200, { check: { problems: findings.filter((f) => f.level === 'error').length, findings, pageCheck } });
     }
     // `upload` reads a path on this computer: the host's, when hosted.
     if (hosting) throw unsupported('upload of a file path');
@@ -2310,7 +2329,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
           artifacts: [...byId.values()].map((a) => ({ id: a.id, type: a.type, root: a.root, title: a.title, url: pageUrl(a), pages: a.clients.size })),
         });
       case 'actions':
-        if (req.method === 'GET') return sendJson(res, 200, { actions: [...SERVER_ACTIONS, ...(hosted.has('design') ? DESIGN_ACTIONS : []), ...(hosted.has('sheets') ? SHEET_ACTIONS : []), ...(hosted.has('docs') ? DOC_ACTIONS : []), ...(hosted.has('motion') ? MOTION_ACTIONS : [])] });
+        if (req.method === 'GET') return sendJson(res, 200, { actions: [...SERVER_ACTIONS, ...showActions(hosted.has('design'), hosted.has('data')), ...(hosted.has('sheets') ? SHEET_ACTIONS : []), ...(hosted.has('docs') ? DOC_ACTIONS : []), ...(hosted.has('motion') ? MOTION_ACTIONS : [])] });
         throw new HttpError(404, 'unknown_action', 'Name the action: /__open-artifacts/actions/<name>.');
       default:
         // Reserved `open-artifacts.*` actions (db, comments) are answered in runReserved.

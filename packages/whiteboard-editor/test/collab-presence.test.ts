@@ -8,7 +8,7 @@ import { describe, it } from 'node:test';
 import type { Peer } from '@openartifactsai/runtime';
 import { allowAutoFollow, askingPeer, AUTO_FOLLOW_WINDOW_MS, FOLLOW_LOOP_GRACE_MS, FOLLOW_STOP_WORDS, followerCount, followsBack, MAX_AUTO_FOLLOWS, peerViewArea } from '../src/collab/follow-rules.ts';
 import { cleanPeerText, MAX_PEER_NAME, parseIds, parsePeer, parsePeers, parseSharedAsk, peersOnPage, toBoardPeer } from '../src/collab/peers.ts';
-import { createPresenceSender, type PresencePatch, type SenderTimers } from '../src/collab/presence-sender.ts';
+import { createPresenceSender, type PresencePatch, type SenderTimers } from '@openartifactsai/editor-kit';
 
 /** Manual timers: `advance` runs what is due. */
 function fakeTimers(): SenderTimers & { advance(ms: number): void; pending(): number } {

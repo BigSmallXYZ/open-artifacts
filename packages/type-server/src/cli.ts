@@ -56,7 +56,7 @@ import { ensureGitignore } from './artifact-files.ts';
 import { runCheck } from './project-check.ts';
 import { cmdStills } from './stills-cli.ts';
 import { cmdMeasure, cmdMeasureCompare } from './measure-cli.ts';
-import { ShowArgsError, showArgsOf, showPlaceOf } from './show.ts';
+import { ShowArgsError, dashboardPlaceOf, isDashboardShow, showArgsOf, showPlaceOf } from './show.ts';
 import { cmdUpgrade } from './upgrade-cli.ts';
 import { keepMotionPicture } from './motion-pictures.ts';
 import { motionUploadNext, motionUploadProblem } from './motion.ts';
@@ -279,10 +279,10 @@ async function cmdCheck(args: Args): Promise<number> {
   const type = await typeOf(root, args);
   // A db-backed type is checked from its documents (paths already start with `db/`).
   // Uploads, sizes and installed design systems are checked too (project-check.ts).
-  const { files, findings } = await runCheck(root, type);
+  const { files, findings, pageCheck } = await runCheck(root, type);
   const shown = TYPES[type].store === 'db' ? '' : 'project/';
   if (args.flags.has('json')) {
-    console.log(JSON.stringify({ type, findings }, null, 2));
+    console.log(JSON.stringify({ type, findings, pageCheck }, null, 2));
   } else if (findings.length === 0) {
     console.log(`OK: ${files.size} ${TYPES[type].store === 'db' ? 'document' : 'file'}(s), no findings.`);
   } else {
@@ -290,6 +290,7 @@ async function cmdCheck(args: Args): Promise<number> {
     const errors = findings.filter((f) => f.level === 'error').length;
     console.log(`\n${errors} error(s), ${findings.length - errors} other finding(s).`);
   }
+  if (pageCheck && !args.flags.has('json')) console.log(`Page: ${pageCheck.status ?? 'no report'}. ${pageCheck.note}`);
   return findings.some((f) => f.level === 'error') ? 1 : 0;
 }
 
@@ -448,14 +449,17 @@ async function cmdAsking(args: Args): Promise<number> {
 }
 
 /**
- * `show <dir> [artboard…] [--page P] [--text T]… [--area x,y,w,h] [--present] [--done]`: the open pages of a design
+ * `show`: the open pages of a dashboard or design
  * bring that place into view, through the running server that has it open.
  */
 async function cmdShow(argv: string[]): Promise<number> {
   let call: { dir: string; args: Record<string, unknown> };
   try {
     call = showArgsOf(argv);
-    if (call.args.done !== true) showPlaceOf(call.args);
+    if (call.args.done !== true) {
+      if (isDashboardShow(call.args)) dashboardPlaceOf(call.args);
+      else showPlaceOf(call.args);
+    }
   } catch (error) {
     if (error instanceof ShowArgsError) throw new UsageError(error.message);
     throw error;
@@ -691,6 +695,9 @@ const USAGE = `open-artifacts-type-server <command>
   asking <dir> [--done]         Just before asking the person something: open pages show that your
                                 work waits on them, until you next read, write or wait (--done: now).
   context <dir> [--json]        Print what the viewer has selected and on screen.
+  show <dir> [--at ID]\u2026 [--in ID] [--filters JSON] [--done]
+                                Data: show an element or a tab on open pages. Temporary filters
+                                apply on the owner's pages and never change the saved dashboard.
   show <dir> [artboard…] [--page P] [--text T]… [--area x,y,w,h] [--present] [--done]
                                 A design: open pages bring that place into view while they follow you;
                                 --text (with one artboard, up to three) zooms to the element showing it.

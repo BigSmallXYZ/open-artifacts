@@ -45,7 +45,6 @@ import {
   FILM_PLACE_FRAGMENT,
   GROUP_FRAGMENT,
   HOST_PROTOCOL,
-  PAGE_FRAGMENT,
   SLIDE_FRAGMENT,
   pinHostTheme,
 } from '@openartifactsai/protocol';
@@ -70,7 +69,7 @@ import {
   hostOf, hostVerdict, inlineView, normalizeReport, readyOnLoad, renameAnswer, sheetPageFragment, showsComments,
   savedMessage, toHostMessage, unansweredRename, type ExportEntry, type HostInfo,
 } from './model.ts';
-import { gotoCommand, placeOf } from './place.ts';
+import { acceptsAnchor, gotoCommand, placeOf } from './place.ts';
 import { onSamplePermission } from './sample-permission.ts';
 import { onSampleCall } from './site-sample.ts';
 import { useShell } from './store.ts';
@@ -445,6 +444,11 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
         void copyShellLink(message.hash);
       }
       break;
+    case 'copy_dashboard_link':
+      if (store.boot?.type === 'data' && typeof message.hash === 'string' && acceptsAnchor('data', message.hash)) {
+        void copyShellLink(message.hash);
+      }
+      break;
     case 'copy_moment_link':
       if (store.boot?.type === 'motion' && typeof message.hash === 'string' && FILM_PLACE_FRAGMENT.test(message.hash)) {
         void copyShellLink(message.hash);
@@ -490,8 +494,9 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
       break;
     case 'page_anchor':
       // The view a page shows by its fragment: the address follows, so a reload or a copied link opens it again.
-      if (store.boot?.type === 'page' && typeof message.hash === 'string' && (message.hash === '' || PAGE_FRAGMENT.test(message.hash)) && location.hash !== message.hash) {
-        if (message.hash !== '' || PAGE_FRAGMENT.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search + message.hash);
+      if ((store.boot?.type === 'page' || store.boot?.type === 'data') && typeof message.hash === 'string'
+        && (message.hash === '' || acceptsAnchor(store.boot.type, message.hash)) && location.hash !== message.hash) {
+        if (message.hash !== '' || acceptsAnchor(store.boot.type, location.hash)) history.replaceState(history.state, '', location.pathname + location.search + message.hash);
       }
       break;
     case 'current_slide':
@@ -647,7 +652,7 @@ export function startBridge(): () => void {
     if (useShell.getState().boot?.type === 'whiteboard' && ELEMENT_FRAGMENT.test(location.hash)) command({ cmd: 'goto_element', id: location.hash.slice('#element='.length) });
     if (useShell.getState().boot?.type === 'whiteboard' && GROUP_FRAGMENT.test(location.hash)) command({ cmd: 'goto_group', group: location.hash.slice('#group='.length) });
     if (useShell.getState().boot?.type === 'whiteboard' && BOARD_PAGE_FRAGMENT.test(location.hash)) command({ cmd: 'goto_board_page', page: location.hash.slice('#page-'.length) });
-    if (useShell.getState().boot?.type === 'page' && PAGE_FRAGMENT.test(location.hash)) command({ cmd: 'goto_anchor', hash: location.hash });
+    if (acceptsAnchor(useShell.getState().boot?.type, location.hash)) command({ cmd: 'goto_anchor', hash: location.hash });
     if (useShell.getState().boot?.type === 'motion' && FILM_PLACE_FRAGMENT.test(location.hash)) command({ cmd: 'goto_moment', hash: location.hash });
   };
   window.addEventListener('hashchange', followPage);

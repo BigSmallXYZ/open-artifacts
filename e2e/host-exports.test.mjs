@@ -497,7 +497,12 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
       assert.ok(await page.waitFor(`${IN_PAGE} && ${button}`, 10000), 'the toolbar did not allow export again');
       await clickInPage(page, button);
       const dialog = '[role=dialog]:not([data-toast])';
-      await clickInPage(page, `[...document.querySelectorAll('${dialog} [aria-label=Format] button')].find(b => b.textContent.trim() === 'GIF')`);
+      // A viewer may render the film. Both formats containing the project files require edit access.
+      const choices = `[...document.querySelectorAll('${dialog} [aria-label=Format] button')]`;
+      await clickInPage(page, `${choices}.find(b => b.textContent.trim() === 'GIF')`);
+      const available = await inPage(page, `${choices}.map(b => b.textContent.trim())`);
+      assert.ok(available.includes('GIF'));
+      assert.ok(!available.includes('Page') && !available.includes('Code'), 'a viewer was offered the project files');
       await clickInPage(page, `[...document.querySelectorAll('${dialog} button')].find(b => b.textContent.trim() === 'Export' && !b.disabled)`);
       const file = await nextDownload(dl, seen, 60000);
       assert.ok(file && kindOf(file.bytes) === 'gif', 'the permitted export did not download');
@@ -516,7 +521,7 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
     await sleep(300);
   }
 
-  it('Docs: an editor and a commenter export; a viewer, Data too, by the owner’s switch, the print buttons included', T, async () => {
+  it('Docs: an editor and a commenter export; the viewer\u2019s download and print follow the owner\u2019s switch', T, async () => {
     const DOC = "document.querySelector('.ProseMirror')";
     const { page: owner, links } = await shareByLinks('docs', DOC, ['editor', 'commenter', 'viewer']);
     await viewersMayExport(owner, false);
@@ -556,27 +561,39 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
       await pickExport(viewer.page, 'PDF (.pdf) · A4');
       await clickInPage(viewer.page, byText('Export all tabs'), 'Export all tabs');
       assert.ok(await viewer.page.waitFor(`${IN_PAGE} && window.__e2ePrinted`, 30000), `the viewer's PDF did not print: ${await toasts(viewer.page)}`);
-
-      // Data's PDF file and its Print… (no download) follow the same switch (last: it needs the dashboard settled, see
-      // the Data case).
-      const data = await shareByLinks('data', 'document.body.childElementCount > 0', ['viewer']);
-      await viewersMayExport(data.page, false);
-      await data.page.press('Escape');
-      const dataViewer = await viewer.browser.load(data.links.viewer, { ready: `document.querySelector('input[name=name]') || (${IN_PAGE})`, ignore: IGNORE });
-      if (await dataViewer.evaluate("!!document.querySelector('input[name=name]')")) {
-        await clickOn(dataViewer, "document.querySelector('input[name=name]')", 'the name field');
-        await dataViewer.type('Vic the viewer');
-        await clickOn(dataViewer, "document.querySelector('form button[type=submit]')", 'Open it');
-      }
-      assert.ok(await dataViewer.waitFor(`${IN_PAGE} && document.body.childElementCount > 0`, 60000), "the viewer's dashboard did not draw");
-      await noExportTab(dataViewer);
-      assert.equal(await noDownload(viewer.dl, viewer.seen, 2000), true);
-      await dataViewer.close();
-      await viewersMayExport(data.page, true);
-      await data.page.close();
-
     } finally {
       for (const person of people) await person.browser.close().catch(() => {});
+      await owner.close();
+    }
+  });
+
+  it('Data: PDF and Print follow changes to viewer permission in an open dashboard', T, async () => {
+    const ready = "document.readyState === 'complete' && document.body.childElementCount > 0";
+    const { page: owner, links } = await shareByLinks('data', ready, ['viewer']);
+    const people = [];
+    try {
+      await viewersMayExport(owner, false);
+      await owner.press('Escape');
+      const { page, dl, seen } = await join(links.viewer, 'Vic the viewer', ready, people);
+      await noExportTab(page);
+      assert.equal(await noDownload(dl, seen, 2000), true);
+
+      await viewersMayExport(owner, true);
+      await owner.press('Escape');
+      await pickExport(page, 'PDF');
+      const file = await nextDownload(dl, seen, 30000);
+      assert.ok(file && kindOf(file.bytes) === 'pdf', 'the open dashboard did not allow a PDF after permission changed');
+      assert.ok(await stubPrint(page));
+      await pickExport(page, 'Print\u2026');
+      assert.ok(await page.waitFor(`${IN_PAGE} && window.__e2ePrinted`, 30000), 'the dashboard did not let the viewer print');
+
+      await viewersMayExport(owner, false);
+      await owner.press('Escape');
+      await noExportTab(page);
+      assert.equal(await noDownload(dl, seen, 2000), true);
+    } finally {
+      for (const person of people) await person.browser.close().catch(() => {});
+      await viewersMayExport(owner, true);
       await owner.close();
     }
   });

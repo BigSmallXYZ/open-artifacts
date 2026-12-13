@@ -65,6 +65,12 @@ export const SLIDE_FRAGMENT = /^#slide-(?:~[A-Za-z0-9_-]{1,64}(?:\.only(?:\.[0-9
  * slide at a time with a pager, and without the Shell's bar.
  */
 export const INLINE_VIEW_FRAGMENT = '#view-inline';
+export const DASHBOARD_PIECES = '#view-pieces';
+
+/** A dashboard card or tab. The two embedded view modes are never content ids. */
+export function isDashboardAnchor(hash: string): boolean {
+  return hash !== INLINE_VIEW_FRAGMENT && hash !== DASHBOARD_PIECES && PAGE_FRAGMENT.test(hash);
+}
 
 /** An element of a whiteboard: `#element=<element id>`. The board shows it when opened at this fragment. */
 export const ELEMENT_FRAGMENT = /^#element=(?!\.{1,40}$)[A-Za-z0-9_.~:@+-]{1,40}$/;
@@ -293,7 +299,12 @@ export interface ChromeReport {
    */
   formats?: ChromeFormat[];
   /** A warning shown in the Share panel (at most 2000 characters). */
-  shareNotice?: { text: string; tone: 'warning' };
+  shareNotice?: {
+    text: string;
+    tone: 'warning';
+    /** An optional way to review the draft or data sources before sharing. */
+    action?: { id: 'publish' | 'sources'; label: string };
+  };
   /** `false`: the page is empty, so there is nothing to export yet. */
   hasContent?: boolean;
   /** Who else views the artifact (at most {@link MAX_CHROME_PEERS}); absent where the page does not know. */
@@ -304,6 +315,8 @@ export interface ChromeReport {
    * where the page does not offer it.
    */
   following?: string | null;
+  /** Present when the viewer may invite the others to follow. */
+  leading?: boolean;
   /**
    * Where the Shell puts its own toasts while the page shows: they stack down from there, as wide as the page's (see
    * {@link ChromeToastPlace}). `null` or absent: the Shell keeps them in its corner. A side past
@@ -336,7 +349,7 @@ export type ChromeCommand =
   | { cmd: 'goto_board_page'; page: string }
   /** Open a Motion page, version, or moment named by a {@link FILM_PLACE_FRAGMENT}. */
   | { cmd: 'goto_moment'; hash: string }
-  /** A page artifact shows the view its fragment names ({@link PAGE_FRAGMENT}). */
+  /** A page or dashboard shows the view its fragment names ({@link PAGE_FRAGMENT}). */
   | { cmd: 'goto_anchor'; hash: string }
   | { cmd: 'comments_mode'; on?: boolean; anchor?: string }
   | { cmd: 'comments_list'; open?: boolean }
@@ -362,7 +375,9 @@ export type ChromeCommand =
    * Follows the view of the peer with this key (one the report lists), or
    * stops following with `null`. Only sent where the report has `following`.
    */
-  | { cmd: 'follow'; key: string | null };
+  | { cmd: 'follow'; key: string | null }
+  | { cmd: 'lead'; on: boolean }
+  | { cmd: 'share_notice'; action: 'publish' | 'sources' };
 
 // ---- capability broker: page → Shell → backend ------------------------------------------------------------------
 
@@ -485,8 +500,9 @@ export type PageToShell =
   | { openArtifacts: 'design_page'; page: string | null }
   | { openArtifacts: 'doc_place'; hash: string }
   | { openArtifacts: 'current_slide'; hash: string }
-  /** The view a page artifact shows, as its fragment ({@link PAGE_FRAGMENT}), or `''` for its start view. */
+  /** The view a page or dashboard shows, as its fragment ({@link PAGE_FRAGMENT}), or `''` for its start view. */
   | { openArtifacts: 'page_anchor'; hash: string }
+  | { openArtifacts: 'copy_dashboard_link'; hash: string }
   | { openArtifacts: 'copy_slide_link'; hash: string }
   /** Copy the link to a whiteboard element (the Shell's address at `#element=<id>`). */
   | { openArtifacts: 'copy_element_link'; id: string }

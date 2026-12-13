@@ -97,3 +97,15 @@ describe('the place a copied link carries', () => {
     assert.equal(sharedPlace(undefined, '#slide-~7'), '');
   });
 });
+
+it('shares only ordinary content fragments from a dashboard', () => {
+  for (const hash of ['#cost-2', '#section.1', '#a~b', '#' + 'a'.repeat(128)]) {
+    assert.equal(placeOf('data', { openArtifacts: 'page_anchor', hash }), hash);
+    assert.deepEqual(gotoCommand('data', hash), { cmd: 'goto_anchor', hash });
+    assert.equal(sharedPlace('data', hash), hash);
+  }
+  for (const hash of ['#downloads', '#settings', '#comment-9', '#view-inline', '#view-pieces', '#' + 'a'.repeat(129)]) {
+    assert.equal(placeOf('data', { openArtifacts: 'page_anchor', hash }), null);
+    assert.equal(sharedPlace('data', hash), '');
+  }
+});

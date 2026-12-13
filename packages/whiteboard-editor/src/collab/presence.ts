@@ -16,7 +16,7 @@ import { useCamera } from '../state/camera.ts';
 import { usePresence } from '../state/presence.ts';
 import { useSelection } from '../state/selection.ts';
 import { MAX_PEER_SELECTION, parsePeers, toBoardPeer, useCollabPeers } from './peers.ts';
-import { createPresenceSender, type PresencePatch, type PresenceSender } from './presence-sender.ts';
+import { createPresenceSender, type PresencePatch, type PresenceSender } from '@openartifactsai/editor-kit';
 
 let sender: PresenceSender | null = null;
 

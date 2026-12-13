@@ -85,6 +85,7 @@ export interface PageToolsProps {
 export function PageTools({ filters, onPoint }: PageToolsProps): ReactElement | null {
   const page = usePageRuntime((state) => state.page);
   const phase = useEditFlow((state) => state.phase);
+  const stopping = useEditFlow((state) => state.phase === 'saving' && !state.continuing);
   const dialog = useEditFlow((state) => state.dialog !== null);
   const commenting = useShown((state) => state.commenting);
   const { mode } = useShownContent();
@@ -124,7 +125,7 @@ export function PageTools({ filters, onPoint }: PageToolsProps): ReactElement | 
       <EditModeLayer
         page={page}
         editing={editing}
-        off={commenting || dialog || phase === 'saving'}
+        off={commenting || dialog || stopping}
         onAsk={canAsk ? askFromEdit : null}
         adopts={adopts}
         sourceOf={sourceOf}

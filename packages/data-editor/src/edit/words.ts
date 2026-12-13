@@ -10,7 +10,9 @@
 import type { ReactNode } from 'react';
 import { SOURCE_ATTRIBUTE } from '@openartifactsai/data-core';
 import { isApplePlatform } from '@openartifactsai/editor-kit';
+import { isComposingKey } from '@openartifactsai/ui/keys';
 import { shortcutLetter } from '@openartifactsai/ui/keys';
+import { followAddress, lastAddress, wrapAddress } from './typed-address.ts';
 import type { DraftEnded, DraftVisit, PageDraft } from './draft.ts';
 import {
   charSpan,
@@ -83,6 +85,8 @@ export type WordsEndReason = 'away' | 'key';
 export interface WordsHost {
   draft: PageDraft;
   changed(): void;
+  /** Give the reader a way back if writing over a sentence also removes a value from the page. */
+  replaced(count: number, available: () => boolean, restore: () => void): void;
   refuse(at: Element, words: string): void;
   /** Part of what the page swaps in and out (a deleted-and-restored step can't be found again). */
   swapped(at: Element): boolean;
@@ -427,6 +431,8 @@ function openWordsSession(words: HTMLElement, selection: Selection, start: Words
     }
   };
 
+  const completed = draft.count();
+  let removed: { checkpoint: WordsSnapshot; count: number } | undefined;
   const undoStack: WordsSnapshot[] = [];
   const redoStack: WordsSnapshot[] = [];
   let lastKind: string | null = null;
@@ -490,6 +496,7 @@ function openWordsSession(words: HTMLElement, selection: Selection, start: Words
     const to = forward ? undoStack : redoStack;
     const step = from.pop();
     if (step === undefined) return false;
+    removed = undefined;
     to.push(snapshot());
     words.replaceChildren(...restoreKids(step.kids));
     if (step.caret !== null) placeCaret(step.caret);
@@ -622,9 +629,28 @@ function openWordsSession(words: HTMLElement, selection: Selection, start: Words
     host.refuse(at, why);
     return false;
   };
+  // Backspace alone isn't a replacement. Keep its starting point until typing resumes, even if the
+  // browser sends a delete followed by several individual insert events.
+  const offerRestore = (): void => {
+    if (!removed) return;
+    const { checkpoint, count } = removed;
+    removed = undefined;
+    const available = () => controller.signal.aborted ? draft.count() === completed + 1 : undoStack.includes(checkpoint);
+    host.replaced(count, available, () => {
+      if (!available()) return;
+      if (controller.signal.aborted) {
+        draft.undo();
+        return;
+      }
+      words.focus({ preventScroll: true });
+      const steps = undoStack.length - undoStack.indexOf(checkpoint);
+      for (let index = 0; index < steps; index++) turn(false);
+    });
+  };
   /** True: let the browser do it; false: handled (or refused) here. */
   const handleInput = (inputType: string, data: string | null, targets: readonly StaticRange[]): boolean => {
     const inserting = !inputType.startsWith('delete');
+    if (inserting) offerRestore();
     const kind = inserting || COMPOSITION_INPUT_TYPES.has(inputType) ? 'insert' : 'delete';
     const steppedOut = !COMPOSITION_INPUT_TYPES.has(inputType) && stepOutOfKept();
     const space =
@@ -677,15 +703,22 @@ function openWordsSession(words: HTMLElement, selection: Selection, start: Words
         ? widenToWrapper(span)
         : span;
     const struck = struckBy(cut);
-    const written = struck.find(isPageWritten);
-    if (written !== undefined && inserting && !hasOwnWords(cut)) return refuse(written, uneditableRefusal(written));
+    const values = struck.filter(isPageWritten);
+    const written = values[0];
+    const mixed = written !== undefined && hasOwnWords(cut);
+    if (written !== undefined && inserting && !mixed) return refuse(written, uneditableRefusal(written));
     if (written !== undefined && inputType === 'deleteByCut') return refuse(written, REFUSE_CUT);
     const native = COMPOSITION_INPUT_TYPES.has(inputType) || (struck.length === 0 && cut === span && !unseen.some((element) => cut.intersectsNode(element)));
     if (!native && inserting && data === null) return false;
+    if (mixed) lastKind = null;
     mark(kind);
-    if (native) return true;
-    replaceRange(cut, inserting ? data : null);
-    return false;
+    if (mixed) {
+      removed ??= { checkpoint: undoStack[undoStack.length - 1], count: 0 };
+      removed.count += values.length;
+    }
+    if (!native) replaceRange(cut, inserting ? data : null);
+    if (inserting) offerRestore();
+    return native;
   };
   const caretAtPoint = (x: number, y: number): void => {
     const position = typeof doc.caretPositionFromPoint === 'function' ? doc.caretPositionFromPoint(x, y) : null;
@@ -778,14 +811,26 @@ function openWordsSession(words: HTMLElement, selection: Selection, start: Words
     can: (forward) => (forward ? redoStack : undoStack).length > 0,
     turn,
     end: endVisit,
+    signature: shapeKey,
+    preview() {
+      lastKind = null;
+      return finish();
+    },
     cells: formatter.cells,
     format: applyFormat,
     link: applyLink,
     park,
   };
   draft.open(visit);
+  let changedLink: (() => void) | undefined;
+  let entered = false;
+  const completeAddress = (spaces: number): void => {
+    if (wrapAddress(words, selection, spaces, () => mark(null))) onChanged();
+    entered = false;
+  };
   listen('beforeinput', (event) => {
     if (executing) return;
+    changedLink = followAddress(words, selection);
     fenceFormatting();
     const { inputType } = event;
     if (isHandledInputType(inputType) && handleInput(inputType, event.data, event.getTargetRanges())) return;
@@ -797,7 +842,14 @@ function openWordsSession(words: HTMLElement, selection: Selection, start: Words
         if (!controller.signal.aborted) applyFormat(inputType === 'formatBold' ? 'bold' : 'italic');
       });
   });
-  listen('input', afterInput);
+  listen('input', (event) => {
+    changedLink?.();
+    changedLink = undefined;
+    afterInput(event);
+    if (!(event instanceof InputEvent) || executing || event.isComposing) return;
+    entered = event.inputType === 'insertText';
+    if (entered && event.data && /[ \u00a0]$/.test(event.data)) completeAddress(1);
+  });
   listen('compositionend', afterInput);
   let tipped: Element | null = null;
   const tipAt = (element: Element | null): void => {
@@ -807,17 +859,31 @@ function openWordsSession(words: HTMLElement, selection: Selection, start: Words
   };
   listen('keydown', (event) => {
     tipAt(null);
-    if (event.isComposing || event.keyCode === 229) return;
+    if (isComposingKey(event)) return;
     if (event.key === ' ' && inButton) {
       event.preventDefault();
       if (handleInput('insertText', ' ', [])) exec('insertText', ' ');
     }
+    if (event.key === 'Enter' && event.shiftKey && !inButton) {
+      event.preventDefault();
+      const range = currentRange();
+      if (range && !range.collapsed && hasOwnWords(range) && handleInput('deleteContent', null, [])) exec('delete');
+      if (handleInput('insertLineBreak', null, [])) exec('insertLineBreak');
+      entered = false;
+      return;
+    }
+    if (/^(?:Arrow|Home|End|Page)/.test(event.key)) entered = false;
     const shortcut = wordsShortcutOf(event, isApplePlatform());
-    if (shortcut !== null) event.preventDefault();
-    if (shortcut === 'b' || shortcut === 'i') applyFormat(shortcut === 'b' ? 'bold' : 'italic');
-    if (shortcut === 'a') selection.selectAllChildren(words);
-    if (event.key !== 'Enter' && event.key !== 'Escape') return;
+    if (shortcut) {
+      event.preventDefault();
+      if (shortcut === 'a') selection.selectAllChildren(words);
+      else applyFormat(shortcut === 'b' ? 'bold' : 'italic');
+      return;
+    }
+    const commit = event.key === 'Enter';
+    if (!commit && event.key !== 'Escape') return;
     event.preventDefault();
+    if (commit && entered) completeAddress(0);
     end('key');
   });
   listen('keyup', (event) => {
@@ -834,7 +900,11 @@ function openWordsSession(words: HTMLElement, selection: Selection, start: Words
     const text = transferredText(event.clipboardData);
     const href = /^https?:\/\/\S+$/i.test(text.trim()) && !selection.isCollapsed && formatter.cells().link?.why === null ? normalizeLinkHref(text) : null;
     if (href !== null) applyLink(href);
-    else if (text !== '' && handleInput('insertText', text, [])) exec('insertText', text);
+    else if (text !== '' && handleInput('insertText', text, [])) {
+      changedLink = followAddress(words, selection);
+      exec('insertText', text);
+      if (lastAddress(text.trim())?.at === 0) completeAddress(text.length - text.trimEnd().length);
+    }
   });
   listen('cut');
   // Text dropped in from outside goes in where it lands.
@@ -847,7 +917,8 @@ function openWordsSession(words: HTMLElement, selection: Selection, start: Words
     if (handleInput('insertText', text, [])) exec('insertText', text);
   });
   listen('dragstart', (event) => event.preventDefault());
-  const staysInside = (target: EventTarget | null): boolean => target instanceof Element && (words.contains(target) || target.closest(CHROME_SELECTOR) !== null);
+  const staysInside = (target: EventTarget | null): boolean =>
+    target instanceof Element && (words.contains(target) || target.closest(`${CHROME_SELECTOR}, [role="dialog"]:has([data-shortcuts-sheet])`) !== null);
   listen('blur', (event) => {
     const hidden = event.relatedTarget === null && !isVisible(words);
     if (!hidden && !staysInside(event.relatedTarget)) {

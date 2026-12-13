@@ -27,6 +27,17 @@ short `reference/visual-short.md`. Before you rebuild the dashboard in another p
 
 ## Requests from the page
 
+Check a selection against its enclosing chart or table. Preserve every cell outside the indicated range.
+A source address can identify a record even when several values look alike. For a partial text selection,
+confirm the words before changing the whole sentence. A chart's visible label and tooltip help identify
+a point. Verify the number against the source before interpreting it.
+
+To point out a result while the dashboard is open, use the type's `show` action. For example, send
+`Artifact {action: "call", url, name: "show", args: {at: ["traffic"], in: "breakdown", filters: {season: "winter"}}}`.
+Use DOM ids as written, without a hash. Prefer one id and omit filters unless they help explain the result.
+This is a temporary view on the live page. Preserve the reader's draft and let them take over navigation.
+Use `args: {done: true}` to end the request. See `reference/cli.md` for standalone use.
+
 People send requests from the dashboard: Build on an empty dashboard ("Imported files" below), Remix (a new format,
 written as a draft: `reference/remix.md`), the pencil's offer to make an older page editable by hand
 (`reference/one-writer.md`, "Rewriting an older page"), the Design page's Change (`reference/design-system.md`, "The

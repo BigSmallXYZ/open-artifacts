@@ -307,15 +307,30 @@ export function MenuRadioGroup<Value extends string>({
 }
 
 /** One pick of a {@link MenuRadioGroup}, with a check mark when it is the picked one. Closes the menu when chosen. */
-export function MenuRadioItem({ children, value, disabled }: { children: ReactNode; value: string; disabled?: boolean }) {
+export function MenuRadioItem({ children, value, disabled, disabledReason, wrap }: {
+  children: ReactNode;
+  value: string;
+  disabled?: boolean;
+  disabledReason?: string;
+  /** Allow an option with its own description to take more than two lines. */
+  wrap?: boolean;
+}) {
   return (
-    <BaseMenu.RadioItem className={CHECK_ITEM_CLASS} value={value} disabled={disabled} closeOnClick onKeyDown={preventRepeatedActivation}>
+    <BaseMenu.RadioItem
+      className={CHECK_ITEM_CLASS}
+      value={value}
+      disabled={disabled}
+      title={disabled ? disabledReason : undefined}
+      aria-description={disabled ? disabledReason : undefined}
+      closeOnClick
+      onKeyDown={preventRepeatedActivation}
+    >
       <span className="flex h-5 w-4 shrink-0 items-center justify-center">
         <BaseMenu.RadioItemIndicator>
           <Check className="size-3.5" />
         </BaseMenu.RadioItemIndicator>
       </span>
-      <span className="line-clamp-2 min-w-0 flex-1 break-words">{children}</span>
+      <span className={wrap ? 'min-w-0 flex-1 break-words' : 'line-clamp-2 min-w-0 flex-1 break-words'}>{children}</span>
     </BaseMenu.RadioItem>
   );
 }

@@ -15,7 +15,7 @@ Open Artifacts 内置了 **9 种 Artifact 类型**。每种类型都包含一套
 | `design-system` | [Design System 设计系统](types/design-system.zh-CN.md) | 可搜索的品牌手册、主题令牌、字体规范、静态与交互组件预览、分组素材 | 项目文件（`project/design-system.json`） | 代码仓库、设计稿文件、品牌素材、受支持的设计系统公开分享链接 | 安装到其他作品（`tokens.css`、`manifest.json`、`api/`），或下载整个文件夹的 ZIP 包 | —（作为来源） |
 | `whiteboard` | [Whiteboard 白板](types/whiteboard.zh-CN.md) | 头脑风暴、复盘、流程图、架构图、思维导图、工作坊 | 实时文档库（`db/board/meta.json`） | 图片、SVG、交互网页嵌入 | PNG、流动箭头的 GIF 动图和 MP4 视频（及 `.zip` 归档） | 否 |
 | `sheets` | [Sheets 电子表格](types/sheets.zh-CN.md) | 预算表、进度追踪、排期表、记录清单、带公式的财务模型 | 工作簿操作日志（`sheet/sheet.json`） | CSV | XLSX、CSV（及 `.zip` 归档） | 否 |
-| `data` | [Data 数据看板](types/data.zh-CN.md) | 实时看板、KPI 记分卡、交互图表、周期报表、滚动叙事报告 | 实时文档库（`db/dash/meta.json`） | CSV、TSV、JSON、文本、Excel（经 Agent 转换）、实时 MCP 连接器 | PDF、HTML、JSON（及 `.zip` 归档） | 支持 |
+| `data` | [Data 数据看板](types/data.zh-CN.md) | 实时看板、KPI 记分卡、可独立嵌入的交互图表、周期报告与滚动叙事 | 实时文档库（`db/dash/meta.json`） | CSV、TSV、JSON、文本、Excel（经 Agent 转换）、实时 MCP 连接器 | PDF、HTML、JSON（及 `.zip` 归档） | 支持 |
 | `docs` | [Docs 协作文档](types/docs.zh-CN.md) | 方案、规格说明、计划书、报告、手册、备忘录、会议纪要 | 多标签页块/字符库（`doc/doc.json`） | Markdown、纯文本、Word（`.docx`）、PDF | Markdown、纯文本、Word（`.docx`）、PDF、HTML（及 `.zip` 归档） | 否 |
 | `motion` | [Motion 短动画](types/motion.zh-CN.md) | 动画故事、录屏演示、发布短片、科普动画、片头片尾和 GIF | 实时文档库（`db/film/meta.json`） | 图片、字体、音频、视频、影片源码 ZIP，可选录屏和相机录制 | MP4、GIF，可选 MOV、独立 HTML 和含 SRT 字幕的源码 ZIP | 支持 |
 | `page` | [Page 自由页面](types/page.zh-CN.md) | 其他类型都不合适的小型交互页面：小部件、小工具、计算器、小游戏、解释页、投票和清单 | 文件夹本身（`index.html`，能力声明在 `.artifact.json`） | 页面要加载的任意文件；claude.ai 上分享的网页（用它的链接） | —（可发布到 Node 或 Cloudflare 站点） | 否 |
@@ -104,7 +104,7 @@ Open Artifacts 只凭确定的迹象判断「另一台设备」：运行它的�
 - [Design System（设计系统）](types/design-system.zh-CN.md) — 品牌手册、多主题令牌与对比度检查、实时组件预览、素材分组
 - [Whiteboard（白板）](types/whiteboard.zh-CN.md) — 多人共享无限白板、便利贴、图形、智能箭头、手绘、表格、交互网页嵌入。浮动工具栏的「列表」菜单可添加或去掉项目符号和编号。蜡笔、斜头马克笔和水彩笔支持压感和倾角。可以在整幅画或单个图层上涂改、换色，也能隐藏或清除涂改。刷新标签页后会恢复原来的页面和视图。
 - [Sheets（电子表格）](types/sheets.zh-CN.md) — 多工作表表格、Rust/WASM 公式引擎、筛选表、图表、交互控制面板、XLSX/CSV
-- [Data（数据看板）](types/data.zh-CN.md) — 连接 MCP 数据源/本地文件/实时计算的交互看板、Sources 溯源与 Remix 重构
+- [Data（数据看板）](types/data.zh-CN.md) — 追溯指标、按图表分享、选中单元格提问、跟随协作者和改编报告
 - [Docs（协作文档）](types/docs.zh-CN.md) — 多标签页活文档、按标签页和标题导航的大纲、浮动格式工具栏、可拖动行列的表格、智能芯片、修订建议、图表、SVG 和 Mermaid 图示、写作与审阅工具、Word/PDF 导入导出
 - [Motion（短动画）](types/motion.zh-CN.md) — 用关键帧调动效，剪场景、录旁白，分组管理不同剪辑，导出单个场景或整部影片。
 - [Page（自由页面）](types/page.zh-CN.md) — Agent 自己写的 HTML 页面，按声明开放运行时能力（数据库、上传、评论、实时消息、模型、连接器工具）

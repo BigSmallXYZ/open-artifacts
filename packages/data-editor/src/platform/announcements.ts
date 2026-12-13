@@ -5,6 +5,7 @@
  * a problem.
  */
 
+import { uiText } from '../i18n/locale.ts';
 import { useEffect, useRef } from 'react';
 import { announce } from '@openartifactsai/editor-kit';
 
@@ -18,13 +19,13 @@ export function useToolbarAnnouncements(problem: string | null, loading: boolean
       if (!previous && firstLoad) {
         // A retry can end with the same problem. It must replace "Loading…" too.
         announced.current = null;
-        announce('Loading…');
+        announce(uiText('Loading\u2026'));
       }
       return;
     }
     if (problem !== null) {
       if (problem !== announced.current) announce(problem);
-    } else if (previous) announce('Data updated');
+    } else if (previous) announce(uiText('Data updated'));
     announced.current = problem;
   }, [loading, firstLoad, problem, announced]);
 }

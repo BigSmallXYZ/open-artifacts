@@ -40,6 +40,7 @@ function createDraftSession(current: () => PageDraft | null): PageEditSession & 
       draft.settle(true);
       return draft.text();
     },
+    snapshot: () => current()?.snapshot() ?? null,
     typing: () => current()?.visit() != null,
     count: () => current()?.count() ?? 0,
     revert() {

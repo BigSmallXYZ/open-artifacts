@@ -11,7 +11,7 @@ import { Button, cn } from '@openartifactsai/ui';
 import { useFocusHandoff } from '../sources/focus.ts';
 import { useShown, areDraftsFree } from '../state/shown.ts';
 import { isDraftBarShown, isDraftWorkingShown } from './draft-state.ts';
-import { cancelPageEdits, redoPageEdit, savePageEdits, undoPageEdit, useEditFlow } from './edit-flow.ts';
+import { cancelPageEdits, redoPageEdit, saveFromKeyboard, savePageEdits, undoPageEdit, useEditFlow } from './edit-flow.ts';
 import { cancelDraft, redoDraft, saveDraft, undoDraft, useDraftFlow } from './flow.ts';
 import { useEditKeys } from './keys.ts';
 import {
@@ -205,9 +205,9 @@ export function PageEditBar({ tipSide }: { tipSide?: ChromeSide }): ReactNode {
   const commenting = useShown((state) => state.commenting);
   const viewingVersion = useShown((state) => state.version !== null);
   const keys = flow.phase === 'editing' && flow.dialog === null && !commenting;
-  useEditKeys(keys, (key, repeat) => {
+  useEditKeys(keys || flow.phase === 'saving', (key, repeat) => {
     if (key === 'save') {
-      if (!repeat) void savePageEdits();
+      if (!repeat) void saveFromKeyboard();
     } else if (key === 'undo') undoPageEdit();
     else redoPageEdit();
     return true;

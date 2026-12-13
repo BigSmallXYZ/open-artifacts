@@ -104,6 +104,7 @@ function pageGroups<A>(threads: readonly CommentThread[], pages: CommentPages<A>
 }
 
 function PageHeading({ page, place, open, first }: { page: CommentPage; place: number; open: boolean; first: boolean }): ReactNode {
+  const { uiFormat, uiText } = useControlLabels();
   return (
     <>
       {first ? null : (
@@ -116,7 +117,7 @@ function PageHeading({ page, place, open, first }: { page: CommentPage; place: n
         data-open={open ? '' : undefined}
         className="sticky top-0 z-2 flex shrink-0 items-baseline gap-xs bg-surface-2 py-xs text-caption font-medium text-primary"
       >
-        <span dir="auto" className="min-w-0 truncate">{page.name.trim() === '' ? `Page ${place}` : page.name}</span>
+        <span dir="auto" className="min-w-0 truncate">{page.name.trim() === '' ? uiFormat`Page ${place}` : page.name}</span>
         {page.detail !== undefined && page.detail !== '' ? (
           <>
             <span className="sr-only">, </span>
@@ -126,7 +127,7 @@ function PageHeading({ page, place, open, first }: { page: CommentPage; place: n
         {open ? (
           <>
             <span className="sr-only">, </span>
-            <span className="ms-auto shrink-0 text-secondary">Viewing</span>
+            <span className="ms-auto shrink-0 text-secondary">{uiText('Viewing')}</span>
           </>
         ) : null}
       </h3>
@@ -327,7 +328,7 @@ function FilterMenu({ showResolved, onShowResolved }: { showResolved: boolean; o
   const [open, setOpen] = useLayerMenu();
   return (
     <Menu.Root open={open} onOpenChange={setOpen} modal={false}>
-      <Tooltip content="Filter" disabled={open}>
+      <Tooltip content={uiText('Filter')} disabled={open}>
         <Menu.Trigger render={<Button variant="ghost" iconOnly tooltip={false} aria-label={uiText('Filter')} icon={<FilterGlyph />} />} />
       </Tooltip>
       <MenuPopup align="end">

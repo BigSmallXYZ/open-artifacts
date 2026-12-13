@@ -84,6 +84,8 @@ export interface ShellConnection {
   copySheetLink(page: string): void;
   currentDesignPage(page: string | null): void;
   currentDocPlace(hash: string): void;
+  currentAnchor?(hash: string): void;
+  copyDashboardLink?(hash: string): void;
   currentSlide(hash: string): void;
   copySlideLink(hash: string): void;
   /** Has the Shell copy the link to a whiteboard element (its address at `#element=<id>`). */
@@ -278,6 +280,12 @@ export function connectShell(): ShellConnection | null {
     },
     copyDesignPlaceLink(hash) {
       post({ openArtifacts: 'copy_design_place_link', hash });
+    },
+    currentAnchor(hash) {
+      post({ openArtifacts: 'page_anchor', hash });
+    },
+    copyDashboardLink(hash) {
+      post({ openArtifacts: 'copy_dashboard_link', hash });
     },
     copyMomentLink(hash) {
       post({ openArtifacts: 'copy_moment_link', hash });

@@ -9,6 +9,8 @@ import { maybeSession } from '../services/session.ts';
 import { useDatasets } from '../state/datasets.ts';
 import { useDocument } from '../state/document.ts';
 import { useSourcesUi } from '../state/sources-ui.ts';
+import { useCalculationMarks } from './calculation-marks.ts';
+import { getShownDatasetResult, resultPreview } from './result.ts';
 import { FileEditorDialog } from './FileEditorDialog.tsx';
 import {
   getSourceBackLabel,
@@ -36,8 +38,8 @@ import {
   describeConnectorGroupLabel,
   describeFilesGroupLabel,
   describeStorageGroupLabel,
-  describeTransformsGroupLabel,
-  TRANSFORMS_GROUP_NAME,
+  describeCalculationsGroupLabel,
+  CALCULATIONS_GROUP_NAME,
 } from './words.ts';
 
 /** How the page uses each source; the shell fills it from the page's marks and reads. */
@@ -71,7 +73,6 @@ interface SourceGroupView {
 
 function listGroups(datasets: readonly Dataset[]): SourceGroupView[] {
   const { connectors, files, stores, rest, calcs } = groupSourcesByConnector(datasets);
-  if (connectors.length === 0 && stores.length === 0) return [{ key: 'all', name: '', label: '', rows: [...datasets] }];
   const groups: SourceGroupView[] = connectors.map((group) => ({
     key: `connector:${group.connector}`,
     name: group.connector,
@@ -83,7 +84,7 @@ function listGroups(datasets: readonly Dataset[]): SourceGroupView[] {
   if (stores.length > 0)
     groups.push({ key: 'storage', name: STORAGE_GROUP_NAME, label: describeStorageGroupLabel(stores.length), rows: stores });
   if (rest.length > 0) groups.push({ key: 'rest', name: '', label: '', rows: rest });
-  if (calcs.length > 0) groups.push({ key: 'calcs', name: TRANSFORMS_GROUP_NAME, label: describeTransformsGroupLabel(calcs.length), rows: calcs });
+  if (calcs.length > 0) groups.push({ key: 'calcs', name: CALCULATIONS_GROUP_NAME, label: describeCalculationsGroupLabel(calcs.length), rows: calcs });
   return groups;
 }
 
@@ -154,6 +155,7 @@ export function SourcesPanel({ onAskWhy, usage, onClose }: SourcesPanelProps): R
   const selected = selectedId === null ? undefined : lookup(selectedId);
   const edited = editing === null ? undefined : lookup(editing);
   const steps = useSourceStepFocus(selected?.id ?? null, selected === undefined ? null : selected.title || selected.id);
+  const examples = useCalculationMarks(selected ? [] : datasets);
   const listScroll = useListScroll(selected === undefined && datasets.length > 0);
 
   useEffect(() => {
@@ -182,13 +184,13 @@ export function SourcesPanel({ onAskWhy, usage, onClose }: SourcesPanelProps): R
       <>
         <IconButton ref={steps.back} size="sm" label={getSourceBackLabel(trail, nameOf)} icon={<ArrowLeft className="size-4" />} onClick={back} />
         <span className="flex min-w-0 flex-1 items-center justify-end gap-1">
-          <SourceHeaderActions ds={selected} run={runOf(selected.id)} now={now} onRefresh={refresh} />
+          <SourceHeaderActions ds={selected} run={runOf(selected.id)} onRefresh={refresh} />
         </span>
       </>
     );
 
   return (
-    <section aria-label={SOURCES_LABEL} className="flex h-full min-h-0 flex-col bg-surface text-fg">
+    <section ref={steps.panel} aria-label={SOURCES_LABEL} className="flex h-full min-h-0 flex-col bg-surface text-fg">
       <header className="flex min-h-10 flex-none items-center gap-1 border-b border-line px-3">
         {header}
         {onClose === undefined ? null : <IconButton size="sm" label={CLOSE_LABEL} icon={<X className="size-4" />} onClick={onClose} />}
@@ -225,7 +227,7 @@ export function SourcesPanel({ onAskWhy, usage, onClose }: SourcesPanelProps): R
           <p className="px-2 py-6 text-center text-[13px] text-fg-muted">{NO_SOURCES_MESSAGE}</p>
         </div>
       ) : (
-        <div key="list" ref={listScroll.ref} onScroll={listScroll.onScroll} data-sources-list="" className="min-h-0 flex-1 overflow-auto px-2 py-2">
+        <div key="list" ref={listScroll.ref} onScroll={listScroll.onScroll} tabIndex={-1} data-sources-list="" className="outline-none min-h-0 flex-1 overflow-auto px-2 py-2">
           <ul aria-label={SOURCES_LABEL} className="m-0 flex list-none flex-col gap-0.5 p-0">
             {groups.map((group) => {
               const rows = group.rows.map((dataset) => (
@@ -237,6 +239,8 @@ export function SourcesPanel({ onAskWhy, usage, onClose }: SourcesPanelProps): R
                   unasked={!requested.includes(dataset.id)}
                   down={down}
                   canAskAgent={canAskAgent}
+                  grouped={group.connector !== undefined}
+                  preview={dataset.source.kind === 'calc' ? resultPreview(getShownDatasetResult(dataset, runOf(dataset.id)), examples.get(dataset.id)) : undefined}
                   rowRef={steps.row(dataset.id)}
                   onOpen={open}
                   onConnect={connect}

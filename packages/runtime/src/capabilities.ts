@@ -348,12 +348,18 @@ export interface AgentStatus {
 }
 
 /**
- * A place the agent asks the open pages to show (`open-artifacts show`): artboards, a page, an area, or a few words
+ * A place the agent asks the open pages to show: a dashboard selection, artboards, a page, an area, or a few words
  * inside one artboard. Names and words come from the agent: a page only looks them up.
  */
 export interface AgentView {
   /** Differs with each request: a page acts on each value once, and not on the one it finds when it opens. */
   n: number;
+  /** Dashboard element ids, in order of preference. */
+  at?: string[];
+  /** Dashboard tab or section containing the selection. */
+  in?: string;
+  /** Filter suggestions for the owner's open dashboard. Each page checks them against its current queries. */
+  filters?: JsonRecord;
   /** Artboards, by their paths under `project/` (at most 64). */
   boards?: string[];
   /** A page, by its id or its name. */

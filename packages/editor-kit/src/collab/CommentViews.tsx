@@ -12,6 +12,7 @@
 
 
 
+import { uiFormat, uiText } from './language.ts';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type UIEvent, type WheelEvent } from 'react';
 import { isComposingKey, useControlLabels } from '@openartifactsai/ui';
 import type { AgentSessionInfo, CommentMessage, CommentThread } from '@openartifactsai/runtime';
@@ -57,15 +58,7 @@ export interface AgentBadge {
 /** Stops surface gestures from starting inside comment UI. */
 const stop = (event: { stopPropagation(): void }): void => event.stopPropagation();
 
-/** A short "5m ago" style time. */
-export function timeAgo(iso: string, now = Date.now()): string {
-  const seconds = Math.max(0, (now - Date.parse(iso)) / 1000);
-  if (!Number.isFinite(seconds)) return '';
-  if (seconds < 60) return 'just now';
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return new Date(iso).toLocaleDateString();
-}
+export { timeAgo } from './language.ts';
 
 /* -------------------------------------------------------------------------- */
 /* Capture                                                                     */
@@ -269,7 +262,7 @@ export function CommentCapture<A>({ comments, enabled, panning = false, camera, 
     <div
       ref={element}
       data-comment-capture=""
-      aria-label="Comment mode: click to comment, drag to comment on an area"
+      aria-label={uiText('Comment mode: click to comment, drag to comment on an area')}
       className="absolute inset-0 z-[2]"
       style={{ cursor: panning ? 'grab' : COMMENT_CURSOR }}
       onPointerDown={onDown}
@@ -502,7 +495,7 @@ function PinButton({
 /** A message's author as the cards name them. */
 function authorName(message: CommentMessage, agent: AgentBadge): string {
   if (message.author.kind === 'agent') return message.author.name || agent.name;
-  return message.author.name || 'Someone';
+  return message.author.name || uiText('Someone');
 }
 
 /**
@@ -745,14 +738,14 @@ export function CommentPins<A>({ comments, hideIdle = false, camera, viewport, p
             pin={pinBox(waiting.screen, viewport)}
             parked
             screenTransform={screenTransform}
-            label="Your draft comment"
+            label={uiText('Your draft comment')}
             avatar={<Avatar name={comments.viewerName()} size="sm" />}
             onClick={() => comments.store.getState().setDraft(parked.anchor)}
           />
         ) : null}
         {focus && !focus.thread && draft !== null ? (
           <>
-            <PinButton pin={pinBox(focus.screen, viewport)} draft screenTransform={screenTransform} label="New comment" avatar={<Avatar name={comments.viewerName()} size="sm" />} />
+            <PinButton pin={pinBox(focus.screen, viewport)} draft screenTransform={screenTransform} label={uiText('New comment')} avatar={<Avatar name={comments.viewerName()} size="sm" />} />
             <CommentPopover pin={pinBox(focus.screen, viewport)} viewport={viewport} onEscape={() => comments.store.getState().setDraft(null)}>
               {() => <CommentComposer comments={comments} agent={agent} anchor={draft} />}
             </CommentPopover>
@@ -807,8 +800,8 @@ function ThreadPin<A>({
       avatar={avatar}
       expanded={expanded}
       faded={detached}
-      label={`Comment: ${thread.label}${resolved ? ' (resolved)' : ''}`}
-      title={detached ? 'What this comment was on is gone' : thread.label}
+      label={resolved ? uiFormat`Comment: ${thread.label} (resolved)` : uiFormat`Comment: ${thread.label}`}
+      title={detached ? uiText('What this comment was on is gone') : thread.label}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         press.current = { x: event.clientX, y: event.clientY, moved: false };

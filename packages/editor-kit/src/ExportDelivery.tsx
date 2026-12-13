@@ -4,6 +4,7 @@
  * `useExportDelivery` and `useExportNotes`; mount each once in an editor that exports.
  */
 
+import { uiText } from './language.ts';
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type DragEvent, type ReactElement, type ReactNode } from 'react';
 import { File as FileIcon } from 'lucide-react';
 import { Button, Dialog, Tooltip, cn, errorToast, toast } from '@openartifactsai/ui';
@@ -21,6 +22,7 @@ import {
   useExportDelivery,
   type DeliveredFile,
 } from './export-delivery.ts';
+import { useExportAllowed } from './use-export-allowed.tsx';
 import { useExportNotes } from './export-notes.ts';
 
 const COARSE_POINTER = '(pointer: coarse)';
@@ -39,6 +41,8 @@ function useCoarsePointer(): boolean {
 
 /** Props of {@link ExportDeliveryDialog}. */
 export interface ExportDeliveryDialogProps {
+  /** Fallback if the control that opened the dialog has gone away. */
+  home?: () => void;
   /** The host's save for a Download from the dialog; `null` where there is none (the browser downloads the file). */
   downloads: DownloadsCapability | null;
   /** Says that a file downloaded from the dialog was saved, as the editor says it after an export. */
@@ -46,21 +50,56 @@ export interface ExportDeliveryDialogProps {
 }
 
 /** "Export ready": the files the host did not save, with what the dialog says about the last one. */
-export function ExportDeliveryDialog({ downloads, onSaved }: ExportDeliveryDialogProps): ReactNode {
+export function ExportDeliveryDialog({ downloads, onSaved, home }: ExportDeliveryDialogProps): ReactNode {
   const files = useExportDelivery((state) => state.files);
   const open = useExportDelivery((state) => state.open);
   const last = useExportDelivery((state) => state.last);
   const hostRefused = useExportDelivery((state) => state.hostRefused);
+  const allowed = useExportAllowed(downloads);
+  const deferred = useExportDelivery((state) => state.deferred);
   const touch = useCoarsePointer();
-  const note = deliveryNote(last, touch);
+  // A drag cannot await the site's permission check. Keep managed exports on the checked Download path.
+  const drag = !touch && !downloads?.browser && !files.some((file) => file.refusal === 'host_unavailable');
+  const note = deliveryNote(last, !drag);
+  const title = DELIVERY_WORDS.title(files.length);
+  useEffect(() => {
+    if (!allowed) useExportDelivery.getState().heardHost('withheld');
+  }, [allowed]);
+  useEffect(() => {
+    if (!allowed || !deferred) return;
+    let active = true;
+    const notice = toast.add({
+      title,
+      description: note?.lead,
+      timeout: 0,
+      actionProps: { children: uiText('Details'), onClick: () => useExportDelivery.getState().setOpen(true) },
+      onClose: () => {
+        const state = useExportDelivery.getState();
+        if (active && state.deferred && state.last === last) {
+          state.setOpen(false);
+          state.settled();
+        }
+      },
+    });
+    return () => {
+      active = false;
+      toast.close(notice);
+    };
+  }, [allowed, deferred, last, title, note?.lead]);
+  if (!allowed) return null;
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => useExportDelivery.getState().setOpen(next)}
       onOpenChangeComplete={(next) => {
-        if (!next) useExportDelivery.getState().settled();
+        if (next) return;
+        useExportDelivery.getState().settled();
+        if (home) requestAnimationFrame(() => {
+          if (document.hasFocus() && document.activeElement === document.body) home();
+        });
       }}
-      title={DELIVERY_WORDS.title(files.length)}
+      initialFocus={() => document.hasFocus()}
+      title={title}
       className="w-[min(30rem,calc(100vw-2rem))]"
     >
       <div data-export-delivery="">
@@ -75,7 +114,7 @@ export function ExportDeliveryDialog({ downloads, onSaved }: ExportDeliveryDialo
         </p>
         <div className="flex max-h-[60vh] flex-col gap-2 overflow-auto">
           {files.map((file) => (
-            <DeliveredRow key={file.name} file={file} downloads={downloads} onSaved={onSaved} drags={canDragOut(file, hostRefused)} touch={touch} />
+            <DeliveredRow key={file.name} file={file} downloads={downloads} onSaved={onSaved} drags={drag && canDragOut(file, hostRefused)} />
           ))}
         </div>
       </div>
@@ -116,25 +155,28 @@ interface DeliveredRowProps {
   downloads: DownloadsCapability | null;
   onSaved(name: string, saved: SavedFile): void;
   drags: boolean;
-  touch: boolean;
 }
 
-function DeliveredRow({ file, downloads, onSaved, drags, touch }: DeliveredRowProps): ReactNode {
+function DeliveredRow({ file, downloads, onSaved, drags }: DeliveredRowProps): ReactNode {
   // A copy typed as plain bytes, so the browser saves it rather than showing it.
   const url = useMemo(() => URL.createObjectURL(new Blob([file.data], { type: 'application/octet-stream' })), [file.data]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
   const [busy, setBusy] = useState(false);
   const blocked = downloadBlocked(file, downloads !== null);
   const startDrag = (event: DragEvent<HTMLElement>): void => {
+    if (downloads?.allowed === false || useExportDelivery.getState().hostRefused) {
+      event.preventDefault();
+      return;
+    }
     event.dataTransfer.effectAllowed = 'copy';
     event.dataTransfer.setData('DownloadURL', dragDownloadData(file.data.type, file.name, url));
   };
   const inBrowser = (): void => {
     browserDownloadUrl(url, file.name);
-    toast.add({ title: DELIVERY_WORDS.noDownloadStarted });
+    if (drags) toast.add({ title: DELIVERY_WORDS.noDownloadStarted });
   };
   const download = async (): Promise<void> => {
-    if (busy || blocked !== undefined) return;
+    if (busy || blocked !== undefined || downloads?.allowed === false || useExportDelivery.getState().hostRefused) return;
     if (downloads === null) return inBrowser();
     setBusy(true);
     try {
@@ -143,6 +185,8 @@ function DeliveredRow({ file, downloads, onSaved, drags, touch }: DeliveredRowPr
       if ('saved' in answer) {
         onSaved(file.name, answer.saved);
         delivery.answered(file, 'saved');
+      } else if (answer.refusal === 'cancelled') {
+        return;
       } else if (answer.refusal === 'withheld') {
         toast.add({ title: DOWNLOADS_WITHHELD_MESSAGE });
         delivery.answered(file, 'withheld');
@@ -193,10 +237,7 @@ function DeliveredRow({ file, downloads, onSaved, drags, touch }: DeliveredRowPr
             onDragStart={startDrag}
             title={DELIVERY_WORDS.dragTip}
             data-export-delivery-drag=""
-            className={cn(
-              'inline-flex h-7 shrink-0 cursor-grab select-none items-center rounded-control border border-line px-2 text-xs font-medium hover:bg-hover active:cursor-grabbing',
-              touch && blocked === undefined && 'hidden',
-            )}
+            className="inline-flex h-7 shrink-0 cursor-grab select-none items-center rounded-control border border-line px-2 text-xs font-medium hover:bg-hover active:cursor-grabbing"
           >
             {DELIVERY_WORDS.dragOut}
           </span>

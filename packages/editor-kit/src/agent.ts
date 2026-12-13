@@ -4,6 +4,7 @@
  * Pure; the editor shows the message (a toast).
  */
 
+import { uiFormat, uiText } from './language.ts';
 import { plainLabels, type MessageLabels } from './messages.ts';
 import type { AgentCapability, AgentSendResult, AgentSessionInfo, AgentStatus, SelectionSnapshot } from '@openartifactsai/runtime';
 
@@ -82,20 +83,20 @@ export function agentResultMessage(
     case 'delivered':
       return result.drafted
         ? { title: notices?.drafted(agent?.name) ?? draftedText(agent?.name).sent }
-        : { title: notices?.delivered ?? 'Sent to the agent' };
+        : { title: notices?.delivered ?? uiText('Sent to the agent') };
     case 'queued':
       if (agent?.wakesIdle === false) {
         if (notices) return notices.waiting(agent.name);
-        const name = agent.name || 'The agent';
-        return { title: `Queued for ${name}`, description: `${name} gets it on its next turn. If it is idle, send it a message there to start one.` };
+        const name = agent.name || uiText('The agent');
+        return { title: uiFormat`Queued for ${name}`, description: uiFormat`${name} gets it on its next turn. If it is idle, send it a message there to start one.` };
       }
-      return notices?.queued ?? { title: 'Queued for the agent', description: `It will see the request the next time it checks ${subject}.` };
+      return notices?.queued ?? { title: uiText('Queued for the agent'), description: uiFormat`It will see the request the next time it checks ${subject}.` };
     case 'staged':
-      return notices?.staged ?? { title: 'Request prepared', description: 'Your agent will ask before acting on it.' };
+      return notices?.staged ?? { title: uiText('Request prepared'), description: uiText('Your agent will ask before acting on it.') };
     default:
       return {
-        title: notices?.failed.title ?? 'Could not reach the agent',
-        description: result.reason ?? notices?.failed.description ?? 'Try again, or copy your request into the conversation.',
+        title: notices?.failed.title ?? uiText('Could not reach the agent'),
+        description: result.reason ?? notices?.failed.description ?? uiText('Try again, or copy your request into the conversation.'),
       };
   }
 }
@@ -135,7 +136,7 @@ export function draftedText(agentName?: string | null, zh = chinese()): { sent: 
   const name = String(agentName ?? '').trim();
   return zh
     ? { sent: `已放进 ${name || '智能体'} 的对话：到那里发出去。`, via: '在对话里，等你发出', label: '在对话里，等你发出' }
-    : { sent: `It is in the ${name || 'agent'} conversation now: send it there.`, via: 'in the conversation, for you to send', label: 'In the conversation, for you to send' };
+    : { sent: uiFormat`It is in the ${name || 'agent'} conversation now: send it there.`, via: uiText('in the conversation, for you to send'), label: uiText('In the conversation, for you to send') };
 }
 
 /**
@@ -147,7 +148,7 @@ export function draftedText(agentName?: string | null, zh = chinese()): { sent: 
 export const ASK_TEXT_BYTES = 8000;
 
 /** What an editor says when an Ask is over {@link ASK_TEXT_BYTES} (as the Shell's Ask says it). */
-export const ASK_TOO_LONG = 'That’s too long to send.';
+export const ASK_TOO_LONG = uiText('That\u2019s too long to send.');
 
 const utf8 = new TextEncoder();
 

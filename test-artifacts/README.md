@@ -55,6 +55,7 @@ stays out of git.
 
 | Path | What it has |
 |---|---|
+| `data/crossings` | Bike counts for four bridges. Edit the report, search for “café stop”, or open `#traffic` to inspect a bar and a range of cells on the Counts tab. |
 | `data/sales-and-signups` | CSV and JSON sources, a local mock MCP connector, regional revenue filters, charts, calculated totals and page links. The Support tab has a source that deliberately fails. |
 | `data/saved-rows` | A form that saves team notes. Open it in two tabs to check that a new note appears in both and survives a reload. |
 | `design/sections` | Trail atlas. Move or duplicate Weekend loops and play the two linked screens. Edit a curved arrow. Switch to Pocket edition for nested sections and a locked note. Find Cedar Ridge across both pages. |

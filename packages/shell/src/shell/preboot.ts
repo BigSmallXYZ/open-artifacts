@@ -77,6 +77,7 @@ export function barHeight(boot: Pick<ShellBoot, 'type'> | null | undefined, href
     const url = new URL(href);
     if (url.searchParams.get('toolbar') === '0') return 0;
     if (embedded && (boot?.type === 'slides' || boot?.type === 'data') && url.hash === '#view-inline') return 0;
+    if (embedded && boot?.type === 'data' && /^#(?!comment-|(?:downloads|settings|sidebar|upgrade|customize)$)[\w.~-]{1,128}$/.test(url.hash)) return 0;
   } catch {
     /* an address we cannot read: the usual bar */
   }

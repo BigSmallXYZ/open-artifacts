@@ -12,13 +12,12 @@
  *   the field is isolated for one frame so the caret moves the way it looks.
  */
 
+import { numericBoundary, rightLetter as RTL_LETTER, measuredRow, type LineEnd } from './caret-lines.ts';
+import { onApplePlatform } from './key-chord.ts';
 import { isComposingKey } from './keys.ts';
 
-const RTL_LETTER = /[\u0590-\u05ff\u0620-\u064a\u066e-\u08ff\u200f\ufb1d-\ufefc]/;
 const ARABIC_DIGIT = /[\u0600-\u0605\u0660-\u066c\u06dd\u06f0-\u06f9]/;
 const ARABIC_DIGIT_NO_EXTENDED = /[\u0600-\u0605\u0660-\u066c\u06dd]/;
-/** A run of Arabic digits, with single separators between them. */
-const ARABIC_NUMBER = /^(?:[\u0600-\u0605\u0660-\u0669\u066b\u066c\u06dd](?:[,./:\u00a0\u060c\u202f\u2044](?!$))?)+$/;
 const DIRECTION_CONTROL = /[\u202a-\u202e\u2066-\u2069]/;
 const LONE_MARKED_LETTER = /^.[\p{M}\p{Cf}\p{Sk}]*$/u;
 
@@ -67,63 +66,42 @@ export function lastWordWraps(wordWidths: readonly number[], spaceWidth: number,
   return wrapped;
 }
 
-/** What {@link numberEndBeforeCaret} needs of a left-to-right field. */
-export interface NumberEndField {
-  value: string;
-  caret: number;
-  /** Whether the last word of `line` is on a row of its own. */
-  wraps(line: string): boolean;
-}
-
-/**
- * Where the caret sits at the end of a line that ends in an Arabic-digit
- * number, in a field with right-to-left letters; undefined elsewhere. With
- * `byWord`, punctuation just before the caret is passed over first.
- */
-export function numberEndBeforeCaret(field: NumberEndField, byWord: boolean): number | undefined {
-  const { value } = field;
-  let end = field.caret;
-  if (byWord) while (end > 0 && !/[\p{L}\p{N}]/u.test(value.charAt(end - 1))) end -= 1;
-  if (end < value.length && value.charAt(end) !== '\n') return undefined;
-  const line = value.slice(value.lastIndexOf('\n', end - 1) + 1, end);
-  const word = line.slice(line.lastIndexOf(' ') + 1);
-  if (!ARABIC_NUMBER.test(word) || !RTL_LETTER.test(value)) return undefined;
-  return word === line || field.wraps(line) ? end : undefined;
-}
-
-function measureWraps(textarea: HTMLTextAreaElement, style: CSSStyleDeclaration): (line: string) => boolean {
-  return (line) => {
-    if (/[-/\t]/.test(line) || style.letterSpacing !== 'normal') return false;
-    const pen = textarea.ownerDocument.createElement('canvas').getContext('2d');
-    if (pen === null) return false;
-    pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    const room = textarea.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-    return lastWordWraps(line.split(' ').map((word) => pen.measureText(word).width), pen.measureText(' ').width, room);
-  };
-}
+export type NumberEndField = LineEnd;
+export const numberEndBeforeCaret = numericBoundary;
 
 /** Whether this browser is Safari. */
 export function inSafari(view: Window): boolean {
   return /Apple Computer/.test(view.navigator.vendor);
 }
 
+/** A hidden web view still receives key events, but may pause its animation clock. */
+function afterMovement(view: Window, finish: () => void): void {
+  if (view.document.hidden) view.setTimeout(finish, 0);
+  else view.requestAnimationFrame(finish);
+}
+
 function steerLeftOverNumber(view: Window, field: HTMLTextAreaElement, style: CSSStyleDeclaration, event: KeyboardEvent): void {
   const caret = field.selectionEnd;
   const modified = event.altKey || event.ctrlKey || event.metaKey;
-  const byWord = event.altKey && !event.ctrlKey && !event.metaKey;
-  const at = numberEndBeforeCaret({ value: field.value, caret, wraps: measureWraps(field, style) }, byWord);
+  const apple = onApplePlatform();
+  if (event.altKey && !apple) return;
+  const byWord = !event.metaKey && (apple ? event.altKey && !event.ctrlKey : event.ctrlKey);
+  const at = numberEndBeforeCaret({ value: field.value, caret, plaintext: style.unicodeBidi === 'plaintext', row: line => measuredRow(line, field, style) }, byWord);
   if (at === undefined) return;
   const lastDigit = at - 1;
   const selectedTo = modified ? lastDigit : at;
   const before = field.value.charAt(at - 2);
   field.setSelectionRange(lastDigit, selectedTo);
-  view.requestAnimationFrame(() => {
+  afterMovement(view, () => {
     const untouched = field.selectionStart === lastDigit && field.selectionEnd === selectedTo;
-    if (byWord && !event.defaultPrevented && /^[\s/:]?$/.test(before)) {
+    const joinsWord = /[\p{L}\p{M}\p{N}'\u2019\u00b7.,;_\u0600-\u0605\u060c\u066b\u066c\u06dd\u2044]/u.test(before);
+    if (byWord && !event.defaultPrevented && !joinsWord) {
       field.setSelectionRange(lastDigit, lastDigit);
       return;
     }
-    if (untouched && (event.defaultPrevented || selectedTo === at || !/^[\n ]?$/.test(before))) field.setSelectionRange(caret, caret);
+    const boundary = before === '' || before === ' ' || before === '\n';
+    const recover = byWord || event.altKey || event.ctrlKey === event.metaKey;
+    if (untouched && (event.defaultPrevented || !modified || (recover && !boundary))) field.setSelectionRange(caret, caret);
   });
 }
 
@@ -132,7 +110,7 @@ function isolateForAFrame(view: Window, field: HTMLTextAreaElement, tabbed: stri
   field.style.unicodeBidi = 'isolate';
   const firstLetter = tabbed === undefined ? undefined : (/\p{L}/u.exec(tabbed)?.[0] ?? '');
   if (firstLetter !== undefined && !RTL_LETTER.test(firstLetter)) field.style.direction = 'ltr';
-  view.requestAnimationFrame(() => {
+  afterMovement(view, () => {
     field.style.unicodeBidi = unicodeBidi;
     field.style.direction = direction;
   });

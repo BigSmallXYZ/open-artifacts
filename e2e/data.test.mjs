@@ -20,7 +20,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { cli, run } from './lib/cli.mjs';
-import { clickOn } from './lib/editor.mjs';
+import { buttonNamed, clickOn, middleOf } from './lib/editor.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, fixtures, install, removeTmp, tmpDir, typePath } from './lib/target.mjs';
 import { writeTestConnectors } from '../test-artifacts/test-connectors.mjs';
@@ -289,6 +289,1219 @@ describe(`${TYPE} in a browser`, { skip: skip() || browserSkip }, () => {
     removeTmp();
   });
 
+  async function crossings(fragment, check, prepare) {
+    const { dir } = install(typePath(TYPE), 'data-survey');
+    const folder = tmpDir('bike-counts');
+    const downloads = path.join(folder, 'Downloads');
+    fs.mkdirSync(downloads);
+    const serving = cli(dir, { OPEN_ARTIFACTS_TYPE_SERVER_HOME: path.join(folder, 'state'), OPEN_ARTIFACTS_USER: 'Rider', HOME: folder });
+    const root = path.join(folder, 'counts');
+    fs.cpSync(path.resolve(fixtures, '../../test-artifacts/data/crossings'), root, { recursive: true });
+    prepare?.(root);
+    let page;
+    try {
+      const { url } = await serving.json(['open', root, '--json']);
+      const ready = fragment === '#breakdown'
+        ? "document.querySelector('#counts tbody')?.textContent.includes('468')"
+        : "document.querySelector('#total strong')?.textContent === '1200'";
+      page = await browser.load(url + fragment, { ready });
+      const see = async expression => assert.ok(await page.waitFor(expression, 6500), expression);
+      const platform = await page.evaluate('navigator.platform');
+      const mod = /Mac|iPhone|iPad/.test(platform) ? { meta: true } : { ctrl: true };
+      const expected = await check({ page, see, mod, url, root, serving, downloads, readThreads: async () => (await serving.json(['comments', root, '--json'])).threads });
+      assert.deepEqual(page.problems, expected ?? []);
+    } finally {
+      await page?.close();
+      await serving.run(['stop']).catch(() => {});
+    }
+  }
+
+  it('shows a hidden chart with temporary filters, respects keyboard focus and leaves drafts alone', T, async () => {
+    await crossings('', async ({ page, root, serving, see, url }) => {
+      const changes = readDoc(root, 'files/index.html');
+      const show = (...args) => serving.json(['show', root, ...args, '--json']);
+      const original = await page.evaluate('dash.params()');
+      const tab = `document.getElementById('story')`;
+      const focus = `document.getElementById('figures')`;
+      await page.evaluate(`${focus}.focus()`);
+      await page.press('ArrowDown');
+      const first = await show('--at', 'traffic', '--in', 'breakdown', '--filters', '{"season":"winter"}');
+      assert.deepEqual(first.shows.at, ['traffic']);
+      assert.ok(first.pages > 0);
+      await see(`!document.querySelector('#breakdown').hidden && dash.params().season === 'winter'`);
+      await see(`document.activeElement === ${focus}`);
+      assert.equal(fs.existsSync(docPath(root, 'dash/params')), false);
+      // Both views stay visible. A hidden tab can suspend drawing and defer its draft events.
+      const observer = await launch();
+      try {
+        const other = await observer.load(url, { ready: "document.querySelector('#total strong')?.textContent === '1200'" });
+        assert.deepEqual(await other.evaluate('dash.params()'), original);
+        assert.ok(await other.evaluate("document.getElementById('breakdown').hidden"));
+        await page.evaluate(`dash.setParams({season: 'spring'})`);
+        const second = await show('--at', 'headline');
+        assert.ok(second.shows.n > first.shows.n);
+        await see(`${tab}.ariaSelected === 'true' && dash.params().season === 'spring'`);
+        await show('--filters', '{}');
+        await see(`dash.params().season === undefined`);
+        await show('--at', 'morning', '--filters', '{"season":"summer"}');
+        const summer = "dash.params().season === 'summer' && document.getElementById('breakdown').hidden";
+        assert.ok(await other.waitFor(summer, 6500));
+        await see(summer);
+        await clickOn(page, buttonNamed('Edit the page'));
+        const word = `document.querySelector('#morning i')`;
+        await clickOn(page, word);
+        await see(`${word}.isContentEditable`);
+        // Ending a typing step puts it in the joint draft. Leave the next step under the caret.
+        await page.type('BikeDraft');
+        await page.press('Escape');
+        const entry = 'drafts/shared/files/index.html';
+        assert.ok(await until(() => fs.existsSync(docPath(root, entry)) && readDoc(root, entry).text.includes('BikeDraft'), 10000));
+        const draft = `${word}?.textContent.includes('BikeDraft') && document.body.innerText.includes('Showing the draft.')`;
+        assert.ok(await other.waitFor(draft, 6500));
+        await clickOn(page, word);
+        await see(`${word}.isContentEditable`);
+        await page.type('TypingNow');
+        const whileEditing = await page.evaluate('dash.params()');
+        await show('--at', 'counts', '--filters', '{"season":"fall"}');
+        assert.ok(await other.waitFor(`${draft} && dash.params().season === undefined`, 6500));
+        assert.ok(await other.evaluate("document.getElementById('breakdown').hidden"));
+        await see(`${tab}.ariaSelected === 'true' && ${word}.isContentEditable && ${word}.textContent.includes('TypingNow')`);
+        assert.deepEqual(await page.evaluate('dash.params()'), whileEditing);
+        assert.equal((await show('--done')).shows, null);
+        assert.deepEqual(readDoc(root, 'files/index.html'), changes);
+        assert.deepEqual(other.problems, []);
+      } finally {
+        await observer.close();
+      }
+    });
+  });
+
+  it('redraws an open chart and table from a new upload and updates the total on returning to the report', T, async () => {
+    await crossings('#breakdown', async ({ page, root, serving, see }) => {
+      const bar = `document.querySelector('#traffic g:nth-of-type(3) rect')?.getAttribute('width')`;
+      const cell = `document.querySelector('#counts tbody tr:nth-of-type(3) td:last-child')?.innerText`;
+      await see(`${cell} === '345' && ${bar} === '172.5'`);
+      const survey = readDoc(root, 'datasets/bikes');
+      const next = path.join(tmpDir('survey-update'), 'counts.csv');
+      fs.writeFileSync(next, 'bridge,bikes\nHawthorn,260\nUnion,468\nKing,445\nMarket,127\n');
+      const upload = await serving.run(['upload', root, next]);
+      assert.equal(upload.code, 0, upload.stderr);
+      const [url] = upload.stdout.split('\t');
+      assert.notEqual(url, survey.source.url);
+      const source = { ...survey.source, url };
+      await serving.json(['write-db', root, JSON.stringify([{ op: 'update', path: 'datasets/bikes', data: { source } }])]);
+      await see(`${cell} === '445' && ${bar} === '222.5' && dash.data('sum').data === 1300`);
+      await clickOn(page, "document.getElementById('story')");
+      await see("!document.getElementById('report').hidden && document.querySelector('#total strong').textContent === '1300'");
+      assert.equal(readDoc(root, 'datasets/bikes').source.url, url);
+    });
+  });
+
+  it('uncovers filled placeholders, leaves pending and unknown marks alone and never edits the file', T, async () => {
+    const probes = `<div id="probes">
+      <p id="ready" class="dash-skeleton card" data-source="bikes sum">1,200</p>
+      <p id="icon" class="dash-skeleton" data-source="bikes"><span></span></p>
+      <p id="empty" class="dash-skeleton" data-source="bikes"> </p>
+      <p id="missing" class="dash-skeleton" data-source="bikes">\u2014</p>
+      <p id="unknown" class="dash-skeleton" data-source="bikes other">2</p>
+      <p id="free" class="dash-skeleton">3</p>
+    </div>`;
+    await crossings('', async ({ page, root, see }) => {
+      const remaining = () => page.evaluate(`[...document.querySelectorAll('#probes .dash-skeleton')].map(el => el.id)`);
+      await see(`document.querySelector('#total strong:not(.dash-skeleton)') && document.querySelector('#ready.card:not(.dash-skeleton)')`);
+      assert.deepEqual(await remaining(), ['empty', 'missing', 'unknown', 'free']);
+      assert.equal(await page.evaluate(`document.querySelector('#missing').dataset.dashSourceState`), 'empty');
+      await page.evaluate(`document.getElementById('empty').textContent = '0'`);
+      await see(`!document.querySelector('#empty.dash-skeleton')`);
+      await page.evaluate(`document.getElementById('missing').firstChild.data = 'n/a'`);
+      await page.evaluate(`document.getElementById('unknown').dataset.source = 'bikes'`);
+      await see(`!document.querySelector('#unknown.dash-skeleton')`);
+      assert.deepEqual(await remaining(), ['missing', 'free']);
+      assert.ok(readDoc(root, 'files/index.html').text.includes(probes));
+    }, root => {
+      const doc = readDoc(root, 'files/index.html');
+      doc.text = doc.text.replace('data-source="sum"', 'class="dash-skeleton" data-source="sum"').replace('</h1>', '</h1>' + probes);
+      writeDoc(root, 'files/index.html', doc);
+    });
+  });
+
+  it('dims nested marks once during refresh and reveals the last good reading after a failure', T, async () => {
+    await crossings('', async ({ page, see }) => {
+      await page.evaluate(`(() => {
+        const original = window.fetch;
+        window.fetch = (url, ...args) => String(url).includes('/_blob/')
+          ? new Promise(resolve => { window.failLoad = () => { window.fetch = original; resolve(new Response('', { status: 403 })); }; })
+          : original(url, ...args);
+        dash.refresh('bikes');
+      })()`);
+      await see(`window.failLoad && document.querySelector('#outside[data-dash-source-state="refreshing"]')`);
+      const paint = () => page.evaluate(`['outside', 'inside'].map(id => {
+        const el = document.getElementById(id);
+        return [el.getAttribute('aria-busy'), getComputedStyle(el).opacity, el.classList.contains('dash-skeleton')];
+      })`);
+      await page.evaluate(`document.getElementById('inside').classList.add('dash-skeleton')`);
+      assert.deepEqual(await paint(), [['true', '0.5', false], ['true', '1', true]]);
+      await page.evaluate(`window.failLoad()`);
+      await see(`document.querySelector('#outside[data-dash-source-state="stale"]')`);
+      assert.deepEqual(await paint(), [[null, '0.8', false], [null, '1', false]]);
+      await page.evaluate(`dash.refresh('bikes')`);
+      await see(`!document.querySelector('#outside[data-dash-source-state]')`);
+      assert.deepEqual(await paint(), [[null, '1', false], [null, '1', false]]);
+    }, root => {
+      const doc = readDoc(root, 'files/index.html');
+      const pair = '<p id="outside" data-source="bikes"><span id="inside" data-source="bikes">468</span></p>';
+      doc.text = doc.text.replace('</h1>', '</h1>' + pair);
+      writeDoc(root, 'files/index.html', doc);
+    });
+  });
+
+  it('reports a faulty first view between turns, checks a repair and clears a clean first view', T, async () => {
+    const entry = 'files/index.html';
+    const report = 'data/users/owner/check';
+    const marker = '<p id="subtotal">NaN</p>';
+    await crossings('', async ({ root, serving, url, see }) => {
+      const state = () => fs.existsSync(docPath(root, report)) ? readDoc(root, report).status : null;
+      const inspect = () => serving.json(['check', root, '--json']);
+      await see(`document.querySelector('#subtotal')?.textContent === 'NaN'`);
+      assert.ok(await until(() => state() === 'failed', 12500), 'no first-view diagnosis');
+      assert.ok(readDoc(root, report).page.some(finding => finding.what === 'not_a_number'));
+      const start = await inspect();
+      assert.equal(start.pageCheck.status, 'failed');
+      assert.ok(start.findings.some(item => item.file.includes(report) && item.level === 'warning'));
+      const text = readDoc(root, entry).text.replace(marker, '');
+      await serving.json(['write-db', root, JSON.stringify([{ op: 'update', path: entry, data: { text } }])]);
+      await see(`!document.getElementById('subtotal')`);
+      assert.ok(await until(() => state() === 'passed', 12500), 'no report after repair');
+      assert.equal((await inspect()).pageCheck.status, 'passed');
+
+      const next = await browser.load(url, { ready: "document.querySelector('#total strong')?.textContent === '1200'" });
+      try {
+        assert.ok(await until(() => state() === null, 12500), 'a clean first view left a report');
+        const { pageCheck } = await inspect();
+        assert.equal(pageCheck.status, null);
+        assert.match(pageCheck.note, /only failures/);
+        assert.match(pageCheck.note, /10 seconds/);
+        const plain = await serving.run(['check', root]);
+        assert.match(plain.stdout, /data\/users\/owner\/runs/);
+        assert.deepEqual(next.problems, []);
+      } finally {
+        await next.close();
+      }
+    }, root => {
+      const doc = readDoc(root, entry);
+      doc.text = doc.text.replace('</h1>', '</h1>' + marker);
+      writeDoc(root, entry, doc);
+    });
+  });
+
+  it('reserves the last measured height during a reload only in the same view, then releases it', T, async () => {
+    await crossings('#breakdown', async ({ page, see, url }) => {
+      const saved = `JSON.parse(localStorage.getItem('data.pageSize:' + location.pathname))`;
+      await page.evaluate(`localStorage.removeItem('data.pageSize:' + location.pathname)`);
+      const source = `(() => {
+        window.hints = [];
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function(frames, options) {
+          const animation = animate.call(this, frames, options);
+          if (frames?.[0]?.minHeight) window.hints.push({ animation, height: parseFloat(frames[0].minHeight) });
+          return animation;
+        };
+        const fetchData = window.fetch;
+        const pending = new Promise(resolve => { window.releaseTable = resolve; });
+        window.fetch = async (...args) => {
+          const result = await fetchData(...args);
+          if (result.url.includes('_blob') || result.url.includes('_api/assets')) {
+            window.tableRequested = true;
+            await pending;
+          }
+          return result;
+        };
+      })()`;
+      await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source });
+      const loaded = `document.querySelector('#counts tbody')?.textContent.includes('468')`;
+      await page.cdp('Page.reload');
+      await see(`window.tableRequested && document.querySelector('#counts tbody')`);
+      await page.evaluate('window.releaseTable()');
+      await see(`${loaded} && ${saved}?.boxes.length > 0`);
+      const first = await page.evaluate(saved);
+      assert.deepEqual(Object.keys(first).sort(), ['boxes', 'key', 'total']);
+      await page.cdp('Page.reload');
+      await see(`window.tableRequested && window.hints?.length && !(${loaded})`);
+      assert.ok(first.boxes.some(pair => pair[1] > 0));
+      const reserved = await page.evaluate('window.hints.map(item => item.height)');
+      assert.ok(reserved.every(height => first.boxes.some(pair => pair[1] === height)));
+      await page.evaluate('window.releaseTable()');
+      await see(`${loaded} && window.hints.every(item => item.animation.playState === 'idle')`);
+      await page.evaluate('delete window.tableRequested');
+      await page.cdp('Page.navigate', { url: url + '?report=1#report' });
+      await see('window.tableRequested && document.querySelector("#story")');
+      assert.equal(await page.evaluate('window.hints.length'), 0);
+      await page.evaluate('window.releaseTable()');
+      await see(`document.querySelector('#total strong')?.textContent === '1200'`);
+    });
+  });
+
+  it('tracks a changed paragraph only while following the agent and lets the reader take over', T, async () => {
+    await crossings('', async ({ page, see, root, serving }) => {
+      const waiter = await serving.start(['wait', root, '--timeout', '60'], { firstLine: false });
+      const button = `document.querySelector('[data-follow-work] button')`;
+      const scroll = `document.querySelector('.dash-main').scrollTop`;
+      const note = `document.querySelector('#access p')`;
+      const update = async text => {
+        const doc = readDoc(root, 'files/index.html');
+        const next = doc.text.replace(/<p>Walk your bike[^<]*<\/p>/, `<p>Walk your bike ${text}</p>`);
+        await serving.json(['write-db', root, JSON.stringify([{ op: 'set', path: 'files/index.html', data: { text: next } }])]);
+        await see(`${note}?.textContent.includes(${JSON.stringify(text)})`);
+      };
+      try {
+        assert.ok(await until(() => fs.existsSync(path.join(root, '_agent', 'waiting')), 10000));
+        assert.equal(await page.evaluate(`!!${button}`), false);
+        await update('when leaving the ramp.');
+        await see(button);
+        assert.equal(await page.evaluate(scroll), 0);
+        await clickOn(page, button);
+        await see(`${button}.getAttribute('aria-pressed') === 'true'`);
+        await update('past the new school.');
+        await see(`${scroll} > 500 && ${note}.getBoundingClientRect().bottom <= innerHeight`);
+        await page.press('Escape');
+        await see(`${button}?.getAttribute('aria-pressed') === 'false'`);
+        await page.evaluate(`${scroll} = 0`);
+        await update('under the old bridge.');
+        await clickOn(page, button);
+        await see(`${button}.getAttribute('aria-pressed') === 'true'`);
+        await page.evaluate(`window.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 }))`);
+        await see(`${button}?.getAttribute('aria-pressed') === 'false'`);
+        await update('to the train station.');
+        await clickOn(page, button);
+        assert.ok(await page.waitFor(`!${button}`, 20000), 'the follow control outlived the turn');
+        assert.equal(await page.evaluate(scroll), 0);
+      } finally {
+        waiter.child.kill();
+      }
+    }, root => {
+      const doc = readDoc(root, 'files/index.html');
+      writeDoc(root, 'files/index.html', { text: doc.text.replace('<style>', '<style>#access { margin-block-start: 2400px !important }') });
+    });
+  });
+
+  it('tells the agent which saved themes the dashboard can use as its look changes', T, async () => {
+    await crossings('', async ({ serving, root }) => {
+      const expectTheme = async (expected) => {
+        let reported;
+        const ready = await until(async () => {
+          reported = (await serving.json(['context', root, '--json'])).context?.designSystem;
+          return reported === expected;
+        }, 10000);
+        assert.ok(ready, 'expected design system ' + expected + ', received ' + reported);
+      };
+      await expectTheme('none');
+      const light = { ground: '#ffffff' };
+      const dark = { ground: '#141619' };
+      for (const [expected, data] of [
+        ['light', { light }],
+        ['applied', { light, dark }],
+        ['dark', { light: dark, dark }],
+        ['none', { corners: '8px' }],
+      ]) {
+        await serving.json(['write-db', root, JSON.stringify([{ op: 'set', path: 'dash/look', data }])]);
+        await expectTheme(expected);
+      }
+    });
+  });
+
+  it('sends a design system request from Properties without targeting a format draft', T, async () => {
+    await crossings('', async ({ page, see, root, serving }) => {
+      const waiter = await serving.start(['wait', root, '--timeout', '20'], { firstLine: false });
+      try {
+        assert.ok(await until(() => fs.existsSync(path.join(root, '_agent', 'waiting')), 10000));
+        await see(buttonNamed('Properties'));
+        await clickOn(page, buttonNamed('Properties'));
+        const choose = buttonNamed('Change design system: Default look');
+        await see(`(${choose})?.disabled === false`);
+        await clickOn(page, choose);
+        assert.ok(await until(() => waiter.stdout().includes('Change the design system'), 10000), waiter.stdout());
+        const { code } = await waiter.exited;
+        const said = waiter.stdout();
+        assert.equal(code, 0, said);
+        const context = JSON.parse(/^Context .*?: (.+)$/m.exec(said)[1]);
+        assert.equal(context.request, 'Change the design system of this dashboard.');
+        assert.deepEqual(context.selection.chip, { about: 'system' });
+        assert.equal(context.selection.text, '');
+        assert.equal(context.selection.writeTo, null);
+        const drafts = path.dirname(docPath(root, 'drafts/shared'));
+        assert.deepEqual(fs.existsSync(drafts) ? fs.readdirSync(drafts).filter(name => /^[a-f0-9]{12}\.json$/.test(name)) : [], []);
+      } finally {
+        waiter.child.kill();
+      }
+    });
+  });
+
+  it('names the remix destination once in the request and keeps the published file intact', T, async () => {
+    await crossings('', async ({ page, see, root, serving }) => {
+      const original = readDoc(root, 'files/index.html');
+      const waiter = await serving.start(['wait', root, '--timeout', '25'], { firstLine: false });
+      try {
+        assert.ok(await until(() => fs.existsSync(path.join(root, '_agent', 'waiting')), 10000));
+        await clickOn(page, buttonNamed('Properties'));
+        const card = `document.querySelector('[data-remix="visual-analysis"]')`;
+        await see(`${card}?.disabled === false`);
+        await page.evaluate(`${card}.scrollIntoView({ block: 'center' })`);
+        await clickOn(page, card);
+        assert.ok(await until(() => waiter.stdout().includes('writeTo'), 10000), waiter.stdout());
+        const { code } = await waiter.exited;
+        const said = waiter.stdout();
+        assert.equal(code, 0, said);
+        assert.match(said, /Visual analysis draft/);
+        const draft = /writeTo: (drafts\/[a-f0-9]{12})/.exec(said)?.[1];
+        assert.ok(draft, said);
+        const context = JSON.parse(/^Context .*?: (.+)$/m.exec(said)[1]);
+        assert.equal(context.request.split(draft).length, 2);
+        assert.ok(said.trim().endsWith(context.request));
+        assert.deepEqual(context.selection, {
+          label: 'Remix as a Visual analysis',
+          chip: { about: 'remix', form: 'visual-analysis' },
+          text: '',
+        });
+        assert.equal(readDoc(root, draft).form, 'visual-analysis');
+        assert.deepEqual(readDoc(root, 'files/index.html'), original);
+      } finally {
+        waiter.child.kill();
+      }
+    });
+  });
+
+  it('keeps a backward selection in shortcut help and can undo the next edit from there', T, async () => {
+    await crossings('', async ({ page, see, mod }) => {
+      const words = "document.querySelector('#morning')";
+      const sheet = "document.querySelector('[data-shortcuts-sheet]')";
+      await clickOn(page, buttonNamed('Edit the page'));
+      await clickOn(page, `${words}.querySelector('i')`);
+      await see(`${words}.isContentEditable`);
+      await page.evaluate(`getSelection().setBaseAndExtent(${words}.firstChild, 8, ${words}.firstChild, 4)`);
+      await page.press('/', mod);
+      await see(`${sheet}?.textContent.includes('Card actions')`);
+      await page.press('Escape');
+      const resumed = `!${sheet} && document.activeElement === ${words} && getSelection().focusOffset === 4 && getSelection().anchorOffset === 8`;
+      await see(resumed);
+      // Escape can arrive between rendering the dialog and moving focus to its first button.
+      await page.evaluate(`(() => {
+        const focus = HTMLElement.prototype.focus;
+        HTMLElement.prototype.focus = function (...args) {
+          if (!this.closest('[role="dialog"]')) return focus.apply(this, args);
+        };
+        window.allowDialogFocus = () => { HTMLElement.prototype.focus = focus; };
+      })()`);
+      try {
+        await page.press('/', mod);
+        await see(`${sheet} && document.activeElement === ${words}`);
+        await page.press('Escape');
+        await see(resumed);
+      } finally {
+        await page.evaluate('window.allowDialogFocus()');
+      }
+      await page.type('shop');
+      await see(`${words}.textContent.startsWith('The shop')`);
+      await page.press('/', mod);
+      await see(sheet);
+      await page.press('z', mod);
+      await see(`!${sheet} && ${words}.textContent.startsWith('The caf\u00e9') && ${words}.isContentEditable`);
+      await page.press('z', { ...mod, shift: true });
+      await see(`${words}.textContent.startsWith('The shop')`);
+      await page.press('m', { ...mod, alt: true });
+      await see(`document.activeElement?.shadowRoot?.activeElement?.matches('textarea')`);
+    });
+  });
+
+  it('commits the active style value, resets a single property, then returns to the original look', T, async () => {
+    await crossings('', async ({ page, see, mod, root }) => {
+      const field = `document.querySelector('input[aria-label="Corners"]')`;
+      const saved = () => fs.existsSync(docPath(root, 'dash/look')) ? readDoc(root, 'dash/look').tweaks : null;
+      await clickOn(page, buttonNamed('Properties'));
+      await clickOn(page, field);
+      await page.press('ArrowUp');
+      await see(`${field}.value === '9'`);
+      await clickOn(page, buttonNamed('Page color'));
+      await see(`document.activeElement.matches('[role="option"][aria-selected="true"]')`);
+      await page.press('ArrowDown');
+      await see(`document.activeElement.matches('[role="option"]') && document.activeElement.textContent.includes('Light only')`);
+      await page.press('Enter');
+      await see(buttonNamed('Reset Page color'));
+      await page.evaluate(`${field}.focus(); ${field}.select()`);
+      await page.type('19');
+      await clickOn(page, `document.querySelector('.dash-toolbar-center button[aria-label="Save"]')`);
+      assert.ok(await until(() => saved()?.corners === 19 && saved()?.page === 'white', 6000));
+      await clickOn(page, buttonNamed('Reset Corners'));
+      await see(`document.activeElement === ${field} && ${field}.value === ''`);
+      await page.press('s', mod);
+      assert.ok(await until(() => saved()?.page === 'white' && !Object.hasOwn(saved(), 'corners'), 6000));
+      await clickOn(page, buttonNamed('Reset all'));
+      await see(`document.activeElement?.hasAttribute('data-dash-style')`);
+      await page.press('s', mod);
+      assert.ok(await until(() => Object.keys(saved() ?? {}).length === 0, 6000));
+      assert.deepEqual(saved(), {});
+    });
+  });
+
+  it('dismisses a card menu for an external file and accepts only text dropped into a sentence', T, async () => {
+    await crossings('', async ({ page, see, mod, root }) => {
+      const send = async (position, data) => {
+        for (const type of ['dragEnter', 'dragOver', 'drop']) await page.cdp('Input.dispatchDragEvent', { type, ...position, data: { ...data, dragOperationsMask: 1 } });
+      };
+      await clickOn(page, buttonNamed('Edit the page'));
+      const { x, y } = await middleOf(page, `document.querySelector('#afternoon')`);
+      await page.rightClick(x, y);
+      const menu = `document.querySelector('[role="menu"]')`;
+      await see(menu);
+      await send(await middleOf(page, menu), { items: [], files: [path.resolve(fixtures, '../../test-artifacts/data/counts.csv')] });
+      await see(`!${menu} && document.querySelector('#morning')`);
+      const word = `document.querySelector('#morning i')`;
+      await clickOn(page, word);
+      await see(`${word}.isContentEditable`);
+      await send(await middleOf(page, word), { items: [{ mimeType: 'text/plain', data: 'XYZ' }, { mimeType: 'text/html', data: '<b>HTML</b>' }] });
+      await see(`${word}.textContent.includes('XYZ')`);
+      await page.press('s', mod);
+      const saved = () => readDoc(root, 'files/index.html').text;
+      assert.ok(await until(() => saved().includes('XYZ'), 7500));
+      assert.doesNotMatch(saved(), /<b>HTML<\/b>/);
+    });
+  });
+
+  it('moves cards from the keyboard and the handle and saves their order', T, async () => {
+    await crossings('', async ({ page, see, mod, root }) => {
+      const menu = `document.querySelector('[role="menu"]')`;
+      const order = `[...document.querySelectorAll('#report article')].map(a => a.id).join(',')`;
+      const box = id => `document.querySelector('#${id}')`;
+      const grip = id => `[...document.querySelectorAll('.dash-edit-grip')].find(el => Math.abs(el.getBoundingClientRect().top - ${box(id)}.getBoundingClientRect().top) < 48)`;
+      await clickOn(page, buttonNamed('Edit the page'));
+      const at = await middleOf(page, box('afternoon'));
+      await page.rightClick(at.x, at.y);
+      await see(menu);
+      await page.press('Escape');
+      await see(`!${menu} && document.activeElement?.ariaLabel === 'Page, editing'`);
+      await page.press('F10', { shift: true });
+      await see(menu);
+      await clickOn(page, buttonNamed('Move card earlier'));
+      await see(`!${menu} && ${order} === 'fieldwork,headline,access'`);
+      await see(grip('fieldwork'));
+      const last = await middleOf(page, box('access'));
+      await page.hover(last.x, last.y);
+      await see(grip('access'));
+      await clickOn(page, grip('access'));
+      await see(menu);
+      await page.press('Escape');
+      await see(`!${menu}`);
+      await page.hover(last.x, last.y);
+      await see(grip('access'));
+      const from = await middleOf(page, grip('access'));
+      const first = await middleOf(page, box('fieldwork'));
+      await page.dragMouse([from.x, from.y], [first.x, first.y - 36]);
+      await see(`${order} === 'access,fieldwork,headline'`);
+      await page.press('s', mod);
+      assert.ok(await until(() => /<article id="access".*<article id="fieldwork".*<article id="headline"/s.test(readDoc(root, 'files/index.html').text), 8500));
+    });
+  });
+
+  it('keeps long labels and controls on screen when resizing the Sources sheet by touch', T, async () => {
+    await crossings('?lang=ta#traffic', async ({ page, see }) => {
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 650, mobile: true, deviceScaleFactor: 1 });
+      await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      const touch = (type, at) => page.cdp('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ ...at, id: 1 }] : [] });
+      const tap = async element => {
+        await touch('touchStart', await middleOf(page, element));
+        await touch('touchEnd');
+      };
+      const sources = `document.querySelector('[data-dash-sources] button')`;
+      const handle = `document.querySelector('.dash-sheet-resizer')`;
+      await see(`innerWidth === 320 && !document.querySelector('[data-dash-pencil]')`);
+      await tap(sources);
+      await see(`${handle}?.ariaValueNow === '325'`);
+      const start = await middleOf(page, handle);
+      await touch('touchStart', start);
+      for (let dy = 10; dy <= 130; dy += 10) await touch('touchMove', { x: start.x, y: start.y - dy });
+      await touch('touchEnd');
+      await see(`${handle}?.ariaValueNow === '455'`);
+      await tap(sources);
+      await see(`!${handle} && document.querySelectorAll('#traffic rect').length === 4`);
+      await tap(`document.querySelectorAll('#traffic rect')[1]`);
+      await see(`document.querySelector('.dash-ask-pill')?.textContent.includes('\u0b89\u0ba4\u0bb5\u0bbf\u0baf\u0bbe\u0bb3\u0bb0\u0bbf\u0b9f\u0bae\u0bcd \u0b95\u0bc7\u0bb3\u0bc1\u0b99\u0bcd\u0b95\u0bb3\u0bcd')`);
+      const actions = await page.evaluate(`[...document.querySelectorAll('.dash-ask-pill button')].map(button => {
+        const { left, right, width, height } = button.getBoundingClientRect();
+        return { left, right, width, height };
+      })`);
+      assert.equal(actions.length, 4);
+      for (const { left, right, width, height } of actions) {
+        assert.ok(left >= 12 && right <= 308 && width >= 28 && height >= 28, JSON.stringify(actions));
+      }
+      await see(`[...document.querySelectorAll('.dash-toolbar button, .dash-ask-pill button')].every(el => {
+        const { left, right } = el.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth;
+      })`);
+    });
+  });
+
+  async function surveyFile(page, see, mod) {
+    await page.press('\\', mod);
+    await clickOn(page, `document.querySelector('[data-source-row][aria-label^="Bike survey"]')`);
+    const section = `[...document.querySelectorAll('.dash-side h3 > button[aria-expanded]')].find(b => b.textContent.trim() === 'File')`;
+    await see(section);
+    await page.evaluate(`(() => { const button = ${section}; if (button.ariaExpanded !== 'true') button.click(); })()`);
+    const download = `document.querySelector('[aria-label="Download Bike survey"]')`;
+    await see(download);
+    await page.evaluate(`(() => {
+      const send = window.fetch;
+      window.requests = [];
+      window.fetch = async (url, options) => {
+        if (!String(url).includes('_api/downloads')) return send(url, options);
+        window.requests.push(options.body);
+        return window.refuse ? new Response(JSON.stringify({ code: window.refuse }), { status: 500 }) : send(url, options);
+      };
+    })()`);
+    return download;
+  }
+
+  it('retries the exact CSV bytes, defers Details while typing and hides downloads after a refusal', T, async () => {
+    await crossings('', async ({ page, see, mod, downloads }) => {
+      const download = await surveyFile(page, see, mod);
+      const retry = `document.querySelector('[data-export-delivery-download]')`;
+      await page.evaluate(`window.refuse = 'unavailable'`);
+      await clickOn(page, download);
+      await see(`${retry} && document.querySelector('[data-export-delivery-drag]')?.draggable`);
+      await page.evaluate(`window.refuse = 'declined'`);
+      await clickOn(page, retry);
+      await see(`window.requests.length === 2 && !${retry}?.ariaBusy && !${retry}?.disabled`);
+      assert.deepEqual(fs.readdirSync(downloads), []);
+      await page.evaluate('window.refuse = null');
+      await clickOn(page, retry);
+      await see(`!${retry} && document.body.innerText.includes('Saved bikes.csv')`);
+      const bytes = await page.evaluate('window.requests[0].arrayBuffer().then(b => [...new Uint8Array(b)])');
+      assert.ok(await page.evaluate('window.requests.length === 3 && window.requests.every(file => file === window.requests[0])'));
+      assert.deepEqual([...fs.readFileSync(path.join(downloads, 'bikes.csv'))], bytes);
+      await page.evaluate(`(() => {
+        window.refuse = 'unavailable';
+        const notes = document.createElement('textarea');
+        notes.value = 'keep this';
+        document.body.append(notes);
+        notes.focus();
+        notes.setSelectionRange(2, 6);
+        ${download}.click();
+      })()`);
+      const details = `[...document.querySelectorAll('[data-toast] button')].find(b => b.textContent.trim() === 'Details')`;
+      await see(details);
+      assert.deepEqual(await page.evaluate(`[!!${retry}, document.activeElement.value, document.activeElement.selectionStart, document.activeElement.selectionEnd]`), [false, 'keep this', 2, 6]);
+      await clickOn(page, details);
+      await see(retry);
+      await page.evaluate(`window.refuse = 'not_writer'`);
+      await clickOn(page, retry);
+      await see(`!${retry} && !document.querySelector('[data-export-delivery-drag]') && document.body.innerText.includes('Downloads aren\u2019t available')`);
+      assert.equal(fs.readdirSync(downloads).length, 1);
+    });
+  });
+
+  it('keeps drag advice off touch screens and turns off retries for a rejected extension', T, async () => {
+    await crossings('', async ({ page, see, mod }) => {
+      const download = await surveyFile(page, see, mod);
+      await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      await page.evaluate(`window.refuse = 'extension_not_enabled'`);
+      await clickOn(page, download);
+      await see(`document.querySelector('[data-export-delivery-download]')?.disabled`);
+      const note = await page.evaluate(`document.querySelector('[data-export-delivery]').innerText`);
+      assert.match(note, /save \.csv files yet/);
+      assert.doesNotMatch(note, /drag/i);
+      assert.equal(await page.evaluate(`document.querySelectorAll('[data-export-delivery] [draggable="true"]').length`), 0);
+      await page.press('Escape');
+      await see(`!document.querySelector('[data-export-delivery]')`);
+      await page.evaluate(`window.refuse = 'declined'`);
+      await clickOn(page, download);
+      await see('window.requests.length === 2');
+      assert.equal(await page.evaluate(`!!document.querySelector('[data-export-delivery]')`), false);
+    });
+  });
+
+  it('groups file and calculation sources, follows formatted values and returns keyboard focus to the row', T, async () => {
+    await crossings('', async ({ page, see, mod }) => {
+      const total = `document.querySelector('#total strong')`;
+      const row = `document.querySelector('[data-source-row][aria-label^="Sum"]')`;
+      const list = `document.querySelector('[data-sources-list]')`;
+      await page.press('\\', mod);
+      await see(`${list}?.innerText.includes('Calculations') && ${list}.innerText.includes('Files')`);
+      await see(`${row}?.innerText.includes('1200')`);
+      await page.evaluate(`${total}.insertAdjacentHTML('afterend', '<span data-source="sum">1.2000K</span>')`);
+      await see(`${row}.innerText.includes('1.2000K')`);
+      await page.evaluate(`${total}.insertAdjacentHTML('afterend', '<span data-source="sum" data-field="other">1200.000</span><span data-source="sum">$1,200.00</span>')`);
+      await see(`${row}.ariaLabel === 'Sum, $1,200.00' && ${row}.innerText.includes('$1,200.00')`);
+      await clickOn(page, row);
+      await see(`document.activeElement.matches('[data-source-detail]') && document.querySelector('[data-source-updated]')`);
+      await clickOn(page, buttonNamed('Back to Sources'));
+      await see(`document.activeElement === ${list}`);
+      await page.evaluate(`${row}.focus()`);
+      await page.press('Enter');
+      await see(`document.activeElement.ariaLabel === 'Back to Sources'`);
+      await page.press('Enter');
+      await see(`document.activeElement === ${row}`);
+    });
+  });
+
+  it('explains an unused source once and keeps its description above the date', T, async () => {
+    await crossings('', async ({ page, see, mod }) => {
+      await page.press('\\', mod);
+      const row = `document.querySelector('[data-source-row][aria-label^="Last winter"]')`;
+      const detail = `document.querySelector('[data-source-detail]')`;
+      await see(row);
+      await clickOn(page, row);
+      await see(`${detail}?.innerText.includes('Nothing in this artifact uses this source.')`);
+      assert.equal(await page.evaluate(`${detail}.querySelector('h2').innerText.trim()`), 'Last winter');
+      await see(`${detail}.querySelector('[data-source-updated]')`);
+      assert.equal(await page.evaluate(`${detail}.querySelector('[data-source-updated]').previousElementSibling?.textContent`),
+        'Nothing in this artifact uses this source.');
+    }, root => {
+      writeDoc(root, 'datasets/winter', { ...readDoc(root, 'datasets/bikes'), title: 'Last winter' });
+    });
+  });
+
+  it('loads only the requested UI language and keeps the page, its text and its keyboard controls intact', T, async () => {
+    await crossings('?lang=zh-TW', async ({ page, see, mod, root }) => {
+      const original = readDoc(root, 'files/index.html');
+      await see(`document.documentElement.lang === 'zh-Hant' && document.getElementById('dash-root').lang === 'en'`);
+      assert.deepEqual(await page.evaluate(`performance.getEntriesByType('resource').map(r => r.name.split('/locales/')[1]).filter(Boolean)`), ['zh-Hant.json']);
+      assert.equal(await page.evaluate(`document.querySelector('#morning').textContent`), 'The caf\u00e9 stop opened at seven.');
+      await clickOn(page, buttonNamed('\u5c6c\u6027'));
+      const corners = `document.querySelector('input[aria-label="\u5713\u89d2"]')`;
+      const label = `document.querySelector('[data-dash-style] .cursor-ew-resize')`;
+      await see(`${corners} && ${label}`);
+      const { x, y } = await middleOf(page, label);
+      const move = (type, dx, buttons = 1) => page.cdp('Input.dispatchMouseEvent', { type, x: x + dx, y, button: 'left', buttons, clickCount: 1 });
+      await move('mouseMoved', 0, 0);
+      await move('mousePressed', 0);
+      await move('mouseMoved', 13);
+      await see(`${corners}.value === '21'`);
+      await page.press('Escape');
+      await move('mouseMoved', 19);
+      await move('mouseReleased', 19, 0);
+      assert.equal(await page.evaluate(`${corners}.value`), '21');
+      await page.press('f', mod);
+      await see(`document.activeElement.ariaLabel === '\u5728\u9801\u9762\u4e2d\u5c0b\u627e'`);
+      await page.type('cafe stop');
+      await see(`document.querySelector('.dash-find [aria-live]')?.innerText.includes('2')`);
+      await page.press('Escape');
+      assert.deepEqual(readDoc(root, 'files/index.html'), original);
+      assert.equal(fs.existsSync(docPath(root, 'dash/look')), false);
+    });
+  });
+
+  it('finds visible words across markup, keeps the active result through redraws and clears highlights', T, async () => {
+    await crossings('', async ({ page, see, mod }) => {
+      const field = `document.querySelector('[aria-label="Find in page"]')`;
+      const status = `document.querySelector('.dash-find [aria-live]')?.textContent`;
+      const selected = `[...CSS.highlights.get('open-artifacts-find-current')][0]`;
+      await page.evaluate(`(() => {
+        const words = new Range();
+        words.selectNodeContents(document.querySelector('#morning i'));
+        document.getSelection().addRange(words);
+      })()`);
+      await page.press('f', mod);
+      await see(`${field}?.value === 'stop'`);
+      await page.type('cafe stop');
+      await see(`${status} === '1 of 2' && ${selected}.startContainer.parentElement.id === 'morning' && ${selected}.endContainer.parentElement.tagName === 'I'`);
+      await page.press('Enter');
+      await see(`${status} === '2 of 2'`);
+      await page.evaluate(`(() => {
+        const line = document.getElementById('afternoon');
+        line.insertAdjacentHTML('beforebegin', '<p id="extra">Another Caf\u00e9 stop</p>');
+        line.outerHTML = line.outerHTML;
+      })()`);
+      await see(`${status} === '3 of 3' && ${selected}.startContainer.isConnected && ${selected}.startContainer.parentElement.id === 'afternoon'`);
+      await page.press('g', { ...mod, shift: true });
+      await see(`${status} === '2 of 3' && ${selected}.startContainer.parentElement.id === 'extra'`);
+      await clickOn(page, buttonNamed('Match case'));
+      await see(`${status} === 'No matches'`);
+      await page.press('f', mod);
+      await page.typeIme('\u8857\u533a\u5730\u56fe');
+      await see(`${status} === '1 of 1'`);
+      await clickOn(page, "document.getElementById('figures')");
+      await see(`${status} === 'No matches'`);
+      await page.press('f', mod);
+      await page.press('Escape');
+      await see(`!${field} && !CSS.highlights.has('open-artifacts-find-current')`);
+    });
+  });
+
+  it('matches rendered spaces, keeps literal runs and locates intersecting hits across inline elements', T, async () => {
+    await crossings('', async ({ page, see, mod }) => {
+      await page.evaluate(`(() => {
+        const block = document.createElement('section');
+        block.innerHTML = '<p id="plain">Quiet <b>lane</b></p><pre id="literal">Quiet   lane</pre>' +
+          '<p id="again"><b>\u00e1</b><i>a</i>a</p><p id="sum">Total \u2460</p>';
+        document.querySelector('#report').prepend(block);
+      })()`);
+      const status = `document.querySelector('.dash-find [aria-live]')?.textContent`;
+      const hit = `[...CSS.highlights.get('open-artifacts-find-current')][0]`;
+      await page.press('f', mod);
+      await page.type('Quiet   lane');
+      await see(`${status} === '1 of 2' && ${hit}.startContainer.parentElement.id === 'plain'`);
+      await page.press('Enter');
+      await see(`${status} === '2 of 2' && ${hit}.startContainer.parentElement.id === 'literal'`);
+      await page.press('f', mod);
+      await page.type('aa');
+      await see(`${status} === '1 of 2' && ${hit}.startContainer.parentElement.tagName === 'B'`);
+      await page.press('Enter');
+      await see(`${status} === '2 of 2' && ${hit}.startContainer.parentElement.tagName === 'I' && ${hit}.endOffset === 1`);
+      await page.press('f', mod);
+      await page.type('Total 1');
+      await see(`${status} === 'No matches'`);
+    });
+  });
+
+  it('scrolls to text waiting to fade in without finding hidden controls or stacked layers', T, async () => {
+    await crossings('', async ({ page, see, mod }) => {
+      await page.evaluate(`(() => {
+        const block = document.createElement('section');
+        block.innerHTML = '<button style="opacity:0">Riverside</button><p style="position:absolute;opacity:0">Riverside</p>' +
+          '<div hidden>Riverside</div><div style="height:1800px"></div>' +
+          '<div id="appear" style="opacity:0"><b>Riverside</b></div><div style="height:800px"></div>';
+        document.querySelector('#report').append(block);
+        new IntersectionObserver(entries => {
+          if (entries.some(entry => entry.isIntersecting)) document.querySelector('#appear').style.opacity = '1';
+        }).observe(document.querySelector('#appear'));
+      })()`);
+      await page.press('f', mod);
+      await page.type('Riverside');
+      await see(`document.querySelector('.dash-find [aria-live]')?.textContent === '1 of 1' && getComputedStyle(document.querySelector('#appear')).opacity === '1'`);
+      await see(`[...CSS.highlights.get('open-artifacts-find-current')][0]?.startContainer.parentElement.closest('#appear') !== null`);
+    });
+  });
+
+  it('opens a hidden chart by link, shows just the card inside another page and copies its direct link', T, async () => {
+    await crossings('#traffic', async ({ page, see, url }) => {
+      await see(`!document.getElementById('breakdown').hidden && document.querySelectorAll('#traffic rect').length === 4`);
+      await page.evaluate(`(() => {
+        const embed = document.createElement('iframe');
+        embed.id = 'tile';
+        embed.src = ${JSON.stringify(url + '#traffic')};
+        document.body.append(embed);
+      })()`);
+      await see(`document.getElementById('tile').contentDocument?.querySelectorAll('#traffic[data-card-focus] rect').length === 4`);
+      const visible = await page.evaluate(`['#traffic', '#counts', 'h1', '.dash-toolbar'].map(selector =>
+        Boolean(document.getElementById('tile').contentDocument.querySelector(selector)?.getBoundingClientRect().height))`);
+      assert.deepEqual(visible, [true, false, false, false]);
+      await page.evaluate(`document.getElementById('tile').remove();
+        Object.defineProperty(navigator, 'clipboard', { value: { async writeText(text) { window.copied = text; } } })`);
+      await clickOn(page, `document.querySelectorAll('#traffic rect')[1]`);
+      await see("document.querySelector('.dash-ask-pill')");
+      assert.equal(await page.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Escape', keyCode: 229, composed: true, bubbles: true, cancelable: true
+      }))`), true, 'the chart must leave Escape to the input method');
+      assert.equal(await page.evaluate(`(() => {
+        const first = document.querySelector('.dash-ask-pill button');
+        first.focus();
+        first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', isComposing: true, bubbles: true, cancelable: true }));
+        return first === document.activeElement;
+      })()`), true, 'choosing a candidate must not move the focus between chart actions');
+      await page.press('ArrowRight');
+      await see("document.activeElement === document.querySelectorAll('.dash-ask-pill button')[1]");
+      await clickOn(page, buttonNamed('Copy link to chart'));
+      assert.equal(await page.evaluate('window.copied'), url + '#traffic');
+      await page.press('Escape');
+      await see("!document.querySelector('.dash-ask-pill')");
+    });
+  });
+
+  it('attaches the clicked value and visible table coordinates to dashboard comments', T, async () => {
+    await crossings('#traffic', async ({ page, see, mod, readThreads }) => {
+      const send = async (message) => {
+        await clickOn(page, buttonNamed('Comment on this element'));
+        const writing = `document.activeElement?.shadowRoot?.activeElement?.matches('textarea')`;
+        await see(writing);
+        await page.type(message);
+        await page.press('Enter', mod);
+        await see(`!${writing}`);
+      };
+      await see("document.querySelectorAll('#traffic rect').length === 4");
+      await clickOn(page, `document.querySelectorAll('#traffic rect')[1]`);
+      await send('Verify the count.');
+      await page.press('Escape');
+      await page.evaluate(`(() => {
+        const range = new Range();
+        const cells = document.querySelectorAll('#counts tbody td');
+        range.setStart(cells[0].firstChild, 0);
+        range.setEndAfter(cells[5].lastChild);
+        document.getSelection().removeAllRanges();
+        document.getSelection().addRange(range);
+      })()`);
+      await send('Verify the first three rows.');
+      const threads = await readThreads();
+      assert.equal(threads.length, 2);
+      assert.match(threads[0].detail, /bridge = Union, bikes = 468/);
+      assert.match(threads[1].detail, /Hawthorn 260 Union 468 King 345/);
+      assert.match(threads[1].detail, /row 1, column 1 to row 3, column 2/);
+      await page.press('Escape');
+      await page.press('Escape');
+      await page.evaluate(`document.getElementById('story').click()`);
+      await see(`document.getElementById('breakdown').hidden`);
+      const tools = `document.querySelector('[data-comments-button]')?.shadowRoot`;
+      await page.evaluate(`${tools}.querySelector('button[aria-label="More comment options"]').click()`);
+      const show = `[...(${tools}?.querySelectorAll('[role=menuitem]') ?? [])].find(el => el.textContent.includes('Show all comments'))`;
+      await see(show);
+      await page.evaluate(`${show}.click()`);
+      const list = `document.querySelector('[data-comments-panel-layer]')?.shadowRoot`;
+      const comment = `[...(${list}?.querySelectorAll('article') ?? [])].find(el => el.textContent.includes('Verify the count.'))`;
+      await see(comment);
+      await page.evaluate(`${comment}.click()`);
+      await see(`!document.getElementById('breakdown').hidden && document.querySelector('#traffic [data-dash-comment-picked]')`);
+      assert.equal((await readThreads()).length, 2);
+    });
+  });
+
+  it('warns after repeated write failures, then clears the warning once Retry stores the change', T, async () => {
+    await crossings('', async ({ page, see, root }) => {
+      await page.evaluate(`(() => {
+        const send = window.fetch;
+        window.rejectedSaves = 0;
+        Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+        window.dispatchEvent(new Event('offline'));
+        window.fetch = async (url, options) => {
+          if (String(url).includes('_api/db/write') && String(options?.body).includes('autoPublish')) {
+            window.rejectedSaves++;
+            if (window.rejectedSaves === 1) await new Promise(resolve => { window.goOnline = () => {
+              delete navigator.onLine;
+              window.dispatchEvent(new Event('online'));
+              resolve();
+            }; });
+            throw new TypeError('offline');
+          }
+          return send(url, options);
+        };
+        window.reconnect = () => { window.fetch = send; };
+      })()`);
+      await clickOn(page, buttonNamed('Published'));
+      const toggle = `[...document.querySelectorAll('[role="menuitemcheckbox"]')].find(i => i.textContent.trim() === 'Auto-publish')`;
+      await clickOn(page, toggle);
+      await see(`window.goOnline && document.body.innerText.includes('Connection lost. Keep this page open')`);
+      await page.evaluate('window.goOnline()');
+      await see(`window.rejectedSaves >= 2 && document.body.innerText.includes('Not saved yet')`);
+      const retry = `[...document.querySelectorAll('[data-toast] button')].find(b => b.textContent.trim() === 'Retry')`;
+      await see(`document.body.innerText.includes('Keep this page open') && ${retry}`);
+      await page.press('Escape');
+      await page.evaluate('window.reconnect()');
+      await clickOn(page, retry);
+      assert.ok(await until(() => fs.existsSync(docPath(root, 'dash/settings')) && readDoc(root, 'dash/settings').autoPublish === false, 10000));
+      await see(`!document.body.innerText.includes('Keep this page open')`);
+    });
+  });
+
+  async function holdFirstSave(page, morning, see, mod) {
+    await clickOn(page, buttonNamed('Edit the page'));
+    await clickOn(page, `${morning}.querySelector('i')`);
+    await see(`${morning}.isContentEditable`);
+    await page.evaluate(`(() => {
+      getSelection().collapse(${morning}, ${morning}.childNodes.length);
+      const fetchNow = window.fetch;
+      window.fetch = async (url, options) => {
+        if (String(url).includes('_api/db/write') && String(options?.body).includes('alpha')) {
+          window.fetch = fetchNow;
+          await new Promise(resolve => { window.releaseSave = resolve; });
+        }
+        return fetchNow(url, options);
+      };
+    })()`);
+    await page.type(' alpha');
+    await page.press('s', mod);
+    await see(`typeof window.releaseSave === 'function'`);
+  }
+
+  it('does not replace another editor\u2019s draft between the read and the first write', T, async () => {
+    await crossings('', async ({ page, see, mod, root, url }) => {
+      const morning = "document.querySelector('#morning')";
+      const path = 'drafts/shared/files/index.html';
+      const before = readDoc(root, 'files/index.html').text;
+      const other = before.replace('opened at seven', 'opens at eight');
+      await holdFirstSave(page, morning, see, mod);
+      const change = await fetch(new URL('_api/db/write', url), {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ client: 'different-editor', writes: [{ op: 'set', path, data: { text: other } }] }),
+      });
+      assert.equal(change.status, 200);
+      await page.evaluate('window.releaseSave()');
+      await see(`document.body.innerText.includes('Someone else changed this page')`);
+      assert.equal(readDoc(root, 'files/index.html').text, before);
+      assert.equal(readDoc(root, path).text, other);
+      assert.ok(await page.evaluate(`${morning}.isContentEditable && ${morning}.textContent.endsWith('alpha')`));
+      await clickOn(page, buttonNamed('Use the page'));
+      await see(`document.body.innerText.includes('Discard your changes')`);
+      await clickOn(page, buttonNamed('Discard'));
+      await see(`!${morning}.isContentEditable && ${morning}.textContent.includes('opens at eight')`);
+      assert.equal(readDoc(root, path).text, other);
+      assert.equal(readDoc(root, 'files/index.html').text, before);
+      return [`HTTP 409: ${new URL('_api/db/write', url)}`];
+    });
+  });
+
+  it('uses the text at each Save keypress even if the previous write is still in flight', T, async () => {
+    await crossings('', async ({ page, see, mod, root }) => {
+      const morning = "document.querySelector('#morning')";
+      const saved = () => readDoc(root, 'files/index.html').text;
+      await holdFirstSave(page, morning, see, mod);
+      await page.type(' beta');
+      await page.press('s', mod);
+      await page.type(' gamma');
+      await page.evaluate('window.releaseSave()');
+      assert.ok(await until(() => saved().includes('alpha beta'), 8500), saved().match(/<p id="morning".+?<\/p>/)?.[0]);
+      assert.doesNotMatch(saved(), /gamma/);
+      await see(`document.activeElement === ${morning} && ${morning}.textContent.endsWith('gamma') && !document.querySelector('[aria-busy=true]')`);
+      await page.press('z', mod);
+      await see(`${morning}.textContent.endsWith('alpha beta')`);
+      await page.press('z', { ...mod, shift: true });
+      await page.press('s', mod);
+      assert.ok(await until(() => saved().includes('alpha beta gamma'), 8500));
+    });
+  });
+
+  it('brings a live value back with Undo when a reader replaces the surrounding text', T, async () => {
+    await crossings('', async ({ page, see, mod }) => {
+      const total = "document.querySelector('#total')";
+      const value = `${total}.querySelector('[data-draw=total]')`;
+      const warning = `[...document.querySelectorAll('[data-toast]')].find(t => t.textContent.includes('Removed a live value. Typed text won\u2019t update with the data.'))`;
+      const action = `[...${warning}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Undo')`;
+      await clickOn(page, buttonNamed('Edit the page'));
+      const box = await page.evaluate(`${total}.getBoundingClientRect().toJSON()`);
+      await page.click(box.left + 20, box.top + box.height / 2);
+      await see(`${total}.isContentEditable`);
+      await page.evaluate(`document.getSelection().selectAllChildren(${total})`);
+      await page.type('New count');
+      await see(`!${value} && ${total}.textContent.includes('New count')`);
+      await see(`!!${warning}`);
+      await clickOn(page, action);
+      await see(`${value}?.textContent === '1200' && document.activeElement === ${total} && !${warning}`);
+      await page.evaluate(`document.getSelection().selectAllChildren(${total})`);
+      await page.press('Backspace');
+      await see(`!${value} && !${warning}`);
+      await page.type('Updated');
+      await see(`!!${warning}`);
+      await page.press('z', mod);
+      await page.press('z', mod);
+      await see(`${value}?.textContent === '1200' && !${warning}`);
+    });
+  });
+
+  it('saves twice while typing, preserving a soft break, the address and the caret across publish echoes', T, async () => {
+    await crossings('', async ({ page, see, mod, root }) => {
+      const morning = "document.querySelector('#morning')";
+      const saved = () => readDoc(root, 'files/index.html').text;
+      await clickOn(page, buttonNamed('Edit the page'));
+      await clickOn(page, `${morning}.querySelector('i')`);
+      await see(`${morning}.isContentEditable`);
+      await page.evaluate(`document.getSelection().collapse(${morning}, ${morning}.childNodes.length)`);
+      await page.press('Enter', { shift: true });
+      await page.type('More https://example.org/test ');
+      await page.press('s', mod);
+      assert.ok(await until(() => saved().includes('<br>More <a href="https://example.org/test"'), 8500));
+      await see(`document.activeElement === ${morning}`);
+      await page.type('again');
+      await page.press('s', mod);
+      assert.ok(await until(() => saved().includes('</a> again</p>'), 8500));
+      assert.doesNotMatch(saved(), /contenteditable|data-dash-(?:ibeam|words|lift)/);
+      await see(`document.activeElement === ${morning} && !document.querySelector('[aria-busy=true]')`);
+      await page.press('z', mod);
+      await see(`!${morning}.textContent.includes('again') && !!${morning}.querySelector('a')`);
+      await page.press('z', { ...mod, shift: true });
+      await see(`${morning}.textContent.includes('again')`);
+    });
+  });
+
+  it('validates typed link addresses, lets Tab reach Save link and returns focus to the selected text', T, async () => {
+    await crossings('', async ({ page, see, mod }) => {
+      const morning = "document.querySelector('#morning')";
+      await clickOn(page, buttonNamed('Edit the page'));
+      await clickOn(page, `${morning}.querySelector('i')`);
+      await see(`${morning}.isContentEditable`);
+      await page.evaluate(`document.getSelection().setBaseAndExtent(${morning}.firstChild, 0, ${morning}.firstChild, 8)`);
+      await page.press('k', mod);
+      await see("document.activeElement.getAttribute('aria-label') === 'Link URL'");
+      await page.type('hello@example.org');
+      await page.press('Enter');
+      await see("document.querySelector('[data-link-mode] [role=alert]')?.textContent.includes('https://example.com')");
+      await page.evaluate('document.activeElement.select()');
+      await page.type('example.org/walks');
+      await page.press('Tab');
+      await see("document.activeElement.getAttribute('aria-label') === 'Save link'");
+      await page.press('Enter');
+      await see(`document.activeElement === ${morning} && ${morning}.querySelector('a')?.href === 'https://example.org/walks'`);
+      assert.equal(await page.evaluate(`${morning}.querySelector('a').textContent`), 'The caf\u00e9');
+    });
+  });
+
+  it('follows another reader across panels, protects a busy field and releases on Escape or touch', T, async () => {
+    const { createTypeServer } = await import('../packages/type-server/src/index.ts');
+    const server = createTypeServer({
+      secret: 'room-test', idleMs: 0, assetsDir: path.join(typePath(TYPE), 'scripts'), viewerName: 'Ari',
+      lanAddresses: () => [], isLocal: req => !req.headers['x-test-guest'],
+    });
+    const menu = `document.querySelector('[data-tour="people"]')`;
+    const lead = `document.querySelector('[data-tour="invite"]')`;
+    const pick = `document.querySelector('[data-tour="choose"]')`;
+    const message = `document.querySelector('[data-tour="notice"]')`;
+    const page = `document.querySelector('.dash-main')`;
+    const counts = `document.querySelector('#breakdown')?.hidden === false`;
+    const see = async (tab, test) => assert.ok(await tab.waitFor(test, 9000), test);
+    const openMenu = async tab => {
+      await tab.cdp('Page.bringToFront');
+      await clickOn(tab, menu);
+      await see(tab, pick);
+    };
+    const reader = await launch();
+    let owner, guest;
+    try {
+      const root = path.join(tmpDir('data-tour'), 'dashboard');
+      fs.cpSync(path.resolve(fixtures, '../../test-artifacts/data/crossings'), root, { recursive: true });
+      await server.listen();
+      const opened = await server.open({ root, type: TYPE, title: 'Bikes' });
+      const shared = await fetch(new URL('/__open-artifacts/share', opened.url), {
+        method: 'POST', headers: { authorization: 'Bearer room-test', 'content-type': 'application/json' },
+        body: JSON.stringify({ id: opened.id, lan: true }),
+      });
+      assert.equal(shared.status, 200);
+      const { links } = await shared.json();
+      owner = await browser.load(opened.url, { ready: `document.querySelector('#total strong')?.textContent === '1200'` });
+      guest = await reader.load('about:blank');
+      await guest.cdp('Network.setExtraHTTPHeaders', { headers: { 'x-test-guest': '1' } });
+      await guest.cdp('Page.navigate', { url: new URL(new URL(links.viewer.url).pathname, opened.url).href });
+      await see(guest, `document.querySelector('input[name=name]')`);
+      await guest.evaluate(`document.querySelector('[name=name]').value = 'Vic'; document.querySelector('form').requestSubmit()`);
+      await see(guest, menu);
+      await see(owner, menu);
+      for (const tab of [owner, guest]) {
+        await tab.evaluate(`document.querySelector('#breakdown').style.minHeight = '2800px'`);
+      }
+      await openMenu(guest);
+      assert.equal(await guest.evaluate(lead), null, 'a viewer could invite everyone');
+      // Hold the exit animation open so Escape reaches the selected person before focus moves back.
+      const popup = `${pick}?.closest('[role="menu"]')`;
+      await guest.evaluate(`${popup}.animate([{ opacity: 1 }, { opacity: 0 }], 100).pause()`);
+      await clickOn(guest, pick);
+      await see(guest, `${menu}?.getAttribute('aria-label')?.includes('Following Ari')`);
+      await owner.evaluate(`document.getElementById('figures').click(); ${page}.scrollTop = (${page}.scrollHeight - ${page}.clientHeight) * .6`);
+      await see(guest, counts);
+      await see(guest, `Math.abs(${page}.scrollTop / (${page}.scrollHeight - ${page}.clientHeight) - .6) < .02`);
+      for (const ime of [{ keyCode: 229 }, { isComposing: true }]) {
+        assert.ok(await guest.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'Escape', ...${JSON.stringify(ime)}, composed: true, cancelable: true, bubbles: true
+        }))`), 'Escape closing the input method should leave the guide in control');
+      }
+      await see(guest, `!!document.querySelector('[data-tour="frame"]')`);
+      assert.ok(await guest.evaluate(`${popup}?.hasAttribute('data-closed') && document.activeElement === ${pick}`));
+      await guest.press('Escape');
+      await see(guest, `!document.querySelector('[data-tour="frame"]')`);
+      await guest.evaluate(`${popup}?.getAnimations().forEach(animation => animation.finish())`);
+      await see(guest, `!${pick}`);
+
+      // An open menu still gets the first Escape. The next one ends the tour.
+      await openMenu(guest);
+      await clickOn(guest, pick);
+      await see(guest, `!${pick} && ${menu}?.getAttribute('aria-label')?.includes('Following Ari')`);
+      await openMenu(guest);
+      await guest.press('Escape');
+      await see(guest, `!${pick}`);
+      assert.ok(await guest.evaluate(`!!document.querySelector('[data-tour="frame"]')`));
+      assert.ok(await guest.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Escape', repeat: true, bubbles: true, cancelable: true
+      }))`), 'holding the key after closing the menu ended the tour');
+      await guest.press('Escape');
+      await see(guest, `!document.querySelector('[data-tour="frame"]')`);
+      await guest.evaluate(`(() => {
+        const field = document.createElement('input');
+        field.id = 'typing';
+        document.getElementById('breakdown').prepend(field);
+        field.focus();
+      })()`);
+      await guest.type('Keep this');
+      await owner.evaluate(`document.getElementById('story').click()`);
+      await openMenu(owner);
+      await clickOn(owner, lead);
+      await see(guest, message);
+      assert.equal(await guest.evaluate(counts), true);
+      assert.deepEqual(await guest.evaluate('[document.activeElement.id, document.activeElement.value]'), ['typing', 'Keep this']);
+      await guest.cdp('Page.bringToFront');
+      await clickOn(guest, `${message}.querySelector('button:last-of-type')`);
+      await see(guest, `!${message}`);
+      await owner.cdp('Page.bringToFront');
+      await clickOn(owner, `${message}.querySelector('button')`);
+      await see(owner, `!${message}`);
+      await openMenu(owner);
+      await clickOn(owner, lead);
+      await see(guest, message);
+      await guest.cdp('Page.bringToFront');
+      await clickOn(guest, `${message}.querySelector('button')`);
+      await see(guest, `!document.querySelector('#report').hidden && !${message}`);
+      await see(owner, `${message}?.textContent.includes('1 person is following you')`);
+      await guest.evaluate(`window.dispatchEvent(new Event('touchstart'))`);
+      await see(guest, `${menu}?.getAttribute('aria-label') === 'Here now' && ${message}?.querySelector('button')`);
+      await see(owner, `${message}?.textContent.includes('You asked everyone to follow')`);
+      await owner.evaluate(`document.getElementById('figures').click()`);
+      await owner.cdp('Page.bringToFront');
+      await clickOn(owner, `${message}.querySelector('button')`);
+      await see(guest, `!document.querySelector('[data-tour="frame"]')`);
+      assert.equal(await guest.evaluate(counts), false);
+      assert.deepEqual(owner.problems, []);
+      assert.deepEqual(guest.problems, []);
+    } finally {
+      await reader.close();
+      await owner?.close();
+      await server.stop();
+    }
+  });
+
+  it('isolates an editing frame from its parent tab and respects a host requesting a read-only view', T, async () => {
+    const { createTypeServer } = await import('../packages/type-server/src/index.ts');
+    const server = createTypeServer({
+      secret: 'edit-frame', idleMs: 0, assetsDir: path.join(typePath(TYPE), 'scripts'), viewerName: 'Mira', lanAddresses: () => [],
+    });
+    let host;
+    try {
+      const root = path.join(tmpDir('data-edit-frame'), 'dashboard');
+      writeTryingDashboard(root);
+      await server.listen();
+      const { url } = await server.open({ root, type: TYPE, title: 'Saves' });
+      host = await browser.load(new URL('/', url).href, { ready: 'document.readyState === "complete"', ignore: [/\/favicon\.ico$/] });
+      const load = async mode => {
+        await host.evaluate(`(() => {
+          document.body.replaceChildren();
+          sessionStorage.setItem('report', 'outer');
+          const frame = document.createElement('iframe');
+          frame.dataset.embedMode = ${JSON.stringify(mode)};
+          frame.src = ${JSON.stringify(url)};
+          frame.style.cssText = 'width:800px;height:580px';
+          document.body.append(frame);
+        })()`);
+        assert.ok(await host.waitFor(`document.querySelector('iframe')?.contentWindow?.__writes`, 10000));
+      };
+      await load('edit');
+      const child = `document.querySelector('iframe').contentWindow`;
+      const html = `${child}.document.documentElement`;
+      assert.ok(await host.evaluate(`${html}.hasAttribute('data-embed-editor')`));
+      assert.deepEqual(JSON.parse(await answered(host)), { own: 'ok', team: 'ok' });
+      const stored = await host.evaluate(`(() => {
+        const tab = ${child}.sessionStorage;
+        const before = tab.getItem('report');
+        tab.setItem('report','inner');
+        const read = tab.getItem('report');
+        tab.clear();
+        return [before, read, tab.length, sessionStorage.getItem('report')];
+      })()`);
+      assert.deepEqual(stored, [null, 'inner', 0, 'outer']);
+      assert.equal(await host.evaluate(`!!${child}.document.querySelector('.dash-toolbar')`), true);
+      await host.evaluate(`${html}.dispatchEvent(new PointerEvent('pointerenter', { pointerType:'mouse' }))`);
+      assert.equal(await host.evaluate(`${html}.dataset.embedEditor`), '');
+      await host.evaluate(`window.focus();${html}.dispatchEvent(new PointerEvent('pointerleave'))`);
+      assert.ok(await host.waitFor(`${html}.dataset.embedEditor === 'away'`, 3000));
+      await load('view');
+      assert.deepEqual(JSON.parse(await answered(host)), { own: 'This embedded dashboard is view-only.', team: 'This embedded dashboard is view-only.' });
+      assert.equal(await host.evaluate(`!!${child}.document.querySelector('.dash-toolbar')`), false);
+      assert.deepEqual(host.problems, []);
+    } finally {
+      await host?.close();
+      await server.stop();
+    }
+  });
+
   it('lets a commenter’s page save to their own folder only, and a viewer’s page nowhere', T, async () => {
     const { createTypeServer } = await import('../packages/type-server/src/index.ts');
     const server = createTypeServer({
@@ -390,16 +1603,18 @@ describe(`${TYPE} in a browser`, { skip: skip() || browserSkip }, () => {
     }
   });
 
-  it('shows a dashboard framed through the Shell at #view-inline read only, with no bar', T, async () => {
+  async function withDataShell(run) {
     const overrides = {
       OPEN_ARTIFACTS_HOME: tmpDir('data-daemon'),
       OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('data-shell-state'),
       OPEN_ARTIFACTS_USER_TYPES: tmpDir('data-user-types'),
       OPEN_ARTIFACTS_BROWSER: 'none',
+      OPEN_ARTIFACTS_CONNECTORS: writeTestConnectors(tmpDir('data-shell-connectors')),
+      OPEN_ARTIFACTS_USER: 'Mira',
     };
     const previous = Object.fromEntries(Object.keys(overrides).map(key => [key, process.env[key]]));
     Object.assign(process.env, overrides);
-    let daemon, shell, host, framed;
+    let daemon;
     try {
       const { startDaemon } = await import('../packages/daemon/src/daemon.ts');
       const { api, readDaemon } = await import('../packages/daemon/src/client.ts');
@@ -407,13 +1622,107 @@ describe(`${TYPE} in a browser`, { skip: skip() || browserSkip }, () => {
       const state = await readDaemon();
       const made = await api(state, 'tools.call', {
         name: 'Artifact', arguments: { action: 'publish', type_url: `open-artifacts://type/${TYPE}`, title: 'Saves' },
-        caller: { harness: 'e2e', session: 'data-inline', workspace: tmpDir('data-workspace') },
+        caller: { harness: 'e2e', session: 'data-shell', workspace: tmpDir('data-workspace') },
       });
       assert.equal(made.error, undefined, JSON.stringify(made.error));
       const id = made.url.split('/').at(-1);
       const root = daemon.store.require(id).root;
+      await run(root, `${state.url}/a/${id}`);
+    } finally {
+      await daemon?.close();
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  }
+
+  it('starts and stops a request to follow from the Shell people menu', T, () => withDataShell(async (root, url) => {
+    writeDoc(root, 'dash/meta', { title: 'Morning' });
+    writeDoc(root, 'files/index.html', { text: '<main><h1 id="title">Good morning</h1></main>' });
+    const page = { ready: "document.querySelector('#dash-root #title')", timeout: 30000 };
+    const peers = `document.querySelector('[data-peers]')`;
+    const choice = text => `[...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === ${JSON.stringify(text)})`;
+    let first, second;
+    try {
+      first = await browser.load(url, page);
+      second = await browser.load(url, page);
+      const notice = `document.querySelector('[data-tour="notice"]')`;
+      await first.cdp('Page.bringToFront');
+      await clickOn(first, peers);
+      const other = `document.querySelector('[data-follow="off"]')`;
+      const peopleMenu = `document.querySelector('[role="menu"]:has([data-follow])')`;
+      // Keep both the selected row and its menu mounted while the editor acknowledges the command.
+      const active = `${peers}?.getAttribute('aria-label')?.startsWith('Following ')`;
+      assert.ok(await first.waitFor(other, 5000));
+      await first.evaluate(`${peopleMenu}.animate([{ opacity: 1 }, { opacity: 0 }], 100).pause()`);
+      await clickOn(first, other);
+      assert.ok(await first.waitFor(active, 5000), 'the Shell did not follow the other tab');
+      assert.ok(await first.evaluate(`${peopleMenu} && document.activeElement?.closest('[role=menu][data-closed]') === ${peopleMenu}`));
+      await first.press('Escape');
+      assert.ok(await first.waitFor(`${peers} && !${active}`, 5000), 'Escape was lost while the people menu was closing');
+      await first.evaluate(`${peopleMenu}?.getAnimations().forEach(animation => animation.finish())`);
+      assert.ok(await first.waitFor(`${peers} && !${peopleMenu}`, 5000));
+
+      await clickOn(first, peers);
+      await clickOn(first, choice('Follow me'));
+      assert.ok(await first.waitFor(`${notice}?.innerText.includes('1 person is following you')`, 10000));
+      await clickOn(first, peers);
+      await clickOn(first, choice('Turn off Follow me'));
+      assert.ok(await until(async () => !(await first.evaluateAll(`Boolean(${notice})`)).includes(true), 5000));
+      assert.deepEqual(first.problems, []);
+      assert.deepEqual(second.problems, []);
+    } finally {
+      await second?.close();
+      await first?.close();
+    }
+  }));
+
+  it('opens Sources from Share and asks before publishing a coeditor\u2019s draft', T, () => withDataShell(async (root, url) => {
+    writeDoc(root, 'dash/meta', { title: 'Reports' });
+    writeDoc(root, 'dash/settings', { autoPublish: false });
+    writeDoc(root, 'datasets/total', {
+      title: 'Sales', source: { kind: 'call', connector: 'sales', tool: 'run_sql', args: { query: 'select * from orders' } },
+    });
+    const page = title => ({ text: `<main><h1 id="heading">${title}</h1><p id="sales" data-source="total"></p></main>
+<script>dash.onData(() => { document.querySelector('#sales').textContent = dash.data('total').status; });</script>` });
+    writeDoc(root, 'files/index.html', page('Live'));
+    const share = `document.querySelector('header button[aria-label="Share"]')`;
+    const warning = `[...document.querySelectorAll('[role="note"]')].find(n => n.querySelector('button'))`;
+    const action = `${warning}?.querySelector('button')`;
+    let shell;
+    try {
+      shell = await browser.load(url, { ready: "document.querySelector('#sales')?.textContent === 'ok'", timeout: 30000 });
+      await clickOn(shell, share);
+      assert.ok(await shell.waitFor(`${action}?.textContent === 'See sources'`, 5000), 'the Share panel did not mention connector access');
+      await clickOn(shell, action);
+      assert.ok(await shell.waitFor(`document.querySelector('[data-run-as="sales"]')`, 5000), 'the shortcut did not show the connector');
+      const app = (await shell.evaluateAll("document.querySelector('#dash-root #sales') ? location.href : null")).find(Boolean);
+      const writes = [
+        { op: 'set', path: 'drafts/shared', data: { v: 1, kind: 'edit', by: 'peer', editors: { peer: true }, at: Date.now(), base: '' } },
+        { op: 'set', path: 'drafts/shared/files/index.html', data: page('Draft') },
+      ];
+      const changed = await fetch(new URL('_api/db/write', app), {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: 'coeditor', writes }),
+      });
+      assert.equal(changed.status, 200);
+      assert.ok(await shell.waitFor("document.querySelector('#heading')?.textContent === 'Draft'", 15000));
+      await clickOn(shell, share);
+      assert.ok(await shell.waitFor(`${action}?.textContent === 'Publish' && ${warning}?.textContent.includes('unpublished changes')`, 5000));
+      await clickOn(shell, action);
+      assert.ok(await shell.waitFor(`[...document.querySelectorAll('[role="dialog"]')].some(node => node.innerText.includes('Publish this draft?'))`, 5000));
+      assert.deepEqual(readDoc(root, 'files/index.html'), page('Live'));
+      assert.deepEqual(shell.problems, []);
+    } finally {
+      await shell?.close();
+    }
+  }));
+
+  it('shows a dashboard framed through the Shell at #view-inline read only, with no bar', T, () => withDataShell(async (root, url) => {
+    let shell, host, framed;
+    try {
       writeTryingDashboard(root);
-      const address = `${state.url}/a/${id}#view-inline`;
+      const address = `${url}#view-inline`;
       const shareButton = `Boolean(document.querySelector('header button[aria-label="Share"]'))`;
       const inline = `document.documentElement.classList.contains('dash-inline-view')`;
 
@@ -435,20 +1744,15 @@ describe(`${TYPE} in a browser`, { skip: skip() || browserSkip }, () => {
       assert.deepEqual((await framed.evaluateAll(shareButton)).filter(Boolean), []);
       assert.deepEqual(JSON.parse(await answered(framed)), { own: 'This embedded dashboard is view-only.', team: 'This embedded dashboard is view-only.' });
       assert.equal(fs.existsSync(path.join(root, 'db', 'data')), false);
-      assert.ok((await framed.evaluateAll(`location.pathname === ${JSON.stringify(`/a/${id}`)} && location.hash`)).includes('#view-inline'));
+      assert.ok((await framed.evaluateAll(`location.pathname === ${JSON.stringify(new URL(url).pathname)} && location.hash`)).includes('#view-inline'));
       assert.equal(await pageHash(framed), '#view-inline');
       assert.deepEqual(framed.problems, []);
     } finally {
       await framed?.close();
       await host?.close();
       await shell?.close();
-      await daemon?.close();
-      for (const [key, value] of Object.entries(previous)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
     }
-  });
+  }));
 
   it('gives a page the token names of the dashboards on claude.ai, as its own tokens in light, dark and under a look', T, async () => {
     // A page brought over from claude.ai writes --cds-* and --font-anthropic-* (its spacing, sizes, chart and popover
@@ -952,6 +2256,8 @@ describe(`${TYPE} in a browser`, { skip: skip() || browserSkip }, () => {
       assert.equal(fs.existsSync(docPath(root, 'drafts/shared/files/index.html')), false, 'the discarded change is still in the draft');
       assert.ok(await page.waitFor(button('Published'), 10000), 'no Published menu once the draft is gone');
 
+      assert.ok(await page.waitFor(`document.activeElement.closest('[data-dash-sources]')`, 5000), 'confirming lost the keyboard focus');
+
       // History lists the discarded draft; its Restore puts the change back in the draft.
       await page.evaluateAll(`${button('History')}?.click()`);
       const restore = `document.querySelector('[data-draft] button[aria-label^="Restore the draft from "]')`;
@@ -987,6 +2293,29 @@ describe(`${TYPE} in a browser`, { skip: skip() || browserSkip }, () => {
       assert.ok(await until(() => fs.existsSync(docPath(root, 'dash/settings')) && readDoc(root, 'dash/settings').autoPublish === false, 10000), 'turning Auto-publish off wrote nothing');
       assert.ok(await page.waitFor(`${auto}?.getAttribute('aria-checked') === 'false'`, 5000), 'the menu closed, or the switch did not turn off');
       await page.press('Escape');
+
+      // A contributor can have gone offline by the time someone publishes the draft.
+      await guest.close();
+      guest = undefined;
+      const { participants } = await (await fetch(new URL('_api/participants', opened.url))).json();
+      const contributor = participants.find(({ name }) => name === 'Vic');
+      assert.ok(contributor);
+      const head = readDoc(root, 'drafts/shared');
+      const changes = [
+        { op: 'set', path: 'drafts/shared', data: { ...head, editors: { [contributor.id]: true, absent: true, unknown: true } } },
+        { op: 'set', path: 'drafts/shared/files/index.html', data: titled('Pending') },
+      ];
+      const changed = await fetch(new URL('_api/db/write', opened.url), {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: 'coeditor', writes: changes }),
+      });
+      assert.equal(changed.status, 200);
+      assert.ok(await showing(page, 'Pending'));
+      await clickOn(page, button('Publish'));
+      const question = `[...document.querySelectorAll('[role="dialog"]')].find(node => node.textContent.includes('Publish this draft?'))`;
+      assert.ok(await page.waitFor(`${question}?.innerText.includes('Vic and someone else')`, 5000), 'the dialog omitted an offline editor');
+      await page.press('Escape');
+      assert.ok(await page.waitFor(`!${question}`, 5000));
+      assert.equal(readDoc(root, 'files/index.html').text, titled('Draft').text);
       assert.deepEqual(page.problems, []);
     } finally {
       await guest?.close();
@@ -1276,9 +2605,9 @@ describe(`${TYPE} in a browser`, { skip: skip() || browserSkip }, () => {
       assert.ok(await page.waitFor(`document.querySelector('[data-dash-pencil]')`, 10000), 'a dashboard with a page offers no pencil');
 
       // Corners typed past its top is held there, and that is read out.
-      await page.evaluate(`document.querySelector('button[aria-label="Design"]').click()`);
+      await page.evaluate(`document.querySelector('button[aria-label="Properties"]').click()`);
       const field = `document.querySelector('input[aria-label="Corners"]')`;
-      assert.ok(await page.waitFor(field, 10000), 'the Design panel has no Corners field');
+      assert.ok(await page.waitFor(field, 10000), 'the Properties panel has no Corners field');
       await page.evaluate(`(() => { const input = ${field}; input.focus(); input.select(); })()`);
       await page.type('40');
       await page.press('Enter');
@@ -1608,14 +2937,26 @@ dash.draw('no-filter', el => { const d = dash.data('signups_count'); el.textCont
     try {
       const root = path.join(tmpDir('data-shared'), 'dashboard');
       writeDoc(root, 'dash/meta', { title: 'Shared' });
+      writeDoc(root, 'dash/params', { region: 'North' });
       writeDoc(root, 'datasets/orders', {
         title: 'North orders',
-        source: { kind: 'call', connector: 'sales', tool: 'run_sql', args: { query: "select * from orders where region = 'North'" } },
+        source: {
+          kind: 'call', connector: 'sales', tool: 'run_sql',
+          args: { query: "select * from orders where region = '{{region}}' or region = '{{region}}'" },
+          langs: { query: 'sql' },
+          rules: { region: { type: 'string', description: 'Choose an area', enum: ['North', 'South'] } },
+        },
       });
-      writeDoc(root, 'files/index.html', { text: '<main><h1>Orders</h1><p id="orders" data-source="orders">—</p></main>\n<script src="app.js"></script>\n' });
+      writeDoc(root, 'datasets/old', {
+        title: 'Old report',
+        source: { kind: 'call', connector: 'sales', tool: 'retired_report', args: {} },
+      });
+      writeDoc(root, 'files/index.html', { text: '<main><h1>Orders</h1><p id="orders" data-source="orders">\u2014</p><p data-source="old"></p></main>\n<script src="app.js"></script>\n' });
       writeDoc(root, 'files/app.js', {
         text: `dash.onData(() => {
   const orders = dash.data('orders');
+  const old = dash.data('old');
+  window.__oldReport = old.status === 'loading' ? null : old;
   window.__orders = orders.status === 'ok' ? String(orders.rows.length) : orders.status;
   document.getElementById('orders').textContent = window.__orders;
 });
@@ -1644,16 +2985,51 @@ dash.draw('no-filter', el => { const d = dash.data('signups_count'); el.textCont
       await owner.evaluate(`document.querySelector('[data-dash-sources] button').click()`);
       const trigger = `document.querySelector('[data-run-as="sales"]')`;
       assert.ok(await owner.waitFor(trigger, 10000), 'the sales group has no Load data using');
-      assert.equal(await owner.evaluate(`${trigger}.getAttribute('aria-label')`), 'sales: Load data using Each viewer');
+      assert.equal(await owner.evaluate(`${trigger}.textContent.trim()`), 'Each viewer');
+      assert.equal(await owner.evaluate(`${trigger}.getAttribute('aria-label')`), 'sales: Load data using Their access');
+      await clickOn(owner, `document.querySelector('[aria-label="About sources"]')`);
+      const sharing = `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.includes('Live sharing'))`;
+      await clickOn(owner, sharing, 'Live sharing');
+      assert.ok(await owner.waitFor(`document.querySelector('[role="dialog"]')?.innerText.includes('filter values')`, 5000));
+      await owner.press('Escape');
+      assert.ok(await owner.waitFor(`!document.querySelector('[role="dialog"]')`, 5000));
       await clickOn(owner, trigger);
-      const yours = `[...document.querySelectorAll('[role="menuitemcheckbox"]')].find(item => item.textContent.startsWith('Your access'))`;
+      assert.ok(await owner.waitFor(`document.querySelector('[role="menu"]')?.innerText.includes('full results')`, 5000));
+      const choice = label => `[...document.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent.startsWith('${label}'))`;
+      const yours = choice('Your access');
+      const theirs = choice('Their access');
+      assert.equal(await owner.evaluate(`${theirs}.getAttribute('aria-checked')`), 'true');
+      assert.ok(await owner.evaluate(`${yours}.innerText.includes('your connector access')`));
       await clickOn(owner, yours, 'Your access');
-      assert.ok(await owner.waitFor(`document.querySelector('[data-share-line]')?.textContent === 'You’re sharing access to 1 query.'`, 15000), 'the owner’s page does not say it shares');
+      assert.ok(await owner.waitFor(`document.querySelector('[data-share-line]')?.textContent === 'You\u2019re sharing access to 2 queries.'`, 15000), 'the owner\u2019s page does not say it shares');
       const mark = () => (fs.existsSync(docPath(root, 'dash/settings')) ? readDoc(root, 'dash/settings').shared?.sales : undefined);
       assert.ok(await until(mark, 15000), 'the share was not saved in dash/settings');
       assert.deepEqual({ ...mark(), at: 0 }, { id: 'owner', name: 'Ada Lovelace', at: 0 });
       // The owner's page loads the query through the share as well.
       assert.ok(await until(async () => (await shown(owner)) === '4', 30000), `the owner’s page shows ${await shown(owner)}`);
+      // Repeated blanks have one entry showing the current value. Only the editor reveals the entire rule.
+      const north = `document.querySelector('[data-source-row][aria-label^="North orders"]')`;
+      const panel = `document.querySelector('section[aria-label="Sources"]')`;
+      await clickOn(owner, north);
+      const query = `[...${panel}.querySelectorAll('button')].find(b => b.textContent.startsWith('Query') && b.textContent.includes('1 parameter'))`;
+      assert.ok(await owner.waitFor(query, 5000));
+      await clickOn(owner, query);
+      const parameter = `${panel}.querySelector('[data-filter-name="region"]')`;
+      assert.ok(await owner.waitFor(`${parameter}?.innerText.includes('Choose an area')`, 5000), 'no filter description');
+      assert.match(await owner.evaluate(`${parameter}.innerText`), /North/);
+      assert.equal(await owner.evaluate(`${panel}.querySelectorAll('[data-filter-name]').length`), 1);
+      assert.match(await owner.evaluate(`${panel}.innerText`), /Viewers can change these values/);
+      await owner.evaluate(`${parameter}.focus()`);
+      assert.ok(await owner.waitFor(`${panel}.querySelectorAll('[data-filter-ref="region"][data-active]').length === 2`, 3000));
+      await clickOn(owner, `document.querySelector('[aria-label="Edit North orders"]')`);
+      const dialog = `document.querySelector('[role="dialog"]')`;
+      const rules = `[...${dialog}.querySelectorAll('button')].find(b => b.textContent === 'Show rules')`;
+      assert.ok(await owner.waitFor(`${dialog} && ${rules}`, 5000));
+      await clickOn(owner, rules);
+      assert.ok(await owner.waitFor(`${dialog}.innerText.includes('South') && ${dialog}.innerText.includes('Hide rules')`, 3000));
+      await owner.press('Escape');
+      assert.ok(await owner.waitFor(`!${dialog}`, 5000));
+      await clickOn(owner, `document.querySelector('[aria-label="Back to Sources"]')`);
       // The approval stays beside the connectors, out of the dashboard's folder.
       assert.ok(fs.existsSync(path.join(path.dirname(connectors), 'connector-shares.json')));
       assert.equal(fs.readdirSync(root, { recursive: true }).some(name => String(name).includes('connector-shares')), false);
@@ -1662,6 +3038,60 @@ dash.draw('no-filter', el => { const d = dash.data('signups_count'); el.textCont
       // A page in a tab behind another draws nothing new, so the viewer's comes to the front.
       await guest.cdp('Page.bringToFront');
       assert.ok(await until(async () => (await shown(guest)) === '4', 30000), `the viewer’s page shows ${await shown(guest)}`);
+
+      // A reader may choose another allowed value without changing the owner's filter or the template.
+      await guest.evaluateAll("typeof dash === 'object' && typeof window.__orders === 'string' && dash.setParams({ region: 'South' })");
+      assert.ok(await until(async () => (await guest.evaluateAll("typeof dash === 'object' && dash.data('orders')?.rows?.[0]?.region")).includes('South'), 10000));
+      assert.ok((await owner.evaluateAll("typeof dash === 'object' && dash.data('orders')?.rows?.[0]?.region")).includes('North'));
+
+      // The owner can fix the missing tool. The guest sees the reason to wait, without the server's diagnostic.
+      const report = async page => (await page.evaluateAll('window.__oldReport ?? null')).find(Boolean);
+      for (const who of [owner, guest]) {
+        const expected = who === guest ? 'Paused until Ada Lovelace updates the query.' : 'Ask the agent to update the query.';
+        assert.ok(await until(async () => (await report(who))?.message?.includes(expected), 10000), JSON.stringify(await report(who)));
+        const old = await report(who);
+        assert.equal(old.status, who === guest ? 'declined' : 'error');
+        assert.doesNotMatch(JSON.stringify(old), /retired_report|unknown tool/i);
+        if (who === guest) await guest.evaluate(`document.querySelector('[data-dash-sources] button').click()`);
+        const oldRow = `[...document.querySelectorAll('[data-source-row]')].find(b => b.textContent.includes('Old report'))`;
+        assert.ok(await who.waitFor(oldRow, 5000));
+        await who.evaluate(`${oldRow}.click()`);
+        assert.ok(await who.waitFor(`document.querySelector('section[aria-label="Sources"]')?.innerText.includes(${JSON.stringify(expected)})`, 5000));
+      }
+
+      // Changing the query in the file cannot extend an existing approval, even while its previous answer is cached.
+      const before = mark().at;
+      const data = readDoc(root, 'datasets/orders');
+      data.source.args = { query: 'select * from orders' };
+      const change = await fetch(new URL('_api/db/write', opened.url), {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ client: 'other-editor', writes: [{ op: 'set', path: 'datasets/orders', data }] }),
+      });
+      assert.equal(change.status, 200, await change.text());
+      assert.ok(await until(async () => (await shown(guest)) === 'declined', 10000), `the guest sees ${await shown(guest)} before approval`);
+      await owner.cdp('Page.bringToFront');
+      await clickOn(owner, `document.querySelector('[aria-label="Back to Sources"]')`);
+      const approve = `document.querySelector('[data-source-group] [role="note"] button')`;
+      assert.ok(await owner.waitFor(approve, 5000), 'the owner cannot approve a changed query');
+      assert.equal(mark().at, before);
+      await clickOn(owner, approve);
+      assert.ok(await until(() => mark()?.at > before, 10000), 'approving the change did not save a new share');
+      assert.ok(await until(async () => (await shown(owner)) === '16', 10000), `owner after approval: ${await shown(owner)}`);
+      await guest.cdp('Page.bringToFront');
+      assert.ok(await until(async () => (await shown(guest)) === '16', 10000), `guest after approval: ${await shown(guest)}`);
+      await clickOn(guest, `document.querySelector('[aria-label="Back to Sources"]')`);
+      await clickOn(guest, trigger);
+      assert.ok(await guest.waitFor(`${choice('Ada Lovelace\u2019s access')}?.getAttribute('aria-checked') === 'true'`, 5000));
+      assert.equal(await guest.evaluate(`${theirs}.getAttribute('aria-disabled')`), 'true');
+      await guest.press('Escape');
+      await owner.cdp('Page.bringToFront');
+      await clickOn(owner, trigger);
+      assert.ok(await owner.waitFor(`${yours}?.getAttribute('aria-checked') === 'true'`, 5000));
+      await clickOn(owner, theirs, 'Their access');
+      assert.ok(await until(() => !mark(), 10000), 'the menu did not revoke access');
+      await guest.cdp('Page.bringToFront');
+      assert.ok(await until(async () => (await shown(guest)) === 'declined', 15000), 'the stopped share left a result on the guest page');
+      assert.ok((await guest.evaluateAll("typeof dash === 'object' && dash.data('orders').rows.length")).includes(0));
     } finally {
       await owner?.close();
       await guest?.close();

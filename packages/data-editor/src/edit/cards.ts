@@ -36,7 +36,7 @@ export interface CardMoverInput {
 }
 
 export interface CardMover {
-  press(event: CardPressEvent, target: EventTarget | null, selectOnClick: boolean): void;
+  press(event: CardPressEvent, target: EventTarget | null, selectOnClick: boolean, tapped?: () => void): void;
   canStep(element: Element, step: number): boolean;
   step(element: Element, step: number): void;
   remove(element: Element): void;
@@ -228,7 +228,7 @@ export function createCardMover(input: CardMoverInput): CardMover {
   };
 
   return {
-    press(event, target, selectOnClick) {
+    press(event, target, selectOnClick, tapped) {
       if (!event.isTrusted || event.button !== 0 || !(target instanceof HTMLElement) || draft.storedOf(target) === null) return;
       endPress(false);
       event.preventDefault();
@@ -253,8 +253,12 @@ export function createCardMover(input: CardMoverInput): CardMover {
         lift?.follow(move.clientX, move.clientY);
       });
       listen('pointerup', () => {
-        if (lift === null && selectOnClick) input.select(target);
+        const tappedGrip = lift === null && selectOnClick;
         endPress(true);
+        if (tappedGrip) {
+          input.select(target);
+          tapped?.();
+        }
       });
       listen('pointercancel', () => endPress(false));
       listen('keydown', (key) => {

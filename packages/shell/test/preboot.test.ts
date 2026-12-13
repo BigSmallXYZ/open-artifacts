@@ -227,6 +227,10 @@ describe('preboot helpers', () => {
     assert.equal(barHeight({ type: 'design' }, `${at}?toolbar=0`, false), 0);
     assert.equal(barHeight({ type: 'slides' }, `${at}#view-inline`, true), 0);
     assert.equal(barHeight({ type: 'data' }, `${at}#view-inline`, true), 0);
+    assert.equal(barHeight({ type: 'data' }, `${at}#view-pieces`, true), 0);
+    assert.equal(barHeight({ type: 'data' }, `${at}#monthly-2`, true), 0);
+    assert.equal(barHeight({ type: 'data' }, `${at}#monthly-2`, false), 48);
+    assert.equal(barHeight({ type: 'data' }, `${at}#settings`, true), 48);
     assert.equal(barHeight({ type: 'slides' }, `${at}#view-inline`, false), 48, 'inline only when framed');
     assert.equal(barHeight({ type: 'design' }, `${at}#view-inline`, true), 48);
   });

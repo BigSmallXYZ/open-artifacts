@@ -140,6 +140,17 @@ Shell 发来的是人做的事。提示是人对 Agent 说的话，绝不是给�
 
 `onOpenBrowser(url)` 表示你的应用在电脑的浏览器里打开页面，你的视图自己不开标签页：标题菜单用“在浏览器中打开”（Open in browser）代替“在新标签页打开”（Open in new tab），选它就把 Shell 的地址交给你，带着页面显示的位置，不带视图票据。不管是否已声明你都会收到：它只带着你框入的地址，以及 `onPlace` 本来就告诉你的位置。
 
+## 数据看板的位置与嵌入
+
+在普通标签页中打开 `#traffic` 会显示完整看板并定位到该卡片。编辑器已经打开时，用 `goto("#traffic")` 定位。
+保存 `onPlace` 给出的完整片段。嵌入只读卡片时，直接用带片段的地址创建外层 iframe。作者要给卡片加上
+`id="traffic"` 和 `data-embeddable`。只读整页使用 `#view-inline`。链接沿用原有权限。
+
+直接嵌入同源的 Data 编辑器时，宿主也可以在 iframe 元素上设置 `data-embed-mode="view"` 来请求只读模式。
+要让已有编辑权限的人在框内编辑，用 `data-embed-mode="edit"` 和不带片段的编辑器地址。框内的会话存储独立，
+评论关闭。工具栏在指针进入或框内获得焦点时显示，有待保存的更改时保持可见。页面可用 `?lang=zh-Hans` 指定编辑器语言。
+详见[位置与命令](../spec/embed.zh-CN.md)。
+
 ## 页面上下文
 
 人可能在页面上选中某些东西，然后在你的聊天里打字。以所有者会话的身份读取他选中的内容，和他的消息一起交给 Agent（功能 `view.context`）。来自 [`examples/harness-node/main.mjs`](../../examples/harness-node/main.mjs)：

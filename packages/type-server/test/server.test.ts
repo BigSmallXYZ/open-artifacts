@@ -407,13 +407,17 @@ describe('type server', () => {
         headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-    const list = (await (await call('/__open-artifacts/actions')).json()) as { actions: { name: string }[] };
+    const list = (await (await call('/__open-artifacts/actions')).json()) as { actions: { name: string; schema: { properties: object } }[] };
     assert.deepEqual(
       list.actions.map((a) => a.name),
       ['check', 'upload', 'context', 'asking', 'snapshot', 'show', 'read', 'update', 'refresh', 'batch', 'widget', 'info', 'export', 'duplicate', 'create', 'read', 'update', 'delete', 'batch', 'export', 'import', 'upgrade'],
     );
     // upgrade is a motion film's alone.
     assert.equal((await call('/__open-artifacts/actions/upgrade', { id: 'x', root, args: { dry_run: true } })).status, 404);
+    const show = list.actions.find((a) => a.name === 'show');
+    assert.ok(show);
+    const { properties } = show.schema;
+    for (const field of ['at', 'in', 'filters', 'boards', 'area', 'done']) assert.ok(Object.hasOwn(properties, field));
     const asking = (await (await call('/__open-artifacts/actions/asking', { id: 'x', root, args: {} })).json()) as { asking: boolean };
     assert.equal(asking.asking, true);
     assert.ok(await stat(join(root, '_agent', 'asking')));
@@ -526,7 +530,7 @@ describe('type server: top-level visits, stale frames and cached editor files', 
   before(async () => {
     dir = await mkdtemp(join(tmpdir(), 'open-artifacts-type-server-frames-'));
     const assets = join(dir, 'assets');
-    for (const type of ['design', 'whiteboard']) {
+    for (const type of ['design', 'whiteboard', 'data']) {
       await mkdir(join(assets, 'editors', type, 'assets'), { recursive: true });
       await writeFile(
         join(assets, 'editors', type, 'index.html'),
@@ -624,6 +628,46 @@ describe('type server: top-level visits, stale frames and cached editor files', 
     assert.equal((await raw(framed(design, 'index.html', own), { 'sec-fetch-dest': 'iframe' })).status, 200);
     // A type without a Shell of its own here shows its page.
     assert.equal((await raw(framed(board, 'index.html', own), document)).status, 200);
+  });
+
+  it('carries dashboard locations to viewers without sharing personal filters', async () => {
+    const root = join(dir, 'Counts');
+    const { pageUrl, id } = await server.open({ root, type: 'data', title: 'Counts' });
+    const post = (route: string, args?: object) => fetch(new URL('/__open-artifacts/' + route, pageUrl), {
+      method: 'POST',
+      headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' },
+      body: JSON.stringify(args ? { id, root, args } : { id, lan: true }),
+    });
+    const { links } = (await (await post('share')).json()) as { links: { viewer: { url: string } } };
+    const joined = await fetch(new URL(new URL(links.viewer.url).pathname, pageUrl), {
+      method: 'POST', redirect: 'manual', headers: { ...guest, 'content-type': 'application/x-www-form-urlencoded' }, body: 'name=Em',
+    });
+    assert.equal(joined.status, 303);
+    const headers = { ...guest, cookie: joined.headers.get('set-cookie')!.split(';')[0]! };
+    const response = await fetch(new URL('_api/events?client=counts-viewer', pageUrl), { headers });
+    const reader = response.body!.getReader();
+    try {
+      await nextEvent(reader, name => name === 'agent');
+      const place = { at: ['traffic'], in: 'breakdown' };
+      const filters = { season: 'winter' };
+      const shown = await post('actions/show', { ...place, filters });
+      assert.equal(shown.status, 200);
+      const { shows } = (await shown.json()) as { shows: { n: number } };
+      assert.deepEqual(shows, { ...place, filters, n: shows.n });
+      const event = await nextEvent(reader, (name, body) => name === 'agent' && Boolean((body as { shows?: object }).shows));
+      assert.deepEqual((event.data as { shows: object }).shows, { ...place, n: shows.n });
+      const session = new URL('_api/session', pageUrl);
+      const state = async (options: RequestInit = {}) => ((await (await fetch(session, options)).json()) as { agent: { shows?: object } }).agent.shows;
+      assert.deepEqual(await state(), shows);
+      assert.deepEqual(await state({ headers }), { ...place, n: shows.n });
+      assert.equal((await post('actions/show', { filters })).status, 200);
+      assert.equal(await state({ headers }), undefined);
+      assert.equal((await post('actions/show', { at: ['card'], filters: { city: {} } })).status, 400);
+      assert.equal((await post('actions/show', { done: true })).status, 200);
+      assert.equal(await state(), undefined);
+    } finally {
+      await reader.cancel();
+    }
   });
 
   it('sends no guest to the Shell of the owner', async () => {

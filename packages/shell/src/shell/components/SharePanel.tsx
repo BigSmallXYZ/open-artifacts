@@ -239,10 +239,25 @@ function ExportRows() {
 function ShareNotice() {
   const notice = useShell((state) => state.report.shareNotice);
   if (!notice) return null;
+  const action = notice.action;
   return (
     <div role="note" className="mt-3 flex gap-2.5 rounded-lg border border-line bg-surface-2 p-3 text-xs">
       <TriangleAlert className="mt-px size-3.5 shrink-0 text-danger" />
-      <p className="m-0 whitespace-pre-wrap break-words">{notice.text}</p>
+      <div className="min-w-0">
+        <p className="m-0 whitespace-pre-wrap break-words">{notice.text}</p>
+        {action ? (
+          <button
+            type="button"
+            className="mt-1.5 font-medium text-accent underline underline-offset-2"
+            onClick={() => {
+              useShell.getState().closeShare();
+              command({ cmd: 'share_notice', action: action.id });
+            }}
+          >
+            {action.label}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

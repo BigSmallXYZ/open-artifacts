@@ -2,6 +2,7 @@
  * Layout pieces: tabs, inspector sections and rows, the toolbar shell,
  * keyboard hints, toasts and a few small helpers.
  */
+import { uiText } from './language.ts';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Toast } from '@base-ui/react/toast';
@@ -305,7 +306,7 @@ type ToastItem = ReturnType<typeof Toast.useToastManager>['toasts'][number];
 function closeLabel(item: ToastItem): string {
   const data: unknown = item.data;
   const label = typeof data === 'object' && data !== null && 'closeLabel' in data ? data.closeLabel : undefined;
-  return typeof label === 'string' && label !== '' ? label : 'Dismiss';
+  return typeof label === 'string' && label !== '' ? label : uiText('Dismiss');
 }
 
 /**
@@ -352,7 +353,7 @@ function ToastCard({ item, returnTo }: { item: ToastItem; returnTo: () => HTMLEl
           />
         ) : null}
       </ToastBody>
-      <Toast.Close aria-label={close} title={close === 'Dismiss' ? undefined : close} onKeyDown={guardToastClose} className="rounded p-0.5 text-fg-muted hover:bg-hover">
+      <Toast.Close aria-label={close} title={close === uiText('Dismiss') ? undefined : close} onKeyDown={guardToastClose} className="rounded p-0.5 text-fg-muted hover:bg-hover">
         <X className="size-3.5" />
       </Toast.Close>
     </Toast.Root>
@@ -404,7 +405,7 @@ export function Toaster({ children }: { children?: ReactNode }) {
             const from = event.relatedTarget;
             if (from instanceof HTMLElement && !event.currentTarget.contains(from)) before.current = from;
           }}
-          aria-label="Notifications"
+          aria-label={uiText('Notifications')}
           className="pointer-events-none fixed bottom-[var(--toast-foot,1rem)] right-4 z-[1100] flex flex-col gap-2">
           <ToastList viewport={viewport} returnTo={returnTo} />
         </Toast.Viewport>
