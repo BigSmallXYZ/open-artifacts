@@ -42,6 +42,12 @@ const keyIn = (key: string) =>
 // The formula bar is drawn before the grid settles. Click it in the Shell, checking that the editor took focus.
 export async function focusFormulaBar(view: Page, frame: FrameMatch) {
   const field = `document.querySelector('textarea[aria-label="Formula bar"]')`;
+  if (process.platform === 'win32') {
+    // A hidden window can keep the hit-test data from before the editor mounted.
+    // Ask Chromium to paint the view once, discarding the image, before clicking.
+    assert.ok(await view.waitInFrame(frame, `!!${field}`), 'the formula bar did not draw');
+    await view.send('Page.captureScreenshot', { format: 'jpeg', quality: 10 });
+  }
   const focused = await until(async () => {
     const point = await view.inFrame<[number, number] | null>(frame, `(() => {
       const bar = ${field};
