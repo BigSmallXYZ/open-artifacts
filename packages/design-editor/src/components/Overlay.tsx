@@ -125,7 +125,7 @@ export function Overlay({ boards, engine = false, renamingBoard, onRenameDone }:
   return (
     <div data-design-overlays="" className="pointer-events-none absolute inset-0 overflow-hidden">
       <BoardChrome boards={boards} renamingBoard={renamingBoard} onRenameDone={onRenameDone} />
-      <SelectionOverlay engine={engine} />
+      <SelectionOverlay engine={engine} renamingBoard={renamingBoard} />
     </div>
   );
 }
@@ -259,7 +259,7 @@ function BoardChrome({ boards, renamingBoard, onRenameDone }: Omit<OverlayProps,
   );
 }
 
-function SelectionOverlay({ engine }: { engine: boolean }) {
+function SelectionOverlay({ engine, renamingBoard }: Pick<OverlayProps, 'engine' | 'renamingBoard'>) {
   const selection = useView((s) => s.selection);
   const hover = useView((s) => s.hover);
   const hoverObject = useView((s) => s.hoverObject);
@@ -270,7 +270,6 @@ function SelectionOverlay({ engine }: { engine: boolean }) {
   const canvas = useDocument((s) => s.canvas);
   const readOnly = useDocument((s) => s.readOnly);
   const playing = useView((s) => s.playing);
-  const panelOpen = useView((s) => s.panelOpen);
   const noteEdit = useView((s) => s.noteEdit);
   const scaling = useScale((s) => s.session !== null);
   const sources = useDocument((s) => s.boards);
@@ -410,11 +409,19 @@ function SelectionOverlay({ engine }: { engine: boolean }) {
 
       {scaling && !readOnly && elementBoxesOnScreen[0] && <ScaleGrips box={elementBoxesOnScreen[0]} />}
 
-      {/* Strips are for people who can edit. A selection across files keeps its strip with the panel open: Duplicate and Delete act on all of it. */}
-      {elementBoxesOnScreen[0] && !readOnly && (!panelOpen || scaling || selection.kind === 'mixed') ? (
+      {/* The strip keeps actions that aren't in the inspector when Properties is open. */}
+      {elementBarBox && !readOnly ? (
         // Hidden while the camera moves: it does not scale with the canvas.
         <div data-camera-bound="">
-          <SelectionBar box={elementBarBox!} />
+          <SelectionBar box={elementBarBox} />
+        </div>
+      ) : null}
+
+      {/* Leave room for the title and the size label when selecting a whole board. */}
+      {single?.board && single.board !== renamingBoard && !canvas.boards[single.board]?.frameless &&
+        !readOnly && !playing && tool === 'select' ? (
+        <div data-camera-bound="" data-gesture-bound="">
+          <SelectionBar box={{ ...single.box, top: single.box.top - 22, height: single.box.height + 50 }} />
         </div>
       ) : null}
 

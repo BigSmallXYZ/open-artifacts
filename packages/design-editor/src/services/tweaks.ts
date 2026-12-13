@@ -68,13 +68,11 @@ interface TweaksState {
   whys: Record<string, string>;
   /** The tweak whose level and point controls get handles on the canvas (the one in use in the Tweaks tab). */
   handles: { target: ToolTarget; name: string } | null;
-  /** The tweak the Tweaks tab opens on next (one picked beside the selection). */
-  opening: string | null;
   /** Counts the drags of tweak values that have ended: the element is measured again after each. */
   settled: number;
 }
 
-export const useTweaks = create<TweaksState>()(() => ({ pending: null, kept: {}, whys: {}, handles: null, opening: null, settled: 0 }));
+export const useTweaks = create<TweaksState>()(() => ({ pending: null, kept: {}, whys: {}, handles: null, settled: 0 }));
 
 /* ---------------------------------- drags --------------------------------- */
 
@@ -346,21 +344,6 @@ export function offeredTweaks(target: ToolTarget, element: HtmlElement): Recipe[
     if (seen.has(recipe.name) || applied.some((tool) => sameRecipe(tool.recipe, recipe)) || (hasLetters(recipe) && !letters)) continue;
     seen.add(recipe.name);
     out.push(fitted(recipe, items));
-  }
-  return out;
-}
-
-/** Up to three tweaks to suggest beside the selection: kept ones, then the canvas's own. */
-export function suggestedTweaks(target: ToolTarget, element: HtmlElement): Recipe[] {
-  const subject = tweakSubject(element);
-  const letters = lettersSplitHere(target, element);
-  const seen = new Set<string>();
-  const out: Recipe[] = [];
-  for (const recipe of [...keptTweaks(subject), ...builtinTweaks(subject)]) {
-    if (seen.has(recipe.name) || (hasLetters(recipe) && !letters)) continue;
-    seen.add(recipe.name);
-    out.push(fitted(recipe, tweakItems(element)));
-    if (out.length === 3) break;
   }
   return out;
 }

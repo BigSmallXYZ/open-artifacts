@@ -21,7 +21,7 @@ rename leaves the HTML intact. Editing the page's `<title>` gives it a new name.
 | `motion` | [Motion](types/motion.md) | Animated stories, screen demos, launch clips, explainers, title cards and GIFs | Live doc store (`db/film/meta.json`) | Images, fonts, audio, local or uploaded video, screen and camera recordings, film source ZIP | MP4, GIF, MOV, standalone HTML, source ZIP, SRT in ZIP | Yes |
 | `page` | [Page](types/page.md) | Small interactive pages no other type fits: widgets, tools, calculators, mini games, explainer pages, polls and checklists | The folder itself (`index.html`, capabilities in `.artifact.json`) | Any files the page loads; a page shared on claude.ai, from its link | — (publishes to a Node or Cloudflare site) | No |
 
-In Design you can zoom and pan while a prototype runs. Design also supports area comments that follow the reviewed part of a layout and tell your agent which elements were inside.
+In Design, use the floating toolbar to format text and **Properties → Tweaks** to preview effects on a selected element. You can zoom and pan while a prototype runs. Design also supports area comments that follow the reviewed part of a layout and tell your agent which elements were inside.
 
 In Motion, use the scene names and durations below the picture to find a shot. The editing tools sit below the timeline.
 Open **Version history** from the top bar to preview earlier cuts. Restoring one creates a

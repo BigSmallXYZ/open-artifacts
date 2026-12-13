@@ -216,9 +216,9 @@ Rules that bite (each fails silently):
 - Draw the picture, or let type carry the design. A picture slot (`reference/format.md`, A picture slot) is for
   where a real photo or logo has to go: one the person asked for, or their own people, places or products. Leave one
   there. They can drop the picture onto the slot or select the slot and paste an image.
-- Rationale and options go in your reply, not an artboard. A lever for the whole artboard is a `data-props` tweak; a
-  tweak on one element is made in the page, which asks you for it (`reference/revising.md`, Element tweaks). Never
-  build controls into the design itself.
+- Keep rationale and options in your reply. Use `data-props` for artboard-wide tweaks. For one element,
+  people open **Tweaks** in the properties panel. The editor can request a new tweak
+  (`reference/revising.md`, Element tweaks). Never build controls into the design itself.
 - Records, figures or a comparison in rows and columns: `reference/tables.md` before you write the table.
 - No design system? Make one: type from the subject; if neutral, Inter for text and Space Grotesk for headings in
   Latin script; a ground, 0–2 accents of like chroma/lightness. Cream grounds, serif display and terracotta accents

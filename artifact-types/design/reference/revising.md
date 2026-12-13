@@ -103,9 +103,11 @@ its other keys; the open canvas swaps the entry's `src` for the cut-out picture 
 
 ## Element tweaks
 
-The page can put tweaks on one element of an artboard: controls (sliders, colors, choices, presets) whose values
-restyle the element, its children or its letters, or draw a picture over it. Each tweak is a JSON recipe, and the
-page asks you for recipes it does not have:
+People select text, a picture or a box in an artboard and open **Tweaks** in the properties panel.
+The sliders icon in the upper right opens the panel even when the floating toolbar only shows **Lock**
+and **Comment**. Hovering previews a suggestion without writing to the file. Clicking applies it.
+Sliders, colors, choices and presets can restyle the element, its children or its letters, or draw a picture over it.
+Each tweak is a JSON recipe. The page can ask you for new recipes.
 
 - The request names the element by a mark, `data-tool-ask="<8 hex>"`, in one artboard file, and carries the recipe
   format and the style properties a recipe may set. Find the element, look at it, at what is inside it and at the

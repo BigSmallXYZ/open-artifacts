@@ -13,7 +13,7 @@
  */
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
-import { Box, ChevronRight, Eye, EyeOff, GitBranch, Hash, Image, LayoutGrid, Lock, Repeat, Shapes, StretchHorizontal, StretchVertical, Type } from 'lucide-react';
+import { Box, ChevronRight, Eye, EyeOff, GitBranch, Image, LayoutGrid, Lock, Repeat, Shapes, Video } from 'lucide-react';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { groupSelectionUnits, isLockedObject, noteGroupIndex } from '@openartifactsai/design-core';
 import { shownOnCanvas } from '../lib/prototype-screens.ts';
@@ -39,6 +39,7 @@ import { linkCardTitle } from '../lib/link-card.ts';
 import { useLinkedArtifacts } from '../services/linked-artifacts.ts';
 import { setMenuPoint } from '../services/clipboard.ts';
 import { CanvasMenu } from './CanvasMenu.tsx';
+import { FrameIcon, TableIcon, TextIcon } from './tool-icons.tsx';
 
 /** The row the layers list's one tab stop is on (`data-row-key`). */
 const TabStop = createContext<{ key: string | null; set(key: string): void }>({ key: null, set() {} });
@@ -49,22 +50,63 @@ const rowState = (row: HTMLElement): OutlineRowState => ({
   expandable: row.hasAttribute('aria-expanded'),
   open: row.getAttribute('aria-expanded') === 'true',
 });
+/** Scroll just the layer tree, keeping the same inset above and below its rows as at the ends of the list. */
+function revealRow(row: HTMLElement): void {
+  const tree = row.closest<HTMLElement>('[role="tree"]');
+  if (!tree) return;
+  const area = tree.getBoundingClientRect();
+  const box = row.getBoundingClientRect();
+  if (box.top < area.top + 6) tree.scrollTop += box.top - area.top - 6;
+  else if (box.bottom > area.bottom - 6) tree.scrollTop += box.bottom - area.bottom + 6;
+}
+
 const focusRow = (row: HTMLElement | undefined): void => {
   if (!row) return;
   row.focus({ preventScroll: true });
-  row.scrollIntoView({ block: 'nearest' });
+  revealRow(row);
 };
 
-const GLYPH_PROPS = { className: 'size-3.5', strokeWidth: 1.75 } as const;
+/** Leave selection, focus and double-click rename to the row. Click also handles assistive input. */
+function rowButton(action: () => void) {
+  return {
+    onMouseDown(event: ReactMouseEvent) {
+      event.stopPropagation();
+      event.preventDefault();
+    },
+    onClick(event: ReactMouseEvent) {
+      event.stopPropagation();
+      action();
+    },
+    onDoubleClick(event: ReactMouseEvent) {
+      event.stopPropagation();
+    },
+  };
+}
+
+const INDENT = 18;
+const rowInset = (level: number) => 8 + level * INDENT;
+const GLYPH_PROPS = { className: 'size-3', strokeWidth: 2 } as const;
+
+function StackGlyph({ row = false }: { row?: boolean }) {
+  return (
+    <svg viewBox="0 0 12 12" className={cn('size-3', row && 'rotate-90')} fill="none" stroke="currentColor" strokeLinecap="round">
+      <path d="M2 2.5h8M2 9.5h8" />
+      <rect x="2.5" y="4.5" width="2.75" height="3" rx=".75" />
+      <rect x="6.75" y="4.5" width="2.75" height="3" rx=".75" />
+    </svg>
+  );
+}
 
 const GLYPHS: Record<OutlineGlyph | 'artboard', ReactNode> = {
-  column: <StretchHorizontal {...GLYPH_PROPS} />,
-  row: <StretchVertical {...GLYPH_PROPS} />,
+  column: <StackGlyph />,
+  row: <StackGlyph row />,
   grid: <LayoutGrid {...GLYPH_PROPS} />,
-  text: <Type {...GLYPH_PROPS} />,
-  frame: <Hash {...GLYPH_PROPS} />,
-  artboard: <Hash {...GLYPH_PROPS} />,
+  text: <TextIcon />,
+  frame: <FrameIcon />,
+  artboard: <FrameIcon />,
   image: <Image {...GLYPH_PROPS} />,
+  video: <Video {...GLYPH_PROPS} />,
+  table: <TableIcon />,
   shape: <Shapes {...GLYPH_PROPS} />,
   component: <Box {...GLYPH_PROPS} />,
   repeat: <Repeat {...GLYPH_PROPS} />,
@@ -142,6 +184,10 @@ function TreeRow({
   const [renaming, setRenaming] = useState(false);
   const tabStop = useContext(TabStop);
   const self = useRef<HTMLDivElement>(null);
+  // A selected row can mount after its ancestors open or its artboard finishes loading.
+  useLayoutEffect(() => {
+    if (selected && self.current) revealRow(self.current);
+  }, [selected]);
   /** The row rings its layer on the canvas while it has the keyboard focus. */
   const keyed = useRef(false);
   /** A rename ended with Enter or Escape: the focus goes back to the row. */
@@ -226,37 +272,34 @@ function TreeRow({
       onPointerEnter={(event) => onHover(event.pointerType !== 'touch')}
       onPointerLeave={() => onHover(false)}
       className={cn(
-        'group/row relative flex h-6 cursor-default select-none items-center rounded-[6px] pr-1 text-[12px] leading-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-chrome-accent',
-        selected ? cn('bg-chrome-selected text-chrome-fg', bold && 'font-medium') : cn('text-chrome-secondary', hovered ? 'bg-chrome-hover' : 'hover:bg-chrome-hover'),
+        'group/row relative flex h-7 cursor-default select-none items-center rounded-[8px] pr-1 text-[13px] leading-[18px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-chrome-accent',
+        selected ? cn('bg-chrome-selected', bold ? 'font-medium text-chrome-fg' : 'text-chrome-secondary') : cn('text-chrome-secondary', hovered ? 'bg-chrome-hover' : 'hover:bg-chrome-hover'),
         (drop === 'inside' || into) && 'outline outline-2 -outline-offset-2 outline-chrome-accent',
       )}
-      style={{ paddingLeft: 6 + level * 16 }}
+      style={{ paddingLeft: rowInset(level) }}
     >
       {hasChildren ? (
         <button
           type="button"
           tabIndex={-1}
           aria-label={open ? uiText('Collapse') : uiText('Expand')}
-          onMouseDown={(event) => {
-            event.stopPropagation();
-            event.preventDefault();
-            onToggle();
-          }}
-          className="flex size-5 shrink-0 items-center justify-center text-chrome-muted hover:text-chrome-fg"
+          aria-expanded={open}
+          {...rowButton(onToggle)}
+          className="relative mr-1 flex size-4 shrink-0 items-center justify-center rounded-[4px] text-chrome-secondary before:absolute not-pointer-coarse:before:-inset-1 hover:bg-chrome-hover hover:text-chrome-fg pointer-coarse:mr-0 pointer-coarse:h-7 pointer-coarse:w-8"
         >
           <ChevronRight className={cn('size-3 transition-transform duration-100', open && 'rotate-90')} strokeWidth={2} />
         </button>
       ) : (
-        <span className="w-5 shrink-0" />
+        <span className="w-5 shrink-0 pointer-coarse:w-8" />
       )}
-      <span className={cn('-ml-1 mr-1.5 flex size-4 shrink-0 items-center justify-center text-chrome-fg/35', hidden && 'opacity-50')}>{GLYPHS[glyph]}</span>
+      <span aria-hidden="true" className={cn('-ml-0.5 mr-1 flex size-4 shrink-0 items-center justify-center text-chrome-secondary [&_svg.size-5]:size-3.5', hidden && 'opacity-50')}>{GLYPHS[glyph]}</span>
       {renaming ? (
         <input
           autoFocus
           aria-label={uiFormat`Rename ${name}`}
           defaultValue={label ?? ''}
           placeholder={name}
-          className="h-5 min-w-0 flex-1 rounded-[4px] border border-chrome-accent bg-chrome px-1 text-[12px] font-normal text-chrome-fg outline-none"
+          className="h-6 min-w-0 flex-1 rounded-[4px] border border-chrome-accent bg-chrome px-1 text-[13px] font-normal text-chrome-fg outline-none"
           onMouseDown={(event) => event.stopPropagation()}
           onKeyDown={(event) => {
             event.stopPropagation();
@@ -279,7 +322,7 @@ function TreeRow({
         />
       ) : (
         <>
-          <span className={cn('min-w-0 truncate', hidden && 'opacity-50')}>{name}</span>
+          <span className={cn('min-w-0 truncate', (glyph === 'conditional' || glyph === 'repeat') && 'italic', hidden && 'opacity-50')}>{name}</span>
           {detail ? <span className={cn('mx-1.5 min-w-0 flex-auto shrink-[9999] truncate font-normal text-chrome-muted', hidden && 'opacity-50')}>{detail}</span> : <span className="flex-auto" />}
         </>
       )}
@@ -289,12 +332,8 @@ function TreeRow({
           tabIndex={-1}
           aria-label={hidden ? uiFormat`Show ${name}` : uiFormat`Hide ${name}`}
           aria-pressed={hidden}
-          onMouseDown={(event) => {
-            event.stopPropagation();
-            event.preventDefault();
-            onToggleHidden();
-          }}
-          className={cn('ml-auto flex size-5 shrink-0 items-center justify-center rounded-[4px] text-chrome-muted hover:text-chrome-fg', hidden ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100')}
+          {...rowButton(onToggleHidden)}
+          className={cn('ml-auto flex size-6 shrink-0 items-center justify-center rounded-[4px] text-chrome-muted hover:text-chrome-fg', !hidden && 'opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100 pointer-coarse:opacity-100')}
         >
           {hidden ? <EyeOff className="size-3.5" strokeWidth={1.75} /> : <Eye className="size-3.5" strokeWidth={1.75} />}
         </button>
@@ -306,26 +345,19 @@ function TreeRow({
             tabIndex={-1}
             title={uiText("Unlock")}
             aria-label={uiFormat`Unlock ${name}`}
-            onMouseDown={(event) => {
-              event.stopPropagation();
-              event.preventDefault();
-            }}
-            onClick={(event) => {
-              event.stopPropagation();
-              onUnlock();
-            }}
-            className={cn('flex size-5 shrink-0 items-center justify-center rounded-[4px] text-chrome-muted hover:text-chrome-fg', !(onToggleHidden && editable) && 'ml-auto')}
+            {...rowButton(onUnlock)}
+            className={cn('flex size-6 shrink-0 items-center justify-center rounded-[4px] text-chrome-muted hover:text-chrome-fg', !(onToggleHidden && editable) && 'ml-auto')}
           >
             <Lock className="size-3.5" strokeWidth={1.75} />
           </button>
         ) : (
-          <span role="img" aria-label={uiText("Locked")} title={uiText("Locked")} className="ml-auto flex size-5 shrink-0 items-center justify-center text-chrome-muted">
+          <span role="img" aria-label={uiText("Locked")} title={uiText("Locked")} className="ml-auto flex size-6 shrink-0 items-center justify-center text-chrome-muted">
             <Lock className="size-3.5" strokeWidth={1.75} />
           </span>
         )
       ) : null}
       {drop === 'before' || drop === 'after' ? (
-        <span aria-hidden="true" className={cn('pointer-events-none absolute right-1 h-0.5 rounded-full bg-chrome-accent', drop === 'before' ? '-top-px' : '-bottom-px')} style={{ left: 6 + (level - dropShift) * 16 + 20 }} />
+        <span aria-hidden="true" className={cn('pointer-events-none absolute right-1 h-0.5 rounded-full bg-chrome-accent', drop === 'before' ? '-top-px' : '-bottom-px')} style={{ left: rowInset(level - dropShift) + 20 }} />
       ) : null}
     </div>
   );
@@ -433,7 +465,7 @@ function BoardTree({ path, flipped, flip, unflip, carry, autoOpen }: { path: str
   }, [model, selection, path]);
 
   // Ancestors of a new selection open, whatever was toggled before.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (openTids.size) unflip([...openTids].map((tid) => `${path}:${tid}`));
   }, [openTids, path]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -501,7 +533,7 @@ function BoardTree({ path, flipped, flip, unflip, carry, autoOpen }: { path: str
    */
   const dropTarget = (moving: number[], tid: number, where: OutlineDrop, rowLeft: number, level: number, pointerX: number, startX: number): { tid: number; where: OutlineDrop; at: number; shift: number } | null => {
     if (!model) return null;
-    const levels = dropLevels({ indentStart: rowLeft + 6 + level * 16, pointerX, startX, indent: 16, ancestorSteps: draggedAncestorSteps(model, tid, moving) });
+    const levels = dropLevels({ indentStart: rowLeft + rowInset(level), pointerX, startX, indent: INDENT, ancestorSteps: draggedAncestorSteps(model, tid, moving) });
     const climb = where === 'after' ? climbAfter(model, tid, levels) : [tid];
     for (let shift = climb.length - 1; shift >= 0; shift--) {
       if (reorderOp(model, moving, climb[shift]!, where)) return { tid: climb[shift]!, where, at: tid, shift };
@@ -657,23 +689,17 @@ export function Outline() {
   };
   useEffect(() => clearHover, []);
 
-  // A newly selected element's row scrolls into view.
-  useEffect(() => {
-    const row = scroller.current?.querySelector('[data-outline-selected]');
-    row?.scrollIntoView({ block: 'nearest' });
-  }, [selection]);
-
   // Selecting inside a collapsed artboard opens it again.
-  useEffect(() => {
-    if (!activeBoard) return;
+  useLayoutEffect(() => {
+    if (!activeBoard || (boards.length === 1 && !elementsIn(selection, activeBoard).length)) return;
     setFlipped((current) => {
       const key = `b:${activeBoard}`;
-      if (!current.has(key) || boards.length === 1) return current;
+      if (!current.has(key)) return current;
       const next = new Set(current);
       next.delete(key);
       return next;
     });
-  }, [activeBoard, boards.length]);
+  }, [selection, activeBoard, boards.length]);
 
   const unflip = (keys: string[]) =>
     setFlipped((current) => {
@@ -741,6 +767,7 @@ export function Outline() {
       ref={scroller}
       role="tree"
       aria-label={uiText("Layers")}
+      aria-multiselectable="true"
       className="h-full overflow-y-auto px-1.5 py-1.5"
       onMouseLeave={clearHover}
       onContextMenuCapture={(event) => {

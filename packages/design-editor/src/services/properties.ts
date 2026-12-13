@@ -50,7 +50,7 @@ function framelessRoot(path: string): ResolvedGroup | null {
 }
 
 /** Whether the artboard's root element covers its whole page, as measured: then its background is the page's. */
-function pageLayout(path: string, model: TemplateModel): PageFillOptions {
+export function pageLayout(path: string, model: TemplateModel): PageFillOptions {
   const entry = useDocument.getState().canvas.boards[path];
   const root = rootElementOf(model);
   const tid = root ? model.tidOf.get(root) : undefined;

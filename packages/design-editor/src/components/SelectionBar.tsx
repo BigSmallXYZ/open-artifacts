@@ -1,18 +1,9 @@
 /**
- * The floating strip above a selected element, after the Design
- * selection quick actions:
- *
- * - boxes: background color, border | corner radius, spacing | ask, more;
- * - text: typography, color, bold, italic, underline, link | alignment |
- *   edit text, ask, more;
- * - a selection across files: the colors its elements share, duplicate,
- *   delete, more.
- *
- * Each popup edits the inline style of every selected element. The strip
- * hides while text is being edited and while the properties panel is open.
+ * The floating actions follow the selection. Keep formatting beside editable
+ * content, and leave layout and appearance in Properties for groups and
+ * artboard backgrounds. The strip stays usable while typing or resizing.
  */
 
-import { tweakTitle } from '../lib/tweaks/builtins.ts';
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { ENTER_KEY } from '../lib/shortcut-sheet.ts';
 import { linkBlock } from '../lib/link-edit.ts';
@@ -39,17 +30,14 @@ import {
   Crop,
   Image as ImageIcon,
   Unlink,
-  EllipsisVertical,
   ExternalLink,
   MessageCirclePlus,
-  PanelRight,
   Italic,
   Link,
   List,
   ListOrdered,
   Loader2,
   Lock,
-  LockOpen,
   MessageCircle,
   Pause,
   PencilLine,
@@ -67,7 +55,7 @@ import {
   Underline,
 } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { attributeValue, elementKind, hasDynamicStyle, isTextEditable, resolveElement, styleMap, type HtmlElement, type StylePatch, type TextFormat } from '@openartifactsai/dc';
+import { attributeValue, elementChildren, hasDynamicStyle, isTextEditable, resolveElement, styleMap, type HtmlElement, type StylePatch, type TextFormat } from '@openartifactsai/dc';
 import { cn, isComposingKey } from '@openartifactsai/ui';
 import { useDocument } from '../state/document.ts';
 import { useView, type ElementSelection } from '../state/view.ts';
@@ -85,12 +73,15 @@ import { announce } from '../services/announce.ts';
 import { focusHome } from '../services/focus-regions.ts';
 import { parseScaleInput } from '../lib/scale.ts';
 import { BAR_MARGIN, barLeft, barLimit } from '../lib/bar-place.ts';
+import { hasTextControls, TEXT_PRESET_TAGS } from '../lib/text-controls.ts';
+import { pageLayout } from '../services/properties.ts';
+import { rootElementOf } from '../lib/page-fill.ts';
 import { FontSizes } from './FontSizes.tsx';
 import { TableMenu } from './TableMenu.tsx';
 import { selectedTable } from '../services/table.ts';
-import { ChromeButton, ChromeMenu, ChromeMenuItem, FoldDivider, FoldGroup, FoldToolbar, MOD, Tip, TipButton, TipGroup, useFolded } from '@openartifactsai/editor-kit/react';
+import { ChromeButton, ChromeMenu, ChromeMenuItem, FoldDivider, FoldGroup, FoldToolbar, MOD, Tip, TipButton, TipGroup } from '@openartifactsai/editor-kit/react';
 import { toggleSelectionLock, useDeleteLockedWhy, useLockedWhy, useSelectionLock } from '../services/locks.ts';
-import { LOCKED_REASON } from '../lib/locks.ts';
+import { isLockable, LOCKED_REASON } from '../lib/locks.ts';
 import { PColor, PIconButton, PInput, PSegments, PSelect, isTransparent, roundPx, toHex, withoutUnit } from './fields.tsx';
 import { SwatchList, type SwatchItem } from './SwatchList.tsx';
 import { colorsInSource } from '../lib/color-names.ts';
@@ -104,15 +95,11 @@ import { matchSystemStyle, systemStylePatch } from '../lib/design-systems.ts';
 import { BorderAlignButton } from './BorderAlign.tsx';
 import { readAlignment, SIDES_NEED_INSIDE } from '../lib/border-align.ts';
 import { editSelectedAlignedBorder } from '../services/border-align.ts';
-import { clipsToText, fillColorPatch } from '../lib/paint.ts';
+import { clipsToText, fillColorPatch, isClearColor } from '../lib/paint.ts';
 import { FILL_IS_TEXT, solidTextPatch } from '../lib/text-gradient.ts';
 import { loneShapeOf } from '../lib/lone-shape.ts';
 import { layerPaint, mixedPaintKinds, paintMixed, paintSelection } from '../services/paint.ts';
 import { addressCardKeys } from './address-card.ts';
-import { suggestedTweaks, takeRecipe, toolsOn, useTweaks, whyOf } from '../services/tweaks.ts';
-import { canTakeTools } from '../lib/tweaks/apply.ts';
-import { shiftsWhenTried } from '../lib/tweaks/styles.ts';
-import { useTryOnHover } from '../services/tweak-try-on.ts';
 import { NOTE_COLORS, type CanvasNote, type NoteColor } from '@openartifactsai/design-core';
 import { DEFAULT_STICKY, NOTE_PALETTE, noteColor, noteStroke } from '../lib/notes.ts';
 import { linkDisplay } from '../lib/link-card.ts';
@@ -206,13 +193,17 @@ function Group({ children }: { children: ReactNode }) {
   return <FoldGroup>{children}</FoldGroup>;
 }
 
+function StripDivider() {
+  return <FoldDivider className="mx-0! h-3.5!" />;
+}
+
 /** The color square shown in a color trigger. */
-function Swatch({ color }: { color: string | undefined }) {
+function Swatch({ color, large }: { color: string | undefined; large?: boolean }) {
   const empty = !color || isTransparent(color);
   return (
     <span
       aria-hidden="true"
-      className={cn('inline-block size-4 shrink-0 rounded-[4px] border border-chrome-ring-strong', empty && 'border-dashed')}
+      className={cn('inline-block shrink-0 rounded-[4px] border border-chrome-ring-strong', large ? 'size-5' : 'size-4', empty && 'border-dashed')}
       style={empty ? undefined : { background: color }}
     />
   );
@@ -786,10 +777,10 @@ function TypographyPopup({ ctx }: { ctx: StripContext }) {
       disabled={ctx.locked}
       width="w-[224px]"
       trigger={
-        <span className="flex max-w-48 items-center gap-1.5 text-[13px] text-chrome-fg">
-          <span className="truncate">{matched?.name ?? firstFamily(value('font-family'))}</span>
+        <span className="flex max-w-40 items-center gap-1 text-[14px] text-chrome-fg">
+          <span className="truncate">{matched?.name ?? TEXT_PRESET_TAGS.get(ctx.element.tag) ?? firstFamily(value('font-family'))}</span>
           {sizeText ? <span className="shrink-0 tabular-nums text-chrome-muted">{sizeText}</span> : null}
-          <ChevronDown className="size-3.5 shrink-0 opacity-60" strokeWidth={1.75} />
+          <ChevronDown className="size-3 shrink-0 opacity-60" strokeWidth={1.75} />
         </span>
       }
     >
@@ -844,7 +835,7 @@ function TextColorPopup({ ctx }: { ctx: StripContext }) {
   const swatches = useBarSwatches();
   const commit = (next: string | null) => ctx.set(clipsToText(ctx.inline, ctx.computed) ? solidTextPatch(ctx.inline, next || null) : { color: next || null });
   return (
-    <StripPopup tip={uiText("Text color")} trigger={<Swatch color={written || ctx.computed.color} />} disabled={ctx.locked}>
+    <StripPopup tip={uiText("Text color")} trigger={<Swatch large color={written || ctx.computed.color} />} disabled={ctx.locked}>
       <Hint>{uiText("Text color")}</Hint>
       <ColorSource
         label={uiText("Text colors")}
@@ -1039,7 +1030,7 @@ function listCommand(next: ListValue, current: ListValue): TextFormat | null {
  * Lists; on a
  * selected text, its editing starts with every word selected first.
  */
-function ListMenu({ editing, current, disabled, onStart }: { editing: boolean; current: ListValue; disabled: boolean; onStart(): boolean }) {
+function ListMenu({ editing, current, onStart }: { editing: boolean; current: ListValue; onStart(): boolean }) {
   const shown = LISTS.find((entry) => entry.value === current) ?? LISTS[0];
   const Icon = current === 'number' ? ListOrdered : List;
   return (
@@ -1048,9 +1039,9 @@ function ListMenu({ editing, current, disabled, onStart }: { editing: boolean; c
       mark={KEEP_TEXT_EDIT}
       tip={{ label: current === 'none' ? uiText('List') : uiFormat`List: ${shown.label}`, side: 'top' }}
       trigger={
-        <ChromeButton aria-label={uiText("List")} pressed={current !== 'none'} disabled={disabled} className="gap-0.5 px-1.5">
+        <ChromeButton aria-label={uiText("List")} pressed={current !== 'none'} className="gap-0.5! px-1.5!">
           <Icon {...ICON} />
-          <ChevronDown className="size-3.5 opacity-60" strokeWidth={1.75} />
+          <ChevronDown className="size-2.5 opacity-60" strokeWidth={1.75} />
         </ChromeButton>
       }
     >
@@ -1101,9 +1092,9 @@ function LinesMenu({ underline, strike, whole, disabled, onToggle }: { underline
       mark={KEEP_TEXT_EDIT}
       tip={{ label: uiText('Underline or strikethrough'), side: 'top' }}
       trigger={
-        <ChromeButton aria-label={uiText("Underline or strikethrough")} pressed={underline || strike} disabled={disabled} className="gap-0.5 px-1.5">
+        <ChromeButton aria-label={uiText("Underline or strikethrough")} pressed={underline || strike} disabled={disabled} className="gap-0.5! px-1.5!">
           <Icon {...ICON} />
-          <ChevronDown className="size-3.5 opacity-60" strokeWidth={1.75} />
+          <ChevronDown className="size-2.5 opacity-60" strokeWidth={1.75} />
         </ChromeButton>
       }
     >
@@ -1135,9 +1126,9 @@ function AlignMenu({ ctx }: { ctx: StripContext }) {
       side="bottom"
       tip={{ label: uiFormat`Alignment: ${current.label}`, side: 'top' }}
       trigger={
-        <ChromeButton aria-label={uiText("Alignment")} disabled={ctx.locked} className="gap-0.5 px-1.5">
+        <ChromeButton aria-label={uiText("Alignment")} disabled={ctx.locked} className="gap-0.5! px-1.5!">
           <Icon {...ICON} />
-          <ChevronDown className="size-3.5 opacity-60" strokeWidth={1.75} />
+          <ChevronDown className="size-2.5 opacity-60" strokeWidth={1.75} />
         </ChromeButton>
       }
     >
@@ -1292,7 +1283,7 @@ function CropButton({ ctx, board, item, single }: { ctx: StripContext; board: st
 /** Component imports: their styles live in the imported file. */
 const IMPORTS = new Set(['dc-import', 'x-import']);
 
-/** Locks or unlocks the selection (⌘L), in a group of its own; a divider follows unless `last`. */
+/** Icons for aligning the selected elements. */
 const ALIGN_GLYPHS: Record<AlignAction, ReactNode> = {
   left: <AlignStartVertical {...ICON} />,
   hcenter: <AlignCenterVertical {...ICON} />,
@@ -1319,126 +1310,66 @@ function AlignItemsPopup({ count }: { count: number }) {
   const lock = useSelectionLock();
   const refused = lock.locked ? LOCKED_REASON : alignMode()?.kind === 'each-other' ? null : notAlignedTogetherMessage(uiText('Position'), uiText('Absolute'));
   return (
-    <Group>
-      <StripPopup tip={alignItemsTip(refused)} trigger={ALIGN_GLYPHS.left} disabled={refused !== null} width="w-max">
-        {(close) => (
-          <div
-            role="group"
-            aria-label={ALIGN_ITEMS}
-            className="flex items-center gap-3"
-            onKeyDown={(event) => {
-              const action = alignActionOfKey({ key: event.key, code: event.code, alt: event.altKey, ctrl: event.ctrlKey, meta: event.metaKey, shift: event.shiftKey });
-              if (!action) return;
-              event.preventDefault();
-              event.stopPropagation();
-              if (event.repeat) return;
-              close();
-              runAlign(action);
-            }}
-          >
-            {(['x', 'y'] as const).map((axis) => (
-              <span key={axis} className="flex items-center gap-1">
-                {ALIGN_ACTIONS.filter((info) => info.axis === axis).map(({ action, label }) => (
-                  <StripButton key={action} tip={`${label} (${alignShortcut(action)})`} aria-label={label} onClick={() => (close(), runAlign(action))}>
-                    {ALIGN_GLYPHS[action]}
-                  </StripButton>
-                ))}
-              </span>
-            ))}
-            {count >= DISTRIBUTE_MIN ? (
-              <span className="flex items-center gap-1">
-                {(['x', 'y'] as const).map((axis) => (
-                  <StripButton key={axis} tip={DISTRIBUTE[axis].label} onClick={() => (close(), distributeSelection(axis))}>
-                    {DISTRIBUTE_GLYPHS[axis]}
-                  </StripButton>
-                ))}
-              </span>
-            ) : null}
-          </div>
-        )}
-      </StripPopup>
-      <FoldDivider />
-    </Group>
+    <StripPopup tip={alignItemsTip(refused)} trigger={ALIGN_GLYPHS.left} disabled={refused !== null} width="w-max">
+      {(close) => (
+        <div
+          role="group"
+          aria-label={ALIGN_ITEMS}
+          className="flex items-center gap-3"
+          onKeyDown={(event) => {
+            const action = alignActionOfKey({ key: event.key, code: event.code, alt: event.altKey, ctrl: event.ctrlKey, meta: event.metaKey, shift: event.shiftKey });
+            if (!action) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.repeat) return;
+            close();
+            runAlign(action);
+          }}
+        >
+          {(['x', 'y'] as const).map((axis) => (
+            <span key={axis} className="flex items-center gap-1">
+              {ALIGN_ACTIONS.filter((info) => info.axis === axis).map(({ action, label }) => (
+                <StripButton key={action} tip={`${label} (${alignShortcut(action)})`} aria-label={label} onClick={() => (close(), runAlign(action))}>
+                  {ALIGN_GLYPHS[action]}
+                </StripButton>
+              ))}
+            </span>
+          ))}
+          {count >= DISTRIBUTE_MIN ? (
+            <span className="flex items-center gap-1">
+              {(['x', 'y'] as const).map((axis) => (
+                <StripButton key={axis} tip={DISTRIBUTE[axis].label} onClick={() => (close(), distributeSelection(axis))}>
+                  {DISTRIBUTE_GLYPHS[axis]}
+                </StripButton>
+              ))}
+            </span>
+          ) : null}
+        </div>
+      )}
+    </StripPopup>
   );
 }
 
-function LockButton({ readOnly, last = false }: { readOnly: boolean; last?: boolean }) {
+function LockButton({ readOnly }: { readOnly: boolean }) {
   const lock = useSelectionLock();
   if (!lock.lockable) return null;
   const locked = lock.next === false;
   return (
-    <>
-      <Group>
-        <StripButton
-          tip={locked ? uiText('Unlock') : uiText('Lock')}
-          shortcut={`${MOD}L`}
-          aria-label={uiText("Lock")}
-          pressed={locked}
-          disabled={readOnly}
-          onClick={() => toggleSelectionLock()}
-        >
-          {locked ? <Lock {...ICON} /> : <LockOpen {...ICON} />}
-        </StripButton>
-      </Group>
-      {last ? null : <FoldDivider />}
-    </>
-  );
-}
-
-/** Tweaks beside one element: up to three to put on, and the way to the Tweaks tab (hidden while it shows). */
-function TweaksChip({ board, item }: { board: string; item: ElementSelection }) {
-  const source = useDocument((s) => s.boards[board]?.source ?? null);
-  const showing = useView((s) => s.panelOpen && s.panel === 'tweaks');
-  const coarse = useCoarsePointer();
-  useTweaks((s) => s.kept);
-  const element = useMemo(() => (source ? resolveElement(templateOf(source), item.tid, item.path) : null), [source, item.tid, item.path]);
-  const target = useMemo(() => ({ board, tid: item.tid, path: item.path }), [board, item.tid, item.path]);
-  const applied = element ? toolsOn(element) : [];
-  const tryOn = useTryOnHover(target, applied.map((tool) => tool.recipe.name), coarse);
-  if (showing || !element || !canTakeTools(element)) return null;
-  const open = () => useView.getState().setPanel('tweaks', true);
-  return (
-    <>
-      <Group>
-        {coarse
-          ? null
-          : suggestedTweaks(target, element).map((recipe) => {
-              const on = applied.some((tool) => tool.recipe.name === recipe.name);
-              const title = tweakTitle(recipe);
-              return (
-                <StripButton
-                  key={recipe.name}
-                  data-tweak-suggested=""
-                  tip={whyOf(recipe) || title}
-                  aria-label={on ? uiFormat`${title}, in use` : title}
-                  square={false}
-                  // Not a toggle: pressed again, it opens the Tweaks tab, where the tweak is changed or removed.
-                  className={cn('px-2 text-[12px]', on && 'bg-chrome-pressed text-chrome-pressed-fg hover:bg-chrome-pressed')}
-                  // A tweak that moves the element or the room it takes would move this strip too: it isn't tried on from here.
-                  {...(shiftsWhenTried(recipe) ? {} : tryOn(recipe))}
-                  onClick={() => {
-                    if (!on && !takeRecipe(target, recipe)) return;
-                    useTweaks.setState({ opening: recipe.name });
-                    open();
-                  }}
-                >
-                  {title}
-                </StripButton>
-              );
-            })}
-        <StripButton tip={uiText("Tweaks")} aria-label={uiText("Tweaks")} data-tweaks-open="" onClick={open}>
-          <SlidersHorizontal {...ICON} />
-        </StripButton>
-      </Group>
-      <FoldDivider />
-    </>
+    <StripButton
+      tip={locked ? uiText('Unlock') : uiText('Lock')}
+      shortcut={`${MOD}L`}
+      aria-label={uiText("Lock")}
+      pressed={locked}
+      disabled={readOnly}
+      onClick={() => toggleSelectionLock()}
+    >
+      <Lock {...ICON} />
+    </StripButton>
   );
 }
 
 /** Starts a comment on the selection; shown only to people who can comment. */
 function CommentButton({ tip }: { tip: string }) {
-  const available = useComments((s) => s.available);
-  if (!available || !canComment()) return null;
   return (
     <StripButton tip={tip} aria-label={uiText("Comment")} data-comment-selection="" onClick={() => commentOnSelection()}>
       <MessageCircle {...ICON} />
@@ -1450,19 +1381,26 @@ function CommentButton({ tip }: { tip: string }) {
  * Comment on the selection, and open the properties panel; on touch screens,
  * Delete too. `comment` is the Comment button's tip (`null`: no button).
  */
-function Tail({ lead, deletes = true, comment = uiText('Comment on this element') }: { lead?: ReactNode; deletes?: boolean; comment?: string | null }) {
+function Tail({ lead, deletes = true, comment = uiText('Comment on this element'), properties = true }: {
+  lead?: ReactNode;
+  deletes?: boolean;
+  comment?: string | null;
+  properties?: boolean;
+}) {
   const setPanel = useView((s) => s.setPanel);
   const panelOpen = useView((s) => s.panelOpen);
   const count = useView((s) => selectionCounts(s.selection).elements);
   const coarse = useCoarsePointer();
   const readOnly = useDocument((s) => s.readOnly);
   const deleteLocked = useDeleteLockedWhy();
-  const folded = useFolded();
+  const comments = useComments((s) => s.available) && canComment() && comment !== null;
+  const canDelete = deletes && coarse && !readOnly && deleteLocked === null;
+  if (!lead && !comments && !canDelete && (!properties || panelOpen)) return null;
   return (
     <FoldGroup tail>
       {lead}
-      {comment === null ? null : <CommentButton tip={comment} />}
-      {deletes && coarse && !readOnly && deleteLocked === null ? (
+      {comments ? <CommentButton tip={comment} /> : null}
+      {canDelete ? (
         <StripButton
           tip={count > 1 ? uiFormat`Delete ${count} elements` : uiText('Delete this element')}
           aria-label={count > 1 ? uiFormat`Delete ${count} elements` : uiText('Delete')}
@@ -1475,9 +1413,9 @@ function Tail({ lead, deletes = true, comment = uiText('Comment on this element'
         </StripButton>
       ) : null}
       {/* With the side panel open there is nothing to open. */}
-      {panelOpen ? null : (
+      {!properties || panelOpen ? null : (
         <StripButton tip={uiText("Open the Properties panel")} aria-label={uiText("Properties")} data-fold-more="" onClick={() => setPanel('properties', true)}>
-          {folded ? <PanelRight {...ICON} /> : <EllipsisVertical {...ICON} />}
+          <SlidersHorizontal {...ICON} />
         </StripButton>
       )}
     </FoldGroup>
@@ -1527,8 +1465,9 @@ function MixedStrip({ selection, readOnly }: { selection: MixedSelection; readOn
         <StripButton tip={deleteLocked ?? remove} aria-label={remove} disabled={readOnly || deleteLocked !== null} onClick={() => deleteSelection()}>
           <Trash2 {...ICON} />
         </StripButton>
+        <LockButton readOnly={readOnly} />
       </Group>
-      <FoldDivider />
+      <StripDivider />
       {/* A selection across files has no one place to comment on. */}
       <Tail deletes={false} comment={null} />
     </>
@@ -1536,7 +1475,7 @@ function MixedStrip({ selection, readOnly }: { selection: MixedSelection; readOn
 }
 
 /** A component instance: open its component, or detach it into plain elements. */
-function ImportActions({ readOnly }: { readOnly: boolean }) {
+function ImportActions({ readOnly, children }: { readOnly: boolean; children: ReactNode }) {
   const component = selectedComponentPath();
   const refusal = detachSelectionRefusal();
   return (
@@ -1557,6 +1496,7 @@ function ImportActions({ readOnly }: { readOnly: boolean }) {
       >
         <Unlink {...ICON} />
       </StripButton>
+      {children}
     </Group>
   );
 }
@@ -2037,7 +1977,7 @@ export function NoteTypingBar({ box, id }: { box: SelectionBarBox; id: string })
               trigger={
                 <ChromeButton aria-label={uiText("List")} pressed={list !== 'none'} className="gap-0.5 px-1.5">
                   <ListIcon {...ICON} />
-                  <ChevronDown className="size-3.5 opacity-60" strokeWidth={1.75} />
+                  <ChevronDown className="size-3 opacity-60" strokeWidth={1.75} />
                 </ChromeButton>
               }
             >
@@ -2092,7 +2032,6 @@ export function NoteBar({ box, id }: { box: SelectionBarBox; id: string }) {
   const comments = useComments((s) => s.available) && canComment();
   const coarse = useCoarsePointer();
   const deleteLocked = useDeleteLockedWhy();
-  const folded = useFolded();
   const place = useBarPlace(box);
   if (!note) return null;
   const thing = noteThing(note);
@@ -2172,7 +2111,8 @@ export function NoteBar({ box, id }: { box: SelectionBarBox; id: string }) {
               {padlock || tail ? <FoldDivider /> : null}
             </>
           ) : null}
-          {padlock ? <LockButton readOnly={readOnly} last={!tail} /> : null}
+          {padlock ? <Group><LockButton readOnly={readOnly} /></Group> : null}
+          {padlock && tail ? <FoldDivider /> : null}
           {tail ? (
             <FoldGroup tail>
               {comments ? <CommentButton tip={NOTE_COMMENT[thing]} /> : null}
@@ -2186,7 +2126,7 @@ export function NoteBar({ box, id }: { box: SelectionBarBox; id: string }) {
               ) : null}
               {properties ? (
                 <StripButton tip={uiText("Open the Properties panel")} aria-label={uiText("Properties")} data-fold-more="" onClick={() => setPanel('properties', true)}>
-                  {folded ? <PanelRight {...ICON} /> : <EllipsisVertical {...ICON} />}
+                  <SlidersHorizontal {...ICON} />
                 </StripButton>
               ) : null}
             </FoldGroup>
@@ -2200,7 +2140,22 @@ export function NoteBar({ box, id }: { box: SelectionBarBox; id: string }) {
 export function SelectionBar({ box }: { box: SelectionBarBox }) {
   const selection = useView((s) => s.selection);
   const readOnly = useDocument((s) => s.readOnly);
-  if (selection.kind === 'mixed') return <MixedBar box={box} selection={selection} readOnly={readOnly} />;
+  if (selection.kind === 'mixed') {
+    return (
+      <SelectionStrip box={box} foldKey={mixedKey(selection)}>
+        <MixedStrip selection={selection} readOnly={readOnly} />
+      </SelectionStrip>
+    );
+  }
+  if (selection.kind === 'objects') {
+    return (
+      <SelectionStrip box={box} foldKey={selection.boards[0]!}>
+        <Group><LockButton readOnly={readOnly} /></Group>
+        <StripDivider />
+        <Tail deletes={false} properties={false} comment={uiText('Comment')} />
+      </SelectionStrip>
+    );
+  }
   return <ElementsBar box={box} />;
 }
 
@@ -2218,7 +2173,7 @@ function useBarPlace(box: SelectionBarBox) {
   const [node, ref] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState<{ strip: number; room: number } | null>(null);
   useLayoutEffect(() => {
-    const room = node?.offsetParent;
+    const room = node?.closest('main') ?? node?.offsetParent;
     if (!node || !(room instanceof HTMLElement)) return;
     const measure = () => {
       const next = { strip: node.offsetWidth, room: room.clientWidth };
@@ -2241,18 +2196,43 @@ function useBarPlace(box: SelectionBarBox) {
 const mixedKey = (selection: MixedSelection): string =>
   [...selection.boards, ...selection.notes, ...selection.elements.map((entry) => `${entry.board}:${entry.items.map((item) => item.tid).join(',')}`)].join(' ');
 
-function MixedBar({ box, selection, readOnly }: { box: SelectionBarBox; selection: MixedSelection; readOnly: boolean }) {
+function SelectionStrip({ box, foldKey, editing, children }: {
+  box: SelectionBarBox;
+  foldKey: string;
+  editing?: boolean;
+  children: ReactNode;
+}) {
   const place = useBarPlace(box);
   return (
-    <div ref={place.ref} className="pointer-events-auto absolute z-10 w-max" style={{ left: place.left, top: barTop(box) }} onPointerDown={(event) => event.stopPropagation()} data-selection-bar="">
+    <div
+      ref={place.ref}
+      className="pointer-events-auto absolute z-10 w-max"
+      style={{ left: place.left, top: barTop(box) }}
+      onPointerDown={(event) => event.stopPropagation()}
+      // Keep the text selection in the board while the strip formats it.
+      onMouseDown={(event) => {
+        if (editing && !(event.target as Element).closest('input, textarea')) event.preventDefault();
+      }}
+      data-selection-bar=""
+      {...{ [KEEP_TEXT_EDIT]: '' }}
+    >
       <TipGroup>
-        <FoldToolbar moreLabel={uiText("More tools")} aria-label={uiText("Selection")} data-focus-region="selection" rowClassName="gap-1 p-1" fold foldKey={mixedKey(selection)} placed={barSide(box)} limit={place.limit}>
-          <LockButton readOnly={readOnly} />
-          <MixedStrip selection={selection} readOnly={readOnly} />
+        <FoldToolbar moreLabel={uiText("More tools")} aria-label={uiText("Selection")} data-focus-region="selection" fold foldKey={foldKey} placed={barSide(box)} limit={place.limit}>
+          {children}
         </FoldToolbar>
       </TipGroup>
     </div>
   );
+}
+
+/** A layout group has children but no visible surface to style as a box. */
+function layoutGroup({ element, inline, computed }: StripContext): boolean {
+  return elementChildren(element).length > 1 &&
+    isClearColor(computed['background-color']) &&
+    (!computed['background-image'] || computed['background-image'] === 'none') &&
+    (!computed['box-shadow'] || computed['box-shadow'] === 'none') &&
+    !readAlignment(inline, computed).look &&
+    !SIDES.some((side) => parseFloat(computed[`border-${side}-width`] ?? '0') > 0);
 }
 
 /** The strip of elements in one artboard. */
@@ -2266,15 +2246,17 @@ function ElementsBar({ box }: { box: SelectionBarBox }) {
   const readOnly = useDocument((s) => s.readOnly);
   const scaling = useScale((s) => s.session !== null);
   const textEdit = useView((s) => s.textEdit);
-  const place = useBarPlace(box);
-
-  const element = useMemo(() => (source && first ? resolveElement(templateOf(source), first.tid, first.path) : null), [source, first]);
+  const coarse = useCoarsePointer();
+  const besideProperties = useView((s) => s.panelOpen && s.panel === 'properties');
+  const framed = useDocument((s) => board && !s.canvas.boards[board]?.frameless);
+  const model = source ? templateOf(source) : null;
+  const element = model && first ? resolveElement(model, first.tid, first.path) : null;
   const computed = useMemo(
     () => (board && first ? boardApi(board)?.inspect(first.tid)?.computed ?? {} : {}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [board, first, source, layoutTick],
   );
-  if (!element || !board || !first) return null;
+  if (!model || !element || !board || !first) return null;
 
   // A graphic of one shape is edited as that shape: one layer.
   const lone = element.tag === 'svg' ? loneShapeOf(element) : null;
@@ -2289,14 +2271,14 @@ function ElementsBar({ box }: { box: SelectionBarBox }) {
       };
   // Remount the popups' local state (split toggles) when the selection changes.
   const key = `${board}:${items.map((item) => item.tid).join(',')}`;
-  const kind = elementKind(element);
+  const editing = textEdit !== null && textEdit.board === board && textEdit.tid === first.tid && items.length === 1;
   const variant = IMPORTS.has(element.tag)
     ? 'import'
     : SVG_PAINTED.has(ctx.element.tag)
       ? 'vector'
       : element.tag === 'img' || element.tag === 'video'
         ? 'media'
-        : kind === 'text' || element.tag === 'a' || element.tag === 'button'
+        : editing || hasTextControls(element, computed.display ?? ctx.inline.display)
           ? 'text'
           : 'box';
   const value = (prop: string) => ctx.inline[prop] ?? computed[prop];
@@ -2306,144 +2288,135 @@ function ElementsBar({ box }: { box: SelectionBarBox }) {
   const underline = lines.includes('underline');
   const strike = lines.includes('line-through');
   // While its words are edited, the format buttons act on the selected words.
-  const editing = textEdit !== null && textEdit.board === board && textEdit.tid === first.tid && items.length === 1;
   const formats = editing ? textEdit.formats : undefined;
   const plain = editing && textEdit.plain === true;
-  const canEditText = items.length === 1 && !readOnly && isTextEditable(element);
+  const canEditText = variant === 'text' && items.length === 1 && !readOnly && isTextEditable(element);
   const format = (verb: TextFormat, whole: () => void) => (editing ? formatEditedText(verb) : whole());
   const listValue = formats?.ol ? 'number' : formats?.ul ? 'bullet' : 'none';
   // One table cell: its rows and columns (\`source\` and the selection pick it again on change).
   const table = items.length === 1 && source ? selectedTable() : null;
-  const top = barTop(box);
-  const aligning = items.length > 1 && !scaling && !editing && !readOnly;
+  if (scaling) return <SelectionStrip box={box} foldKey={key}><ScaleStrip /></SelectionStrip>;
+
+  // A single layout wrapper and the background of a framed board use the
+  // small strip. Shift-selected siblings keep their own alignment actions.
+  const container = variant === 'box' && items.length === 1 &&
+    ((framed && element === rootElementOf(model) && pageLayout(board, model).rootCovers) || layoutGroup(ctx));
+  const lockable = items.length > 1 || isLockable(element);
+  const compact = (container || besideProperties) && lockable;
+  const align = items.length > 1 && !compact && !editing && !readOnly ? <AlignItemsPopup count={items.length} /> : null;
+  const lock = editing || !lockable ? null : <LockButton readOnly={readOnly} />;
+  const editText = coarse && canEditText && !editing ? (
+    <StripButton tip={uiText("Edit the text")} aria-label={uiText("Edit text")} onClick={() => startTextEdit(board, first)}>
+      <PencilLine {...ICON} />
+    </StripButton>
+  ) : null;
+  const crop = variant === 'media' && (!compact || items.length === 1) ? <CropButton ctx={ctx} board={board} item={first} single={items.length === 1} /> : null;
 
   return (
-    <div
-      ref={place.ref}
-      className="pointer-events-auto absolute z-10 w-max"
-      style={{ left: place.left, top }}
-      onPointerDown={(event) => event.stopPropagation()}
-      // Keeps focus in the board while text is edited: the buttons act on its selection.
-      onMouseDown={(event) => {
-        if (editing && !(event.target as Element).closest('input, textarea')) event.preventDefault();
-      }}
-      data-selection-bar=""
-      {...{ [KEEP_TEXT_EDIT]: '' }}
-    >
-      <TipGroup>
-        <FoldToolbar moreLabel={uiText("More tools")} aria-label={uiText("Selection")} data-focus-region="selection" rowClassName="gap-1 p-1" fold foldKey={key} placed={barSide(box)} limit={place.limit}>
-          {aligning ? <AlignItemsPopup count={items.length} /> : null}
-          {scaling || editing ? null : <LockButton readOnly={readOnly} />}
-          {scaling || editing || readOnly || items.length !== 1 || variant === 'import' || variant === 'vector' ? null : <TweaksChip board={board} item={first} />}
-          {scaling ? (
-            <ScaleStrip />
-          ) : variant === 'import' ? (
-            <>
-              <ImportActions readOnly={readOnly} />
-              <FoldDivider />
-              <Tail />
-            </>
-          ) : variant === 'vector' ? (
-            <>
-              <Group>
-                {SVG_STROKED.has(ctx.element.tag) ? null : <FillPopup ctx={ctx} />}
-                <StrokePopup ctx={ctx} />
-              </Group>
-              <FoldDivider />
-              <Tail />
-            </>
-          ) : variant === 'media' ? (
-            <>
-              <Group>
-                {element.tag === 'video' && items.length === 1 ? <PreviewButton board={board} item={first} /> : null}
-                <SourcePopup ctx={ctx} />
-                <CropButton ctx={ctx} board={board} item={first} single={items.length === 1} />
-                {element.tag === 'img' ? <AdjustPopup ctx={ctx} /> : null}
-                {element.tag === 'img' ? <CutOutMenu ctx={ctx} board={board} item={first} single={items.length === 1} /> : null}
-              </Group>
-              <FoldDivider />
-              <Group>
-                <RadiusPopup ctx={ctx} />
-                <BorderPopup ctx={ctx} />
-              </Group>
-              <FoldDivider />
-              <Tail />
-            </>
-          ) : variant === 'text' ? (
-            <>
-              <Group>
-                <TypographyPopup ctx={ctx} />
-                <StripButton
-                  tip={uiText("Bold")}
-                  shortcut="⌘B"
-                  pressed={formats ? formats.bold : bold}
-                  disabled={editing ? plain : ctx.locked}
-                  onClick={() => format('bold', () => ctx.set({ 'font-weight': bold ? '400' : '700' }))}
-                >
-                  <Bold {...ICON} />
-                </StripButton>
-                <StripButton
-                  tip={uiText("Italic")}
-                  shortcut="⌘I"
-                  pressed={formats ? formats.italic : italic}
-                  disabled={editing ? plain : ctx.locked}
-                  onClick={() => format('italic', () => ctx.set({ 'font-style': italic ? (ctx.inline['font-style'] === 'italic' ? null : 'normal') : 'italic' }))}
-                >
-                  <Italic {...ICON} />
-                </StripButton>
-                <LinesMenu
-                  underline={formats ? formats.underline : underline}
-                  strike={formats ? formats.strike : strike}
-                  whole={!editing}
-                  disabled={editing ? plain : ctx.locked}
-                  onToggle={(line) =>
-                    line === 'underline'
-                      ? format('underline', () => ctx.set(decorationPatch(lines, 'underline', !underline)))
-                      : format('strike', () => ctx.set(decorationPatch(lines, 'line-through', !strike)))
-                  }
-                />
-                <TextColorPopup ctx={ctx} />
-              </Group>
-              <FoldDivider />
-              <Group>
-                <AlignMenu ctx={ctx} />
-                <ListMenu
-                  editing={editing}
-                  current={listValue}
-                  disabled={editing ? plain : !canEditText}
-                  onStart={() => startTextEdit(board, first, 'all') && useView.getState().textEdit?.plain !== true}
-                />
-                {table ? <TableMenu commands={table.commands} header={table.header} disabled={readOnly || ctx.locked} /> : null}
-                {editing ? <EditingLinkPopup disabled={plain} reason={linkBlock(element)} /> : <LinkPopup ctx={ctx} board={board} item={first} single={items.length === 1} readOnly={readOnly} />}
-              </Group>
-              <FoldDivider />
-              <Tail
-                lead={
-                  items.length === 1 && !readOnly && !editing ? (
-                    <StripButton tip={uiText("Edit the text")} aria-label={uiText("Edit text")} onClick={() => startTextEdit(board, first)}>
-                      <PencilLine {...ICON} />
-                    </StripButton>
-                  ) : null
-                }
+    <SelectionStrip box={box} foldKey={key} editing={editing}>
+      {variant === 'import' ? (
+        <ImportActions readOnly={readOnly}>
+          {align}
+          {lock}
+        </ImportActions>
+      ) : compact && !editing ? (
+        <Group>
+          {crop}
+          {table ? <TableMenu commands={table.commands} header={table.header} disabled={ctx.locked} /> : null}
+          {lock}
+        </Group>
+      ) : variant === 'vector' ? (
+        <Group>
+          {SVG_STROKED.has(ctx.element.tag) ? null : <FillPopup ctx={ctx} />}
+          <StrokePopup ctx={ctx} />
+          {align}
+          {lock}
+        </Group>
+      ) : variant === 'media' ? (
+        <>
+          <Group>
+            {element.tag === 'video' && items.length === 1 ? <PreviewButton board={board} item={first} /> : null}
+            <SourcePopup ctx={ctx} />
+            {crop}
+            {element.tag === 'img' ? <AdjustPopup ctx={ctx} /> : null}
+            {element.tag === 'img' ? <CutOutMenu ctx={ctx} board={board} item={first} single={items.length === 1} /> : null}
+          </Group>
+          <StripDivider />
+          <Group>
+            <RadiusPopup ctx={ctx} />
+            <BorderPopup ctx={ctx} />
+            {align}
+            {lock}
+          </Group>
+        </>
+      ) : variant === 'text' ? (
+        <>
+          <Group>
+            {compact ? null : <TypographyPopup ctx={ctx} />}
+            <StripButton
+              tip={uiText("Bold")}
+              shortcut="⌘B"
+              pressed={formats ? formats.bold : bold}
+              disabled={editing ? plain : ctx.locked}
+              onClick={() => format('bold', () => ctx.set({ 'font-weight': bold ? '400' : '700' }))}
+            >
+              <Bold {...ICON} />
+            </StripButton>
+            <StripButton
+              tip={uiText("Italic")}
+              shortcut="⌘I"
+              pressed={formats ? formats.italic : italic}
+              disabled={editing ? plain : ctx.locked}
+              onClick={() => format('italic', () => ctx.set({ 'font-style': italic ? (ctx.inline['font-style'] === 'italic' ? null : 'normal') : 'italic' }))}
+            >
+              <Italic {...ICON} />
+            </StripButton>
+            <LinesMenu
+              underline={formats ? formats.underline : underline}
+              strike={formats ? formats.strike : strike}
+              whole={!editing}
+              disabled={editing ? plain : ctx.locked}
+              onToggle={(line) =>
+                line === 'underline'
+                  ? format('underline', () => ctx.set(decorationPatch(lines, 'underline', !underline)))
+                  : format('strike', () => ctx.set(decorationPatch(lines, 'line-through', !strike)))
+              }
+            />
+            {compact ? null : <TextColorPopup ctx={ctx} />}
+          </Group>
+          <StripDivider />
+          <Group>
+            {!compact && (editing ? !plain : canEditText) ? (
+              <ListMenu
+                editing={editing}
+                current={listValue}
+                onStart={() => startTextEdit(board, first, 'all') && useView.getState().textEdit?.plain !== true}
               />
-            </>
-          ) : (
-            <>
-              <Group>
-                <BackgroundPopup ctx={ctx} />
-                <BorderPopup ctx={ctx} />
-              </Group>
-              <FoldDivider />
-              <Group>
-                <RadiusPopup ctx={ctx} />
-                <SpacingPopup ctx={ctx} />
-              </Group>
-              <FoldDivider />
-              <Tail />
-            </>
-          )}
-        </FoldToolbar>
-      </TipGroup>
-    </div>
+            ) : null}
+            {compact ? null : <AlignMenu ctx={ctx} />}
+            {table ? <TableMenu commands={table.commands} header={table.header} disabled={ctx.locked} /> : null}
+            {align}
+            {editing ? <EditingLinkPopup disabled={plain} reason={linkBlock(element)} /> : <LinkPopup ctx={ctx} board={board} item={first} single={items.length === 1} readOnly={readOnly} />}
+            {lock}
+          </Group>
+        </>
+      ) : (
+        <>
+          <Group>
+            <BackgroundPopup ctx={ctx} />
+            <BorderPopup ctx={ctx} />
+          </Group>
+          <StripDivider />
+          <Group>
+            <RadiusPopup ctx={ctx} />
+            <SpacingPopup ctx={ctx} />
+            {align}
+            {lock}
+          </Group>
+        </>
+      )}
+      <StripDivider />
+      <Tail lead={editText} properties={!compact} />
+    </SelectionStrip>
   );
 }

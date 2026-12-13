@@ -169,6 +169,7 @@ export function App() {
   const aside = useCollabAside();
   // The canvas tools stay over the Properties sheet of a narrow window.
   const sheetOpen = narrow && !aside && panelOpen && mode === 'canvas';
+  const floatingPanel = !narrow && !aside && panelOpen && mode === 'canvas';
   useLayoutProblemAnnouncement(status === 'ready', canvasError, readOnly);
 
   useEffect(() => {
@@ -225,14 +226,15 @@ export function App() {
   return (
     <CrashBoundary>
       <div data-design-cover={thumbnail.path ? 'available' : undefined} className="flex h-full bg-canvas text-fg">
-        <main className="relative min-w-0 flex-1">
+        {/* Paint behind the floating inspector, keeping the tools and zoom-to-fit in the unobscured area. */}
+        <main className={cn('relative min-w-0 flex-1', floatingPanel && '[&>[data-canvas-surface]]:w-screen')}>
           {mode === 'focused' && focused ? <FocusedView path={focused} /> : fills && screen ? <ScreenFill path={screen} /> : <Canvas />}
           {mode === 'canvas' ? (
             <TipGroup>
               <div data-focus-region="top" className="pointer-events-none absolute left-3 top-3 flex max-w-[calc(100%-24px)] gap-2">
                 <StartCard compact={toolbarTop} />
               </div>
-              <div data-focus-region="top" className="pointer-events-none absolute right-3 top-3 flex gap-2">
+              <div data-focus-region="top" className={cn('pointer-events-none right-3 top-3 flex gap-2', floatingPanel ? 'fixed' : 'absolute')}>
                 <CollabCard />
                 <EndCard />
               </div>

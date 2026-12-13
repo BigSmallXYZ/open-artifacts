@@ -605,8 +605,9 @@ editorSuite({
           assert.ok(await page.waitFor(textIn('Columns guide removed'), 3000));
           await clickOn(page, buttonNamed('Close panel'));
           if (renderer === 'dom') return;
-          // Exports and comments are the Shell's; the foot toolbar's own Comment is the only one.
-          assert.equal(await page.evaluate(`document.querySelector('[aria-label="Export"],[aria-label="Export canvas"]') !== null || [...document.querySelectorAll('[aria-label="Comment"]')].some((b) => !b.closest('[aria-label="Canvas tools"]'))`), false);
+          // The editor only offers comments in Canvas tools and on the selected artboard.
+          assert.ok(await page.waitFor(`document.querySelector('[data-selection-bar] [data-comment-selection]')`, 3000));
+          assert.equal(await page.evaluate(`document.querySelector('[aria-label="Export"],[aria-label="Export canvas"]') !== null || [...document.querySelectorAll('[aria-label="Comment"]')].some((b) => !b.closest('[aria-label="Canvas tools"], [data-selection-bar]'))`), false);
           await withDesignShell(ctx, root, textIn('Slide deck'), async shell => {
             const dir = ctx.downloads;
             await shellExport(shell, 'HTML · Standalone web page (all artboards on this page)');
@@ -2603,7 +2604,18 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       } finally { await page.close(); }
     });
 
-    it('tweaks: a suggestion beside the selection goes on, a control changes it, Remove takes it off, and the agent’s answer becomes an idea', T, async () => {
+    const selectionActions = page => page.evaluate(`[...document.querySelectorAll('[data-selection-bar] [role=toolbar] button')]
+      .filter(button => button.getClientRects().length).map(button => button.getAttribute('aria-label'))`);
+
+    async function openElementTweaks(page, properties = 'Properties', tweaks = 'Tweaks') {
+      const tab = name => `[...document.querySelectorAll('[data-properties-panel] [role=tab]')].find(t => t.textContent.trim() === ${JSON.stringify(name)})`;
+      await clickOn(page, `document.querySelector('[data-selection-bar] button[aria-label="${properties}"]')`, properties);
+      assert.ok(await page.waitFor(`${tab(properties)}?.getAttribute('aria-selected') === 'true'`, 5000), 'the strip opens the Properties tab');
+      await clickOn(page, tab(tweaks), tweaks);
+      assert.ok(await page.waitFor(`document.querySelector('[data-element-tweaks]')`, 5000), 'the Tweaks tab shows the selected element');
+    }
+
+    it('the text selection bar keeps formatting on the canvas and offers element tweaks in the panel', T, async () => {
       const { root, url } = await ctx.openNew('element-tweaks');
       const file = path.join(root, BOARD);
       const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: textIn('Smoke canvas'), settle: 800 });
@@ -2613,8 +2625,13 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       const w = await startWait(ctx, root, 60);
       try {
         await page.click(...await elementAt(page, 'p'));
-        assert.ok(await page.waitFor(buttonNamed('Lock')), 'the paragraph is selected');
-        await clickOn(page, `document.querySelector('[data-selection-bar] [aria-label="Extrude"]')`, 'the Extrude suggestion');
+        assert.ok(await page.waitFor(`document.querySelector('[data-selection-bar] [aria-label="Comment"]')`), 'the paragraph is selected and can be commented on');
+        assert.deepEqual(await selectionActions(page), [
+          'Text style', 'Bold', 'Italic', 'Underline or strikethrough', 'Text color',
+          'List', 'Alignment', 'Link the whole text', 'Lock', 'Comment', 'Properties',
+        ]);
+        await openElementTweaks(page);
+        await clickOn(page, `document.querySelector('[data-tweak-offer="Extrude"]')`, 'the Extrude suggestion');
         assert.ok(await until(() => /data-tools=/.test(read()) && /text-shadow: /.test(read()), 10000), 'Extrude was written into the artboard');
         const section = `document.querySelector('[data-tweak-tool="Extrude"]')`;
         assert.ok(await page.waitFor(section, 5000), 'the Tweaks tab shows Extrude');
@@ -2659,6 +2676,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         await page.cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 720, deviceScaleFactor: 1, mobile: false });
         assert.ok(await page.waitFor('innerWidth === 360'));
         assert.ok(await page.waitFor(`${bar}?.hasAttribute('data-folded')`, 5000), 'the bar did not fold');
+        assert.ok(await page.evaluate(`!!${bar}.querySelector('[data-fold-card] [aria-label="Properties"]')`), 'More tools keeps Properties accessible');
         await checkFoldCard(page, bar);
         assert.ok(await page.evaluate(`Boolean(${bar})`), 'Escape from the card kept the selection');
         assert.deepEqual(page.problems, []);
@@ -2771,26 +2789,23 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         await space();
         assert.ok(await page.waitFor(`(${italic})?.getAttribute('aria-pressed') === 'false'`, 3000), 'Space on Italic did not press it');
         await stayed(italic, 'Space on Italic');
-        // Narrowed, the bar folds: a button moved into the card answers the same keys.
-        await page.cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 720, deviceScaleFactor: 1, mobile: false });
-        assert.ok(await page.waitFor('innerWidth === 360'));
+        // Narrow enough for Italic itself to move into the card, where it answers the same keys.
+        await page.cdp('Emulation.setDeviceMetricsOverride', { width: 220, height: 720, deviceScaleFactor: 1, mobile: false });
+        assert.ok(await page.waitFor('innerWidth === 220'));
         assert.ok(await page.waitFor(`${bar}?.hasAttribute('data-folded')`, 5000), 'the bar did not fold');
         const toggle = `(${bar}).querySelector('[data-fold-toggle]')`;
         const card = `(${bar}).querySelector('[data-fold-card]')`;
         await page.evaluate(`(${toggle}).click(); 1`);
         assert.ok(await page.waitFor(`${card}?.hidden === false`, 3000), 'More tools did not open');
-        const pressed = `[...(${card}).querySelectorAll('button[aria-pressed]')].find(b => !b.disabled)`;
-        assert.ok(await page.evaluate(`Boolean(${pressed})`), `no button to press in the card: ${await page.evaluate(`(${card}).innerHTML.slice(0, 200)`)}`);
-        const name = await page.evaluate(`(${pressed}).getAttribute('aria-label')`);
-        const inCard = `[...(${card}).querySelectorAll('button')].find(b => b.getAttribute('aria-label') === ${JSON.stringify(name)})`;
-        const before = await page.evaluate(`(${inCard}).getAttribute('aria-pressed')`);
-        await focusOn(inCard, name);
+        const inCard = `(${card}).querySelector('button[aria-label="Italic"]')`;
+        assert.ok(await page.waitFor(`${inCard}?.getAttribute('aria-pressed') === 'false'`, 3000), 'Italic moved into More tools');
+        await focusOn(inCard, 'Italic');
         await page.press('Enter');
-        assert.ok(await page.waitFor(`(${inCard})?.getAttribute('aria-pressed') !== ${JSON.stringify(before)}`, 3000), `Enter on ${name} in the card did not press it`);
-        await stayed(inCard, `Enter on ${name} in the card`);
+        assert.ok(await page.waitFor(`${inCard}?.getAttribute('aria-pressed') === 'true'`, 3000), 'Enter pressed Italic in the card');
+        await stayed(inCard, 'Enter on Italic in the card');
         await space();
-        assert.ok(await page.waitFor(`(${inCard})?.getAttribute('aria-pressed') === ${JSON.stringify(before)}`, 3000), `Space on ${name} in the card did not press it`);
-        await stayed(inCard, `Space on ${name} in the card`);
+        assert.ok(await page.waitFor(`${inCard}?.getAttribute('aria-pressed') === 'false'`, 3000), 'Space released Italic in the card');
+        await stayed(inCard, 'Space on Italic in the card');
         assert.deepEqual(page.problems, []);
       } finally {
         await page.cdp('Emulation.clearDeviceMetricsOverride').catch(() => {});
@@ -3518,7 +3533,8 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       try {
         await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
         assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Undo or redo"]')`, 5000), 'the page knows it is a touch screen');
-        await page.clickTimes(...await page.evaluate(boardMiddle('p')), 2);
+        await page.click(...await page.evaluate(boardMiddle('p')));
+        await clickOn(page, `document.querySelector('[data-selection-bar] button[aria-label="Edit text"]')`, 'Edit text on touch');
         assert.ok(await page.waitFor(`document.querySelector('iframe[data-board="Main.dc.html"]').contentDocument.activeElement?.isContentEditable`, 5000), 'the text box opens');
         await page.press('End');
         await page.type(' kept');
@@ -4023,7 +4039,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `document.querySelector('iframe[data-board="Main.dc.html"]')?.contentDocument?.querySelector('#c2')`, settle: 800 });
       const mod = { meta: process.platform === 'darwin', ctrl: process.platform !== 'darwin' };
       const mouse = pointer(page);
-      const rowOf = words => `[...document.querySelectorAll('[data-outline-row="Main.dc.html"]')].find(row => row.textContent.includes(${JSON.stringify(words)}))`;
+      const rowOf = words => `[...document.querySelectorAll('[data-outline-row="Main.dc.html"]')].findLast(row => row.textContent.includes(${JSON.stringify(words)}))`;
       const c1 = () => /id="c1" style="([^"]*)"/.exec(fileText(root, 'Main.dc.html'))?.[1] ?? '';
       try {
         await page.click(...await page.evaluate(middleIn('Main.dc.html', '#c1')));
@@ -4064,7 +4080,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         assert.ok(await page.waitFor(`document.querySelector('[data-hover-box]')`, 3000), 'the focused element row marks its element on the canvas');
         assert.ok(await page.evaluate(`Boolean(document.querySelector('iframe[data-board="Main.dc.html"]').contentDocument.querySelector('h1'))`), 'the arrows moved nothing on the canvas');
         await page.press('Enter');
-        assert.ok(await page.waitFor(`${rows}.find(row => row.textContent.includes('Paragraph'))?.getAttribute('aria-selected') === 'true'`, 3000), 'Enter selected the paragraph');
+        assert.ok(await page.waitFor(`${rows}.find(row => row.getAttribute('aria-selected') === 'true')?.textContent.includes('Paragraph')`, 3000), 'Enter selected the paragraph');
         await page.press('Home');
         assert.ok(await page.waitFor(`document.activeElement === ${rows}[0]`, 3000), 'Home went to the first row');
         assert.ok(await page.waitFor(`document.querySelector('[data-hover-ring]')`, 3000), 'the focused artboard row rings its artboard on the canvas');
@@ -5108,8 +5124,9 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       try {
         const before = read();
         await page.click(...await page.evaluate(middleIn('Main.dc.html', '#words')));
-        const marker = `document.querySelector('[data-selection-bar] [aria-label="Marker"]')`;
-        assert.ok(await page.waitFor(marker, 5000), 'Marker is suggested beside the words');
+        await openElementTweaks(page);
+        const marker = `document.querySelector('[data-tweak-offer="Marker"]')`;
+        assert.ok(await page.waitFor(marker, 5000), 'the Tweaks tab offers Marker for text');
         const at = await middleOf(page, marker);
         // The mouse comes onto the suggestion and rests there.
         await page.hover(at.x, at.y - 30);
@@ -5122,14 +5139,12 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         assert.equal(read(), before);
 
         await page.click(...await page.evaluate(middleIn('Main.dc.html', '#pic')));
-        await clickOn(page, `document.querySelector('[data-selection-bar] [aria-label="Spotlight"]')`, 'the Spotlight suggestion');
+        await clickOn(page, `document.querySelector('[data-tweak-offer="Spotlight"]')`, 'the Spotlight suggestion');
         const section = `document.querySelector('[data-tweak-tool="Spotlight"]')`;
         assert.ok(await page.waitFor(section, 5000), 'the Tweaks tab shows Spotlight');
         assert.ok(await until(() => Array.isArray(light()), 10000), 'Spotlight was written with its light where it starts');
         const handle = `document.querySelector('[data-tweak-handle]')`;
-        assert.equal(await page.evaluate(`Boolean(${handle})`), false, 'no handle before the panel is used');
-        await clickOn(page, `${section}.querySelector('span')`, 'the Spotlight section');
-        assert.ok(await page.waitFor(handle, 5000), 'the light gets a handle on the canvas');
+        assert.ok(await page.waitFor(handle, 5000), 'applying Spotlight in the panel gives the light a handle on the canvas');
         const [px, py, pw, ph] = await page.evaluate(picture);
         const spot = await middleOf(page, handle);
         assert.ok(Math.abs(spot.x - (px + pw * 0.5)) < 3 && Math.abs(spot.y - (py + ph * 0.4)) < 3, `the handle sits on the light: ${JSON.stringify(spot)} on ${[px, py, pw, ph]}`);
@@ -5492,6 +5507,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       const tag = id => new RegExp(`<\\w+ id="${id}"[^>]*>`).exec(fs.readFileSync(path.join(root, BOARD), 'utf8'))?.[0] ?? '';
       const input = name => `[...document.querySelectorAll('input[aria-label=${JSON.stringify(name)}]')].find((i) => i.offsetParent)`;
       const commit = async (name, text) => {
+        await page.evaluate(`${input(name)}.scrollIntoView({ block: 'nearest' })`);
         await clickOn(page, input(name));
         await page.evaluate(`${input(name)}.select()`);
         await page.type(text);
@@ -5512,6 +5528,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         assert.ok(await page.waitFor(buttonNamed('Dashed'), 5000), 'the border style shows as segments');
         // Self alignment shows only once the style sets it.
         assert.ok(await page.waitFor(`document.querySelector('[aria-label="Justify self"]')?.textContent.includes('End') && !document.querySelector('[aria-label="Align self"]')`, 5000), 'the set self alignment shows, the unset one doesn’t');
+        await page.evaluate(`${buttonNamed('Dashed')}.scrollIntoView({ block: 'center' })`);
         await clickOn(page, buttonNamed('Dashed'));
         assert.ok(await until(() => /border:\s*2px dashed rgb\(0, 0, 200\)/.test(tag('box')), 10000), `the style changes in the shorthand: ${tag('box')}`);
         await page.evaluate(`${buttonNamed('Edit width per side')}?.scrollIntoView({ block: 'center' })`);
@@ -8411,8 +8428,9 @@ renderVals() {`)
         await page.press('Escape');
         assert.equal(text(), before);
         await page.click(...await elementAt(page, 'p'));
-        const offer = `document.querySelector('[data-selection-bar] [aria-label="\u7acb\u4f53"]')`;
-        assert.ok(await page.waitFor(offer, 4500));
+        await openElementTweaks(page, '\u5c5e\u6027', '\u8c03\u6574');
+        const offer = `document.querySelector('[data-tweak-offer="Extrude"]')`;
+        assert.ok(await page.waitFor(`${offer}?.textContent.trim() === '\u7acb\u4f53'`, 4500), 'the suggestion is localized');
         await clickOn(page, offer);
         assert.ok(await until(() => /data-tools=/.test(text()) && text().includes('Extrude'), 6500));
         assert.ok(!text().includes('\u7acb\u4f53'), 'localizing a suggestion leaves its recipe alone');
@@ -8422,10 +8440,9 @@ renderVals() {`)
       const reopened = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: textIn('Smoke canvas'), settle: 300 });
       try {
         await reopened.click(...await elementAt(reopened, 'p'));
-        assert.ok(await reopened.waitFor(`document.querySelector('[aria-label="Extrude, in use"]')`, 4000));
-        await clickOn(reopened, buttonNamed('Extrude, in use'));
+        await openElementTweaks(reopened);
         const section = `document.querySelector('[data-tweak-tool="Extrude"]')`;
-        assert.ok(await reopened.waitFor(section, 5000));
+        assert.ok(await reopened.waitFor(`${section}?.getAttribute('aria-label') === 'Extrude, in use'`, 5000), 'the applied tweak reopens in English');
         await clickOn(reopened, `${section}.querySelector('[aria-label="Remove tweak"]')`);
         assert.ok(await until(() => !text().includes('data-tools=') && !text().includes('text-shadow:'), 6500));
       } finally { await reopened.close(); }
@@ -8570,7 +8587,8 @@ renderVals() {`)
         await page.cdp('Page.reload', {ignoreCache:true});
         assert.ok(await page.waitFor(`window.mockReady && document.querySelector('iframe[data-board="Main.dc.html"]')?.contentDocument?.querySelector('p')`, 6000));
         await page.click(...await elementAt(page, 'p'));
-        await clickOn(page, `document.querySelector('[data-selection-bar] [aria-label="Extrude"]')`, 'select a tweak');
+        await openElementTweaks(page);
+        await clickOn(page, `document.querySelector('[data-tweak-offer="Extrude"]')`, 'select a tweak');
         const ideas = `document.querySelector('[data-tweak-ideas]')`;
         const waiting = `document.querySelector('[data-tweak-waiting]')`;
         const ask = () => clickOn(page, ideas, 'More ideas');
@@ -8730,6 +8748,113 @@ renderVals() {`)
         assert.deepEqual(threads.map(thread => thread.messages[0].text).sort(), ['And this one', 'Keep this note']);
         assert.notEqual(threads[0].anchor, threads[1].anchor);
       });
+    });
+
+    it('Properties expands optional effects and edits a link without losing the selected text', T, async () => {
+      const { root, url } = await ctx.openNew('text-properties');
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: textIn('Smoke canvas'), settle: 600 });
+      const field = name => `document.querySelector('[data-properties-panel] input[aria-label="${name}"]')`;
+      const source = () => fileText(root, 'Main.dc.html');
+      const reach = async control => {
+        assert.ok(await page.waitFor(control, 4000), control);
+        await page.evaluate(`${control}.scrollIntoView({ block: 'center' })`);
+        await clickOn(page, control);
+      };
+      try {
+        await page.click(...await elementAt(page, 'p'));
+        await clickOn(page, buttonNamed('Properties'));
+        await reach(buttonNamed('Show Effects'));
+        await reach(field('Shadow'));
+        await page.type('0 2px 4px red');
+        await page.press('Enter');
+        assert.ok(await until(() => /box-shadow:\s*0 2px 4px red/.test(source()), 5000), 'the new effect is applied');
+        await reach(field('Link address'));
+        await page.type('two words');
+        await page.press('Enter');
+        const invalid = textIn('Enter a web address like https://example.com');
+        assert.ok(await page.waitFor(invalid, 3000));
+        await page.press('Escape');
+        assert.ok(await page.waitFor(`window === top && !(${invalid})`, 3000), 'reverting clears the validation message');
+        await reach(field('Link address'));
+        await page.type('example.com');
+        await page.press('Enter');
+        assert.ok(await until(() => source().includes('href="https://example.com"'), 5000));
+        await reach(`document.querySelector('[data-properties-panel] [aria-label="Remove link"]')`);
+        assert.ok(await until(() => !source().includes('href="https://example.com"'), 5000), 'the same panel can remove the link');
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
+    it('the selection bar keeps artboards and layout groups compact and shows a heading’s style and size', T, async () => {
+      const { url } = await ctx.openNew('selection-bar-layout', (_ctx, dir) => {
+        copyFixture('design', dir);
+        const cards = ['Open projects', 'Under review', 'Ready to ship', 'Recently closed']
+          .map(label => `<div style="padding: 20px; background: #eff3f8; border-radius: 12px">${label}</div>`).join('');
+        const template = `<x-dc><helmet><style>body{margin:0}</style></helmet>
+          <div style="width:880px;height:560px;box-sizing:border-box;padding:96px 48px;display:flex;flex-direction:column;gap:88px;font-family:Arial,sans-serif">
+            <h1 style="margin:0;font-size:20px;line-height:24px;font-weight:400">Open Artifact</h1>
+            <div id="cards" style="display:grid;grid-template-columns:repeat(4,1fr);gap:24px;height:160px">${cards}</div>
+          </div></x-dc>`;
+        fs.writeFileSync(path.join(dir, BOARD), fileText(dir, 'Main.dc.html').replace(/<x-dc>[\s\S]*?<\/x-dc>/, template));
+      });
+      const ready = `document.querySelector('iframe[data-board="Main.dc.html"]')?.contentDocument?.querySelector('#cards')`;
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready, settle: 600 });
+      const show = buttonNamed('Show the properties panel');
+      const style = `document.querySelector('[data-selection-bar] button[aria-label="Text style"]')`;
+      const size = `document.querySelector('[data-board-size]')`;
+      const visibleStrip = `document.querySelector('[data-selection-bar] [aria-label="Comment"]')?.checkVisibility({ visibilityProperty: true })`;
+      const compact = async name => {
+        assert.ok(await page.waitFor(visibleStrip), name);
+        assert.deepEqual(await selectionActions(page), ['Lock', 'Comment'], name);
+        await shots(page, `selection-${name}.png`);
+      };
+      try {
+        // The outer padding belongs to the root element. Its artboard has a separate selection on the title.
+        await page.click(...await page.evaluate(`(() => {
+          const r = document.querySelector('iframe[data-board="Main.dc.html"]').getBoundingClientRect();
+          return [r.left + 12, r.top + r.height / 2];
+        })()`));
+        await compact('root');
+        assert.equal(await page.evaluate(`!!${size}`), false, 'the root is inside the artboard');
+        await page.click(...await titleOf(page, 'Main.dc.html'));
+        assert.ok(await page.waitFor(size), 'the title selects the artboard itself');
+        await compact('artboard');
+
+        // Reach inside the selected board. The gap between the two middle cards belongs to the grid itself.
+        await page.click(...await elementAt(page, '#cards'), { meta: true });
+        assert.ok(await page.waitFor(`window === top && !${size}`), 'the grid is selected');
+        await compact('grid');
+        await clickOn(page, show);
+        assert.ok(await page.waitFor(`document.querySelector('[data-properties-panel]')`));
+        await compact('grid-panel');
+        await clickOn(page, buttonNamed('Hide the properties panel'));
+        assert.ok(await page.waitFor(`window === top && !document.querySelector('[data-properties-panel]')`));
+        await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1160, deviceScaleFactor: 1, mobile: false });
+        await page.click(...await elementAt(page, 'h1'));
+        assert.ok(await page.waitFor(`/^Heading 1\\s*20$/.test(${style}?.textContent.trim())`), 'the heading shows its level and its actual size');
+        assert.ok(await page.waitFor(visibleStrip));
+        await shots(page, 'selection-heading.png');
+        await clickOn(page, show);
+        const align = `document.querySelector('[data-properties-panel] [role=group][aria-label="Align items"]')`;
+        const panel = `document.querySelector('[data-properties-panel] [role=tabpanel]:not([hidden])')`;
+        assert.ok(await page.waitFor(`${align}?.querySelectorAll('button').length === 6`, 5000), 'six alignment controls');
+        await compact('heading-panel');
+        assert.deepEqual(await page.evaluate(`[...${panel}.querySelectorAll('section > header > h3')].slice(0, 6).map(h => h.textContent)`),
+          ['Text', 'Size', 'Layout', 'Appearance', 'Effects', 'Link']);
+        const top = await page.evaluate(`${align}.getBoundingClientRect().top`);
+        assert.ok(await page.evaluate(`Math.abs(document.querySelector('[role=tree]').getBoundingClientRect().bottom - ${top}) <= 2`), 'alignment is directly below the layers');
+        const minWidth = `${panel}.querySelector('input[aria-label="Min width"]')`;
+        assert.equal(await page.evaluate(`!!${minWidth}`), false, 'unset size limits start collapsed');
+        await clickOn(page, buttonNamed('Show Min / Max'));
+        assert.ok(await page.waitFor(minWidth, 3000), 'the size controls expand');
+        await page.evaluate(`${panel}.scrollTop = ${panel}.scrollHeight`);
+        assert.ok(await page.evaluate(`${panel}.scrollTop > 0 && ${align}.getBoundingClientRect().top === ${top}`), 'scrolling fields keeps alignment in reach');
+        await page.clickTimes(...await elementAt(page, 'h1'), 2);
+        assert.ok(await page.waitFor(`document.querySelector('iframe[data-board="Main.dc.html"]').contentDocument.activeElement?.isContentEditable`));
+        const actions = await selectionActions(page);
+        for (const name of ['Bold', 'Italic', 'Underline or strikethrough', 'Link']) assert.ok(actions.includes(name), `typing keeps ${name}`);
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
     });
   },
 });

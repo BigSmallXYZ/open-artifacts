@@ -2,7 +2,7 @@
   "slug": "design",
   "name": "Design",
   "title": "Design (canvas)",
-  "description": "Designs as local files: a canvas of live HTML artboards (screens, components, prototypes) arranged in named sections on pages. Draw and annotate, find and replace labels and text across pages, preview individual videos, search a running prototype or edit and tweak a screen in place. Zoom and pan while a prototype runs. Area comments follow their location and describe the elements they cover. Can install a design system and use its tokens and components.",
+  "description": "A local canvas of live HTML artboards (screens, components, prototypes) arranged in named sections on pages. Draw and annotate, find and replace labels and text across pages, preview videos or search a running prototype. Format text on the floating toolbar and preview effects in Tweaks. Zoom and pan while a prototype runs. Area comments follow their location and describe the elements they cover. Can install a design system and use its tokens and components.",
   "summary": "A canvas of live HTML artboards: screens, pages, components and prototypes.",
   "artifactTitle": "Untitled design",
   "category": "Design",

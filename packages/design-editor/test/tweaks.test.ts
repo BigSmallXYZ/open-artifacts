@@ -6,7 +6,7 @@ import { budget, evaluate, fill, FormulaError } from '../src/lib/tweaks/formula.
 import { readOffers, readRecipe, readTools, recipeProblem } from '../src/lib/tweaks/check.ts';
 import { BUILTIN_SOURCES, builtinTweaks, type TweakSubject } from '../src/lib/tweaks/builtins.ts';
 import { attributeJson, settleValue, TWEAK_ATTRIBUTES } from '../src/lib/tweaks/recipe.ts';
-import { combineStyles, mergeInline, shiftsWhenTried } from '../src/lib/tweaks/styles.ts';
+import { combineStyles, mergeInline } from '../src/lib/tweaks/styles.ts';
 import { canSplitLetters, canTakeTools, tweakSubject } from '../src/lib/tweaks/apply.ts';
 import { TWEAK_FORMAT, tweakRequest, tweakWords } from '../src/lib/tweaks/request.ts';
 import { sanitizeHtml } from '../src/lib/sanitize.ts';
@@ -216,17 +216,6 @@ describe('applying tweaks to an artboard', () => {
     const joined = applyOp(split.source, { kind: 'tools', target, plan: { anchor: '00000000', letters: false } });
     assert.ok(joined);
     assert.equal(elementChildren(first(templateOf(joined.source), 'h1')).length, 0);
-  });
-
-  it('tries on beside the selection only the tweaks that leave the element where it is', () => {
-    const named = (subject: TweakSubject, name: string) => builtinTweaks(subject).find((r) => r.name === name)!;
-    assert.equal(shiftsWhenTried(named('picture', 'Spotlight')), false);
-    assert.equal(shiftsWhenTried(named('text', 'Marker')), false);
-    const raise = readRecipe(RAISE)!;
-    assert.equal(shiftsWhenTried(raise), false);
-    assert.equal(shiftsWhenTried({ ...raise, self: { rotate: '{size}deg' } }), true);
-    assert.equal(shiftsWhenTried({ ...raise, self: {}, each: { padding: '{size}px' } }), true);
-    assert.equal(shiftsWhenTried({ ...raise, self: {}, letter: { 'font-weight': '700' } }), true);
   });
 
   it('draws layers after a picture, anchored to it, and removes them again', () => {

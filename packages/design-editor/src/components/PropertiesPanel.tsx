@@ -1,10 +1,9 @@
 /**
- * The right panel, after the Design inspector: a resizable side
- * sheet with Properties, Code and Tweaks tabs.
+ * The Design inspector floats over the canvas, or opens as a bottom
+ * sheet on narrow screens.
  *
- * - **Properties**: the layers list, then sections for what is selected —
- *   an element's Size, Layout, Text, Appearance and Effects; an artboard's
- *   frame; a note.
+ * - **Properties**: layers, alignment controls and sections for the
+ *   selected element, artboard or note. Text settings come first.
  * - **Code**: the layers list, then the element's own inline CSS and
  *   attributes as editable text, and what it inherits from its ancestors.
  * - **Tweaks**: the artboard's declared props as live controls.
@@ -17,6 +16,8 @@
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { attributeBlock, linkBlock } from '../lib/link-edit.ts';
+import { LINK_INVALID, linkAddress } from '../lib/link-address.ts';
+import { hasTextControls, TEXT_PRESET_TAGS } from '../lib/text-controls.ts';
 import { FontSizes } from './FontSizes.tsx';
 import { TweakAsk } from './TweakAsk.tsx';
 import { ElementTweaks } from './ElementTweaks.tsx';
@@ -40,21 +41,25 @@ import {
   ArrowDown,
   ArrowRight,
   Bold,
+  CaseSensitive,
+  Expand,
   Italic,
+  LetterSpacing,
+  LineHeight,
   Maximize2,
+  Minus,
   Play,
   Plus,
   RotateCcw,
   Save,
   Scan,
-  Square,
+  Unlink,
   Upload,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   attributeValue,
-  elementKind,
   elementLabel,
   elementPath,
   hasDynamicStyle,
@@ -78,7 +83,7 @@ import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
 import { boardApi } from '../services/frames.ts';
 import { templateOf } from '../services/agent.ts';
-import { alignMode, moveObjects, anyElementLocked, distributeSelection, edit, mixedComputed, runAlign, styleEach, styleMixed, styleSelection, updateBoard, type StyledElement } from '../services/commands.ts';
+import { alignMode, moveObjects, anyElementLocked, distributeSelection, edit, mixedComputed, runAlign, selectedElements, styleEach, styleMixed, styleSelection, updateBoard, type StyledElement } from '../services/commands.ts';
 import { rememberRadius } from '../services/radius-memory.ts';
 import { fitPatch, hasCssBorder, NOTE_RECT_RADIUS, shapeFill } from '../lib/note-look.ts';
 import { ALIGN_ACTIONS, alignShortcut, alignTip, DISTRIBUTE, DISTRIBUTE_MIN, type AlignAction, type DistributeAxis } from '../lib/align.ts';
@@ -185,6 +190,17 @@ function updateNote(id: string, patch: Partial<CanvasNote>): void {
 const num = (text: string) => Number.parseFloat(text);
 const ICON = { className: 'size-4', strokeWidth: 1.5 } as const;
 
+/** Show optional fields without writing a style until a field is changed. */
+function SectionToggle({ name, open, onChange }: { name: string; open: boolean; onChange(open: boolean): void }) {
+  const label = open ? uiFormat`Hide ${name}` : uiFormat`Show ${name}`;
+  const Icon = open ? Minus : Plus;
+  return (
+    <PTipButton label={label} tip={label} aria-expanded={open} onClick={() => onChange(!open)}>
+      <Icon className="size-3.5" strokeWidth={1.5} />
+    </PTipButton>
+  );
+}
+
 /** What every element section reads. */
 export interface ElementContext {
   board: string;
@@ -255,7 +271,7 @@ function SizeRow({ ctx, axis }: { ctx: ElementContext; axis: 'width' | 'height' 
         placeholder={MIXED}
         options={SIZING}
         disabled={ctx.locked}
-        className="w-[72px] shrink-0"
+        className="w-[81px] shrink-0"
         // Fixed keeps each element at the size it is drawn at.
         onChange={(next) => (next === 'fixed' ? ctx.setEach((one) => ({ [axis]: `${Math.round(one.rect?.[axis] ?? num(one.computed[axis] ?? '0'))}px` })) : ctx.set({ [axis]: next === 'hug' ? null : '100%' }))}
       />
@@ -300,13 +316,33 @@ function SizeSection({ ctx }: { ctx: ElementContext }) {
   const parentGrid = (ctx.inspection?.parentDisplay ?? '').includes('grid');
   // A piece's element is placed by the piece itself.
   const piece = useDocument((s) => s.canvas.boards[ctx.board]?.frameless === true);
+  const [limits, setLimits] = useState<boolean | null>(null);
+  const expanded = limits ?? ['min-width', 'min-height', 'max-width', 'max-height'].some((prop) => ctx.inline[prop] || ctx.mixed(prop));
   return (
-    <PSection title={uiText("Size")}>
+    <PSection title={uiText("Size")} action={<SectionToggle name={`${uiText('Min')} / ${uiText('Max')}`} open={expanded} onChange={setLimits} />}>
       <SizeRow ctx={ctx} axis="width" />
       <SizeRow ctx={ctx} axis="height" />
       <PRow label={uiText("Position")}>
         <PSelect aria-label={uiText("Position")} value={ctx.mixed('position') ? '' : position} placeholder={MIXED} options={POSITIONS} disabled={ctx.locked || piece} onChange={(next) => ctx.set({ position: next === 'static' ? null : next })} />
       </PRow>
+      {position !== 'static' ? (
+        <PRow label={uiText("Offsets")} className="items-start py-1">
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5">
+            {(['left', 'top', 'right', 'bottom'] as const).map((side) => (
+              <PInput
+                key={side}
+                aria-label={side}
+                prefix={side[0]!.toUpperCase()}
+                value={withoutUnit(ctx.inline[side])}
+                placeholder={ctx.computed[side] === 'auto' ? 'auto' : roundPx(ctx.computed[side])}
+                unit="px"
+                disabled={ctx.locked}
+                onCommit={(next) => ctx.set({ [side]: next || null })}
+              />
+            ))}
+          </div>
+        </PRow>
+      ) : null}
       {parentFlex ? (
         <PRow label={uiText("Grow")}>
           <PInput aria-label={uiText("Flex grow")} name={uiText('Grow')} min={0} numeric source={ctx.mixed('flex-grow') ? undefined : ctx.varSources['flex-grow']} value={ctx.mixed('flex-grow') ? '' : (ctx.shown['flex-grow'] ?? '')} placeholder={ctx.mixed('flex-grow') ? MIXED : (ctx.computed['flex-grow'] ?? '0')} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'flex-grow': next || null })} />
@@ -331,7 +367,7 @@ function SizeSection({ ctx }: { ctx: ElementContext }) {
           })}
         </PRow>
       ) : null}
-      {(['min', 'max'] as const).map((bound) => (
+      {expanded && (['min', 'max'] as const).map((bound) => (
         <PRow key={bound} label={bound === 'min' ? uiText('Min') : uiText('Max')}>
           {(['width', 'height'] as const).map((axis) => {
             const prop = `${bound}-${axis}`;
@@ -515,18 +551,21 @@ const ALIGN_ICONS: Record<AlignAction, ReactNode> = {
  * otherwise offsets (positioned) or auto margins (in the flow) line the
  * selection up inside its parent. Each action also has its ⌥-letter.
  */
-function AlignRow({ ctx }: { ctx: ElementContext }) {
+function ElementAlignmentRow() {
   const selection = useView((s) => s.selection);
   useView((s) => s.layoutTick);
-  useDocument((s) => s.boards[ctx.board]?.source);
-  const blocked = ctx.lockedWhy ?? (ctx.locked && !useDocument.getState().readOnly ? uiText('This element\u2019s style comes from code') : null);
+  useDocument((s) => selection.kind === 'elements' ? s.boards[selection.board]?.source : null);
+  const readOnly = useDocument((s) => s.readOnly);
+  const locked = useLockedWhy();
+  if (selection.kind !== 'elements') return null;
+  const blocked = readOnly ? uiText('Read-only selection') : locked ?? (selectedElements()?.elements.some(hasDynamicStyle) ? uiText('This element\u2019s style comes from code') : null);
   const mode = alignMode(blocked);
   if (!mode) return null;
   return (
-    <div role="group" aria-label={uiText("Align items")} className="flex h-7 items-center justify-between pl-3 pr-2">
+    <div role="group" aria-label={uiText("Align items")} className="flex h-[37px] shrink-0 items-center border-b border-chrome-sep px-1 [&>span]:flex-1 [&_button]:w-full [&_button:disabled]:opacity-55 [&_svg]:size-3.5">
       {ALIGN_ACTIONS.map(({ action, label }) => {
         const state = mode.kind === 'parent' ? mode.actions[action] : null;
-        const reason = state?.reason ?? null;
+        const reason = state?.reason ?? blocked;
         return (
           <PTipButton
             key={action}
@@ -541,7 +580,7 @@ function AlignRow({ ctx }: { ctx: ElementContext }) {
           </PTipButton>
         );
       })}
-      {mode.kind === 'each-other' && !ctx.locked && !useDocument.getState().readOnly && selection.kind === 'elements' && selection.items.length >= DISTRIBUTE_MIN
+      {mode.kind === 'each-other' && !blocked && selection.items.length >= DISTRIBUTE_MIN
         ? (['x', 'y'] as const).map((axis) => (
             <PTipButton key={axis} tip={DISTRIBUTE[axis].label} label={DISTRIBUTE[axis].label} pressed={false} disabled={false} onClick={() => distributeSelection(axis)}>
               {DISTRIBUTE_ICONS[axis]}
@@ -557,38 +596,23 @@ const DISTRIBUTE_ICONS: Record<DistributeAxis, ReactNode> = {
   y: <AlignVerticalSpaceBetween {...ICON} />,
 };
 
-function LayoutSection({ ctx }: { ctx: ElementContext }) {
+function LayoutSection({ ctx, text }: { ctx: ElementContext; text: boolean }) {
   const display = ctx.inline.display ?? ctx.computed.display ?? 'block';
-  const position = ctx.inline.position ?? ctx.computed.position ?? 'static';
   const flex = display.includes('flex');
   const grid = display.includes('grid');
+  const clipMixed = ctx.mixed('overflow');
+  const [more, setMore] = useState(false);
+  const simple = text && !flex && !grid && !ctx.inline.display && !ctx.inline.overflow && !ctx.mixed('display') && !clipMixed;
   const direction = (ctx.inline['flex-direction'] ?? ctx.computed['flex-direction'] ?? 'row').startsWith('column') ? 'column' : 'row';
   return (
-    <PSection title={uiText("Layout")}>
-      <AlignRow ctx={ctx} />
-      {position !== 'static' ? (
-        <PRow label={uiText("Offsets")} className="items-start py-1">
-          <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5">
-            {(['left', 'top', 'right', 'bottom'] as const).map((side) => (
-              <PInput
-                key={side}
-                aria-label={side}
-                prefix={side[0]!.toUpperCase()}
-                value={withoutUnit(ctx.inline[side])}
-                placeholder={ctx.computed[side] === 'auto' ? 'auto' : roundPx(ctx.computed[side])}
-                unit="px"
-                disabled={ctx.locked}
-                onCommit={(next) => ctx.set({ [side]: next || null })}
-              />
-            ))}
-          </div>
-        </PRow>
-      ) : null}
+    <PSection title={uiText("Layout")} action={simple ? <SectionToggle name={uiText('Display')} open={more} onChange={setMore} /> : null}>
       <SidesRow ctx={ctx} prop="padding" label={uiText("Padding")} />
       <SidesRow ctx={ctx} prop="margin" label={uiText("Margin")} />
-      <PRow label={uiText("Display")}>
-        <PSelect aria-label={uiText("Display")} value={DISPLAYS.some((d) => d.value === display) ? display : null} placeholder={display} options={DISPLAYS} disabled={ctx.locked} onChange={(next) => ctx.set({ display: next })} />
-      </PRow>
+      {!simple || more ? (
+        <PRow label={uiText("Display")}>
+          <PSelect aria-label={uiText("Display")} value={DISPLAYS.some((d) => d.value === display) ? display : null} placeholder={display} options={DISPLAYS} disabled={ctx.locked} onChange={(next) => ctx.set({ display: next })} />
+        </PRow>
+      ) : null}
       {flex ? (
         <>
           <PRow label={uiText("Direction")}>
@@ -647,6 +671,22 @@ function LayoutSection({ ctx }: { ctx: ElementContext }) {
           <PInput aria-label={uiText("Gap")} min={0} source={ctx.varSources.gap} value={withoutUnit(ctx.shown.gap)} placeholder={roundPx(ctx.computed['row-gap'] ?? ctx.computed.gap)} unit="px" disabled={ctx.locked} onCommit={(next) => ctx.set({ gap: next || null })} />
         </PRow>
       ) : null}
+      {!simple || more ? (
+        <PRow label={uiText("Clip")} title={clipMixed ? MIXED_ACROSS : undefined}>
+          <PSelect
+            aria-label={uiText("Overflow")}
+            value={clipMixed ? '' : (ctx.inline.overflow ?? ctx.computed.overflow ?? 'visible').split(' ')[0]!}
+            placeholder={MIXED}
+            options={[
+              { value: 'visible', label: uiText('Show overflow') },
+              { value: 'hidden', label: uiText('Clip content') },
+              { value: 'auto', label: uiText('Scroll') },
+            ]}
+            disabled={ctx.locked}
+            onChange={(next) => ctx.set({ overflow: next === 'visible' ? null : next })}
+          />
+        </PRow>
+      ) : null}
     </PSection>
   );
 }
@@ -702,24 +742,13 @@ function fontsInDesign(source: string): string[] {
   return [...out.values()];
 }
 
-const PRESET_TAGS: [string, string][] = [
-  ['h1', uiText('Heading 1')],
-  ['h2', uiText('Heading 2')],
-  ['h3', uiText('Heading 3')],
-  ['h4', uiText('Heading 4')],
-  ['h5', uiText('Heading 5')],
-  ['h6', uiText('Heading 6')],
-  ['p', uiText('Body')],
-  ['small', uiText('Caption')],
-];
-
 /** Text styles of the artboard: the rendered size and font of the first of each tag. */
 function useTextPresets(ctx: ElementContext): { name: string; tag: string; size: string; family: string }[] {
   const tick = useView((s) => s.layoutTick);
   return useMemo(() => {
     const api = boardApi(ctx.board);
     const out: { name: string; tag: string; size: string; family: string }[] = [];
-    for (const [tag, name] of PRESET_TAGS) {
+    for (const [tag, name] of TEXT_PRESET_TAGS) {
       const element = ctx.model.elements.find((e) => e.tag === tag);
       if (!element) continue;
       const computed = api?.inspect(ctx.model.tidOf.get(element)!)?.computed;
@@ -735,6 +764,11 @@ function TextSection({ ctx, source }: { ctx: ElementContext; source: string }) {
   const systemStyles = useSystemTextStyles();
   const systems = useDesignSystems((s) => s.systems);
   const size = ctx.computed['font-size'];
+  const [extra, setExtra] = useState<boolean | null>(null);
+  const emphasis = ctx.shown['font-style'] ?? ctx.computed['font-style'] ?? 'normal';
+  const expanded = extra ?? (emphasis !== 'normal' || ctx.mixed('font-style'));
+  const lineHeight = ctx.computed['line-height'];
+  const spacing = ctx.computed['letter-spacing'];
   const family = ctx.inline['font-family'] ?? ctx.computed['font-family'] ?? '';
   const systemStyle = ctx.inline['font-size'] ? matchSystemStyle(systems, ctx.inline) : undefined;
   const preset = systemStyle
@@ -756,10 +790,12 @@ function TextSection({ ctx, source }: { ctx: ElementContext; source: string }) {
   const currentFont = firstFamily(family);
 
   return (
-    <PSection title={uiText("Text")}>
-      <PRow label={uiText("Style")}>
+    <PSection title={uiText("Text")} action={<SectionToggle name={uiText('Italic')} open={expanded} onChange={setExtra} />}>
+      <PRow label={uiText("Text style")}>
         <PSelect
           aria-label={uiText("Text style")}
+          icon={<CaseSensitive strokeWidth={1.5} />}
+          displayValue={systemStyle?.name ?? preset?.name}
           value={systemStyle?.id ?? preset?.name ?? 'custom'}
           options={styleOptions}
           disabled={ctx.locked || (!presets.length && !systemStyles.length)}
@@ -787,20 +823,23 @@ function TextSection({ ctx, source }: { ctx: ElementContext; source: string }) {
       </PRow>
       <PRow label={uiText("Weight")}>
         <PSelect aria-label={uiText("Font weight")} source={ctx.varSources['font-weight']} value={normalWeight(ctx.shown['font-weight'] ?? ctx.computed['font-weight'])} options={WEIGHTS} disabled={ctx.locked} onChange={(next) => ctx.set({ 'font-weight': next })} />
-        <span className="flex shrink-0 items-center">
-          <PInput aria-label={uiText("Font size")} min={1} max={400} className="w-[76px] shrink-0" source={ctx.varSources['font-size']} value={withoutUnit(ctx.shown['font-size'])} placeholder={roundPx(size)} unit="px" disabled={ctx.locked} onCommit={(next) => ctx.set({ 'font-size': next || null })} />
+      </PRow>
+      <PRow label={uiText("Size")}>
+        <span className="flex min-w-0 flex-1 items-center rounded-[8px] bg-chrome-hover pr-2 [&_svg]:size-3">
+          <PInput aria-label={uiText("Font size")} min={1} max={400} className="bg-transparent! pr-0!" source={ctx.varSources['font-size']} value={withoutUnit(ctx.shown['font-size'])} placeholder={roundPx(size)} unit="px" disabled={ctx.locked} onCommit={(next) => ctx.set({ 'font-size': next || null })} />
           <FontSizes current={pxNumber(size)} min={1} max={400} disabled={ctx.locked} onPick={(next) => ctx.set({ 'font-size': `${next}px` })} />
         </span>
       </PRow>
       <PRow label={uiText("Spacing")}>
         <Tip label={uiText("Line height")} side="top">
           <span className="min-w-0 flex-1">
-            <PInput aria-label={uiText("Line height")} prefix={'\u2195'} min={0} step={0.05} source={ctx.varSources['line-height']} value={ctx.shown['line-height'] ?? ''} placeholder={ctx.computed['line-height'] === 'normal' ? uiText('Auto') : roundPx(ctx.computed['line-height'])} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'line-height': next || null })} />
+            {/* A unitless line height is a multiplier. Never turn a typed 1.5 into 1.5px. */}
+            <PInput aria-label={uiText("Line height")} prefix={<LineHeight className="size-3.5" />} min={0} step={0.05} source={ctx.varSources['line-height']} value={ctx.shown['line-height'] ?? ''} placeholder={lineHeight === 'normal' ? uiText('Auto') : lineHeight} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'line-height': next || null })} />
           </span>
         </Tip>
         <Tip label={uiText("Letter spacing")} side="top">
           <span className="min-w-0 flex-1">
-            <PInput aria-label={uiText("Letter spacing")} prefix={'\u2194'} source={ctx.varSources['letter-spacing']} value={ctx.shown['letter-spacing'] ?? ''} placeholder={ctx.computed['letter-spacing'] === 'normal' ? '0' : roundPx(ctx.computed['letter-spacing'])} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'letter-spacing': next || null })} />
+            <PInput aria-label={uiText("Letter spacing")} prefix={<LetterSpacing className="size-3.5" />} step={0.1} source={ctx.varSources['letter-spacing']} value={ctx.shown['letter-spacing'] ?? ''} placeholder={spacing} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'letter-spacing': /^-?\d*\.?\d+$/.test(next) ? `${next}px` : next || null })} />
           </span>
         </Tip>
       </PRow>
@@ -818,10 +857,21 @@ function TextSection({ ctx, source }: { ctx: ElementContext; source: string }) {
           ]}
           onChange={(next) => ctx.set({ 'text-align': next })}
         />
-        <PIconButton label={uiText("Italic")} pressed={(ctx.inline['font-style'] ?? ctx.computed['font-style']) === 'italic'} disabled={ctx.locked} onClick={() => ctx.set({ 'font-style': ctx.inline['font-style'] === 'italic' ? null : 'italic' })}>
-          <Italic className="size-3.5" />
-        </PIconButton>
       </PRow>
+      {expanded ? (
+        <PRow label={uiText("Style")}>
+          <PSegments
+            className="flex-1"
+            value={ctx.mixed('font-style') ? null : emphasis}
+            disabled={ctx.locked}
+            options={[
+              { value: 'normal', label: uiText('Regular'), icon: <CaseSensitive className="size-4" /> },
+              { value: 'italic', label: uiText('Italic'), icon: <Italic className="size-3.5" /> },
+            ]}
+            onChange={(next) => ctx.set({ 'font-style': next })}
+          />
+        </PRow>
+      ) : null}
     </PSection>
   );
 }
@@ -853,21 +903,22 @@ function TextColorRows({ ctx, swatches }: { ctx: ElementContext; swatches: reado
   return (
     <>
       <PRow label={uiText("Color")}>
-        <PSegments<'solid' | 'gradient'>
-          className="w-[56px] shrink-0"
-          value={clipped ? 'gradient' : 'solid'}
-          disabled={ctx.locked}
-          options={[
-            { value: 'solid', label: uiText('Solid color'), icon: <Square className="size-3" /> },
-            { value: 'gradient', label: uiText('Gradient'), icon: <Blend className="size-3" /> },
-          ]}
-          onChange={pick}
-        />
-        {clipped ? (
-          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-chrome-muted">{gradient ?? uiText('Background')}</span>
-        ) : (
-          <PColor aria-label={uiText("Text color")} swatches={swatches} value={ctx.inline.color ?? ''} resolved={ctx.shown.color} source={ctx.varSources.color} placeholder={ctx.computed.color} disabled={ctx.locked} onCommit={(next) => ctx.set({ color: next || null })} />
-        )}
+        <div className="flex min-w-0 flex-1 items-center rounded-[8px] bg-chrome-hover">
+          {clipped ? (
+            <span className="min-w-0 flex-1 truncate pl-2 font-mono text-[11px] text-chrome-muted">{gradient ?? uiText('Background')}</span>
+          ) : (
+            <PColor aria-label={uiText("Text color")} inputClassName="bg-transparent!" swatches={swatches} value={ctx.inline.color ?? ''} resolved={ctx.shown.color} source={ctx.varSources.color} placeholder={ctx.computed.color} disabled={ctx.locked} onCommit={(next) => ctx.set({ color: next || null })} />
+          )}
+          <PTipButton
+            tip={clipped ? uiText("Solid color") : uiText("Gradient")}
+            label={clipped ? uiText("Solid color") : uiText("Gradient")}
+            pressed={clipped}
+            disabled={ctx.locked}
+            onClick={() => pick(clipped ? 'solid' : 'gradient')}
+          >
+            <Blend className="size-3.5" strokeWidth={1.5} />
+          </PTipButton>
+        </div>
       </PRow>
       {clipped && !ctx.locked ? (
         <div className="px-3 pb-2">
@@ -961,15 +1012,15 @@ function BorderRows({ ctx }: { ctx: ElementContext }) {
   const computedColor = ctx.computed['border-top-color'];
   return (
     <>
-      <PRow label={styled ? uiText('Border') : uiText('No border')}>
+      <PRow label={uiText('Border')}>
         <PSegments
           className="flex-1"
           value={!styleMixed && (ELEMENT_BORDER_STYLES as readonly string[]).includes(style) ? (style as BorderStyle) : null}
-          options={BORDER_STYLE_OPTIONS}
+          options={styled ? BORDER_STYLE_OPTIONS : BORDER_STYLE_OPTIONS.filter(({ value }) => value !== 'double')}
           disabled={ctx.locked}
           onChange={(next) => (look ? aligned({ style: next }) : ctx.setEach((one) => borderStylePatch(one.inline, one.computed, next)))}
         />
-        {ctx.many ? null : <BorderAlignButton element={ctx.element} computed={ctx.computed} disabled={ctx.locked} />}
+        {styled && !ctx.many ? <BorderAlignButton element={ctx.element} computed={ctx.computed} disabled={ctx.locked} /> : null}
       </PRow>
       {styled ? (
         <>
@@ -1044,6 +1095,7 @@ function OpacityRow({ ctx, opacity }: { ctx: ElementContext; opacity: string | u
       <SliderInput
         aria-label={uiText("Opacity slider")}
         look={PANEL_SLIDER}
+        thumbAlignment="edge-client-only"
         unit="%"
         min={0}
         max={100}
@@ -1063,6 +1115,56 @@ function OpacityRow({ ctx, opacity }: { ctx: ElementContext; opacity: string | u
   );
 }
 
+/** A single radius or edits to individual corners, clockwise in the CSS shorthand. */
+const CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left'] as const;
+const CORNER_KEYS = CORNERS.map((corner) => `border-${corner}-radius`);
+
+function RadiusRow({ ctx }: { ctx: ElementContext }) {
+  const mixed = ctx.mixed('border-radius', ...CORNER_KEYS);
+  const rendered = CORNER_KEYS.map((key) => ctx.computed[key] ?? '0px');
+  const different = rendered.some((value) => value !== rendered[0]);
+  const [split, setSplit] = useState(!mixed && different);
+  const toggle = split ? uiText('One radius for every corner') : uiText('Individual corners');
+  return (
+    <PRow label={uiText("Radius")} title={mixed ? MIXED_ACROSS : undefined}>
+      {split ? (
+        <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5 py-1">
+          {[0, 1, 3, 2].map((index) => {
+            const prop = CORNER_KEYS[index]!;
+            const differs = ctx.mixed(prop);
+            return (
+              <PInput
+                key={prop}
+                aria-label={uiFormat`${CORNERS[index]} radius`}
+                prefix={['TL', 'TR', 'BR', 'BL'][index]}
+                min={0}
+                unit="px"
+                value={differs ? '' : withoutUnit(ctx.shown[prop])}
+                placeholder={differs ? MIXED : roundPx(rendered[index])}
+                source={differs ? undefined : ctx.varSources[prop]}
+                disabled={ctx.locked}
+                onCommit={(next) => {
+                  // The longhand overrides only this corner, keeping every other corner on each selected element.
+                  ctx.set({ [prop]: next || null });
+                  if (next && !mixed) rememberRadius(rendered.map((value, i) => i === index ? next : value));
+                }}
+              />
+            );
+          })}
+        </div>
+      ) : (
+        <PInput aria-label={uiText("Corner radius")} min={0} source={mixed ? undefined : ctx.varSources['border-radius']} value={mixed || different ? '' : withoutUnit(ctx.shown['border-radius'])} placeholder={mixed || different ? MIXED : roundPx(rendered[0])} unit="px" disabled={ctx.locked} onCommit={(next) => {
+          ctx.set({ 'border-radius': next || null, ...Object.fromEntries(CORNER_KEYS.map((key) => [key, null])) });
+          if (next) rememberRadius(next);
+        }} />
+      )}
+      <PTipButton label={toggle} tip={toggle} pressed={split} onClick={() => setSplit(!split)}>
+        <Expand className="size-3.5" strokeWidth={1.5} />
+      </PTipButton>
+    </PRow>
+  );
+}
+
 function AppearanceSection({ ctx }: { ctx: ElementContext }) {
   const swatches = useSystemSwatches();
   const background = ctx.inline.background;
@@ -1073,8 +1175,6 @@ function AppearanceSection({ ctx }: { ctx: ElementContext }) {
   // The background paints the text: it is the text's color, edited under Text › Color.
   const textFill = clipsToText(ctx.inline, ctx.computed);
   const fillMixed = !textFill && ctx.mixed('background-color');
-  const radiusMixed = ctx.mixed('border-radius', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius');
-  const clipMixed = ctx.mixed('overflow');
   return (
     <PSection title={uiText("Appearance")}>
       <PRow label={uiText("Fill")} title={textFill ? FILL_IS_TEXT : fillMixed ? MIXED_ACROSS : undefined}>
@@ -1094,27 +1194,8 @@ function AppearanceSection({ ctx }: { ctx: ElementContext }) {
       </PRow>
       {textFill ? <PNote className="pt-0">{FILL_IS_TEXT}</PNote> : <LayersRow ctx={ctx} />}
       <OpacityRow ctx={ctx} opacity={opacity} />
-      <PRow label={uiText("Radius")} title={radiusMixed ? MIXED_ACROSS : undefined}>
-        <PInput aria-label={uiText("Corner radius")} prefix={'\u25dc'} min={0} source={radiusMixed ? undefined : ctx.varSources['border-radius']} value={radiusMixed ? '' : withoutUnit(ctx.shown['border-radius'])} placeholder={radiusMixed ? MIXED : roundPx(ctx.computed['border-top-left-radius'])} unit="px" disabled={ctx.locked} onCommit={(next) => {
-          ctx.set({ 'border-radius': next || null });
-          if (next) rememberRadius(next);
-        }} />
-      </PRow>
+      <RadiusRow ctx={ctx} />
       <BorderRows ctx={ctx} />
-      <PRow label={uiText("Clip")} title={clipMixed ? MIXED_ACROSS : undefined}>
-        <PSelect
-          aria-label={uiText("Overflow")}
-          value={clipMixed ? '' : (ctx.inline.overflow ?? ctx.computed.overflow ?? 'visible').split(' ')[0]!}
-          placeholder={MIXED}
-          options={[
-            { value: 'visible', label: uiText('Show overflow') },
-            { value: 'hidden', label: uiText('Clip content') },
-            { value: 'auto', label: uiText('Scroll') },
-          ]}
-          disabled={ctx.locked}
-          onChange={(next) => ctx.set({ overflow: next === 'visible' ? null : next })}
-        />
-      </PRow>
     </PSection>
   );
 }
@@ -1124,15 +1205,56 @@ function EffectsSection({ ctx }: { ctx: ElementContext }) {
   const shadowMixed = ctx.mixed('box-shadow');
   const transformMixed = ctx.mixed('transform');
   const anyShadow = Boolean(ctx.inline['box-shadow']) || ctx.readings.some((reading) => reading.shown['box-shadow']);
+  const [extra, setExtra] = useState(false);
+  const showShadow = extra || shadowMixed || anyShadow || (shadow && shadow !== 'none');
+  const showTransform = extra || transformMixed || ctx.inline.transform || (ctx.computed.transform && ctx.computed.transform !== 'none');
   return (
-    <PSection title={uiText("Effects")}>
-      <PRow label={uiText("Shadow")} title={shadowMixed ? MIXED_ACROSS : undefined}>
-        <PInput aria-label={uiText("Shadow")} value={shadowMixed ? '' : (ctx.inline['box-shadow'] ?? '')} placeholder={shadowMixed ? MIXED : !shadow || shadow === 'none' ? uiText('None') : shadow} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'box-shadow': next || null })} />
-        <RemoveRowButton label={uiText("Remove shadow")} disabled={ctx.locked || !anyShadow} onClick={() => ctx.set({ 'box-shadow': null })} />
+    <PSection title={uiText("Effects")} action={extra || !showShadow || !showTransform ? <SectionToggle name={uiText("Effects")} open={extra} onChange={setExtra} /> : null}>
+      {showShadow ? (
+        <PRow label={uiText("Shadow")} title={shadowMixed ? MIXED_ACROSS : undefined}>
+          <PInput aria-label={uiText("Shadow")} value={shadowMixed ? '' : (ctx.inline['box-shadow'] ?? '')} placeholder={shadowMixed ? MIXED : !shadow || shadow === 'none' ? uiText('None') : shadow} disabled={ctx.locked} onCommit={(next) => ctx.set({ 'box-shadow': next || null })} />
+          <RemoveRowButton label={uiText("Remove shadow")} disabled={ctx.locked || !anyShadow} onClick={() => ctx.set({ 'box-shadow': null })} />
+        </PRow>
+      ) : null}
+      {showTransform ? (
+        <PRow label={uiText("Transform")} title={ctx.lockedWhy ?? (transformMixed ? MIXED_ACROSS : undefined)}>
+          <PInput aria-label={uiText("Transform")} value={transformMixed ? '' : (ctx.inline.transform ?? '')} placeholder={transformMixed ? MIXED : !ctx.computed.transform || ctx.computed.transform === 'none' ? uiText('None') : ctx.computed.transform} disabled={ctx.locked || ctx.lockedWhy !== null} onCommit={(next) => ctx.set({ transform: next || null })} />
+        </PRow>
+      ) : null}
+    </PSection>
+  );
+}
+
+/** Edit a link on the selected text, including one wrapped around its contents by the toolbar. */
+function LinkSection({ ctx, readOnly }: { ctx: ElementContext; readOnly: boolean }) {
+  const { element, model } = ctx;
+  const content = element.children.filter((child) => child.type === 'element' || (child.type === 'text' && child.value.trim()));
+  const child = content.length === 1 ? content[0] : null;
+  const anchor = element.tag === 'a' ? element : child?.type === 'element' && child.tag === 'a' ? child : null;
+  const href = anchor ? attributeValue(anchor, 'href') ?? '' : '';
+  const reason = linkBlock(anchor ?? element, true) ?? (!anchor && element.closeStart <= element.openEnd ? uiText('This element has no text to link') : null);
+  const [invalid, setInvalid] = useState(false);
+  const commit = (value: string) => {
+    const next = linkAddress(value);
+    setInvalid(Boolean(value && !next));
+    if (readOnly || reason || (value && !next)) return;
+    const node = anchor ?? element;
+    const target = { tid: model.tidOf.get(node)!, path: elementPath(model, node) };
+    if (anchor) edit(ctx.board, { kind: 'attr', target, name: 'href', value: next });
+    else if (next) edit(ctx.board, { kind: 'linkText', target, href: next });
+  };
+  return (
+    <PSection title={uiText("Link")}>
+      <PRow label="URL" title={reason ?? undefined}>
+        <PInput aria-label={uiText("Link address")} value={href} placeholder={uiText("Paste a link")} disabled={readOnly || Boolean(reason)}
+          onCommit={commit} onDraftChange={() => setInvalid(false)} />
+        {href ? (
+          <PTipButton label={uiText("Remove link")} tip={uiText("Remove the link")} disabled={readOnly || Boolean(reason)} onClick={() => commit('')}>
+            <Unlink className="size-3.5" />
+          </PTipButton>
+        ) : null}
       </PRow>
-      <PRow label={uiText("Transform")} title={ctx.lockedWhy ?? (transformMixed ? MIXED_ACROSS : undefined)}>
-        <PInput aria-label={uiText("Transform")} value={transformMixed ? '' : (ctx.inline.transform ?? '')} placeholder={transformMixed ? MIXED : !ctx.computed.transform || ctx.computed.transform === 'none' ? uiText('None') : ctx.computed.transform} disabled={ctx.locked || ctx.lockedWhy !== null} onCommit={(next) => ctx.set({ transform: next || null })} />
-      </PRow>
+      {reason || invalid ? <PNote>{reason ?? LINK_INVALID}</PNote> : null}
     </PSection>
   );
 }
@@ -1221,16 +1343,26 @@ function useElementContext(board: string): (ElementContext & { dynamic: boolean;
 function ElementInspector({ board }: { board: string }) {
   const ctx = useElementContext(board);
   const readOnly = useDocument((s) => s.readOnly);
+  const key = useView((s) => s.selection.kind === 'elements' ? s.selection.items.map((item) => `${item.tid}:${item.instance}`).join(',') : '');
+  const editing = useView((s) => s.textEdit?.board === board && s.selection.kind === 'elements' && s.textEdit.tid === s.selection.items[0]?.tid);
+  const body = useRef<HTMLDivElement>(null);
+  // The panel stays mounted while a different element is selected. Edits to the current one keep its scroll position.
+  useLayoutEffect(() => {
+    const panel = body.current?.closest('[role="tabpanel"]');
+    if (panel) panel.scrollTop = 0;
+  }, [key]);
   if (!ctx) return <PNote>{uiText("The element was not found. It may have been removed by another change.")}</PNote>;
-  const texty = elementKind(ctx.element) === 'text';
+  // A grid of sibling spans is a layout even though its markup can also be edited as rich text.
+  const texty = editing || hasTextControls(ctx.element, ctx.computed.display ?? ctx.inline.display);
+  const layout = ctx.lockedWhy ? { ...ctx, locked: true } : ctx;
   return (
-    <div key={`${ctx.model.tidOf.get(ctx.element)}`}>
+    <div key={key} ref={body}>
       {ctx.dynamic ? <PNote className="mx-3 mt-2 rounded-[8px] bg-chrome-hover text-chrome-secondary">{uiText("This element\u2019s style comes from code. Change it in Tweaks, or ask the agent.")}</PNote> : null}
       {ctx.lockedWhy ? <PNote className="mx-3 mt-2 rounded-[8px] bg-chrome-hover text-chrome-secondary">{uiFormat`${ctx.lockedWhy}: its size, position and layout stay as they are.`}</PNote> : null}
-      {/* Locked: the size and layout rows are disabled, the rest stays editable. */}
-      <SizeSection ctx={ctx.lockedWhy ? { ...ctx, locked: true } : ctx} />
-      <LayoutSection ctx={ctx.lockedWhy ? { ...ctx, locked: true } : ctx} />
       {texty ? <TextSection ctx={ctx} source={ctx.source} /> : null}
+      {/* Locked: the size and layout rows are disabled, the rest stays editable. */}
+      <SizeSection ctx={layout} />
+      <LayoutSection ctx={layout} text={texty} />
       {ctx.element.tag === 'img' || ctx.element.tag === 'video' ? <MediaSection ctx={ctx} readOnly={readOnly} /> : null}
       {ctx.element.tag === 'img' ? (
         <PSection title={uiText("Photo")}>
@@ -1241,6 +1373,7 @@ function ElementInspector({ board }: { board: string }) {
       <PathRoute ctx={ctx} />
       <AppearanceSection ctx={ctx} />
       <EffectsSection ctx={ctx} />
+      {texty && !ctx.many ? <LinkSection ctx={ctx} readOnly={readOnly} /> : null}
       <AttributesSection ctx={ctx} many={ctx.many} readOnly={readOnly} />
     </div>
   );
@@ -1588,8 +1721,8 @@ function NoteInspector({ id }: { id: string }) {
         </PRow>
       ) : null}
     </PSection>
-    <NoteSizeSection id={id} note={note} readOnly={readOnly} />
     {note.kind === 'image' ? note.video ? <NoteMediaSection id={id} note={note} readOnly={readOnly} /> : <NoteImageSection id={id} note={note} readOnly={readOnly} /> : null}
+    <NoteSizeSection id={id} note={note} readOnly={readOnly} />
     {shape || note.kind === 'image' || (stroked && note.kind !== 'title1') ? <NoteStyleSection id={id} note={note} readOnly={readOnly} /> : null}
     </>
   );
@@ -2182,7 +2315,7 @@ function TweakControl({ board, name, spec, value }: { board: string; name: strin
             }}
           />
           {/* A range with no step drags in a thousand steps; its keys still move by the field's step. */}
-          <SliderInput aria-label={name} look={PANEL_SLIDER} unit={spec.unit} min={spec.min ?? 0} max={spec.max ?? 100}
+          <SliderInput aria-label={name} look={PANEL_SLIDER} thumbAlignment="edge-client-only" unit={spec.unit} min={spec.min ?? 0} max={spec.max ?? 100}
             step={spec.step ?? ((spec.max ?? 100) - (spec.min ?? 0)) / 1000} {...(spec.step === undefined ? { keyStep: 1 } : {})}
             value={Number(value ?? spec.min ?? 0)} onChange={set} />
         </>
@@ -2389,14 +2522,14 @@ function PanelGrip({ width, onWidth }: { width: number; onWidth(width: number): 
 
 /** The layers list with its bottom resize handle. */
 function OutlinePane() {
-  const [height, setHeight] = useState(() => clamp(stored(OUTLINE_KEY, 168), 72, 480));
+  const [height, setHeight] = useState(() => clamp(stored(OUTLINE_KEY, 180), 72, 480));
   const [start, setStart] = useState(height);
   const drag = useDragResize(
     ({ dy }) => setHeight(clamp(start + dy, 72, 480)),
     () => setStart((h) => (store(OUTLINE_KEY, height), height ?? h)),
   );
   return (
-    <div className="relative shrink-0 border-b border-chrome-sep" style={{ height }}>
+    <div className="relative max-h-[45%] shrink-0 border-b border-chrome-sep" style={{ height }}>
       <Outline />
       <div
         role="separator"
@@ -2495,7 +2628,7 @@ function SheetGrip({ height, onHeight }: { height: number; onHeight(height: numb
   );
 }
 
-const TAB = 'h-6 rounded-[6px] px-2 text-[13px] font-control text-chrome-muted outline-none transition-colors hover:text-chrome-fg data-[active]:bg-chrome-hover data-[active]:text-chrome-fg focus-visible:outline-2 focus-visible:outline-chrome-accent';
+const TAB = 'h-7 shrink-0 rounded-lg px-2 text-[13px] font-control text-chrome-secondary outline-none transition-colors hover:text-chrome-fg data-[active]:bg-chrome-selected data-[active]:text-chrome-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-chrome-accent';
 
 export function PropertiesPanel() {
   const panel = useView((s) => s.panel);
@@ -2534,14 +2667,14 @@ export function PropertiesPanel() {
       className={
         sheet
           ? 'fixed inset-x-0 bottom-0 z-40 flex flex-col rounded-t-[14px] bg-chrome text-chrome-fg shadow-chrome-popup'
-          : 'relative flex h-full shrink-0 flex-col border-l border-chrome-sep bg-chrome text-chrome-fg'
+          : 'relative z-10 mb-2 mr-2 mt-14 flex min-h-0 shrink-0 flex-col rounded-xl bg-chrome text-chrome-fg shadow-chrome'
       }
       style={sheet ? { height: sheetHeight, paddingBottom: SHEET_FOOT } : { width }}
     >
       {sheet ? <SheetGrip height={sheetHeight} onHeight={setSheetHeight} /> : <PanelGrip width={width} onWidth={setWidth} />}
-      <BaseTabs.Root value={panel} onValueChange={(value) => setPanel(value as typeof panel)} className="flex min-h-0 flex-1 flex-col">
-        <div className="flex shrink-0 items-center gap-[6px] px-[6px] py-2">
-          <BaseTabs.List className="flex min-w-0 flex-1 items-center gap-0.5">
+      <BaseTabs.Root value={panel} onValueChange={(value) => setPanel(value as typeof panel)} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+        <div className="flex shrink-0 items-center gap-1 p-2">
+          <BaseTabs.List className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]">
             <BaseTabs.Tab value="properties" className={TAB}>
               {uiText("Properties")}
             </BaseTabs.Tab>
@@ -2556,14 +2689,15 @@ export function PropertiesPanel() {
             </BaseTabs.Tab>
           </BaseTabs.List>
           <Tip label={uiText("Close")} shortcut={`${MOD}\\`}>
-            <button type="button" aria-label={uiText("Close panel")} onClick={togglePanel} className="flex size-5 items-center justify-center rounded-[5px] text-chrome-secondary hover:bg-chrome-hover hover:text-chrome-fg">
-              <X className="size-3.5" />
+            <button type="button" aria-label={uiText("Close panel")} onClick={togglePanel} className="flex size-7 shrink-0 items-center justify-center rounded-lg hover:bg-chrome-hover">
+              <X className="size-4" strokeWidth={1.6} />
             </button>
           </Tip>
         </div>
         <div className="flex min-h-0 flex-1 flex-col border-t border-chrome-sep">
           {panel !== 'tweaks' && panel !== 'theme' ? <OutlinePane /> : null}
-          <BaseTabs.Panel value="properties" className="min-h-0 flex-1 overflow-y-auto outline-none">
+          {panel === 'properties' ? <ElementAlignmentRow /> : null}
+          <BaseTabs.Panel value="properties" className="min-h-0 flex-1 overflow-y-auto outline-none [scrollbar-width:thin]">
             <PropertiesBody />
           </BaseTabs.Panel>
           <BaseTabs.Panel value="code" className="min-h-0 flex-1 overflow-y-auto outline-none">

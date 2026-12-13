@@ -1,17 +1,17 @@
 /**
  * The layers list: an artboard's template as named rows. Names follow the
  * element's role ("Heading", "Column", "Repeating group"…); the detail is
- * its label, a short text preview or its id/class/tag.
+ * its label, a short text preview or its id/class.
  */
 
 import { uiText } from '../i18n/locale.ts';
-import { attributeValue, elementChildren, elementPath, styleMap, type HtmlElement, type TemplateModel } from '@openartifactsai/dc';
-import { isToolMade } from './tweaks/apply.ts';
+import { INLINE_TEXT_TAGS, attributeValue, elementChildren, elementPath, isTextEditable, styleMap, textContent, type HtmlElement, type TemplateModel } from '@openartifactsai/dc';
+import { isToolMade, isToolWord } from './tweaks/apply.ts';
 import type { Address, BoardOp } from './ops.ts';
 import { loneShapeName, loneShapeOf } from './lone-shape.ts';
 
 /** Glyph shown before a row's name. */
-export type OutlineGlyph = 'column' | 'row' | 'grid' | 'text' | 'frame' | 'image' | 'shape' | 'component' | 'repeat' | 'conditional';
+export type OutlineGlyph = 'column' | 'row' | 'grid' | 'text' | 'frame' | 'image' | 'video' | 'table' | 'shape' | 'component' | 'repeat' | 'conditional';
 
 /** One row of the layers list. */
 export interface OutlineNode {
@@ -88,7 +88,7 @@ function ownText(element: HtmlElement): string {
 }
 
 function cut(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
+  return text.length > max ? `${text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '')}…` : text;
 }
 
 /** The selector-ish fallback detail: `#id`, `.class` or `<tag>`. */
@@ -112,9 +112,14 @@ export function describeElement(element: HtmlElement, layout?: OutlineLayout): {
   if (heading) return { name: uiText('Heading'), glyph: 'text' };
   const kids = elementChildren(element).filter((child) => !HIDDEN.has(child.tag));
   const named = TAG_NAMES[tag];
-  if (named) return { name: named, glyph: MEDIA.has(tag) ? 'image' : kids.length ? glyphOfLayout(element, layout) : ownText(element) ? 'text' : 'frame' };
+  if (named) {
+    if (tag === 'video' || tag === 'table') return { name: named, glyph: tag };
+    if (tag === 'p') return { name: named, glyph: 'text' };
+    return { name: named, glyph: MEDIA.has(tag) ? 'image' : kids.length ? glyphOfLayout(element, layout) : ownText(element) ? 'text' : 'frame' };
+  }
   if (kids.length) {
     const glyph = glyphOfLayout(element, layout);
+    if (glyph === 'frame' && kids.every((kid) => INLINE_TEXT_TAGS.has(kid.tag)) && isTextEditable(element)) return { name: uiText('Text'), glyph: 'text' };
     return { name: glyph === 'column' ? uiText('Column') : glyph === 'row' ? uiText('Row') : glyph === 'grid' ? uiText('Grid') : uiText('Group'), glyph };
   }
   if (ownText(element)) return { name: uiText('Text'), glyph: 'text' };
@@ -145,25 +150,55 @@ function pictureNote(element: HtmlElement): string {
   return namedElsewhere || value('title') ? '' : uiText('no alt text');
 }
 
+/** A few words from an unnamed container, in reading order. A tweak may have split each word into separate letters. */
+function childPreview(element: HtmlElement): string {
+  let text = '';
+  const visit = (parent: HtmlElement) => {
+    for (const child of parent.children) {
+      if (text.length > 26) break;
+      if (child.type === 'comment') continue;
+      if (child.type === 'element') {
+        if (HIDDEN.has(child.tag)) continue;
+        if (!isToolWord(child)) {
+          visit(child);
+          continue;
+        }
+      }
+      const words = textContent(child).trim().replace(/\s+/g, ' ');
+      if (words) text += (text ? ' ' : '') + words;
+    }
+  };
+  visit(element);
+  return text;
+}
+
 /** The muted detail after a row's name. */
-export function detailOf(element: HtmlElement): string {
-  const label = attributeValue(element, 'data-label') ?? attributeValue(element, 'aria-label');
-  if (label?.trim()) return cut(label.trim(), 28);
+export function detailOf(element: HtmlElement, glyph = describeElement(element).glyph): string {
+  const label = attributeValue(element, 'data-label')?.trim() || attributeValue(element, 'data-screen-label')?.trim() || attributeValue(element, 'aria-label')?.trim();
+  if (label) return cut(label, 28);
   if (element.tag === 'img') {
     const alt = attributeValue(element, 'alt')?.trim();
     return alt ? cut(alt, 28) : pictureNote(element);
   }
   if (element.tag === 'sc-for') {
-    const each = attributeValue(element, 'each') ?? attributeValue(element, 'items');
+    const each = attributeValue(element, 'each') ?? attributeValue(element, 'items') ?? attributeValue(element, 'list');
     if (each) return cut(each, 28);
   }
   if (element.tag === 'sc-if') {
     const test = attributeValue(element, 'test') ?? attributeValue(element, 'when');
     if (test) return cut(test, 28);
   }
-  const text = ownText(element);
-  if (text) return `“${cut(text, 26)}”`;
-  return cut(selectorOf(element), 28);
+  if (element.tag === 'x-import' || element.tag === 'dc-import') {
+    const component = attributeValue(element, 'component-from-global-scope') || attributeValue(element, 'component') || attributeValue(element, 'name');
+    if (component) return cut(component, 28);
+  }
+  const selector = selectorOf(element);
+  const fallback = selector.startsWith('<') ? '' : cut(selector, 28);
+  let text = '';
+  if (!element.children.some((child) => child.type === 'element' && !HIDDEN.has(child.tag))) text = ownText(element);
+  else if (glyph === 'text' && isTextEditable(element)) text = textContent(element).trim().replace(/\s+/g, ' ');
+  else if (!fallback) text = childPreview(element);
+  return text ? `“${cut(text, 26)}”` : fallback;
 }
 
 /** Builds the layers tree of a template. */
@@ -177,7 +212,7 @@ export function buildOutline(model: TemplateModel, layoutOf?: (tid: number) => O
         const shape = loneShapeOf(element);
         if (shape) return loneRow(model, element, shape);
         const { name, glyph } = describeElement(element, layoutOf?.(tid));
-        return { tid, path: elementPath(model, element), name, detail: detailOf(element), glyph, children: build(elementChildren(element)) };
+        return { tid, path: elementPath(model, element), name, detail: detailOf(element, glyph), glyph, children: build(elementChildren(element)) };
       });
   return build(elementChildren(model.nodes));
 }

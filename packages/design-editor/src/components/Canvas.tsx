@@ -601,7 +601,9 @@ export function Canvas() {
 
   // Track the viewport size for camera math.
   useLayoutEffect(() => {
-    const element = root.current;
+    // The canvas also paints underneath the floating inspector. Its parent
+    // measures the visible space used for fitting and centering the camera.
+    const element = root.current?.parentElement;
     if (!element) return;
     const observer = new ResizeObserver(() => {
       viewportSize.width = element.clientWidth;

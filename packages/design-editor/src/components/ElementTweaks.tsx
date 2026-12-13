@@ -158,7 +158,7 @@ function ControlRow({ control, labelOf, value, onChange, disabled }: { control: 
           if (Number.isFinite(n)) onChange(toValue(Math.min(max, Math.max(min, n))));
         }}
       />
-      <SliderInput aria-label={label} look={PANEL_SLIDER} unit={unit} min={min} max={max} step={step} value={shown} disabled={disabled} onChange={(n) => live(toValue(n))} onCommit={(n) => done(toValue(n))} />
+      <SliderInput aria-label={label} look={PANEL_SLIDER} thumbAlignment="edge-client-only" unit={unit} min={min} max={max} step={step} value={shown} disabled={disabled} onChange={(n) => live(toValue(n))} onCommit={(n) => done(toValue(n))} />
     </PRow>
   );
   switch (control.type) {
@@ -222,7 +222,7 @@ function ToolSection({ target, tool, index, kept, changing, waiting, onChange, o
   const preset = tool.recipe.presets.find((each) => sameValues(each.values, tool.values));
   const set = (values: Record<string, ControlValue>, coalesce?: string) => setToolValues(target, index, values, coalesce);
   return (
-    <section role="group" aria-label={labelOf(tool.recipe.name)} data-tweak-tool={tool.recipe.name} className="border-t border-chrome-sep" onPointerDownCapture={onActive} onFocusCapture={onActive}>
+    <section role="group" aria-label={uiFormat`${labelOf(tool.recipe.name)}, in use`} data-tweak-tool={tool.recipe.name} className="border-t border-chrome-sep" onPointerDownCapture={onActive} onFocusCapture={onActive}>
       <div className="flex items-center gap-1 px-3 pt-2.5">
         <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-chrome-fg">{labelOf(tool.recipe.name)}</span>
         <PTipButton tip={uiText("Change with the agent")} label={uiText("Change with the agent")} pressed={changing} disabled={waiting} onClick={() => onChange(changing ? null : index)}>
@@ -275,11 +275,7 @@ export function ElementTweaks({ target: given }: { target: ToolTarget }): ReactE
   const [engaged, setEngaged] = useState(false);
   const tools = element ? toolsOn(element) : [];
   const names = tools.map((tool) => tool.recipe.name);
-  const [picked, setPicked] = useState<string | null>(() => {
-    const opening = useTweaks.getState().opening;
-    if (opening !== null) useTweaks.setState({ opening: null });
-    return opening;
-  });
+  const [picked, setPicked] = useState<string | null>(null);
   const active = picked !== null && names.includes(picked) ? picked : (names.at(-1) ?? null);
   const tryOn = useTryOnHover(target, names, readOnly || editingText);
 
