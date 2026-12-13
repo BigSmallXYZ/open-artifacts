@@ -3,7 +3,9 @@
  * files, then every artboard file. Paths are relative to `project/`.
  */
 
-import { checkDcFile, isBoardPath, type Diagnostic } from '@openartifactsai/dc';
+import {
+  attributeValue, checkDcFile, isBoardPath, parseDcDocument, parseHtml, type Diagnostic, type HtmlNode,
+} from '@openartifactsai/dc';
 import {
   CANVAS_VERSION,
   canvasProblem,
@@ -44,6 +46,23 @@ export interface DesignCheckOptions {
   blobBytes?: number;
   /** Symbolic links found under `project/` (paths under `project/`). */
   symlinks?: readonly string[];
+}
+
+/** A screen preview that does nothing but mount one sibling, possibly inside layout boxes. */
+function onlyImport(source: string): string | undefined {
+  if (!/<dc-import\b/i.test(source)) return;
+  const template = parseDcDocument(source).template;
+  if (!template) return;
+  const content = (node: HtmlNode) =>
+    node.type === 'text' ? !!node.value.trim() : node.type === 'element' && node.tag !== 'helmet';
+  let nodes = parseHtml(template.text).filter(content);
+  while (nodes.length === 1) {
+    const node = nodes[0]!;
+    if (node.type !== 'element') return;
+    nodes = node.children.filter(content);
+    if (node.tag === 'dc-import') return nodes.length === 0 ? attributeValue(node, 'name') : undefined;
+    if (!/^(div|main|section|article|span)$/.test(node.tag)) return;
+  }
 }
 
 /** Checks a project given all of its text files (path under `project/` → content). */
@@ -269,6 +288,13 @@ export function checkDesignProject(files: ReadonlyMap<string, string>, options: 
     const blobExists = path.startsWith('ds/') ? undefined : options.blobExists;
     for (const diagnostic of checkDcFile(path, source, { files: allPaths, ...(board ? { board } : {}), ...(blobExists ? { blobExists } : {}) })) {
       out.push({ file: path, ...diagnostic });
+    }
+    if (!entry || path.startsWith('ds/')) continue;
+    const name = onlyImport(source);
+    if (!name || name.includes('/')) continue;
+    const target = `${path.slice(0, path.lastIndexOf('/') + 1)}${name}.dc.html`;
+    if (target !== path && files.has(target) && (target === order[0] || boards[target]?.is_interactive === true)) {
+      add(path, 'warning', `${path} only mounts ${target}. Move this screen's markup into ${path} and have ${target} import it (reference/prototypes.md).`);
     }
   }
   // Uploads named by the other text files (stylesheets, scripts, data) outside ds/.

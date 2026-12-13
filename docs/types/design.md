@@ -28,6 +28,24 @@
 /open-artifacts design an A4 conference poster using our brand design system
 ```
 
+### Multi-screen prototypes
+
+For static designs, give each screen its own artboard. For a click-through, connect the boards with
+links. Each board starts its own run. A link to another artboard leaves selections and drafts behind.
+
+For a shopping flow where the bag follows you, ask the agent to keep the bag and current screen in
+`Main.dc.html` and put each screen in a separate file. Edit the screen on its own artboard beside Main.
+It shows example data when viewed alone. Press **Play** on Main to try the whole flow. A new run starts fresh.
+
+Main uses `<sc-if>` and `<dc-import>` to show a screen, passes it data and handles callbacks such as
+`onAdd`. Switching screens removes the previous screen, so keep any draft needed on return in Main.
+While the agent writes the files, a placeholder in Main reserves space for each missing screen.
+The screen appears as soon as its file arrives. See the [working example](../../artifact-types/design/reference/prototypes.md).
+
+If your screens are all in Main, ask the agent to **split Main into screen files and keep the existing
+layout and behavior**. It can reuse the screen files and their positions. `check` warns when a board only
+imports the first board in `order` or an interactive board. The warning does not cause the check to fail.
+
 ### Organize and edit a design
 
 - **Sections.** Press **Shift+S**, then drag around related screens. **Enter** places a 1200 × 800 section. Rename it above the frame or choose a color in Properties. Move its label to move its contents. A board belongs if at least half its width and half its height lie inside. Nested sections must fit completely. Locked items stay put. Duplicating a section also copies its screens and updates links among those copies.

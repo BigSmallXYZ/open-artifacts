@@ -263,6 +263,24 @@ editorSuite({
   },
 
   offline(ctx) {
+    it('multi-screen guide matches its working project, and check warns on each reversed import', T, async () => {
+      const guide = fs.readFileSync(path.join(ctx.typeDir, 'reference/prototypes.md'), 'utf8');
+      const blocks = [...guide.matchAll(/^`([\w.]+)`\r?\n\r?\n```(?:json|html)\r?\n([\s\S]*?)^```/gm)];
+      const dir = path.join(fixtures, 'design-prototype/project');
+      assert.deepEqual(blocks.map(([, file]) => file).sort(), fs.readdirSync(dir).sort());
+      for (const [, file, body] of blocks) assert.equal(body, fs.readFileSync(path.join(dir, file), 'utf8'), file);
+      const clean = await ctx.cli.run(['check', path.join(fixtures, 'design-prototype'), '--json']);
+      assert.equal(clean.code, 0, clean.stdout);
+      assert.deepEqual(clean.json.findings, []);
+      const wrapped = await ctx.cli.run(['check', path.join(fixtures, 'design-wrappers'), '--json']);
+      assert.equal(wrapped.code, 0, wrapped.stdout);
+      assert.deepEqual(wrapped.json.findings.map(f => f.file).sort(), ['Cart.dc.html', 'Detail.dc.html', 'Home.dc.html']);
+      for (const finding of wrapped.json.findings) {
+        assert.equal(finding.level, 'warning');
+        assert.match(finding.message, /Main\.dc\.html.*reference\/prototypes\.md/);
+      }
+    });
+
     it('check names the support.js line a board leaves out', T, async () => {
       const bad = path.join(tmpDir('design-nosupport'), 'artifact');
       ctx.spec.broken(ctx, bad);
@@ -649,6 +667,109 @@ editorSuite({
         } finally { await page.close(); }
       });
     }
+
+    const shopFrame = name => `document.querySelector('iframe[data-board="${name}.dc.html"]')`;
+    const shopDoc = name => `${shopFrame(name)}?.contentDocument`;
+    const shopText = (name, text) => `${shopDoc(name)}?.body?.textContent.includes(${JSON.stringify(text)})`;
+    const shopPoint = (page, name, selector) => page.evaluate(`(() => {
+      const frame = ${shopFrame(name)};
+      const bounds = frame.getBoundingClientRect();
+      const box = frame.contentDocument.querySelector('${selector}').getBoundingClientRect();
+      const scale = bounds.width / frame.offsetWidth;
+      return [bounds.left + (box.left + box.width / 2) * scale, bounds.top + (box.top + box.height / 2) * scale];
+    })()`);
+    const main = shopDoc('Main');
+    const secondPrint = `${main}?.querySelectorAll('button')[1]`;
+
+    it('multi-screen shop previews each board, passes the chosen print back and forth and retains a draft', T, async () => {
+      const { url } = await ctx.openNew('print-shop', (_, root) => copyFixture('design-prototype', root));
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: shopText('Main', 'After Rain') });
+      try {
+        assert.ok(await page.waitFor(shopText('List', 'After Rain')), 'List previews both prints');
+        assert.ok(await page.waitFor(shopText('Detail', 'High Tide')), 'Detail previews its own sample');
+        await playFromTitle(page, 'Main.dc.html');
+        assert.ok(await page.waitFor(playingShown('Main.dc.html')));
+        const openSecond = async () => {
+          assert.ok(await page.waitFor(`${secondPrint}?.textContent.includes("After Rain")`));
+          await page.evaluate(`${secondPrint}.click()`);
+          assert.ok(await page.waitFor(`${main}?.querySelector("input") && ${shopText('Main', 'After Rain')}`), 'the chosen object reached Detail');
+        };
+        await openSecond();
+        await page.click(...await shopPoint(page, 'Main', 'input'));
+        await page.type('For Mia');
+        const draft = `${main}?.querySelector('input')?.value === 'For Mia'`;
+        assert.ok(await page.waitFor(draft));
+        await page.evaluate(`${main}.querySelector('button').click()`);
+        await openSecond();
+        assert.ok(await page.waitFor(draft), 'Main kept the note when Detail unmounted');
+        await page.evaluate(`${main}.querySelector('button:last-child').click()`);
+        assert.ok(await page.waitFor(shopText('Main', 'Bag (1)')), 'the callback updated the bag and returned to List');
+        assert.ok(await page.waitFor(shopText('List', 'Bag (0)')), 'the independent List preview is unchanged');
+        await page.evaluate(`${titleAction('Main.dc.html', 'play')}.click()`);
+        await clickOn(page, `document.querySelector('button[aria-label^="Pages:"]')`);
+        await clickOn(page, `document.querySelector('[data-page-row] > button[aria-label^="Components,"]')`);
+        assert.ok(await page.waitFor(shopText('Card', 'Quiet Shore')), 'the shared card renders on its own page');
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
+    it('multi-screen shop fills a missing screen at hint-size without reloading Main', T, async () => {
+      const write = (root, file) => fs.copyFileSync(path.join(fixtures, 'design-prototype/project', file), path.join(root, 'project', file));
+      const { root, url } = await ctx.openNew('shop-arriving', (_, root) => {
+        fs.mkdirSync(path.join(root, 'project'));
+        write(root, 'canvas.json');
+        write(root, 'Main.dc.html');
+      });
+      const placeholder = name => `(() => {
+        const box = ${main}?.querySelector('[data-dc-placeholder="${name}"]');
+        return box?.offsetWidth === 390 && box.offsetHeight === 844;
+      })()`;
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: placeholder('List') });
+      try {
+        assert.ok(await page.waitFor(placeholder('List')), 'Main can be written first');
+        assert.equal(await page.evaluate(`${main}.querySelector('[data-dc-errors]')?.textContent`), undefined);
+        write(root, 'List.dc.html');
+        write(root, 'Card.dc.html');
+        assert.ok(await page.waitFor(shopText('Main', 'After Rain')));
+        await playFromTitle(page, 'Main.dc.html');
+        assert.ok(await page.waitFor(playingShown('Main.dc.html')));
+        await page.evaluate(`window.shopDocument = ${main}; ${secondPrint}.click()`);
+        assert.ok(await page.waitFor(placeholder('Detail')), 'the missing detail reserves the full screen');
+        write(root, 'Detail.dc.html');
+        assert.ok(await page.waitFor(`${main}?.querySelector("input") && ${shopText('Main', 'After Rain')}`), 'the screen arrived with its selection');
+        assert.equal(await page.evaluate(`window.shopDocument === ${main}`), true);
+        assert.equal(await page.evaluate(`${main}.querySelector('[data-dc-errors]')?.textContent`), undefined);
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
+    it('multi-screen shop fills a picture slot on Detail and shows the same picture inside Main', T, async () => {
+      const { root, url } = await ctx.openNew('shop-picture', (_, root) => copyFixture('design-prototype', root));
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: shopText('Detail', 'Studio photo') });
+      try {
+        const [x, y] = await shopPoint(page, 'Detail', '[data-picture-slot]');
+        await page.evaluate(`(() => {
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(new File([new Uint8Array(${JSON.stringify([...png([24, 64, 42])])})], 'studio.png', { type: 'image/png' }));
+          document.querySelector('[data-canvas-surface]').dispatchEvent(new DragEvent('drop', {
+            dataTransfer, bubbles: true, cancelable: true,
+            clientX: ${x}, clientY: ${y},
+          }));
+        })()`);
+        const detail = () => fs.readFileSync(path.join(root, 'project/Detail.dc.html'), 'utf8');
+        const src = () => /<img [^>]*src="(\/_blob\/[0-9a-f]{32})"/.exec(detail())?.[1];
+        assert.ok(await until(src, 15000), detail());
+        assert.doesNotMatch(detail(), /data-picture-slot/);
+        await playFromTitle(page, 'Main.dc.html');
+        assert.ok(await page.waitFor(playingShown('Main.dc.html')));
+        assert.ok(await page.waitFor(secondPrint));
+        await page.evaluate(`${secondPrint}.click()`);
+        const img = `${main}?.querySelector('img')`;
+        assert.ok(await page.waitFor(`${img}?.naturalWidth > 0`), 'Main loaded the uploaded picture');
+        assert.equal(await page.evaluate(`${img}.getAttribute('src')`), src());
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
 
     // 2026-11-28 (#56): playing a board again kept the state of the last run (a counter stayed at 3).
     it('Play on canvas starts a prototype over, also when a link comes back to it', T, async () => {

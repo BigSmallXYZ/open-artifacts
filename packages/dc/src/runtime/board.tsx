@@ -171,7 +171,7 @@ interface Unit {
 
 /** Imported child state. */
 type ChildEntry =
-  | { status: 'loading' }
+  | { status: 'loading' | 'waiting' }
   | { status: 'ready'; unit: Unit; Component: ComponentType<Record<string, unknown>> }
   | { status: 'error'; message: string };
 
@@ -404,6 +404,11 @@ class Board implements BoardApi {
         .load(path)
         .then((source) => {
           if (this.children.get(path) !== loading) return; // invalidated while this read was in flight
+          if (source === null) {
+            // Keep the placeholder without counting an idle board as a load in progress.
+            this.children.set(path, { status: 'waiting' });
+            return;
+          }
           const unit = this.buildUnit(path, source, null, depth + 1);
           const Component = (props: Record<string, unknown>): ReactNode => (
             <ErrorBoundary resetKey={unit.logicVersion} onError={(error) => this.addRenderError('import', error, name)}>
