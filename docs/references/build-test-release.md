@@ -269,7 +269,9 @@ restricted to `main` and desktop tags, and a Windows job on `windows-latest` tha
 `validate` (default, private-key signing probe and Apple access), `package` (signed/notarized macOS candidate and the
 Windows candidate only), and `publish` (existing tag required, checked against package/lock/runtime and
 `origin/main`). Only the credential step receives Apple secrets; it uses an ephemeral keychain cleaned with `always()`.
-Each build runs desktop `check` and `test:packaged` on its own system; the Windows job first sets the runner's screen
+For the manual 0.27.0 publish from main, Windows runs the full development checks with two corrected test files
+from `e49bfe2e8f`. It restores both files from the tag before packaging and testing the packaged app.
+Each build runs desktop `check` and `test:packaged` on its own system. The Windows job first sets the runner's screen
 to 1920x1080, since the app's 1280x820 window does not fit its 1024x768 one. The Windows job runs `package:release`
 there (`scripts/windows-distribution.ts`): the packaged x64 folder as a portable ZIP (Windows' own `tar.exe`) and a
 Squirrel.Windows installer (`electron-winstaller`), unsigned, with checksums and `release-win32-x64.json`. The
