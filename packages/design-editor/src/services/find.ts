@@ -178,6 +178,26 @@ function documents(): { doc: Document; board: string | null }[] {
   return out;
 }
 
+/**
+ * A fixed-size frame may boot before its template mounts and never resize.
+ * Wake the search once live text can replace the source matches. A layout
+ * tick refreshes the highlights even if the matches themselves are unchanged.
+ */
+export function watchPendingBoards(): () => void {
+  const pending: MutationObserver[] = [];
+  for (const { doc, board } of documents()) {
+    if (!board || doc.body?.querySelector('[data-dc-tpl]')) continue;
+    const observer = new MutationObserver(() => {
+      if (!doc.body?.querySelector('[data-dc-tpl]')) return;
+      observer.disconnect();
+      useView.getState().tick();
+    });
+    observer.observe(doc, { subtree: true, childList: true });
+    pending.push(observer);
+  }
+  return () => pending.forEach(observer => observer.disconnect());
+}
+
 /** Removes the find highlights everywhere. */
 export function clearHighlights(): void {
   for (const { doc } of documents()) clearFindHighlights(doc);

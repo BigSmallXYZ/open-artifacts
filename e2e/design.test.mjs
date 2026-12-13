@@ -1439,9 +1439,17 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       try {
         assert.ok(await page.waitFor(`${card}?.innerText.includes("Pick a size, or ask the agent.")`, 6000));
         await clickOn(page, size('desktop'), 'Desktop');
-        assert.ok(await until(() => Object.values(canvasOf(chosen.root).boards).some(entry => entry.w === 1440 && entry.h === 900), 5000), 'the connected starter is a blank desktop');
-        const board = canvasOf(chosen.root).order[0];
-        assert.ok(!fs.readFileSync(path.join(chosen.root, 'project', board), 'utf8').includes('<h1'));
+        // The canvas entry can reach disk before the file it names.
+        let source = '';
+        assert.ok(await until(() => {
+          const { boards, order: [file] } = canvasOf(chosen.root);
+          if (boards[file]?.w !== 1440 || boards[file].h !== 900) return false;
+          const board = path.join(chosen.root, 'project', file);
+          if (!fs.existsSync(board)) return false;
+          source = fs.readFileSync(board, 'utf8');
+          return source.includes('</x-dc>');
+        }, 5000), 'the connected starter saves a 1440 by 900 desktop and its template');
+        assert.doesNotMatch(source, /<h1\b/, 'the connected starter is blank');
         assert.ok(await until(() => context(chosen.root)?.editedFirst === true, 5000), 'picking an empty artboard is an intentional choice');
         await shots(page, 'first-blank.png');
       } finally {
@@ -7349,6 +7357,37 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         } finally { await page.close(); }
       });
     }
+
+    it('Find highlights a fixed-size artboard when its text appears after the query', T, async () => {
+      const { url } = await ctx.openNew('find-late-text', (_ctx, root) => {
+        copyFixture('design', root);
+        const board = path.join(root, BOARD);
+        // The frame can report its final size before its first template is on screen.
+        fs.writeFileSync(board, fs.readFileSync(board, 'utf8')
+          .replace('renderVals() {', `componentDidMount() { window.showBoard = () => this.setState({ ready: true }); }
+render() { return this.state.ready ? super.render() : null; }
+renderVals() {`)
+          .replace('An artboard the smoke test opens.', '<sc-if value="{{extra}}"><span>Smoke canvas</span></sc-if>')
+          .replace('return { accent:', 'return { extra: false, accent:'));
+      });
+      const frame = `document.querySelector('iframe[data-board="Main.dc.html"]')`;
+      const win = `${frame}?.contentWindow`;
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `!!${win}?.showBoard`, settle: 250 });
+      const bar = `document.querySelector('[role=search]')`;
+      const mark = `[...(${win}?.CSS.highlights.get('open-artifacts-find-current') ?? [])][0]`;
+      try {
+        await page.press('f', process.platform === 'darwin' ? { meta: true } : { ctrl: true });
+        await typeInto(page, `${bar}.querySelector('input')`, 'Smoke canvas');
+        assert.ok(await page.waitFor(`${bar}?.textContent.includes('1 of 2')`), await page.evaluate(`${bar}?.textContent`));
+        await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+        assert.ok(await page.evaluate(`!${mark}`));
+        await page.evaluate(`${win}.showBoard()`);
+        assert.ok(await page.waitFor(`${frame}.contentDocument.querySelector('h1')?.textContent === 'Smoke canvas'`));
+        assert.ok(await page.waitFor(`${bar}?.textContent.includes('1 of 1') && ${mark}?.toString() === 'Smoke canvas'`, 2600),
+          await page.evaluate(`[${bar}?.textContent, ${mark}?.toString()].join(' / ')`));
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
 
     it('Find starts on the open screen and skips a hidden match discovered after turning the page', T, async () => {
       const { url } = await ctx.openNew('find-origin', (_ctx, root) => {

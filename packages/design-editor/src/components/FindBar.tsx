@@ -13,7 +13,7 @@ import { ChromeButton, Tip, FindBar as KitFindBar } from '@openartifactsai/edito
 import { undo } from '../services/commands.ts';
 import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
-import { clearHighlights, highlightMatches, refreshMatches, replaceMatches, stepFind, useFind, useFindOptions } from '../services/find.ts';
+import { clearHighlights, highlightMatches, refreshMatches, replaceMatches, stepFind, useFind, useFindOptions, watchPendingBoards } from '../services/find.ts';
 
 export function FindBar() {
   const open = useView((s) => s.findOpen);
@@ -31,9 +31,12 @@ export function FindBar() {
   const { matchCase, here, expanded, capped, feedback, replacement, lastEdit } = useFindOptions();
   const showReplace = expanded && !readOnly;
 
+  const searching = open && !!query.trim();
   useEffect(() => {
-    if (open) refreshMatches();
-  }, [open, page, boards, canvas, screen, overrides, expanded, tick]);
+    if (!searching) return;
+    refreshMatches();
+    return watchPendingBoards();
+  }, [searching, page, boards, canvas, screen, overrides, expanded, tick]);
 
   // Redraw the highlights as the match, the page or the artboards change (frames render after a tick).
   useEffect(() => {
