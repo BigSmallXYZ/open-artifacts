@@ -9,6 +9,7 @@ import {
   type Align,
   type Shift,
   type Space,
+  BODY_POINTS,
   alignAt,
   nextSize,
   setAlign,
@@ -95,7 +96,7 @@ export const sizeCommand = (size: number | null): Command => guarded(WHILE_SUGGE
 export const stepSizeCommand =
   (direction: 1 | -1): Command =>
   (state, dispatch, view) => {
-    const now = view ? shownSize(view) : 12;
+    const now = view ? shownSize(view) : BODY_POINTS;
     return sizeCommand(nextSize(now, direction))(state, dispatch, view);
   };
 

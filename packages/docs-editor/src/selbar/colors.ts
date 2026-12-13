@@ -1,4 +1,4 @@
-/** The words of the selection toolbar's colour menu: its name, each colour's row, and what a choice announces. */
+/** The selection toolbar's colour menus: each colour's row and what a choice announces. */
 import { HIGHLIGHT_COLORS, type HighlightColor, TEXT_COLORS, type TextColor } from '../editor/schema.ts';
 
 /** How each colour reads in the menu; grey is spelled the American way on the page. */
@@ -39,6 +39,3 @@ export const HIGHLIGHT_ROWS: readonly ColorRow<HighlightColor>[] = HIGHLIGHT_COL
 }));
 
 export const HIGHLIGHT_OFF = 'Highlight off';
-
-/** The menu's name: it also colours cells when the selection is in a table. */
-export const colorMenuLabel = (inCells: boolean) => (inCells ? 'Text, highlight, and cell color' : 'Text and highlight color');

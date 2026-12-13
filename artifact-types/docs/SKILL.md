@@ -116,7 +116,8 @@ When a visual helps the reader decide, describe it in the pending block's `inten
 SVG diagram with labels people can edit. A fenced `mermaid` block also works for a flow or sequence.
 Use a numbered list for a fixed sequence of steps and a table when readers need to look up individual values.
 
-For questions about the page's **Review** menu, writing with a model or catching up on discussions, read
+The floating toolbar offers **Text color**, **Fill color** and **Link options → Copy link to selection**.
+For the **Selection** tools in **More → Review**, writing with a model or catching up on discussions, read
 `reference/model.md`. The agent can still write and suggest edits through the calls below without a model on the page.
 
 A long tab that a reader will jump around in can take a table of contents: an empty fenced `toc` block, usually
@@ -231,8 +232,8 @@ parts (one per chapter, call, partner or week), each gets its own tab, all made 
 under one parent tab, after a first tab that says in a line what they hold. The first tab is born as `Tab 1`: once
 a doc has a second tab, name the first for what it holds (`Plan`, `Overview`), not the doc's title.
 
-New tabs, nesting, renaming the doc or a tab, moving tabs, showing the tabs beside the text, and dropdown lists
-are `batch` members: `reference/tabs.md`.
+Use `batch` to add, nest, rename or move tabs, rename the doc, set **Show on page** or edit dropdown lists.
+See `reference/tabs.md` for these calls and how to navigate the outline of tabs and headings.
 
 ## Importing a file
 

@@ -1,6 +1,8 @@
-import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator } from '@openartifactsai/editor-kit/react';
+import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, ChromeSubmenu } from '@openartifactsai/editor-kit/react';
 import { BookOpenCheck, Sparkles } from 'lucide-react';
+import { TextSelection } from 'prosemirror-state';
 import { type ReactNode } from 'react';
+import { PHONE_QUERY, useMedia } from '../app/media.ts';
 import { maybeSession } from '../app/session.ts';
 import { useDocs } from '../app/store.ts';
 import { useEditor } from '../editor/format.ts';
@@ -17,9 +19,25 @@ function item(tool: Tool, reason?: string): ReactNode {
   );
 }
 
-export function WritingMenu({ hold }: { hold: MenuHold }): ReactNode {
+function SelectionItems(): ReactNode {
+  return (
+    <>
+      {item('clear')}
+      {item('spell')}
+      {item('short')}
+      {item('versions')}
+      {item('steel')}
+      <ChromeMenuSeparator />
+      {item('change')}
+    </>
+  );
+}
+
+/** Phones have no foot toolbar, so keep the writing commands beside the selection there. */
+export function PhoneWritingMenu({ hold }: { hold: MenuHold }): ReactNode {
+  const phone = useMedia(PHONE_QUERY);
   const suggesting = useSuggestMode(state => state.suggesting);
-  if (!maybeSession()?.sample || suggesting) return null;
+  if (!phone || !maybeSession()?.sample || suggesting) return null;
   const label = 'Ask Agent about the selection';
   return (
     <ChromeMenu
@@ -32,33 +50,28 @@ export function WritingMenu({ hold }: { hold: MenuHold }): ReactNode {
         </ChromeButton>
       }
     >
-      {item('clear')}
-      {item('spell')}
-      {item('short')}
-      {item('versions')}
-      {item('steel')}
-      <ChromeMenuSeparator />
-      {item('change')}
+      <SelectionItems />
     </ChromeMenu>
   );
 }
 
-export function ReviewMenu(): ReactNode {
+export function ReviewSubmenu(): ReactNode {
   const ready = useEditor(state => !!state.view);
-  const selected = useEditor(state => state.state && !state.state.selection.empty);
-  const editing = useDocs(state => state.writable) && !selected;
+  const selection = useEditor(state => state.state?.selection);
+  const writable = useDocs(state => state.writable);
   const suggesting = useSuggestMode(state => state.suggesting);
   if (!ready || !maybeSession()?.sample) return null;
+  const passage = writable && !suggesting && selection instanceof TextSelection && !selection.empty &&
+    !selection.$from.parent.type.spec.code && !selection.$to.parent.type.spec.code;
   return (
-    <ChromeMenu
-      tip={{ label: 'Review' }}
-      align="end"
-      trigger={
-        <ChromeButton square aria-label="Review">
-          <BookOpenCheck className="size-4" />
-        </ChromeButton>
-      }
-    >
+    <ChromeSubmenu label="Review" icon={<BookOpenCheck className="size-4" strokeWidth={1.5} />}>
+      {passage && (
+        <>
+          <ChromeMenuLabel>Selection</ChromeMenuLabel>
+          <SelectionItems />
+          <ChromeMenuSeparator />
+        </>
+      )}
       <ChromeMenuLabel>This tab</ChromeMenuLabel>
       {item('review')}
       {item('facts')}
@@ -68,7 +81,7 @@ export function ReviewMenu(): ReactNode {
       {item('catchUp')}
       {item('turn')}
       <ChromeMenuSeparator />
-      {item('continue', suggesting ? 'Switch to Editing to continue writing' : editing ? undefined : 'Put the cursor in an editable paragraph')}
-    </ChromeMenu>
+      {item('continue', suggesting ? 'Switch to Editing to continue writing' : writable && selection?.empty ? undefined : 'Put the cursor in an editable paragraph')}
+    </ChromeSubmenu>
   );
 }

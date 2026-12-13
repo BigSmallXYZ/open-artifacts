@@ -1,4 +1,5 @@
 /** The editor the page shows now, and what is at its cursor, for the toolbars and menus around it. */
+import type { Mark } from 'prosemirror-model';
 import type { EditorState } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { create } from 'zustand';
@@ -11,10 +12,9 @@ export interface FormatState {
   underline: boolean;
   strike: boolean;
   code: boolean;
-  highlight: boolean;
-  /** The highlight's colour at the selection's start; null without one. */
-  highlightColor: HighlightColor | null;
-  textColor: TextColor | null;
+  /** Null means the default, undefined means the selected words have different colours. */
+  highlightColor: HighlightColor | null | undefined;
+  textColor: TextColor | null | undefined;
   /** The font set on the text at the selection's start; null when it has the doc's font. */
   font: string | null;
   block: BlockStyle | null;
@@ -26,6 +26,28 @@ export interface FormatState {
   empty: boolean;
 }
 
+/** A mixed selection must still allow applying any of its colours to all the words. */
+function selectionColors(state: EditorState): Pick<FormatState, 'highlightColor' | 'textColor'> {
+  const { from, to, empty, $from } = state.selection;
+  const ink = new Set<TextColor | null>();
+  const fill = new Set<HighlightColor | null>();
+  const read = (marks: readonly Mark[]) => {
+    const highlight = schema.marks.highlight!.isInSet(marks);
+    fill.add(highlight ? highlight.attrs.color ?? 'yellow' : null);
+    ink.add(schema.marks.textColor!.isInSet(marks)?.attrs.color ?? null);
+  };
+  if (empty) read(state.storedMarks ?? $from.marks());
+  else state.doc.nodesBetween(from, to, node => {
+    if (ink.size > 1 && fill.size > 1) return false;
+    if (node.isText) read(node.marks);
+    return true;
+  });
+  return {
+    textColor: ink.size > 1 ? undefined : ink.values().next().value ?? null,
+    highlightColor: fill.size > 1 ? undefined : fill.values().next().value ?? null,
+  };
+}
+
 export function readFormat(state: EditorState): FormatState {
   const { marks } = schema;
   return {
@@ -34,9 +56,7 @@ export function readFormat(state: EditorState): FormatState {
     underline: markActive(state, marks.underline!),
     strike: markActive(state, marks.strike!),
     code: markActive(state, marks.code!),
-    highlight: markActive(state, marks.highlight!),
-    highlightColor: markActive(state, marks.highlight!) ? (((markAttr(state, marks.highlight!, 'color') as HighlightColor | null) ?? 'yellow')) : null,
-    textColor: (markAttr(state, marks.textColor!, 'color') as TextColor | null) ?? null,
+    ...selectionColors(state),
     font: (markAttr(state, marks.fontFamily!, 'font') as string | null) ?? null,
     block: blockStyle(state),
     list: listKind(state),

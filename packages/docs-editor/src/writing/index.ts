@@ -5,12 +5,12 @@ import { isComposingKey } from '@openartifactsai/ui/keys';
 import { Plugin } from 'prosemirror-state';
 import { rememberTab } from './Activity.tsx';
 import { WritingPanel } from './Panel.tsx';
-import { ReviewMenu } from './Tools.tsx';
+import { ReviewSubmenu } from './Tools.tsx';
 import { closeWork, openWork } from './store.ts';
 import { maybeSession } from '../app/session.ts';
 import { suggestingNow } from '../suggest/mode.ts';
 
-fillSlot('pageBar', 'review', ReviewMenu, 94);
+fillSlot('more', 'review', ReviewSubmenu, 94);
 fillSlot('rail', 'writing', WritingPanel, 5);
 let leave: (() => void) | undefined;
 useEditor.subscribe(({ tab }, before) => {

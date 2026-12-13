@@ -60,12 +60,8 @@ function useMarginRoom(): boolean {
     const sheet = page?.firstElementChild;
     if (!page || !row || !(sheet instanceof HTMLElement)) return;
     const measure = () => {
-      let free = row.clientWidth;
-      for (const child of row.children) {
-        if (child === page || !(child instanceof HTMLElement) || child.hasAttribute('data-margin')) continue;
-        const { position } = getComputedStyle(child);
-        if (position !== 'absolute' && position !== 'fixed') free -= child.offsetWidth;
-      }
+      // The scroller already excludes the pinned tabs' inset and any adjacent panels.
+      const free = page.offsetWidth;
       const wanted = Number.parseFloat(getComputedStyle(sheet).maxWidth);
       setRoom(!Number.isFinite(wanted) || free >= wanted + COLUMN_WIDTH);
     };
@@ -305,7 +301,7 @@ function Margin({ tab, room }: { tab: string; room: boolean }): ReactNode {
     <div
       ref={column}
       className={cn(
-        'pointer-events-none absolute inset-y-0 right-0 w-80 max-w-full overflow-hidden [&_[data-margin-item]]:pointer-events-auto',
+        'pointer-events-none absolute bottom-0 top-[var(--doc-bar-height,0px)] right-0 w-80 max-w-full overflow-hidden [&_[data-margin-item]]:pointer-events-auto',
         room ? 'z-10' : 'z-30',
       )}
       aria-label="Comments"

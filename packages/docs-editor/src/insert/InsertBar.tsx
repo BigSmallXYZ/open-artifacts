@@ -7,6 +7,7 @@ import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ToolButt
 import { ChevronDown, Images, List, MoreHorizontal, Plus, Table2 } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { useDisplay, useDocs } from '../app/store.ts';
+import { Slot } from '../chrome/Slot.tsx';
 import { currentView, useEditor } from '../editor/format.ts';
 import { writeDisplay } from '../page/display.ts';
 import { FontStylesSubmenu } from '../page/FontControl.tsx';
@@ -74,6 +75,7 @@ export function InsertBar(): ReactNode {
         <WordCount />
         <FontStylesSubmenu />
         <PageWidthItem />
+        <Slot name="more" />
       </ChromeMenu>
     </div>
   );

@@ -160,7 +160,7 @@ export async function exportAsking(format: DocExportFormat, paper?: DocPaper): P
 }
 
 /**
- * Why the Print button can't print now, in its tip: the doc is still loading, or this app has no print dialog (a
+ * Why the Print menu item is disabled: the doc is still loading, or this app has no print dialog (a
  * desktop app's own window). Null when it can.
  */
 export function printBlocked(ready: boolean): string | null {

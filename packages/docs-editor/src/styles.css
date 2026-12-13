@@ -1,6 +1,7 @@
 @import "@openartifactsai/ui/styles.css";
 @import "@openartifactsai/editor-kit/styles.css";
 @import "./editor/text.css";
+@import "./tabs/tabs.css";
 @source "./";
 
 @theme {
@@ -207,6 +208,13 @@
     --doc-text-orange: #f18a59;
     --doc-text-pink: #ee7fac;
   }
+}
+
+[data-selbar], [data-selbar-more] {
+  box-shadow: 0 0 0 1px var(--doc-line), 0 0 16px rgb(0 0 0 / 0.08);
+
+  button { cursor: pointer; }
+  button[data-popup-open] { background-color: var(--doc-hover); }
 }
 
 /* On a touch phone the shell opens the tab popover. Its trigger still anchors the list. */

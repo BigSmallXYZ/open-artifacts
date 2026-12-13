@@ -15,6 +15,8 @@ const { marks, nodes } = schema;
 /** The sizes the size menu lists and the size keys step through, in points. */
 export const SIZE_STEPS = [6, 7, 8, 9, 10, 11, 12, 14, 18, 24, 36, 48, 72, 96] as const;
 export const SIZE_RANGE = [1, 400] as const;
+/** Default styles are relative to the document's 11-point body. Explicit sizes are already in points. */
+export const BODY_POINTS = 11;
 
 const FULL_WIDTH_DIGITS = '０１２３４５６７８９';
 
@@ -44,17 +46,18 @@ export function setSizeAt(state: EditorState): number | null {
   return size === null || size === undefined ? null : Number(size);
 }
 
-/** The size the text at the selection's start is drawn at, in points, read from the page. */
+/** Use the block's type size, ignoring inline decorations such as a superscript or code span. */
 export function shownSize(view: EditorView): number {
   const set = setSizeAt(view.state);
   if (set !== null) return set;
   try {
-    const { node } = view.domAtPos(view.state.selection.from);
-    const element = node.nodeType === 1 ? (node as Element) : node.parentElement;
-    const px = element ? parseFloat(getComputedStyle(element).fontSize) : 16;
-    return Math.round(px * 0.75 * 2) / 2;
+    const { $from } = view.state.selection;
+    const block = $from.depth ? view.nodeDOM($from.before()) : null;
+    if (!(block instanceof Element)) return BODY_POINTS;
+    const ratio = parseFloat(getComputedStyle(block).fontSize) / parseFloat(getComputedStyle(view.dom).fontSize);
+    return Number.isFinite(ratio) ? Math.round(ratio * BODY_POINTS) : BODY_POINTS;
   } catch {
-    return 12;
+    return BODY_POINTS;
   }
 }
 

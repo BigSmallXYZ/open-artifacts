@@ -50,6 +50,16 @@ one nested under it.
 
 ## Tabs
 
+On desktop, the top-left menu has the **Show on page** switch. Use the pinned list or, when it is hidden,
+the menu with the current tab's name to switch or create tabs. Each tab's **⋯** menu includes **Import file…**
+and **Deleted tabs**. Creating or duplicating a second tab in the desktop editor turns on **Show on page**
+when `display.tabsLocation` is unset.
+
+The outline includes a heading in the first block and subsequent level 1–3 headings. It appears with at least
+two tabs or two such headings in the current tab. It marks the reader's position as they scroll. With
+**Show on page** enabled and enough room, drag the sidebar's edge to resize it and click the active tab
+to toggle its headings. Otherwise, hover over or click the short lines at the left to see the expanded outline.
+
 - The first tab is born as `Tab 1`. Once a doc has a second tab, name the first for what it holds (`Plan`,
   `Overview`), not the doc's title.
 - `create file`'s `name` is a file name: no `/`, no spaces at the ends (`bad_name`). A tab shown with a slash
@@ -82,8 +92,8 @@ in `read <root>` (or `$lid:p`).
   path, or set `null`, to un-nest); `["tabs", <tab>, "order"]` moves it. Tabs sort by `order` as strings, and an
   order is letters and digits that does not end in `0`: to put a tab between two others, pick a key that sorts
   between theirs (between `V` and `k`: `a`; after `k`: `kV`).
-- `["display", "tabsLocation"]` set to `"left"` lists the tabs beside the text, as "Show on page" in the page's
-  tabs menu does (`delete` it to put them back in the menu). The page's font and page-width controls write
+- Set `["display", "tabsLocation"]` to `"left"` to turn on **Show on page**. Set it to `"menu"` or `delete`
+  it to turn it off. The page's font and page-width controls write
   `headingFont`, `textFont` and `pageWidth` (`"wide"`, or `"default"`; set it only when asked) there too; `read <root>` shows the record as `display`. Each font is
   `sans`, `serif` or `mono`, or one most computers have: `arial`, `courier`, `georgia`, `helvetica`, `times`,
   `verdana`. `headingFont` sets headings 1 to 3; headings 4 to 6 and the body use `textFont`, on the page and in Word,

@@ -49,6 +49,7 @@ import {
   type Align,
   type Shift,
   type Space,
+  BODY_POINTS,
   LINE_SPACINGS,
   SIZE_RANGE,
   SIZE_STEPS,
@@ -68,6 +69,7 @@ import { fontName } from '../page/font-lists.ts';
 import { useSuggestMode } from '../suggest/mode.ts';
 import { formatChord } from './chords.ts';
 import type { MenuHold } from './FormatControls.tsx';
+import { ToolbarIcon } from './ToolbarIcon.tsx';
 
 const ICON = { className: 'size-4', strokeWidth: 1.75 } as const;
 const run = (command: Command) => () => void runOnEditor(command);
@@ -80,25 +82,7 @@ const STYLES: ReadonlyArray<{ style: BlockStyle; label: string; chord: string; c
   { style: 'h3', label: 'Heading 3', chord: 'Mod-Alt-3', className: 'font-semibold' },
 ];
 
-const Chevron = () => <ChevronDown className="size-3.5 shrink-0 text-chrome-muted" strokeWidth={1.5} />;
-
-/** Two lines with an arrow up and down beside them. */
-function LineSpacingIcon(): ReactNode {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      className="size-4"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.4}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M7 4h7M7 8h7M7 12h7M3 3v10M1.5 4.5 3 3l1.5 1.5M1.5 11.5 3 13l1.5-1.5" />
-    </svg>
-  );
-}
+export const Chevron = () => <ChevronDown className="size-2.5 shrink-0 text-chrome-muted" strokeWidth={3} />;
 
 // ---- text style and size -------------------------------------------------------------------------------------------
 
@@ -109,7 +93,7 @@ export function StyleMenu({ format, hold }: { format: FormatState; hold: MenuHol
   const [open, setOpen] = useState(false);
   const current = STYLES.find(item => item.style === format.block);
   const shown = current?.label ?? (format.block?.startsWith('h') ? `Heading ${format.block.slice(1)}` : 'Body');
-  const size = view ? shownSize(view) : 12;
+  const size = view ? shownSize(view) : BODY_POINTS;
   return (
     <ChromeMenu
       tip={{ label: 'Text style', side: hold.side }}
@@ -119,9 +103,14 @@ export function StyleMenu({ format, hold }: { format: FormatState; hold: MenuHol
         hold.onMenu('style', next);
       }}
       trigger={
-        <ChromeButton aria-label={`${shown}, ${sizeText(size)} point, text style`} className="gap-1 pl-2 pr-1" data-testid="selbar-style">
-          <span className="truncate text-left">{shown}</span>
-          <span className="tabular-nums text-chrome-muted">{sizeText(size)}</span>
+        <ChromeButton aria-label={`${shown}, ${sizeText(size)} point, text style`} className="!gap-0.5 !pl-2 !pr-1 !font-normal" data-testid="selbar-style">
+          {format.block?.startsWith('h') ? (
+            <>
+              <span className="max-[680px]:hidden">{shown}</span>
+              <span className="min-[680px]:hidden">{format.block.toUpperCase()}</span>
+            </>
+          ) : shown}
+          <span className="ml-1 tabular-nums text-chrome-fg/65">{sizeText(size)}</span>
           <Chevron />
         </ChromeButton>
       }
@@ -268,13 +257,13 @@ export function UnderlineControls({ format, hold }: { format: FormatState; hold:
   const shiftReason = suggesting ? WHILE_SUGGESTING.shift : state && shiftRefused(state) ? SHIFT_IN_CODE : undefined;
   const label = 'Strikethrough, superscript, and subscript';
   return (
-    <span className="inline-flex items-center">
+    <span className="inline-flex shrink-0 items-center gap-0.5">
       <ToolButton
         size="md"
         tipSide={hold.side}
         label="Underline"
         shortcut={formatChord('Mod-u')}
-        icon={<Underline {...ICON} />}
+        icon={<ToolbarIcon name="underline" />}
         pressed={format.underline}
         onClick={run(toggleUnderline)}
       />
@@ -282,7 +271,7 @@ export function UnderlineControls({ format, hold }: { format: FormatState; hold:
         tip={{ label, side: hold.side }}
         onOpenChange={open => hold.onMenu('marks', open)}
         trigger={
-          <ChromeButton aria-label={label} pressed={format.strike || shift !== null} className="-ml-1 w-4 px-0" data-testid="selbar-more-marks">
+          <ChromeButton aria-label={label} pressed={format.strike || shift !== null} className="w-3.5 !px-0" data-testid="selbar-more-marks">
             <Chevron />
           </ChromeButton>
         }
@@ -330,8 +319,8 @@ export function SpacingMenu({ hold }: { hold: MenuHold }): ReactNode {
       tip={{ label: reason ?? 'Line spacing', side: hold.side }}
       onOpenChange={open => hold.onMenu('spacing', open)}
       trigger={
-        <ChromeButton aria-label="Line spacing" className="gap-0 pl-1.5 pr-0.5" data-testid="selbar-spacing">
-          <LineSpacingIcon />
+        <ChromeButton aria-label="Line spacing" className="w-10 !gap-0 !px-0" data-testid="selbar-spacing">
+          <ToolbarIcon name="spacing" />
           <Chevron />
         </ChromeButton>
       }
@@ -390,8 +379,8 @@ export function AlignMenu({
       tip={{ label: 'Align', side: hold.side }}
       onOpenChange={open => hold.onMenu('align', open)}
       trigger={
-        <ChromeButton aria-label="Align" className="gap-0 pl-1.5 pr-0.5" data-testid="selbar-align">
-          <Icon {...ICON} />
+        <ChromeButton aria-label="Align" className="w-10 !gap-0 !px-0" data-testid="selbar-align">
+          {align === 'left' ? <ToolbarIcon name="left" /> : <Icon className="size-[18px]" strokeWidth={1.5} />}
           <Chevron />
         </ChromeButton>
       }

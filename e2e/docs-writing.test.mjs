@@ -95,14 +95,19 @@ it('Docs reviews the tab, shows variants only to the owner and keeps a chosen ed
       page,
       `(() => { const p = ${paragraph}; p.closest('.doc-text').focus(); const range = document.createRange(); range.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(range); return s.toString(); })()`,
     );
-  const menu = () => click(page, `document.querySelector('[aria-label="Ask Agent about the selection"]')`);
-  const review = () => click(page, `document.querySelector('[aria-label="Review"]')`);
+  const review = async label => {
+    await click(page, `document.querySelector('[data-testid="doc-foot-more"]')`);
+    await click(page, `[...document.querySelectorAll('[role=menuitem][aria-haspopup=menu]')].find(item => item.textContent.trim() === 'Review')`);
+    // The submenu and its first whole-tab command are both called Review.
+    await click(page, `[...document.querySelectorAll('[role=menuitem]:not([aria-haspopup=menu])')].find(item => item.textContent.trim() === ${JSON.stringify(label)})`);
+  };
   const button = label => click(page, byText(label));
   const run = () => click(page, "document.querySelector('[data-writing-panel] button[type=submit]')");
   const says = text => page.waitFor(`(${panel})?.innerText.includes(${JSON.stringify(text)})`, 10000);
   assert.equal(await selection(), 'Send a report.');
-  await menu();
-  await button('Write versions');
+  assert.ok(await page.waitFor("document.querySelector('[data-selbar]')", 5000));
+  assert.equal(await read(page, "!!document.querySelector('[data-selbar] [aria-label=\"Ask Agent about the selection\"]')"), false);
+  await review('Write versions');
   await run();
   assert.ok(await page.waitFor("window === window.top && document.querySelector('[data-grant-ask] input:checked')", 12000));
   assert.equal(fake.requests.filter(request => request.protocol === 'openai').length, 0);
@@ -115,22 +120,18 @@ it('Docs reviews the tab, shows variants only to the owner and keeps a chosen ed
   await page.press('z', process.platform === 'darwin' ? { meta: true } : { ctrl: true });
   assert.ok(await page.waitFor(`${paragraph}?.textContent === 'Send a report.'`, 5000));
   fake.handle(() => ({ text: JSON.stringify({ notes: [{ title: 'Missing', quote: 'Send a report.', text: 'Who will send it?' }] }) }));
-  await review();
-  await button('Review');
+  await review('Review');
   await run();
   assert.ok(await says('Who will send it?'));
   await shot(page, 'docs-review.png');
   await button('Discard');
-  await review();
-  await button('Whose turn');
+  await review('Whose turn');
   assert.ok(await says('Waiting for you'));
   assert.equal(fake.requests.filter(request => request.protocol === 'openai').length, 2);
-  await review();
-  await button('Catch me up');
+  await review('Catch me up');
   assert.ok(await says('First visit'));
   fake.handle(() => ({ text: ['{"notes":[', '{"title":"Too late","text":"Do not show."}]}'], chunkDelayMs: 1500 }));
-  await review();
-  await button('Agent summary');
+  await review('Agent summary');
   await run();
   assert.ok(
     await until(() => fake.requests.filter(request => request.protocol === 'openai').length === 3),
@@ -142,8 +143,7 @@ it('Docs reviews the tab, shows variants only to the owner and keeps a chosen ed
 
   fake.handle(() => ({ text: JSON.stringify(response) }));
   await selection();
-  await menu();
-  await button('Write versions');
+  await review('Write versions');
   await run();
   assert.ok(await says('Please send a report.'));
   await click(page, paragraph);

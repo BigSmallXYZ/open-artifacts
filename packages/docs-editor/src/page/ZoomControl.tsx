@@ -11,6 +11,8 @@ import { redo, undo } from '../editor/edit-history.ts';
 import { type ReactNode, useEffect, useId } from 'react';
 import { maybeSession } from '../app/session.ts';
 import { useDisplay, useDocs } from '../app/store.ts';
+import { useFootShown } from '../chrome/FootBar.tsx';
+import { Slot } from '../chrome/Slot.tsx';
 import { runOnEditor, useEditor } from '../editor/format.ts';
 import { suggestionHistory } from '../suggest/in-doc.ts';
 import { useSuggestMode } from '../suggest/mode.ts';
@@ -145,6 +147,8 @@ export function ZoomControl(): ReactNode {
   const fit = useZoom(state => state.fit);
   const keysLeft = useZoom(state => state.keysLeft);
   const canEdit = !!maybeSession()?.canEdit;
+  const foot = useFootShown();
+  const hasView = useEditor(hold => !!hold.view);
   const editing = useEditor(hold => !!hold.view?.editable) && canEdit;
   useZoomKeys(ready && !keysLeft && !coarse());
   if (!ready) return null;
@@ -180,6 +184,7 @@ export function ZoomControl(): ReactNode {
             Keyboard shortcuts
           </ChromeMenuItem>
         )}
+        {!foot || !hasView ? <Slot name="more" /> : null}
       </ChromeMenu>
     </>
   );
