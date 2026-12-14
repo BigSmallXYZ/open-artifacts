@@ -269,7 +269,7 @@ On `source.threads[]`, and on a `source.requests[]` entry that is a comment:
 | `n` | the thread's number |
 | `target` | what the comment is on: `id`, and maybe `kind`, `label`, `bounds` `[x, y, w, h]` |
 | `space` | the coordinates the comment's place and marks are in: `kind` (`page`, `slide`, `canvas`, `sheet`, `film`, …), `unit`, maybe `width`, `height` and `at` (where in the artifact: a slide, a moment of a film) |
-| `annotation` | the newest message's marks: `version`, `space`, `frame`, `targets`, `marks` (each with `kind` and `color`, and its points), `capturedAt`, maybe `picture` |
+| `annotation` | the newest message's marks: `version`, `space`, `frame`, maybe `anchor` (the spot they were drawn on: once the pin is dragged elsewhere the marks stay where they were drawn), `targets`, `marks` (each with `kind` and `color`, and its points), `capturedAt`, maybe `picture` |
 | `picture` | the newest marked picture: the absolute path of a PNG in the artifact folder on this computer (`<root>/_comments/<message id>/marked.png`); in an `artifact.feedback` event from a cloud host's remote MCP, which has no folder on the agent's computer, the path under the artifact folder (`_comments/<message id>/marked.png`) |
 
 - The daemon always names the picture in the artifact folder on this computer, whatever path a type server gave; a path

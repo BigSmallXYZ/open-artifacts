@@ -164,7 +164,7 @@ Picture: /Users/me/Artifacts/coast/_comments/m_41c0…/marked.png
 | `n` | 线程编号 |
 | `target` | 评论落在什么上：`id`，可能还有 `kind`、`label`、`bounds` `[x, y, w, h]` |
 | `space` | 评论的位置和标注所用的坐标：`kind`（`page`、`slide`、`canvas`、`sheet`、`film` 等）、`unit`，可能还有 `width`、`height` 和 `at`（在作品的哪里：一张幻灯片、影片的某一刻） |
-| `annotation` | 最新那条消息的标注：`version`、`space`、`frame`、`targets`、`marks`（每个有 `kind`、`color` 和它的点）、`capturedAt`，可能有 `picture` |
+| `annotation` | 最新那条消息的标注：`version`、`space`、`frame`、可能有 `anchor`（画标注时评论所在的位置；图钉被拖到别处后，标注留在原来画的地方）、`targets`、`marks`（每个有 `kind`、`color` 和它的点）、`capturedAt`，可能有 `picture` |
 | `picture` | 最新的标注图：这台电脑上作品文件夹里一张 PNG 的绝对路径（`<root>/_comments/<message id>/marked.png`）；云端站点远程 MCP 发的 `artifact.feedback` 事件里，站点在 Agent 的电脑上没有文件夹，这里是作品文件夹下的路径（`_comments/<message id>/marked.png`） |
 
 - 不管类型服务器给的是什么路径，daemon 总是写成这台电脑上作品文件夹里的路径；不是评论图片的路径会被去掉。Agent 用自己的文件工具打开它。

@@ -20,6 +20,7 @@ import { useWorking } from '../stores/working.ts';
 import {
   anchorShowsAt,
   anchorWorldBox,
+  closesOffMoment,
   boxAnchorAt,
   filmMomentOf,
   movedPointAnchor,
@@ -84,6 +85,24 @@ export function CommentLayer(): ReactElement | null {
     },
     [film, draft, parked, activeAnchor, time, clock, view],
   );
+  // An open card goes once the playhead leaves its comment's moment, and its pin with it. Until the playhead has been
+  // there it stays: opening a thread goes to its moment, and the playhead gets there a moment later.
+  const metActive = useRef<string | null>(null);
+  useEffect(() => {
+    if (active === null || activeAnchor === null || !closesOffMoment(activeAnchor)) {
+      metActive.current = null;
+      return;
+    }
+    if (anchorShowsAt(activeAnchor, time, clock)) {
+      metActive.current = active;
+      return;
+    }
+    if (metActive.current !== active) return;
+    metActive.current = null;
+    const state = useComments.getState();
+    // Changes being made to one of its messages keep it open.
+    if (state.active === active && !state.editing?.changed) state.setActive(null);
+  }, [active, activeAnchor, time, clock]);
   // A comment drawn with the old pen shows its drawing, not its box.
   const highlight = useCallback(
     (anchor: VideoAnchor): Box | null => (anchor.kind === 'point' && anchor.ink !== undefined ? null : anchorWorldBox(anchor, film)),

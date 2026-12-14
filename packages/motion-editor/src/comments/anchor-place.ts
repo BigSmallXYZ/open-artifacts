@@ -64,6 +64,14 @@ export function anchorShowsAt(anchor: VideoAnchor, now: number, clock: AnchorClo
   return anchor.kind === 'point' ? Math.abs(now - span.from) <= window : now >= span.from - 1e-6 && now <= span.to + 1e-6;
 }
 
+/**
+ * Whether an open thread's card closes once the playhead leaves its moment (or its stretch): a comment on the frame
+ * shows only there. A comment on a track opens wherever the playhead is, and the whole film has no moment.
+ */
+export function closesOffMoment(anchor: VideoAnchor): boolean {
+  return anchor.kind !== 'film' && anchor.on === undefined;
+}
+
 /** Where an anchor's pin sits on the frame, in film pixels: a point (a box's top-left corner); a stretch at the top middle. */
 export function pinWorldPoint(anchor: VideoAnchor, film: FilmSize): Point | null {
   switch (anchor.kind) {

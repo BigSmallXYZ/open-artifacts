@@ -325,6 +325,9 @@ export function createAnnotate<A>(comments: CommentsController<A>, surface: Anno
   };
   const toSpace = (p: Pt, cam = camera()): Pt => ({ x: (p.x - cam.x) / cam.zoom, y: (p.y - cam.y) / cam.zoom });
   const space = (): AnnotationSpace | null => surface.space();
+  /** Whether a thread is still on the spot its marks were drawn on (`drawnOn`, the anchor kept with them). */
+  const onDrawnSpot = (thread: CommentThread, drawnOn: string): boolean =>
+    thread.anchor === drawnOn || comments.adapter.serialize(comments.adapter.parse(drawnOn)) === comments.adapter.serialize(comments.anchorOf(thread));
   const bounds = (): AnnotationBox | null => {
     if (surface.bounds) return surface.bounds();
     const s = space();
@@ -466,10 +469,12 @@ export function createAnnotate<A>(comments: CommentsController<A>, surface: Anno
     const marks = touched.marks.slice(0, ANNOTATE_LIMITS.marks).map(roundMark);
     const version = surface.version?.();
     const round = (v: number): number => Math.round(v * 10) / 10 || 0;
+    const spot = comments.adapter.serialize(anchor);
     const input: CommentAnnotationInput = {
       version: 1,
       space: s,
       frame: { x: round(frame.x), y: round(frame.y), w: round(frame.w), h: round(frame.h) },
+      ...(spot !== '' && [...spot].length <= ANNOTATE_LIMITS.anchor ? { anchor: spot } : {}),
       marks,
       ...(touched.targets.length ? { targets: touched.targets } : {}),
       ...(version ? { artifactVersion: version } : {}),
@@ -1100,10 +1105,14 @@ export function createAnnotate<A>(comments: CommentsController<A>, surface: Anno
       // A surface showing several spaces at once draws the marks in their own; else only while its space is theirs.
       const shown = surface.cameraIn ? surface.cameraIn(annotation.space) : same(annotation.space, space()) ? camera() : null;
       if (!shown) return { kind: 'elsewhere', ...found };
-      const box = surface.cameraIn ? surface.boxOf(comments.anchorOf(thread), annotation.space) : surface.boxOf(comments.anchorOf(thread));
+      const cam = shown.zoom > 0 ? shown : { ...shown, zoom: 1 };
+      // Its pin was dragged to another spot since: the marks stay where they were drawn. On the spot they were drawn
+      // on, they follow its box as it moves and resizes.
+      if (annotation.anchor !== undefined && !onDrawnSpot(thread, annotation.anchor)) return { kind: 'marks', marks: annotation.marks.map((mark) => markToScreen(mark, cam)), ...found };
+      const anchor = comments.anchorOf(thread);
+      const box = surface.cameraIn ? surface.boxOf(anchor, annotation.space) : surface.boxOf(anchor);
       if (!box) return { kind: 'picture', ...found };
       if (!aspectMatches(annotation.frame, box)) return { kind: 'picture', ...found };
-      const cam = shown.zoom > 0 ? shown : { ...shown, zoom: 1 };
       return { kind: 'marks', marks: scaleMarks(annotation.marks, annotation.frame, box).map((mark) => markToScreen(mark, cam)), ...found };
     },
     setShown(id) {

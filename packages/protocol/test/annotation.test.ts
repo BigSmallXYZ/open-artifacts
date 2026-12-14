@@ -58,6 +58,16 @@ test('readAnnotationInput keeps a good annotation, colours in lower case and unk
   assert.equal(read.annotation.marks[0]!.color, '#f08c00');
   assert.deepEqual(read.annotation.marks[2], { kind: 'freehand', color: '#1971c2', points: [{ x: 1.3, y: 2 }], width: 4, reads: 'ring' });
   assert.equal(read.picture, undefined);
+  assert.equal('anchor' in read.annotation, false, 'no spot given, none kept');
+});
+
+test('readAnnotationInput keeps the spot the marks were drawn on, within its length', () => {
+  const read = readAnnotationInput({ ...base(), anchor: 'slide:coast/title-1' });
+  assert.ok(read.ok && read.annotation.anchor === 'slide:coast/title-1');
+  const stored = readStoredAnnotation({ ...base(), anchor: 'slide:coast/title-1', capturedAt: '2026-12-01T00:00:00Z' });
+  assert.equal(stored?.anchor, 'slide:coast/title-1');
+  const long = readAnnotationInput({ ...base(), anchor: 'x'.repeat(ANNOTATION_LIMITS.anchor + 1) });
+  assert.ok(!long.ok && /anchor/.test(long.error));
 });
 
 test('readAnnotationInput refuses what is past its limits or malformed', () => {

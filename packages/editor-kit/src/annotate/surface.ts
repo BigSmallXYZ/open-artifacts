@@ -55,7 +55,8 @@ export interface AnnotateSurface<A> {
   /**
    * The box an anchor takes now, in the current space, or `null` when it does not resolve here (deleted, on another
    * slide, not laid out). An element's box; an area's own box; a point anchor's point (no width or height). Posted
-   * marks move and scale from the box they were drawn with to this one. `space`, when given, is the space the box is
+   * marks move and scale from the box they were drawn with to this one, while the thread is on the spot they were
+   * drawn on (a pin dragged elsewhere leaves them where they were drawn). `space`, when given, is the space the box is
    * wanted in (posted marks' own, on a surface with {@link cameraIn}).
    */
   boxOf(anchor: A, space?: AnnotationSpace): AnnotationBox | null;

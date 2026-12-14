@@ -3060,9 +3060,18 @@ describe(`${TYPE} comment marks`, { skip: skip() || (browserSkip && 'no Chrome')
   /** A point in the window, in film px. */
   const toFilm = ([x, y]) => shell.evaluate(`(() => { const o = ${FRAME}.getBoundingClientRect(); const r = ${PICTURE}.getBoundingClientRect(); const k = r.width / 1280; return [(${x} - o.left - r.left) / k, (${y} - o.top - r.top) / k]; })()`);
   const centre = (el) => shell.evaluate(`(() => { const o = ${FRAME}.getBoundingClientRect(); const r = (${el}).getBoundingClientRect(); return [o.left + r.left + r.width / 2, o.top + r.top + r.height / 2]; })()`);
+  /** Clicks an element once it stays put: a card opening slides beside the marks, and a click on its way lands elsewhere. */
   const clickOn = async (el) => {
     assert.ok(await shell.waitFor(`!!(${el})`, 4000), `nothing to click: ${el.slice(0, 160)}`);
-    await shell.click(...(await centre(el)));
+    const end = Date.now() + 4000;
+    let at = await centre(el);
+    while (Date.now() <= end) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const now = await shell.evaluate(`!!(${el})`) ? await centre(el) : at;
+      if (now[0] === at[0] && now[1] === at[1]) break;
+      at = now;
+    }
+    await shell.click(...at);
   };
   const drag = async (from, to) => {
     await shell.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from[0], y: from[1] });
@@ -3217,6 +3226,37 @@ describe(`${TYPE} comment marks`, { skip: skip() || (browserSkip && 'no Chrome')
     if (shots.dir) await shots(shell, 'motion-marks-thread-light.png');
     await key('Escape');
     await closeCard();
+  });
+
+  it('shows a marked thread\'s pin only near its moment, and leaves the marks where they were drawn when the pin moves', async () => {
+    const pin = `${deep('[data-comment-number]')}.find(p => p.getAttribute('data-comment-number') === '${first.n}')`;
+    await setComments(true);
+    // Far from its moment, with no card open, the pin is not on the picture.
+    await goTo(2.8, '00:02:24');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.equal(await shell.evaluate(`!!${pin}`), false, 'the pin shows far from its moment');
+    await goTo(1.234, '00:01:07');
+    assert.ok(await shell.waitFor(`!!${pin}`, 4000), 'no pin on its frame');
+    await clickOn(pin);
+    assert.ok(await until(() => inkAt(610, 550), 4000), 'the open thread shows no marks');
+    // The pin is at the runner's top-left (470, 480): dragged 300 px right and 200 up.
+    const before = first.anchor;
+    const [from, a, b] = [await centre(pin), await onFilm(470, 480), await onFilm(770, 280)];
+    await drag(from, [from[0] + b[0] - a[0], from[1] + b[1] - a[1]]);
+    assert.ok(await until(() => threadWith('Slow the runner here')?.anchor !== before, 6000), 'the pin did not move');
+    // The marks stay round the runner, where they were drawn; the pin alone moved.
+    assert.ok(await until(async () => (await inkAt(610, 550)) && !(await inkAt(910, 350)), 4000), 'the marks went with the pin');
+    first = threadWith('Slow the runner here');
+    const card = `${deep('[data-comment-card]')}.some(card => /#${first.n}(?!\\d)/.test(card.textContent))`;
+    assert.ok(await shell.evaluate(`!!${pin} && ${card}`), 'the pin or its card went when the pin moved');
+    // With its card open, leaving its moment closes the card and takes the pin away.
+    await goTo(2.8, '00:02:24');
+    assert.ok(await shell.waitFor(`!(${card}) && !${pin}`, 4000), 'the open card stayed off its moment');
+    // Back on its frame the pin is there, the card shut.
+    await goTo(1.234, '00:01:07');
+    assert.ok(await shell.waitFor(`!!${pin}`, 4000), 'no pin back on its frame');
+    assert.equal(await shell.evaluate(card), false, 'the card opened again by itself');
+    await setComments(false);
   });
 
   it('lets the film go once the marks are cleared, and puts an idle pen down to play', async () => {

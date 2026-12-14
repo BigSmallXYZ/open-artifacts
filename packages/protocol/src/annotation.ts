@@ -36,6 +36,8 @@ export const ANNOTATION_LIMITS = Object.freeze({
   targetLabel: 80,
   spaceKind: 32,
   spaceUnit: 32,
+  /** Characters of `anchor` (a longer one is not kept). */
+  anchor: 1024,
   /** The picture file, bytes. */
   pictureBytes: 2 * 1024 * 1024,
   /** The thumbnail file, bytes. */
@@ -149,6 +151,12 @@ export interface CommentAnnotation {
   space: AnnotationSpace;
   /** The box of the thread's anchor, in `space`, when the marks were drawn. */
   frame: AnnotationBox;
+  /**
+   * The spot the thread was on when the marks were drawn, as the page names it (its anchor). While the thread is
+   * there the marks follow its box as it moves and resizes; once its pin is dragged to another spot they stay where
+   * they were drawn. Absent in marks made before it was kept: those always follow.
+   */
+  anchor?: string;
   marks: AnnotationMark[];
   targets?: AnnotationTarget[];
   /** Absent when no picture was taken. */
@@ -354,6 +362,8 @@ function readBody(value: unknown): Omit<CommentAnnotation, 'picture' | 'captured
   if (!Array.isArray(value.marks) || value.marks.length > ANNOTATION_LIMITS.marks) refuse(`marks is a list of at most ${ANNOTATION_LIMITS.marks}.`);
   const marks = (value.marks as unknown[]).map((m, i) => readMark(m, i, targets?.length ?? 0));
   const body: Omit<CommentAnnotation, 'picture' | 'capturedAt'> = { version: 1, space, frame, marks, ...(targets?.length ? { targets } : {}) };
+  const anchor = optionalStr(value.anchor, 'anchor', ANNOTATION_LIMITS.anchor);
+  if (anchor !== undefined) body.anchor = anchor;
   const version = optionalStr(value.artifactVersion, 'artifactVersion', VERSION_MAX);
   if (version !== undefined) body.artifactVersion = version;
   const bytes = utf8Length(JSON.stringify(body));

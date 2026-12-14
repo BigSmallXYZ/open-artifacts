@@ -455,6 +455,28 @@ describe('annotation tools', () => {
     assert.equal(s.annotate.view(posted('gone'))?.kind, 'elsewhere', 'a board that does not show');
   });
 
+  it('keeps the spot marks are posted on, and leaves them where they were drawn once the pin is dragged elsewhere', async () => {
+    const { annotate, created } = await started();
+    annotate.setTool('rect');
+    drag(annotate, at(100, 100), at(300, 150));
+    await annotate.post('title', 'Look here');
+    assert.equal(await annotate.postWithoutPicture(), true);
+    const sent = created.at(-1)?.annotation as CommentAnnotation;
+    assert.equal(sent.anchor, 'title', 'the spot goes with the marks');
+    const annotation: CommentAnnotation = { ...sent, capturedAt: '2026-12-01T00:00:00Z' };
+    const thread = (anchor: string) => ({ id: 't', anchor, label: '', status: 'open', messages: [{ id: 'm1', author: { kind: 'person', name: 'Ada' }, text: '', at: '', annotation }] }) as unknown as CommentThread;
+    const corner = (view: ReturnType<typeof annotate.view>) => (view?.kind === 'marks' && view.marks[0]!.kind === 'rect' ? [view.marks[0]!.x1, view.marks[0]!.y1] : view?.kind);
+    // On its spot, the marks follow its box: the title moved 50 right.
+    annotate.surface.boxOf = (anchor) => (anchor === 'title' ? { x: 150, y: 100, w: 200, h: 50 } : boxOfAnchor(anchor));
+    assert.deepEqual(corner(annotate.view(thread('title'))), [...Object.values(at(150, 100))]);
+    // Dragged to an area elsewhere: they stay where they were drawn, whatever box that area has.
+    assert.deepEqual(corner(annotate.view(thread('area:600,300,0,0'))), [...Object.values(at(100, 100))]);
+    // Marks posted before the spot was kept still follow the anchor.
+    const { anchor: _kept, ...older } = annotation;
+    const old = { ...thread('area:600,300,0,0'), messages: [{ ...thread('x').messages[0]!, annotation: older }] } as unknown as CommentThread;
+    assert.deepEqual(corner(annotate.view(old)), [...Object.values(at(600, 300))]);
+  });
+
   it('keeps a text label inside the surface when it is committed near an edge', async () => {
     const { annotate } = await started();
     annotate.setMeasure((text, size) => text.length * size * 0.5);

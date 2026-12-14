@@ -5832,6 +5832,30 @@ describe('slides comment marks', { skip: skipFor('slides') || browserSkip }, () 
     await closeCard();
   });
 
+  it('leaves the marks where they were drawn when the pin is dragged to another spot', async () => {
+    await showSlide('plan');
+    await key('r');
+    await dragOnSlide([300, 300], [700, 600]);
+    await clickOn(toolButton('Write comment'));
+    assert.ok(await shell.waitFor(`${markButton} === 'Marks · 1'`, 4000));
+    await shell.type('Dragged away');
+    await key('Enter');
+    assert.ok(await until(() => threadWith('Dragged away')?.messages[0]?.annotation, 10000), 'not posted');
+    const thread = threadWith('Dragged away');
+    // The spot the marks were drawn on goes with them.
+    assert.equal(thread.messages[0].annotation.anchor, thread.anchor);
+    await closeCard(thread.n);
+    await clickOn(pinOf(thread.n));
+    assert.ok(await until(() => inkAt(300, 450), 4000), 'the open thread shows no marks');
+    // The pin dragged 900 right and 200 down: it moves, the marks stay round where they were drawn.
+    const [a, b] = [await onSlide(300, 300), await onSlide(1200, 500)];
+    const from = await shell.evaluate(`(() => { const o = ${FRAME}.getBoundingClientRect(); const r = (${pinOf(thread.n)}).getBoundingClientRect(); return [o.left + r.left + r.width / 2, o.top + r.top + r.height / 2]; })()`);
+    await drag(from, [from[0] + b[0] - a[0], from[1] + b[1] - a[1]]);
+    assert.ok(await until(() => threadWith('Dragged away')?.anchor !== thread.anchor, 6000), 'the pin did not move');
+    assert.ok(await until(async () => (await inkAt(300, 450)) && !(await inkAt(1200, 650)), 4000), 'the marks went with the pin');
+    await closeCard();
+  });
+
   it('adds marks to a comment on an element and keeps the element as its place', async () => {
     const heading = await wordsOf('h1');
     await shell.click(...await onSlide(heading.x + 10, heading.y + heading.h / 2));
