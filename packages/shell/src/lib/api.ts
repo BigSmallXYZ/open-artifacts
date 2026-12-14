@@ -61,7 +61,7 @@ import {
 } from '@openartifactsai/protocol';
 import { BOOT_TIMEOUT_MS } from '../shell/preboot.ts';
 import type { CloudInfo, ConnectStart, ConnectWait, PublishResult, RemoteInfo, RemotesAnswer } from './publish.ts';
-import { browserEnv, sharedStream, type SharedStreamEnv } from './shared-events.ts';
+import { pageStreamEnv, sharedStream, type StreamEnv } from './shared-events.ts';
 
 /** A failed Library API call: the daemon's `{ code, message, fix? }` and the HTTP status. */
 export class ApiError extends Error {
@@ -549,8 +549,8 @@ export interface LibraryStreamOptions {
   url?: string;
   /** A stream of this page's own, from this constructor. */
   EventSource?: EventSourceLike;
-  /** The pages' shared stream (shared-events.ts); `null`: a stream of this page's own. By default the browser's. */
-  shared?: SharedStreamEnv | null;
+  /** How the pages share the stream (shared-events.ts); `null`: a stream of this page's own. By default the browser's. */
+  shared?: StreamEnv | null;
   /** A stream of this page's own lost its connection (the shared stream does not say). */
   onError?: () => void;
 }
@@ -559,12 +559,12 @@ export interface LibraryStreamOptions {
  * Listens to the daemon's event stream (`GET /api/open-artifacts.events`): each `data:` line as it came, and `''` when
  * the stream opened or opened again (consumers can refresh any missed changes). Returns a function that stops
  * listening, or `null` when this browser has no `EventSource`. The pages of this origin share one stream
- * (shared-events.ts), so they do not use up the browser's six connections to the daemon; a given `EventSource`, or a
- * browser without Web Locks, gets a stream of its own.
+ * (shared-events.ts: by a Web Lock, or without one by the events worker), so they do not use up the browser's six
+ * connections to the daemon; a given `EventSource`, or a browser with neither, gets a stream of its own.
  */
 export function listenLibraryStream(onData: (data: string) => void, options: LibraryStreamOptions = {}): (() => void) | null {
   const url = options.url ?? api.eventsUrl;
-  const env = options.shared !== undefined ? options.shared : options.EventSource ? null : browserEnv();
+  const env = options.shared !== undefined ? options.shared : options.EventSource ? null : pageStreamEnv();
   if (env) return sharedStream(url, env).listen(onData);
   const Source = options.EventSource ?? (typeof EventSource === 'undefined' ? null : (EventSource as unknown as EventSourceLike));
   if (!Source) return null;
@@ -586,7 +586,7 @@ export function listenLibraryStream(onData: (data: string) => void, options: Lib
  */
 export function subscribeLibraryEvents(
   onEvent: (event: LibraryEvent) => void,
-  options: { url?: string; EventSource?: EventSourceLike; shared?: SharedStreamEnv | null; onOpen?: () => void } = {},
+  options: { url?: string; EventSource?: EventSourceLike; shared?: StreamEnv | null; onOpen?: () => void } = {},
 ): () => void {
   const { onOpen, ...stream } = options;
   const stop = listenLibraryStream((data) => {
