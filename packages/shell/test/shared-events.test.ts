@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { daemonApi } from '../src/home/library/page.ts';
+import { subscribeLibraryEvents } from '../src/lib/api.ts';
 import { createSharedStream, type ChannelLike, type LocksLike, type SharedStreamEnv, type SourceLike } from '../src/lib/shared-events.ts';
 
 /** A browser's worth of fakes: an exclusive lock manager, broadcast channels and event sources. */
@@ -139,6 +141,42 @@ describe('createSharedStream', () => {
     stopA();
     await tick();
     assert.equal(browser.sources.length, 1, 'the page that left never opened one');
+    assert.equal(browser.open().length, 0);
+  });
+});
+
+describe("the daemon's home page", () => {
+  // Issue #157: each open home page held a stream of its own, so six of them took all six connections to the daemon.
+  it('listens on the stream the Shell pages share, not on one of its own', async () => {
+    const browser = fakeBrowser();
+    const env = browser.page();
+    const home: unknown[] = [];
+    const shell: string[] = [];
+    const stopHome = daemonApi(undefined, undefined, { shared: env }).events((event) => home.push(event), () => {});
+    const stopShell = subscribeLibraryEvents((event) => shell.push(event.type), { shared: env });
+    await tick();
+    assert.equal(typeof stopHome, 'function', 'the home page listens');
+    assert.deepEqual(
+      browser.sources.map((s) => s.url),
+      ['/api/open-artifacts.events'],
+      'one stream for the home page and the Shell',
+    );
+
+    // Every event goes to the home page as it was sent, a folder's share progress too.
+    const progress = { type: 'folders/progress', id: 'fol_1', site: 'team', progress: { phase: 'sending' } };
+    browser.open()[0]!.emit(JSON.stringify(progress));
+    browser.open()[0]!.emit(JSON.stringify({ type: 'artifacts/changed' }));
+    assert.deepEqual(home, [progress, { type: 'artifacts/changed' }]);
+    assert.deepEqual(shell, ['artifacts/changed']);
+
+    // The stream opened again (a reconnect, or another page took it over): the home page reads its list again.
+    browser.open()[0]!.onopen?.();
+    assert.equal(home.length, 3);
+    assert.equal(home[2], undefined);
+
+    stopHome!();
+    stopShell();
+    await tick();
     assert.equal(browser.open().length, 0);
   });
 });
