@@ -574,9 +574,12 @@ example a "custom connector" or `mcp add --transport http`), see the app's docum
 What it can and cannot do: there is no picture made on the site. `Artifact {action: "call", name: "snapshot"}` answers
 with a read-only page address valid for 5 minutes (`page_url`, 1440×900) for a client that can open pages itself.
 Exports and PDFs need a person's browser or a connected computer. A browser-based client must call from the app origin
-or an origin listed in `OA_MCP_ORIGINS`. Library folders on the site are the person's to arrange there: `list` gives no
-`library_folder`, and `publish` with `library_folder` is refused (`unsupported`) before anything is made; the person
-files the artifact with **Move to** ([Folders on a site](library.md#folders-on-a-site)).
+or an origin listed in `OA_MCP_ORIGINS`. Library folders: `list` gives each artifact's `library_folder` (the path is
+made of folders the person can see), `list` with `scope: "folders"` lists the person's folders, and `move` files one of
+their own artifacts in a folder or at the top level (`library_folder` on a create too). A move into or out of a folder
+shared with others changes who can open the artifact, so it is refused (`not_granted`): the person does it with
+**Move to** on the site ([Folders on a site](library.md#folders-on-a-site)). The agent does not make, rename, delete or
+share folders there.
 
 Types people published to the site: `Artifact {action: "list", scope: "types"}` and `quickstart` show the ones the
 person may list beside the built-in types, each with `source: "site"`, `published_by`, its `version` and a

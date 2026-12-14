@@ -270,8 +270,8 @@ open-artifacts folder delete <id> [--up]                  # --up：里面的东�
 - 文件夹不能公开。设了 `OA_GUESTS=false` 时，文件夹链接需要登录。
 - 文件夹的访客能看到文件夹里的作品，但看不到作品库页面、搜索和**回收站**。
 - 给文件夹添加成员不会给他们发邮件，发邀请的插件也不会收到通知（见[插件](plugins.zh-CN.md#受守卫的操作)）；请把文件夹的地址告诉他们。
-- 站点的 MCP 工具不能把作品放进站点文件夹：它们不给 `library_folder`，带 `library_folder` 的 `publish` 在创建前就被拒绝。发布后可以在作品库里用**移动到**归档。
+- 连到站点的 agent 只能移动你自己的作品，而且只能移进或移出没有别人能打开的文件夹：会改变谁能打开作品的移动（或在这样的文件夹里新建作品）会被拒绝，由你在作品库里用**移动到**来做，你会看到谁会多出或失去访问。agent 不会新建、重命名、删除或分享站点文件夹。
 
 ## Agent
 
-文件夹由你来整理：除非你要求，agent 不会把作品放进文件夹。`Artifact {action: "list"}` 给出每个作品的 `library_folder`（它的 id 和由名字组成的路径）。agent 的 `Artifact` 工具只有一个文件夹参数 `library_folder`（文件夹 id，`fld_…`），用于在你指定的文件夹里、或你在它的页面里新建作品时创建作品（`Artifact {action: "publish", type_url, title, library_folder}`）；它不是文件放的位置（那是 `folder`），只对这台电脑的作品库有效（站点的工具会拒绝它），文件夹不存在时在创建前就被拒绝，什么都不会建。整理（新建、移动、重命名文件夹，写简介）通过 `open-artifacts folder …` 或守护进程的 Library API（`folders`、`folders.create`、`folders.update`、`folders.delete`、`folders.move`、`folders.suggestions`，以及 `artifacts.create` 的 `folderId`）。在 agent 的会话里，分享文件夹、停止分享、从分享里排除东西和 `follow auto` 都会被拒绝；移动从不提问、也从不发送；agent 放进共享文件夹的东西等你处理。见 [Agent 如何使用 Open Artifacts](agent-guide.zh-CN.md) 和 [Harness API](spec/harness-api.zh-CN.md#库文件夹)。
+文件夹由你来整理：除非你要求，agent 不会把作品放进文件夹。`Artifact {action: "list"}` 给出每个作品的 `library_folder`（它的 id 和由名字组成的路径），`{action: "list", scope: "folders"}` 列出你的文件夹。agent 用 `Artifact {action: "move", url, library_folder}` 归档作品（文件夹 id `fld_…`，或 `top`；带 `from` 时只在作品还在 agent 以为的位置时才移），用 `Artifact {action: "publish", type_url, title, library_folder}` 在你指定的文件夹里、或你在它的页面里新建作品。这不是文件放的位置（那是 `folder`），文件夹不存在时会被拒绝，什么都不会建、不会移。站点上同样的调用也能用，限制见上。整理（新建、移动、重命名文件夹，写简介）通过 `open-artifacts folder …` 或守护进程的 Library API（`folders`、`folders.create`、`folders.update`、`folders.delete`、`folders.move`、`folders.suggestions`，以及 `artifacts.create` 的 `folderId`）。在 agent 的会话里，分享文件夹、停止分享、从分享里排除东西和 `follow auto` 都会被拒绝；移动从不提问、也从不发送；agent 放进共享文件夹的东西等你处理。见 [Agent 如何使用 Open Artifacts](agent-guide.zh-CN.md) 和 [Harness API](spec/harness-api.zh-CN.md#库文件夹)。

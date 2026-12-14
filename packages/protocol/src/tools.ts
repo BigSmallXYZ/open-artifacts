@@ -65,7 +65,10 @@ export interface ToolAnnotations {
 }
 
 /** `Artifact` actions. */
-export const ARTIFACT_ACTIONS = ['quickstart', 'list', 'publish', 'read', 'open', 'call', 'adopt', 'import', 'delete', 'share'] as const;
+export const ARTIFACT_ACTIONS = ['quickstart', 'list', 'publish', 'move', 'read', 'open', 'call', 'adopt', 'import', 'delete', 'share'] as const;
+
+/** `Artifact move`'s `library_folder` (and `from`) for the top level of the library, out of every folder. */
+export const LIBRARY_TOP = 'top';
 /** `ArtifactData` actions. */
 export const DATA_ACTIONS = ['get', 'list', 'query', 'set', 'update', 'delete', 'str_replace', 'batch'] as const;
 /** `ArtifactComments` actions. */
@@ -121,7 +124,7 @@ export function publishFilesOfList(list: readonly unknown[]): { entries: Array<[
 export interface ArtifactArgs {
   action?: ArtifactAction;
   intent?: string;
-  scope?: 'types' | 'mine' | 'all';
+  scope?: 'types' | 'mine' | 'all' | 'folders';
   type_url?: string;
   title?: string;
   folder?: string;
@@ -132,11 +135,14 @@ export interface ArtifactArgs {
    */
   location?: 'home' | 'workspace';
   /**
-   * publish without url: the library folder to file the new artifact in (`fld_…`, `folders.ts`): how the person
-   * organizes the library page, not where its files go (`folder`). Only when the person or the prompt gave the id; a
-   * folder that is not there is refused (`not_found`) before anything is made. Other calls ignore it.
+   * The library folder (`fld_…`, `folders.ts`): how the person organizes the library page, not where files go
+   * (`folder`). publish without url: the folder to file the new artifact in, checked before anything is made. move:
+   * where to file the artifact, or {@link LIBRARY_TOP}. Only when the person asked; a folder that is not there is
+   * refused (`not_found`). A write (publish with url) refuses it: filing an artifact that exists is `move`.
    */
   library_folder?: string;
+  /** move: only when the artifact is in this folder now (`fld_…`, or {@link LIBRARY_TOP}); else `moved_elsewhere`. */
+  from?: string;
   /**
    * import: the copy link of an artifact shared to the web (`https://<host>/a/<id>/copy`), or its share page
    * (`https://<host>/a/<id>`); or the link of a design canvas, a slide deck, a design system or a page shared on
@@ -367,7 +373,7 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
     action: {
       type: 'string',
       enum: ARTIFACT_ACTIONS,
-      description: 'What to do: quickstart, list, publish, read, open, call, adopt, import, delete or share. Omitted: publish.',
+      description: 'What to do: quickstart, list, publish, move, read, open, call, adopt, import, delete or share. Omitted: publish.',
     },
     intent: {
       type: 'string',
@@ -375,8 +381,8 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
     },
     scope: {
       type: 'string',
-      enum: ['types', 'mine', 'all'],
-      description: "list: types (the installed types), mine (this session's and this project's artifacts; the default) or all (every artifact).",
+      enum: ['types', 'mine', 'all', 'folders'],
+      description: "list: types (the installed types), mine (this session's and this project's artifacts; the default), all (every artifact) or folders (the person's library folders: id, name, path, parent, shared).",
     },
     type: {
       type: 'string',
@@ -404,7 +410,11 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
     library_folder: {
       type: 'string',
       description:
-        'publish without url: the library folder (fld_..., a folder of the library page that organizes artifacts) to file the new artifact in. Not a folder on disk: that is folder. Only when the person or the prompt gave a folder id; never guess one or file artifacts on your own. A folder that is not there is refused (not_found) and nothing is made.',
+        'A library folder (fld_..., a folder of the library page that organizes artifacts; list scope "folders" gives each one\'s id). Not a folder on disk: that is folder. publish without url: the folder to file the new artifact in. move: where to file the artifact, or "top" for the top level. Only when the person asked for a folder; never guess an id or file artifacts on your own. A folder that is not there is refused (not_found) and nothing is made or moved. publish with url refuses it: use move.',
+    },
+    from: {
+      type: 'string',
+      description: 'move: only when the artifact is in this library folder now (fld_..., or "top"); otherwise it is refused (moved_elsewhere) and says where it is.',
     },
     source: {
       type: 'string',
@@ -515,8 +525,9 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
   Artifact: [
     'Make and change artifacts: typed folders of files that open as live pages the person can view, edit, comment on and export. Actions:',
     '- quickstart {intent, type?}: call first for a new artifact; recommends a type (or takes the one given) and returns the call that creates it, the steps for this app and similar artifacts that already exist.',
-    '- list {scope: "mine" | "all" | "types", type?, query?}: find existing artifacts, or the installed types.',
+    '- list {scope: "mine" | "all" | "types" | "folders", type?, query?}: find existing artifacts (each with its library_folder when it is in one), the installed types, or the person\'s library folders.',
     "- publish {type_url, title, folder?, open?}: create an artifact; the result carries its root folder and the type's instructions. publish {url, files, if_match?, check?}: write files when you have no file tools of your own. A page artifact also takes capabilities (on create or write): the runtime capabilities its page may use.",
+    '- move {url, library_folder, from?}: file an artifact in a library folder (fld_..., from list scope "folders"), or at the top level ("top"). Only when the person asks.',
     "- read {url, path? | paths?, limit?, cursor?}: the artifact's record, files and actions, or some of its files with their sha256 (file listings page with limit and cursor). read {type_url}: a type's instructions, before creating; with path (reference/<file>), one of the reference files those instructions name.",
     '- open {url, panel?}: show it to the person in the computer\'s browser (or the app, when it shows pages), once its content is written. When your app has a built-in browser, open view_url there instead. panel "share" or "export" opens its Share panel or Export tab for them.',
     "- call {url, name, args?}: run one of the type's actions (check, upload, ...). A long one answers {task, pending: true}; its result comes later as a message.",
@@ -550,7 +561,7 @@ export const TOOL_ANNOTATIONS: Record<ToolName, ToolAnnotations> = {
  * their `effect` instead, wherever they are listed.
  */
 export const TOOL_ACTION_KINDS: Record<ToolName, Record<string, ActionKind>> = {
-  Artifact: { quickstart: 'read', list: 'read', read: 'read', publish: 'write', call: 'write', import: 'write', open: 'ui', delete: 'remove', adopt: 'remove', share: 'person' },
+  Artifact: { quickstart: 'read', list: 'read', read: 'read', publish: 'write', move: 'write', call: 'write', import: 'write', open: 'ui', delete: 'remove', adopt: 'remove', share: 'person' },
   // `delete` removes one document inside the artifact (an element of a board): an edit, not removing the artifact.
   ArtifactData: { get: 'read', list: 'read', query: 'read', set: 'write', update: 'write', str_replace: 'write', batch: 'write', delete: 'write' },
   ArtifactComments: { read: 'read', wait: 'read', reply: 'write', resolve: 'write', reopen: 'write' },

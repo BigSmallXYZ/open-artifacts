@@ -216,8 +216,9 @@ const STEP_MATERIAL = `**Material.** Gather what goes in it before you create it
  */
 const FOLDER_RULE = `Open Artifacts chooses the folder and names it from the title: do not make up a path. When the person asks
    for it in the project, add \`location: "workspace"\`; in their Open Artifacts folder, \`location: "home"\`; and
-   \`folder\` only when they name an exact path. Add \`library_folder: "fld_…"\` only when the person or your prompt gave a
-   library folder id (a folder of the library page, not a place on disk); never guess one or file artifacts on your own.`;
+   \`folder\` only when they name an exact path. Add \`library_folder: "fld_\u2026"\` only when the person or your prompt named a
+   library folder (a folder of the library page, not a place on disk; \`list\` with \`scope: "folders"\` gives the ids);
+   never guess one or file artifacts on your own.`;
 
 const STEP_CREATE = `**Create it:** \`Artifact {action: "publish", type_url: "open-artifacts://type/<type id>", title: "<a short title>", open: "after_first_write"}\`.
    Do not call \`quickstart\` first when the type is chosen.
@@ -344,8 +345,10 @@ const LATER_ITEMS = [
   \`open-artifacts share <id>\` in their own terminal. Deleting a shared artifact keeps its link live: the delete answer's
   \`web_share\` says so; tell the person.`,
   `**Library folders** (\`open-artifacts folder …\`, the folders of the library page, not places on disk):
-  \`Artifact {action: "list"}\` gives each artifact's \`library_folder\` (its id and path). You may make folders, file
-  artifacts in them (\`folder create <name> [--in <folder>] [<artifact>…]\`, \`folder move <artifact|folder> <folder>|top\`),
+  \`Artifact {action: "list"}\` gives each artifact's \`library_folder\` (its id and path), \`{action: "list", scope:
+  "folders"}\` lists the folders (id, name, path, parent, shared), and \`{action: "move", url, library_folder: "fld_\u2026" |
+  "top", from?}\` files one artifact (\`from\`: only if it is there now). You may also make folders, move them and
+  their artifacts (\`folder create <name> [--in <folder>] [<artifact>\u2026]\`, \`folder move <artifact|folder> <folder>|top\`),
   rename them and give them a description or a home page, when the person asks. What you file in a folder that is
   shared to a site waits there, not sent, until the person sends it. Sharing a folder, stopping it, leaving things out
   of its share and \`follow auto\` are the person's (\`open-artifacts folder share\` refuses inside your session); a
