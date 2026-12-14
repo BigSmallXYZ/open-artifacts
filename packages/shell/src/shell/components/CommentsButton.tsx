@@ -22,8 +22,8 @@ const PINS_OFF = { commenting: 'pinsAlwaysShow', writing: 'finishCommentFirst', 
  * open. Where the page says the viewer may only read the comments
  * (view-only access), the button and its caret are off, saying why.
  * Where the page offers marks in comment mode (`annotate`), the tip reads
- * "Comment or annotate  C" over a sentence on what to do, and the menu
- * starts with "Annotate…", which turns comment mode on with the pen.
+ * "Comment or mark  C" over a sentence on what to do, and the menu
+ * starts with "Mark…", which turns comment mode on with the pen.
  */
 export function CommentsButton({ comments, command, readOnly = false, disabled = false }: {
   comments: ChromeReport['comments'];

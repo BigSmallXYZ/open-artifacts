@@ -13,13 +13,13 @@ const HINT = 'Select an element to comment, or draw on the artifact to show what
 const PEN = { cmd: 'comments_mode', on: true, tool: 'pen' };
 
 describe('the comments button on a page that annotates', () => {
-  it('says "Comment or annotate" with C and a sentence under it, and is named the same way', () => {
+  it('says "Comment or mark" with C and a sentence under it, and is named the same way', () => {
     const words = commentsButtonWords({ ...base, annotate: true }, false, 'Claude', en);
     assert.deepEqual(words, {
-      title: 'Comment or annotate',
+      title: 'Comment or mark',
       shortcut: 'C',
       description: HINT,
-      label: 'Comment or annotate',
+      label: 'Comment or mark',
       ariaDescription: HINT,
       blocked: null,
       annotate: { command: PEN },
@@ -27,12 +27,12 @@ describe('the comments button on a page that annotates', () => {
   });
 
   it('folds the open count and new activity into the title', () => {
-    assert.equal(commentsButtonWords({ ...base, annotate: true, count: 3 }, false, 'Claude', en).title, 'Comment or annotate, 3 open');
-    assert.equal(commentsButtonWords({ ...base, annotate: true, count: 120 }, false, 'Claude', en).title, 'Comment or annotate, 99+ open');
+    assert.equal(commentsButtonWords({ ...base, annotate: true, count: 3 }, false, 'Claude', en).title, 'Comment or mark, 3 open');
+    assert.equal(commentsButtonWords({ ...base, annotate: true, count: 120 }, false, 'Claude', en).title, 'Comment or mark, 99+ open');
     // The list is open: the count is in front of the person already.
-    assert.equal(commentsButtonWords({ ...base, annotate: true, count: 3, open: true }, false, 'Claude', en).title, 'Comment or annotate');
+    assert.equal(commentsButtonWords({ ...base, annotate: true, count: 3, open: true }, false, 'Claude', en).title, 'Comment or mark');
     const unread = commentsButtonWords({ ...base, annotate: true, count: 3, unread: true }, false, 'Claude', en);
-    assert.equal(unread.title, 'Comment or annotate, 3 open, new activity');
+    assert.equal(unread.title, 'Comment or mark, 3 open, new activity');
     assert.equal(unread.label, unread.title);
     assert.equal(unread.description, HINT);
   });
@@ -47,7 +47,7 @@ describe('the comments button on a page that annotates', () => {
     assert.deepEqual(words.annotate, { command: PEN });
   });
 
-  it('says why when commenting is blocked, with Annotate… off for the same reason', () => {
+  it('says why when commenting is blocked, with Mark… off for the same reason', () => {
     const older = commentsButtonWords({ ...base, annotate: true, blocked: 'older_version' }, false, 'Claude', en);
     assert.equal(older.title, 'You can’t comment on an earlier version');
     assert.equal(older.blocked, older.title);
@@ -77,7 +77,7 @@ describe('the comments button on a page that annotates', () => {
     assert.equal(words.title, '评论与标记，3 条未解决');
     assert.equal(words.description, '点选内容写评论，或直接在作品上画出你的意思。');
     assert.equal(zh('annotateMenu'), '标记…');
-    assert.equal(en('annotateMenu'), 'Annotate…');
+    assert.equal(en('annotateMenu'), 'Mark…');
   });
 });
 

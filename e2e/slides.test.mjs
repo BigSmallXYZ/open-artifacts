@@ -13,7 +13,7 @@ import { cli } from './lib/cli.mjs';
 import { browserOff, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
 import { png, until } from './lib/http.mjs';
 import { checkFoldCard, safariPinch } from './lib/editor.mjs';
-import { assertClearStart, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
+import { assertCardPicture, assertClearStart, assertMarkInHeader, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
 const rail = '[data-open-artifacts-thumbs] [data-slide-index]';
@@ -5432,7 +5432,7 @@ describe('slides comment marks', { skip: skipFor('slides') || browserSkip }, () 
    */
   const commentsOff = `document.querySelector('[data-comments-button] button[aria-pressed]')?.getAttribute('aria-pressed') === 'false'`;
   const composerField = `${deep('[data-comment-layer]')}.flatMap(l => [...(l.shadowRoot?.querySelectorAll('textarea') ?? [])]).find(t => t.closest('[data-comment-marks-line]') === null)`;
-  const marksLine = `${deep('[data-comment-marks-line]')}[0]?.textContent`;
+  const markButton = `${deep('[data-comment-mark]')}[0]?.textContent.trim()`;
   let run, root, publicUrl, browser, shell, mac;
 
   before(async () => {
@@ -5674,7 +5674,7 @@ describe('slides comment marks', { skip: skipFor('slides') || browserSkip }, () 
   let first;
   it('posts the marks with the words, and keeps them with the comment in slide pixels naming the title', async () => {
     await clickOn(toolButton('Write comment'));
-    assert.ok(await shell.waitFor(`${marksLine}?.includes('4 marks')`, 4000), `marks line: ${await shell.evaluate(marksLine)}`);
+    assert.ok(await shell.waitFor(`${markButton} === 'Marks · 4'`, 4000), `Mark button: ${await shell.evaluate(markButton)}`);
     await shell.type('Make the title bigger');
     await key('Enter');
     assert.ok(await until(() => threadWith('Make the title bigger'), 10000), 'not posted');
@@ -5803,7 +5803,7 @@ describe('slides comment marks', { skip: skipFor('slides') || browserSkip }, () 
     await key('r');
     await dragOnSlide([1180, 580], [1620, 860]);
     await clickOn(toolButton('Write comment'));
-    assert.ok(await shell.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+    assert.ok(await shell.waitFor(`${markButton} === 'Marks · 1'`, 4000));
     // Posted with no words: the marks say it.
     await key('Enter');
     assert.ok(await until(() => threads().find(t => t.messages[0]?.annotation?.space?.at?.slide === 'plan'), 10000), 'marks alone were not posted');
@@ -5820,6 +5820,8 @@ describe('slides comment marks', { skip: skipFor('slides') || browserSkip }, () 
     await clickOn(pin);
     assert.ok(await until(() => inkAt(780, 720), 4000), 'the marks did not follow the box');
     assert.equal(await inkAt(1180, 720), false);
+    // The card shows the picture as an attachment, which opens full size; Escape closes it, not the card.
+    await assertCardPicture({ run: expr => shell.evaluate(expr), wait: (expr, ms) => shell.waitFor(expr, ms), deep, close: () => key('Escape') });
     await closeCard();
     // Gone: the card shows the picture as it was posted, and says so.
     fs.writeFileSync(path.join(root, 'project', 'slides', 'plan.html'), plan(null));
@@ -5833,12 +5835,14 @@ describe('slides comment marks', { skip: skipFor('slides') || browserSkip }, () 
   it('adds marks to a comment on an element and keeps the element as its place', async () => {
     const heading = await wordsOf('h1');
     await shell.click(...await onSlide(heading.x + 10, heading.y + heading.h / 2));
-    assert.ok(await shell.waitFor(`${marksLine}?.includes('Add marks')`, 4000), 'no Add marks');
-    await clickOn(named('Add marks'));
+    assert.ok(await shell.waitFor(`${markButton} === 'Mark'`, 4000), 'no Mark button');
+    await assertMarkInHeader({ run: expr => shell.evaluate(expr), deep });
+    await clickOn(named('Mark'));
     await key('o');
     await dragOnSlide([1300, 200], [1600, 400]);
     await clickOn(toolButton('Write comment'));
-    assert.ok(await shell.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+    assert.ok(await shell.waitFor(`${markButton} === 'Marks · 1'`, 4000));
+    await assertMarkInHeader({ run: expr => shell.evaluate(expr), deep });
     await shell.type('About the heading');
     await key('Enter');
     assert.ok(await until(() => threadWith('About the heading'), 10000));
@@ -6313,6 +6317,11 @@ describe('slides comment marks', { skip: skipFor('slides') || browserSkip }, () 
 
   it('reaches the annotation tools, Write comment and the comment field with the keyboard, and goes back', async () => {
     await setComments(true);
+    // A card left open by an earlier case (with its picture, a tall one) would take the stroke drawn mid-slide.
+    if (await shell.evaluate(`${deep('[data-comment-card]')}.length > 0`)) {
+      await clickOn(`${deep('[data-comment-card] button')}.find(b => b.getAttribute('aria-label') === 'Close')`);
+      assert.ok(await shell.waitFor(`${deep('[data-comment-card]')}.length === 0 && ${commentsOn}`, 3000), `a card stayed open: ${await shell.evaluate(`${deep('[data-comment-card]')}.map(c => c.textContent.slice(0, 60))`)}`);
+    }
     const doc = `document.querySelector('iframe[name="open-artifacts-shell"]').contentDocument`;
     const seen = await walkAnnotateKeys(shell, { doc, frame: `document.querySelector('iframe[name="open-artifacts-shell"]')`, artifact: `${doc}.querySelector('[data-open-artifacts-comment-target]')`, tab: true });
     if (process.env.E2E_ANNOTATE_KEYS) console.log('annotate keys', JSON.stringify(seen));

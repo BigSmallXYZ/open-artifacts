@@ -13,6 +13,7 @@ import {
   Info,
   MessageCircle,
   Pencil,
+  PenLine,
   Trash2,
   X,
   type LucideIcon,
@@ -95,6 +96,8 @@ const ICONS = {
   DotsHorizontal: { icon: Ellipsis },
   ArrowUp: { icon: ArrowUp },
   Edit: { icon: Pencil },
+  /** The pen of the annotation tools (their Pen tool, a draft's pin). */
+  Pen: { icon: PenLine },
   Trash: { icon: Trash2 },
   Comment: { icon: MessageCircle },
   Info: { icon: Info },

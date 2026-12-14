@@ -325,9 +325,9 @@ describe('cloud host in Chrome', { skip: skip() }, () => {
     assert.ok(await page.waitFor("location.hostname.endsWith('.content.localhost') && document.querySelector('#wb-e1')", 30000), 'the cloud page did not draw the board');
 
     // 4. Comment with "Send to <agent>" on: the comment reaches the agent's session.
-    // The board offers marks in comment mode, so on the cloud page too the Shell's button reads "Comment or annotate".
-    assert.ok(await page.waitFor(`${COMMENTS_BUTTON}?.getAttribute('aria-label') === 'Comment or annotate'`, 15000), `the comments button: ${await page.evaluate(`${COMMENTS_BUTTON}?.getAttribute('aria-label')`)}`);
-    await clickOn(page, COMMENTS_BUTTON, 'Comment or annotate');
+    // The board offers marks in comment mode, so on the cloud page too the Shell's button reads "Comment or mark".
+    assert.ok(await page.waitFor(`${COMMENTS_BUTTON}?.getAttribute('aria-label') === 'Comment or mark'`, 15000), `the comments button: ${await page.evaluate(`${COMMENTS_BUTTON}?.getAttribute('aria-label')`)}`);
+    await clickOn(page, COMMENTS_BUTTON, 'Comment or mark');
     // The Shell's comments button puts the framed board in comment mode (the board places comments itself).
     assert.ok(await page.waitFor("document.querySelector('header [data-comments-button] button[aria-pressed=true]')", 15000), 'no comment mode');
     const center = await page.evaluate(`(() => { const r = document.querySelector('iframe').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);

@@ -79,7 +79,7 @@ export async function clickInFrame(page, selector, what) {
 }
 
 /**
- * The Shell's comments button (comment mode on and off), whatever it is called: "Comments", or "Comment or annotate"
+ * The Shell's comments button (comment mode on and off), whatever it is called: "Comments", or "Comment or mark"
  * where the page offers marks. Its menu's caret has no `aria-pressed`.
  */
 export const COMMENTS_BUTTON = "document.querySelector('header [data-comments-button] button[aria-pressed]')";
@@ -116,7 +116,7 @@ export async function clickInPage(page, selector, what = selector) {
  * words, "Send to <agent>" ticked (the box keeps the last choice), Send. Resolves once the composer has closed.
  */
 export async function postMarks(page, text, target) {
-  if (!(await page.evaluate(`${COMMENTS_BUTTON}?.getAttribute('aria-pressed') === 'true'`))) await clickOn(page, COMMENTS_BUTTON, 'Comment or annotate');
+  if (!(await page.evaluate(`${COMMENTS_BUTTON}?.getAttribute('aria-pressed') === 'true'`))) await clickOn(page, COMMENTS_BUTTON, 'Comment or mark');
   await clickInPage(page, annotateTool('Pen'), 'Pen');
   assert.ok(await page.waitFor(`${annotateTool('Pen')}?.getAttribute('aria-pressed') === 'true'`, 5000), 'the pen is not in hand');
   const box = await inFramedPage(page, `(e => e && (r => [r.left, r.top, r.width, r.height])(e.getBoundingClientRect()))(${target})`);

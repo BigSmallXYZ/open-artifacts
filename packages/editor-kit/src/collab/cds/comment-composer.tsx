@@ -3,7 +3,8 @@
  * inside a card's ReplyField, with the "Send to Agent" checkbox and the @agent
  * mention it puts in front of the text. Same DOM, data attributes and class strings.
  *
- * Added here: `context`, the line above a new comment that says what it is about (the anchor's label).
+ * Added here: `context`, the line above a new comment that says what it is about (the anchor's label), with
+ * `contextAction` at its right.
  *
  * With `mentions`, `@` opens a list of whom the comment can name (see ../mentions/mention-list.tsx). A comment that mentions the
  * agent goes to it: the checkbox shows ticked and cannot be cleared while the mention is in the text.
@@ -54,7 +55,9 @@ export interface CommentComposerProps {
   mentions?: MentionsSpec;
   /** It may be sent without words (a comment with marks). */
   allowEmpty?: boolean;
-  /** Drawn between the context line and the text (what goes with the comment: its marks). */
+  /** At the right of the context line (the "Mark" button of a comment that can have marks). */
+  contextAction?: ReactNode;
+  /** Drawn between the context line and the text (what goes with the comment: its picture being taken). */
   extra?: ReactNode;
 }
 
@@ -72,6 +75,7 @@ export function CommentComposer({
   textareaRef,
   mentions,
   allowEmpty = false,
+  contextAction,
   extra,
 }: CommentComposerProps) {
   const { uiText } = useControlLabels();
@@ -228,7 +232,14 @@ export function CommentComposer({
 
   const body = (
     <>
-      {standalone && context && <div className="mb-md truncate text-muted">{context}</div>}
+      {standalone && contextAction ? (
+        <div data-cds-part="context" className="mb-md flex min-w-0 items-center justify-between gap-sm">
+          <span className="min-w-0 truncate text-muted">{context}</span>
+          {contextAction}
+        </div>
+      ) : (
+        standalone && context && <div className="mb-md truncate text-muted">{context}</div>
+      )}
       {extra}
       <div
         className={cn(

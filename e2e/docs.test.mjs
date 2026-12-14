@@ -13,7 +13,7 @@ import { cli } from './lib/cli.mjs';
 import { png, until } from './lib/http.mjs';
 import { buttonNamed, chromeSkip, clickOn, startWait, textIn } from './lib/editor.mjs';
 import { browserOff, install, removeTmp, tmpDir, typePath } from './lib/target.mjs';
-import { assertClearStart, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
+import { assertCardPicture, assertClearStart, assertMarkInHeader, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
 const T = { timeout: 90000 };
@@ -5500,7 +5500,7 @@ describe(`${TYPE} in Chrome: the comments button's news, refused replies on sugg
       const pressed = value => page.waitFor(`${COMMENTS_BUTTON}?.getAttribute('aria-pressed') === '${value}'`, 5000);
       assert.ok(await page.waitFor(margin, 10000), 'no card in the margin');
       assert.ok(await pressed(false), 'the button is pressed with comment mode off');
-      assert.match(await page.evaluate(`${COMMENTS_BUTTON}.getAttribute('aria-label')`), /^Comment or annotate/);
+      assert.match(await page.evaluate(`${COMMENTS_BUTTON}.getAttribute('aria-label')`), /^Comment or mark/);
 
       // The button: comment mode, with the annotation tools in place of the toolbar at the foot of the page.
       await clickOn(page, COMMENTS_BUTTON);
@@ -6319,7 +6319,7 @@ describe(`${TYPE} in Chrome: comment marks`, { skip: skip() || chromeSkip() }, (
   const toolPressed = `[...(${TOOLS}?.querySelectorAll('[data-annotate-tools] button[aria-pressed="true"]') ?? [])].map(b => (b.dataset.annotateMenu ? b.getAttribute('aria-description') : b.getAttribute('aria-label'))).join()`;
   const toolButton = label => `[...(${TOOLS}?.querySelectorAll('button') ?? [])].find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
   const named = (label, sel = 'button') => `${deep(sel)}.find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
-  const marksLine = `document.querySelector('[data-comment-marks-line]')?.textContent`;
+  const markButton = `document.querySelector('[data-comment-mark]')?.textContent.trim()`;
   const commenting = `${COMMENTS_BUTTON}?.getAttribute('aria-pressed') === 'true'`;
   const field = `document.querySelector('textarea[aria-label="Add a comment"]')`;
   const para = start => `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith(${JSON.stringify(start)}))`;
@@ -6591,7 +6591,7 @@ describe(`${TYPE} in Chrome: comment marks`, { skip: skip() || chromeSkip() }, (
   let first;
   it('posts the marks with the words, kept with the comment in the column\'s pixels and naming the paragraph', T, async () => {
     await tap(toolButton('Write comment'), 'Write comment');
-    assert.ok(await page.waitFor(doc(`${marksLine}?.includes('4 marks')`), 4000), `marks line: ${await inDoc(marksLine)}`);
+    assert.ok(await page.waitFor(doc(`${markButton} === 'Marks · 4'`), 4000), `Mark button: ${await inDoc(markButton)}`);
     assert.ok(await page.waitFor(doc(`document.activeElement === ${field}`), 3000), 'the composer does not have the keyboard');
     await shot('composer-with-marks-light');
     await page.type('Say when it comes back');
@@ -6640,6 +6640,8 @@ describe(`${TYPE} in Chrome: comment marks`, { skip: skip() || chromeSkip() }, (
     const card = `document.querySelector('[data-comment-card="${first.id}"]')`;
     assert.ok(await page.waitFor(doc(`${card}?.querySelector('[data-thread-number="${first.n}"]')?.textContent === '#${first.n}'`), 5000), 'the card does not say its number');
     assert.ok(await inkAt(ferry.x - 16, ferry.y + ferry.h / 2), 'the open thread shows no marks');
+    // The card shows the picture as an attachment, which opens full size; Escape closes it, not the card.
+    await assertCardPicture({ run: inDoc, wait: (expr, ms) => page.waitFor(doc(expr), ms), deep, close: () => key('Escape'), viewer: '[data-testid="picture-view"] img', viewerDeep: false });
     await shot('card-with-marks-light');
     await page.colorScheme('dark');
     await pause(300);
@@ -6708,7 +6710,7 @@ describe(`${TYPE} in Chrome: comment marks`, { skip: skip() || chromeSkip() }, (
       const { frame, marks: [rect] } = first.messages[0].annotation;
       const left = now.x + (rect.x1 - frame.x) * (now.w / frame.w);
       if (keeps) assert.ok(await until(() => inkAt(left, now.y + now.h / 2), 4000), 'the marks did not follow the words');
-      else assert.ok(await page.waitFor(doc(`${deep('[data-annotation-picture] img')}.some(img => img.naturalWidth > 0)`), 6000), 'no picture where the words rewrapped');
+      else assert.ok(await page.waitFor(doc(`${deep('[data-annotation-picture] figcaption')}.length > 0`), 6000), 'no note where the words rewrapped');
       // The margin's marker for the line steps aside while its open thread's marks are drawn under it (its text label
       // reaches the margin here).
       const label = first.messages[0].annotation.marks.find(mark => mark.kind === 'text');
@@ -6738,23 +6740,27 @@ describe(`${TYPE} in Chrome: comment marks`, { skip: skip() || chromeSkip() }, (
   it('adds marks to a comment on picked words and keeps the words as its place, and a plain comment names its block', T, async () => {
     await closeCard();
     await toTop();
-    // Words picked and Comment: the composer offers Add marks.
+    // Words picked and Comment: the composer offers Mark.
     await tap(para('The bus'));
     await key('Home');
     await key('End', { shift: true });
     await tap(buttonNamed('Comment'), 'the selection bar\'s Comment');
-    assert.ok(await page.waitFor(doc(`${marksLine}?.includes('Add marks')`), 4000), `no Add marks: ${await inDoc(marksLine)}`);
+    assert.ok(await page.waitFor(doc(`${markButton} === 'Mark'`), 4000), `no Mark button: ${await inDoc(markButton)}`);
+    await assertMarkInHeader({ run: inDoc, deep, header: '[data-comment-header]' });
+    await shot('composer-mark-light');
     assert.ok(await page.waitFor(doc(`document.activeElement === ${field}`), 3000), `the composer does not have the keyboard: ${await inDoc('document.activeElement?.outerHTML.slice(0, 120)')}`);
     await page.type('About the bus');
-    await tap(named('Add marks'));
+    await tap(named('Mark'));
     assert.ok(await page.waitFor(doc(`!${field}`), 3000), 'the composer stays while marking');
     const bus = await wordsOf('The bus');
-    assert.ok(await page.waitFor(doc(`(${toolPressed}) === 'Pen'`), 3000), `Add marks did not take up the pen: ${await inDoc(toolPressed)}`);
+    assert.ok(await page.waitFor(doc(`(${toolPressed}) === 'Pen'`), 3000), `Mark did not take up the pen: ${await inDoc(toolPressed)}`);
     await key('o');
     assert.equal(await inDoc(toolPressed), 'Ellipse');
     await dragOnDoc([bus.x - 12, bus.y - 10], [bus.x + 120, bus.y + bus.h + 10]);
     await tap(toolButton('Write comment'));
-    assert.ok(await page.waitFor(doc(`${marksLine}?.includes('1 mark') && ${field}?.value === 'About the bus' && document.activeElement === ${field}`), 4000), 'the composer did not come back with its words');
+    assert.ok(await page.waitFor(doc(`${markButton} === 'Marks · 1' && ${field}?.value === 'About the bus' && document.activeElement === ${field}`), 4000), 'the composer did not come back with its words');
+    await assertMarkInHeader({ run: inDoc, deep, header: '[data-comment-header]' });
+    await shot('composer-marks-light');
     await key('Enter');
     assert.ok(await until(() => threadWith('About the bus')?.messages[0].annotation, 10000), 'not posted');
     const thread = threadWith('About the bus');

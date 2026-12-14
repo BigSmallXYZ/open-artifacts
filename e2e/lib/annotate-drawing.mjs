@@ -96,3 +96,44 @@ export async function drawnAt(page, canvases, ratio, why = async () => '') {
     assert.fail(`canvas not at ${ratio}× its size: ${JSON.stringify(await page.evaluate(backing))}`);
   }
 }
+
+/**
+ * The open card of a comment with marks shows its picture as an attachment: the thumbnail is there (and, while the marks
+ * are drawn on the artifact, no line saying the place changed); a press on it opens the full picture over the page, and
+ * `close` (Escape) closes it and leaves the card open. `deep(selector)` is the test's own query through the comment
+ * layers; `viewer` the selector of the open picture (the shared comments UI's, by default). `run(expression)` evaluates
+ * in the page that has the card; `wait(expression, ms)` waits for it there.
+ */
+export async function assertCardPicture({ run, wait, deep, close, viewer = '[data-annotation-viewer] img', viewerDeep = true, drawn = true }) {
+  const thumb = `${deep('[data-annotation-picture] [data-annotation-open] img')}`;
+  assert.ok(await wait(`${thumb}.some(img => img.complete && img.naturalWidth > 0)`, 8000), 'no picture in the card');
+  if (drawn) assert.equal(await run(`${deep('[data-annotation-picture] figcaption')}.length`), 0, 'the card says the place changed');
+  const opener = `${deep('[data-annotation-open]')}[0]`;
+  const box = await run(`(() => { const r = ${opener}.getBoundingClientRect(); return [r.width, r.height]; })()`);
+  assert.ok(box[0] > 16 && box[1] > 16, `the picture is too small: ${box}`);
+  await run(`${opener}.click(), 1`);
+  const big = viewerDeep ? `${deep(viewer)}[0]` : `document.querySelector(${JSON.stringify(viewer)})`;
+  assert.ok(await wait(`${big}?.complete && ${big}.naturalWidth > 0`, 8000), 'the full picture did not open');
+  await close();
+  assert.ok(await wait(`!${big}`, 4000), 'the full picture did not close');
+  assert.ok(await run(`${deep('[data-annotation-picture]')}.length > 0`), 'closing the picture closed the card');
+}
+
+/**
+ * The composer's "Mark" button sits at the right of its header row (`header`: the row's selector), on the line of what
+ * the comment is on, with the pen icon; there is no separate line counting the marks.
+ */
+export async function assertMarkInHeader({ run, deep, header = '[data-cds-part="context"]' }) {
+  const where = await run(`(() => {
+    const button = ${deep(`${header} [data-comment-mark]`)}[0];
+    if (!button) return null;
+    const row = button.closest(${JSON.stringify(header)}).getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    return { right: row.right - b.right, middle: Math.abs((b.top + b.bottom) / 2 - (row.top + row.bottom) / 2), pen: !!button.querySelector('svg'), counts: ${deep('[data-comment-marks-count]')}.length };
+  })()`);
+  assert.ok(where, 'the Mark button is not in the composer\'s header');
+  assert.ok(where.right <= 2, `the Mark button is not at the right of the header: ${JSON.stringify(where)}`);
+  assert.ok(where.middle <= 4, `the Mark button is not on the header's line: ${JSON.stringify(where)}`);
+  assert.ok(where.pen, 'the Mark button has no pen icon');
+  assert.equal(where.counts, 0, 'a separate count of the marks');
+}

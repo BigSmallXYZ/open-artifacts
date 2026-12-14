@@ -26,7 +26,7 @@ import { buttonNamed, clickOn, middleOf } from './lib/editor.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, fixtures, install, removeTmp, tmpDir, typePath } from './lib/target.mjs';
 import { writeTestConnectors } from '../test-artifacts/test-connectors.mjs';
-import { clearDrag, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
+import { assertMarkInHeader, clearDrag, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
 const T = { timeout: 90000 };
@@ -3174,7 +3174,7 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
   const toolButton = label => `[...(${TOOLS}?.querySelectorAll('button') ?? [])].find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
   const commenting = `document.documentElement.hasAttribute('data-dash-comment-layer')`;
   const composerField = `${deep('[data-comment-layer]')}.flatMap(l => [...(l.shadowRoot?.querySelectorAll('textarea') ?? [])]).find(t => t.closest('[data-comment-marks-line]') === null)`;
-  const marksLine = `${deep('[data-comment-marks-line]')}[0]?.textContent`;
+  const markButton = `${deep('[data-comment-mark]')}[0]?.textContent.trim()`;
   const scroller = `document.querySelector('[data-dash-content]')`;
   const shotsDir = screenshots().dir;
   let browser, serving, root, p, mac;
@@ -3424,7 +3424,7 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
   let first;
   it('posts the marks with the words, in dashboard pixels naming the chart, its bar and the filters', T, async () => {
     await click(toolButton('Write comment'));
-    assert.ok(await p.waitFor(`${marksLine}?.includes('4 marks')`, 4000), `marks line: ${await p.evaluate(marksLine)}`);
+    assert.ok(await p.waitFor(`${markButton} === 'Marks · 4'`, 4000), `Mark button: ${await p.evaluate(markButton)}`);
     const card = await p.evaluate(`(() => { const r = ${deep('[data-comment-card]')}[0]?.getBoundingClientRect(); return r && { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })()`);
     const [left, top] = await onPage(bar.x - 24, bar.y - 10);
     const [right, bottom] = await onPage(bar.x + bar.w + 16, bar.y + bar.h + 10);
@@ -3543,7 +3543,7 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
     await key('r');
     await dragOnPage([chart.x - 6, chart.y - 6], [chart.x + chart.w + 6, chart.y + chart.h + 6]);
     await click(toolButton('Write comment'));
-    assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+    assert.ok(await p.waitFor(`${markButton} === 'Marks · 1'`, 4000));
     await p.type('Round the chart');
     await key('Enter');
     assert.ok(await until(() => threadWith('Round the chart'), 10000), 'not posted');
@@ -3563,7 +3563,7 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
       await new Promise(resolve => setTimeout(resolve, 400));
       const narrow = await boxOn('#traffic [data-source="bikes"]');
       const follows = await until(() => inkAt(narrow.x - 4, narrow.y + narrow.h / 2), 3000);
-      const pictured = await p.evaluate(`${deep('[data-annotation-picture] img')}.length > 0`);
+      const pictured = await p.evaluate(`${deep('[data-annotation-picture] figcaption')}.length > 0`);
       assert.ok(follows || pictured, 'at a narrow width the marks neither follow the chart nor fall back to the picture');
       await shot('narrow-marks-light');
     } finally {
@@ -3602,12 +3602,13 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
   it('adds marks to a comment on the total and keeps the table as its place', T, async () => {
     const table = await boxOn('#counts table');
     await p.click(...await onPage(table.x + 40, table.y + 50));
-    assert.ok(await p.waitFor(`${marksLine}?.includes('Add marks')`, 4000), 'no Add marks');
-    await click(named('Add marks'));
+    assert.ok(await p.waitFor(`${markButton} === 'Mark'`, 4000), 'no Mark button');
+    await assertMarkInHeader({ run: expr => p.evaluate(expr), deep: deep });
+    await click(named('Mark'));
     await key('o');
     await dragOnPage([table.x - 16, table.y + 30], [table.x + table.w + 16, table.y + 110]);
     await click(toolButton('Write comment'));
-    assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+    assert.ok(await p.waitFor(`${markButton} === 'Marks · 1'`, 4000));
     await p.type('About the table');
     await key('Enter');
     assert.ok(await until(() => threadWith('About the table'), 10000));
@@ -3663,7 +3664,7 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
     await p.evaluate(`document.getElementById('elsewhere').remove(); 1`);
     if (!await p.waitFor(`!!${named('Try again')}`, 2000)) {
       await shot('fail-frame-removed');
-      assert.fail(`Try again went with the frame: ${await p.evaluate(marksLine)}`);
+      assert.fail(`Try again went with the frame: ${await p.evaluate(markButton)}`);
     }
     await click(named('Try again'));
     assert.ok(await until(() => threadWith('Frame here')?.messages[0].annotation?.picture, 10000), 'Try again did not post the picture');
@@ -3846,7 +3847,7 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
       const report = `(window.__messages.filter(m => m?.openArtifacts === 'chrome_report' && m.report?.comments).at(-1)?.report.comments ?? {})`;
       assert.ok(await host.waitFor(`${report}.available === true`, 30000), `the dashboard reported no comments: ${JSON.stringify(await host.evaluate(report))}`);
       assert.equal(await host.evaluate(`${report}.annotate`), true, 'the dashboard did not say it offers marks');
-      // As the Shell's "Annotate…" does: comment mode on, the pen in hand.
+      // As the Shell's "Mark…" does: comment mode on, the pen in hand.
       await host.evaluate(`document.querySelector('iframe').contentWindow.postMessage({ openArtifacts: 'chrome_cmd', cmd: 'comments_mode', on: true, tool: 'pen' }, location.origin)`);
       const frame = `document.querySelector('iframe').contentDocument`;
       const pressed = `[...(${frame}.querySelector('[data-annotate-toolbar]')?.shadowRoot?.querySelectorAll('[data-annotate-tools] button[aria-pressed="true"]') ?? [])].map(b => b.getAttribute('aria-label')).join()`;

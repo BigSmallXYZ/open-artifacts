@@ -144,7 +144,7 @@ Comment (pick a place, as before) | Pen | Shapes (line, arrow, rectangle, ellips
 tool in hand or marks drawn, colour, width and **Write comment** (it puts focus in the comment's field, also when pressed again with the comment open after more marks, which it then takes in), while there is anything to undo or redo, undo, redo
 and clear, and Close. Its menus open above it. On a narrow surface the tools fold into one menu, then the colour and
 the width join them and Write comment becomes an arrow (`toolbar-layout.ts`, measured). It is one Tab stop: the
-arrows, Home and End move between its controls (Write comment has no key of its own: the arrows reach it). F6 that the editor leaves alone puts the focus on that Tab stop, and so does `focusAnnotateToolbar(root)`, which an editor's own F6 regions call for the bar the toolbar stands in for; F6 on the toolbar goes back to where the focus came from. When the new comment's field closes (Escape, Keep marking) with the focus left nowhere, the focus comes back to the toolbar. With focus on it, the keys it does not use itself act as on the surface (Escape included, after a menu: a menu open, Escape only closes it). Keys on the surface: V, P, R, O, A, L, T (less the editor's
+arrows, Home and End move between its controls (Write comment has no key of its own: the arrows reach it). F6 that the editor leaves alone puts the focus on that Tab stop, and so does `focusAnnotateToolbar(root)`, which an editor's own F6 regions call for the bar the toolbar stands in for; F6 on the toolbar goes back to where the focus came from. When the new comment's field closes (Escape, Mark) with the focus left nowhere, the focus comes back to the toolbar. With focus on it, the keys it does not use itself act as on the surface (Escape included, after a menu: a menu open, Escape only closes it). Keys on the surface: V, P, R, O, A, L, T (less the editor's
 `reservedKeys`), ⌘/Ctrl+Z, ⇧⌘/Ctrl+Z (Ctrl+Y off Apple platforms), arrows (move; with ⌘/Ctrl resize; a held key is
 one undo step), Delete, Enter (the pick: next mark; a shape tool: that shape over the middle of what shows; Step: a
 stamp there; Text: a label field), Esc. Steps are numbered 1, 2, 3 in the order they were placed; deleting one
@@ -205,9 +205,12 @@ const comments = createComments<Anchor>({
 
 `createCollab` reports `comments.annotate: true`, takes the Shell's `comments_mode` `tool`, and routes the keys (with
 `repeat`) and Escape (a press, then the selection, then the composer, the card, and the mode, which asks before marks not posted are
-dropped). The composer shows how many marks go with the comment, "Add marks" or "Keep marking", and, when the picture
-could not be taken, "Try again" and "Post without picture". A card whose place changed shape by more than 25%, or is
-gone, shows the picture instead of drawing the marks again; the comment list shows the thumbnail.
+dropped). The composer's header has a pen button at the right of what the comment is on: "Mark" with no marks, "Marks · 3" with
+some; either goes back to marking. When the picture could not be taken it shows "Try again" and "Post without picture".
+In a card every message with marks shows its thumbnail as an attachment (`AnnotationAttachment`), which opens the full
+picture; while the thread is open its marks are also drawn on the artifact again, unless its place changed shape by more
+than 25% or is gone, when a line under the picture says the place may have changed. The comment list shows the
+thumbnail. The feature's words are one noun and verb, "mark": "Mark", "Marks · 3", "Marking tools".
 
 The words are in `ANNOTATE_WORDS`: an editor's language test adds `Object.values(ANNOTATE_WORDS)` to the kit's labels,
 and its locales translate them.

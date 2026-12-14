@@ -2987,7 +2987,7 @@ describe(`${TYPE} comment marks`, { skip: skip() || (browserSkip && 'no Chrome')
   const commentsOn = `(${report}.on === true && !!${DOC}?.documentElement.hasAttribute('data-video-commenting'))`;
   /** Sends the film a command as the Shell does. */
   const command = (cmd) => shell.evaluate(`${FRAME}.contentWindow.postMessage(${JSON.stringify({ openArtifacts: 'chrome_cmd', ...cmd })}, location.origin)`);
-  const marksLine = `${deep('[data-comment-marks-line]')}[0]?.textContent`;
+  const markButton = `${deep('[data-comment-mark]')}[0]?.textContent.trim()`;
   /** The timecode on show (`mm:ss:ff`: Show timecode is on). */
   const shownTime = `${DOC}?.querySelector('[data-time-display] > span')?.textContent`;
   const playing = `!!${DOC}?.querySelector('[data-video-transport] button[aria-label="Pause"]')`;
@@ -3157,7 +3157,7 @@ describe(`${TYPE} comment marks`, { skip: skip() || (browserSkip && 'no Chrome')
     assert.equal(await shell.evaluate(shownTime), '00:01:07', 'the next-frame key moved the film');
     assert.ok(await inkAt(610, 550), 'the marks went');
     await clickOn(toolButton('Write comment'));
-    assert.ok(await shell.waitFor(`${marksLine}?.includes('1 mark')`, 4000), `marks line: ${await shell.evaluate(marksLine)}`);
+    assert.ok(await shell.waitFor(`${markButton} === 'Marks · 1'`, 4000), `Mark button: ${await shell.evaluate(markButton)}`);
     if (shots.dir) await shots(shell, 'motion-marks-composer-light.png');
     await shell.type('Slow the runner here');
     await key('Enter');

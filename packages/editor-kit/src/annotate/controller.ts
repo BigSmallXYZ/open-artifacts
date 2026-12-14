@@ -237,7 +237,7 @@ export interface AnnotateController<A> {
 
   /** Opens the composer for the marks: on the element it began on, else on the marks' own anchor. */
   writeComment(): void;
-  /** Hides the composer and goes back to marking (the composer's "Add marks" and "Keep marking"). */
+  /** Hides the composer and goes back to marking (the composer's "Mark"). */
   keepMarking(): void;
   /** Ends comment mode, asking first when marks or the composer's words are not posted. */
   requestClose(): void;
@@ -301,7 +301,7 @@ export function createAnnotate<A>(comments: CommentsController<A>, surface: Anno
   let measure: MeasureText = roughMeasure;
   /** The layer's size (px), as the layer last told it. */
   let layer = { width: 0, height: 0 };
-  /** The element a comment was begun on, kept while marking ("Add marks", "Keep marking"). */
+  /** The element a comment was begun on, kept while marking (the composer's "Mark"). */
   let base: A | null = null;
   /** A post waiting on a picture that could not be taken. */
   let waiting: { anchor: A; text: string; options: MessageOptions | undefined; input: CommentAnnotationInput } | null = null;

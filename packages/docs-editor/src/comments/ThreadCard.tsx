@@ -4,13 +4,13 @@ import { agentSessionLine, draftedText, queuedNote } from '@openartifactsai/edit
 import { Tip } from '@openartifactsai/editor-kit/react';
 import { ConfirmDialog, cn } from '@openartifactsai/ui';
 import { CircleCheck, CircleDashed, UserRound } from 'lucide-react';
-import { type ReactNode, type Ref, type RefCallback, useCallback, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, type Ref, type RefCallback, useCallback, useEffect, useState } from 'react';
 import { assignableIn, mentionsAgent, pressReactionThread, reply, replyGoesToAgent } from './actions.ts';
 import { type AssignStep, assignNoteText, assignSteps, assignedLabel } from './assign.ts';
 import { Composer, EDITORS_ONLY_SEND_BOX, Initial, type SendBoxSpec, useAssignBox } from './Composer.tsx';
 import { Message } from './Message.tsx';
 import { annotate } from './marks.ts';
-import { MarksFallback, MarksThumb } from './MarksPicture.tsx';
+import { MarksAttachment, MarksThumb } from './MarksPicture.tsx';
 import { commentDate, commentTime } from './time.ts';
 import { seen, useUnread } from './reads.ts';
 import { type Hold, agentName, agentNeedsEditAccess, canAskAgent, canComment, docComments, myName, setActive, useCommentUi } from './store.ts';
@@ -306,16 +306,19 @@ export function ThreadCard({ thread, hold, open, inList = false, elsewhere = fal
         </div>
       ) : null}
       <Message thread={thread} message={root} root open={open} removablePlace={removablePlace} />
-      {/* Open, its marks are drawn on the page (or its picture shows below): the thumbnail is for the closed row. */}
+      {/* Open, its marks are drawn on the page and its picture shows below as an attachment; closed, a thumbnail. */}
       {inList && !open ? <MarksThumb thread={thread} /> : null}
-      {open ? <MarksFallback thread={thread} /> : null}
+      {open ? <MarksAttachment thread={thread} message={root} /> : null}
       {shown.length ? (
         <div className="mt-3 flex flex-col gap-3">
           {shown.map(step =>
             step.note ? (
               <AssignNote key={step.message.id} step={step} />
             ) : (
-              <Message key={step.message.id} thread={thread} message={step.message} root={false} open={open} removablePlace={undefined} />
+              <Fragment key={step.message.id}>
+                <Message thread={thread} message={step.message} root={false} open={open} removablePlace={undefined} />
+                {open ? <MarksAttachment thread={thread} message={step.message} /> : null}
+              </Fragment>
             ),
           )}
         </div>

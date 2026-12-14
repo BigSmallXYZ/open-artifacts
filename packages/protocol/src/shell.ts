@@ -280,7 +280,7 @@ export interface ChromeReport {
    * being written (`writing`) or a change to the comments on its way (`saving`).
    *
    * `annotate`: comment mode offers the mark tools (pen, shapes, text) as well as picking a place, so the Shell says
-   * "Comment or annotate" on its button. Left out: picking only.
+   * "Comment or mark" on its button. Left out: picking only.
    */
   comments?: { available: boolean; on: boolean; open: boolean; count: number; pageButton: boolean; unread?: boolean; listOnly?: boolean; blocked?: ChromeWhy; viewOnly?: boolean; pins?: 'shown' | 'hidden'; pinsHeld?: 'writing' | 'saving'; annotate?: boolean };
   agent?: { available: boolean; listening: boolean; busy: boolean };

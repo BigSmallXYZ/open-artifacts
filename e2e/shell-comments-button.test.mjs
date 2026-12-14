@@ -3,9 +3,9 @@
 // to the Shell the way a type's editor does (`chrome_report` with `comments.annotate: true`, three open comments) and
 // keeps every `chrome_cmd` it is sent.
 //
-//  (a) The button's tip is two lines, "Comment or annotate, 3 open" with C over one sentence, and the button is named
+//  (a) The button's tip is two lines, "Comment or mark, 3 open" with C over one sentence, and the button is named
 //      the same way with the sentence as its description.
-//  (b) The caret menu starts with "Annotate…", and choosing it reaches the page as `comments_mode` on with the pen.
+//  (b) The caret menu starts with "Mark…", and choosing it reaches the page as `comments_mode` on with the pen.
 //  (c) In a narrow window (the compact bar) the two-line tip stays inside the window.
 //
 import assert from 'node:assert/strict';
@@ -69,7 +69,7 @@ async function commands(page) {
 
 /** Hovers the comments button and waits for its two-line tip: its lines, and its box against the window. */
 async function tipOf(page) {
-  assert.ok(await page.waitFor(`!!${BUTTON} && !${BUTTON}.disabled && ${BUTTON}.getAttribute('aria-label').startsWith('Comment or annotate')`, 15000), 'the comments button never said Comment or annotate');
+  assert.ok(await page.waitFor(`!!${BUTTON} && !${BUTTON}.disabled && ${BUTTON}.getAttribute('aria-label').startsWith('Comment or mark')`, 15000), 'the comments button never said Comment or mark');
   const at = await page.evaluate(`(() => { const r = ${BUTTON}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   await page.hover(0, 0);
   await page.hover(...at);
@@ -116,27 +116,27 @@ describe('the Shell’s comments button over a page that annotates', { skip: ski
     removeTmp();
   });
 
-  it('says "Comment or annotate" with C over a sentence, and names the button the same way', T, async () => {
+  it('says "Comment or mark" with C over a sentence, and names the button the same way', T, async () => {
     const { page } = ctx;
     const tip = await tipOf(page);
-    assert.match(tip.title, /^Comment or annotate, 3 open\s*C/);
+    assert.match(tip.title, /^Comment or mark, 3 open\s*C/);
     assert.equal(tip.description, HINT);
     const named = await page.evaluate(`(() => { const b = ${BUTTON}; return { label: b.getAttribute('aria-label'), description: b.getAttribute('aria-description'), keys: b.getAttribute('aria-keyshortcuts') }; })()`);
-    assert.deepEqual(named, { label: 'Comment or annotate, 3 open', description: HINT, keys: 'C' });
+    assert.deepEqual(named, { label: 'Comment or mark, 3 open', description: HINT, keys: 'C' });
   });
 
-  it('starts its menu with Annotate…, which reaches the page as comment mode with the pen', T, async () => {
+  it('starts its menu with Mark…, which reaches the page as comment mode with the pen', T, async () => {
     const { page } = ctx;
     await clickOn(page, "document.querySelector('[data-comments-button] button[aria-label=\"More comment options\"]')", 'the comments caret');
     const first = "document.querySelector('[role=menu] [role=menuitem]')";
-    assert.ok(await page.waitFor(`${first}?.textContent.trim() === 'Annotate…'`, 10000), 'the menu does not start with Annotate…');
-    await clickOn(page, byText('Annotate…'), 'Annotate…');
+    assert.ok(await page.waitFor(`${first}?.textContent.trim() === 'Mark…'`, 10000), 'the menu does not start with Mark…');
+    await clickOn(page, byText('Mark…'), 'Mark…');
     assert.ok(await page.waitFor(`${BUTTON}?.getAttribute('aria-label') === 'Done commenting'`, 10000), 'comment mode did not come on');
     const got = await commands(page);
     assert.deepEqual(got.filter(c => c.cmd === 'comments_mode'), [{ cmd: 'comments_mode', on: true, tool: 'pen' }]);
     // The button itself turns comment mode off again, with no tool.
     await clickOn(page, BUTTON, 'the comments button');
-    assert.ok(await page.waitFor(`${BUTTON}?.getAttribute('aria-label').startsWith('Comment or annotate')`, 10000), 'comment mode did not go off');
+    assert.ok(await page.waitFor(`${BUTTON}?.getAttribute('aria-label').startsWith('Comment or mark')`, 10000), 'comment mode did not go off');
     assert.deepEqual((await commands(page)).filter(c => c.cmd === 'comments_mode').at(-1), { cmd: 'comments_mode', on: false });
   });
 

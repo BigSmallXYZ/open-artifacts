@@ -3,7 +3,7 @@
  * has:
  *
  * - `full`: every control shows.
- * - `compact`: the tools fold into one "Annotation tool" menu whose icon is the tool in hand.
+ * - `compact`: the tools fold into one "Marking tool" menu whose icon is the tool in hand.
  * - `minimal`: the ink colour and the line width move into that menu too, and "Write comment" shows as an icon.
  *
  * Undo, Redo and Clear all never move into a menu. The width each larger layout needs is remembered when it shows

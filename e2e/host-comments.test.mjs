@@ -195,10 +195,10 @@ describe('hosted comment permissions', { skip: skip(), timeout: 600000 }, () => 
     const marks = { version: 1, space: { kind: 'board', unit: 'units' }, frame: { x: 0, y: 0, w: 100, h: 60 }, marks: [{ kind: 'rect', color: '#e03131', x1: 10, y1: 10, x2: 90, y2: 50, width: 4 }] };
     const check = async (page, who) => {
       assert.ok(await page.waitFor("document.querySelector('.wb-foot')", 30000), `${who}: no board`);
-      // The Shell's comments button, where there is one, is off and does not offer marks; its caret menu has no Annotate….
+      // The Shell's comments button, where there is one, is off and does not offer marks; its caret menu has no Mark….
       assert.equal(await page.evaluate("!!document.querySelector('[data-comments-button][data-comments-annotate]')"), false, `${who}: the Shell offers marks`);
       assert.equal(await page.evaluate(`!!${COMMENTS_BUTTON} && !${COMMENTS_BUTTON}.disabled`), false, `${who}: the comments button is on`);
-      assert.equal(await page.evaluate("!!document.querySelector('[data-comments-annotate-item]')"), false, `${who}: an Annotate… item`);
+      assert.equal(await page.evaluate("!!document.querySelector('[data-comments-annotate-item]')"), false, `${who}: an Mark… item`);
       // The comment key on the board opens no annotation tools either.
       const foot = await inFrame(page, "() => (r => [r.x + r.width / 2, r.y - 200])(document.querySelector('.wb-surface').getBoundingClientRect())");
       const top = await page.evaluate("document.querySelector('iframe').getBoundingClientRect().top");

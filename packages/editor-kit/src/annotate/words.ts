@@ -13,9 +13,9 @@ import { annotationColorName } from '@openartifactsai/runtime';
 import type { AnnotationMark, AnnotationTarget } from './types.ts';
 
 export const ANNOTATE_WORDS = {
-  toolbar: 'Annotation tools',
+  toolbar: 'Marking tools',
   tools: 'Drawing tools',
-  tool: 'Annotation tool',
+  tool: 'Marking tool',
   pick: 'Comment',
   pickDetail: 'Click something to comment on it, or drag across an area. Draw with the other tools to show what you mean.',
   /** The pick's tip where a drag with it comments on no area (`AnnotateSurface.areas` false). */
@@ -60,10 +60,9 @@ export const ANNOTATE_WORDS = {
   discard: 'Discard',
   layer: 'Drawing layer',
   textLabel: 'Text label',
-  addMarks: 'Add marks',
-  keepMarking: 'Keep marking',
-  oneMark: '1 mark',
-  marks: '{1} marks',
+  /** The composer's button that takes up the pen: the feature's verb, with its noun and count once there are marks. */
+  mark: 'Mark',
+  markCount: 'Marks · {1}',
   capturing: 'Taking the picture…',
   captureFailed: 'Couldn’t take the picture of your marks.',
   tryAgain: 'Try again',

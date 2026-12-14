@@ -45,7 +45,7 @@ export async function walkAnnotateKeys(page, { doc = 'document', frame = null, a
     return { toolbar: [role(bar), bar.getAttribute('aria-label')], stops: controls.filter(b => b.tabIndex === 0).length,
       controls: controls.map(b => [role(b), b.getAttribute('aria-label') || b.textContent.trim(), b.getAttribute('aria-pressed'), b.getAttribute('aria-disabled') || (b.disabled ? 'true' : null)]) };
   })())`));
-  assert.deepEqual(seen.names.toolbar, ['toolbar', 'Annotation tools'], 'the toolbar is not named');
+  assert.deepEqual(seen.names.toolbar, ['toolbar', 'Marking tools'], 'the toolbar is not named');
   assert.equal(seen.names.stops, 1, 'the toolbar is not one Tab stop');
   for (const [role, name] of seen.names.controls) assert.ok(role === 'button' && name, `a control without a name: ${role}`);
   // A tool's key on the toolbar takes the tool.

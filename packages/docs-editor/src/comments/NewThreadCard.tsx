@@ -2,35 +2,37 @@
 import { annotateWord } from '@openartifactsai/editor-kit';
 import { ChromeButton } from '@openartifactsai/editor-kit/react';
 import { ConfirmDialog } from '@openartifactsai/ui';
+import { PenLine } from 'lucide-react';
 import { type ReactNode, type Ref, useState } from 'react';
 import { assignableIn, cancelComposer, createThread, mentionsAgent } from './actions.ts';
 import { Composer, EDITORS_ONLY_SEND_BOX, type SendBoxSpec, useAssignBox } from './Composer.tsx';
 import { annotate, keepMarking, marksWaiting, postWithMarks } from './marks.ts';
 import { agentNeedsEditAccess, canAskAgent, rememberSend, rememberedSend, setCommentUi, useCommentUi } from './store.ts';
 
-/**
- * The marks that go with the comment (how many, "Add marks" or "Keep marking"), and while the picture is taken or when it
- * could not be: "Try again" and "Post without picture". Nothing where marks cannot be drawn now.
- */
-function MarksLine(): ReactNode {
+/** "Mark" (with marks, "Marks · 3") at the right of the card's header: it hides the composer and takes up the pen. */
+function MarkButton(): ReactNode {
   annotate.store(state => state.history);
-  const picture = annotate.store(state => state.picture);
   if (!annotate.ready()) return null;
   const count = annotate.marks().length;
   return (
+    <ChromeButton className="h-6 shrink-0 gap-1 px-2 text-[12px]" data-comment-mark="" data-marks={count} onMouseDown={event => event.preventDefault()} onClick={keepMarking}>
+      <PenLine aria-hidden="true" className="size-3.5" />
+      {count === 0 ? annotateWord('mark') : annotateWord('markCount', count)}
+    </ChromeButton>
+  );
+}
+
+/** While the picture of the marks is taken, a line saying so; when it could not be, "Try again" and "Post without picture". */
+function PictureLine(): ReactNode {
+  const picture = annotate.store(state => state.picture);
+  if (!annotate.ready() || (picture.status !== 'busy' && picture.status !== 'failed')) return null;
+  return (
     <div className="mt-1.5 flex flex-col gap-1.5" data-comment-marks-line="">
-      <div className="flex items-center gap-2 text-[12px] text-chrome-muted">
-        <span className="min-w-0 flex-1 truncate" data-comment-marks-count="">{count === 0 ? '' : count === 1 ? annotateWord('oneMark') : annotateWord('marks', count)}</span>
-        <ChromeButton className="h-6 shrink-0 px-2 text-[12px]" onMouseDown={event => event.preventDefault()} onClick={keepMarking}>
-          {annotateWord(count === 0 ? 'addMarks' : 'keepMarking')}
-        </ChromeButton>
-      </div>
       {picture.status === 'busy' ? (
         <div className="text-[12px] text-chrome-muted" role="status">
           {annotateWord('capturing')}
         </div>
-      ) : null}
-      {picture.status === 'failed' ? (
+      ) : (
         <div className="flex flex-col gap-1.5" role="alert" data-comment-picture-failed={picture.error}>
           <span className="text-[12px] text-red-600 dark:text-red-400">{annotateWord('captureFailed')}</span>
           <div className="flex justify-end gap-1">
@@ -42,7 +44,7 @@ function MarksLine(): ReactNode {
             </ChromeButton>
           </div>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -86,7 +88,12 @@ export function NewThreadCard({ cardRef, flat = false }: { cardRef?: Ref<HTMLDiv
       data-comment-card="new"
     >
       {composer.clamped ? <div className="mb-2 text-[12px] text-chrome-muted">Long selection — your comment will attach to the beginning of it.</div> : null}
-      {composer.anchor.kind === 'cells' ? <div className="mb-2 truncate border-l-2 border-[rgb(255_196_0/0.8)] pl-2 text-[12px] text-chrome-muted">{composer.label}</div> : null}
+      {composer.anchor.kind === 'cells' || annotate.ready() ? (
+        <div className="mb-2 flex min-w-0 items-center justify-between gap-2" data-comment-header="">
+          {composer.anchor.kind === 'cells' ? <div className="min-w-0 truncate border-l-2 border-[rgb(255_196_0/0.8)] pl-2 text-[12px] text-chrome-muted">{composer.label}</div> : <span />}
+          <MarkButton />
+        </div>
+      ) : null}
       <Composer
         key={opened}
         autoFocus
@@ -99,7 +106,7 @@ export function NewThreadCard({ cardRef, flat = false }: { cardRef?: Ref<HTMLDiv
         sendBox={sendBox}
         assignBox={assignBox?.spec}
         allowEmpty={marked}
-        extra={<MarksLine />}
+        extra={<PictureLine />}
         onSubmit={text => {
           const current = useCommentUi.getState().composer;
           const send = sendBox?.checked ?? false;

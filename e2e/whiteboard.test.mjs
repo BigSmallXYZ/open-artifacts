@@ -10,7 +10,7 @@ import { checkFoldCard, clickOn, safariPinch } from './lib/editor.mjs';
 import { clickInFrame, inFrameLayer } from './lib/host-page.mjs';
 import { png, until } from './lib/http.mjs';
 import { browserOff, fixtures, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
-import { assertClearStart, clearDrag, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
+import { assertCardPicture, assertClearStart, assertMarkInHeader, clearDrag, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
 const noBrowser = browserOff || !findChrome();
@@ -10092,7 +10092,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     const boardTools = `document.querySelector('[aria-label="Board tools"]')`;
     const boardPressed = `${boardTools}?.querySelector('[aria-pressed="true"]')?.getAttribute('aria-label') ?? ''`;
     const composerField = `${deep('[data-comment-layer]')}.flatMap(l => [...(l.shadowRoot?.querySelectorAll('textarea') ?? [])]).find(t => t.closest('[data-comment-marks-line]') === null)`;
-    const marksLine = `${deep('[data-comment-marks-line]')}[0]?.textContent`;
+    const markButton = `${deep('[data-comment-mark]')}[0]?.textContent.trim()`;
     const shots = process.env.E2E_SHOTS;
     const elements = {
       n1: { type: 'note', x: 0, y: 200, w: 200, h: 160, color: 'yellow', text: 'Ship it', tilt: 0 },
@@ -10351,7 +10351,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     let first;
     it('posts the marks with the words, and keeps them with the comment in board units naming the box', async () => {
       await clickOn(toolButton('Write comment'));
-      assert.ok(await p.waitFor(`${marksLine}?.includes('4 marks')`, 4000), `marks line: ${await p.evaluate(marksLine)}`);
+      assert.ok(await p.waitFor(`${markButton} === 'Marks · 4'`, 4000), `Mark button: ${await p.evaluate(markButton)}`);
       // The composer sits beside the marks, not on them.
       const card = await p.evaluate(`(() => { const r = ${deep('[data-comment-card]')}[0]?.getBoundingClientRect(); return r && { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })()`);
       const [left, top] = await onBoard(360, 180);
@@ -10428,6 +10428,18 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.equal(await inkAt(360, 220), false, 'marks show with no thread open');
       await clickOn(pin(first.n));
       assert.ok(await until(() => inkAt(360, 220), 4000), 'the open thread shows no marks');
+      // The card shows the picture as an attachment under the words, which opens full size; Escape closes it, not the card.
+      await assertCardPicture({ run: expr => p.evaluate(expr), wait: (expr, ms) => p.waitFor(expr, ms), deep, close: () => key('Escape') });
+      await shot('card-picture-light');
+      // A reply that carries marks shows its own picture too.
+      const replied = await p.evaluate(`(async () => {
+        const png = await new Promise(done => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; const g = c.getContext('2d'); g.fillStyle = '#e03131'; g.fillRect(0, 0, 40, 30); c.toBlob(b => b.arrayBuffer().then(a => done(btoa(String.fromCharCode(...new Uint8Array(a))))), 'image/png'); });
+        const response = await fetch(new URL('_api/comments/reply', location.href), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ threadId: ${JSON.stringify(first.id)}, text: 'And here', annotation: { version: 1, space: ${JSON.stringify(first.messages[0].annotation.space)}, frame: { x: 0, y: 0, w: 400, h: 300 }, marks: [{ kind: 'rect', color: '#e03131', x1: 10, y1: 10, x2: 200, y2: 150, width: 4 }], picture: { png, width: 40, height: 30 } } }) });
+        return [response.status, await response.text()];
+      })()`);
+      assert.equal(replied[0], 200, replied[1]);
+      assert.ok(await p.waitFor(`${deep('[data-annotation-picture]')}.length === 2`, 8000), 'the reply with marks shows no picture');
+      assert.ok(await p.waitFor(`${deep('[data-annotation-picture] img')}.length === 2 && ${deep('[data-annotation-picture] img')}.every(img => img.naturalWidth > 0)`, 8000), 'the reply\'s picture did not load');
       const card = `${deep('*')}.find(el => el.textContent.trim().startsWith('You') && el.textContent.includes('#${first.n}'))`;
       assert.ok(await p.evaluate(`!!${card}`), `the card does not say #${first.n}`);
       await closeCard();
@@ -10448,7 +10460,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await clearAt(390, 190);
       await dragOnBoard([390, 190], [610, 330]);
       await clickOn(toolButton('Write comment'));
-      assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+      assert.ok(await p.waitFor(`${markButton} === 'Marks · 1'`, 4000));
       await key('Enter');
       assert.ok(await until(() => threads().find(t => t.messages[0]?.text === '' && t.messages[0]?.annotation), 10000), 'marks alone were not posted');
       boxThread = threads().find(t => t.messages[0]?.text === '' && t.messages[0]?.annotation);
@@ -10480,15 +10492,21 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await clickOn(toolButton('Comment'));
       await clearAt(100, 320);
       await p.click(...await onBoard(100, 320));
-      assert.ok(await p.waitFor(`${marksLine}?.includes('Add marks')`, 4000), 'no Add marks');
-      await clickOn(named('Add marks'));
+      assert.ok(await p.waitFor(`${markButton} === 'Mark'`, 4000), 'no Mark button');
+      await assertMarkInHeader({ run: expr => p.evaluate(expr), deep: deep });
+      await shot('composer-mark-light');
+      await clickOn(named('Mark'));
       await key('o');
       await dragOnBoard([-40, 380], [120, 460]);
       await clickOn(toolButton('Write comment'));
-      assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+      assert.ok(await p.waitFor(`${markButton} === 'Marks · 1'`, 4000));
+      await assertMarkInHeader({ run: expr => p.evaluate(expr), deep: deep });
       await p.type('About the note');
+      await shot('composer-marks-light');
       await key('Enter');
       assert.ok(await until(() => threadWith('About the note'), 10000));
+      await assertCardPicture({ run: expr => p.evaluate(expr), wait: (expr, ms) => p.waitFor(expr, ms), deep, close: () => key('Escape') });
+      await shot('posted-with-picture-light');
       const thread = threadWith('About the note');
       assert.equal(thread.location.target.id, 'n1');
       assert.equal(thread.messages[0].annotation.marks[0].kind, 'ellipse');

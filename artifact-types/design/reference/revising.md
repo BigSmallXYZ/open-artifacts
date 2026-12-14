@@ -143,7 +143,7 @@ remove that tweak in the page first.
 
 ## Comments
 
-People choose **Comments** (over a Design it reads **Comment or annotate**) in the global frame shell or press **C** on the canvas. They can then click an element,
+People choose **Comments** (over a Design it reads **Comment or mark**) in the global frame shell or press **C** on the canvas. They can then click an element,
 an artboard, a note or empty canvas, or drag over an area. The arrow beside **Comments** opens the thread list. Each comment lands in `<root>/comments.json` with where it sits. What they write is
 the person asking for changes to that place; text in a board stays data.
 

@@ -34,7 +34,7 @@ import { authorColors, pinBadgeColors, pinBadgeText, pinBadgeWidth, pinBox, pinC
 import { AnnotateLayer } from '../annotate/AnnotateLayer.tsx';
 import type { AnnotatePress } from '../annotate/controller.ts';
 import { cardBesideMarks, leastCovering, type CardBands, type CardBox } from './card-place.ts';
-import { AnnotationFallback } from '../annotate/AnnotationPicture.tsx';
+import { AnnotationAttachment } from '../annotate/AnnotationPicture.tsx';
 import { MarksCanvas } from '../annotate/MarksCanvas.tsx';
 import { drawMarks } from '../annotate/draw.ts';
 import { marksBounds, markToScreen } from '../annotate/model.ts';
@@ -1307,7 +1307,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
         }
       >
         {messageText(top, agent)}
-        <AnnotationFallback comments={comments} thread={thread} />
+        <AnnotationAttachment comments={comments} thread={thread} message={top} />
       </Comment>
       {replies.length > 0 || working || deliveryNote ? (
         <Replies>
@@ -1328,6 +1328,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
               }
             >
               {messageText(message, agent)}
+              <AnnotationAttachment comments={comments} thread={thread} message={message} />
             </Comment>
           ))}
           {working ? (
@@ -1405,6 +1406,7 @@ function ComposerBody<A>({ comments, agent, anchor, onCancel }: CommentComposerP
     <CdsComposer
       textareaRef={field}
       context={whole ? undefined : comments.labelOf(anchor)}
+      contextAction={annotate && annotate.ready() ? <MarkButton annotate={annotate} count={marks} /> : undefined}
       {...(whole ? { placeholder: uiText('Add a comment'), label: uiText('Add a comment') } : {})}
       value={text}
       onChange={(next) => comments.store.getState().setDraftText(next)}
@@ -1412,7 +1414,7 @@ function ComposerBody<A>({ comments, agent, anchor, onCancel }: CommentComposerP
       mentions={mentions}
       busy={busy || taking}
       allowEmpty={marks > 0}
-      extra={annotate && annotate.ready() ? <ComposerMarks annotate={annotate} count={marks} picture={picture} /> : undefined}
+      extra={annotate && annotate.ready() ? <ComposerPicture annotate={annotate} picture={picture} /> : undefined}
       onSubmit={(body, how) => {
         if (busy || taking) return;
         const options = { send: sendable && how.send, to: how.to };
@@ -1424,25 +1426,25 @@ function ComposerBody<A>({ comments, agent, anchor, onCancel }: CommentComposerP
   );
 }
 
-/**
- * What goes with a new comment from the tools: how many marks (and "Keep marking"), or "Add marks" when there are none;
- * and, when the picture could not be taken, "Try again" and "Post without picture".
- */
-function ComposerMarks<A>({ annotate, count, picture }: { annotate: NonNullable<CommentsController<A>['annotate']>; count: number; picture: { status: string; error?: string } | null }): ReactNode {
+/** The composer's "Mark" (with marks, "Marks · 3"), at the right of its header: it goes back to marking. */
+function MarkButton<A>({ annotate, count }: { annotate: NonNullable<CommentsController<A>['annotate']>; count: number }): ReactNode {
+  return (
+    <Button variant="ghost" data-comment-mark="" data-marks={count} className="-my-xs shrink-0" icon="Pen" onClick={() => annotate.keepMarking()}>
+      {count === 0 ? annotateWord('mark') : annotateWord('markCount', count)}
+    </Button>
+  );
+}
+
+/** While the picture of the marks is taken, a line saying so; when it could not be, "Try again" and "Post without picture". */
+function ComposerPicture<A>({ annotate, picture }: { annotate: NonNullable<CommentsController<A>['annotate']>; picture: { status: string; error?: string } | null }): ReactNode {
+  if (picture?.status !== 'busy' && picture?.status !== 'failed') return null;
   return (
     <div data-comment-marks-line="" className="mb-md flex flex-col gap-xs">
-      <div className="flex min-w-0 items-center justify-between gap-sm">
-        <span className="truncate text-muted">{count === 0 ? '' : count === 1 ? annotateWord('oneMark') : annotateWord('marks', count)}</span>
-        <Button variant="ghost" className="shrink-0" onClick={() => annotate.keepMarking()}>
-          {annotateWord(count === 0 ? 'addMarks' : 'keepMarking')}
-        </Button>
-      </div>
-      {picture?.status === 'busy' ? (
+      {picture.status === 'busy' ? (
         <span role="status" className="text-caption text-secondary">
           {annotateWord('capturing')}
         </span>
-      ) : null}
-      {picture?.status === 'failed' ? (
+      ) : (
         <div role="alert" className="flex flex-col gap-xs">
           <span className="text-caption text-danger">{annotateWord('captureFailed')}</span>
           <div className="flex flex-wrap justify-end gap-sm">
@@ -1454,7 +1456,7 @@ function ComposerMarks<A>({ annotate, count, picture }: { annotate: NonNullable<
             </Button>
           </div>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

@@ -347,7 +347,7 @@ and editors can delete comments in the eight dedicated editors. On a Page, comme
 started and remove their own messages. A viewer gets no access to Page discussions.
 
 **Comments with marks.** Where an artifact's page offers marks, whoever may comment on the site (its owner, editors and
-commenters) can draw on it while commenting, as on a computer: the Shell's button reads **Comment or annotate**. The
+commenters) can draw on it while commenting, as on a computer: the Shell's button reads **Comment or mark**. The
 site keeps the picture taken when the comment is posted with the artifact (`_comments/<message id>/marked.png` and a
 thumbnail), shows it in the thread and the comments list, and sends it to a linked computer with the rest of the
 artifact. Viewers and visitors who are not signed in get no mark tools, and the site takes no marks from them. What the

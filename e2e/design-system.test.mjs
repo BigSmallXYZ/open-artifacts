@@ -12,7 +12,7 @@ import { cli } from './lib/cli.mjs';
 import { buttonNamed, clickOn, editorSuite, serverRecord, startWait, textIn, typeInto } from './lib/editor.mjs';
 import { png, until } from './lib/http.mjs';
 import { browserOff, copyFixture, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
-import { clearDrag, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
+import { assertMarkInHeader, clearDrag, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
 const T = { timeout: 90000 };
@@ -3627,7 +3627,7 @@ describe('design-system comment marks', { skip: skipFor('design-system') || (bro
   const toolButton = label => `[...(${TOOLS}?.querySelectorAll('button') ?? [])].find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
   const commenting = `!!document.querySelector('main[data-commenting]')`;
   const composerField = `${deep('[data-comment-layer]')}.flatMap(l => [...(l.shadowRoot?.querySelectorAll('textarea') ?? [])]).find(t => t.closest('[data-comment-marks-line]') === null)`;
-  const marksLine = `${deep('[data-comment-marks-line]')}[0]?.textContent`;
+  const markButton = `${deep('[data-comment-mark]')}[0]?.textContent.trim()`;
   const scroller = `document.querySelector('main[data-system-main]')`;
   const shotsDir = screenshots().dir;
   let browser, serving, root, p, mac;
@@ -3871,7 +3871,7 @@ describe('design-system comment marks', { skip: skipFor('design-system') || (bro
   let first;
   it('posts the marks in the colors page\'s pixels, naming the swatch, with a picture of the row', T, async () => {
     await click(toolButton('Write comment'));
-    assert.ok(await p.waitFor(`${marksLine}?.includes('4 marks')`, 4000), `marks line: ${await p.evaluate(marksLine)}`);
+    assert.ok(await p.waitFor(`${markButton} === 'Marks · 4'`, 4000), `Mark button: ${await p.evaluate(markButton)}`);
     const card = await p.evaluate(`(() => { const r = ${deep('[data-comment-card]')}[0]?.getBoundingClientRect(); return r && { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })()`);
     const [left, top] = await onPage('colors', swatch.x - 16, swatch.y - 8);
     const [right, bottom] = await onPage('colors', swatch.x + swatch.w + 12, swatch.y + swatch.h + 8);
@@ -4034,7 +4034,7 @@ describe('design-system comment marks', { skip: skipFor('design-system') || (bro
     await key('r');
     await dragOnPage('colors', [accent.x - 4, accent.y - 4], [accent.x + accent.w + 4, accent.y + accent.h + 4]);
     await click(toolButton('Write comment'));
-    assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+    assert.ok(await p.waitFor(`${markButton} === 'Marks · 1'`, 4000));
     await p.type('Round the accent');
     await key('Enter');
     assert.ok(await until(() => threadWith('Round the accent'), 10000), 'not posted');
@@ -4055,7 +4055,7 @@ describe('design-system comment marks', { skip: skipFor('design-system') || (bro
       await bring('#ds-token-accent');
       const narrow = await boxOn('colors', '#ds-token-accent');
       const follows = await until(() => inkAt('colors', narrow.x - 4, narrow.y + narrow.h / 2), 3000);
-      const pictured = await p.evaluate(`${deep('[data-annotation-picture] img')}.length > 0`);
+      const pictured = await p.evaluate(`${deep('[data-annotation-picture] figcaption')}.length > 0`);
       assert.ok(follows || pictured, 'at a narrow width the marks neither follow the row nor fall back to the picture');
       await shot('narrow-marks-light');
       await dark('narrow-marks-dark');
@@ -4091,12 +4091,13 @@ describe('design-system comment marks', { skip: skipFor('design-system') || (bro
     await bring('[data-system-section="typography"] [data-comment-part="sample"]');
     const sample = await boxOn('typography', '[data-system-section="typography"] [data-comment-part="sample"]');
     await p.click(...await onPage('typography', sample.x + 20, sample.y + sample.h / 2));
-    assert.ok(await p.waitFor(`${marksLine}?.includes('Add marks')`, 4000), `no Add marks: ${await p.evaluate(marksLine)}`);
-    await click(named('Add marks'));
+    assert.ok(await p.waitFor(`${markButton} === 'Mark'`, 4000), `no Mark button: ${await p.evaluate(markButton)}`);
+    await assertMarkInHeader({ run: expr => p.evaluate(expr), deep: deep });
+    await click(named('Mark'));
     await key('o');
     await dragOnPage('typography', [sample.x - 8, sample.y - 8], [sample.x + Math.min(sample.w, 300) + 8, sample.y + sample.h + 8]);
     await click(toolButton('Write comment'));
-    assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+    assert.ok(await p.waitFor(`${markButton} === 'Marks · 1'`, 4000));
     await p.type('About the body style');
     await key('Enter');
     assert.ok(await until(() => threadWith('About the body style'), 10000));
@@ -4127,7 +4128,7 @@ describe('design-system comment marks', { skip: skipFor('design-system') || (bro
     await key('Enter');
     if (!await until(() => threadWith('The button is cramped'), 10000)) {
       await shot('fail-frame-post');
-      assert.fail(`not posted: ${await p.evaluate(marksLine)}`);
+      assert.fail(`not posted: ${await p.evaluate(markButton)}`);
     }
     const thread = threadWith('The button is cramped');
     const message = thread.messages[0];
@@ -4252,7 +4253,7 @@ describe('design-system comment marks', { skip: skipFor('design-system') || (bro
       await click(toolButton('Shapes'));
       await click(`${deep('[role="menuitemcheckbox"]')}.find(item => item.textContent.includes('Step'))`);
       await p.click(...await onPage('colors', cell.x + 24, cell.y + cell.h / 2));
-      assert.ok(await p.waitFor(`${marksLine}?.includes('2 marks') || ${toolNames}.includes('Write comment')`, 2000));
+      assert.ok(await p.waitFor(`${markButton} === 'Marks · 2' || ${toolNames}.includes('Write comment')`, 2000));
       await click(toolButton('Write comment'));
       const box = `${deep('[role="checkbox"]')}[0]`;
       assert.ok(await p.waitFor(`!!${box}`, 6000), 'no Send to Agent');

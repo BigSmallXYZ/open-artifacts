@@ -19,7 +19,7 @@ import { launch, screenshots } from './lib/browser.mjs';
 import { cli } from './lib/cli.mjs';
 import { textIn } from './lib/editor.mjs';
 import { browserOff, install, removeTmp, tmpDir, typePath } from './lib/target.mjs';
-import { assertClearStart, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
+import { assertClearStart, assertMarkInHeader, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
 const T = { timeout: 90000 };
@@ -405,7 +405,7 @@ describe(TYPE, { skip: skip() }, () => {
           }
         }
       }
-      await click("document.querySelector('[data-comments-button] button[aria-label=\"Comment or annotate\"]')");
+      await click("document.querySelector('[data-comments-button] button[aria-label=\"Comment or mark\"]')");
       assert.ok(await shell.waitFor("document.documentElement.hasAttribute('data-comment-mode')"));
       const [offsetX, offsetY] = await shell.evaluate("(() => {const r = document.querySelector('iframe').getBoundingClientRect(); return [r.x, r.y]})()");
       const points = await shell.evaluateAll("(() => {const r = document.querySelector('[role=gridcell]')?.getBoundingClientRect(); return r && [r.x+r.width/2, r.y+r.height/2]})()");
@@ -483,7 +483,7 @@ describe(TYPE, { skip: skip() }, () => {
       const panel = "document.querySelector('[data-comments-panel-layer]')?.shadowRoot?.querySelector('[data-comments-panel]')";
       const box = `${panel}?.querySelector('textarea[aria-label="Add a comment"]')`;
       const parked = "document.querySelector('[data-comment-corner=\"parked-draft\"]')";
-      await click("document.querySelector('[data-comments-button] button[aria-label=\"Comment or annotate\"]')");
+      await click("document.querySelector('[data-comments-button] button[aria-label=\"Comment or mark\"]')");
       assert.ok(await shell.waitFor("document.documentElement.hasAttribute('data-comment-mode')"));
       await shell.click(...await frameAt("document.querySelector('[role=gridcell]')"));
       assert.ok(await shell.waitFor(`${layers('textarea')}.length === 1`, 5000), 'no composer on the cell');
@@ -1133,7 +1133,7 @@ describe(TYPE, { skip: skip() }, () => {
     const commenting = `${DOC}.documentElement.hasAttribute('data-comment-mode')`;
     const formatting = `${DOC}.querySelector('[role=toolbar][aria-label=Formatting]')`;
     const composerField = `${deep('[data-comments-layer]')}.flatMap(l => [...(l.shadowRoot?.querySelectorAll('[data-cds=CommentComposer] textarea') ?? [])])[0]`;
-    const marksLine = `${deep('[data-comment-marks-line]')}[0]?.textContent`;
+    const markButton = `${deep('[data-comment-mark]')}[0]?.textContent.trim()`;
     const rows = [['Quarter', 'Revenue', 'Cost'], ['Q1', 100, 40], ['Q2', 120, 50], ['Q3 revenue', 140, 60], ['Q4', 160, 70], ['Total', 520, 220]];
     for (let n = 7; n <= 80; n++) rows.push([`Item ${n}`, n * 10, n]);
     let root, p, mac, shots, pageUrl;
@@ -1388,7 +1388,7 @@ describe(TYPE, { skip: skip() }, () => {
       await new Promise(resolve => setTimeout(resolve, 400));
       const lit = await p.evaluate(`(() => { const c = ${DOC}.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.fillStyle = getComputedStyle(${DOC}.querySelector('.sheet-column-header.is-active')).backgroundColor; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)]; })()`);
       await clickOn(toolButton('Write comment'));
-      assert.ok(await p.waitFor(`${marksLine}?.includes('6 marks')`, 4000), `marks line: ${await p.evaluate(marksLine)}`);
+      assert.ok(await p.waitFor(`${markButton} === 'Marks · 6'`, 4000), `Mark button: ${await p.evaluate(markButton)}`);
       // The comment's cells are outlined with a light tint, not filled, so the marks read first.
       const wash = await p.evaluate(`(() => { const e = [...${DOC}.querySelectorAll('.sheet-comment-wash')].find(e => e.getAttribute('data-is-open') !== 'false'); const cs = getComputedStyle(e); return { alpha: Number(/\\/\\s*([\\d.]+)\\)$/.exec(cs.backgroundColor)?.[1] ?? 1), outline: cs.boxShadow }; })()`);
       assert.ok(wash.alpha <= 0.15 && wash.outline.includes('inset'), `the cells of a comment with marks are filled: ${JSON.stringify(wash)}`);
@@ -1488,7 +1488,7 @@ describe(TYPE, { skip: skip() }, () => {
       await key('r');
       await drag(await at('B3', 0.05, 0.1), await at('C5', 0.95, 0.9));
       await clickOn(toolButton('Write comment'));
-      assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+      assert.ok(await p.waitFor(`${markButton} === 'Marks · 1'`, 4000));
       await p.type('Ride along');
       await key('Enter');
       assert.ok(await until(() => threadWith('Ride along'), 10000), 'not posted');
@@ -1517,16 +1517,17 @@ describe(TYPE, { skip: skip() }, () => {
 
     it('adds marks to a comment on a cell and keeps the cell as its place', T, async () => {
       await p.click(...await at('H12'));
-      assert.ok(await p.waitFor(`${marksLine}?.includes('Add marks')`, 4000), `no Add marks: ${await p.evaluate(marksLine)}`);
+      assert.ok(await p.waitFor(`${markButton} === 'Mark'`, 4000), `no Mark button: ${await p.evaluate(markButton)}`);
       // A comment without marks keeps its cells filled.
       const fill = `Number(/\\/\\s*([\\d.]+)\\)$/.exec(getComputedStyle([...${DOC}.querySelectorAll('.sheet-comment-wash')].find(e => e.getAttribute('data-is-open') !== 'false')).backgroundColor)?.[1] ?? 1)`;
       assert.ok(await p.waitFor(`${fill} >= 0.3`, 3000), `the plain comment's cell is not filled: ${await p.evaluate(fill)}`);
       await shot('sheets-plain-cell-composer-light');
-      await clickOn(named('Add marks'));
+      await assertMarkInHeader({ run: expr => p.evaluate(expr), deep: deep });
+      await clickOn(named('Mark'));
       await key('o');
       await drag(await at('H12', 0.05, 0.1), await at('H12', 0.95, 0.9));
       await clickOn(toolButton('Write comment'));
-      assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+      assert.ok(await p.waitFor(`${markButton} === 'Marks · 1'`, 4000));
       await p.type('About the cell');
       await key('Enter');
       assert.ok(await until(() => threadWith('About the cell'), 10000));

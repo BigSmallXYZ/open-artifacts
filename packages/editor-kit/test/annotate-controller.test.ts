@@ -235,7 +235,7 @@ describe('annotation tools', () => {
     drag(annotate, at(10, 10), at(60, 30));
     annotate.writeComment();
     assert.match(String(comments.store.getState().draft), /^area:/);
-    // Begun on an element: "Keep marking" keeps it.
+    // Begun on an element: "Mark" keeps it.
     comments.store.getState().setDraft('title');
     comments.store.getState().setDraftText('words');
     annotate.keepMarking();

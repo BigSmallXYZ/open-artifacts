@@ -275,7 +275,7 @@ function ToolbarBody<A>({ comments, annotate }: { comments: CommentsController<A
  * Returns where the keyboard came from, which F6 on the toolbar goes back to.
  */
 function useF6<A>(bar: RefObject<HTMLDivElement | null>, comments: CommentsController<A>): void {
-  // The new comment's composer closed (Escape, Keep marking) with the keyboard left nowhere: back to the tools.
+  // The new comment's composer closed (Escape, Mark) with the keyboard left nowhere: back to the tools.
   useEffect(
     () =>
       comments.store.subscribe((next, prev) => {

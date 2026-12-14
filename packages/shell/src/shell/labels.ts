@@ -55,18 +55,18 @@ export interface CommentsButtonWords {
   /** Why the viewer cannot comment now, or null. */
   blocked: string | null;
   /**
-   * The caret menu's "Annotate…" row, where the page annotates and the viewer may write: its command turns comment
+   * The caret menu's "Mark…" row, where the page annotates and the viewer may write: its command turns comment
    * mode on with the pen; `off`: why it is off.
    */
   annotate?: { command: ChromeCommand; off?: string };
 }
 
-/** "Annotate…": comment mode on, starting with the pen. */
+/** "Mark…": comment mode on, starting with the pen. */
 const ANNOTATE_COMMAND: ChromeCommand = Object.freeze({ cmd: 'comments_mode', on: true, tool: 'pen' });
 
 /**
  * What the comments button says. A page that reports `annotate` offers marks in comment mode: while the viewer may
- * comment there, the tip reads "Comment or annotate" with the C key and a sentence under it, and the button is named
+ * comment there, the tip reads "Comment or mark" with the C key and a sentence under it, and the button is named
  * the same way. Everywhere else it says what it always has: "Comments", "Done commenting", "Comment, N open", with
  * ", new activity" for unread news, or why commenting is off. `readOnly`: the viewer may only read the comments.
  */

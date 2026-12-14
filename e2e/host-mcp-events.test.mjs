@@ -47,7 +47,7 @@ async function commentOn(page, text, at = [0.5, 0.5]) {
   const mode = "document.querySelector('header [data-comments-button] button[aria-pressed=true]')";
   assert.ok(await page.waitFor(COMMENTS_BUTTON, 15000), 'no comments button');
   // Comment mode may be on already (the page keeps it): turn it on only when it is off.
-  if (!(await page.evaluate(`!!${mode}`))) await clickOn(page, COMMENTS_BUTTON, 'Comment or annotate');
+  if (!(await page.evaluate(`!!${mode}`))) await clickOn(page, COMMENTS_BUTTON, 'Comment or mark');
   assert.ok(await page.waitFor(mode, 15000), 'no comment mode');
   const point = await page.evaluate(`(() => { const r = document.querySelector('iframe').getBoundingClientRect(); return [r.left + r.width * ${at[0]}, r.top + r.height * ${at[1]}]; })()`);
   await page.click(...point);

@@ -20,7 +20,7 @@ import { readZip } from '../packages/server-sdk/src/zip.ts';
 import { filesIn, nextDownload, zipNames } from './lib/downloads.mjs';
 import { png, until } from './lib/http.mjs';
 import { copyFixture, fixtures, repoRoot, tmpDir } from './lib/target.mjs';
-import { drawnAt } from './lib/annotate-drawing.mjs';
+import { assertMarkInHeader, drawnAt } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
 const T = { timeout: 90000 };
@@ -29,7 +29,7 @@ const shots = screenshots();
 // design-3.test.mjs import it as `design.test.mjs?part=2` and `?part=3` (see editorSuite in lib/editor.mjs).
 const PART = { index: Number(new URL(import.meta.url).searchParams.get('part') ?? 1), of: 3 };
 const BOARD = 'project/Main.dc.html';
-// The Shell's comments button (over a Design it reads "Comment or annotate").
+// The Shell's comments button (over a Design it reads "Comment or mark").
 const COMMENTS_BUTTON = "document.querySelector('[data-comments-button] button')";
 // Comment mode is off: said in the Shell, since a frame without the capture layer would say so of any frame.
 const COMMENTS_OFF = "document.querySelector('[data-comments-button] button')?.getAttribute('aria-pressed') === 'false'";
@@ -5601,7 +5601,7 @@ class Component extends DCLogic { ${logic} }
 
         // Write comment: the composer counts the marks and keeps clear of them.
         await k.clickOn(k.toolButton('Write comment'));
-        assert.ok(await shell.waitFor(`${k.marksLine}?.includes('4 marks')`, 4000), `marks line: ${await shell.evaluate(k.marksLine)}`);
+        assert.ok(await shell.waitFor(`${k.markButton} === 'Marks · 4'`, 4000), `Mark button: ${await shell.evaluate(k.markButton)}`);
         await k.apart('Main.dc.html', { x1: box.x1 - 40, y1: box.y1, x2: box.x2 + 60, y2: box.y2 + 30 }, 'composer');
         await shots(shell, 'design-marks-composer.png');
         await shell.type('Make the title bigger');
@@ -5661,7 +5661,7 @@ class Component extends DCLogic { ${logic} }
         // A plain comment on the line below stores its place too, and is numbered next.
         const line = await k.wordsOf('Main.dc.html', 'p');
         await shell.click(...await k.onBoard('Main.dc.html', line.x + line.w - 20, line.y + line.h / 2));
-        assert.ok(await shell.waitFor(`${k.marksLine}?.includes('Add marks')`, 4000), 'no composer on the line');
+        assert.ok(await shell.waitFor(`${k.markButton} === 'Mark'`, 4000), 'no composer on the line');
         await shell.type('Plain words');
         await k.key('Enter');
         assert.ok(await until(() => k.threadWith('Plain words'), 10000), 'the plain comment was not posted');
@@ -5724,7 +5724,7 @@ class Component extends DCLogic { ${logic} }
         await k.key('r');
         await k.dragOn('Main.dc.html', [500, 280], [780, 480]);
         await k.clickOn(k.toolButton('Write comment'));
-        assert.ok(await shell.waitFor(`${k.marksLine}?.includes('1 mark')`, 4000));
+        assert.ok(await shell.waitFor(`${k.markButton} === 'Marks · 1'`, 4000));
         await k.key('Enter');
         assert.ok(await until(() => k.threads().length === 1, 10000), 'marks alone were not posted');
         const [boxThread] = k.threads();
@@ -5763,12 +5763,13 @@ class Component extends DCLogic { ${logic} }
         // A comment on the title, with marks added from its composer: its place stays the title.
         const title = await k.wordsOf('Main.dc.html', 'h1');
         await shell.click(...await k.onBoard('Main.dc.html', title.x + 10, title.y + title.h / 2));
-        assert.ok(await shell.waitFor(`${k.marksLine}?.includes('Add marks')`, 4000), 'no Add marks');
-        await k.clickOn(k.named('Add marks'));
+        assert.ok(await shell.waitFor(`${k.markButton} === 'Mark'`, 4000), 'no Mark button');
+        await assertMarkInHeader({ run: expr => shell.evaluate(expr), deep: k.deep });
+        await k.clickOn(k.named('Mark'));
         await k.key('o');
         await k.dragOn('Main.dc.html', [560, 40], [820, 200]);
         await k.clickOn(k.toolButton('Write comment'));
-        assert.ok(await shell.waitFor(`${k.marksLine}?.includes('1 mark')`, 4000));
+        assert.ok(await shell.waitFor(`${k.markButton} === 'Marks · 1'`, 4000));
         await shell.type('About the heading');
         await k.key('Enter');
         assert.ok(await until(() => k.threadWith('About the heading'), 10000));
@@ -9635,7 +9636,7 @@ function marksKit(shell, root) {
      * editor's frames, which have no such button, that is always true.
      */
     commentsOff: `document.querySelector('[data-comments-button] button[aria-pressed]')?.getAttribute('aria-pressed') === 'false'`,
-    marksLine: `${deep('[data-comment-marks-line]')}[0]?.textContent`,
+    markButton: `${deep('[data-comment-mark]')}[0]?.textContent.trim()`,
     cardBox: `(() => { const c = ${deep('[data-comment-card]')}[0]; const r = c?.getBoundingClientRect(); const o = ${FRAME}.getBoundingClientRect(); return r && r.width ? { left: o.left + r.left, top: o.top + r.top, right: o.left + r.right, bottom: o.top + r.bottom } : null; })()`,
     threads: () => {
       const file = path.join(root, 'comments.json');
