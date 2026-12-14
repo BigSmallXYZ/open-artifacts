@@ -187,7 +187,8 @@ describe(TYPE, { skip: skip() }, () => {
       assert.ok(await editor.evaluate(`document.querySelector('[data-video-play]').getBoundingClientRect().bottom <=
         document.querySelector('[data-video-stage]').getBoundingClientRect().top`));
       assert.equal(await editor.evaluate(`document.querySelectorAll('[data-ratio-strip], [data-add-media], [data-timeline-lane], [data-filmstrip], [data-clip-music]').length`), 0);
-      assert.deepEqual(await editor.evaluate(`[...document.querySelectorAll('[data-edit-tools] button')].map(b => b.getAttribute('aria-label'))`), ['Comment']);
+      // Nothing to edit with yet, and comments are the Shell's: no editing tools bar, and no comment button of the film's own.
+      assert.equal(await editor.evaluate(`document.querySelectorAll('[data-edit-tools], [data-comment-button]').length`), 0);
       await editor.evaluate(`document.querySelector('button[aria-label="Properties"]').click()`);
       assert.ok(await editor.waitFor(`document.querySelector('[data-video-tweaks]')`));
       assert.equal(await editor.evaluate(`document.querySelectorAll('[data-video-panel] [role="treeitem"], [data-motion-controls], [data-video-panel] [role="tab"][aria-label="Media"]').length`), 0);
@@ -2243,7 +2244,7 @@ describe(`${TYPE} timeline`, { skip: skip() || (browserSkip && 'no Chrome') }, (
       strips: document.querySelectorAll('[data-filmstrip]').length,
       bars: [...document.querySelectorAll('[data-video-transport]')].map((bar) => bar.getAttribute('aria-label')),
     })`));
-    assert.deepEqual(layout.tools, ['Media', 'Add title', 'Add shape', 'Split at playhead', 'Delete scene', 'Comment']);
+    assert.deepEqual(layout.tools, ['Media', 'Add title', 'Add shape', 'Split at playhead', 'Delete scene']);
     assert.deepEqual(layout.row.slice(0, 3), ['Previous cut', 'Play', 'Next cut']);
     assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('[data-edit-tools-place] [data-timeline-zoom] button')].map(b => b.getAttribute('aria-label'))`), ['Zoom out', 'Zoom in']);
     assert.equal(layout.ruler, false);
@@ -4544,7 +4545,7 @@ describe(`${TYPE} filmstrip and play row`, { skip: skip() || (browserSkip && 'no
       strips: document.querySelectorAll('[data-filmstrip]').length,
       bars: [...document.querySelectorAll('[data-video-transport]')].map((bar) => bar.getAttribute('aria-label')),
     })`));
-    assert.deepEqual(layout.tools, ['Media', 'Add title', 'Add shape', 'Split at playhead', 'Delete scene', 'Comment']);
+    assert.deepEqual(layout.tools, ['Media', 'Add title', 'Add shape', 'Split at playhead', 'Delete scene']);
     assert.deepEqual(layout.row.slice(0, 3), ['Previous cut', 'Play', 'Next cut']);
     assert.ok(layout.row.includes('Zoom in') && layout.row.includes('Zoom out'), JSON.stringify(layout.row));
     assert.ok(layout.ruler, 'the ruler is drawn');

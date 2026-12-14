@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, type ReactElement, type ReactNode, type RefObject } from 'react';
-import { MessageSquarePlus, Maximize2, Minimize2, Pause, Play, Repeat, RotateCcw } from 'lucide-react';
+import { Maximize2, Minimize2, Pause, Play, Repeat, RotateCcw } from 'lucide-react';
 import { ChromeDivider, ToolButton } from '@openartifactsai/editor-kit/react';
 import { restart, togglePlay } from '../engine/actions.ts';
 import { toggleLoop, useLoopButton } from '../review/loop-span.ts';
@@ -7,7 +7,7 @@ import { useFilm } from '../stores/film.ts';
 import { useFilmStrip, useFloatingTools } from '../timeline/strip-fit.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { useUi } from '../stores/ui.ts';
-import { setCommentMode, useComments } from '../comments/comments.ts';
+import { useComments } from '../comments/comments.ts';
 import { useEditTools } from '../edit-tools/slots.ts';
 import * as tools from '../edit-tools/words.ts';
 import { editingShown, useWorking } from '../stores/working.ts';
@@ -179,24 +179,9 @@ function PhoneActions(): ReactElement | null {
   const busy = useWorking((s) => (s.activity === 'working' ? tools.whileWorking(s.name) : null));
   const commenting = useComments((s) => s.on);
   const title = useEditTools((s) => s.tools.find((t) => t.id === 'title'));
-  const ready = useFilm((s) => s.stage === 'ready');
-  if (!writable) return null;
-  return (
-    <>
-      {title?.shown() ? title.render({ off: commenting ? tools.WHILE_COMMENTING : busy }) : null}
-      {ready && (
-        <ToolButton
-          label={tools.COMMENT}
-          tip={tools.COMMENT_TIP}
-          size="lg"
-          pressed={commenting}
-          icon={<MessageSquarePlus />}
-          data-comment-button=""
-          onClick={() => setCommentMode(!commenting, true)}
-        />
-      )}
-    </>
-  );
+  // Comments are the Shell's (its Comments button, or C).
+  if (!writable || !title?.shown()) return null;
+  return <>{title.render({ off: commenting ? tools.WHILE_COMMENTING : busy })}</>;
 }
 
 function BottomBar(): ReactElement {

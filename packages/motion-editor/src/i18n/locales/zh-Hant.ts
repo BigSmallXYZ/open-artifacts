@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': '左右方向鍵調整時間點',
   'R marks the start of a stretch of time': '按 R 標記時間段起點',
   'Move the playhead further from this scene’s start or end.': '請將播放磁頭移到離場景兩端更遠的位置。',
-  'Add a comment, or double-click the picture with a mouse': '新增留言，或用滑鼠按兩下畫面',
   'You can edit scenes once {0} has finished.': '等 {0} 完成後即可編輯場景。',
   'You can edit scenes once you leave comment mode.': '離開留言模式後即可編輯場景。',
   'Only video scenes can be split.': '只能拆分影片場景。',

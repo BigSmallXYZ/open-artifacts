@@ -8,7 +8,7 @@
 
 ## Default player
 
-On wide screens, playback sits above the picture and scene names appear below it. Use **Properties** to rename a scene or adjust its length and speed. Attach comments to frames and save the complete film as MP4 or GIF with **Export**.
+On wide screens, playback sits above the picture and scene names appear below it. Use **Properties** to rename a scene or adjust its length and speed. Attach comments to frames with the **Comments** button at the top right (or press C), and save the complete film as MP4 or GIF with **Export**.
 
 This guide also covers optional tools. Pages, alternate cuts and ratios, layer editing, extra tracks, recording, storyboard view and on-device music detection start off. Saved edits still play. The host’s version history works independently.
 

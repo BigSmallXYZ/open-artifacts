@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': '좌우 화살표로 시점 변경',
   'R marks the start of a stretch of time': 'R로 구간 시작 표시',
   'Move the playhead further from this scene’s start or end.': '재생 헤드를 이 장면의 양 끝에서 더 멀리 옮기세요.',
-  'Add a comment, or double-click the picture with a mouse': '댓글을 추가하거나 마우스로 화면을 두 번 클릭하세요',
   'You can edit scenes once {0} has finished.': '{0} 작업이 끝나면 장면을 편집할 수 있습니다.',
   'You can edit scenes once you leave comment mode.': '댓글 모드를 종료하면 장면을 편집할 수 있습니다.',
   'Only video scenes can be split.': '동영상 장면만 나눌 수 있습니다.',

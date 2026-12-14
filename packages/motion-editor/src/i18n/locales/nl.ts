@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Links en rechts wijzigen het moment',
   'R marks the start of a stretch of time': 'R markeert het begin van een periode',
   'Move the playhead further from this scene’s start or end.': 'Zet de afspeelkop verder van de scène-uiteinden.',
-  'Add a comment, or double-click the picture with a mouse': 'Reageer of dubbelklik op het beeld',
   'You can edit scenes once {0} has finished.': 'Je kunt scènes bewerken zodra {0} klaar is.',
   'You can edit scenes once you leave comment mode.': 'Sluit de reactiemodus om scènes te bewerken.',
   'Only video scenes can be split.': 'Alleen videoscènes kunnen worden gesplitst.',

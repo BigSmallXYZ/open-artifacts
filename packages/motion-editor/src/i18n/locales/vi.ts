@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Mũi tên trái và phải thay đổi thời điểm',
   'R marks the start of a stretch of time': 'R đánh dấu đầu đoạn',
   'Move the playhead further from this scene’s start or end.': 'Di chuyển đầu phát ra xa hai đầu cảnh.',
-  'Add a comment, or double-click the picture with a mouse': 'Thêm bình luận hoặc nhấp đúp vào hình',
   'You can edit scenes once {0} has finished.': 'Bạn có thể sửa cảnh khi {0} làm xong.',
   'You can edit scenes once you leave comment mode.': 'Bạn có thể sửa cảnh khi thoát chế độ bình luận.',
   'Only video scenes can be split.': 'Chỉ tách được cảnh video.',

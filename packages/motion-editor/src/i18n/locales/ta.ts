@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'நேரத்தை மாற்ற இடது வலது அம்புகள்',
   'R marks the start of a stretch of time': 'இடைவெளியைத் தொடங்க R',
   'Move the playhead further from this scene’s start or end.': 'காட்சி தொடக்கம் அல்லது முடிவிலிருந்து பிளேஹெட்டை மேலும் தள்ளி நகர்த்தவும்.',
-  'Add a comment, or double-click the picture with a mouse': 'கருத்து சேர்க்கவும் அல்லது சுட்டியால் படத்தை இருமுறை கிளிக் செய்யவும்',
   'You can edit scenes once {0} has finished.': '{0} முடித்ததும் காட்சிகளைத் திருத்தலாம்.',
   'You can edit scenes once you leave comment mode.': 'கருத்து முறையை விட்டதும் காட்சிகளைத் திருத்தலாம்.',
   'Only video scenes can be split.': 'காணொளிக் காட்சிகளை மட்டும் பிரிக்கலாம்.',

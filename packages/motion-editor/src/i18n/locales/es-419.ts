@@ -250,7 +250,6 @@ export default {
   'Return comments on this stretch of time; Left and Right arrow move its end; Escape or R goes back to one moment': 'Enter comenta el intervalo, las flechas izquierda y derecha mueven el final. Esc o R vuelve a un solo momento',
   'Return comments on this stretch of time; Left and Right arrow move its end; R goes back to one moment': 'Enter comenta el intervalo, las flechas izquierda y derecha mueven el final. R vuelve a un solo momento',
   'Return or Space comments here': 'Enter o espacio para comentar aquí',
-  'Add a comment, or double-click the picture with a mouse': 'Agrega un comentario o haz doble clic en la imagen',
   'Only video scenes can be split.': 'Solo se pueden dividir escenas de video.',
   'Frame {0} s did not render within {1} s (is this tab in the background?).': 'No se generó el cuadro de {0} s en {1} s. ¿Está la pestaña en segundo plano?',
   'The animation’s sound could not be prepared, so it plays silent.': 'El sonido no se pudo preparar. La animación se reproduce sin sonido.',

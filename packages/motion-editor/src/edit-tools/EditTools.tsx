@@ -1,6 +1,6 @@
 import { videoFlags } from '../host/flags.ts';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { Clapperboard, Images, MessageSquarePlus, Scissors, Trash2 } from 'lucide-react';
+import { Clapperboard, Images, Scissors, Trash2 } from 'lucide-react';
 import { ChromeButton, ChromeDivider, ChromeMenu, ToolButton } from '@openartifactsai/editor-kit/react';
 import { addVideoAvailable, openAddVideo } from '../clips/add-video.ts';
 import { AddMediaItems, addsMore } from '../clips/AddVideoEntries.tsx';
@@ -17,7 +17,7 @@ import { isRecordingSceneId } from '@openartifactsai/motion-core';
 import { canRemoveVideo, removeVideo } from '../clips/remove-video.ts';
 import { canRemoveRecording, removeRecording } from '../recording/scene.ts';
 import { sceneClip } from '../clips/scene-clip.ts';
-import { setCommentMode, useComments } from '../comments/comments.ts';
+import { useComments } from '../comments/comments.ts';
 import { selectParts, useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { editingShown, useWorking } from '../stores/working.ts';
@@ -323,6 +323,10 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
   // With a picture item picked, the delete tool removes that item instead of the scene.
   const pickedItem = picked === null ? undefined : laid.items.find((item) => item.id === picked && item.kind !== 'sound');
   const canDeleteScene = flags.hideScenes || flags.addClips;
+  const sceneTools = pickedBand !== null || pickedItem !== undefined || canDeleteScene;
+  const toolsShown = tools.some((tool) => tool.shown());
+  // Comments are the Shell's (its Comments button, or C): with no tool here the bar does not show.
+  const filled = flags.addClips || toolsShown || (ready && (canSplit || sceneTools));
   const addWhy = busy ?? (addVideoAvailable() ? null : words.askAgent(agent));
   return (
     <div className="pointer-events-none relative flex shrink-0 flex-col items-center pb-2" data-edit-tools-place="">
@@ -352,6 +356,7 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
       <div className="pointer-events-auto absolute bottom-full z-20 mb-1.5">
         <Note />
       </div>
+      {filled && (
       <div
         role="toolbar"
         aria-label={words.EDITING_TOOLS}
@@ -383,7 +388,7 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
           ))}
         {ready ? (
           <>
-            {(flags.addClips || tools.some((tool) => tool.shown())) && <ChromeDivider />}
+            {(flags.addClips || toolsShown) && (canSplit || sceneTools) && <ChromeDivider />}
             {canSplit && <Tool label={words.SPLIT_AT_PLAYHEAD} why={splitWhy} icon={<Scissors />} waiting={splitWait.waiting} onPress={split} />}
             {pickedBand !== null && pickedItem === undefined ? (
               <span className="contents" data-score-delete="">
@@ -417,19 +422,10 @@ export function EditTools({ zoom }: { zoom: boolean }): ReactElement | null {
                 }}
               />
             ) : null}
-            {(canSplit || canDeleteScene || pickedItem || pickedBand) && <ChromeDivider />}
-            <ToolButton
-              label={words.COMMENT}
-              tip={words.COMMENT_TIP}
-              size="lg"
-              pressed={commenting}
-              icon={<MessageSquarePlus />}
-              data-comment-button=""
-              onClick={() => setCommentMode(!commenting, true)}
-            />
           </>
         ) : null}
       </div>
+      )}
     </div>
   );
 }

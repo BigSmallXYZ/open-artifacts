@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Mit Links und Rechts den Zeitpunkt ändern',
   'R marks the start of a stretch of time': 'R markiert den Bereichsanfang',
   'Move the playhead further from this scene’s start or end.': 'Verschiebe den Abspielkopf weiter vom Anfang oder Ende der Szene weg.',
-  'Add a comment, or double-click the picture with a mouse': 'Kommentar hinzufügen oder ins Bild doppelklicken',
   'You can edit scenes once {0} has finished.': 'Sobald {0} fertig ist, kannst du Szenen bearbeiten.',
   'You can edit scenes once you leave comment mode.': 'Verlasse den Kommentarmodus zum Bearbeiten von Szenen.',
   'Only video scenes can be split.': 'Nur Videoszenen lassen sich teilen.',

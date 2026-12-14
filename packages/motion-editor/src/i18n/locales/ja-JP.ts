@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': '左右キーで時点を変更',
   'R marks the start of a stretch of time': 'R で区間の開始を指定',
   'Move the playhead further from this scene’s start or end.': '再生ヘッドをシーンの両端からもっと離してください。',
-  'Add a comment, or double-click the picture with a mouse': 'コメントを追加するか、マウスで画面をダブルクリック',
   'You can edit scenes once {0} has finished.': '{0} の作業後にシーンを編集できます。',
   'You can edit scenes once you leave comment mode.': 'コメントモードを終了するとシーンを編集できます。',
   'Only video scenes can be split.': '分割できるのは動画シーンだけです。',

@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'የግራና ቀኝ ቀስቶች ጊዜን ይቀይራሉ',
   'R marks the start of a stretch of time': 'R መጀመሪያውን ያመለክታል',
   'Move the playhead further from this scene’s start or end.': 'ጠቋሚውን ከትዕይንቱ ጫፎች ያርቁ።',
-  'Add a comment, or double-click the picture with a mouse': 'አስተያየት ይጨምሩ ወይም ምስሉን ሁለት ጊዜ ይጫኑ',
   'You can edit scenes once {0} has finished.': '{0} ሲጨርስ ትዕይንቶችን ማርትዕ ይችላሉ።',
   'You can edit scenes once you leave comment mode.': 'ከአስተያየት ሁነታ ሲወጡ ማርትዕ ይችላሉ።',
   'Only video scenes can be split.': 'የቪዲዮ ትዕይንቶች ብቻ ይከፈላሉ።',

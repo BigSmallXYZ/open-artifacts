@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'നിമിഷം മാറ്റാൻ ഇടത് വലത് അമ്പുകൾ',
   'R marks the start of a stretch of time': 'ഇടവേളയുടെ തുടക്കത്തിന് R',
   'Move the playhead further from this scene’s start or end.': 'പ്ലേഹെഡ് രംഗത്തിന്റെ തുടക്കത്തിൽ നിന്നോ അവസാനത്തിൽ നിന്നോ കൂടുതൽ അകറ്റുക.',
-  'Add a comment, or double-click the picture with a mouse': 'അഭിപ്രായം ചേർക്കുക അല്ലെങ്കിൽ ചിത്രത്തിൽ മൗസ് കൊണ്ട് ഇരട്ട ക്ലിക്ക് ചെയ്യുക',
   'You can edit scenes once {0} has finished.': '{0} പൂർത്തിയാക്കിയാൽ രംഗങ്ങൾ തിരുത്താം.',
   'You can edit scenes once you leave comment mode.': 'അഭിപ്രായ മോഡ് വിട്ടാൽ രംഗങ്ങൾ തിരുത്താം.',
   'Only video scenes can be split.': 'വീഡിയോ രംഗങ്ങൾ മാത്രം വിഭജിക്കാം.',

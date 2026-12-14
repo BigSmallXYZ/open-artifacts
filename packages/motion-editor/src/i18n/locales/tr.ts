@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Sol ve sağ oklar zamanı değiştirir',
   'R marks the start of a stretch of time': 'R aralık başlangıcını işaretler',
   'Move the playhead further from this scene’s start or end.': 'Oynatma kafasını sahnenin uçlarından uzaklaştırın.',
-  'Add a comment, or double-click the picture with a mouse': 'Yorum ekleyin veya görüntüye çift tıklayın',
   'You can edit scenes once {0} has finished.': '{0} bitirdiğinde sahneleri düzenleyebilirsiniz.',
   'You can edit scenes once you leave comment mode.': 'Sahneleri düzenlemek için yorum modundan çıkın.',
   'Only video scenes can be split.': 'Yalnızca video sahneleri bölünebilir.',

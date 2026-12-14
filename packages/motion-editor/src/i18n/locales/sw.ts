@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Mishale ya kushoto na kulia hubadilisha wakati',
   'R marks the start of a stretch of time': 'R huweka mwanzo wa kipindi',
   'Move the playhead further from this scene’s start or end.': 'Sogeza kishale cha muda mbali na ncha za tukio.',
-  'Add a comment, or double-click the picture with a mouse': 'Ongeza maoni au bofya picha mara mbili',
   'You can edit scenes once {0} has finished.': 'Unaweza kuhariri matukio {0} akimaliza.',
   'You can edit scenes once you leave comment mode.': 'Unaweza kuhariri matukio ukitoka katika hali ya maoni.',
   'Only video scenes can be split.': 'Matukio ya video pekee yanaweza kugawanywa.',

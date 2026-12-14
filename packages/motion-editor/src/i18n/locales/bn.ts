@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'মুহূর্ত বদলাতে বাঁ ও ডান তীর',
   'R marks the start of a stretch of time': 'সময়সীমার শুরু চিহ্নিত করতে R',
   'Move the playhead further from this scene’s start or end.': 'প্লেহেড দৃশ্যের শুরু বা শেষ থেকে আরও দূরে নিন।',
-  'Add a comment, or double-click the picture with a mouse': 'মন্তব্য যোগ করুন বা মাউস দিয়ে ছবিতে দুবার ক্লিক করুন',
   'You can edit scenes once {0} has finished.': '{0}-এর কাজ শেষ হলে দৃশ্য সম্পাদনা করতে পারবেন।',
   'You can edit scenes once you leave comment mode.': 'মন্তব্য মোড ছাড়লে দৃশ্য সম্পাদনা করতে পারবেন।',
   'Only video scenes can be split.': 'শুধু ভিডিও দৃশ্য ভাগ করা যায়।',

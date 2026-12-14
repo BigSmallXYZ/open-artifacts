@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Kibiya hagu da dama na sauya lokaci',
   'R marks the start of a stretch of time': 'R na alamar farkon zango',
   'Move the playhead further from this scene’s start or end.': 'Matsar da alamar kunnawa nesa da gefen sashen.',
-  'Add a comment, or double-click the picture with a mouse': 'Ƙara sharhi ko danna hoton sau biyu',
   'You can edit scenes once {0} has finished.': 'Kana iya gyara sassa idan {0} ya gama.',
   'You can edit scenes once you leave comment mode.': 'Kana iya gyara sassa idan ka bar yanayin sharhi.',
   'Only video scenes can be split.': 'Sassan bidiyo kawai ake iya rabawa.',

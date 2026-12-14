@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Venstre og højre pil ændrer tidspunktet',
   'R marks the start of a stretch of time': 'R markerer starten på et tidsrum',
   'Move the playhead further from this scene’s start or end.': 'Flyt afspilningsmarkøren længere fra scenens ender.',
-  'Add a comment, or double-click the picture with a mouse': 'Tilføj en kommentar, eller dobbeltklik på billedet',
   'You can edit scenes once {0} has finished.': 'Du kan redigere scener, når {0} er færdig.',
   'You can edit scenes once you leave comment mode.': 'Forlad kommentartilstand for at redigere scener.',
   'Only video scenes can be split.': 'Kun videoscener kan deles.',

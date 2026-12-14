@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Vänster- och högerpil ändrar tidpunkten',
   'R marks the start of a stretch of time': 'R markerar början av avsnittet',
   'Move the playhead further from this scene’s start or end.': 'Flytta spelhuvudet längre från scenens ändar.',
-  'Add a comment, or double-click the picture with a mouse': 'Lägg till en kommentar eller dubbelklicka i bilden',
   'You can edit scenes once {0} has finished.': 'Du kan redigera scener när {0} är klar.',
   'You can edit scenes once you leave comment mode.': 'Lämna kommentarsläget för att redigera scener.',
   'Only video scenes can be split.': 'Bara videoscener kan delas.',

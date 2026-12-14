@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'ಕ್ಷಣ ಬದಲಿಸಲು ಎಡ ಮತ್ತು ಬಲ ಬಾಣ',
   'R marks the start of a stretch of time': 'ಅವಧಿಯ ಆರಂಭಕ್ಕೆ R',
   'Move the playhead further from this scene’s start or end.': 'ಪ್ಲೇಹೆಡ್ ಅನ್ನು ದೃಶ್ಯದ ಆರಂಭ ಅಥವಾ ಅಂತ್ಯದಿಂದ ಇನ್ನಷ್ಟು ದೂರ ಸರಿಸಿ.',
-  'Add a comment, or double-click the picture with a mouse': 'ಕಾಮೆಂಟ್ ಸೇರಿಸಿ ಅಥವಾ ಚಿತ್ರವನ್ನು ಮೌಸ್\u200cನಿಂದ ಎರಡು ಸಲ ಕ್ಲಿಕ್ ಮಾಡಿ',
   'You can edit scenes once {0} has finished.': '{0} ಕೆಲಸ ಮುಗಿದ ಮೇಲೆ ದೃಶ್ಯ ಸಂಪಾದಿಸಬಹುದು.',
   'You can edit scenes once you leave comment mode.': 'ಕಾಮೆಂಟ್ ಮೋಡ್ ಬಿಟ್ಟ ಮೇಲೆ ದೃಶ್ಯ ಸಂಪಾದಿಸಬಹುದು.',
   'Only video scenes can be split.': 'ವೀಡಿಯೊ ದೃಶ್ಯ ಮಾತ್ರ ವಿಭಜಿಸಬಹುದು.',

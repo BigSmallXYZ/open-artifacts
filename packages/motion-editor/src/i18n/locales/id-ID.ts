@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Panah kiri dan kanan mengubah momen',
   'R marks the start of a stretch of time': 'R menandai awal rentang waktu',
   'Move the playhead further from this scene’s start or end.': 'Jauhkan penunjuk putar dari awal atau akhir adegan.',
-  'Add a comment, or double-click the picture with a mouse': 'Tambah komentar atau klik dua kali gambar',
   'You can edit scenes once {0} has finished.': 'Sunting adegan setelah {0} selesai.',
   'You can edit scenes once you leave comment mode.': 'Sunting adegan setelah keluar dari mode komentar.',
   'Only video scenes can be split.': 'Hanya adegan video yang dapat dibelah.',

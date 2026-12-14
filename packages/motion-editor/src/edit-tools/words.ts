@@ -6,8 +6,6 @@ export const ADD_SHAPE = uiText('Add shape');
 export const SPLIT_AT_PLAYHEAD = uiText('Split at playhead');
 export const SPLIT_PLACE = uiText('Move the playhead further from this scene\u2019s start or end.');
 export const DELETE_SCENE = uiText('Delete scene');
-export const COMMENT = uiText('Comment');
-export const COMMENT_TIP = uiText('Add a comment, or double-click the picture with a mouse');
 export const whileWorking = (agent: string): string => uiText('You can edit scenes once {0} has finished.', agent);
 export const WHILE_COMMENTING = uiText('You can edit scenes once you leave comment mode.');
 export const ONLY_VIDEO_SPLITS = uiText('Only video scenes can be split.');

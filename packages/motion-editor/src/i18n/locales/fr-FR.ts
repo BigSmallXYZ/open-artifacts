@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Flèches gauche et droite pour changer d’instant',
   'R marks the start of a stretch of time': 'R marque le début d’une plage',
   'Move the playhead further from this scene’s start or end.': 'Éloignez la tête de lecture du début ou de la fin de la scène.',
-  'Add a comment, or double-click the picture with a mouse': 'Ajoutez un commentaire ou double-cliquez sur l’image',
   'You can edit scenes once {0} has finished.': 'Vous pourrez modifier les scènes dès que {0} aura terminé.',
   'You can edit scenes once you leave comment mode.': 'Quittez le mode commentaire pour modifier les scènes.',
   'Only video scenes can be split.': 'Seules les scènes vidéo peuvent être scindées.',

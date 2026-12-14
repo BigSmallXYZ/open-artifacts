@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Стрілки ліворуч і праворуч змінюють мить',
   'R marks the start of a stretch of time': 'R позначає початок відрізка',
   'Move the playhead further from this scene’s start or end.': 'Перемістіть курсор далі від країв сцени.',
-  'Add a comment, or double-click the picture with a mouse': 'Додайте коментар або двічі клацніть зображення',
   'You can edit scenes once {0} has finished.': 'Сцени можна редагувати, коли {0} закінчить.',
   'You can edit scenes once you leave comment mode.': 'Вийдіть із режиму коментарів для правки сцен.',
   'Only video scenes can be split.': 'Ділити можна лише відеосцени.',

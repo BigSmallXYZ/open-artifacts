@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Стрелки влево и вправо меняют момент',
   'R marks the start of a stretch of time': 'R отмечает начало отрезка',
   'Move the playhead further from this scene’s start or end.': 'Сместите курсор дальше от краёв сцены.',
-  'Add a comment, or double-click the picture with a mouse': 'Добавьте комментарий или дважды нажмите на изображение',
   'You can edit scenes once {0} has finished.': 'Можно редактировать сцены, когда {0} закончит.',
   'You can edit scenes once you leave comment mode.': 'Для правки сцен выйдите из режима комментариев.',
   'Only video scenes can be split.': 'Можно разделять только видеосцены.',

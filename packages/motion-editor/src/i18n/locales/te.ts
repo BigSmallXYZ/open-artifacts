@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'క్షణం మార్చడానికి ఎడమ కుడి బాణాలు',
   'R marks the start of a stretch of time': 'వ్యవధి ప్రారంభానికి R',
   'Move the playhead further from this scene’s start or end.': 'ప్లేహెడ్\u200cను సన్నివేశం ప్రారంభం లేదా ముగింపు నుండి ఇంకా దూరం జరపండి.',
-  'Add a comment, or double-click the picture with a mouse': 'వ్యాఖ్య జోడించండి లేదా చిత్రంపై మౌస్\u200cతో రెండుసార్లు క్లిక్ చేయండి',
   'You can edit scenes once {0} has finished.': '{0} పని పూర్తయ్యాక సన్నివేశాలు సవరించవచ్చు.',
   'You can edit scenes once you leave comment mode.': 'వ్యాఖ్య మోడ్ నుండి బయటకు వచ్చాక సన్నివేశాలు సవరించవచ్చు.',
   'Only video scenes can be split.': 'వీడియో సన్నివేశాలే విభజించవచ్చు.',

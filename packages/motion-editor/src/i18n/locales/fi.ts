@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Vasen ja oikea nuoli vaihtavat hetkeä',
   'R marks the start of a stretch of time': 'R merkitsee aikavälin alun',
   'Move the playhead further from this scene’s start or end.': 'Siirrä toistopää kauemmas kohtauksen päistä.',
-  'Add a comment, or double-click the picture with a mouse': 'Lisää kommentti tai kaksoisnapsauta kuvaa',
   'You can edit scenes once {0} has finished.': 'Voit muokata kohtauksia, kun {0} on valmis.',
   'You can edit scenes once you leave comment mode.': 'Poistu kommenttitilasta muokataksesi kohtauksia.',
   'Only video scenes can be split.': 'Vain videokohtauksia voi jakaa.',

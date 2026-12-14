@@ -38,13 +38,11 @@ export function focusLater(target: () => HTMLElement | null, still: () => boolea
   return off;
 }
 
-/** The comment mode button: turning comment mode on from it moves the focus on to the picture. */
-export const COMMENT_BUTTON = '[data-comment-button]';
-
-/** Where the focus should go from when comment mode comes on: `undefined` to leave it, else the element it may leave (null: none). */
+/**
+ * Where the focus should go from when comment mode comes on: `undefined` to leave it, else the element it may leave
+ * (null: none). Comment mode comes on from the Shell's button or C: the focus moves on to the picture only from nowhere.
+ */
 export function focusFrom(doc: Document): Element | null | undefined {
   if (!doc.hasFocus()) return undefined;
-  if (nothingFocused(doc)) return null;
-  const button = doc.activeElement?.closest(COMMENT_BUTTON);
-  return button === null || button === undefined ? undefined : doc.activeElement;
+  return nothingFocused(doc) ? null : undefined;
 }

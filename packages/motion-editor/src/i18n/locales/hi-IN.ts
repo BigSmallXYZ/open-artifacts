@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'बाएँ और दाएँ तीर से पल बदलें',
   'R marks the start of a stretch of time': 'R से अवधि की शुरुआत चिह्नित करें',
   'Move the playhead further from this scene’s start or end.': 'प्लेहेड को दृश्य के सिरों से थोड़ा और दूर रखें।',
-  'Add a comment, or double-click the picture with a mouse': 'टिप्पणी जोड़ें या तस्वीर पर डबल क्लिक करें',
   'You can edit scenes once {0} has finished.': '{0} का काम पूरा होने पर दृश्य बदल सकते हैं।',
   'You can edit scenes once you leave comment mode.': 'टिप्पणी मोड से निकलकर दृश्य बदल सकते हैं।',
   'Only video scenes can be split.': 'सिर्फ़ वीडियो दृश्य बाँट सकते हैं।',

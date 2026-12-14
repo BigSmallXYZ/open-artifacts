@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'ક્ષણે ફેરફાર માટે ડાબું કે જમણું તીર',
   'R marks the start of a stretch of time': 'સમયગાળાની શરૂઆત માટે R',
   'Move the playhead further from this scene’s start or end.': 'પ્લેહેડને દૃશ્યના બંને છેડાથી વધુ દૂર ખસેડો.',
-  'Add a comment, or double-click the picture with a mouse': 'ટિપ્પણી ઉમેરો કે ચિત્ર પર માઉસથી ડબલ ક્લિક કરો',
   'You can edit scenes once {0} has finished.': '{0}નું કામ પત્યા પછી દૃશ્યો સંપાદિત કરી શકશો.',
   'You can edit scenes once you leave comment mode.': 'ટિપ્પણી મોડમાંથી નીકળ્યા પછી દૃશ્યો સંપાદિત કરી શકશો.',
   'Only video scenes can be split.': 'માત્ર વિડિયો દૃશ્યોના ભાગ કરી શકાય.',

@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'ลูกศรซ้ายขวาเปลี่ยนเวลา',
   'R marks the start of a stretch of time': 'R ทำเครื่องหมายต้นช่วง',
   'Move the playhead further from this scene’s start or end.': 'เลื่อนหัวเล่นให้ไกลจากต้นหรือท้ายฉาก',
-  'Add a comment, or double-click the picture with a mouse': 'เพิ่มความเห็นหรือดับเบิลคลิกภาพ',
   'You can edit scenes once {0} has finished.': 'แก้ไขฉากได้เมื่อ {0} ทำงานเสร็จ',
   'You can edit scenes once you leave comment mode.': 'แก้ไขฉากได้เมื่อออกจากโหมดความคิดเห็น',
   'Only video scenes can be split.': 'แบ่งได้เฉพาะฉากวิดีโอ',

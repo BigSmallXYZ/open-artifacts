@@ -1039,7 +1039,6 @@ export default {
   'Left and Right arrow change the moment': 'Kaliwa at kanang arrow para palitan ang sandali',
   'R marks the start of a stretch of time': 'R para markahan ang simula',
   'Move the playhead further from this scene’s start or end.': 'Ilayo ang playhead sa simula o dulo ng eksena.',
-  'Add a comment, or double-click the picture with a mouse': 'Magdagdag ng komento o i-double click ang larawan',
   'You can edit scenes once {0} has finished.': 'Ma-e-edit ang mga eksena kapag tapos na si {0}.',
   'You can edit scenes once you leave comment mode.': 'Ma-e-edit ang mga eksena kapag umalis sa mode ng komento.',
   'Only video scenes can be split.': 'Mga eksena ng video lang ang mahahati.',
