@@ -1004,6 +1004,21 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       viewUrl: (id) => this.viewUrl(id),
       libraryFolder: (id) => this.folders.get(id) !== null,
       folderPathOf: (id) => this.folders.pathOf(this.store.get(id)?.folderId),
+      libraryFolders: () => {
+        const all = this.folders.list();
+        const nodes = this.folders.artifactNodes();
+        return all.map((record) => {
+          const view = this.folders.view(record, all, nodes);
+          return { id: record.id, name: record.name, path: this.folders.pathOf(record.id)?.path ?? record.name, parent: view.parentId, shared: view.shared };
+        });
+      },
+      // As `folders.move` from an agent's session: never previewed, never sent (what joins a shared folder waits).
+      moveToFolder: (id, to, from) => {
+        const before = this.folders.liveId(this.store.get(id)?.folderId);
+        const { moved } = this.folders.moveArtifact(id, to, from);
+        this.folderShares.personChanged([before, to], { agent: true });
+        return { moved };
+      },
       created: (record) => this.folderShares.created(record),
       descriptionOf: (record) => this.pageMetaOf(record)?.description ?? null,
       snapshotLink: (record) => this.shares.snapshotLink(record),

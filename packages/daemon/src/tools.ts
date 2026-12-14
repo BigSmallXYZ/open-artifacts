@@ -16,7 +16,9 @@ import {
   ARTIFACTS_LOCATIONS,
   COMMENT_HEADER,
   DATA_ACTIONS,
+  FOLDER_ERRORS,
   FOLDER_ID,
+  LIBRARY_TOP,
   OpenArtifactsError,
   REQUEST_HEADER,
   SHELL_PARAMS,
@@ -384,6 +386,35 @@ function autoNote(host: string | null): string {
   return `This artifact is being published to ${host ?? 'the default site'} by itself, in the background: view_url is this computer's address until that finishes, then its web address (a later result's view_url, or Artifact {action: "read"}). Nothing for you to do.`;
 }
 
+/** One library folder as `Artifact list {scope: "folders"}` gives it: `path` is its names from the top, as `library_folder`'s. */
+export interface LibraryFolderEntry {
+  id: string;
+  name: string;
+  path: string;
+  parent: string | null;
+  /** Shared beyond this person (to a site, from this computer). */
+  shared: boolean;
+}
+
+/**
+ * `library_folder` or `from` as `Artifact move` takes it: `top` is the top level (`null`), else a folder id. A value
+ * that is neither is `invalid_argument`; whether the folder is there is the caller's to check.
+ */
+export function libraryPlaceOf(value: unknown, name: 'library_folder' | 'from'): string | null {
+  if (value === LIBRARY_TOP) return null;
+  if (typeof value === 'string' && FOLDER_ID.test(value)) return value;
+  throw new OpenArtifactsError('invalid_argument', `${name} is a library folder id (fld_..., from Artifact {action: "list", scope: "folders"}) or "top" for the top level.`, {
+    fix: 'Artifact {action: "list", scope: "folders"} lists the folders with their ids and paths.',
+  });
+}
+
+/** The refusal of `library_folder` on a write: filing an artifact that exists is `move`. */
+export function libraryFolderOnWrite(): OpenArtifactsError {
+  return new OpenArtifactsError('invalid_argument', 'publish with url writes files and does not file the artifact: it takes no library_folder. Nothing was written.', {
+    fix: 'Write without library_folder, and file the artifact with Artifact {action: "move", url, library_folder}.',
+  });
+}
+
 /** `library_folder` in a listed artifact: the library folder it is filed in (id and path of names), when it is in one. */
 function libraryFolderField(of: { id: string; path: string } | null): { library_folder?: { id: string; path: string } } {
   return of ? { library_folder: of } : {};
@@ -404,6 +435,13 @@ export interface ToolsOptions {
   libraryFolder?: (id: string) => boolean;
   /** The library folder an artifact is filed in, as its id and path of names (`Artifact list` says it), or `null`. */
   folderPathOf?: (id: string) => { id: string; path: string } | null;
+  /** The library's folders, as `Artifact list {scope: "folders"}` gives them. */
+  libraryFolders?: () => LibraryFolderEntry[];
+  /**
+   * Files an artifact in a library folder (`null`: the top level) as an agent's move does (`folders.move` from an
+   * agent's session: never previewed, never sent). With `from`, refused (`moved_elsewhere`) when it is elsewhere now.
+   */
+  moveToFolder?: (id: string, to: string | null, from: string | null | undefined) => { moved: boolean };
   /** A new artifact was made (folders that follow its source file it or suggest it, `folder-shares.ts`). */
   created?: (record: ArtifactRecord) => void;
   /**
@@ -696,10 +734,14 @@ export class Tools {
       case 'publish':
         if (args.url) {
           this.allow(caller, 'modify', 'Artifact publish with url');
+          if (args.library_folder !== undefined) throw libraryFolderOnWrite();
           return this.write(args, caller);
         }
         this.allow(caller, 'create', 'Artifact publish with type_url');
         return this.create(args, caller);
+      case 'move':
+        this.allow(caller, 'modify', 'Artifact move');
+        return this.moveToFolder(args, caller);
       case 'read':
         return this.read(args, caller);
       case 'open':
@@ -945,7 +987,11 @@ export class Tools {
     if (scope === 'types') {
       return { types: this.o.types.list(caller.workspace).map((t) => ({ ...this.typeSummary(t), enabled: t.enabled })), note: TYPE_TEXT_NOTE };
     }
-    if (scope !== 'mine' && scope !== 'all') throw new OpenArtifactsError('invalid_argument', 'scope: mine, all or types.');
+    if (scope === 'folders') {
+      const folders = this.o.libraryFolders?.() ?? [];
+      return { folders, ...(!folders.length ? { next: 'The library has no folders. Only the person makes them, or asks you to.' } : {}) };
+    }
+    if (scope !== 'mine' && scope !== 'all') throw new OpenArtifactsError('invalid_argument', 'scope: mine, all, types or folders.');
     const typeId = args.type === undefined || args.type === '' ? null : typeIdOf(args.type);
     if (args.type && !typeId) throw new OpenArtifactsError('invalid_argument', 'type: a type id or open-artifacts://type/<id>.');
     const query = String(args.query ?? '').trim().toLowerCase();
@@ -1155,6 +1201,35 @@ export class Tools {
     return `${this.hostNote(type, record, actions, opening, caller)}\n\n---\n\n${body ?? `(The type ${type.id} has no SKILL.md: ${type.description})`}`;
   }
 
+  /** `Artifact move`: files the artifact in a library folder, or at the top level (`top`). */
+  private moveToFolder(args: ArtifactArgs, caller: SessionRef): ToolCallResult {
+    const record = this.o.store.require(args.url);
+    // In a workspace-confined daemon, only an artifact whose folder is in the caller's workspace.
+    this.artifactFiles(record, caller);
+    const to = libraryPlaceOf(args.library_folder, 'library_folder');
+    if (to !== null && !this.o.libraryFolder?.(to)) throw this.noLibraryFolder(to);
+    const from = args.from === undefined ? undefined : libraryPlaceOf(args.from, 'from');
+    if (!this.o.moveToFolder) throw new OpenArtifactsError('unsupported', 'This library has no folders.');
+    let moved: boolean;
+    try {
+      ({ moved } = this.o.moveToFolder(record.id, to, from));
+    } catch (error) {
+      if (!(error instanceof OpenArtifactsError) || error.code !== FOLDER_ERRORS.movedElsewhere) throw error;
+      const now = this.o.folderPathOf?.(record.id) ?? null;
+      throw new OpenArtifactsError(FOLDER_ERRORS.movedElsewhere, `It is not where from says: it is ${now ? `in ${now.path} (${now.id})` : 'at the top level'} now. Nothing moved.`, {
+        current: { library_folder: now },
+        fix: 'Tell the person where it is, and move it only if they still want it moved.',
+      });
+    }
+    return { url: artifactUrl(record.id), library_folder: this.o.folderPathOf?.(record.id) ?? null, moved };
+  }
+
+  private noLibraryFolder(value: unknown): OpenArtifactsError {
+    return new OpenArtifactsError('not_found', `No library folder ${JSON.stringify(value)}: library_folder is a folder of the library page (fld_...), not a folder on disk (that is folder).`, {
+      fix: 'Artifact {action: "list", scope: "folders"} lists the folders; leave library_folder out unless the person named one.',
+    });
+  }
+
   /**
    * The library folder a create files the new artifact in (`library_folder`), checked before anything is made: `null`
    * when none was given, `not_found` for an id the library has no folder of.
@@ -1162,9 +1237,7 @@ export class Tools {
   private libraryFolderOf(value: unknown): string | null {
     if (value === undefined || value === null) return null;
     if (typeof value === 'string' && FOLDER_ID.test(value) && this.o.libraryFolder?.(value)) return value;
-    throw new OpenArtifactsError('not_found', `No library folder ${JSON.stringify(value)}: library_folder is a folder of the library page (fld_...), not a folder on disk (that is folder).`, {
-      fix: 'Leave library_folder out unless the person or the prompt gave you a library folder id; the artifact then goes to the top level of the library.',
-    });
+    throw this.noLibraryFolder(value);
   }
 
   private async create(args: ArtifactArgs, caller: SessionRef): Promise<ToolCallResult> {

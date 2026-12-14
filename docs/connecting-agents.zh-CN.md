@@ -513,7 +513,10 @@ HTTP 的 MCP）。它以批准它的那个人的身份、带着那个人的角�
 
 能做和不能做的：站点上不生成图片。`Artifact {action: "call", name: "snapshot"}` 返回一个 5 分钟内有效的只读页面地址
 （`page_url`，1440×900），给能自己打开页面的客户端用。导出和 PDF 需要某个人的浏览器或一台连接着的电脑。浏览器里的客户端
-必须从应用源，或 `OA_MCP_ORIGINS` 里列出的源发起调用。
+必须从应用源，或 `OA_MCP_ORIGINS` 里列出的源发起调用。作品库文件夹：`list` 给出每个作品的 `library_folder`（路径只由这个人
+看得到的文件夹组成），`scope: "folders"` 的 `list` 列出这个人的文件夹，`move` 把他自己的一件作品放进文件夹或移回最上层
+（创建时也接受 `library_folder`）。移进或移出分享给别人的文件夹会改变谁能打开作品，所以会被拒绝（`not_granted`），由这个人
+在站点上用**移动到**来做（[站点上的文件夹](library.zh-CN.md#在站点上的文件夹)）。agent 不会在那里新建、重命名、删除或分享文件夹。
 
 人们发布到站点的类型：`Artifact {action: "list", scope: "types"}` 和 `quickstart` 会在内置类型旁边列出这个人能列出的
 已发布类型，每个都带 `source: "site"`、`published_by`、`version` 和 `third_party_notice`；用它的 `type_url` 调 `publish`
