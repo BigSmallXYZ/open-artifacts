@@ -19,6 +19,8 @@
 
 import { pointAt } from '../page/point.ts';
 export const ROOT_ID = 'dash-root';
+/** The store document a comment is about: the page, which the agent changes. */
+export const PAGE_FILE = 'files/index.html';
 
 /** Elements a person names by what they are, whatever their style. */
 const NAMED_TAGS = new Set([
@@ -158,7 +160,8 @@ function isChart(el: Element): boolean {
   return el.querySelector('svg, canvas') !== null;
 }
 
-function kindOf(el: Element, root: Element, win: Window): string {
+/** What a person calls an element (English): Page, Heading, Chart, Table, Value, Card, Section, Text, …. */
+export function kindOf(el: Element, root: Element, win: Window): string {
   if (el === root) return 'Page';
   const tag = tagOf(el);
   if (/^h[1-6]$/.test(tag) || el.getAttribute('role') === 'heading') return 'Heading';
@@ -202,9 +205,14 @@ function textOf(el: Element): string {
   return typeof shown === 'string' ? shown : (el.textContent ?? '');
 }
 
-function nameOf(el: Element, kind: string): string {
+/** An element's own name: its heading, caption, label or text, as {@link kindOf} reads it. */
+export function nameOf(el: Element, kind: string): string {
   const aria = squash(el.getAttribute('aria-label'));
   if (aria !== '') return aria;
+  // A tab panel, or anything else named by another element (`aria-labelledby`): that element's words ("Counts").
+  const labelledBy = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean);
+  const named = squash(labelledBy.map((id) => el.ownerDocument.getElementById(id)?.textContent ?? '').join(' '));
+  if (named !== '') return named;
   switch (kind) {
     case 'Page':
       return '';

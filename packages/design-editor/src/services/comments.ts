@@ -7,7 +7,9 @@
  *
  * Comment mode (the Shell's Comments button or C) turns
  * presses on the canvas into new threads: a click on an element, an
- * artboard, a note or the empty canvas, or a drag that draws an area.
+ * artboard, a note or the empty canvas, or a drag that draws an area. Its
+ * toolbar also draws marks that are posted with a comment, in an artboard's
+ * own pixels or the canvas's (services/annotate.ts).
  * Commenters can comment and viewers only read.
  */
 
@@ -55,6 +57,7 @@ import { glideTo, viewportSize } from './viewport.ts';
 import { exitPrototype, setScreenFit, shownBoards, shownNotes } from './prototype.ts';
 import { anchorOnScreen } from '../lib/prototype-screens.ts';
 import { leadMember } from '../lib/selection.ts';
+import { designAnnotate, designPlace } from './annotate.ts';
 
 export { openCount };
 
@@ -65,6 +68,10 @@ export const designComments = createComments<DesignAnchor>({
   label: (anchor) => labelOf(anchor),
   detail: (anchor) => anchorDetail(liveRow(anchor)),
   location: (anchor) => locationOf(anchor),
+  // The element (or artboard, note, area) and the pixels it is measured in, in the shape every type shares.
+  place: (anchor) => designPlace(anchor),
+  // Comment mode draws on an artboard or the canvas (services/annotate.ts).
+  annotate: designAnnotate(),
   state: (anchor) => resolveNow(anchor).state,
   stateNote: (state) => (state === 'detached' ? uiText('The element this was on is gone; shown on its artboard.') : state === 'orphaned' ? uiText('What this was on has been deleted.') : null),
   reveal: (anchor) => revealAnchor(anchor),
@@ -254,6 +261,12 @@ export function anchorAt(world: { x: number; y: number }): DesignAnchor {
     return boardAnchor(page, path, local);
   }
   return border ?? { kind: 'point', page, x: Math.round(world.x), y: Math.round(world.y) };
+}
+
+/** The anchor of a rendered instance of element `tid` of an artboard, whose box is `box` (artboard px). */
+export function elementAnchorAt(page: string | null, board: string, tid: number, instance: number, model: ReturnType<typeof templateOf>, box: Rect | null): DesignAnchor {
+  const element = model.elements[tid]!;
+  return elementAnchor({ page, board, tid, path: elementPath(model, element), model, box, row: rowAt(board, tid, instance) });
 }
 
 /** Capture the geometry and description at release; a later layout only moves the pin and outline. */

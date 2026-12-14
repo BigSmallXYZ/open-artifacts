@@ -17,6 +17,11 @@
  * With a mouse, a bar too wide for the window first shortens Ask to its
  * icon, then folds tools from Stickers back to Hand into More tools. On a
  * narrow touch screen the bar scrolls instead.
+ *
+ * In comment mode the board's tools give way to the annotation tools (the
+ * editor kit's `AnnotateToolbar`): marks are comment data, not board items,
+ * so the two bars never show together. Leaving comment mode brings the
+ * board's bar back with the tool that was in hand.
  */
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
@@ -45,7 +50,8 @@ import { focusTrayOnOpen } from './Tray.tsx';
 import { JumpBack } from './JumpChrome.tsx';
 import { ShapesButton, ShapesTray } from './ShapesChoices.tsx';
 import { StickerPicker } from './StickerPicker.tsx';
-import { FoldDivider, FoldGroup, FoldToolbar } from '@openartifactsai/editor-kit/react';
+import { AnnotateToolbar, FoldDivider, FoldGroup, FoldToolbar } from '@openartifactsai/editor-kit/react';
+import { boardComments } from '../collab/comments.ts';
 import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromePopover, Tip, TipGroup, ToolButton } from './chrome.tsx';
 import { pickWhilePainting } from '../services/drawing-paint.ts';
 import { useDrawingPaint } from '../state/drawing-paint.ts';
@@ -66,8 +72,23 @@ function pickFromButton(next: ToolPick): void {
   state.pick(next);
 }
 
-/** The foot of the board: the tray (when a tool has one) above the tool bar. */
+/** The foot of the board: the tray (when a tool has one) above the tool bar; in comment mode, the annotation tools. */
 export function BoardFoot() {
+  const commenting = useTool((state) => state.commentMode);
+  const marking = commenting && boardComments.annotate !== undefined && boardComments.canComment();
+  return marking ? <AnnotateFoot /> : <BoardToolsFoot />;
+}
+
+/** The annotation tools where the board's bar was. */
+function AnnotateFoot() {
+  return (
+    <div className="wb-annotate-foot" data-wb-chrome="" data-wb-region="toolbar">
+      <AnnotateToolbar comments={boardComments} className="pointer-events-none flex w-full justify-center" />
+    </div>
+  );
+}
+
+function BoardToolsFoot() {
   const tool = useTool((state) => state.tool);
   const phone = useNarrowTouch();
   const touch = useCoarsePointer() || phone;

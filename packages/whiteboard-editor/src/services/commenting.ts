@@ -18,7 +18,7 @@ import { create } from 'zustand';
 import { isComposingKey } from '@openartifactsai/ui/keys';
 import { arrowBoundsBox, boardPointTarget, commentAreaCover, elementBounds, type BoardElement, type Box, type ElementId } from '@openartifactsai/whiteboard-core';
 import { surfaceRef } from '../canvas/surface.ts';
-import { areaCommentDraft, boardComments, itemCommentDraft, pointCommentDraft, useCommentDrag, useComments } from '../collab/comments.ts';
+import { areaCommentDraft, boardComments, itemCommentDraft, leaveCommentMode, pointCommentDraft, useCommentDrag, useComments } from '../collab/comments.ts';
 import { currentPickedWords } from '../collab/word-pick.ts';
 import { describeElement } from '../elements/describe.ts';
 import { focusBoardHome } from '../elements/embed-control.ts';
@@ -408,7 +408,7 @@ export function commentModeEnter(event: Pick<KeyboardEvent, 'altKey' | 'shiftKey
 /** Forgets the first Return when the selection or comment mode changes. */
 export function installCommentModeKeys(): () => void {
   const stops = [
-    setCommentModeKeys({ enter: commentModeEnter, closeOpen: closeOpenComment }),
+    setCommentModeKeys({ enter: commentModeEnter, closeOpen: closeOpenComment, leave: leaveCommentMode, marking: () => boardComments.annotate?.pending() ?? false }),
     useSelection.subscribe((state, previous) => {
       if (state.ids !== previous.ids) disarm();
     }),

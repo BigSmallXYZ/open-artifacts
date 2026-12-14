@@ -2,6 +2,9 @@
  * The requested UI language is independent of the document in each artboard.
  * A host can supply its own strings, or just name the language it wants.
  */
+
+import { setKitLanguage } from '@openartifactsai/editor-kit/language';
+
 export const languages = [
   'da', 'de-DE', 'es-419', 'es-ES', 'fi', 'fr-FR', 'hi-IN', 'id-ID', 'it-IT', 'ja-JP', 'ko-KR',
   'nb', 'nl', 'pt-BR', 'ru', 'sv', 'th', 'tr', 'uk', 'vi', 'zh-Hans', 'zh-Hant',
@@ -121,6 +124,8 @@ export async function loadLanguage(): Promise<void> {
     const response = await fetch(`./locales/${lang}.json`, { signal, credentials: 'same-origin' });
     return response.ok ? response.json() : null;
   });
+  // The shared comment views and annotation tools speak the editor's language.
+  setKitLanguage({ uiText: (text) => uiText(text), uiFormat, uiLocale: (fallback = 'en-US') => (active === english ? fallback : active.lang) });
   document.documentElement.lang = active.lang;
   document.title = uiText('Design');
 }

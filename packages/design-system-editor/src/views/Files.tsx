@@ -26,6 +26,7 @@ import { useTransfer } from '../services/transfer.ts';
 import { rowMenu, type Point } from './row-menu.ts';
 import { ContextMenu, PageHeader, counted } from './common.tsx';
 import { titleWhenCut } from '../lib/cut-title.ts';
+import { serializeAnchor } from '../lib/comment-anchors.ts';
 
 /** What the tree's rows do: select (with ⌘/Ctrl or Shift, several) and open a context menu. */
 interface TreeActions {
@@ -176,7 +177,7 @@ function FileView({ path }: { path: string }) {
   const generated = isGenerated(path);
   const authored = isAuthoredTokenFile(path, text);
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" data-comment-item={serializeAnchor({ kind: 'file', name: path })}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h2 className="min-w-0 flex-1 basis-28 truncate font-mono text-[13px] text-fg">{path}</h2>
         {entry ? <span className="text-[11px] text-fg-subtle">{uiFormat`${entry.size.toLocaleString(document.documentElement.lang || undefined)} bytes`}</span> : <span className="text-[11px] text-warning">{uiText('not saved yet')}</span>}

@@ -1987,7 +1987,7 @@ type Any = any;
         views.close();
         return { opened: false };
       }
-      views.compose(a.anchor, a.at, typeof a.label === 'string' ? a.label : undefined, typeof a.detail === 'string' ? a.detail : undefined);
+      views.compose(a.anchor, a.at, typeof a.label === 'string' ? a.label : undefined, typeof a.detail === 'string' ? a.detail : undefined, placeArg(a.place));
       return { opened: true };
     }
     if (method === 'open') {
@@ -2023,11 +2023,25 @@ type Any = any;
     moves.delete(m.n);
     if (!id || m.refused || m.anchor === undefined) return;
     try {
-      await cap('comments', 'move', { threadId: id, anchor: m.anchor, ...(typeof m.label === 'string' ? { label: m.label } : {}), ...(typeof m.detail === 'string' ? { detail: m.detail } : {}) }, true);
+      const place = placeArg(m.place);
+      await cap('comments', 'move', { threadId: id, anchor: m.anchor, ...(typeof m.label === 'string' ? { label: m.label } : {}), ...(typeof m.detail === 'string' ? { detail: m.detail } : {}), ...(place ? { place } : {}) }, true);
     } catch (error) {
       toast((error as Any)?.message || 'Could not move the comment.');
     }
     void refreshThreads();
+  }
+
+  /**
+   * Where the page says a comment is (`place`: the thing it is on and the page's space, for the agent), passed on as
+   * data: the server checks it and keeps only what is well formed. Absent from an older page, and over 8 KB dropped.
+   */
+  function placeArg(value: unknown): Any {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+    try {
+      return JSON.stringify(value).length <= 8192 ? value : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   function boundedCommentText(value: unknown, maxBytes: number): string | undefined {

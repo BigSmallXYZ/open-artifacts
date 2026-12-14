@@ -1916,6 +1916,10 @@ export function createSheetController(workbook: OpenedWorkbook, browser: Browser
       return pageViewOf(stateAskingAgent, reads, workbook.refusalOfEveryEdit(), false);
     },
     getView,
+    drawnPage() {
+      getView();
+      return { state: viewCache?.drawn ?? state, reads: viewCache?.reads ?? reads };
+    },
     whatColorPickerShows: () => colorPickerChoicesOf(state, reads),
     widthInUse: () => placedViewEdgesOf(showSheetPointedIn(state, reads), reads),
     nameFlagsByPointer(pointer) {
@@ -2584,6 +2588,8 @@ export interface SheetController {
   onAgentAskedUnderAt(listener: AgentAskedUnderAtListener): () => void;
   viewOnceEntryUnderAtIsDropped(): PageView | null;
   getView(): PageView;
+  /** The page as it is drawn now (with a glide yet to go applied) and the reads it is drawn from. */
+  drawnPage(): { state: PageState; reads: ReadsWithTextMeasurer };
   whatColorPickerShows(): ColorPickerChoices;
   /** The edges of what is in use on the sheet on show, placed views included. */
   widthInUse(): ReturnType<typeof placedViewEdgesOf>;

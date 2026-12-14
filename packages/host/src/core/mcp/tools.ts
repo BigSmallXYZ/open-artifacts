@@ -42,6 +42,7 @@ import {
   PAGE_CONTENT_NOTICE,
   PUBLISH_FILES_FIX,
   publishFilesOfList,
+  ANNOTATION_DIR,
   findCommentThread,
   requestBlock,
   RESERVED_ACTIONS,
@@ -291,7 +292,7 @@ function lastActivity(thread: AgentThread): number {
 }
 
 /** Whether a path is one the agent should hear about when someone else changes it. */
-const watched = (path: string): boolean => !path.startsWith('history/') && path !== 'comments.json';
+const watched = (path: string): boolean => !path.startsWith('history/') && path !== 'comments.json' && !path.startsWith(`${ANNOTATION_DIR}/`);
 
 /** The text of one artifact's wakes, as the agent reads it (`wakeMessage`'s blocks with a footer for the host). */
 export function wakeText(artifact: Pick<ArtifactRow, 'id' | 'title'>, viewUrl: string, wakes: readonly OutboxRecord[]): string | null {

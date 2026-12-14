@@ -11,6 +11,7 @@
  * most every two minutes (`REGION_HINT_GAP_MS`), and not once F6 has been used.
  */
 
+import { focusAnnotateToolbar } from '@openartifactsai/editor-kit';
 import { useBoard } from '../state/board.ts';
 import {
   BOARD_REGION_ORDER,
@@ -118,6 +119,8 @@ export function installRegions(): () => void {
     knowsF6 = true;
     if (region === undefined) return;
     const root = roots.get(region)!;
+    // In comment mode the annotation toolbar stands in for the tools: the keyboard goes to its one Tab stop.
+    if (focusAnnotateToolbar(root)) return;
     const remembered = last.get(region);
     const target = remembered !== undefined && inRegion(region, root, remembered) && shown(remembered) ? remembered : entryOf(region, root);
     if (target === undefined) return;

@@ -105,7 +105,7 @@ function TokenRow({ family, visual, token, editable }: { family: string; visual:
           <Picture visual={visual} value={preview === null ? token.value : `${preview}${unit}`} />
         </div>
       )}
-      <div className="ds-scale-title flex min-w-0 items-center gap-1" dir="ltr">
+      <div data-row-words="" className="ds-scale-title flex min-w-0 items-center gap-1" dir="ltr">
         <span onPointerEnter={(event) => titleWhenCut(event.currentTarget)} className="truncate font-mono text-[13px] text-fg">--{token.name}</span>
         <CommentBadge focus={{ kind: 'token', family, name: token.name }} />
       </div>

@@ -248,4 +248,23 @@ describe('comments adapter hooks', () => {
     fake.change([]);
     assert.equal(comments.store.getState().threads.length, 1, 'changes after stop are ignored');
   });
+
+  it('starts threads the editor’s own way when the adapter has one, marks and their words included', async () => {
+    const posted: Array<{ anchor: string; text: string; detail?: string; marks?: number }> = [];
+    const comments = createComments(
+      adapter({
+        create: async (anchor, text, options) => {
+          posted.push({ anchor, text, ...(options?.detail ? { detail: options.detail } : {}), ...(options?.annotation ? { marks: options.annotation.marks.length } : {}) });
+          return anchor !== 'refused';
+        },
+      }),
+    );
+    const fake = fakeCapability([]);
+    await comments.start(fake.capability);
+    const annotation = { version: 1 as const, space: { kind: 'doc', unit: 'px' }, frame: { x: 0, y: 0, w: 10, h: 10 }, marks: [{ kind: 'rect' as const, color: '#e5484d', width: 4, x1: 0, y1: 0, x2: 10, y2: 10 }] };
+    assert.equal(await comments.create('A', '', { annotation, detail: '1. red box' }), true);
+    assert.equal(await comments.create('refused', 'hi'), false);
+    assert.deepEqual(posted, [{ anchor: 'A', text: '', detail: '1. red box', marks: 1 }, { anchor: 'refused', text: 'hi' }]);
+    assert.deepEqual(fake.calls, [], 'the capability is not written to by the kit');
+  });
 });

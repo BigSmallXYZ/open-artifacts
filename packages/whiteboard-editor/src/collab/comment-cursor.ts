@@ -3,11 +3,14 @@
  * ringed so it reads on any board. While a new comment is being written,
  * a mouse click there gives back the plain arrow, so the pointer does not
  * sit on the comment box; moving away or scrolling brings the bubble back.
+ * With an annotation tool in hand it is that tool's (a crosshair, the text
+ * caret), and over a mark of the comment being written, moving or
+ * resizing it.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Point } from '../lib/camera.ts';
-import { useComments } from './comments.ts';
+import { boardComments, useAnnotateCursor, useComments } from './comments.ts';
 import { useMyColor } from './hooks.ts';
 
 /** Screen pixels the pointer moves from a click before the bubble comes back. */
@@ -60,5 +63,9 @@ export function useCommentCursor(commenting: boolean): string {
     return () => done.abort();
   }, [commenting, writing]);
   const bubble = useMemo(() => commentCursor(color), [color]);
+  const marks = useAnnotateCursor((state) => state.cursor);
+  const tool = boardComments.annotate?.store((state) => state.tool) ?? 'pick';
+  if (commenting && tool !== 'pick') return tool === 'text' ? 'text' : 'crosshair';
+  if (commenting && marks !== null) return marks;
   return commenting && writing && resting ? 'default' : bubble;
 }

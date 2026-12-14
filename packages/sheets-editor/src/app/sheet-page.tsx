@@ -1,4 +1,5 @@
 import { DEFAULT_TOAST_TIMEOUT_MS, useToasts } from '../kit/toast.tsx';
+import { focusAnnotateToolbar } from '@openartifactsai/editor-kit';
 import { isComposingKey } from '@openartifactsai/ui/keys';
 import { insertIntoTextSelection, textCaretAfterKey, type TextSelection } from '../editor/text-caret.ts';
 import { WaitOnPersonContext } from '../kit/wait-on-person.ts';
@@ -154,6 +155,7 @@ import {
   ColumnButtonsShownContext,
   USE_HIDDEN_CELL_TEXT,
 } from '../grid/grid-drawing.tsx';
+import { registerMarkingGrid } from '../comments/annotate.ts';
 import { pointInZoomedElement, unzoomLength, boxOnScreen, clampZoom, zoomToFit, zoomForFitting, withFitZoom, zoomedStyle, useZoom, zoomToFitWidth, cellsWidthWithMargins } from '../grid/zoom.ts';
 import { sheetMessages } from '../i18n/sheet-messages.ts';
 import { CHARTS_ALWAYS_KEPT } from '../charts/agent-edits.ts';
@@ -1352,6 +1354,27 @@ export function SheetsPage({
   });
   let canEndCommentMode = React.useCallback(() => commentsOfHost.canEndMode(), [commentsOfHost]);
   useCommentMode(store, cellsRef, canEndCommentMode, noCommentButton);
+  // The cells the annotation tools draw on, while this page shows the workbook comments are on (not an earlier version).
+  let hasCommentsLayer = commentsLayer !== null;
+  React.useEffect(
+    () =>
+      hasCommentsLayer
+        ? registerMarkingGrid({
+            controller: store,
+            cells: () => cellsRef.current,
+            zoom: () => gridZoom.now(),
+            subscribe(listener) {
+              let stopView = store.subscribe(listener);
+              let stopZoom = gridZoom.subscribe(() => listener());
+              return () => {
+                stopView();
+                stopZoom();
+              };
+            },
+          })
+        : undefined,
+    [store, gridZoom, hasCommentsLayer],
+  );
   let commentCornerKeyAtTarget = ({ target }: Pick<Event, 'target'>) =>
     store.getView().mode.kind === 'navigating' ? commentCornerKeyOf(target) : null;
   let mousePointOverCellsRef = React.useRef<Pick<MouseEvent, 'clientX' | 'clientY'> | null>(null);
@@ -1450,7 +1473,8 @@ export function SheetsPage({
           ),
         undoOfTurn: () => focusFirstMatching(undoOfTurnCard, 'button'),
         waysIn: () => focusFirstControl(footNoticeRef.current),
-        formatTools: () => focusFirstControl(versionBarRef.current) || focusFirstControl(formatToolsRef.current ?? readerBarRef.current),
+        // In comment mode the annotation toolbar takes the formatting bar's place.
+        formatTools: () => focusAnnotateToolbar(cellsRef.current?.ownerDocument) || focusFirstControl(versionBarRef.current) || focusFirstControl(formatToolsRef.current ?? readerBarRef.current),
         toasts: () =>
           focusFirstMatching(
             cellsRef.current?.ownerDocument.querySelector(TOAST_SELECTOR) ?? null,

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LOOK_CONTROLS, MOVEMENT_CONTROLS } from '@openartifactsai/motion-core';
+import { ANNOTATE_WORDS } from '@openartifactsai/editor-kit';
 import { builtInName, formatLabel, languageOf, uiText } from '../src/i18n/labels.ts';
 import { packages } from '../src/i18n/packs.ts';
 
@@ -51,5 +52,12 @@ test('each editor language provides all labels and preserves every interpolation
       assert.ok(label.trim(), tag + ' ' + key);
       assert.deepEqual(placeholders(label), placeholders(key), tag + ' ' + key);
     }
+  }
+});
+
+test('each editor language says the words of the annotation tools and the numbered pins', async () => {
+  for (const [tag, load] of Object.entries(packages)) {
+    const labels: Record<string, string> = (await load()).default;
+    for (const word of Object.values(ANNOTATE_WORDS)) assert.ok(Object.hasOwn(labels, word), `${tag}: ${word}`);
   }
 });

@@ -2,6 +2,7 @@
  * Keys that move focus between the text and the bars around it: Escape leaves the text for the page's bar, F6 (or
  * Mod-F6, Alt-F10) goes to the bar of what the cursor is in, or the page's bar, and from any bar F6 comes back.
  */
+import { focusAnnotateToolbar } from '@openartifactsai/editor-kit';
 import type { EditorView } from 'prosemirror-view';
 import { isComposingKey } from '@openartifactsai/ui/keys';
 
@@ -30,6 +31,8 @@ function focusFirstControl(bar: Element | null): boolean {
 }
 
 function focusPageBar(doc: Document): boolean {
+  // In comment mode the annotation toolbar takes the page's toolbar's place.
+  if (focusAnnotateToolbar(doc)) return true;
   return PAGE_BARS.some(selector => [...doc.querySelectorAll<HTMLElement>(selector)].some(bar => shown(bar) && focusFirstControl(bar)));
 }
 

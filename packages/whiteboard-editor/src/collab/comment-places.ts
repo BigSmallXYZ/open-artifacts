@@ -6,6 +6,7 @@
  */
 
 import {
+  anchorAreaRect,
   anchorDrawnRect,
   areaAnchorFor,
   areaCommentLabel,
@@ -29,6 +30,7 @@ import {
   type ElementMeasures,
   type PickedWords,
 } from '@openartifactsai/whiteboard-core';
+import type { AnnotationSpace, Camera } from '@openartifactsai/editor-kit';
 import type { JsonRecord } from '@openartifactsai/runtime';
 import type { Point } from '../lib/camera.ts';
 
@@ -45,7 +47,7 @@ export interface BoardAnchor {
   detail?: string;
   location?: JsonRecord;
   at?: Point | Box;
-  /** A drawing's comment: the ink shows its area, so no frame is drawn round it while it is written. */
+  /** A comment on marks drawn in comment mode: the marks show its place, so no frame is drawn round it while it is written. */
   inked?: boolean;
 }
 
@@ -152,22 +154,15 @@ function elementCommentDraft(point: Point, element: BoardElement | undefined, el
   };
 }
 
-/** What was drawn on the board to comment on it: how it reads, and the items its marks are on. */
-export interface CommentDrawing {
-  words: string;
-  ids: ReadonlySet<ElementId>;
-}
-
-/** The draft for a comment on a dragged area (`drawing`: drawn there in ink; the agent reads what its marks are on). */
-export function areaCommentDraft(rect: Box, release: Point, elements: readonly BoardElement[], measures?: ElementMeasures, zoom?: number, drawing?: CommentDrawing): CommentDraft {
+/** The draft for a comment on a dragged area (`release`: where the pointer let go, the pin's corner). */
+export function areaCommentDraft(rect: Box, release: Point, elements: readonly BoardElement[], measures?: ElementMeasures, zoom?: number): CommentDraft {
   const cover = commentAreaCover(rect, elements, measures, zoom);
   const corner = nearestCommentBoxCorner(rect, release);
   const encoded = encodeCommentAnchor(areaAnchorFor(rect, corner, cover));
-  const marked = drawing && drawing.ids.size > 0 ? new Set(elements.filter((element) => drawing.ids.has(element.id)).map((element) => element.id)) : undefined;
   return {
     anchor: encoded,
     label: areaCommentLabel(cover, 'Area'),
-    detail: describeAnchorForAgent(encoded, elements, measures, zoom, marked && marked.size > 0 ? marked : undefined, false, false, false, drawing?.words),
+    detail: describeAnchorForAgent(encoded, elements, measures, zoom),
     location: {
       x: Math.round(rect.x),
       y: Math.round(rect.y),
@@ -176,6 +171,82 @@ export function areaCommentDraft(rect: Box, release: Point, elements: readonly B
       ids: cover.items.slice(0, 50).map((element) => element.id),
     },
     at: rect,
-    ...(drawing ? { inked: true } : {}),
   };
+}
+
+/** Slack (screen px) when an item's box is checked to hold marks. */
+const HOLD_SLACK_PX = 2;
+/** Room left round marks for the area they comment on (screen px). */
+export const MARKS_AREA_PAD_PX = 8;
+/** How closely the marks' box must match what an item shows (overlap over union) to be about that item. */
+export const MARKS_MATCH_LEAST = 0.4;
+
+/** How much two boxes overlap, over the area they take together (0 to 1). */
+export function boxMatch(a: Box, b: Box): number {
+  const w = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const h = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const both = w * h;
+  const union = a.w * a.h + b.w * b.h - both;
+  return union > 0 ? both / union : 0;
+}
+
+/**
+ * The draft for a comment on marks drawn on their own (`box`: round the marks, board units). On the item the marks
+ * are drawn round (its shown box matches theirs) or the smallest item that holds them, whichever is smaller; else on
+ * the area round the marks (relative to the section they sit in, when they do). `shown`: the box an item shows (the
+ * words of a text), else its bounds. The pin goes at the marks' top right.
+ */
+export function marksCommentDraft(box: Box, elements: readonly BoardElement[], measures?: ElementMeasures, zoom = 1, shown?: (element: BoardElement) => Box | undefined): CommentDraft {
+  const slack = HOLD_SLACK_PX / zoom;
+  let holder: { element: BoardElement; area: number } | null = null;
+  let around: { element: BoardElement; area: number; match: number } | null = null;
+  for (const element of elements) {
+    if (element.type === 'arrow') continue;
+    const at = shown?.(element) ?? elementBounds(element, measures);
+    if (!at || !(at.w > 0 && at.h > 0)) continue;
+    const area = at.w * at.h;
+    // A section is about what it holds: marks inside one are an area of it.
+    const holds = element.type !== 'container' && box.x >= at.x - slack && box.y >= at.y - slack && box.x + box.w <= at.x + at.w + slack && box.y + box.h <= at.y + at.h + slack;
+    if (holds && (!holder || area < holder.area)) holder = { element, area };
+    const match = boxMatch(box, at);
+    if (match >= MARKS_MATCH_LEAST && (!around || match > around.match)) around = { element, area, match };
+  }
+  const on = around && (!holder || around.area < holder.area) ? around.element : holder?.element;
+  const corner = { x: box.x + box.w, y: box.y };
+  if (on) {
+    const at = elementBounds(on, measures);
+    const pin = at ? { x: Math.min(at.x + at.w, Math.max(at.x, corner.x)), y: Math.min(at.y + at.h, Math.max(at.y, corner.y)) } : corner;
+    return { ...itemCommentDraft(on, pin, elements, measures, zoom), inked: true };
+  }
+  const pad = MARKS_AREA_PAD_PX / zoom;
+  const rect = { x: box.x - pad, y: box.y - pad, w: box.w + 2 * pad, h: box.h + 2 * pad };
+  return { ...areaCommentDraft(rect, { x: rect.x + rect.w, y: rect.y }, elements, measures, zoom), inked: true };
+}
+
+/** The space of a page of the board. */
+export function boardSpace(page: string): AnnotationSpace {
+  return { kind: 'board', unit: 'units', at: { page } };
+}
+
+/** The kit's camera for the board's (the kit's is an offset in screen pixels; the board's names its top-left point). */
+export function kitCamera(board: { x: number; y: number; zoom: number }): Camera {
+  return { x: -board.x * board.zoom, y: -board.y * board.zoom, zoom: board.zoom };
+}
+
+/** The box of a stored anchor on the open page now (board units), or null where it does not resolve. */
+export function anchorBox(anchor: string, elements: readonly BoardElement[], measures?: ElementMeasures): Box | null {
+  if (anchor === '') return null;
+  const decoded = decodeCommentAnchor(anchor, createAnchorIdLookup(elements.map((element) => element.id)));
+  if (decoded === null) return null;
+  const byId = (id: string): BoardElement | undefined => elements.find((element) => element.id === id);
+  switch (decoded.kind) {
+    case 'board':
+      return { x: decoded.x, y: decoded.y, w: 0, h: 0 };
+    case 'item': {
+      const element = byId(decoded.id);
+      return (element && elementBounds(element, measures)) ?? null;
+    }
+    default:
+      return anchorAreaRect(decoded, byId, measures);
+  }
 }

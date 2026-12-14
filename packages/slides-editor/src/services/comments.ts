@@ -12,8 +12,9 @@
  * (`item`, `cell`); anchors written without them read as before.
  *
  * Comment mode (C, or the Shell's Comment button) turns clicks on the stage
- * into new threads; the list shows every thread. Unresolved counts appear on
- * slide thumbnails.
+ * into new threads, and its toolbar draws marks on the slide that are posted
+ * with a comment (services/annotate.ts); the list shows every thread.
+ * Unresolved counts appear on slide thumbnails.
  */
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
@@ -25,7 +26,7 @@ import { deckOrder, useDeck } from '../state/deck.ts';
 import { useView } from '../state/view.ts';
 import { useAgent } from './agent.ts';
 import { maybeSession } from './session.ts';
-import { inkDetail } from './ink.ts';
+import { slidesAnnotate, slidesPlace } from './annotate.ts';
 import { anchoredPath, anchorLocation, describeAnchor, makeAnchor, readAnchor, type AnchorPart, type SlideAnchor } from '../lib/comment-anchor.ts';
 
 export type { AnchorPart, SlideAnchor } from '../lib/comment-anchor.ts';
@@ -42,9 +43,11 @@ export const slidesComments = createComments<SlideAnchor>({
   parse: parseAnchor,
   serialize: (anchor) => JSON.stringify(anchor),
   label: (anchor) => anchorLabel(anchor),
-  // A drawn comment tells the agent what its marks are.
-  detail: (anchor) => inkDetail(anchor),
   location: (anchor) => locationOf(anchor),
+  // The element (or area) and the slide's pixels, in the shape every type shares.
+  place: (anchor) => slidesPlace(anchor),
+  // Comment mode draws on the slide on stage (services/annotate.ts).
+  annotate: slidesAnnotate,
   reveal: (anchor) => revealAnchor(anchor),
   canComment: commenter,
   canSendToAgent: () => commenter() && canSendComment(maybeSession(), useAgent.getState().status),
@@ -68,13 +71,25 @@ export const useComments = slidesComments.store;
 /** True when this viewer may write comments (commenters and up). */
 export const canComment = slidesComments.canComment;
 
+/** The All comments panel was opened with comment mode (Comment in the toolbar, or C), so it closes with it. */
+let listWithMode = false;
+
 /** Comment mode on with the All comments panel open, or both off (Comment in the toolbar, and C). */
 export function setCommenting(on: boolean): void {
   if (on && !canComment()) return;
+  listWithMode = on;
   useComments.getState().setListOpen(on);
   // The Shell owns comment mode (its own button shows it too) and hands the change back.
   maybeSession()?.shell?.requestCommentMode(on);
 }
+
+// While comment mode is on the annotation toolbar stands where Comment was; its Close ends the mode, and the panel
+// Comment opened goes with it, as Comment again would have closed both.
+useComments.subscribe((next, prev) => {
+  if (!prev.on || next.on || !listWithMode) return;
+  listWithMode = false;
+  if (next.listOpen) next.setListOpen(false);
+});
 
 /** Ask the frame to enter comment mode at the selected slide or element. */
 export function requestAnchoredComment(anchor: SlideAnchor): void {

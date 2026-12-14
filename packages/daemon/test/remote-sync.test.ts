@@ -425,6 +425,30 @@ test('while the host is unreachable, writes wait (status shows them) and go once
   await waitFor(async () => (await status())?.code === null);
 });
 
+test('a wake naming a picture of marks brings the picture into the working copy before the agent is told', async () => {
+  const id = await create('Marked card');
+  await publish(id);
+  await waitFor(() => host.streamCount === 1);
+  daemon.inbox.take(ownerKey);
+
+  // The host keeps the picture under the artifact folder and names it there in the wake.
+  const picture = '_comments/m_marked1/marked.png';
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+  (host as unknown as { artifacts: Map<string, { files: Map<string, Buffer> }> }).artifacts.get(id)!.files.set(picture, png);
+  const at = new Date().toISOString();
+  const annotation = { version: 1, space: { kind: 'page', unit: 'px' }, frame: { x: 0, y: 0, w: 40, h: 20 }, marks: [{ kind: 'rect', color: '#e03131', x1: 2, y1: 2, x2: 30, y2: 15, width: 4 }], capturedAt: at, picture };
+  const thread = { id: 't_m1', n: 4, messages: [{ id: 'm_marked1', from: 'user', name: 'Kim', text: 'This bit', at, annotation }] };
+  const event = host.emit({ type: 'wake', artifact: id, threads: [thread] } as never);
+  const told = await waitFor(() => daemon.inbox.peek(ownerKey)[0]);
+  // The agent is told the path in this computer's folder, and the file is there already.
+  const local = join(rootOf(id), '_comments', 'm_marked1', 'marked.png');
+  assert.ok(existsSync(local), 'the picture was not in the working copy when the agent was told');
+  assert.deepEqual(readFileSync(local), png);
+  assert.ok(told.text.includes(`Picture: ${local}`), told.text);
+  await waitFor(() => host.acked.has(event.id));
+  daemon.inbox.take(ownerKey);
+});
+
 test('a wake reaches the owner’s inbox as a page’s does, once, and the stream resumes after the last acknowledged event', async () => {
   const id = await create('Wake card');
   await publish(id);

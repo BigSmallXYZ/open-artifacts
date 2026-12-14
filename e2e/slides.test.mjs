@@ -6,12 +6,15 @@ import fs from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { after, before, describe, it } from 'node:test';
 import { crashes, findChrome, launch } from './lib/browser.mjs';
 import { cli } from './lib/cli.mjs';
 import { browserOff, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
 import { png, until } from './lib/http.mjs';
 import { checkFoldCard, safariPinch } from './lib/editor.mjs';
+import { assertClearStart, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
+import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
 const rail = '[data-open-artifacts-thumbs] [data-slide-index]';
 const fileNames = ['cover', 'plan', 'end'];
@@ -1020,13 +1023,16 @@ describe('slides', { skip: skipFor('slides') }, () => {
       assert.equal(area.slide, 'plan');
       assert.ok(area.w > 0 && area.h > 0);
       assert.ok(Math.abs(area.w / area.h - 60 / 32) < 0.05);
-      // A plain drag draws a line (above the open card); the comment it opens carries the drawing in words.
-      await drag(await at(0.6, 0.3), [120, 0]);
-      assert.ok(await shell.waitFor(focused, 4000), 'the drawing opened no comment');
-      await shell.type('Review this drawing');
+      // A plain drag marks an area too: drawing is the annotation tools' (the "slides comment marks" block below).
+      await drag(await at(0.6, 0.3), [120, 40]);
+      assert.ok(await shell.waitFor(focused, 4000), 'the drag opened no comment');
+      await shell.type('Review this strip');
       await shell.press('Enter');
-      assert.ok(await until(() => readThread('Review this drawing')));
-      assert.match((await readThread('Review this drawing')).detail ?? '', /^drawing: line /);
+      assert.ok(await until(() => readThread('Review this strip')));
+      const strip = await readThread('Review this strip');
+      assert.equal(strip.detail, undefined, 'no drawing in words');
+      assert.equal(strip.location?.target?.kind, 'area');
+      assert.equal(strip.location?.space?.at?.slide, 'plan');
     } finally { await shell.close(); }
   });
 
@@ -1080,6 +1086,8 @@ describe('slides', { skip: skipFor('slides') }, () => {
       assert.ok(await shell.waitFor(`${heading} && ${comment}`, 8000), 'the deck did not open with Comment');
       await shell.evaluate(`${comment}.click()`);
       assert.ok(await shell.waitFor(`${panel}?.querySelector('[data-comments-compose]') && ${doc}.querySelector('[data-comment-capture]')`, 5000), 'Comment did not open the panel with Add comment');
+      // In comment mode the annotation toolbar stands where the insert bar was; its Close ends the mode.
+      const close = `${doc}.querySelector('[data-annotate-toolbar]')?.shadowRoot?.querySelector('button[aria-label="Close"]')`;
       // A comment begun on the heading, with words in it.
       const point = await shell.evaluate(`(() => {
         const outer = document.querySelector('iframe[name="open-artifacts-shell"]').getBoundingClientRect(), r = (${heading}).getBoundingClientRect();
@@ -1124,7 +1132,7 @@ describe('slides', { skip: skipFor('slides') }, () => {
       assert.ok(await shell.waitFor(`${fields}.length === 0`, 3000), 'Escape did not drop the draft');
       await shell.evaluate(`${panel}.querySelector('[data-comment-whole-artifact]').closest('article').click()`);
       assert.ok(await shell.waitFor(`${cards}.length === 1`, 5000), 'the row opened no card');
-      await shell.evaluate(`${comment}.click()`);
+      await shell.evaluate(`${close}.click()`);
       assert.ok(await shell.waitFor(`!${panel} && ${cards}.length === 1`, 5000), 'closing the panel lost the card');
       const edge = await shell.evaluate(`(() => { const r = (${cards}[0]).getBoundingClientRect(), w = (${doc}).defaultView.innerWidth; return w - r.right; })()`);
       assert.ok(edge >= 0 && edge < 40, `the card is not at the right edge: ${edge}`);
@@ -2975,12 +2983,14 @@ describe('slides', { skip: skipFor('slides') }, () => {
         assert.equal(await shell.evaluate(`!!${start}`), false, 'the top-left card shows beside the rail');
         // Comment turns comment mode on and opens the All comments panel; the stage narrows beside it.
         await shell.evaluate(`${comment}.click()`);
-        assert.ok(await shell.waitFor(`${comment}.getAttribute('aria-pressed') === 'true' && ${panel}`, 5000), 'Comment did not open All comments');
+        // The annotation toolbar takes the insert bar's place, its Comment tool pressed; its Close ends comment mode.
+        const tools = `${doc}.querySelector('[data-annotate-toolbar]')?.shadowRoot`;
+        assert.ok(await shell.waitFor(`${tools}?.querySelector('button[aria-label="Comment"][aria-pressed="true"]') && !${toolbar} && ${panel}`, 5000), 'Comment did not open All comments');
         const room = `${doc}.querySelector('[data-open-artifacts-comments-room]')`;
         assert.ok(await shell.waitFor(`${room} && ${room}.getBoundingClientRect().width > 250 && ${doc}.querySelector('main').getBoundingClientRect().right <= ${room}.getBoundingClientRect().left + 1`), 'the stage did not make room for the panel');
         assert.equal(await shell.evaluate(`!!${doc}.querySelector('[data-open-artifacts-properties]')`), false, 'the properties panel stayed under All comments');
-        await shell.evaluate(`${comment}.click()`);
-        assert.ok(await shell.waitFor(`${comment}.getAttribute('aria-pressed') !== 'true' && !${panel}`, 5000), 'Comment did not close All comments');
+        await shell.evaluate(`${tools}.querySelector('button[aria-label="Close"]').click()`);
+        assert.ok(await shell.waitFor(`${comment} && ${comment}.getAttribute('aria-pressed') !== 'true' && !${panel}`, 5000), 'Close did not close All comments');
         // Narrower than 1008px: the rail hides, and Add slide and View move to a card at the top-left of the stage.
         await size(900);
         assert.ok(await shell.waitFor(`!${rail}`), 'the rail did not hide in a narrow window');
@@ -5346,5 +5356,965 @@ describe('slides', { skip: skipFor('slides') }, () => {
         assert.ok(await shell.waitFor(`${heard} === 'Slide 2 of 3: Plan. Your draft comment is here.'`, 4000), `heard: ${await shell.evaluate(heard)}`);
       } finally { await shell.close(); }
     });
+  });
+});
+
+/** A PNG's size and pixels (8-bit RGB or RGBA, not interlaced, as a canvas encodes it). */
+function readPng(bytes) {
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'not a PNG');
+  let at = 8, width = 0, height = 0, channels = 0;
+  const data = [];
+  while (at < bytes.length) {
+    const length = bytes.readUInt32BE(at);
+    const kind = bytes.toString('latin1', at + 4, at + 8);
+    const body = bytes.subarray(at + 8, at + 8 + length);
+    if (kind === 'IHDR') {
+      width = body.readUInt32BE(0);
+      height = body.readUInt32BE(4);
+      assert.equal(body[8], 8, 'bit depth');
+      assert.equal(body[12], 0, 'interlaced');
+      channels = { 2: 3, 6: 4 }[body[9]];
+      assert.ok(channels, `colour type ${body[9]}`);
+    } else if (kind === 'IDAT') data.push(body);
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  const out = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const value = raw[y * (stride + 1) + 1 + x];
+      const a = x >= channels ? out[y * stride + x - channels] : 0;
+      const b = y > 0 ? out[(y - 1) * stride + x] : 0;
+      const c = x >= channels && y > 0 ? out[(y - 1) * stride + x - channels] : 0;
+      const p = a + b - c;
+      const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
+      out[y * stride + x] = (value + [0, a, b, (a + b) >> 1, paeth][filter]) & 255;
+    }
+  }
+  return { width, height, pixel: (x, y) => [...out.subarray(y * stride + x * channels, y * stride + x * channels + 3)] };
+}
+
+/** The box of the pixels in a PNG close to a colour (null when there are none). */
+function pixelsLike(png, [r, g, b], within = 40) {
+  let box = null;
+  for (let y = 0; y < png.height; y++) {
+    for (let x = 0; x < png.width; x++) {
+      const [pr, pg, pb] = png.pixel(x, y);
+      if (Math.abs(pr - r) + Math.abs(pg - g) + Math.abs(pb - b) > within) continue;
+      box = box ? { x1: Math.min(box.x1, x), y1: Math.min(box.y1, y), x2: Math.max(box.x2, x), y2: Math.max(box.y2, y), n: box.n + 1 } : { x1: x, y1: y, x2: x, y2: y, n: 1 };
+    }
+  }
+  return box;
+}
+
+/**
+ * Drawing on a slide in comment mode with the shared annotation tools, with real pointer and key events: the toolbar,
+ * the marks, the composer, what is stored (marks in slide pixels naming the deck's elements, the picture), the pins,
+ * posted marks shown again, leaving with marks, a picture that cannot be taken, and what the agent is sent.
+ */
+describe('slides comment marks', { skip: skipFor('slides') || browserSkip }, () => {
+  const FRAME = `document.querySelector('iframe[name="open-artifacts-shell"]')`;
+  const DOC = `${FRAME}.contentDocument`;
+  const SLIDE = `${DOC}.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide]')`;
+  const TOOLS = `${DOC}.querySelector('[data-annotate-toolbar]')?.shadowRoot`;
+  /** Everything matching a selector in the deck's page, inside open shadow roots too. */
+  const deep = sel => `((sel) => { const out = []; const walk = r => { for (const el of r.querySelectorAll('*')) { if (el.matches(sel)) out.push(el); if (el.shadowRoot) walk(el.shadowRoot); } }; walk(${DOC}); return out; })(${JSON.stringify(sel)})`;
+  const named = (label, sel = 'button') => `${deep(sel)}.find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
+  const toolNames = `[...(${TOOLS}?.querySelectorAll('button') ?? [])].map(b => b.getAttribute('aria-label') || b.textContent.trim())`;
+  const toolPressed = `[...(${TOOLS}?.querySelectorAll('[data-annotate-tools] button[aria-pressed="true"]') ?? [])].map(b => (b.dataset.annotateMenu ? b.getAttribute('aria-description') : b.getAttribute('aria-label'))).join()`;
+  const toolButton = label => `[...(${TOOLS}?.querySelectorAll('button') ?? [])].find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
+  const commentsOn = `document.querySelector('[data-comments-button] button[aria-pressed]')?.getAttribute('aria-pressed') === 'true'`;
+  /**
+   * The Shell's button says comment mode is off. Not `!(commentsOn)`: `waitFor` asks every frame, and in the deck's
+   * frame, which has no such button, that is always true.
+   */
+  const commentsOff = `document.querySelector('[data-comments-button] button[aria-pressed]')?.getAttribute('aria-pressed') === 'false'`;
+  const composerField = `${deep('[data-comment-layer]')}.flatMap(l => [...(l.shadowRoot?.querySelectorAll('textarea') ?? [])]).find(t => t.closest('[data-comment-marks-line]') === null)`;
+  const marksLine = `${deep('[data-comment-marks-line]')}[0]?.textContent`;
+  let run, root, publicUrl, browser, shell, mac;
+
+  before(async () => {
+    const { dir } = install(typePath('slides'));
+    run = cli(dir, { HOME: tmpDir('marks-home'), OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('marks-state') });
+    root = tmpDir('marks-deck');
+    const project = path.join(root, 'project');
+    fs.mkdirSync(path.join(project, 'slides'), { recursive: true });
+    fs.writeFileSync(path.join(project, 'deck.json'), JSON.stringify({
+      v: 5, lists: 'css', title: 'Coast', order: ['cover', 'plan'], cover: 'cover',
+      format: { v: 1, shared: ['project/deck.css'] }, createdOnFiles: { v: 1, at: '2026-11-15T00:00:00Z' },
+      sections: {}, faces: {}, designSystems: [],
+    }));
+    fs.writeFileSync(path.join(project, 'deck.css'), 'section { background: #ffffff; padding: 128px; } h1 { color: #123456; font-size: 120px; margin: 0; }');
+    fs.writeFileSync(path.join(project, 'slides', 'cover.html'), '<section id="cover"><h1>Coast letters</h1><p>From the north shore</p></section>');
+    fs.writeFileSync(path.join(project, 'slides', 'plan.html'), plan(1200));
+    ({ url: publicUrl } = await run.json(['open', root, '--json']));
+    browser = await launch({ width: 1440, height: 900 });
+    shell = await browser.load(publicUrl + '#slide-~cover', { ready: `document.querySelector('[data-comments-button]') && ${SLIDE}?.querySelector('h1')` });
+    mac = await shell.evaluate("navigator.platform.includes('Mac')");
+  });
+  after(async () => {
+    await browser?.close();
+    await run?.run(['stop', root]);
+    removeTmp();
+  });
+
+  /** The plan slide, with its blue box at `left` (or none). */
+  function plan(left) {
+    const box = left === null ? '' : `<div style="position:absolute;left:${left}px;top:600px;width:400px;height:240px;background:#2670a0"></div>`;
+    return `<section id="plan"><h1>Plan</h1><p>Read through the shared sheet.</p>${box}</section>`;
+  }
+  const threads = () => {
+    const file = path.join(root, 'comments.json');
+    return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).threads : [];
+  };
+  const threadWith = text => threads().find(t => t.messages.some(m => m.text === text));
+  /** A point on the slide on stage (slide pixels) in the window. */
+  const onSlide = (x, y) => shell.evaluate(`(() => { const o = ${FRAME}.getBoundingClientRect(); const r = (${SLIDE}).getBoundingClientRect(); const k = r.width / 1920; return [o.left + r.left + ${x} * k, o.top + r.top + ${y} * k]; })()`);
+  /** The box of an element's words on the slide on stage, slide pixels. */
+  const wordsOf = sel => shell.evaluate(`(() => { const s = (${SLIDE}).getBoundingClientRect(); const k = s.width / 1920; const range = ${DOC}.createRange(); range.selectNodeContents((${SLIDE}).querySelector(${JSON.stringify(sel)})); const r = range.getBoundingClientRect(); return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k }; })()`);
+  /**
+   * Clicks an element where it rests: found again at each look (a card may still be moving into place, or be drawn
+   * again), and in the same place on two looks 50 ms apart, within 4 s.
+   */
+  const clickOn = async el => {
+    const where = `(() => { const e = ${el}; if (!e) return null; const o = ${FRAME}.getBoundingClientRect(); const r = e.getBoundingClientRect(); const top = e.ownerDocument === document; return [(top ? 0 : o.left) + r.left + r.width / 2, (top ? 0 : o.top) + r.top + r.height / 2]; })()`;
+    const end = Date.now() + 4000;
+    let at = await shell.evaluate(where);
+    while (Date.now() <= end) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const now = await shell.evaluate(where);
+      if (now && at && now[0] === at[0] && now[1] === at[1]) break;
+      at = now ?? at;
+    }
+    assert.ok(at && await shell.evaluate(`!!(${el})`), `nothing to click: ${el.slice(0, 160)}`);
+    await shell.click(...at);
+  };
+  /** A pointer drag in small steps, as a mouse moves; `shift` held throughout. */
+  const drag = async (from, to, { shift = false } = {}) => {
+    const modifiers = shift ? 8 : 0;
+    await shell.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from[0], y: from[1], modifiers });
+    await shell.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: from[0], y: from[1], button: 'left', buttons: 1, clickCount: 1, modifiers });
+    for (let n = 1; n <= 8; n++) {
+      await shell.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from[0] + (to[0] - from[0]) * n / 8, y: from[1] + (to[1] - from[1]) * n / 8, button: 'left', buttons: 1, modifiers });
+    }
+    await shell.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to[0], y: to[1], button: 'left', buttons: 0, clickCount: 1, modifiers });
+  };
+  const dragOnSlide = async (from, to, options) => drag(await onSlide(...from), await onSlide(...to), options);
+  /**
+   * Whether any canvas of the comment layers shows the mark colour (#e03131, or #1971c2 for 'blue') within a few pixels
+   * of a slide point (the draft being drawn, or posted marks shown again).
+   */
+  const inkAt = (x, y, color = 'red') => shell.evaluate(`(() => {
+    const s = (${SLIDE}).getBoundingClientRect(), k = s.width / 1920, cx = s.left + ${x} * k, cy = s.top + ${y} * k;
+    for (const canvas of ${deep('canvas')}) {
+      if (canvas.closest('[data-open-artifacts-slide]')) continue;
+      const r = canvas.getBoundingClientRect();
+      if (!r.width || cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue;
+      const fx = canvas.width / r.width, fy = canvas.height / r.height;
+      const px = Math.round((cx - r.left) * fx), py = Math.round((cy - r.top) * fy), reach = Math.ceil(4 * fx);
+      const d = canvas.getContext('2d').getImageData(Math.max(0, px - reach), Math.max(0, py - reach), reach * 2 + 1, reach * 2 + 1).data;
+      const like = ${color === 'blue' ? '(r, g, b) => b > 150 && r < 90' : '(r, g, b) => r > 180 && g < 110 && b < 110'};
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128 && like(d[i], d[i + 1], d[i + 2])) return true;
+    }
+    return false;
+  })()`);
+  const key = (k, options) => shell.press(k, options);
+  /**
+   * Closes the open comment card with its close button (Escape would end comment mode), and goes back to the tools.
+   * `n`: a thread just posted. The deck opens its card once the post's answer is back, after `comments.json` has the
+   * thread (the test reads the file first on a busy machine): its card is waited for, so it does not open later.
+   */
+  const closeCard = async n => {
+    const close = `${deep('button')}.find(b => b.getAttribute('aria-label') === 'Close' && b.getRootNode() !== ${TOOLS})`;
+    if (n !== undefined && !await shell.waitFor(`${deep('[data-comment-card]')}.some(card => /#${n}(?!\\d)/.test(card.textContent))`, 6000)) {
+      if (process.env.E2E_SHOTS) await shell.screenshot(path.join(process.env.E2E_SHOTS, `fail-card-${n}.png`));
+      assert.fail(`the card of #${n} did not open after its post`);
+    }
+    if (await shell.evaluate(`!!${close}`)) await clickOn(close);
+    assert.ok(await shell.waitFor(`!${close}`, 3000), 'the card stayed open');
+    await clickOn(toolButton('Comment'));
+  };
+  const undo = () => key('z', { meta: mac, ctrl: !mac });
+  const redo = () => key('z', { meta: mac, ctrl: !mac, shift: true });
+  const near = (actual, expected, slack = 6) => assert.ok(Math.abs(actual - expected) <= slack, `${actual} is not within ${slack} of ${expected}`);
+  /**
+   * Turns comment mode on or off with the Shell's button. The button sends the opposite of what the deck last reported,
+   * so it is pressed once the deck's report has reached it (the button attached, and showing the deck's state).
+   */
+  const setComments = async on => {
+    const button = `document.querySelector('[data-comments-button] button[aria-pressed]')`;
+    const deckOn = `!!${DOC}?.querySelector('[data-comment-capture]')`;
+    assert.ok(await shell.waitFor(`${button}?.isConnected && ${SLIDE}?.querySelector('h1') && (${commentsOn}) === ${deckOn}`, 8000), 'the Shell and the deck disagree on comment mode');
+    if ((await shell.evaluate(commentsOn)) !== on) await shell.evaluate(`${button}.click()`);
+    assert.ok(await shell.waitFor(on ? `${commentsOn} && !!${TOOLS}` : commentsOff, 5000), `comment mode did not turn ${on ? 'on' : 'off'}: ${await shell.evaluate(`[${commentsOn}, !!${TOOLS}, !!${DOC}.querySelector('[data-comment-capture]'), ${FRAME}.contentWindow.location.hash]`)}`);
+  };
+  /**
+   * Holds back the deck's answer to each new comment for `ms` (0: no more), after the server has written it: the page
+   * then hears of a post well after `comments.json` has it, as on a busy machine. The Shell's page makes the call.
+   */
+  const lateAnswers = ms => shell.evaluate(`(() => {
+    window.__lateMs = ${ms};
+    if (!window.__fetch) {
+      window.__fetch = window.fetch;
+      window.fetch = async function (input, init) {
+        const answer = await window.__fetch.call(this, input, init);
+        if (!String(input?.url ?? input).includes('/_api/comments/create')) return answer;
+        if (window.__lateMs > 0) await new Promise(resolve => setTimeout(resolve, window.__lateMs));
+        window.__answered = (window.__answered ?? 0) + 1;
+        return answer;
+      };
+    }
+    return 1;
+  })()`);
+  /** How many answers to new comments the deck has had. */
+  const answered = () => shell.evaluate('window.__answered ?? 0');
+  const pinOf = n => `${deep('[data-comment-number]')}.find(p => p.getAttribute('data-comment-number') === '${n}')`;
+  const showSlide = async id => {
+    await shell.evaluate(`${FRAME}.contentWindow.location.hash = '#slide-~${id}'`);
+    assert.ok(await shell.waitFor(`${SLIDE}?.getAttribute('data-open-artifacts-slide') === '${id}'`, 5000));
+  };
+
+  it('rests as a small toolbar where the bottom bar was, and takes the tool keys', async () => {
+    await setComments(true);
+    const names = await shell.evaluate(toolNames);
+    for (const name of ['Comment', 'Pen', 'Shapes', 'Text', 'Close']) assert.ok(names.includes(name), `${name} missing from ${names}`);
+    for (const name of ['Undo', 'Write comment']) assert.equal(names.includes(name), false, `${name} shows before anything is drawn`);
+    assert.equal(names.some(name => name.startsWith('Ink color')), false, 'the colours show before anything is drawn');
+    assert.equal(await shell.evaluate(toolPressed), 'Comment');
+    // The bottom bar gives way: the toolbar sits inside the stage, on no other control.
+    assert.equal(await shell.evaluate(`!!${DOC}.querySelector('[role="toolbar"][aria-label="Insert"]')`), false, 'the insert bar shows beside the tools');
+    const fits = `(() => { const bar = ${TOOLS}.querySelector('[data-annotate-tools]').closest('[role="toolbar"]') ?? ${TOOLS}.querySelector('[data-annotate-tools]'); const r = bar.getBoundingClientRect(); const w = ${FRAME}.contentWindow; const main = ${DOC}.querySelector('main').getBoundingClientRect(); return r.left >= main.left && r.right <= main.right && r.bottom <= w.innerHeight && r.top > main.top + main.height / 2; })()`;
+    assert.ok(await shell.evaluate(fits), 'the toolbar is outside the stage');
+    await clickOn(toolButton('Pen'));
+    assert.equal(await shell.evaluate(toolPressed), 'Pen');
+    await key('p');
+    assert.equal(await shell.evaluate(toolPressed), 'Comment', 'P again puts the pen down');
+    await key('r');
+    assert.equal(await shell.evaluate(toolPressed), 'Rectangle');
+    await key('a');
+    assert.equal(await shell.evaluate(toolPressed), 'Arrow');
+    await key('v');
+    assert.equal(await shell.evaluate(toolPressed), 'Comment');
+    // With nothing drawn or selected, Escape ends comment mode.
+    await key('Escape');
+    assert.ok(await shell.waitFor(commentsOff, 4000), 'Escape left comment mode on');
+    // At a narrow window the toolbar still fits.
+    await shell.cdp('Emulation.setDeviceMetricsOverride', { width: 760, height: 700, deviceScaleFactor: 1, mobile: false });
+    try {
+      await setComments(true);
+      assert.ok(await shell.waitFor(fits, 4000), 'the toolbar does not fit a narrow window');
+    } finally {
+      await shell.cdp('Emulation.clearDeviceMetricsOverride');
+    }
+    assert.ok(await shell.waitFor(fits, 4000));
+  });
+
+  it('draws a box round the title and an arrow from it, selects, undoes, moves and resizes them', async () => {
+    const title = await wordsOf('h1');
+    const box = { x1: title.x - 20, y1: title.y - 20, x2: title.x + title.w + 20, y2: title.y + title.h + 20 };
+    // A point on the box's left edge away from its handles.
+    const edgeY = box.y1 + (box.y2 - box.y1) / 4;
+    // The wide window is back (the Shell may lay its frame out again): a press on the toolbar puts the keys in the
+    // deck's page.
+    await setComments(true);
+    await clickOn(toolButton('Comment'));
+    await key('r');
+    assert.equal(await shell.evaluate(toolPressed), 'Rectangle');
+    await dragOnSlide([box.x1, box.y1], [box.x2, box.y2]);
+    // The toolbar shows it once the page has drawn again (a busy machine may take a moment).
+    assert.ok(await shell.waitFor(`(${toolPressed}) === 'Comment'`, 4000), `the tool goes back to pick with the box selected: ${await shell.evaluate(toolPressed)}`);
+    const names = await shell.evaluate(toolNames);
+    for (const name of ['Ink color', 'Line width', 'Undo', 'Redo', 'Clear all', 'Write comment']) assert.ok(names.includes(name), `${name} missing from ${names}`);
+    assert.ok(await inkAt(box.x1, edgeY), 'no box drawn');
+    await undo();
+    assert.equal(await inkAt(box.x1, edgeY), false, 'undo left the box');
+    await redo();
+    assert.ok(await inkAt(box.x1, edgeY), 'redo did not bring the box back');
+    // Select it by its edge, move it 40 left, then pull its bottom-right corner 100 right and 30 down.
+    await shell.click(...await onSlide(box.x1, edgeY));
+    await dragOnSlide([box.x1, edgeY], [box.x1 - 40, edgeY]);
+    assert.ok(await inkAt(box.x1 - 40, edgeY), 'the box did not move');
+    assert.equal(await inkAt(box.x1, edgeY), false, 'the box stayed');
+    await dragOnSlide([box.x2 - 40, box.y2], [box.x2 + 60, box.y2 + 30]);
+    assert.ok(await inkAt(box.x2 + 60, box.y2 + 30 - (box.y2 - box.y1) / 4), 'the box did not grow');
+    // Escape drops the selection and keeps comment mode on.
+    await key('Escape');
+    assert.ok(await shell.evaluate(commentsOn));
+    // An arrow from the title's words out to the right, Shift holding it to 45°.
+    await key('a');
+    const from = [title.x + title.w - 40, title.y + title.h / 2];
+    await dragOnSlide(from, [from[0] + 300, from[1] + 260], { shift: true });
+    assert.equal(await shell.evaluate(toolPressed), 'Comment');
+    assert.ok(await inkAt(from[0] + 140, from[1] + 140), 'no arrow at 45°');
+  });
+
+  it('types a text label and stamps steps that number themselves again after a delete', async () => {
+    await key('t');
+    await shell.click(...await onSlide(1300, 300));
+    assert.ok(await shell.waitFor(`${deep('[data-annotate-text-field]')}.length === 1`, 4000), 'no text field');
+    await shell.type('Bigger');
+    await key('Enter', { meta: mac, ctrl: !mac });
+    assert.ok(await shell.waitFor(`${deep('[data-annotate-text-field]')}.length === 0`, 4000), 'the label was not committed');
+    assert.equal(await shell.evaluate(toolPressed), 'Comment', 'a typed label leaves the pick tool');
+    // Steps from the shapes menu: 1, 2; deleting 1 makes 2 the 1.
+    await clickOn(toolButton('Shapes'));
+    await clickOn(`${deep('[role="menuitemcheckbox"]')}.find(item => item.textContent.includes('Step'))`);
+    // The pick closes the menu, so the keys reach the tools again.
+    assert.ok(await shell.waitFor(`!${deep('[role="menu"]')}.some(menu => menu.getBoundingClientRect().height > 0)`, 3000), 'the shapes menu stayed open');
+    assert.equal(await shell.evaluate(toolPressed), 'Step');
+    await shell.click(...await onSlide(1500, 820));
+    await shell.click(...await onSlide(1700, 820));
+    await key('v');
+    await shell.click(...await onSlide(1500, 820));
+    await key('Delete');
+  });
+
+  let first;
+  it('posts the marks with the words, and keeps them with the comment in slide pixels naming the title', async () => {
+    await clickOn(toolButton('Write comment'));
+    assert.ok(await shell.waitFor(`${marksLine}?.includes('4 marks')`, 4000), `marks line: ${await shell.evaluate(marksLine)}`);
+    await shell.type('Make the title bigger');
+    await key('Enter');
+    assert.ok(await until(() => threadWith('Make the title bigger'), 10000), 'not posted');
+    first = threadWith('Make the title bigger');
+    if (process.env.E2E_SHOW_MARKS) console.log(JSON.stringify(first, null, 1));
+    const message = first.messages[0];
+    const annotation = message.annotation;
+    assert.ok(annotation, 'no annotation');
+    assert.deepEqual(annotation.space, { kind: 'slide', unit: 'px', width: 1920, height: 1080, at: { slide: 'cover', index: 1 } });
+    assert.ok(annotation.frame.w > 0 && annotation.frame.h > 0);
+    assert.deepEqual(annotation.marks.map(m => m.kind), ['rect', 'arrow', 'text', 'step']);
+    const title = annotation.targets.findIndex(t => t.label === 'Coast letters');
+    assert.ok(title >= 0, JSON.stringify(annotation.targets));
+    assert.equal(annotation.targets[title].kind, 'text');
+    const [rect, arrow, text, step] = annotation.marks;
+    assert.ok(rect.covers?.includes(title), JSON.stringify(rect));
+    assert.equal(arrow.from, title);
+    near(Math.abs(arrow.x2 - arrow.x1), Math.abs(arrow.y2 - arrow.y1), 2);
+    const words = await wordsOf('h1');
+    near(rect.x1, words.x - 20 - 40);
+    near(rect.x2, words.x + words.w + 20 + 60);
+    near(rect.y2, words.y + words.h + 20 + 30);
+    assert.equal(text.text, 'Bigger');
+    near(text.x, 1300, 8);
+    assert.equal(step.value, '1');
+    near(step.x, 1700, 8);
+    // Where the comment is, for the agent.
+    assert.equal(first.location?.space?.at?.slide, 'cover');
+    assert.ok(first.location?.target?.id, JSON.stringify(first.location));
+    // The picture: a PNG of the slide with the marks, inside the limits, and its thumbnail.
+    const folder = path.join(root, '_comments', message.id);
+    const bytes = fs.readFileSync(path.join(folder, annotation.picture.file));
+    assert.ok(bytes.length <= 2 * 1024 * 1024);
+    const png = readPng(bytes);
+    assert.deepEqual([png.width, png.height], [annotation.picture.width, annotation.picture.height]);
+    assert.ok(Math.max(png.width, png.height) <= 1600);
+    const red = pixelsLike(png, [224, 49, 49]);
+    const ink = pixelsLike(png, [18, 52, 86]);
+    assert.ok(red && red.n > 100, 'no marks in the picture');
+    assert.ok(ink && ink.n > 100, 'no title in the picture');
+    assert.ok(ink.x1 > red.x1 && ink.y1 > red.y1 && ink.y2 < red.y2, `the title (${JSON.stringify(ink)}) is not inside the box (${JSON.stringify(red)})`);
+    assert.equal(fs.readFileSync(path.join(folder, 'thumb.webp')).subarray(0, 4).toString(), 'RIFF');
+  });
+
+  it('numbers the pins, redraws the marks while their thread is open, and keeps numbers after a resolve', async () => {
+    const pin = n => `${deep('[data-comment-number]')}.find(p => p.getAttribute('data-comment-number') === '${n}')`;
+    assert.ok(await shell.waitFor(`!!${pin(first.n ?? 1)}`, 4000), 'no numbered pin');
+    // A plain comment on the subtitle, numbered next.
+    await closeCard(first.n);
+    await shell.click(...await onSlide(...(await wordsOf('p').then(b => [b.x + b.w - 20, b.y + b.h / 2]))));
+    assert.ok(await shell.waitFor(`!!${composerField}`, 4000), 'no composer on the subtitle');
+    await shell.type('Plain words');
+    // The deck hears of this post 400 ms after the file has it: its card, opening then, is waited for before closing.
+    await lateAnswers(400);
+    await key('Enter');
+    if (!await until(() => threadWith('Plain words'), 10000)) {
+      if (process.env.E2E_SHOTS) await shell.screenshot(path.join(process.env.E2E_SHOTS, 'fail-plain.png'));
+      assert.fail(`not posted: ${JSON.stringify(threads().map(t => t.messages.map(m => m.text)))}`);
+    }
+    await lateAnswers(0);
+    const plain = threadWith('Plain words');
+    assert.equal(plain.location?.target?.kind, 'text');
+    assert.equal(plain.location?.target?.label, 'From the north shore');
+    assert.equal(plain.messages[0].annotation, undefined);
+    await closeCard(plain.n);
+    // Opening the first thread draws its marks; closing it hides them.
+    const rect = first.messages[0].annotation.marks[0];
+    const edge = [rect.x1, rect.y1 + (rect.y2 - rect.y1) / 4];
+    assert.equal(await inkAt(...edge), false, 'marks show with no thread open');
+    await clickOn(pin(1));
+    assert.ok(await shell.waitFor(`${deep('[data-comment-number]')}.length >= 2`, 4000));
+    assert.ok(await until(() => inkAt(...edge), 4000), 'the open thread shows no marks');
+    const card = `${deep('*')}.find(el => el.textContent.trim().startsWith('You') && el.textContent.includes('#1'))`;
+    assert.ok(await shell.evaluate(`!!${card}`), 'the card does not say #1');
+    await closeCard();
+    assert.ok(await until(async () => !(await inkAt(...edge)), 4000), 'the marks stayed after closing');
+    // Resolving #1 (from its card) keeps #2's number.
+    await clickOn(pin(1));
+    await clickOn(named('Resolve'));
+    assert.ok(await until(() => threadWith('Make the title bigger').status === 'resolved', 8000), 'not resolved');
+    assert.equal(threadWith('Plain words').n, 2);
+    assert.equal(threadWith('Make the title bigger').n, 1);
+  });
+
+  it('starts a new comment after one posted while another card opened before its answer came back', async () => {
+    await closeCard();
+    await lateAnswers(1500);
+    try {
+      // Low on the slide, clear of the plain comment's pin.
+      await shell.click(...await onSlide(960, 900));
+      assert.ok(await shell.waitFor(`!!${composerField}`, 4000), 'no composer low on the slide');
+      await shell.type('Sent as a card opens');
+      const before = await answered();
+      await key('Enter');
+      // Written, and before the answer is back, the plain comment's card is opened: the comment on its way is set
+      // aside with its words.
+      assert.ok(await until(() => threadWith('Sent as a card opens'), 10000), 'not posted');
+      await clickOn(pinOf(threadWith('Plain words').n));
+      assert.ok(await shell.waitFor(`${deep('[data-comment-card]')}.some(card => card.textContent.includes('Plain words'))`, 4000), 'the plain comment\'s card did not open');
+      if (process.env.E2E_SHOTS) await shell.screenshot(path.join(process.env.E2E_SHOTS, 'slides-marks-posting-card-opened.png'));
+      assert.equal(await answered(), before, 'the answer came back before the card opened');
+      assert.ok(await until(async () => (await answered()) > before, 6000), 'no answer to the post');
+    } finally {
+      await lateAnswers(0);
+    }
+    await closeCard();
+    // Posted, nothing of it is held aside: a comment starts elsewhere, empty. Before, the copy set aside kept every
+    // other spot from starting one.
+    const title = await wordsOf('h1');
+    await shell.click(...await onSlide(title.x + 40, title.y + title.h / 2));
+    if (!await shell.waitFor(`!!${composerField}`, 4000)) {
+      if (process.env.E2E_SHOTS) await shell.screenshot(path.join(process.env.E2E_SHOTS, 'fail-held-aside.png'));
+      assert.fail('no composer elsewhere: the posted comment is still held aside');
+    }
+    assert.equal(await shell.evaluate(`${composerField}.value`), '');
+    assert.equal(threads().filter(t => t.messages.some(m => m.text === 'Sent as a card opens')).length, 1, 'posted twice');
+    await key('Escape');
+    assert.ok(await shell.waitFor(`!${composerField}`, 4000), 'the composer stayed open');
+    await setComments(true);
+    await clickOn(toolButton('Comment'));
+  });
+
+  let boxThread;
+  it('keeps marks round a box with the box, follows it when it moves, and shows the picture once it is gone', async () => {
+    await showSlide('plan');
+    await key('r');
+    await dragOnSlide([1180, 580], [1620, 860]);
+    await clickOn(toolButton('Write comment'));
+    assert.ok(await shell.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+    // Posted with no words: the marks say it.
+    await key('Enter');
+    assert.ok(await until(() => threads().find(t => t.messages[0]?.annotation?.space?.at?.slide === 'plan'), 10000), 'marks alone were not posted');
+    boxThread = threads().find(t => t.messages[0]?.annotation?.space?.at?.slide === 'plan');
+    assert.equal(boxThread.messages[0].text, '');
+    assert.equal(boxThread.location?.target?.kind, 'box', JSON.stringify(boxThread.location));
+    const anchor = JSON.parse(boxThread.anchor);
+    assert.ok(anchor.el, 'the marks are not anchored on the box');
+    await closeCard(boxThread.n);
+    // The box moves 400 left on disk: opening the thread draws the marks round it there.
+    fs.writeFileSync(path.join(root, 'project', 'slides', 'plan.html'), plan(800));
+    assert.ok(await shell.waitFor(`(${SLIDE}).querySelector('div[style*="left: 800px"],div[style*="left:800px"]') !== null`, 8000), 'the move did not reach the page');
+    const pin = `${deep('[data-comment-number]')}.find(p => p.getAttribute('data-comment-number') === '${boxThread.n}')`;
+    await clickOn(pin);
+    assert.ok(await until(() => inkAt(780, 720), 4000), 'the marks did not follow the box');
+    assert.equal(await inkAt(1180, 720), false);
+    await closeCard();
+    // Gone: the card shows the picture as it was posted, and says so.
+    fs.writeFileSync(path.join(root, 'project', 'slides', 'plan.html'), plan(null));
+    assert.ok(await shell.waitFor(`(${SLIDE}).querySelector('div[style*="background"]') === null`, 8000));
+    await clickOn(`${deep('[data-comment-number]')}.find(p => p.getAttribute('data-comment-number') === '${boxThread.n}')`);
+    assert.ok(await shell.waitFor(`${deep('[data-annotation-picture] img')}.length === 1`, 6000), 'no picture in the card');
+    assert.match(await shell.evaluate(`${deep('[data-annotation-picture] figcaption')}[0].textContent`), /changed/);
+    await closeCard();
+  });
+
+  it('adds marks to a comment on an element and keeps the element as its place', async () => {
+    const heading = await wordsOf('h1');
+    await shell.click(...await onSlide(heading.x + 10, heading.y + heading.h / 2));
+    assert.ok(await shell.waitFor(`${marksLine}?.includes('Add marks')`, 4000), 'no Add marks');
+    await clickOn(named('Add marks'));
+    await key('o');
+    await dragOnSlide([1300, 200], [1600, 400]);
+    await clickOn(toolButton('Write comment'));
+    assert.ok(await shell.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+    await shell.type('About the heading');
+    await key('Enter');
+    assert.ok(await until(() => threadWith('About the heading'), 10000));
+    const thread = threadWith('About the heading');
+    assert.equal(thread.location.target.label, 'Plan');
+    assert.equal(thread.messages[0].annotation.marks[0].kind, 'ellipse');
+    await closeCard(thread.n);
+  });
+
+  it('keeps a pen click as a dot in the colour chosen first, and keeps Undo and Redo after Clear all', async () => {
+    await key('p');
+    const names = await shell.evaluate(toolNames);
+    for (const name of ['Ink color', 'Line width', 'Write comment']) assert.ok(names.includes(name), `${name} missing before the first mark: ${names}`);
+    assert.equal(names.includes('Undo'), false, 'Undo shows with nothing to undo');
+    await clickOn(toolButton('Ink color'));
+    await clickOn(`${deep('[role="menuitemradio"]')}.find(item => item.textContent.trim() === 'Blue')`);
+    assert.ok(await shell.waitFor(`!${deep('[role="menu"]')}.some(menu => menu.getBoundingClientRect().height > 0)`, 3000), 'the colour menu stayed open');
+    assert.equal(await shell.evaluate(toolPressed), 'Pen', 'choosing a colour put the pen down');
+    await shell.click(...await onSlide(200, 960));
+    assert.ok(await until(() => inkAt(200, 960, 'blue'), 3000), 'a pen click left no blue dot');
+    await clickOn(toolButton('Clear all'));
+    assert.ok(await until(async () => !(await inkAt(200, 960, 'blue')), 3000), 'Clear all left the dot');
+    const after = await shell.evaluate(toolNames);
+    for (const name of ['Undo', 'Redo', 'Clear all']) assert.ok(after.includes(name), `${name} went with Clear all: ${after}`);
+    await clickOn(toolButton('Undo'));
+    assert.ok(await until(() => inkAt(200, 960, 'blue'), 3000), 'Undo did not bring the dot back');
+    await clickOn(toolButton('Ink color'));
+    await clickOn(`${deep('[role="menuitemradio"]')}.find(item => item.textContent.trim() === 'Red')`);
+    await key('p');
+  });
+
+  it('ends a label on a click elsewhere, breaks a line with Alt+Enter, and adds a shape with Enter', async () => {
+    const fields = `${deep('[data-annotate-text-field]')}`;
+    await key('t');
+    await shell.click(...await onSlide(400, 860));
+    assert.ok(await shell.waitFor(`${fields}.length === 1`, 4000), 'no text field');
+    await shell.type('one');
+    await key('Enter', { alt: true });
+    await shell.type('two');
+    assert.equal(await shell.evaluate(`${fields}[0].value`), 'one\ntwo', 'Alt+Enter did not break the line');
+    // A click elsewhere keeps the label, selects it, and opens no second field.
+    await shell.click(...await onSlide(1100, 960));
+    assert.ok(await shell.waitFor(`${fields}.length === 0`, 4000), 'the field stayed open');
+    assert.equal(await shell.evaluate(toolPressed), 'Comment', 'the click elsewhere did not go back to the pick');
+    assert.ok(await until(() => inkAt(410, 880), 3000), 'the label was not kept');
+    // Enter with a tool adds it over the middle of what shows, selected.
+    await key('Escape');
+    await key('r');
+    await key('Enter');
+    assert.equal(await shell.evaluate(toolPressed), 'Comment', 'Enter left the rectangle tool in hand');
+    assert.ok(await until(() => inkAt(720, 540), 3000), 'Enter added no rectangle in the middle');
+  });
+
+  it('makes one undo step of a held arrow key', async () => {
+    const arrow = { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39, modifiers: 8 };
+    await shell.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...arrow });
+    for (let n = 0; n < 5; n++) await shell.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', autoRepeat: true, ...arrow });
+    await shell.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...arrow });
+    assert.ok(await until(async () => !(await inkAt(720, 540)), 3000), 'the held arrow did not move the rectangle');
+    await undo();
+    assert.ok(await until(() => inkAt(720, 540), 3000), 'one undo did not put the rectangle back where it was');
+    await undo();
+    assert.ok(await until(async () => !(await inkAt(720, 540)), 3000), 'the second undo did not take the rectangle away');
+    await redo();
+  });
+
+  it('steps through the toolbar with the arrows, Home and End, from one Tab stop', async () => {
+    const focused = `${TOOLS}.activeElement?.getAttribute('aria-label') ?? ${TOOLS}.activeElement?.textContent.trim()`;
+    await clickOn(toolButton('Comment'));
+    assert.equal(await shell.evaluate(focused), 'Comment');
+    assert.equal(await shell.evaluate(`[...${TOOLS}.querySelectorAll('[data-annotate-tools] button')].filter(b => b.tabIndex === 0).length`), 1, 'more than one Tab stop');
+    await key('ArrowRight');
+    assert.equal(await shell.evaluate(focused), 'Pen');
+    await key('End');
+    assert.equal(await shell.evaluate(focused), 'Close');
+    await key('ArrowRight');
+    assert.equal(await shell.evaluate(focused), 'Comment', 'the arrows do not wrap');
+    await key('Home');
+    await key('ArrowLeft');
+    assert.equal(await shell.evaluate(focused), 'Close');
+    assert.ok(await inkAt(720, 540), 'an arrow in the toolbar moved the selected mark');
+  });
+
+  it('draws with one finger while a second one rests, and keeps a stroke whose touch was cancelled', async () => {
+    await key('p');
+    const [ax, ay] = await onSlide(300, 1010);
+    const [bx] = await onSlide(800, 1010);
+    const [rx, ry] = await onSlide(1700, 300);
+    const one = (x, y) => ({ x, y, id: 1, radiusX: 2, radiusY: 2, force: 1 });
+    const rest = { x: rx, y: ry, id: 2, radiusX: 2, radiusY: 2, force: 1 };
+    await shell.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [one(ax, ay)] });
+    await shell.cdp('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [one(ax + (bx - ax) / 4, ay)] });
+    await shell.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [one(ax + (bx - ax) / 4, ay), rest] });
+    for (let n = 2; n <= 8; n++) await shell.cdp('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [one(ax + (bx - ax) * n / 8, ay), rest] });
+    await shell.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [one(bx, ay)] });
+    await shell.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    assert.ok(await until(() => inkAt(550, 1010), 3000), 'the stroke went with the second finger');
+    assert.equal(await inkAt(1700, 300), false, 'the resting finger drew');
+    // A touch the browser cancels keeps what was drawn.
+    const [cx, cy] = await onSlide(300, 1050);
+    const [dx] = await onSlide(800, 1050);
+    await shell.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [one(cx, cy)] });
+    for (let n = 1; n <= 8; n++) await shell.cdp('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [one(cx + (dx - cx) * n / 8, cy)] });
+    await shell.cdp('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    assert.ok(await until(() => inkAt(550, 1050), 3000), 'a cancelled touch lost its stroke');
+    await key('p');
+    // Done here: drop these marks.
+    await clickOn(toolButton('Close'));
+    await clickOn(named('Discard'));
+    assert.ok(await shell.waitFor(commentsOff, 4000));
+    await setComments(true);
+  });
+
+  it('puts the keys in the comment field after Write comment, also when it is pressed again with the comment open', async () => {
+    /** The comment field has focus (through the shadow roots it sits in). */
+    const fieldFocused = `(() => { let a = ${DOC}.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return !!a && a === ${composerField}; })()`;
+    const shape = async name => {
+      await clickOn(toolButton('Shapes'));
+      await clickOn(`${deep('[role="menuitemcheckbox"]')}.find(item => item.textContent.includes(${JSON.stringify(name)}))`);
+      assert.ok(await shell.waitFor(`(${toolPressed}) === ${JSON.stringify(name)}`, 3000), `tool: ${await shell.evaluate(toolPressed)}`);
+    };
+    await shape('Rectangle');
+    await dragOnSlide([300, 650], [600, 850]);
+    await clickOn(toolButton('Write comment'));
+    assert.ok(await shell.waitFor(fieldFocused, 3000), 'Write comment left focus off the comment field');
+    // Typed at once, the letters are words in the field, not tool keys (T would take the Text tool).
+    await shell.type('to');
+    assert.equal(await shell.evaluate(`${composerField}.value`), 'to');
+    // With the comment open, another mark, then Write comment again: the keys go to the field again.
+    await shape('Ellipse');
+    await dragOnSlide([900, 650], [1200, 850]);
+    assert.ok(await shell.evaluate(`!!${composerField}`), 'the comment closed while marking');
+    await clickOn(toolButton('Write comment'));
+    assert.ok(await shell.waitFor(fieldFocused, 3000), 'Write comment pressed again left focus on the toolbar');
+    await shell.type('tv');
+    assert.equal(await shell.evaluate(`${composerField}.value`), 'totv', 'keys went to the tools');
+    assert.equal(await shell.evaluate(toolPressed), 'Ellipse', 'a letter changed the tool');
+    // Done here: drop the comment, its words and its marks.
+    await clickOn(toolButton('Close'));
+    await clickOn(named('Discard'));
+    assert.ok(await shell.waitFor(commentsOff, 4000));
+    await setComments(true);
+  });
+
+  it('drops the words written with the marks on Discard, and asks before leaving with words alone', async () => {
+    const question = `${deep('[role="alertdialog"]')}[0]?.textContent ?? ''`;
+    // Marks and words: the question names both; Keep editing keeps both.
+    await key('r');
+    await dragOnSlide([300, 650], [600, 850]);
+    await clickOn(toolButton('Write comment'));
+    assert.ok(await shell.waitFor(`!!${composerField}`, 3000), 'no comment field');
+    await shell.type('unsent words');
+    await clickOn(toolButton('Close'));
+    assert.ok(await shell.waitFor(`(${question}).includes('Discard your marks and words?')`, 3000), `the question: ${await shell.evaluate(question)}`);
+    await clickOn(named('Keep editing'));
+    assert.ok(await shell.waitFor(`!(${question})`, 3000), 'the question stayed');
+    assert.equal(await shell.evaluate(`${composerField}?.value`), 'unsent words', 'Keep editing lost the words');
+    // Discard: marks and words go, and the next comment starts empty.
+    await clickOn(toolButton('Close'));
+    await clickOn(named('Discard'));
+    assert.ok(await shell.waitFor(commentsOff, 4000));
+    await setComments(true);
+    await key('r');
+    await dragOnSlide([300, 650], [600, 850]);
+    await clickOn(toolButton('Write comment'));
+    assert.ok(await shell.waitFor(`!!${composerField}`, 3000), 'no comment field');
+    assert.equal(await shell.evaluate(`${composerField}.value`), '', 'the discarded words came back in the next comment');
+    await clickOn(toolButton('Close'));
+    await clickOn(named('Discard'));
+    assert.ok(await shell.waitFor(commentsOff, 4000));
+    // Words alone (a plain comment, no marks): Close asks, naming the comment.
+    await setComments(true);
+    await clickOn(toolButton('Comment'));
+    await shell.click(...await onSlide(960, 300));
+    assert.ok(await shell.waitFor(`!!${composerField}`, 3000), 'no comment field');
+    await shell.type('just words');
+    await clickOn(toolButton('Close'));
+    assert.ok(await shell.waitFor(`(${question}).includes('Discard your comment?')`, 3000), `the question: ${await shell.evaluate(question)}`);
+    await clickOn(named('Discard'));
+    assert.ok(await shell.waitFor(commentsOff, 4000));
+    await setComments(true);
+    await shell.click(...await onSlide(960, 300));
+    assert.ok(await shell.waitFor(`!!${composerField}`, 3000), 'no comment field');
+    assert.equal(await shell.evaluate(`${composerField}.value`), '', 'the discarded words came back');
+    await key('Escape');
+  });
+
+  it('asks before leaving with marks that are not posted', async () => {
+    await key('r');
+    await dragOnSlide([300, 700], [600, 900]);
+    await clickOn(toolButton('Close'));
+    const question = `${deep('[data-annotate-discard]')}[0]`;
+    assert.ok(await shell.waitFor(`!!${question}`, 4000), 'no question');
+    await clickOn(named('Keep editing'));
+    assert.ok(await shell.waitFor(`!${question} && ${commentsOn}`, 4000));
+    assert.ok(await inkAt(300, 750), 'Keep editing lost the marks');
+    await clickOn(toolButton('Close'));
+    await clickOn(named('Discard'));
+    assert.ok(await shell.waitFor(commentsOff, 4000), 'Discard left comment mode on');
+    await setComments(true);
+    assert.equal((await shell.evaluate(toolNames)).includes('Write comment'), false, 'the marks came back');
+  });
+
+  it('offers to try again or post without a picture when the picture cannot be taken', async () => {
+    const encode = `${FRAME}.contentWindow.HTMLCanvasElement.prototype`;
+    await shell.evaluate(`${encode}.__toBlob = ${encode}.toBlob; ${encode}.toBlob = function (done) { setTimeout(() => done(null)); }`);
+    try {
+      await key('r');
+      await dragOnSlide([300, 700], [600, 900]);
+      await clickOn(toolButton('Write comment'));
+      await shell.type('Picture refused');
+      await key('Enter');
+      assert.ok(await shell.waitFor(`!!${named('Try again')}`, 8000), 'no Try again');
+      await shell.evaluate(`${encode}.toBlob = ${encode}.__toBlob`);
+      await clickOn(named('Try again'));
+      assert.ok(await until(() => threadWith('Picture refused')?.messages[0].annotation?.picture, 10000), 'Try again did not post the picture');
+      // A picture that never comes: after the wait, post without it.
+      await shell.evaluate(`${encode}.toBlob = function () {}`);
+      await closeCard(threadWith('Picture refused').n);
+      await key('r');
+      await dragOnSlide([1300, 700], [1600, 900]);
+      await clickOn(toolButton('Write comment'));
+      await shell.type('Picture stuck');
+      await key('Enter');
+      assert.ok(await shell.waitFor(`!!${named('Post without picture')}`, 10000), 'no Post without picture after the wait');
+      await clickOn(named('Post without picture'));
+      assert.ok(await until(() => threadWith('Picture stuck'), 10000));
+      const stuck = threadWith('Picture stuck').messages[0];
+      assert.ok(stuck.annotation?.marks.length === 1);
+      assert.equal(stuck.annotation.picture, undefined);
+      assert.equal(fs.existsSync(path.join(root, '_comments', stuck.id)), false);
+    } finally {
+      await shell.evaluate(`${encode}.toBlob = ${encode}.__toBlob ?? ${encode}.toBlob`);
+    }
+    await closeCard(threadWith('Picture stuck').n);
+  });
+
+  it('sends the agent the number, the box, the marks naming the element and the picture', async () => {
+    const waiter = await run.start(['wait', root, '--timeout', '60'], { firstLine: false });
+    try {
+      assert.ok(await until(() => fs.existsSync(path.join(root, '_agent', 'waiting')), 10000), 'the agent is not waiting');
+      await showSlide('cover');
+      const words = await wordsOf('h1');
+      await key('r');
+      await dragOnSlide([words.x - 16, words.y - 16], [words.x + words.w + 16, words.y + words.h + 16]);
+      await clickOn(toolButton('Write comment'));
+      const box = `${deep('[role="checkbox"]')}[0]`;
+      assert.ok(await shell.waitFor(`!!${box}`, 6000), 'no Send to Agent');
+      if ((await shell.evaluate(`${box}.getAttribute('aria-checked')`)) !== 'true') await clickOn(box);
+      await shell.type('Tighten the title');
+      await key('Enter');
+      const { code } = await Promise.race([waiter.exited, new Promise(resolve => setTimeout(() => resolve({ code: 'timeout' }), 20000))]);
+      const text = waiter.stdout();
+      assert.equal(code, 0, text + waiter.stderr());
+      const thread = threadWith('Tighten the title');
+      assert.match(text, new RegExp(`Comment: #${thread.n}\\b`));
+      assert.match(text, /Target box: x [\d.]+, y [\d.]+, w [\d.]+, h [\d.]+, in slide pixels 1920×1080/);
+      assert.match(text, /Where: Slide 1 › Coast letters \(slide cover, index 1; text "Coast letters"/);
+      assert.match(text, /Marks \(1\)[^\n]*\n {2}1\. [^\n]*box[^\n]*around text "Coast letters"/);
+      const picture = /Picture: (.+)/.exec(text)?.[1]?.trim();
+      assert.ok(picture && fs.existsSync(picture), `no picture file: ${picture}`);
+    } finally {
+      waiter.child.kill();
+    }
+    const { threads: read } = await run.json(['comments', root, '--json']);
+    const annotated = read.find(t => t.messages.some(m => m.text === 'Tighten the title'));
+    assert.equal(annotated.messages[0].annotation.marks[0].kind, 'rect');
+  });
+
+  it('lists the threads by number, with a thumbnail of the marks', async () => {
+    await closeCard(threadWith('Tighten the title')?.n);
+    await shell.evaluate("document.querySelector('[data-comments-button] button[aria-haspopup]').click()");
+    const all = "[...document.querySelectorAll('[role=menuitem],[role=menuitemcheckbox]')].find(el => el.textContent.trim().startsWith('Show all comments'))";
+    assert.ok(await shell.waitFor(all, 4000), `no Show all comments: ${await shell.evaluate("[...document.querySelectorAll('[role^=menuitem]')].map(el => el.textContent.trim())")}`);
+    await shell.evaluate(all + '.click()');
+    const numbers = `${deep('[data-comment-number]')}.filter(el => el.tagName === 'SPAN').map(el => el.textContent)`;
+    // Open threads, newest first, by their numbers (a resolved one, #1 when the cases before went through, not among
+    // them), as comments.json has them.
+    const open = threads().filter(t => t.status !== 'resolved').map(t => t.n).sort((a, b) => b - a).map(n => `#${n} · `).join('|');
+    assert.ok(await shell.waitFor(`${numbers}.join('|') === ${JSON.stringify(open)}`, 6000), `numbers: ${await shell.evaluate(numbers)}, open threads: ${open}`);
+    assert.ok(await shell.waitFor(`${deep('[data-annotation-thumb] img')}.some(img => img.complete && img.naturalWidth > 0)`, 6000), 'no thumbnail in the list');
+    // The plain comment has none.
+    assert.ok(await shell.evaluate(`${deep('[data-annotation-thumb]')}.length < ${threads().length}`));
+  });
+
+  it('draws the marks at the screen’s pixels when only the pixel ratio changes', async () => {
+    const shots = process.env.E2E_SHOTS;
+    // A tab of its own: Chrome's emulation does not tell the deck's frame when the ratio goes back to 1, nor of any
+    // later change once it missed one, so the tab is not used again (the helpers act on `shell`, this tab meanwhile).
+    const main = shell;
+    shell = await browser.load(publicUrl + '#slide-~cover', { ready: `document.querySelector('[data-comments-button]') && ${SLIDE}?.querySelector('h1')` });
+    try {
+      await ratioCase(shots);
+    } finally {
+      await shell.close();
+      shell = main;
+    }
+  });
+
+  async function ratioCase(shots) {
+    await setComments(true);
+    await clickOn(toolButton('Comment'));
+    await key('r');
+    assert.ok(await shell.waitFor(`${toolPressed} === 'Rectangle'`, 3000), `R took ${await shell.evaluate(toolPressed)}, not the box`);
+    await dragOnSlide([300, 700], [600, 900]);
+    // In the ink chosen last (a case before may have chosen blue).
+    const ink = async () => (await inkAt(450, 700)) || inkAt(450, 700, 'blue');
+    assert.ok(await until(ink, 3000), 'no box');
+    const backing = `${deep('[data-comment-capture] canvas')}.map(c => [c.width, c.getBoundingClientRect().width, c.height, c.getBoundingClientRect().height])`;
+    const at = async ratio => shell.waitFor(`(() => { const all = ${backing}; return all.length > 0 && all.every(([w, cw, h, ch]) => Math.abs(w - ${ratio} * cw) <= 2 && Math.abs(h - ${ratio} * ch) <= 2); })()`, 5000);
+    const crop = async name => {
+      if (!shots) return;
+      const [x, y] = await onSlide(260, 660);
+      const [x2, y2] = await onSlide(640, 940);
+      const { data } = await shell.cdp('Page.captureScreenshot', { format: 'png', clip: { x, y, width: x2 - x, height: y2 - y, scale: 1 } });
+      fs.mkdirSync(shots, { recursive: true });
+      fs.writeFileSync(path.join(shots, name), Buffer.from(data, 'base64'));
+    };
+    assert.ok(await at(1), `canvas not at its size: ${JSON.stringify(await shell.evaluate(backing))}`);
+    await crop('slides-marks-ratio-1.png');
+    const size = await shell.evaluate(`(() => { const c = ${deep('[data-comment-capture] canvas')}[0].getBoundingClientRect(); return [c.width, c.height]; })()`);
+    // Only the ratio changes: the window, and so every box on the page, keeps its size.
+    await shell.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+    try {
+      assert.ok(await at(2), `the canvas kept its old backing store: ${JSON.stringify(await shell.evaluate(backing))}`);
+      assert.deepEqual(await shell.evaluate(`(() => { const c = ${deep('[data-comment-capture] canvas')}[0].getBoundingClientRect(); return [c.width, c.height]; })()`), size, 'the canvas box changed');
+      assert.ok(await ink(), 'the box was not drawn again');
+      await crop('slides-marks-ratio-2.png');
+    } finally {
+      await shell.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    }
+    // The way back to 1 is not checked (see above). The marks are dropped and their canvas with them.
+    await clickOn(toolButton('Close'));
+    await clickOn(named('Discard'));
+    assert.ok(await shell.waitFor(commentsOff, 4000));
+  }
+
+  it('keeps a mark drawn at another zoom and on a sharper screen where the pointer was, with the card beside the marks', async () => {
+    await shell.evaluate("document.querySelector('[data-comments-button] button[aria-haspopup]').click()");
+    await key('Escape');
+    await setComments(false);
+    // Twice the pixels per point, and the stage zoomed in two steps from fit.
+    await shell.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+    try {
+      assert.ok(await shell.waitFor(`devicePixelRatio === 2 && ${SLIDE}?.querySelector('h1')`, 8000), 'the deck is not shown at 2×');
+      const scale = () => shell.evaluate(`(${SLIDE}).getBoundingClientRect().width / 1920`);
+      const fit = await scale();
+      const zoom = `${DOC}.querySelector('button[aria-label="Zoom"]')`;
+      const zoomIn = `[...${DOC}.querySelectorAll('[role=menuitem]')].find(el => el.textContent.trim() === 'Zoom in')`;
+      for (let n = 0; n < 2; n++) {
+        await clickOn(zoom);
+        await clickOn(zoomIn);
+        await key('Escape');
+        assert.ok(await shell.waitFor(`!${zoomIn}`, 3000), 'the zoom menu stayed open');
+      }
+      const zoomed = await scale();
+      assert.ok(zoomed > fit * 1.1, `the stage did not zoom: ${fit} → ${zoomed}`);
+      await setComments(true);
+      await clickOn(toolButton('Comment'));
+      assert.equal(await shell.evaluate(`(${toolButton('Write comment')})?.getAttribute('aria-disabled') === null`), false, 'marks from an earlier case are still drawn and not posted');
+      await key('r');
+      assert.ok(await shell.waitFor(`${toolPressed} === 'Rectangle'`, 3000), `R took ${await shell.evaluate(toolPressed)}, not the box`);
+      // A box round the middle of the stage, wherever the zoomed slide puts it.
+      const middle = await shell.evaluate(`(() => { const o = ${FRAME}.getBoundingClientRect(); const m = ${DOC}.querySelector('main').getBoundingClientRect(); return [o.left + m.left + m.width / 2, o.top + m.top + m.height / 2]; })()`);
+      const from = [Math.round(middle[0] - 120), Math.round(middle[1] - 90)];
+      const to = [Math.round(middle[0] + 60), Math.round(middle[1] + 30)];
+      // A press on a pin or a card (an earlier case's thread) opens that thread rather than drawing.
+      await assertClearStart(shell, from);
+      await drag(from, to);
+      // The live layer draws at the screen's pixels: its backing store is twice its size on the page.
+      await drawnAt(shell, deep('[data-comment-capture] canvas'), 2, async () => `tool ${await shell.evaluate(toolPressed)}, at the start ${await pressLandsOn(shell, from)}`);
+      const toSlide = point => shell.evaluate(`(() => { const o = ${FRAME}.getBoundingClientRect(); const r = (${SLIDE}).getBoundingClientRect(); const k = r.width / 1920; return [(${point[0]} - o.left - r.left) / k, (${point[1]} - o.top - r.top) / k]; })()`);
+      const [x1, y1] = await toSlide(from);
+      const [x2, y2] = await toSlide(to);
+      await clickOn(toolButton('Write comment'));
+      const cardBox = `(() => { const c = ${deep('[data-comment-card]')}[0]; const r = c?.getBoundingClientRect(); return r && r.width ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null; })()`;
+      const marksBox = `(() => { const r = (${SLIDE}).getBoundingClientRect(); const k = r.width / 1920; return { left: r.left + ${Math.min(x1, x2)} * k, top: r.top + ${Math.min(y1, y2)} * k, right: r.left + ${Math.max(x1, x2)} * k, bottom: r.top + ${Math.max(y1, y2)} * k }; })()`;
+      const apart = async what => {
+        assert.ok(await shell.waitFor(`${cardBox}`, 4000), `no ${what}`);
+        const [card, marks] = [await shell.evaluate(cardBox), await shell.evaluate(marksBox)];
+        assert.ok(card.left >= marks.right || card.right <= marks.left || card.top >= marks.bottom || card.bottom <= marks.top, `the ${what} covers the marks: ${JSON.stringify({ card, marks })}`);
+      };
+      await apart('composer');
+      await shell.type('Drawn zoomed in');
+      await key('Enter');
+      assert.ok(await until(() => threadWith('Drawn zoomed in'), 10000), 'not posted');
+      const annotation = threadWith('Drawn zoomed in').messages[0].annotation;
+      const [rect] = annotation.marks;
+      near(rect.x1, x1, 1);
+      near(rect.y1, y1, 1);
+      near(rect.x2, x2, 1);
+      near(rect.y2, y2, 1);
+      // The picture keeps to the limit at twice the pixels.
+      const png = readPng(fs.readFileSync(path.join(root, '_comments', threadWith('Drawn zoomed in').messages[0].id, annotation.picture.file)));
+      assert.ok(Math.max(png.width, png.height) <= 1600, `picture ${png.width}×${png.height}`);
+      await apart('card');
+      await setComments(false);
+    } finally {
+      await shell.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    }
+  });
+  it('takes Escape and the mark keys on the toolbar after a menu as on the slide; Escape with a menu open only closes it', async () => {
+    await setComments(true);
+    // A focused control's tooltip shows as its menu gives focus back: it took the Escape meant for the tools.
+    const tip = `${deep('[data-cds=Tooltip]')}.some(t => t.getBoundingClientRect().height > 0)`;
+    const focused = `${TOOLS}.activeElement?.getAttribute('aria-label')`;
+    const question = `${deep('[data-annotate-discard]')}[0]`;
+    const menuOpen = `${deep('[role="menu"]')}.some(m => m.getBoundingClientRect().height > 0 && !m.closest('[data-ending-style]') && !m.hasAttribute('data-ending-style'))`;
+    await clickOn(toolButton('Comment'));
+    await key('a');
+    await clickOn(toolButton('Shapes'));
+    assert.ok(await shell.waitFor(menuOpen, 3000), 'no shapes menu');
+    await key('Escape');
+    assert.ok(await shell.waitFor(`!(${menuOpen}) && ${focused} === 'Shapes'`, 3000), `the menu stayed open or kept the focus: ${await shell.evaluate(focused)}`);
+    assert.ok(await shell.evaluate(commentsOn), 'Escape on the open menu ended comment mode');
+    assert.equal(await shell.evaluate(toolPressed), 'Arrow');
+    await key('v');
+    assert.equal(await shell.evaluate(toolPressed), 'Comment');
+    assert.ok(await shell.waitFor(tip, 3000), 'no tooltip on the focused menu button');
+    // Nothing drawn: Escape on the toolbar ends comment mode, as on the slide.
+    await key('Escape');
+    assert.ok(await shell.waitFor(commentsOff, 4000), 'Escape on the toolbar left comment mode on');
+
+    // A box, selected once drawn; its colour chosen from the menu, focus back on the menu's button.
+    await setComments(true);
+    await clickOn(toolButton('Comment'));
+    await key('r');
+    await dragOnSlide([300, 700], [600, 900]);
+    assert.ok(await until(() => inkAt(450, 700), 3000), 'no box');
+    await clickOn(toolButton('Ink color'));
+    const blue = `${deep('[role="menuitemradio"]')}.find(r => r.textContent.trim() === 'Blue')`;
+    assert.ok(await shell.waitFor(`!!${blue}`, 3000), 'no colour menu');
+    await clickOn(blue);
+    assert.ok(await shell.waitFor(`!(${menuOpen}) && ${focused} === 'Ink color'`, 3000), `focus did not come back to the colour button: ${await shell.evaluate(focused)}`);
+    assert.ok(await until(() => inkAt(450, 700, 'blue'), 3000), 'the selected box did not turn blue');
+    // A plain button beside it: Up and Down move the selected box, Delete removes it, as on the slide.
+    await key('ArrowLeft');
+    assert.equal(await shell.evaluate(focused), 'Text');
+    // Shift+Down moves 10 screen pixels a press.
+    const top = 700 + 50 / await shell.evaluate(`(${SLIDE}).getBoundingClientRect().width / 1920`);
+    for (let n = 0; n < 5; n++) await key('ArrowDown', { shift: true });
+    assert.ok(await until(async () => !(await inkAt(450, 700, 'blue')) && await inkAt(450, top, 'blue'), 3000), 'Shift+Down on the toolbar did not move the box 50 px down');
+    await key('Delete');
+    assert.ok(await until(async () => !(await inkAt(450, top, 'blue')), 3000), 'Delete on the toolbar left the box');
+    await undo();
+    assert.ok(await until(() => inkAt(450, top, 'blue'), 3000), 'undo on the toolbar did not bring the box back');
+    assert.equal(await shell.evaluate(focused), 'Text', 'the keys moved the focus');
+    // Escape steps back as on the slide: the selection, then the question before dropping marks, which it closes. A
+    // second box, selected once drawn; its colour menu opened and closed with Escape, which only closes it.
+    await key('r');
+    await dragOnSlide([900, 700], [1200, 900]);
+    assert.ok(await until(() => inkAt(1050, 700, 'blue'), 3000), 'no second box');
+    await clickOn(toolButton('Ink color'));
+    assert.ok(await shell.waitFor(`!!${blue}`, 3000), 'no colour menu');
+    await key('Escape');
+    assert.ok(await shell.waitFor(`!(${menuOpen}) && ${focused} === 'Ink color'`, 3000));
+    assert.ok(await shell.evaluate(`${commentsOn} && !${question}`), 'Escape on the open menu did more than close it');
+    await key('Escape');
+    assert.ok(await shell.evaluate(`${commentsOn} && !${question}`), 'the first Escape on the toolbar did more than drop the selection');
+    await key('ArrowLeft');
+    await key('Delete');
+    assert.ok(await inkAt(1050, 700, 'blue'), 'the box was still selected after Escape');
+    await key('Escape');
+    assert.ok(await shell.waitFor(`!!${question}`, 4000), 'Escape on the toolbar did not ask before dropping the marks');
+    await key('Escape');
+    assert.ok(await shell.waitFor(`!${question} && ${commentsOn}`, 4000), 'Escape did not close the question');
+    assert.ok(await inkAt(450, top, 'blue') && await inkAt(1050, 700, 'blue'), 'closing the question lost the marks');
+    await clickOn(toolButton('Close'));
+    await clickOn(named('Discard'));
+    assert.ok(await shell.waitFor(commentsOff, 4000));
+  });
+
+  it('reaches the annotation tools, Write comment and the comment field with the keyboard, and goes back', async () => {
+    await setComments(true);
+    const doc = `document.querySelector('iframe[name="open-artifacts-shell"]').contentDocument`;
+    const seen = await walkAnnotateKeys(shell, { doc, frame: `document.querySelector('iframe[name="open-artifacts-shell"]')`, artifact: `${doc}.querySelector('[data-open-artifacts-comment-target]')`, tab: true });
+    if (process.env.E2E_ANNOTATE_KEYS) console.log('annotate keys', JSON.stringify(seen));
   });
 });

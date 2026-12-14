@@ -60,9 +60,25 @@ function zoomBarBoxes(): Box[] {
   });
 }
 
+/**
+ * A comment with marks on something since deleted keeps a faded pin where its marks were (on their page), so its
+ * card, with the picture of the marks as they were posted, still opens. Other comments on deleted things show none.
+ */
+function marksPlace(encoded: string, page: string): PinPlace | null {
+  for (const thread of boardComments.store.getState().threads) {
+    if (thread.anchor !== encoded) continue;
+    const annotation = thread.messages.find((message) => message.annotation)?.annotation;
+    if (!annotation || (annotation.space.at?.page ?? page) !== page) continue;
+    const { frame } = annotation;
+    return { world: { x: frame.x + frame.w, y: frame.y }, state: 'detached' };
+  }
+  return null;
+}
+
 /** Every comment pin in view, the open card and the composer. */
 export function CommentPins() {
   const elements = useBoard((state) => state.board.content.elements);
+  const page = useBoard((state) => state.page);
   const measures = useMeasures((state) => state.measures);
   const board = useCamera((state) => state.camera);
   const width = useCamera((state) => state.width);
@@ -82,9 +98,9 @@ export function CommentPins() {
       if (isCommentDraft(anchor) && !anchor.inked) return { world: 'w' in anchor.at ? { x: anchor.at.x + anchor.at.w, y: anchor.at.y } : anchor.at, state: 'ok' };
       if (pinsHidden && anchor !== parked && !isCommentDraft(anchor) && anchor.anchor !== openAnchor) return null;
       const at = anchorPlace(anchor.anchor, elements, measures, board.zoom);
-      return at ? { world: at.point, state: 'ok' } : null;
+      return at ? { world: at.point, state: 'ok' } : marksPlace(anchor.anchor, page);
     },
-    [elements, measures, board.zoom, pinsHidden, parked, openAnchor],
+    [elements, measures, board.zoom, pinsHidden, parked, openAnchor, page],
   );
   // The open comment's element is outlined (an area's box is drawn on the board: CollabBoardLayer.tsx).
   const highlight = useCallback(

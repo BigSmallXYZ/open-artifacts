@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync,
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localThreadPictures } from './comment-pictures.ts';
 import {
   ARTIFACT_PANELS,
   artifactIdOf,
@@ -2145,8 +2146,12 @@ export class Tools {
     const notSent = (thread: AgentThread): boolean => tracked && !thread.agent;
     switch (args.action) {
       case 'read': {
-        // A restricted type's page may have written the threads (its publisher's code): the notice says so.
-        const labelled = async (p: Promise<ToolCallResult>): Promise<ToolCallResult> => ({ ...(await p), ...this.pageContentFields(record) });
+        // A restricted type's page may have written the threads (its publisher's code): the notice says so. A picture
+        // is named in the artifact folder on this computer, whatever path the type's server gave.
+        const labelled = async (p: Promise<ToolCallResult>): Promise<ToolCallResult> => {
+          const out = await p;
+          return { ...out, ...(Array.isArray(out.threads) ? { threads: out.threads.map((t: unknown) => localThreadPictures(t, record.root)) } : {}), ...this.pageContentFields(record) };
+        };
         const since = args.since !== undefined && args.since !== '' ? sinceOf(args.since) : null;
         if (!args.thread_id && since === null) return labelled(comments('open-artifacts.comments.read', { all: !!args.all }));
         const all = await allThreads();
@@ -2156,7 +2161,7 @@ export class Tools {
           threads = threads.filter((t) => (t as { status?: unknown }).status !== 'resolved');
         }
         if (since !== null) threads = threads.filter((t) => lastActivity(t) >= since);
-        return { url, threads, ...this.pageContentFields(record) };
+        return { url, threads: threads.map((t) => localThreadPictures(t, record.root)), ...this.pageContentFields(record) };
       }
       case 'reply': {
         if (!args.thread_id || !args.text) throw new OpenArtifactsError('invalid_argument', 'reply needs thread_id and text.');

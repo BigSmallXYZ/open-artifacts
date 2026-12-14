@@ -128,6 +128,8 @@ Hiding, Scale and Fill applied by hand to a thing (`modules/retouched.json`, whi
 
 A comment sent to you carries its pin as `Location: 0:12` with `Anchor detail: at 12.4 s, the point at x 42.29% y 40.74% of the frame` (42.29% of a 1920-wide frame is 812 px; a box gives its top-left corner, width and height), or for a stretch of the timeline `Location: 0:02 to 0:05` with `Anchor detail: from 2.1 s to 5.4 s of the film` (no position).
 
+A comment with marks drawn on the frame also gives `Where: 0:12 (second 12.4 of the film, frame 372 at 30 fps, timecode 00:12:12, scene intro; shape "Runner" (intro:0.0.1/div))`, the box of that thing as `Target box: x 470, y 480, w 120, h 80, in frame pixels 1280×720`, each mark in those pixels (`Marks (1), same units:`), and `Picture:` a PNG of that frame with the marks. The id is the scene, then the element's place in it as child indexes from the stage, then its tag (`intro:0.0.1/div`: scene intro, second child of the first). Look at that frame (the second, not the label's rounded time); marks on a stretch comment say `drawn at` the frame they were drawn on.
+
 A thread read from the store (ArtifactComments `read`, `open-artifacts comments`) gives its `anchor` instead, or with them: `animation-v1:nth-of-type(1) > at-12400ms:nth-of-type(1) > x4229-y4074:nth-of-type(1) [> w1146-h0833:nth-of-type(1)]`: milliseconds, then x/y (a box's top-left) and w/h as fractions of the frame ×10000. A stretch ends `> to-5400ms:nth-of-type(1)` in place of x/y. Ignore the `:nth-of-type(1)`.
 
 If you're unsure, ask one clear question. Batch fixes per round, name your pick when offering options, and keep the same link across rounds.

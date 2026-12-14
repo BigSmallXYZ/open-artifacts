@@ -50,7 +50,7 @@ export interface ToolState {
   sticky: boolean;
   /** Space or middle button held: temporary hand. */
   handOverride: boolean;
-  /** Comment mode: a click drops a comment pin. */
+  /** Comment mode: a click drops a comment pin, and the annotation tools draw. */
   commentMode: boolean;
   /** What the sticker tool places; unset until one is picked. */
   sticker: StickerChoice | undefined;
@@ -87,6 +87,9 @@ const pen = loadPenPrefs();
 export const COMMENT_MODE_TOOL_GRACE_MS = 700;
 
 let commentModeLeavingAt = Number.NEGATIVE_INFINITY;
+
+/** The tool in hand when comment mode began, taken up again when it ends (unless another tool was picked). */
+let toolBeforeComments: Pick<ToolState, 'tool' | 'sticky'> | null = null;
 
 function clock(): number {
   return typeof performance === 'undefined' ? Date.now() : performance.now();
@@ -125,6 +128,7 @@ export const useTool = create<ToolState>()((set, get) => ({
   },
   pick(pick, options) {
     if (get().commentMode) markCommentModeLeaving();
+    toolBeforeComments = null;
     const next: Partial<ToolState> = { tool: pick.tool, sticky: options?.sticky ?? false, commentMode: false };
     if (pick.tool === 'shape' && pick.kind) {
       next.shapeKind = pick.kind;
@@ -171,9 +175,20 @@ export const useTool = create<ToolState>()((set, get) => ({
     if (get().handOverride !== on) set({ handOverride: on });
   },
   setCommentMode(on) {
-    set({ commentMode: on, ...(on ? { tool: 'select' as const } : {}) });
+    const state = get();
+    if (on === state.commentMode) return;
+    if (on) {
+      toolBeforeComments = { tool: state.tool, sticky: state.sticky };
+      set({ commentMode: true, tool: 'select' });
+      return;
+    }
+    // The board's tool bar comes back with the tool that was in hand.
+    const before = toolBeforeComments;
+    toolBeforeComments = null;
+    set({ commentMode: false, ...(before && state.tool === 'select' ? before : {}) });
   },
   armSticker(sticker) {
+    toolBeforeComments = null;
     set({ tool: 'sticker', sticker, sticky: true, commentMode: false });
   },
   placed() {

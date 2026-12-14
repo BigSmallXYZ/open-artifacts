@@ -55,6 +55,15 @@ context and no way to tell, ask which they mean. A comment sent to you was writt
 about what it is pinned to; its context line may add the words or cell it is on (`words: "..." at 12`,
 `cell: <row>/<column>`), or what they drew to point it out (`drawing: oval round elements/a note; ...`).
 
+People can also draw on the board in comment mode (pen, boxes, ellipses, arrows, lines, numbered steps, text) to show
+what they mean, with or without words. Those marks are the comment's, not the board's: never copy them onto the board
+as items. The message then carries the thread's number (`Comment: #n`, also on its pin and in lists), the `Target box`
+in board units, the marks in words (what each is drawn round or points at, naming the item's id under `elements/`)
+and a `Picture:` file of the place with the marks. Read the marks and open the picture before changing anything: a
+box round an item or an arrow at it means that item, and the words say what to do there. `ArtifactComments {action:
+"read", url, thread_id: "#n"}` returns the same, the marks as `annotation` (in board units, with the items they touch
+as `targets`, and the picture's path). Answer in the thread, by its id or its number (`thread_id: "#n"`).
+
 Reading the board gives you an uploaded picture's address, not what it shows: to see it, open its file. Its `src` is
 `/_blob/<id>`, and the file is `<root>/_blobs/<id>.<ext>`, the extension giving its type; open it with your file or
 image tool. Before you sum up, sort, describe or build on pictures that are selected, pinned or in view, open them, and

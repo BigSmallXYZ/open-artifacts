@@ -428,7 +428,14 @@ export function createLocalProvider(options: LocalProviderOptions = {}): Capabil
       const capability: CommentsCapability = {
         list: async () => (await json<CommentsResponse>(API.comments, { cache: 'no-store' })).threads,
         create: (input) => thread(API.commentsCreate, { input } satisfies CommentCreateRequest),
-        reply: (threadId, text, options) => thread(API.commentsReply, { threadId, text, ...(options?.to?.length ? { to: options.to } : {}), ...(options?.assignee !== undefined ? { assignee: options.assignee } : {}) } satisfies CommentReplyRequest),
+        reply: (threadId, text, options) =>
+          thread(API.commentsReply, {
+            threadId,
+            text,
+            ...(options?.to?.length ? { to: options.to } : {}),
+            ...(options?.assignee !== undefined ? { assignee: options.assignee } : {}),
+            ...(options?.annotation ? { annotation: options.annotation } : {}),
+          } satisfies CommentReplyRequest),
         edit: (threadId, messageId, text, options) =>
           thread(API.commentsEdit, { threadId, messageId, text, ...(options?.to ? { to: options.to } : {}) } satisfies CommentEditRequest),
         react: (threadId, messageId, emoji, on) => thread(API.commentsReact, { threadId, messageId, emoji, on } satisfies CommentReactRequest),
@@ -445,6 +452,7 @@ export function createLocalProvider(options: LocalProviderOptions = {}): Capabil
               ? { unasked: true }
               : { ...(options?.userText ? { userText: options.userText } : {}), ...(options?.selectionSnapshot ? { selectionSnapshot: options.selectionSnapshot } : {}) }),
           } satisfies CommentSendRequest),
+        asset: (threadId, messageId, file) => fetchBytes(API.commentsAsset, { thread: threadId, message: messageId, file }),
         onChange: (listener: (threads: CommentThread[]) => void) => subscribe('comments', listener),
       };
       return capability;

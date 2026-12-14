@@ -21,6 +21,7 @@ export function itemLabel(anchor: SystemAnchor): string {
     case 'file': return `${uiText('File')} ${name}`;
     case 'section': return name.startsWith('assets/') ? uiFormat`Asset group ${name.slice(7)}` : `${uiText('Section')} ${name}`;
     case 'style': return `${uiText('Text style')} ${name}`;
+    case 'page': return uiFormat`${sectionName(name)} page`;
   }
 }
 

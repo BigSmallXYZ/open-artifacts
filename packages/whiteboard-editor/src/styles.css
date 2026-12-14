@@ -475,6 +475,16 @@ body {
   pointer-events: auto;
 }
 
+/* In comment mode, the annotation tools in the tool bar's place, as wide as the board allows (they fold as it narrows). */
+.wb-annotate-foot {
+  position: absolute;
+  z-index: 30;
+  left: 8px;
+  right: 8px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+
 .wb-fbar,
 .wb-pill,
 .wb-tray {

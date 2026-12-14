@@ -5,7 +5,7 @@
  * `assignBox` takes that checkbox's place while it shows.
  */
 import { ChromeButton, Tip } from '@openartifactsai/editor-kit/react';
-import { COMMENT_TEXT_MAX, MOD } from '@openartifactsai/editor-kit';
+import { authorColors, COMMENT_TEXT_MAX, MOD } from '@openartifactsai/editor-kit';
 import { cn, isComposingKey } from '@openartifactsai/ui';
 import { ArrowUp, Bot } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -58,13 +58,17 @@ export interface ComposerProps {
   sendBox?: SendBoxSpec;
   /** "Assign to {who}", in place of "Send to agent" (which is unchecked while it shows). */
   assignBox?: AssignBoxSpec;
+  /** It may be sent without words (marks go with it). */
+  allowEmpty?: boolean;
+  /** Shown under the field, over the buttons: the marks that go with the comment. */
+  extra?: ReactNode;
 }
 
 const MAX_HEIGHT = 240;
 /** From here on the composer counts what is left. */
 const COUNT_FROM = COMMENT_TEXT_MAX - 500;
 
-export function Composer({ value, onChange, onSubmit, onCancel, label, placeholder, submitLabel, busy = false, autoFocus = false, compact = false, sendBox, assignBox }: ComposerProps): ReactNode {
+export function Composer({ value, onChange, onSubmit, onCancel, label, placeholder, submitLabel, busy = false, autoFocus = false, compact = false, sendBox, assignBox, allowEmpty = false, extra }: ComposerProps): ReactNode {
   const field = useRef<HTMLTextAreaElement>(null);
   const tagRef = useRef<HTMLSpanElement>(null);
   const tagged = !!sendBox?.tag && sendBox.checked && !sendBox.locked && !sendBox.editorsOnly;
@@ -130,8 +134,9 @@ export function Composer({ value, onChange, onSubmit, onCancel, label, placehold
   };
 
   const over = value.length > COMMENT_TEXT_MAX;
+  const empty = !value.trim() && !allowEmpty;
   const submit = () => {
-    if (busy || !value.trim() || over) return;
+    if (busy || empty || over) return;
     onSubmit(value);
   };
 
@@ -227,6 +232,7 @@ export function Composer({ value, onChange, onSubmit, onCancel, label, placehold
           ))}
         </ul>
       ) : null}
+      {extra}
       {showButtons ? (
         <div className="mt-1.5 flex items-center justify-end gap-1">
           {assignBox ? <AssignBox box={assignBox} disabled={busy} /> : sendBox ? <SendBox box={sendBox} disabled={busy} /> : null}
@@ -242,7 +248,7 @@ export function Composer({ value, onChange, onSubmit, onCancel, label, placehold
             <ChromeButton
               square
               aria-label={submitLabel}
-              disabled={busy || !value.trim() || over}
+              disabled={busy || empty || over}
               onMouseDown={event => event.preventDefault()}
               onClick={submit}
               className="h-6 w-6 rounded-full bg-chrome-accent text-white hover:bg-chrome-accent hover:brightness-110"
@@ -267,11 +273,17 @@ export function useAssignBox(who: string | null): { spec: AssignBoxSpec; reset()
   return { spec: { who, checked, onChange: next => setChoice({ who, checked: next }) }, reset: () => setChoice(null) };
 }
 
-/** A person's first letter, or the agent's mark. */
+/** A person's first letter on their colour (`authorColors`: the same as on their comments in every editor), or the agent's mark. */
 export function Initial({ name, agent = false, size = 'sm' }: { name: string; agent?: boolean; size?: 'sm' | 'md' }): ReactNode {
   const box = size === 'md' ? 'size-6 text-[12px]' : 'size-5 text-[11px]';
+  const colors = agent ? null : authorColors(name, false);
   return (
-    <span aria-hidden="true" className={cn('inline-flex shrink-0 items-center justify-center rounded-full font-medium', box, agent ? 'bg-chrome-pressed text-chrome-pressed-fg' : 'bg-chrome-hover text-chrome-fg')}>
+    <span
+      aria-hidden="true"
+      data-author-fill={colors?.fill}
+      className={cn('inline-flex shrink-0 items-center justify-center rounded-full font-medium', box, agent ? 'bg-chrome-pressed text-chrome-pressed-fg' : colors ? null : 'bg-chrome-hover text-chrome-fg')}
+      style={colors ? { background: colors.fill, color: colors.ink } : undefined}
+    >
       {agent ? <Bot className="size-3.5" /> : (name.trim()[0] ?? '?').toUpperCase()}
     </span>
   );

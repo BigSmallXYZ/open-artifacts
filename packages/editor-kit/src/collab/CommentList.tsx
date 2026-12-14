@@ -23,6 +23,9 @@ import { sentMentionNames } from './mentions.ts';
 import { commentAgo } from './time.ts';
 import { WAIT_FOR_STATUS_CHANGE, type ComposeRefusal, type CommentsController } from './comments.ts';
 import { CommentComposer, CommentPopover, ThreadCard, type AgentBadge } from './CommentViews.tsx';
+import { AnnotationThumb } from '../annotate/AnnotationPicture.tsx';
+import { authorColors, threadNumber } from './pin-face.ts';
+import { useAuthorColor } from './author-colors.tsx';
 
 /** The panel: 300px, 12px from the right edge and from the bar above it. */
 const PANEL_WIDTH = 300;
@@ -396,11 +399,13 @@ function PanelThread<A>({ comments, agent, thread, current }: { comments: Commen
   const deleting = comments.store((s) => s.writing.includes(`delete:${thread.id}`));
   const change = comments.store((s) => s.statusChange);
   const nameId = useId();
+  const present = useAuthorColor();
   const first = thread.messages[0]!;
   const replies = thread.messages.length - 1;
   const resolved = thread.status === 'resolved';
   const canResolve = comments.canResolve(thread);
   const author = first.author.kind === 'agent' ? first.author.name || agent.name : first.author.name || uiText('Someone');
+  const n = threadNumber(thread);
   const items: MenuItemSpec[] = [
     ...(resolved && canResolve ? [{ label: uiText('Reopen'), icon: 'Comment' as const, onSelect: () => void comments.resolve(thread.id, false) }] : []),
     ...(comments.canRemove(thread) ? [{ label: uiText('Delete thread'), icon: 'Trash' as const, variant: 'danger' as const, onSelect: () => setConfirming(true) }] : []),
@@ -412,8 +417,10 @@ function PanelThread<A>({ comments, agent, thread, current }: { comments: Commen
         nameId={nameId}
         authorName={author}
         agent={first.author.kind === 'agent'}
+        colors={authorColors(first.author.name, first.author.kind === 'agent', present)}
         timestamp={
           <>
+            {n !== undefined ? <span data-comment-number="" className="tabular-nums">{`#${n} \xb7 `}</span> : null}
             {commentAgo(first.at, undefined, lang)}
             {resolved && ` \xb7 ${uiText('Resolved')}`}
             {comments.isWhole(thread) ? <span data-comment-whole-artifact="">{` \xb7 ${uiText('Whole artifact')}`}</span> : null}
@@ -452,6 +459,7 @@ function PanelThread<A>({ comments, agent, thread, current }: { comments: Commen
         }
       >
         <span className="line-clamp-3">{commentMarkdown(first.text, { flat: true, mentions: sentMentionNames(first.to, agent.name) })}</span>
+        <AnnotationThumb comments={comments} thread={thread} />
       </Comment>
       {replies > 0 && !confirming ? (
         <button type="button" data-cds-part="replies-toggle" className="self-start text-body font-normal text-accent hover:underline">

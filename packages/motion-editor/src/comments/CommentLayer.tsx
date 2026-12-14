@@ -2,13 +2,13 @@ import { isComposingKey } from '@openartifactsai/ui';
 import { uiText } from '../i18n/labels.ts';
 import { useCallback, useState, useEffect, useId, useMemo, useRef, type KeyboardEvent, type ReactElement } from 'react';
 import {
+  AnnotateToolbar,
   CommentCapture,
   CommentPins,
   CommentPopover,
   CommentsLayer,
   ThreadCard,
   type AgentBadge,
-  type CommentInk,
 } from '@openartifactsai/editor-kit/react';
 import { announce, toWorldPoint, type Box, type PinPlace, type Point } from '@openartifactsai/editor-kit';
 import type { CommentThread } from '@openartifactsai/runtime';
@@ -35,20 +35,11 @@ import { commentHere, draftComment, filmComments, toggleRangeMark, useComments, 
 import { focusFrom, focusLater, stageActionLabel, stageKeyHelp } from './stage-focus.ts';
 import { formatPlaybackTime } from '../transport/time-format.ts';
 import * as words from './words.ts';
-import { addInkStroke, inkNothing, inkPressed, setInkStage, startCommentInk } from './ink.ts';
 import { InkMarks } from './InkMarks.tsx';
 import { inCurrentView, shownInView } from './view.ts';
 import { useVersions } from '../versions/store.ts';
 
 const NO_CAMERA = { x: 0, y: 0, zoom: 1 };
-
-/** A mouse or pen drag draws; Alt-drag (and touch) marks an area. */
-const COMMENT_INK: CommentInk = {
-  draws: (event) => event.pointerType !== 'touch' && !event.altKey,
-  stroke: addInkStroke,
-  pressed: inkPressed,
-  nothing: inkNothing,
-};
 
 export function useAgentBadge(): AgentBadge {
   const available = useWorking((s) => s.available);
@@ -57,7 +48,10 @@ export function useAgentBadge(): AgentBadge {
   return useMemo(() => ({ available, name, wakesIdle }), [available, name, wakesIdle]);
 }
 
-/** Over the picture: pins at their moment, the composer, and clicks that place comments in comment mode. */
+/**
+ * Over the picture: pins at their moment, the composer, and in comment mode clicks that place comments and the
+ * annotation tools (the toolbar at the bottom of the player; the marks drawn on the frame on show).
+ */
 export function CommentLayer(): ReactElement | null {
   const available = useComments((s) => s.available);
   const on = useComments((s) => s.on);
@@ -74,8 +68,6 @@ export function CommentLayer(): ReactElement | null {
   const agent = useAgentBadge();
   const view = useVersions((s) => s.view);
   const camera = useMemo(() => (box === null ? NO_CAMERA : stageCamera(box, film)), [box, film]);
-  useEffect(() => setInkStage(box === null ? null : { camera, film }), [box, camera, film]);
-  useEffect(() => startCommentInk(), []);
   const activeAnchor = useMemo(() => {
     const thread = active === null ? undefined : threads.find((t) => t.id === active);
     return thread === undefined ? null : filmComments.anchorOf(thread);
@@ -92,7 +84,7 @@ export function CommentLayer(): ReactElement | null {
     },
     [film, draft, parked, activeAnchor, time, clock, view],
   );
-  // A comment with a drawing shows the drawing, not its box.
+  // A comment drawn with the old pen shows its drawing, not its box.
   const highlight = useCallback(
     (anchor: VideoAnchor): Box | null => (anchor.kind === 'point' && anchor.ink !== undefined ? null : anchorWorldBox(anchor, film)),
     [film],
@@ -190,82 +182,86 @@ export function CommentLayer(): ReactElement | null {
     state.setDraft(null);
     state.setActive(null);
   };
+  const tools = on && filmComments.annotate !== undefined && filmComments.canComment();
   return (
-    // Out of comment mode only the pins and an open thread take presses: the rest reach the words and the picture.
-    <div
-      ref={surface}
-      className="absolute inset-0 z-[5] focus-visible:outline-none"
-      style={on ? undefined : { pointerEvents: 'none' }}
-      data-uncommentable=""
-      onPointerDownCapture={() => setSpot(null)}
-      {...(on
-        ? {
-            role: 'button',
-            tabIndex: 0,
-            'aria-label': spot ? uiText('Comment on {0}', describeSpot(spot)) : stageActionLabel(time, playing, from),
-            'aria-describedby': helpId,
-          }
-        : {})}
-      onKeyDown={onKeyDown}
-    >
-      {on ? (
-        <span id={helpId} className="sr-only">
-          {spot
-            ? uiText('Arrow keys move the point. Hold Shift to draw an area. Press Enter to comment or P to cancel.')
-            : stageKeyHelp(playing, from !== null, !fullscreen)}
-        </span>
-      ) : null}
-      {rect && (
-        <div
-          aria-hidden="true"
-          data-comment-spot=""
-          className="pointer-events-none absolute z-[3] border-2 border-chrome-accent bg-chrome-accent/20 shadow-[0_0_0_1px_white]"
-          style={{
-            left: box.left + box.width * rect.x,
-            top: box.top + box.height * rect.y,
-            width: rect.w ? box.width * rect.w : 14,
-            height: rect.h ? box.height * rect.h : 14,
-            borderRadius: rect.w ? 3 : 100,
-            transform: rect.w ? undefined : 'translate(-50%,-50%)',
-          }}
-        >
-          <span className="absolute left-1/2 top-full mt-2 w-max max-w-52 -translate-x-1/2 rounded-md bg-chrome px-2 py-1 text-xs text-chrome-fg shadow-chrome">
-            {uiText('Arrows move \u00b7 Shift draws \u00b7 Enter comments')}
+    <>
+      {/* Out of comment mode only the pins and an open thread take presses: the rest reach the words and the picture. */}
+      <div
+        ref={surface}
+        className="absolute inset-0 z-[5] focus-visible:outline-none"
+        style={on ? undefined : { pointerEvents: 'none' }}
+        data-uncommentable=""
+        data-comment-surface=""
+        onPointerDownCapture={() => setSpot(null)}
+        {...(on
+          ? {
+              role: 'button',
+              tabIndex: 0,
+              'aria-label': spot ? uiText('Comment on {0}', describeSpot(spot)) : stageActionLabel(time, playing, from),
+              'aria-describedby': helpId,
+            }
+          : {})}
+        onKeyDown={onKeyDown}
+      >
+        {on ? (
+          <span id={helpId} className="sr-only">
+            {spot
+              ? uiText('Arrow keys move the point. Hold Shift to draw an area. Press Enter to comment or P to cancel.')
+              : stageKeyHelp(playing, from !== null, !fullscreen)}
           </span>
-        </div>
-      )}
-      <InkMarks camera={camera} film={film} place={place} />
-      <CommentCapture
-        comments={filmComments}
-        enabled
-        camera={() => camera}
-        anchorAt={anchorAt}
-        areaAnchor={areaAnchor}
-        highlight={highlight}
-        revision={time}
-        ink={COMMENT_INK}
-      />
-      <CommentPins
-        comments={filmComments}
-        camera={camera}
-        viewport={viewport}
-        place={place}
-        highlight={highlight}
-        agent={agent}
-        revision={time}
-        movable={canMoveThread}
-        onMove={move}
-        piles={false}
-      />
-      <RangeMarkNote />
-      {unplaced === undefined ? null : (
-        <CommentsLayer mark="data-comment-layer" onEscape={() => (close(), true)}>
-          <CommentPopover key={unplaced.id} corner={{ x: viewport.width / 2 - 165, y: 48 }} viewport={viewport} onEscape={close}>
-            {(maxHeight) => <ThreadCard comments={filmComments} agent={agent} thread={unplaced} maxHeight={maxHeight} />}
-          </CommentPopover>
-        </CommentsLayer>
-      )}
-    </div>
+        ) : null}
+        {rect && (
+          <div
+            aria-hidden="true"
+            data-comment-spot=""
+            className="pointer-events-none absolute z-[3] border-2 border-chrome-accent bg-chrome-accent/20 shadow-[0_0_0_1px_white]"
+            style={{
+              left: box.left + box.width * rect.x,
+              top: box.top + box.height * rect.y,
+              width: rect.w ? box.width * rect.w : 14,
+              height: rect.h ? box.height * rect.h : 14,
+              borderRadius: rect.w ? 3 : 100,
+              transform: rect.w ? undefined : 'translate(-50%,-50%)',
+            }}
+          >
+            <span className="absolute left-1/2 top-full mt-2 w-max max-w-52 -translate-x-1/2 rounded-md bg-chrome px-2 py-1 text-xs text-chrome-fg shadow-chrome">
+              {uiText('Arrows move \u00b7 Shift draws \u00b7 Enter comments')}
+            </span>
+          </div>
+        )}
+        <InkMarks camera={camera} film={film} place={place} />
+        <CommentCapture
+          comments={filmComments}
+          enabled
+          camera={() => camera}
+          anchorAt={anchorAt}
+          areaAnchor={areaAnchor}
+          highlight={highlight}
+          revision={time}
+        />
+        <CommentPins
+          comments={filmComments}
+          camera={camera}
+          viewport={viewport}
+          place={place}
+          highlight={highlight}
+          agent={agent}
+          revision={time}
+          movable={canMoveThread}
+          onMove={move}
+          piles={false}
+        />
+        <RangeMarkNote />
+        {unplaced === undefined ? null : (
+          <CommentsLayer mark="data-comment-layer" onEscape={() => (close(), true)}>
+            <CommentPopover key={unplaced.id} corner={{ x: viewport.width / 2 - 165, y: 48 }} viewport={viewport} onEscape={close}>
+              {(maxHeight) => <ThreadCard comments={filmComments} agent={agent} thread={unplaced} maxHeight={maxHeight} />}
+            </CommentPopover>
+          </CommentsLayer>
+        )}
+      </div>
+      {tools ? <AnnotateToolbar comments={filmComments} className="pointer-events-none absolute inset-x-3 bottom-3 z-[7] flex justify-center" /> : null}
+    </>
   );
 }
 

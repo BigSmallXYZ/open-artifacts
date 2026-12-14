@@ -645,6 +645,10 @@ export interface CommentModeKeys {
   enter(event: Pick<KeyboardEvent, 'altKey' | 'shiftKey' | 'metaKey' | 'ctrlKey' | 'repeat'>): boolean;
   /** Closes the open comment card; false when none is open. */
   closeOpen(): boolean;
+  /** Ends comment mode, asking first when marks drawn there are not posted. */
+  leave(): void;
+  /** Marks drawn in comment mode wait to be posted. */
+  marking(): boolean;
 }
 
 let commentKeys: CommentModeKeys | null = null;
@@ -679,7 +683,10 @@ function escapeStep(target: EventTarget | null): boolean {
   const tool = useTool.getState();
   // In comment mode an open card closes first; then the mode ends, the selection kept.
   if (tool.commentMode) {
-    if (!(commentKeys?.closeOpen() ?? false)) tool.setCommentMode(false);
+    if (!(commentKeys?.closeOpen() ?? false)) {
+      if (commentKeys) commentKeys.leave();
+      else tool.setCommentMode(false);
+    }
     return true;
   }
   if (selection.ids.length > 0) {
@@ -1034,6 +1041,7 @@ export function installKeyboard(): () => void {
       const tool = useTool.getState();
       if (tool.commentMode) markCommentModeLeaving();
       if (session.shell) session.shell.requestCommentMode(!tool.commentMode);
+      else if (tool.commentMode && commentKeys) commentKeys.leave();
       else tool.setCommentMode(!tool.commentMode);
       return;
     }
@@ -1041,6 +1049,11 @@ export function installKeyboard(): () => void {
     const shortcut = toolShortcutOf(event, { enabled: keysOn, readOnly: !editable });
     if (shortcut) {
       run();
+      // A board tool ends comment mode: with marks not posted, it asks first and the tool waits.
+      if (useTool.getState().commentMode && commentKeys?.marking()) {
+        commentKeys.leave();
+        return;
+      }
       const painting = shortcut.tool === 'pen' && useDrawingPaint.getState().on !== null;
       if (shortcut.tool === 'pen' && pickWhilePainting({ tool: 'pen', ...(shortcut.pen !== undefined ? { pen: shortcut.pen } : {}) }, 'keys')) return;
       const tool = useTool.getState();

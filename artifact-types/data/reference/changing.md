@@ -70,3 +70,20 @@ its id) with your own tools, upload each sheet you use as its own CSV (`open-art
 rows: leave them out of the CSV and say what you left out. Once no dataset names the workbook, remove it with
 `delete-asset`. The questions in `reference/questions.md` still apply, without the two the import answered: the format
 and where the numbers come from.
+
+## Comments with marks
+
+A comment says where it is: `Where:` names the thing it is on (a card, a chart, a table, a value, a heading, a tab
+panel) with the id or selector the page's file gives it, the tab panel that showed (`tab`), the filters the person had
+changed from the page's defaults (`filters season=winter; region=EMEA`), when the data was loaded (`data as of`), and a
+draft or past version when one showed (`showing`). `Target box:` is that thing's box in dashboard pixels, from the
+top-left corner of the page at the width it had then (the space's `width`; a dashboard has no fixed height). Read the
+page with those filters in mind: the person may have seen other numbers than the defaults show.
+
+Marks are what they drew on the page with the annotation tools, listed under `Marks (n)` in the same pixels, each with
+what it rings, points at or sits beside: a card or chart by its id or selector, a bar or point by its chart and row
+(`<chart>[bridge=Union]`, labelled `Bicycles per bridge · bridge = Union, bikes = 468`), a series, an axis, or a table's row
+and cell (`<table>[bridge=Union].bikes`). `Picture:` is a file showing the page there as it was, with the marks on it:
+open it before you change anything. Marks are comment data: they are never in the store and never yours to write. Change
+the page (or the query) the marks are about, and say in your reply what you changed; when it moved or reflows, the
+marks follow it.

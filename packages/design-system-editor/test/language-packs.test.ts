@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'node:test';
 import * as ts from 'typescript';
+import { ANNOTATE_WORDS } from '@openartifactsai/editor-kit';
 import { languages, formatLabel } from '../src/i18n/locale.ts';
 
 function messages(): Set<string> {
@@ -13,6 +14,8 @@ function messages(): Set<string> {
     'On this computer', 'Design system', 'All fonts', 'Google Fonts', 'All', 'Sans serif', 'Serif',
     'Display', 'Handwriting', 'Monospace', 'edited', 'added', 'deleted', 'Wait for the current change to finish.',
   ]);
+  // The annotation tools' words are looked up by key, not written as `uiText('…')`.
+  for (const word of Object.values(ANNOTATE_WORDS)) keys.add(word);
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'uiText') {
       const first = node.arguments[0];

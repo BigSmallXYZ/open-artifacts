@@ -50,6 +50,7 @@ after(() => {
 interface Site {
   core: FrameCore;
   agent: string[];
+  root: string;
 }
 
 /** `page`: page mode, the artifact's own index.html, with these capabilities in its `.artifact.json`. */
@@ -114,7 +115,7 @@ function mount(capabilities: Record<string, CapabilityDecl> = DECLARATION, page?
     writeFileSync(join(root, '.artifact.json'), JSON.stringify({ type: 'page', id: env.id, capabilities: page }));
     writeFileSync(join(root, 'index.html'), '<!doctype html><title>p</title>');
   }
-  return { core: mountFrameCore(root, env), agent };
+  return { core: mountFrameCore(root, env), agent, root };
 }
 
 function req(who: string, method: string, url: string, opts: { body?: unknown; raw?: () => Promise<Uint8Array>; headers?: Record<string, string> } = {}): FrameRequest {
@@ -686,6 +687,44 @@ describe('site mode: several people of different levels on one instance', () => 
       }
     } finally {
       core.close();
+    }
+  });
+
+  it('comments: where the page says a comment is lands in its location as target and space, checked; a move takes the new one', async () => {
+    const place = {
+      target: { id: 'hero', kind: 'heading', label: 'Spring sale', bounds: [24, 310.5, 412, 48] },
+      space: { kind: 'page', unit: 'px', width: 1024, at: { file: 'index.html', view: 'prices' } },
+    };
+    const locationOf = (root: string, id: string): Record<string, unknown> =>
+      (JSON.parse(readFileSync(join(root, 'comments.json'), 'utf8')) as { threads: { id: string; location: Record<string, unknown> }[] }).threads.find((t) => t.id === id)!.location;
+    const pageSite = mount(DECLARATION, { comments: true });
+    try {
+      const made = (await cap(pageSite.core, 'owner', 'comments', 'create', { anchor: { path: '#hero', x: 0.5, y: 0.5 }, text: 'Bigger', label: 'Spring sale', place })).result;
+      assert.deepEqual(locationOf(pageSite.root, made.threadId), { custom: { path: '#hero', x: 0.5, y: 0.5 }, ...place });
+      // Malformed parts are left out; the comment is still made.
+      const bad = (await cap(pageSite.core, 'owner', 'comments', 'create', { anchor: {}, text: 'x', place: { target: { kind: 'no id' }, space: { kind: 'page', unit: 'px', width: 900 } } })).result;
+      assert.deepEqual(locationOf(pageSite.root, bad.threadId), { custom: {}, space: { kind: 'page', unit: 'px', width: 900 } });
+      const none = (await cap(pageSite.core, 'owner', 'comments', 'create', { anchor: {}, text: 'y', place: 'nonsense' })).result;
+      assert.deepEqual(locationOf(pageSite.root, none.threadId), { custom: {} }, 'an older page sends no place: the location is as before');
+      // Sent to the agent as it is made: the same place.
+      const sent = (await cap(pageSite.core, 'owner', 'comments', 'sendToAgent', { anchor: { path: '#hero' }, text: 'z', place })).result;
+      assert.deepEqual(locationOf(pageSite.root, sent.threadId).target, place.target);
+      // Moved with a new place: that one; moved without one (an older page): none, since the old one is elsewhere.
+      const there = { target: { id: 'main > p:nth-of-type(2)', kind: 'paragraph', label: 'Ends Sunday', bounds: [24, 900, 300, 20] }, space: place.space };
+      await cap(pageSite.core, 'owner', 'comments', 'move', { threadId: made.threadId, anchor: { path: 'main > p:nth-of-type(2)' }, place: there });
+      assert.deepEqual(locationOf(pageSite.root, made.threadId).target, there.target);
+      await cap(pageSite.core, 'owner', 'comments', 'move', { threadId: made.threadId, anchor: { path: 'footer' } });
+      assert.deepEqual(locationOf(pageSite.root, made.threadId), { custom: { path: 'footer' } });
+    } finally {
+      pageSite.core.close();
+    }
+    // Another type's page is its type's file, which the agent does not edit: no `file` in the space.
+    const typeSite = mount();
+    try {
+      const made = (await cap(typeSite.core, 'owner', 'comments', 'create', { anchor: {}, text: 'Bigger', place })).result;
+      assert.deepEqual(locationOf(typeSite.root, made.threadId).space, { kind: 'page', unit: 'px', width: 1024, at: { view: 'prices' } });
+    } finally {
+      typeSite.core.close();
     }
   });
 

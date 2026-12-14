@@ -512,6 +512,31 @@ without replacing a newer draft. Sending to the agent still uses the posted thre
   `threadRequestText` then starts the request's `text` with them. The page's broker (`packages/runtime/src/broker.ts`)
   passes both on to the Shell, which hands them to the type server as they are. Docs addresses a checked reply
   to the agent before saving it, so the live send and offline replay both use this path.
+- **Comment numbers and annotations** (`packages/protocol/src/annotation.ts`, `packages/server-sdk/src/frame/comments.ts`):
+  every thread in `comments.json` has a stable number `n` (`#12` on its pin), given from the file's `next` and never
+  reused; a file from before numbers is numbered on read by `createdAt`, the same way on every read, and the first write
+  keeps it. `findCommentThread` takes `#12` as well as an id or a prefix. A message may carry an `annotation`
+  (`readAnnotationInput` checks it against `ANNOTATION_LIMITS`): marks in the comment's coordinates, the elements they
+  touch, and a picture, which `CommentStore` writes from the page's base64 PNG (and WebP or PNG thumbnail) to
+  `_comments/<message id>/marked.png` and `thumb.webp` beside `comments.json` (atomically, at most 500 per artifact,
+  never through a link out of the folder; removed with its message or thread, and taken back when the write fails).
+  Pages read a picture with `CommentsCapability.asset` (`GET _api/comments/asset?thread=&message=&file=` on a type
+  server, the `comments.asset` cap on a page type). `agentView` gives the agent `n`, `target`, `space` and each
+  message's annotation with its picture as a path (absolute when the type server is on this computer). The wake's
+  `threadBlock` and a comment request's `requestBlock` (`WakeRequestItem.comment`, set by `DbHost`'s `sendThread`) print
+  the number, place, target box, marks in words and picture (`wake.comment.marks`); the daemon names every picture in
+  the artifact folder on this computer (`packages/daemon/src/comment-pictures.ts`), for wakes and `ArtifactComments
+  read`. `_comments/` travels in the export archive and Link like `comments.json`, is not an edit to Link or the host's
+  MCP events, is left out of a web share (as comments, `leftOut.comments`), and is not in the version history.
+  A page run by frame-host says where each comment is: the page's runtime (`frame/client/runtime.ts`, `placeOf`)
+  describes the element (id, else a selector; kind; words; box in document CSS pixels) and the page's space
+  (`{kind: 'page', unit: 'px', width, at: {file, view?}}`) and adds it as an optional `place` to its `comments`
+  calls (`compose`, `create` and `sendToAgent` on an `anchorFor` anchor) and to `__open_artifacts_comments_moved`; the
+  inner shell (`shell.ts`, `comments-ui/main.tsx`: the adapter's `place`) passes it on to `create`, `sendToAgent` and
+  `move`, and the frame core keeps what `readCommentPlace` accepts as `location.target` and `location.space` (no
+  `at.file` outside page mode; a move without a place drops the old one). Every field is optional both ways: an older
+  page sends none and its comments are stored as before, an older inner shell ignores it. Pages offer no mark tools
+  (no `comments.annotate` in the chrome report).
 - **Agent apps as model sources** (`packages/daemon/src/models/harness-sources.ts`): `HarnessSources` lists each app
   once (`harness:<name>`), by the best way it has now: `adapter` (a hub connection that declared `caps.sample`; its
   rounds go through `HarnessHub.sampleRound`, `sample.create` with `SAMPLE_ROUND_TIMEOUT_MS`, `sample.cancel` on

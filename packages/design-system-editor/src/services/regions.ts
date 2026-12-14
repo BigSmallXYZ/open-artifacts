@@ -1,10 +1,11 @@
 /** Keyboard navigation between the visible parts of the design system. */
+import { focusAnnotateToolbar } from '@openartifactsai/editor-kit';
 import { flushSync } from 'react-dom';
 import { isComposingKey, isTabbable, tabbableElements } from '@openartifactsai/ui';
 import { useView } from '../state/view.ts';
 
 const panel = '[role="menu"], [role="listbox"], [role="dialog"]:not([data-link-card])';
-const area = '[data-system-tools], nav, main, aside, [data-system-notice], [data-toast-viewport]';
+const area = '[data-system-tools], nav, main, aside, [data-annotate-toolbar], [data-system-notice], [data-toast-viewport]';
 const field = '[data-link-card] input, [data-link-field] input';
 
 function sendKey(node: Element, key: 'Escape' | 'Enter'): void {
@@ -55,6 +56,11 @@ export function installRegionKeys(): () => void {
     const start = roots.indexOf(from ?? document.querySelector('main')!);
     for (let distance = 1; distance <= roots.length; distance++) {
       const root = roots[(start + distance * step + roots.length * 2) % roots.length]!;
+      // The annotation toolbar (comment mode) keeps its controls in its own shadow root.
+      if (root.matches('[data-annotate-toolbar]')) {
+        if (focusAnnotateToolbar(root.parentElement ?? document)) break;
+        continue;
+      }
       const control = stop(root);
       if (!control) continue;
       control.focus({ preventScroll: root.matches('main') });

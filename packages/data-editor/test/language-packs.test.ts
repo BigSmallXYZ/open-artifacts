@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { it } from 'node:test';
 import ts from 'typescript';
 import { DASHBOARD_FORMS } from '@openartifactsai/data-core';
+import { ANNOTATE_WORDS } from '@openartifactsai/editor-kit';
 import { LIVE_MESSAGES } from '@openartifactsai/live-store';
 import { setUiLanguage } from '@openartifactsai/ui/language';
 import { languages } from '../src/i18n/locale.ts';
@@ -12,6 +13,8 @@ import { CHART_PALETTES } from '../src/page/look.ts';
 function editorLabels(): Set<string> {
   const labels = new Set([...DASHBOARD_FORMS.map((form) => form.name), ...Object.keys(CHART_PALETTES)]);
   for (const message of Object.values(LIVE_MESSAGES)) if (typeof message === 'string') labels.add(message);
+  // The annotation tools' words are looked up by key, not written as `uiText('…')`.
+  for (const word of Object.values(ANNOTATE_WORDS)) labels.add(word);
   const collect = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'uiText') {
       const label = node.arguments[0];

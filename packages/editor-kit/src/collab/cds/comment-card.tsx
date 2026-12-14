@@ -192,6 +192,7 @@ export type WorkingState = 'queued' | 'working';
 export function Comment({
   authorName,
   agent = false,
+  colors,
   working,
   timestamp,
   actions,
@@ -204,6 +205,8 @@ export function Comment({
   authorName: string;
   /** Written by the agent: the robot avatar. */
   agent?: boolean;
+  /** The author's colours (`authorColors`); without them, the plain grey avatar. */
+  colors?: { fill: string; ink: string } | null;
   /** The agent has it (working) or it is waiting for one (queued): a dot instead of the avatar. */
   working?: WorkingState;
   timestamp?: ReactNode;
@@ -228,7 +231,7 @@ export function Comment({
       <WorkingDot queued={working === 'queued'} />
     </span>
   ) : (
-    <Avatar name={authorName} variant={agent ? 'agent' : 'default'} size="sm" className="shrink-0" />
+    <Avatar name={authorName} variant={agent ? 'agent' : 'default'} size="sm" colors={colors} className="shrink-0" />
   );
   const Tag = inReplies ? 'article' : 'div';
   return (

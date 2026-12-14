@@ -75,7 +75,7 @@ import {
 } from './services/commands.ts';
 import { useAgent } from './services/agent.ts';
 import { maybeSession } from './services/session.ts';
-import { setCommenting, useComments } from './services/comments.ts';
+import { setCommenting, slidesComments, useComments } from './services/comments.ts';
 import { COMMENT_TARGET } from './lib/comment-targets.ts';
 import { setSearchOptions, useFind } from './services/find.ts';
 import { scaleKey, startScale } from './services/scale.ts';
@@ -90,7 +90,7 @@ import { isStrikeKey, listKey, textSizeKey } from './lib/text-keys.ts';
 import { hasSelectedText, toggleSelectionMark, stepSelectionTextSize, toggleSelectionList, toggleSelectionStrike } from './services/text-commands.ts';
 import { shownFontSize } from './components/properties/resolve.ts';
 import { commandLetter, holdsLayerKeyInField, layerMoveKey, undoRedoKey } from './lib/shortcut-keys.ts';
-import { isApplePlatform } from '@openartifactsai/editor-kit';
+import { isApplePlatform, isTextField } from '@openartifactsai/editor-kit';
 import { flushSync } from 'react-dom';
 import { acceptsLabel, isLocked, nodeAt } from '@openartifactsai/slides-core';
 import { REVEAL_FOCUS_EVENT, ZOOM_SELECTION_EVENT, ZOOM_STEP_EVENT } from './lib/reveal.ts';
@@ -98,7 +98,6 @@ import { isComposingKey, shortcutLetter } from '@openartifactsai/ui';
 import { hasOpenOverlay } from './lib/open-overlay.ts';
 import { isSpaceKey } from './lib/space-pan.ts';
 import { holdSpace, installStageKeys } from './services/stage-keys.ts';
-import { dropDrawing, drawingWaits, undoInkStroke } from './services/ink.ts';
 
 /**
  * True when the key event comes from a field that takes typing, or from a
@@ -426,7 +425,8 @@ export function installKeyboard(): () => void {
         revealFocus();
         return;
       case 'Tab':
-        if (!onStage) return;
+        // In comment mode nothing is selected: Tab goes through the comment targets and on to the annotation tools.
+        if (!onStage || useComments.getState().on) return;
         event.preventDefault();
         cycleSelection(event.shiftKey ? -1 : 1);
         revealFocus();
@@ -454,6 +454,8 @@ export function installKeyboard(): () => void {
         stepSlide(1);
         return;
       case 'F6': {
+        // In comment mode the annotation toolbar takes the formatting bar's place: the editor kit's F6 goes there.
+        if (useComments.getState().on) return;
         event.preventDefault();
         const bar = document.querySelector<HTMLElement>('[data-open-artifacts-format-bar] button, [data-open-artifacts-format-bar] input');
         bar?.focus();
@@ -526,21 +528,25 @@ export function installKeyboard(): () => void {
   const onPress = (event: PointerEvent): void => {
     typeArmed = event.target instanceof Element && event.target.closest('[data-open-artifacts-stage]') !== null && !event.target.closest('[data-open-artifacts-notes]');
   };
-  // While a comment drawing waits, Cmd/Ctrl+Z takes back its last mark and Esc drops it (before the page's undo and comment mode's Esc).
-  const onInkKey = (event: KeyboardEvent): void => {
-    if (!drawingWaits() || event.defaultPrevented) return;
-    if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable], [data-ink-undo]')) return;
-    const undoKey = (event.metaKey || event.ctrlKey) && !event.shiftKey && commandLetter(event) === 'z';
-    if (!undoKey && event.key !== 'Escape') return;
+  // In comment mode the annotation tools take their keys before the deck's: V, P, R, O, A, L, T pick a tool,
+  // Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and redo marks, arrows, Delete and Enter work on the selected mark, and Esc
+  // drops a press or the selection first. Typing (the comment, a text label) keeps its keys.
+  const onAnnotateKey = (event: KeyboardEvent): void => {
+    const tools = slidesComments.annotate;
+    if (!tools || event.defaultPrevented || !useComments.getState().on || isComposingKey(event)) return;
+    const target = event.composedPath()[0] ?? event.target;
+    if (isTextField(target) || (target instanceof Element && target.closest('[role="dialog"],[role="menu"],[role="alertdialog"]'))) return;
+    const apple = isApplePlatform();
+    const meta = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    const taken = event.key === 'Escape' ? tools.escape() : tools.key({ key: event.key, code: event.code, meta, shift: event.shiftKey, alt: event.altKey, repeat: event.repeat });
+    if (!taken) return;
     event.preventDefault();
     event.stopPropagation();
-    if (undoKey) undoInkStroke();
-    else dropDrawing();
   };
   const listening = new AbortController();
   const { signal } = listening;
   window.addEventListener('pointerdown', onPress, { capture: true, signal });
-  window.addEventListener('keydown', onInkKey, { capture: true, signal });
+  window.addEventListener('keydown', onAnnotateKey, { capture: true, signal });
   window.addEventListener('keydown', onKey, { signal });
   const stageKeys = installStageKeys();
   return () => {

@@ -12,6 +12,7 @@
     "@base-ui/react": "1.8.0",
     "@internationalized/date": "3.12.4",
     "@openartifactsai/editor-kit": "0.27.0",
+    "@openartifactsai/export-kit": "0.27.0",
     "@openartifactsai/runtime": "0.27.0",
     "@openartifactsai/sheets-core": "0.27.0",
     "@openartifactsai/ui": "0.27.0",

@@ -3,12 +3,13 @@
  * (`@openartifactsai/editor-kit`, CommentViews.tsx) placed on the slide on
  * stage. Pins sit where the thread was placed (a point on the slide), else at
  * the top-right corner of its element, else at the slide's corner. The shared
- * capture surface turns clicks and drags into slide-coordinate anchors.
+ * capture surface turns clicks and drags into slide-coordinate anchors, and
+ * draws the marks of the annotation tools (services/annotate.ts) over the slide.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isAncestorPath, nodeAt, samePath, SLIDE_HEIGHT, SLIDE_WIDTH, type NodePath, type Slide } from '@openartifactsai/slides-core';
-import { CommentCapture, CommentPins as SharedPins, type CommentInk } from '@openartifactsai/editor-kit/react';
+import { CommentCapture, CommentPins as SharedPins } from '@openartifactsai/editor-kit/react';
 import type { Box, PinPlace, Point } from '@openartifactsai/editor-kit';
 import { useAgent } from '../../services/agent.ts';
 import { useCommentPins } from '../../state/comment-pins.ts';
@@ -20,21 +21,7 @@ import { elementOf, measure, toSlidePoint } from '../stage/geometry.ts';
 import { DRAG_THRESHOLD, hitPath, pickAt, type StageContext } from '../stage/gestures.ts';
 import { useStageGesture } from '../stage/store.ts';
 import { CommentTargets } from './CommentTargets.tsx';
-import { InkDrawing } from './InkDrawing.tsx';
-import { addInkStroke, inkNothing, inkPressed, setInkStage, startCommentInk } from '../../services/ink.ts';
-import { selectableElements } from '../../services/commands.ts';
-import { nodeLabel } from '@openartifactsai/slides-core';
-
-/** A drag with a mouse or pen draws a mark; with Alt held (or a finger) it draws an area. */
-const SLIDE_INK: CommentInk = {
-  draws: (event) => event.pointerType !== 'touch' && !event.altKey,
-  stroke: addInkStroke,
-  pressed: inkPressed,
-  nothing: inkNothing,
-};
-
-/** Element names a drawing's words use, as long as a comment label's. */
-const INK_NAME_CHARS = 40;
+import { setAnnotateStage } from '../../services/annotate.ts';
 
 /** Where an anchor's pin goes, in slide coordinates. */
 function pinPoint(ctx: StageContext, slide: Slide, anchor: SlideAnchor): Point {
@@ -152,21 +139,13 @@ export function CommentPins({ ctx, slide }: { ctx: StageContext; slide: Slide })
   );
   const camera = useMemo(() => ({ x: 0, y: 0, zoom: ctx.scale }), [ctx.scale]);
 
-  // Drawings are read against this slide's elements, measured when the comment opens.
+  // The annotation tools draw on this slide, at the stage's scale now.
+  const stageNow = useRef(ctx);
+  stageNow.current = ctx;
   useEffect(() => {
-    setInkStage({
-      slideId: ctx.slideId,
-      scale: ctx.scale,
-      targets: () =>
-        selectableElements(slide).flatMap((path) => {
-          const node = nodeAt(slide, path);
-          const el = node ? elementOf(ctx.root, path) : null;
-          return node && el ? [{ id: nodeLabel(node, INK_NAME_CHARS), rect: measure(ctx.root, el, ctx.scale) }] : [];
-        }),
-    });
-    return () => setInkStage(null);
-  }, [ctx, slide]);
-  useEffect(() => startCommentInk(), []);
+    setAnnotateStage(() => ({ slideId: stageNow.current.slideId, root: stageNow.current.root, scale: stageNow.current.scale }));
+    return () => setAnnotateStage(null);
+  }, []);
 
   const areaAnchor = (from: Point, to: Point): SlideAnchor => {
     const clamp = (value: number, limit: number): number => Math.max(0, Math.min(limit, value));
@@ -189,9 +168,8 @@ export function CommentPins({ ctx, slide }: { ctx: StageContext; slide: Slide })
   return (
     <div data-open-artifacts-comment-ui className="contents">
       <div className="pointer-events-auto contents">
-        <CommentCapture comments={slidesComments} enabled panning={panning} camera={() => camera} anchorAt={anchorAt} areaAnchor={areaAnchor} ink={SLIDE_INK} />
+        <CommentCapture comments={slidesComments} enabled panning={panning} camera={() => camera} anchorAt={anchorAt} areaAnchor={areaAnchor} />
       </div>
-      <InkDrawing scale={ctx.scale} />
       <CommentTargets ctx={ctx} slide={slide} />
       <SharedPins<SlideAnchor>
         comments={slidesComments}

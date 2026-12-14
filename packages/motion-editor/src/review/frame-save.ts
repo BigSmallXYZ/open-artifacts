@@ -25,11 +25,16 @@ const SLOW_SAVE_MS = 1_000;
 
 export const useFrameSave = create<{ saving: boolean }>()(() => ({ saving: false }));
 
-async function drawFrame(at: number): Promise<Blob> {
+/** The frame at `at` (seconds as played), drawn as an export draws it, at the film's own size. */
+export async function filmFrame(at: number): Promise<ImageBitmap> {
   const engine = filmEngine();
   const facts = filmFacts();
   if (engine === null || facts === null) throw new Error('no film');
-  const bitmap = await stageExportFrame(editorFrameSource(engine), await rasterHost())(playSeconds(at), facts.width, facts.height);
+  return stageExportFrame(editorFrameSource(engine), await rasterHost())(playSeconds(at), facts.width, facts.height);
+}
+
+async function drawFrame(at: number): Promise<Blob> {
+  const bitmap = await filmFrame(at);
   try {
     const canvas = Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height });
     const context = canvas.getContext('2d');

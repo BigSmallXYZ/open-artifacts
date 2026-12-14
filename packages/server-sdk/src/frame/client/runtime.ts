@@ -17,6 +17,7 @@
  * source with its types stripped, and esbuild builds it as one IIFE.
  */
 
+import type { CommentPlace } from '@openartifactsai/protocol';
 import type { FrameComments, FrameAnchorCallbacks, PageElementAnchor, PagePoint, PageThreadPin, PageCommentListener, PageCommentSend, PageCommentThread, PageAnchorController } from '../page-comments.ts';
 import type {
   FrameServices, PageArtifactInfo, PageFileWrite, PagePermissionState, PagePerson,
@@ -883,6 +884,136 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
       .trim();
     return text ? text.slice(0, 80) : el ? el.tagName.toLowerCase() : 'the page';
   }
+
+  // ---- where a comment is, for the agent -----------------------------------------------------------------------------
+  // With every comment the page says what it is on (`place`: the protocol's CommentPlace), in terms the agent finds in
+  // the page's file: the element's id, else a selector; what it is; its words; its box in page pixels (the document's
+  // CSS pixels from its top-left corner, the scroll included); and the page's layout width then. The shell keeps it in
+  // the thread's `location` as `target` and `space`. An older shell leaves the field alone.
+
+  /** An element's tag as a word a person uses. */
+  const KIND_OF: Record<string, string> = {
+    h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading', h5: 'heading', h6: 'heading',
+    p: 'paragraph', a: 'link', img: 'image', picture: 'image', svg: 'graphic', li: 'list item', ul: 'list', ol: 'list',
+    td: 'cell', th: 'cell', tr: 'row', input: 'field', textarea: 'field', select: 'field', blockquote: 'quote',
+    figcaption: 'caption', pre: 'code', hr: 'rule', body: 'page',
+  };
+  /** Elements whose words are what a person points at (their box is often the page's width). */
+  const WORDY = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'a', 'span', 'label', 'dt', 'dd', 'figcaption', 'blockquote', 'strong', 'em', 'small', 'code', 'b', 'i']);
+  const PLACE_ID_MAX = 256;
+  const PLACE_LABEL_MAX = 80;
+  const tenth = (v: number): number => Math.round(v * 10) / 10 || 0;
+  const cutText = (text: string, max: number): string => {
+    const chars = Array.from(text.replace(/\s+/g, ' ').trim());
+    return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
+  };
+  /** A selector that finds the element in the page's file: `#id` from the nearest id, a tag, a position only where needed. */
+  function selectorFor(start: Element): string {
+    const parts: string[] = [];
+    let el: Element | null = start;
+    while (el && el.nodeType === 1 && el !== document.documentElement && parts.length < 12) {
+      if (el.id && /^[A-Za-z][\w-]*$/.test(el.id)) {
+        parts.unshift(`#${el.id}`);
+        break;
+      }
+      const tag = el.tagName.toLowerCase();
+      let i = 1;
+      let same = 0;
+      for (const sib of el.parentElement ? Array.from(el.parentElement.children) : []) {
+        if (sib.tagName !== el.tagName) continue;
+        same++;
+        if (sib.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) i++;
+      }
+      parts.unshift(same > 1 ? `${tag}:nth-of-type(${i})` : tag);
+      el = el.parentElement;
+    }
+    let out = parts.join(' > ');
+    // Too long for the agent's line: the end of the path, which still finds it.
+    while (out.length > PLACE_ID_MAX && parts.length > 1) out = (parts.shift(), parts.join(' > '));
+    return out.slice(0, PLACE_ID_MAX);
+  }
+  /** The box an element shows, viewport pixels: for words, the words (within its box); else its box. */
+  function shownRect(el: Element): { left: number; top: number; width: number; height: number } {
+    const box = el.getBoundingClientRect();
+    if (!WORDY.has(el.tagName.toLowerCase()) || !el.textContent?.trim()) return box;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const words = range.getBoundingClientRect();
+    const left = Math.max(box.left, words.left);
+    const top = Math.max(box.top, words.top);
+    const right = Math.min(box.right, words.right);
+    const bottom = Math.min(box.bottom, words.bottom);
+    return right > left && bottom > top ? { left, top, width: right - left, height: bottom - top } : box;
+  }
+  /** The file the page is, under `/_f/<ver>/` (`index.html` for the folder). */
+  function pageFile(): string | undefined {
+    const m = /^\/_f\/[^/]{1,128}\/(.*)$/.exec(location.pathname);
+    if (!m) return undefined;
+    let rest = m[1]!;
+    try {
+      rest = decodeURIComponent(rest);
+    } catch {
+      // as it is
+    }
+    return !rest || rest.endsWith('/') ? `${rest}index.html` : rest;
+  }
+  /** Where a comment on `el` is: the element and the page's space now. */
+  function placeOf(start: Element | null): CommentPlace | undefined {
+    try {
+      let el = start;
+      if (!el || el === document.documentElement) el = document.body;
+      if (!el || !el.getBoundingClientRect) return undefined;
+      const tag = el.tagName.toLowerCase();
+      const role = el.getAttribute('role');
+      const id = el.id && el.id.length <= PLACE_ID_MAX ? el.id : el === document.body ? 'body' : selectorFor(el);
+      const words =
+        el.getAttribute('aria-label') ||
+        el.getAttribute('alt') ||
+        (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.getAttribute('placeholder') || el.name : '') ||
+        (el === document.body ? '' : el.textContent) ||
+        el.getAttribute('title') ||
+        '';
+      const label = cutText(words, PLACE_LABEL_MAX);
+      const r = shownRect(el);
+      const sx = window.scrollX;
+      const sy = window.scrollY;
+      const at: Record<string, string> = {};
+      const file = pageFile();
+      if (file) at.file = file.slice(0, 200);
+      const view = location.hash.slice(1);
+      if (/^[A-Za-z0-9._~-]{1,128}$/.test(view) && !view.startsWith('comment-')) at.view = view;
+      return {
+        target: {
+          id,
+          kind: cutText(role || KIND_OF[tag] || tag, 32),
+          ...(label ? { label } : {}),
+          bounds: [tenth(r.left + sx), tenth(r.top + sy), tenth(r.width), tenth(r.height)],
+        },
+        space: { kind: 'page', unit: 'px', width: Math.round(document.documentElement.clientWidth || window.innerWidth), ...(Object.keys(at).length ? { at } : {}) },
+      };
+    } catch {
+      return undefined;
+    }
+  }
+  /** The element a fallback anchor (`{path}`) names now, else null. */
+  function anchorElement(anchor: unknown): Element | null {
+    if (!isRecord(anchor) || typeof anchor.path !== 'string') return null;
+    try {
+      return anchor.path ? document.querySelector(anchor.path) : document.body;
+    } catch {
+      return null;
+    }
+  }
+  /** The element at a viewport point, else null. */
+  const elementAt = (p: PagePoint | null): Element | null => (p && Number.isFinite(p.x) && Number.isFinite(p.y) ? document.elementFromPoint(p.x, p.y) : null);
+  /** Where a comment on an anchor the page made with `anchorFor` is (its element now); nothing for the page's own anchors. */
+  const placeOfAnchor = (anchor: unknown): CommentPlace | undefined => {
+    const el = anchorElement(anchor);
+    return el ? placeOf(el) : undefined;
+  };
+  /** `place` for a call's arguments: present only when known. */
+  const withPlace = (place: CommentPlace | undefined): { place?: CommentPlace } => (place ? { place } : {});
+
   /** A document point (or an element: its centre) as a viewport point. */
   function viewportPoint(at: Element | PagePoint | null | undefined): PagePoint | null {
     if (!at) return null;
@@ -1042,7 +1173,7 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     const el = fallbackTarget(ev);
     fallbackLeave();
     const anchor = anchorFor(el, ev);
-    call<{ opened: boolean }>('comments', 'compose', { anchor, at: { x: ev.clientX, y: ev.clientY }, label: labelFor(el), click: true })
+    call<{ opened: boolean }>('comments', 'compose', { anchor, at: { x: ev.clientX, y: ev.clientY }, label: labelFor(el), click: true, ...withPlace(placeOf(el)) })
       .then((r) => {
         fallbackDraft = r && r.opened ? anchor : null;
         queuePlaced();
@@ -1136,6 +1267,7 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
         __open_artifacts_comments_moved: true,
         n: d.n,
         anchor: answer.anchor,
+        ...withPlace(placeOf(elementAt({ x: d.x, y: d.y }))),
         ...(typeof answer.label === 'string' ? { label: answer.label } : {}),
         ...(typeof answer.detail === 'string' ? { detail: answer.detail } : {}),
       });
@@ -1157,10 +1289,11 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
         anchor: el ? anchorFor(el) : { path: '', x: 0.5, y: 0.5 },
         at: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null,
         label: el ? labelFor(el) : 'the page',
+        ...withPlace(placeOf(el)),
       });
     },
     anchorFor: (el: Element) => anchorFor(el),
-    create: (o) => call<{ threadId: string; commentId: string }>('comments', 'create', { anchor: clone(o && o.anchor), text: o && o.text, label: o && o.label }).then((r) => ({ threadId: r.threadId, commentId: r.commentId })),
+    create: (o) => call<{ threadId: string; commentId: string }>('comments', 'create', { anchor: clone(o && o.anchor), text: o && o.text, label: o && o.label, ...withPlace(placeOfAnchor(o && o.anchor)) }).then((r) => ({ threadId: r.threadId, commentId: r.commentId })),
     reply: (a: string | { threadId: string; text: string }, b?: string) => {
       const o = typeof a === 'object' && a ? a : { threadId: a, text: b };
       return call<{ threadId: string; commentId: string }>('comments', 'reply', { threadId: o.threadId, text: o.text }).then((r) => ({ threadId: r.threadId, commentId: r.commentId }));
@@ -1168,7 +1301,7 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     resolve: (threadId: string, resolved?: boolean) => call('comments', 'resolve', { threadId, resolved: resolved !== false }).then(() => {}),
     delete: (threadId: string, commentId?: string) => call('comments', 'delete', { threadId, commentId }).then(() => {}),
     list: () => call<{ threads: PageCommentThread[] }>('comments', 'list', {}).then((r) => r.threads),
-    sendToAgent: (o) => call('comments', 'sendToAgent', clone(o || {})),
+    sendToAgent: (o) => call('comments', 'sendToAgent', { ...clone(o || {}), ...withPlace(o && !o.threadId ? placeOfAnchor(o.anchor) : undefined) }),
     canSendToAgent: () => call('comments', 'canSendToAgent', {}),
     onSendToAgent: (fn) => {
       sendListeners.add(fn);
@@ -1183,7 +1316,9 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
         // While registered, compose is the viewer's click (the shell turns comment mode on, or closes what is open).
         compose: (anchor, at, opts) => {
           const o = opts || {};
-          return call<{ opened: boolean }>('comments', 'compose', { anchor: clone(anchor), at: viewportPoint(at), label: o.label, detail: o.detail, area: !!o.area, click: true });
+          const point = viewportPoint(at);
+          const el = typeof Element !== 'undefined' && at instanceof Element ? at : elementAt(point);
+          return call<{ opened: boolean }>('comments', 'compose', { anchor: clone(anchor), at: point, label: o.label, detail: o.detail, area: !!o.area, click: true, ...withPlace(el ? placeOf(el) : undefined) });
         },
         open: (id, at) => call('comments', 'open', { id, at: viewportPoint(at) }),
         // Kept in document points: reported now, and again on every scroll and resize.

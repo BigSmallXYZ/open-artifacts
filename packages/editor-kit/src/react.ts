@@ -7,7 +7,12 @@
 export * from './use-export-allowed.tsx';
 export * from './collab/CommentViews.tsx';
 export * from './collab/CommentList.tsx';
+export { AuthorColorContext, useAuthorColor, type AuthorColor } from './collab/author-colors.tsx';
 export { CommentsLayer, InLayer } from './collab/cds/layer.tsx';
+export { AnnotateToolbar, type AnnotateToolbarProps } from './annotate/AnnotateToolbar.tsx';
+export { AnnotateLayer } from './annotate/AnnotateLayer.tsx';
+export { MarksCanvas, type MarksCanvasProps } from './annotate/MarksCanvas.tsx';
+export { AnnotationFallback, AnnotationThumb } from './annotate/AnnotationPicture.tsx';
 export * from './collab/HistoryViews.tsx';
 export * from './collab/PresenceViews.tsx';
 export * from './Announcer.tsx';

@@ -1,3 +1,4 @@
+import { setKitLanguage } from '@openartifactsai/editor-kit/language';
 import { packages, type PageLanguage } from './packs.ts';
 
 const supported = new Map<string, PageLanguage>([['en', 'en']]);
@@ -56,6 +57,19 @@ type Catalog = Awaited<ReturnType<(typeof packages)[keyof typeof packages]>>['de
 type Fields<Key extends string, Args extends Field[] = []> = Key extends `${string}{${Args['length']}}${string}`
   ? Fields<Key, [...Args, Field]>
   : Args;
+
+/**
+ * The shared comment views and annotation tools read their words through this page's dictionary (the words they share
+ * with this page, and those of `ANNOTATE_WORDS`); words it does not have stay in English.
+ */
+setKitLanguage({
+  uiText: (text) => builtInName(text),
+  uiFormat(parts, ...values) {
+    const key = parts.reduce((made, part, index) => (index === 0 ? part : `${made}{${index - 1}}${part}`), '');
+    return formatLabel(builtInName(key), values.map((value) => (value ?? '') as Field));
+  },
+  uiLocale: (fallback = 'en-US') => (language === 'en' ? fallback : language),
+});
 
 export function uiText<Key extends keyof Catalog>(english: Key, ...parts: Fields<Key>): string {
   const template = builtInName(english);

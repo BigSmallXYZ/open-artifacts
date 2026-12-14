@@ -58,16 +58,21 @@ import {
   type DbWriteResponse,
   type ServerEvents,
 } from '@openartifactsai/runtime/http-api';
-import { AGENT_AUTHOR, COMMENTS_FILE, CommentStore, agentView, type Author, type CommentLock, type MessageReaction, type Thread } from '@openartifactsai/server-sdk/comments';
-import type { WakeSender } from '@openartifactsai/protocol';
+import { AGENT_AUTHOR, COMMENTS_FILE, CommentStore, agentView, pageAnnotation, type AgentViewOptions, type Author, type CommentLock, type MessageReaction, type Thread } from '@openartifactsai/server-sdk/comments';
+import { ANNOTATION_LIMITS, type WakeSender } from '@openartifactsai/protocol';
 import { DB_DIR, DbStore, docPathsOf, docSha256, splitPath } from '@openartifactsai/server-sdk/db';
 import { clearAsking, countEdits, resetEdits } from './agent.ts';
-import { HttpError, readJson, sendJson } from './http.ts';
+import { HttpError, readJson, send, sendJson } from './http.ts';
 
 /** Largest JSON body of a page's db write batch. */
 const MAX_WRITE_BODY = 64 * 1024 * 1024;
 /** Largest JSON body of a comment route. */
 const MAX_COMMENT_BODY = 256 * 1024;
+/**
+ * Largest JSON body of a route that may carry an annotation's picture (`create`, `reply`): the picture and thumbnail
+ * as base64, and the rest as any comment.
+ */
+const MAX_ANNOTATED_COMMENT_BODY = Math.ceil((ANNOTATION_LIMITS.pictureBytes + ANNOTATION_LIMITS.thumbBytes) / 3) * 4 + MAX_COMMENT_BODY;
 /** Debounce of the disk watcher, ms. */
 const WATCH_DEBOUNCE_MS = 120;
 /** Full rescan interval when the platform cannot watch, ms. */
@@ -114,6 +119,11 @@ export interface DbHostOptions {
   watch?: 'poll' | 'events';
   /** How comment writes are locked (`CommentStore`): `file` (default) across processes, `process` within this one. */
   commentLock?: CommentLock;
+  /**
+   * The agent works on this computer (not a hosted server): what it reads of a comment names a picture by its absolute
+   * path. Default true; a hosted server names it under the artifact folder.
+   */
+  localAgent?: boolean;
 }
 
 /** A guest of a share link, as the server passes them to {@link DbHost.handle}. */
@@ -223,6 +233,7 @@ function isContentPath(path: string): boolean {
 export function pageThread(thread: Thread): CommentThread {
   return {
     id: thread.id,
+    ...(typeof thread.n === 'number' ? { n: thread.n } : {}),
     anchor: thread.anchor,
     label: thread.label,
     ...(thread.detail ? { detail: thread.detail } : {}),
@@ -240,8 +251,15 @@ export function pageThread(thread: Thread): CommentThread {
       ...(message.reactions?.length ? { reactions: pageReactions(message.reactions) } : {}),
       ...(message.joined ? { joined: true } : {}),
       ...(message.assignee !== undefined ? { assignee: message.assignee } : {}),
+      ...annotationOf(message),
     })),
   };
+}
+
+/** A message's annotation for a page, when it has a well-formed one. */
+function annotationOf(message: Thread['messages'][number]): { annotation?: NonNullable<CommentThread['messages'][number]['annotation']> } {
+  const annotation = pageAnnotation(message);
+  return annotation ? { annotation } : {};
 }
 
 function pageAuthor(author: Author | undefined): CommentAuthor {
@@ -614,6 +632,11 @@ export class DbHost {
     }
   }
 
+  /** How the agent's view names a picture ({@link DbHostOptions.localAgent}). */
+  agentViewOptions(): AgentViewOptions {
+    return this.options.localAgent === false ? {} : { root: this.root };
+  }
+
   private viewer(name?: string): Author {
     return { kind: 'user', name: name ?? this.options.viewerName };
   }
@@ -703,10 +726,20 @@ export class DbHost {
       }
       case API.commentsCreate: {
         postOnly();
-        const { input } = await readJson<Partial<CommentCreateRequest>>(req, MAX_COMMENT_BODY);
+        const { input } = await readJson<Partial<CommentCreateRequest>>(req, MAX_ANNOTATED_COMMENT_BODY);
         if (!isPlain(input) || typeof input.anchor !== 'string') throw new HttpError(400, 'invalid', 'input {anchor, label, text} is required.');
         const thread = await this.writeComment(() =>
-          this.comments.create({ anchor: input.anchor, label: input.label, detail: input.detail, location: input.location, text: input.text, to: input.to, assignee: input.assignee, author: this.viewer(as?.name) }),
+          this.comments.create({
+            anchor: input.anchor,
+            label: input.label,
+            detail: input.detail,
+            location: input.location,
+            text: input.text,
+            to: input.to,
+            assignee: input.assignee,
+            author: this.viewer(as?.name),
+            ...(input.annotation !== undefined ? { annotation: input.annotation } : {}),
+          }),
         );
         this.commentsChanged();
         sendJson(res, 200, { thread: pageThread(thread) } satisfies CommentThreadResponse);
@@ -714,10 +747,18 @@ export class DbHost {
       }
       case API.commentsReply: {
         postOnly();
-        const body = await readJson<Partial<CommentReplyRequest>>(req, MAX_COMMENT_BODY);
-        const { thread } = await this.writeComment(() => this.comments.addMessage(body.threadId, this.viewer(as?.name), body.text, { to: body.to, assignee: body.assignee }));
+        const body = await readJson<Partial<CommentReplyRequest>>(req, MAX_ANNOTATED_COMMENT_BODY);
+        const { thread } = await this.writeComment(() =>
+          this.comments.addMessage(body.threadId, this.viewer(as?.name), body.text, { to: body.to, assignee: body.assignee, ...(body.annotation !== undefined ? { annotation: body.annotation } : {}) }),
+        );
         this.commentsChanged();
         sendJson(res, 200, { thread: pageThread(thread) } satisfies CommentThreadResponse);
+        return true;
+      }
+      case API.commentsAsset: {
+        // Read like the thread list: whoever may read the comments reads their pictures.
+        const { bytes, contentType } = guarded(() => this.comments.readPicture(url.searchParams.get('thread') ?? '', url.searchParams.get('message') ?? '', url.searchParams.get('file') ?? ''));
+        send(res, 200, bytes, contentType, { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
         return true;
       }
       case API.commentsEdit: {
@@ -836,19 +877,19 @@ export class DbHost {
       }
       case 'open-artifacts.comments.read':
         return {
-          threads: this.comments.threads({ all: !!args.all }).map((thread, index) => agentView(thread, index + 1)),
+          threads: this.comments.threads({ all: !!args.all }).map((thread) => agentView(thread, this.agentViewOptions())),
           // A thread without `agent` was not sent to the agent: the daemon keeps the agent's replies off it.
           sent_tracked: true,
         };
       case 'open-artifacts.comments.reply': {
         const { thread } = await this.writeComment(() => this.comments.addMessage(args.thread_id, { ...AGENT_AUTHOR }, args.text, { resolve: !!args.resolve }));
         this.commentsChanged();
-        return { thread: agentView(thread) };
+        return { thread: agentView(thread, this.agentViewOptions()) };
       }
       case 'open-artifacts.comments.resolve': {
         const thread = await this.writeComment(() => this.comments.setResolved(args.thread_id, !args.reopen, { ...AGENT_AUTHOR }));
         this.commentsChanged();
-        return { thread: agentView(thread) };
+        return { thread: agentView(thread, this.agentViewOptions()) };
       }
       default:
         throw new HttpError(404, 'unknown_action', `No action ${name}.`);

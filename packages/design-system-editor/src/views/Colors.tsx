@@ -205,7 +205,7 @@ function ColorRow({ token, themes, editable }: { token: ThemedToken; themes: { i
       className="ds-color-row group grid items-start gap-3 rounded-lg px-2 py-2 hover:bg-hover/50 data-[focused]:bg-accent-soft"
       style={{ gridTemplateColumns: `minmax(160px, 1.2fr) repeat(${themes.length}, minmax(96px, 1fr)) 28px` }}
     >
-      <div className="min-w-0 pt-0.5">
+      <div data-row-words="" className="min-w-0 pt-0.5">
         <div className="flex items-center gap-1">
           <span onPointerEnter={(event) => titleWhenCut(event.currentTarget)} className="truncate font-mono text-[13px] text-fg" dir="ltr">--{token.name}</span>
           <CommentBadge focus={{ kind: 'token', family: 'color', name: token.name }} />

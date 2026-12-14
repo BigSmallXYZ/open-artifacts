@@ -9,6 +9,8 @@ import { assignableIn, mentionsAgent, pressReactionThread, reply, replyGoesToAge
 import { type AssignStep, assignNoteText, assignSteps, assignedLabel } from './assign.ts';
 import { Composer, EDITORS_ONLY_SEND_BOX, Initial, type SendBoxSpec, useAssignBox } from './Composer.tsx';
 import { Message } from './Message.tsx';
+import { annotate } from './marks.ts';
+import { MarksFallback, MarksThumb } from './MarksPicture.tsx';
 import { commentDate, commentTime } from './time.ts';
 import { seen, useUnread } from './reads.ts';
 import { type Hold, agentName, agentNeedsEditAccess, canAskAgent, canComment, docComments, myName, setActive, useCommentUi } from './store.ts';
@@ -243,13 +245,16 @@ export function ThreadCard({ thread, hold, open, inList = false, elsewhere = fal
     <div
       ref={ref}
       role="article"
-      aria-label={`Comment by ${root.author.name}${thread.label ? ` on “${thread.label}”` : ''}${resolved ? '. Resolved.' : ''}${assigned ? `. ${assigned}.` : ''}${unsaved ? '. Unsaved edit.' : ''}${unread}`}
+      aria-label={`${typeof thread.n === 'number' ? `Comment ${thread.n} by` : 'Comment by'} ${root.author.name}${thread.label ? ` on “${thread.label}”` : ''}${resolved ? '. Resolved.' : ''}${assigned ? `. ${assigned}.` : ''}${unsaved ? '. Unsaved edit.' : ''}${unread}`}
       aria-description={elsewhere && !open ? 'Enter opens this comment in its tab. The Up and Down arrows move between comments.' : undefined}
       data-comment-card={thread.id}
       data-unread={news ? '' : undefined}
       data-open={open ? '' : undefined}
       tabIndex={open ? -1 : 0}
       onClick={() => !open && onOpen()}
+      // Its marks are drawn where they are while the card is hovered.
+      onPointerEnter={() => annotate.setShown(thread.id)}
+      onPointerLeave={() => annotate.store.getState().shown === thread.id && annotate.setShown(null)}
       onKeyDown={event => {
         if (event.target !== event.currentTarget) return;
         if ((event.key === 'Enter' || event.key === ' ') && !open) {
@@ -301,6 +306,9 @@ export function ThreadCard({ thread, hold, open, inList = false, elsewhere = fal
         </div>
       ) : null}
       <Message thread={thread} message={root} root open={open} removablePlace={removablePlace} />
+      {/* Open, its marks are drawn on the page (or its picture shows below): the thumbnail is for the closed row. */}
+      {inList && !open ? <MarksThumb thread={thread} /> : null}
+      {open ? <MarksFallback thread={thread} /> : null}
       {shown.length ? (
         <div className="mt-3 flex flex-col gap-3">
           {shown.map(step =>

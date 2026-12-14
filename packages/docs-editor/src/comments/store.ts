@@ -4,12 +4,14 @@
  * of the open tab hangs, and who can be @mentioned.
  */
 import type { AgentStatus, CommentThread, JsonRecord } from '@openartifactsai/runtime';
-import { announce, canSendComment, createComments, type CommentsController } from '@openartifactsai/editor-kit';
+import { announce, canSendComment, createComments, type CommentsController, type MessageOptions } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { create } from 'zustand';
 import { maybeSession } from '../app/session.ts';
 import { getDocs } from '../app/store.ts';
 import { type DocAnchor, anchorLocation, parseAnchor, serializeAnchor } from './anchor.ts';
+import { docAnnotate } from './doc-annotate.ts';
+import { docPlace } from './doc-space.ts';
 import { AGENT_KEY, type MentionCandidate } from './mentions.ts';
 
 /** The pseudo thread id of the composer's words, while a new thread is written. */
@@ -145,6 +147,13 @@ export const agentNeedsEditAccess = (): boolean => {
 
 export const agentName = (): string => useCommentUi.getState().agent?.name || 'Agent';
 
+/** Posts a thread the annotation tools hand over (marks.ts sets it): the doc's own way, with its composer and checks. */
+type MarksPoster = (anchor: DocAnchor, text: string, options?: MessageOptions) => Promise<boolean>;
+let marksPoster: MarksPoster | null = null;
+export function setMarksPoster(poster: MarksPoster): void {
+  marksPoster = poster;
+}
+
 export const docComments: CommentsController<DocAnchor> = createComments<DocAnchor>({
   notify: message => void toast.add(message),
   parse: parseAnchor,
@@ -158,6 +167,9 @@ export const docComments: CommentsController<DocAnchor> = createComments<DocAnch
   agentWakesIdle: () => useCommentUi.getState().agent?.wakesIdle,
   viewerName: () => myName() ?? 'You',
   noun: 'doc',
+  annotate: docAnnotate,
+  place: anchor => docPlace(anchor),
+  create: (anchor, text, options) => (marksPoster ? marksPoster(anchor, text, options) : Promise.resolve(false)),
 });
 
 export const useThreads = <T>(pick: (state: { threads: CommentThread[]; active: string | null }) => T): T => docComments.store(pick);

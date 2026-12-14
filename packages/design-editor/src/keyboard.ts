@@ -34,6 +34,7 @@ import { commitNoteTyping, focusNoteTyping } from './services/note-typing.ts';
 import { frameKeyPressed, frameTouched } from './services/follow.ts';
 import { openFind, stepFind, useFind, useFindOptions } from './services/find.ts';
 import { commentModeOffered, leaveCommentMode, runCollabShortcut, toggleCommentMode } from './services/collab.ts';
+import { designComments } from './services/comments.ts';
 import { FOLD_OWNS_ESCAPE, isApplePlatform, isTextField } from '@openartifactsai/editor-kit';
 import { copyAs } from './services/capture.ts';
 import { historyShortcutOf, isCopyPngKey, isSaveKey, paintKeyOf, zoomKeyOf } from './lib/physical-keys.ts';
@@ -539,7 +540,23 @@ export function installKeyboard(): () => void {
     event.preventDefault();
     event.stopPropagation();
   };
-  // First of the capture listeners, so cropping sees its keys before Escape goes home.
+  // In comment mode the annotation tools take their keys before the canvas's, single-key shortcuts on or off: V, P, R,
+  // O, A, L, T pick a tool, Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and redo marks, arrows, Delete and Enter work on the
+  // selected mark, and Esc drops a press or the selection first. Typing (the comment, a text label) keeps its keys.
+  const annotateKeys = (event: KeyboardEvent): void => {
+    const tools = designComments.annotate;
+    if (!tools || event.defaultPrevented || !designComments.store.getState().on || isComposingKey(event)) return;
+    const target = event.composedPath()[0] ?? event.target;
+    if (isTextField(target) || (target instanceof Element && target.closest('[role="dialog"],[role="menu"],[role="alertdialog"]'))) return;
+    const apple = isApplePlatform();
+    const meta = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    const taken = event.key === 'Escape' ? tools.escape() : tools.key({ key: event.key, code: event.code, meta, shift: event.shiftKey, alt: event.altKey, repeat: event.repeat });
+    if (!taken) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  window.addEventListener('keydown', annotateKeys, true);
+  // First of the canvas's capture listeners, so cropping sees its keys before Escape goes home.
   const offCrop = (() => {
     window.addEventListener('keydown', cropKeys, true);
     return () => window.removeEventListener('keydown', cropKeys, true);
@@ -551,6 +568,7 @@ export function installKeyboard(): () => void {
   window.addEventListener('blur', blur);
   window.addEventListener('pointerdown', cancelCard, true);
   return () => {
+    window.removeEventListener('keydown', annotateKeys, true);
     offCrop();
     window.removeEventListener('pointerdown', cancelCard, true);
     window.removeEventListener('keydown', escapeHome, true);

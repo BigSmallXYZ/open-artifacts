@@ -21,6 +21,7 @@ import { CommentList } from './CommentList.tsx';
 import { cancelComposer } from './actions.ts';
 import { AsideCard } from './AsideCard.tsx';
 import { NewThreadCard } from './NewThreadCard.tsx';
+import { useOverOpenMarks } from './marks.ts';
 import { useAnyUnread } from './reads.ts';
 import { type MarkedRange, liveRanges, rangesOf } from './plugin.ts';
 import { ASIDE, type AsideDraft, type Hold, NEW_THREAD, docComments, reopenAside, setActive, useCommentUi, useThreads } from './store.ts';
@@ -361,9 +362,18 @@ function Marker({ row, items, open, onChoose }: { row: MarkerRow; items: Readonl
   const news = useAnyUnread(ids);
   const unsaved = useCommentUi(state => !!state.editing && ids.includes(state.editing.thread));
   const lineSaid = comments === 0 ? markerSaid(others) : `${label} on this line`;
+  // Its thread open with marks drawn where the marker sits (a narrow window): the marker steps aside, its card is open.
+  const box = useRef<HTMLDivElement>(null);
+  const overMarks = useOverOpenMarks(box, open && ids.includes(open) ? open : null);
   const name = `${own ?? lineSaid}${news ? ', new activity' : ''}${unsaved ? ', unsaved edit' : ''}`;
   return (
-    <div className="absolute right-3 flex items-center gap-1" style={{ top: row.top, height: MARKER_HEIGHT }} data-margin-marker={row.ids.join(' ')}>
+    <div
+      ref={box}
+      className="absolute right-3 flex items-center gap-1"
+      style={{ top: row.top, height: MARKER_HEIGHT, ...(overMarks ? { visibility: 'hidden' as const } : {}) }}
+      data-margin-marker={row.ids.join(' ')}
+      data-over-marks={overMarks ? '' : undefined}
+    >
       {reactions.map(thread => (
         <div key={thread.id} className="pointer-events-auto" onMouseDown={event => event.preventDefault()}>
           <ReactionChip thread={thread} open={false} onOpen={() => setActive(thread.id)} />

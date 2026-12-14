@@ -529,6 +529,17 @@ HTTP 的 MCP）。它以批准它的那个人的身份、带着那个人的角�
 `artifact.feedback` 事件推过来：通过 `events/poll`、`events/stream`，或者在站点提供 `webhook` 时，签名后 POST 到一个 URL。
 一个连接收到它读过或写过的作品上的反馈，只收一次。详见 [MCP 事件](integrating/mcp-events.zh-CN.md)。
 
+## 带标注的评论
+
+有人在站点上发的带标注评论，Agent 读到的几行和在电脑上一样（见[评论编号和标注](integrating/wake.zh-CN.md#评论编号和标注n、annotation-和-picture)）：
+`Comment: #n`、`Where:`、用文字写出的标注（`Marks (N)`）和 `Picture:`。图片能不能打开，取决于 Agent 怎么连到站点：
+
+- **通过关联的电脑**：`Picture:` 是工作副本里的一个 PNG，`<文件夹>/_comments/<消息 id>/marked.png`。daemon 先同步作品，
+  再通知 Agent，所以 Agent 用自己的文件工具去打开时，文件已经在了。
+- **通过站点的远程 MCP**：`Picture:`（以及 `artifact.feedback` 事件里的 `picture`）是作品文件夹下的路径
+  `_comments/<消息 id>/marked.png`，因为站点在 Agent 的电脑上没有文件夹。`ArtifactComments read` 给的也是这个路径；
+  对它做 `Artifact read`，回答是二进制文件，不显示内容。这样的 Agent 只能依据文字写出的标注；用户和其他人在页面上能看到图片。
+
 ## 仪表盘和它的数据
 
 数据仪表盘的实时查询通过**连接器**运行，而连接器只在所有者的电脑上。站点从不运行它们。所以，对已发布的仪表盘，所有者的
