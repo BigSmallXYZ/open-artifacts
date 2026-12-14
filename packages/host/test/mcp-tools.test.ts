@@ -240,6 +240,23 @@ describe('MCP tools', () => {
     assert.notEqual((await host.catalog.getArtifact(shared.id))?.trashedAt, null);
   });
 
+  it('refuses library_folder on a create before anything is made, instead of filing the artifact at the top level', async () => {
+    const folder = await host.catalog.createFolder({ name: 'TEST', createdBy: ada.id });
+    const before = (await host.tool(adaToken, 'Artifact', { action: 'list', scope: 'mine' })).total;
+    for (const libraryFolder of [folder.id, 'fld_doesnotexist000']) {
+      const out = await host.tool(adaToken, 'Artifact', { action: 'publish', type_url: 'open-artifacts://type/whiteboard', title: 'Into TEST', library_folder: libraryFolder });
+      const error = out.error as { code: string; message: string; fix?: string } | undefined;
+      assert.equal(error?.code, 'unsupported', JSON.stringify(out));
+      assert.equal(out.url, undefined);
+      assert.match(error!.message, /library_folder/);
+      assert.match(String(error!.fix), /Move to/);
+    }
+    assert.equal((await host.tool(adaToken, 'Artifact', { action: 'list', scope: 'mine' })).total, before);
+    assert.equal((await host.catalog.folderSubtreeContents(folder.id)).length, 0);
+    // The agent is told so up front, too.
+    assert.match(REMOTE_NOTE, /library_folder/);
+  });
+
   it("refuses a page's capabilities from anyone but its owner; the owner sets them", async () => {
     const set: Array<{ id: string; capabilities: Record<string, unknown> }> = [];
     host.services.pages = {

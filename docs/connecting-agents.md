@@ -574,7 +574,9 @@ example a "custom connector" or `mcp add --transport http`), see the app's docum
 What it can and cannot do: there is no picture made on the site. `Artifact {action: "call", name: "snapshot"}` answers
 with a read-only page address valid for 5 minutes (`page_url`, 1440×900) for a client that can open pages itself.
 Exports and PDFs need a person's browser or a connected computer. A browser-based client must call from the app origin
-or an origin listed in `OA_MCP_ORIGINS`.
+or an origin listed in `OA_MCP_ORIGINS`. Library folders on the site are the person's to arrange there: `list` gives no
+`library_folder`, and `publish` with `library_folder` is refused (`unsupported`) before anything is made; the person
+files the artifact with **Move to** ([Folders on a site](library.md#folders-on-a-site)).
 
 Types people published to the site: `Artifact {action: "list", scope: "types"}` and `quickstart` show the ones the
 person may list beside the built-in types, each with `source: "site"`, `published_by`, its `version` and a

@@ -145,6 +145,7 @@ export const REMOTE_NOTE = [
   '- People comment on the page. Their comments and requests reach you in the messages of your next call about that artifact, or from ArtifactComments {action: "wait"}; read them with ArtifactComments {action: "read", url}, handle them and reply.',
   `- The server takes no pictures: Artifact {action: "call", url, name: "snapshot"} returns a read-only address of the page that works for ${SNAPSHOT_TOKEN_TTL_SECONDS / 60} minutes. To see your work, open it with your browser tool if you have one; if not, run check and read the files instead.`,
   '- Artifact {action: "import"} (a copy link, or a claude.ai link) is not available here: a copy is made with Open Artifacts on the computer of the person who wants it.',
+  "- Library folders here are the site's, and the person arranges them on the site: Artifact list gives no library_folder, publish takes none (it is refused), and nothing here moves an artifact into a folder. When they ask for one in a folder, make it, give them view_url and tell them to file it with Move to.",
 ].join('\n');
 
 /**
@@ -725,6 +726,13 @@ export class HostTools {
 
   async #create(args: ArtifactArgs): Promise<ToolCallResult> {
     this.#scope('artifacts.write', 'make artifacts');
+    // The site's library folders are the person's to arrange on the site: refused before anything is made, so an
+    // agent never believes it filed an artifact that went to the top level.
+    if (args.library_folder !== undefined && args.library_folder !== null) {
+      throw httpError('unsupported', 'library_folder is not taken here: an artifact made on this server goes to the top level of the library, and the person files it in a folder on the site.', {
+        fix: 'Create it again without library_folder, then give the person view_url and tell them to file it with Move to on the site.',
+      });
+    }
     const typeId = typeIdOf(args.type_url);
     if (!typeId) {
       throw invalid('publish needs type_url (open-artifacts://type/<id>) to create, or url to write to an artifact.', 'Call Artifact {action: "quickstart", intent} first; it returns the type_url.');
