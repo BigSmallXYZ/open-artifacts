@@ -594,6 +594,21 @@ revision `2026-07-28` with the Events extension can have them pushed as `artifac
 `events/poll`, an `events/stream`, or, when the site offers `webhook`, signed POSTs to a URL. A connection gets the
 feedback on artifacts it read or wrote, once. [MCP events](integrating/mcp-events.md) has the details.
 
+## Comments with marks
+
+A comment someone posts on the site with marks reaches the agent with the same lines as on a computer
+([Comment numbers and marks](integrating/wake.md#comment-numbers-and-marks-n-annotation-and-picture)): `Comment: #n`,
+`Where:`, the marks in words (`Marks (N)`) and `Picture:`. Where the picture can be opened depends on how the agent
+reaches the site:
+
+- **Through a linked computer**, `Picture:` is a PNG in the working copy,
+  `<folder>/_comments/<message id>/marked.png`. The daemon syncs the artifact before it tells the agent, so the file
+  is there when the agent opens it with its own file tools.
+- **Through the site's remote MCP**, `Picture:` (and `picture` in an `artifact.feedback` event) is the path under the
+  artifact folder, `_comments/<message id>/marked.png`: the site has no folder on the agent's computer.
+  `ArtifactComments read` gives the same path, and `Artifact read` of it answers that it is a binary file without
+  showing it. Such an agent works from the marks in words; the person and the others see the picture on the page.
+
 ## Dashboards and their data
 
 A Data dashboard's live queries run through **connectors**, which exist only on the owner's computer. The site never

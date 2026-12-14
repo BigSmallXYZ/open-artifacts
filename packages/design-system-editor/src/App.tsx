@@ -175,6 +175,7 @@ export function App() {
       <div className="ds-workspace flex min-h-0 flex-1 flex-col md:flex-row">
         <Nav />
         <main tabIndex={-1}
+          data-system-main=""
           onScroll={trackSection}
           ref={main}
           className="min-h-0 min-w-0 flex-1 overflow-y-auto"

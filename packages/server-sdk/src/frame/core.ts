@@ -29,14 +29,16 @@ import {
   adoptLegacyManifest,
   RESTRICTED_FRAME_SANDBOX,
   declaredCapabilities,
+  readCommentPlace,
   titleInHtml,
+  type CommentPlace,
   type SampleError,
   type FrameSampleState,
   type SampleLimits,
   type TypeApiSampleRequest,
 } from '@openartifactsai/protocol';
 import type { ArtifactRef, ServerAction } from '../serve.ts';
-import { AGENT_AUTHOR, COMMENTS_FILE, CommentStore, agentView, type Author, type Thread } from './comments.ts';
+import { AGENT_AUTHOR, COMMENTS_FILE, CommentStore, agentView, pageAnnotation, type AgentViewOptions, type Author, type Thread } from './comments.ts';
 import { compileDbRules, dbAllows, meets, topicLevel, uploadLevel, userScopes, type DbRules } from './access.ts';
 import { DbStore, checkSpec, docPathsOf, newDocId, splitPath } from './db.ts';
 import type { Declaration } from './declaration.ts';
@@ -1000,7 +1002,8 @@ export class FrameCore {
           author.kind === 'user'
             ? { kind: author.kind, name: named ? author.name : '', ...(vouched && author.principal !== undefined ? { principal: author.principal } : {}), ...(mine ? { mine: true } : {}) }
             : { kind: author.kind, name: author.name };
-        return { id: m.id, author: shown, text: m.text, at: m.at, ...(named && m.assignee !== undefined ? { assignee: m.assignee } : {}) };
+        const annotation = pageAnnotation(m);
+        return { id: m.id, author: shown, text: m.text, at: m.at, ...(named && m.assignee !== undefined ? { assignee: m.assignee } : {}), ...(annotation ? { annotation } : {}) };
       });
       return out;
     };
@@ -1166,16 +1169,17 @@ export class FrameCore {
           anchor: a.anchor,
           label: a.label,
           detail: a.detail,
-          location: { custom: a.anchor ?? null, ...(typeof a.file === 'string' ? { file: a.file } : {}) },
+          location: { custom: a.anchor ?? null, ...(typeof a.file === 'string' ? { file: a.file } : {}), ...this.placeFrom(a.place) },
           text: a.text,
           assignee: a.assignee,
           author: this.author(viewer),
+          annotation: a.annotation,
         });
         this.commentsChanged();
         return { threadId: thread.id, commentId: thread.messages[0]!.id, thread: this.threadView(viewer, forShell)(thread) };
       }
       case 'comments.reply': {
-        const { thread, message } = this.comments.addMessage(a.threadId, this.author(viewer), a.text, { assignee: a.assignee });
+        const { thread, message } = this.comments.addMessage(a.threadId, this.author(viewer), a.text, { assignee: a.assignee, annotation: a.annotation });
         this.commentsChanged();
         return { threadId: thread.id, commentId: message.id, thread: this.threadView(viewer, forShell)(thread) };
       }
@@ -1188,7 +1192,9 @@ export class FrameCore {
       case 'comments.move': {
         this.mustModerate(viewer, a.threadId);
         const have = this.comments.load().threads.find((t) => t.id === a.threadId);
-        const thread = this.comments.move(a.threadId, a.anchor, { ...(have?.location ?? {}), custom: a.anchor ?? null });
+        // The place moves with the anchor: what the page says is there now, else nothing (the old one is somewhere else).
+        const { target: _target, space: _space, ...kept } = have?.location ?? {};
+        const thread = this.comments.move(a.threadId, a.anchor, { ...kept, custom: a.anchor ?? null, ...this.placeFrom(a.place) });
         this.commentsChanged();
         return { thread: this.threadView(viewer, forShell)(thread) };
       }
@@ -1197,6 +1203,11 @@ export class FrameCore {
         const out = this.comments.remove(a.threadId, a.commentId);
         this.commentsChanged();
         return out;
+      }
+      case 'comments.asset': {
+        // The picture of an annotated message, for whoever may read the comments: base64, as a cap answer is JSON.
+        const { bytes, contentType } = this.comments.readPicture(a.threadId, a.messageId ?? a.commentId, a.file);
+        return { contentType, data: bytes.toString('base64') };
       }
       case 'comments.submission': {
         // A lost HTTP response: the shell can recover the saved result without making another comment.
@@ -1290,6 +1301,14 @@ export class FrameCore {
     if (out.changed.length) this.touched(['index.html'], viewer);
     this.pageTitle();
     return out;
+  }
+
+  /**
+   * How the agent's view names a comment's picture: its absolute path when this computer keeps the artifact (the agent
+   * works here), else its path under the artifact folder (a site: the owner's computer gets the folder by its Link).
+   */
+  agentViewOptions(): AgentViewOptions {
+    return this.env.withholdIdentity ? {} : { root: this.root };
   }
 
   /** The comments changed: only viewers who may comment hear of it. */
@@ -1415,6 +1434,21 @@ export class FrameCore {
     return unconfirmed;
   }
 
+  /**
+   * Where a new or moved comment is, as the page said (`place`: the thing it is on and the page's space, for the agent):
+   * kept in the thread's `location` as `target` and `space` when well formed, else left out. The file a space names is
+   * the artifact's own page only in page mode; another type's page is its type's file, which the agent does not edit.
+   */
+  private placeFrom(value: unknown): CommentPlace {
+    const place = readCommentPlace(value);
+    if (place.space?.at && !this.pageMode) {
+      const { file: _file, ...at } = place.space.at;
+      place.space = { ...place.space, ...(Object.keys(at).length ? { at } : {}) };
+      if (!Object.keys(at).length) delete place.space.at;
+    }
+    return place;
+  }
+
   private readonly posting = new Set<string>();
 
   private async sendToAgent(a: Args, viewer: FrameViewer, forShell = false): Promise<unknown> {
@@ -1427,9 +1461,9 @@ export class FrameCore {
     const send = { operation, sender: viewer.id };
     let sent: Thread;
     if (!a.threadId) {
-      sent = this.comments.create({ anchor: a.anchor, label: a.label, detail: a.detail, location: { custom: a.anchor ?? null }, text: a.text, author: this.author(viewer), send });
-    } else if (typeof a.text === 'string' && a.text.trim()) {
-      sent = this.comments.addMessage(a.threadId, this.author(viewer), a.text, { send }).thread;
+      sent = this.comments.create({ anchor: a.anchor, label: a.label, detail: a.detail, location: { custom: a.anchor ?? null, ...this.placeFrom(a.place) }, text: a.text, author: this.author(viewer), send, annotation: a.annotation });
+    } else if ((typeof a.text === 'string' && a.text.trim()) || a.annotation) {
+      sent = this.comments.addMessage(a.threadId, this.author(viewer), a.text, { send, annotation: a.annotation }).thread;
     } else {
       let existing = this.comments.find(this.comments.load(), a.threadId);
       const check = existing.delivery?.state === 'unknown' && this.env.threadReceipts;
@@ -1451,7 +1485,7 @@ export class FrameCore {
     let via = 'hook';
     this.posting.add(operation);
     try {
-      const wake = { ...agentView({ ...sent, agent: undefined }), operation };
+      const wake = { ...agentView({ ...sent, agent: undefined }, this.agentViewOptions()), operation };
       const out = await this.env.agentHook.thread(wake);
       state = out.status === 'inbox' || out.status === 'failed' ? out.status : 'delivered';
       if (out.via === 'wait') via = 'wait';
@@ -1780,6 +1814,7 @@ function pageThread(t: Thread): Record<string, unknown> {
   }
   return {
     id: t.id,
+    ...(typeof t.n === 'number' ? { n: t.n } : {}),
     anchor,
     label: t.label,
     resolved: t.status === 'resolved',
@@ -1788,7 +1823,10 @@ function pageThread(t: Thread): Record<string, unknown> {
     agent: t.delivery?.state === 'failed' || t.delivery?.state === 'unknown' ? null : t.agent ?? null,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
-    messages: t.messages.map((m) => ({ id: m.id, author: m.author, text: m.text, at: m.at, ...(m.assignee !== undefined ? { assignee: m.assignee } : {}) })),
+    messages: t.messages.map((m) => {
+      const annotation = pageAnnotation(m);
+      return { id: m.id, author: m.author, text: m.text, at: m.at, ...(m.assignee !== undefined ? { assignee: m.assignee } : {}), ...(annotation ? { annotation } : {}) };
+    }),
   };
 }
 
@@ -1854,7 +1892,7 @@ export const frameActions: Record<string, ServerAction> = {
     run: (artifact, a) => ({
       threads: frameOf(artifact)
         .comments.threads({ all: !!a.all })
-        .map((t, i) => agentView(t, i + 1)),
+        .map((t) => agentView(t, frameOf(artifact).agentViewOptions())),
       // A thread without `agent` was not sent to the agent: the daemon keeps the agent's replies off it.
       sent_tracked: true,
     }),
@@ -1865,7 +1903,7 @@ export const frameActions: Record<string, ServerAction> = {
       const site = frameOf(artifact);
       const { thread } = site.comments.addMessage(a.thread_id, { ...AGENT_AUTHOR }, a.text, { resolve: !!a.resolve });
       site.commentsChanged();
-      return { thread: agentView(thread) };
+      return { thread: agentView(thread, site.agentViewOptions()) };
     },
   },
   'open-artifacts.comments.resolve': {
@@ -1874,7 +1912,7 @@ export const frameActions: Record<string, ServerAction> = {
       const site = frameOf(artifact);
       const thread = site.comments.setResolved(a.thread_id, !a.reopen, { ...AGENT_AUTHOR });
       site.commentsChanged();
-      return { thread: agentView(thread) };
+      return { thread: agentView(thread, site.agentViewOptions()) };
     },
   },
 };

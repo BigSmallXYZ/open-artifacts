@@ -7,8 +7,8 @@
  * Left out: right-to-left layout (the reserve and the tab order flip), the lift for the comment sidebar's tab
  * and comment regions (`commentRegionsEnabled`: the layer has no regions).
  *
- * Pin stack: pins that would overlap in a row (two comments on the same spot) are laid out side by side, 6px over each
- * other, leftwards when the row would run past the window's right edge.
+ * Pin stack: pins that would overlap in a row (two comments on the same spot) are laid out side by side (avatar pins 6px
+ * over each other, numbered pins 8px apart), leftwards when the row would run past the window's right edge.
  */
 import { uiFormat, uiText } from '../language.ts';
 import type { CSSProperties } from 'react';
@@ -210,58 +210,6 @@ export function EdgePiles({ piles, onOpen }: { piles: Piles; onOpen: (id: string
   });
 }
 
-// ---------- the pin stack ----------
+// ---------- the pin stack (pure, in pin-stack.ts) ----------
 
-export function stackPins(pins: readonly { id: string; x: number; y: number; w: number }[], right: number, size: number): Map<string, number> {
-  const near = size * 0.75;
-  const overlaps = (a: { w: number; y: number }, ax: number, b: { w: number; y: number }, bx: number) =>
-    ax - bx < b.w - size + near && bx - ax < a.w - size + near && Math.abs(b.y - a.y) < near;
-  const sorted = [...pins].sort((a, b) => a.x - b.x || a.y - b.y);
-  const groups: (typeof sorted)[] = [];
-  for (const pin of sorted) {
-    const group = groups.find(g => g.some(other => overlaps(pin, pin.x, other, other.x)));
-    if (group) group.push(pin);
-    else groups.push([pin]);
-  }
-  const layout = (group: typeof sorted): number[] => {
-    if (group.length < 2) return group.map(p => p.x);
-    const start = group[0]!.x;
-    if (start + group.reduce((sum, p) => sum + p.w - 6, 6) > right) {
-      const xs: number[] = [];
-      let edge = start + group[0]!.w;
-      for (const p of group) {
-        xs.push(edge - p.w);
-        edge -= p.w - 6;
-      }
-      return xs;
-    }
-    let x = start;
-    return group.map(p => {
-      const at = x;
-      x += p.w - 6;
-      return at;
-    });
-  };
-  let merged = true;
-  while (merged && groups.length > 1) {
-    merged = false;
-    const xs = groups.map(layout);
-    outer: for (let i = 0; i < groups.length; i++) {
-      for (let j = i + 1; j < groups.length; j++) {
-        if (groups[i]!.some((a, ai) => groups[j]!.some((b, bi) => overlaps(a, xs[i]![ai]!, b, xs[j]![bi]!)))) {
-          groups[i] = [...groups[i]!, ...groups[j]!].sort((a, b) => a.x - b.x || a.y - b.y);
-          groups.splice(j, 1);
-          merged = true;
-          break outer;
-        }
-      }
-    }
-  }
-  const shift = new Map<string, number>();
-  for (const group of groups) {
-    if (group.length < 2) continue;
-    const xs = layout(group);
-    group.forEach((p, i) => shift.set(p.id, xs[i]! - p.x));
-  }
-  return shift;
-}
+export { stackPins } from '../pin-stack.ts';

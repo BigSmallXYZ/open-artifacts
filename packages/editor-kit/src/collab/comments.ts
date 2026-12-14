@@ -15,6 +15,9 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { AGENT_KEY, foldName, MENTION_PEOPLE_LIMIT, mentionLimitText, peopleNamed, type MentionPerson } from './mentions.ts';
 import { plainLabels, type MessageLabels } from '../messages.ts';
 import type { AnchorState } from './pins.ts';
+import { createAnnotate, type AnnotateController } from '../annotate/controller.ts';
+import type { AnnotateSurface } from '../annotate/surface.ts';
+import type { CommentAnnotationInput, CommentPlace } from '../annotate/types.ts';
 
 /**
  * Longest comment, in UTF-8 bytes of the trimmed text: claude.ai's comment boxes take as much. The boxes also set it
@@ -115,6 +118,22 @@ export interface CommentsAdapter<A> {
    * just closes and its text goes on to the next one. Every type with {@link wholeArtifact} sets it.
    */
   parksDrafts?: boolean;
+  /**
+   * The surface comment marks are drawn on: with it, comment mode has the annotation tools (`AnnotateToolbar`) and a
+   * comment can carry marks and their picture. See {@link AnnotateSurface}.
+   */
+  annotate?: AnnotateSurface<A>;
+  /**
+   * The thread's place in the shape every type shares (the thing it is on, and the units of its numbers), stored in
+   * `location` beside the type's own keys when a thread is started or moved.
+   */
+  place?(anchor: A): CommentPlace;
+  /**
+   * Starts a thread the editor's own way (its own composer, label, checks and offline queue), in place of
+   * {@link CommentsController.create}'s write: what the annotation tools post (`options.annotation`, with the marks'
+   * words in `options.detail`) goes through it too. Resolves whether the thread was saved.
+   */
+  create?(anchor: A, text: string, options?: MessageOptions): Promise<boolean>;
 }
 
 /** The comments store. */
@@ -210,6 +229,8 @@ function withStatus(thread: CommentThread, status: CommentThread['status'], reso
 export interface CommentsController<A> {
   readonly store: UseBoundStore<StoreApi<CommentsState<A>>>;
   readonly adapter: CommentsAdapter<A>;
+  /** The annotation tools, when the adapter has a surface ({@link CommentsAdapter.annotate}). */
+  readonly annotate?: AnnotateController<A>;
   /** Loads the threads and keeps them current; `open` is a thread id to reveal (`?comment=`). */
   start(capability: CommentsCapability | null, open?: string | null): Promise<void>;
   /** Stops following the capability's changes. */
@@ -285,6 +306,10 @@ export interface CommentsController<A> {
 export interface MessageOptions {
   send?: boolean;
   to?: readonly string[];
+  /** Marks posted with a new thread (the text may then be empty). */
+  annotation?: CommentAnnotationInput;
+  /** Words for the agent added to the adapter's {@link CommentsAdapter.detail} (the marks in words). */
+  detail?: string;
 }
 
 /** Under a thread sent to the agent that has not taken it yet; one that is not woken while it idles needs a message. */
@@ -353,7 +378,9 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
     self: null,
     statusChange: null,
     setOn(on) {
-      set({ on, draft: null });
+      // Leaving comment mode closes the composer, and its words go with it: they were written for that spot, and the
+      // next comment, begun anywhere, starts empty. A comment set aside (`parked`) keeps its words on its pin.
+      set(on ? { on, draft: null } : { on, draft: null, draftText: '', sendNew: false });
       adapter.onModeChange?.(on);
     },
     setListOpen(listOpen) {
@@ -488,6 +515,13 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
     }
     return body;
   };
+  /** Where a thread is, for the agent: the adapter's keys, and the place every type shares. */
+  const locationOf = (anchor: A): JsonRecord | undefined => {
+    const own = adapter.location?.(anchor);
+    const place = adapter.place?.(anchor);
+    if (!place || (!place.target && !place.space)) return own;
+    return { ...own, ...(place.target ? { target: place.target } : {}), ...(place.space ? { space: place.space } : {}) } as JsonRecord;
+  };
   const canComment = (): boolean => Boolean(capability) && adapter.canComment();
   const canSendToAgent = (): boolean => Boolean(capability) && adapter.canSendToAgent();
   const canRemove = (thread: CommentThread): boolean => canComment() && adapter.canRemove?.(thread) === true;
@@ -565,8 +599,11 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
     stateNote: (state) => (adapter.stateNote ? adapter.stateNote(state ?? 'ok') : defaultStateNote(state)),
     async create(anchor, text, options) {
       if (!capability) return false;
-      const body = checkText(text);
-      if (!body) return false;
+      if (adapter.create) return adapter.create(anchor, text, options);
+      // With marks the words may be left out.
+      const marked = Boolean(options?.annotation?.marks.length);
+      const body = marked && text.trim() === '' ? '' : checkText(text);
+      if (body === undefined || (!body && !marked)) return false;
       const named = recipients(options, 'post');
       if (!named) return false;
       if (store.getState().threads.length >= maxThreads) {
@@ -575,24 +612,30 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       }
       const cap = capability;
       try {
-        const detail = adapter.detail?.(anchor);
+        const own = adapter.detail?.(anchor);
+        const detail = [own, options?.detail].filter((part): part is string => Boolean(part)).join('\n') || own;
         const submitted = composerRevision;
         const thread = await writing('new', () => cap.create({
           anchor: adapter.serialize(anchor),
           label: adapter.label(anchor),
           ...(detail !== undefined ? { detail } : {}),
-          location: adapter.location?.(anchor) ?? {},
+          location: locationOf(anchor) ?? {},
           text: body,
           ...named,
+          ...(options?.annotation ? { annotation: options.annotation } : {}),
         }));
         const sends = Boolean(options?.send) && canSendToAgent();
         const threads = stored.some((t) => t.id === thread.id) ? stored : [...stored, thread];
+        // A card opened while the comment was on its way set it aside with its words: it is posted now, so the copy
+        // set aside goes (else it would hold every other spot, and pressing its own would post it twice).
+        const parked = store.getState().parked;
+        const sentAside = parked !== null && sameSpot(parked.anchor, anchor) && parked.text.trim() === text.trim();
         keep(threads, submitted === composerRevision ? {
           draft: null,
           draftText: '',
           sendNew: false,
           active: adapter.opensCreated?.(sends) === false ? null : thread.id,
-        } : undefined);
+        } : sentAside ? { parked: null } : undefined);
         adapter.heard?.([thread]);
         if (sends) await controller.sendToAgent(thread.id);
         return true;
@@ -707,7 +750,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
       const cap = capability;
       const from = options?.checked ? thread.anchor : undefined;
       try {
-        put(await cap.move(id, adapter.serialize(anchor), adapter.location?.(anchor), ...(from === undefined ? [] : [{ from }])));
+        put(await cap.move(id, adapter.serialize(anchor), locationOf(anchor), ...(from === undefined ? [] : [{ from }])));
         return true;
       } catch (error) {
         (options?.failed ?? failed)(error);
@@ -773,6 +816,7 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
     },
     viewerName: () => adapter.viewerName?.() || uiText('You'),
   };
+  if (adapter.annotate) (controller as { annotate?: AnnotateController<A> }).annotate = createAnnotate(controller, adapter.annotate);
   return controller;
 }
 

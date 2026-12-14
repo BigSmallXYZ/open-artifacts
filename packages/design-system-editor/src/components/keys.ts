@@ -27,7 +27,7 @@ export function installKeyboard(): () => void {
     const mod = IS_MAC ? event.metaKey : event.ctrlKey;
     const key = shortcutLetter(event);
     const view = useView.getState();
-    const popup = document.querySelector('[data-modal-dialog], [role=menu], [role=listbox]');
+    const popup = openPopup('[data-modal-dialog], [role=menu], [role=listbox]');
     if (mod && !event.altKey && event.key === '/' && (!event.shiftKey || !/^(Slash|BracketLeft|Digit[78])$/.test(event.code))) {
       if (popup && !view.shortcuts) return;
       event.preventDefault();
@@ -57,7 +57,7 @@ export function installKeyboard(): () => void {
       if (!history || !(event.target instanceof HTMLInputElement) || !event.target.hasAttribute(COMMITTED_FIELD_ATTRIBUTE)) return;
     }
     if (key === 'c' && !mod && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.repeat &&
-        !document.querySelector('[role=dialog], [role=menu], [role=listbox]') &&
+        !openPopup('[role=dialog], [role=menu], [role=listbox]') &&
         runCollabShortcut({ key, meta: false, shift: false, alt: false })) {
       event.preventDefault();
       return;
@@ -87,4 +87,12 @@ export function installKeyboard(): () => void {
     window.removeEventListener('keydown', save, true);
     window.removeEventListener('keydown', onKey);
   };
+}
+
+/**
+ * A popup still open: one closing (its exit transition, `data-ending-style`) no longer counts, so C right after Escape
+ * closed a swatch's picker turns comment mode on.
+ */
+function openPopup(selector: string): boolean {
+  return [...document.querySelectorAll(selector)].some((element) => !element.closest('[data-ending-style]'));
 }

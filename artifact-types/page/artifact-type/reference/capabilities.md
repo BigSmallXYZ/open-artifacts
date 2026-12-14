@@ -120,7 +120,10 @@ Comment threads are kept in `<root>/comments.json`; the person writes them in th
   If the answer is lost, retry the same call with that key to recover the saved comment. For a known failure,
   retry delivery with just `threadId`.
 - `onSendToAgent(listener)` returns an unsubscribe function. Return `{ handled: true, reply }` to finish the send locally, or `{ reply }` to let it continue to the agent. On an unhandled send, the first valid reply (500 UTF-8 bytes) is kept; the agent gets only the person's comment.
-- `openComposer(…)`, `anchorFor(element, event)`, `customAnchors(…)`: let the page place comments itself.
+- `openComposer(…)`, `anchorFor(element, event)`, `customAnchors(…)`: let the page place comments itself. A comment
+  on an `anchorFor` anchor (or the element the composer or a custom pin is on) is stored with that element as its
+  `target` (id or selector, kind, words, box in page pixels), which the agent reads; a page's own anchor object is kept
+  as it is.
 
 ### `sample`: ask a model to write
 

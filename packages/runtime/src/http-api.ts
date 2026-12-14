@@ -7,6 +7,7 @@
  * import these names and shapes, so the two sides cannot drift apart.
  */
 
+import type { CommentAnnotationInput } from '@openartifactsai/protocol';
 import type {
   AgentDelivery,
   AgentRequest,
@@ -69,6 +70,11 @@ export const API = {
   commentsMove: '_api/comments/move',
   commentsRemove: '_api/comments/remove',
   commentsSend: '_api/comments/send',
+  /**
+   * `GET ?thread=&message=&file=` → the bytes of an annotated message's picture (`marked.png`) or thumbnail
+   * (`thumb.webp`), as `_api/history/file` answers a file; `not_found` when the message has none.
+   */
+  commentsAsset: '_api/comments/asset',
   history: '_api/history',
   historyFiles: '_api/history/files',
   historyFile: '_api/history/file',
@@ -314,6 +320,15 @@ export interface CommentReplyRequest {
   to?: string[];
   /** The reply assigns the thread to this person (`null`: unassigns it). */
   assignee?: string | null;
+  /** Marks drawn with the reply, and their picture (as {@link CommentCreate}'s `annotation`). */
+  annotation?: CommentAnnotationInput;
+}
+
+/** `GET _api/comments/asset` query: the thread, the message and the file (`marked.png` or `thumb.webp`). */
+export interface CommentAssetQuery {
+  thread: string;
+  message: string;
+  file: string;
 }
 
 /** `POST _api/comments/edit` request body. */

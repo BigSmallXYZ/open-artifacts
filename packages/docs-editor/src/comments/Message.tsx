@@ -125,6 +125,11 @@ export function Message({ thread, message, root, open, removablePlace }: Message
         <Initial name={message.author.name} agent={agent} size="md" />
         <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
           <span className="truncate text-[13px] font-medium text-chrome-fg">{name}</span>
+          {root && typeof thread.n === 'number' ? (
+            <span className="shrink-0 text-[12px] font-medium tabular-nums text-chrome-muted" data-thread-number={thread.n}>
+              #{thread.n}
+            </span>
+          ) : null}
           {agent && message.joined ? (
             <Tip label="No one @mentioned it: it answered a reply in a thread it was part of" side="top">
               <span className="shrink-0 text-[12px] text-chrome-muted">{JOINED_NOTE}</span>

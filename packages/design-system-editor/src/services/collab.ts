@@ -8,7 +8,7 @@
 import { collabAside, createCollab } from '@openartifactsai/editor-kit';
 import { maybeSession } from './session.ts';
 import { useFiles } from '../state/files.ts';
-import { canComment, startComments, useComments } from './comments.ts';
+import { canComment, startComments, systemComments, useComments } from './comments.ts';
 import { startHistory, toggleHistory, useHistory } from './history.ts';
 import { startCollabPresence } from './presence.ts';
 
@@ -29,7 +29,7 @@ export function startCollab(): void {
  * keeps its own shortcut handler ({@link runCollabShortcut}).
  */
 const collab = createCollab({
-  comments: { store: useComments, canComment },
+  comments: { store: useComments, canComment, annotate: systemComments.annotate },
   history: { store: useHistory, toggle: toggleHistory },
   adapter: {
     onSurface: () => useFiles.getState().preview === null,

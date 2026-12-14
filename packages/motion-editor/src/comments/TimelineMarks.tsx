@@ -76,14 +76,16 @@ export function TimelineMarks({ total, row = 'track' }: { total: number; row?: '
   };
   const turn = (group: MarkGroup, page: number): void => setPages((known) => new Map(known).set(group.key, page));
   const label = (mark: TimelineMark): string => {
-    const number = ordered.indexOf(mark) + 1;
     const thread = threads.find((t) => t.id === mark.id);
+    // The thread's own number, as its pin and the list show it.
+    const number = thread?.n ?? ordered.indexOf(mark) + 1;
     const resolved = thread?.status === 'resolved';
     const at = mark.from * total;
     if (mark.to !== null) return words.commentOnStretch(number, formatPlaybackTime(at), formatPlaybackTime(mark.to * total), resolved);
     const part = partIndexAt(parts, at);
     const anchor = thread === undefined ? null : filmComments.anchorOf(thread);
-    const drawn = anchor !== null && anchor.kind === 'point' && anchor.ink !== undefined;
+    // Marks drawn with the annotation tools, or with the pen this page had before them (kept in the anchor).
+    const drawn = (thread !== undefined && filmComments.annotate?.annotationOf(thread) != null) || (anchor !== null && anchor.kind === 'point' && anchor.ink !== undefined);
     return words.commentNumberAt(number, formatPlaybackTime(at), part >= 0 ? (parts[part]?.label ?? '') : '', resolved, drawn);
   };
   return (

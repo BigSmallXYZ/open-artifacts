@@ -5,10 +5,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
+import { inflateSync } from 'node:zlib';
+import { launch, screenshots } from './lib/browser.mjs';
+import { cli } from './lib/cli.mjs';
 import { buttonNamed, clickOn, editorSuite, serverRecord, startWait, textIn, typeInto } from './lib/editor.mjs';
 import { png, until } from './lib/http.mjs';
-import { copyFixture, tmpDir } from './lib/target.mjs';
+import { browserOff, copyFixture, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
+import { clearDrag, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
+import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
 const T = { timeout: 90000 };
 const README = 'project/README.md';
@@ -336,7 +341,7 @@ editorSuite({
         await clickOn(page, shellButton);
         assert.ok(await page.waitFor("document.querySelector('main[data-commenting]')"));
         await page.evaluateAll("document.querySelector('button[aria-label^=\"ink in light\"]')?.click()");
-        const layer = "document.querySelector('[data-comments-layer]')?.shadowRoot";
+        const layer = "document.querySelector('[data-comment-layer]')?.shadowRoot";
         assert.ok(await page.waitFor(layer + "?.querySelector('[data-comment-card] textarea')"));
         assert.ok(!(await page.evaluateAll("!!document.querySelector('button[aria-label^=\"ink in light\"][aria-expanded=true]')")).includes(true), 'commenting on the swatch also opened its color picker');
         await page.type('Review this token');
@@ -347,7 +352,7 @@ editorSuite({
         assert.deepEqual(JSON.parse(threads[0].anchor), { kind: 'token', family: 'color', name: 'ink' });
         await clickOn(page, shellButton);
         assert.ok(await page.waitFor("document.querySelector('[data-comments-dot]')"), 'the shell shows the new comment');
-        assert.ok(await page.waitFor("document.querySelector('.ds-pages') && !document.querySelector('[data-comments-layer]')"), 'leaving comment mode closes the thread card');
+        assert.ok(await page.waitFor(`document.querySelector('.ds-pages') && !${layer}?.querySelector('[data-comment-card]')`), 'leaving comment mode closes the thread card');
         await clickOn(page, buttonNamed('More comment options'));
         await clickOn(page, "[...document.querySelectorAll('[role=menuitem]')].find(el => el.textContent.includes('Show all comments'))");
         assert.ok(await page.waitFor("document.querySelector('[data-comments-panel-layer]')?.shadowRoot?.querySelector('[data-comments-panel]')?.textContent.includes('Review this token')"));
@@ -366,7 +371,7 @@ editorSuite({
       }
     });
 
-    // 2026-11-27: a comment begun on an item is set aside on its badge while one on the whole system is written.
+    // 2026-11-27: a comment begun on an item is set aside on its pin while one on the whole system is written.
     it('guests can copy token values but only a commenter can enter comment mode', T, async () => {
       const { createTypeServer } = await import('../packages/type-server/src/index.ts');
       const secret = crypto.randomUUID();
@@ -420,7 +425,7 @@ editorSuite({
       }
     });
 
-    it('writes a comment on the whole system from All comments, setting aside one begun on a token until its badge is pressed', T, async (t) => {
+    it('writes a comment on the whole system from All comments, setting aside one begun on a token until its pin is pressed', T, async (t) => {
       const { startDaemon } = await import('../packages/daemon/src/daemon.ts');
       const workspace = tmpDir('ds-whole');
       const root = path.join(workspace, 'system');
@@ -439,17 +444,17 @@ editorSuite({
         page = await browser.load(artifact.view_url, { ready: "document.querySelector('[data-comments-button]')" });
         const shellButton = "document.querySelector('[data-comments-button] button')";
         const inFrame = async (expression) => (await page.evaluateAll(`document.querySelector('.ds-pages') ? (${expression}) : undefined`)).find((value) => value !== undefined && value !== null);
-        const itemLayer = "document.querySelector('[data-comments-layer]')?.shadowRoot";
+        const itemLayer = "document.querySelector('[data-comment-layer]')?.shadowRoot";
         const panel = "document.querySelector('[data-comments-panel-layer]')?.shadowRoot?.querySelector('[data-comments-panel]')";
         const box = `${panel}?.querySelector('textarea[aria-label="Add a comment"]')`;
-        const parked = "document.querySelector('[data-comment-badge][data-comment-parked]')";
+        const parked = `${itemLayer}?.querySelector('[data-comment-parked]')`;
         assert.ok(await page.waitFor("document.querySelector('.ds-pages')"));
         await clickOn(page, shellButton);
         assert.ok(await page.waitFor("document.querySelector('main[data-commenting]')"));
         await page.evaluateAll("document.querySelector('button[aria-label^=\"ink in light\"]')?.click()");
         assert.ok(await page.waitFor(itemLayer + "?.querySelector('[data-comment-card] textarea')"));
         await page.type('Darker ink');
-        // The panel's composer opens with nothing refused; the words wait on the token's badge.
+        // The panel's composer opens with nothing refused; the words wait on the token's pin.
         await clickOn(page, buttonNamed('More comment options'));
         await clickOn(page, "[...document.querySelectorAll('[role=menuitem]')].find(el => el.textContent.includes('Show all comments'))");
         assert.ok(await page.waitFor(`${panel}?.querySelector('[data-comments-compose]')`, 5000), 'the panel has no Add comment');
@@ -466,7 +471,7 @@ editorSuite({
         assert.equal(saved().anchor, '{}');
         assert.equal(saved().label, 'Whole design system');
         assert.ok(await page.waitFor(`${panel}?.querySelector('[data-comment-whole-artifact]')?.textContent.includes('Whole artifact')`, 5000), 'the row does not say Whole artifact');
-        // The badge takes the comment up again, with its words, beside the token.
+        // The pin takes the comment up again, with its words, beside the token.
         await page.evaluateAll(`${parked}?.click()`);
         assert.ok(await page.waitFor(`${itemLayer}?.querySelector('[data-comment-card] textarea')?.value === 'Darker ink' && !${parked}`, 5000), 'the comment set aside did not come back with its words');
         assert.deepEqual(page.problems, []);
@@ -1133,7 +1138,7 @@ editorSuite({
       const { root, url } = await ctx.openNew('comment-language');
       const page = await (await ctx.browser()).load(url + '?lang=de', { ready: textIn('Warm paper surfaces') });
       try {
-        const layer = "document.querySelector('[data-comments-layer]')?.shadowRoot";
+        const layer = "document.querySelector('[data-comment-layer]')?.shadowRoot";
         const field = layer + "?.querySelector('[data-comment-card] textarea')";
         const button = "document.querySelector('[data-comments-button]')?.shadowRoot?.querySelector('button[aria-label=\"Kommentare\"]')";
         assert.ok(await page.waitFor(button, 4000));
@@ -3608,3 +3613,867 @@ editorSuite({
     });
   },
 });
+
+// 2026-12-13: comment marks on the design system's pages (the shared annotation tools), the place every comment
+// records for the agent, and numbered pins beside the items.
+describe('design-system comment marks', { skip: skipFor('design-system') || (browserOff && 'no browser') }, () => {
+  const TOOLS = `document.querySelector('[data-annotate-toolbar]')?.shadowRoot`;
+  /** Everything matching a selector in the page, inside open shadow roots too. */
+  const deep = sel => `((sel) => { const out = []; const walk = r => { for (const el of r.querySelectorAll('*')) { if (el.matches(sel)) out.push(el); if (el.shadowRoot) walk(el.shadowRoot); } }; walk(document); return out; })(${JSON.stringify(sel)})`;
+  const named = (label, sel = 'button') => `${deep(sel)}.find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
+  const toolNames = `[...(${TOOLS}?.querySelectorAll('button') ?? [])].map(b => b.getAttribute('aria-label') || b.textContent.trim())`;
+  // A shape tool shows on the Shapes button, which names it in its description.
+  const toolPressed = `[...(${TOOLS}?.querySelectorAll('[data-annotate-tools] button[aria-pressed="true"]') ?? [])].map(b => (b.dataset.annotateMenu ? b.getAttribute('aria-description') : b.getAttribute('aria-label'))).join()`;
+  const toolButton = label => `[...(${TOOLS}?.querySelectorAll('button') ?? [])].find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
+  const commenting = `!!document.querySelector('main[data-commenting]')`;
+  const composerField = `${deep('[data-comment-layer]')}.flatMap(l => [...(l.shadowRoot?.querySelectorAll('textarea') ?? [])]).find(t => t.closest('[data-comment-marks-line]') === null)`;
+  const marksLine = `${deep('[data-comment-marks-line]')}[0]?.textContent`;
+  const scroller = `document.querySelector('main[data-system-main]')`;
+  const shotsDir = screenshots().dir;
+  let browser, serving, root, p, mac;
+
+  before(async () => {
+    browser = await launch();
+    const { dir } = install(typePath('design-system'), 'ds-marks');
+    const folder = tmpDir('ds-marks');
+    serving = cli(dir, { OPEN_ARTIFACTS_TYPE_SERVER_HOME: path.join(folder, 'state'), OPEN_ARTIFACTS_USER: 'Rider', HOME: folder });
+    root = path.join(folder, 'system');
+    copyFixture('design-system', root);
+    const { url } = await serving.json(['open', root, '--json']);
+    p = await browser.load(url, { ready: "!!document.querySelector('#ds-token-ink [data-token-cell]')" });
+    await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    mac = await p.evaluate("navigator.platform.includes('Mac')");
+  });
+  after(async () => {
+    await p?.close();
+    await serving?.run(['stop', root]).catch(() => {});
+    await browser?.close();
+    removeTmp();
+  });
+
+  const threads = () => {
+    const file = path.join(root, 'comments.json');
+    return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).threads : [];
+  };
+  const threadWith = text => threads().find(t => t.messages.some(m => m.text === text));
+  const sheet = section => `document.querySelector('[data-system-section="${section}"]')`;
+  /** A point of a page (px from its sheet's top-left corner) in the window, as it is scrolled now. */
+  const onPage = (section, x, y) => p.evaluate(`(() => { const r = ${sheet(section)}.getBoundingClientRect(); return [r.left + ${x}, r.top + ${y}]; })()`);
+  /** A window point in a page's px. */
+  const toPage = (section, [x, y]) => p.evaluate(`(() => { const r = ${sheet(section)}.getBoundingClientRect(); return [${x} - r.left, ${y} - r.top]; })()`);
+  /** An element's box on a page. */
+  const boxOn = (section, sel) => p.evaluate(`(() => { const o = ${sheet(section)}.getBoundingClientRect(); const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; })()`);
+  /** Scrolls a page's element to the column's middle, and waits for the scroll to settle. */
+  const bring = async sel => {
+    await p.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center' }); 1`);
+    let last = '';
+    for (let n = 0; n < 20; n++) {
+      await new Promise(resolve => setTimeout(resolve, 60));
+      const now = await p.evaluate(`String(${scroller}.scrollTop)`);
+      if (now === last) break;
+      last = now;
+    }
+  };
+  const centre = el => p.evaluate(`(() => { const r = (${el}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const click = async el => {
+    assert.ok(await p.waitFor(`!!(${el})`, 4000), `nothing to click: ${el.slice(0, 160)}`);
+    let at = await centre(el);
+    for (let n = 0; n < 20; n++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const now = await centre(el);
+      if (now[0] === at[0] && now[1] === at[1]) break;
+      at = now;
+    }
+    await p.click(...at);
+  };
+  /** A pointer drag in small steps, as a mouse moves. */
+  const drag = async (from, to) => {
+    await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from[0], y: from[1] });
+    await p.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: from[0], y: from[1], button: 'left', buttons: 1, clickCount: 1 });
+    for (let n = 1; n <= 8; n++) await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from[0] + (to[0] - from[0]) * n / 8, y: from[1] + (to[1] - from[1]) * n / 8, button: 'left', buttons: 1 });
+    await p.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to[0], y: to[1], button: 'left', buttons: 0, clickCount: 1 });
+  };
+  const dragOnPage = async (section, from, to) => drag(await onPage(section, ...from), await onPage(section, ...to));
+  /** Whether a canvas of the marks (being drawn, or posted ones shown again) shows red near a page point. */
+  const inkAt = async (section, x, y) => {
+    const [cx, cy] = await onPage(section, x, y);
+    return p.evaluate(`(() => {
+      for (const canvas of ${deep('canvas')}) {
+        if (!canvas.closest('[data-ds-annotate-marks], [data-comment-marks]')) continue;
+        const r = canvas.getBoundingClientRect();
+        if (!r.width || ${cx} < r.left || ${cx} > r.right || ${cy} < r.top || ${cy} > r.bottom) continue;
+        const fx = canvas.width / r.width, fy = canvas.height / r.height;
+        const px = Math.round((${cx} - r.left) * fx), py = Math.round((${cy} - r.top) * fy), reach = Math.ceil(4 * fx);
+        const d = canvas.getContext('2d').getImageData(Math.max(0, px - reach), Math.max(0, py - reach), reach * 2 + 1, reach * 2 + 1).data;
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128 && d[i] > 180 && d[i + 1] < 110 && d[i + 2] < 110) return true;
+      }
+      return false;
+    })()`);
+  };
+  const key = (k, options) => p.press(k, options);
+  const undo = () => key('z', { meta: mac, ctrl: !mac });
+  const redo = () => key('z', { meta: mac, ctrl: !mac, shift: true });
+  const near = (actual, expected, slack = 4) => assert.ok(Math.abs(actual - expected) <= slack, `${actual} is not within ${slack} of ${expected}`);
+  const shot = async name => { if (shotsDir) await p.screenshot(path.join(shotsDir, `ds-marks-${name}.png`)); };
+  const dark = async (name, on = true) => {
+    await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+    // The theme fades for a moment.
+    await new Promise(resolve => setTimeout(resolve, 300));
+    if (name) await shot(name);
+  };
+  /** Comment mode on with C, or off with the toolbar's Close. */
+  const setComments = async on => {
+    if ((await p.evaluate(commenting)) === on) return;
+    if (on) {
+      // C outside a text field: whatever field the last step left focused lets go first.
+      await p.evaluate(`document.activeElement?.blur(); ${scroller}.focus({ preventScroll: true }); 1`);
+      await key('c');
+    } else await click(toolButton('Close'));
+    if (!await p.waitFor(on ? `${commenting} && !!${TOOLS}` : `!${commenting}`, 5000)) {
+      await shot('fail-comments-' + on);
+      const why = await p.evaluate(`JSON.stringify({ popup: document.querySelector('[role=dialog], [role=menu], [role=listbox]')?.outerHTML?.slice(0, 300), active: document.activeElement?.outerHTML?.slice(0, 200), commenting: ${commenting} })`);
+      assert.fail(`comment mode did not turn ${on ? 'on' : 'off'}: ${why}`);
+    }
+  };
+  /**
+   * Closes the open comment card and goes back to the comment tool. `n`: a thread just posted. The page opens its card
+   * once the post's answer is back, a moment after `comments.json` has the thread: its card is waited for and closed,
+   * so it does not open over the next case's drawing.
+   */
+  const closeCard = async n => {
+    const close = `${deep('button')}.find(b => b.getAttribute('aria-label') === 'Close' && b.getRootNode() !== ${TOOLS} && b.closest('[data-comment-card]'))`;
+    if (n !== undefined && !await p.waitFor(`${deep('[data-comment-card]')}.some(card => /#${n}(?!\\d)/.test(card.textContent))`, 6000)) {
+      await shot(`fail-card-${n}`);
+      assert.fail(`the card of #${n} did not open after its post`);
+    }
+    if (await p.evaluate(`!!${close}`)) await click(close);
+    assert.ok(await p.waitFor(`!${close}`, 3000), 'the card stayed open');
+    await setComments(true);
+    await click(toolButton('Comment'));
+  };
+  /** For a case that draws from the start: no card open, comment mode on with the comment tool, no marks left over. */
+  const startDrawing = async () => {
+    await closeCard();
+    if (await p.evaluate(`(${toolButton('Write comment')})?.getAttribute('aria-disabled') === null`)) {
+      await shot('fail-marks-left');
+      assert.fail('marks from an earlier case are still drawn and not posted');
+    }
+  };
+  /** Picks the colour of the next marks from the toolbar. */
+  const inkColor = async name => {
+    await click(toolButton('Ink color'));
+    await click(`${deep('[role^="menuitem"]')}.find(item => item.textContent.trim() === ${JSON.stringify(name)})`);
+    assert.ok(await p.waitFor(`!${deep('[role="menu"]')}.some(menu => menu.getBoundingClientRect().height > 0)`, 3000), 'the colour menu stayed open');
+  };
+  const pin = n => `${deep('[data-comment-number]')}.find(el => el.getAttribute('data-comment-number') === '${n}')`;
+  const picture = message => readPng(fs.readFileSync(path.join(root, '_comments', message.id, message.annotation.picture.file)));
+  const editTokens = edit => {
+    const file = path.join(root, 'project', 'tokens.json');
+    fs.writeFileSync(file, JSON.stringify(edit(JSON.parse(fs.readFileSync(file, 'utf8')))));
+  };
+
+  it('shows the toolbar in comment mode and takes the tool keys first', T, async () => {
+    await setComments(true);
+    const names = await p.evaluate(toolNames);
+    for (const name of ['Comment', 'Pen', 'Shapes', 'Text', 'Close']) assert.ok(names.includes(name), `${name} missing from ${names}`);
+    for (const name of ['Undo', 'Write comment']) assert.equal(names.includes(name), false, `${name} shows before anything is drawn`);
+    assert.equal(await p.evaluate(toolPressed), 'Comment');
+    await shot('toolbar-light');
+    await dark('toolbar-dark');
+    await dark(null, false);
+    await key('p');
+    assert.equal(await p.evaluate(toolPressed), 'Pen');
+    await key('r');
+    assert.equal(await p.evaluate(toolPressed), 'Rectangle');
+    await click(toolButton('Shapes'));
+    assert.ok(await p.waitFor(`${deep('[role="menuitemcheckbox"]')}.length > 2`, 3000), 'no shapes menu');
+    await shot('shapes-menu-light');
+    await key('Escape');
+    assert.ok(await p.waitFor(`!${deep('[role="menu"]')}.some(menu => menu.getBoundingClientRect().height > 0)`, 3000), 'the shapes menu stayed open');
+    await p.evaluate(`${scroller}.focus({ preventScroll: true }); 1`);
+    await key('v');
+    assert.equal(await p.evaluate(toolPressed), 'Comment');
+    // With nothing drawn, Escape ends comment mode.
+    await key('Escape');
+    assert.ok(await p.waitFor(`!${commenting}`, 4000), 'Escape left comment mode on');
+    // A narrow window: the toolbar fits over the pages.
+    await p.cdp('Emulation.setDeviceMetricsOverride', { width: 420, height: 760, deviceScaleFactor: 1, mobile: false });
+    try {
+      await setComments(true);
+      const fits = `(() => { const r = ${TOOLS}.querySelector('[data-annotate-tools]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.top > innerHeight / 2; })()`;
+      assert.ok(await p.waitFor(fits, 4000), 'the toolbar does not fit a narrow window');
+      await shot('toolbar-narrow-light');
+      await dark('toolbar-narrow-dark');
+      await dark(null, false);
+    } finally {
+      await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    }
+  });
+
+  let swatch, row;
+  it('draws a box round a swatch and an arrow to it, and selects, undoes, moves and resizes them, without opening its colour picker', T, async () => {
+    await setComments(true);
+    await bring('#ds-token-ink');
+    swatch = await boxOn('colors', '#ds-token-ink [data-token-cell="light"]');
+    row = await boxOn('colors', '#ds-token-ink');
+    await key('r');
+    await dragOnPage('colors', [swatch.x - 10, swatch.y - 8], [swatch.x + swatch.w + 10, swatch.y + swatch.h + 8]);
+    assert.equal(await p.evaluate(toolPressed), 'Comment', 'the tool goes back to pick with the box selected');
+    const names = await p.evaluate(toolNames);
+    for (const name of ['Undo', 'Redo', 'Clear all', 'Write comment']) assert.ok(names.includes(name), `${name} missing from ${names}`);
+    assert.ok(await inkAt('colors', swatch.x - 10, swatch.y + swatch.h / 2), 'no box drawn');
+    assert.equal(await p.evaluate(`!!document.querySelector('[role=dialog], [data-color-picker]')`), false, 'the press opened the swatch');
+    await shot('mark-selected-light');
+    await undo();
+    assert.equal(await inkAt('colors', swatch.x - 10, swatch.y + swatch.h / 2), false, 'undo left the box');
+    await redo();
+    assert.ok(await inkAt('colors', swatch.x - 10, swatch.y + swatch.h / 2), 'redo did not bring the box back');
+    // Select it by its top edge, move it 6 left, then pull its bottom-right corner 8 right.
+    const edge = [swatch.x - 10 + (swatch.w + 20) / 4, swatch.y - 8];
+    await p.click(...await onPage('colors', ...edge));
+    await dragOnPage('colors', edge, [edge[0] - 6, edge[1]]);
+    assert.ok(await inkAt('colors', swatch.x - 16, swatch.y + swatch.h / 2), 'the box did not move');
+    await dragOnPage('colors', [swatch.x + swatch.w + 4, swatch.y + swatch.h + 8], [swatch.x + swatch.w + 12, swatch.y + swatch.h + 8]);
+    assert.ok(await inkAt('colors', swatch.x + swatch.w + 12, swatch.y + swatch.h / 2), 'the box did not grow');
+    await key('Escape');
+    assert.ok(await p.evaluate(commenting), 'Escape with a selection left comment mode');
+    await key('a');
+    await dragOnPage('colors', [row.x + 40, row.y - 30], [swatch.x - 18, swatch.y + 6]);
+    assert.ok(await inkAt('colors', row.x + 40 + (swatch.x - 58) * 0.2, row.y - 30 + (swatch.y + 36 - row.y) * 0.2), 'no arrow');
+  });
+
+  it('types a label in white and stamps steps that name themselves again after a delete', T, async () => {
+    // With the arrow still selected, a colour would go to it: Escape lets it go first.
+    await key('Escape');
+    await key('t');
+    await inkColor('White');
+    await p.click(...await onPage('colors', swatch.x + 16, swatch.y + 12));
+    assert.ok(await p.waitFor(`${deep('[data-annotate-text-field]')}.length === 1`, 4000), 'no text field');
+    await p.type('Too dark');
+    await shot('text-editor-light');
+    await key('Enter', { meta: mac, ctrl: !mac });
+    assert.ok(await p.waitFor(`${deep('[data-annotate-text-field]')}.length === 0`, 4000), 'the label was not committed');
+    await click(toolButton('Shapes'));
+    await click(`${deep('[role="menuitemcheckbox"]')}.find(item => item.textContent.includes('Step'))`);
+    assert.equal(await p.evaluate(toolPressed), 'Step');
+    // A new tool lets the label go, so red is for the steps and the marks after them.
+    await inkColor('Red');
+    await p.click(...await onPage('colors', row.x + row.w - 20, row.y - 14));
+    await p.click(...await onPage('colors', row.x + row.w - 50, row.y - 14));
+    await key('v');
+    await p.click(...await onPage('colors', row.x + row.w - 20, row.y - 14));
+    await key('Delete');
+    await shot('marks-every-kind-light');
+    await dark('marks-every-kind-dark');
+    await dark(null, false);
+  });
+
+  let first;
+  it('posts the marks in the colors page\'s pixels, naming the swatch, with a picture of the row', T, async () => {
+    await click(toolButton('Write comment'));
+    assert.ok(await p.waitFor(`${marksLine}?.includes('4 marks')`, 4000), `marks line: ${await p.evaluate(marksLine)}`);
+    const card = await p.evaluate(`(() => { const r = ${deep('[data-comment-card]')}[0]?.getBoundingClientRect(); return r && { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })()`);
+    const [left, top] = await onPage('colors', swatch.x - 16, swatch.y - 8);
+    const [right, bottom] = await onPage('colors', swatch.x + swatch.w + 12, swatch.y + swatch.h + 8);
+    assert.ok(card && (card.left >= right || card.right <= left || card.top >= bottom || card.bottom <= top), `the composer covers the marks: ${JSON.stringify({ card, left, top, right, bottom })}`);
+    await shot('composer-beside-marks-light');
+    await p.type('The ink is too dark here');
+    await key('Enter');
+    assert.ok(await until(() => threadWith('The ink is too dark here'), 10000), 'not posted');
+    first = threadWith('The ink is too dark here');
+    const message = first.messages[0];
+    const annotation = message.annotation;
+    assert.ok(annotation, 'no annotation');
+    const width = await p.evaluate(`Math.round(${sheet('colors')}.getBoundingClientRect().width)`);
+    assert.deepEqual(annotation.space, { kind: 'system', unit: 'px', width, at: { section: 'colors' } });
+    assert.deepEqual(annotation.marks.map(m => m.kind), ['rect', 'arrow', 'text', 'step']);
+    const [rect, arrow, text, step] = annotation.marks;
+    const light = annotation.targets.findIndex(t => t.id === 'color.ink[light]');
+    assert.ok(light >= 0, JSON.stringify(annotation.targets));
+    assert.equal(annotation.targets[light].kind, 'swatch');
+    assert.match(annotation.targets[light].label, /^color\.ink in Light #2b2118/);
+    assert.ok(rect.covers?.includes(light), JSON.stringify(rect));
+    assert.ok(arrow.to !== undefined, JSON.stringify(arrow));
+    near(rect.x1, swatch.x - 16, 1);
+    near(rect.y1, swatch.y - 8, 1);
+    near(rect.x2, swatch.x + swatch.w + 12, 1);
+    assert.equal(text.text, 'Too dark');
+    assert.equal(text.color, '#ffffff');
+    assert.equal(step.value, '1');
+    // Where the comment is: the marks hang on the ink row, named as tokens.json names it, with its value.
+    assert.equal(first.location.target.id, 'color.ink', JSON.stringify(first.location));
+    assert.equal(first.location.target.kind, 'color token');
+    assert.equal(first.location.target.label, 'color.ink #2b2118');
+    assert.equal(first.location.space.at.section, 'colors');
+    assert.deepEqual(JSON.parse(first.anchor), { kind: 'token', family: 'color', name: 'ink' });
+    // The picture: the swatch and the marks, within the limits, without the hover outline or a pin; and its thumbnail.
+    const folder = path.join(root, '_comments', message.id);
+    const png = picture(message);
+    assert.deepEqual([png.width, png.height], [annotation.picture.width, annotation.picture.height]);
+    assert.ok(Math.max(png.width, png.height) <= 1600);
+    const red = pixelsLike(png, [224, 49, 49]);
+    assert.ok(red && red.n > 100, 'no marks in the picture');
+    const ink = pixelsLike(png, [43, 33, 24], 12);
+    assert.ok(ink && ink.n > 400, 'the ink swatch is not in the picture');
+    assert.ok(ink.x1 > red.x1 && ink.x2 < red.x2, `the swatch is not inside the box in the picture: ${JSON.stringify({ ink, red })}`);
+    assert.ok(pixelsLike(png, [243, 236, 227], 12)?.n > 400, 'the dark theme\'s swatch is not in the picture');
+    assert.equal(pixelsLike(png, [174, 115, 3], 20), null, 'the comment outline is in the picture');
+    assert.equal(fs.readFileSync(path.join(folder, 'thumb.webp')).subarray(0, 4).toString(), 'RIFF');
+    if (shotsDir) fs.copyFileSync(path.join(folder, annotation.picture.file), path.join(shotsDir, 'ds-marks-stored-1.png'));
+  });
+
+  /** Opens All comments, from the comments button's menu. */
+  const openList = async () => {
+    const tools = `document.querySelector('[data-comments-button]')?.shadowRoot`;
+    await p.evaluate(`${tools}.querySelector('button[aria-label="More comment options"]').click()`);
+    const show = `[...(${tools}?.querySelectorAll('[role=menuitem]') ?? [])].find(el => el.textContent.includes('Show all comments'))`;
+    assert.ok(await p.waitFor(show, 4000), 'no Show all comments');
+    await p.evaluate(`${show}.click()`);
+  };
+  const panel = `document.querySelector('[data-comments-panel-layer]')?.shadowRoot`;
+  const closeList = async () => {
+    await p.evaluate(`[...${panel}.querySelectorAll('[data-comments-panel] button[aria-label="Close"]')].at(0)?.click(); 1`);
+    assert.ok(await p.waitFor(`!${panel}?.querySelector('[data-comments-panel]')`, 4000), 'the list stayed open');
+  };
+
+  let plain;
+  it('numbers the pins, shows the marks while their thread is open, and lists the comment with its thumbnail', T, async () => {
+    assert.ok(await p.waitFor(`!!${pin(first.n)}`, 4000), 'no numbered pin');
+    assert.ok(await p.waitFor(`${deep('[data-comment-card]')}.some(card => card.textContent.includes('#${first.n}'))`, 4000), `the card does not say #${first.n}`);
+    await shot('card-with-marks-light');
+    await closeCard();
+    // A plain comment on the accent row: numbered next, with the token as its target and the page as its space.
+    const accent = await boxOn('colors', '#ds-token-accent');
+    await p.click(...await onPage('colors', accent.x + 60, accent.y + 20));
+    assert.ok(await p.waitFor(`!!${composerField}`, 4000), 'no composer on the accent row');
+    await p.type('Plain words');
+    await key('Enter');
+    assert.ok(await until(() => threadWith('Plain words'), 10000), 'not posted');
+    plain = threadWith('Plain words');
+    assert.equal(plain.n, first.n + 1);
+    assert.equal(plain.messages[0].annotation, undefined);
+    assert.deepEqual({ id: plain.location.target.id, kind: plain.location.target.kind, label: plain.location.target.label }, { id: 'color.accent', kind: 'color token', label: 'color.accent #c2562b' });
+    assert.ok(plain.location.target.bounds?.[2] > 0, JSON.stringify(plain.location));
+    assert.equal(plain.location.space.at.section, 'colors');
+    await closeCard();
+    assert.equal(await inkAt('colors', swatch.x - 16, swatch.y + swatch.h / 2), false, 'marks show with no thread open');
+    await click(pin(first.n));
+    assert.ok(await until(() => inkAt('colors', swatch.x - 16, swatch.y + swatch.h / 2), 4000), 'the open thread shows no marks');
+    // Scrolled away and back, the marks stay on the swatch.
+    await p.evaluate(`${scroller}.scrollTop += 120; 1`);
+    assert.ok(await until(() => inkAt('colors', swatch.x - 16, swatch.y + swatch.h / 2), 4000), 'the marks did not follow the scroll');
+    await p.evaluate(`${scroller}.scrollTop -= 120; 1`);
+    assert.ok(await until(() => inkAt('colors', swatch.x - 16, swatch.y + swatch.h / 2), 4000), 'the marks did not come back with the scroll');
+    await closeCard();
+    await openList();
+    assert.ok(await p.waitFor(`[...(${panel}?.querySelectorAll('[data-comment-number]') ?? [])].some(el => el.textContent.includes('#${first.n}'))`, 6000), 'the list has no numbers');
+    assert.ok(await p.waitFor(`[...(${panel}?.querySelectorAll('[data-annotation-thumb] img') ?? [])].some(img => img.complete && img.naturalWidth > 0)`, 6000), 'no thumbnail in the list');
+    await shot('list-thumbnails-light');
+    await dark('list-thumbnails-dark');
+    await dark(null, false);
+    await closeList();
+    await closeCard();
+  });
+
+  it('keeps search, section links and the swatch\'s own editor working outside comment mode', T, async () => {
+    await setComments(false);
+    await click(`[...document.querySelectorAll('nav button, nav a, aside button')].find(el => el.textContent.trim() === 'Typography')`);
+    assert.ok(await p.waitFor(`(() => { const r = ${sheet('typography')}.getBoundingClientRect(); return r.top < 200 && r.bottom > 200; })()`, 4000), 'the section link did not scroll to Typography');
+    await bring('#ds-token-ink');
+    const picker = `document.querySelector('button[aria-label^="ink in light"]')`;
+    await click(picker);
+    assert.ok(await p.waitFor(`${picker}.getAttribute('aria-expanded') === 'true'`, 4000), 'the swatch did not open its colour picker');
+    await key('Escape');
+    assert.ok(await p.waitFor(`${picker}.getAttribute('aria-expanded') !== 'true'`, 4000), 'the colour picker stayed open');
+    // In comment mode the same press starts a comment on the row instead.
+    await setComments(true);
+    await click(toolButton('Comment'));
+    await click(picker);
+    assert.ok(await p.waitFor(`!!${composerField}`, 4000), 'no composer on the swatch in comment mode');
+    assert.notEqual(await p.evaluate(`${picker}.getAttribute('aria-expanded')`), 'true', 'comment mode also opened the colour picker');
+    await key('Escape');
+    await setComments(true);
+    await click(toolButton('Comment'));
+  });
+
+  it('turns comment mode on with C pressed while a swatch\'s picker is still closing', T, async () => {
+    await setComments(false);
+    await bring('#ds-token-ink');
+    const picker = `document.querySelector('button[aria-label^="ink in light"]')`;
+    await click(picker);
+    assert.ok(await p.waitFor(`${picker}.getAttribute('aria-expanded') === 'true'`, 4000), 'the swatch did not open its colour picker');
+    // A slow way out (a busy computer): C comes while the picker is closing. Escape closes it at once (data-instant, no
+    // transition), and a slowed transition did not hold it: it left within a frame or two, before or after C. An
+    // animation does hold it, until it ends.
+    await p.evaluate(`(() => {
+      const style = document.createElement('style');
+      style.id = 'slow-close';
+      style.textContent = '@keyframes slow-close { from { opacity: 1; } to { opacity: 0; } } [data-ending-style] { animation: slow-close 1.5s linear forwards !important; }';
+      document.head.append(style);
+      window.__closingAtC = null;
+      addEventListener('keydown', e => { if (e.key === 'c') window.__closingAtC = !!document.querySelector('[role=dialog][data-ending-style], [data-ending-style] [role=dialog]'); }, { capture: true });
+      return 1;
+    })()`);
+    await key('Escape');
+    const closing = `!!document.querySelector('[role=dialog][data-ending-style], [data-ending-style] [role=dialog]')`;
+    assert.ok(await p.waitFor(closing, 3000), `Escape did not start closing the picker: ${await p.evaluate(`${picker}.getAttribute('aria-expanded')`)}`);
+    await p.evaluate(`document.activeElement?.blur(); ${scroller}.focus({ preventScroll: true }); 1`);
+    await key('c');
+    assert.equal(await p.evaluate('window.__closingAtC'), true, 'the picker had already gone: C did not meet it closing');
+    const on = await p.waitFor(`${commenting} && !!${TOOLS}`, 4000);
+    await p.evaluate(`document.getElementById('slow-close')?.remove(); 1`);
+    assert.ok(on, 'C did not turn comment mode on while the picker was closing');
+    // As the case before left it, for the cases after: comment mode on, the Comment tool in hand.
+    await click(toolButton('Comment'));
+  });
+
+  let boxThread;
+  it('keeps marks round a row with it when tokens are added above and the window narrows, and shows the picture once it is gone', T, async () => {
+    await bring('#ds-token-accent');
+    const accent = await boxOn('colors', '#ds-token-accent');
+    await key('r');
+    await dragOnPage('colors', [accent.x - 4, accent.y - 4], [accent.x + accent.w + 4, accent.y + accent.h + 4]);
+    await click(toolButton('Write comment'));
+    assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+    await p.type('Round the accent');
+    await key('Enter');
+    assert.ok(await until(() => threadWith('Round the accent'), 10000), 'not posted');
+    boxThread = threadWith('Round the accent');
+    assert.equal(boxThread.location.target.id, 'color.accent', JSON.stringify(boxThread.location));
+    // Someone adds two tokens before it in tokens.json while the thread is open: the marks go down with the row.
+    editTokens(tokens => ({ ...tokens, color: { ...tokens.color, tokens: [{ name: 'ash', value: { light: '#999999', dark: '#666666' } }, { name: 'bone', value: { light: '#dddddd', dark: '#444444' } }, ...tokens.color.tokens] } }));
+    assert.ok(await p.waitFor(`!!document.querySelector('#ds-token-bone')`, 10000), 'the edit did not reach the page');
+    const moved = await boxOn('colors', '#ds-token-accent');
+    assert.ok(moved.y > accent.y + 40, `the row did not move: ${moved.y} from ${accent.y}`);
+    if (!await p.evaluate(`!!${deep('[data-comment-card]')}[0]`)) await click(pin(boxThread.n));
+    assert.ok(await until(() => inkAt('colors', moved.x - 4, moved.y + moved.h / 2), 4000), 'the marks did not follow the row');
+    assert.equal(await inkAt('colors', accent.x - 4, accent.y + 6), false, 'the marks stayed where the row was');
+    // A narrow window reflows the page: the marks go with the row, or the card shows the picture; never elsewhere.
+    await p.cdp('Emulation.setDeviceMetricsOverride', { width: 560, height: 900, deviceScaleFactor: 1, mobile: false });
+    try {
+      await new Promise(resolve => setTimeout(resolve, 400));
+      await bring('#ds-token-accent');
+      const narrow = await boxOn('colors', '#ds-token-accent');
+      const follows = await until(() => inkAt('colors', narrow.x - 4, narrow.y + narrow.h / 2), 3000);
+      const pictured = await p.evaluate(`${deep('[data-annotation-picture] img')}.length > 0`);
+      assert.ok(follows || pictured, 'at a narrow width the marks neither follow the row nor fall back to the picture');
+      await shot('narrow-marks-light');
+      await dark('narrow-marks-dark');
+      await dark(null, false);
+    } finally {
+      await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    }
+    await closeCard();
+    // The token taken out: its thread opens with the picture as it was posted, and says so.
+    editTokens(tokens => ({ ...tokens, color: { ...tokens.color, tokens: tokens.color.tokens.filter(t => t.name !== 'accent') } }));
+    assert.ok(await p.waitFor(`!document.querySelector('#ds-token-accent')`, 10000), 'the token is still on the page');
+    await setComments(true);
+    if (await p.evaluate(`!!${pin(boxThread.n)}`)) await click(pin(boxThread.n));
+    else {
+      await openList();
+      const row = `[...(${panel}?.querySelectorAll('article') ?? [])].find(el => el.textContent.includes('Round the accent'))`;
+      assert.ok(await p.waitFor(row, 6000), 'the thread is not in the list');
+      await p.evaluate(`${row}.click(); 1`);
+    }
+    assert.ok(await p.waitFor(`${deep('[data-annotation-picture] img')}.length >= 1`, 6000), 'no picture for the thread whose token is gone');
+    await shot('fallback-picture-light');
+    await dark('fallback-picture-dark');
+    await dark(null, false);
+    await key('Escape');
+    if (await p.evaluate(`!!${panel}?.querySelector('[data-comments-panel]')`)) await closeList();
+    editTokens(tokens => ({ ...tokens, color: { ...tokens.color, tokens: [...tokens.color.tokens.filter(t => t.name !== 'ash' && t.name !== 'bone'), { name: 'accent', value: { light: '#c2562b', dark: '#e07a50' }, usage: 'Links and the primary button.' }] } }));
+    assert.ok(await p.waitFor(`!document.querySelector('#ds-token-bone') && !!document.querySelector('#ds-token-accent')`, 10000), 'the tokens did not come back');
+    await setComments(true);
+    await closeCard();
+  });
+
+  it('adds marks to a comment on a text style and keeps the style as its place', T, async () => {
+    await bring('[data-system-section="typography"] [data-comment-part="sample"]');
+    const sample = await boxOn('typography', '[data-system-section="typography"] [data-comment-part="sample"]');
+    await p.click(...await onPage('typography', sample.x + 20, sample.y + sample.h / 2));
+    assert.ok(await p.waitFor(`${marksLine}?.includes('Add marks')`, 4000), `no Add marks: ${await p.evaluate(marksLine)}`);
+    await click(named('Add marks'));
+    await key('o');
+    await dragOnPage('typography', [sample.x - 8, sample.y - 8], [sample.x + Math.min(sample.w, 300) + 8, sample.y + sample.h + 8]);
+    await click(toolButton('Write comment'));
+    assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+    await p.type('About the body style');
+    await key('Enter');
+    assert.ok(await until(() => threadWith('About the body style'), 10000));
+    const thread = threadWith('About the body style');
+    const [ellipse] = thread.messages[0].annotation.marks;
+    assert.equal(ellipse.kind, 'ellipse');
+    assert.deepEqual(JSON.parse(thread.anchor), { kind: 'style', name: 'body' });
+    assert.equal(thread.location.target.id, 'type.styles.body');
+    assert.match(thread.location.target.label, /^type\.styles\.body 16px \/ 24px/);
+    assert.ok(thread.messages[0].annotation.targets.some(t => t.id === 'type.styles.body sample'), JSON.stringify(thread.messages[0].annotation.targets));
+    assert.equal(thread.messages[0].annotation.space.at.section, 'typography');
+    await closeCard();
+  });
+
+  let button;
+  it('marks a component\'s preview: the button inside its frame is named and drawn in the picture', T, async () => {
+    await bring('[data-system-section="components"]');
+    assert.ok(await p.waitFor(`!!document.querySelector('[data-system-section="components"] iframe')?.contentDocument?.querySelector('button')`, 8000), 'no preview of the button');
+    await bring('[data-system-section="components"] iframe');
+    const frame = await boxOn('components', '[data-system-section="components"] iframe');
+    button = await p.evaluate(`(() => { const f = document.querySelector('[data-system-section="components"] iframe'); const o = ${sheet('components')}.getBoundingClientRect(); const fr = f.getBoundingClientRect(); const r = f.contentDocument.querySelector('button').getBoundingClientRect(); const k = fr.width / f.contentDocument.documentElement.clientWidth; return { x: fr.left - o.left + r.left * k, y: fr.top - o.top + r.top * k, w: r.width * k, h: r.height * k }; })()`);
+    assert.ok(button.w > 20 && frame.w > 0, JSON.stringify({ button, frame }));
+    await key('r');
+    await dragOnPage('components', [button.x - 10, button.y - 10], [button.x + button.w + 10, button.y + button.h + 10]);
+    await shot('frame-marks-light');
+    await click(toolButton('Write comment'));
+    await p.type('The button is cramped');
+    await key('Enter');
+    if (!await until(() => threadWith('The button is cramped'), 10000)) {
+      await shot('fail-frame-post');
+      assert.fail(`not posted: ${await p.evaluate(marksLine)}`);
+    }
+    const thread = threadWith('The button is cramped');
+    const message = thread.messages[0];
+    assert.equal(thread.location.target.id, 'Button', JSON.stringify(thread.location));
+    assert.equal(thread.location.target.kind, 'component');
+    const inFrame = message.annotation.targets.findIndex(t => t.id === 'Button preview: button “Smoke button”');
+    assert.ok(inFrame >= 0, JSON.stringify(message.annotation.targets));
+    assert.ok(message.annotation.marks[0].covers?.includes(inFrame), JSON.stringify(message.annotation.marks[0]));
+    const png = picture(message);
+    const red = pixelsLike(png, [224, 49, 49]);
+    const accent = pixelsLike(png, [194, 86, 43], 16);
+    assert.ok(accent && accent.n > 300, 'the button inside the frame is not in the picture');
+    assert.ok(red && accent.x1 > red.x1 && accent.x2 < red.x2 && accent.y1 > red.y1 && accent.y2 < red.y2, `the button is not inside the box: ${JSON.stringify({ red, accent })}`);
+    if (shotsDir) fs.copyFileSync(path.join(root, '_comments', message.id, message.annotation.picture.file), path.join(shotsDir, 'ds-marks-stored-frame.png'));
+    await closeCard();
+  });
+
+  it('asks before leaving with marks that are not posted, from Close and Escape', T, async () => {
+    await bring('#ds-token-ink');
+    await key('r');
+    await dragOnPage('colors', [swatch.x + 20, swatch.y + 10], [swatch.x + 120, swatch.y + 60]);
+    const question = `${deep('[data-annotate-discard]')}[0]`;
+    await click(toolButton('Close'));
+    assert.ok(await p.waitFor(`!!${question}`, 4000), 'no question');
+    await shot('discard-question-light');
+    await click(named('Keep editing'));
+    assert.ok(await p.waitFor(`!${question} && ${commenting}`, 4000));
+    assert.ok(await inkAt('colors', swatch.x + 20, swatch.y + 30), 'Keep editing lost the marks');
+    await key('Escape');
+    await key('Escape');
+    if (!await p.waitFor(`!!${question}`, 4000)) {
+      await shot('fail-escape');
+      assert.fail(`Escape left with the marks: focus on ${await p.evaluate(`(() => { let el = document.activeElement; while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement; return el?.outerHTML.slice(0, 160); })()`)}; ${await p.evaluate(commenting)} ${await p.evaluate(toolNames)}`);
+    }
+    await click(named('Discard'));
+    assert.ok(await p.waitFor(`!${commenting}`, 4000), 'Discard left comment mode on');
+    await setComments(true);
+    assert.equal((await p.evaluate(toolNames)).includes('Write comment'), false, 'the marks came back');
+  });
+
+  it('offers to try again or post without a picture when the picture cannot be taken', T, async () => {
+    // A frame whose page cannot be read: it cannot be drawn, so the picture fails rather than show a hole.
+    await p.evaluate(`(() => { const f = document.createElement('iframe'); f.id = 'closed-frame'; f.setAttribute('sandbox', ''); f.srcdoc = '<p>closed</p>'; f.style.cssText = 'width:200px;height:40px;border:0'; document.querySelector('#ds-token-ink').append(f); })(); 1`);
+    assert.ok(await p.waitFor(`!!document.getElementById('closed-frame')`, 2000));
+    const frame = await boxOn('colors', '#closed-frame');
+    await key('r');
+    await dragOnPage('colors', [frame.x - 6, frame.y - 6], [frame.x + frame.w + 6, frame.y + frame.h + 6]);
+    await click(toolButton('Write comment'));
+    await p.type('Frame here');
+    await key('Enter');
+    if (!await p.waitFor(`!!${named('Try again')}`, 8000)) {
+      await shot('fail-frame');
+      assert.fail('no Try again for a frame');
+    }
+    assert.equal(threadWith('Frame here'), undefined, 'posted with a blank picture');
+    await shot('picture-failed-frame-light');
+    await p.evaluate(`document.getElementById('closed-frame').remove(); 1`);
+    await click(named('Try again'));
+    assert.ok(await until(() => threadWith('Frame here')?.messages[0].annotation?.picture, 10000), 'Try again did not post the picture');
+    await closeCard();
+    // A picture that never comes: Post without picture.
+    const encode = 'HTMLCanvasElement.prototype';
+    await p.evaluate(`${encode}.__toBlob = ${encode}.toBlob; ${encode}.toBlob = function () {}; 1`);
+    try {
+      await key('r');
+      await dragOnPage('colors', [swatch.x + 20, swatch.y + 10], [swatch.x + 120, swatch.y + 60]);
+      await click(toolButton('Write comment'));
+      await p.type('Picture stuck');
+      await key('Enter');
+      assert.ok(await p.waitFor(`!!${named('Post without picture')}`, 10000), 'no Post without picture after the wait');
+      await shot('picture-failed-light');
+      await click(named('Post without picture'));
+      assert.ok(await until(() => threadWith('Picture stuck'), 10000));
+      const stuck = threadWith('Picture stuck').messages[0];
+      assert.equal(stuck.annotation?.marks.length, 1);
+      assert.equal(stuck.annotation.picture, undefined);
+    } finally {
+      await p.evaluate(`${encode}.toBlob = ${encode}.__toBlob ?? ${encode}.toBlob; 1`);
+    }
+    await closeCard();
+  });
+
+  it('marks an open file in Files, in that file\'s own space, and goes back to the colors page from the list', T, async () => {
+    await setComments(false);
+    await click(`[...document.querySelectorAll('nav button, nav a, aside button')].find(el => el.textContent.trim().startsWith('Files'))`);
+    await click(`[...document.querySelectorAll('.ds-files button, .ds-files a, .ds-files [role=treeitem]')].find(el => el.textContent.trim() === 'README.md')`);
+    assert.ok(await p.waitFor(`!!document.querySelector('.ds-files [data-comment-item]')`, 6000), 'no file open');
+    await setComments(true);
+    await click(toolButton('Comment'));
+    const file = await p.evaluate(`(() => { const r = document.querySelector('.ds-files [data-comment-item]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+    await key('r');
+    await drag([file.x + 30, file.y + 30], [file.x + 230, file.y + 90]);
+    await click(toolButton('Write comment'));
+    await p.type('About this file');
+    await key('Enter');
+    assert.ok(await until(() => threadWith('About this file'), 10000), 'not posted');
+    const thread = threadWith('About this file');
+    assert.deepEqual(thread.messages[0].annotation.space.at, { section: 'files', file: 'README.md' });
+    assert.equal(thread.location.target.id, 'README.md');
+    assert.equal(thread.location.target.kind, 'file');
+    await closeCard();
+    // The first comment, opened from the list while Files is in front: the colors page comes back with its marks.
+    await openList();
+    const row = `[...(${panel}?.querySelectorAll('article') ?? [])].find(el => el.textContent.includes('The ink is too dark here'))`;
+    assert.ok(await p.waitFor(row, 6000), 'the thread is not in the list');
+    await p.evaluate(`${row}.click(); 1`);
+    assert.ok(await p.waitFor(`!!${sheet('colors')} && !document.querySelector('.ds-files')`, 6000), 'the colors page did not come back');
+    const ink = await boxOn('colors', '#ds-token-ink [data-token-cell="light"]');
+    assert.ok(await until(() => inkAt('colors', ink.x - 16, ink.y + ink.h / 2), 6000), 'no marks on the colors page');
+    if (await p.evaluate(`!!${panel}?.querySelector('[data-comments-panel]')`)) await closeList();
+    await closeCard();
+  });
+
+  it('sends the agent the number, the swatch, the marks naming it and the picture', { timeout: 60000 }, async () => {
+    await bring('#ds-token-ink');
+    const waiter = await serving.start(['wait', root, '--timeout', '60'], { firstLine: false });
+    try {
+      assert.ok(await until(() => fs.existsSync(path.join(root, '_agent', 'waiting')), 10000), 'the agent is not waiting');
+      const cell = await boxOn('colors', '#ds-token-ink [data-token-cell="dark"]');
+      await key('r');
+      await dragOnPage('colors', [cell.x - 8, cell.y - 8], [cell.x + cell.w + 8, cell.y + cell.h + 8]);
+      await click(toolButton('Shapes'));
+      await click(`${deep('[role="menuitemcheckbox"]')}.find(item => item.textContent.includes('Step'))`);
+      await p.click(...await onPage('colors', cell.x + 24, cell.y + cell.h / 2));
+      assert.ok(await p.waitFor(`${marksLine}?.includes('2 marks') || ${toolNames}.includes('Write comment')`, 2000));
+      await click(toolButton('Write comment'));
+      const box = `${deep('[role="checkbox"]')}[0]`;
+      assert.ok(await p.waitFor(`!!${box}`, 6000), 'no Send to Agent');
+      if ((await p.evaluate(`${box}.getAttribute('aria-checked')`)) !== 'true') await click(box);
+      await p.type('Check the dark ink');
+      await key('Enter');
+      const { code } = await Promise.race([waiter.exited, new Promise(resolve => setTimeout(() => resolve({ code: 'timeout' }), 20000))]);
+      const text = waiter.stdout();
+      if (code !== 0) await shot('fail-send');
+      assert.equal(code, 0, text + waiter.stderr());
+      const thread = threadWith('Check the dark ink');
+      assert.match(text, new RegExp(`Comment: #${thread.n}\\b`));
+      assert.match(text, /Where: [^\n]*color\.ink/);
+      assert.match(text, /Target box: x [\d.]+, y [\d.]+, w [\d.]+, h [\d.]+/);
+      assert.match(text, /Marks \(2\)[^\n]*\n {2}1\. [^\n]*box[^\n]*around[^\n]*color\.ink in Dark/);
+      assert.match(text, /\n {2}2\. [^\n]*step 1 of 1 at /);
+      const file = /Picture: (.+)/.exec(text)?.[1]?.trim();
+      assert.ok(file && fs.existsSync(file), `no picture file: ${file}`);
+      if (shotsDir) fs.copyFileSync(file, path.join(shotsDir, 'ds-marks-stored-2.png'));
+    } finally {
+      waiter.child.kill();
+    }
+    await closeCard();
+  });
+
+  for (const [ratio, scrolled] of [[1, 140], [2, 0], [2, 220]]) {
+    it(`keeps a box drawn ${scrolled ? `scrolled ${scrolled} px further` : 'as it is'} on a ${ratio}× screen where the pointer was, and its picture in line`, T, async () => {
+      await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: ratio, mobile: false });
+      try {
+        assert.ok(await p.waitFor(`devicePixelRatio === ${ratio}`, 3000), `the window is not at ${ratio}×`);
+        await startDrawing();
+        await bring('#ds-token-ink');
+        const scrollTo = await p.evaluate(`Math.min(${scroller}.scrollTop + ${scrolled}, ${scroller}.scrollHeight - ${scroller}.clientHeight)`);
+        await p.evaluate(`${scroller}.scrollTop = ${scrollTo}; 1`);
+        assert.ok(await p.waitFor(`Math.abs(${scroller}.scrollTop - ${scrollTo}) < 1`, 3000), `not scrolled to ${scrollTo}`);
+        await key('r');
+        assert.ok(await p.waitFor(`${toolPressed} === 'Rectangle'`, 3000), `R took ${await p.evaluate(toolPressed)}, not the box`);
+        // A press on a pin (an earlier case's thread) opens that thread rather than drawing: the box starts clear of them.
+        const [from, to] = await clearDrag(p, [Math.round((await onPage('colors', 300, 0))[0]), 330], [Math.round((await onPage('colors', 520, 0))[0]), 430]);
+        await drag(from, to);
+        await drawnAt(p, deep('[data-ds-annotate-marks] canvas'), ratio, async () => {
+          await shot(`fail-no-box-${ratio}-${scrolled}`);
+          return `tool ${await p.evaluate(toolPressed)}, cards ${await p.evaluate(`${deep('[data-comment-card]')}.length`)}, at the start ${await pressLandsOn(p, from)}`;
+        });
+        const section = await p.evaluate(`(() => { const y = ${(from[1] + to[1]) / 2}; return [...document.querySelectorAll('[data-system-section]')].find(s => { const r = s.getBoundingClientRect(); return r.top <= y && r.bottom >= y; })?.dataset.systemSection; })()`);
+        const [x1, y1] = await toPage(section, from);
+        const [x2, y2] = await toPage(section, to);
+        await click(toolButton('Write comment'));
+        const words = `Drawn at ${ratio} ${scrolled}`;
+        await p.type(words);
+        await key('Enter');
+        assert.ok(await until(() => threadWith(words), 10000), 'not posted');
+        const posted = threadWith(words);
+        const message = posted.messages[0];
+        assert.equal(message.annotation.space.at.section, section);
+        const [rect] = message.annotation.marks;
+        assert.ok(Math.abs(rect.x1 - x1) <= 1 && Math.abs(rect.y1 - y1) <= 1, `drawn from ${[x1, y1]}, stored ${[rect.x1, rect.y1]}`);
+        near(rect.x2, x2, 1);
+        near(rect.y2, y2, 1);
+        const png = picture(message);
+        assert.ok(Math.max(png.width, png.height) <= 1600, `picture ${png.width}×${png.height}`);
+        const red = pixelsLike(png, [224, 49, 49]);
+        assert.ok(red, 'no marks in the picture');
+        // The box is as wide against its height in the picture as it was drawn.
+        const drawn = (rect.x2 - rect.x1) / (rect.y2 - rect.y1);
+        const shown = (red.x2 - red.x1) / (red.y2 - red.y1);
+        assert.ok(Math.abs(drawn - shown) < 0.1, `drawn ${drawn}, in the picture ${shown}`);
+        await closeCard(posted.n);
+      } finally {
+        await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      }
+    });
+  }
+
+  /**
+   * The pins of the ink row (7 and 128) and the accent row (1024) sit after the words of the row's name and usage, level
+   * with the name: inside the sheet, side by side without overlapping, and over none of the row's words, swatches,
+   * values or its options button.
+   */
+  const pinsClear = async width => {
+    const ok = `(() => {
+      const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const meets = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const pins = ${deep('[data-comment-number]')}.map(el => ({ n: el.getAttribute('data-comment-number'), ...box(el) }));
+      const sheet = box(${sheet('colors')});
+      const rows = { ink: ['7', '128'], accent: ['1024'] };
+      const problems = [];
+      for (const [name, numbers] of Object.entries(rows)) {
+        const row = document.getElementById('ds-token-' + name);
+        const own = pins.filter(p => numbers.includes(p.n));
+        if (own.length !== numbers.length) { problems.push(name + ': pins ' + JSON.stringify(own)); continue; }
+        // The words of the name and the usage (their text, not the boxes holding them).
+        const range = document.createRange();
+        const rects = [...row.querySelector('[data-row-words]').querySelectorAll('*')].flatMap(el => [...el.childNodes]).filter(n => n.nodeType === 3 && n.textContent.trim()).flatMap(n => { range.selectNodeContents(n); return [...range.getClientRects()]; });
+        const title = { left: Math.min(...rects.map(r => r.left)), top: Math.min(...rects.map(r => r.top)), right: Math.max(...rects.map(r => r.right)), bottom: Math.max(...rects.map(r => r.bottom)) };
+        const keep = [...row.querySelectorAll('[data-token-cell], [data-token-options]')].map(box).filter(b => b.right > b.left);
+        for (const pin of own) {
+          if (pin.left < sheet.left || pin.right > sheet.right) problems.push(pin.n + ' leaves the sheet ' + JSON.stringify([pin, sheet]));
+          if (pin.left < title.right) problems.push(pin.n + ' covers the words ' + JSON.stringify([pin, title]));
+          for (const b of keep) if (meets(pin, b)) problems.push(pin.n + ' covers ' + JSON.stringify(b));
+          if (Math.abs(pin.top - title.top) > 2) problems.push(pin.n + ' is not level with the name ' + JSON.stringify([pin, title]));
+        }
+        for (const a of own) for (const b of own) if (a !== b && meets(a, b)) problems.push(a.n + ' overlaps ' + b.n);
+      }
+      return problems.length ? problems : true;
+    })()`;
+    assert.ok(await p.waitFor(`${ok} === true`, 4000), `at ${width} px: ${JSON.stringify(await p.evaluate(ok))}`);
+  };
+
+  it('numbers seeded threads by people and the agent, open, resolved, with news and two on one row', T, async () => {
+    await setComments(false);
+    const at = '2026-12-01T10:00:00.000Z';
+    const marked = first.messages[0];
+    const thread = (n, source, author, extra = {}, withMarks = true) => {
+      const id = `m_seed${n}`;
+      if (withMarks) {
+        fs.mkdirSync(path.join(root, '_comments', id), { recursive: true });
+        for (const name of ['marked.png', 'thumb.webp']) fs.copyFileSync(path.join(root, '_comments', marked.id, name), path.join(root, '_comments', id, name));
+      }
+      return {
+        id: `c_seed${n}`, n, anchor: source.anchor, label: source.label, location: source.location, status: 'open', createdAt: at, updatedAt: at,
+        messages: [{ id, author, text: `Thread ${n}`, at, ...(withMarks ? { annotation: { ...marked.annotation, capturedAt: at } } : {}) }],
+        ...extra,
+      };
+    };
+    const seeded = [
+      thread(7, first, { kind: 'user', name: 'Rider' }),
+      thread(42, first, { kind: 'agent', name: 'Agent' }, { status: 'resolved' }),
+      thread(128, first, { kind: 'user', name: 'Ada' }, { updatedAt: '2026-12-02T10:00:00.000Z' }),
+      thread(1024, plain, { kind: 'user', name: 'Grace' }, {}, false),
+    ];
+    const before = JSON.parse(fs.readFileSync(path.join(root, 'comments.json'), 'utf8'));
+    fs.writeFileSync(path.join(root, 'comments.json'), JSON.stringify({ version: 1, next: 1025, threads: seeded }));
+    try {
+      const origin = await p.evaluate('performance.timeOrigin');
+      await p.evaluate('location.reload()');
+      assert.ok(await p.waitFor(`performance.timeOrigin !== ${origin} && !!document.querySelector('#ds-token-ink [data-token-cell]')`, 15000), 'no reload');
+      await bring('#ds-token-ink');
+      await setComments(true);
+      const numbers = `${deep('[data-comment-number]')}.map(el => el.getAttribute('data-comment-number')).filter(Boolean)`;
+      assert.ok(await p.waitFor(`['7', '128', '1024'].every(n => ${numbers}.includes(n))`, 8000), `pins: ${await p.evaluate(numbers)}`);
+      await pinsClear(1280);
+      await shot('numbered-pins-light');
+      await dark('numbered-pins-dark');
+      await dark(null, false);
+      try {
+        for (const width of [560, 420]) {
+          await p.cdp('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: 1, mobile: false });
+          await bring('#ds-token-ink');
+          await pinsClear(width);
+          if (width === 560) {
+            await shot('numbered-pins-narrow-light');
+            await dark('numbered-pins-narrow-dark');
+            await dark(null, false);
+          }
+        }
+      } finally {
+        await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      }
+    } finally {
+      fs.writeFileSync(path.join(root, 'comments.json'), JSON.stringify(before));
+    }
+  });
+
+  it('ends with no problems on the page', T, async () => {
+    assert.deepEqual(p.problems, []);
+  });
+  it('reaches the annotation tools, Write comment and the comment field with the keyboard, and goes back', T, async () => {
+    await setComments(true);
+    const doc = 'document';
+    const seen = await walkAnnotateKeys(p, { doc, frame: null, artifact: `${doc}.querySelector('main[data-system-main]')` });
+    if (process.env.E2E_ANNOTATE_KEYS) console.log('annotate keys', JSON.stringify(seen));
+  });
+});
+
+/** A PNG's size and pixels (8-bit RGB or RGBA, not interlaced, as a canvas encodes it). */
+function readPng(bytes) {
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'not a PNG');
+  let at = 8, width = 0, height = 0, channels = 0;
+  const data = [];
+  while (at < bytes.length) {
+    const length = bytes.readUInt32BE(at);
+    const kind = bytes.toString('latin1', at + 4, at + 8);
+    const body = bytes.subarray(at + 8, at + 8 + length);
+    if (kind === 'IHDR') {
+      width = body.readUInt32BE(0);
+      height = body.readUInt32BE(4);
+      assert.equal(body[8], 8, 'bit depth');
+      assert.equal(body[12], 0, 'interlaced');
+      channels = { 2: 3, 6: 4 }[body[9]];
+      assert.ok(channels, `colour type ${body[9]}`);
+    } else if (kind === 'IDAT') data.push(body);
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  const out = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const value = raw[y * (stride + 1) + 1 + x];
+      const a = x >= channels ? out[y * stride + x - channels] : 0;
+      const b = y > 0 ? out[(y - 1) * stride + x] : 0;
+      const c = x >= channels && y > 0 ? out[(y - 1) * stride + x - channels] : 0;
+      const p = a + b - c;
+      const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
+      out[y * stride + x] = (value + [0, a, b, (a + b) >> 1, paeth][filter]) & 255;
+    }
+  }
+  return { width, height, pixel: (x, y) => [...out.subarray(y * stride + x * channels, y * stride + x * channels + 3)] };
+}
+
+/** The box of the pixels in a PNG close to a colour, within `inside` (null when there are none). */
+function pixelsLike(png, [r, g, b], within = 40, inside = { x1: 0, y1: 0, x2: png.width - 1, y2: png.height - 1 }) {
+  let box = null;
+  for (let y = Math.max(0, inside.y1); y <= Math.min(png.height - 1, inside.y2); y++) {
+    for (let x = Math.max(0, inside.x1); x <= Math.min(png.width - 1, inside.x2); x++) {
+      const [pr, pg, pb] = png.pixel(x, y);
+      if (Math.abs(pr - r) + Math.abs(pg - g) + Math.abs(pb - b) > within) continue;
+      box = box ? { x1: Math.min(box.x1, x), y1: Math.min(box.y1, y), x2: Math.max(box.x2, x), y2: Math.max(box.y2, y), n: box.n + 1 } : { x1: x, y1: y, x2: x, y2: y, n: 1 };
+    }
+  }
+  return box;
+}

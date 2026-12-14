@@ -353,7 +353,8 @@ describe('whiteboard type server', () => {
       const made = ((await (await post('_api/comments/create', { input: { anchor: '{}', label: 'The board', text: 'Add a title' } })).json()) as { thread: PageThread })
         .thread;
       const read = (await (await action('open-artifacts.comments.read', {})).json()) as { threads: { id: string; n: number; where: string; messages: { from: string }[] }[] };
-      assert.deepEqual(read.threads.map((t) => [t.id, t.n, t.where]), [[made.id, 1, 'The board']]);
+      // #2: the board's first thread (the test before, since deleted) keeps #1, as numbers are never reused.
+      assert.deepEqual(read.threads.map((t) => [t.id, t.n, t.where]), [[made.id, 2, 'The board']]);
       assert.equal(read.threads[0]!.messages[0]!.from, 'user');
 
       const reply = (await (await action('open-artifacts.comments.reply', { thread_id: made.id, text: 'Done', resolve: true })).json()) as { thread: { status: string } };

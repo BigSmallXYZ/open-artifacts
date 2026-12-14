@@ -74,6 +74,21 @@ dropped), and pins things people dragged out of the flow: keep what you find, co
 In a comment or a request, "this" or "these" means what it is anchored to (its `selection`): change that and nothing
 else.
 
+Every comment thread has a number (`#12`, on its pin and in lists) and its `location` names the place: `target` (the
+element's `id` as the deck's files know it, its kind, a label and its box) and `space` (`{kind: "slide", unit: "px",
+width, height, at: {slide: <slide id>, index}}`). A comment can carry marks drawn on the slide (boxes, ellipses,
+arrows, lines, pen strokes, text labels, numbered steps), and then may have no words: its first message's
+`annotation` holds the marks in slide pixels, what each covers or points from and to (indexes into its `targets`, by
+element id), and a picture of the marks over the slide. The message you are sent reads `Comment: #n`, `Where:`,
+`Target box`, the marks in words (`Marks (2), same units: 1. red box … around text "Q3 revenue" (<element id>)`) and
+`Picture: <path>`; `ArtifactComments {action: "read", url, thread_id: "#n"}` returns the same, `annotation` included.
+Open the picture to see what they marked: that is the place they mean. A box drawn round an element, or an arrow
+from it, names that element's id; a text label or a step names what it sits near. Read the person's words for what to
+change and the marks for where; marks alone ask you to look at that place. The marks are the comment's, not the
+deck's: never copy them onto a slide. Answer in the thread, by its id or its number (`thread_id: "#n"`). An older
+comment drawn with the earlier pen carries a `detail` instead (`drawing: oval round Q3 revenue; arrow from Chart to
+Total`): that is the place they mean.
+
 ## Requests from the page
 
 While the page is open, people select slides or elements and send a request with **Ask agent**; a slide the editor

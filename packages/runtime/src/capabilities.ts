@@ -36,7 +36,7 @@ import type {
   DocTabResponse,
   DocVersionResponse,
 } from './doc-api.ts';
-import type { AgentSessionInfo, ArtifactRequest, SelectionSnapshot, SelectionSnapshotItem } from '@openartifactsai/protocol';
+import type { AgentSessionInfo, ArtifactRequest, CommentAnnotation, CommentAnnotationInput, SelectionSnapshot, SelectionSnapshotItem } from '@openartifactsai/protocol';
 import type { SampleCapability } from './sample.ts';
 
 export type { AgentSessionInfo, SelectionSnapshot, SelectionSnapshotItem };
@@ -609,6 +609,11 @@ export interface CommentMessage {
   joined?: boolean;
   /** The message assigned the thread to this person; `null`: it left the thread unassigned. */
   assignee?: string | null;
+  /**
+   * What the person drew with the message, and the picture taken when they posted it (`picture` names its files under
+   * `_comments/<message id>/`: read them with {@link CommentsCapability.asset}).
+   */
+  annotation?: CommentAnnotation;
 }
 
 /** What {@link CommentsCapability.sendToAgent} takes besides the thread. */
@@ -636,7 +641,12 @@ export interface CommentEditOptions {
 export interface CommentReplyOptions extends CommentEditOptions {
   /** Assigns the thread to this person with the reply (`null`: unassigns it). */
   assignee?: string | null;
+  /** Marks drawn with the reply, and their picture (see {@link CommentCreate.annotation}). */
+  annotation?: CommentAnnotationInput;
 }
+
+/** The files of an annotated message's picture that {@link CommentsCapability.asset} reads. */
+export type CommentAssetFile = 'marked.png' | 'thumb.webp';
 
 /** Where a thread stands with the agent. */
 export interface CommentAgentState {
@@ -649,6 +659,11 @@ export interface CommentAgentState {
 /** A comment thread. */
 export interface CommentThread {
   id: string;
+  /**
+   * The thread's stable number (`#12` on its pin and in lists): given when it is created, never reused, and kept when
+   * other threads are resolved or deleted. Left out by an older host.
+   */
+  n?: number;
   /**
    * The type's own anchor, serialized (a board stores a JSON object naming
    * an element and an offset). Opaque to the host.
@@ -679,6 +694,12 @@ export interface CommentCreate {
   to?: string[];
   /** Assigns the new thread to this person. */
   assignee?: string;
+  /**
+   * Marks drawn with the first message, with the picture taken when it is posted (base64 PNG and thumbnail). The host
+   * checks them against `ANNOTATION_LIMITS`, keeps the picture under `_comments/<message id>/` and answers the message
+   * with its stored {@link CommentAnnotation}. `text` may be empty when there are marks.
+   */
+  annotation?: CommentAnnotationInput;
 }
 
 /** Options of {@link CommentsCapability.move}. */
@@ -708,6 +729,12 @@ export interface CommentsCapability {
   remove(threadId: string, messageId?: string): Promise<void>;
   /** Hands the thread to the agent (status `pending` until it reads it; `unasked` keeps the status). */
   sendToAgent(threadId: string, options?: CommentSendOptions): Promise<CommentThread>;
+  /**
+   * The bytes of an annotated message's picture (`marked.png`) or thumbnail (`thumb.webp`), as `history.readBytes`
+   * reads a file. `not_found` when the message has none. Every host this runtime ships has it; optional so that a
+   * capability made by hand (a test's, an older page's) need not.
+   */
+  asset?(threadId: string, messageId: string, file: CommentAssetFile): Promise<Uint8Array>;
   /** Subscribes to the full thread list whenever anyone changes it. */
   onChange(listener: (threads: CommentThread[]) => void): () => void;
 }

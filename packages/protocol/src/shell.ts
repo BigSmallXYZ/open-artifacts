@@ -245,6 +245,12 @@ export const CLIPBOARD_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** Largest clipboard content, all formats together, the Shell writes for the page. */
 export const MAX_CLIPBOARD_BYTES = 64 * 1024 * 1024;
 
+/** The tools of comment mode: picking a place (`pick`), then the marks: pen, shapes, a numbered step and text. */
+export type AnnotateTool = 'pick' | 'pen' | 'rect' | 'ellipse' | 'arrow' | 'line' | 'step' | 'text';
+
+/** Every {@link AnnotateTool}, for checking one read from outside. */
+export const ANNOTATE_TOOLS: readonly AnnotateTool[] = Object.freeze(['pick', 'pen', 'rect', 'ellipse', 'arrow', 'line', 'step', 'text'] as const);
+
 /** What the page reports to the Shell. Every part is optional. */
 export interface ChromeReport {
   /**
@@ -272,8 +278,11 @@ export interface ChromeReport {
    * `pins`: whether the page's comment pins show outside comment mode, for a page that lets them be hidden; the Shell
    * then offers Show / Hide comment pins, sending `comment_pins`. `pinsHeld`: why that waits just now, a comment
    * being written (`writing`) or a change to the comments on its way (`saving`).
+   *
+   * `annotate`: comment mode offers the mark tools (pen, shapes, text) as well as picking a place, so the Shell says
+   * "Comment or annotate" on its button. Left out: picking only.
    */
-  comments?: { available: boolean; on: boolean; open: boolean; count: number; pageButton: boolean; unread?: boolean; listOnly?: boolean; blocked?: ChromeWhy; viewOnly?: boolean; pins?: 'shown' | 'hidden'; pinsHeld?: 'writing' | 'saving' };
+  comments?: { available: boolean; on: boolean; open: boolean; count: number; pageButton: boolean; unread?: boolean; listOnly?: boolean; blocked?: ChromeWhy; viewOnly?: boolean; pins?: 'shown' | 'hidden'; pinsHeld?: 'writing' | 'saving'; annotate?: boolean };
   agent?: { available: boolean; listening: boolean; busy: boolean };
   /** The page has a version history panel. */
   history?: boolean;
@@ -351,7 +360,8 @@ export type ChromeCommand =
   | { cmd: 'goto_moment'; hash: string }
   /** A page or dashboard shows the view its fragment names ({@link PAGE_FRAGMENT}). */
   | { cmd: 'goto_anchor'; hash: string }
-  | { cmd: 'comments_mode'; on?: boolean; anchor?: string }
+  /** Comment mode on or off; `tool` picks the mark tool it starts with, on a page that reports `comments.annotate`. */
+  | { cmd: 'comments_mode'; on?: boolean; anchor?: string; tool?: AnnotateTool }
   | { cmd: 'comments_list'; open?: boolean }
   /** Shows or hides the page's comment pins outside comment mode (a page that reports `comments.pins`). */
   | { cmd: 'comment_pins'; show: boolean }

@@ -13,6 +13,8 @@ export * from './collab/presence-sender.ts';
 export * from './collab/peer-colors.ts';
 export * from './collab/collab.ts';
 export * from './collab/pins.ts';
+export * from './collab/pin-face.ts';
+export * from './annotate/index.ts';
 export * from './announce.ts';
 export * from './page-link.ts';
 export * from './stash.ts';

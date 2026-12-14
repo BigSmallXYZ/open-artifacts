@@ -5,6 +5,7 @@ import { it } from 'node:test';
 import * as ts from 'typescript';
 import { formatLabel, languages } from '../src/i18n/locale.ts';
 import { builtinTweaks } from '../src/lib/tweaks/builtins.ts';
+import { ANNOTATE_WORDS } from '@openartifactsai/editor-kit';
 
 /** Look for the actual English strings, including the numbered holes of a tagged template. */
 function editorMessages(): Set<string> {
@@ -22,12 +23,15 @@ function editorMessages(): Set<string> {
     }
     ts.forEachChild(node, visit);
   }
-  const src = join(import.meta.dirname, '../src');
-  for (const name of readdirSync(src, { recursive: true })) {
-    if (typeof name !== 'string' || !/\.tsx?$/.test(name)) continue;
-    const source = readFileSync(join(src, name), 'utf8');
-    if (/\bui(Text|Format)\b/.test(source)) visit(ts.createSourceFile(name, source, ts.ScriptTarget.Latest));
+  // The editor's own words, and the shared comment views and annotation tools it shows in comment mode.
+  for (const src of ['../src', '../../editor-kit/src/collab', '../../editor-kit/src/annotate'].map(folder => join(import.meta.dirname, folder))) {
+    for (const name of readdirSync(src, { recursive: true })) {
+      if (typeof name !== 'string' || !/\.tsx?$/.test(name)) continue;
+      const source = readFileSync(join(src, name), 'utf8');
+      if (/\bui(Text|Format)\b/.test(source)) visit(ts.createSourceFile(name, source, ts.ScriptTarget.Latest));
+    }
   }
+  for (const word of Object.values(ANNOTATE_WORDS)) messages.add(word);
   // A few menus use the property, state or current tool to choose a word.
   for (const word of ['Square', 'Count', 'Gutter', 'Offset', 'Margin', 'Size', 'Heavy', 'Rect', 'Oval', 'Path', 'Playing', 'Paused', 'Stopped']) messages.add(word);
   for (const kind of ['picture', 'text', 'chart', 'group', 'surface'] as const) {

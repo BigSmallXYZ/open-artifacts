@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./protocol": "./src/protocol.ts",
+    "./cells": "./src/agent/cells.ts",
     "./person-ids": "./src/agent/person-ids.ts",
     "./stock-charts": "./src/agent/stock-charts.ts"
   },

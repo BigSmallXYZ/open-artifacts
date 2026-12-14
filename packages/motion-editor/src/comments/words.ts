@@ -17,9 +17,6 @@ export const commentOnStretch = (number: number, start: string, end: string, res
 export const plusCount = (count: number): string => `+${count}`;
 export const moreCommentsNear = (count: number, time: string): string => (count === 1 ? uiText('+1 comment near {0}', time) : uiText('+{0} comments near {1}', count, time));
 export const firstCommentsNear = (time: string): string => uiText('Back to the first comments near {0}', time);
-export const INK_ROOM_FULL = uiText('This comment has no room for more marks. Send it, then draw the rest on a new one.');
-export const INK_TAKE_BACK = uiText('Take back the last mark');
-export const INK_DROP = uiText('Drop the drawing');
 export const commentPictureAt = (time: string): string => uiText('Comment on the picture at {0}', time);
 export const COMMENT_PICTURE_NOW = uiText('Comment on the picture at the current moment');
 export const commentPictureFrom = (start: string, end: string): string => uiText('Comment on the picture from {0} to {1}', start, end);
@@ -28,3 +25,5 @@ export const MARKED_HELP_NO_ESCAPE = uiText('Return comments on this stretch of 
 export const RETURN_OR_SPACE = uiText('Return or Space comments here');
 export const ARROWS_CHANGE_MOMENT = uiText('Left and Right arrow change the moment');
 export const R_MARKS_STRETCH = uiText('R marks the start of a stretch of time');
+export const MARKS_HOLD_FRAME = uiText('Your marks are on this frame. Write the comment or clear the marks to move the film.');
+export const CLEAR_MARKS = uiText('Clear marks');

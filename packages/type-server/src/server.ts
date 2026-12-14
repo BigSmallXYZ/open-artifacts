@@ -81,6 +81,7 @@ import { runCheck } from './project-check.ts';
 import type { ActionRequest, TypeServerHealth, OpenResult as OpenArtifactsOpenResult, SelectionSnapshot, WakeSender } from '@openartifactsai/protocol';
 import type { TypeApi, TypeApiLike } from '@openartifactsai/server-sdk';
 import { docSha256 } from '@openartifactsai/server-sdk/db';
+import { agentView } from '@openartifactsai/server-sdk/comments';
 import { acceptWebSocket } from '@openartifactsai/server-sdk/ws';
 import { reportTouch } from './daemon.ts';
 import { downloadName, saveDownload } from './downloads.ts';
@@ -795,6 +796,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       viewerName: ownerOf(artifact.id).name,
       ...(eventsMode ? { watch: 'events' as const } : {}),
       commentLock,
+      localAgent: !hosting,
       emit: (name, payload, except) => emit(artifact, name, payload, except),
       onExternal: (paths) => {
         artifact.motionPreviews?.changed(host, paths);
@@ -818,9 +820,11 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
             title: `Comment: ${thread.label}`.slice(0, 80),
             ...(how?.userText ? { userText: how.userText } : {}),
             ...(how?.selectionSnapshot !== undefined ? { selectionSnapshot: how.selectionSnapshot as SelectionSnapshot } : {}),
-            context: { comment: { id: thread.id, where: thread.label, ...(thread.detail ? { detail: thread.detail } : {}), location: thread.location, messages: thread.messages.map((m) => ({ from: m.author?.kind ?? 'user', name: m.author?.name ?? '', text: m.text })) } } },
+            context: { comment: { id: thread.id, ...(typeof thread.n === 'number' ? { n: thread.n } : {}), where: thread.label, ...(thread.detail ? { detail: thread.detail } : {}), location: thread.location, messages: thread.messages.map((m) => ({ from: m.author?.kind ?? 'user', name: m.author?.name ?? '', text: m.text })) } } },
           'send',
         );
+        // What the agent reads of the thread: its number, place, marks and picture as lines (the context stays for hosts).
+        request.comment = agentView(thread, host.agentViewOptions());
         const result = await sendToAgent({ root: artifact.root, artifactId: artifact.id, request, daemon, ...(how?.from ? { from: how.from } : {}) });
         // Put in the conversation for the person to send there: delivered, and the page says so.
         if (result.status === 'delivered') return 'drafted' in result && result.drafted ? 'drafted' : 'delivered';
@@ -1960,7 +1964,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     if (name.startsWith('open-artifacts.comments.') && !TYPES[type].comments) throw new HttpError(404, 'unknown_action', `No action ${name}: this type has no comments.`);
     if (!name.startsWith('open-artifacts.comments.') && TYPES[type].store !== 'db') throw new HttpError(404, 'unknown_action', `No action ${name}: this type keeps no document store.`);
     const args = body.args && typeof body.args === 'object' ? body.args : {};
-    const host = open?.db ?? new DbHost({ root, documents: TYPES[type].store === 'db', ...(TYPES[type].documentProblem ? { documentProblem: TYPES[type].documentProblem } : {}), ...(TYPES[type].writesProblem ? { writesProblem: TYPES[type].writesProblem } : {}), viewerName: ownerOf(open?.id ?? opened?.id).name, commentLock, emit: () => undefined, log });
+    const host = open?.db ?? new DbHost({ root, documents: TYPES[type].store === 'db', ...(TYPES[type].documentProblem ? { documentProblem: TYPES[type].documentProblem } : {}), ...(TYPES[type].writesProblem ? { writesProblem: TYPES[type].writesProblem } : {}), viewerName: ownerOf(open?.id ?? opened?.id).name, commentLock, localAgent: !hosting, emit: () => undefined, log });
     if (name === DATA_REFRESH_ACTION) return sendJson(res, 200, await refreshData(type, host, open, args));
     const run = () => host.runReserved(name, args);
     try {

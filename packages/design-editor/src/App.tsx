@@ -27,7 +27,7 @@ import { Thumbnail, useThumbnail } from './components/Thumbnail.tsx';
 import { ScreenFill } from './components/ScreenFill.tsx';
 import { screenFills, startPrototype } from './services/prototype.ts';
 import { EndCard, FootToolbar, StartCard } from './components/Toolbar.tsx';
-import { TipGroup } from '@openartifactsai/editor-kit/react';
+import { AnnotateToolbar, TipGroup } from '@openartifactsai/editor-kit/react';
 import { Composer } from './components/Composer.tsx';
 import { PropertiesPanel, useSheetLayout } from './components/PropertiesPanel.tsx';
 import { CrashBoundary } from './components/CrashBoundary.tsx';
@@ -37,6 +37,7 @@ import { CommentList } from './components/comments/CommentList.tsx';
 import { HistoryPreview } from './components/HistoryPreview.tsx';
 import { VideoShrinkNotice } from '@openartifactsai/editor-kit/video-shrink/notice';
 import { startCollab } from './services/collab.ts';
+import { canComment, designComments } from './services/comments.ts';
 import { viewportCenter } from './services/commands.ts';
 import { installClipboard } from './services/clipboard.ts';
 import { startDesignSystems } from './services/design-systems.ts';
@@ -167,6 +168,8 @@ export function App() {
   const fills = useView(screenFills);
   const screen = useView((s) => s.screen?.file ?? null);
   const aside = useCollabAside();
+  // In comment mode the annotation tools take the foot toolbar's seat (or the free one when the toolbar is at the top).
+  const marking = designComments.store((s) => s.on && s.available) && canComment();
   // The canvas tools stay over the Properties sheet of a narrow window.
   const sheetOpen = narrow && !aside && panelOpen && mode === 'canvas';
   const floatingPanel = !narrow && !aside && panelOpen && mode === 'canvas';
@@ -251,7 +254,11 @@ export function App() {
                 <div data-focus-region="composer" className="contents">
                   <Composer />
                 </div>
-                {toolbarTop || fills ? null : <FootToolbar />}
+                {marking && !fills ? (
+                  <AnnotateToolbar comments={designComments} className="pointer-events-none flex w-full justify-center" />
+                ) : toolbarTop || fills ? null : (
+                  <FootToolbar />
+                )}
               </div>
             </TipGroup>
           ) : (

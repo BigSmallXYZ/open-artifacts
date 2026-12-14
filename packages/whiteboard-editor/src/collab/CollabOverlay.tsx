@@ -1,8 +1,9 @@
 /**
  * Collaboration drawings in screen units, above the board: the labels of
- * the agent's claims, other people's cursors (and edge marks), comment
- * pins and cards, the corner grip of an area being asked or commented
- * about, and this viewer's cursor chat line.
+ * the agent's claims, other people's cursors (and edge marks), the marks
+ * of the comment being written, comment pins and cards, the corner grip
+ * of an area being asked or commented about, and this viewer's cursor
+ * chat line.
  *
  * The root never takes pointer events itself; only the controls in it do
  * (each carries `data-wb-chrome`, so the board starts no gesture on them).
@@ -13,7 +14,9 @@ import { boardToScreen } from '../lib/camera.ts';
 import { useTurn } from '../services/agent-turn.ts';
 import { useCamera } from '../state/camera.ts';
 import { AreaGrips } from './AreaGrip.tsx';
-import { CommentInk } from './CommentInk.tsx';
+import { AnnotateLayer } from '@openartifactsai/editor-kit/react';
+import { useTool } from '../state/tool.ts';
+import { boardComments } from './comments.ts';
 import { CommentPins } from './CommentPins.tsx';
 import { CursorChatBox } from './CursorChatBox.tsx';
 import { useClaimViews, useFading } from './hooks.ts';
@@ -50,6 +53,22 @@ function ClaimLabels() {
   );
 }
 
+/**
+ * The marks of the comment being written, in comment mode (the kit's layer: the marks, the one being drawn, the
+ * selected one's handles, the field a text mark is typed in). It fills the board's viewport, the box the tools'
+ * camera maps; presses reach the tools through the board (`comments.ts`). Marks are this person's own until posted.
+ */
+function CommentMarks() {
+  const commenting = useTool((state) => state.commentMode);
+  const annotate = boardComments.annotate;
+  if (!commenting || !annotate || !boardComments.canComment()) return null;
+  return (
+    <div className="wb-annotate-layer" data-no-pan="">
+      <AnnotateLayer annotate={annotate} />
+    </div>
+  );
+}
+
 /** Collaboration drawings in screen units (place inside the board's overlay). */
 export function CollabOverlay() {
   return (
@@ -58,7 +77,7 @@ export function CollabOverlay() {
       <TurnCursor />
       <PeerCursors />
       <AreaGrips />
-      <CommentInk />
+      <CommentMarks />
       <CommentPins />
       <CursorChatBox />
     </div>

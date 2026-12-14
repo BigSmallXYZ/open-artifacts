@@ -1,5 +1,6 @@
 // Hosted comments run in the editor frame. Grant an editor access to the owner's agent, check the live
 // composer in each built-in editor, and make sure comment-only access never reveals a delete action.
+// A viewer and a visitor who is not signed in get no annotation tools on a whiteboard, and the host takes no marks from them.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch } from './lib/browser.mjs';
 import { buttonNamed } from './lib/editor.mjs';
-import { clickOn, inFrame } from './lib/host-page.mjs';
+import { ANNOTATE_TOOLBAR, clickOn, COMMENTS_BUTTON, inFrame } from './lib/host-page.mjs';
 import { until } from './lib/http.mjs';
 import { browserOff, fixtures, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
@@ -65,13 +66,13 @@ async function compose(page, type) {
 
 describe('hosted comment permissions', { skip: skip(), timeout: 600000 }, () => {
   const ids = {};
-  let host, owner, guest, commenter, home;
+  let host, owner, guest, commenter, home, app;
   before(async () => {
     const server = createServer();
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const { port } = server.address();
     await new Promise(resolve => server.close(resolve));
-    const app = `http://localhost:${port}`;
+    app = `http://localhost:${port}`;
     const env = {
       ...process.env, OA_DATA_DIR: tmpDir('host-comments'), OA_BIND: '127.0.0.1', OA_PORT: String(port),
       OA_APP_ORIGIN: app, OA_CONTENT_ORIGIN: `http://{id}.content.localhost:${port}`,
@@ -186,4 +187,54 @@ describe('hosted comment permissions', { skip: skip(), timeout: 600000 }, () => 
       }
     });
   }
+
+  // Marks are part of commenting: a person who may only look gets no annotation tools, and the host takes no marks
+  // from them. A viewer joins by the viewer link; a visitor who is not signed in opens the artifact made public.
+  it('whiteboard gives a viewer and a signed-out visitor no mark tools, and takes no marks from them', async t => {
+    const id = ids.whiteboard;
+    const marks = { version: 1, space: { kind: 'board', unit: 'units' }, frame: { x: 0, y: 0, w: 100, h: 60 }, marks: [{ kind: 'rect', color: '#e03131', x1: 10, y1: 10, x2: 90, y2: 50, width: 4 }] };
+    const check = async (page, who) => {
+      assert.ok(await page.waitFor("document.querySelector('.wb-foot')", 30000), `${who}: no board`);
+      // The Shell's comments button, where there is one, is off and does not offer marks; its caret menu has no Annotate….
+      assert.equal(await page.evaluate("!!document.querySelector('[data-comments-button][data-comments-annotate]')"), false, `${who}: the Shell offers marks`);
+      assert.equal(await page.evaluate(`!!${COMMENTS_BUTTON} && !${COMMENTS_BUTTON}.disabled`), false, `${who}: the comments button is on`);
+      assert.equal(await page.evaluate("!!document.querySelector('[data-comments-annotate-item]')"), false, `${who}: an Annotate… item`);
+      // The comment key on the board opens no annotation tools either.
+      const foot = await inFrame(page, "() => (r => [r.x + r.width / 2, r.y - 200])(document.querySelector('.wb-surface').getBoundingClientRect())");
+      const top = await page.evaluate("document.querySelector('iframe').getBoundingClientRect().top");
+      await page.click(foot[0], foot[1] + top);
+      await page.press('c');
+      await new Promise(resolve => setTimeout(resolve, 500));
+      assert.equal(await inFrame(page, `() => !!${ANNOTATE_TOOLBAR}?.querySelector('[data-annotate-tools]')`), false, `${who}: annotation tools in the page`);
+      // The page's own route refuses a comment with marks, as it refuses any comment from them.
+      const status = await inFrame(page, `async base => (await fetch(base + '_api/comments/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ input: { anchor: '{"element":"e1"}', label: 'Note', text: 'Marked by ${who}', annotation: ${JSON.stringify(marks)} } }) })).status`);
+      assert.ok(status === 401 || status === 403, `${who}: a comment with marks answered ${status}`);
+    };
+
+    // The viewer.
+    const shared = await home.evaluate(`fetch('/api/open-artifacts.artifact.share', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(${JSON.stringify({ id, access: 'link', links: { viewer: true } })}) }).then(r => r.json())`);
+    assert.ok(shared.links?.viewer?.url, JSON.stringify(shared));
+    const viewerBrowser = await launch({ width: 1280, height: 860 });
+    t.after(() => viewerBrowser.close());
+    const viewer = await viewerBrowser.load(shared.links.viewer.url, { ready: "document.querySelector('input[name=name]')", timeout: 30000 });
+    await clickOn(viewer, "document.querySelector('input[name=name]')");
+    await viewer.type('Vera');
+    await clickOn(viewer, "document.querySelector('form button[type=submit]')");
+    assert.ok(await viewer.waitFor(`location.pathname === '/a/${id}'`, 20000), 'the viewer did not get in');
+    assert.equal((await inFrame(viewer, "async base => (await (await fetch(base + '_api/session')).json()).viewer.role")), 'viewer');
+    await check(viewer, 'viewer');
+
+    // The signed-out visitor.
+    const made = await home.evaluate(`fetch('/api/open-artifacts.artifact.share', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(${JSON.stringify({ id, access: 'public' })}) }).then(r => r.status)`);
+    assert.equal(made, 200, 'made public');
+    const visitorBrowser = await launch({ width: 1280, height: 860 });
+    t.after(() => visitorBrowser.close());
+    const visitor = await visitorBrowser.load(`${app}/a/${id}`, { ready: "document.querySelector('iframe')", timeout: 30000 });
+    assert.ok(await visitor.waitFor("location.hostname.endsWith('.content.localhost') && document.querySelector('.wb-foot')", 30000), 'the public board did not draw');
+    await check(visitor, 'visitor');
+
+    // Nothing was added.
+    const threads = await inFrame(viewer, "async base => (await (await fetch(base + '_api/comments')).json()).threads.map(t => t.messages[0].text)");
+    assert.equal(threads.some(text => /^Marked by /.test(text)), false, JSON.stringify(threads));
+  });
 });

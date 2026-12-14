@@ -3,7 +3,7 @@
  * delete, copy a link; and open a thread where it is. Messages that @mention the agent are addressed to it and hand it
  * the thread.
  */
-import type { CommentReplyOptions, CommentThread } from '@openartifactsai/runtime';
+import type { CommentAnnotationInput, CommentReplyOptions, CommentThread, JsonRecord } from '@openartifactsai/runtime';
 import { COMMENT_TEXT_BYTES, COMMENT_TOO_LONG, announce, commentTextBytes } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { type EditorState, NodeSelection } from 'prosemirror-state';
@@ -19,7 +19,7 @@ import { rangesOf as suggestionRanges } from '../suggest/positions.ts';
 import { type SuggestionReplyTarget, keepReplyDraft, takeReplyDraft } from '../suggest/reply.ts';
 import { commentCells, mixesCellsAndText } from '../tables/comment-cells.ts';
 import { type DocAnchor, anchorLocation, cellsDetail, cellsLabel, parseAnchor, quoteDetail, quoteLabel, withoutPlace } from './anchor.ts';
-import { blockIdAt, idsOfRange, textUnits, unitRange } from './anchor-map.ts';
+import { blockIdAt, idsOfRange, rangeOfBlock, rangeOfIds, textUnits, unitRange } from './anchor-map.ts';
 import { assignText, assigneeOf, assignedLabel } from './assign.ts';
 import { judgeComment, replyWakes } from './judge.ts';
 import { AGENT_KEY, mentionsIn } from './mentions.ts';
@@ -28,6 +28,7 @@ import { rangesOf } from './plugin.ts';
 import { type SuggestionReplyPlace, refusalReason, showRefused, suggestionReplyAdvice } from './refused.ts';
 import { docsSelectionSnapshot, sendParts, tabWhere } from './send-parts.ts';
 import { TargetGone, goneTarget } from './target.ts';
+import { docPlace } from './doc-space.ts';
 import {
   type Composer,
   NEW_THREAD,
@@ -260,6 +261,55 @@ function selectionComposer(): Picked | undefined {
   return wordsComposer(view, tab, selection.from, selection.to);
 }
 
+/**
+ * A composer for a thread on `anchor` in the shown tab, as a comment begun there would have (marks drawn on their
+ * own hang on words, a cell, cells or a block): its label, what the agent reads about it, and where it is.
+ */
+export function composerForAnchor(anchor: DocAnchor): Composer {
+  const found = shownView();
+  const plain: Composer = { anchor, label: anchor.kind === 'doc' ? 'Whole document' : 'Comment', location: anchorLocation(anchor, null), text: '' };
+  if (!found || found.tab !== anchor.tab) return plain;
+  const { view, tab } = found;
+  const doc = view.state.doc;
+  switch (anchor.kind) {
+    case 'words': {
+      const open = docClient().openTabOf(tab);
+      const at = open && open.binding.doc === doc ? rangeOfIds(doc, open.binding.shadow, anchor.range) : null;
+      const made = at ? wordsComposer(view, tab, at.from, at.to) : null;
+      return made ? { ...made, anchor } : plain;
+    }
+    case 'cell': {
+      const at = rangeOfBlock(doc, anchor.cell);
+      const words = at ? at.node.textBetween(0, at.node.content.size, ' ', ' ').trim() : '';
+      return { anchor, label: words ? quoteLabel(words) : 'Table cell', detail: words ? quoteDetail(words, '') : 'An empty table cell', location: anchorLocation(anchor, null), text: '', ...(words ? { quote: words } : {}) };
+    }
+    case 'cells': {
+      const words = anchor.cells
+        .map(cell => rangeOfBlock(doc, cell))
+        .map(at => (at ? at.node.textBetween(0, at.node.content.size, ' ', ' ').trim() : ''))
+        .filter(Boolean)
+        .join(' | ');
+      const shape = { kind: 'cells' as const, n: anchor.cells.length };
+      return { anchor, label: cellsLabel(shape), detail: cellsDetail(shape, words), location: anchorLocation(anchor, null), text: '', ...(words ? { quote: words } : {}) };
+    }
+    case 'block': {
+      const at = rangeOfBlock(doc, anchor.block);
+      const node = at?.node;
+      let alt = '';
+      node?.descendants(child => {
+        if (!alt && child.type.name === 'media') alt = String(child.attrs.alt ?? '');
+        return !alt;
+      });
+      const words = node ? node.textBetween(0, node.content.size, ' ', ' ').trim() : '';
+      const kind = node?.type.name === 'table' ? 'Table' : node?.type.name === 'figure' ? 'Picture' : node?.type.name === 'embed' ? 'Chart' : node?.type.name === 'horizontalRule' ? 'Divider' : node?.type.name === 'codeBlock' ? 'Code' : 'Block';
+      const label = words ? quoteLabel(words) : alt ? quoteLabel(alt) : node?.isTextblock ? 'Empty paragraph' : kind;
+      return { anchor, label, ...(words ? { detail: quoteDetail(words, '') } : {}), location: anchorLocation(anchor, anchor.block), text: '' };
+    }
+    case 'doc':
+      return plain;
+  }
+}
+
 /** Starts a thread on the selection. */
 export async function commentOnSelection(): Promise<boolean> {
   const composer = selectionComposer();
@@ -385,15 +435,23 @@ if (typeof window !== 'undefined' && !startOutbox()) {
   });
 }
 
+/** Marks posted with a new thread: the annotation (with its picture) and the marks in words for the agent. */
+export interface MarksToPost {
+  annotation: CommentAnnotationInput;
+  detail?: string;
+}
+
 /**
  * Saves the composer's thread (or another new thread's); resolves whether it was saved. `send`: "Send to agent" was
  * checked, so the comment goes out addressed to the agent (an `@agent` in front).
  */
-export async function createThread(text: string, composer: Composer | null = useCommentUi.getState().composer, send = false, assign: string | null = null): Promise<boolean> {
+export async function createThread(text: string, composer: Composer | null = useCommentUi.getState().composer, send = false, assign: string | null = null, marks?: MarksToPost): Promise<boolean> {
   const comments = capability();
   const typed = bodyOf(text);
-  if (!comments || !composer || !typed) return false;
-  const body = send && canAskAgent() ? toAgent(typed) : typed;
+  // With marks the words may be left out.
+  const marked = !!marks?.annotation.marks.length;
+  if (!comments || !composer || (!typed && !marked)) return false;
+  const body = send && canAskAgent() ? toAgent(typed).trim() : typed;
   if (refusedAsTooLong(body)) return false;
   // The words stay in the box: the person can copy them, and comment on other text.
   const gone = await goneOnPosting(composer.anchor);
@@ -405,14 +463,17 @@ export async function createThread(text: string, composer: Composer | null = use
   const parts = newThreadParts(typed, composer);
   // Started as a reply on a suggestion's card: the thread keeps which one, to say later how it went.
   const anchor = composer.suggestion ? { ...composer.anchor, talk: { suggestion: composer.suggestion } } : composer.anchor;
+  const detail = [composer.detail, marked ? marks?.detail : undefined].filter((part): part is string => !!part).join('\n');
+  const place = docPlace(composer.anchor, composer.quote);
   const input = {
     anchor: docComments.adapter.serialize(anchor),
     label: composer.label,
-    ...(composer.detail ? { detail: composer.detail } : {}),
-    location: composer.location,
+    ...(detail ? { detail } : {}),
+    location: { ...composer.location, ...(place.target ? { target: place.target } : {}), ...(place.space ? { space: place.space } : {}) } as JsonRecord,
     text: body,
     ...(to.length ? { to } : {}),
     ...(assign ? { assignee: assign } : {}),
+    ...(marked ? { annotation: marks!.annotation } : {}),
   };
   try {
     const thread = await comments.create(input);

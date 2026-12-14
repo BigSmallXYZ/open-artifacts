@@ -22,6 +22,7 @@ import { editTokens, uploadFonts } from '../services/edit.ts';
 import { announceAdded, announceDeleted, announceRemoved } from '../services/announce.ts';
 import { linkStylesheet, useHostedFonts } from '../services/fonts.ts';
 import { CommentBadge } from '../components/Comments.tsx';
+import { serializeAnchor } from '../lib/comment-anchors.ts';
 import { StyleField } from './StyleField.tsx';
 import { useTokenRow } from './token-row.tsx';
 import { InlineText, PageHeader, counted, TokenNotes, useEditable, useFocusProps } from './common.tsx';
@@ -116,7 +117,7 @@ function StyleRow({ style, families, editable }: { style: NormalizedStyle; famil
   return (
     <div id={anchorId('style', style.name)} {...focus} {...row} className="ds-style-row group grid grid-cols-[minmax(0,1fr)_260px] gap-6 rounded-lg px-2 py-4 hover:bg-hover/50 data-[focused]:bg-accent-soft">
       <div className="min-w-0">
-        <div className="mb-1 flex items-baseline gap-2">
+        <div data-row-words="" className="mb-1 flex items-baseline gap-2">
           <span className="min-w-0 font-mono text-[12px] text-fg">
             <InlineText value={`.${style.name}`} readOnly={!editable} placeholder={uiText('Style name')} className="!text-fg"
               onCommit={(next) => void changeTokens('type', [{ name: style.name, rename: tokenInputName(next) }])} />
@@ -141,7 +142,7 @@ function StyleRow({ style, families, editable }: { style: NormalizedStyle; famil
             />
           ) : null}
         </div>
-        <div className="overflow-hidden text-ellipsis break-words text-fg" style={sampleStyle({ ...style, ...preview }, families)}>
+        <div data-comment-part="sample" className="overflow-hidden text-ellipsis break-words text-fg" style={sampleStyle({ ...style, ...preview }, families)}>
           {editable ? (
             <InlineText
               value={style.sample ?? ''}
@@ -425,7 +426,7 @@ export function Typography() {
           <h2 className="mb-3 text-[16px] font-semibold text-fg">{uiText('Font families')}</h2>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(260px,100%),1fr))] gap-3">
             {Object.entries(tokens.families).map(([key, stack]) => (
-              <div key={key} className="group rounded-lg border border-line p-3">
+              <div key={key} data-comment-item={serializeAnchor({ kind: 'token', family: 'type', name: key })} className="group rounded-lg border border-line p-3">
                 <div className="truncate text-[28px] text-fg" style={{ fontFamily: stack }}>
                   Aa Bb Cc 123
                 </div>

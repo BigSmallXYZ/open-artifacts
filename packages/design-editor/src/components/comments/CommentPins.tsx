@@ -2,7 +2,8 @@
  * The Design's comment layers: the shared capture layer and pins
  * (`@openartifactsai/editor-kit`, CommentViews.tsx) wired to the canvas: its camera, its current
  * page, and what lies under a point (an element of an artboard, an
- * artboard, a note, or the empty canvas).
+ * artboard, a note, or the empty canvas). The capture layer also draws the
+ * marks of the annotation tools (services/annotate.ts).
  */
 
 import { useCallback, useEffect, type ReactNode } from 'react';
@@ -10,12 +11,13 @@ import { CommentCapture as SharedCapture, CommentPins as SharedPins } from '@ope
 import type { DesignAnchor } from '../../lib/comment-anchors.ts';
 import { useDocument } from '../../state/document.ts';
 import { pinChoice } from '../../services/comments.ts';
-import { useView } from '../../state/view.ts';
+import { toWorld, useView } from '../../state/view.ts';
 import { useAgent } from '../../services/agent.ts';
 import { anchorAt, designComments, draggedArea, highlightOf, pinContext, placeOnPage } from '../../services/comments.ts';
 import { liveCamera } from '../../services/engine.ts';
 import { useLiveCamera } from '../../services/camera-frame.ts';
 import { viewportSize } from '../../services/viewport.ts';
+import { chooseSpaceAt } from '../../services/annotate.ts';
 
 /**
  * In comment mode: clicks place threads, drags draw areas, and what a click
@@ -35,6 +37,16 @@ export function CommentCapture(): ReactNode {
     if (!active) useView.getState().setPeek(null);
   }, [active]);
   return (
+    // A press picks where marks go before the tools take it: the artboard under it, or the canvas.
+    <div
+      className="contents"
+      onPointerDownCapture={(event) => {
+        const layer = (event.target as Element | null)?.closest?.('[data-comment-capture]');
+        if (!layer || event.button !== 0) return;
+        const bounds = layer.getBoundingClientRect();
+        chooseSpaceAt(toWorld(liveCamera(), event.clientX - bounds.left, event.clientY - bounds.top));
+      }}
+    >
     <SharedCapture<DesignAnchor>
       comments={designComments}
       enabled={mode === 'canvas'}
@@ -49,6 +61,7 @@ export function CommentCapture(): ReactNode {
       }}
       revision={`${peekBooted}:${layoutTick}`}
     />
+    </div>
   );
 }
 

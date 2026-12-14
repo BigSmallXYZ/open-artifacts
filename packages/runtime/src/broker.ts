@@ -76,7 +76,7 @@ export const BROKERED_METHODS: { readonly [K in CapabilityName]: readonly string
   room: ['self', 'presence', 'peers', 'participants', 'emit'],
   downloads: ['save', 'check'],
   db: ['get', 'list', 'listing', 'write'],
-  comments: ['list', 'create', 'reply', 'edit', 'react', 'setResolved', 'move', 'remove', 'sendToAgent'],
+  comments: ['list', 'create', 'reply', 'edit', 'react', 'setResolved', 'move', 'remove', 'sendToAgent', 'asset'],
   history: ['list', 'files', 'read', 'readBytes', 'diff', 'restore', 'dismissNotice', 'note'],
   doc: ['session', 'read', 'call', 'history', 'version', 'restore', 'importFile', 'exportFile'],
   mcp: ['callTool', 'listTools'],
@@ -393,6 +393,7 @@ export function createShellProvider(options: ShellProviderOptions = {}): Capabil
             const parts = { ...(options?.userText ? { userText: options.userText } : {}), ...(options?.selectionSnapshot ? { selectionSnapshot: options.selectionSnapshot } : {}) };
             return c('sendToAgent', Object.keys(parts).length ? [threadId, parts] : [threadId], true);
           },
+          asset: (threadId, messageId, file) => c('asset', [threadId, messageId, file]),
           onChange: (listener) => listen('comments', BROKERED_EVENTS.comments.onChange, listener),
         };
         return ns;

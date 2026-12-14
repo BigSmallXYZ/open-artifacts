@@ -23,11 +23,13 @@ import { StrictMode, useCallback, useEffect, useMemo, useState, useSyncExternalS
 import { createRoot } from 'react-dom/client';
 import { COMMENT_TEXT_BYTES, COMMENT_TOO_LONG, commentTextBytes, createComments, type CommentsController, type PinPlace } from '@openartifactsai/editor-kit';
 import { AllComments, CommentPins, CommentPopover, CommentsButton, CommentsLayer, ThreadCard, type AgentBadge } from '@openartifactsai/editor-kit/react';
-import type { CommentsCapability, CommentThread } from '@openartifactsai/runtime';
+import type { CommentAnnotation, CommentPlace, CommentsCapability, CommentThread } from '@openartifactsai/runtime';
 
 /** A thread as the shell holds it (the page's shape). */
 export interface PageThread {
   id: string;
+  /** The thread's stable number (`#12`). */
+  n?: number;
   anchor: unknown;
   label: string;
   detail?: string;
@@ -35,7 +37,7 @@ export interface PageThread {
   agent: { status: string } | null;
   canModerate?: boolean;
   deliveryStatus?: 'unknown' | 'failed';
-  messages: { id: string; author?: { kind?: string; name?: string }; text: string; at: string }[];
+  messages: { id: string; author?: { kind?: string; name?: string }; text: string; at: string; annotation?: CommentAnnotation }[];
 }
 
 type Point = { x: number; y: number } | null | undefined;
@@ -75,8 +77,8 @@ export interface FrameCommentsUi {
   setThreads(threads: PageThread[]): void;
   /** Where the page puts each thread's pin, and the composer's (`composer`), in viewport points. */
   setPlaced(map: Record<string, Point>): void;
-  /** Opens the composer of a new thread at `at`. */
-  compose(anchor: unknown, at: Point, label?: string, detail?: string): void;
+  /** Opens the composer of a new thread at `at`; `place` is where the page says it is (kept in the thread's `location`). */
+  compose(anchor: unknown, at: Point, label?: string, detail?: string, place?: CommentPlace): void;
   /** Opens a thread's card; returns whether it exists. */
   openThread(id: string, at: Point): boolean;
   /** Reveals a thread (list rows, `?comment=`): comment mode on, the page shows it, its card opens. */
@@ -109,6 +111,8 @@ interface FrameAnchor {
   detail?: string;
   /** The thread whose anchor this is (none for a new comment's). */
   id?: string;
+  /** What the page said the new comment is on, for the agent (`location.target` and `location.space`). */
+  place?: CommentPlace;
 }
 
 /** What a comment on the whole page is on: the empty anchor, as the shell stores it. */
@@ -133,29 +137,37 @@ function useWindowSize(): { width: number; height: number } {
 function toThread(t: PageThread): CommentThread {
   return {
     id: t.id,
+    ...(typeof t.n === 'number' ? { n: t.n } : {}),
     // One on the whole page keeps the empty anchor, so the controller knows it.
     anchor: t.anchor === '' ? '' : JSON.stringify({ v: t.anchor ?? null, l: t.label ?? '', ...(t.detail ? { d: t.detail } : {}), i: t.id }),
     label: t.label ?? '',
     location: {},
     status: t.resolved ? 'resolved' : 'open',
     ...(t.agent && ['pending', 'delivered', 'replied'].includes(t.agent.status) ? { agent: { status: t.agent.status as 'pending' | 'delivered' | 'replied' } } : {}),
-    messages: t.messages.map((m) => ({ id: m.id, author: { kind: m.author?.kind === 'agent' ? 'agent' : 'person', name: m.author?.name ?? '' }, text: m.text, at: m.at })),
+    messages: t.messages.map((m) => ({ id: m.id, author: { kind: m.author?.kind === 'agent' ? 'agent' : 'person', name: m.author?.name ?? '' }, text: m.text, at: m.at, ...(m.annotation ? { annotation: m.annotation } : {}) })),
   };
 }
 
 function parseFrameAnchor(text: string): FrameAnchor {
   if (text === '') return WHOLE_PAGE;
   try {
-    const raw = JSON.parse(text) as { v?: unknown; l?: unknown; d?: unknown; i?: unknown };
+    const raw = JSON.parse(text) as { v?: unknown; l?: unknown; d?: unknown; i?: unknown; p?: unknown };
     return {
       value: raw.v ?? null,
       label: typeof raw.l === 'string' ? raw.l : '',
       ...(typeof raw.d === 'string' ? { detail: raw.d } : {}),
       ...(typeof raw.i === 'string' ? { id: raw.i } : {}),
+      ...(raw.p && typeof raw.p === 'object' ? { place: raw.p as CommentPlace } : {}),
     };
   } catch {
     return { value: null, label: '' };
   }
+}
+
+/** The place a thread's `location` carries (`target`, `space`), for the shell's call. */
+function placeIn(location: Record<string, unknown> | undefined): CommentPlace | undefined {
+  if (!location || (!location.target && !location.space)) return undefined;
+  return { ...(location.target ? { target: location.target as CommentPlace['target'] } : {}), ...(location.space ? { space: location.space as CommentPlace['space'] } : {}) };
 }
 
 const finite = (p: Point): p is { x: number; y: number } => !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -181,12 +193,19 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
     list: async () => threads,
     async create(input) {
       const anchor = parseFrameAnchor(input.anchor);
-      const out = await bridge.cap('create', { anchor: anchor.value, text: input.text, label: input.label, ...(input.detail ? { detail: input.detail } : {}) });
+      const place = placeIn(input.location);
+      const out = await bridge.cap('create', { anchor: anchor.value, text: input.text, label: input.label, ...(input.detail ? { detail: input.detail } : {}), ...(place ? { place } : {}), ...(input.annotation ? { annotation: input.annotation } : {}) });
       return latest(String(out.threadId));
     },
-    async reply(id, text) {
-      await bridge.cap('reply', { threadId: id, text });
+    async reply(id, text, options) {
+      await bridge.cap('reply', { threadId: id, text, ...(options?.annotation ? { annotation: options.annotation } : {}) });
       return latest(id);
+    },
+    async asset(id, messageId, file) {
+      // A cap answer is JSON: the bytes come as base64.
+      const out = (await bridge.cap('asset', { threadId: id, messageId, file })) as { data?: unknown } | null;
+      if (typeof out?.data !== 'string') throw new Error('This comment has no picture.');
+      return Uint8Array.from(atob(out.data), (c) => c.charCodeAt(0));
     },
     edit: () => Promise.reject(new Error('Editing a comment is not available here.')),
     react: () => Promise.reject(new Error('Reactions are not available here.')),
@@ -194,8 +213,9 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
       await bridge.cap('resolve', { threadId: id, resolved });
       return latest(id);
     },
-    async move(id, anchor) {
-      await bridge.cap('move', { threadId: id, anchor: parseFrameAnchor(anchor).value });
+    async move(id, anchor, location) {
+      const place = placeIn(location);
+      await bridge.cap('move', { threadId: id, anchor: parseFrameAnchor(anchor).value, ...(place ? { place } : {}) });
       return latest(id);
     },
     async remove(id, messageId) {
@@ -219,7 +239,9 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
   const base = createComments<FrameAnchor>({
     notify: (message) => bridge.toast(message.description ? `${message.title}: ${message.description}` : message.title),
     parse: parseFrameAnchor,
-    serialize: (anchor) => JSON.stringify({ v: anchor.value ?? null, l: anchor.label, ...(anchor.detail ? { d: anchor.detail } : {}) }),
+    serialize: (anchor) => JSON.stringify({ v: anchor.value ?? null, l: anchor.label, ...(anchor.detail ? { d: anchor.detail } : {}), ...(anchor.place ? { p: anchor.place } : {}) }),
+    // What the page said the comment is on: the thread's `location.target` and `location.space`.
+    place: (anchor) => anchor.place ?? {},
     label: (anchor) => anchor.label || 'Comment',
     detail: (anchor) => anchor.detail,
     canComment: () => true,
@@ -268,7 +290,7 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
       }
       base.store.setState({ writing: [...state.writing, 'new'] });
       try {
-        const out = (await bridge.sendToAgent({ operation: pending.operation, anchor: anchor.value, text: body, label: anchor.label, ...(anchor.detail ? { detail: anchor.detail } : {}) })) as {
+        const out = (await bridge.sendToAgent({ operation: pending.operation, anchor: anchor.value, text: body, label: anchor.label, ...(anchor.detail ? { detail: anchor.detail } : {}), ...(anchor.place ? { place: anchor.place } : {}) })) as {
           status?: string;
           threadId?: string;
           reply?: string;
@@ -417,9 +439,9 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
       placed = map;
       bump();
     },
-    compose(anchor, at, label, detail) {
+    compose(anchor, at, label, detail, place) {
       draftAt = at;
-      comments.store.getState().setDraft({ value: anchor, label: label || '', ...(detail ? { detail } : {}) });
+      comments.store.getState().setDraft({ value: anchor, label: label || '', ...(detail ? { detail } : {}), ...(place ? { place } : {}) });
       bump();
     },
     openThread(id, at) {

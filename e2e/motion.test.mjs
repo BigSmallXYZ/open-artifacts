@@ -17,6 +17,7 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { findChrome, launch as launchBrowser, screenshots } from './lib/browser.mjs';
 import { enableMotionTools } from './lib/motion.mjs';
 import { cli } from './lib/cli.mjs';
@@ -52,6 +53,8 @@ async function goneFromPage(page, selector, ms = 5_000) {
 }
 import { until } from './lib/http.mjs';
 import { browserOff, install, removeTmp, repoRoot, tmpDir, typePath } from './lib/target.mjs';
+import { assertClearStart, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
+import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
 const TYPE = 'motion';
 const T = { timeout: 90_000 };
@@ -2885,34 +2888,467 @@ describe(`${TYPE} comment pins`, { skip: skip() || (browserSkip && 'no Chrome') 
     assert.deepEqual(page.problems.filter((p) => !p.includes('/favicon.ico')), []);
   });
 
-  // A ring drawn over the picture in comment mode opens the composer on it; the drawing is kept in the
-  // comment's place, shown again after a reload, and the agent reads what was drawn.
-  it('opens a comment on a ring drawn in comment mode and keeps the drawing', T, async () => {
+  // 2026-12-13: the pen this page had before the shared annotation tools kept its drawing in the anchor (`ink`). Such a
+  // comment still shows its drawing at its moment, after a reload too, and keeps the words the agent reads; no new
+  // comment writes one (see "comment marks").
+  it('still shows the drawing of a comment made with the old pen, and keeps its words', T, async () => {
+    const { encodeAnimationAnchor, encodeInk, filmSeconds, makePointCommentAnchor } = await import('../packages/motion-core/src/index.ts');
+    const box = { x: 0.48, y: 0.41, w: 0.24, h: 0.28 };
+    const ring = Array.from({ length: 49 }, (_, n) => ({ x: 0.6 + 0.12 * Math.cos((n / 48) * 2 * Math.PI), y: 0.55 + 0.14 * Math.sin((n / 48) * 2 * Math.PI) }));
+    const ink = encodeInk([ring], box, 6, { width: 640, height: 360 });
+    const anchor = encodeAnimationAnchor({ ...makePointCommentAnchor(filmSeconds(0), box), ink });
+    assert.match(anchor, /> w\d{4}-h\d{4}:nth-of-type\(1\) > id[0-9a-z]{22}:nth-of-type\(1\)/, 'a box and the drawing');
+    const detail = 'drawing: oval at 60% across, 55% down; at 0 s, a box from 48% across, 41% down';
+    const status = await page.evaluate(
+      `fetch(new URL('_api/comments/create', location.href), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ input: { anchor: ${JSON.stringify(anchor)}, label: 'Intro', text: 'Ring this', detail: ${JSON.stringify(detail)} } }) }).then((r) => r.status)`,
+    );
+    assert.equal(status, 200);
     await page.close();
     page = await browser.load(url, { ready: READY });
-    await page.evaluate(`document.querySelector('button[aria-label="Comment"]').click()`);
-    assert.ok(await page.waitFor(`document.documentElement.hasAttribute('data-video-commenting')`, 5_000), 'comment mode is on');
-    const box = await page.evaluate(`(() => { const r = document.querySelector('[data-film-stage], [data-video-stage]').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`);
-    const [cx, cy, rx, ry] = [box[0] + box[2] * 0.6, box[1] + box[3] * 0.55, box[2] * 0.12, box[3] * 0.14];
-    const at = (turn) => ({ x: cx + rx * Math.cos(turn * 2 * Math.PI - 0.3), y: cy + ry * Math.sin(turn * 2 * Math.PI - 0.3) });
-    await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at(0) });
-    await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...at(0), button: 'left', buttons: 1, clickCount: 1 });
-    for (let n = 1; n <= 48; n++) await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at(n / 48), button: 'left', buttons: 1 });
-    await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at(1), button: 'left', buttons: 0, clickCount: 1 });
-    assert.ok(await page.waitFor(`document.querySelector('[data-comment-drawings] path')`, 3_000), 'the drawing shows');
-    assert.ok(await page.waitFor(IN_LAYERS(`some((e) => e.matches('textarea'))`), 5_000), 'the composer opens on the ring');
-    await page.type('Ring this');
-    await page.press('Enter');
-    const ringed = async () => (await (await fetch(new URL('_api/comments', publicUrl))).json()).threads.find((t) => t.messages.some((m) => m.text === 'Ring this'));
-    assert.ok(await until(ringed, 10_000), 'the comment was sent');
-    const sent = await ringed();
-    assert.match(sent.anchor, /> x\d{4}-y\d{4}:nth-of-type\(1\) > w\d{4}-h\d{4}:nth-of-type\(1\) > id[0-9a-z]{22}:nth-of-type\(1\)/, 'a box and the drawing');
-    assert.match(sent.detail, /^drawing: oval at \d+% across, \d+% down; at 0 s, a box /, sent.detail);
-
-    await page.close();
-    page = await browser.load(url, { ready: READY });
-    assert.ok(await page.waitFor(`document.querySelector('[data-comment-drawings] path')`, 10_000), 'the drawing shows after a reload');
+    assert.ok(await page.waitFor(`document.querySelector('[data-comment-drawings] path')?.getAttribute('d')?.length > 20`, 10_000), 'the old drawing shows at its moment');
+    const ringed = (await (await fetch(new URL('_api/comments', publicUrl))).json()).threads.find((t) => t.messages.some((m) => m.text === 'Ring this'));
+    assert.equal(ringed.anchor, anchor, 'the anchor is kept as it was');
+    assert.equal(ringed.detail, detail, 'the words the agent reads are kept');
     assert.deepEqual(page.problems.filter((p) => !p.includes('/favicon.ico')), []);
+  });
+});
+
+/** A PNG's size and pixels (8-bit RGB or RGBA, not interlaced, as a canvas encodes it). */
+function readPng(bytes) {
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'not a PNG');
+  let at = 8, width = 0, height = 0, channels = 0;
+  const data = [];
+  while (at < bytes.length) {
+    const length = bytes.readUInt32BE(at);
+    const kind = bytes.toString('latin1', at + 4, at + 8);
+    const body = bytes.subarray(at + 8, at + 8 + length);
+    if (kind === 'IHDR') {
+      width = body.readUInt32BE(0);
+      height = body.readUInt32BE(4);
+      assert.equal(body[8], 8, 'bit depth');
+      assert.equal(body[12], 0, 'interlaced');
+      channels = { 2: 3, 6: 4 }[body[9]];
+      assert.ok(channels, `colour type ${body[9]}`);
+    } else if (kind === 'IDAT') data.push(body);
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  const out = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const value = raw[y * (stride + 1) + 1 + x];
+      const a = x >= channels ? out[y * stride + x - channels] : 0;
+      const b = y > 0 ? out[(y - 1) * stride + x] : 0;
+      const c = x >= channels && y > 0 ? out[(y - 1) * stride + x - channels] : 0;
+      const p = a + b - c;
+      const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
+      out[y * stride + x] = (value + [0, a, b, (a + b) >> 1, paeth][filter]) & 255;
+    }
+  }
+  return { width, height, pixel: (x, y) => [...out.subarray(y * stride + x * channels, y * stride + x * channels + 3)] };
+}
+
+/** The box of the pixels in a PNG close to a colour (null when there are none). */
+function pixelsLike(png, [r, g, b], within = 40) {
+  let box = null;
+  for (let y = 0; y < png.height; y++) {
+    for (let x = 0; x < png.width; x++) {
+      const [pr, pg, pb] = png.pixel(x, y);
+      if (Math.abs(pr - r) + Math.abs(pg - g) + Math.abs(pb - b) > within) continue;
+      box = box ? { x1: Math.min(box.x1, x), y1: Math.min(box.y1, y), x2: Math.max(box.x2, x), y2: Math.max(box.y2, y), n: box.n + 1 } : { x1: x, y1: y, x2: x, y2: y, n: 1 };
+    }
+  }
+  return box;
+}
+
+/**
+ * Marks on a film with the shared annotation tools, with real pointer and key events, the film framed as the Shell frames
+ * it (a stand-in page on the server's origin sends the Shell's commands: comment mode, a moment, the list). A mark names one
+ * frame: drawing pauses the film on the start of the frame on show, and while marks wait to be posted the film stays
+ * there (Play and seeking say why and offer to clear them). The comment keeps the frame exactly (film second, frame
+ * number, fps, timecode, scene), the things on the picture then with their boxes in film pixels, and a picture of that
+ * frame from the export renderer; its marks show again only on that frame, and opening it from the list goes there,
+ * paused. An orange runner crosses the frame 10 px a frame, so a picture taken on the wrong frame shows it elsewhere.
+ */
+describe(`${TYPE} comment marks`, { skip: skip() || (browserSkip && 'no Chrome') }, () => {
+  const FRAME = `document.querySelector('iframe[name="open-artifacts-shell"]')`;
+  const DOC = `${FRAME}.contentDocument`;
+  const PICTURE = `${DOC}.querySelector('[data-video-stage]')`;
+  const TOOLS = `${DOC}.querySelector('[data-annotate-toolbar]')?.shadowRoot`;
+  /** Everything matching a selector in the film's page, inside open shadow roots too. */
+  const deep = (sel) => `((sel) => { const out = []; const walk = r => { for (const el of r.querySelectorAll('*')) { if (el.matches(sel)) out.push(el); if (el.shadowRoot) walk(el.shadowRoot); } }; walk(${DOC}); return out; })(${JSON.stringify(sel)})`;
+  const named = (label, sel = 'button') => `${deep(sel)}.find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
+  const toolNames = `[...(${TOOLS}?.querySelectorAll('button') ?? [])].map(b => b.getAttribute('aria-label') || b.textContent.trim())`;
+  const toolPressed = `[...(${TOOLS}?.querySelectorAll('[data-annotate-tools] button[aria-pressed="true"]') ?? [])].map(b => (b.dataset.annotateMenu ? b.getAttribute('aria-description') : b.getAttribute('aria-label'))).join()`;
+  const toolButton = (label) => `[...(${TOOLS}?.querySelectorAll('button') ?? [])].find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
+  const report = `(window.__messages.filter(m => m?.openArtifacts === 'chrome_report' && m.report?.comments).at(-1)?.report.comments ?? {})`;
+  const commentsOn = `(${report}.on === true && !!${DOC}?.documentElement.hasAttribute('data-video-commenting'))`;
+  /** Sends the film a command as the Shell does. */
+  const command = (cmd) => shell.evaluate(`${FRAME}.contentWindow.postMessage(${JSON.stringify({ openArtifacts: 'chrome_cmd', ...cmd })}, location.origin)`);
+  const marksLine = `${deep('[data-comment-marks-line]')}[0]?.textContent`;
+  /** The timecode on show (`mm:ss:ff`: Show timecode is on). */
+  const shownTime = `${DOC}?.querySelector('[data-time-display] > span')?.textContent`;
+  const playing = `!!${DOC}?.querySelector('[data-video-transport] button[aria-label="Pause"]')`;
+  const READY = `${DOC}?.querySelector('[data-video-transport] button[aria-label="Play"]') && ${PICTURE}?.getBoundingClientRect().width > 0 && ${report}.available === true`;
+  const RUNNER = '#d98a3d';
+  let run, root, publicUrl, browser, shell, waiter;
+  const shots = screenshots();
+
+  // A 1280×720 film at 30 fps: a headline, and an orange runner whose left edge is at 100 + 300 t film px.
+  const MARKS_SCENES = { v: 1, stage: 'final', width: 1280, height: 720, fps: 30, background: '#f5efe6', scenes: [{ id: 'intro', name: 'Intro', dur: 3 }, { id: 'outro', name: 'Outro', dur: 2 }] };
+  const MARKS_CSS = `.wrap { position: relative; width: 100%; height: 100%; background: #f5efe6; }
+.headline { position: absolute; left: 0; right: 0; top: 120px; margin: 0; text-align: center; font: 700 72px sans-serif; color: #1c2430; }
+.runner { position: absolute; left: 100px; top: 480px; width: 120px; height: 80px; background: ${RUNNER}; }`;
+  const INTRO = `kit.scene('intro', {
+  init(kit) {
+    kit.stage.append(kit.h('<div class="wrap"><h1 class="headline">Hello marks</h1><div class="runner"></div></div>'));
+    this.runner = kit.stage.querySelector('.runner');
+  },
+  render(t) { this.runner.style.left = (100 + 300 * t) + 'px'; },
+});`;
+  const OUTRO = `kit.scene('outro', { init(kit) { kit.stage.append(kit.h('<div class="wrap"><h1 class="headline">Bye</h1></div>')); }, render() {} });`;
+
+  before(async () => {
+    const { dir } = install(typePath(TYPE), TYPE);
+    run = cli(dir, { HOME: tmpDir('motion-marks-home'), OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('motion-marks-state'), OPEN_ARTIFACTS_USER: 'E2E' });
+    root = path.join(tmpDir('motion-marks-film'), 'film');
+    ({ url: publicUrl } = await run.json(['open', root, '--type', TYPE, '--title', 'Marked film', '--json']));
+    const wrote = await run.run(['write-db', root, JSON.stringify([
+      { op: 'set', path: 'film/meta', data: { v: 1, title: 'Marked film', updatedAt: Date.now() } },
+      { op: 'set', path: 'modules/scenes.json', data: { kind: 'json', text: JSON.stringify(MARKS_SCENES) } },
+      { op: 'set', path: 'modules/base.css', data: { kind: 'css', text: MARKS_CSS } },
+      { op: 'set', path: 'modules/scene-intro.js', data: { kind: 'js', text: INTRO } },
+      { op: 'set', path: 'modules/scene-outro.js', data: { kind: 'js', text: OUTRO } },
+      { op: 'set', path: 'film/script', data: { code: 'window.CUT = kit.scenes();' } },
+    ])]);
+    assert.equal(wrote.code, 0, wrote.stdout + wrote.stderr);
+    const origin = new URL(publicUrl).origin;
+    const opened = await run.json(['open', root, '--shell', origin, '--json']);
+    browser = await launchBrowser({ width: 1440, height: 900, initialStorage: { 'open-artifacts.video.flags': JSON.stringify(tools), 'motion-timecode': 'on' } });
+    // The server's own root (plain text, no CSP) stands in for the Shell's page, on the same origin.
+    shell = await browser.load(origin + '/', { ready: 'document.readyState === "complete"', ignore: [/\/favicon\.ico$/] });
+    await shell.evaluate(`(() => {
+      window.__messages = [];
+      addEventListener('message', e => window.__messages.push(e.data));
+      document.body.innerHTML = '';
+      document.body.style.margin = '0';
+      const f = document.createElement('iframe');
+      f.name = 'open-artifacts-shell';
+      f.src = ${JSON.stringify(opened.url)};
+      f.style.cssText = 'border:0;display:block;width:100vw;height:100vh';
+      document.body.append(f);
+    })()`);
+    assert.ok(await shell.waitFor(READY, 60_000), 'the film did not get ready in its frame');
+  });
+
+  after(async () => {
+    waiter?.child.kill();
+    await browser?.close();
+    await run?.run(['stop']).catch(() => {});
+    removeTmp();
+  });
+
+  const threads = () => {
+    const file = path.join(root, 'comments.json');
+    return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).threads : [];
+  };
+  const threadWith = (text) => threads().find((t) => t.messages.some((m) => m.text === text));
+  /** A point of the film (film px) in the window. */
+  const onFilm = (x, y) => shell.evaluate(`(() => { const o = ${FRAME}.getBoundingClientRect(); const r = ${PICTURE}.getBoundingClientRect(); const k = r.width / 1280; return [o.left + r.left + ${x} * k, o.top + r.top + ${y} * k]; })()`);
+  /** A point in the window, in film px. */
+  const toFilm = ([x, y]) => shell.evaluate(`(() => { const o = ${FRAME}.getBoundingClientRect(); const r = ${PICTURE}.getBoundingClientRect(); const k = r.width / 1280; return [(${x} - o.left - r.left) / k, (${y} - o.top - r.top) / k]; })()`);
+  const centre = (el) => shell.evaluate(`(() => { const o = ${FRAME}.getBoundingClientRect(); const r = (${el}).getBoundingClientRect(); return [o.left + r.left + r.width / 2, o.top + r.top + r.height / 2]; })()`);
+  const clickOn = async (el) => {
+    assert.ok(await shell.waitFor(`!!(${el})`, 4000), `nothing to click: ${el.slice(0, 160)}`);
+    await shell.click(...(await centre(el)));
+  };
+  const drag = async (from, to) => {
+    await shell.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from[0], y: from[1] });
+    await shell.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: from[0], y: from[1], button: 'left', buttons: 1, clickCount: 1 });
+    for (let n = 1; n <= 8; n++) await shell.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from[0] + ((to[0] - from[0]) * n) / 8, y: from[1] + ((to[1] - from[1]) * n) / 8, button: 'left', buttons: 1 });
+    await shell.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to[0], y: to[1], button: 'left', buttons: 0, clickCount: 1 });
+  };
+  const dragOnFilm = async (from, to) => drag(await onFilm(...from), await onFilm(...to));
+  /** Whether a canvas of the comment layers shows the mark red within a few pixels of a film point. */
+  const inkAt = (x, y) => shell.evaluate(`(() => {
+    const s = ${PICTURE}.getBoundingClientRect(), k = s.width / 1280, cx = s.left + ${x} * k, cy = s.top + ${y} * k;
+    for (const canvas of ${deep('canvas')}) {
+      const r = canvas.getBoundingClientRect();
+      if (!r.width || cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue;
+      const fx = canvas.width / r.width, fy = canvas.height / r.height;
+      const px = Math.round((cx - r.left) * fx), py = Math.round((cy - r.top) * fy), reach = Math.ceil(4 * fx);
+      const d = canvas.getContext('2d').getImageData(Math.max(0, px - reach), Math.max(0, py - reach), reach * 2 + 1, reach * 2 + 1).data;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128 && d[i] > 180 && d[i + 1] < 110 && d[i + 2] < 110) return true;
+    }
+    return false;
+  })()`);
+  const key = (k, options) => shell.press(k, options);
+  /** Turns comment mode on or off as the Shell's button does. */
+  const setComments = async (on) => {
+    if ((await shell.evaluate(commentsOn)) !== on) await command({ cmd: 'comments_mode', on });
+    assert.ok(await shell.waitFor(on ? `${commentsOn} && !!${TOOLS}` : `!(${commentsOn})`, 5000), `comment mode did not turn ${on ? 'on' : 'off'}`);
+  };
+  /** Goes to a moment as a moment link does. */
+  const goTo = async (seconds, timecode) => {
+    await command({ cmd: 'goto_moment', hash: `#t${seconds}` });
+    assert.ok(await shell.waitFor(`${shownTime} === '${timecode}'`, 6000), `not at ${timecode}: ${await shell.evaluate(shownTime)}`);
+  };
+  /**
+   * Closes the open comment card. `n`: a thread just posted. The film opens its card once the post's answer is back, a
+   * moment after `comments.json` has the thread: its card is waited for and closed, so it does not open later.
+   */
+  const closeCard = async n => {
+    const close = `${deep('button')}.find(b => b.getAttribute('aria-label') === 'Close' && b.getRootNode() !== ${TOOLS})`;
+    if (n !== undefined) assert.ok(await shell.waitFor(`${deep('[data-comment-card]')}.some(card => /#${n}(?!\\d)/.test(card.textContent))`, 6000), `the card of #${n} did not open after its post`);
+    if (await shell.evaluate(`!!${close}`)) await clickOn(close);
+    assert.ok(await shell.waitFor(`!${close}`, 3000), 'the card stayed open');
+  };
+  const near = (actual, expected, slack, what) => assert.ok(Math.abs(actual - expected) <= slack, `${what}: ${actual} is not within ${slack} of ${expected}`);
+  /**
+   * Where the runner's left edge is in a comment's picture, in film px, measured from the box drawn round it (a red
+   * rectangle from `x1` to `x2`, its stroke `width` wide), which the picture shows too.
+   */
+  const runnerInPicture = (message) => {
+    const { annotation } = message;
+    const [rect] = annotation.marks;
+    const png = readPng(fs.readFileSync(path.join(root, '_comments', message.id, annotation.picture.file)));
+    const red = pixelsLike(png, [0xe0, 0x31, 0x31], 30);
+    const orange = pixelsLike(png, [0xd9, 0x8a, 0x3d], 30);
+    assert.ok(red && red.n > 100, 'no box in the picture');
+    assert.ok(orange && orange.n > 100, 'no runner in the picture');
+    const scale = (red.x2 + 1 - red.x1) / (rect.x2 - rect.x1 + rect.width);
+    return rect.x1 - rect.width / 2 + (orange.x1 - red.x1) / scale;
+  };
+
+  let first;
+  it('draws on the frame on show, holds the film on it, and keeps the frame exactly with the comment', async () => {
+    // Frame 37 at 30 fps starts at 1.2333 s: the link names the first millisecond in it.
+    await goTo(1.234, '00:01:07');
+    await setComments(true);
+    const names = await shell.evaluate(toolNames);
+    for (const name of ['Comment', 'Pen', 'Shapes', 'Text', 'Close']) assert.ok(names.includes(name), `${name} missing from ${names}`);
+    assert.equal(await shell.evaluate(toolPressed), 'Comment');
+    if (shots.dir) await shots(shell, 'motion-marks-toolbar-light.png');
+    // R stays this page's key (a stretch of time), on the picture and on the toolbar alike: the film reserves it.
+    await shell.evaluate(`${DOC}.querySelector('[data-comment-surface]').focus()`);
+    await key('r');
+    assert.equal(await shell.evaluate(toolPressed), 'Comment', 'R took the rectangle');
+    const stretchNote = `[...${DOC}.querySelectorAll('[role="status"]')].some(el => /^Stretch from 0:01/.test(el.textContent.trim()))`;
+    assert.ok(await shell.waitFor(stretchNote, 3000), `R did not start a stretch: ${await shell.evaluate(`[${DOC}.activeElement?.outerHTML.slice(0, 120), [...${DOC}.querySelectorAll('[role="status"]')].map(el => el.textContent)]`)}`);
+    await key('r');
+    assert.ok(await shell.waitFor(`!(${stretchNote})`, 3000), 'R again did not go back');
+    await clickOn(toolButton('Shapes'));
+    await clickOn(`${deep('[role="menuitemcheckbox"]')}.find(item => item.textContent.includes('Rectangle'))`);
+    assert.equal(await shell.evaluate(toolPressed), 'Rectangle');
+    // A box round the runner, which is at 470 px on this frame (460 on the one before, 480 after).
+    await dragOnFilm([450, 460], [610, 580]);
+    if (shots.dir) await shots(shell, 'motion-marks-drawing-light.png');
+    assert.ok(await inkAt(610, 550), 'no box drawn');
+    assert.equal(await shell.evaluate(shownTime), '00:01:07');
+    assert.equal(await shell.evaluate(playing), false);
+    // The marks hold the film: Play and the next-frame key say so and offer to clear them.
+    await clickOn(`${DOC}.querySelector('[data-video-transport] button[aria-label="Play"]')`);
+    assert.ok(await shell.waitFor(`!!${named('Clear marks')}`, 4000), 'Play gave no reason');
+    assert.equal(await shell.evaluate(playing), false, 'the film played away from the marks');
+    await key('.');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(await shell.evaluate(shownTime), '00:01:07', 'the next-frame key moved the film');
+    assert.ok(await inkAt(610, 550), 'the marks went');
+    await clickOn(toolButton('Write comment'));
+    assert.ok(await shell.waitFor(`${marksLine}?.includes('1 mark')`, 4000), `marks line: ${await shell.evaluate(marksLine)}`);
+    if (shots.dir) await shots(shell, 'motion-marks-composer-light.png');
+    await shell.type('Slow the runner here');
+    await key('Enter');
+    assert.ok(await until(() => threadWith('Slow the runner here')?.messages[0].annotation, 10000), 'not posted');
+    first = threadWith('Slow the runner here');
+    // Headed by its frame as the transport shows it, not by the second it is in (0:01).
+    assert.equal(first.label, '00:01:07');
+    if (process.env.E2E_SHOW_MARKS) console.log(JSON.stringify(first, null, 1));
+    const { annotation } = first.messages[0];
+    assert.deepEqual(annotation.space, { kind: 'frame', unit: 'px', width: 1280, height: 720, at: { t: 1.234, frame: 37, fps: 30, timecode: '00:01:07', scene: 'intro' } });
+    const [rect] = annotation.marks;
+    assert.equal(rect.kind, 'rect');
+    near(rect.x1, 450, 2, 'left');
+    near(rect.y2, 580, 2, 'bottom');
+    // The things on the picture at that frame, in film px: the runner where it was then.
+    const runner = annotation.targets.find((t) => Array.isArray(t.bounds) && Math.abs(t.bounds[2] - 120) < 2 && Math.abs(t.bounds[3] - 80) < 2);
+    assert.ok(runner, JSON.stringify(annotation.targets));
+    near(runner.bounds[0], 470, 1, 'the runner on frame 37');
+    assert.equal(runner.label, 'Runner');
+    // Only what is near the marks is named: the headline, far above, is not.
+    assert.equal(annotation.targets.some((t) => t.label === 'Hello marks'), false, JSON.stringify(annotation.targets));
+    // The comment is at that frame, on the runner; no drawing goes in the anchor.
+    assert.match(first.anchor, /> at-1234ms:nth-of-type\(1\) > x\d{4}-y\d{4}:nth-of-type\(1\) > w\d{4}-h\d{4}:nth-of-type\(1\)$/, first.anchor);
+    assert.equal(first.location?.space?.at?.frame, 37);
+    near(first.location?.target?.bounds?.[0], 470, 1, 'the place is the runner');
+    // The picture is frame 37 itself, not one beside it.
+    near(runnerInPicture(first.messages[0]), 470, 3, 'the runner in the picture');
+    await closeCard();
+  });
+
+  it('shows the marks only on their frame, and opening the comment from the list goes there, paused', async () => {
+    await setComments(false);
+    assert.ok(await until(async () => !(await inkAt(610, 550)), 3000), 'marks show with no thread open');
+    const pin = `${deep('[data-comment-number]')}.find(p => p.getAttribute('data-comment-number') === '${first.n}')`;
+    await clickOn(pin);
+    assert.ok(await until(() => inkAt(610, 550), 4000), 'the open thread shows no marks');
+    // A frame on, the marks are not there; back, they are.
+    await shell.evaluate(`${FRAME}.contentWindow.focus()`);
+    await shell.evaluate(`${DOC}.activeElement?.blur()`);
+    await key('.');
+    assert.ok(await shell.waitFor(`${shownTime} === '00:01:08'`, 4000), `not a frame on: ${await shell.evaluate(shownTime)}`);
+    assert.ok(await until(async () => !(await inkAt(610, 550)), 4000), 'the marks show on the next frame');
+    await key(',');
+    assert.ok(await shell.waitFor(`${shownTime} === '00:01:07'`, 4000));
+    assert.ok(await until(() => inkAt(610, 550), 4000), 'the marks did not come back on their frame');
+    await closeCard();
+    // From the list, a second and a half away: the film goes to frame 37 and stays there.
+    await goTo(2.8, '00:02:24');
+    await command({ cmd: 'comments_list', open: true });
+    const item = `${deep('[data-comments-panel] .line-clamp-3')}.find(el => el.textContent.trim() === 'Slow the runner here')`;
+    assert.ok(await shell.waitFor(`!!${item}`, 6000), 'the comment is not in the list');
+    await clickOn(item);
+    assert.ok(await shell.waitFor(`${shownTime} === '00:01:07'`, 6000), `the list did not go to the frame: ${await shell.evaluate(shownTime)}`);
+    assert.equal(await shell.evaluate(playing), false, 'the film plays');
+    assert.ok(await until(() => inkAt(610, 550), 4000), 'no marks on the frame from the list');
+    assert.equal(await shell.evaluate(`!!${named('Clear marks')}`), false, 'the note on held marks outlived them');
+    if (shots.dir) await shots(shell, 'motion-marks-thread-light.png');
+    await key('Escape');
+    await closeCard();
+  });
+
+  it('lets the film go once the marks are cleared, and puts an idle pen down to play', async () => {
+    await setComments(true);
+    await clickOn(toolButton('Comment'));
+    await key('o');
+    assert.equal(await shell.evaluate(toolPressed), 'Ellipse');
+    await dragOnFilm([700, 200], [900, 300]);
+    assert.ok(await until(() => inkAt(700, 250), 3000), 'no ellipse drawn');
+    // J, K and L stay the film's: L is refused while the marks wait, not taken for the line.
+    await shell.evaluate(`${DOC}.querySelector('[data-comment-surface]').focus()`);
+    await key('l');
+    assert.notEqual(await shell.evaluate(toolPressed), 'Line', 'L took the line');
+    assert.equal(await shell.evaluate(playing), false, 'L played away from the marks');
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+    await clickOn(`${DOC}.querySelector('[data-video-transport] button[aria-label="Play"]')`);
+    assert.ok(await shell.waitFor(`!!${named('Clear marks')}`, 4000), 'no Clear marks');
+    await clickOn(named('Clear marks'));
+    assert.ok(await until(async () => !(await inkAt(700, 250)), 4000), 'Clear marks left the marks');
+    await clickOn(`${DOC}.querySelector('[data-video-transport] button[aria-label="Play"]')`);
+    assert.ok(await shell.waitFor(playing, 4000), 'the film did not play once the marks were cleared');
+    assert.equal(await shell.evaluate(toolPressed), 'Comment', 'the tool stayed in hand while playing');
+    await clickOn(`${DOC}.querySelector('[data-video-transport] button[aria-label="Pause"]')`);
+    await setComments(false);
+  });
+
+  it('keeps a mark drawn on a sharper screen and a smaller picture where the pointer was', async () => {
+    await shell.cdp('Emulation.setDeviceMetricsOverride', { width: 1000, height: 760, deviceScaleFactor: 2, mobile: false });
+    try {
+      assert.ok(await shell.waitFor(`devicePixelRatio === 2 && ${READY}`, 8000), 'the page is not ready at 2×');
+      await goTo(0.5, '00:00:15');
+      await setComments(true);
+      // No card open and no marks left by a case before.
+      await closeCard();
+      await clickOn(toolButton('Comment'));
+      assert.equal(await shell.evaluate(`(${toolButton('Write comment')})?.getAttribute('aria-disabled') === null`), false, 'marks from an earlier case are still drawn and not posted');
+      // On the toolbar R is still the film's: it starts a stretch, and the rectangle comes from Shapes.
+      await key('r');
+      assert.equal(await shell.evaluate(toolPressed), 'Comment', 'R on the toolbar took the rectangle');
+      const stretch = `[...${DOC}.querySelectorAll('[role="status"]')].some(el => /^Stretch from /.test(el.textContent.trim()))`;
+      assert.ok(await shell.waitFor(stretch, 3000), 'R on the toolbar did not reach the film');
+      await key('r');
+      assert.ok(await shell.waitFor(`!(${stretch})`, 3000), 'R again did not go back');
+      await clickOn(toolButton('Shapes'));
+      await clickOn(`${deep('[role="menuitemcheckbox"]')}.find(item => item.textContent.includes('Rectangle'))`);
+      assert.ok(await shell.waitFor(`${toolPressed} === 'Rectangle'`, 3000), `the menu took ${await shell.evaluate(toolPressed)}, not the box`);
+      const picture = await shell.evaluate(`${PICTURE}.getBoundingClientRect().width`);
+      assert.ok(picture < 1000, `the picture did not get smaller: ${picture}`);
+      // Round the runner, at 250 px on frame 15, with points that fall between the screen's pixels.
+      const from = await onFilm(230.3, 460.6);
+      const to = await onFilm(390.7, 580.2);
+      // A press on a pin or a card (an earlier case's thread) opens that thread rather than drawing.
+      await assertClearStart(shell, from);
+      await drag(from, to);
+      await drawnAt(shell, deep('[data-comment-capture] canvas'), 2, async () => `tool ${await shell.evaluate(toolPressed)}, at the start ${await pressLandsOn(shell, from)}`);
+      const [x1, y1] = await toFilm(from);
+      const [x2, y2] = await toFilm(to);
+      await clickOn(toolButton('Write comment'));
+      await shell.type('Drawn small and sharp');
+      await key('Enter');
+      assert.ok(await until(() => threadWith('Drawn small and sharp')?.messages[0].annotation, 10000), 'not posted');
+      const { annotation } = threadWith('Drawn small and sharp').messages[0];
+      const [rect] = annotation.marks;
+      near(rect.x1, x1, 1, 'x1');
+      near(rect.y1, y1, 1, 'y1');
+      near(rect.x2, x2, 1, 'x2');
+      near(rect.y2, y2, 1, 'y2');
+      assert.deepEqual(annotation.space.at, { t: 0.5, frame: 15, fps: 30, timecode: '00:00:15', scene: 'intro' });
+      // The picture is frame 15: the runner at 250 px.
+      near(runnerInPicture(threadWith('Drawn small and sharp').messages[0]), 250, 3, 'the runner in the picture');
+      if (shots.dir) await shots(shell, 'motion-marks-narrow-light.png');
+      await closeCard(threadWith('Drawn small and sharp').n);
+      await setComments(false);
+    } finally {
+      await shell.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    }
+  });
+
+  it('tells the agent the second, the frame, the fps and the timecode, the box and the marks', async () => {
+    waiter = await run.start(['wait', root, '--timeout', '60'], { firstLine: false });
+    assert.ok(await until(() => fs.existsSync(path.join(root, '_agent', 'waiting')), 10000), 'the agent is not waiting');
+    await goTo(1.234, '00:01:07');
+    await setComments(true);
+    await clickOn(toolButton('Shapes'));
+    await clickOn(`${deep('[role="menuitemcheckbox"]')}.find(item => item.textContent.includes('Rectangle'))`);
+    await dragOnFilm([450, 460], [610, 580]);
+    await clickOn(toolButton('Write comment'));
+    const box = `${deep('[role="checkbox"]')}[0]`;
+    assert.ok(await shell.waitFor(`!!${box}`, 6000), 'no Send to Agent');
+    if ((await shell.evaluate(`${box}.getAttribute('aria-checked')`)) !== 'true') await clickOn(box);
+    await shell.type('Agent, look at the runner');
+    await key('Enter');
+    const { code } = await Promise.race([waiter.exited, new Promise((resolve) => setTimeout(() => resolve({ code: 'timeout' }), 20000))]);
+    const text = waiter.stdout();
+    assert.equal(code, 0, text + waiter.stderr());
+    const thread = threadWith('Agent, look at the runner');
+    assert.match(text, new RegExp(`Comment: #${thread.n}\\b`));
+    assert.match(text, /Where: 00:01:07 \(second 1\.234 of the film, frame 37 at 30 fps, timecode 00:01:07, scene intro; shape "Runner"/, text);
+    assert.match(text, /Target box: x 470, y 480, w 120, h 80, in frame pixels 1280×720/, text);
+    assert.match(text, /Marks \(1\), same units:\n {2}1\. red box \(450,460\)–\(610,580\) around shape "Runner"/, text);
+    const picture = /Picture: (.+)/.exec(text)?.[1]?.trim();
+    assert.ok(picture && fs.existsSync(picture), `no picture file: ${picture}`);
+    await closeCard();
+    await setComments(false);
+  });
+
+  it('looks right in the dark', { skip: !shots.dir && 'screenshots only (OA_E2E_SHOTS)' }, async () => {
+    await shell.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    try {
+      await goTo(1.234, '00:01:07');
+      await setComments(true);
+      await clickOn(toolButton('Comment'));
+      await key('o');
+      await dragOnFilm([640, 160], [900, 330]);
+      // The toolbar fades back in after a drag.
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await shots(shell, 'motion-marks-toolbar-dark.png');
+      await clickOn(toolButton('Write comment'));
+      await shots(shell, 'motion-marks-composer-dark.png');
+      await shell.cdp('Emulation.setDeviceMetricsOverride', { width: 760, height: 820, deviceScaleFactor: 1, mobile: false });
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await shots(shell, 'motion-marks-narrow-dark.png');
+    } finally {
+      await shell.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+      await shell.cdp('Emulation.setEmulatedMedia', { features: [] });
+    }
+  });
+  it('reaches the annotation tools, Write comment and the comment field with the keyboard, and goes back', async () => {
+    await setComments(true);
+    const doc = `document.querySelector('iframe[name="open-artifacts-shell"]').contentDocument`;
+    const seen = await walkAnnotateKeys(shell, { doc, frame: `document.querySelector('iframe[name="open-artifacts-shell"]')`, artifact: `${doc}.querySelector('[data-comment-surface]')` });
+    if (process.env.E2E_ANNOTATE_KEYS) console.log('annotate keys', JSON.stringify(seen));
   });
 });
 

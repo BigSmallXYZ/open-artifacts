@@ -5,7 +5,7 @@ import { NodeSelection } from 'prosemirror-state';
 import type { EditorView, NodeView, NodeViewConstructor } from 'prosemirror-view';
 import { nameOfPerson, usePeopleNames } from '../app/people.ts';
 import { getDocs, useDocs } from '../app/store.ts';
-import { isVideoType } from '../images/geometry.ts';
+import { isVideoType, storedDims } from '../images/geometry.ts';
 import { playerTakes, type VideoPlayer, videoPlayer } from '../images/video-player.ts';
 import { schema } from './schema.ts';
 
@@ -175,21 +175,26 @@ class MediaView implements NodeView {
       this.shown = next;
     }
     this.dom.dataset.kind = video ? 'video' : 'image';
+    const dims = video ? null : storedDims(attrs.dims);
+    const crop = video ? null : cropOf(attrs.crop);
+    if (this.shown instanceof HTMLImageElement) {
+      // A deferred picture needs its space before a jump to a heading or a later picture.
+      this.shown.loading = dims ? 'lazy' : 'eager';
+      this.shown.style.aspectRatio = dims && !crop ? `auto ${dims.w} / ${dims.h}` : '';
+      this.shown.alt = (attrs.alt as string | null) ?? '';
+    } else this.player?.rename(typeof attrs.name === 'string' ? attrs.name : '');
     const src = mediaSrc(attrs);
     if (this.shown.getAttribute('src') !== src) this.shown.src = src;
-    if (this.shown instanceof HTMLImageElement) this.shown.alt = (attrs.alt as string | null) ?? '';
-    else this.player?.rename(typeof attrs.name === 'string' ? attrs.name : '');
     const width = attrs.width as string | number | null;
     this.dom.dataset.size = typeof width === 'string' ? width : '';
     const align = attrs.align as string | null;
     if (align === 'center' || align === 'right') this.dom.dataset.align = align;
     else delete this.dom.dataset.align;
-    const crop = video ? null : cropOf(attrs.crop);
-    const dims = attrs.dims as { w?: number; h?: number } | null;
-    this.dom.style.width = typeof width === 'number' ? `${width}px` : crop && !width && dims?.w ? `${Math.round(dims.w * crop.w)}px` : '';
+    const naturalWidth = dims && !width ? Math.round(dims.w * (crop?.w ?? 1)) : null;
+    this.dom.style.width = typeof width === 'number' ? `${width}px` : naturalWidth ? `${naturalWidth}px` : '';
     if (crop) {
       this.dom.classList.add('doc-media-cropped');
-      const ratio = dims?.w && dims?.h ? (crop.w * dims.w) / (crop.h * dims.h) : crop.w / crop.h;
+      const ratio = dims ? (crop.w * dims.w) / (crop.h * dims.h) : crop.w / crop.h;
       Object.assign(this.dom.style, { aspectRatio: String(ratio) });
       Object.assign(this.shown.style, { width: `${100 / crop.w}%`, height: `${100 / crop.h}%`, left: `${(-crop.x / crop.w) * 100}%`, top: `${(-crop.y / crop.h) * 100}%` });
     } else {

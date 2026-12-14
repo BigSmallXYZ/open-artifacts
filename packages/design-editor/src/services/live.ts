@@ -112,6 +112,13 @@ function snapshotKey(path: string): string | null {
   return `${sources}:${entry.w}x${entry.h}:${overrides ? hash(JSON.stringify(overrides)) : ''}`;
 }
 
+/** The artboard's snapshot when it is current (taken from what it shows now), else `null`. */
+export function currentSnapshot(path: string): string | null {
+  const snapshot = useLive.getState().snapshots[path];
+  const key = snapshotKey(path);
+  return snapshot?.url && key !== null && snapshot.key === key ? snapshot.url : null;
+}
+
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 
 /** Reports when the camera starts and stops moving; returns the unsubscribe function. */

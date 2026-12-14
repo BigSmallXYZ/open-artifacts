@@ -16,7 +16,7 @@ import { hasUnsavedWork, isDirty, useDeck } from '../state/deck.ts';
 import { useView } from '../state/view.ts';
 import { useAgent } from './agent.ts';
 import { currentSlide, redo, undo } from './commands.ts';
-import { canComment, elementAnchor, parseAnchor, useComments } from './comments.ts';
+import { canComment, elementAnchor, parseAnchor, slidesComments, useComments } from './comments.ts';
 import { writingShortfall, type WritingProgress } from './creation.ts';
 import { ExportCancelled, exportBusy, runExport, type ExportRequest } from './exports.ts';
 import { printDeck, printRefusal } from './print.ts';
@@ -303,7 +303,7 @@ export function startShellBridge(): void {
       actions: actions(),
       formats: exportFormats(hasSlidesToExport(deck), !!useView.getState().current, useExportUi.getState().running),
       ...(comments.available
-        ? { comments: { available: true, on: comments.on, open: comments.listOpen, count: openMessageCount(comments.threads), pageButton: false } }
+        ? { comments: { available: true, on: comments.on, open: comments.listOpen, count: openMessageCount(comments.threads), pageButton: false, ...(slidesComments.annotate ? { annotate: true } : {}) } }
         : {}),
     };
   });
@@ -358,9 +358,15 @@ export function startShellBridge(): void {
         return;
       case 'comments_mode': {
         const comments = useComments.getState();
-        const on = command.on ?? !comments.on;
+        const on = command.on ?? (command.tool ? true : !comments.on);
         if (on && !canComment()) return;
+        // Off goes through the annotation tools, which ask first about marks not posted.
+        if (!on && comments.on && slidesComments.annotate) {
+          slidesComments.annotate.requestClose();
+          return;
+        }
         comments.setOn(on);
+        if (on && command.tool) slidesComments.annotate?.setTool(command.tool);
         if (on && command.anchor) {
           const anchor = parseAnchor(command.anchor);
           if (anchor.slide === useView.getState().current) comments.setDraft(anchor);

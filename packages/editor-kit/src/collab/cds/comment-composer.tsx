@@ -9,7 +9,7 @@
  * agent goes to it: the checkbox shows ticked and cannot be cleared while the mention is in the text.
  */
 import { useControlLabels } from '@openartifactsai/ui';
-import { useContext, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
+import { useContext, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Badge, Button, cn, mergeRefs, panelClass, panelVars, PlainEditor, useCdsRoot } from './cds.tsx';
 import { COMMENT_TEXT_BYTES } from '../comments.ts';
 import { AGENT_KEY } from '../mentions.ts';
@@ -52,6 +52,10 @@ export interface CommentComposerProps {
   textareaRef?: Ref<HTMLTextAreaElement>;
   /** Who `@` can name; without it `@` is plain text. */
   mentions?: MentionsSpec;
+  /** It may be sent without words (a comment with marks). */
+  allowEmpty?: boolean;
+  /** Drawn between the context line and the text (what goes with the comment: its marks). */
+  extra?: ReactNode;
 }
 
 export function CommentComposer({
@@ -67,6 +71,8 @@ export function CommentComposer({
   label,
   textareaRef,
   mentions,
+  allowEmpty = false,
+  extra,
 }: CommentComposerProps) {
   const { uiText } = useControlLabels();
   const { dark } = useCdsRoot();
@@ -89,7 +95,7 @@ export function CommentComposer({
   };
   /** The send button says where the comment goes. */
   const sendLabel = sends && sendBox ? sendBox.label : uiText('Send');
-  const empty = value.trim() === '';
+  const empty = value.trim() === '' && !allowEmpty;
   const idle = inReplyField && !busy && empty;
   const footerIdle = idle && hasSendBox;
 
@@ -223,6 +229,7 @@ export function CommentComposer({
   const body = (
     <>
       {standalone && context && <div className="mb-md truncate text-muted">{context}</div>}
+      {extra}
       <div
         className={cn(
           hasSendBox ? 'flex min-h-control min-w-0 flex-col justify-center' : 'flex min-w-0 items-end gap-sm',

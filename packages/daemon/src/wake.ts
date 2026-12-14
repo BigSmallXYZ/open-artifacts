@@ -49,6 +49,7 @@ import {
   type WakeVia,
 } from '@openartifactsai/protocol';
 import { randomBytes } from 'node:crypto';
+import { localWakePictures } from './comment-pictures.ts';
 import type { Inbox, InboxItem } from './inbox.ts';
 import type { RequestLedger } from './requests.ts';
 import { handOver } from './ownership.ts';
@@ -162,7 +163,10 @@ export class WakeRouter {
   }
 
   /** Queues a thread or request; resolves once the merged wake was routed. Throws `rate_limited`. */
-  queue(id: string, item: WakeItem): Promise<WakeResult> {
+  queue(id: string, given: WakeItem): Promise<WakeResult> {
+    // A comment's picture is opened in the artifact folder on this computer, whatever path its server gave.
+    const root = this.options.store.get(id)?.root;
+    const item = root ? localWakePictures(given, root) : given;
     const recent = (this.sent.get(id) ?? []).filter((t) => Date.now() - t < 60_000);
     if (recent.length >= WAKE_PER_MINUTE) {
       throw new OpenArtifactsError('rate_limited', 'Too many messages to the agent from this artifact in the last minute.', { status: 429 });
@@ -186,9 +190,10 @@ export class WakeRouter {
    * the artifact has no owner) for the session's next turn. No adapter is asked to take it now, and nothing nudges the
    * session. Before this such a request was written into the artifact's folder, where no session of a harness looks.
    */
-  stage(id: string, request: WakeRequestItem): WakeResult {
+  stage(id: string, given: WakeRequestItem): WakeResult {
     const record = this.options.store.get(id);
     if (!record) return { via: 'dropped' };
+    const { request } = localWakePictures({ request: given }, record.root) as { request: WakeRequestItem };
     const message = wakeMessage(record, [], [withRequestParts(request)], { viewUrl: this.options.viewUrl(id) });
     const payload: WakePayload = { artifact: artifactUrl(id), artifactId: id, text: message.text, source: message.source };
     return this.inboxed(sessionKeyOf(record.owner) ? record.owner! : null, { kind: 'wake', ...payload }, payload, { nudge: false });

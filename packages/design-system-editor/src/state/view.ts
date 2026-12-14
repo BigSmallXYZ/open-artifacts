@@ -11,7 +11,7 @@ export type SectionId = 'overview' | 'colors' | 'typography' | 'spacing' | 'radi
 
 /** Something the viewer pointed at, for "Send to agent" and the view context. */
 export interface Focus {
-  kind: 'token' | 'style' | 'component' | 'asset' | 'section' | 'file' | 'cover';
+  kind: 'token' | 'style' | 'component' | 'asset' | 'section' | 'file' | 'cover' | 'page';
   name: string;
   /** The family of a token (`color`, `spacing`…). */
   family?: string;
@@ -104,5 +104,7 @@ export function focusTarget(focus: Focus): { section: SectionId; anchor: string 
       return { section: 'files', anchor: null };
     case 'cover':
       return { section: 'overview', anchor: null };
+    case 'page':
+      return { section: focus.name as SectionId, anchor: null };
   }
 }

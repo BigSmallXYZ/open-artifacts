@@ -455,7 +455,31 @@ html.dash-no-page #dash-root {
 
 html[data-dash-comment-layer] #dash-root,
 html[data-dash-comment-layer] #dash-root * {
-  cursor: crosshair !important;
+  cursor: var(--dash-comment-cursor, crosshair) !important;
+}
+
+/* The marks being drawn fill the window as the pins do; their box is cut to the page's scroller. */
+.dash-annotate-marks {
+  position: absolute;
+  inset: 0;
+}
+
+/* The annotation toolbar's seat: the page's scroller, the toolbar at its bottom centre. */
+.dash-annotate-seat {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.dash-annotate-bar {
+  position: absolute;
+  right: 10px;
+  bottom: 16px;
+  left: 10px;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
 }
 
 [data-dash-comment-hover] {

@@ -19,9 +19,10 @@
  *
  * A pulled path counts as a person's edit (`changed_files`) when a `files` event named it, or when nothing explains
  * it otherwise: not when the agent's own forwarded call wrote it (a `link.call` is not echoed as an event), and never
- * for `comments.json` (comments reach the agent as wakes).
+ * for `comments.json` or the pictures of annotated comments under `_comments/` (comments reach the agent as wakes).
  *
- * Each remote has one event stream (`link.events`): `wake` goes to the wake router as a page's wake does, `files`
+ * Each remote has one event stream (`link.events`): `wake` goes to the wake router as a page's wake does (after a sync
+ * when it names a picture of marks, so the file is in the working copy when the agent opens it), `files`
  * starts a sync, `artifact` renames or unlinks, `data-refresh` asks for a dashboard's live data to be run again here
  * (`data-refresh.ts` holds that rule). Each event is acknowledged once handled.
  */
@@ -30,6 +31,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, watch, type Dirent, type FSWatcher } from 'node:fs';
 import { dirname, extname, join, sep } from 'node:path';
 import {
+  ANNOTATION_DIR,
   OpenArtifactsError,
   artifactUrl,
   linkSynced,
@@ -145,6 +147,23 @@ const AGENT_PATH_MS = 60_000;
 const AGENT_CALL_MS = 3000;
 /** Pulled, but never a person's edit of the content. */
 const NOT_AN_EDIT = new Set(['comments.json']);
+
+/** The comments (`comments.json`) and their pictures (`_comments/`): they reach the agent as wakes, never as edits. */
+const notAnEdit = (path: string): boolean => NOT_AN_EDIT.has(path) || path.startsWith(`${ANNOTATION_DIR}/`);
+
+/** Whether a thread (as a wake carries it) has a message with a picture of marks. */
+const threadHasPicture = (thread: unknown): boolean => {
+  const messages = thread && typeof thread === 'object' ? (thread as WakeThread).messages : undefined;
+  return Array.isArray(messages) && messages.some((m) => !!m && typeof m === 'object' && !!m.annotation && typeof m.annotation === 'object' && !!m.annotation.picture);
+};
+
+/**
+ * Whether a wake from the site names a picture of marks (`_comments/<message id>/marked.png`): the agent is told to open
+ * it in the working copy, so the working copy must have it before the agent hears of it.
+ */
+export function wakeNamesPicture(threads: readonly unknown[], requests: readonly unknown[]): boolean {
+  return threads.some(threadHasPicture) || requests.some((r) => !!r && typeof r === 'object' && threadHasPicture((r as WakeRequestItem).comment));
+}
 
 const envMs = (name: string, fallback: number): number => {
   const value = Number(process.env[name]);
@@ -1940,7 +1959,7 @@ export class LinkHub {
     if (hostTitle && hostTitle !== fresh.title && fresh.title === record.title) patch.title = hostTitle.slice(0, 200);
     const now = Date.now();
     const agentCall = now < state.agentUntil;
-    const people = edited.filter((path) => !NOT_AN_EDIT.has(path) && (state.personPaths.has(path) || (!state.agentPaths.has(path) && !agentCall)));
+    const people = edited.filter((path) => !notAnEdit(path) && (state.personPaths.has(path) || (!state.agentPaths.has(path) && !agentCall)));
     for (const path of edited) {
       state.agentPaths.delete(path);
       state.personPaths.delete(path);
@@ -2107,6 +2126,12 @@ export class LinkHub {
         const named = requests.map((r) => by({ ...r, id: r.id ?? `req_${Date.now().toString(36)}${randomBytes(3).toString('hex')}` }) as WakeRequestItem);
         // The site sent them: it is told where they stand from here on.
         this.o.fromSite?.(record.id, { threads, requests: named }, name);
+        // A comment with marks names its picture in the working copy, where the next sync would bring it: bring it
+        // now, so the file is there when the agent opens it. A sync that fails is retried as ever; the wake goes on.
+        if (wakeNamesPicture(threads, named)) {
+          if (!this.syncs.get(record.id)) this.track(record.id);
+          await this.syncNow(record.id).catch(() => undefined);
+        }
         // Prepared for later by the person: kept for the owner's next turn, no session is woken for it.
         const stage = event.stage === true ? this.o.stage : undefined;
         const waits = [...threads.map((thread) => this.o.wake(record.id, { thread: by(thread) })), ...named.map((request) => (stage ? stage(record.id, request) : this.o.wake(record.id, { request })))];

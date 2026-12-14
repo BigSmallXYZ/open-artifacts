@@ -5,6 +5,7 @@ import { it } from 'node:test';
 import * as ts from 'typescript';
 import { dictionaryFor, formatLabel, languages, matchLanguage } from '@openartifactsai/ui/language';
 import { SHRINK_WORDS } from '@openartifactsai/editor-kit/video-shrink';
+import { ANNOTATE_WORDS } from '@openartifactsai/editor-kit';
 import { LAYOUT_NAMES, SHAPE_LABELS, TEXT_STYLE_NAMES } from '@openartifactsai/slides-core';
 
 const here = join(import.meta.dirname, '..');
@@ -15,6 +16,8 @@ export function interfaceLabels(): Set<string> {
     ...Object.values(LAYOUT_NAMES), ...Object.values(TEXT_STYLE_NAMES), ...Object.values(SHAPE_LABELS),
   ]);
   for (const word of Object.values(SHRINK_WORDS)) if (typeof word === 'string') labels.add(word);
+  // The annotation tools and the numbered pins in comment mode.
+  for (const word of Object.values(ANNOTATE_WORDS)) labels.add(word);
   const addLabel = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'uiText') {
       const first = node.arguments[0];
@@ -37,6 +40,7 @@ export function interfaceLabels(): Set<string> {
   const files = [
     ...sources(join(here, 'src')),
     ...sources(join(here, '../editor-kit/src/collab')),
+    ...sources(join(here, '../editor-kit/src/annotate')),
     ...['WheelZoomItem.tsx', 'VideoShrinkNotice.tsx', 'video-shrink/plan.ts'].map(name => join(here, '../editor-kit/src', name)),
     join(here, '../ui/src/number-entry.ts'),
     ...['layout', 'overlays', 'link-card-view', 'history'].map(name => join(here, '../ui/src', name + '.tsx')),

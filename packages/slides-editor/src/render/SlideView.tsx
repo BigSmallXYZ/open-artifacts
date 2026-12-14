@@ -92,6 +92,8 @@ export type BuildPhases = ReadonlyMap<number, BuildPhase>;
 /** How a slide is drawn. */
 export interface RenderOptions {
   mode: RenderMode;
+  /** Live thumbnails may wait for the viewport. Snapshots also use thumb mode, but render off screen. */
+  lazyImages?: boolean;
   /** Capture embeds when an export needs a static picture. */
   captureEmbeds?: boolean;
   /** Turns an asset reference (`/_blob/…`, `project/ds/…`) into a URL. */
@@ -493,7 +495,7 @@ function ImageView({ node, path }: NodeProps<ImageNode>): ReactNode {
   if (node.video && options.mode === 'present') {
     media = <ClipView node={node} clipKey={key} poster={src} />;
   } else if (src) {
-    media = <img src={src} alt={node.alt ?? ''} draggable={false} style={sized ? pictureStyle(node) : { width: '100%', height: 'auto', position: 'static' }} />;
+    media = <img loading={options.lazyImages ? 'lazy' : undefined} src={src} alt={node.alt ?? ''} draggable={false} style={sized ? pictureStyle(node) : { width: '100%', height: 'auto', position: 'static' }} />;
   } else if (node.video?.link) {
     const thumb = videoThumbnailUrl(node.video.link);
     media = thumb ? <img src={thumb} alt={node.alt ?? ''} draggable={false} style={pictureStyle(node)} /> : <MediaPlaceholder video />;

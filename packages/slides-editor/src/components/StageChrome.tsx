@@ -2,8 +2,9 @@
  * The controls floating over the stage (or the grid and canvas views): a card
  * with Add slide and View at the top-left when the rail does not show them,
  * a card with Download, Present, properties and zoom at the top-right, and, while a
- * slide is on stage, the insert toolbar at the bottom (with Comment) and the
- * text format strip next to the selected text. A deck without slides keeps
+ * slide is on stage, the insert toolbar at the bottom (with Comment; in comment
+ * mode the annotation tools in its place) and the text format strip next to
+ * the selected text. A deck without slides keeps
  * the bottom toolbar where one can be added: the Ask field, and the insert
  * tools waiting for a slide.
  *
@@ -13,7 +14,8 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useDeck } from '../state/deck.ts';
 import { useAgent } from '../services/agent.ts';
-import { useComments } from '../services/comments.ts';
+import { canComment, slidesComments, useComments } from '../services/comments.ts';
+import { AnnotateToolbar } from '@openartifactsai/editor-kit/react';
 import { canChange } from '../services/commands.ts';
 import { EMPTY_DECK_INSERT } from '../lib/empty-deck.ts';
 import { watchDraftHere } from '../services/draft-here.ts';
@@ -73,6 +75,8 @@ export function StageChrome({ onStage, startCard, emptyDeck = false }: StageChro
   // The comments store is available once its host answers.
   // View-only viewers see Comment too, turned off with the reason.
   const comment = useComments((s) => s.available);
+  // In comment mode the annotation tools take the bottom toolbar's place (the same seat, so nothing overlaps).
+  const marking = useComments((s) => s.on && s.available) && onStage && canComment() && Boolean(slidesComments.annotate);
   const header = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const bar = header.current;
@@ -99,7 +103,11 @@ export function StageChrome({ onStage, startCard, emptyDeck = false }: StageChro
         </div>
       </div>
       <FollowingPill />
-      {onStage || emptyDeck ? <FootRow editing={editing} ask={agentAvailable && !readOnly} comment={comment && onStage} insertBlocked={onStage ? undefined : EMPTY_DECK_INSERT} /> : null}
+      {marking ? (
+        <AnnotateToolbar comments={slidesComments} className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center" />
+      ) : onStage || emptyDeck ? (
+        <FootRow editing={editing} ask={agentAvailable && !readOnly} comment={comment && onStage} insertBlocked={onStage ? undefined : EMPTY_DECK_INSERT} />
+      ) : null}
       {onStage ? (
         <>
           <FormatBar />

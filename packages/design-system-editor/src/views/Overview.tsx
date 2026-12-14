@@ -18,6 +18,7 @@ import { REQUESTS } from '../services/agent.ts';
 import { editText } from '../services/edit.ts';
 import { useFocusProps } from './common.tsx';
 import { CommentBadge } from '../components/Comments.tsx';
+import { serializeAnchor } from '../lib/comment-anchors.ts';
 
 /** Width the cover is designed at. */
 const COVER_WIDTH = 960;
@@ -26,7 +27,7 @@ function Cover() {
   const preview = useFiles((s) => s.texts[`components/${COVER}/preview.html`]);
   const height = (typeof preview === 'string' ? parseCardMarker(preview)?.height : undefined) ?? 400;
   return (
-    <div className="group relative mb-10 overflow-hidden rounded-xl border border-line">
+    <div data-comment-item={serializeAnchor({ kind: 'cover', name: 'Cover' })} className="group relative mb-10 overflow-hidden rounded-xl border border-line">
       <PreviewFrame component={COVER} designWidth={COVER_WIDTH} height={height} eager />
       <div className="absolute right-3 top-3 opacity-0 transition-opacity group-hover:opacity-100">
         <Button

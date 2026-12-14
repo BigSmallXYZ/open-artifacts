@@ -79,6 +79,9 @@ export const PROTOCOL_MAX = 1;
  *   turn gets the message.
  * - `session.models`: the daemon calls `session.models` on an adapter whose caps declare `sessions.models`, and
  *   `session.start` then carries the `model` and `effort` the person picked from its answer.
+ * - `wake.comment.marks`: a wake's `source.threads[]`, and the `source.requests[]` that hand over a comment, carry the
+ *   thread's stable number `n`, its `target` and `space`, and the newest message's `annotation` (the marks the person
+ *   drew) and `picture` (a PNG on this computer with the marks on it, to show or attach) when the comment has them.
  */
 export type HarnessFeature =
   | 'hello.profile'
@@ -105,14 +108,15 @@ export type HarnessFeature =
   | 'mcp.proxy'
   | 'wake.held'
   | 'session.start'
-  | 'session.models';
+  | 'session.models'
+  | 'wake.comment.marks';
 
 /**
  * The features this release's daemon implements, the `features` its `hello` answers. Kept here, not in the daemon, so
  * the kit's fake daemon (`@openartifactsai/harness-kit/testing`) answers the same list. A name goes in when the code
  * that answers it lands, never before, so an adapter can trust every name it reads.
  */
-export const HARNESS_FEATURES: readonly HarnessFeature[] = Object.freeze(['hello.profile', 'embed.origins', 'shell.command', 'shell.event', 'view.context', 'wake.from', 'wake.drafted', 'wake.session', 'skill.get', 'commands.list', 'session.may', 'tools.actions', 'quickstart.steps', 'types.remote', 'hello.runtime', 'runtime.update', 'types.source', 'view.open', 'inbox.return', 'wake.request.parts', 'sample.create', 'mcp.proxy', 'wake.held', 'session.start', 'session.models'] as const);
+export const HARNESS_FEATURES: readonly HarnessFeature[] = Object.freeze(['hello.profile', 'embed.origins', 'shell.command', 'shell.event', 'view.context', 'wake.from', 'wake.drafted', 'wake.session', 'skill.get', 'commands.list', 'session.may', 'tools.actions', 'quickstart.steps', 'types.remote', 'hello.runtime', 'runtime.update', 'types.source', 'view.open', 'inbox.return', 'wake.request.parts', 'sample.create', 'mcp.proxy', 'wake.held', 'session.start', 'session.models', 'wake.comment.marks'] as const);
 
 /** How a harness shows pages in its own UI: in a frame of its page, or in a top-level view (a webview). */
 export interface AdapterOpenCaps {

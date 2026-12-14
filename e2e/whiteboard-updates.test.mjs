@@ -325,8 +325,10 @@ describe('whiteboard editing across pages and layers', { skip: skipFor('whiteboa
     assert.ok(await until(() => order().some(key => item(key).text === 'Rehearse'), 10000));
     assert.equal(item(id).text, 'Plan agenda');
     const after = order();
+    // Wait for the new document: Page.reload answers while the old one still shows the board.
+    const loaded = await p.evaluate('performance.timeOrigin');
     await p.cdp('Page.reload', {});
-    assert.ok(await p.waitFor(stage('Plan agenda')));
+    assert.ok(await p.waitFor(`performance.timeOrigin !== ${loaded} && ${stage('Plan agenda')}`));
     assert.ok(await p.waitFor(stage('Rehearse')));
     assert.deepEqual(order(), after);
     assert.equal(new Set(after).size, after.length);
@@ -370,8 +372,10 @@ describe('whiteboard editing across pages and layers', { skip: skipFor('whiteboa
     const placed = await render();
     assert.ok(placed !== original, 'moving a line of text changes the export');
     const changed = fs.statSync(file).mtimeMs;
+    // Page.reload answers before the new document replaces the old one, which still paints the picture and has the hook.
+    const before = await p.evaluate('performance.timeOrigin');
     await p.cdp('Page.reload', {});
-    assert.ok(await p.waitFor(painted, 20000));
+    assert.ok(await p.waitFor(`performance.timeOrigin !== ${before} && ${painted} && typeof window.__openArtifactsWhiteboard?.picture === 'function'`, 20000));
     assert.equal(await render() === placed, true, 'the saved scene exports identically');
     assert.equal(fs.statSync(file).mtimeMs, changed, 'loading does not trigger a second save');
     assert.deepEqual(p.problems, []);

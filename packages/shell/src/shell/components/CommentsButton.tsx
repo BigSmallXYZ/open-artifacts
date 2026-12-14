@@ -4,7 +4,7 @@ import { Menu, MenuItem, Tooltip, cn } from '@openartifactsai/ui';
 import { t } from '../../lib/i18n.ts';
 import { useShell } from '../store.ts';
 import { useAgentName } from '../hooks.ts';
-import { whyText } from '../labels.ts';
+import { commentsButtonWords } from '../labels.ts';
 import { actionOf, commentPinsRow, commentsButtonOf, commentsViewOnly, countText, showsComments } from '../model.ts';
 
 /** Why Show / Hide comment pins is off. */
@@ -21,6 +21,9 @@ const PINS_OFF = { commenting: 'pinsAlwaysShow', writing: 'finishCommentFirst', 
  * and hides the list, it is one "Comments" button, filled while the list is
  * open. Where the page says the viewer may only read the comments
  * (view-only access), the button and its caret are off, saying why.
+ * Where the page offers marks in comment mode (`annotate`), the tip reads
+ * "Comment or annotate  C" over a sentence on what to do, and the menu
+ * starts with "Annotate…", which turns comment mode on with the pen.
  */
 export function CommentsButton({ comments, command, readOnly = false, disabled = false }: {
   comments: ChromeReport['comments'];
@@ -38,18 +41,19 @@ export function CommentsButton({ comments, command, readOnly = false, disabled =
   const count = Math.max(0, comments.count || 0);
   const waiting = !listOnly && !on && count > 0;
   const unread = comments.unread === true;
-  const said = listOnly ? t('comments') : on ? t('doneCommenting') : count > 0 && !comments.open ? t('commentCount', { count: countText(count) }) : t('comments');
   const viewOnly = commentsViewOnly(comments);
-  const blocked = viewOnly ? t('commentingViewOnly') : comments.blocked ? (comments.blocked === 'older_version' ? t('cantCommentOlderVersion') : whyText(comments.blocked, agent) ?? null) : null;
+  const words = commentsButtonWords(comments, readOnly, agent);
+  const blocked = words.blocked;
   const pins = commentPinsRow(comments);
-  const tip = blocked ?? (unread ? t('newActivity', { label: said }) : said);
+  const annotate = words.annotate;
   return (
-    <span data-comments-button="" className="inline-flex items-center">
-      <Tooltip label={tip}>
+    <span data-comments-button="" data-comments-annotate={words.shortcut ? '' : undefined} className="inline-flex items-center">
+      <Tooltip label={words.title} shortcut={words.shortcut} description={words.description}>
         <button
           type="button"
-          aria-label={t('comments')}
-          aria-description={blocked ?? (unread ? t('hasUnreadComments') : undefined)}
+          aria-label={words.label}
+          aria-description={words.ariaDescription}
+          aria-keyshortcuts={words.shortcut}
           disabled={disabled || !!blocked}
           aria-pressed={pressed}
           data-comments-list-only={listOnly ? '' : undefined}
@@ -81,6 +85,17 @@ export function CommentsButton({ comments, command, readOnly = false, disabled =
           </button>
         }
       >
+        {annotate && (
+          <MenuItem
+            disabled={annotate.off !== undefined}
+            title={annotate.off}
+            description={annotate.off}
+            data={{ 'data-comments-annotate-item': '' }}
+            onSelect={() => command(annotate.command)}
+          >
+            {t('annotateMenu')}
+          </MenuItem>
+        )}
         {selection && !readOnly && (
           <MenuItem disabled={selection.disabled} onSelect={() => command({ cmd: 'action', id: selection.id })}>
             {t('actionCommentSelection')}

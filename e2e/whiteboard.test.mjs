@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { cli, run as runCli } from './lib/cli.mjs';
@@ -9,6 +10,8 @@ import { checkFoldCard, clickOn, safariPinch } from './lib/editor.mjs';
 import { clickInFrame, inFrameLayer } from './lib/host-page.mjs';
 import { png, until } from './lib/http.mjs';
 import { browserOff, fixtures, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
+import { assertClearStart, clearDrag, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
+import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
 const noBrowser = browserOff || !findChrome();
 const pictureId = '0123456789abcdef0123456789abcdef';
@@ -850,7 +853,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
           if (e.source === document.querySelector('iframe').contentWindow && e.data?.openArtifacts === 'request_comment_mode') window.requestedOn = e.data.on;
         })`);
         await p.type('c');
-        assert.ok(await p.waitFor("window.requestedOn === true && document.querySelector('button[aria-label=Comments]')?.getAttribute('aria-pressed') === 'true'"));
+        assert.ok(await p.waitFor("window.requestedOn === true && document.querySelector('[data-comments-button] button[aria-pressed]')?.getAttribute('aria-pressed') === 'true'"));
         assert.ok(await p.waitFor("document.querySelector('.wb-surface.wb-commenting')"));
       } finally { await p.close(); }
     });
@@ -858,7 +861,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     it('creates a pinned comment from the header and reads it in the global comments list', async () => {
       const p = await browser.load(shellUrl, { ready });
       try {
-        const toggle = "document.querySelector('button[aria-label=Comments]')";
+        const toggle = "document.querySelector('[data-comments-button] button[aria-pressed]')";
         assert.ok(await p.waitFor(toggle));
         assert.ok(await p.waitFor("document.querySelector('.wb-foot') && !document.querySelector('button[aria-label=Comment]')"));
         await p.evaluate(toggle + '.click()');
@@ -881,10 +884,147 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       } finally { await p.close(); }
     });
 
+    it('lists comments with marks by number with a thumbnail, numbers their pins, and opens the pen from the Comments menu', { timeout: 60000 }, async () => {
+      const marksRoot = tmpDir('whiteboard-shell-marks');
+      const elements = {
+        n1: { type: 'note', x: 0, y: 0, w: 200, h: 160, color: 'yellow', text: 'Ship it', tilt: 0 },
+        box: { type: 'shape', kind: 'rect', x: 400, y: 0, w: 200, h: 120, color: 'blue', text: 'Box' },
+      };
+      for (const sub of ['db/elements', 'db/board']) fs.mkdirSync(path.join(marksRoot, sub), { recursive: true });
+      fs.writeFileSync(path.join(marksRoot, 'db/board/meta.json'), JSON.stringify({ v: 1, title: 'Marks', order: Object.keys(elements) }));
+      for (const [id, el] of Object.entries(elements)) fs.writeFileSync(path.join(marksRoot, 'db/elements', id + '.json'), JSON.stringify(el));
+      // Threads 7, 42, 128 and 1024 by different people (one the agent): open, resolved, with new activity; two on the box.
+      const space = { kind: 'board', unit: 'units', at: { page: 'p1' } };
+      const at = '2026-12-01T10:00:00.000Z';
+      const thread = (n, anchor, author, extra = {}, marked = true) => {
+        const id = `m_seed${n}`;
+        if (marked) {
+          fs.mkdirSync(path.join(marksRoot, '_comments', id), { recursive: true });
+          // Whole pictures in the mark colour (a bare number would make the helper's 2×2, nearly white, picture).
+          fs.writeFileSync(path.join(marksRoot, '_comments', id, 'marked.png'), png([230, 60, 60], { width: 64, height: 64 }));
+          fs.writeFileSync(path.join(marksRoot, '_comments', id, 'thumb.webp'), png([230, 60, 60], { width: 32, height: 32 }));
+        }
+        return {
+          id: `c_seed${n}`, n, anchor, label: anchor === 'wi000000box' ? 'Shape "Box"' : 'Note "Ship it"', status: 'open', createdAt: at, updatedAt: at,
+          messages: [{
+            id, author, text: `Thread ${n}`, at,
+            ...(marked ? { annotation: { version: 1, space, frame: { x: 400, y: 0, w: 200, h: 120 }, marks: [{ kind: 'rect', color: '#e03131', x1: 390, y1: -10, x2: 610, y2: 130, width: 4 }], picture: { file: 'marked.png', thumb: 'thumb.webp', width: 64, height: 64 }, capturedAt: at } } : {}),
+          }],
+          ...extra,
+        };
+      };
+      const board = daemon.store.create({ root: marksRoot, type: 'whiteboard', title: 'Marks' });
+      // The board is framed in the Shell: these read it in its frame, and a point in it in the window.
+      const inBoard = expr => `(document.querySelector('.wb-surface') ? (${expr}) : undefined)`;
+      const read = async (page, expr) => (await page.evaluateAll(inBoard(expr))).find(value => value !== undefined && value !== null);
+      const frameAt = page => page.evaluate(`(r => [r.left, r.top])(document.querySelector('iframe').getBoundingClientRect())`);
+      const p = await browser.load(daemon.viewUrl(board.id), { ready });
+      try {
+        // The anchors as the page writes them: post one plain comment on each item to learn them.
+        const anchors = {};
+        const toggle = "document.querySelector('[data-comments-button] button[aria-pressed]')";
+        assert.ok(await p.waitFor(toggle));
+        const layer = "document.querySelector('[data-comment-layer]')?.shadowRoot";
+        for (const [id, words] of [['n1', 'Learn n1'], ['box', 'Learn box']]) {
+          if (!await read(p, "!!document.querySelector('.wb-surface.wb-commenting')")) await p.evaluate(toggle + '.click()');
+          assert.ok(await p.waitFor("document.querySelector('.wb-surface.wb-commenting')"));
+          const [x, y] = await read(p, `(r => [r.left + 20, r.top + 20])(document.querySelector('.wb-elements [data-wb-id="${id}"]').getBoundingClientRect())`);
+          const [fx, fy] = await frameAt(p);
+          await p.click(fx + x, fy + y);
+          assert.ok(await p.waitFor(layer + "?.querySelector('textarea')"));
+          await p.type(words);
+          await p.press('Enter');
+          const file = path.join(marksRoot, 'comments.json');
+          assert.ok(await until(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(words), 8000));
+          anchors[id] = JSON.parse(fs.readFileSync(file, 'utf8')).threads.find(t => t.messages[0].text === words).anchor;
+          await p.press('Escape');
+        }
+        // A real comment with marks: the toolbar's pen, a stroke across the box, posted with its picture.
+        const marking = "document.querySelector('[data-annotate-toolbar]')?.shadowRoot";
+        const toolsButton = name => `[...(${marking}?.querySelectorAll('button') ?? [])].find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(name)})`;
+        const clickTool = async name => {
+          assert.ok(await p.waitFor(inBoard(`!!${toolsButton(name)}`), 4000), `no ${name} on the toolbar`);
+          const [tx, ty] = await read(p, `(r => [r.left + r.width / 2, r.top + r.height / 2])(${toolsButton(name)}.getBoundingClientRect())`);
+          const [fx, fy] = await frameAt(p);
+          await p.click(fx + tx, fy + ty);
+        };
+        await clickTool('Pen');
+        const penIn = `${toolsButton('Pen')}?.getAttribute('aria-pressed') === 'true'`;
+        assert.ok(await p.waitFor(inBoard(penIn), 5000), 'the pen is not in hand');
+        {
+          const [bx, by] = await read(p, `(r => [r.left, r.top])(document.querySelector('.wb-elements [data-wb-id="box"]').getBoundingClientRect())`);
+          const [fx, fy] = await frameAt(p);
+          // Clear of the pin the plain comment on the box left near its corner.
+          const from = [fx + bx + 80, fy + by + 70];
+          const to = [fx + bx + 185, fy + by + 105];
+          await p.dragMouse(from, to);
+          await clickTool('Write comment');
+          assert.ok(await p.waitFor(layer + "?.querySelector('textarea')", 5000), 'no composer for the marks');
+          await p.type('Real marks');
+          await p.press('Enter');
+        }
+        const file = path.join(marksRoot, 'comments.json');
+        const realThread = () => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).threads.find(t => t.messages[0].text === 'Real marks' && t.messages[0].annotation?.picture?.thumb) : undefined;
+        assert.ok(await until(realThread, 10000), 'the comment with marks was not posted with its picture');
+        const real = realThread();
+        await p.close();
+        fs.writeFileSync(path.join(marksRoot, 'comments.json'), JSON.stringify({ version: 1, next: 1025, threads: [
+          real,
+          thread(7, anchors.box, { kind: 'user', name: 'You' }),
+          thread(42, anchors.box, { kind: 'agent', name: 'Agent' }, { status: 'resolved' }),
+          thread(128, anchors.n1, { kind: 'user', name: 'Ada' }, { updatedAt: '2026-12-02T10:00:00.000Z' }),
+          thread(1024, anchors.n1, { kind: 'user', name: 'Grace' }, {}, false),
+        ] }));
+        const q = await browser.load(daemon.viewUrl(board.id), { ready });
+        try {
+          const numbers = "[...(document.querySelector('[data-comment-layer]')?.shadowRoot?.querySelectorAll('[data-comment-number]') ?? [])].map(el => el.getAttribute('data-comment-number')).sort((a, b) => a - b).join()";
+          assert.ok(await q.waitFor(inBoard(`${numbers} === '${real.n},7,128,1024'`), 8000), `pins: ${await read(q, numbers)}`);
+          if (process.env.E2E_SHOTS) await q.screenshot(path.join(process.env.E2E_SHOTS, 'shell-numbered-pins-light.png'));
+          // All comments, by number, with the marks' thumbnails.
+          await q.evaluate("document.querySelector('button[aria-label=\"More comment options\"]').click()");
+          const list = "[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.includes('Show all comments'))";
+          assert.ok(await q.waitFor(list));
+          await q.evaluate(list + '.click()');
+          const panel = "document.querySelector('[data-comments-panel-layer]')?.shadowRoot";
+          const rows = `[...(${panel}?.querySelectorAll('span[data-comment-number]') ?? [])].map(el => el.textContent.trim())`;
+          assert.ok(await q.waitFor(`${rows}.join('|').includes('#1024')`, 6000), `rows: ${(await q.evaluateAll(rows)).flat()}`);
+          assert.ok(await q.waitFor(`[...(${panel}?.querySelectorAll('[data-annotation-thumb] img') ?? [])].some(img => img.complete && img.naturalWidth > 0)`, 6000), 'no thumbnail in the list');
+          // The real comment's row: its thumbnail is decoded, as large as it was kept, and shows the red stroke.
+          const realThumb = `[...(${panel}?.querySelectorAll('article') ?? [])].find(a => a.textContent.includes('Real marks'))?.querySelector('[data-annotation-thumb] img')`;
+          assert.ok(await q.waitFor(`(img => !!img && img.complete && img.naturalWidth > 16 && img.getBoundingClientRect().width > 16)(${realThumb})`, 6000), `the real comment's thumbnail: ${JSON.stringify(await q.evaluateAll(`(img => img && [img.complete, img.naturalWidth, img.naturalHeight])(${realThumb})`))}`);
+          const reds = await q.evaluateAll(`(img => {
+            if (!img) return undefined;
+            const c = document.createElement('canvas');
+            c.width = img.naturalWidth; c.height = img.naturalHeight;
+            const g = c.getContext('2d');
+            g.drawImage(img, 0, 0);
+            const d = g.getImageData(0, 0, c.width, c.height).data;
+            let n = 0;
+            for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128 && d[i] > 180 && d[i + 1] < 110 && d[i + 2] < 110) n++;
+            return n;
+          })(${realThumb})`);
+          assert.ok(reds.some(n => n > 10), `no stroke in the thumbnail: ${reds}`);
+          if (process.env.E2E_SHOTS) await q.screenshot(path.join(process.env.E2E_SHOTS, 'shell-list-thumbnails-light.png'));
+          await q.press('Escape');
+          // The Comments menu offers the pen: the board's tools give way to the annotation tools with the pen in hand.
+          await q.evaluate("document.querySelector('button[aria-label=\"More comment options\"]').click()");
+          const pen = "document.querySelector('[data-comments-annotate-item]')";
+          assert.ok(await q.waitFor(pen), 'no annotate item in the Comments menu');
+          await q.evaluate(pen + '.click()');
+          const pressed = `[...(document.querySelector('[data-annotate-toolbar]')?.shadowRoot?.querySelectorAll('[data-annotate-tools] button[aria-pressed="true"]') ?? [])].map(b => (b.dataset.annotateMenu ? b.getAttribute('aria-description') : b.getAttribute('aria-label'))).join()`;
+          assert.ok(await q.waitFor(inBoard(`${pressed} === 'Pen' && !document.querySelector('[aria-label="Board tools"]')`), 5000), `pressed: ${await read(q, pressed)}`);
+          // The Shell's button turns comment mode off again.
+          await q.evaluate(toggle + '.click()');
+          assert.ok(await q.waitFor(inBoard(`!document.querySelector('.wb-surface.wb-commenting') && !!document.querySelector('[aria-label="Board tools"]')`), 5000));
+          assert.deepEqual(q.problems, []);
+        } finally { await q.close(); }
+      } finally { await p.close().catch(() => {}); }
+    });
+
     it('resolves a new thread from its card, which closes', async () => {
       const p = await browser.load(shellUrl, { ready });
       try {
-        const toggle = "document.querySelector('button[aria-label=Comments]')";
+        const toggle = "document.querySelector('[data-comments-button] button[aria-pressed]')";
         assert.ok(await p.waitFor(toggle));
         await p.evaluate(toggle + '.click()');
         assert.ok(await p.waitFor("document.querySelector('.wb-surface.wb-commenting')"));
@@ -909,7 +1049,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     it('edits and deletes a thread from its card\'s menu, pressed with the mouse', async () => {
       const p = await browser.load(shellUrl, { ready });
       try {
-        const toggle = "document.querySelector('button[aria-label=Comments]')";
+        const toggle = "document.querySelector('[data-comments-button] button[aria-pressed]')";
         assert.ok(await p.waitFor(toggle));
         await p.evaluate(toggle + '.click()');
         assert.ok(await p.waitFor("document.querySelector('.wb-surface.wb-commenting')"));
@@ -5212,6 +5352,29 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         .map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(board, 'db/elements', f), 'utf8'))]));
       return { board, url: opened + '?open_artifacts_bench=1', saved, stop: () => run.run(['stop', board]) };
     };
+    // #156: following a link to one picture fetched other pictures across the board.
+    it('defers distant pictures until the camera moves to them', async () => {
+      const board = await openBoard('whiteboard-distant-pictures', {
+        near: { type: 'image', x: 0, y: 0, w: 240, h: 160, src: '_blob/' + pictureId },
+        far: { type: 'image', x: 12000, y: 0, w: 240, h: 160, src: '_blob/' + otherPicture },
+      }, { picture: true });
+      const p = await browser.load(board.url + '#element=near', { ready });
+      try {
+        assert.ok(await p.waitFor("document.querySelector('#wb-near img')?.naturalWidth === 2"));
+        assert.ok(![...p.urls].some(url => url.endsWith('/_blob/' + otherPicture)), 'the distant picture was requested on open');
+        await p.evaluate("location.hash = '#element=far'; 1");
+        assert.ok(await p.waitFor(`(() => {
+          const img = document.querySelector('#wb-far img');
+          const box = img?.getBoundingClientRect();
+          return img?.naturalWidth === 2 && box.left > 0 && box.right < innerWidth;
+        })()`), 'the linked picture loads in view');
+        assert.deepEqual(p.problems, []);
+      } finally {
+        await p.close();
+        await board.stop();
+      }
+    });
+
     // Dispatches drag events carrying these files at a point of the page: `png` files are drawn, `gif` is a 1×1 GIF over 2 MB, the rest are filler bytes.
     const fileDrag = (p, at, files, { alt = false, types = ['dragenter', 'dragover', 'drop'] } = {}) => p.evaluate(`(async () => {
       const made = await Promise.all(${JSON.stringify(files)}.map(async f => {
@@ -6388,8 +6551,6 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     // The open thread's card (the comment box, before it is posted, sits in the same kind of popover).
     const card = `${layer}?.querySelector('[data-comment-card] article')`;
     const popover = `${layer}?.querySelector('[data-comment-card]')`;
-    const ink = "document.querySelectorAll('[data-testid=comment-ink] path').length";
-    const frame = "document.querySelectorAll('.wb-comment-area').length";
     /** A board with a note, a table and a shape. */
     const commentBoard = name => {
       const board = tmpDir(name);
@@ -6422,23 +6583,6 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await p.waitFor(`!${popover}`, 5000), 'the card stays open');
       if (!await p.evaluate(`!!${at('.wb-surface.wb-commenting')}`)) await commentMode(p);
     };
-    /** Draws with the mouse through `points` (client pixels). */
-    const draw = async (p, points) => {
-      const [[x, y]] = points;
-      await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-      await p.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
-      for (const [px, py] of points.slice(1)) {
-        await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: px, y: py, button: 'left', buttons: 1 });
-        await pause(8);
-      }
-      const [ex, ey] = points.at(-1);
-      await p.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ex, y: ey, button: 'left', buttons: 0, clickCount: 1 });
-    };
-    /** A ring drawn a little past where it began, round a client point. */
-    const ring = ([cx, cy], rx, ry) => Array.from({ length: 50 }, (_, index) => {
-      const turn = (index / 49) * Math.PI * 2.1;
-      return [cx + rx * Math.cos(turn), cy + ry * Math.sin(turn)];
-    });
     const commentMode = async p => {
       await p.click(...await p.evaluate(center('button[aria-label=Comment]')));
       assert.ok(await p.waitFor(`!!${at('.wb-surface.wb-commenting')}`, 3000), 'comment mode is on');
@@ -6496,7 +6640,8 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
 
         // Comment in the menu of two selected items: named for how many, the agent reads both.
         await closeCard(p);
-        await p.click(...await p.evaluate(center('button[aria-label=Comment]')));
+        // The annotation tools' Close ends comment mode (the board's tools make way for them in it).
+        await p.click(...await p.evaluate(`(() => { const r = document.querySelector('[data-annotate-toolbar]').shadowRoot.querySelector('button[aria-label=Close]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
         assert.ok(await p.waitFor(`!${at('.wb-surface.wb-commenting')}`, 3000), 'comment mode stays on');
         await p.click(...await p.evaluate(center(note)));
         await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="box"]')), { shift: true });
@@ -6515,64 +6660,6 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.match(stdout, /on: selected: elements\/t1 table; cell: r2\/c2/);
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); await run.run(['stop', board]); }
-    });
-
-    it('turns a ring drawn round an item into a comment that says so: saved, read back and sent to the agent', { timeout: 90000 }, async () => {
-      const board = commentBoard('whiteboard-comment-ink');
-      const { url: boardUrl } = await run.json(['open', board, '--type', 'whiteboard', '--json']);
-      const waiting = await run.start(['wait', board, '--timeout', '60'], { firstLine: false });
-      const p = await browser.load(boardUrl + '?open_artifacts_bench=1', { ready });
-      const box = '.wb-elements [data-wb-id="box"]';
-      try {
-        assert.ok(await p.waitFor(`!!${at(box)}`, 10000));
-        assert.ok(await until(() => fs.existsSync(path.join(board, '_agent', 'waiting')), 10000), 'wait wrote no heartbeat');
-        await p.evaluate('window.__openArtifactsWhiteboard.setCamera({ x: -100, y: -100, zoom: 1 })');
-        await commentMode(p);
-        const pointer = decodeURIComponent(await p.evaluate(cursorOf('.wb-surface')));
-        const [x, y] = await p.evaluate(center(box));
-
-        // With Option held a drag still marks out an area, framed, with no ink.
-        await p.dragMouse([x - 120, y - 80], [x + 120, y + 80], { alt: true });
-        assert.ok(await p.waitFor(`!!${composer} && ${frame} === 1 && ${ink} === 0`, 5000), 'an Option-drag is not an area comment');
-        await closeCard(p);
-
-        // A ring round the box: the comment box opens on it at once, with the ink instead of a frame.
-        await draw(p, ring([x, y], 120, 80));
-        assert.ok(await p.waitFor(`!!${composer} && ${ink} === 3 && ${frame} === 0`, 5000), `no comment on the ring: ink ${await p.evaluate(ink)}, frames ${await p.evaluate(frame)}`);
-        assert.ok(await p.evaluate(`${layer}.textContent.includes('Area \u00b7 1 item')`), 'the comment box does not name what the ring is round');
-        // The ink is in this person's color, the comment pointer's.
-        const color = await p.evaluate("document.querySelectorAll('[data-testid=comment-ink] path')[2].getAttribute('stroke')");
-        assert.ok(pointer.includes(`fill="${color}"`), `the ink (${color}) and the pointer differ in color`);
-        // Undo last mark takes the ring back: the comment stays, on the plain area.
-        await p.click(...await p.evaluate(center('[data-testid=comment-ink-undo]')));
-        assert.ok(await p.waitFor(`!!${composer} && ${frame} === 1 && !${at('[data-testid=comment-ink-undo]')}`, 3000), 'undo did not leave a plain area comment');
-        await draw(p, ring([x, y], 120, 80));
-        assert.ok(await p.waitFor(`!!${composer} && ${ink} === 3 && ${frame} === 0`, 5000), 'a ring drawn again is not the comment');
-
-        // Sent to the agent.
-        await p.click(...await p.evaluate(`(() => { const r = ${layer}.querySelector('[role=checkbox]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
-        assert.ok(await p.waitFor(`${layer}.querySelector('[role=checkbox]').getAttribute('aria-checked') === 'true'`, 3000), 'Send to the agent is not ticked');
-        const drawn = await post(p, board, 'Make this bigger', 'the ring');
-        assert.match(drawn.anchor, /^wa/, 'the comment is not on an area');
-        assert.equal(drawn.label, 'Area \u00b7 1 item');
-        assert.match(drawn.detail, /^selected: elements\/box shape "Box"; area: [-\d]+,[-\d]+, \d+\u00d7\d+; drawing: oval round elements\/box shape$/);
-        assert.ok(await p.waitFor(`${ink} === 0`, 3000), 'the ink stays after the comment is posted');
-        const { code } = await waiting.exited;
-        assert.equal(code, 0, waiting.stdout());
-        assert.match(waiting.stdout(), /drawing: oval round elements\/box shape/);
-
-        // Read back after a reload.
-        await p.cdp('Page.reload', {});
-        assert.ok(await p.waitFor(`!!${layer}?.querySelector('[data-comment-pin="${drawn.id}"]')`, 10000), 'the comment is not on the board after a reload');
-        const { stdout } = await run.run(['comments', board]);
-        assert.match(stdout, /drawing: oval round elements\/box shape/);
-        assert.deepEqual(p.problems, []);
-      } finally {
-        await p.close();
-        waiting.child?.kill('SIGTERM');
-        await waiting.exited;
-        await run.run(['stop', board]);
-      }
     });
 
     it('keeps comment pins out from under the zoom bar, with no comment pointer over it or the notices', { timeout: 60000 }, async () => {
@@ -8047,7 +8134,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await p.waitFor(`!!${at('a1')}`, 10000));
         await inBoard(listen);
         const frame = await p.evaluate("(() => { const r = document.querySelector('iframe').getBoundingClientRect(); return [r.left, r.top]; })()");
-        await p.evaluate("document.querySelector('button[aria-label=Comments]').click()");
+        await p.evaluate("document.querySelector('[data-comments-button] button[aria-pressed]').click()");
         assert.ok(await p.waitFor("document.querySelector('.wb-surface.wb-commenting')", 5000));
         const alpha = await inBoard(center(at('a1')));
         await p.click(frame[0] + alpha[0], frame[1] + alpha[1]);
@@ -8056,7 +8143,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await p.type('About alpha');
         await p.press('Enter');
         assert.ok(await until(() => fs.existsSync(path.join(shown, 'comments.json')) && fs.readFileSync(path.join(shown, 'comments.json'), 'utf8').includes('About alpha')));
-        await p.evaluate("document.querySelector('button[aria-label=Comments]').click()");
+        await p.evaluate("document.querySelector('[data-comments-button] button[aria-pressed]').click()");
         assert.ok(await p.waitFor("!!document.querySelector('.wb-surface') && !document.querySelector('.wb-surface.wb-commenting')", 5000));
 
         await inBoard(`(${surface}.focus(), true)`);
@@ -8436,6 +8523,8 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       const key = "'wb-pins-hidden:' + (location.pathname.replace(/\\/v1\\.[^/]*(?=\\/|$)/, '') || '/')";
       try {
         const comment = `document.querySelector('button[aria-label=Comment]')`;
+        // In comment mode the annotation tools stand in the board tools' place: their Close ends it.
+        const close = `document.querySelector('[data-annotate-toolbar]')?.shadowRoot?.querySelector('button[aria-label=Close]')`;
         await p.click(...await p.evaluate(center(comment)));
         assert.ok(await p.waitFor(`!!document.querySelector('.wb-surface.wb-commenting')`, 3000), 'comment mode is on');
         await p.click(...await p.evaluate(center(at('n3'))));
@@ -8446,7 +8535,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await until(() => threads().some(thread => thread.messages[0]?.text === 'Pin stays put'), 10000), 'the comment is not saved');
         await p.press('Escape');
         assert.ok(await p.waitFor(`!${layer}?.querySelector('[data-comment-card]')`, 5000), 'the card stays open');
-        await p.click(...await p.evaluate(center(comment)));
+        await p.click(...await p.evaluate(center(close)));
         assert.ok(await p.waitFor(`!document.querySelector('.wb-surface.wb-commenting') && ${pins} === 1`, 5000), `the pin shows: ${await p.evaluate(pins)}`);
 
         await p.evaluate(`localStorage.setItem(${key}, '1'); 1`);
@@ -8457,7 +8546,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
           assert.equal(await q.evaluate(pins), 0, 'a hidden pin shows');
           await q.click(...await q.evaluate(center(comment)));
           assert.ok(await q.waitFor(`${pins} === 1`, 5000), 'comment mode shows every pin');
-          await q.click(...await q.evaluate(center(comment)));
+          await q.click(...await q.evaluate(center(close)));
           assert.ok(await q.waitFor(`${pins} === 0`, 5000), 'the pin hides again after comment mode');
           await q.evaluate(`localStorage.removeItem(${key}); 1`);
           assert.deepEqual(q.problems, []);
@@ -8478,7 +8567,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       Object.assign(process.env, env);
       let daemon, p;
       const caret = "document.querySelector('button[aria-label=\"More comment options\"]')";
-      const toggle = "document.querySelector('header [data-comments-button] button[aria-label=Comments]')";
+      const toggle = "document.querySelector('header [data-comments-button] button[aria-pressed]')";
       const framePins = n => `!!document.querySelector('.wb-elements') && ${pins} === ${n}`;
       const openMenu = async () => {
         await p.evaluate(`${caret}.click(); 1`);
@@ -9984,4 +10073,646 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       } finally { await p.close(); }
     });
   });
+  /**
+   * Drawing on the board in comment mode with the shared annotation tools, with real pointer and key events: the
+   * toolbar in the board's tools' place, the marks, the composer, what is stored (marks in board units naming the
+   * board's items, the picture), the pins, posted marks shown again and following an item moved in its file, leaving
+   * with marks, a picture that cannot be taken, what the agent is sent, and marks drawn at 10%, 100% and 400%, panned
+   * and on a sharper screen. With E2E_SHOTS set to a folder, it saves screenshots of what it sees there.
+   */
+  describe('whiteboard comment marks', { skip: noBrowser }, () => {
+    const TOOLS = `document.querySelector('[data-annotate-toolbar]')?.shadowRoot`;
+    /** Everything matching a selector in the page, inside open shadow roots too. */
+    const deep = sel => `((sel) => { const out = []; const walk = r => { for (const el of r.querySelectorAll('*')) { if (el.matches(sel)) out.push(el); if (el.shadowRoot) walk(el.shadowRoot); } }; walk(document); return out; })(${JSON.stringify(sel)})`;
+    const named = (label, sel = 'button') => `${deep(sel)}.find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
+    const toolNames = `[...(${TOOLS}?.querySelectorAll('button') ?? [])].map(b => b.getAttribute('aria-label') || b.textContent.trim())`;
+    const toolPressed = `[...(${TOOLS}?.querySelectorAll('[data-annotate-tools] button[aria-pressed="true"]') ?? [])].map(b => (b.dataset.annotateMenu ? b.getAttribute('aria-description') : b.getAttribute('aria-label'))).join()`;
+    const toolButton = label => `[...(${TOOLS}?.querySelectorAll('button') ?? [])].find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === ${JSON.stringify(label)})`;
+    const commenting = `!!document.querySelector('.wb-surface.wb-commenting')`;
+    const boardTools = `document.querySelector('[aria-label="Board tools"]')`;
+    const boardPressed = `${boardTools}?.querySelector('[aria-pressed="true"]')?.getAttribute('aria-label') ?? ''`;
+    const composerField = `${deep('[data-comment-layer]')}.flatMap(l => [...(l.shadowRoot?.querySelectorAll('textarea') ?? [])]).find(t => t.closest('[data-comment-marks-line]') === null)`;
+    const marksLine = `${deep('[data-comment-marks-line]')}[0]?.textContent`;
+    const shots = process.env.E2E_SHOTS;
+    const elements = {
+      n1: { type: 'note', x: 0, y: 200, w: 200, h: 160, color: 'yellow', text: 'Ship it', tilt: 0 },
+      box: { type: 'shape', kind: 'rect', x: 400, y: 200, w: 200, h: 120, color: 'blue', text: 'Box' },
+      a1: { type: 'arrow', from: 'n1', to: 'box', head: 'end', dash: false, color: 'ink' },
+      s1: { type: 'container', x: 0, y: 600, w: 700, h: 300, text: 'Later' },
+      n2: { type: 'note', x: 40, y: 680, w: 160, h: 120, color: 'green', text: 'Maybe', tilt: 0 },
+      far: { type: 'note', x: 6000, y: 3000, w: 200, h: 160, color: 'pink', text: 'Far away', tilt: 0 },
+    };
+    let board, p, mac;
+
+    before(async () => {
+      board = tmpDir('whiteboard-marks');
+      for (const sub of ['db/elements', 'db/board']) fs.mkdirSync(path.join(board, sub), { recursive: true });
+      fs.writeFileSync(path.join(board, 'db/board/meta.json'), JSON.stringify({ v: 1, title: 'Marks', order: Object.keys(elements) }));
+      for (const [id, element] of Object.entries(elements)) fs.writeFileSync(path.join(board, 'db/elements', id + '.json'), JSON.stringify(element));
+      const { url: boardUrl } = await run.json(['open', board, '--type', 'whiteboard', '--json']);
+      p = await browser.load(boardUrl + '?open_artifacts_bench=1', { ready });
+      // Letter keys on, so a board tool's key can be pressed in comment mode.
+      await p.evaluate(`localStorage.setItem('open-artifacts-whiteboard-letter-keys', '1'); 1`);
+      await p.close();
+      p = await browser.load(boardUrl + '?open_artifacts_bench=1', { ready });
+      await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+      assert.ok(await p.waitFor(`!!document.querySelector('.wb-elements [data-wb-id="box"]') && !!window.__openArtifactsWhiteboard`, 10000));
+      mac = await p.evaluate("navigator.platform.includes('Mac')");
+      await camera(-100, -100, 1);
+    });
+    after(async () => {
+      await p?.close();
+      await run.run(['stop', board]);
+    });
+
+    const threads = () => {
+      const file = path.join(board, 'comments.json');
+      return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).threads : [];
+    };
+    const threadWith = text => threads().find(t => t.messages.some(m => m.text === text));
+    async function camera(x, y, zoom) {
+      // A window that changed width reaches the board at its next resize observation, and the board then keeps the
+      // middle of the view where it was: a camera set before that moves by half the change (a press measured from it
+      // lands elsewhere). An observer made now is called after the board's, so once it is called the board has the size.
+      const sized = `new Promise(done => { const o = new ResizeObserver(() => { o.disconnect(); done(true); }); o.observe(document.querySelector('.wb-surface')); setTimeout(() => done(false), 3000); })`;
+      assert.ok(await p.evaluate(sized), 'the board took no resize observation');
+      // Set again until it holds: a board just opened may still be settling its first view.
+      const holds = `(() => { const c = window.__openArtifactsWhiteboard.state().camera; return c.x === ${x} && c.y === ${y} && c.zoom === ${zoom}; })()`;
+      for (let n = 0; n < 10; n++) {
+        await p.evaluate(`window.__openArtifactsWhiteboard.setCamera({ x: ${x}, y: ${y}, zoom: ${zoom} }); 1`);
+        if (await p.waitFor(holds, 300)) return;
+      }
+      assert.fail(`the camera did not move: ${JSON.stringify(await p.evaluate('window.__openArtifactsWhiteboard.state().camera'))}`);
+    }
+    /** A board point in the window. */
+    const onBoard = (x, y) => p.evaluate(`(() => { const c = window.__openArtifactsWhiteboard.state().camera; const r = document.querySelector('.wb-surface').getBoundingClientRect(); return [r.left + (${x} - c.x) * c.zoom, r.top + (${y} - c.y) * c.zoom]; })()`);
+    /** A window point on the board. */
+    const toBoard = ([x, y]) => p.evaluate(`(() => { const c = window.__openArtifactsWhiteboard.state().camera; const r = document.querySelector('.wb-surface').getBoundingClientRect(); return [(${x} - r.left) / c.zoom + c.x, (${y} - r.top) / c.zoom + c.y]; })()`);
+    const centre = el => p.evaluate(`(() => { const r = (${el}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    const clickOn = async el => {
+      assert.ok(await p.waitFor(`!!(${el})`, 4000), `nothing to click: ${el.slice(0, 160)}`);
+      // Where it rests (a bar may still be sliding into place).
+      let at = await centre(el);
+      for (let n = 0; n < 20; n++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        const now = await centre(el);
+        if (now[0] === at[0] && now[1] === at[1]) break;
+        at = now;
+      }
+      await p.click(...at);
+    };
+    /** A pointer drag in small steps, as a mouse moves; `shift` held throughout. */
+    const drag = async (from, to, { shift = false } = {}) => {
+      const modifiers = shift ? 8 : 0;
+      await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from[0], y: from[1], modifiers });
+      await p.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: from[0], y: from[1], button: 'left', buttons: 1, clickCount: 1, modifiers });
+      for (let n = 1; n <= 8; n++) {
+        await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from[0] + (to[0] - from[0]) * n / 8, y: from[1] + (to[1] - from[1]) * n / 8, button: 'left', buttons: 1, modifiers });
+      }
+      await p.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to[0], y: to[1], button: 'left', buttons: 0, clickCount: 1, modifiers });
+    };
+    const dragOnBoard = async (from, to, options) => drag(await onBoard(...from), await onBoard(...to), options);
+    /**
+     * Whether a canvas of the marks (the ones being drawn, or posted marks shown again) shows the mark colour (#e03131)
+     * within a few pixels of a board point.
+     */
+    const inkAt = async (x, y) => {
+      const [cx, cy] = await onBoard(x, y);
+      return p.evaluate(`(() => {
+        for (const canvas of ${deep('canvas')}) {
+          if (!canvas.closest('.wb-annotate-layer, [data-comment-marks]')) continue;
+          const r = canvas.getBoundingClientRect();
+          if (!r.width || ${cx} < r.left || ${cx} > r.right || ${cy} < r.top || ${cy} > r.bottom) continue;
+          const fx = canvas.width / r.width, fy = canvas.height / r.height;
+          const px = Math.round((${cx} - r.left) * fx), py = Math.round((${cy} - r.top) * fy), reach = Math.ceil(4 * fx);
+          const d = canvas.getContext('2d').getImageData(Math.max(0, px - reach), Math.max(0, py - reach), reach * 2 + 1, reach * 2 + 1).data;
+          for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128 && d[i] > 180 && d[i + 1] < 110 && d[i + 2] < 110) return true;
+        }
+        return false;
+      })()`);
+    };
+    const key = (k, options) => p.press(k, options);
+    const undo = () => key('z', { meta: mac, ctrl: !mac });
+    const redo = () => key('z', { meta: mac, ctrl: !mac, shift: true });
+    const near = (actual, expected, slack = 4) => assert.ok(Math.abs(actual - expected) <= slack, `${actual} is not within ${slack} of ${expected}`);
+    const shot = async name => { if (shots) await p.screenshot(path.join(shots, name + '.png')); };
+    /** Comment mode on with the board's Comment button, or off with the toolbar's Close. */
+    const setComments = async on => {
+      if ((await p.evaluate(commenting)) === on) return;
+      const button = `[...(${boardTools}?.querySelectorAll('button[aria-label=Comment]') ?? [])].find(b => b.checkVisibility({ visibilityProperty: true }) && b.getBoundingClientRect().width > 0)`;
+      // The board's Comment button, or its key when a narrow board folds the button away.
+      if (!on) await clickOn(toolButton('Close'));
+      else if (await p.evaluate(`!!${button}`)) await clickOn(button);
+      else {
+        await p.evaluate(`document.querySelector('.wb-surface').focus(); 1`);
+        await key('c');
+      }
+      if (!await p.waitFor(on ? `${commenting} && !!${TOOLS}` : `!${commenting}`, 5000)) {
+        await shot('fail-comments-' + on);
+        assert.fail(`comment mode did not turn ${on ? 'on' : 'off'}`);
+      }
+    };
+    /**
+     * Closes the open comment card with its close button, and goes back to the tools. `n`: a thread just posted. The
+     * board opens its card once the post's answer is back, a moment after `comments.json` has the thread: its card is
+     * waited for and closed, so it does not open over the next case's drawing.
+     */
+    const closeCard = async n => {
+      const close = `${deep('button')}.find(b => b.getAttribute('aria-label') === 'Close' && b.getRootNode() !== ${TOOLS})`;
+      if (n !== undefined && !await p.waitFor(`${deep('[data-comment-card]')}.some(card => /#${n}(?!\\d)/.test(card.textContent))`, 6000)) {
+        await shot(`fail-card-${n}`);
+        assert.fail(`the card of #${n} did not open after its post`);
+      }
+      if (await p.evaluate(`!!${close}`)) await clickOn(close);
+      assert.ok(await p.waitFor(`!${close}`, 3000), 'the card stayed open');
+      await setComments(true);
+      await clickOn(toolButton('Comment'));
+    };
+    /**
+     * The view and the tools as each case below expects them, whatever the case before left: the camera at (-100, -100)
+     * and 100%, no toolbar menu open, comment mode on with the Comment tool.
+     */
+    const atRest = async () => {
+      await camera(-100, -100, 1);
+      const menuOpen = `${deep('[role="menu"]')}.some(menu => menu.getBoundingClientRect().height > 0)`;
+      if (await p.evaluate(menuOpen)) {
+        await key('Escape');
+        assert.ok(await p.waitFor(`!${menuOpen}`, 3000), 'a toolbar menu stayed open');
+      }
+      await setComments(true);
+    };
+    /** Fails unless a press at the board point reaches the board, not a pin, a card, a menu or the toolbar. */
+    const clearAt = async (x, y) => assertClearStart(p, await onBoard(x, y));
+    const pin = n => `${deep('[data-comment-number]')}.find(el => el.getAttribute('data-comment-number') === '${n}')`;
+    const picture = message => readPng(fs.readFileSync(path.join(board, '_comments', message.id, message.annotation.picture.file)));
+
+    it('takes the board tools\' place, takes the tool keys, and gives back the board tool that was in hand', async () => {
+      await p.evaluate(`document.querySelector('.wb-surface').focus(); 1`);
+      await key('h');
+      assert.ok(await p.waitFor(`(${boardPressed}).startsWith('Hand')`, 3000), `the hand is not in hand: ${await p.evaluate(boardPressed)}`);
+      await setComments(true);
+      assert.equal(await p.evaluate(`!!${boardTools}`), false, 'the board tools show beside the annotation tools');
+      const names = await p.evaluate(toolNames);
+      for (const name of ['Comment', 'Pen', 'Shapes', 'Text', 'Close']) assert.ok(names.includes(name), `${name} missing from ${names}`);
+      for (const name of ['Undo', 'Write comment']) assert.equal(names.includes(name), false, `${name} shows before anything is drawn`);
+      assert.equal(await p.evaluate(toolPressed), 'Comment');
+      await shot('toolbar-resting-light');
+      await key('p');
+      assert.equal(await p.evaluate(toolPressed), 'Pen');
+      await key('p');
+      assert.equal(await p.evaluate(toolPressed), 'Comment', 'P again puts the pen down');
+      await key('r');
+      assert.equal(await p.evaluate(toolPressed), 'Rectangle');
+      await key('a');
+      assert.equal(await p.evaluate(toolPressed), 'Arrow');
+      await key('v');
+      assert.equal(await p.evaluate(toolPressed), 'Comment');
+      // With nothing drawn or selected, Escape ends comment mode, and the hand is back.
+      await key('Escape');
+      assert.ok(await p.waitFor(`!${commenting} && !!${boardTools}`, 4000), 'Escape left comment mode on');
+      assert.ok((await p.evaluate(boardPressed)).startsWith('Hand'), `the board tool is now ${await p.evaluate(boardPressed)}`);
+      await key('v');
+      // At a narrow window the toolbar fits, over the board and clear of the zoom bar.
+      const fits = `(() => { const r = ${TOOLS}.querySelector('[data-annotate-tools]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.top > innerHeight / 2; })()`;
+      await p.cdp('Emulation.setDeviceMetricsOverride', { width: 420, height: 760, deviceScaleFactor: 1, mobile: false });
+      try {
+        await setComments(true);
+        assert.ok(await p.waitFor(fits, 4000), 'the toolbar does not fit a narrow window');
+        await shot('toolbar-resting-narrow-light');
+        await p.evaluate(`document.documentElement.dataset.theme = 'dark'; 1`);
+        await shot('toolbar-resting-narrow-dark');
+        await p.evaluate(`delete document.documentElement.dataset.theme; 1`);
+      } finally {
+        await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+      }
+      assert.ok(await p.waitFor(fits, 4000));
+      await camera(-100, -100, 1);
+    });
+
+    it('draws a box round an item and an arrow to it, selects, undoes, moves and resizes them', async () => {
+      await setComments(true);
+      await key('r');
+      assert.equal(await p.evaluate(toolPressed), 'Rectangle');
+      // Round "Box" (400, 200, 200×120).
+      await dragOnBoard([380, 180], [620, 340]);
+      assert.equal(await p.evaluate(toolPressed), 'Comment', 'the tool goes back to pick with the box selected');
+      const names = await p.evaluate(toolNames);
+      for (const name of ['Ink color', 'Line width', 'Undo', 'Redo', 'Clear all', 'Write comment']) assert.ok(names.includes(name), `${name} missing from ${names}`);
+      assert.ok(await inkAt(380, 220), 'no box drawn');
+      await shot('mark-selected-light');
+      await undo();
+      assert.equal(await inkAt(380, 220), false, 'undo left the box');
+      await redo();
+      assert.ok(await inkAt(380, 220), 'redo did not bring the box back');
+      // Select it by its edge, move it 20 left, then pull its bottom-right corner 30 right and 20 down.
+      await p.click(...await onBoard(380, 220));
+      await dragOnBoard([380, 220], [360, 220]);
+      assert.ok(await inkAt(360, 220), 'the box did not move');
+      assert.equal(await inkAt(380, 220), false, 'the box stayed');
+      await dragOnBoard([600, 340], [630, 360]);
+      assert.ok(await inkAt(630, 300), 'the box did not grow');
+      // Escape drops the selection and keeps comment mode on; the board's own selection is untouched.
+      await key('Escape');
+      assert.ok(await p.evaluate(commenting));
+      assert.deepEqual(await p.evaluate('window.__openArtifactsWhiteboard.state().selection'), []);
+      // An arrow from the note into the box.
+      await key('a');
+      await dragOnBoard([150, 300], [420, 300]);
+      assert.equal(await p.evaluate(toolPressed), 'Comment');
+      assert.ok(await inkAt(250, 300), 'no arrow');
+      // Nothing was added to the board.
+      assert.deepEqual(fs.readdirSync(path.join(board, 'db/elements')).sort(), Object.keys(elements).map(id => id + '.json').sort());
+    });
+
+    it('types a text label and stamps steps that number themselves again after a delete', async () => {
+      await key('t');
+      await p.click(...await onBoard(700, 150));
+      assert.ok(await p.waitFor(`${deep('[data-annotate-text-field]')}.length === 1`, 4000), 'no text field');
+      await p.type('Bigger');
+      await shot('text-editor-light');
+      await key('Enter', { meta: mac, ctrl: !mac });
+      assert.ok(await p.waitFor(`${deep('[data-annotate-text-field]')}.length === 0`, 4000), 'the label was not committed');
+      assert.equal(await p.evaluate(toolPressed), 'Comment', 'a typed label leaves the pick tool');
+      await clickOn(toolButton('Shapes'));
+      await clickOn(`${deep('[role="menuitemcheckbox"]')}.find(item => item.textContent.includes('Step'))`);
+      assert.ok(await p.waitFor(`!${deep('[role="menu"]')}.some(menu => menu.getBoundingClientRect().height > 0)`, 3000), 'the shapes menu stayed open');
+      assert.equal(await p.evaluate(toolPressed), 'Step');
+      await p.click(...await onBoard(700, 260));
+      await p.click(...await onBoard(760, 260));
+      await key('v');
+      await p.click(...await onBoard(700, 260));
+      await key('Delete');
+      await shot('marks-every-kind-light');
+      await p.evaluate(`document.documentElement.dataset.theme = 'dark'; 1`);
+      await shot('marks-every-kind-dark');
+      await p.evaluate(`delete document.documentElement.dataset.theme; 1`);
+    });
+
+    let first;
+    it('posts the marks with the words, and keeps them with the comment in board units naming the box', async () => {
+      await clickOn(toolButton('Write comment'));
+      assert.ok(await p.waitFor(`${marksLine}?.includes('4 marks')`, 4000), `marks line: ${await p.evaluate(marksLine)}`);
+      // The composer sits beside the marks, not on them.
+      const card = await p.evaluate(`(() => { const r = ${deep('[data-comment-card]')}[0]?.getBoundingClientRect(); return r && { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })()`);
+      const [left, top] = await onBoard(360, 180);
+      const [right, bottom] = await onBoard(630, 360);
+      assert.ok(card && (card.left >= right || card.right <= left || card.top >= bottom || card.bottom <= top), `the composer covers the marks: ${JSON.stringify({ card, left, top, right, bottom })}`);
+      await shot('composer-beside-marks-light');
+      await p.type('Make the box bigger');
+      await key('Enter');
+      assert.ok(await until(() => threadWith('Make the box bigger'), 10000), 'not posted');
+      first = threadWith('Make the box bigger');
+      const message = first.messages[0];
+      const annotation = message.annotation;
+      assert.ok(annotation, 'no annotation');
+      assert.deepEqual(annotation.space, { kind: 'board', unit: 'units', at: { page: 'p1' } });
+      assert.ok(annotation.frame.w > 0 && annotation.frame.h > 0);
+      assert.deepEqual(annotation.marks.map(m => m.kind), ['rect', 'arrow', 'text', 'step']);
+      const index = id => annotation.targets.findIndex(t => t.id === id);
+      assert.deepEqual(annotation.targets[index('box')], { id: 'box', kind: 'shape', label: 'Box', bounds: [400, 200, 200, 120] });
+      assert.equal(annotation.targets[index('n1')].label, 'Ship it');
+      const [rect, arrow, text, step] = annotation.marks;
+      assert.ok(rect.covers?.includes(index('box')), JSON.stringify(rect));
+      assert.equal(arrow.from, index('n1'), JSON.stringify({ arrow, targets: annotation.targets }));
+      assert.equal(arrow.to, index('box'), JSON.stringify({ arrow, targets: annotation.targets }));
+      near(rect.x1, 360, 1);
+      near(rect.y1, 180, 1);
+      near(rect.x2, 630, 1);
+      near(rect.y2, 360, 1);
+      assert.equal(text.text, 'Bigger');
+      near(text.x, 700, 2);
+      assert.equal(step.value, '1');
+      near(step.x, 760, 2);
+      // The connector between the two is named for its ends.
+      const connector = annotation.targets.find(t => t.id === 'a1');
+      if (connector) assert.match(connector.label ?? '', /Ship it → Box/);
+      // Where the comment is, for the agent.
+      assert.equal(first.location.space.kind, 'board');
+      assert.ok(first.location.target?.id, JSON.stringify(first.location));
+      // The picture: the box and the marks, nothing of the board's chrome, within the limits; and its thumbnail.
+      const folder = path.join(board, '_comments', message.id);
+      const png = picture(message);
+      assert.deepEqual([png.width, png.height], [annotation.picture.width, annotation.picture.height]);
+      assert.ok(Math.max(png.width, png.height) <= 1600);
+      const red = pixelsLike(png, [224, 49, 49]);
+      assert.ok(red && red.n > 100, 'no marks in the picture');
+      const middle = png.pixel(Math.round((red.x1 + red.x2) / 2), Math.round((red.y1 + red.y2) / 2));
+      assert.ok(middle.some(v => v < 200) && !(middle[0] > 180 && middle[1] < 110), `the box is not inside the marks in the picture: ${middle}`);
+      assert.equal(fs.readFileSync(path.join(folder, 'thumb.webp')).subarray(0, 4).toString(), 'RIFF');
+      // Marks are comment data: the board's files are as they were.
+      assert.deepEqual(fs.readdirSync(path.join(board, 'db/elements')).sort(), Object.keys(elements).map(id => id + '.json').sort());
+      if (shots) fs.copyFileSync(path.join(folder, annotation.picture.file), path.join(shots, 'stored-marked-1.png'));
+    });
+
+    it('numbers the pins, redraws the marks while their thread is open, and keeps numbers after a resolve', async () => {
+      assert.ok(await p.waitFor(`!!${pin(first.n)}`, 4000), 'no numbered pin');
+      await shot('card-with-marks-light');
+      // A plain comment on the note in the section, numbered next.
+      await closeCard();
+      await atRest();
+      await clearAt(120, 760);
+      await p.click(...await onBoard(120, 760));
+      if (!await p.waitFor(`!!${composerField}`, 4000)) {
+        await shot('fail-plain');
+        assert.fail(`no composer on the note: ${await p.evaluate(`[${commenting}, ${toolPressed === '' ? 0 : 1}, document.activeElement?.className]`)}`);
+      }
+      await p.type('Plain words');
+      await key('Enter');
+      assert.ok(await until(() => threadWith('Plain words'), 10000), `not posted: ${JSON.stringify(threads().map(t => t.messages.map(m => m.text)))}`);
+      const plain = threadWith('Plain words');
+      assert.deepEqual(plain.location.target, { id: 'n2', kind: 'note', label: 'Maybe', bounds: [40, 680, 160, 120] });
+      assert.equal(plain.n, first.n + 1);
+      assert.equal(plain.messages[0].annotation, undefined);
+      await closeCard();
+      // Opening the first thread draws its marks; closing it hides them.
+      assert.equal(await inkAt(360, 220), false, 'marks show with no thread open');
+      await clickOn(pin(first.n));
+      assert.ok(await until(() => inkAt(360, 220), 4000), 'the open thread shows no marks');
+      const card = `${deep('*')}.find(el => el.textContent.trim().startsWith('You') && el.textContent.includes('#${first.n}'))`;
+      assert.ok(await p.evaluate(`!!${card}`), `the card does not say #${first.n}`);
+      await closeCard();
+      assert.ok(await until(async () => !(await inkAt(360, 220)), 4000), 'the marks stayed after closing');
+      await shot('numbered-pins-light');
+      await clickOn(pin(first.n));
+      await clickOn(named('Resolve'));
+      assert.ok(await until(() => threadWith('Make the box bigger').status === 'resolved', 8000), 'not resolved');
+      assert.equal(threadWith('Plain words').n, first.n + 1);
+      await closeCard();
+    });
+
+    let boxThread;
+    it('keeps marks round the box with the box, follows it when someone moves it, and shows the picture once it is gone', async () => {
+      await atRest();
+      await key('r');
+      assert.equal(await p.evaluate(toolPressed), 'Rectangle');
+      await clearAt(390, 190);
+      await dragOnBoard([390, 190], [610, 330]);
+      await clickOn(toolButton('Write comment'));
+      assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+      await key('Enter');
+      assert.ok(await until(() => threads().find(t => t.messages[0]?.text === '' && t.messages[0]?.annotation), 10000), 'marks alone were not posted');
+      boxThread = threads().find(t => t.messages[0]?.text === '' && t.messages[0]?.annotation);
+      assert.equal(boxThread.location.target.id, 'box', JSON.stringify(boxThread.location));
+      assert.equal(boxThread.label, 'Shape "Box"');
+      // Someone moves the box 400 right in its file while the thread is open: the marks go with it.
+      fs.writeFileSync(path.join(board, 'db/elements/box.json'), JSON.stringify({ ...elements.box, x: 800 }));
+      assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0]?.x === 800`, 8000), 'the move did not reach the page');
+      assert.ok(await until(() => inkAt(790, 250), 4000), 'the marks did not follow the box');
+      assert.equal(await inkAt(390, 250), false);
+      await closeCard();
+      // Gone: a faded pin where the marks were opens a card with the picture as it was posted, and says so.
+      fs.rmSync(path.join(board, 'db/elements/box.json'));
+      try {
+        assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0] === null`, 8000), 'the box is still on the board');
+        await clickOn(pin(boxThread.n));
+        assert.ok(await p.waitFor(`${deep('[data-annotation-picture] img')}.length === 1`, 6000), 'no picture in the card');
+        assert.match(await p.evaluate(`${deep('[data-annotation-picture] figcaption')}[0].textContent`), /changed/);
+        await shot('fallback-picture-light');
+        await closeCard();
+      } finally {
+        fs.writeFileSync(path.join(board, 'db/elements/box.json'), JSON.stringify(elements.box));
+      }
+      assert.ok(await p.waitFor(`window.__openArtifactsWhiteboard.elements(['box'])[0]?.x === 400`, 8000));
+    });
+
+    it('adds marks to a comment on an item and keeps the item as its place', async () => {
+      await atRest();
+      await clickOn(toolButton('Comment'));
+      await clearAt(100, 320);
+      await p.click(...await onBoard(100, 320));
+      assert.ok(await p.waitFor(`${marksLine}?.includes('Add marks')`, 4000), 'no Add marks');
+      await clickOn(named('Add marks'));
+      await key('o');
+      await dragOnBoard([-40, 380], [120, 460]);
+      await clickOn(toolButton('Write comment'));
+      assert.ok(await p.waitFor(`${marksLine}?.includes('1 mark')`, 4000));
+      await p.type('About the note');
+      await key('Enter');
+      assert.ok(await until(() => threadWith('About the note'), 10000));
+      const thread = threadWith('About the note');
+      assert.equal(thread.location.target.id, 'n1');
+      assert.equal(thread.messages[0].annotation.marks[0].kind, 'ellipse');
+      await closeCard();
+    });
+
+    it('asks before leaving with marks that are not posted, from Close, Escape and a board tool key', async () => {
+      await atRest();
+      await key('r');
+      await clearAt(800, 500);
+      await dragOnBoard([800, 500], [900, 560]);
+      const question = `${deep('[data-annotate-discard]')}[0]`;
+      // A board tool's key asks, and the board tool waits.
+      await key('n');
+      assert.ok(await p.waitFor(`!!${question}`, 4000), 'a board tool key left with the marks');
+      await clickOn(named('Keep editing'));
+      assert.ok(await p.waitFor(`!${question} && ${commenting}`, 4000));
+      assert.ok(await inkAt(800, 530), 'Keep editing lost the marks');
+      assert.equal(await p.evaluate(`(${boardPressed})`), '', 'the note tool was picked');
+      await clickOn(toolButton('Close'));
+      assert.ok(await p.waitFor(`!!${question}`, 4000), 'no question');
+      await clickOn(named('Keep editing'));
+      assert.ok(await p.evaluate(commenting));
+      await clickOn(toolButton('Close'));
+      await clickOn(named('Discard'));
+      assert.ok(await p.waitFor(`!${commenting} && !!${boardTools}`, 4000), 'Discard left comment mode on');
+      await setComments(true);
+      assert.equal((await p.evaluate(toolNames)).includes('Write comment'), false, 'the marks came back');
+    });
+
+    it('offers to try again or post without a picture when the picture cannot be taken', async () => {
+      const encode = 'HTMLCanvasElement.prototype';
+      await p.evaluate(`${encode}.__toBlob = ${encode}.toBlob; ${encode}.toBlob = function (done) { setTimeout(() => done(null)); }; 1`);
+      try {
+        await atRest();
+        await key('r');
+        await clearAt(800, 500);
+        await dragOnBoard([800, 500], [900, 560]);
+        await clickOn(toolButton('Write comment'));
+        await p.type('Picture refused');
+        await key('Enter');
+        assert.ok(await p.waitFor(`!!${named('Try again')}`, 8000), 'no Try again');
+        await p.evaluate(`${encode}.toBlob = ${encode}.__toBlob; 1`);
+        await clickOn(named('Try again'));
+        assert.ok(await until(() => threadWith('Picture refused')?.messages[0].annotation?.picture, 10000), 'Try again did not post the picture');
+        await p.evaluate(`${encode}.toBlob = function () {}; 1`);
+        await closeCard();
+        await key('r');
+        await clearAt(1000, 500);
+        await dragOnBoard([1000, 500], [1100, 560]);
+        await clickOn(toolButton('Write comment'));
+        await p.type('Picture stuck');
+        await key('Enter');
+        assert.ok(await p.waitFor(`!!${named('Post without picture')}`, 10000), 'no Post without picture after the wait');
+        await clickOn(named('Post without picture'));
+        assert.ok(await until(() => threadWith('Picture stuck'), 10000));
+        const stuck = threadWith('Picture stuck').messages[0];
+        assert.equal(stuck.annotation?.marks.length, 1);
+        assert.equal(stuck.annotation.picture, undefined);
+        assert.equal(fs.existsSync(path.join(board, '_comments', stuck.id)), false);
+      } finally {
+        await p.evaluate(`${encode}.toBlob = ${encode}.__toBlob ?? ${encode}.toBlob; 1`);
+      }
+      await closeCard();
+    });
+
+    it('sends the agent the number, the box, the marks naming the item and the picture', { timeout: 60000 }, async () => {
+      const waiter = await run.start(['wait', board, '--timeout', '60'], { firstLine: false });
+      try {
+        assert.ok(await until(() => fs.existsSync(path.join(board, '_agent', 'waiting')), 10000), 'the agent is not waiting');
+        await atRest();
+        await key('r');
+        await clearAt(-20, 180);
+        await dragOnBoard([-20, 180], [220, 380]);
+        await clickOn(toolButton('Write comment'));
+        const box = `${deep('[role="checkbox"]')}[0]`;
+        assert.ok(await p.waitFor(`!!${box}`, 6000), 'no Send to Agent');
+        if ((await p.evaluate(`${box}.getAttribute('aria-checked')`)) !== 'true') await clickOn(box);
+        await p.type('Say it louder');
+        await key('Enter');
+        const { code } = await Promise.race([waiter.exited, new Promise(resolve => setTimeout(() => resolve({ code: 'timeout' }), 20000))]);
+        const text = waiter.stdout();
+        assert.equal(code, 0, text + waiter.stderr());
+        const thread = threadWith('Say it louder');
+        assert.match(text, new RegExp(`Comment: #${thread.n}\\b`));
+        assert.match(text, /Target box: x [-\d.]+, y [-\d.]+, w [\d.]+, h [\d.]+, in board units/);
+        assert.match(text, /Marks \(1\)[^\n]*\n {2}1\. [^\n]*box[^\n]*around[^\n]*"Ship it"/);
+        const file = /Picture: (.+)/.exec(text)?.[1]?.trim();
+        assert.ok(file && fs.existsSync(file), `no picture file: ${file}`);
+        if (shots) fs.copyFileSync(file, path.join(shots, 'stored-marked-2.png'));
+      } finally {
+        waiter.child.kill();
+      }
+      const { threads: read } = await run.json(['comments', board, '--json']);
+      assert.equal(read.find(t => t.messages.some(m => m.text === 'Say it louder')).messages[0].annotation.marks[0].kind, 'rect');
+      await closeCard(threadWith('Say it louder').n);
+    });
+
+    for (const [zoom, cam, ratio] of [[1, [-140, -60], 1], [4, [380, 180], 1], [0.1, [-1000, -800], 2], [4, [420, 210], 2]]) {
+      it(`keeps a box drawn at ${zoom * 100}% (camera ${cam}, ${ratio}× pixels) where the pointer was, and its picture in line`, async () => {
+        await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: ratio, mobile: false });
+        try {
+          assert.ok(await p.waitFor(`devicePixelRatio === ${ratio}`, 3000), `the window is not at ${ratio}×`);
+          await camera(cam[0], cam[1], zoom);
+          // No card open and no marks left by a case before.
+          await closeCard();
+          if (await p.evaluate(`(${toolButton('Write comment')})?.getAttribute('aria-disabled') === null`)) {
+            await shot('fail-marks-left');
+            assert.fail('marks from an earlier case are still drawn and not posted');
+          }
+          await key('r');
+          assert.ok(await p.waitFor(`${toolPressed} === 'Rectangle'`, 3000), `R took ${await p.evaluate(toolPressed)}, not the box`);
+          // Far apart at 10%: from the note to the one far away. A press on a pin (an earlier case's thread) opens that
+          // thread rather than drawing: the box starts clear of them.
+          const [from, to] = await clearDrag(p, (zoom < 1 ? await onBoard(-40, 160) : [600, 300]).map(Math.round), (zoom < 1 ? await onBoard(6260, 3200) : [760, 420]).map(Math.round));
+          await drag(from, to);
+          await drawnAt(p, `[...document.querySelectorAll('.wb-annotate-layer canvas')]`, ratio, async () => {
+            await shot(`fail-no-box-${zoom}-${ratio}`);
+            return `tool ${await p.evaluate(toolPressed)}, cards ${await p.evaluate(`${deep('[data-comment-card]')}.length`)}, at the start ${await pressLandsOn(p, from)}`;
+          });
+          const [x1, y1] = await toBoard(from);
+          const [x2, y2] = await toBoard(to);
+          await clickOn(toolButton('Write comment'));
+          const words = `Drawn at ${zoom} ${ratio} ${cam}`;
+          await p.type(words);
+          await key('Enter');
+          assert.ok(await until(() => threadWith(words), 10000), 'not posted');
+          const posted = threadWith(words);
+          const message = posted.messages[0];
+          const [rect] = message.annotation.marks;
+          const slack = zoom >= 1 ? 1 : 1 / zoom;
+          near(rect.x1, x1, slack);
+          near(rect.y1, y1, slack);
+          near(rect.x2, x2, slack);
+          near(rect.y2, y2, slack);
+          // The picture: at most 1600 on its longest side, the box where the marks put it (80 screen pixels round them).
+          const png = picture(message);
+          assert.ok(Math.max(png.width, png.height) <= 1600, `picture ${png.width}×${png.height}`);
+          const half = rect.width / 2;
+          const frame = message.annotation.frame;
+          const pad = 80 / zoom;
+          const left = Math.min(frame.x, rect.x1 - half) - pad;
+          const top = Math.min(frame.y, rect.y1 - half) - pad;
+          const right = Math.max(frame.x + frame.w, rect.x2 + half) + pad;
+          const scale = png.width / (right - left);
+          const red = pixelsLike(png, [224, 49, 49]);
+          assert.ok(red, 'no marks in the picture');
+          near(red.x1, (rect.x1 - half - left) * scale, 3);
+          near(red.y1, (rect.y1 - half - top) * scale, 3);
+          if (zoom < 1) {
+            // Far apart and zoomed out, the far note still shows in the picture.
+            const sample = png.pixel(Math.round((6100 - left) * scale), Math.round((3080 - top) * scale));
+            assert.ok(sample.some(v => v < 235), `white where the far note should be: ${sample}`);
+            const pink = pixelsLike(png, sample, 10);
+            assert.ok(pink && pink.n > 20, 'the far note is not in the picture');
+            if (shots) await shot('zoomed-out-marks-light');
+          }
+          await closeCard(posted.n);
+        } finally {
+          await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+        }
+      });
+    }
+
+    it('ends with the board as it was and no problems in the page', async () => {
+      await setComments(false);
+      assert.deepEqual(fs.readdirSync(path.join(board, 'db/elements')).sort(), Object.keys(elements).map(id => id + '.json').sort());
+      assert.deepEqual(p.problems, []);
+    });
+    it('reaches the annotation tools, Write comment and the comment field with the keyboard, and goes back', async () => {
+      await setComments(true);
+      const doc = 'document';
+      const seen = await walkAnnotateKeys(p, { doc, frame: null, artifact: `${doc}.querySelector('.wb-surface')` });
+      if (process.env.E2E_ANNOTATE_KEYS) console.log('annotate keys', JSON.stringify(seen));
+    });
+  });
 });
+
+/** A PNG's size and pixels (8-bit RGB or RGBA, not interlaced, as a canvas encodes it). */
+function readPng(bytes) {
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'not a PNG');
+  let at = 8, width = 0, height = 0, channels = 0;
+  const data = [];
+  while (at < bytes.length) {
+    const length = bytes.readUInt32BE(at);
+    const kind = bytes.toString('latin1', at + 4, at + 8);
+    const body = bytes.subarray(at + 8, at + 8 + length);
+    if (kind === 'IHDR') {
+      width = body.readUInt32BE(0);
+      height = body.readUInt32BE(4);
+      assert.equal(body[8], 8, 'bit depth');
+      assert.equal(body[12], 0, 'interlaced');
+      channels = { 2: 3, 6: 4 }[body[9]];
+      assert.ok(channels, `colour type ${body[9]}`);
+    } else if (kind === 'IDAT') data.push(body);
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  const out = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const value = raw[y * (stride + 1) + 1 + x];
+      const a = x >= channels ? out[y * stride + x - channels] : 0;
+      const b = y > 0 ? out[(y - 1) * stride + x] : 0;
+      const c = x >= channels && y > 0 ? out[(y - 1) * stride + x - channels] : 0;
+      const p = a + b - c;
+      const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
+      out[y * stride + x] = (value + [0, a, b, (a + b) >> 1, paeth][filter]) & 255;
+    }
+  }
+  return { width, height, pixel: (x, y) => [...out.subarray(y * stride + x * channels, y * stride + x * channels + 3)] };
+}
+
+/** The box of the pixels in a PNG close to a colour (null when there are none). */
+function pixelsLike(png, [r, g, b], within = 40) {
+  let box = null;
+  for (let y = 0; y < png.height; y++) {
+    for (let x = 0; x < png.width; x++) {
+      const [pr, pg, pb] = png.pixel(x, y);
+      if (Math.abs(pr - r) + Math.abs(pg - g) + Math.abs(pb - b) > within) continue;
+      box = box ? { x1: Math.min(box.x1, x), y1: Math.min(box.y1, y), x2: Math.max(box.x2, x), y2: Math.max(box.y2, y), n: box.n + 1 } : { x1: x, y1: y, x2: x, y2: y, n: 1 };
+    }
+  }
+  return box;
+}

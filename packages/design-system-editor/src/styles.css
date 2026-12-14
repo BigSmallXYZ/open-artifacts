@@ -111,9 +111,13 @@ body {
  */
 main[data-commenting],
 main[data-commenting] * {
-  cursor: var(--comment-cursor) !important;
+  cursor: var(--annotate-cursor, var(--comment-cursor)) !important;
 }
-main[data-commenting] [data-comment-item]:hover:not(:has([data-comment-item]:hover)) {
+/* With a drawing tool in hand (services/annotate.ts), presses draw: no item is outlined. */
+main[data-commenting][data-annotate-drawing] * {
+  cursor: var(--annotate-cursor, crosshair) !important;
+}
+main[data-commenting]:not([data-annotate-drawing]) [data-comment-item]:hover:not(:has([data-comment-item]:hover)) {
   outline: 2px solid color-mix(in srgb, var(--color-warning) 80%, transparent);
   outline-offset: 2px;
 }

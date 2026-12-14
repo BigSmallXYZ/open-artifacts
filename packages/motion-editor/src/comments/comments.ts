@@ -3,18 +3,21 @@
  * a point (or box) of the frame, or a stretch of the timeline (`anchor-place.ts`).
  *
  * Comment mode (the Comments button, the Shell's, or C) pauses the film and makes clicks on the picture place
- * comments; R marks the start of a stretch and Enter comments on it (or on the middle of the frame). Esc leaves.
+ * comments; R marks the start of a stretch and Enter comments on it (or on the middle of the frame). Its toolbar draws
+ * marks on the frame on show, posted with a comment (comments/annotate.ts). Esc leaves, asking first about marks not
+ * posted.
  */
 
 import { create } from 'zustand';
 import { toast } from '@openartifactsai/ui';
-import { canSendComment, createComments, openMessageCount } from '@openartifactsai/editor-kit';
+import { canSendComment, createComments, openMessageCount, type AnnotateTool, type CommentsController } from '@openartifactsai/editor-kit';
 import {
   ANCHOR_ROOT,
   decodeAnimationAnchor,
   describeAnimationAnchor,
   encodeAnimationAnchor,
   decodeInk,
+  floorToFrame,
   inkMarks,
   inkWords,
   makeRangeCommentAnchor,
@@ -33,7 +36,9 @@ import { selectDuration, useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { useWorking } from '../stores/working.ts';
 import { useVersions } from '../versions/store.ts';
+import { motionAnnotate, motionPlace, readFrameTargets, startFrameTargets } from './annotate.ts';
 import { FILM_ANCHOR, filmMomentOf, pointAnchorAt, revealTime, type VideoAnchor } from './anchor-place.ts';
+import { frameTimecodeOf, markedLabel } from './marking.ts';
 import { inCurrentView, showCommentView } from './view.ts';
 import * as words from './words.ts';
 
@@ -52,10 +57,35 @@ const quotedDrafts = new WeakMap<CommentAnchor, { text: string; part: QuotedPart
 function described(anchor: CommentAnchor): { label: string; detail: string } {
   const place = describedPlace(anchor);
   const quote = quotedDrafts.get(anchor);
-  return quote === undefined ? place : withQuotedPart(place, quote.text, quote.part);
+  const said = quote === undefined ? place : withQuotedPart(place, quote.text, quote.part);
+  return { ...said, label: markedLabel(said.label, markedTimecode(anchor)) };
 }
 
-/** Where a comment points: in the version and ratio it was made in, and what was drawn. */
+/**
+ * The timecode of the frame a comment's marks were drawn on: the marks being written when they are on this moment's
+ * frame, else those posted with a thread on this anchor; `null` without marks.
+ */
+function markedTimecode(anchor: CommentAnchor): string | null {
+  if (anchor.kind !== 'point') return null;
+  const tools = filmComments.annotate;
+  if (!tools) return null;
+  const state = tools.store.getState();
+  if (tools.pending() && state.space) {
+    const at = state.space.at;
+    const fps = typeof at?.fps === 'number' ? at.fps : 0;
+    const played = revealTime(anchor, clock());
+    if (typeof at?.frame === 'number' && fps > 0 && Math.floor(played * fps + 1e-6) === at.frame) return frameTimecodeOf(state.space);
+  }
+  const key = encodeAnimationAnchor(anchor);
+  for (const thread of useComments.getState().threads) {
+    if (thread.anchor !== key) continue;
+    const timecode = frameTimecodeOf(tools.annotationOf(thread)?.annotation.space);
+    if (timecode) return timecode;
+  }
+  return null;
+}
+
+/** Where a comment points: in the version and ratio it was made in, and what was drawn with the old pen (kept in the anchor). */
 function describedPlace(anchor: CommentAnchor): { label: string; detail: string } {
   const said = describeAnimationAnchor(anchor, clock(), versionOrder(useVersions.getState().versions));
   if (anchor.kind !== 'point' || anchor.box === undefined || anchor.ink === undefined) return said;
@@ -66,7 +96,7 @@ function describedPlace(anchor: CommentAnchor): { label: string; detail: string 
   return { label: said.label, detail: withInkWords(said.detail, inkWords(marks, drawn.picture), MOST_DETAIL_BYTES) };
 }
 
-export const filmComments = createComments<VideoAnchor>({
+export const filmComments: CommentsController<VideoAnchor> = createComments<VideoAnchor>({
   notify: (message) => toast.add(message),
   parse: (text) => decodeAnimationAnchor(text) ?? FILM_ANCHOR,
   serialize: (anchor) => (anchor.kind === 'film' ? ANCHOR_ROOT : encodeAnimationAnchor(anchor)),
@@ -78,10 +108,11 @@ export const filmComments = createComments<VideoAnchor>({
     const total = useFilm.getState().meta === null ? null : selectDuration(useFilm.getState());
     return total !== null && revealTime(anchor, clock()) > total + 0.05 ? 'orphaned' : 'ok';
   },
+  // A thread opens on its frame, paused: the frame its marks were drawn on, else the one its moment is in.
   reveal: (anchor) => {
     pause();
     showCommentView(anchor);
-    seekTo(revealTime(anchor, clock()));
+    seekTo(markedFrame(anchor) ?? floorToFrame(revealTime(anchor, clock()), useFilm.getState().meta?.fps ?? 30));
   },
   canComment: () => maybeSession()?.canComment ?? false,
   canSendToAgent: () => canSendComment(maybeSession(), useWorking.getState()),
@@ -97,7 +128,26 @@ export const filmComments = createComments<VideoAnchor>({
   // The whole animation: no pin, no moment; written from the "All comments" panel.
   wholeArtifact: () => FILM_ANCHOR,
   parksDrafts: true,
+  // The moment, and the thing or area, in the shape every type shares.
+  place: (anchor) => motionPlace(anchor),
+  // Comment mode draws on the frame on show (comments/annotate.ts).
+  annotate: motionAnnotate(
+    () => filmComments.annotate?.pending() ?? false,
+    () => filmComments.annotate?.clear(),
+    () => filmComments.annotate?.setTool('pick'),
+  ),
 });
+
+/** The start (seconds as played) of the frame a thread with this anchor was marked on, when one was. */
+function markedFrame(anchor: VideoAnchor): number | null {
+  const key = filmComments.adapter.serialize(anchor);
+  for (const thread of useComments.getState().threads) {
+    if (thread.anchor !== key) continue;
+    const at = filmComments.annotate?.annotationOf(thread)?.annotation.space.at;
+    if (typeof at?.frame === 'number' && typeof at.fps === 'number' && at.fps > 0) return at.frame / at.fps;
+  }
+  return null;
+}
 
 export const useComments = filmComments.store;
 
@@ -109,11 +159,20 @@ let pressedOnAt = Number.NEGATIVE_INFINITY;
 /** A press this recent turned comment mode on. */
 const PRESS_MS = 1000;
 
-/** Turns comment mode on or off (on only for someone who may comment); `pressed`: by the Comment button or its keys. */
-export function setCommentMode(on: boolean, pressed = false): void {
+/**
+ * Turns comment mode on or off (on only for someone who may comment); `pressed`: by the Comment button or its keys.
+ * Off goes through the annotation tools, which ask first about marks not posted.
+ */
+export function setCommentMode(on: boolean, pressed = false, tool?: AnnotateTool): void {
   if (on && !filmComments.canComment()) return;
   if (on && pressed) pressedOnAt = performance.now();
+  const tools = filmComments.annotate;
+  if (!on && tools && useComments.getState().on) {
+    tools.requestClose();
+    return;
+  }
   useComments.getState().setOn(on);
+  if (on && tool) tools?.setTool(tool);
 }
 
 /** Comment mode was just turned on by the Comment button or its keys. */
@@ -149,8 +208,9 @@ export function toggleRangeMark(): void {
   useRangeMark.setState({ from: from === null ? usePlayback.getState().time : null });
 }
 
-/** Enter: comments on the marked stretch up to now, or on the middle of the frame now. */
+/** Enter: comments on the marks drawn, else on the marked stretch up to now, else on the middle of the frame now. */
 export function commentHere(): void {
+  if (filmComments.annotate?.marks().length) return filmComments.annotate.writeComment();
   const now = usePlayback.getState().time;
   const { from } = useRangeMark.getState();
   useRangeMark.setState({ from: null });
@@ -172,7 +232,7 @@ export function commentOnStretch(from: number, to: number): void {
 
 function reportToShell(): void {
   const { available, on, listOpen, threads } = useComments.getState();
-  setShellReport({ comments: { available, on, open: listOpen, count: openMessageCount(threads), pageButton: false } });
+  setShellReport({ comments: { available, on, open: listOpen, count: openMessageCount(threads), pageButton: false, ...(filmComments.annotate ? { annotate: true } : {}) } });
 }
 
 /** Starts comments: loads the threads (the `?comment=` thread opens) and follows the Shell's commands. */
@@ -180,9 +240,11 @@ export function startComments(): () => void {
   const capability = maybeSession()?.comments ?? null;
   const open = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('comment');
   void filmComments.start(capability, open);
-  const stops: (() => void)[] = [() => filmComments.stop()];
+  const stops: (() => void)[] = [() => filmComments.stop(), startFrameTargets()];
   stops.push(
     useComments.subscribe((state, previous) => {
+      // A comment begun on the picture names what is there: the frame's things are read while it is written.
+      if (state.draft !== previous.draft && state.draft !== null && state.draft.kind === 'point') readFrameTargets();
       if (state.on !== previous.on) {
         document.documentElement.toggleAttribute(MODE_ATTR, state.on);
         document.documentElement.toggleAttribute(HOST_MODE_ATTR, state.on);
@@ -194,7 +256,7 @@ export function startComments(): () => void {
   );
   stops.push(
     onShellCommand((command) => {
-      if (command.cmd === 'comments_mode') setCommentMode(command.on ?? !useComments.getState().on);
+      if (command.cmd === 'comments_mode') setCommentMode(command.on ?? (command.tool ? true : !useComments.getState().on), false, command.tool);
       else if (command.cmd === 'comments_list') useComments.getState().setListOpen(command.open ?? !useComments.getState().listOpen);
     }),
   );
