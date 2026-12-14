@@ -14,7 +14,7 @@ import { APP, alive, cleanEnv, daemonState, freePort, leftovers, makeProfile, RU
  */
 const SAME_DEVTOOLS_PORT = process.platform === 'win32' ? "the daemon holds the first app's DevTools port, which the restarted app needs" : false;
 
-test('root launcher: React/CSS hot updates, Electron restarts only when asked, runtime updates without an app restart, and cleanup', { timeout: 480_000, skip: SAME_DEVTOOLS_PORT }, async () => {
+test('root launcher: React/CSS hot updates, Electron restarts only when asked, runtime updates without an app restart, and cleanup', { timeout: 1_200_000, skip: SAME_DEVTOOLS_PORT }, async () => {
   const repo = resolve(APP, '../..');
   const profile = makeProfile('oa-desktop-dev-');
   const port = await freePort();
@@ -42,8 +42,8 @@ const root = document.createElement('div'); document.body.append(root); createRo
   const logged = (text: string) => logs.join('').split(text).length - 1;
   // The launcher's terminal: `r` and Enter asks for the restart it never does by itself.
   const restart = () => child.stdin.write('r\n');
-  // Native macOS CI takes over two minutes to build all editors before the launcher is ready.
-  const waitReady = async (count: number) => assert.ok(await until(() => readyCount() >= count, 180_000), logs.join('').slice(-8000));
+  // Native macOS CI can take over three minutes to build all editors before the launcher is ready.
+  const waitReady = async (count: number) => assert.ok(await until(() => readyCount() >= count, 300_000), logs.join('').slice(-8000));
   const connect = async () => {
     connection.current?.close();
     const cdp = connection.current = await connectCdp(debug);
@@ -109,7 +109,7 @@ const root = document.createElement('div'); document.body.append(root); createRo
     assert.deepEqual(await page.evaluate(`desktop.open(${JSON.stringify(doc.id)})`), { ok: true, id: doc.id });
     assert.ok(await page.waitFor(`desktop.state().then(s => s.tabs.find(t => t.id === ${JSON.stringify(doc.id)})?.status === 'ready')`, 30_000), 'the doc tab did not open after the restart');
     writeFileSync(typeProbe, 'Latest local runtime fixture\n');
-    assert.ok(await until(() => logged('Runtime updated: the daemon restarted') >= 1, 180_000), logs.join('').slice(-8000));
+    assert.ok(await until(() => logged('Runtime updated: the daemon restarted') >= 1, 300_000), logs.join('').slice(-8000));
     assert.equal(readyCount(), 2, 'a runtime change restarted Electron');
     const updated = daemonState(profile);
     assert.ok(updated);
