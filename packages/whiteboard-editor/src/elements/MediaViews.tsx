@@ -148,7 +148,7 @@ export const ImageView = memo(function ImageView({ element }: { element: ImageEl
     element.video !== undefined ? (
       <BoardVideo id={element.id} src={resolveAssetUrl(element.video)} poster={src} crop={crop} />
     ) : (
-      <img src={src} alt="" draggable={false} style={crop} {...(painted !== undefined ? { onError: () => dropKept(painted) } : {})} />
+      <img loading={plain ? undefined : 'lazy'} src={src} alt="" draggable={false} style={crop} {...(painted !== undefined ? { onError: () => dropKept(painted) } : {})} />
     );
   const target = element.href !== undefined ? boardLinkTarget(element.href) : undefined;
   const alt = imageAltText(element);

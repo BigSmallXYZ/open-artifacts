@@ -5212,6 +5212,29 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         .map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(board, 'db/elements', f), 'utf8'))]));
       return { board, url: opened + '?open_artifacts_bench=1', saved, stop: () => run.run(['stop', board]) };
     };
+    // #156: following a link to one picture fetched other pictures across the board.
+    it('defers distant pictures until the camera moves to them', async () => {
+      const board = await openBoard('whiteboard-distant-pictures', {
+        near: { type: 'image', x: 0, y: 0, w: 240, h: 160, src: '_blob/' + pictureId },
+        far: { type: 'image', x: 12000, y: 0, w: 240, h: 160, src: '_blob/' + otherPicture },
+      }, { picture: true });
+      const p = await browser.load(board.url + '#element=near', { ready });
+      try {
+        assert.ok(await p.waitFor("document.querySelector('#wb-near img')?.naturalWidth === 2"));
+        assert.ok(![...p.urls].some(url => url.endsWith('/_blob/' + otherPicture)), 'the distant picture was requested on open');
+        await p.evaluate("location.hash = '#element=far'; 1");
+        assert.ok(await p.waitFor(`(() => {
+          const img = document.querySelector('#wb-far img');
+          const box = img?.getBoundingClientRect();
+          return img?.naturalWidth === 2 && box.left > 0 && box.right < innerWidth;
+        })()`), 'the linked picture loads in view');
+        assert.deepEqual(p.problems, []);
+      } finally {
+        await p.close();
+        await board.stop();
+      }
+    });
+
     // Dispatches drag events carrying these files at a point of the page: `png` files are drawn, `gif` is a 1×1 GIF over 2 MB, the rest are filler bytes.
     const fileDrag = (p, at, files, { alt = false, types = ['dragenter', 'dragover', 'drop'] } = {}) => p.evaluate(`(async () => {
       const made = await Promise.all(${JSON.stringify(files)}.map(async f => {
