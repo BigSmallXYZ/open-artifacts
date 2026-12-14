@@ -423,7 +423,7 @@ real private-key signing probe and explicit cleanup. On Windows, `package.ts` pa
 portable ZIP and a Squirrel.Windows installer (`windows-distribution.ts`, unsigned); the app answers the installer's
 `--squirrel-*` starts (shortcuts made or removed, then quit) before anything else (`src/squirrel.ts`). Desktop and
 runtime versions agree. `desktop-release.yml` builds on native macOS arm64 and on Windows x64 and tests each package.
-The 0.27.0 manual retry uses a pinned pair of Windows test fixes during development checks only. The release build
+The 0.27.0 and 0.28.0 manual retries use pinned Windows and macOS test fixes during development checks only. The release build
 requires a clean checkout of the tag. Its publisher (`scripts/release.ts`) validates tag/source/signer and hashes and uploads only public
 ZIP/DMG/checksums/report/update feed (plus the 0.19.x apps' ZIP and feed) and the Windows installer/ZIP/checksums/report
 to an independent `desktop-v*` GitHub Release,
