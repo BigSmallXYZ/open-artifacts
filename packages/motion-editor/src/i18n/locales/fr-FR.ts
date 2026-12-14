@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Continuer à modifier',
   'Drawing layer': 'Calque de dessin',
   'Text label': 'Étiquette de texte',
-  'Mark': 'Marquer',
+  'Add marks': 'Ajouter des marques',
   'Marks · {1}': 'Marques · {1}',
   'Taking the picture…': 'Prise de l’image…',
   'Couldn’t take the picture of your marks.': 'Impossible de prendre l’image de vos marques.',

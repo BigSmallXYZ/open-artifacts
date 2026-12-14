@@ -1,6 +1,6 @@
 /**
- * The picture posted with an annotated comment: what it shows (the anchor's box and the marks' bounds, with 80 screen
- * pixels round them), at what scale (screen resolution, the longest side at most 1600 pixels), the marks drawn on the
+ * The picture posted with an annotated comment: what it shows (what was in view when it was posted, and the anchor's box
+ * and the marks' bounds with 80 screen pixels round them where they reach past it), at what scale (screen resolution, the longest side at most 1600 pixels), the marks drawn on the
  * editor's picture of the content, a 320-pixel-wide thumbnail, and the base64 the host takes.
  *
  * The maths is pure; {@link composePicture} needs a browser (canvas, `createImageBitmap`).
@@ -16,14 +16,17 @@ export const PICTURE_PAD = 80;
 export const PICTURE_TIMEOUT_MS = 3000;
 
 /**
- * The box (space units) a picture shows: the anchor's box and the marks' bounds together, `PICTURE_PAD` screen pixels
- * round them (`zoom`: screen pixels per unit), kept inside `bounds` when the space has them.
+ * The box (space units) a picture shows: what was in view (`view`), so the marks come with what they are about and what
+ * is round them, as the person saw it; and the anchor's box and the marks' bounds with `PICTURE_PAD` screen pixels round
+ * them (`zoom`: screen pixels per unit), where they reach past the view or there is none. Kept inside `bounds` when the
+ * space has them.
  */
-export function pictureBox(anchor: AnnotationBox | null, marks: AnnotationBox | null, zoom: number, bounds: AnnotationBox | null = null): AnnotationBox | null {
+export function pictureBox(anchor: AnnotationBox | null, marks: AnnotationBox | null, zoom: number, bounds: AnnotationBox | null = null, view: AnnotationBox | null = null): AnnotationBox | null {
   const core = anchor && marks ? unionBox(anchor, marks) : (anchor ?? marks);
   if (!core) return null;
   const pad = PICTURE_PAD / (zoom || 1);
-  let box = { x: core.x - pad, y: core.y - pad, w: core.w + 2 * pad, h: core.h + 2 * pad };
+  const padded = { x: core.x - pad, y: core.y - pad, w: core.w + 2 * pad, h: core.h + 2 * pad };
+  let box = view && view.w > 0 && view.h > 0 ? unionBox(view, padded) : padded;
   if (bounds) {
     const left = Math.max(box.x, bounds.x);
     const top = Math.max(box.y, bounds.y);

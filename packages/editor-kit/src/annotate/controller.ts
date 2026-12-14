@@ -237,7 +237,7 @@ export interface AnnotateController<A> {
 
   /** Opens the composer for the marks: on the element it began on, else on the marks' own anchor. */
   writeComment(): void;
-  /** Hides the composer and goes back to marking (the composer's "Mark"). */
+  /** Hides the composer and goes back to marking (the composer's "Add marks"). */
   keepMarking(): void;
   /** Ends comment mode, asking first when marks or the composer's words are not posted. */
   requestClose(): void;
@@ -301,7 +301,7 @@ export function createAnnotate<A>(comments: CommentsController<A>, surface: Anno
   let measure: MeasureText = roughMeasure;
   /** The layer's size (px), as the layer last told it. */
   let layer = { width: 0, height: 0 };
-  /** The element a comment was begun on, kept while marking (the composer's "Mark"). */
+  /** The element a comment was begun on, kept while marking (the composer's "Add marks"). */
   let base: A | null = null;
   /** A post waiting on a picture that could not be taken. */
   let waiting: { anchor: A; text: string; options: MessageOptions | undefined; input: CommentAnnotationInput } | null = null;
@@ -480,7 +480,8 @@ export function createAnnotate<A>(comments: CommentsController<A>, surface: Anno
   /** The picture of the marks on the content: within 3 seconds, or it throws. */
   const takePicture = async (input: CommentAnnotationInput): Promise<CommentAnnotationInput['picture']> => {
     const cam = camera();
-    const box = pictureBox(input.frame.w > 0 || input.frame.h > 0 ? input.frame : null, marksBounds(input.marks, measure), cam.zoom, bounds());
+    // What is in view, with the marks and what they are on: the picture is what the person saw, not the marks alone.
+    const box = pictureBox(input.frame.w > 0 || input.frame.h > 0 ? input.frame : null, marksBounds(input.marks, measure), cam.zoom, bounds(), visibleBox());
     if (!box || box.w <= 0 || box.h <= 0) throw new Error('Nothing to take a picture of.');
     const ratio = typeof globalThis.devicePixelRatio === 'number' ? globalThis.devicePixelRatio : 1;
     const scale = pictureScale(box, cam.zoom, ratio);

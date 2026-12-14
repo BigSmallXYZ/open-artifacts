@@ -6745,12 +6745,12 @@ describe(`${TYPE} in Chrome: comment marks`, { skip: skip() || chromeSkip() }, (
     await key('Home');
     await key('End', { shift: true });
     await tap(buttonNamed('Comment'), 'the selection bar\'s Comment');
-    assert.ok(await page.waitFor(doc(`${markButton} === 'Mark'`), 4000), `no Mark button: ${await inDoc(markButton)}`);
+    assert.ok(await page.waitFor(doc(`${markButton} === 'Add marks'`), 4000), `no Add marks button: ${await inDoc(markButton)}`);
     await assertMarkInHeader({ run: inDoc, deep, header: '[data-comment-header]' });
     await shot('composer-mark-light');
     assert.ok(await page.waitFor(doc(`document.activeElement === ${field}`), 3000), `the composer does not have the keyboard: ${await inDoc('document.activeElement?.outerHTML.slice(0, 120)')}`);
     await page.type('About the bus');
-    await tap(named('Mark'));
+    await tap(named('Add marks'));
     assert.ok(await page.waitFor(doc(`!${field}`), 3000), 'the composer stays while marking');
     const bus = await wordsOf('The bus');
     assert.ok(await page.waitFor(doc(`(${toolPressed}) === 'Pen'`), 3000), `Mark did not take up the pen: ${await inDoc(toolPressed)}`);

@@ -5835,9 +5835,9 @@ describe('slides comment marks', { skip: skipFor('slides') || browserSkip }, () 
   it('adds marks to a comment on an element and keeps the element as its place', async () => {
     const heading = await wordsOf('h1');
     await shell.click(...await onSlide(heading.x + 10, heading.y + heading.h / 2));
-    assert.ok(await shell.waitFor(`${markButton} === 'Mark'`, 4000), 'no Mark button');
+    assert.ok(await shell.waitFor(`${markButton} === 'Add marks'`, 4000), 'no Add marks button');
     await assertMarkInHeader({ run: expr => shell.evaluate(expr), deep });
-    await clickOn(named('Mark'));
+    await clickOn(named('Add marks'));
     await key('o');
     await dragOnSlide([1300, 200], [1600, 400]);
     await clickOn(toolButton('Write comment'));

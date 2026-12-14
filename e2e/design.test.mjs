@@ -5661,7 +5661,7 @@ class Component extends DCLogic { ${logic} }
         // A plain comment on the line below stores its place too, and is numbered next.
         const line = await k.wordsOf('Main.dc.html', 'p');
         await shell.click(...await k.onBoard('Main.dc.html', line.x + line.w - 20, line.y + line.h / 2));
-        assert.ok(await shell.waitFor(`${k.markButton} === 'Mark'`, 4000), 'no composer on the line');
+        assert.ok(await shell.waitFor(`${k.markButton} === 'Add marks'`, 4000), 'no composer on the line');
         await shell.type('Plain words');
         await k.key('Enter');
         assert.ok(await until(() => k.threadWith('Plain words'), 10000), 'the plain comment was not posted');
@@ -5763,9 +5763,9 @@ class Component extends DCLogic { ${logic} }
         // A comment on the title, with marks added from its composer: its place stays the title.
         const title = await k.wordsOf('Main.dc.html', 'h1');
         await shell.click(...await k.onBoard('Main.dc.html', title.x + 10, title.y + title.h / 2));
-        assert.ok(await shell.waitFor(`${k.markButton} === 'Mark'`, 4000), 'no Mark button');
+        assert.ok(await shell.waitFor(`${k.markButton} === 'Add marks'`, 4000), 'no Add marks button');
         await assertMarkInHeader({ run: expr => shell.evaluate(expr), deep: k.deep });
-        await k.clickOn(k.named('Mark'));
+        await k.clickOn(k.named('Add marks'));
         await k.key('o');
         await k.dragOn('Main.dc.html', [560, 40], [820, 200]);
         await k.clickOn(k.toolButton('Write comment'));

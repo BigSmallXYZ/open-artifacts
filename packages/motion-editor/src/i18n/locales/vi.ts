@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Tiếp tục chỉnh sửa',
   'Drawing layer': 'Lớp vẽ',
   'Text label': 'Nhãn văn bản',
-  'Mark': 'Đánh dấu',
+  'Add marks': 'Thêm dấu',
   'Marks · {1}': 'Dấu · {1}',
   'Taking the picture…': 'Đang chụp ảnh…',
   'Couldn’t take the picture of your marks.': 'Không thể chụp ảnh các dấu của bạn.',

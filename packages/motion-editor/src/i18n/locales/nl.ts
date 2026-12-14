@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Blijven bewerken',
   'Drawing layer': 'Tekenlaag',
   'Text label': 'Tekstlabel',
-  'Mark': 'Markeren',
+  'Add marks': 'Markeringen toevoegen',
   'Marks · {1}': 'Markeringen · {1}',
   'Taking the picture…': 'Afbeelding maken…',
   'Couldn’t take the picture of your marks.': 'Kon geen afbeelding van je markeringen maken.',

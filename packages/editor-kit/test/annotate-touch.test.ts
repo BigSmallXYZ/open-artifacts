@@ -103,6 +103,18 @@ describe('the picture', () => {
     assert.equal(pictureBox(null, null, 1), null);
   });
 
+  it('shows what was in view, reaching past it only for the anchor and the marks', () => {
+    const view = { x: 0, y: 0, w: 1440, h: 900 };
+    // Marks in the middle of the view: the whole view, not the marks alone.
+    assert.deepEqual(pictureBox(null, { x: 600, y: 400, w: 50, h: 20 }, 1, null, view), view);
+    // A mark past the view's right edge: the view and the mark with its room.
+    assert.deepEqual(pictureBox(null, { x: 1400, y: 100, w: 100, h: 20 }, 1, null, view), { x: 0, y: 0, w: 1500 + PICTURE_PAD, h: 900 });
+    // Cut to the bounds (a slide): the view never shows past the space.
+    assert.deepEqual(pictureBox({ x: 100, y: 100, w: 10, h: 10 }, null, 1, { x: 0, y: 0, w: 1920, h: 1080 }, { x: -200, y: -50, w: 2400, h: 1200 }), { x: 0, y: 0, w: 1920, h: 1080 });
+    // An empty view is no view.
+    assert.deepEqual(pictureBox(null, { x: 100, y: 100, w: 10, h: 10 }, 1, null, { x: 0, y: 0, w: 0, h: 0 }), { x: 20, y: 20, w: 170, h: 170 });
+  });
+
   it('is cut to the space’s bounds', () => {
     assert.deepEqual(pictureBox({ x: 10, y: 10, w: 100, h: 100 }, null, 1, { x: 0, y: 0, w: 1600, h: 900 }), { x: 0, y: 0, w: 190, h: 190 });
   });

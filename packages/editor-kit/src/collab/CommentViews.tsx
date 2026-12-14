@@ -1426,11 +1426,11 @@ function ComposerBody<A>({ comments, agent, anchor, onCancel }: CommentComposerP
   );
 }
 
-/** The composer's "Mark" (with marks, "Marks · 3"), at the right of its header: it goes back to marking. */
+/** The composer's "Add marks" (with marks, "Marks · 3"), at the right of its header: it goes back to marking. */
 function MarkButton<A>({ annotate, count }: { annotate: NonNullable<CommentsController<A>['annotate']>; count: number }): ReactNode {
   return (
-    <Button variant="ghost" data-comment-mark="" data-marks={count} className="-my-xs shrink-0" icon="Pen" onClick={() => annotate.keepMarking()}>
-      {count === 0 ? annotateWord('mark') : annotateWord('markCount', count)}
+    <Button variant="ghost" data-comment-mark="" data-marks={count} className="-my-xs shrink-0" icon={<Icon name="Pen" size="sm" className="me-1 inline-flex" />} onClick={() => annotate.keepMarking()}>
+      {count === 0 ? annotateWord('addMarks') : annotateWord('markCount', count)}
     </Button>
   );
 }

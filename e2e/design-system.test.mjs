@@ -3906,16 +3906,19 @@ describe('design-system comment marks', { skip: skipFor('design-system') || (bro
     assert.equal(first.location.target.label, 'color.ink #2b2118');
     assert.equal(first.location.space.at.section, 'colors');
     assert.deepEqual(JSON.parse(first.anchor), { kind: 'token', family: 'color', name: 'ink' });
-    // The picture: the swatch and the marks, within the limits, without the hover outline or a pin; and its thumbnail.
+    // The picture: what was in view with the swatch and the marks, within the limits, without the hover outline or a pin; and its thumbnail.
     const folder = path.join(root, '_comments', message.id);
     const png = picture(message);
     assert.deepEqual([png.width, png.height], [annotation.picture.width, annotation.picture.height]);
     assert.ok(Math.max(png.width, png.height) <= 1600);
     const red = pixelsLike(png, [224, 49, 49]);
     assert.ok(red && red.n > 100, 'no marks in the picture');
-    const ink = pixelsLike(png, [43, 33, 24], 12);
-    assert.ok(ink && ink.n > 400, 'the ink swatch is not in the picture');
+    // The page round them is in the picture too (it shows what was in view), its text in the same ink: the swatch is
+    // the solid block of ink inside the marks.
+    const ink = pixelsLike(png, [43, 33, 24], 12, red);
+    assert.ok(ink && ink.n > 400, `the ink swatch is not inside the box in the picture: ${JSON.stringify({ ink, red })}`);
     assert.ok(ink.x1 > red.x1 && ink.x2 < red.x2, `the swatch is not inside the box in the picture: ${JSON.stringify({ ink, red })}`);
+    assert.ok(red.x2 - red.x1 < png.width * 0.8 || red.y2 - red.y1 < png.height * 0.6, `the picture is cut to the marks: ${JSON.stringify({ red, width: png.width, height: png.height })}`);
     assert.ok(pixelsLike(png, [243, 236, 227], 12)?.n > 400, 'the dark theme\'s swatch is not in the picture');
     assert.equal(pixelsLike(png, [174, 115, 3], 20), null, 'the comment outline is in the picture');
     assert.equal(fs.readFileSync(path.join(folder, 'thumb.webp')).subarray(0, 4).toString(), 'RIFF');
@@ -4091,9 +4094,9 @@ describe('design-system comment marks', { skip: skipFor('design-system') || (bro
     await bring('[data-system-section="typography"] [data-comment-part="sample"]');
     const sample = await boxOn('typography', '[data-system-section="typography"] [data-comment-part="sample"]');
     await p.click(...await onPage('typography', sample.x + 20, sample.y + sample.h / 2));
-    assert.ok(await p.waitFor(`${markButton} === 'Mark'`, 4000), `no Mark button: ${await p.evaluate(markButton)}`);
+    assert.ok(await p.waitFor(`${markButton} === 'Add marks'`, 4000), `no Add marks button: ${await p.evaluate(markButton)}`);
     await assertMarkInHeader({ run: expr => p.evaluate(expr), deep: deep });
-    await click(named('Mark'));
+    await click(named('Add marks'));
     await key('o');
     await dragOnPage('typography', [sample.x - 8, sample.y - 8], [sample.x + Math.min(sample.w, 300) + 8, sample.y + sample.h + 8]);
     await click(toolButton('Write comment'));

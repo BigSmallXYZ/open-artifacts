@@ -9,15 +9,15 @@ import { Composer, EDITORS_ONLY_SEND_BOX, type SendBoxSpec, useAssignBox } from 
 import { annotate, keepMarking, marksWaiting, postWithMarks } from './marks.ts';
 import { agentNeedsEditAccess, canAskAgent, rememberSend, rememberedSend, setCommentUi, useCommentUi } from './store.ts';
 
-/** "Mark" (with marks, "Marks · 3") at the right of the card's header: it hides the composer and takes up the pen. */
+/** "Add marks" (with marks, "Marks · 3") at the right of the card's header: it hides the composer and takes up the pen. */
 function MarkButton(): ReactNode {
   annotate.store(state => state.history);
   if (!annotate.ready()) return null;
   const count = annotate.marks().length;
   return (
-    <ChromeButton className="h-6 shrink-0 gap-1 px-2 text-[12px]" data-comment-mark="" data-marks={count} onMouseDown={event => event.preventDefault()} onClick={keepMarking}>
-      <PenLine aria-hidden="true" className="size-3.5" />
-      {count === 0 ? annotateWord('mark') : annotateWord('markCount', count)}
+    <ChromeButton className="h-6 shrink-0 gap-1.5 px-2 text-[12px]" data-comment-mark="" data-marks={count} onMouseDown={event => event.preventDefault()} onClick={keepMarking}>
+      <PenLine aria-hidden="true" className="size-3" />
+      {count === 0 ? annotateWord('addMarks') : annotateWord('markCount', count)}
     </ChromeButton>
   );
 }

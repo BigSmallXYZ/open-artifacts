@@ -55,7 +55,7 @@ export interface CommentComposerProps {
   mentions?: MentionsSpec;
   /** It may be sent without words (a comment with marks). */
   allowEmpty?: boolean;
-  /** At the right of the context line (the "Mark" button of a comment that can have marks). */
+  /** At the right of the context line (the "Add marks" button of a comment that can have marks). */
   contextAction?: ReactNode;
   /** Drawn between the context line and the text (what goes with the comment: its picture being taken). */
   extra?: ReactNode;

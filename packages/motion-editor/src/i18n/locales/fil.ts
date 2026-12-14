@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Magpatuloy sa pag-edit',
   'Drawing layer': 'Layer ng pagguhit',
   'Text label': 'Label ng teksto',
-  'Mark': 'Markahan',
+  'Add marks': 'Magdagdag ng mga marka',
   'Marks · {1}': 'Mga marka · {1}',
   'Taking the picture…': 'Kinukunan ang larawan…',
   'Couldn’t take the picture of your marks.': 'Hindi makuhanan ng larawan ang iyong mga marka.',

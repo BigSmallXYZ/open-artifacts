@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Продовжити редагування',
   'Drawing layer': 'Шар малювання',
   'Text label': 'Текстова мітка',
-  'Mark': 'Позначити',
+  'Add marks': 'Додати позначки',
   'Marks · {1}': 'Позначки · {1}',
   'Taking the picture…': 'Робимо знімок…',
   'Couldn’t take the picture of your marks.': 'Не вдалося зробити знімок ваших позначок.',

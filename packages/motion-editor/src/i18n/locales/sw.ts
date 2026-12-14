@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Endelea kuhariri',
   'Drawing layer': 'Safu ya mchoro',
   'Text label': 'Lebo ya maandishi',
-  'Mark': 'Weka alama',
+  'Add marks': 'Ongeza alama',
   'Marks · {1}': 'Alama · {1}',
   'Taking the picture…': 'Inapiga picha…',
   'Couldn’t take the picture of your marks.': 'Imeshindwa kupiga picha ya alama zako.',

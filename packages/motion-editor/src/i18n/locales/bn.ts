@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'সম্পাদনা চালিয়ে যান',
   'Drawing layer': 'আঁকার স্তর',
   'Text label': 'লেখার লেবেল',
-  'Mark': 'চিহ্ন দিন',
+  'Add marks': 'চিহ্ন যোগ করুন',
   'Marks · {1}': 'চিহ্ন · {1}',
   'Taking the picture…': 'ছবি তোলা হচ্ছে…',
   'Couldn’t take the picture of your marks.': 'আপনার চিহ্নগুলোর ছবি তোলা যায়নি।',

@@ -3602,9 +3602,9 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
   it('adds marks to a comment on the total and keeps the table as its place', T, async () => {
     const table = await boxOn('#counts table');
     await p.click(...await onPage(table.x + 40, table.y + 50));
-    assert.ok(await p.waitFor(`${markButton} === 'Mark'`, 4000), 'no Mark button');
+    assert.ok(await p.waitFor(`${markButton} === 'Add marks'`, 4000), 'no Add marks button');
     await assertMarkInHeader({ run: expr => p.evaluate(expr), deep: deep });
-    await click(named('Mark'));
+    await click(named('Add marks'));
     await key('o');
     await dragOnPage([table.x - 16, table.y + 30], [table.x + table.w + 16, table.y + 110]);
     await click(toolButton('Write comment'));
@@ -3753,6 +3753,16 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
         const [x1, y1] = await toPage(from);
         const [x2, y2] = await toPage(to);
         const rootBox = await p.evaluate(`JSON.stringify(document.getElementById('dash-root').getBoundingClientRect())`);
+        // What shows of the dashboard, in page pixels: its scroller, less the Ask box's room (8 px above it).
+        const view = await p.evaluate(`(() => {
+          const o = document.getElementById('dash-root').getBoundingClientRect();
+          const content = document.querySelector('[data-dash-content]');
+          const r = content.getBoundingClientRect();
+          const top = r.top + content.clientTop;
+          const ask = document.querySelector('.dash-ask-box')?.getBoundingClientRect();
+          const bottom = ask && ask.height > 0 ? Math.min(top + content.clientHeight, ask.top - 8) : top + content.clientHeight;
+          return { x: r.left + content.clientLeft - o.left, y: top - o.top, w: content.clientWidth, h: bottom - top };
+        })()`);
         await click(toolButton('Write comment'));
         const words = `Drawn at ${ratio} ${scrolled}`;
         await p.type(words);
@@ -3768,9 +3778,10 @@ describe(`${TYPE} comment marks`, { skip: skip() || browserSkip }, () => {
         assert.ok(Math.max(png.width, png.height) <= 1600, `picture ${png.width}×${png.height}`);
         const half = rect.width / 2;
         const frame = message.annotation.frame;
-        const left = Math.min(frame.x, rect.x1 - half) - 80;
-        const top = Math.min(frame.y, rect.y1 - half) - 80;
-        const right = Math.max(frame.x + frame.w, rect.x2 + half) + 80;
+        // What was in view, and the marks with 80 px round them where they reach past it.
+        const left = Math.min(view.x, Math.min(frame.x, rect.x1 - half) - 80);
+        const top = Math.min(view.y, Math.min(frame.y, rect.y1 - half) - 80);
+        const right = Math.max(view.x + view.w, Math.max(frame.x + frame.w, rect.x2 + half) + 80);
         const scale = png.width / (right - left);
         const red = pixelsLike(png, [224, 49, 49]);
         assert.ok(red, 'no marks in the picture');

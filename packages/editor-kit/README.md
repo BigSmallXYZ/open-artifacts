@@ -152,7 +152,8 @@ numbers the rest again. A pen click leaves a dot. A stroke belongs to the pointe
 fingers are ignored, and a cancelled pointer keeps the stroke or shape as far as it got (a move goes back). The layer
 is a Tab stop (`role="application"`) with `touch-action: none`; keyboard actions, undo and redo are read out with
 where the mark is. The marks are posted with the comment as `annotation` (in the artifact's own space, with what they
-touch), with a picture of the place and a thumbnail; the agent also reads them in words in `detail`.
+touch), with a picture of what was in view (reaching past it for the anchor and the marks, cut to the space's
+bounds) and a thumbnail; the agent also reads them in words in `detail`.
 
 Close (or the editor's Comment button, through `requestClose`) with marks or words not posted asks first, its title
 and line naming what would go: "Discard your marks?", "Discard your comment?" or "Discard your marks and words?".
@@ -205,12 +206,12 @@ const comments = createComments<Anchor>({
 
 `createCollab` reports `comments.annotate: true`, takes the Shell's `comments_mode` `tool`, and routes the keys (with
 `repeat`) and Escape (a press, then the selection, then the composer, the card, and the mode, which asks before marks not posted are
-dropped). The composer's header has a pen button at the right of what the comment is on: "Mark" with no marks, "Marks · 3" with
+dropped). The composer's header has a pen button at the right of what the comment is on: "Add marks" with no marks, "Marks · 3" with
 some; either goes back to marking. When the picture could not be taken it shows "Try again" and "Post without picture".
 In a card every message with marks shows its thumbnail as an attachment (`AnnotationAttachment`), which opens the full
 picture; while the thread is open its marks are also drawn on the artifact again, unless its place changed shape by more
 than 25% or is gone, when a line under the picture says the place may have changed. The comment list shows the
-thumbnail. The feature's words are one noun and verb, "mark": "Mark", "Marks · 3", "Marking tools".
+thumbnail. The feature's words share one noun, "mark": "Add marks", "Marks · 3", "Marking tools".
 
 The words are in `ANNOTATE_WORDS`: an editor's language test adds `Object.values(ANNOTATE_WORDS)` to the kit's labels,
 and its locales translate them.

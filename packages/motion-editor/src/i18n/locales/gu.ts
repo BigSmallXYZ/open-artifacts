@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'સંપાદન ચાલુ રાખો',
   'Drawing layer': 'ડ્રોઇંગ લેયર',
   'Text label': 'લખાણ લેબલ',
-  'Mark': 'નિશાન કરો',
+  'Add marks': 'નિશાન ઉમેરો',
   'Marks · {1}': 'નિશાન · {1}',
   'Taking the picture…': 'ચિત્ર લેવાઈ રહ્યું છે…',
   'Couldn’t take the picture of your marks.': 'તમારા નિશાનનું ચિત્ર લઈ શકાયું નથી.',

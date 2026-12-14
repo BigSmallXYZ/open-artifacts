@@ -10389,13 +10389,15 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       // Where the comment is, for the agent.
       assert.equal(first.location.space.kind, 'board');
       assert.ok(first.location.target?.id, JSON.stringify(first.location));
-      // The picture: the box and the marks, nothing of the board's chrome, within the limits; and its thumbnail.
+      // The picture: what was in view with the box and the marks, nothing of the board's chrome, within the limits; and its thumbnail.
       const folder = path.join(board, '_comments', message.id);
       const png = picture(message);
       assert.deepEqual([png.width, png.height], [annotation.picture.width, annotation.picture.height]);
       assert.ok(Math.max(png.width, png.height) <= 1600);
       const red = pixelsLike(png, [224, 49, 49]);
       assert.ok(red && red.n > 100, 'no marks in the picture');
+      // What was in view, not the marks alone: they take a part of the picture, with the board round them.
+      assert.ok(red.x2 - red.x1 < png.width * 0.6 && red.y2 - red.y1 < png.height * 0.6, `the picture is cut to the marks: marks ${red.x2 - red.x1}×${red.y2 - red.y1} of ${png.width}×${png.height}`);
       const middle = png.pixel(Math.round((red.x1 + red.x2) / 2), Math.round((red.y1 + red.y2) / 2));
       assert.ok(middle.some(v => v < 200) && !(middle[0] > 180 && middle[1] < 110), `the box is not inside the marks in the picture: ${middle}`);
       assert.equal(fs.readFileSync(path.join(folder, 'thumb.webp')).subarray(0, 4).toString(), 'RIFF');
@@ -10492,10 +10494,10 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await clickOn(toolButton('Comment'));
       await clearAt(100, 320);
       await p.click(...await onBoard(100, 320));
-      assert.ok(await p.waitFor(`${markButton} === 'Mark'`, 4000), 'no Mark button');
+      assert.ok(await p.waitFor(`${markButton} === 'Add marks'`, 4000), 'no Add marks button');
       await assertMarkInHeader({ run: expr => p.evaluate(expr), deep: deep });
       await shot('composer-mark-light');
-      await clickOn(named('Mark'));
+      await clickOn(named('Add marks'));
       await key('o');
       await dragOnBoard([-40, 380], [120, 460]);
       await clickOn(toolButton('Write comment'));
@@ -10629,6 +10631,10 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
           });
           const [x1, y1] = await toBoard(from);
           const [x2, y2] = await toBoard(to);
+          // What shows of the board: the marks layer, in board units.
+          const layer = await p.evaluate(`(r => [r.left, r.top, r.right, r.bottom])(document.querySelector('.wb-annotate-layer').getBoundingClientRect())`);
+          const [viewLeft, viewTop] = await toBoard([layer[0], layer[1]]);
+          const [viewRight] = await toBoard([layer[2], layer[3]]);
           await clickOn(toolButton('Write comment'));
           const words = `Drawn at ${zoom} ${ratio} ${cam}`;
           await p.type(words);
@@ -10642,15 +10648,16 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
           near(rect.y1, y1, slack);
           near(rect.x2, x2, slack);
           near(rect.y2, y2, slack);
-          // The picture: at most 1600 on its longest side, the box where the marks put it (80 screen pixels round them).
+          // The picture: at most 1600 on its longest side, showing what was in view and the marks with 80 screen pixels
+          // round them where they reach past it; the box where the marks put it.
           const png = picture(message);
           assert.ok(Math.max(png.width, png.height) <= 1600, `picture ${png.width}×${png.height}`);
           const half = rect.width / 2;
           const frame = message.annotation.frame;
           const pad = 80 / zoom;
-          const left = Math.min(frame.x, rect.x1 - half) - pad;
-          const top = Math.min(frame.y, rect.y1 - half) - pad;
-          const right = Math.max(frame.x + frame.w, rect.x2 + half) + pad;
+          const left = Math.min(viewLeft, Math.min(frame.x, rect.x1 - half) - pad);
+          const top = Math.min(viewTop, Math.min(frame.y, rect.y1 - half) - pad);
+          const right = Math.max(viewRight, Math.max(frame.x + frame.w, rect.x2 + half) + pad);
           const scale = png.width / (right - left);
           const red = pixelsLike(png, [224, 49, 49]);
           assert.ok(red, 'no marks in the picture');

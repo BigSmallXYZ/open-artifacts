@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Düzenlemeye devam et',
   'Drawing layer': 'Çizim katmanı',
   'Text label': 'Metin etiketi',
-  'Mark': 'İşaretle',
+  'Add marks': 'İşaret ekle',
   'Marks · {1}': 'İşaretler · {1}',
   'Taking the picture…': 'Resim çekiliyor…',
   'Couldn’t take the picture of your marks.': 'İşaretlerinizin resmi çekilemedi.',

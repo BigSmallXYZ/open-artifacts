@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Продолжить редактирование',
   'Drawing layer': 'Слой рисунка',
   'Text label': 'Текстовая метка',
-  'Mark': 'Пометить',
+  'Add marks': 'Добавить пометки',
   'Marks · {1}': 'Пометки · {1}',
   'Taking the picture…': 'Делаем снимок…',
   'Couldn’t take the picture of your marks.': 'Не удалось сделать снимок ваших пометок.',

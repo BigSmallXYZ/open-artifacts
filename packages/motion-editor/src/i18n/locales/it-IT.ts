@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Continua a modificare',
   'Drawing layer': 'Livello di disegno',
   'Text label': 'Etichetta di testo',
-  'Mark': 'Segna',
+  'Add marks': 'Aggiungi segni',
   'Marks · {1}': 'Segni · {1}',
   'Taking the picture…': 'Scatto dell’immagine…',
   'Couldn’t take the picture of your marks.': 'Impossibile scattare l’immagine dei tuoi segni.',

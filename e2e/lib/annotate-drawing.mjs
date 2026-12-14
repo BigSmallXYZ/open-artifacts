@@ -120,7 +120,7 @@ export async function assertCardPicture({ run, wait, deep, close, viewer = '[dat
 }
 
 /**
- * The composer's "Mark" button sits at the right of its header row (`header`: the row's selector), on the line of what
+ * The composer's "Add marks" button sits at the right of its header row (`header`: the row's selector), on the line of what
  * the comment is on, with the pen icon; there is no separate line counting the marks.
  */
 export async function assertMarkInHeader({ run, deep, header = '[data-cds-part="context"]' }) {

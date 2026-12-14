@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'संपादन जारी राखीं',
   'Drawing layer': 'चित्र के परत',
   'Text label': 'पाठ लेबल',
-  'Mark': 'निशान लगाईं',
+  'Add marks': 'निशान जोड़ीं',
   'Marks · {1}': 'निशान · {1}',
   'Taking the picture…': 'तस्वीर लेवत बानी…',
   'Couldn’t take the picture of your marks.': 'आपके निशान के तस्वीर नइखे लिहल जा सकल।',

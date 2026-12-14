@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Fortsätt redigera',
   'Drawing layer': 'Ritlager',
   'Text label': 'Textetikett',
-  'Mark': 'Markera',
+  'Add marks': 'Lägg till markeringar',
   'Marks · {1}': 'Markeringar · {1}',
   'Taking the picture…': 'Tar bilden …',
   'Couldn’t take the picture of your marks.': 'Det gick inte att ta bilden av dina markeringar.',

@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': '계속 편집',
   'Drawing layer': '그리기 레이어',
   'Text label': '텍스트 레이블',
-  'Mark': '표시하기',
+  'Add marks': '표시 추가',
   'Marks · {1}': '표시 · {1}',
   'Taking the picture…': '사진 찍는 중…',
   'Couldn’t take the picture of your marks.': '표시한 부분의 사진을 찍지 못했습니다.',

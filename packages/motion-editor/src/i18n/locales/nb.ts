@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Fortsett å redigere',
   'Drawing layer': 'Tegnelag',
   'Text label': 'Tekstetikett',
-  'Mark': 'Merk',
+  'Add marks': 'Legg til merker',
   'Marks · {1}': 'Merker · {1}',
   'Taking the picture…': 'Tar bildet …',
   'Couldn’t take the picture of your marks.': 'Kunne ikke ta bilde av merkene dine.',

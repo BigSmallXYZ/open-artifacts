@@ -419,7 +419,7 @@ export default {
   'Only people who can edit this video can change its voiceover.': 'Solo quienes pueden editar este video pueden cambiar la narración.',
   'The voiceover line could not be moved.': 'No se pudo mover la línea de narración.',
   'What the voiceover says': 'Texto de la narración',
-  'Mark': 'Marcar',
+  'Add marks': 'Agregar marcas',
   'Your marks are on this frame. Write the comment or clear the marks to move the film.': 'Tus marcas están en este fotograma. Escribe el comentario o borra las marcas para mover el video.',
   'Clear marks': 'Borrar marcas',
 };

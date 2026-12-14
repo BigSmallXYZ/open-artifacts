@@ -238,7 +238,7 @@ export function requestBubbles(params) {
 A daemon that lists the feature `wake.comment.marks` describes a comment by what the person sees and drew. Each thread
 has a stable number `n`, the one its pin shows (`#12`): it is given once, in the order threads are made, and never
 again after a thread is deleted. A comment may also carry marks the person drew over the artifact (a box, an arrow, a
-numbered step, a line, a ring, a note) and a PNG of the marked area.
+numbered step, a line, a ring, a note) and a PNG of what the person had in view, with the marks drawn on it.
 
 The agent's `text` reads them as lines, after `Element path` (or, for a comment sent as a request, after `Label`):
 

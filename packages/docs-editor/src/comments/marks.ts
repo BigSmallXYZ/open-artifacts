@@ -5,7 +5,7 @@
  *   tools' toolbar takes the place of the toolbar at the foot of the page. The Comment tool leaves the page as it is
  *   (select words, cells or a block and comment, type, suggest); the other tools draw over the page.
  * - The doc's composer and the tools' draft go together: "Write comment" opens the doc's composer on what the marks
- *   hang on, and "Mark" hides it (its words kept) until the marks are done.
+ *   hang on, and "Add marks" hides it (its words kept) until the marks are done.
  * - A comment with marks is posted the doc's own way (its label, checks, "Send to agent", offline queue), with the marks
  *   and their picture.
  * - In comment mode Escape and the tools' keys reach the tools first, unless a text field or the doc's text has the
@@ -22,7 +22,7 @@ import { type Composer, docComments, setComposerAside, setCommentUi, setMarksPos
 
 const sameAnchor = (a: DocAnchor | null, b: DocAnchor | null): boolean => !!a && !!b && serializeAnchor(a) === serializeAnchor(b);
 
-/** The composer hidden while marking ("Mark"): it comes back with its words when the marks are written. */
+/** The composer hidden while marking ("Add marks"): it comes back with its words when the marks are written. */
 let hidden: Composer | null = null;
 /** Who the comment being posted with marks is assigned to (the composer's "Assign to" box). */
 let assigning: string | null = null;
@@ -43,7 +43,7 @@ export function setCommentMode(on: boolean, tool?: Parameters<typeof annotate.se
   if (tool) annotate.setTool(tool);
 }
 
-/** "Mark" on the composer: it hides, its words kept, and the pen is taken up. */
+/** "Add marks" on the composer: it hides, its words kept, and the pen is taken up. */
 export function keepMarking(): void {
   const composer = useCommentUi.getState().composer;
   setCommentMode(true);

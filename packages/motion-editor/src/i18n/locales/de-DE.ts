@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'Weiter bearbeiten',
   'Drawing layer': 'Zeichenebene',
   'Text label': 'Textbeschriftung',
-  'Mark': 'Markieren',
+  'Add marks': 'Markierungen hinzufügen',
   'Marks · {1}': 'Markierungen · {1}',
   'Taking the picture…': 'Bild wird aufgenommen…',
   'Couldn’t take the picture of your marks.': 'Das Bild deiner Markierungen konnte nicht aufgenommen werden.',

@@ -1517,13 +1517,13 @@ describe(TYPE, { skip: skip() }, () => {
 
     it('adds marks to a comment on a cell and keeps the cell as its place', T, async () => {
       await p.click(...await at('H12'));
-      assert.ok(await p.waitFor(`${markButton} === 'Mark'`, 4000), `no Mark button: ${await p.evaluate(markButton)}`);
+      assert.ok(await p.waitFor(`${markButton} === 'Add marks'`, 4000), `no Add marks button: ${await p.evaluate(markButton)}`);
       // A comment without marks keeps its cells filled.
       const fill = `Number(/\\/\\s*([\\d.]+)\\)$/.exec(getComputedStyle([...${DOC}.querySelectorAll('.sheet-comment-wash')].find(e => e.getAttribute('data-is-open') !== 'false')).backgroundColor)?.[1] ?? 1)`;
       assert.ok(await p.waitFor(`${fill} >= 0.3`, 3000), `the plain comment's cell is not filled: ${await p.evaluate(fill)}`);
       await shot('sheets-plain-cell-composer-light');
       await assertMarkInHeader({ run: expr => p.evaluate(expr), deep: deep });
-      await clickOn(named('Mark'));
+      await clickOn(named('Add marks'));
       await key('o');
       await drag(await at('H12', 0.05, 0.1), await at('H12', 0.95, 0.9));
       await clickOn(toolButton('Write comment'));
@@ -1799,21 +1799,27 @@ describe(TYPE, { skip: skip() }, () => {
           near(rect.y1, by + ch * 0.1, slack);
           near(rect.x2, bx + bw - cw * 0.1, slack);
           near(rect.y2, by + bh - ch * 0.1, slack);
-          // The picture: at most 1600 on its longest side, as sharp as the screen, the box where the marks put it
-          // (80 screen pixels round the marks and their cells).
+          // The picture: at most 1600 on its longest side, as sharp as the screen, showing the grid in view (headers too,
+          // what the person saw) with the box where the marks put it.
           const png = pictureOf(thread.messages[0]);
           assert.ok(Math.max(png.width, png.height) <= 1600, `picture ${png.width}×${png.height}`);
           const red = pixelsLike(png, [224, 49, 49]);
           assert.ok(red, 'no marks in the picture');
           const half = rect.width / 2;
-          const frame = annotation.frame;
-          const pad = 80 / zoom;
-          const left = Math.min(frame.x, rect.x1 - half) - pad;
-          const above = Math.min(frame.y, rect.y1 - half) - pad;
-          const sharp = zoom * ratio;
-          near(red.x1, (rect.x1 - half - left) * sharp, 3);
-          near(red.y1, (rect.y1 - half - above) * sharp, 3);
-          near(red.x2 - red.x1 + 1, (rect.x2 - rect.x1 + rect.width) * sharp, 4);
+          // The grid's top left corner in the window: the row headers' left edge, the column headers' top.
+          const grid = await p.evaluate(`(() => {
+            const f = ${FRAME}.getBoundingClientRect();
+            const across = ${DOC}.querySelector('[role=rowheader]').getBoundingClientRect();
+            const down = ${DOC}.querySelector('[role=columnheader]').getBoundingClientRect();
+            const layer = ${DOC}.querySelector('[data-sheet-marks]').getBoundingClientRect();
+            return [f.left + across.left, f.top + down.top, f.left + layer.right];
+          })()`);
+          // Picture pixels per window pixel: the screen's, or less where the longest side would pass 1600.
+          const k = png.width / (grid[2] - grid[0]);
+          assert.ok(k <= ratio + 0.01 && (k > ratio - 0.01 || Math.max(png.width, png.height) === 1600), `picture ${png.width}×${png.height} at ${k} pixels a window pixel`);
+          near(red.x1, (from[0] - grid[0]) * k - half * zoom * k, 3 + ratio);
+          near(red.y1, (from[1] - grid[1]) * k - half * zoom * k, 3 + ratio);
+          near(red.x2 - red.x1 + 1, (rect.x2 - rect.x1 + rect.width) * zoom * k, 4);
           // Inside the box, the cells' own text and lines, not ink.
           const inside = png.pixel(Math.round((red.x1 + red.x2) / 2), Math.round((red.y1 + red.y2) / 2));
           assert.ok(!(inside[0] > 180 && inside[1] < 110), `ink inside the box in the picture: ${inside}`);

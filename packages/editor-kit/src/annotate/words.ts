@@ -61,7 +61,7 @@ export const ANNOTATE_WORDS = {
   layer: 'Drawing layer',
   textLabel: 'Text label',
   /** The composer's button that takes up the pen: the feature's verb, with its noun and count once there are marks. */
-  mark: 'Mark',
+  addMarks: 'Add marks',
   markCount: 'Marks · {1}',
   capturing: 'Taking the picture…',
   captureFailed: 'Couldn’t take the picture of your marks.',

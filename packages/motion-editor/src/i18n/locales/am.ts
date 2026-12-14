@@ -1885,7 +1885,7 @@ export default {
   'Keep editing': 'ማርትዕ ቀጥል',
   'Drawing layer': 'የመሳያ ንብርብር',
   'Text label': 'የጽሑፍ መለያ',
-  'Mark': 'ምልክት አድርግ',
+  'Add marks': 'ምልክቶች ጨምር',
   'Marks · {1}': 'ምልክቶች · {1}',
   'Taking the picture…': 'ምስሉን በማንሳት ላይ…',
   'Couldn’t take the picture of your marks.': 'የምልክቶችዎን ምስል ማንሳት አልተቻለም።',
