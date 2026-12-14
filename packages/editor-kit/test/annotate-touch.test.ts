@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import type { AnnotationMark, AnnotationTarget } from '@openartifactsai/runtime';
 import { coveredBy, readFreehand, readStroke, shareInside, targetAt, touchTargets } from '../src/annotate/touch.ts';
 import { marksWords, WORDS_MOST_BYTES } from '../src/annotate/words.ts';
-import { marksOnPicture, PICTURE_PAD, pictureBox, pictureScale, pictureSize, thumbSize, toBase64, withTimeout } from '../src/annotate/picture.ts';
+import { marksOnPicture, marksOnThumbnail, PICTURE_PAD, pictureBox, pictureScale, pictureSize, thumbSize, toBase64, withTimeout } from '../src/annotate/picture.ts';
 
 const red = '#e03131';
 const target = (id: string, x: number, y: number, w: number, h: number, label?: string): AnnotationTarget => ({ id, bounds: [x, y, w, h], ...(label ? { label } : {}) });
@@ -130,6 +130,25 @@ describe('the picture', () => {
   it('places the marks on it', () => {
     const [mark] = marksOnPicture([{ kind: 'step', color: red, x: 110, y: 60, size: 20, value: '1' }], { x: 100, y: 50, w: 100, h: 100 }, 2);
     assert.deepEqual(mark, { kind: 'step', color: red, x: 20, y: 20, size: 40, value: '1' });
+  });
+
+  it('keeps thin pen, line, arrow and shape strokes visible on the thumbnail without changing the saved marks', () => {
+    const marks: AnnotationMark[] = [
+      { kind: 'freehand', color: red, points: [{ x: 110, y: 60 }, { x: 130, y: 80 }], width: 4 },
+      ...(['line', 'arrow', 'rect', 'ellipse'] as const).map((kind) => ({ kind, color: red, x1: 110, y1: 60, x2: 130, y2: 80, width: 4 })),
+      { kind: 'line', color: red, x1: 110, y1: 60, x2: 130, y2: 80, width: 20 },
+      { kind: 'text', color: red, x: 110, y: 60, size: 20, text: 'Label' },
+      { kind: 'step', color: red, x: 110, y: 60, size: 20, value: '1' },
+    ];
+    const original = structuredClone(marks);
+    const box = { x: 100, y: 50, w: 400, h: 300 };
+    const thumbnail = marksOnThumbnail(marks, box, 0.5);
+    assert.deepEqual(thumbnail.slice(0, 5).map((mark) => 'width' in mark && mark.width), [3, 3, 3, 3, 3]);
+    assert.equal('width' in thumbnail[5]! && thumbnail[5].width, 10, 'a thicker stroke keeps its scaled width');
+    assert.deepEqual(thumbnail[0], { ...marks[0], points: [{ x: 5, y: 5 }, { x: 15, y: 15 }], width: 3 });
+    assert.deepEqual(thumbnail.slice(6), marksOnPicture(marks.slice(6), box, 0.5), 'text and stamps keep their size');
+    assert.deepEqual(marks, original, 'the saved marks remain untouched');
+    assert.equal('width' in marksOnPicture(marks, box, 0.5)[0]! && (marksOnPicture(marks, box, 0.5)[0] as { width: number }).width, 2, 'the full-size picture uses the actual width');
   });
 
   it('encodes base64 without a prefix and times out', async () => {

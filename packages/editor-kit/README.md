@@ -153,7 +153,8 @@ fingers are ignored, and a cancelled pointer keeps the stroke or shape as far as
 is a Tab stop (`role="application"`) with `touch-action: none`; keyboard actions, undo and redo are read out with
 where the mark is. The marks are posted with the comment as `annotation` (in the artifact's own space, with what they
 touch), with a picture of what was in view (reaching past it for the anchor and the marks, cut to the space's
-bounds) and a thumbnail; the agent also reads them in words in `detail`.
+bounds) and a thumbnail; the agent also reads them in words in `detail`. The thumbnail draws thin strokes wider so
+they survive reduction and compression; the full-size picture and saved marks keep their original widths.
 
 Close (or the editor's Comment button, through `requestClose`) with marks or words not posted asks first, its title
 and line naming what would go: "Discard your marks?", "Discard your comment?" or "Discard your marks and words?".

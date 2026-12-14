@@ -520,6 +520,8 @@ without replacing a newer draft. Sending to the agent still uses the posted thre
   touch, and a picture, which `CommentStore` writes from the page's base64 PNG (and WebP or PNG thumbnail) to
   `_comments/<message id>/marked.png` and `thumb.webp` beside `comments.json` (atomically, at most 500 per artifact,
   never through a link out of the folder; removed with its message or thread, and taken back when the write fails).
+  The thumbnail draws strokes at a minimum width so they remain visible after reduction; the full-size picture and
+  the marks in the annotation keep their original widths.
   Pages read a picture with `CommentsCapability.asset` (`GET _api/comments/asset?thread=&message=&file=` on a type
   server, the `comments.asset` cap on a page type). `agentView` gives the agent `n`, `target`, `space` and each
   message's annotation with its picture as a path (absolute when the type server is on this computer). The wake's

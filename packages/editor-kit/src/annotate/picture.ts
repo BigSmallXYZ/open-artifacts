@@ -14,6 +14,8 @@ import { ANNOTATE_LIMITS, type AnnotationBox, type AnnotationMark, type Annotati
 export const PICTURE_PAD = 80;
 /** How long taking the picture may take before the composer says it failed, ms. */
 export const PICTURE_TIMEOUT_MS = 3000;
+/** Keep thin strokes visible after the thumbnail is reduced and WebP-compressed. */
+export const THUMB_STROKE_WIDTH = 3;
 
 /**
  * The box (space units) a picture shows: what was in view (`view`), so the marks come with what they are about and what
@@ -56,6 +58,12 @@ export function pictureSize(box: AnnotationBox, scale: number): { width: number;
 /** The marks as they land on a picture of `box` at `scale`. */
 export const marksOnPicture = (marks: readonly AnnotationMark[], box: AnnotationBox, scale: number): AnnotationMark[] =>
   marks.map((mark) => markToScreen(mark, { x: -box.x * scale, y: -box.y * scale, zoom: scale }));
+
+/** Places marks on a thumbnail, making thin strokes visible without changing the saved marks. */
+export const marksOnThumbnail = (marks: readonly AnnotationMark[], box: AnnotationBox, scale: number): AnnotationMark[] =>
+  marksOnPicture(marks, box, scale).map((mark) =>
+    'width' in mark ? { ...mark, width: Math.max(mark.width, THUMB_STROKE_WIDTH) } : mark,
+  );
 
 /** The thumbnail's size: 320 wide (or the picture's width when narrower), in proportion. */
 export function thumbSize(width: number, height: number): { width: number; height: number } {
@@ -107,9 +115,14 @@ export async function composePicture(content: Blob, box: AnnotationBox, scale: n
   const canvas = canvasOf(width, height);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('No canvas to draw the picture on.');
+  const small = thumbSize(width, height);
+  const thumbCanvas = canvasOf(small.width, small.height);
+  const thumbCtx = thumbCanvas.getContext('2d');
+  if (!thumbCtx) throw new Error('No canvas to draw the thumbnail on.');
   const image = await createImageBitmap(content);
   try {
     ctx.drawImage(image, 0, 0, width, height);
+    thumbCtx.drawImage(image, 0, 0, small.width, small.height);
   } finally {
     image.close();
   }
@@ -117,9 +130,10 @@ export async function composePicture(content: Blob, box: AnnotationBox, scale: n
   drawMarks(ctx, marksOnPicture(marks, box, width / Math.max(box.w, 1e-9)));
   const png = await blobOf(canvas, 'image/png');
   if (png.size > ANNOTATE_LIMITS.pictureBytes) throw new Error('The picture is too large.');
-  const small = thumbSize(width, height);
-  const thumbCanvas = canvasOf(small.width, small.height);
-  thumbCanvas.getContext('2d')?.drawImage(canvas, 0, 0, small.width, small.height);
+  // Drawing the full-size picture down can erase a thin mark against the content when WebP subsamples colours.
+  // Redraw in the thumbnail's own coordinates, in the same order, with a minimum width for stroked marks.
+  const thumbMarks = marksOnThumbnail(marks, box, small.width / Math.max(box.w, 1e-9));
+  drawMarks(thumbCtx, thumbMarks);
   let thumb = await blobOf(thumbCanvas, 'image/webp', 0.8);
   if (thumb.type !== 'image/webp') thumb = await blobOf(thumbCanvas, 'image/png');
   const bytes = async (blob: Blob): Promise<string> => toBase64(new Uint8Array(await blob.arrayBuffer()));
