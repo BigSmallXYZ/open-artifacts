@@ -46,6 +46,7 @@ import {
   type RuntimeStatus,
   type TypeView,
 } from '@openartifactsai/protocol';
+import { listenLibraryStream, type LibraryStreamOptions } from '../../lib/api.ts';
 import { syncFolderAddress, type FolderAddress, type FolderStore } from '../folder-address.ts';
 import { forHost } from '../model.ts';
 
@@ -75,10 +76,12 @@ export async function libraryCall<T>(fetcher: typeof fetch, name: string, init?:
 /**
  * The page's routes, over the daemon's Library API (same-origin writes need no token). `app`: the app that frames the
  * page now; the list is the artifacts its hello asks for, and its harness's sessions are the ones the page can open.
+ * `stream`: where its events come from (the stream the daemon's pages share, by default; tests pass fakes).
  */
 export function daemonApi(
   fetcher: typeof fetch = (...args) => fetch(...args),
   app: () => Pick<LibraryHostApp, 'harness' | 'library'> | null = () => null,
+  stream: Pick<LibraryStreamOptions, 'shared' | 'EventSource'> = {},
 ): PageApi {
   const get = <T>(name: string, query?: Record<string, string>) => libraryCall<T>(fetcher, name, query ? { query } : undefined);
   const post = <T>(name: string, body: unknown) => libraryCall<T>(fetcher, name, { body });
@@ -144,20 +147,21 @@ export function daemonApi(
       },
     },
     events(onEvent, onError) {
-      if (typeof EventSource === 'undefined') return null;
-      const source = new EventSource(routeUrl(LIBRARY_ROUTES.events));
-      // Each event's data goes with it (a folder's share progress is read from it); one that is not JSON goes as nothing.
-      source.onmessage = (message: MessageEvent) => {
-        let event: unknown;
-        try {
-          event = typeof message.data === 'string' && message.data ? JSON.parse(message.data) : undefined;
-        } catch {
-          event = undefined;
-        }
-        onEvent(event);
-      };
-      source.onerror = () => onError();
-      return () => source.close();
+      // The stream the Shell pages of this daemon share (one connection for all its pages, of the browser's six).
+      // Each event's data goes with it (a folder's share progress is read from it); one that is not JSON, and the
+      // stream opening again after a break, go as nothing: the page reads its list again.
+      return listenLibraryStream(
+        (data) => {
+          let event: unknown;
+          try {
+            event = data ? JSON.parse(data) : undefined;
+          } catch {
+            event = undefined;
+          }
+          onEvent(event);
+        },
+        { ...stream, onError },
+      );
     },
   };
 }

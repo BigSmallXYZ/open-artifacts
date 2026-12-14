@@ -8,7 +8,7 @@
  * - `ROOMS`: a stub per artifact answering the Worker's room calls as the core fixture's fake platform does (import
  *   reads `{type, title}` JSON, the archive is `PK-fake`, refresh is recorded, `connected` from {@link TestApp.online};
  *   `create` is recorded with its body, as `created`);
- * - `ASSETS`: the one Shell file the core fixture serves.
+ * - `ASSETS`: the Shell files the core fixture serves (a bundle and the events worker).
  *
  * `site-app-hooks.ts` puts it in place of `./app-fixture.ts` for the files in
  * `packages/host/test/`. The constants and helpers are the core fixture's own.
@@ -95,6 +95,12 @@ export async function makeApp(options: FakeOptions = {}): Promise<SiteTestApp> {
       async fetch(request: Request): Promise<Response> {
         if (new URL(request.url).pathname === '/_open-artifacts/shell/assets/index-Ab12.js') {
           return new Response('/* shell */', { headers: { 'content-type': 'text/javascript', 'cache-control': 'public, max-age=31536000, immutable' } });
+        }
+        if (new URL(request.url).pathname === '/_open-artifacts/shell/assets/events-worker-0123456789ab.js') {
+          // Immutable headers, as the platform's static assets have.
+          const answer = new Response('/* events worker */', { headers: { 'content-type': 'text/javascript', 'cache-control': 'public, max-age=31536000, immutable' } });
+          Object.freeze(answer.headers);
+          return answer;
         }
         return new Response('Not found', { status: 404 });
       },

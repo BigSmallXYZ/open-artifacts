@@ -74,6 +74,7 @@ import {
   seeSiteType,
   siteTypeApiPath,
   siteTypeRoutes,
+  uiFileAnswer,
   type Plugins,
   type AppCtx,
   type AppServices,
@@ -188,12 +189,7 @@ export function productRouter(site: Site, options: { providers?: ProviderDeps; s
     siteTypeRoutes(router);
   }
   router.get(EVENTS_PATH, async (request) => site.hub.stream(request));
-  router.get('/_open-artifacts/*', async (request, ctx) => {
-    const pathname = new URL(request.url).pathname;
-    const file = await ctx.uiFile(pathname, request);
-    if (!file) throw httpError('not_found', `No file ${pathname}.`, { status: 404 });
-    return file;
-  });
+  router.get('/_open-artifacts/*', uiFileAnswer);
   options.services?.routes?.(router, site);
   return router;
 }
