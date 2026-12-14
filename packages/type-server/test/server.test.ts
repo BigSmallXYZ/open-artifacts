@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import type { IncomingHttpHeaders } from 'node:http';
-import { mkdtemp, mkdir, readFile, rename, stat, writeFile, rm } from 'node:fs/promises';
+import fs, { mkdtemp, mkdir, readFile, rename, stat, writeFile, rm } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -319,6 +320,36 @@ describe('type server', () => {
     const past = await fetch(new URL(record.url, page), { headers: { range: 'bytes=9-' } });
     assert.equal(past.status, 416);
     assert.equal(past.headers.get('content-range'), 'bytes */3');
+  });
+
+  it('serves video seeks and metadata without reading the entire upload into memory', async ({ mock }) => {
+    const bytes = new Uint8Array(1024 * 1024).fill(15);
+    bytes.set([1, 2, 3, 4], 65534);
+    const put = await fetch(new URL('_api/assets?name=seek.mp4', page), { method: 'POST', headers: { 'content-type': 'video/mp4' }, body: bytes });
+    const { id, url } = await put.json() as { id: string; url: string };
+    const file = new URL(url, page);
+    // A 206 alone cannot tell whether the server first allocated a buffer for the entire video.
+    const reads = mock.method(fs, 'readFile');
+    syncBuiltinESMExports();
+    try {
+      const part = await fetch(file, { headers: { range: 'bytes=65534-65537' } });
+      assert.equal(part.status, 206);
+      assert.equal(part.headers.get('content-range'), `bytes 65534-65537/${bytes.length}`);
+      assert.equal(part.headers.get('content-length'), '4');
+      assert.deepEqual(new Uint8Array(await part.arrayBuffer()), bytes.slice(65534, 65538));
+      const head = await fetch(file, { method: 'HEAD' });
+      assert.equal(head.status, 200);
+      assert.equal(head.headers.get('content-length'), String(bytes.length));
+      assert.equal((await head.arrayBuffer()).byteLength, 0);
+      const past = await fetch(file, { headers: { range: `bytes=${bytes.length}-` } });
+      assert.equal(past.status, 416);
+      assert.equal(past.headers.get('content-range'), `bytes */${bytes.length}`);
+      assert.equal((await past.arrayBuffer()).byteLength, 0);
+      assert.equal(reads.mock.calls.filter(call => String(call.arguments[0]).endsWith(id + '.mp4')).length, 0, 'whole-file reads');
+    } finally {
+      reads.mock.restore();
+      syncBuiltinESMExports();
+    }
   });
 
   it('queues requests for the agent and records the view context', async () => {

@@ -84,7 +84,7 @@ import { docSha256 } from '@openartifactsai/server-sdk/db';
 import { acceptWebSocket } from '@openartifactsai/server-sdk/ws';
 import { reportTouch } from './daemon.ts';
 import { downloadName, saveDownload } from './downloads.ts';
-import { HttpError, IMMUTABLE, isFramedNavigation, isHashedName, isLocalHost, mimeOf, readBody, readJson, send, sendBytes, sendError, sendFrameDenied, sendJson } from './http.ts';
+import { HttpError, IMMUTABLE, isFramedNavigation, isHashedName, isLocalHost, mimeOf, readBody, readJson, send, sendError, sendFrameDenied, sendJson, sendUpload } from './http.ts';
 import { ArtifactStore, MAX_BATCH_FILES, PROJECT_DIR, sha256, writeAtomic } from './store.ts';
 import { TYPES, contentDirOf, historyTracksOf, isTypeName, type TypeName } from './types.ts';
 import { motionUploadNext, motionUploadProblem } from './motion.ts';
@@ -1417,16 +1417,15 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
   /* Static files                                                           */
   /* ---------------------------------------------------------------------- */
 
-  /** A file from disk; `req` (when given) may ask for a byte span (uploads, so videos can seek). */
-  const serveFile = async (res: ServerResponse, file: string, headers: Record<string, string> = {}, req?: IncomingMessage): Promise<void> => {
+  /** A static file from the built editor or shell. */
+  const serveFile = async (res: ServerResponse, file: string, headers: Record<string, string> = {}): Promise<void> => {
     let bytes: Buffer;
     try {
       bytes = await readFile(file);
     } catch {
       throw new HttpError(404, 'not_found', 'Not found.');
     }
-    if (req) sendBytes(req, res, bytes, mimeOf(file), headers);
-    else send(res, 200, bytes, mimeOf(file), headers);
+    send(res, 200, bytes, mimeOf(file), headers);
   };
 
   /** Resolves `rel` inside `dir`, refusing anything that escapes it. */
@@ -2434,10 +2433,10 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
    * artifact's. A design asset found only under an id that is not its hash goes to `legacy` instead.
    */
   const serveBlobOf = async (artifact: OpenArtifacts, id: string, source: boolean, legacy: StoredBlob[], req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
-    const serveAsset = (asset: StoredBlob) => serveFile(res, asset.file, { 'content-security-policy': 'sandbox', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', vary: 'Referer, Cookie' }, req);
+    const serveAsset = (asset: StoredBlob) => sendUpload(req, res, asset.file, { 'content-security-policy': 'sandbox', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', vary: 'Referer, Cookie' });
     const blob = await artifact.store.findBlob(id);
     if (blob) {
-      await serveFile(res, blob.file, { 'content-type': blob.contentType, 'cache-control': 'public, max-age=31536000, immutable' }, req);
+      await sendUpload(req, res, blob.file, { 'content-type': blob.contentType, 'cache-control': 'public, max-age=31536000, immutable' });
       return true;
     }
     if (artifact.type === 'design-system') {
@@ -2600,7 +2599,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         if (!sharing.viewerOf(artifact, req, viewer)) continue;
         if (await serveBlobOf(artifact, id, artifact === source, legacy, req, res)) return;
       }
-      if (legacy.length === 1) return serveFile(res, legacy[0]!.file, { 'content-security-policy': 'sandbox', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', vary: 'Referer, Cookie' }, req);
+      if (legacy.length === 1) return sendUpload(req, res, legacy[0]!.file, { 'content-security-policy': 'sandbox', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', vary: 'Referer, Cookie' });
       throw new HttpError(404, 'not_found', 'No such upload.');
     }
 
