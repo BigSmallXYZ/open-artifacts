@@ -11,7 +11,7 @@
 - **Rich visual primitives**: Sticky notes, shapes, labeled sections, free text, smart routing arrows/connectors (powered by Rust/WASM geometry), hand-drawn pen ink, uploaded images/SVGs, **screen sketches** (wireframes the agent writes as HTML and the board draws by hand, with real, searchable words), tables, stickers (great for dot-voting), timers, link cards, and **live working HTML embeds** (mini prototypes, calculators, interactive charts).
 - **Real-time multiplayer collaboration**: Live cursors, presence avatars, shared editing, and built-in workshop timers when shared on a LAN or hosted site.
 - **Spatial AI teammate**: The agent understands what you have selected or anchored a comment to, rearranges/tidies layouts cleanly, extends existing sections without duplicating them, and shifts neighboring items to prevent overlap.
-- **Comments & "Send to agent"**: Pin comment threads to specific elements or areas and send them straight to your agent.
+- **Comments & "Send to agent"**: Pin comment threads to specific elements or areas and send them straight to your agent. To see the board without pins, choose **Hide comment pins** from the menu beside the comments button. The board remembers this choice in your browser. Pins always show in comment mode, and the open comment stays visible. **Show comment pins** brings them back. PNG exports never include pins.
 - **Exports & archives**: Export the board as **PNG** from **Share → Export** (or as an **animated GIF** or **MP4 video** when it has flowing arrows), or archive the entire board (documents, uploads, comments, history) as a portable `.zip`.
 
 ## How to use (for users)
