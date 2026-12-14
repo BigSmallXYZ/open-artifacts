@@ -116,30 +116,38 @@ function fileData(url: string): Promise<string | null> {
   });
 }
 
+async function picturePreview(source: CanvasImageSource, width: number, height: number): Promise<string | null> {
+  const canvas = drawScaled(source, width, height, edgeScale(width, height, MAX_PICTURE_SIDE));
+  if (!canvas) return null;
+  // Preserve transparency even where the browser cannot write WebP.
+  const type = snapshotType() === 'image/webp' ? 'image/webp' : 'image/png';
+  const preview = await canvasBlob(canvas, type, 0.85);
+  return preview ? blobToDataUrl(preview) : null;
+}
+
 /** A picture as a `data:` URL, redrawn smaller when it is larger than a thumbnail can show. */
-function pictureData(url: string): Promise<string | null> {
+function pictureData(url: string, image?: HTMLImageElement): Promise<string | null> {
   if (url.startsWith('data:')) return Promise.resolve(url);
   const href = absolute(url);
   return pictures.get(href, async () => {
+    // picturesReady has already decoded the slide's images. A fetch here can download the whole file again.
+    if (image?.complete && image.naturalWidth && image.naturalHeight) {
+      const preview = await picturePreview(image, image.naturalWidth, image.naturalHeight).catch(() => null);
+      if (preview) return preview;
+    }
+    // CSS and SVG references, or an image the canvas could not read.
     const blob = await fetchBlob(href);
     if (!blob) return null;
     if (/svg|gif/.test(blob.type) || typeof createImageBitmap !== 'function') return blobToDataUrl(blob).catch(() => null);
+    const bitmap = await createImageBitmap(blob).catch(() => null);
     try {
-      const bitmap = await createImageBitmap(blob);
-      const scale = edgeScale(bitmap.width, bitmap.height, MAX_PICTURE_SIDE);
-      if (scale === 1 && blob.size < 400_000) {
-        bitmap.close();
-        return await blobToDataUrl(blob);
+      if (bitmap && (Math.max(bitmap.width, bitmap.height) > MAX_PICTURE_SIDE || blob.size >= 400_000)) {
+        const preview = await picturePreview(bitmap, bitmap.width, bitmap.height).catch(() => null);
+        if (preview) return preview;
       }
-      const canvas = drawScaled(bitmap, bitmap.width, bitmap.height, scale);
-      if (!canvas) throw new Error(uiText('No canvas.'));
-      bitmap.close();
-      // WebP keeps transparency; JPEG where the browser cannot write WebP would lose it, so PNG then.
-      const type = snapshotType() === 'image/webp' ? 'image/webp' : 'image/png';
-      const small = await canvasBlob(canvas, type, 0.85);
-      return await blobToDataUrl(small ?? blob);
-    } catch {
       return blobToDataUrl(blob).catch(() => null);
+    } finally {
+      bitmap?.close();
     }
   });
 }
