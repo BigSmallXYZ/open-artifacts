@@ -10,7 +10,7 @@ import { selectedMedia } from '../editor/commands.ts';
 import { currentView, useEditor } from '../editor/format.ts';
 import { cropOf, mediaSrc } from '../editor/node-views.ts';
 import { schema } from '../editor/schema.ts';
-import { ALT_MAX, type CropRect, FULL_CROP, type ImageSize, cleanAlt, imageFileName, isVideoType, pixelDims, sameCrop, sizeLabel, storedCrop, widthAfterCrop } from './geometry.ts';
+import { ALT_MAX, type CropRect, FULL_CROP, type ImageSize, cleanAlt, imageFileName, isVideoType, pixelDims, sameCrop, sizeLabel, storedCrop, storedDims, widthAfterCrop } from './geometry.ts';
 import { type ImageTarget, getImages, setImages } from './store.ts';
 import { upload } from './upload.ts';
 import { suggestingNow } from '../suggest/mode.ts';
@@ -145,8 +145,7 @@ export function saveAltText(target: ImageTarget, text: string): boolean {
 /** A picture's pixel size: what the browser decoded, else what the doc says. */
 function naturalOf(node: PMNode, img: HTMLImageElement | null): { w: number; h: number } | null {
   if (img && img.naturalWidth > 0) return pixelDims(img.naturalWidth, img.naturalHeight);
-  const dims = node.attrs.dims as { w?: unknown; h?: unknown } | null;
-  return dims && typeof dims.w === 'number' && typeof dims.h === 'number' ? pixelDims(dims.w, dims.h) : null;
+  return storedDims(node.attrs.dims);
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {

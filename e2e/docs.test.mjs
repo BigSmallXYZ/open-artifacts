@@ -1100,6 +1100,45 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
+  // #156: opening a long document requested every picture, even those many screens away.
+  it('defers distant pictures without moving the text or the picture scrolled to', T, async () => {
+    const root = path.join(tmpDir('docs-pictures'), 'notes');
+    const source = path.join(tmpDir('docs-pictures-src'), 'notes.md');
+    const pictures = Array.from({ length: 18 }, (_, i) => png([i, 80, 160], { width: 480, height: 330 }).toString('base64'));
+    fs.writeFileSync(source, '# Pictures\n\n' + pictures.map(data => '![Photo](data:image/png;base64,' + data + ')').join('\n\n'));
+    assert.equal((await ctx.cli.json(['import', root, source])).images, pictures.length);
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    try {
+      const page = await browser.load(url, { ready: "document.querySelector('.doc-media img')?.naturalWidth === 480" });
+      const inspect = expression => page.evaluate(`(() => {
+        const doc = document.querySelector('iframe[name="open-artifacts-shell"]').contentDocument;
+        const images = [...doc.querySelectorAll('.doc-media img')];
+        const last = images.at(-1);
+        const box = last.getBoundingClientRect();
+        return ${expression};
+      })()`);
+      const last = await inspect('({ count: images.length, src: last.src, w: box.width, h: box.height, y: box.y })');
+      assert.equal(last.count, pictures.length);
+      assert.ok(last.y > 5000, 'full space is reserved for pictures before they load');
+      assert.deepEqual([last.w, last.h], [480, 330]);
+      assert.ok(!page.urls.has(last.src), 'the last picture was requested on open');
+
+      const html = path.join(path.dirname(source), 'notes.html');
+      assert.equal((await ctx.cli.run(['export', root, '--format', 'html', '--out', html])).code, 0);
+      const contents = fs.readFileSync(html, 'utf8');
+      assert.ok(pictures.every(data => contents.includes(data)), 'export includes every original, even before scrolling');
+
+      await inspect('last.scrollIntoView({ block: "center", behavior: "instant" })');
+      assert.ok(await until(() => inspect('last.complete && last.naturalWidth === 480 && box.top >= 0 && box.bottom <= doc.defaultView.innerHeight')), 'the last picture loads in view');
+      assert.equal(await inspect('box.height'), last.h);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
   it('a picture on its own line aligns from its bar, takes a caption that the agent reads, and shows larger', T, async () => {
     const root = path.join(tmpDir('docs-caption'), 'caption');
     const source = path.join(tmpDir('docs-caption-src'), 'caption.md');

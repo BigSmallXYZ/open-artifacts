@@ -108,6 +108,20 @@ describe('slides', { skip: skipFor('slides') }, () => {
     assert.equal(checked.code, 0, checked.stdout);
   });
 
+  // #156: a live thumbnail and an offscreen snapshot both render in thumb mode. Only the live one can wait.
+  it('defers pictures in live thumbnails and loads the current slide directly', { skip: browserSkip }, async () => {
+    const tab = await browser.load(url + '#slide-~plan', { ready: `document.querySelector('[data-open-artifacts-mode="edit"] img[alt="Clipped photo"]')?.naturalWidth > 0` });
+    try {
+      const live = `document.querySelector('[data-open-artifacts-thumb="live"] img[alt="Clipped photo"]')`;
+      assert.ok(await tab.waitFor(`${live}?.naturalWidth > 0`), 'the visible thumbnail shows the picture');
+      assert.equal(await tab.evaluate(`${live}.loading`), 'lazy');
+      assert.notEqual(await tab.evaluate(`document.querySelector('[data-open-artifacts-mode="edit"] img[alt="Clipped photo"]').loading`), 'lazy');
+      assert.deepEqual(tab.problems, []);
+    } finally {
+      await tab.close();
+    }
+  });
+
   it('takes thumbnail snapshots without downloading the same pictures again', { skip: browserSkip }, async () => {
     const deck = tmpDir('slides-snapshots');
     const order = Array.from({ length: 24 }, (_, i) => 'photo' + i);
