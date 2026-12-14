@@ -245,6 +245,12 @@ export function pixelDims(width: number, height: number): { w: number; h: number
   return w > 0 && h > 0 && w <= 100000 && h <= 100000 ? { w, h } : null;
 }
 
+/** A saved picture can predate the recording of its pixel size. */
+export function storedDims(value: unknown): { w: number; h: number } | null {
+  const dims = value as { w?: unknown; h?: unknown } | null;
+  return dims && typeof dims.w === 'number' && typeof dims.h === 'number' ? pixelDims(dims.w, dims.h) : null;
+}
+
 /** The box an upload's placeholder takes: the picture's own size, no wider than `room`. */
 export function placeholderBox(dims: { w: number; h: number } | null, room: number): { w: number; h: number } {
   const source = dims ?? { w: 320, h: 180 };
