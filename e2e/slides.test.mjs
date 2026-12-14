@@ -1,6 +1,7 @@
 // Exercise the installed Slides editor and its global Shell and the files the Shell exports.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { after, before, describe, it } from 'node:test';
 import { crashes, findChrome, launch } from './lib/browser.mjs';
 import { cli } from './lib/cli.mjs';
 import { browserOff, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
-import { until } from './lib/http.mjs';
+import { png, until } from './lib/http.mjs';
 import { checkFoldCard, safariPinch } from './lib/editor.mjs';
 
 const rail = '[data-open-artifacts-thumbs] [data-slide-index]';
@@ -105,6 +106,51 @@ describe('slides', { skip: skipFor('slides') }, () => {
   it('checks a shared-CSS 4:3 deck with a live embed and an in-flow build', async () => {
     const checked = await run.run(['check', root]);
     assert.equal(checked.code, 0, checked.stdout);
+  });
+
+  it('takes thumbnail snapshots without downloading the same pictures again', { skip: browserSkip }, async () => {
+    const deck = tmpDir('slides-snapshots');
+    const order = Array.from({ length: 24 }, (_, i) => 'photo' + i);
+    fs.mkdirSync(path.join(deck, 'project/slides'), { recursive: true });
+    fs.mkdirSync(path.join(deck, '_blobs'));
+    fs.writeFileSync(path.join(deck, 'project/deck.json'), JSON.stringify({
+      v: 5, lists: 'css', title: 'Pictures', order, cover: order[0], sections: {}, faces: {}, designSystems: [],
+      createdOnFiles: { v: 1, at: '2026-11-15T00:00:00Z' },
+    }));
+    const upload = (rgb) => {
+      const bytes = png(rgb, { width: 1200, height: 720 });
+      const id = createHash('sha256').update(bytes).digest('hex').slice(0, 32);
+      fs.writeFileSync(path.join(deck, '_blobs', id + '.png'), bytes);
+      return '/_blob/' + id;
+    };
+    const picture = upload([186, 23, 35]);
+    const background = upload([18, 46, 218]);
+    for (const id of order) {
+      const body = id === order.at(-1)
+        ? `<img src="${background}" alt="Blue" style="position:absolute;left:0;top:0;width:1920px;height:1080px"><img src="${picture}" alt="Red" style="position:absolute;left:0;top:0;width:960px;height:1080px">`
+        : '<p>Notes</p>';
+      fs.writeFileSync(path.join(deck, 'project/slides', id + '.html'), `<section id="${id}">${body}</section>`);
+    }
+    const opened = await run.json(['open', deck, '--json']);
+    const tab = await browser.load(new URL('index.html', opened.url).href, { cache: false, ready: 'window.__openArtifactsLive', settle: 0 });
+    try {
+      const still = `document.querySelector('[data-slide-index="23"] [data-open-artifacts-thumb="snapshot"] img')`;
+      assert.ok(await tab.waitFor(`${still}?.complete && ${still}.naturalWidth > 0`, 15000), 'last thumbnail appeared');
+      const counts = await tab.evaluate(`${JSON.stringify([picture, background])}.map(path =>
+        performance.getEntriesByName(new URL(path, location.href).href, 'resource').filter(entry => entry.transferSize > 0).length)`);
+      assert.deepEqual(counts, [1, 1], 'one transfer each for the picture and the background');
+      assert.ok(await tab.evaluate(`(() => {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(${still}, 0, 0, 100, 60);
+        const left = ctx.getImageData(25, 30, 1, 1).data;
+        const right = ctx.getImageData(75, 30, 1, 1).data;
+        return left[0] > 150 && left[2] < 80 && right[0] < 80 && right[2] > 180;
+      })()`), 'the snapshot shows the red picture on the left and the blue background on the right');
+      assert.deepEqual(tab.problems, []);
+    } finally {
+      await tab.close();
+    }
   });
 
   it('reports the initial slide, preserves links across reordering, and follows historical page numbers', { skip: browserSkip }, async () => {
