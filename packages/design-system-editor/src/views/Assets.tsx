@@ -321,7 +321,7 @@ function Tile({ item, width, editable, dragging, selected, grid, onDragStart, on
       style={{ width, maxWidth: '100%' }}
     >
       <div className="flex items-center justify-center bg-surface-2" data-tone={tone ?? undefined} style={{ height: width * 0.75, background: checker(tone) }}>
-        {url && isImage(item) ? <img src={picture ?? url} alt={item.name} draggable={false} className="max-h-full max-w-full object-contain p-3" onLoad={onLoad} /> : url && VIDEO.test(item.name) ? <video src={url} muted preload="metadata" className="max-h-full max-w-full" /> : <FileIcon className="size-8 text-fg-subtle" />}
+        {url && isImage(item) ? <img loading="lazy" src={picture ?? url} alt={item.name} draggable={false} className="max-h-full max-w-full object-contain p-3" onLoad={onLoad} /> : url && VIDEO.test(item.name) ? <video src={url} muted preload="metadata" className="max-h-full max-w-full" /> : <FileIcon className="size-8 text-fg-subtle" />}
       </div>
       <figcaption className="flex items-center gap-1 border-t border-line px-2 py-1.5">
         <div className="min-w-0 flex-1">
@@ -694,7 +694,7 @@ function AssetDetails({ item, editable }: { item: AssetItem; editable: boolean }
       </div>
       <div className="flex h-40 items-center justify-center rounded-md" data-tone={tone ?? undefined} style={{ background: checker(tone) }}>
         {url && isImage(item) ? (
-          <img src={picture ?? url} alt={item.name} className="max-h-full max-w-full object-contain p-2" onLoad={(event) => {
+          <img loading="lazy" src={picture ?? url} alt={item.name} className="max-h-full max-w-full object-contain p-2" onLoad={(event) => {
               setDimensions({ w: event.currentTarget.naturalWidth, h: event.currentTarget.naturalHeight });
               onLoad(event);
             }} />

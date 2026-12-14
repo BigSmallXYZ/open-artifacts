@@ -43,6 +43,8 @@ In the brand book, select text to change the heading level, apply formatting or 
 
 Pick a font size or enter a value. To restore an inherited color or shadow, clear the override in the secondary theme. Renaming a token updates references the editor recognizes, including aliases. Use **Undo or redo** to reverse the whole rename.
 
+In **Assets**, the browser loads picture previews as you scroll near them. You can search for an asset by name before its picture loads.
+
 Focus an asset tile and press **Ctrl+A** (**⌘A**) to select across all groups. To reorder tiles, drag and release within one group. Press **Esc** to cancel. For more actions on a tile, token or file, right-click, press **Shift+F10** on the focused item or press and hold on a touchscreen.
 
 If a save stalls, keep the tab open and retry when connected. Check the warning if the browser cannot store a draft. If someone else edited the same file, review the differing versions before choosing which one to keep. In **History**, you can inspect and restore an individual file. A download from a historical preview uses that version.

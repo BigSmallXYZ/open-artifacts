@@ -1473,6 +1473,7 @@ editorSuite({
         await typeInBook(page, ' Second revision.');
         await page.evaluate('document.activeElement.blur()');
         assert.ok(await until(() => fs.readFileSync(path.join(root, README), 'utf8').includes('Second revision.'), 6000));
+        await page.evaluate("document.querySelector('[data-system-nav=assets]').click()");
         await expectWidth(tile, 31);
         await clickOn(page, buttonNamed('Version history'));
         const rows = "document.querySelectorAll('aside section button[aria-expanded]')";
@@ -2118,6 +2119,28 @@ editorSuite({
         assert.ok(await page.waitFor(`document.querySelectorAll('figure').length === 2 && document.activeElement === document.querySelector('figure')`, 5000));
         assert.equal(fs.existsSync(path.join(root, 'project/archived/assets/Logos/b.png')), true);
         assert.ok(indexOf(root).assetGroups.Logos, 'the group is still there');
+        assert.deepEqual(page.problems, []);
+      } finally {
+        await page.close();
+      }
+    });
+
+    it('loads asset pictures near the viewport and waits for a distant tile until scrolling', T, async () => {
+      const { url } = await ctx.openNew('asset-loading', (ctx, root) => {
+        ctx.spec.make(ctx, root);
+        const logos = path.join(root, 'project/assets/Logos');
+        fs.mkdirSync(logos, { recursive: true });
+        for (let i = 10; i < 70; i++) fs.writeFileSync(path.join(logos, `tile-${i}.png`), png([i, 80, 120]));
+      });
+      const page = await (await ctx.browser()).load(url, { ready: textIn('Warm paper surfaces') });
+      const tile = n => `document.querySelector('[data-asset-tile="Logos/tile-${n}.png"] img')`;
+      try {
+        assert.ok(await page.waitFor(tile(69), 5000));
+        await page.evaluate(`${tile(10)}.scrollIntoView({ block: 'start', behavior: 'instant' })`);
+        assert.ok(await page.waitFor(`${tile(10)}.naturalWidth > 0`, 5000));
+        assert.equal(await page.evaluate(`performance.getEntriesByName(${tile(69)}.src, 'resource').length`), 0, 'the last picture was fetched before scrolling to it');
+        await page.evaluate(`${tile(69)}.scrollIntoView({ block: 'center', behavior: 'instant' })`);
+        assert.ok(await page.waitFor(`${tile(69)}.naturalWidth > 0`, 5000));
         assert.deepEqual(page.problems, []);
       } finally {
         await page.close();
