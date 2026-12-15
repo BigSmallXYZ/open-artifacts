@@ -58,7 +58,8 @@ export interface TabSyncEvents {
   /** What a call answered, for the edits that wait on it (a decision's undo). */
   answered?(answer: DocCallAnswer & Json, ops: Json[]): void;
   /**
-   * Edits the server would not take were dropped; `words` is the text they would have added (cut short). Without this
+   * Edits the server would not take were dropped; `words` is the whole text they would have added, a line
+   * for each place ({@link textOfOps}). Without this
    * handler the words go to {@link onUnsavedWords}.
    */
   unsaved?(words: string, reason?: string): void;
@@ -138,26 +139,70 @@ export function onUndoLost(listener: (sync: TabSync) => void): () => void {
   return () => undoLostListeners.delete(listener);
 }
 
-/** The text ops would add (inserted words, and the words of inserted blocks), cut to `max` characters. */
-export function wordsOfOps(ops: readonly Json[], max = WORDS_MAX): string {
-  const parts: string[] = [];
-  const collect = (value: unknown): void => {
-    if (Array.isArray(value)) {
-      for (const item of value) collect(item);
-      return;
+/**
+ * The text ops would add, as it was typed: an insert that goes on right after the last character the one before it
+ * made continues its words (typing one letter at a time makes an insert per letter); words in another place, and each
+ * inserted block, start a line of their own.
+ */
+export function textOfOps(ops: readonly Json[]): string {
+  const lines: string[] = [];
+  /** The id of the last character the previous insert made, while the next may go on after it. */
+  let last: string | null = null;
+  const inline = (content: unknown): string =>
+    typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? content.map(item => (item && typeof item === 'object' && typeof (item as Json).text === 'string' ? ((item as Json).text as string) : '')).join('')
+        : '';
+  const blocks = (value: unknown): void => {
+    if (!Array.isArray(value)) return;
+    for (const item of value) {
+      if (!item || typeof item !== 'object') continue;
+      const content = (item as Json).content;
+      if (Array.isArray(content) && content.some(child => child && typeof child === 'object' && typeof (child as Json).text === 'string')) lines.push(inline(content));
+      else blocks(content);
     }
-    if (!value || typeof value !== 'object') return;
-    const node = value as Json;
-    if (typeof node.text === 'string') parts.push(node.text);
-    if (node.content !== undefined) collect(node.content);
   };
   for (const op of ops) {
     if (op.op !== 'insert' && op.op !== 'replace') continue;
     const from = ((op.with as Json | undefined)?.from ?? null) as Json | null;
-    if (from && Array.isArray(from.content)) collect(from.content);
-    else if (from && typeof from.content === 'string') parts.push(from.content);
+    if (!from) continue;
+    if ((op.with as Json).as === 'blocks' || from.kind === 'blocks') {
+      blocks(from.content);
+      last = null;
+      continue;
+    }
+    const target = op.target as Json | undefined;
+    const range = target?.kind === 'chars' && Array.isArray(target.range) ? (target.range as unknown[]) : null;
+    const after = op.side === 'after' && range ? range[range.length - 1] : null;
+    const text = inline(from.content);
+    if (last !== null && after === last && lines.length) lines[lines.length - 1] += text;
+    else lines.push(text);
+    last = lastIdOf(op.ids);
   }
-  const words = parts.join(' ').replace(/\s+/g, ' ').trim();
+  return lines
+    .map(line => line.trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** The last id ops' `ids` name: a list, or a run (`{ from, count }`). */
+function lastIdOf(ids: unknown): string | null {
+  if (Array.isArray(ids)) return typeof ids.at(-1) === 'string' ? (ids.at(-1) as string) : null;
+  if (!ids || typeof ids !== 'object' || typeof (ids as Json).from !== 'string') return null;
+  const start = splitId((ids as Json).from as string);
+  const count = Number((ids as Json).count ?? 1);
+  return start && Number.isInteger(count) && count > 0 ? `${start.sess}.${start.n + count - 1}` : null;
+}
+
+/** The text ops would add (inserted words, and the words of inserted blocks) on one line, cut to `max` characters. */
+export function wordsOfOps(ops: readonly Json[], max = WORDS_MAX): string {
+  return cutWords(textOfOps(ops), max);
+}
+
+/** `text` on one line, cut to `max` characters. */
+export function cutWords(text: string, max = WORDS_MAX): string {
+  const words = text.replace(/\s+/g, ' ').trim();
   const chars = Array.from(words);
   return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : words;
 }
@@ -706,7 +751,7 @@ export class TabSync {
    */
   private tellDropped(lost: readonly Pending[], reason?: string): void {
     const all = [...this.dropped.splice(0), ...lost].filter(item => !item.landed);
-    const words = wordsOfOps(all.flatMap(item => item.ops));
+    const words = textOfOps(all.flatMap(item => item.ops));
     if (!words && !reason) return;
     if (this.events.unsaved) this.events.unsaved(words, reason);
     else for (const listener of unsavedListeners) listener(words, this.tab, reason);

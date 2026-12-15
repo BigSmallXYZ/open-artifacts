@@ -1,4 +1,4 @@
-import type { SyncStatus } from '../sync/tab-sync.ts';
+import { type SyncStatus, cutWords } from '../sync/tab-sync.ts';
 
 /**
  * `outdated`: the page's server no longer has the page open, and a reload saves what waits; `outdated_unkept`: the
@@ -45,8 +45,9 @@ export const TOO_LARGE_WORDS = {
 };
 
 /** The notice for edits a tab dropped: `words` they would have added, `reason` the refusal no retry gets past. Pure. */
-export function droppedNotice(words: string, reason?: string): { title: string; description: string } {
+export function droppedNotice(whole: string, reason?: string): { title: string; description: string } {
   if (reason === 'doc_too_large') return TOO_LARGE_WORDS;
+  const words = cutWords(whole);
   if (reason === 'locked') return { title: words ? 'Some words weren’t saved' : 'Not saved', description: words ? `“${words}” wasn’t saved. ${LOCKED_WORDS}` : LOCKED_WORDS };
   return { title: 'Some words weren’t saved', description: `“${words}” couldn’t be saved: the text it went into had changed.` };
 }
