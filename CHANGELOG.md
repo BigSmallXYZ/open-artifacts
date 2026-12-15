@@ -8,6 +8,23 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.28.1] - 2026-12-14
+
+Recover unsaved Docs text and keep comment marks where they were drawn.
+
+### Changed
+
+- **Motion** opens comment mode from the **Comments** button or the `C` shortcut.
+
+### Fixed
+
+- If a collaborator deletes a passage while you're typing in it, **Docs** keeps any unsaved text at the top of the page. Use **Copy** to recover it (#158).
+- New comment marks stay where they were drawn when you drag the pin. In **Motion**, a comment pinned to a moment closes when the playhead leaves it.
+
+### Integrators
+
+- A marked comment's wake payload can include `annotation.anchor`, the original spot where the marks were drawn. See [Comment numbers and marks](docs/integrating/wake.md#comment-numbers-and-marks-n-annotation-and-picture).
+
 ## [0.28.0] - 2026-12-14
 
 Draw marks on comments, file artifacts with your agent, and build multi-screen prototypes with shared state.
@@ -1301,6 +1318,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.28.1]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.26.3...v0.27.0
 [0.26.3]: https://github.com/openartifactsai/open-artifacts/compare/v0.26.2...v0.26.3
