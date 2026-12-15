@@ -8,6 +8,29 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.28.4] - 2026-12-15
+
+You can resize the Ask pane and send images alongside your message from the local Shell.
+
+### Added
+
+- Drag the Ask pane's edge or use the arrow keys to resize it. The Shell remembers the width across artifacts. [#160](https://github.com/openartifactsai/open-artifacts/issues/160)
+- Paste, drop or choose up to four PNG, JPEG, GIF or WebP images per message, up to 20 MB each.
+- The Shell, library and settings now support Brazilian Portuguese. Thanks to @gustavo-sacchi for [#161](https://github.com/openartifactsai/open-artifacts/pull/161).
+
+### Changed
+
+- Large pages in Design respond faster.
+
+### Fixed
+
+- The Ask pane now finds the owning session even when the artifact finishes loading after the Shell starts.
+- This release includes the Windows Codex hook launcher fix from the npm-only 0.28.3 release.
+
+### Integrators
+
+- With `wake.request.attachments`, each entry in `source.requests[]` can carry an `attachments` list with image names, types and local paths. The agent also receives the paths in the message text.
+
 ## [0.28.3] - 2026-12-15
 
 Codex hooks on Windows can now find their launcher from any working directory.
@@ -1339,7 +1362,8 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
-[0.28.3]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.2...v0.28.3
+[0.28.4]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.2...v0.28.4
+[0.28.3]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.2...1b5e3916
 [0.28.2]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.1...v0.28.2
 [0.28.1]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.27.0...v0.28.0
