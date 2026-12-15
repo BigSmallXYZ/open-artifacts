@@ -8,6 +8,18 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.28.2] - 2026-12-14
+
+Large Design canvases stay responsive while loading, and trackpad pinches keep zooming the active view.
+
+### Changed
+
+- **Design** loads visible and selected artboards first and shows previews of the others. Click an artboard to move it to the front of the loading queue.
+
+### Fixed
+
+- **Design, Whiteboard, Slides, Sheets, Docs and Motion** now handle trackpad pinches over floating controls and comment marks. The title bar stays fixed, and pinching over film annotations in Motion leaves the timeline zoom unchanged.
+
 ## [0.28.1] - 2026-12-14
 
 Recover unsaved Docs text and keep comment marks where they were drawn.
@@ -1318,6 +1330,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.28.2]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.1...v0.28.2
 [0.28.1]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.26.3...v0.27.0
