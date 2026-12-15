@@ -47,6 +47,12 @@ Check (`.github/workflows/ci.yml`) and Check (Windows) (`ci-windows.yml`) run `n
 and `node scripts/build-npm.mjs` to catch package and declaration errors before release. Run `npm run e2e` locally.
 Tests must pass on both platforms. See "Tests that also run on Windows" in `docs/references/build-test-release.md`.
 
+## Issue attribution
+
+When a commit addresses a GitHub issue, include the issue author as a co-author by default. Leave a blank line after
+the commit message body, then add one `Co-authored-by: Name <ID+LOGIN@users.noreply.github.com>` trailer per distinct
+issue author. Use their login if they have no display name. Keep these trailers when squashing commits.
+
 ## Documentation sync rule (mandatory)
 
 Whenever you **add, remove, or modify** a user-facing or agent-facing feature, you MUST update the corresponding
