@@ -190,6 +190,8 @@
   "Grid guide hidden": "Gitterhjælp skjult",
   "Grid guide shown": "Gitterhjælp vist",
   "Grid guide removed": "Gitterhjælp fjernet",
+  "Canvas FPS": "Lærredets FPS",
+  "Max gap": "Største interval",
   "Layout guides": "Hjælpelinjer",
   "Guide {1} {2}": "Hjælpelinje {1} {2}",
   "Guide {1}": "Hjælpelinje {1}",

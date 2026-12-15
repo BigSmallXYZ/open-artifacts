@@ -190,6 +190,8 @@
   "Grid guide hidden": "已隱藏網格參考線",
   "Grid guide shown": "已顯示網格參考線",
   "Grid guide removed": "已移除網格參考線",
+  "Canvas FPS": "畫布影格率",
+  "Max gap": "最大影格間隔",
   "Layout guides": "版面配置參考線",
   "Guide {1} {2}": "參考線 {1} 的{2}",
   "Guide {1}": "參考線 {1}",

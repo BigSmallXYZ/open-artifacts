@@ -107,6 +107,7 @@ export interface ViewState {
   /** The canvas tools sit at the top of the window instead of the bottom. */
   toolbarTop: boolean;
   guidesVisible: boolean;
+  canvasFps: boolean;
   /**
    * Prototype view: the one screen the canvas shows (null: the whole canvas).
    * The screen plays while the properties panel is closed; opening the panel
@@ -182,23 +183,35 @@ export interface ViewActions {
 
 const TOOLBAR_KEY = 'mc-toolbar/top';
 const GUIDES_KEY = 'design/layout-guides';
+const FPS_KEY = 'design/canvas-fps';
 
-function storedGuides(): boolean {
+function storedSwitch(key: string, fallback: boolean): boolean {
   try {
-    return typeof localStorage === 'undefined' || localStorage.getItem(GUIDES_KEY) !== 'off';
+    const value = localStorage.getItem(key);
+    return fallback ? value !== 'off' : value === 'on';
   } catch {
-    return true;
+    return fallback;
+  }
+}
+
+function saveSwitch(key: string, enabled: boolean): void {
+  try {
+    localStorage.setItem(key, enabled ? 'on' : 'off');
+  } catch {
+    // The current tab can still choose its own view.
   }
 }
 
 export function toggleGuides(): void {
   const guidesVisible = !useView.getState().guidesVisible;
   useView.setState({ guidesVisible });
-  try {
-    localStorage.setItem(GUIDES_KEY, guidesVisible ? 'on' : 'off');
-  } catch {
-    // The current tab can still choose its own view.
-  }
+  saveSwitch(GUIDES_KEY, guidesVisible);
+}
+
+export function toggleCanvasFps(): void {
+  const canvasFps = !useView.getState().canvasFps;
+  useView.setState({ canvasFps });
+  saveSwitch(FPS_KEY, canvasFps);
 }
 
 /** The tools sit at the bottom unless the viewer moved them to the top. */
@@ -249,7 +262,8 @@ export const useView = create<ViewState & ViewActions>()((set, get) => ({
   pen: { stroke: 3, dash: 'solid' },
   findOpen: false,
   toolbarTop: storedToolbarTop(),
-  guidesVisible: storedGuides(),
+  guidesVisible: storedSwitch(GUIDES_KEY, true),
+  canvasFps: storedSwitch(FPS_KEY, false),
   screen: null,
   canvasPanelOpen: false,
   lastScreen: null,

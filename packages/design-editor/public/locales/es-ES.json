@@ -190,6 +190,8 @@
   "Grid guide hidden": "Guía de cuadrícula oculta",
   "Grid guide shown": "Guía de cuadrícula visible",
   "Grid guide removed": "Guía de cuadrícula eliminada",
+  "Canvas FPS": "FPS del lienzo",
+  "Max gap": "Intervalo máx.",
   "Layout guides": "Guías de diseño",
   "Guide {1} {2}": "Guía {1} {2}",
   "Guide {1}": "Guía {1}",

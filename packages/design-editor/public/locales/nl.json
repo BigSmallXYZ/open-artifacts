@@ -190,6 +190,8 @@
   "Grid guide hidden": "Rasterhulplijn verborgen",
   "Grid guide shown": "Rasterhulplijn getoond",
   "Grid guide removed": "Rasterhulplijn verwijderd",
+  "Canvas FPS": "FPS van canvas",
+  "Max gap": "Max. interval",
   "Layout guides": "Hulplijnen",
   "Guide {1} {2}": "Hulplijn {1} {2}",
   "Guide {1}": "Hulplijn {1}",

@@ -105,6 +105,8 @@ function portableSymbolPaints(source: Element, copy: SVGElement): void {
 export interface RasterOptions {
   scale?: number;
   type?: 'image/png' | 'image/jpeg';
+  /** A background drawing can wait for input after the SVG loads, before painting its pixels. */
+  yieldToInput?: () => Promise<void>;
   /** Painted under the drawing (JPEG has no transparency). */
   background?: string;
   /** Only rows `[from, to)` (CSS px) keep the drawing; the rest is painted over with `background`. */
@@ -153,6 +155,7 @@ export async function rasterize(svg: string, width: number, height: number, opti
   const scaleNow = (): number => Math.min(asked, maxCaptureScale(width, height, captureLimits()));
   const fullScale = Math.min(asked, maxCaptureScale(width, height, CAPTURE_LIMITS));
   const image = await loadSvgImage(svg, { error: 'The drawing could not be rendered.', decoding: 'sync' });
+  if (options.yieldToInput) await options.yieldToInput();
   let scale = scaleNow();
   let drawn = await drawOnCanvas(image, width, height, scale, options);
   if (!drawn.blob && options.onSmaller && canvasPixels.lowerFor(drawn.pixels)) {
@@ -230,8 +233,10 @@ export async function pageImage(
     slice?: boolean;
     /** Most web font data to inline, characters of `data:` URL (default 64 MB). */
     fontBytes?: number;
-    /** Let input run between short batches of style reads for a background preview. */
+    /** Let input run between stages and short batches of style reads for a background preview. */
     yieldToInput?: () => Promise<void>;
+    /** A preview can reference the same picture many times while embedding its bytes only once. */
+    previewImages?: { image: (src: string) => string; css: () => Promise<string> };
     /** Called with the font families left out: over `fontBytes`, or their files could not be read. */
     onSkippedFonts?: (families: string[]) => void;
     /**
@@ -245,12 +250,16 @@ export async function pageImage(
 ): Promise<Blob> {
   const rasterOptions = { ...options, background: options.background ?? '#ffffff' };
   const fonts = await documentFonts(doc, options.fontBytes);
+  if (options.yieldToInput) await options.yieldToInput();
   if (fonts.skipped.length) options.onSkippedFonts?.(fonts.skipped);
   if (needsBrowserPaint(doc.body) || (paintReadable && !options.slice)) {
     try {
-      const html = options.reuse?.html ?? (await captureHtml(doc.body, 'raster', undefined, options.yieldToInput));
+      const html = options.reuse?.html ?? (await captureHtml(doc.body, 'raster', undefined, options.yieldToInput, options.previewImages?.image));
       if (options.reuse) options.reuse.html = html;
-      const svg = await browserDrawing(doc.body, width, height, options.top ?? 0, fonts.css, html);
+      const css = options.previewImages ? fonts.css + await options.previewImages.css() : fonts.css;
+      if (options.yieldToInput) await options.yieldToInput();
+      const svg = await browserDrawing(doc.body, width, height, options.top ?? 0, css, html);
+      if (options.yieldToInput) await options.yieldToInput();
       return await rasterize(svg, width, height, rasterOptions);
     } catch (error) {
       if (options.yieldToInput && error instanceof DOMException && error.name === 'AbortError') throw error;
@@ -258,6 +267,7 @@ export async function pageImage(
       if (error instanceof DOMException && error.name === 'SecurityError') paintReadable = false;
     }
   }
+  if (options.yieldToInput) await options.yieldToInput();
   const svgDoc = await elementSvg(doc.documentElement, { x: 0, y: options.top ?? 0, width, height }, { fontCss: fonts.css });
   const root = svgDoc.documentElement;
   cleanSvg(root);
@@ -377,23 +387,23 @@ export async function imageDataUrl(url: string): Promise<string | null> {
 
 export type CaptureHtmlMode = 'clipboard' | 'raster' | 'figma';
 
-const IMAGE_TOKEN = /\u0000img:([\s\S]*?)\u0000/g;
+const IMAGE_TOKEN = /\u0000img:(\d+)\u0000/g;
 /** Leave time for input and rendering in a frame while making a background preview. */
 const PREVIEW_SLICE_MS = 6;
 
 /**
  * The element as standalone HTML with inline computed styles (trimmed
  * against browser defaults). Image sources come back as tokens, with the
- * set of sources they stand for.
+ * list of sources they stand for. Use short indices even for large data URLs.
  */
-function* standalone(element: Element, mode: CaptureHtmlMode, background = false): Generator<undefined, { html: string; images: Set<string> }> {
+function* standalone(element: Element, mode: CaptureHtmlMode, background = false, cssImages = false): Generator<undefined, { html: string; images: string[] }> {
   let deadline = background ? performance.now() + PREVIEW_SLICE_MS : Infinity;
   const keepPosition = mode !== 'clipboard';
   const view = element.ownerDocument.defaultView!;
-  const images = new Set<string>();
+  const images = new Map<string, number>();
   const imageToken = (src: string) => {
-    images.add(src);
-    return `\u0000img:${encodeURIComponent(src)}\u0000`;
+    if (!images.has(src)) images.set(src, images.size);
+    return `\u0000img:${images.get(src)}\u0000`;
   };
 
   /**
@@ -412,9 +422,17 @@ function* standalone(element: Element, mode: CaptureHtmlMode, background = false
       if (!value) continue;
       if (keepPosition && value.includes('url(')) {
         for (const { match, url } of cssUrls(value)) {
-          if (url.startsWith('data:') || url.startsWith('#')) continue;
+          if (url.startsWith('#')) continue;
+          if (cssImages && url.startsWith('data:image/')) {
+            value = value.replace(match, () => imageToken(url));
+            continue;
+          }
+          if (url.startsWith('data:')) continue;
           const resolved = new URL(url, node.baseURI);
-          if (resolved.origin === location.origin || resolved.protocol === 'blob:') value = value.replace(match, () => `url('${imageToken(resolved.href)}')`);
+          if (resolved.origin === location.origin || resolved.protocol === 'blob:') {
+            const token = imageToken(resolved.href);
+            value = value.replace(match, () => cssImages ? token : `url('${token}')`);
+          }
         }
       }
       if (!portable(value.replace(IMAGE_TOKEN, 'data:image/embedded'))) continue;
@@ -504,6 +522,7 @@ function* standalone(element: Element, mode: CaptureHtmlMode, background = false
     };
     let inner: string | null = null;
     let attrs = keepPosition && el.id ? ` id="${escapeAttr(el.id)}"` : '';
+    let picture = '';
     switch (tag) {
       case 'input': {
         const input = el as HTMLInputElement;
@@ -539,7 +558,8 @@ function* standalone(element: Element, mode: CaptureHtmlMode, background = false
         break;
       case 'img': {
         const src = (el as HTMLImageElement).currentSrc || (el as HTMLImageElement).src;
-        if (src) attrs += ` src="${imageToken(src)}"`;
+        if (src && cssImages) picture = `;content:${imageToken(src)}`;
+        else if (src) attrs += ` src="${imageToken(src)}"`;
         break;
       }
       case 'a': {
@@ -558,7 +578,7 @@ function* standalone(element: Element, mode: CaptureHtmlMode, background = false
       const lang = el.parentElement?.closest('[lang]')?.getAttribute('lang');
       if (lang) attrs += ` lang="${escapeAttr(lang)}"`;
     }
-    const style = styleOf(el, el.localName === tag ? key : 'div', parent, parentTag, root);
+    const style = styleOf(el, el.localName === tag ? key : 'div', parent, parentTag, root) + picture;
     if (style) attrs += ` style="${escapeAttr(style)}"`;
     if (tag === 'img' || tag === 'br' || tag === 'hr' || tag === 'wbr') return `<${tag}${attrs}>`;
     if (inner === null) {
@@ -570,12 +590,13 @@ function* standalone(element: Element, mode: CaptureHtmlMode, background = false
   }
 
   // The root inherits from its real parent, so its own inherited values are kept unless default.
-  return { html: yield* walk(element, null, 'div', true), images };
+  return { html: yield* walk(element, null, 'div', true), images: [...images.keys()] };
 }
 
 /** The element as standalone HTML, images by URL (for a synchronous clipboard write). */
 export function standaloneHtml(element: Element): string {
-  return standalone(element, 'clipboard').next().value!.html.replace(IMAGE_TOKEN, (_m, encoded: string) => escapeAttr(decodeURIComponent(encoded)));
+  const { html, images } = standalone(element, 'clipboard').next().value!;
+  return html.replace(IMAGE_TOKEN, (_m, index: string) => escapeAttr(images[Number(index)]!));
 }
 
 /** Standalone HTML with embedded pictures. Supply onMissing to blank unreadable images instead of retaining their addresses. */
@@ -584,24 +605,28 @@ export async function captureHtml(
   mode: CaptureHtmlMode = 'clipboard',
   onMissing?: (count: number) => void,
   yieldToInput?: () => Promise<void>,
+  previewImage?: (src: string) => string,
 ): Promise<string> {
-  const traversal = standalone(element, mode, Boolean(yieldToInput));
+  const traversal = standalone(element, mode, Boolean(yieldToInput), Boolean(previewImage));
   let step = traversal.next();
   while (!step.done) {
     await yieldToInput?.();
     step = traversal.next();
   }
   const { html, images } = step.value;
-  const urls = new Map(await Promise.all([...images].map(async (src) => [src, await imageDataUrl(src)] as const)));
+  if (previewImage) {
+    const references = images.map(previewImage);
+    return html.replace(IMAGE_TOKEN, (_m, index: string) => escapeAttr(references[Number(index)]!));
+  }
+  const urls = await Promise.all(images.map(src => imageDataUrl(src)));
   let missing = 0;
-  const output = html.replace(IMAGE_TOKEN, (_m, encoded: string) => {
-    const src = decodeURIComponent(encoded);
-    const data = urls.get(src);
+  const output = html.replace(IMAGE_TOKEN, (_m, index: string) => {
+    const data = urls[Number(index)];
     if (!data && onMissing) {
       missing++;
       return BLANK_GIF;
     }
-    return escapeAttr(data ?? src);
+    return escapeAttr(data ?? images[Number(index)]!);
   });
   if (missing) onMissing?.(missing);
   return output;

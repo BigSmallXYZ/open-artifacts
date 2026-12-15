@@ -190,6 +190,8 @@
   "Grid guide hidden": "그리드 안내선 숨김",
   "Grid guide shown": "그리드 안내선 표시됨",
   "Grid guide removed": "그리드 안내선 삭제됨",
+  "Canvas FPS": "캔버스 FPS",
+  "Max gap": "최대 프레임 간격",
   "Layout guides": "레이아웃 안내선",
   "Guide {1} {2}": "안내선 {1} {2}",
   "Guide {1}": "안내선 {1}",

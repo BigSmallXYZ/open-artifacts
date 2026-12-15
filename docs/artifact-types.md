@@ -22,6 +22,7 @@ rename leaves the HTML intact. Editing the page's `<title>` gives it a new name.
 | `page` | [Page](types/page.md) | Small interactive pages no other type fits: widgets, tools, calculators, mini games, explainer pages, polls and checklists | The folder itself (`index.html`, capabilities in `.artifact.json`) | Any files the page loads; a page shared on claude.ai, from its link | — (publishes to a Node or Cloudflare site) | No |
 
 On a Design page with many artboards, click a preview to load that artboard first.
+Turn on **Canvas FPS** in the zoom menu to check canvas redraws and the longest frame gap while panning or zooming.
 
 In Design, use the floating toolbar to format text and **Properties → Tweaks** to preview effects on a selected element. You can zoom and pan while a prototype runs. In a [multi-screen prototype](types/design.md#multi-screen-prototypes), edit screens separately and play the whole flow from Main. Design also supports area comments that follow the reviewed part of a layout and tell your agent which elements were inside.
 

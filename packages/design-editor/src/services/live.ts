@@ -2,7 +2,7 @@
  * Each live artboard runs a document in an iframe. Large pages choose frames
  * by viewport, focus and recency, booting one at a time between gestures.
  * When the choice fills the budget, frames with ready pictures lend their
- * slots to the remaining artboards until they have pictures too.
+ * slots to the remaining visible artboards until they have pictures too.
  *
  * Small pages keep their zoom hysteresis: a frame can rest behind its
  * snapshot and resume without losing state. Both paths invalidate pictures
@@ -31,6 +31,7 @@ import { hash, snapshotSourceKey } from '../lib/snapshot-sources.ts';
 import { boardApi, frameOf } from './frames.ts';
 import { pageImage } from './capture.ts';
 import { previewImage } from './preview.ts';
+import { previewPictures } from './preview-pictures.ts';
 import { viewportSize, visibleRect } from './viewport.ts';
 import { boardsReached, boardTakesPart } from '../lib/selection.ts';
 
@@ -364,7 +365,15 @@ export function startLive(motion?: MotionSource, snapshotReady?: (path: string) 
     pumpTimer = setTimeout(pump, ms);
   };
 
+  const inView = (path: string, rect = visibleRect()): boolean => {
+    const entry = useDocument.getState().canvas.boards[path];
+    return entry !== undefined && intersects(entry, rect);
+  };
+
   const needsSnapshot = (path: string): boolean => {
+    // On large pages only fill gaps in the viewport. A distant board can get
+    // a live frame when it comes into view, without ever needing a picture.
+    if (largePage && !inView(path)) return false;
     // A published URL cannot cover its frame until the image has decoded or the texture has uploaded.
     if (path === capturing) return true;
     const key = snapshotKey(path);
@@ -398,12 +407,8 @@ export function startLive(motion?: MotionSource, snapshotReady?: (path: string) 
         waitMs = Math.min(waitMs, SETTLE_MS);
       }
     }
-    const inView = (path: string) => {
-      const entry = canvas.boards[path];
-      return entry !== undefined && intersects(entry, rect);
-    };
-    for (const path of [...live].sort((a, b) => Number(inView(b)) - Number(inView(a)))) {
-      if (chosen.has(path) && path !== toCover) continue;
+    for (const path of [...live].sort((a, b) => Number(inView(b, rect)) - Number(inView(a, rect)))) {
+      if ((chosen.has(path) && path !== toCover) || (largePage && !inView(path, rect))) continue;
       const key = snapshotKey(path);
       if (!key || snapshots[path]?.key === key || failed.get(path) === key) continue;
       if (!view.frames[path]?.booted) {
@@ -453,24 +458,24 @@ export function startLive(motion?: MotionSource, snapshotReady?: (path: string) 
       const scale = snapshotScale(entry, { side: SNAPSHOT_MAX_SIDE, limit: SNAPSHOT_LIMIT_SIDE, sharpZoom: LIVE_RESUME_ZOOM, dpr: window.devicePixelRatio || 1 });
       let url: string | null = null;
       const started = performance.now();
-      const stale = () => stopped || frameOf(path)?.contentDocument !== doc || snapshotKey(path) !== key;
+      const stale = () => stopped || frameOf(path)?.contentDocument !== doc || snapshotKey(path) !== key || (largePage && !inView(path));
+      // A gesture can begin while fonts, pictures or the SVG are loading. Let queued input
+      // run before the next expensive stage, and resume the same capture once it settles.
+      const yieldToInput = async () => {
+        do {
+          await new Promise(resolve => setTimeout(resolve, busySince() === null ? 0 : IDLE_MS));
+          if (stale()) throw new DOMException('Stale preview', 'AbortError');
+        } while (busySince() !== null);
+      };
       try {
-        const preview = await previewImage(doc, entry.w, entry.h, scale, SNAPSHOT_FONT_BYTES);
-        if (stale()) return;
-        if (preview) {
-          stats.fast++;
-          url = URL.createObjectURL(preview);
-        } else {
-          const blob = await pageImage(doc, entry.w, entry.h, {
-            scale, type: 'image/jpeg', fontBytes: SNAPSHOT_FONT_BYTES,
-            async yieldToInput() {
-              await new Promise(resolve => setTimeout(resolve, 0));
-              if (stale()) throw new DOMException('Stale preview', 'AbortError');
-            },
-          });
-          if (stale()) return;
-          url = URL.createObjectURL(blob);
-        }
+        const preview = await previewImage(doc, entry.w, entry.h, scale, SNAPSHOT_FONT_BYTES, yieldToInput);
+        const blob = preview ?? await pageImage(doc, entry.w, entry.h, {
+          scale, type: 'image/jpeg', fontBytes: SNAPSHOT_FONT_BYTES,
+          yieldToInput, previewImages: previewPictures(yieldToInput),
+        });
+        await yieldToInput();
+        if (preview) stats.fast++;
+        url = URL.createObjectURL(blob);
       } catch {
         if (stale()) return;
         failed.set(path, key);
@@ -579,6 +584,7 @@ export function startLive(motion?: MotionSource, snapshotReady?: (path: string) 
   window.addEventListener('pointerdown', onDown, true);
   window.addEventListener('pointerup', onUp, true);
   window.addEventListener('pointercancel', onUp, true);
+  window.addEventListener('blur', onUp);
 
   recompute();
   schedule(SETTLE_MS);
@@ -617,6 +623,7 @@ export function startLive(motion?: MotionSource, snapshotReady?: (path: string) 
     window.removeEventListener('pointerdown', onDown, true);
     window.removeEventListener('pointerup', onUp, true);
     window.removeEventListener('pointercancel', onUp, true);
+    window.removeEventListener('blur', onUp);
     warming.clear();
     useLive.setState({ resting: new Set() });
   };

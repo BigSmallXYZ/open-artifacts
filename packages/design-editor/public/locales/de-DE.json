@@ -190,6 +190,8 @@
   "Grid guide hidden": "Hilfsraster ausgeblendet",
   "Grid guide shown": "Hilfsraster eingeblendet",
   "Grid guide removed": "Hilfsraster entfernt",
+  "Canvas FPS": "Bildrate der Arbeitsfläche",
+  "Max gap": "Max. Abstand",
   "Layout guides": "Layout-Hilfslinien",
   "Guide {1} {2}": "Hilfslinie {1} {2}",
   "Guide {1}": "Hilfslinie {1}",

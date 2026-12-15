@@ -190,6 +190,8 @@
   "Grid guide hidden": "Grille masquée",
   "Grid guide shown": "Grille affichée",
   "Grid guide removed": "Grille supprimée",
+  "Canvas FPS": "FPS du canevas",
+  "Max gap": "Intervalle max.",
   "Layout guides": "Repères de mise en page",
   "Guide {1} {2}": "Repère {1} {2}",
   "Guide {1}": "Repère {1}",

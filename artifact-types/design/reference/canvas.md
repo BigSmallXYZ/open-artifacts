@@ -47,8 +47,12 @@ each change and change only what you mean to.
   paints over an earlier one where they overlap. The arrow keys in the
   focused view follow it; export goes by position on the canvas.
 
-On large pages, the editor prioritizes artboards in view and shows still previews for the rest.
+On large pages, the editor loads nearby artboards first. When more artboards are in view
+than can run at once, the editor fills the gaps with still previews between gestures.
 Clicking a preview brings that artboard to the front of the loading queue without changing `order`.
+For performance checks, open the zoom menu and turn on **Canvas FPS**. The counter shows canvas
+redraws over the past second and the longest gap between draws during the latest pan or zoom.
+A still canvas can show 0 FPS. This browser preference leaves `canvas.json` unchanged.
 
 ## Boards
 

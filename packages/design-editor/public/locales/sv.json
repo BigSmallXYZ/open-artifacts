@@ -190,6 +190,8 @@
   "Grid guide hidden": "Stödlinje för rutnät dold",
   "Grid guide shown": "Stödlinje för rutnät visas",
   "Grid guide removed": "Stödlinje för rutnät borttagen",
+  "Canvas FPS": "Bildfrekvens för arbetsytan",
+  "Max gap": "Längsta intervall",
   "Layout guides": "Stödlinjer",
   "Guide {1} {2}": "Stödlinje {1} {2}",
   "Guide {1}": "Stödlinje {1}",

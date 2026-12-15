@@ -1668,7 +1668,77 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       }
     });
 
+    it('opening one artboard on a large page leaves distant boards alone until zoom to fit', T, async () => {
+      const { url } = await ctx.openNew('large-detail', (_ctx, root) => {
+        copyFixture('design', root);
+        const index = canvasOf(root);
+        index.order = Array.from({ length: 28 }, (_, i) => i === 0 ? 'Main.dc.html' : `Board${i}.dc.html`);
+        for (const [i, file] of index.order.entries()) {
+          index.boards[file] = { x: (i % 7) * 1200, y: Math.floor(i / 7) * 900, w: 880, h: 560 };
+          if (i) fs.copyFileSync(path.join(root, BOARD), path.join(root, 'project', file));
+        }
+        fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(index));
+      });
+      const live = 'window.__openArtifactsLive()';
+      const page = await (await ctx.browser()).load(new URL('index.html#artboard-main', url).href, { ready: 'window.__openArtifactsLive' });
+      try {
+        assert.ok(await page.waitFor(`(s => s.live.length === 10 && !s.booting && !s.pending)(${live})`, 10000));
+        // Give the snapshot queue a chance to run after the last frame settles.
+        await new Promise(resolve => setTimeout(resolve, 750));
+        const state = await page.evaluate(live);
+        assert.deepEqual([state.captures, state.capturing, state.warming.length], [0, false, 0]);
+        for (const type of ['rawKeyDown', 'keyUp']) {
+          await page.cdp('Input.dispatchKeyEvent', { type, key: '!', code: 'Digit1', windowsVirtualKeyCode: 49, modifiers: 8 });
+        }
+        assert.ok(await page.waitFor(`(s => s.live.length === 28 && !s.booting && !s.pending)(${live})`, 15000));
+        assert.equal(await page.evaluate(`${live}.captures`), 0, 'all 28 fit in live frames');
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
     for (const renderer of ['webgl', 'dom']) {
+      it(`canvas FPS measures redraws during right-drag and zoom, then idles in ${renderer}`, T, async () => {
+        const { url } = await ctx.openNew('canvas-fps');
+        const address = new URL('index.html', url);
+        if (renderer === 'dom') address.searchParams.set('open_artifacts_engine', 'off');
+        const browser = await ctx.browser();
+        const load = () => browser.load(address.href, { ready: textIn('Smoke canvas'), settle: 500 });
+        let page = await load();
+        const meter = `document.querySelector('[data-canvas-fps]')`;
+        const fps = `parseInt(${meter}?.textContent)`;
+        const toggle = async () => {
+          await clickOn(page, `document.querySelector('button[aria-label^="Zoom "]')`, 'the zoom menu');
+          await clickOn(page, `[...document.querySelectorAll('[role^=menuitem]')].find(item => item.textContent.includes('Canvas FPS'))`, 'canvas FPS');
+        };
+        try {
+          assert.equal(await page.evaluate(`Boolean(${meter})`), false);
+          await toggle();
+          assert.ok(await page.waitFor(meter));
+          assert.equal(await page.evaluate(`getComputedStyle(${meter}).pointerEvents`), 'none');
+          // An unrelated animation keeps running, even when the canvas has no work.
+          await page.evaluate(`(() => {
+            window.pageFrames = 0;
+            requestAnimationFrame(function animate() { window.pageFrames++; requestAnimationFrame(animate); });
+          })()`);
+          await page.dragMouse([270, 240], [420, 300], { button: 'right', steps: 16 });
+          assert.ok(await page.waitFor(`${fps} >= 2 && /[1-9][0-9]* ms/.test(${meter}.textContent)`, 5000), 'a drag registers draws and a frame gap');
+          assert.ok(await page.waitFor(`${fps} === 0 && window.pageFrames >= 20`, 5000), 'the page animation does not count');
+          const zoom = await page.evaluate('window.__openArtifactsLive().camera.zoom');
+          await ctrlWheelZoom(page, zoom, zoom * 1.8);
+          assert.ok(await page.waitFor(`${fps} > 0`, 5000), 'zooming draws again');
+          assert.deepEqual(page.problems, []);
+          await page.close();
+          page = await load();
+          assert.ok(await page.waitFor(meter), 'the browser remembers the choice');
+          await toggle();
+          assert.ok(await page.waitFor(`!${meter}`));
+          assert.deepEqual(page.problems, []);
+        } finally {
+          await page.evaluate(`localStorage.removeItem('design/canvas-fps')`).catch(() => undefined);
+          await page.close();
+        }
+      });
+
       it(`shows all 45 boards without mounting more than 40 and promotes a clicked preview in ${renderer}`, T, async () => {
         const files = Array.from({ length: 45 }, (_, i) => i === 0 ? 'Main.dc.html' : `Board${i}.dc.html`);
         const { url } = await ctx.openNew('large-overview', (_ctx, root) => {
@@ -1721,6 +1791,20 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
           assert.ok(await page.waitFor(`document.querySelector('iframe[data-board="${next}"]')?.contentDocument?.querySelector('h1')?.textContent.includes('Overview')`));
           assert.ok(await page.waitFor(settled, 15000), 'the displaced frame stays covered');
           assert.equal(await page.evaluate('window.peakFrames'), 40);
+          if (renderer === 'webgl') {
+            const right = (type, x, buttons) => page.cdp('Input.dispatchMouseEvent', { type, x, y: 320, button: 'right', buttons, clickCount: 1 });
+            const outside = `document.querySelectorAll('[data-live-board]:not([data-live-visible])')`;
+            await right('mousePressed', 260, 2);
+            await right('mouseMoved', 840, 2);
+            assert.ok(await page.waitFor(`[...${outside}].some(el => el.hasAttribute('data-live-small'))`), 'a row moved out of view');
+            assert.ok(await page.evaluate(`[...${outside}].every(el =>
+              el.inert && (getComputedStyle(el).visibility === 'hidden' || el.getBoundingClientRect().right < 0))`), 'retained frames are clipped and inert');
+            await right('mouseReleased', 840, 0);
+            assert.ok(await page.waitFor(`!${live}.moving && [...${outside}].every(el =>
+              getComputedStyle(el).visibility === 'hidden' && getComputedStyle(el).willChange === 'auto')`), 'offscreen layers are released after the gesture');
+            await page.dragMouse([840, 320], [260, 320], { button: 'right' });
+            assert.ok(await page.waitFor(`!${live}.moving && [...document.querySelectorAll('[data-live-visible]')].every(el => !el.inert)`));
+          }
           assert.deepEqual(page.problems, []);
         } finally { await page.close(); }
       });
@@ -1730,7 +1814,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       const { url } = await ctx.openNew('css-preview', (_ctx, root) => {
         copyFixture('design', root);
         const source = fs.readFileSync(path.join(root, BOARD), 'utf8');
-        fs.writeFileSync(path.join(root, 'project/tile.png'), png([24, 144, 56], { width: 8, height: 8 }));
+        fs.writeFileSync(path.join(root, 'project/tile.png'), png([24, 144, 56], { width: 2560, height: 80, level: 0 }));
         const template = `<x-dc><helmet><style>
           :root { --swatch: rgb(208, 50, 60); font-size: 20px }
           body { margin: 0 }
@@ -1744,7 +1828,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
           <img class="tile" src="tile.png"/>
           <div class="tile picture"></div>
           <svg class="tile" viewBox="0 0 10 10" style="color:var(--swatch)"><rect fill="currentColor" width="10" height="10"/></svg>
-          <div class="tile" style="background:url('tile.png') center/cover"></div>
+          <div class="tile" style="background:url('tile.png') -2000px 0 no-repeat"></div>
         </div></x-dc>`;
         fs.writeFileSync(path.join(root, BOARD), source.replace(/<x-dc>[\s\S]*?<\/x-dc>/, template));
       });
@@ -1752,18 +1836,63 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       const live = 'window.__openArtifactsLive()';
       const image = `document.querySelector('img[data-board-snapshot]')`;
       try {
+        // Catch a gesture starting after the preview has already begun loading a picture.
+        await page.evaluate(`(() => {
+          const fetch = window.fetch.bind(window);
+          const encode = window.encodeURIComponent;
+          window.embedded = [];
+          window.encodeURIComponent = value => {
+            if (typeof value === 'string' && value.startsWith('<svg') && value.includes('<foreignObject')) {
+              const images = value.match(/data:image\\/(?:png|webp);base64,/g)?.length ?? 0;
+              window.embedded.push({ images, size: value.length, stamps: value.includes('data-dc-tpl=') });
+            }
+            return encode(value);
+          };
+          window.fetch = async (...args) => {
+            if (String(args[0]).endsWith('/tile.png')) {
+              window.fetch = fetch;
+              await new Promise(resolve => { window.releaseTile = resolve; });
+            }
+            return fetch(...args);
+          };
+        })()`);
         await ctrlWheelZoom(page, await page.evaluate(`${live}.camera.zoom`), 0.2);
+        assert.ok(await page.waitFor('window.releaseTile !== undefined', 10000));
+        const right = (type, x, buttons) => page.cdp('Input.dispatchMouseEvent', { type, x, y: 260, button: 'right', buttons, clickCount: 1 });
+        await right('mousePressed', 220, 2);
+        await right('mouseMoved', 280, 2);
+        await page.evaluate('window.releaseTile()');
+        await new Promise(resolve => setTimeout(resolve, 400));
+        assert.equal(await page.evaluate(`${live}.pointerDown && ${live}.capturing && window.embedded.length === 0`), true, 'painting waits for the drag to end');
+        await right('mouseReleased', 280, 0);
         assert.ok(await page.waitFor(`${image}?.naturalWidth && ${live}.fast === 1`, 15000), 'the CSS preview is ready');
+        assert.deepEqual(await page.evaluate('window.embedded.map(e => e.images)'), [1], 'one image shared by an img, a rule and an inline background');
+        assert.equal(await page.evaluate('window.embedded[0].stamps'), false, 'the picture leaves out editor IDs');
         const { pixels } = await pixelsOf(page, image, [[30, 30], [90, 30], [150, 30], [210, 30], [270, 30]]);
         const red = [208, 50, 60], green = [24, 144, 56];
         assert.ok([red, green, green, red, green].every((color, i) => near(pixels[i], color)), JSON.stringify(pixels));
         const before = await page.evaluate(`${image}.src`);
-        const changed = '<x-dc><helmet><style>body{margin:0}</style></helmet><div style="background:#2553bb;width:100px;height:60px"><canvas width="10" height="10"></canvas></div></x-dc>';
+        const changed = `<x-dc><helmet><style>body{margin:0}</style></helmet>
+          <div style="display:flex;background:#2553bb;height:60px">
+            <canvas width="60" height="60"></canvas>
+            <img src="tile.png" style="width:60px;height:60px"/>
+            <div style="width:60px;background:url(tile.png) -2000px 0 no-repeat"></div>
+          </div></x-dc>`;
         const file = fs.readFileSync(path.join(fixtures, 'design', BOARD), 'utf8').replace(/<x-dc>[\s\S]*?<\/x-dc>/, changed);
         assert.equal((await publish(url, { [BOARD]: file })).status, 200);
         assert.ok(await page.waitFor(`${image}?.naturalWidth && ${image}.src !== ${JSON.stringify(before)}`, 15000));
         assert.equal(await page.evaluate(`${live}.fast`), 1);
-        assert.ok(near((await pixelsOf(page, image, [[30, 30]])).pixels[0], [37, 83, 187]));
+        const fallback = await pixelsOf(page, image, [[30, 30], [90, 30], [150, 30]]);
+        assert.ok([[37, 83, 187], green, green].every((color, i) => near(fallback.pixels[i], color)), JSON.stringify(fallback.pixels));
+        assert.deepEqual(await page.evaluate('window.embedded.map(e => e.images)'), [1, 2], 'the computed preview embeds the canvas and one shared image');
+        assert.ok(await page.evaluate('window.embedded.every(e => e.size < 200000)'), 'both previews shrink the 600 KiB sprite');
+        const styled = file.replace(changed, `<x-dc><helmet><style>
+          body { margin:0 } .tile[data-dc-tpl] { background:rgb(208, 50, 60) }
+        </style></helmet><div class="tile" style="width:60px;height:60px"></div></x-dc>`);
+        const fallbackUrl = await page.evaluate(`${image}.src`);
+        assert.equal((await publish(url, { [BOARD]: styled })).status, 200);
+        assert.ok(await page.waitFor(`${image}?.naturalWidth && ${image}.src !== ${JSON.stringify(fallbackUrl)} && ${live}.fast === 2`, 15000));
+        assert.ok(near((await pixelsOf(page, image, [[30, 30]])).pixels[0], red), 'a selector using the editor ID still matches');
         assert.deepEqual(page.problems, []);
       } finally { await page.close(); }
     });

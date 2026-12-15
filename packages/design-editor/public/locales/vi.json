@@ -190,6 +190,8 @@
   "Grid guide hidden": "Đã ẩn đường căn lưới",
   "Grid guide shown": "Đã hiện đường căn lưới",
   "Grid guide removed": "Đã xóa đường căn lưới",
+  "Canvas FPS": "FPS của vùng vẽ",
+  "Max gap": "Khoảng cách tối đa",
   "Layout guides": "Đường căn bố cục",
   "Guide {1} {2}": "Đường căn {1} {2}",
   "Guide {1}": "Đường căn {1}",

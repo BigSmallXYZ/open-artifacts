@@ -190,6 +190,8 @@
   "Grid guide hidden": "Ruudukon apuviiva piilotettu",
   "Grid guide shown": "Ruudukon apuviiva näkyvissä",
   "Grid guide removed": "Ruudukon apuviiva poistettu",
+  "Canvas FPS": "Piirtoalueen FPS",
+  "Max gap": "Pisin väli",
   "Layout guides": "Apuviivat",
   "Guide {1} {2}": "Apuviiva {1} {2}",
   "Guide {1}": "Apuviiva {1}",

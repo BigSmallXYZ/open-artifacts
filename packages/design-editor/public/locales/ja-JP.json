@@ -190,6 +190,8 @@
   "Grid guide hidden": "グリッドガイドを非表示にしました",
   "Grid guide shown": "グリッドガイドを表示しました",
   "Grid guide removed": "グリッドガイドを削除しました",
+  "Canvas FPS": "キャンバスの FPS",
+  "Max gap": "最大フレーム間隔",
   "Layout guides": "レイアウトガイド",
   "Guide {1} {2}": "ガイド {1} の{2}",
   "Guide {1}": "ガイド {1}",

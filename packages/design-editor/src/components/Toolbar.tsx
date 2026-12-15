@@ -35,7 +35,7 @@ import { MAX_PAGES, boardsOnPage } from '@openartifactsai/design-core';
 import { CommitInput, ConfirmDialog, cn, isComposingKey } from '@openartifactsai/ui';
 import { duplicatePage, TOO_MANY_PAGES } from '../services/arrange.ts';
 import { useDocument, type SaveState } from '../state/document.ts';
-import { PEN_WEIGHTS, toggleGuides, useView, type PenStyle, type Tool } from '../state/view.ts';
+import { PEN_WEIGHTS, toggleCanvasFps, toggleGuides, useView, type PenStyle, type Tool } from '../state/view.ts';
 import { useAgent } from '../services/agent.ts';
 import { session } from '../services/session.ts';
 import { addBoardFromKeyboard, addPage, deletePage, movePage, redo, renamePage, stepPage, undo } from '../services/commands.ts';
@@ -534,6 +534,7 @@ function ZoomMenu() {
   const canRedo = useDocument((s) => s.redo.length > 0);
   const toolbarTop = useView((s) => s.toolbarTop);
   const guidesVisible = useView(s => s.guidesVisible);
+  const canvasFps = useView(s => s.canvasFps);
   const singleKeys = useSingleKeys(s => s.on);
   const wheelZooms = useWheelZooms();
   const percent = Math.max(1, Math.round(zoom * 100));
@@ -621,6 +622,9 @@ function ZoomMenu() {
       </ChromeMenuItem>
       <ChromeMenuItem checked={guidesVisible} shortcut={'\u21e7G'} onSelect={toggleGuides}>
         {uiText("Layout guides")}
+      </ChromeMenuItem>
+      <ChromeMenuItem checked={canvasFps} onSelect={toggleCanvasFps}>
+        {uiText('Canvas FPS')}
       </ChromeMenuItem>
       <ChromeMenuItem checked={toolbarTop} onSelect={() => useView.getState().setToolbarTop(!toolbarTop)}>
         {uiText("Toolbar at top")}

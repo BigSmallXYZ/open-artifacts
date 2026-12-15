@@ -80,6 +80,7 @@ import { setMenuPoint } from '../services/clipboard.ts';
 import { isLive, liveAll, startLive, useLive } from '../services/live.ts';
 import { activeEngine, engineEnabled, engineMotion, engineSnapshotReady, itemAt, liveCamera, measuredNoteSize, onCameraFrame, registerLiveBoard, startEngine, startEngineMove } from '../services/engine.ts';
 import { useLiveCamera } from '../services/camera-frame.ts';
+import { CanvasFps, type CanvasDraw } from './CanvasFps.tsx';
 import { projectBox } from '../lib/overlay.ts';
 import { bezierPathData, relativeNodes, sampleBezier, type BezierNode } from '../lib/bezier.ts';
 import { CropOverlay } from './CropOverlay.tsx';
@@ -504,6 +505,7 @@ function endNoteEdit(hit: Hit): void {
 export function Canvas() {
   const root = useRef<HTMLDivElement>(null);
   const engineCanvas = useRef<HTMLCanvasElement>(null);
+  const draw: CanvasDraw = useRef(null);
   /** Who draws the canvas: the engine, or the DOM (`?open_artifacts_engine=off`, or the engine could not start). */
   const [renderer, setRenderer] = useState<'engine' | 'dom'>(engineEnabled ? 'engine' : 'dom');
   const drag = useRef<Drag | null>(null);
@@ -559,7 +561,7 @@ export function Canvas() {
     if (renderer !== 'engine') return;
     let stop: (() => void) | null = null;
     let cancelled = false;
-    startEngine(engineCanvas.current!, root.current!).then(
+    startEngine(engineCanvas.current!, root.current!, moving => draw.current?.(moving)).then(
       (stopEngine) => {
         if (cancelled) stopEngine();
         else stop = stopEngine;
@@ -1723,9 +1725,10 @@ export function Canvas() {
             <NoteText notes={notes} />
           </>
         ) : (
-          <DomWorld boards={boards} notes={notes} />
+          <DomWorld boards={boards} notes={notes} draw={draw} />
         )}
       </BoardViewport.Provider>
+      <CanvasFps renderer={renderer} draw={draw} />
       <div className="pointer-events-none absolute inset-0 z-[3]">
         <Overlay boards={boards} engine={renderer === 'engine'} renamingBoard={renamingBoard} onRenameDone={() => useView.getState().setRenamingBoard(null)} />
         {/* A comment on a title must reach the composer before it starts an artboard drag. */}
@@ -1813,7 +1816,7 @@ function SectionBacks({ notes }: { notes: string[] }) {
   );
 }
 
-function DomWorld({ boards, notes }: { boards: string[]; notes: string[] }) {
+function DomWorld({ boards, notes, draw }: { boards: string[]; notes: string[]; draw: CanvasDraw }) {
   const camera = useView((s) => s.camera);
   const playing = useView(s => s.playing);
   const textEdit = useView((s) => s.textEdit);
@@ -1822,6 +1825,11 @@ function DomWorld({ boards, notes }: { boards: string[]; notes: string[] }) {
   const live = useLive((s) => s.live);
   const resting = useLive((s) => s.resting);
   const snapshots = useLive((s) => s.snapshots);
+  const previous = useRef(camera);
+  useLayoutEffect(() => {
+    draw.current?.(previous.current !== camera);
+    previous.current = camera;
+  }, [draw, camera, playing, textEdit, frames, canvas, live, resting, snapshots, boards, notes]);
   return (
     <>
       {/* Dot grid that follows the camera. */}
