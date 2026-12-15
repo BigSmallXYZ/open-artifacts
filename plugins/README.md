@@ -624,6 +624,8 @@ told it may write the Open Artifacts folder. The whole of it, with what was meas
   shell once `${MINIMAX_PLUGIN_ROOT}` is filled in from the hook's environment (a read-only copy of the plugin MiniMax
   Code keeps by its content, `<data>/v2/plugin-hook-cache/`), with a timeout of 10 seconds, the longest MiniMax Code
   allows.
+  On Windows, Codex runs each hook's `commandWindows`. Node reads `PLUGIN_ROOT` directly so both PowerShell and
+  `cmd.exe` can launch the plugin from the session's working folder.
 - **Command line:** Doubao Work's plugin has neither: its agent runs `node "<skill>/scripts/open-artifacts.mjs"
   <command> '<json>'`, a launcher that runs a runtime of this computer (downloading the plugin's version the first time)
   with `OPEN_ARTIFACTS_HARNESS=doubao` and `OPEN_ARTIFACTS_PLUGIN_DIR` set to the skill folder; its profile says

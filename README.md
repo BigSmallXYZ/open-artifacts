@@ -101,7 +101,7 @@ own repository with the app's own commands. Keep to one way per computer;
 | Agent app | Install |
 |---|---|
 | [Claude Code](plugins/claude-code/README.md) (CLI, desktop, IDE) | Run `claude plugin marketplace add openartifactsai/open-artifacts-claude-code`, then `claude plugin install open-artifacts@open-artifacts`. |
-| [Codex](plugins/codex/README.md) (CLI, app) and ChatGPT desktop | Run `codex plugin marketplace add openartifactsai/open-artifacts-codex`, then install **Open Artifacts** in Plugins. |
+| [Codex](plugins/codex/README.md) (CLI, app) and ChatGPT desktop | Run `codex plugin marketplace add openartifactsai/open-artifacts-codex`, then install **Open Artifacts** in Plugins. Restart Codex and approve the hooks in `/hooks` after installation and each update. |
 | [Cursor](plugins/cursor/README.md) | Run `git clone --depth 1 https://github.com/openartifactsai/open-artifacts-cursor ~/.cursor/plugins/local/open-artifacts`, then run **Developer: Reload Window**. |
 | [GitHub Copilot](plugins/copilot/README.md) CLI | Run `copilot plugin marketplace add openartifactsai/open-artifacts-copilot`, then `copilot plugin install open-artifacts@open-artifacts`. |
 | [GitHub Copilot](plugins/copilot/README.md) in VS Code | Clone `https://github.com/openartifactsai/open-artifacts-copilot`, run **Chat: Install Plugin from Source** and select the cloned folder. |

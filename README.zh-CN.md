@@ -85,7 +85,7 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 | Agent 应用 | 安装方法 |
 |---|---|
 | [Claude Code](plugins/claude-code/README.md)（CLI、桌面版、IDE） | 运行 `claude plugin marketplace add openartifactsai/open-artifacts-claude-code`，再运行 `claude plugin install open-artifacts@open-artifacts`。 |
-| [Codex](plugins/codex/README.md)（CLI、应用）和 ChatGPT 桌面版 | 运行 `codex plugin marketplace add openartifactsai/open-artifacts-codex`，再到 Plugins 安装 **Open Artifacts**。 |
+| [Codex](plugins/codex/README.md)（CLI、应用）和 ChatGPT 桌面版 | 运行 `codex plugin marketplace add openartifactsai/open-artifacts-codex`，再到 Plugins 安装 **Open Artifacts**。安装及每次更新后，重启 Codex 并在 `/hooks` 中批准插件的 hooks。 |
 | [Cursor](plugins/cursor/README.md) | 运行 `git clone --depth 1 https://github.com/openartifactsai/open-artifacts-cursor ~/.cursor/plugins/local/open-artifacts`，再运行 **Developer: Reload Window**。 |
 | [GitHub Copilot](plugins/copilot/README.md) CLI | 运行 `copilot plugin marketplace add openartifactsai/open-artifacts-copilot`，再运行 `copilot plugin install open-artifacts@open-artifacts`。 |
 | VS Code 里的 [GitHub Copilot](plugins/copilot/README.md) | 克隆 `https://github.com/openartifactsai/open-artifacts-copilot`，运行 **Chat: Install Plugin from Source**，选择克隆出的文件夹。 |
