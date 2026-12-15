@@ -131,6 +131,9 @@ describe('the Ask pane', { skip, concurrency: 1 }, () => {
     assert.ok(await page.waitFor(`${EDGE} && ${BOX}`, 10000), 'the Ask pane did not open');
     // It slides in: measured before it is in place, a press would miss its edge.
     assert.ok(await page.waitFor(`Math.round(${PANE}.getBoundingClientRect().right) === innerWidth && !${PANE}.getAnimations({ subtree: true }).length`, 10000), 'the Ask pane did not come to rest');
+    // The owner session, named as soon as the page has its finished boot (#160: a record read while the boot was
+    // pending was dropped, and the pane said no session owned it, so Enter tried to hand it over).
+    assert.ok(await page.waitFor(`${PANE}.innerText.includes('Helper is idle')`, 5000), `the pane does not name the owner: ${await page.evaluate(`${PANE}.innerText.slice(0, 80)`)}`);
     await settle();
     return page;
   }

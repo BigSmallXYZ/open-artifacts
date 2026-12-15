@@ -117,8 +117,12 @@ async function bootFor(pending: ShellBoot, fresh: boolean): Promise<ShellBoot> {
 /** Replaces a pending boot with the finished one, or with the problem and a way to try again. */
 async function finishBoot(pending: ShellBoot, fresh: boolean): Promise<void> {
   try {
-    useShell.getState().setBoot(await bootFor(pending, fresh));
+    const boot = await bootFor(pending, fresh);
+    useShell.getState().setBoot(boot);
     markPhase('oa:boot');
+    // The record read while the boot was pending belongs to that boot and is dropped with it (`readDetail`): without
+    // this read, the Ask pane says no session owns the artifact until something else changes.
+    if (!boot.typeServer) void refreshArtifact();
   } catch (error) {
     useShell.getState().setBoot(problemBoot(pending, t('bootFailed', { error: errorText(error) })), null, true);
   }

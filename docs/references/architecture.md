@@ -852,6 +852,10 @@ without replacing a newer draft. Sending to the agent still uses the posted thre
   (Shift for bigger steps), Home and End, and goes back to 360 on two presses within `DOUBLE_PRESS_MS`; the drag covers
   the page from the press so the artifact's frame cannot take the pointer. The width is kept in `localStorage`
   (`open-artifacts-ask-width`) for every artifact and follows other tabs (`storage`).
+- **A finished boot reads its record again** (`finishBoot` in `shell/actions.ts`): a record read while the boot was
+  pending belongs to that boot and is dropped when it is replaced (`readDetail`), so the finished boot asks again;
+  otherwise the pane would show no owner, and Enter would hand over, until something else changed.
+
 - **A new session for an artifact no session owns** (`daemon.ts` `R.start`, `HarnessHub.sessionStarter`/`startSession`):
   an adapter that says `caps.sessions.start` in `hello` (the kit: a `startSession` callback; kept in a reported
   profile by `validCaps`) is listed by `harnesses` in `adapters[]` like any other, also with `sessions: []`.
