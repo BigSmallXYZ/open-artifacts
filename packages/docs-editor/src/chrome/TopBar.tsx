@@ -11,6 +11,7 @@ import { useDocShell } from '../app/shell.ts';
 import { useDocs } from '../app/store.ts';
 import { type SyncStatus, onUnsavedWords } from '../sync/tab-sync.ts';
 import { droppedNotice } from '../saving/words.ts';
+import { keepWords } from '../saving/kept-words.ts';
 import { offerKeptText } from '../saving/kept-offer.ts';
 import { onTakenText } from '../app/doc-client.ts';
 import { DocTitle } from '../topbar/DocTitle.tsx';
@@ -68,8 +69,10 @@ export function TopBar(): ReactNode {
 
   useEffect(
     () =>
-      onUnsavedWords((words, _tab, reason) => {
-        toast.add(droppedNotice(words, reason));
+      onUnsavedWords((words, tab, reason) => {
+        const kept = !!words.trim();
+        if (kept) keepWords(tab, words);
+        toast.add(droppedNotice(words, reason, kept));
       }),
     [],
   );

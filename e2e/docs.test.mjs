@@ -1668,6 +1668,66 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
+  // #158: words typed into a paragraph someone else deleted were only quoted in a notice, a letter at a time and cut
+  // short, and then were gone.
+  it('words typed into a paragraph another page deleted are kept whole at the top of the page, with Copy and Delete text', T, async () => {
+    const root = path.join(tmpDir('docs-kept-words'), 'kept');
+    const source = path.join(tmpDir('docs-kept-words-src'), 'kept.md');
+    fs.writeFileSync(source, '# Guide\n\nKeep this.\n\nDelete me later.\n\nAlso keep.\n');
+    const tab = (await ctx.cli.json(['create', root, '--markdown', source, '--name', 'Guide'])).lids.f;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const onDisk = async () => (await ctx.cli.run(['read', root, tab, '--markdown'])).stdout;
+    const select = (start, from, to) => `(() => {
+      const p = [...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith(${JSON.stringify(start)}));
+      const text = p && document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode();
+      if (!text) return null;
+      p.closest('[contenteditable]').focus();
+      getSelection().setBaseAndExtent(text, ${from} ?? text.data.length, text, ${to} ?? text.data.length);
+      return true;
+    })()`;
+    const kept = `[...document.querySelectorAll('[data-testid="kept-words"] [data-kept-text]')].map(box => box.textContent)`;
+    const notice = `[...document.querySelectorAll('[data-toast]')].map(toast => toast.textContent).join(' | ')`;
+    const typed = ' Bring a hat, and sunscreen for the afternoon walk by the river.';
+    const browser = await launch();
+    try {
+      const page = await browser.load(url, { ready: textIn('Delete me'), ignore: [/\/favicon\.ico$/] });
+      // This page's writes wait, as on a slow connection, while the other page deletes the paragraph they go into.
+      await page.evaluateAll(`(() => {
+        let open;
+        window.__keptGate = new Promise(resolve => (open = resolve));
+        window.__keptOpen = open;
+        const real = window.fetch.bind(window);
+        window.fetch = async (url, init) => {
+          if (String(url).includes('_api/doc/call')) await window.__keptGate;
+          return real(url, init);
+        };
+      })()`);
+      assert.ok((await page.evaluateAll(select('Delete me', 'null', 'null'))).includes(true), 'no caret');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await page.type(typed);
+      const other = await browser.load(url, { ready: textIn('Delete me'), ignore: [/\/favicon\.ico$/] });
+      assert.ok((await other.evaluateAll(select('Delete me', 0, 'null'))).includes(true), 'no selection on the other page');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await other.press('Backspace');
+      await other.press('Backspace');
+      assert.ok(await until(async () => !/Delete me/.test(await onDisk()), 8000), `not deleted: ${await onDisk()}`);
+      await page.evaluateAll('window.__keptOpen?.()');
+
+      assert.ok(await until(async () => (await page.evaluateAll(kept)).some(list => list?.[0] === typed.trim()), 8000), `not kept: ${JSON.stringify(await page.evaluateAll(kept))}`);
+      assert.ok((await page.evaluateAll(notice)).some(text => text.includes('“Bring a hat, and sunscreen') && text.endsWith('It’s kept at the top of the page.')), `notice: ${await page.evaluateAll(notice)}`);
+      assert.doesNotMatch(await onDisk(), /Bring a hat/);
+      assert.deepEqual((await other.evaluateAll(kept)).flat(), [], 'the other page keeps nothing');
+
+      await clickInEditor(page, `document.querySelector('[data-testid="kept-words-delete"]')`);
+      await clickInEditor(page, `[...document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')].find(button => button.textContent.trim() === 'Delete text')`);
+      assert.ok(await until(async () => (await page.evaluateAll(kept)).every(list => !list?.length), 5000), 'still kept');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
   it('when another page takes out part of the person’s suggested words, the page says the rest is still pending', T, async () => {
     const root = path.join(tmpDir('docs-own-part'), 'own-part');
     const source = path.join(tmpDir('docs-own-part-src'), 'own-part.md');

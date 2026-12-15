@@ -1,4 +1,5 @@
 import { type SyncStatus, cutWords } from '../sync/tab-sync.ts';
+import { KEPT_TRAY_WORDS } from './kept-words.ts';
 
 /**
  * `outdated`: the page's server no longer has the page open, and a reload saves what waits; `outdated_unkept`: the
@@ -44,12 +45,16 @@ export const TOO_LARGE_WORDS = {
   description: 'This document is at its size limit; remove something before adding more.',
 };
 
-/** The notice for edits a tab dropped: `words` they would have added, `reason` the refusal no retry gets past. Pure. */
-export function droppedNotice(whole: string, reason?: string): { title: string; description: string } {
-  if (reason === 'doc_too_large') return TOO_LARGE_WORDS;
+/**
+ * The notice for edits a tab dropped: `whole` the words they would have added (quoted cut short), `reason` the refusal
+ * no retry gets past, `kept` whether the words are kept at the top of the page. Pure.
+ */
+export function droppedNotice(whole: string, reason?: string, kept = false): { title: string; description: string } {
   const words = cutWords(whole);
-  if (reason === 'locked') return { title: words ? 'Some words weren’t saved' : 'Not saved', description: words ? `“${words}” wasn’t saved. ${LOCKED_WORDS}` : LOCKED_WORDS };
-  return { title: 'Some words weren’t saved', description: `“${words}” couldn’t be saved: the text it went into had changed.` };
+  const where = kept && words ? ` ${KEPT_TRAY_WORDS.kept}` : '';
+  if (reason === 'doc_too_large') return where ? { ...TOO_LARGE_WORDS, description: TOO_LARGE_WORDS.description + where } : TOO_LARGE_WORDS;
+  if (reason === 'locked') return { title: words ? 'Some words weren’t saved' : 'Not saved', description: words ? `“${words}” wasn’t saved. ${LOCKED_WORDS}${where}` : LOCKED_WORDS };
+  return { title: 'Some words weren’t saved', description: `“${words}” couldn’t be saved: the text it went into had changed.${where}` };
 }
 
 // ---- an undo or redo that couldn't be saved --------------------------------------

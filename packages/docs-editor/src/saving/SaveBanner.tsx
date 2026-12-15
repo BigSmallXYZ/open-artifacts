@@ -4,7 +4,8 @@
  * is typed would be lost); the banner offers to copy the page and to reload, and, when an undo or redo that couldn't be
  * saved stopped it, to save what the page shows.
  * A page that is out of date offers a reload, which saves what waits when this browser kept it. Over it, while an owner has the doc locked, who locked it;
- * under it, after a reload that came before all edits were saved, a word to check that nothing is missing.
+ * under it, after a reload that came before all edits were saved, a word to check that nothing is missing; and under
+ * that, words the tab could not save, kept for the person to copy back in (KeptWordsTray.tsx).
  */
 import { Button, Dialog, toast } from '@openartifactsai/ui';
 import { CircleAlert, Lock, WifiOff } from 'lucide-react';
@@ -13,6 +14,7 @@ import { maybeDocClient } from '../app/doc-client.ts';
 import { useDocs } from '../app/store.ts';
 import { useEditor } from '../editor/format.ts';
 import { mayLock, setLocked } from './lock.ts';
+import { KeptWordsTray } from './KeptWordsTray.tsx';
 import { ReloadNotice } from './ReloadNotice.tsx';
 import { openRescue } from './rescue.ts';
 import { BANNER_WORDS, bannerFor, LOCK_MENU_WORDS, LOCKED_WORDS, lockedByWords, READ_ONLY_WORDS, RELOAD_WORDS, SAVE_DOCUMENT, STOPPED_SAVABLE_WORDS } from './words.ts';
@@ -76,6 +78,7 @@ export function SaveBanner(): ReactNode {
       <LockBanner />
       <SaveStateBanner />
       <ReloadNotice />
+      <KeptWordsTray />
     </div>
   );
 }
