@@ -162,6 +162,14 @@ describe('preboot', () => {
     assert.notEqual(f.raw[VITALS_GLOBAL], vitals, 'a fresh snapshot on every read');
   });
 
+  it('shows a Portuguese retry message even before the Shell loads', () => {
+    const f = fakeWindow(pendingBoot, { language: 'pt-BR' });
+    preboot(f.win);
+    f.dispatch('error', { tagName: 'SCRIPT' });
+    assert.equal(f.error.message.textContent, 'Não foi possível carregar esta página.');
+    assert.equal(f.error.button.textContent, 'Tentar de novo');
+  });
+
   it('shows the error block when the bundle or its stylesheet fails to load, and disarm undoes it', () => {
     const f = fakeWindow(pendingBoot, { language: 'zh-CN' });
     preboot(f.win);

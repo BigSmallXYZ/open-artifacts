@@ -1,12 +1,12 @@
 /**
- * The page's words, in two languages (`zh`, `en`), the settings view's among them (settings/words.ts, also exported on
- * their own for a host that keeps its own dictionary) and a folder's sharing (folder-words.ts). The host's locale service picks one ({@link translator});
- * without one (tests, an app without the service) {@link fallbackTranslate} uses English.
+ * The page's words include the settings view and folder sharing. The host picks a language
+ * with {@link translator}. Without a host lookup, {@link fallbackTranslate} uses English.
  */
 import { FOLDER_SHARE_EN, FOLDER_SHARE_ZH } from './folder-words.ts';
-import { SETTINGS_EN, SETTINGS_ZH } from './settings/words.ts';
+import ptBRWords from './locales/pt-BR.json' with { type: 'json' };
+import { SETTINGS_EN, SETTINGS_PT_BR, SETTINGS_ZH } from './settings/words.ts';
 
-export { SETTINGS_EN, SETTINGS_ZH, type SettingsKey } from './settings/words.ts';
+export { SETTINGS_EN, SETTINGS_PT_BR, SETTINGS_ZH, type SettingsKey } from './settings/words.ts';
 
 /** Chinese. The keys of every dictionary. */
 export const zh = {
@@ -525,6 +525,9 @@ export const en: Record<Key, string> = {
   'move.stale': 'Something changed while you were deciding. Check this again.',
   'move.changes': 'Moving it changes who can open it.',
 };
+
+/** Brazilian Portuguese. */
+export const ptBR: Record<Key, string> = { ...SETTINGS_PT_BR, ...ptBRWords };
 
 /** Words with `{name}` placeholders filled. */
 export type Translate = (key: Key, params?: Record<string, string>) => string;

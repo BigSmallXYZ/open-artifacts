@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ago, avatarColor, bytesText, copyText, fileNameOf, formatKind, initials, type TextCopier } from '../src/lib/format.ts';
 import { fill, localeOf, translate } from '../src/lib/i18n.ts';
+import shellPtBR from '../src/lib/locales/pt-BR.json' with { type: 'json' };
 
 describe('format', () => {
   it('formats sizes', () => {
@@ -19,6 +20,7 @@ describe('format', () => {
     // 2026-12-01: "just now" came in the page's language whatever language was asked for.
     assert.equal(ago('2026-05-10T11:59:30Z', now, 'zh-CN'), translate('zh-CN', 'justNow'));
     assert.equal(ago('2026-05-10T11:59:30Z', now, 'zh'), translate('zh-CN', 'justNow'));
+    assert.equal(ago('2026-05-10T11:59:30Z', now, 'pt-BR'), 'agora mesmo');
     assert.equal(ago('2026-05-10T11:55:00Z', now, 'en'), '5 minutes ago');
     assert.equal(ago('2026-05-09T12:00:00Z', now, 'en'), 'yesterday');
   });
@@ -45,9 +47,12 @@ describe('format', () => {
 });
 
 describe('i18n', () => {
-  it('picks Chinese for zh tags only', () => {
+  it('chooses a translation by browser language and defaults to English', () => {
     assert.equal(localeOf('zh-CN'), 'zh-CN');
     assert.equal(localeOf('zh-TW'), 'zh-CN');
+    for (const tag of ['pt', 'pt-BR', 'PT-br', 'pt-PT']) assert.equal(localeOf(tag), 'pt-BR', tag);
+    assert.equal(localeOf('ptx'), 'en');
+    assert.equal(localeOf('fr-FR'), 'en');
     assert.equal(localeOf('en-US'), 'en');
     assert.equal(localeOf(undefined), 'en');
   });
@@ -56,6 +61,29 @@ describe('i18n', () => {
     assert.equal(fill('Hi {name}, {missing}', { name: 'A' }), 'Hi A, {missing}');
     assert.equal(translate('en', 'sendToAgent', { agent: 'Helper' }), 'Send to Helper');
     assert.equal(translate('zh-CN', 'sendToAgent', { agent: 'Helper' }), '发给 Helper');
+    assert.equal(translate('pt-BR', 'sendToAgent', { agent: 'Helper' }), 'Enviar para Helper');
+    assert.equal(translate('pt-BR', 'askImagesTooMany', { count: 5 }), 'Cada mensagem pode ter até 5 imagens.');
+    assert.equal(translate('pt-BR', 'settingsAccess'), 'Acesso e limites');
+  });
+
+  it('keeps the English placeholders in every Portuguese Shell message', () => {
+    const params = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+    for (const key of Object.keys(shellPtBR) as (keyof typeof shellPtBR)[]) {
+      const text = translate('pt-BR', key);
+      assert.equal(text, shellPtBR[key], key);
+      assert.ok(text.trim(), key);
+      assert.deepEqual(params(text), params(translate('en', key)), key);
+    }
+  });
+
+  it('keeps the sharing scope, example host and publishing command in Portuguese', () => {
+    assert.equal(translate('pt-BR', 'onlyThisComputer'), 'Somente este computador');
+    const example = translate('en', 'pubAddressPlaceholder');
+    assert.equal(translate('pt-BR', 'pubAddressPlaceholder'), example);
+    assert.ok(translate('pt-BR', 'pubHostInvalid').includes(example));
+    for (const key of ['siteTypesYouMayPublish', 'siteTypeDelistedManage'] as const) {
+      assert.ok(translate('pt-BR', key).includes('open-artifacts types publish'), key);
+    }
   });
 });
 

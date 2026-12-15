@@ -1,7 +1,7 @@
 /**
  * The page's words for what a folder of this computer's library does besides being made, moved and deleted: its
  * description, home page and source, the artifacts suggested for it, and sharing it to a site. Kept beside the page's
- * own (i18n.ts merges them in), in the same two languages.
+ * own (i18n.ts merges them in). The Brazilian Portuguese entries live in locales/pt-BR.json.
  */
 
 /** Chinese. */

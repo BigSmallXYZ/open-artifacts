@@ -172,8 +172,8 @@ export function lockedWords(part: Pick<LockedPart, 'roles' | 'people'>): Message
 }
 
 /**
- * Joins words as a sentence starts: "Comment and edit", "View, comment and edit". `lower` lower-cases all but the first
- * (English; a language without case is left as it is).
+ * Joins words as a sentence starts, as in "Comment and edit" or "Ver, comentar e editar".
+ * `lower` lower-cases all but the first word.
  */
 export function joinWords(words: readonly string[], and: string, comma: string, lower = true): string {
   const shown = words.map((word, i) => (i > 0 && lower ? word.toLocaleLowerCase() : word));

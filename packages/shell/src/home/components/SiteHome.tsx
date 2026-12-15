@@ -14,7 +14,6 @@ import {
   EMPTY_SESSIONS,
   EnvProvider,
   StoreProvider,
-  translator,
   usePage,
   type PageEnv,
   type PageFolder,
@@ -44,7 +43,7 @@ const signedIn = !!cloud?.user;
 export const brandName = cloud?.site?.brand?.name ?? '';
 
 /** The library page's words on this site. */
-export const pageT = translator(siteWords(locale === 'zh-CN', t, brandName || undefined));
+export const pageT = siteWords(locale, t, brandName || undefined);
 
 let storage: Storage | null = null;
 try {

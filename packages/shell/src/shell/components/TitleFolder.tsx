@@ -19,7 +19,7 @@ import { useBoot, useShell } from '../store.ts';
 import { hasTitleFolders, stillInFolder, titleFolder } from '../title-folder.ts';
 import { holdsView } from '../view-channel.ts';
 
-const words = siteWords(locale === 'zh-CN', t);
+const words = siteWords(locale, t);
 
 interface Move {
   artifact: PageArtifact;

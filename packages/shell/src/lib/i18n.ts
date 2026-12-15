@@ -1,9 +1,9 @@
 /**
- * The pages' words: English, plus Simplified Chinese when the browser
- * prefers Chinese. `t('key', { name: value })` fills `{name}` placeholders.
- * The settings view's words are the library page's (`SETTINGS_EN` / `SETTINGS_ZH`), taken in here so both say the same.
+ * The Shell and library follow the browser language and share the settings dictionaries.
+ * `t('key', { name: value })` fills `{name}` placeholders.
  */
-import { SETTINGS_EN, SETTINGS_ZH } from '@openartifactsai/library-page/words';
+import { en, isKey, ptBR, SETTINGS_EN, SETTINGS_PT_BR, SETTINGS_ZH, zh } from '@openartifactsai/library-page/words';
+import shellPtBR from './locales/pt-BR.json' with { type: 'json' };
 
 const EN = {
   ...SETTINGS_EN,
@@ -411,6 +411,7 @@ const EN = {
 
   // ---- the home page
   homeTitle: 'Open Artifacts',
+  untitledArtifact: 'Untitled {type}',
   artifacts: 'Artifacts',
   types: 'Types',
   moreActions: 'More actions',
@@ -1417,6 +1418,7 @@ const ZH: Partial<Record<MessageKey, string>> = {
   frameNotOpen: '页面已经不在打开状态（它的服务可能重启过），重新打开也没成功。',
   frameNotGranted: '这个页面在这里已经不对你开放了。',
   homeTitle: 'Open Artifacts',
+  untitledArtifact: '未命名{type}',
   artifacts: '作品',
   types: '类型',
   moreActions: '更多操作',
@@ -2019,12 +2021,21 @@ const ZH: Partial<Record<MessageKey, string>> = {
   updateClose: '关闭',
 };
 
-/** A supported locale. */
-export type Locale = 'en' | 'zh-CN';
+const PT_BR: Record<MessageKey, string> = { ...SETTINGS_PT_BR, ...shellPtBR };
+const dictionaries = {
+  en: { shell: EN, library: en },
+  'zh-CN': { shell: ZH, library: zh },
+  'pt-BR': { shell: PT_BR, library: ptBR },
+};
 
-/** The locale for a browser language tag: Chinese → `zh-CN`, anything else → `en`. */
+/** A supported locale. */
+export type Locale = keyof typeof dictionaries;
+
+/** Use the available regional translation for each browser language. */
 export function localeOf(language: string | undefined): Locale {
-  return language && /^zh\b/i.test(language) ? 'zh-CN' : 'en';
+  if (language && /^zh\b/i.test(language)) return 'zh-CN';
+  if (language && /^pt\b/i.test(language)) return 'pt-BR';
+  return 'en';
 }
 
 /** The pages' locale, from `navigator.language`. */
@@ -2038,7 +2049,12 @@ export function fill(template: string, vars?: Record<string, string | number>): 
 
 /** The message for `key` in `lang` (English when there is no translation), filled with `vars`. */
 export function translate(lang: Locale, key: MessageKey, vars?: Record<string, string | number>): string {
-  return fill((lang === 'zh-CN' ? ZH[key] : undefined) ?? EN[key], vars);
+  return fill(dictionaries[lang]?.shell[key] ?? EN[key], vars);
+}
+
+/** The library and site use different labels for some of the same keys. */
+export function libraryText(lang: Locale, key: string, vars?: Record<string, string>): string {
+  return isKey(key) ? fill(dictionaries[lang]?.library[key] ?? en[key], vars) : key;
 }
 
 /** The message for `key` in the pages' locale. */

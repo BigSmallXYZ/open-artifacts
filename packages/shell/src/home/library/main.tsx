@@ -1,6 +1,6 @@
 /**
  * Mounts the library page (page.ts says what it is): the shared `ArtifactsPage` on the daemon's Library API, its look
- * (light or dark, from the app that frames it or the system), its words (Chinese or English, from the browser), the
+ * (light or dark, from the app that frames it or the system), its words (from the browser), the
  * runtime's update offer (the home page's, RuntimeUpdate.tsx), and the settings view on the daemon's settings routes,
  * kept in step with the address.
  */
@@ -9,22 +9,20 @@ import {
   ArtifactsPage,
   createPageStore,
   EMPTY_SESSIONS,
-  en,
   EnvProvider,
   injectStyles,
   PAGE_CSS,
   StoreProvider,
-  translator,
   UPDATE_CSS,
-  zh,
   type PageEnv,
+  type Translate,
 } from '@openartifactsai/library-page';
 import { withLegacyEnvelope, type HomeToHost } from '@openartifactsai/protocol';
 import { StrictMode, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { offerUndo } from '../../lib/trash-notice.ts';
 import { hostsForHellos } from '../../lib/host-origins.ts';
-import { locale, t as homeWords, type MessageKey } from '../../lib/i18n.ts';
+import { libraryText, locale, t as homeWords, type MessageKey } from '../../lib/i18n.ts';
 import {
   adoptRuntimeStatus,
   closeRuntimeUpdate,
@@ -38,13 +36,8 @@ import { noteOpening } from '../folder-address.ts';
 import { appOf, browserAddress, daemonApi, daemonChangelog, daemonSettings, libraryHost, runtimeUpdates, syncFolderHash, syncSettingsHash, type LibraryHostApp } from './page.ts';
 import { TOKEN_CSS } from './tokens.ts';
 
-const chinese = locale === 'zh-CN';
-const words = chinese ? zh : en;
-const t = translator((key, params) => {
-  const text = (words as Record<string, string | undefined>)[key];
-  return text === undefined ? key : text.replace(/\{(\w+)\}/g, (whole, name: string) => params?.[name] ?? whole);
-});
-document.documentElement.lang = chinese ? 'zh-CN' : 'en';
+const t: Translate = (key, params) => libraryText(locale, key, params);
+document.documentElement.lang = locale;
 
 /** The app that frames the page, and the listeners of its changes (the theme it says). */
 let app: LibraryHostApp | null = null;
@@ -99,7 +92,7 @@ const store = createPageStore({
     storage,
     untitled: (type) => {
       const name = type.replace(/\s*[(（].*[)）]\s*$/, '') || type;
-      return chinese ? `未命名${name}` : `Untitled ${name}`;
+      return homeWords('untitledArtifact', { type: name });
     },
     typeOf: (id) => store.getState().artifacts.find((a) => a.id === id)?.typeTitle ?? '',
     // A folder's link: the daemon's own home page at that folder.

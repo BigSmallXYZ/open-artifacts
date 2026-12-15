@@ -1,7 +1,8 @@
 /**
- * The settings view's words, in Chinese and English: the shared sections', their logic's (logic/*.ts), and the view's
- * own. The page's dictionaries (`zh`, `en`) take them in, and so does the Shell's: one source for both.
+ * The settings view's words, shared by the library page and the Shell. Hosts can also use each dictionary on its own.
  */
+
+import ptBR from './locales/pt-BR.json' with { type: 'json' };
 
 /** Chinese. Its keys are every settings word's. */
 export const SETTINGS_ZH = {
@@ -806,3 +807,6 @@ export const SETTINGS_EN: Record<SettingsKey, string> = {
   browserForgetConfirm: 'Forget {source} in this browser?',
   browserForgetBody: 'Its key is removed from this browser. Pages allowed with it ask again before they use a model.',
 };
+
+/** Brazilian Portuguese. */
+export const SETTINGS_PT_BR: Record<SettingsKey, string> = ptBR;

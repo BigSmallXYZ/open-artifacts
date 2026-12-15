@@ -25,6 +25,7 @@ import {
   readFolderShare,
   sendFolderShare,
 } from '../src/lib/folder-share.ts';
+import { translate } from '../src/lib/i18n.ts';
 
 type Call = { url: string; init?: RequestInit };
 
@@ -214,24 +215,35 @@ describe('site library: the home page', () => {
 
   it("says the site's words for the trash, the page's own for the rest, in the page's language", () => {
     const home = (key: string, vars?: Record<string, string>) => `${key}${vars?.title ? `:${vars.title}` : ''}`;
-    const en = siteWords(false, home);
+    const en = siteWords('en', home);
     assert.equal(en('action.delete'), 'moveToTrash');
     assert.equal(en('toast.deleted', { title: 'Deck' }), 'movedToTrash:Deck');
     assert.equal(en('empty.body'), 'noArtifactsCloud');
     // A folder is deleted, not moved to the trash: what was in it moves up.
     assert.equal(en('folder.delete'), 'Delete');
-    assert.equal(siteWords(true, home)('folder.delete'), '删除');
+    assert.equal(siteWords('zh-CN', home)('folder.delete'), '删除');
     assert.equal(en('folder.sharedWithYou'), 'Shared with you');
-    assert.equal(siteWords(true, home)('folder.sharedWithYou'), '共享给你的');
+    assert.equal(siteWords('zh-CN', home)('folder.sharedWithYou'), '共享给你的');
     assert.equal(en('no.such.key'), 'no.such.key');
+  });
+
+  it('uses Portuguese for the site, the library and settings without mixing their keys', () => {
+    const pt = siteWords('pt-BR', (key, params) => translate('pt-BR', key, params));
+    assert.equal(pt('title'), 'Open Artifacts');
+    assert.equal(translate('pt-BR', 'title'), 'Título');
+    assert.equal(pt('time.locale'), 'pt-BR');
+    assert.equal(pt('action.delete'), 'Mover para a lixeira');
+    assert.equal(pt('folder.delete'), 'Excluir');
+    assert.equal(pt('settings'), 'Configurações');
+    assert.equal(pt('delete.title', { title: 'Deck' }), 'Mover “Deck” para a lixeira?');
   });
 
   it("titles the page with the site's name, the page's own without one", () => {
     const home = (key: string) => key;
-    assert.equal(siteWords(false, home, 'Acme Artifacts')('title'), 'Acme Artifacts');
-    assert.equal(siteWords(true, home, 'Acme Artifacts')('title'), 'Acme Artifacts');
-    assert.equal(siteWords(false, home)('title'), 'Open Artifacts');
-    assert.equal(siteWords(false, home, '')('title'), 'Open Artifacts');
+    assert.equal(siteWords('en', home, 'Acme Artifacts')('title'), 'Acme Artifacts');
+    assert.equal(siteWords('zh-CN', home, 'Acme Artifacts')('title'), 'Acme Artifacts');
+    assert.equal(siteWords('en', home)('title'), 'Open Artifacts');
+    assert.equal(siteWords('en', home, '')('title'), 'Open Artifacts');
   });
 });
 

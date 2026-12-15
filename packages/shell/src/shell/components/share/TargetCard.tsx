@@ -135,7 +135,7 @@ function LockedLine({ parts }: { parts: LockedPart[] }) {
       <Lock className="mt-px size-3.5 shrink-0" />
       <span className="min-w-0 flex-1">
         {parts.map((part, i) => {
-          const what = joinWords(lockedWords(part).map((key) => t(key)), t('lockAnd'), t('lockComma'), locale === 'en');
+          const what = joinWords(lockedWords(part).map((key) => t(key)), t('lockAnd'), t('lockComma'), locale !== 'zh-CN');
           return (
             <span key={part.standing} data-share-locked={part.standing}>
               {i > 0 ? ' · ' : null}

@@ -10,9 +10,9 @@
  */
 import type { PageApi, PageHost, SettingsApi } from '@openartifactsai/library-page';
 import { deleteAnswer, folderList, pageView, RouteError, type PageArtifact, type PageFolder, type SettingsRoute } from '@openartifactsai/library-page/library';
-import { en, zh, fill, type Key } from '@openartifactsai/library-page/words';
+import type { Key } from '@openartifactsai/library-page/words';
 import { LIBRARY_ROUTES, type ArtifactView, type FolderView, type HomeToHost, type LibraryEvent } from '@openartifactsai/protocol';
-import type { MessageKey } from '../lib/i18n.ts';
+import { libraryText, type Locale, type MessageKey } from '../lib/i18n.ts';
 import type { ModelsApi } from '../lib/models-backend.ts';
 import type { HomeHost } from './host.ts';
 import { pathOfFolder } from './folder-address.ts';
@@ -177,21 +177,18 @@ export const SITE_WORDS: Readonly<Partial<Record<Key, MessageKey>>> = Object.fre
 });
 
 /**
- * The library page's translator on a site: its own words in the page's language (`chinese`), the ones in
+ * The library page's translator on a site: its own words in the page's language, the ones in
  * {@link SITE_WORDS} in the home page's (`home`), and the site's name (`brand`, its plugins') as the page's title.
  */
 export function siteWords(
-  chinese: boolean,
+  locale: Locale,
   home: (key: MessageKey, vars?: Record<string, string>) => string,
   brand?: string,
 ): (key: string, params?: Record<string, string>) => string {
-  const words = (chinese ? zh : en) as Record<string, string | undefined>;
   return (key, params) => {
     if (key === 'title' && brand) return brand;
     const site = (SITE_WORDS as Record<string, MessageKey | undefined>)[key];
-    if (site) return home(site, params);
-    const text = words[key];
-    return text === undefined ? key : fill(text, params);
+    return site ? home(site, params) : libraryText(locale, key, params);
   };
 }
 
