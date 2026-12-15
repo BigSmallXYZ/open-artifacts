@@ -8,6 +8,15 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.28.5] - 2026-12-15
+
+Hermes gateway profiles now keep their Open Artifacts sessions and publishing accounts separate.
+
+### Fixed
+
+- Hermes uses each profile’s own CLI, session map and site credentials even when profiles share a plugin folder. Profiles without a configured Open Artifacts home get a separate runtime directory ([#163](https://github.com/openartifactsai/open-artifacts/issues/163)).
+- Corrected Brazilian Portuguese labels and messages in Slides, including the table, crop and canvas commands ([#162](https://github.com/openartifactsai/open-artifacts/issues/162)).
+
 ## [0.28.4] - 2026-12-15
 
 You can resize the Ask pane and send images alongside your message from the local Shell.
@@ -1362,6 +1371,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.28.5]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.4...v0.28.5
 [0.28.4]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.2...v0.28.4
 [0.28.3]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.2...1b5e3916
 [0.28.2]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.1...v0.28.2

@@ -1,6 +1,6 @@
 {
   "name": "@openartifactsai/slides-editor",
-  "version": "0.28.4",
+  "version": "0.28.5",
   "private": true,
   "type": "module",
   "description": "The Slides artifact editor: slide rail, stage, grid and canvas views, properties, speaker notes, presenting and exports.",
@@ -9,15 +9,15 @@
     "dev": "vite"
   },
   "dependencies": {
-    "@openartifactsai/canvas-engine": "0.28.4",
-    "@openartifactsai/design-system-core": "0.28.4",
-    "@openartifactsai/editor-kit": "0.28.4",
-    "@openartifactsai/export-kit": "0.28.4",
-    "@openartifactsai/motion-core": "0.28.4",
-    "@openartifactsai/runtime": "0.28.4",
-    "@openartifactsai/slides-core": "0.28.4",
-    "@openartifactsai/ui": "0.28.4",
-    "@openartifactsai/wasm-export": "0.28.4",
+    "@openartifactsai/canvas-engine": "0.28.5",
+    "@openartifactsai/design-system-core": "0.28.5",
+    "@openartifactsai/editor-kit": "0.28.5",
+    "@openartifactsai/export-kit": "0.28.5",
+    "@openartifactsai/motion-core": "0.28.5",
+    "@openartifactsai/runtime": "0.28.5",
+    "@openartifactsai/slides-core": "0.28.5",
+    "@openartifactsai/ui": "0.28.5",
+    "@openartifactsai/wasm-export": "0.28.5",
     "dom-to-svg": "^0.12.2",
     "woff2-encoder": "^2.0.0"
   },
