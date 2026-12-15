@@ -103,7 +103,7 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 | [Pi](plugins/pi/README.zh-CN.md) | 运行 `pi install npm:pi-open-artifacts`，再开一个新的 Pi 会话。 |
 | [OMP](plugins/omp/README.zh-CN.md) | 运行 `omp plugin install npm:omp-open-artifacts`，再开一个新的 OMP 会话。 |
 | [OpenCode](plugins/opencode/README.zh-CN.md)（OpenCode 2） | 运行 `opencode plugin add opencode-open-artifacts`，再开一个新会话。 |
-| [Hermes Agent](plugins/hermes/README.zh-CN.md) | 把 `https://github.com/openartifactsai/open-artifacts-hermes` 克隆为 `~/.hermes/plugins/open-artifacts`，运行 `hermes plugins enable open-artifacts`，再用 `hermes config set plugins.entries.open-artifacts.allow_gateway_injection true` 允许它发起新一轮。 |
+| [Hermes Agent](plugins/hermes/README.zh-CN.md) | 把 `https://github.com/openartifactsai/open-artifacts-hermes` 克隆为 `~/.hermes/plugins/open-artifacts`，运行 `hermes plugins enable open-artifacts`，再用 `hermes config set plugins.entries.open-artifacts.allow_gateway_injection true` 允许它发起新一轮。多个 profile 共用一个网关时，[为每个 profile 分别关联账号](plugins/hermes/README.zh-CN.md#多个-profile-共用一个网关)。 |
 
 升级时运行对应指南里的更新命令（`claude plugin update`、`codex plugin marketplace upgrade`、`copilot plugin update`、
 `devin plugins update`，克隆出的文件夹用 `git pull`）：每次发版都会更新这些仓库。如果是用 `open-artifacts agents install`

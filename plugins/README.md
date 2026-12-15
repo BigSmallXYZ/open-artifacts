@@ -508,7 +508,8 @@ repository is also what is submitted to the Grok plugin marketplace.
 Hermes loads it from `~/.hermes/plugins/open-artifacts` as it is: there is nothing to build, and it is copied into
 `dist/plugins/hermes/` with the skill like the other folders. It runs the runtime that skill carries
 (`skills/open-artifacts/scripts/open-artifacts.mjs`, with the `node` on the PATH), and the `open-artifacts` on the PATH
-when the folder has none (a source checkout).
+when the folder has none (a source checkout). In a shared gateway, the plugin keeps session records under each
+Hermes profile and reads that profile's Open Artifacts settings. See [Multiple profiles in one gateway](hermes/README.md#multiple-profiles-in-one-gateway).
 
 ## Use a server instead of this computer
 
