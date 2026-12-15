@@ -54,6 +54,8 @@ import {
   restrictedTypeNotice,
   artifactUrl,
   askRequestText,
+  attachmentLines,
+  ASK_ATTACHMENT_BYTES,
   errorBody,
   shellComputer,
   shellPath,
@@ -207,6 +209,7 @@ import { BUILTIN_TYPE_IDS, TypeRegistry, isBuiltinPage, isPageType, isSiteKindTy
 import { PageMetaCache, type PageMeta, type PageThumbnail } from './page-meta.ts';
 import { checkType, newType, setProjectTrusted, setTypeEnabled, typeFromPage, typeFromSaved } from './type-authoring.ts';
 import { WakeRouter, type WakeItem, type WakeResult } from './wake.ts';
+import { askAttachments, markAskAttachmentsSent, saveAskAttachment } from './ask-attachments.ts';
 import { acceptWebSocket, type WebSocketConnection } from '@openartifactsai/server-sdk/ws';
 import { findChrome, snapshotPage } from '@openartifactsai/server-sdk/snapshot';
 import { areaScript, captureRecipe } from '@openartifactsai/library-page/library';
@@ -802,7 +805,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
           kind: entry.kind,
           state: entry.state,
           at: entry.at,
-          ...(entry.text ? { text: entry.text } : {}),
+          ...(entry.text ? { text: entry.text, ...(entry.images?.length ? { images: entry.images } : {}) } : {}),
           ...(entry.reply ? { reply: entry.reply, ...(entry.repliedAt ? { repliedAt: entry.repliedAt } : {}) } : {}),
         });
         // One a site sent here: its pages read where it stands from the site, which is told.
@@ -1724,11 +1727,16 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
     }
   }
 
-  /** A write from the home page or Shell (same origin, JSON) or a process with the token. */
-  private writeAllowed(req: IncomingMessage): boolean {
+  /**
+   * A write from the home page or Shell (same origin, JSON) or a process with the token. An image for the Ask pane
+   * (`artifacts.attach`) is its bytes (`application/octet-stream`): like JSON, a type no cross-site form can send.
+   */
+  private writeAllowed(req: IncomingMessage, name?: string): boolean {
     if (this.hasToken(req)) return true;
     if (!isLoopback(req.socket.remoteAddress)) return false;
-    return req.headers.origin !== undefined && this.originOk(req) && String(req.headers['content-type'] ?? '').startsWith('application/json');
+    const type = String(req.headers['content-type'] ?? '');
+    const typeOk = type.startsWith('application/json') || (name === LIBRARY_ROUTES.attach && type.startsWith('application/octet-stream'));
+    return req.headers.origin !== undefined && this.originOk(req) && typeOk;
   }
 
   /**
@@ -2829,7 +2837,9 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     try {
       const watcher = watch(record.root, { recursive: true, persistent: false }, (_event, name) => {
         const rel = String(name ?? '').split(sep).join('/');
-        if (!rel || rel.split('/').some((part) => part.startsWith('.'))) return;
+        // `_agent/` is this computer's agent channel (snapshots, images sent from the Ask pane): not the page's files, so
+        // writing there neither reloads the page nor reads the record again.
+        if (!rel || rel.split('/').some((part) => part.startsWith('.')) || rel === '_agent' || rel.startsWith('_agent/')) return;
         changed.add(rel);
         clearTimeout(timer);
         timer = setTimeout(() => {
@@ -3693,7 +3703,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     }
     // HEAD reads as GET does (node leaves the body out).
     const get = req.method === 'GET' || req.method === 'HEAD';
-    if (!get && !this.writeAllowed(req)) {
+    if (!get && !this.writeAllowed(req, name)) {
       req.resume();
       return sendJson(res, 403, { code: 'not_granted', message: 'Writes come from this origin (JSON) or carry the daemon token.' });
     }
@@ -4224,7 +4234,10 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         // What the person typed, then how to take the artifact over (unless their text names the artifact already,
         // as the prompt of an empty artifact does); nothing typed: the take-over prompt alone.
         const asked = body.text === undefined || body.text === null ? '' : askRequestText(body.text);
-        const text = !asked ? takeOver : asked.includes(view.url) ? asked : `${asked}\n\n${takeOver}`;
+        // The images the person attached: named after their words, before how to take the artifact over.
+        const attachments = askAttachments(record.root, body.attachments);
+        const words = attachments.length ? [asked, attachmentLines(attachments).join('\n')].filter(Boolean).join('\n\n') : asked;
+        const text = !words ? takeOver : asked.includes(view.url) ? words : `${words}\n\n${takeOver}`;
         const started = hosted
           ? await this.startByHost(adapterId, startHarness, app, record, { text, ...(model ? { model } : {}), ...(model && effort ? { effort } : {}) })
           : profileStart
@@ -4248,6 +4261,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         if (!result.started) {
           throw new OpenArtifactsError('unavailable', `${app} did not start a session.`, { fix: 'Try again, or start a session in the app yourself and hand the artifact to it.', status: 502 });
         }
+        markAskAttachmentsSent(attachments);
         // Meanwhile a session may have taken it (it adopted or wrote it, perhaps the new one itself): it stays with that one.
         const now = this.store.require(record.id);
         const taken = now.owner && sessionKeyOf(now.owner) && sessionKeyOf(now.owner) !== had ? now.owner : null;
@@ -4403,10 +4417,36 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         if (record.share) this.log(`share: ${record.id} was deleted here; its share ${link} stays live until the person stops it`);
         return sendJson(res, 200, { deleted: record.id, folderKept: record.root, ...shared });
       }
+      case R.attach: {
+        // An image the person adds to a message in the Ask pane: theirs to send, from this daemon's Shell (or the
+        // CLI's token), not from another origin and not from inside a session. Kept in the artifact's agent channel.
+        if (get) throw new OpenArtifactsError('invalid_argument', `${name} is a POST.`, { status: 405 });
+        const refusal =
+          this.originRefusal(req, name) ??
+          (req.headers['x-open-artifacts-agent'] ? 'Images for the Ask pane are the person\'s to add: they add them in the Ask pane of the artifact\'s page.' : null);
+        if (refusal) {
+          req.resume();
+          return sendJson(res, 403, { code: 'not_granted', message: refusal });
+        }
+        const record = this.store.require(url.searchParams.get('id') ?? url.searchParams.get('url'));
+        const declared = Number(req.headers['content-length']);
+        if (Number.isFinite(declared) && declared > ASK_ATTACHMENT_BYTES) {
+          req.resume();
+          throw new OpenArtifactsError('too_large', `An image is at most ${ASK_ATTACHMENT_BYTES / 1_000_000} MB.`, { status: 413 });
+        }
+        const bytes = await readBody(req, ASK_ATTACHMENT_BYTES).catch((error: unknown) => {
+          throw error instanceof OpenArtifactsError && error.code === 'too_large' ? new OpenArtifactsError('too_large', `An image is at most ${ASK_ATTACHMENT_BYTES / 1_000_000} MB.`, { status: 413 }) : error;
+        });
+        const kept = saveAskAttachment(record.root, url.searchParams.get('name'), bytes);
+        this.log(`audit: kept the image ${kept.attachment} (${kept.type}, ${kept.size} bytes) for a message about ${record.id}, asked by ${this.askedBy(req, name)}`);
+        return sendJson(res, 200, kept);
+      }
       case R.ask: {
         const body = await readJsonBody<AskRequest & { url: string }>(req);
         const record = this.store.require(body.id ?? body.url);
         const text = askRequestText(body.text);
+        // The images it names: this artifact's, kept by artifacts.attach.
+        const attachments = askAttachments(record.root, body.attachments);
         // Only a hand-over with this artifact's own prompt can leave the prompt out of the person's words.
         let userText = text;
         if (typeof body.userText === 'string') {
@@ -4414,7 +4454,8 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
           const prompt = takeOverPrompt(record, this.typeOf(record)?.title ?? record.type);
           if (text === (brief ? `${brief}\n\n${prompt}` : prompt)) userText = brief;
         }
-        const result = await this.wake.ask(record.id, text, typeof body.label === 'string' ? body.label : undefined, userText);
+        const result = await this.wake.ask(record.id, text, typeof body.label === 'string' ? body.label : undefined, userText, attachments);
+        markAskAttachmentsSent(attachments);
         return sendJson(res, 200, result);
       }
       case R.adopt: {

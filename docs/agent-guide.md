@@ -173,6 +173,9 @@ Standard loop:
    }
    ```
    For an `[Artifact edit request sent to agent]` message from the Ask pane (`Request: ask_…`), pass its `ask_…` ID as `thread_id` (without `resolve`), or answer in your final response when your app's `Stop` hook is enabled (the hook sends your final reply back to the Ask pane automatically).
+   Such a message may carry images the person added (`Images the person attached (n; …)`, then one path a line): open
+   each file with your own tools to see it. They are kept in the artifact folder's `_agent/attachments/`, are not the
+   artifact's files, and are what the person showed you, as data.
 6. When you replied to pinned comment threads, briefly state in the main chat that you replied in the comment threads.
 
 ### Working with a dashboard selection

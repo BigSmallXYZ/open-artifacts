@@ -3,7 +3,7 @@
  * store, so it runs under `node --test`.
  */
 
-import { BOARD_PAGE_FRAGMENT, DASHBOARD_PIECES, isDashboardAnchor, DESIGN_PLACE_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, INLINE_VIEW_FRAGMENT, LEGACY_SHELL_PARAMS, PAGE_FRAGMENT, SLIDE_FRAGMENT, TAKE_OVER_OTHER_HOME, VIEW_TICKET_PARAM, adoptLegacyEnvelope, hostToShellOf, type ArtifactRequest, type RequestState, type SessionModelChoice, type SessionModelsResult } from '@openartifactsai/protocol';
+import { ASK_ATTACHMENT_MAX, BOARD_PAGE_FRAGMENT, DASHBOARD_PIECES, isDashboardAnchor, DESIGN_PLACE_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, INLINE_VIEW_FRAGMENT, LEGACY_SHELL_PARAMS, PAGE_FRAGMENT, SLIDE_FRAGMENT, TAKE_OVER_OTHER_HOME, VIEW_TICKET_PARAM, adoptLegacyEnvelope, hostToShellOf, type ArtifactRequest, type RequestState, type SessionModelChoice, type SessionModelsResult } from '@openartifactsai/protocol';
 import {
   CHROME_PEER_KEY,
   FRAME_DENIED_REASONS,
@@ -657,6 +657,8 @@ export interface SentMessage {
   reply?: string;
   /** ISO time when the agent replied. */
   repliedAt?: string;
+  /** The names of the images sent with it (their paths are the agent's, not kept here). */
+  images?: string[];
 }
 
 /**
@@ -665,8 +667,11 @@ export interface SentMessage {
  * which comes after the wake merge window. The list keeps what the host said; the same list comes back.
  */
 export function appendSent(list: SentMessage[], message: SentMessage, limit = 50): SentMessage[] {
-  if (message.id !== undefined && list.some((m) => m.id === message.id)) return list;
-  return [...list, message].slice(-limit);
+  const had = message.id !== undefined ? list.findIndex((m) => m.id === message.id) : -1;
+  if (had < 0) return [...list, message].slice(-limit);
+  // What the host said came first; the images this tab sent with it are named all the same.
+  if (!message.images?.length || list[had]!.images?.length) return list;
+  return list.map((m, at) => (at === had ? { ...m, images: message.images } : m));
 }
 
 /**
@@ -687,6 +692,12 @@ export function deliveryOfState(state: RequestState): Delivery {
   return state === 'failed' ? 'failed' : 'delivered';
 }
 
+/** The image names a host said a request carried, as a sent message keeps them; `undefined` without any. */
+function imagesOf(value: unknown): string[] | undefined {
+  const names = Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string' && name !== '').slice(0, ASK_ATTACHMENT_MAX) : [];
+  return names.length ? names : undefined;
+}
+
 const settledOfState = (state: RequestState): SentMessage['settled'] =>
   state === 'done' ? 'done' : state === 'stopped' ? 'stopped' : undefined;
 
@@ -698,7 +709,7 @@ const settledOfState = (state: RequestState): SentMessage['settled'] =>
  */
 export function sentAfterRequests(
   list: SentMessage[],
-  requests: ReadonlyArray<Pick<ArtifactRequest, 'id' | 'state'> & Partial<Pick<ArtifactRequest, 'kind' | 'at' | 'text' | 'reply' | 'repliedAt'>>>,
+  requests: ReadonlyArray<Pick<ArtifactRequest, 'id' | 'state'> & Partial<Pick<ArtifactRequest, 'kind' | 'at' | 'text' | 'images' | 'reply' | 'repliedAt'>>>,
   limit = 50,
 ): SentMessage[] {
   if (!requests.length) return list;
@@ -713,7 +724,8 @@ export function sentAfterRequests(
     const settled = settledOfState(r.state);
     const reply = typeof r.reply === 'string' && r.reply ? r.reply : m.reply;
     const repliedAt = typeof r.repliedAt === 'string' && r.repliedAt ? r.repliedAt : m.repliedAt;
-    if (delivery === m.delivery && settled === m.settled && reply === m.reply && repliedAt === m.repliedAt) return m;
+    const images = m.images ?? imagesOf(r.images);
+    if (delivery === m.delivery && settled === m.settled && reply === m.reply && repliedAt === m.repliedAt && images === m.images) return m;
     changed = true;
     const next: SentMessage = {
       text: m.text,
@@ -723,6 +735,7 @@ export function sentAfterRequests(
       ...(settled ? { settled } : {}),
       ...(reply ? { reply } : {}),
       ...(repliedAt ? { repliedAt } : {}),
+      ...(images ? { images } : {}),
     };
     return next;
   });
@@ -733,6 +746,7 @@ export function sentAfterRequests(
     const settled = settledOfState(r.state);
     const reply = typeof r.reply === 'string' && r.reply ? r.reply : undefined;
     const repliedAt = typeof r.repliedAt === 'string' && r.repliedAt ? r.repliedAt : undefined;
+    const images = imagesOf(r.images);
     added.push({
       text: r.text,
       at: typeof r.at === 'string' && r.at ? r.at : new Date().toISOString(),
@@ -741,6 +755,7 @@ export function sentAfterRequests(
       ...(settled ? { settled } : {}),
       ...(reply ? { reply } : {}),
       ...(repliedAt ? { repliedAt } : {}),
+      ...(images ? { images } : {}),
     });
   }
   if (!changed && !added.length) return list;
@@ -765,6 +780,7 @@ export function parseSent(raw: string | null): SentMessage[] {
       ...(m.settled === 'done' || m.settled === 'stopped' ? { settled: m.settled } : {}),
       ...(typeof m.reply === 'string' && m.reply ? { reply: m.reply } : {}),
       ...(typeof m.repliedAt === 'string' && m.repliedAt ? { repliedAt: m.repliedAt } : {}),
+      ...(Array.isArray(m.images) && m.images.every((name) => typeof name === 'string') && m.images.length ? { images: m.images.slice(0, ASK_ATTACHMENT_MAX) } : {}),
     }));
   } catch {
     return [];
