@@ -43,3 +43,56 @@ export function onWheelZoomsChange(listener: () => void): () => void {
     if (typeof window !== 'undefined') window.removeEventListener('storage', storage);
   };
 }
+
+type SafariGesture = Event & { clientX: number; clientY: number; scale: number };
+type Pinch = WheelEvent | SafariGesture;
+
+/** A trackpad pinch is a modified wheel, or Safari's gesture events. Ordinary scrolls belong to the control. */
+function listenForPinch(element: HTMLElement, take: (event: Pinch) => void, signal: AbortSignal): void {
+  const options = { passive: false, signal };
+  element.addEventListener('wheel', event => {
+    if (event.cancelable && (event.ctrlKey || event.metaKey)) take(event);
+  }, options);
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+    element.addEventListener(type, event => take(event as SafariGesture), options);
+  }
+}
+
+const TOOLBAR_PINCH = 'oa-toolbar-pinch';
+
+/** The comments layer keeps wheels inside its shadow root. Offer only a pinch to the surrounding canvas.
+ * Cancelling the inner event also cancels the original wheel (collab/cds/shield.ts). */
+export function passToolbarPinches(bar: HTMLElement): () => void {
+  const controller = new AbortController();
+  listenForPinch(bar, event => {
+    if (!event.composed && !event.defaultPrevented) {
+      bar.dispatchEvent(new CustomEvent(TOOLBAR_PINCH, { bubbles: true, composed: true, detail: event }));
+    }
+  }, controller.signal);
+  return () => controller.abort();
+}
+
+/** Listen on the common parent of a canvas and its floating tools, after the controls and canvas have had first use. */
+export function watchCanvasPinches(area: HTMLElement, surface: HTMLElement, handlers: {
+  enabled(target: EventTarget | null): boolean;
+  wheel(event: WheelEvent): void;
+  gesture(event: SafariGesture): void;
+}): () => void {
+  const controller = new AbortController();
+  const take = (event: Pinch, target = event.target) => {
+    if (event.defaultPrevented || !handlers.enabled(target)) return;
+    if (surface.closest('[inert]') || surface.checkVisibility?.() === false) return;
+    const { clientX: x, clientY: y } = event;
+    const rect = surface.getBoundingClientRect();
+    if (!(x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom)) return;
+    event.preventDefault();
+    if (event instanceof WheelEvent) handlers.wheel(event);
+    else handlers.gesture(event);
+  };
+  listenForPinch(area, take, controller.signal);
+  area.addEventListener(TOOLBAR_PINCH, event => {
+    const inner = (event as CustomEvent<Pinch>).detail;
+    if (inner instanceof Event) take(inner, event.target);
+  }, { signal: controller.signal });
+  return () => controller.abort();
+}

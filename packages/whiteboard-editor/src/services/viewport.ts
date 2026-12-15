@@ -11,7 +11,8 @@ import { setOpenPage, useBoard } from '../state/board.ts';
 import { isTouchScreenPen } from '../tools/pen-input.ts';
 import { announce } from './announce.ts';
 import { penOrPalmDown } from './palm-rejection.ts';
-import { wheelZooms } from '@openartifactsai/editor-kit';
+import { watchCanvasPinches, wheelZooms } from '@openartifactsai/editor-kit';
+import { pageZooms } from './page-zoom.ts';
 
 /** ⇧ with a mostly vertical wheel pans sideways (a mouse wheel has no horizontal axis). */
 export function sidewaysWheel(event: Pick<WheelEvent, 'shiftKey' | 'deltaX' | 'deltaY'>): boolean {
@@ -414,7 +415,18 @@ export function attachViewportGestures(options: ViewportGestureOptions): () => v
   element.addEventListener('gesturestart', onGestureStart, { passive: false });
   element.addEventListener('gesturechange', onGestureChange, { passive: false });
   element.addEventListener('gestureend', onGestureEnd, { passive: false });
+  const area = element.closest<HTMLElement>('.wb-root');
+  const stopPinches = area && watchCanvasPinches(area, element, {
+    enabled: target => !pageZooms() && target instanceof Element && !!target.closest('[data-wb-chrome]'),
+    wheel: onWheel,
+    gesture(event) {
+      if (event.type === 'gesturestart') onGestureStart(event);
+      else if (event.type === 'gesturechange') onGestureChange(event);
+      else onGestureEnd(event);
+    },
+  });
   return () => {
+    stopPinches?.();
     element.removeEventListener('wheel', onWheel);
     element.removeEventListener('pointerdown', onPointerDown, { capture: true });
     window.removeEventListener('pointermove', onPointerMove, { capture: true });

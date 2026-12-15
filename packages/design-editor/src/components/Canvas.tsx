@@ -68,6 +68,8 @@ import { covers, sectionAt } from '../lib/sections.ts';
 import { noteRect } from '../lib/scene.ts';
 import { BoardFrame, BoardViewport } from './BoardFrame.tsx';
 import { viewportInput } from '../services/viewport-input.ts';
+import { frameTouched } from '../services/follow.ts';
+import { useHistory } from '../services/history.ts';
 import { NoteView } from './NoteView.tsx';
 import { Overlay } from './Overlay.tsx';
 import { CommentCapture, CommentPins } from './comments/CommentPins.tsx';
@@ -99,7 +101,7 @@ import { boundsOf } from '../lib/paste-layers.ts';
 import { NodeEditor } from './NodeEditor.tsx';
 import { announce } from '../services/announce.ts';
 import { endsMode } from '../lib/mode-keys.ts';
-import { installRightDragPan, isTextField } from '@openartifactsai/editor-kit';
+import { installRightDragPan, isTextField, watchCanvasPinches } from '@openartifactsai/editor-kit';
 import { elementsIn, selectedBoardsOf, selectedNotesOf, withBoardElements, withObjects, type Selection } from '../lib/selection.ts';
 import { isFragmentBoard, shiftBoard, shiftElement, shiftNotes } from '../services/selecting.ts';
 import { PictureBrush } from './PictureBrush.tsx';
@@ -656,6 +658,25 @@ export function Canvas() {
     };
     element.addEventListener('wheel', onWheel, { passive: false, capture: true });
     return () => element.removeEventListener('wheel', onWheel, true);
+  }, [input]);
+
+  // The floating tools are siblings of the canvas. A version preview has its own camera.
+  useEffect(() => {
+    const surface = root.current;
+    const area = surface?.parentElement;
+    if (!surface || !area) return;
+    return watchCanvasPinches(area, surface, {
+      enabled: () => useHistory.getState().previewing === null && !fingers.current.size,
+      wheel(event) {
+        frameTouched();
+        input.wheel(event, event.clientX, event.clientY);
+      },
+      gesture({ type, scale, clientX, clientY }) {
+        const phase = type === 'gesturestart' ? 'start' : type === 'gesturechange' ? 'change' : 'end';
+        if (phase === 'start') frameTouched();
+        input.gesture(phase, scale, clientX, clientY);
+      },
+    });
   }, [input]);
 
   // Right-button drag pans, leaving the selection alone; a right-click without travel opens the menu as before.

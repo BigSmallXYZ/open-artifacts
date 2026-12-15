@@ -29,6 +29,7 @@ import type { CommentsController } from '../collab/comments.ts';
 import { deepActive, enterToolbar, leaveToolbar, rememberCameFrom } from './toolbar-focus.ts';
 import { f6EntersToolbar, routeToolbarKey } from './toolbar-keys.ts';
 import { isApplePlatform, MOD, SHIFT } from '../keys.ts';
+import { passToolbarPinches } from '../wheel-zoom.ts';
 import { TOOL_KEYS, type AnnotateController } from './controller.ts';
 import { historyReport } from './model.ts';
 import type { AnnotateShape, AnnotateToolName } from './surface.ts';
@@ -124,6 +125,7 @@ function ToolbarBody<A>({ comments, annotate }: { comments: CommentsController<A
   const drawing = tool !== 'pick' || history;
   const { container, bar, row, layout } = useToolbarLayout(`${drawing}:${history}`);
   const navigate = useToolbarNavigation(bar);
+  useEffect(() => bar.current ? passToolbarPinches(bar.current) : undefined, [bar]);
   useF6(bar, comments);
   const [focusInside, setFocusInside] = useState(false);
   const ready = annotate.ready();

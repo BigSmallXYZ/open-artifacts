@@ -71,7 +71,12 @@ its depth. With the handle focused, use ⌥ with Left or Right to move it and �
 to adjust the bend.
 
 **Getting around.** Fit the board in the zoom menu brings everything into view;
-pinching, or ⌘ with +, − or 0, zooms, and ⌘/ lists the board's keys. Pages, at the top left, switches between the
+pinching, or ⌘ with +, − or 0, zooms, and ⌘/ lists the board's keys.
+By default, pinching over the toolbar or the marking tools in comment mode zooms the board at the pointer.
+The tools stay the same size. Pinching over the title bar leaves the view unchanged.
+On larger screens, **Zoom shortcuts enlarge everything** in the zoom menu lets pinches and zoom keys scale the whole page.
+
+Pages, at the top left, switches between the
 board's pages and, for editors, adds, renames, reorders, nests and deletes them; typing @ in a note, shape, text or
 table cell links to a page, and a click on a page link or page card opens it. Export saves the page that is open.
 

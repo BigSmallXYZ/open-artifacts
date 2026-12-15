@@ -6,7 +6,7 @@ import { inflateSync } from 'node:zlib';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { cli, run as runCli } from './lib/cli.mjs';
-import { checkFoldCard, clickOn, safariPinch } from './lib/editor.mjs';
+import { checkCanvasPinch, checkFoldCard, clickOn, pinchOver, safariPinch } from './lib/editor.mjs';
 import { clickInFrame, inFrameLayer } from './lib/host-page.mjs';
 import { png, until } from './lib/http.mjs';
 import { browserOff, fixtures, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
@@ -1365,6 +1365,33 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     } finally { await p.close(); }
   });
 
+  const commentButton = `document.querySelector('button[aria-label="Comment"]')`;
+  const markTool = selector => `document.querySelector('[data-annotate-toolbar]')?.shadowRoot?.querySelector('${selector}')`;
+
+  it('pinching the whiteboard controls and Marks toolbar zooms only the board', { skip: noBrowser }, async () => {
+    const p = await browser.load(url + '?open_artifacts_bench=1', { ready });
+    const camera = () => p.evaluate('window.__openArtifactsWhiteboard.state().camera');
+    const check = async control => {
+      const { x, y, before, after } = await checkCanvasPinch(p, control, camera);
+      const dx = before.x + x / before.zoom - after.x - x / after.zoom;
+      const dy = before.y + y / before.zoom - after.y - y / after.zoom;
+      assert.ok(Math.abs(dx) < 1 && Math.abs(dy) < 1, `the pointer anchor moved over ${control}`);
+    };
+    try {
+      await check(`document.querySelector('[data-wb-pages-button]')`);
+      await check(`document.querySelector('button[aria-label^="Zoom "]')`);
+      await check(commentButton);
+      await clickOn(p, commentButton);
+      const pen = markTool('button[aria-label="Pen"]');
+      assert.ok(await p.waitFor(pen));
+      await p.evaluate(`${pen}.click()`);
+      await check(markTool('[data-annotate-menu="color"]'));
+      await check(pen);
+      await check(markTool('[data-annotate-write]'));
+      assert.deepEqual(p.problems, []);
+    } finally { await p.close(); }
+  });
+
   it('leaves the zoom keys and pinching to the browser once "Zoom shortcuts enlarge everything" is on', { skip: noBrowser }, async () => {
     const p = await browser.load(url + '?open_artifacts_bench=1', { ready });
     const stored = "localStorage.getItem('open-artifacts-whiteboard-page-zoom')";
@@ -1407,6 +1434,12 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await clickOn(p, item('Zoom in'), 'Zoom in');
       assert.ok(await p.waitFor(`${zoom} > ${before} + 0.01`, 3000), 'the menu still zooms the board');
       await p.press('Escape');
+      // Over the Marks toolbar the same setting still hands the pinch to the browser.
+      const enlarged = await p.evaluate(zoom);
+      await clickOn(p, commentButton);
+      await pinchOver(p, markTool('button[aria-label="Pen"]'));
+      assert.ok(await p.waitFor('visualViewport.scale > 1.1'), 'the pinch over the Marks toolbar did not reach the browser');
+      assert.equal(await p.evaluate(zoom), enlarged);
       assert.deepEqual(p.problems, []);
     } finally {
       await p.evaluate("localStorage.removeItem('open-artifacts-whiteboard-page-zoom')").catch(() => {});

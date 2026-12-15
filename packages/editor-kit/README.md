@@ -139,6 +139,10 @@ Token helpers for installed design systems (`styleDeclarations`, `styleTag`,
 
 ## Annotation tools
 
+Design and Whiteboard use `watchCanvasPinches` on the common ancestor of the drawing surface and its floating tools.
+The annotation toolbar passes along pinches that stay inside its shadow root. The canvas handles them at the pointer
+using its usual zoom controls. Ordinary scrolling, tool presses and typing stay inside the comments layer.
+
 An editor whose comments adapter has `annotate` gets, in comment mode, a toolbar at the bottom of the surface:
 Comment (pick a place, as before) | Pen | Shapes (line, arrow, rectangle, ellipse, step) | Text, then, with a drawing
 tool in hand or marks drawn, colour, width and **Write comment** (it puts focus in the comment's field, also when pressed again with the comment open after more marks, which it then takes in), while there is anything to undo or redo, undo, redo

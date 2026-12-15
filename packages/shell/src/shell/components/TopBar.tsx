@@ -163,6 +163,19 @@ function AskButton() {
   );
 }
 
+/** The canvas lives in a separate frame. A pinch above it must not magnify the whole Shell. */
+function keepTitleBarScale(bar: HTMLElement) {
+  const controller = new AbortController();
+  const options = { signal: controller.signal, passive: false, capture: true };
+  bar.addEventListener('wheel', event => {
+    if (event.ctrlKey || event.metaKey) event.preventDefault();
+  }, options);
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+    bar.addEventListener(type, event => event.preventDefault(), options);
+  }
+  return () => controller.abort();
+}
+
 /** The bar: its controls as {@link barSlots} gives them for the boot, the role and the host. */
 export function TopBar() {
   const comments = useShell(s => s.report.comments ?? (s.pageReady ? undefined : s.rememberedChrome.comments));
@@ -178,7 +191,12 @@ export function TopBar() {
   const bar = barSlots(boot, { hosted, hostToolbar, hostHome, canAsk, snapshotRows });
   const docs = bar.short;
   return (
-    <header aria-label={t('topBar')} data-shell-snapshot={bar.snapshot ? '' : undefined} className={cn("flex shrink-0 items-center gap-2 border-b border-line bg-surface pl-2.5 pr-2 max-sm:gap-1 max-sm:px-1.5", docs ? 'h-10' : 'h-12')}>
+    <header
+      ref={boot.type === 'design' || boot.type === 'whiteboard' ? keepTitleBarScale : undefined}
+      aria-label={t('topBar')}
+      data-shell-snapshot={bar.snapshot ? '' : undefined}
+      className={cn("flex shrink-0 items-center gap-2 border-b border-line bg-surface pl-2.5 pr-2 max-sm:gap-1 max-sm:px-1.5", docs ? 'h-10' : 'h-12')}
+    >
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {bar.brand === 'site' && cloud?.site?.brand ? (
           <a href={cloud.user ? `${cloud.appOrigin}/` : undefined} className={cn('flex min-w-0 max-w-40 shrink-0 items-center rounded px-1', cloud.user && 'hover:bg-hover')}>

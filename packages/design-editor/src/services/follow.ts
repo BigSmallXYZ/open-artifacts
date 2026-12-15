@@ -113,7 +113,7 @@ export function remoteCanvasChanged(): void {
   follower?.remoteChanged();
 }
 
-/** Gestures in a playing frame never reach the window's canvas listeners. */
+/** A gesture in a playing frame or over the floating tools misses the canvas listeners. */
 export function frameTouched(): void {
   if (useView.getState().mode !== 'canvas') return;
   stopFollowingPeer();

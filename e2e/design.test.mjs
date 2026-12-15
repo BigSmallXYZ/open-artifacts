@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { captureRecipe, areaScript } from '../packages/library-page/src/library/capture.ts';
 import { createTypeServer } from '../packages/type-server/src/server.ts';
-import { buttonNamed, checkFoldCard, clickOn, editorSuite, middleOf, publish, safariPinch, startWait, textIn, typeInto } from './lib/editor.mjs';
+import { buttonNamed, checkCanvasPinch, checkFoldCard, clickOn, editorSuite, middleOf, pinchOver, publish, safariPinch, startWait, textIn, typeInto } from './lib/editor.mjs';
 import { blockFont } from './lib/font.mjs';
 import { screenshots } from './lib/browser.mjs';
 import { readZip } from '../packages/server-sdk/src/zip.ts';
@@ -3140,6 +3140,59 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       } finally {
         await page.evaluate(choice === null ? "localStorage.removeItem('mc-focused/fit')" : `localStorage.setItem('mc-focused/fit', ${JSON.stringify(choice)})`);
         await page.close();
+      }
+    });
+
+    // A trackpad pinch outside the canvas element used to zoom the whole page, even across reloads.
+    it('pinching the Design title bar leaves both page and canvas alone', T, async () => {
+      const { root } = await ctx.openNew('pinch-header');
+      await withDesignShell(ctx, root, '!!window.__openArtifactsLive?.()', async page => {
+        const camera = async () => (await page.evaluateAll('window.__openArtifactsLive?.().camera')).find(Boolean);
+        const before = await camera();
+        const { x, y } = await pinchOver(page, "document.querySelector('header')");
+        assert.equal(await page.evaluate('visualViewport.scale'), 1);
+        assert.ok(await safariPinch(page, x, y), 'Safari pinch escaped the title bar');
+        assert.deepEqual(await camera(), before);
+        assert.deepEqual(page.problems, []);
+      });
+    });
+
+    it('pinching the floating controls zooms only the canvas at the pointer', T, async () => {
+      const { url } = await ctx.openNew('pinch-tools');
+      for (const renderer of ['engine', 'dom']) {
+        const address = new URL('index.html', url);
+        if (renderer === 'dom') address.searchParams.set('open_artifacts_engine', 'off');
+        const page = await (await ctx.browser()).load(address.href, { ready: textIn('Smoke canvas') });
+        const camera = () => page.evaluate('window.__openArtifactsLive().camera');
+        try {
+          // Leave an ordinary scroll alone, and never zoom again if a control already took the pinch.
+          const beforeScroll = await camera();
+          assert.ok(await page.evaluate(`(() => {
+            const tools = document.querySelector('[data-focus-region="tools"]');
+            const { left: clientX, top: clientY } = tools.getBoundingClientRect();
+            const wheel = ctrlKey => new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX, clientY, deltaY: -20, ctrlKey });
+            const scroll = tools.dispatchEvent(wheel(false));
+            tools.addEventListener('wheel', event => event.preventDefault(), { once: true });
+            return scroll && !tools.dispatchEvent(wheel(true));
+          })()`));
+          assert.deepEqual(await camera(), beforeScroll);
+          const checkPinch = async control => {
+            const { x, y, before, after } = await checkCanvasPinch(page, control, camera);
+            assert.ok(Math.abs(after.x - x - (before.x - x) * 1.2) < 1 && Math.abs(after.y - y - (before.y - y) * 1.2) < 1, `${renderer}: the pointer anchor moved`);
+          };
+          await checkPinch("document.querySelector('[data-focus-landing]')");
+          await checkPinch(`document.querySelector('button[aria-label^="Zoom "]')`);
+          await checkPinch(`document.querySelector('[data-focus-region="tools"] button')`);
+          await clickOn(page, buttonNamed('Comment'));
+          const tools = "document.querySelector('[data-annotate-toolbar]')?.shadowRoot";
+          const pen = `${tools}?.querySelector('button[aria-label="Pen"]')`;
+          assert.ok(await page.waitFor(pen), 'no marks toolbar');
+          await page.evaluate(`${pen}.click()`);
+          assert.ok(await page.waitFor(`${tools}?.querySelector('button[aria-label="Ink color"]')`));
+          await checkPinch(pen);
+          assert.equal(await page.evaluate(`${pen}.getAttribute('aria-pressed')`), 'true');
+          assert.deepEqual(page.problems, []);
+        } finally { await page.close(); }
       }
     });
 

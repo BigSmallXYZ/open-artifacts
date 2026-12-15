@@ -23,6 +23,8 @@ rename leaves the HTML intact. Editing the page's `<title>` gives it a new name.
 
 In Design, use the floating toolbar to format text and **Properties → Tweaks** to preview effects on a selected element. You can zoom and pan while a prototype runs. In a [multi-screen prototype](types/design.md#multi-screen-prototypes), edit screens separately and play the whole flow from Main. Design also supports area comments that follow the reviewed part of a layout and tell your agent which elements were inside.
 
+In Design and Whiteboard, pinching over the toolbar zooms the canvas by default, even in comment mode. The tools stay the same size.
+
 In Motion, use the scene names and durations below the picture to find a shot. The editing tools sit below the timeline.
 Open **Version history** from the top bar to preview earlier cuts. Restoring one creates a
 new version. On a Page, the owner's sharing settings also apply to the page's built-in agent and download tools.
