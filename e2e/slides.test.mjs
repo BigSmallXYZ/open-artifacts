@@ -4781,10 +4781,13 @@ describe('slides', { skip: skipFor('slides') }, () => {
     });
 
     /** The deck in a tab of its own on `slide`, both slides as written above. */
-    async function openDeck(slide = 'shapes') {
+    async function openDeck(slide = 'shapes', lang = '') {
       fs.writeFileSync(file('shapes'), SHAPES);
       fs.writeFileSync(file('grid'), GRID);
-      const tab = await browser.load(`${deckUrl}#slide-~${slide}`, { ready: `document.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="${slide}"] [data-open-artifacts-path]')` });
+      const url = new URL(deckUrl);
+      if (lang) url.searchParams.set('lang', lang);
+      url.hash = `slide-~${slide}`;
+      const tab = await browser.load(url.href, { ready: `document.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="${slide}"] [data-open-artifacts-path]')` });
       mac = await tab.evaluate("navigator.platform.includes('Mac')");
       return tab;
     }
@@ -4889,6 +4892,28 @@ describe('slides', { skip: skipFor('slides') }, () => {
         assert.deepEqual(tab.problems, []);
       } finally {
         await tab.close();
+      }
+    });
+
+    it('deletes the row or column named by the Brazilian Portuguese cell menu', async () => {
+      for (const [label, remaining] of [['Linha', ['A1', 'B1']], ['Coluna', ['B1', 'B2']]]) {
+        const tab = await openDeck('grid', 'pt-BR');
+        try {
+          const cell = `document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-cell="1:0"]')`;
+          await tab.clickTimes(...await middle(tab, cell), 2);
+          assert.ok(await tab.waitFor(`${cell}.isContentEditable`));
+          await chord(tab, 'F10', 'F10', 121, { shift: true });
+          assert.ok(await tab.waitFor(menuItem('Excluir')));
+          await tab.click(...await middle(tab, menuItem('Excluir')));
+          assert.ok(await tab.waitFor(menuItem(label)), label);
+          await tab.evaluate(`${menuItem(label)}.click()`);
+          const savedCells = () => read('grid').match(/\b[AB][12]\b/g);
+          assert.ok(await until(() => savedCells()?.length === 2), read('grid'));
+          assert.deepEqual(savedCells(), remaining, label);
+          assert.deepEqual(tab.problems, []);
+        } finally {
+          await tab.close();
+        }
       }
     });
 
