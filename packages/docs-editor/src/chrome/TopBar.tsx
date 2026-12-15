@@ -5,6 +5,7 @@
  * being retried, or a page that may no longer save. Opening, saving, syncing and saved are said to screen readers only.
  * Words the server would not take are named in a notice.
  */
+import { blockTrackpadZoom } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useDocShell } from '../app/shell.ts';
@@ -81,7 +82,7 @@ export function TopBar(): ReactNode {
 
   if (framed) return <span className="sr-only" role="status">{spoken}</span>;
   return (
-    <header className="flex h-12 flex-none items-center gap-3 border-b border-chrome-line bg-chrome px-3">
+    <header ref={blockTrackpadZoom} className="flex h-12 flex-none items-center gap-3 border-b border-chrome-line bg-chrome px-3">
       <DocTitle />
       <div className="flex-1" />
       <div className="text-xs text-chrome-muted" data-save-status={chip}>

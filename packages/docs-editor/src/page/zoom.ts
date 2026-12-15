@@ -1,5 +1,6 @@
 /** How big the page is drawn: a step from the zoom menu, or "fit" (the text as wide as the space beside the panels). */
 import { create } from 'zustand';
+import { watchTrackpadZoom } from '@openartifactsai/editor-kit';
 
 export type Zoom = number | 'fit';
 
@@ -13,7 +14,7 @@ interface ZoomState {
   zoom: Zoom;
   /** The factor "fit" works out to for the space the page has now. */
   fit: number;
-  /** ⌘= ⌘- ⌘0 are the browser's (they enlarge everything), not the page's zoom. Kept in this browser. */
+  /** The browser takes ⌘= ⌘- ⌘0 and trackpad pinches, enlarging everything. Kept in this browser. */
   keysLeft: boolean;
 }
 
@@ -61,6 +62,28 @@ export function zoomLabel(zoom: Zoom, fit: number): string {
 }
 
 export const useZoomFactor = (): number => useZoom(state => zoomFactor(state.zoom, state.fit));
+
+/** The cards, foot bar and marks float outside the scrolling text. Leave touch zoom to the device. */
+export function watchPagePinches(area: HTMLElement, scroll: HTMLElement): () => void {
+  return watchTrackpadZoom(area, area,
+    event => Math.exp(-event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroll.clientHeight : 1) / 100),
+    (factor, _x, y) => {
+      const { zoom, fit } = useZoom.getState();
+      const before = zoomFactor(zoom, fit);
+      const after = Math.min(MAX, Math.max(MIN, before * factor));
+      if (before === after) return;
+      // Keep the same line under the pointer. The cards above the text use the first visible line.
+      const text = scroll.querySelector('[data-doc-zoom]');
+      if (text) {
+        const line = Math.max(y, scroll.getBoundingClientRect().top) - text.getBoundingClientRect().top;
+        scroll.scrollTop += line * (after / before - 1);
+      }
+      setZoom(Math.round(after * 10000) / 100);
+    },
+    target => !useZoom.getState().keysLeft && !matchMedia('(pointer: coarse)').matches &&
+      target instanceof Element && !!target.closest('[data-doc-scroll], [data-doc-page-card], [data-doc-foot], [data-doc-marks], [data-selbar]'),
+  );
+}
 
 /** Keeps "fit" worked out while the page's scrolling area changes size; the returned function stops it. */
 export function watchFit(scroller: HTMLElement, page: HTMLElement): () => void {

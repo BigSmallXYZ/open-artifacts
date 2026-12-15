@@ -17,7 +17,7 @@ import { expectStatus, postJson, until } from './lib/http.mjs';
 import { after, before, describe, it } from 'node:test';
 import { launch, screenshots } from './lib/browser.mjs';
 import { cli } from './lib/cli.mjs';
-import { textIn } from './lib/editor.mjs';
+import { checkCanvasPinch, pinchOver, textIn } from './lib/editor.mjs';
 import { browserOff, install, removeTmp, tmpDir, typePath } from './lib/target.mjs';
 import { assertClearStart, assertMarkInHeader, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
@@ -1269,6 +1269,46 @@ describe(TYPE, { skip: skip() }, () => {
     const corner = id => `${DOC}.querySelector('[data-comment-corner="${id}"]')`;
     const pictureOf = message => readPng(fs.readFileSync(path.join(root, '_comments', message.id, message.annotation.picture.file)));
     const focusGrid = () => p.click(...[1100, 700]);
+
+    it('pinching over the sheet bars and Marks zooms only the cells', T, async () => {
+      // A zoom at the edge can leave the grid scrolled. Keep the drawing cases' view untouched.
+      const browser = await ctx.browserPromise;
+      const zoom = `${DOC}?.querySelector('button[aria-label$=", Zoom"]')`;
+      const sheet = await browser.load(pageUrl, { ready: zoom });
+      const camera = () => sheet.evaluate(`({ zoom: parseFloat(${zoom}.textContent) / 100 })`);
+      try {
+        await pinchOver(sheet, "document.querySelector('header')");
+        assert.equal(await sheet.evaluate('visualViewport.scale'), 1);
+        await checkCanvasPinch(sheet, zoom, camera);
+        await checkCanvasPinch(sheet, `${DOC}.querySelector('.sheet-formula-row')`, camera);
+        await checkCanvasPinch(sheet, `${formatting}.querySelector('button')`, camera);
+        await sheet.evaluate("document.querySelector('[data-comments-button] button').click()");
+        assert.ok(await sheet.waitFor(toolButton('Pen')));
+        await sheet.evaluate(`${toolButton('Pen')}.click()`);
+        await checkCanvasPinch(sheet, toolButton('Pen'), camera);
+        await checkCanvasPinch(sheet, `${DOC}.querySelector('[data-sheet-marks]')`, camera);
+      } finally { await sheet.close(); }
+    });
+
+    it('leaves pinches over the sheet tools to the browser when chosen', T, async () => {
+      const browser = await ctx.browserPromise;
+      const zoom = `${DOC}?.querySelector('button[aria-label$=", Zoom"]')`;
+      const sheet = await browser.load(pageUrl, { ready: zoom });
+      try {
+        await sheet.evaluate(`${zoom}.click()`);
+        const option = `[...${DOC}.querySelectorAll('[role="menuitemcheckbox"]')].find(el => el.textContent.includes('Zoom shortcuts enlarge everything'))`;
+        assert.ok(await sheet.waitFor(option));
+        await sheet.evaluate(`${option}.click()`);
+        await sheet.press('Escape');
+        await sheet.evaluate("document.querySelector('[data-comments-button] button').click()");
+        await pinchOver(sheet, toolButton('Pen'));
+        assert.ok(await sheet.waitFor('visualViewport.scale > 1.1'));
+        assert.equal(await sheet.evaluate(`${zoom}.textContent`), '100%');
+      } finally {
+        await sheet.evaluate("localStorage.removeItem('sheets-zoom-left-to-page')");
+        await sheet.close();
+      }
+    });
 
     it('takes the formatting bar\'s place, takes the tool keys, and leaves the cells to select and edit', T, async () => {
       await focusGrid();

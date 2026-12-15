@@ -10458,7 +10458,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.deepEqual(plain.location.target, { id: 'n2', kind: 'note', label: 'Maybe', bounds: [40, 680, 160, 120] });
       assert.equal(plain.n, first.n + 1);
       assert.equal(plain.messages[0].annotation, undefined);
-      await closeCard();
+      await closeCard(plain.n);
       // Opening the first thread draws its marks; closing it hides them.
       assert.equal(await inkAt(360, 220), false, 'marks show with no thread open');
       await clickOn(pin(first.n));

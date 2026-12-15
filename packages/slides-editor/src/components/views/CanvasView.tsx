@@ -23,6 +23,7 @@ import { useDeck } from '../../state/deck.ts';
 import { useCommentCounts, useOrder, useOutline, usePeersBySlide } from '../../state/outline.ts';
 import { useView } from '../../state/view.ts';
 import { addSlide, canChange } from '../../services/commands.ts';
+import { watchSlideZoom } from '../../services/slide-zoom.ts';
 import { useElementSize } from '../../render/SlideView.tsx';
 import { installRightDragPan, wheelZooms } from '@openartifactsai/editor-kit';
 import { Card, ChromeButton, ChromeDivider, Tip } from '@openartifactsai/editor-kit/react';
@@ -166,8 +167,16 @@ function DomBoard(): ReactNode {
         move({ ...cam, x: cam.x - dx, y: cam.y - dy });
       }
     };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    return watchSlideZoom(el, {
+      wheel: onWheel,
+      scale: () => cameraRef.current?.scale ?? 1,
+      zoomTo(scale, x, y) {
+        const cam = cameraRef.current;
+        if (!cam) return;
+        const rect = el.getBoundingClientRect();
+        zoomAt(scale / cam.scale, x - rect.left, y - rect.top);
+      },
+    });
   }, [zoomAt, move]);
 
   // The right button drags the canvas, over slides too; a right-click without travel opens the menu as before.
@@ -370,7 +379,7 @@ function CanvasEdit(): ReactNode {
   const before = order.slice(Math.max(0, at - NEIGHBOURS), at);
   const after = order.slice(at + 1, at + 1 + NEIGHBOURS);
   const column = (ids: string[], offset: number): ReactNode => (
-    <div className="flex w-40 shrink-0 flex-col justify-center gap-4 overflow-hidden px-3 pb-14 pt-14 max-md:hidden">
+    <div data-canvas-neighbours="" className="flex w-40 shrink-0 flex-col justify-center gap-4 overflow-hidden px-3 pb-14 pt-14 max-md:hidden">
       {ids.map((id, i) => (
         <Neighbour key={id} id={id} n={offset + i + 1} />
       ))}

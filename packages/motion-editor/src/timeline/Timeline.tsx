@@ -21,9 +21,9 @@ import { Ruler } from './Ruler.tsx';
 import { CARD_NAME_PX, DRAG_SLOP, STRIP_MIN_PX, clampStripHeight, heightAfterClick, heightAfterKey, setStripHeight, stripDefault, stripMost, useLowStrip, useShownStripHeight, useWindowHeight } from './strip-height.ts';
 import { OPEN_POPUP } from '../layers/press-away.ts';
 import { useFilmStrip } from './strip-fit.ts';
-import { useTimelineGestures } from './gestures.ts';
+import { useTimelineGestures, useTimelinePinches } from './gestures.ts';
 import { Overview } from './Overview.tsx';
-import { keepView, pannedBy, revealed, useTimelineView, wheelZoom, zoomViewBy } from './view.ts';
+import { keepView, revealed, useTimelineView } from './view.ts';
 import * as words from './words.ts';
 
 const PREVIEW_WIDTH = 160;
@@ -59,31 +59,6 @@ function useFollowPlayhead(total: number): void {
       }),
     [total],
   );
-}
-
-/** Pinch or Ctrl/Command and the wheel zoom about the pointer; a sideways turn, or Shift and the wheel, scrolls. */
-function useWheel(element: RefObject<HTMLDivElement | null>, total: number): void {
-  useEffect(() => {
-    const target = element.current;
-    if (target === null) return;
-    const turn = (event: WheelEvent): void => {
-      const { zoom, offset, set } = useTimelineView.getState();
-      const view = keepView({ zoom, offset }, total);
-      const rect = target.getBoundingClientRect();
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault();
-        const share = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5;
-        set(zoomViewBy(view, total, wheelZoom(event.deltaY, event.ctrlKey && !event.metaKey), share));
-        return;
-      }
-      const sideways = event.shiftKey ? event.deltaY : event.deltaX;
-      if (view.zoom <= 1 || Math.abs(sideways) < Math.abs(event.shiftKey ? 0 : event.deltaY) || sideways === 0) return;
-      event.preventDefault();
-      set(pannedBy(view, total, (sideways / Math.max(1, rect.width)) * (total / view.zoom)));
-    };
-    target.addEventListener('wheel', turn, { passive: false });
-    return () => target.removeEventListener('wheel', turn);
-  }, [element, total]);
 }
 
 /**
@@ -187,8 +162,9 @@ export function Timeline(): ReactElement | null {
     [total, width, spans, view.offset, view.zoom],
   );
   useFollowPlayhead(total);
-  useWheel(windowRef, total);
-  useTimelineGestures(windowRef, railRef, total);
+  useTimelinePinches(ref, total, windowRef);
+  // The rows only mount after the first width measurement.
+  useTimelineGestures(windowRef, railRef, viewWidth > 0 ? total : 0);
   const strip = useFilmStrip();
   const shift = total > 0 ? (view.offset / total) * width : 0;
   return (

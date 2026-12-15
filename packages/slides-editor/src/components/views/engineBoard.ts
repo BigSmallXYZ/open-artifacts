@@ -31,7 +31,7 @@
  */
 
 import type { CameraState, CanvasEngine, CanvasEvents, CanvasItem, HoleRect, Point } from '@openartifactsai/canvas-engine';
-import { installRightDragPan, onWheelZoomsChange, wheelZooms } from '@openartifactsai/editor-kit';
+import { installRightDragPan, onWheelZoomsChange, watchCanvasPinches, wheelZooms } from '@openartifactsai/editor-kit';
 import { parseColor } from '@openartifactsai/canvas-engine/protocol';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { reconcileSections, sectionGroups, sectionsOf, SLIDE_HEIGHT, SLIDE_WIDTH, type Slide } from '@openartifactsai/slides-core';
@@ -683,16 +683,24 @@ export class EngineBoard {
     };
     // Before the engine's own listener on the canvas.
     add('pointerdown', (e) => this.#onPress(e, canvas), true);
-    // The wheel over a label or a "+" pans and zooms as it does over the canvas.
-    add(
-      'wheel',
-      (e) => {
-        if (e.target === canvas || (e.target instanceof Element && e.target.closest('textarea'))) return;
-        e.preventDefault();
-        canvas.dispatchEvent(new WheelEvent('wheel', e));
+    // A label or "+" takes ordinary wheels too. Over the floating cards, only a pinch goes to the engine.
+    const wheel = (event: WheelEvent): void => {
+      canvas.dispatchEvent(new WheelEvent('wheel', event));
+    };
+    add('wheel', event => {
+      if (event.defaultPrevented || event.target === canvas || (event.target instanceof Element && event.target.closest('textarea'))) return;
+      event.preventDefault();
+      wheel(event);
+    });
+    this.#cleanup.push(watchCanvasPinches(surface.closest('main') ?? surface, surface, {
+      enabled: () => !useView.getState().presenting,
+      wheel,
+      gesture: ({ type, scale, clientX, clientY }) => {
+        const phase = type === 'gesturestart' ? 'start' : type === 'gesturechange' ? 'change' : 'end';
+        const rect = canvas.getBoundingClientRect();
+        this.#engine?.input.gesture({ phase, scale, x: clientX - rect.left, y: clientY - rect.top });
       },
-      false,
-    );
+    }));
     // Over labels and buttons the browser's own menu, as on the DOM board (the engine reports the canvas' own).
     add(
       'contextmenu',

@@ -19,6 +19,7 @@ import { COMMENT_CURSOR } from '@openartifactsai/editor-kit/react';
 import { SlideView, useElementSize, type RenderOptions } from '../render/SlideView.tsx';
 import { useDeck } from '../state/deck.ts';
 import { maxStageScale, stageScale, useView } from '../state/view.ts';
+import { watchSlideZoom } from '../services/slide-zoom.ts';
 import { chooseReplacement } from '../services/assets.ts';
 import { useMediaDrop } from './stage/MediaDrop.tsx';
 import { setClipboardRegion } from '../services/clipboard.ts';
@@ -135,8 +136,11 @@ export function Stage(): ReactNode {
       const view = useView.getState();
       view.setZoom(stageScale(view) * Math.exp(-event.deltaY * 0.01));
     };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    return watchSlideZoom(el, {
+      wheel: onWheel,
+      scale: () => stageScale(useView.getState()),
+      zoomTo: zoom => useView.getState().setZoom(zoom),
+    });
   }, [stageElement]);
 
   // The right button drags the stage too, when it has room to scroll (a right-click without travel opens the menu).

@@ -110,7 +110,12 @@ export async function typeInto(page, element, text) {
 /** A Chrome trackpad pinch over a control, including the browser's default page zoom if it escapes. */
 export async function pinchOver(page, control) {
   assert.ok(await page.waitFor(`(${control})?.getBoundingClientRect().width > 0`), `missing control: ${control}`);
-  const { x, y } = await middleOf(page, control);
+  const { x, y } = await page.evaluate(`(() => {
+    const el = (${control});
+    const rect = el.getBoundingClientRect();
+    const frame = el.ownerDocument.defaultView.frameElement?.getBoundingClientRect();
+    return { x: (frame?.x ?? 0) + rect.x + rect.width / 2, y: (frame?.y ?? 0) + rect.y + rect.height / 2 };
+  })()`);
   await page.cdp('Input.synthesizePinchGesture', { x, y, scaleFactor: 1.2, gestureSourceType: 'mouse' });
   return { x, y };
 }
@@ -139,10 +144,13 @@ export async function checkCanvasPinch(page, control, camera) {
  */
 export async function safariPinch(page, x, y, { to = 2, touches = false, wheel = false } = {}) {
   const gesture = (type, scale) => page.evaluate(`(() => {
-    const event = new Event('${type}', { bubbles: true, cancelable: true });
-    Object.defineProperties(event, { scale: { value: ${scale} }, rotation: { value: 0 }, clientX: { value: ${x} }, clientY: { value: ${y} } });
-    const hit = document.elementFromPoint(${x}, ${y});
-    (hit.shadowRoot?.elementFromPoint(${x}, ${y}) ?? hit).dispatchEvent(event);
+    const outer = document.elementFromPoint(${x}, ${y});
+    const frame = outer.contentDocument && outer.getBoundingClientRect();
+    const x = ${x} - (frame?.x ?? 0), y = ${y} - (frame?.y ?? 0);
+    const hit = outer.contentDocument?.elementFromPoint(x, y) ?? outer;
+    const event = new hit.ownerDocument.defaultView.Event('${type}', { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { scale: { value: ${scale} }, rotation: { value: 0 }, clientX: { value: x }, clientY: { value: y } });
+    (hit.shadowRoot?.elementFromPoint(x, y) ?? hit).dispatchEvent(event);
     return event.defaultPrevented;
   })()`);
   const points = width => [{ x: x - width / 2, y, id: 1 }, { x: x + width / 2, y, id: 2 }];

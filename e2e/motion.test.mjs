@@ -21,7 +21,7 @@ import { inflateSync } from 'node:zlib';
 import { findChrome, launch as launchBrowser, screenshots } from './lib/browser.mjs';
 import { enableMotionTools } from './lib/motion.mjs';
 import { cli } from './lib/cli.mjs';
-import { buttonNamed, clickOn, textIn } from './lib/editor.mjs';
+import { buttonNamed, checkCanvasPinch, clickOn, middleOf, pinchOver, safariPinch, textIn } from './lib/editor.mjs';
 
 // Exercise optional tools with explicit preferences in an isolated browser profile.
 const optionalTools = [
@@ -2265,6 +2265,25 @@ describe(`${TYPE} timeline`, { skip: skip() || (browserSkip && 'no Chrome') }, (
     assert.equal(await page.evaluate(`document.querySelector('button[aria-label="Zoom out"]').getAttribute('aria-disabled')`), 'true');
   });
 
+  it('keeps trackpad pinches on the timeline over its zoom buttons, rows and overview', T, async () => {
+    const zoom = () => page.evaluate(`parseFloat(document.querySelector('[data-timeline-rows]').style.width) / 100`);
+    const control = `document.querySelector('[data-timeline-zoom] button')`;
+    const rows = `document.querySelector('[data-timeline-window]')`;
+    const bar = `document.querySelector('[data-timeline-overview]')`;
+    for (const target of [control, rows]) {
+      await pinchOver(page, target);
+      assert.equal(await page.evaluate('visualViewport.scale'), 1, `page zoomed over ${target}`);
+      // A timeline pinch zooms 0.012 per pixel, at 100 pixels per natural log of the scale.
+      assert.ok(await until(async () => Math.abs(await zoom() - 1.2 ** 1.2) < 0.005), `timeline zoom over ${target}: ${await zoom()}`);
+      const before = await zoom();
+      const { x, y } = await middleOf(page, bar);
+      assert.ok(await safariPinch(page, x, y, { to: 1.1, wheel: true }), 'Safari pinch escaped the overview');
+      assert.ok(Math.abs(await zoom() / before - 1.1) < 0.005, 'the accompanying wheel zoomed twice');
+      await clickOn(page, control);
+      assert.ok(await until(async () => (await zoom()) === 1));
+    }
+  });
+
   // 2026-12-02: zoomed in, a bar over the timeline shows the whole film with the part in view; its keys move that part.
   it('shows the whole film over the zoomed timeline, and moves the part in view from it', { ...T, skip: browserSkip }, async () => {
     const BAR = `document.querySelector('[data-timeline-overview]')`;
@@ -3140,6 +3159,13 @@ describe(`${TYPE} comment marks`, { skip: skip() || (browserSkip && 'no Chrome')
     const names = await shell.evaluate(toolNames);
     for (const name of ['Comment', 'Pen', 'Shapes', 'Text', 'Close']) assert.ok(names.includes(name), `${name} missing from ${names}`);
     assert.equal(await shell.evaluate(toolPressed), 'Comment');
+    // The marks belong to the picture. Pinching them must not zoom the page or the timeline below it.
+    const timelineWidth = () => shell.evaluate(`${DOC}.querySelector('[data-timeline-rows]')?.getBoundingClientRect().width`);
+    const before = await timelineWidth();
+    const { x, y } = await pinchOver(shell, toolButton('Pen'));
+    assert.equal(await shell.evaluate('visualViewport.scale'), 1);
+    assert.ok(await safariPinch(shell, x, y, { wheel: true }));
+    assert.equal(await timelineWidth(), before);
     if (shots.dir) await shots(shell, 'motion-marks-toolbar-light.png');
     // R stays this page's key (a stretch of time), on the picture and on the toolbar alike: the film reserves it.
     await shell.evaluate(`${DOC}.querySelector('[data-comment-surface]').focus()`);
@@ -3763,6 +3789,19 @@ describe(`${TYPE} the agent's undo, held views and the grid's export`, { skip: s
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
     }
     await settled(true);
+  });
+
+  it('keeps trackpad pinches on the version grid over its floating zoom controls', T, async () => {
+    await clickOn(page, buttonNamed('Side by side'));
+    const control = `document.querySelector('[data-film-grid] [role="group"][aria-label="Zoom"] button')`;
+    const picture = `${GRID}?.querySelector('[data-grid-board]')`;
+    try {
+      assert.ok(await page.waitFor(`${picture}?.getBoundingClientRect().height > 0`));
+      await checkCanvasPinch(page, control, async () => ({ zoom: await page.evaluate(`${picture}.getBoundingClientRect().height`) }));
+    } finally {
+      await page.press('Escape');
+      assert.ok(await goneFromPage(page, '[data-film-grid]'));
+    }
   });
 
   it('pans the grid by dragging the space between boards and by the wheel; the zoom’s own button fits it back', T, async () => {

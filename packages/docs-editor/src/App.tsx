@@ -13,7 +13,7 @@ import { fontCss } from './editor/schema.ts';
 import { VersionPreview, useVersionPreviewing } from './history/index.ts';
 import { useViewing } from './suggest/mode.ts';
 import { ViewingPane } from './suggest/ViewingPane.tsx';
-import { useZoom, useZoomFactor, watchFit } from './page/zoom.ts';
+import { useZoom, useZoomFactor, watchFit, watchPagePinches } from './page/zoom.ts';
 import { TabsFrame } from './tabs/TabsFrame.tsx';
 import { ExportScopeDialog } from './topbar/ExportScopeDialog.tsx';
 
@@ -40,14 +40,16 @@ function DocShell(): ReactNode {
   const foot = useFootShown();
   const zoom = useZoomFactor();
   const fitting = useZoom(state => state.zoom === 'fit');
+  const area = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLElement>(null);
   const page = useRef<HTMLDivElement>(null);
+  useEffect(() => area.current && scroller.current ? watchPagePinches(area.current, scroller.current) : undefined, []);
   useEffect(() => (fitting && scroller.current && page.current ? watchFit(scroller.current, page.current) : undefined), [fitting]);
   return (
     <div className="flex h-full flex-col" data-tabs-location={display.tabsLocation}>
       <TopBar />
       <PageBar />
-      <div className="relative flex min-h-0 flex-1" style={{ '--doc-foot': foot ? FOOT_ROOM : '0px' } as CSSProperties}>
+      <div ref={area} className="relative flex min-h-0 flex-1" style={{ '--doc-foot': foot ? FOOT_ROOM : '0px' } as CSSProperties}>
         <TabsFrame>
           <Slot name="aside" />
           <TabsCard />

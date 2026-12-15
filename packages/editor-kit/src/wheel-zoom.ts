@@ -60,6 +60,13 @@ function listenForPinch(element: HTMLElement, take: (event: Pinch) => void, sign
 
 const TOOLBAR_PINCH = 'oa-toolbar-pinch';
 
+/** A fixed control with no zoomable content behind it, such as a title bar. */
+export function blockTrackpadZoom(element: HTMLElement): () => void {
+  const controller = new AbortController();
+  listenForPinch(element, event => event.preventDefault(), controller.signal);
+  return () => controller.abort();
+}
+
 /** The comments layer keeps wheels inside its shadow root. Offer only a pinch to the surrounding canvas.
  * Cancelling the inner event also cancels the original wheel (collab/cds/shield.ts). */
 export function passToolbarPinches(bar: HTMLElement): () => void {
@@ -95,4 +102,30 @@ export function watchCanvasPinches(area: HTMLElement, surface: HTMLElement, hand
     if (inner instanceof Event) take(inner, event.target);
   }, { signal: controller.signal });
   return () => controller.abort();
+}
+
+/** For views that zoom by a factor, turn Safari's cumulative scale into steps and ignore its companion wheel.
+ * Expire a lost gestureend so a later pinch still works. */
+export function watchTrackpadZoom(
+  area: HTMLElement,
+  surface: HTMLElement,
+  wheelFactor: (event: WheelEvent) => number,
+  zoom: (factor: number, clientX: number, clientY: number) => void,
+  enabled: (target: EventTarget | null) => boolean = () => true,
+): () => void {
+  let lastScale = 1;
+  let gestureAt = -Infinity;
+  return watchCanvasPinches(area, surface, {
+    enabled,
+    wheel(event) {
+      if (event.timeStamp - gestureAt > 1000) zoom(wheelFactor(event), event.clientX, event.clientY);
+    },
+    gesture(event) {
+      gestureAt = event.type === 'gestureend' ? -Infinity : event.timeStamp;
+      if (event.type === 'gesturestart') lastScale = 1;
+      if (event.type !== 'gesturechange' || !(event.scale > 0) || !Number.isFinite(event.scale)) return;
+      zoom(event.scale / lastScale, event.clientX, event.clientY);
+      lastScale = event.scale;
+    },
+  });
 }

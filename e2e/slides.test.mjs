@@ -12,7 +12,7 @@ import { crashes, findChrome, launch } from './lib/browser.mjs';
 import { cli } from './lib/cli.mjs';
 import { browserOff, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
 import { png, until } from './lib/http.mjs';
-import { checkFoldCard, safariPinch } from './lib/editor.mjs';
+import { checkCanvasPinch, checkFoldCard, safariPinch } from './lib/editor.mjs';
 import { assertCardPicture, assertClearStart, assertMarkInHeader, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
@@ -2892,6 +2892,36 @@ describe('slides', { skip: skipFor('slides') }, () => {
       }
     });
 
+    it('pinching the floating controls in Slides zooms only the slide on stage', async () => {
+      const tab = await openDeck();
+      try {
+        const camera = () => tab.evaluate(`({ zoom: ${back}.getBoundingClientRect().width / ${back}.offsetWidth })`);
+        await checkCanvasPinch(tab, `document.querySelector('[data-open-artifacts-end-row] button[aria-label="Zoom"]')`, camera);
+        await checkCanvasPinch(tab, `document.querySelector('[data-open-artifacts-foot-row] button')`, camera);
+        assert.deepEqual(tab.problems, []);
+      } finally { await tab.close(); }
+    });
+
+    it('pinching the floating Marks toolbar in Slides zooms only the slide on stage', async () => {
+      const comment = `document.querySelector('[data-comments-button] button:not(:disabled)')`;
+      const shell = await browser.load(`${deckPublic}#slide-~shapes`, { ready: comment });
+      const frame = `document.querySelector('iframe[name="open-artifacts-shell"]')`;
+      const doc = `${frame}.contentDocument`;
+      const tools = `${doc}.querySelector('[data-annotate-toolbar]')?.shadowRoot`;
+      const pen = `${tools}?.querySelector('button[aria-label="Pen"]')`;
+      const slide = `${doc}.querySelector('[data-open-artifacts-stage] [data-open-artifacts-slide="shapes"]')`;
+      try {
+        await shell.evaluate(`${comment}.click()`);
+        assert.ok(await shell.waitFor(`${pen} && ${slide}`), 'no marking tools over the slide');
+        await shell.evaluate(`${pen}.click()`);
+        assert.ok(await shell.waitFor(`${tools}?.querySelector('[data-annotate-menu="color"]')`));
+        const camera = () => shell.evaluate(`({ zoom: ${slide}.getBoundingClientRect().width / ${slide}.offsetWidth })`);
+        await checkCanvasPinch(shell, pen, camera);
+        assert.equal(await shell.evaluate(`${pen}.getAttribute('aria-pressed')`), 'true');
+        assert.deepEqual(shell.problems, []);
+      } finally { await shell.close(); }
+    });
+
     it('lays the stage out: Add slide and View head the white rail, Download / Present / Properties / Zoom share the top-right card, Video beside Image', async () => {
       const tab = await openDeck();
       try {
@@ -3264,6 +3294,33 @@ describe('slides', { skip: skipFor('slides') }, () => {
         await tab.close();
       }
     });
+
+    for (const renderer of ['engine', 'dom']) {
+      it(`pinching the floating controls in Slides zooms only the Canvas view at the pointer (${renderer})`, async () => {
+        const address = new URL(deckUrl);
+        if (renderer === 'dom') address.searchParams.set('open_artifacts_engine', 'off');
+        const view = `document.querySelector('button[aria-label="View"]')`;
+        const tab = await browser.load(address.href, { ready: view });
+        try {
+          await tab.click(...await middle(tab, view));
+          assert.ok(await tab.waitFor(menuItem('Canvas')));
+          await tab.evaluate(`${menuItem('Canvas')}.click()`);
+          const rows = `document.querySelector('[aria-label="Canvas"] [data-section-rows]')`;
+          assert.ok(await tab.waitFor(`${rows}?.style.transform && !document.querySelector('[data-base-ui-inert], [role="menu"]')`));
+          if (renderer === 'engine') assert.ok(await tab.waitFor('window.__openArtifactsCanvasEngine?.().tiles > 0', 10000), 'the canvas engine did not start');
+          else assert.equal(await tab.evaluate('!!document.querySelector("[data-open-artifacts-canvas-engine]")'), false);
+          const camera = () => tab.evaluate(`(() => {
+            const { x, y, width } = ${rows}.getBoundingClientRect();
+            return { x, y, zoom: width / ${rows}.offsetWidth };
+          })()`);
+          for (const control of [view, `document.querySelector('[data-open-artifacts-end-row] button')`, `document.querySelector('[aria-label="Canvas zoom options"]')`]) {
+            const { x, y, before, after } = await checkCanvasPinch(tab, control, camera);
+            assert.ok(Math.abs(after.x - x - (before.x - x) * 1.2) < 1 && Math.abs(after.y - y - (before.y - y) * 1.2) < 1, `pointer anchor moved over ${control}`);
+          }
+          assert.deepEqual(tab.problems, []);
+        } finally { await tab.close(); }
+      });
+    }
 
     // 2026-12-08 (issue #138): on an iPad Safari's pinch events zoomed the Canvas view along with the touches, which
     // already pinch: fingers spread to twice their width zoomed it more than three times.

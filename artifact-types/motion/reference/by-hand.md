@@ -6,6 +6,9 @@ upload or a shape over the film, put a title on a scene, restyle one thing on th
 your code as it is. It saves each kind of change in a json module of its own, and the player
 shows the film with those changes on it.
 
+Pinching over the zoom controls on the timeline or versions grid changes only that view. The film, its timing
+and the saved edits stay the same.
+
 - `modules/retyped.json`: lines of words.
 - `modules/recolored.json`: colors.
 - `modules/refaced.json`: typefaces.

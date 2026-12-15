@@ -196,7 +196,8 @@ function DrawingSurface({ page }: { page: { left: number; top: number; width: nu
         else annotate.cancel(local(event));
       }}
       onWheel={(event) => {
-        // The cells scroll under the marks as they do under the pointer.
+        // The grid takes pinches directly. Forward only ordinary scrolling under the marks.
+        if (event.ctrlKey || event.metaKey) return;
         const cells = document.querySelector('.sheet-grid');
         if (cells?.dispatchEvent(new WheelEvent('wheel', event.nativeEvent)) === false) event.preventDefault();
       }}

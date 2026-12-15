@@ -163,7 +163,9 @@ function AskButton() {
   );
 }
 
-/** The canvas lives in a separate frame. A pinch above it must not magnify the whole Shell. */
+/** These editors zoom their content in a separate frame. Pinching above it must not magnify the Shell. */
+const ZOOMABLE_EDITORS = new Set(['design', 'whiteboard', 'slides', 'sheets', 'docs', 'motion']);
+
 function keepTitleBarScale(bar: HTMLElement) {
   const controller = new AbortController();
   const options = { signal: controller.signal, passive: false, capture: true };
@@ -192,7 +194,7 @@ export function TopBar() {
   const docs = bar.short;
   return (
     <header
-      ref={boot.type === 'design' || boot.type === 'whiteboard' ? keepTitleBarScale : undefined}
+      ref={ZOOMABLE_EDITORS.has(boot.type) ? keepTitleBarScale : undefined}
       aria-label={t('topBar')}
       data-shell-snapshot={bar.snapshot ? '' : undefined}
       className={cn("flex shrink-0 items-center gap-2 border-b border-line bg-surface pl-2.5 pr-2 max-sm:gap-1 max-sm:px-1.5", docs ? 'h-10' : 'h-12')}

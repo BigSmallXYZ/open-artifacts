@@ -139,9 +139,10 @@ Token helpers for installed design systems (`styleDeclarations`, `styleTag`,
 
 ## Annotation tools
 
-Design and Whiteboard use `watchCanvasPinches` on the common ancestor of the drawing surface and its floating tools.
-The annotation toolbar passes along pinches that stay inside its shadow root. The canvas handles them at the pointer
-using its usual zoom controls. Ordinary scrolling, tool presses and typing stay inside the comments layer.
+Editors use `watchCanvasPinches` on the common ancestor of the content and its floating tools. The annotation toolbar
+passes along pinches that stay inside its shadow root. Views that zoom by a factor can use `watchTrackpadZoom` to
+handle Safari's scale and accompanying wheels together. Motion sets `fixedPicture` on the toolbar over a film frame
+so a pinch there leaves the timeline alone. Ordinary scrolling, tool presses and typing stay inside the comments layer.
 
 An editor whose comments adapter has `annotate` gets, in comment mode, a toolbar at the bottom of the surface:
 Comment (pick a place, as before) | Pen | Shapes (line, arrow, rectangle, ellipse, step) | Text, then, with a drawing

@@ -233,7 +233,7 @@ export function MarksLayer(): ReactNode {
       // The page scrolls under the layer while a drawing tool is in hand.
       onWheel={event => {
         const page = scroller();
-        if (!page || event.ctrlKey) return;
+        if (!page || event.ctrlKey || event.metaKey) return;
         const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? page.clientHeight : 1;
         page.scrollBy({ left: event.deltaX * unit, top: event.deltaY * unit });
       }}

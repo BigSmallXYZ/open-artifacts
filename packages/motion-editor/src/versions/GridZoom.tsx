@@ -1,7 +1,7 @@
 import { uiText } from '../i18n/labels.ts';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
-import { announce, setWheelZooms } from '@openartifactsai/editor-kit';
+import { announce, setWheelZooms, watchTrackpadZoom } from '@openartifactsai/editor-kit';
 import { ChromeButton, ChromePopover, ToolButton, useWheelZooms } from '@openartifactsai/editor-kit/react';
 import { clampZoom, gridBoardWidth, GRID_CONTROLS, GRID_GAP, GRID_NAME_HEIGHT, GRID_RAIL_HEIGHT, wheelPan, type GridBoard } from './grid.ts';
 import { gridAction, zoomLimits, readZoom, SCALES, type GridAction } from './zoom.ts';
@@ -20,6 +20,8 @@ interface Point {
   x: number;
   y: number;
 }
+const wheelFactor = (event: WheelEvent) => Math.exp(-Math.max(-60, Math.min(60, event.deltaY)) * 0.01);
+
 function span(touches: TouchList) {
   const a = touches[0],
     b = touches[1];
@@ -86,6 +88,18 @@ export function GridZoom({ root, fit, zoom, setZoom, current, boards }: Props): 
     }
     update(action === 'actual' ? limits.fromPercent(100) : limits.next(zoom, action === 'bigger'));
   };
+  const zoomAt = useEffectEvent((factor: number, x: number, y: number) => {
+    if (!root.current || pinch.current || factor === 1) return;
+    const point = { x, y };
+    const keep = pin(root.current, point);
+    update(zoom * factor, () => keep?.(point), false);
+  });
+  // The zoom controls sit beside the scrolling grid, over its lower edge.
+  useEffect(() => {
+    const element = root.current;
+    if (!element?.parentElement) return;
+    return watchTrackpadZoom(element.parentElement, element, wheelFactor, zoomAt);
+  }, [root]);
   useEffect(() => {
     const element = root.current;
     if (!element) return;
@@ -104,12 +118,11 @@ export function GridZoom({ root, fit, zoom, setZoom, current, boards }: Props): 
       act(action);
     };
     const wheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey || (scrollZoom && !event.shiftKey)) {
+      if (event.ctrlKey || event.metaKey) return;
+      if (scrollZoom && !event.shiftKey) {
         if (!event.deltaY) return;
         event.preventDefault();
-        const point = { x: event.clientX, y: event.clientY };
-        const keep = pin(element, point);
-        return update(zoom * Math.exp(-Math.max(-60, Math.min(60, event.deltaY)) * 0.01), () => keep?.(point), false);
+        return zoomAt(wheelFactor(event), event.clientX, event.clientY);
       }
       const pan = wheelPan(event);
       if (pan) {

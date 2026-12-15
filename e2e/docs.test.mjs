@@ -11,7 +11,7 @@ import { after, afterEach, before, describe, it } from 'node:test';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { cli } from './lib/cli.mjs';
 import { png, until } from './lib/http.mjs';
-import { buttonNamed, chromeSkip, clickOn, startWait, textIn } from './lib/editor.mjs';
+import { buttonNamed, checkCanvasPinch, chromeSkip, clickOn, pinchOver, startWait, textIn } from './lib/editor.mjs';
 import { browserOff, install, removeTmp, tmpDir, typePath } from './lib/target.mjs';
 import { assertCardPicture, assertClearStart, assertMarkInHeader, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
@@ -5900,6 +5900,38 @@ describe(`${TYPE} in Chrome: the cards over the page and the toolbar at its foot
   after(async () => {
     await ctx.cli?.run(['stop']).catch(() => {});
     removeTmp();
+  });
+
+  it('pinching the document, cards and Marks zooms only the text unless browser zoom is chosen', T, async () => {
+    const root = path.join(tmpDir('docs-pinch'), 'doc');
+    const source = path.join(tmpDir('docs-pinch-source'), 'doc.md');
+    fs.writeFileSync(source, SOURCE);
+    await ctx.cli.json(['create', root, '--markdown', source, '--name', 'Pinch']);
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    try {
+      const page = await browser.load(url, { ready: textIn('Intro words'), ignore: [/\/favicon\.ico$/] });
+      const doc = `document.querySelector('iframe[name="open-artifacts-shell"]').contentDocument`;
+      const camera = () => page.evaluate(`({ zoom: Number(${doc}.querySelector('[data-doc-zoom]').style.zoom) })`);
+      const zoom = `${doc}.querySelector('[data-testid="doc-zoom"]')`;
+      await pinchOver(page, "document.querySelector('header')");
+      assert.equal(await page.evaluate('visualViewport.scale'), 1);
+      for (const selector of ['[data-doc-scroll]', '[data-testid="tabs-trigger"]', '[data-testid="doc-zoom"]', '[data-doc-foot] button']) {
+        await checkCanvasPinch(page, `${doc}.querySelector('${selector}')`, camera);
+      }
+      await clickOn(page, COMMENTS_BUTTON);
+      const pen = `${doc}.querySelector('[data-annotate-toolbar]')?.shadowRoot?.querySelector('button[aria-label="Pen"]')`;
+      assert.ok(await page.waitFor(pen));
+      await page.evaluate(`${pen}.click()`);
+      await checkCanvasPinch(page, pen, camera);
+      await clickInEditor(page, 'document.querySelector(\'[data-testid="doc-zoom"]\')');
+      await clickInEditor(page, `[...document.querySelectorAll('[role^=menuitem]')].find(el => el.textContent.includes('Zoom shortcuts enlarge everything'))`);
+      await page.press('Escape');
+      await pinchOver(page, zoom);
+      assert.ok(await page.waitFor('visualViewport.scale > 1.1'));
+      assert.ok(Math.abs((await camera()).zoom - 1) < 0.002);
+      assert.deepEqual(page.problems, []);
+    } finally { await browser.close(); }
   });
 
   it('puts the tools at the foot with More holding the rest and the page width, and zooms the text from the top right card', T, async () => {

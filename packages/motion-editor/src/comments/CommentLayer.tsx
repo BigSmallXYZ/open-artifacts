@@ -279,7 +279,7 @@ export function CommentLayer(): ReactElement | null {
           </CommentsLayer>
         )}
       </div>
-      {tools ? <AnnotateToolbar comments={filmComments} className="pointer-events-none absolute inset-x-3 bottom-3 z-[7] flex justify-center" /> : null}
+      {tools ? <AnnotateToolbar comments={filmComments} fixedPicture className="pointer-events-none absolute inset-x-3 bottom-3 z-[7] flex justify-center" /> : null}
     </>
   );
 }

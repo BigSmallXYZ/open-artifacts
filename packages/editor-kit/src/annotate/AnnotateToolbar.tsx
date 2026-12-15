@@ -29,7 +29,7 @@ import type { CommentsController } from '../collab/comments.ts';
 import { deepActive, enterToolbar, leaveToolbar, rememberCameFrom } from './toolbar-focus.ts';
 import { f6EntersToolbar, routeToolbarKey } from './toolbar-keys.ts';
 import { isApplePlatform, MOD, SHIFT } from '../keys.ts';
-import { passToolbarPinches } from '../wheel-zoom.ts';
+import { blockTrackpadZoom, passToolbarPinches } from '../wheel-zoom.ts';
 import { TOOL_KEYS, type AnnotateController } from './controller.ts';
 import { historyReport } from './model.ts';
 import type { AnnotateShape, AnnotateToolName } from './surface.ts';
@@ -67,12 +67,14 @@ const icon = (Shape: Glyph): ReactElement => <Shape size={20} strokeWidth={1.6} 
 
 export interface AnnotateToolbarProps<A> {
   comments: CommentsController<A>;
+  /** Keep the view still where the toolbar covers a fixed picture, such as a film frame. */
+  fixedPicture?: boolean;
   /** Classes of its seat (default: across the bottom of the nearest positioned parent, 16px up, 10px in). */
   className?: string;
 }
 
 /** The annotation toolbar of an editor whose comments have an annotate surface; nothing otherwise. */
-export function AnnotateToolbar<A>({ comments, className }: AnnotateToolbarProps<A>): ReactNode {
+export function AnnotateToolbar<A>({ comments, className, fixedPicture }: AnnotateToolbarProps<A>): ReactNode {
   const annotate = comments.annotate;
   const on = comments.store((s) => s.on);
   const available = comments.store((s) => s.available);
@@ -87,7 +89,7 @@ export function AnnotateToolbar<A>({ comments, className }: AnnotateToolbarProps
         return true;
       }}
     >
-      <ToolbarBody comments={comments} annotate={annotate} />
+      <ToolbarBody comments={comments} annotate={annotate} fixedPicture={fixedPicture} />
     </CommentsLayer>
   );
 }
@@ -107,7 +109,7 @@ function passOn(event: KeyboardEvent<HTMLElement>): void {
   from.dispatchEvent(new view.KeyboardEvent('keydown', { key, code, location, repeat, ctrlKey, shiftKey, altKey, metaKey, bubbles: true, cancelable: true, composed: true }));
 }
 
-function ToolbarBody<A>({ comments, annotate }: { comments: CommentsController<A>; annotate: AnnotateController<A> }): ReactNode {
+function ToolbarBody<A>({ comments, annotate, fixedPicture }: AnnotateToolbarProps<A> & { annotate: AnnotateController<A> }): ReactNode {
   const { dark } = useCdsRoot();
   const tool = annotate.store((s) => s.tool);
   const shape = annotate.store((s) => s.shape);
@@ -125,7 +127,10 @@ function ToolbarBody<A>({ comments, annotate }: { comments: CommentsController<A
   const drawing = tool !== 'pick' || history;
   const { container, bar, row, layout } = useToolbarLayout(`${drawing}:${history}`);
   const navigate = useToolbarNavigation(bar);
-  useEffect(() => bar.current ? passToolbarPinches(bar.current) : undefined, [bar]);
+  useEffect(() => {
+    if (!bar.current) return;
+    return fixedPicture ? blockTrackpadZoom(bar.current) : passToolbarPinches(bar.current);
+  }, [bar, fixedPicture]);
   useF6(bar, comments);
   const [focusInside, setFocusInside] = useState(false);
   const ready = annotate.ready();
