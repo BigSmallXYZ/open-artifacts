@@ -617,6 +617,12 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - A real daemon from source in a temporary home (`OPEN_ARTIFACTS_OWNER_GONE_MS` 20 s), the built Page type in the Shell, and an artifact a WorkBuddy session made through the tools; its `SessionStart`, `UserPromptSubmit` and `Stop` hooks run through the command line (`open-artifacts hook --harness workbuddy`), as WorkBuddy runs them.
 - The Ask pane says Offline ("The session is offline") before any hook of the session ran; Idle ("WorkBuddy is idle") once its `SessionStart` ran; Working while a turn reads the artifact; Idle once `Stop` ends the turn; Offline again, with no reload, once no hook ran for the 20 s (the daemon's sweep tells the page). Before (issue #144), it said Offline all along: only an adapter's connection counted as online.
 
+**The Ask pane's width** (`ask-pane.test.mjs`, Chrome only, one case at a time)
+
+- A real daemon from source in a temporary home, a user type of its own (`note`, a static page), and an owner session from a `createHarness` app. Chrome at 1440×900, real mouse and key events.
+- `OA_E2E_SHOTS=<folder>` saves `ask-wide.png`.
+- Width: the pane starts at 360 px; dragging its left edge 200 px makes it 560, kept in `localStorage` and said by the edge (`aria-valuenow`); dragged past the window's three quarters it stops at 720 and a new page opens at 720. On the focused edge ArrowRight takes 8 px, Home goes to 360 and End to 720; two presses on the edge put it back to 360. The page reports no problems.
+
 **Making an artifact without an agent** (`home-new.test.mjs`, Chrome only)
 
 - A real daemon, started in the test's own process from source in a temporary home, and no agent session.

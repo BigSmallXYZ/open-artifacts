@@ -847,6 +847,11 @@ without replacing a newer draft. Sending to the agent still uses the posted thre
   open it on one again, `?ask=1` opens it and `?ask=0` keeps it closed. A pane the Shell opened leaves the focus on the
   page. Opening, editing or commenting from the Shell or the home page never changes an owner.
 
+- **The Ask pane's width** (`ask-width.ts`, `AskEdge.tsx`): the pane's left edge is a `separator` that drags it from
+  `ASK_WIDTH_MIN` (360 px) to `askWidthMax` (720 px, at most three quarters of the window), takes the arrow keys
+  (Shift for bigger steps), Home and End, and goes back to 360 on two presses within `DOUBLE_PRESS_MS`; the drag covers
+  the page from the press so the artifact's frame cannot take the pointer. The width is kept in `localStorage`
+  (`open-artifacts-ask-width`) for every artifact and follows other tabs (`storage`).
 - **A new session for an artifact no session owns** (`daemon.ts` `R.start`, `HarnessHub.sessionStarter`/`startSession`):
   an adapter that says `caps.sessions.start` in `hello` (the kit: a `startSession` callback; kept in a reported
   profile by `validCaps`) is listed by `harnesses` in `adapters[]` like any other, also with `sessions: []`.

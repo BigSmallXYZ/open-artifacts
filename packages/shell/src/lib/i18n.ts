@@ -93,6 +93,7 @@ const EN = {
   onlyThisComputer: 'Only this computer',
   ask: 'Ask {agent}',
   hideAsk: 'Hide',
+  resizeAsk: 'Resize the Ask pane',
   openHarnessSession: 'Open the {harness} session',
   messageAgent: 'Message {agent} about this artifact',
 
@@ -1103,6 +1104,7 @@ const ZH: Partial<Record<MessageKey, string>> = {
   onlyThisComputer: '仅这台电脑',
   ask: '问 {agent}',
   hideAsk: '收起',
+  resizeAsk: '调整提问面板的宽度',
   openHarnessSession: '打开 {harness} 会话',
   messageAgent: '就这个作品给 {agent} 发消息',
   switchArtifact: '切换作品',

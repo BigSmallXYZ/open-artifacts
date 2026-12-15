@@ -1,0 +1,172 @@
+// The Ask pane beside an artifact's page (#160), in Chrome against a real daemon (from source, in a temporary
+// OPEN_ARTIFACTS_HOME) with one scripted session that owns a static artifact:
+//   (a) its inner edge widens it with the real mouse; the width is kept for the next page, the keys move it, and a
+//       double click puts it back.
+// OA_E2E_SHOTS=<folder> saves ask-wide.png (the pane dragged wider, its edge showing).
+
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import { createServer } from 'node:net';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { createHarness, readDaemon } from '@openartifactsai/harness-kit';
+import { ScriptedAgent } from '../examples/harness-node/agent.mjs';
+import { callerOf } from '../examples/harness-node/harness.mjs';
+import { registerTools } from '../examples/harness-node/tools.mjs';
+import { wakeHandler } from '../examples/harness-node/wakes.mjs';
+import { findChrome, launch, screenshots } from './lib/browser.mjs';
+import { until } from './lib/http.mjs';
+import { browserOff, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
+
+const T = { timeout: 120000 };
+const shots = screenshots();
+const CLI = path.join(repoRoot, 'packages', 'daemon', 'src', 'bin', 'open-artifacts.ts');
+const SHELL_BUILT = path.join(repoRoot, 'dist', 'daemon', 'shell', 'index.html');
+
+function noBrowser() {
+  if (browserOff) return 'E2E_BROWSER=0';
+  if (!fs.existsSync(SHELL_BUILT)) return 'the Shell is not built (npm run build): no dist/daemon/shell/index.html';
+  try {
+    findChrome();
+  } catch {
+    return 'no Chrome on this computer';
+  }
+  return false;
+}
+const skip = noBrowser();
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+const PANE = "document.querySelector('[data-ask-pane]')";
+const EDGE = "document.querySelector('[data-ask-edge]')";
+const BOX = "document.querySelector('[data-ask-pane] textarea')";
+const ASK_BUTTON = "[...document.querySelectorAll('button[aria-expanded]')].find(b => /^Ask /.test(b.textContent.trim()))";
+const middle = selector => `(() => { const e = ${selector}; if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; })()`;
+/**
+ * After the pane changed width, a moment for the browser to route the mouse by the new layout: a press at once can still
+ * reach the artifact's frame where the edge was drawn before. A person never presses that quickly.
+ */
+const settle = () => new Promise(resolve => setTimeout(resolve, 400));
+const paneWidth = page => page.evaluate(`Math.round(${PANE}.getBoundingClientRect().width)`);
+const keptWidth = page => page.evaluate("localStorage.getItem('open-artifacts-ask-width')");
+
+// One case at a time: each drives the mouse in a tab of its own, and only the tab in front gets it.
+describe('the Ask pane', { skip, concurrency: 1 }, () => {
+  const ctx = { wakes: [] };
+
+  before(async () => {
+    const root = tmpDir('ask-pane');
+    ctx.home = path.join(root, 'home');
+    const types = path.join(root, 'types');
+    const builtin = path.join(root, 'builtin');
+    ctx.workspace = path.join(root, 'work');
+    for (const dir of [types, builtin, ctx.workspace]) fs.mkdirSync(dir, { recursive: true });
+    const note = path.join(types, 'note');
+    fs.mkdirSync(note);
+    fs.writeFileSync(path.join(note, 'artifact-type.json'), JSON.stringify({ name: 'Note', description: 'A one-page note as a local HTML file.', when: 'The person wants a short note.' }));
+    fs.writeFileSync(path.join(note, 'index.html'), '<!doctype html><meta charset="utf-8"><title>note</title><h1>Launch notes</h1>\n');
+
+    const env = {
+      ...process.env,
+      OPEN_ARTIFACTS_HOME: ctx.home,
+      OPEN_ARTIFACTS_USER_TYPES: types,
+      OPEN_ARTIFACTS_BUILTIN_TYPES: builtin,
+      OPEN_ARTIFACTS_BROWSER: 'none',
+      OPEN_ARTIFACTS_IDLE_MS: '0',
+      OPEN_ARTIFACTS_WAKE_MERGE_MS: '20',
+    };
+    for (const name of ['OPEN_ARTIFACTS_EXTRA_TYPES', 'OPEN_ARTIFACTS_SHELL_DIR', 'OPEN_ARTIFACTS_HOME_DIR', 'OPEN_ARTIFACTS_REMOTE', 'OPEN_ARTIFACTS_REMOTE_TOKEN', 'OPEN_ARTIFACTS_HARNESS', 'OPEN_ARTIFACTS_SESSION']) delete env[name];
+    let log = '';
+    ctx.daemon = spawn(process.execPath, [CLI, 'daemon', 'run', '--port', String(await freePort())], { env, cwd: ctx.workspace, stdio: ['ignore', 'pipe', 'pipe'] });
+    ctx.daemon.stdout.on('data', chunk => (log += chunk));
+    ctx.daemon.stderr.on('data', chunk => (log += chunk));
+    const stopDaemon = () => ctx.daemon.exitCode === null && ctx.daemon.kill('SIGKILL');
+    process.on('exit', stopDaemon);
+    assert.ok(await until(() => fs.existsSync(path.join(ctx.home, 'daemon.json')), 30000), `the daemon did not start:\n${log}`);
+    const state = await readDaemon(ctx.home);
+
+    ctx.agent = new ScriptedAgent({ id: 'ask-1', workspace: ctx.workspace, title: 'Ask chat' });
+    ctx.host = await createHarness({
+      harness: 'ask-app',
+      agentName: 'Helper',
+      home: ctx.home,
+      autoStart: false,
+      commands: ['open-artifacts'],
+      caps: { wake: { resume: true }, tools: 'native', library: 'own' },
+      wake: wakeHandler(new Map([[ctx.agent.id, ctx.agent]]), { onWake: params => ctx.wakes.push(params) }),
+    });
+    await ctx.host.attach({ ...callerOf(ctx.agent), title: ctx.agent.title, status: 'idle' });
+    await registerTools(ctx.host, ctx.agent);
+    const quick = await ctx.agent.runTool('Artifact', { action: 'quickstart', type: 'note' });
+    const made = await ctx.agent.runTool('Artifact', { ...quick.create, title: 'Launch notes', open: 'never' });
+    assert.equal(made.error, undefined, JSON.stringify(made.error));
+    ctx.root = made.root;
+    ctx.shell = `${state.url}/a/${made.url.split('/').pop()}`;
+    ctx.browser = await launch({ width: 1440, height: 900 });
+  });
+
+  after(async () => {
+    await ctx.browser?.close();
+    ctx.host?.close();
+    if (ctx.daemon?.exitCode === null) ctx.daemon.kill('SIGKILL');
+    removeTmp();
+  });
+
+  /** The artifact's page with the Ask pane open. */
+  async function openPane() {
+    const page = await ctx.browser.load(ctx.shell, { ready: ASK_BUTTON });
+    const at = await page.evaluate(middle(ASK_BUTTON));
+    assert.ok(at, 'the Shell shows no Ask button');
+    await page.click(...at);
+    assert.ok(await page.waitFor(`${EDGE} && ${BOX}`, 10000), 'the Ask pane did not open');
+    // It slides in: measured before it is in place, a press would miss its edge.
+    assert.ok(await page.waitFor(`Math.round(${PANE}.getBoundingClientRect().right) === innerWidth && !${PANE}.getAnimations({ subtree: true }).length`, 10000), 'the Ask pane did not come to rest');
+    await settle();
+    return page;
+  }
+
+  it('(a) the edge widens the pane with the mouse and the keys, keeps the width, and a double click puts it back', T, async () => {
+    const page = await openPane();
+    assert.equal(await paneWidth(page), 360, 'the pane starts at its first width');
+    const edge = await page.evaluate(`(() => { const r = ${EDGE}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + 120]; })()`);
+    await page.dragMouse(edge, [edge[0] - 200, edge[1]], { steps: 12 });
+    assert.ok(await until(async () => (await paneWidth(page)) === 560, 3000), `dragged 200px wider: ${await paneWidth(page)}`);
+    assert.equal(await keptWidth(page), '560', 'the width is kept in this browser');
+    assert.equal(await page.evaluate(`${EDGE}.getAttribute('aria-valuenow')`), '560');
+    await page.hover(...(await page.evaluate(middle(EDGE))));
+    await new Promise(resolve => setTimeout(resolve, 600));
+    await shots(page, 'ask-wide.png');
+    // Over the page's frame, the drag kept going: the cover took the pointer, and nothing in the frame was hit.
+    await page.dragMouse([edge[0] - 200, edge[1]], [100, edge[1]], { steps: 12 });
+    assert.equal(await paneWidth(page), 720, 'the pane stops at its widest');
+    await page.close();
+
+    // The next page opens it at the width kept.
+    const next = await openPane();
+    assert.equal(await paneWidth(next), 720, 'the next page keeps the width');
+    await next.evaluate(`${EDGE}.focus()`);
+    await next.press('ArrowRight');
+    assert.ok(await until(async () => (await paneWidth(next)) === 712, 3000), `ArrowRight narrows it by 8px: ${await paneWidth(next)}`);
+    await next.press('Home');
+    assert.ok(await until(async () => (await paneWidth(next)) === 360, 3000), 'Home: its narrowest');
+    await next.press('End');
+    assert.ok(await until(async () => (await paneWidth(next)) === 720, 3000), 'End: its widest');
+    await settle();
+    const grip = await next.evaluate(`(() => { const r = ${EDGE}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + 120]; })()`);
+    await next.clickTimes(...grip, 2);
+    assert.ok(await until(async () => (await paneWidth(next)) === 360, 3000), `a double click puts it back: ${await paneWidth(next)}`);
+    assert.equal(await keptWidth(next), '360');
+    assert.deepEqual(next.problems.filter(p => !/favicon/.test(p)), [], 'no errors on the page');
+    await next.close();
+  });
+});

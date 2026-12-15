@@ -32,6 +32,7 @@ import { openExternal } from '../bridge.ts';
 import { useAgentName, useCloudAgent, useOwner, useOwnerState, useRole } from '../hooks.ts';
 import { takeOverText, withBrief, type Delivery, type HandOverChoices, type SentMessage } from '../model.ts';
 import { useBoot, useShell } from '../store.ts';
+import { AskEdge, useAskWidth } from './AskEdge.tsx';
 import { HandOverPicker, IdleApps, offersHandOver, useHandOverChoices, useHandOverDraft } from './HandOver.tsx';
 import { OwnerSessionCard } from './OwnerSession.tsx';
 
@@ -222,6 +223,8 @@ function OpenAskPane({ text, setText, draft, clearSent }: {
   /** The picker's Hand over, for the Enter key in the box. */
   const handOverNow = useRef<(() => void) | null>(null);
   const log = useRef<HTMLOListElement>(null);
+  const pane = useRef<HTMLElement>(null);
+  const size = useAskWidth();
   // Counted as the trimmed text in UTF-8 bytes. A longer draft stays here to edit.
   const trimmed = text.trim();
   const tooLong = utf8Bytes(trimmed) > MAX_ASK_BYTES;
@@ -265,8 +268,11 @@ function OpenAskPane({ text, setText, draft, clearSent }: {
 
   return (
     <aside
+      ref={pane}
       aria-label={t('ask', { agent })}
-      className="flex w-[360px] max-w-full shrink-0 flex-col border-l border-line bg-surface max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10 max-md:shadow-popup"
+      data-ask-pane=""
+      style={{ width: size.width }}
+      className="relative flex max-w-full shrink-0 flex-col border-l border-line bg-surface max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10 max-md:shadow-popup"
     >
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line pl-3.5 pr-1.5">
         <span className="min-w-0 flex-1 truncate font-medium">{agent}</span>
@@ -362,6 +368,8 @@ function OpenAskPane({ text, setText, draft, clearSent }: {
           ) : null}
         </form>
       </div>
+      {/* Last, out of the flow: the header stays the pane's first child. */}
+      <AskEdge pane={pane} width={size.width} max={size.max} onCommit={size.commit} />
     </aside>
   );
 }
