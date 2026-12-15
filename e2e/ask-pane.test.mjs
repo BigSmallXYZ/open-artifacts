@@ -1,8 +1,11 @@
 // The Ask pane beside an artifact's page (#160), in Chrome against a real daemon (from source, in a temporary
 // OPEN_ARTIFACTS_HOME) with one scripted session that owns a static artifact:
 //   (a) its inner edge widens it with the real mouse; the width is kept for the next page, the keys move it, and a
-//       double click puts it back.
-// OA_E2E_SHOTS=<folder> saves ask-wide.png (the pane dragged wider, its edge showing).
+//       double click puts it back;
+//   (b) images added to the box (picked, pasted) are kept on this computer and go to the session with the words: the
+//       wake names their paths, and the pane's log names them.
+// OA_E2E_SHOTS=<folder> saves ask-wide.png (the pane dragged wider, its edge showing), ask-images.png (two images and
+// the words in the box) and ask-sent.png (the message in the log, naming its images).
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -16,7 +19,7 @@ import { callerOf } from '../examples/harness-node/harness.mjs';
 import { registerTools } from '../examples/harness-node/tools.mjs';
 import { wakeHandler } from '../examples/harness-node/wakes.mjs';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
-import { until } from './lib/http.mjs';
+import { png, until } from './lib/http.mjs';
 import { browserOff, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
 const T = { timeout: 120000 };
@@ -171,5 +174,80 @@ describe('the Ask pane', { skip, concurrency: 1 }, () => {
     assert.equal(await keptWidth(next), '360');
     assert.deepEqual(next.problems.filter(p => !/favicon/.test(p)), [], 'no errors on the page');
     await next.close();
+  });
+
+  it('(b) images picked and pasted go to the session with the words, as files it can open', T, async () => {
+    const page = await openPane();
+    const dir = tmpDir('ask-pane-files');
+    const shot = path.join(dir, 'hero shot.png');
+    const logo = path.join(dir, 'logo.svg');
+    fs.writeFileSync(shot, png([20, 30, 40], { width: 64, height: 64 }));
+    fs.writeFileSync(logo, '<svg xmlns="http://www.w3.org/2000/svg"/>');
+
+    // The artifact's own page, marked: images kept for the agent are not its files, so it is not loaded again.
+    const PAGE_MARK = "location.pathname.startsWith('/a/') ? undefined : (window.__notReloaded ??= true)";
+    assert.ok((await page.evaluateAll(PAGE_MARK)).includes(true), 'the artifact page is not in a frame');
+
+    // Picked: the PNG goes in, the SVG stays out and is named.
+    const { result } = await page.cdp('Runtime.evaluate', { expression: "document.querySelector('[data-testid=ask-images-input]')" });
+    assert.ok(result.objectId, 'the box has no image picker');
+    await page.cdp('DOM.setFileInputFiles', { files: [shot, logo], objectId: result.objectId });
+    assert.ok(await page.waitFor("document.querySelectorAll('[data-testid=ask-images] li').length === 1", 10000), 'the PNG was not added');
+    assert.match(await page.evaluate("document.querySelector('[data-ask-pane] [role=alert]')?.textContent ?? ''"), /Only PNG, JPEG, GIF, and WebP/);
+    assert.ok(await page.waitFor("!document.querySelector('[data-testid=ask-images] [role=status]')", 10000), 'the image was not kept');
+
+    // Pasted alone, a picture is added; pasted with words, the words are what was meant.
+    const pasted = await page.evaluate(`(() => {
+      const box = ${BOX};
+      box.focus();
+      const gif = Uint8Array.from(atob('R0lGODlhAQABAIABAP8AAP///ywAAAAAAQABAAACAkQBADs='), c => c.charCodeAt(0));
+      const data = new DataTransfer();
+      data.items.add(new File([gif], 'clip.gif', { type: 'image/gif' }));
+      return box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    })()`);
+    assert.equal(pasted, false, 'the picture paste was taken by the box');
+    assert.ok(await page.waitFor("document.querySelectorAll('[data-testid=ask-images] li').length === 2 && !document.querySelector('[data-testid=ask-images] [role=status]')", 10000), 'the pasted picture was not added');
+    assert.ok(await page.waitFor("[...document.querySelectorAll('[data-testid=ask-images] img')].every(img => img.complete && img.naturalWidth > 0)", 5000), 'a thumbnail is not drawn');
+
+    // A file that starts as a GIF and is cut short is kept, shows an icon in place of a picture, and can be taken out.
+    await page.evaluate(`(() => {
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.from(atob('R0lGODlhAQABAAAAACw='), c => c.charCodeAt(0))], 'cut.gif', { type: 'image/gif' }));
+      ${BOX}.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    })()`);
+    const third = "document.querySelectorAll('[data-testid=ask-images] li')[2]";
+    assert.ok(await page.waitFor(`${third} && !${third}.querySelector('[role=status]') && !${third}.querySelector('img') && !!${third}.querySelector('svg')`, 10000), 'a picture the browser cannot draw does not show the icon');
+    await page.click(...(await page.evaluate(middle(`${third}.querySelector('button[aria-label^="Remove"]')`))));
+    assert.ok(await page.waitFor("document.querySelectorAll('[data-testid=ask-images] li').length === 2", 5000), 'the image was not taken out');
+
+    // No words yet: nothing goes, and the pane says why.
+    const wakes = ctx.wakes.length;
+    await page.click(...(await page.evaluate(middle(BOX))));
+    await page.press('Enter');
+    assert.match(await page.evaluate("document.querySelector('[data-ask-pane] form')?.innerText ?? ''"), /Add a few words to send the images/);
+
+    await page.type('Use these for the hero');
+    await shots(page, 'ask-images.png');
+    await page.press('Enter');
+    assert.ok(await until(() => ctx.wakes.length > wakes, 10000), 'the session was not woken');
+    const request = ctx.wakes.at(-1).source.requests.at(-1);
+    assert.equal(request.text, 'Use these for the hero');
+    assert.deepEqual(request.attachments.map(a => [a.name, a.type]), [['hero shot.png', 'image/png'], ['clip.gif', 'image/gif']]);
+    for (const attachment of request.attachments) {
+      assert.ok(attachment.path.startsWith(path.join(fs.realpathSync(ctx.root), '_agent', 'attachments')) || attachment.path.startsWith(path.join(ctx.root, '_agent', 'attachments')), attachment.path);
+      assert.ok(fs.existsSync(attachment.path), `the agent can open ${attachment.path}`);
+      assert.ok(ctx.wakes.at(-1).text.includes(attachment.path), 'the agent reads the path');
+    }
+    assert.deepEqual(fs.readFileSync(request.attachments[0].path), fs.readFileSync(shot), 'the bytes the person picked');
+
+    // The box is empty again; the log names what went with the words.
+    assert.ok(await page.waitFor("!document.querySelector('[data-testid=ask-images]') && document.querySelector('[data-testid=ask-sent-images]')", 10000), `the box kept the images, or the log does not name them: ${JSON.stringify(page.problems)}`);
+    assert.equal(await page.evaluate("document.querySelector('[data-testid=ask-sent-images]').innerText.replace(/\\s+/g, ' ').trim()"), 'hero shot.png clip.gif');
+    await shots(page, 'ask-sent.png');
+    // A page that hears its files changed is loaded again a second later: wait that out.
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    assert.ok((await page.evaluateAll("location.pathname.startsWith('/a/') ? undefined : window.__notReloaded")).includes(true), 'adding images loaded the artifact page again');
+    assert.deepEqual(page.problems.filter(p => !/favicon/.test(p)), [], 'no errors on the page');
+    await page.close();
   });
 });

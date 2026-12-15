@@ -13,7 +13,7 @@ import { Button } from '@openartifactsai/ui';
 import { api } from '../../lib/api.ts';
 import { ago } from '../../lib/format.ts';
 import { t } from '../../lib/i18n.ts';
-import { handOver, type HandOverTo } from '../actions.ts';
+import { handOver, type HandOverTo, type SentImages } from '../actions.ts';
 import { START_MODEL_KEY, handOverChoices, handOverPick, handOverValue, modelGroups, modelPick, offersAppDefault, type HandOverChoices, type ModelPick, type StartableApp } from '../model.ts';
 import { useShell } from '../store.ts';
 
@@ -101,8 +101,8 @@ export function useHandOverDraft() {
 }
 
 /**
- * The picker and its Hand over button. `request`: what reaches the session with the artifact (`text`) and what the
- * pane's log says was sent (`shown`), read when the button is pressed; without it the session gets what waited.
+ * The picker and its Hand over button. `request`: what reaches the session with the artifact (`text`, with any `images`)
+ * and what the pane's log says was sent (`shown`), read when the button is pressed; without it the session gets what waited.
  * `testid` names its parts for tests (`<testid>-box`, `-session`, `-button`; `-models`, `-model`, `-effort` for a new
  * session in an app that lists its models). `disabled`: what the person wrote cannot go as it is. `onDone`: it was
  * handed over (or a session was started for it). `submitRef` is given the button's action, for a box beside the picker
@@ -115,7 +115,7 @@ export function useHandOverDraft() {
 export function HandOverPicker({ draft, choices, request, testid, size = 'md', disabled = false, onDone, submitRef, stay }: {
   draft: ReturnType<typeof useHandOverDraft>;
   choices: HandOverChoices;
-  request?: () => { text: string; shown: string } | null;
+  request?: () => { text: string; shown: string; images?: SentImages } | null;
   testid: string;
   size?: 'md' | 'lg';
   disabled?: boolean;
@@ -166,7 +166,7 @@ export function HandOverPicker({ draft, choices, request, testid, size = 'md', d
     const said = request?.();
     // Done, the artifact has its owner and this picker goes: the Ask pane says what happened. A new session that
     // takes the artifact over itself leaves the picker up meanwhile, so it says so here too.
-    const failure = await handOver(to, said?.text ?? null, said?.shown, !!stay);
+    const failure = await handOver(to, said?.text ?? null, said?.shown, !!stay, said?.images);
     setStatus(failure ?? ('adapter' in to ? useShell.getState().askStatus : ''));
     setBusy(false);
     if (failure === null) {

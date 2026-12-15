@@ -1035,16 +1035,22 @@ function followSent(
   if (requests?.length) keepSent(sentAfterRequests(useShell.getState().sent, requests));
 }
 
-/** Sends a message to the owner agent. Resolves `true` when it was sent. */
-export async function ask(text: string, agent: string): Promise<boolean> {
+/** What goes with a message besides its words: the images the daemon kept for it, and their names for the pane's log. */
+export interface SentImages {
+  ids: string[];
+  names: string[];
+}
+
+/** Sends a message to the owner agent, with any `images` the person added. Resolves `true` when it was sent. */
+export async function ask(text: string, agent: string, images?: SentImages): Promise<boolean> {
   const body = text.trim();
   if (!body) return false;
   const store = useShell.getState();
   store.setAskStatus(t('sending'));
   try {
-    const out = await api.ask({ id: bootOf().id, text: body });
+    const out = await api.ask({ id: bootOf().id, text: body, ...(images?.ids.length ? { attachments: images.ids } : {}) });
     const delivery = deliveryOf(out.via, out.status);
-    const sent = appendSent(useShell.getState().sent, { text: body, at: new Date().toISOString(), delivery, ...(out.id ? { id: out.id } : {}) });
+    const sent = appendSent(useShell.getState().sent, { text: body, at: new Date().toISOString(), delivery, ...(out.id ? { id: out.id } : {}), ...(images?.names.length ? { images: images.names } : {}) });
     store.setSent(sent);
     try {
       sessionStorage.setItem(sentKey(), JSON.stringify(sent));
@@ -1097,8 +1103,8 @@ function owned(artifact: ArtifactView): void {
 }
 
 /** Keeps a request the person handed over with the artifact in the pane's log. */
-function logHandOver(shown: string, delivery: SentMessage['delivery'], id?: string): void {
-  keepSent(appendSent(useShell.getState().sent, { text: shown, at: new Date().toISOString(), delivery, ...(id ? { id } : {}) }));
+function logHandOver(shown: string, delivery: SentMessage['delivery'], id?: string, images?: SentImages): void {
+  keepSent(appendSent(useShell.getState().sent, { text: shown, at: new Date().toISOString(), delivery, ...(id ? { id } : {}), ...(images?.names.length ? { images: images.names } : {}) }));
 }
 
 /**
@@ -1107,18 +1113,20 @@ function logHandOver(shown: string, delivery: SentMessage['delivery'], id?: stri
  * request and take-over prompt): for a session it is sent first, so it waits for the artifact and is delivered as the
  * session gets it; a new session starts with it. `shown` is what the pane's log says was sent. `move`: the artifact has
  * an owner session and leaves it; it moves first, so what is written goes to the session picked, not the one it
- * leaves. The pane then shows the new owner, beside the page where there is room. Resolves an error to show, or `null`.
+ * leaves. `images` go with `text` (the person's words). The pane then shows the new owner, beside the page where there
+ * is room. Resolves an error to show, or `null`.
  */
-export async function handOver(to: HandOverTo, text: string | null, shown?: string, move = false): Promise<string | null> {
+export async function handOver(to: HandOverTo, text: string | null, shown?: string, move = false, images?: SentImages): Promise<string | null> {
   const store = useShell.getState();
   const { id, prompt } = bootOf();
   const body = text?.trim() || null;
+  const attachments = body && images?.ids.length ? images.ids : undefined;
   // The agent needs the prompt too, but the Ask history shows only what the person wrote.
-  const send = (text: string) => api.ask({ id, text, ...(prompt && { userText: text === prompt ? '' : shown }) });
+  const send = (text: string) => api.ask({ id, text, ...(prompt && { userText: text === prompt ? '' : shown }), ...(attachments ? { attachments } : {}) });
   try {
     if ('adapter' in to) {
-      const out = await api.start(id, to.adapter, body ?? undefined, { model: to.model, effort: to.effort, move });
-      if (body) logHandOver(shown || body, 'delivered');
+      const out = await api.start(id, to.adapter, body ?? undefined, { model: to.model, effort: to.effort, move, ...(attachments ? { attachments } : {}) });
+      if (body) logHandOver(shown || body, 'delivered', undefined, images);
       owned(out.artifact);
       store.setAskStatus(t(out.session ? 'startedSession' : 'startedSessionAdopts', { app: to.label }));
     } else if (move) {
@@ -1128,7 +1136,7 @@ export async function handOver(to: HandOverTo, text: string | null, shown?: stri
       if (body) {
         try {
           const sent = await send(body);
-          logHandOver(shown || body, deliveryOf(sent.via, sent.status), sent.id);
+          logHandOver(shown || body, deliveryOf(sent.via, sent.status), sent.id, images);
         } catch (error) {
           // It moved; what was written did not go: the box keeps it, to send to the new owner.
           return t('notSent', { error: errorText(error) });
@@ -1138,7 +1146,7 @@ export async function handOver(to: HandOverTo, text: string | null, shown?: stri
       if (body && waitingRequest !== body) {
         const sent = await send(body);
         waitingRequest = body;
-        logHandOver(shown || body, deliveryOf(sent.via, sent.status), sent.id);
+        logHandOver(shown || body, deliveryOf(sent.via, sent.status), sent.id, images);
       }
       const out = await api.assign(id, to.session);
       waitingRequest = null;

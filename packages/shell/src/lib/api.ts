@@ -11,6 +11,7 @@ import {
   SITES_ROUTES,
   type ArtifactDetail,
   type ArtifactView,
+  type AskAttachmentResult,
   type AskRequest,
   type AssignArtifactResult,
   type FoldersResponse,
@@ -176,6 +177,11 @@ export interface LibraryApi {
   purge(id: string): Promise<{ purged: string }>;
   /** `POST artifacts.ask`: a message to the owner agent. */
   ask(request: AskRequest): Promise<AskResult>;
+  /**
+   * `POST artifacts.attach?id=&name=`: an image for a message of the Ask pane, its bytes; answers the id the message
+   * names it by (`attachments` of {@link LibraryApi.ask} and {@link LibraryApi.start}).
+   */
+  attach(id: string, file: Blob, name: string): Promise<AskAttachmentResult>;
   /** `GET harnesses`: the agent apps and the sessions the daemon knows (`sessions[].live`: online now). */
   harnesses(): Promise<HarnessesResponse>;
   /** `POST artifacts.assign`: the person hands an artifact no session owns to a session online now, or to one the daemon lists as `recent` and wakes. */
@@ -186,7 +192,7 @@ export interface LibraryApi {
    * effort the person picked from {@link Api.sessionModels}. `on.move` (and `assign`'s `move`): the artifact has an
    * owner session, which it leaves.
    */
-  start(id: string, adapter: string, text?: string, on?: { model?: string; effort?: string; move?: boolean }): Promise<StartSessionResult>;
+  start(id: string, adapter: string, text?: string, on?: { model?: string; effort?: string; move?: boolean; attachments?: string[] }): Promise<StartSessionResult>;
   /**
    * `GET harnesses.models?adapter=`: the models a new session of that connected app can run on, with the reasoning
    * efforts each offers. None listed (also by a daemon without the route): the session starts on the app's default.
@@ -431,6 +437,10 @@ export function createLibraryApi(options: LibraryApiOptions = {}): LibraryApi {
     },
     purge: (id) => call<{ purged: string }>('artifacts.purge', { body: { id } }),
     ask: (request) => call<AskResult>(LIBRARY_ROUTES.ask, { body: request }),
+    async attach(id, file, name) {
+      const response = await send(url(LIBRARY_ROUTES.attach, { id, name }), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+      return answerOf<AskAttachmentResult>(response);
+    },
     async harnesses() {
       const out = await call<Partial<HarnessesResponse>>(LIBRARY_ROUTES.harnesses);
       return {
@@ -444,7 +454,14 @@ export function createLibraryApi(options: LibraryApiOptions = {}): LibraryApi {
     assign: (id, session, move) => call<AssignArtifactResult>(LIBRARY_ROUTES.assign, { body: { id, session, ...(move ? { move: true } : {}) } }),
     start: (id, adapter, text, on) =>
       call<StartSessionResult>(LIBRARY_ROUTES.start, {
-        body: { id, adapter, ...(text ? { text } : {}), ...(on?.model ? { model: on.model, ...(on.effort ? { effort: on.effort } : {}) } : {}), ...(on?.move ? { move: true } : {}) },
+        body: {
+          id,
+          adapter,
+          ...(text ? { text } : {}),
+          ...(on?.model ? { model: on.model, ...(on.effort ? { effort: on.effort } : {}) } : {}),
+          ...(on?.move ? { move: true } : {}),
+          ...(on?.attachments?.length ? { attachments: on.attachments } : {}),
+        },
       }),
     async sessionModels(adapter) {
       try {

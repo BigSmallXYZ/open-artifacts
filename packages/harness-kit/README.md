@@ -24,6 +24,8 @@ const harness = await createHarness({
   // source.requests[] may carry userText and selectionSnapshot (feature wake.request.parts) for the chat to show.
   // A comment's entry (source.threads[], or source.requests[] for a comment sent as a request) may carry its number n,
   // target, space, newest annotation (marks) and picture, a PNG path on this computer (feature wake.comment.marks).
+  // source.requests[] from the Ask pane may carry attachments: name, type and path of each image the person added
+  // (feature wake.request.attachments); text names the paths for the agent.
   wake: async ({ session, text, source }) => ((await myApp.deliver(session, text, source)) ? 'delivered' : 'failed'),
   // Show a page in the app's own UI; return false when it was not shown.
   embed: { origins: [], mode: 'view', remote: 'ask' },

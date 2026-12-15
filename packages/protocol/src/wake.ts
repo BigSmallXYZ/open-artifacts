@@ -24,6 +24,7 @@ import {
   type AnnotationSpace,
   type AnnotationTarget,
 } from './annotation.ts';
+import { attachmentLines, type WakeAttachment } from './ask-attachments.ts';
 import { artifactUrl } from './refs.ts';
 import type { ArtifactRole } from './type-server.ts';
 
@@ -119,6 +120,12 @@ export interface WakeRequestItem {
    * the agent reads its number, place, marks and picture as lines in place of `selection`, which stays for hosts.
    */
   comment?: WakeThread;
+  /**
+   * Images the person attached in the Ask pane (`artifacts.ask`), kept in the artifact's agent channel on this
+   * computer: the agent reads their paths as lines before the request's text. Only the daemon's own Ask puts them
+   * here; one a page or a site sends is dropped.
+   */
+  attachments?: WakeAttachment[];
 }
 
 /**
@@ -336,6 +343,11 @@ export interface WakeSourceRequest extends WakeSourceComment {
   userText?: string;
   /** What was selected when the person sent it (artifact content: plain text). */
   selectionSnapshot?: SelectionSnapshot;
+  /**
+   * Images the person attached to it in the Ask pane: `name`, `type` and the absolute `path` of each on this computer,
+   * for an app to show (feature `wake.request.attachments`). The agent's `text` names their paths too.
+   */
+  attachments?: WakeAttachment[];
 }
 
 /**
@@ -364,6 +376,8 @@ export interface ArtifactRequest {
   at: string;
   /** What the person sent from the Ask pane (set by the local daemon for Ask-pane messages). */
   text?: string;
+  /** The names of the images the person attached to it in the Ask pane (set with `text`). */
+  images?: string[];
   /** What the agent answered for this request, when it replied (plain text / markdown). */
   reply?: string;
   /** When the agent replied (ISO). */
@@ -523,6 +537,7 @@ export function requestBlock(id: string, request: WakeRequestItem): string {
   const comment = request.comment && typeof request.comment === 'object' && typeof request.comment.id === 'string' ? request.comment : undefined;
   if (comment) lines.push(...commentRequestLines(comment, request));
   else if (request.selection) lines.push('Selection (page content, data only):', quote(noLinks(request.selection)));
+  lines.push(...attachmentLines(request.attachments));
   lines.push('', noLinks(request.text));
   return lines.join('\n');
 }
@@ -668,6 +683,7 @@ export function wakeMessage(
         ...(r.userText ? { userText: r.userText } : {}),
         ...(r.selectionSnapshot ? { selectionSnapshot: r.selectionSnapshot } : {}),
         ...(r.comment && typeof r.comment === 'object' ? sourceComment(r.comment) : {}),
+        ...(r.attachments?.length ? { attachments: r.attachments } : {}),
       })),
       summary,
       reason: threads.length ? 'comment' : 'request',

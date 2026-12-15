@@ -462,6 +462,8 @@ export type LibraryEvent =
       state: RequestState;
       at?: string;
       text?: string;
+      /** The names of the images attached to it in the Ask pane. */
+      images?: string[];
       reply?: string;
       repliedAt?: string;
     }
@@ -585,6 +587,8 @@ export interface StartSessionRequest {
   effort?: string;
   /** `true`: the artifact may have an owner session, which it leaves for the new one. As `artifacts.assign`'s. */
   move?: boolean;
+  /** Images the first message names, as `artifacts.ask`'s `attachments`. */
+  attachments?: string[];
 }
 
 /** {@link StartSessionRequest}'s answer. `session`: the new session, now the artifact's owner, when the app said its id. */
@@ -712,6 +716,8 @@ export interface AskRequest {
   /** For a local hand-over, the person's words before the Shell's take-over prompt (empty for the prompt alone). */
   userText?: string;
   label?: string;
+  /** Images to send with it: the ids `artifacts.attach` answered for this artifact (at most `ASK_ATTACHMENT_MAX`). */
+  attachments?: string[];
 }
 
 /**
@@ -846,6 +852,12 @@ export const LIBRARY_ROUTES = {
   folderShare: 'folder.share',
   delete: 'artifacts.delete',
   ask: 'artifacts.ask',
+  /**
+   * `POST ?id=&name=`, the bytes of an image (`Content-Type: application/octet-stream`): kept for a message of the Ask
+   * pane, answered as {@link AskAttachmentResult}. From this daemon's own Shell only (or the CLI's token), never from
+   * inside an agent's session. See `ask-attachments.ts`.
+   */
+  attach: 'artifacts.attach',
   adopt: 'artifacts.adopt',
   tools: 'tools',
   /**

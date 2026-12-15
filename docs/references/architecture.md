@@ -847,6 +847,23 @@ without replacing a newer draft. Sending to the agent still uses the posted thre
   open it on one again, `?ask=1` opens it and `?ask=0` keeps it closed. A pane the Shell opened leaves the focus on the
   page. Opening, editing or commenting from the Shell or the home page never changes an owner.
 
+- **Images in the Ask pane** (`ask-attachments.ts` in protocol and daemon, `AskImages.tsx` and `ask-images.ts` in the
+  Shell): a message takes up to `ASK_ATTACHMENT_MAX` (4) PNG, JPEG, GIF or WebP images of at most
+  `ASK_ATTACHMENT_BYTES` (20 MB), picked, pasted (`pasteHasWords`: a paste whose text is more than the files' names
+  is words) or dropped, on the local daemon's Shell only. Each one goes to the daemon as it is added
+  (`artifacts.attach?id&name`, the raw bytes as `application/octet-stream`, which `writeAllowed` lets through for this
+  route only; refused from another origin and with the agent header): the daemon reads its type from its bytes, makes
+  its name safe (`askAttachmentName`) and keeps it in the artifact's agent channel,
+  `<root>/_agent/attachments/att_<16 hex>/<name>`, which the folder watcher ignores (writing there does not reload the
+  page) and nothing exports, shares or syncs. `artifacts.ask` and `artifacts.start` take the ids (`attachments`,
+  `askAttachmentIds`; only ids of that artifact); `WakeRouter.ask` queues them as the request's `attachments`, which
+  `queue` keeps only for its own Ask (`ownAttachments`: a page's or site's request loses them), so a wake carries
+  `source.requests[].attachments` (`name`, `type`, `path`; feature `wake.request.attachments`) and the agent's text
+  names the paths (`attachmentLines`), as does a started session's first prompt. Sending marks an image `.sent`;
+  `sweepAskAttachments` removes one never sent after `UNSENT_ATTACHMENT_MS` (a day). The request ledger
+  (`requests.ts`) keeps only the names (`images`), which `request/state` and the artifact's `requests` carry for the
+  pane's log (`appendSent` joins them to an entry the host listed first). A message with an image still being kept,
+  or without words, waits (`askImagesHold`).
 - **The Ask pane's width** (`ask-width.ts`, `AskEdge.tsx`): the pane's left edge is a `separator` that drags it from
   `ASK_WIDTH_MIN` (360 px) to `askWidthMax` (720 px, at most three quarters of the window), takes the arrow keys
   (Shift for bigger steps), Home and End, and goes back to 360 on two presses within `DOUBLE_PRESS_MS`; the drag covers
