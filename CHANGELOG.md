@@ -8,6 +8,15 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.28.3] - 2026-12-15
+
+Codex hooks on Windows can now find their launcher from any working directory.
+
+### Fixed
+
+- The three Codex hooks resolve the launcher from the plugin directory in PowerShell and cmd.exe. [#159](https://github.com/openartifactsai/open-artifacts/issues/159)
+- Chrome relaunch tests retry temporary profile removal when a late file write leaves the directory nonempty.
+
 ## [0.28.2] - 2026-12-14
 
 Large Design canvases stay responsive while loading, and trackpad pinches keep zooming the active view.
@@ -1330,6 +1339,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.28.3]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.2...v0.28.3
 [0.28.2]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.1...v0.28.2
 [0.28.1]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.27.0...v0.28.0
