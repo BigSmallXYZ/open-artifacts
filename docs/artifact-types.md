@@ -109,11 +109,16 @@ An editor’s own Ask field (Slides, Design, Design System, Whiteboard, Sheets, 
 neither is what the editor adds after them (the selection, the slide). The whiteboard’s cursor chat is a short bubble
 and stops at 500 characters.
 
-In the Shell’s Ask pane, press **Enter** to send or hand over, and **Shift+Enter** or **Alt+Enter** (Option+Enter
-on Mac) for a new line. Hiding the pane keeps your draft along with the session, app, model and reasoning effort
-you picked. If your choice becomes unavailable, pick again before sending. Reopening the pane while a hand-over
-is in progress lets you keep writing, and sending stays disabled until the hand-over finishes. Refreshing the page
-or switching artifacts clears the draft.
+In the Shell’s Ask pane, press **Enter** to send or hand over, and **Shift+Enter** or **Alt+Enter** (Option+Enter on
+Mac) for a new line. Add up to 4 images to a message (PNG, JPEG, GIF or WebP, at most 20 MB each) with the image
+button, by pasting, or by dropping them on the box; a message with images needs a few words too. The agent gets each
+image as a file on this computer, and your message in Ask history names them. Images are offered on this computer’s
+Shell only, not on a cloud host. Drag the pane’s left edge to make it wider or narrower (360 to 720 pixels, at most
+three quarters of the window), or focus the edge and use the arrow keys (Shift for bigger steps), **Home** and
+**End**; double-click it to go back to the first width. The width is kept for every artifact. Hiding the pane keeps
+your draft along with the session, app, model and reasoning effort you picked. If your choice becomes unavailable,
+pick again before sending. Reopening the pane while a hand-over is in progress lets you keep writing, and sending
+stays disabled until the hand-over finishes. Refreshing the page or switching artifacts clears the draft.
 
 When you hand an empty artifact to a local session, the agent gets your brief and instructions for taking over.
 Your message in Ask history shows just the brief, even in a new tab.
