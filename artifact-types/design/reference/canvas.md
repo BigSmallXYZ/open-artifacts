@@ -47,6 +47,9 @@ each change and change only what you mean to.
   paints over an earlier one where they overlap. The arrow keys in the
   focused view follow it; export goes by position on the canvas.
 
+On large pages, the editor prioritizes artboards in view and shows still previews for the rest.
+Clicking a preview brings that artboard to the front of the loading queue without changing `order`.
+
 ## Boards
 
 The key is the artboard path under `project/`. Fields:

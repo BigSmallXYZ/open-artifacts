@@ -20,6 +20,8 @@ Open Artifacts 内置了 **9 种 Artifact 类型**。每种类型都包含一套
 | `motion` | [Motion 短动画](types/motion.zh-CN.md) | 动画故事、录屏演示、发布短片、科普动画、片头片尾和 GIF | 实时文档库（`db/film/meta.json`） | 图片、字体、音频、视频、影片源码 ZIP，可选录屏和相机录制 | MP4、GIF，可选 MOV、独立 HTML 和含 SRT 字幕的源码 ZIP | 支持 |
 | `page` | [Page 自由页面](types/page.zh-CN.md) | 其他类型都不合适的小型交互页面：小部件、小工具、计算器、小游戏、解释页、投票和清单 | 文件夹本身（`index.html`，能力声明在 `.artifact.json`） | 页面要加载的任意文件；claude.ai 上分享的网页（用它的链接） | —（可发布到 Node 或 Cloudflare 站点） | 否 |
 
+Design 页面上的画板较多时，点击预览即可优先加载对应的画板。
+
 在 Design 里，可以用浮动工具栏设置文字格式，打开「属性 → 调整」预览选中元素的效果。原型运行时也能缩放和平移。制作[多屏原型](types/design.zh-CN.md#多屏原型)时，可以单独编辑每一屏，从 Main 播放完整流程。Design 还支持拖框评论。评论框随对应布局移动或缩放，Agent 可以读到留言时框内元素的摘要。
 
 在 Design、白板、幻灯片、表格和文档的工具栏上双指捏合，默认只缩放内容，工具栏大小不变。评论模式下的标注工具栏也一样。

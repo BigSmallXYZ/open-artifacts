@@ -230,6 +230,8 @@ export async function pageImage(
     slice?: boolean;
     /** Most web font data to inline, characters of `data:` URL (default 64 MB). */
     fontBytes?: number;
+    /** Let input run between short batches of style reads for a background preview. */
+    yieldToInput?: () => Promise<void>;
     /** Called with the font families left out: over `fontBytes`, or their files could not be read. */
     onSkippedFonts?: (families: string[]) => void;
     /**
@@ -246,11 +248,12 @@ export async function pageImage(
   if (fonts.skipped.length) options.onSkippedFonts?.(fonts.skipped);
   if (needsBrowserPaint(doc.body) || (paintReadable && !options.slice)) {
     try {
-      const html = options.reuse?.html ?? (await captureHtml(doc.body, 'raster'));
+      const html = options.reuse?.html ?? (await captureHtml(doc.body, 'raster', undefined, options.yieldToInput));
       if (options.reuse) options.reuse.html = html;
       const svg = await browserDrawing(doc.body, width, height, options.top ?? 0, fonts.css, html);
       return await rasterize(svg, width, height, rasterOptions);
     } catch (error) {
+      if (options.yieldToInput && error instanceof DOMException && error.name === 'AbortError') throw error;
       // Some browsers disallow reading a foreignObject canvas; a drawing that will not load is rebuilt as shapes too.
       if (error instanceof DOMException && error.name === 'SecurityError') paintReadable = false;
     }
@@ -359,7 +362,7 @@ const escapeAttr = (text: string) => escapeText(text).replace(/"/g, '&quot;');
 const portable = (value: string) => !/var\(|env\(|attr\(/.test(value) && !/url\((?!\s*["']?data:image\/)/.test(value);
 
 /** Fetches an image as a data URL (so the copy does not point at this server). */
-async function dataUrl(url: string): Promise<string | null> {
+export async function imageDataUrl(url: string): Promise<string | null> {
   if (url.startsWith('data:')) return url;
   try {
     const response = await fetch(url);
@@ -375,13 +378,16 @@ async function dataUrl(url: string): Promise<string | null> {
 export type CaptureHtmlMode = 'clipboard' | 'raster' | 'figma';
 
 const IMAGE_TOKEN = /\u0000img:([\s\S]*?)\u0000/g;
+/** Leave time for input and rendering in a frame while making a background preview. */
+const PREVIEW_SLICE_MS = 6;
 
 /**
  * The element as standalone HTML with inline computed styles (trimmed
  * against browser defaults). Image sources come back as tokens, with the
  * set of sources they stand for.
  */
-function standalone(element: Element, mode: CaptureHtmlMode = 'clipboard'): { html: string; images: Set<string> } {
+function* standalone(element: Element, mode: CaptureHtmlMode, background = false): Generator<undefined, { html: string; images: Set<string> }> {
+  let deadline = background ? performance.now() + PREVIEW_SLICE_MS : Infinity;
   const keepPosition = mode !== 'clipboard';
   const view = element.ownerDocument.defaultView!;
   const images = new Set<string>();
@@ -434,7 +440,11 @@ function standalone(element: Element, mode: CaptureHtmlMode = 'clipboard'): { ht
   };
 
   /** `parentTag`: the tag of the element's parent in the copy. */
-  const walk = (node: Node, parent: CSSStyleDeclaration | null, parentTag: string, root: boolean): string => {
+  function* walk(node: Node, parent: CSSStyleDeclaration | null, parentTag: string, root: boolean): Generator<undefined, string> {
+    if (background && performance.now() >= deadline) {
+      yield;
+      deadline = performance.now() + PREVIEW_SLICE_MS;
+    }
     if (node.nodeType === Node.TEXT_NODE) return escapeText(node.textContent ?? '');
     if (node.nodeType !== Node.ELEMENT_NODE) return '';
     const el = node as Element;
@@ -479,7 +489,11 @@ function standalone(element: Element, mode: CaptureHtmlMode = 'clipboard'): { ht
     /** The tag as its defaults are looked up: a kept link is `a:link` (see {@link bareElement}). */
     let key: string = tag;
     if (DROPPED_TAGS.has(tag)) return '';
-    if (computed.display === 'contents') return [...el.childNodes].map((child) => walk(child, parent, parentTag, root)).join('');
+    if (computed.display === 'contents') {
+      let html = '';
+      for (const child of [...el.childNodes]) html += yield* walk(child, parent, parentTag, root);
+      return html;
+    }
     const pseudo = (name: string): string => {
       if (!keepPosition) return '';
       const css = view.getComputedStyle(el, name);
@@ -488,7 +502,6 @@ function standalone(element: Element, mode: CaptureHtmlMode = 'clipboard'): { ht
       const text = /^["'].*["']$/.test(content) ? content.slice(1, -1) : '';
       return `<span aria-hidden="true" style="${escapeAttr(styleOf(el, 'span', computed, key, false, name))}">${escapeText(text)}</span>`;
     };
-    const children = () => pseudo('::before') + [...el.childNodes].map((child) => walk(child, computed, key, false)).join('') + pseudo('::after');
     let inner: string | null = null;
     let attrs = keepPosition && el.id ? ` id="${escapeAttr(el.id)}"` : '';
     switch (tag) {
@@ -548,16 +561,21 @@ function standalone(element: Element, mode: CaptureHtmlMode = 'clipboard'): { ht
     const style = styleOf(el, el.localName === tag ? key : 'div', parent, parentTag, root);
     if (style) attrs += ` style="${escapeAttr(style)}"`;
     if (tag === 'img' || tag === 'br' || tag === 'hr' || tag === 'wbr') return `<${tag}${attrs}>`;
-    return `<${tag}${attrs}>${inner ?? children()}</${tag}>`;
-  };
+    if (inner === null) {
+      inner = pseudo('::before');
+      for (const child of [...el.childNodes]) inner += yield* walk(child, computed, key, false);
+      inner += pseudo('::after');
+    }
+    return `<${tag}${attrs}>${inner}</${tag}>`;
+  }
 
   // The root inherits from its real parent, so its own inherited values are kept unless default.
-  return { html: walk(element, null, 'div', true), images };
+  return { html: yield* walk(element, null, 'div', true), images };
 }
 
 /** The element as standalone HTML, images by URL (for a synchronous clipboard write). */
 export function standaloneHtml(element: Element): string {
-  return standalone(element).html.replace(IMAGE_TOKEN, (_m, encoded: string) => escapeAttr(decodeURIComponent(encoded)));
+  return standalone(element, 'clipboard').next().value!.html.replace(IMAGE_TOKEN, (_m, encoded: string) => escapeAttr(decodeURIComponent(encoded)));
 }
 
 /** Standalone HTML with embedded pictures. Supply onMissing to blank unreadable images instead of retaining their addresses. */
@@ -565,9 +583,16 @@ export async function captureHtml(
   element: Element,
   mode: CaptureHtmlMode = 'clipboard',
   onMissing?: (count: number) => void,
+  yieldToInput?: () => Promise<void>,
 ): Promise<string> {
-  const { html, images } = standalone(element, mode);
-  const urls = new Map(await Promise.all([...images].map(async (src) => [src, await dataUrl(src)] as const)));
+  const traversal = standalone(element, mode, Boolean(yieldToInput));
+  let step = traversal.next();
+  while (!step.done) {
+    await yieldToInput?.();
+    step = traversal.next();
+  }
+  const { html, images } = step.value;
+  const urls = new Map(await Promise.all([...images].map(async (src) => [src, await imageDataUrl(src)] as const)));
   let missing = 0;
   const output = html.replace(IMAGE_TOKEN, (_m, encoded: string) => {
     const src = decodeURIComponent(encoded);

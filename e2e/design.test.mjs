@@ -1668,6 +1668,106 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       }
     });
 
+    for (const renderer of ['webgl', 'dom']) {
+      it(`shows all 45 boards without mounting more than 40 and promotes a clicked preview in ${renderer}`, T, async () => {
+        const files = Array.from({ length: 45 }, (_, i) => i === 0 ? 'Main.dc.html' : `Board${i}.dc.html`);
+        const { url } = await ctx.openNew('large-overview', (_ctx, root) => {
+          copyFixture('design', root);
+          const index = canvasOf(root);
+          const source = fs.readFileSync(path.join(root, BOARD), 'utf8');
+          for (const [i, file] of files.entries()) {
+            index.boards[file] = { x: (i % 9) * 1000, y: Math.floor(i / 9) * 840, w: 880, h: 560 };
+            fs.writeFileSync(path.join(root, 'project', file), source.replace('Smoke canvas</h1>', `Overview ${i}</h1>`));
+          }
+          index.order = files;
+          fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(index));
+        });
+        const address = new URL('index.html', url);
+        if (renderer === 'dom') address.searchParams.set('open_artifacts_engine', 'off');
+        const page = await (await ctx.browser()).load(address.href, { ready: 'window.__openArtifactsLive', settle: 0 });
+        const live = 'window.__openArtifactsLive()';
+        const painted = renderer === 'webgl' ? 'window.__openArtifactsCanvas?.().shown'
+          : `[...document.querySelectorAll('div[data-board]')].filter(board =>
+              board.querySelector('img[data-board-snapshot]')?.naturalWidth || board.querySelector('iframe')?.contentWindow?.__dc).length`;
+        const settled = `(s => !s.pending && !s.booting && !s.capturing && !s.warming.length && s.live.length === 40)(${live}) && ${painted} === 45`;
+        try {
+          await page.evaluate(`(() => {
+            window.peakFrames = 0;
+            window.lostPreview = false;
+            let shown = 0;
+            // Leave several frames between publishing a URL and the texture being ready.
+            if (${renderer === 'webgl'}) {
+              const decode = window.createImageBitmap.bind(window);
+              window.createImageBitmap = async (...args) => {
+                await new Promise(resolve => setTimeout(resolve, 80));
+                return decode(...args);
+              };
+            }
+            requestAnimationFrame(function sample() {
+              window.peakFrames = Math.max(window.peakFrames, document.querySelectorAll('iframe[data-board]').length);
+              const next = window.__openArtifactsCanvas?.().shown ?? 0;
+              if (shown >= 40 && next < shown) window.lostPreview = true;
+              shown = next;
+              requestAnimationFrame(sample);
+            });
+          })()`);
+          assert.ok(await page.waitFor(settled, 30000), 'the overflow artboards have pictures');
+          if (renderer === 'webgl') assert.equal(await page.evaluate('window.lostPreview'), false, 'a frame vanished before its texture was ready');
+          const state = await page.evaluate(live);
+          assert.ok(state.fast >= 5 && state.captures <= 8 && state.failed === 0, 'only the overflow and up to three temporary replacements need pictures');
+          const next = files.find(file => !state.live.includes(file));
+          const rect = await page.evaluate(`document.querySelector('[data-board-chrome="${next}"]').getBoundingClientRect().toJSON()`);
+          await page.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+          assert.ok(await page.waitFor(`document.querySelector('iframe[data-board="${next}"]')?.contentDocument?.querySelector('h1')?.textContent.includes('Overview')`));
+          assert.ok(await page.waitFor(settled, 15000), 'the displaced frame stays covered');
+          assert.equal(await page.evaluate('window.peakFrames'), 40);
+          assert.deepEqual(page.problems, []);
+        } finally { await page.close(); }
+      });
+    }
+
+    it('paints scoped CSS, local images and pseudo-elements in previews and falls back for canvas', T, async () => {
+      const { url } = await ctx.openNew('css-preview', (_ctx, root) => {
+        copyFixture('design', root);
+        const source = fs.readFileSync(path.join(root, BOARD), 'utf8');
+        fs.writeFileSync(path.join(root, 'project/tile.png'), png([24, 144, 56], { width: 8, height: 8 }));
+        const template = `<x-dc><helmet><style>
+          :root { --swatch: rgb(208, 50, 60); font-size: 20px }
+          body { margin: 0 }
+          div { box-sizing: border-box }
+          svg { display: block }
+          .row { display:flex; height:60px }
+          .tile, .row::before { width: 3rem; height: 60px }
+          @media (min-width: 860px) { .row::before { content:""; background:var(--swatch) } }
+          .picture { background: url("tile.png") center/cover }
+        </style></helmet><div class="row">
+          <img class="tile" src="tile.png"/>
+          <div class="tile picture"></div>
+          <svg class="tile" viewBox="0 0 10 10" style="color:var(--swatch)"><rect fill="currentColor" width="10" height="10"/></svg>
+          <div class="tile" style="background:url('tile.png') center/cover"></div>
+        </div></x-dc>`;
+        fs.writeFileSync(path.join(root, BOARD), source.replace(/<x-dc>[\s\S]*?<\/x-dc>/, template));
+      });
+      const page = await (await ctx.browser()).load(new URL('index.html?open_artifacts_engine=off', url).href, { ready: 'window.__openArtifactsLive', settle: 0 });
+      const live = 'window.__openArtifactsLive()';
+      const image = `document.querySelector('img[data-board-snapshot]')`;
+      try {
+        await ctrlWheelZoom(page, await page.evaluate(`${live}.camera.zoom`), 0.2);
+        assert.ok(await page.waitFor(`${image}?.naturalWidth && ${live}.fast === 1`, 15000), 'the CSS preview is ready');
+        const { pixels } = await pixelsOf(page, image, [[30, 30], [90, 30], [150, 30], [210, 30], [270, 30]]);
+        const red = [208, 50, 60], green = [24, 144, 56];
+        assert.ok([red, green, green, red, green].every((color, i) => near(pixels[i], color)), JSON.stringify(pixels));
+        const before = await page.evaluate(`${image}.src`);
+        const changed = '<x-dc><helmet><style>body{margin:0}</style></helmet><div style="background:#2553bb;width:100px;height:60px"><canvas width="10" height="10"></canvas></div></x-dc>';
+        const file = fs.readFileSync(path.join(fixtures, 'design', BOARD), 'utf8').replace(/<x-dc>[\s\S]*?<\/x-dc>/, changed);
+        assert.equal((await publish(url, { [BOARD]: file })).status, 200);
+        assert.ok(await page.waitFor(`${image}?.naturalWidth && ${image}.src !== ${JSON.stringify(before)}`, 15000));
+        assert.equal(await page.evaluate(`${live}.fast`), 1);
+        assert.ok(near((await pixelsOf(page, image, [[30, 30]])).pixels[0], [37, 83, 187]));
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
     it('zoomed out, an artboard shows a sharp snapshot in its web font, and keeps its frame for zooming back in', T, async () => {
       const { url } = await ctx.openNew('web-font-snapshot', (_ctx, root) => webFontBoard(root));
       // The DOM canvas shows a snapshot as an image the test can read (the engine draws it into its own canvas).

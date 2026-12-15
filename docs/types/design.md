@@ -59,6 +59,7 @@ imports the first board in `order` or an interactive board. The warning does not
 
 ### Edit, preview & export
 - **Pan, zoom & edit**: Navigate the infinite canvas, move frames, click text to edit directly, or switch pages in the sidebar.
+  On large pages, the editor loads artboards in view first. Click a preview to start editing that artboard while the others load.
   If a shared component changes while you are zoomed out, artboards that import it directly or through another component automatically refresh their previews.
   Artboard titles and their buttons keep their size while you zoom. Double-click a title, or right-click a selected artboard and choose **Rename**, to rename it: **Enter** saves, **Escape** cancels. When the title is off screen, the canvas first slides it into view without changing the zoom.
 - **Toolbar at the bottom or top**: The tools sit in a toolbar at the bottom of the canvas, and fitting the page leaves room for it. Choose **Move toolbar to top** (or **Move toolbar to bottom**) in the artifact's title menu, or turn **Toolbar at top** on or off in the zoom menu. The choice is kept in this browser. At the bottom the toolbar also has **Comment** (or press **C**, or **⌥⌘M** / Ctrl+Alt+M), which turns comment mode on and off. In comment mode the annotation tools take the toolbar's place (top or bottom).

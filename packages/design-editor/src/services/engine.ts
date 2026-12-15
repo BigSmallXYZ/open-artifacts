@@ -64,6 +64,7 @@ let active: {
   engine: CanvasEngine;
   /** A note's text box was laid out at a new size. */
   noteResized: () => void;
+  snapshotReady: (path: string) => Promise<void> | undefined;
 } | null = null;
 const frameListeners = new Set<(camera: Camera) => void>();
 const motionListeners = new Set<(moving: boolean) => void>();
@@ -113,6 +114,9 @@ export const engineMotion: MotionSource = (listener) => {
   motionListeners.add(listener);
   return () => motionListeners.delete(listener);
 };
+
+/** Keep a visible frame until the engine can draw its picture, even if a gesture started during capture. */
+export const engineSnapshotReady = (path: string): Promise<void> | undefined => active?.snapshotReady(path);
 
 /** Places a live artboard's frame element over its hole; returns the unregister function. */
 export function registerLiveBoard(path: string, element: HTMLElement): () => void {
@@ -246,7 +250,7 @@ export async function startEngine(canvas: HTMLCanvasElement, surface: HTMLElemen
   const shown = new Map<string, string>();
   /** What each texture key is loaded from. */
   const sources = new Map<string, { url: string; path?: string; width?: number }>();
-  const loading = new Set<string>();
+  const loading = new Map<string, Promise<void>>();
   let moving = false;
   let lastZoom = startCamera.zoom;
   let syncQueued = false;
@@ -320,10 +324,9 @@ export async function startEngine(canvas: HTMLCanvasElement, surface: HTMLElemen
   };
 
   /** Loads a texture key into the engine; resolves to whether it is there. */
-  const load = async (key: string): Promise<boolean> => {
+  const upload = async (key: string): Promise<boolean> => {
     const source = sources.get(key);
-    if (!source || loading.has(key) || (source.path && useLive.getState().snapshots[source.path]?.url !== source.url)) return false;
-    loading.add(key);
+    if (!source || (source.path && useLive.getState().snapshots[source.path]?.url !== source.url)) return false;
     try {
       const blob = await (await fetch(source.url)).blob();
       let bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'premultiply', ...(source.width ? { resizeWidth: source.width, resizeQuality: 'medium' as const } : {}) });
@@ -334,7 +337,7 @@ export async function startEngine(canvas: HTMLCanvasElement, surface: HTMLElemen
         bitmap = await createImageBitmap(full, { premultiplyAlpha: 'premultiply', resizeWidth: MAX_IMAGE_WIDTH, resizeQuality: 'medium' });
         full.close();
       }
-      if (stopped) {
+      if (stopped || (source.path && useLive.getState().snapshots[source.path]?.url !== source.url)) {
         bitmap.close();
         return false;
       }
@@ -343,17 +346,27 @@ export async function startEngine(canvas: HTMLCanvasElement, surface: HTMLElemen
       return ok;
     } catch {
       return false;
-    } finally {
-      loading.delete(key);
     }
   };
 
-  /** Shows a loaded snapshot texture on its artboard. */
-  const loaded = (key: string): void => {
-    const path = sources.get(key)?.path;
-    if (!path || shown.get(path) === key) return;
-    shown.set(path, key);
-    queueSync();
+  /** A request from the renderer and a frame handing off to its snapshot share the same upload. */
+  const load = (key: string): Promise<void> => {
+    const pending = loading.get(key);
+    if (pending) return pending;
+    const task = upload(key).then(ok => {
+      loading.delete(key);
+      const path = sources.get(key)?.path;
+      if (!ok || !path || shown.get(path) === key) return;
+      shown.set(path, key);
+      queueSync();
+    });
+    loading.set(key, task);
+    return task;
+  };
+
+  const refreshTexture = (path: string): Promise<void> | undefined => {
+    const want = wantedTexture(path);
+    if (want && want !== shown.get(path)) return load(want);
   };
 
   /** Artboards in view whose texture is not the one their zoom and snapshot call for get it (the old one shows meanwhile). */
@@ -361,8 +374,7 @@ export async function startEngine(canvas: HTMLCanvasElement, surface: HTMLElemen
     for (const id of engine.queryRect(engine.viewport())) {
       const target = itemTarget(id);
       if (!target || !('board' in target)) continue;
-      const want = wantedTexture(target.board);
-      if (want && want !== shown.get(target.board)) void load(want).then((ok) => ok && loaded(want));
+      void refreshTexture(target.board);
     }
   };
 
@@ -445,7 +457,7 @@ export async function startEngine(canvas: HTMLCanvasElement, surface: HTMLElemen
       for (const [path, element] of liveBoards) placeLiveBoard(path, element);
     }),
     engine.on('textureNeeded', (event) => {
-      for (const key of event.keys) void load(key).then((ok) => ok && loaded(key));
+      for (const key of event.keys) void load(key);
     }),
     engine.on('commit', (intent) => {
       const doc = useDocument.getState();
@@ -557,7 +569,10 @@ export async function startEngine(canvas: HTMLCanvasElement, surface: HTMLElemen
       engine.setCamera(engine.camera);
     },
   };
-  active = { engine, noteResized: queueSync };
+  active = {
+    engine, noteResized: queueSync,
+    snapshotReady: path => holes.has(boardItemId(path)) ? refreshTexture(path) : undefined,
+  };
   publishCamera(liveCamera());
   sync();
   engine.setSelection(selectionIds(useView.getState().selection));

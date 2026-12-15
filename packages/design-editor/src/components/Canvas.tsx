@@ -78,7 +78,7 @@ import { CursorChat } from './CursorChat.tsx';
 import { CanvasMenu } from './CanvasMenu.tsx';
 import { setMenuPoint } from '../services/clipboard.ts';
 import { isLive, liveAll, startLive, useLive } from '../services/live.ts';
-import { activeEngine, engineEnabled, engineMotion, itemAt, liveCamera, measuredNoteSize, onCameraFrame, registerLiveBoard, startEngine, startEngineMove } from '../services/engine.ts';
+import { activeEngine, engineEnabled, engineMotion, engineSnapshotReady, itemAt, liveCamera, measuredNoteSize, onCameraFrame, registerLiveBoard, startEngine, startEngineMove } from '../services/engine.ts';
 import { useLiveCamera } from '../services/camera-frame.ts';
 import { projectBox } from '../lib/overlay.ts';
 import { bezierPathData, relativeNodes, sampleBezier, type BezierNode } from '../lib/bezier.ts';
@@ -596,7 +596,7 @@ export function Canvas() {
   }, [tool]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only some artboards run live; the others show snapshots (services/live.ts).
-  useEffect(() => startLive(renderer === 'engine' ? engineMotion : undefined), [renderer]);
+  useEffect(() => renderer === 'engine' ? startLive(engineMotion, engineSnapshotReady) : startLive(), [renderer]);
 
   // In Prototype view, the screen alone.
   const { boards, notes } = useMemo(() => shownOnCanvas(canvas, page, screen), [canvas, page, screen]);
