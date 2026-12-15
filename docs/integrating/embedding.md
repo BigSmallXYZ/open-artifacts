@@ -53,8 +53,11 @@ const oa = await createHarness({
 
 ### Frame
 
-Your UI is a web page; it puts the Shell in an `<iframe>` and talks to it with `postMessage`. Use `embedArtifact` from
-`@openartifactsai/harness-kit/embed` (no Node imports, it runs in the renderer):
+For an artifact on this computer, load the local daemon's `viewUrl` in an `<iframe>`. Open a published artifact's
+[site address](#not-yet) in a new tab.
+
+Use `embedArtifact` from `@openartifactsai/harness-kit/embed` to talk to the Shell over `postMessage`.
+It runs in the renderer without Node imports.
 
 ```js
 import { embedArtifact } from '@openartifactsai/harness-kit/embed';
@@ -337,5 +340,6 @@ The Electron example (`examples/harness-electron/src/pane.mjs`) follows each ite
 
 ## Not yet
 
-A Shell served by a site (a published artifact opened at its site address) cannot read the daemon's declared origins, so
-it treats every host as undeclared. [Limits](limits.md) lists this and the rest.
+A [self-hosted site](../hosting.md) blocks framing its app pages, including `/a/<id>`. The browser stops the load
+before the Shell can send `shell_hello`. Declaring your origin in `embed.origins` on the local daemon cannot change
+the site's policy. See [known limits](limits.md).

@@ -41,7 +41,9 @@ const oa = await createHarness({
 
 ### 框架
 
-你的界面是一个网页，它把 Shell 放进 `<iframe>`，用 `postMessage` 通信。使用 `@openartifactsai/harness-kit/embed` 里的 `embedArtifact`（不依赖 Node，在渲染进程里运行）：
+要嵌入这台电脑上的作品，在 `<iframe>` 里加载本机 daemon 给出的 `viewUrl`。已发布作品的[站点地址](#尚未支持)请在新标签页打开。
+
+用 `@openartifactsai/harness-kit/embed` 里的 `embedArtifact` 通过 `postMessage` 和 Shell 通信。它在渲染进程里运行，不依赖 Node。
 
 ```js
 import { embedArtifact } from '@openartifactsai/harness-kit/embed';
@@ -251,4 +253,4 @@ Electron 示例（`examples/harness-electron/src/pane.mjs`）逐条照做了；�
 
 ## 尚未支持
 
-由站点提供的 Shell（在站点地址上打开的已发布作品）读不到 daemon 声明的源，所以把所有宿主都当作未声明。[已知限制](limits.zh-CN.md) 列出了这一条和其余各条。
+[自建站点](../hosting.zh-CN.md)禁止在框架里加载应用页面，包括作品页 `/a/<id>`。浏览器在 Shell 发出 `shell_hello` 之前就拦截了页面。向本机 daemon 声明 `embed.origins` 无法改变站点的策略。另见[已知限制](limits.zh-CN.md)。

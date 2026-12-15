@@ -148,4 +148,4 @@ daemon 写文件时先用随机名、独占创建（`wx`）写临时文件，所
 - **会话权限不是边界。** `may` 和 `policy.roles` 让诚实的 Agent 走在正路上；以人的身份运行的进程什么都能调用。
 - **仅限本人的命令是护栏。** 当 daemon 能判断自己在 Agent 会话里运行时（harness profile 在 `markers` 和 `sessionEnv` 里列出的环境变量），它们会被拒绝；隐藏了这些的进程拦不住。
 - **更新的来源证明不做校验**，只做记录（[运行时](runtime.zh-CN.md#更新怎么校验)）。
-- **由站点提供的 Shell 认不出已声明的宿主**，把每个宿主都当作未声明（[已知限制](limits.zh-CN.md)）。
+- **站点禁止嵌入它的 Shell。** 即使适配器已向本机 daemon 声明宿主的源，站点仍会发送 `frame-ancestors 'none'` 和 `X-Frame-Options: DENY`（[已知限制](limits.zh-CN.md)）。
