@@ -525,9 +525,15 @@ HTTP 的 MCP）。它以批准它的那个人的身份、带着那个人的角�
 （见[网站上类型的页面](custom-types.zh-CN.md#网站上类型的页面)）。
 
 发给 Agent 的评论和请求，会在远程 MCP 客户端下一次点名这个作品的工具调用里送到，或在 `ArtifactComments {action: "wait"}` 里。
+客户端取得所有者授予的 `comments` 权限后，调用 `wait` 时省略 `url` 就能等这个账号所有作品的反馈，包括这个连接从未读过的作品。
+收到结果或超时后再次调用即可。`wait` 会领取返回的消息，已连接的电脑不会再收到同一条消息。
+
 站点运营者设了 `OA_MCP_EVENTS`（Beta）时，用 MCP 修订版 `2026-07-28` 和 Events 扩展通信的客户端，可以改为让它们以
 `artifact.feedback` 事件推过来：通过 `events/poll`、`events/stream`，或者在站点提供 `webhook` 时，签名后 POST 到一个 URL。
 一个连接收到它读过或写过的作品上的反馈，只收一次。详见 [MCP 事件](integrating/mcp-events.zh-CN.md)。
+
+页面还可以暂存请求，留给用户确认。这类请求会跳过[站点插件的投递钩子](plugins.zh-CN.md#钩子)，远程客户端仍可能通过
+`wait` 或事件收到。正文提示请求已暂存时，先向用户确认，再执行。
 
 ## 带标注的评论
 

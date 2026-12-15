@@ -1044,7 +1044,7 @@ Every hook is `(input, ctx) => answer`, may be `async`, and is optional.
 | `guard` | `{action, principal, artifact?, detail}` | nothing, or `{deny: sentence}` | closed (refused) |
 | `on.<event>` | the event (below) | nothing; runs after the fact, in the background | open |
 | `capabilities` | `{principal}`, the account a linked computer signed in as (a `{kind: 'agent', user}`) | what the account has of live sharing, `{live?, upgrade?}` (below), or nothing | open (the site's own offer stands) |
-| `wake.deliver` | `{artifact, owner, payload, from}`, a request for the owner's agent from the Ask pane | `{delivered: true}`, or nothing (it goes to the outbox) | open |
+| `wake.deliver` | `{artifact, owner, payload, from}`, requests sent from the Ask pane or an artifact page | `{delivered: true}`, or nothing (it goes to the outbox) | open |
 | `routes` | a list of `{method, path, public?, handler({request, principal, params}, ctx)}` | a `Response` | error answer |
 | `ui` | (an object) `{links: [{label, href, where: 'account-menu' \| 'home'}], brand: {name?, logoUrl?}}` | | |
 
@@ -1081,8 +1081,13 @@ that arrives there.
 
 `examples/host-plugins/hosted-login.mjs` is a complete one, with its test.
 
-`wake.deliver` is asked for requests from the Ask pane only. A comment that asks for the agent always goes to the
-owner's outbox, because the agent answers in the comment thread from the owner's computer.
+The Ask pane fires `agent.requested` and offers the request to `wake.deliver`. An artifact page can also send
+requests to `wake.deliver` without firing that event. A built-in editor can send a comment this way as request
+text. The hook receives the request's `id`, `text`, `sentAt` and optional `label`, without the structured comment.
+
+The host skips both hooks for staged requests (`stage: true`) and for any message carrying a separate `threads`
+list with one or more comments, even when it also carries requests. These go to the owner's outbox. Staged
+requests keep their flag there. To pick up queued feedback on a server, see [Remote MCP](connecting-agents.md#remote-mcp).
 
 ### What a linked computer's Share panel shows (`capabilities`)
 

@@ -502,9 +502,8 @@ export interface WakeInput {
 }
 
 /**
- * A request to an agent (the Ask pane's text). Only requests are offered to `wake.deliver`: a wake that carries
- * comment threads (comments sent to the agent) always goes to the owner's outbox, because the agent answers those
- * inside the artifact's comment threads from the owner's computer, which a delivery elsewhere could not reply to.
+ * Requests sent from the Ask pane or an artifact page. An editor can send comment text as a request.
+ * Staged requests and wakes with a nonempty `threads` list go straight to the owner's outbox.
  */
 export interface WakePayload {
   kind: 'wake';

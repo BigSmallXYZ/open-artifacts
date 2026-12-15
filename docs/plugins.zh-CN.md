@@ -989,7 +989,7 @@ export default {
 | `guard` | `{action, principal, artifact?, detail}` | 什么都不返回，或 `{deny: 一句话}` | 关闭（拒绝） |
 | `on.<event>` | 事件（见下） | 什么都不返回；事后在后台运行 | 开放 |
 | `capabilities` | `{principal}`，已连接电脑登录所用的账号（`{kind: 'agent', user}`） | 这个账号有什么实时分享，`{live?, upgrade?}`（见下），或什么都不返回 | 开放（站点自己的提供保持不变） |
-| `wake.deliver` | `{artifact, owner, payload, from}`，一个从 Ask 面板发给所有者 Agent 的请求 | `{delivered: true}`，或什么都不返回（进入发件箱） | 开放 |
+| `wake.deliver` | `{artifact, owner, payload, from}`，从 Ask 面板或作品页面发给所有者 Agent 的请求 | `{delivered: true}`，或什么都不返回（进入发件箱） | 开放 |
 | `routes` | 一组 `{method, path, public?, handler({request, principal, params}, ctx)}` | 一个 `Response` | 错误答复 |
 | `ui` | （一个对象）`{links: [{label, href, where: 'account-menu' \| 'home'}], brand: {name?, logoUrl?}}` | | |
 
@@ -1018,8 +1018,12 @@ groups?, siteRole}`、`{kind: 'guest', id, name, artifact, folder?}`、`{kind: '
 
 `examples/host-plugins/hosted-login.mjs` 是一个完整的例子，带测试。
 
-`wake.deliver` 只用于 Ask 面板发来的请求。评论里请 Agent 帮忙的请求总是进入所有者的发件箱，因为 Agent 是在所有者的
-电脑上、在那条评论里回复的。
+从 Ask 面板发送请求时，站点会触发 `agent.requested`，再把请求交给 `wake.deliver`。作品页面发出的请求也能交给
+`wake.deliver`，但不会触发这个事件。内置编辑器可以把评论作为请求文字发送。钩子收到的是请求的 `id`、`text`、`sentAt`
+和可选的 `label`，不包含结构化的评论。
+
+暂存请求（`stage: true`）和单独带有非空 `threads` 列表的消息都会跳过这两个钩子，直接进入所有者的发件箱。消息里同时
+带有评论线程和请求时也一样。暂存请求会保留暂存标记。要在服务器上领取排队的反馈，见[远程 MCP](connecting-agents.zh-CN.md#远程-mcp)。
 
 ### 已连接电脑的分享面板显示什么（`capabilities`）
 

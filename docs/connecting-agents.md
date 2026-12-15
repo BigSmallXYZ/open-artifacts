@@ -589,10 +589,18 @@ changes or unpublishes a type: the person does that from their computer or the t
 ([A type's page on a site](custom-types.md#a-types-page-on-a-site)).
 
 Comments and requests sent to the agent reach a remote MCP client in the next tool call that names the artifact, or in
-`ArtifactComments {action: "wait"}`. When the site's operator sets `OA_MCP_EVENTS` (Beta), a client that speaks MCP
+`ArtifactComments {action: "wait"}`. With the owner's `comments` scope, omit `url` to wait across that owner's
+artifacts, including ones this connection has never read. Repeat the call after each result or timeout. A wait
+claims the messages it returns, so a linked computer cannot pick them up again.
+
+When the site's operator sets `OA_MCP_EVENTS` (Beta), a client that speaks MCP
 revision `2026-07-28` with the Events extension can have them pushed as `artifact.feedback` events instead: by
 `events/poll`, an `events/stream`, or, when the site offers `webhook`, signed POSTs to a URL. A connection gets the
 feedback on artifacts it read or wrote, once. [MCP events](integrating/mcp-events.md) has the details.
+
+A page can also stage a request for confirmation. This skips the [site plugin's delivery hook](plugins.md#hooks)
+but can still reach a remote client through `wait` or an event. If the message says the person staged the request,
+ask them to confirm before acting on it.
 
 ## Comments with marks
 

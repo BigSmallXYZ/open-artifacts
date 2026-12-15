@@ -5,13 +5,16 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import type { WakeInput } from '@openartifactsai/host-plugin';
 import type { ArtifactView, HomeBoot } from '@openartifactsai/protocol';
 import { GUARD_PATHS, guards } from '../src/core/plugins/hooks.ts';
 import { PLUGIN_ROUTE_MAX_BYTES } from '../src/core/app/routes.ts';
+import { createRooms } from '../src/node/rooms.ts';
 import { HOME_HTML, bootOf, makeApp, type TestApp } from './app-fixture.ts';
 
 /** Counts the catalog's statements (a batch counts once). */
@@ -539,6 +542,35 @@ test('wake.deliver: a delivered Ask is not put in the outbox; without one it is'
     assert.notEqual(answer.status, 'delivered');
   } finally {
     await app.close();
+  }
+});
+
+test("wake.deliver: a staged page request waits in the owner's outbox even with a runner", async (t) => {
+  const delivered: string[] = [];
+  const deliver = ({ payload }: WakeInput) => {
+    delivered.push(...payload.requests.map((request) => request.id));
+    return { delivered: true };
+  };
+  const app = await makeApp({ plugins: [plugin('runner', { wake: { deliver } })] });
+  const dir = await mkdtemp(join(tmpdir(), 'host-wake-'));
+  t.after(async () => {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const { config, catalog, events, plugins } = app;
+  assert.ok(plugins);
+  const rooms = await createRooms({ config, catalog, events, plugins, dataDir: dir, assetsDir: dir });
+  try {
+    const { user } = await app.person('Ada');
+    const { id } = await app.artifact(user);
+    await rooms.typeApi.wake(id, { requests: [{ id: 'sent', text: 'Now' }] });
+    const staged = { stage: true, requests: [{ id: 'draft', text: 'Later' }] };
+    const answer = await rooms.typeApi.wake(id, staged);
+    assert.deepEqual(delivered, ['sent']);
+    assert.deepEqual(answer, { status: 'inbox', via: 'link', ids: ['draft'] });
+    assert.deepEqual((await app.catalog.listOutbox(user.id)).map((row) => row.payload), [staged]);
+  } finally {
+    await rooms.stop();
   }
 });
 
