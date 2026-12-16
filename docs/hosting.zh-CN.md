@@ -229,6 +229,7 @@ OA_FRAME_ANCESTORS=https://portal.example.com
 - 让门户和应用像例子里那样**同站**。即使已经在顶层窗口登录，浏览器也不会在跨站 iframe 请求里带上
   `SameSite=Lax` 会话 Cookie。作品内容继续用独立域名。`OA_CONTENT_SAME_SITE` 与门户嵌入无关。
 - 只有单件作品页面和所需内容能这样加载。作品库、文件夹、登录、通过分享链接加入、OAuth 授权和电脑批准仍在框架外打开。
+  作品库和登录的入口会打开新标签页，iframe 设了 `sandbox` 时要加 `allow-popups allow-popups-to-escape-sandbox`。框架里没有关闭按钮。
   门户不会收到 Shell 消息，也不会获得 API 权限。[本机嵌入协议](integrating/embedding.zh-CN.md)使用本机视图地址。
 - 即使响应是 200，框架也可能空白。用浏览器检查应用页和编辑器两层的 `frame-ancestors`。所有外层页面的源都要获准。
   反向代理额外加的限制也可能拦截嵌入。站点给老浏览器保留 `X-Frame-Options: DENY`，执行 `frame-ancestors` 的

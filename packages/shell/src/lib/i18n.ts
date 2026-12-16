@@ -906,6 +906,7 @@ const EN = {
   couldNotPurge: 'Could not delete it: {error}',
   moveToTrash: 'Move to trash',
   movedToTrash: 'Moved "{title}" to the trash.',
+  openTrash: 'Open trash',
   // site settings for built-in and published types, and a published type’s page
   siteBuiltinTypes: 'Built-in types',
   siteTypesOneDomain: 'This site uses one domain for the app and its content, so Page artifacts and custom types are disabled.',
@@ -1937,6 +1938,7 @@ const ZH: Partial<Record<MessageKey, string>> = {
   couldNotPurge: '没能删除：{error}',
   moveToTrash: '移到回收站',
   movedToTrash: '已把「{title}」移到回收站。',
+  openTrash: '打开回收站',
   siteBuiltinTypes: '内置类型',
   siteTypesOneDomain: '本站的应用和内容共用一个域名，因此无法运行 Page 作品和自定义类型。',
   siteTypesSub: '这个站点上你能看到的已发布类型，以及每个类型的页面。',

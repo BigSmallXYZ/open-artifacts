@@ -560,6 +560,8 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 - A listed portal on a sibling host shows a whiteboard and a Page. All four roles keep their permissions for
   comments and edits. A viewer sees a note saved by an editor. The portal gets no Shell messages.
+- All artifacts and Sign in open in a new tab and the portal keeps showing the artifact, with no Close in its bar.
+  Switch artifact shows the other artifact in the frame. After Move to trash the frame says so and offers the trash.
 - The library, an unlisted origin, a listed portal inside an unlisted outer frame, and the sign-in page reached
   without a session cookie on a cross-site portal all stay blocked.
 

@@ -1,12 +1,13 @@
 /** The Shell: the bar over the artifact page, and the ask pane beside it. */
 
 import { SHELL_PARAMS } from '@openartifactsai/protocol';
-import { LoaderCircle, TriangleAlert } from 'lucide-react';
+import { LoaderCircle, Trash2, TriangleAlert } from 'lucide-react';
 import { useEffect, useLayoutEffect } from 'react';
-import { EmptyState } from '@openartifactsai/ui';
+import { Button, EmptyState } from '@openartifactsai/ui';
 import { t } from '../lib/i18n.ts';
 import { takeOpening } from '../home/folder-address.ts';
 import { isCloud, ownsOnSite } from '../lib/cloud.ts';
+import { goToSite } from '../lib/portal.ts';
 import { cloudMayExport, loadLibrary, openAskByItself, refreshArtifact, restoreSent, startEvents } from './actions.ts';
 import { setAwayDownloads, setCloudPolicy } from './broker.ts';
 import { browserPlatform, savesInBrowser } from './export-place.ts';
@@ -121,7 +122,13 @@ function Shell() {
 export function App() {
   const boot = useShell((state) => state.boot);
   const bootError = useShell((state) => state.bootError);
+  const trashed = useShell((state) => state.trashed);
   useEffect(() => takeOver(window), []);
+  if (boot && trashed) return (
+    <EmptyState icon={<Trash2 className="size-6" />} title={t('movedToTrash', { title: trashed })}>
+      <Button size="lg" className="mt-2" onClick={() => goToSite('/#settings/trash', boot.cloud)}>{t('openTrash')}</Button>
+    </EmptyState>
+  );
   if (boot) return <Shell />;
   if (bootError) return <EmptyState icon={<TriangleAlert className="size-6" />} title={t('problemTitle')}>{bootError}</EmptyState>;
   return <EmptyState icon={<LoaderCircle className="size-6 animate-spin" />} title={t('loading')} />;

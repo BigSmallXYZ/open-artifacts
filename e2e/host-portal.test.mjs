@@ -9,7 +9,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { freePort } from './lib/cloudflare.mjs';
-import { abilities, writeNote } from './lib/host-page.mjs';
+import { abilities, byText, writeNote } from './lib/host-page.mjs';
 import { browserOff, fixtures, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
 const T = { timeout: 120000 };
@@ -19,7 +19,7 @@ const built = ['dist/daemon/shell/index.html', 'dist/daemon/frame-host/client/sh
 const skip = browserOff || !findChrome() ? 'no browser' : built.every(f => fs.existsSync(path.join(repoRoot, f))) ? false : 'run npm run build first';
 
 describe('individual artifacts in a trusted portal', { skip }, () => {
-  let browser, host, portal, app, allowed, other, cross, board, poll, cookie;
+  let browser, host, portal, app, allowed, other, cross, board, poll, spare, cookie;
   const sessions = new Map();
 
   before(async () => {
@@ -27,7 +27,7 @@ describe('individual artifacts in a trusted portal', { skip }, () => {
     const { sessionCookie } = await import('../packages/host/src/core/http.ts');
     const { startHost, parseNodeEnv } = await import('../packages/host/src/node/index.ts');
     portal = createServer((req, res) => {
-      const src = req.url === '/nested' ? allowed : app + (req.url === '/poll' ? '/a/' + poll : req.url === '/library' ? '/' : '/a/' + board);
+      const src = req.url === '/nested' ? allowed : app + (req.url === '/poll' ? '/a/' + poll : req.url === '/spare' ? '/a/' + spare : req.url === '/library' ? '/' : '/a/' + board);
       res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' });
       res.end(`<!doctype html><link rel="icon" href="data:,"><script>
         window.received = [];
@@ -58,6 +58,7 @@ describe('individual artifacts in a trusted portal', { skip }, () => {
     fs.cpSync(path.join(fixtures, 'page-site'), folder, { recursive: true });
     fs.writeFileSync(path.join(folder, '.artifact.json'), JSON.stringify({ type: 'page', capabilities: { db: {}, user: true } }));
     poll = importFolder(folder);
+    spare = importFolder(path.join(repoRoot, 'test-artifacts/whiteboard/pages'));
     const config = parseConfig(env);
     cookie = sessionCookie(config);
     host = await startHost({ config, env: parseNodeEnv(env), uiDir: path.join(repoRoot, 'dist/daemon'), log: () => {} });
@@ -86,6 +87,37 @@ describe('individual artifacts in a trusted portal', { skip }, () => {
     await tab.cdp('Network.setCookie', { name: cookie.name, value: sessions.get(role), url: app, ...cookie.options });
     await tab.close();
   }
+
+  /** What `fn` finds, asked again until it finds something. */
+  async function found(fn, ms) {
+    for (const end = Date.now() + ms; ; await new Promise(resolve => setTimeout(resolve, 100))) {
+      const value = await fn();
+      if (value || Date.now() > end) return value;
+    }
+  }
+
+  /** Presses what `selector` finds in the framed site, with the real mouse. */
+  async function press(tab, selector, what) {
+    const at = await found(async () => {
+      const places = await tab.evaluateAll(`(() => { if (location.origin !== ${JSON.stringify(app)}) return; const r = (${selector})?.getBoundingClientRect(); return r?.width ? [r.x + r.width / 2, r.y + r.height / 2] : undefined; })()`);
+      return places.find(Array.isArray);
+    }, 15000);
+    assert.ok(at, `nothing to press: ${what}`);
+    const frame = await tab.evaluate(`(() => { const r = document.querySelector('iframe'); const b = r.getBoundingClientRect(); return [b.x + r.clientLeft, b.y + r.clientTop]; })()`);
+    await tab.click(at[0] + frame[0], at[1] + frame[1]);
+  }
+
+  /** The address of the tab a press opened, once it is there; that tab is closed again. */
+  async function opened(tab, pathname) {
+    const target = await found(async () => {
+      const { targetInfos } = await tab.cdp('Target.getTargets');
+      return targetInfos.find(t => t.type === 'page' && t.url.startsWith(app) && new URL(t.url).pathname === pathname);
+    }, 10000);
+    if (target) await tab.cdp('Target.closeTarget', { targetId: target.targetId });
+    return target?.url;
+  }
+
+  const titleMenu = `document.querySelector('button[aria-label="Artifact options"]')`;
 
   it('keeps every role and saves edits without starting the local host protocol', T, async () => {
     for (const [role, comment, edit] of [['owner', 200, 200], ['editor', 200, 200], ['commenter', 200, 403], ['viewer', 403, 403]]) {
@@ -122,5 +154,55 @@ describe('individual artifacts in a trusted portal', { skip }, () => {
       assert.equal([...tab.urls].some(u => u.startsWith(app + '/auth/sign-in')), url === cross, url);
       await tab.close();
     }
+  });
+
+  // The library and sign-in refuse every frame: going there inside the portal left the browser's error page.
+  it('opens the library in a new tab, and offers no Close', T, async () => {
+    await signIn('owner');
+    const tab = await browser.load(allowed, { ready: DRAWN, ignore: [/favicon\.ico/] });
+    await press(tab, titleMenu, 'the title menu');
+    await press(tab, byText('Switch artifact'), 'Switch artifact');
+    await press(tab, byText('All artifacts'), 'All artifacts');
+    assert.equal(await opened(tab, '/'), app + '/');
+    assert.ok((await tab.evaluateAll(DRAWN)).includes(true), 'the portal still shows the artifact');
+    assert.ok(!(await tab.evaluateAll(`!!document.querySelector('button[aria-label="Close"]')`)).includes(true), 'there is nothing to close to');
+    assert.ok(!tab.problems.some(problem => problem.includes('frame-ancestors')), tab.problems.join('\n'));
+    await shots(tab, 'portal-library.png');
+    await tab.close();
+  });
+
+  it('switches to another artifact inside the portal', T, async () => {
+    await signIn('owner');
+    const tab = await browser.load(allowed, { ready: DRAWN, ignore: [/favicon\.ico/] });
+    await press(tab, titleMenu, 'the title menu');
+    await press(tab, byText('Switch artifact'), 'Switch artifact');
+    await press(tab, `[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.includes('Pages test'))`, 'the other whiteboard');
+    assert.ok(await found(async () => (await tab.evaluateAll('location.pathname')).includes('/a/' + spare) && (await tab.evaluateAll(DRAWN)).includes(true), 20000));
+    await tab.close();
+  });
+
+  it('says an artifact moved to the trash is there, with the trash a tab away', T, async () => {
+    await signIn('owner');
+    const tab = await browser.load(allowed + '/spare', { ready: DRAWN, ignore: [/favicon\.ico/] });
+    await press(tab, titleMenu, 'the title menu');
+    await press(tab, byText('Move to trash'), 'Move to trash');
+    await press(tab, `[...document.querySelectorAll('[role=alertdialog] button, [role=dialog] button')].find(e => e.textContent.trim() === 'Move to trash')`, 'the confirmation');
+    await press(tab, byText('Open trash'), 'Open trash');
+    assert.equal(await opened(tab, '/'), app + '/#settings/trash');
+    assert.ok(!tab.problems.some(problem => problem.includes('frame-ancestors')), tab.problems.join('\n'));
+    await shots(tab, 'portal-trashed.png');
+    await tab.close();
+  });
+
+  it('lets a visitor of a public artifact sign in in a new tab', T, async () => {
+    await host.catalog.setGeneralAccess(board, 'public');
+    const tab = await browser.load(app + '/auth/sign-in', { settle: 0 });
+    await tab.cdp('Network.deleteCookies', { name: cookie.name, url: app });
+    await tab.close();
+    const page = await browser.load(allowed, { ready: DRAWN, ignore: [/favicon\.ico/] });
+    await press(page, byText('Sign in'), 'Sign in');
+    assert.equal(await opened(page, '/auth/sign-in'), `${app}/auth/sign-in?return_to=${encodeURIComponent('/a/' + board)}`);
+    assert.ok((await page.evaluateAll(DRAWN)).includes(true), 'the portal still shows the artifact');
+    await page.close();
   });
 });

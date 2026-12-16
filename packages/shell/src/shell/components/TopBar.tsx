@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { Button, IconButton, cn } from '@openartifactsai/ui';
 import { StatusDot } from '../../components/OwnerBadge.tsx';
 import { t } from '../../lib/i18n.ts';
+import { inPortal } from '../../lib/portal.ts';
 import { command, runAction } from '../bridge.ts';
 import { closeShell, openSession, showAsk } from '../actions.ts';
 import { Account } from '../../components/Account.tsx';
@@ -190,7 +191,8 @@ export function TopBar() {
   const canAsk = useMayAsk();
   const cloud = useCloud();
   const snapshotRows = useSnapshot((state) => state.menu.length > 0);
-  const bar = barSlots(boot, { hosted, hostToolbar, hostHome, canAsk, snapshotRows });
+  const portal = inPortal(boot.cloud);
+  const bar = barSlots(boot, { hosted, hostToolbar, hostHome, portal, canAsk, snapshotRows });
   const docs = bar.short;
   return (
     <header
@@ -201,7 +203,7 @@ export function TopBar() {
     >
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {bar.brand === 'site' && cloud?.site?.brand ? (
-          <a href={cloud.user ? `${cloud.appOrigin}/` : undefined} className={cn('flex min-w-0 max-w-40 shrink-0 items-center rounded px-1', cloud.user && 'hover:bg-hover')}>
+          <a href={cloud.user ? `${cloud.appOrigin}/` : undefined} {...(portal && { target: '_blank', rel: 'noopener' })} className={cn('flex min-w-0 max-w-40 shrink-0 items-center rounded px-1', cloud.user && 'hover:bg-hover')}>
             <SiteBrand site={cloud.site} compact />
           </a>
         ) : null}

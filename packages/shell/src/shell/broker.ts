@@ -64,7 +64,7 @@ let makeProvider = (base: string): CapabilityProvider => createLocalProvider({
   base,
   onAccessChange(change) {
     // Moving this artifact to the trash ends its stream, sometimes before the delete response arrives.
-    // On success the Shell is already leaving for the library. A reload here would open the trashed URL.
+    // On success the Shell is already leaving for the library (in a portal, it says so). A reload here would open the trashed URL.
     if (change === 'removed' && removal) void removal.catch(() => location.reload());
     else location.reload();
   },

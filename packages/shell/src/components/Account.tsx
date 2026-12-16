@@ -16,6 +16,7 @@ import { forgetSiteAccountKeys } from '../lib/models-backend.ts';
 import { accountOf } from '../lib/site-models.ts';
 import { avatarColor, initials } from '../lib/format.ts';
 import { t } from '../lib/i18n.ts';
+import { goToSite } from '../lib/portal.ts';
 import { signOutSteps } from '../lib/sign-out.ts';
 
 /**
@@ -60,10 +61,10 @@ export function Avatar({ id, name, avatar, size = 28 }: { id: string; name: stri
   );
 }
 
-/** Opens one of the site's links: a path here in this tab, another site's address in a new one. */
-function openSiteLink(href: string): void {
+/** Opens one of the site's links: a path here in this tab (a new one from a portal), another site's address in a new one. */
+function openSiteLink(href: string, cloud: unknown): void {
   if (leavesSite(href, location.origin)) window.open(href, '_blank', 'noopener,noreferrer');
-  else location.href = href;
+  else goToSite(href, cloud);
 }
 
 /** The account control: the signed-in person's menu (with the site's own links), or Sign in. */
@@ -82,7 +83,7 @@ export function Account({ cloud }: { cloud: Pick<HomeCloud, 'user' | 'signInUrl'
   if (!user) {
     const here = `${location.pathname}${location.search}`;
     return (
-      <Button size="lg" variant="ghost" className="gap-1.5 px-2 font-normal" icon={<LogIn className="size-4" />} onClick={() => (location.href = signInHref(cloud.signInUrl, here, location.origin))}>
+      <Button size="lg" variant="ghost" className="gap-1.5 px-2 font-normal" icon={<LogIn className="size-4" />} onClick={() => goToSite(signInHref(cloud.signInUrl, here, location.origin), cloud)}>
         <span className="max-sm:hidden">{t('signIn')}</span>
       </Button>
     );
@@ -112,7 +113,7 @@ export function Account({ cloud }: { cloud: Pick<HomeCloud, 'user' | 'signInUrl'
       </MenuLabel>
       <MenuSeparator />
       {links.map((link) => (
-        <MenuItem key={`${link.label} ${link.href}`} icon={<ExternalLink className="size-3.5" />} onSelect={() => openSiteLink(link.href)}>
+        <MenuItem key={`${link.label} ${link.href}`} icon={<ExternalLink className="size-3.5" />} onSelect={() => openSiteLink(link.href, cloud)}>
           {link.label}
         </MenuItem>
       ))}

@@ -103,6 +103,10 @@ describe('what the bar shows, by role and host', () => {
     assert.equal(barSlots(guest, { ...local, hostHome: true }).home, true);
   });
 
+  it('a portal framing a site’s artifact: no Close, as there is nothing behind it', () => {
+    assert.deepEqual(differs(barSlots({ ...base, cloud: cloud('owner') }, { ...local, portal: true }), owner), { account: true, close: false });
+  });
+
   it('docs: the shorter bar', () => {
     assert.deepEqual(differs(barSlots({ ...base, type: 'docs' }, local), owner), { short: true });
   });

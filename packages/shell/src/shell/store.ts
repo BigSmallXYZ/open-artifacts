@@ -164,6 +164,8 @@ export interface ShellState {
   bootError: string | null;
   /** Counts boots set: a new one is a new frame, even at the same address. */
   bootGen: number;
+  /** The title of the artifact just moved to the trash, in a portal: the Shell has nothing to go back to. */
+  trashed: string | null;
   /** The problem state offers to try again (the boot request failed, or the frame was refused). */
   canRetry: boolean;
   /** The page in the frame said it is ready (or its `load` stands for that): the cover over it goes. */
@@ -231,6 +233,7 @@ export interface ShellActions {
    */
   setBoot(boot: ShellBoot | null, error?: string | null, canRetry?: boolean): void;
   setPageReady(ready: boolean): void;
+  setTrashed(title: string): void;
   setArtifact(artifact: ArtifactDetail | null): void;
   /** Merges a library answer (e.g. after `artifacts.update`) into the artifact. */
   mergeArtifact(patch: Partial<ArtifactDetail>): void;
@@ -287,6 +290,7 @@ export const useShell = create<ShellState & ShellActions>()((set, get) => ({
   boot: null,
   bootError: null,
   bootGen: 0,
+  trashed: null,
   canRetry: false,
   pageReady: false,
   artifact: null,
@@ -328,6 +332,7 @@ export const useShell = create<ShellState & ShellActions>()((set, get) => ({
   }),
   setFrameLoading: () => set({ report: {}, pageReady: false }),
   setPageReady: (pageReady) => set({ pageReady }),
+  setTrashed: (trashed) => set({ trashed }),
   setArtifact: (artifact) => set({
     artifact,
     ...(artifact?.permissions?.export === false && { shareTab: 'share' as const, exportWanted: false }),

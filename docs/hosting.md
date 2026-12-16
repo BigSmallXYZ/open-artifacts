@@ -268,8 +268,10 @@ and keep a link beside it for anyone who needs to sign in or open the full site.
   omits the `SameSite=Lax` session cookie even after a top-level sign-in. Keep the content domain separate.
   `OA_CONTENT_SAME_SITE` is unrelated to the portal.
 - Only individual artifact pages and their content can load this way. The library, folders, sign-in, joining a
-  share link, OAuth consent and computer approval stay outside the frame. A portal gets no Shell messages or API
-  privileges. The [local embedding protocol](integrating/embedding.md) uses a local view address.
+  share link, OAuth consent and computer approval stay outside the frame. Links to the library and sign-in open in a
+  new tab, so a sandboxed iframe needs `allow-popups allow-popups-to-escape-sandbox`. There is no Close button. A
+  portal gets no Shell messages or API privileges. The [local embedding
+  protocol](integrating/embedding.md) uses a local view address.
 - A blank frame can still mean a 200 response. Check `frame-ancestors` on both the app and the editor in the
   browser. Every enclosing origin must be allowed. A reverse proxy adding another restrictive policy can block
   the frame. The site keeps `X-Frame-Options: DENY` for older browsers. Browsers enforcing `frame-ancestors` use

@@ -50,6 +50,8 @@ export interface BarContext {
   hostToolbar: boolean;
   /** The embedding host has a home to go back to (`caps.home`): a home button at the left, in place of Close. */
   hostHome?: boolean;
+  /** A portal frames the site's artifact (`lib/portal.ts`): no Close, as the library cannot show there. */
+  portal?: boolean;
   /** The artifact's sharing settings as the share view has them (newer than the boot's). */
   settings?: ShareCloudView['settings'] | undefined;
   canAsk?: boolean;
@@ -99,7 +101,7 @@ export function barSlots(boot: Pick<ShellBoot, 'type' | 'typeServer' | 'cloud' |
     comments: mayComment(role) ? 'write' : 'read',
     ask: !standalone && (context.canAsk ?? mayAsk(role, context.settings ?? boot.cloud?.settings)),
     account: !!boot.cloud,
-    close: !(context.hostToolbar || home || standalone || (boot.cloud && !boot.cloud.user && !context.hosted)),
+    close: !(context.hostToolbar || home || standalone || (boot.cloud && (!boot.cloud.user || context.portal) && !context.hosted)),
     snapshot: false,
     usageNotice: true,
     short,

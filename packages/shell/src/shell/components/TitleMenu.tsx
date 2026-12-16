@@ -38,6 +38,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog, Menu, MenuItem, MenuLabel, MenuSeparator, MenuSubmenu, TextInput, cn, isComposingKey } from '@openartifactsai/ui';
 import { ago, bytesText } from '../../lib/format.ts';
+import { goToSite } from '../../lib/portal.ts';
 import { t } from '../../lib/i18n.ts';
 import { command, openExternal, openInBrowser, reloadPage, runAction } from '../bridge.ts';
 import {
@@ -158,7 +159,7 @@ function SwitchItems() {
         </MenuItem>
       ))}
       <MenuSeparator />
-      <MenuItem icon={<LayoutGrid className="size-3.5" />} shortcut={library ? String(library.length) : undefined} onSelect={() => (location.href = '/')}>
+      <MenuItem icon={<LayoutGrid className="size-3.5" />} shortcut={library ? String(library.length) : undefined} onSelect={() => goToSite('/', boot.cloud)}>
         {t('allArtifacts')}
       </MenuItem>
     </>

@@ -7,6 +7,7 @@ import { artifactIdOf, type ArtifactDetail, type ArtifactRequest, type ArtifactV
 import { errorToast, toast } from '@openartifactsai/ui';
 import { ApiError, answerOf, api, errorText, subscribeLibraryEvents } from '../lib/api.ts';
 import { folderListHref, openingFolder, readingFolder } from '../home/folder-address.ts';
+import { inPortal } from '../lib/portal.ts';
 import { rememberTrash } from '../lib/trash-notice.ts';
 import { archiveName, archiveSummary, ARCHIVE_BUFFER, readArchive } from '../lib/archive.ts';
 import { bytesText, copyText, fileNameOf } from '../lib/format.ts';
@@ -369,16 +370,21 @@ export function closeShell(): void {
   } else void returnToLibrary();
 }
 
-/** The host of an embedded Shell handles closing it. In the browser the library can offer Undo. */
+/**
+ * The host of an embedded Shell handles closing it. In the browser the library can offer Undo. A portal has neither:
+ * the Shell says where the artifact went.
+ */
 export async function deleteArtifact(title: string): Promise<void> {
   const boot = bootOf();
   try {
     const standalone = !useShell.getState().host && window === window.top;
     const request = api.remove(boot.id);
-    if (standalone && boot.cloud) expectRemoval(request);
+    const portal = inPortal(boot.cloud);
+    if ((standalone && boot.cloud) || portal) expectRemoval(request);
     const { deleted } = await request;
     if (standalone) rememberTrash(deleted, title, boot.cloud?.user?.id ?? null);
-    closeShell();
+    if (portal) useShell.getState().setTrashed(title || boot.id);
+    else closeShell();
   } catch (error) {
     notify(t('couldNotDelete', { error: errorText(error) }));
   }
