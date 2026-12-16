@@ -365,8 +365,10 @@ It is a Harness API host like the examples, built on `@openartifactsai/harness-k
   process reads `remotes` every 3 s while connected (and when the panel opens or a site's page fails): changes made on
   the command line show within that. A published artifact's `/a/<id>` (the daemon's redirect to its site) and a
   site's home page open in a view of a partition of their own (`persist:open-artifacts-servers`: no preload, no daemon
-  channel, never the token; only the `remotes` origins at the top level, the rest to the system browser); such a tab
-  has no saved state or place and closes without asking. When the site cannot be reached, the same tab loads the
+  channel, never the token, only `remotes` origins at the top level). For a sign-in that redirects off site,
+  `guardSiteNavigation` sends the system browser to the site's sign-in page with the return path. The browser
+  handles the entire sign-in, including the callback, in its own session. Other external links go straight to the
+  browser. A site tab has no saved state or place and closes without asking. When the site cannot be reached, the same tab loads the
   local working copy (editable). An open local tab of an artifact that just got published (nothing unsaved) is loaded
   again so it shows the site's page.
 - **Agents' artifacts in the app**: the settings switch "Open agents' artifacts in this app" is the daemon's

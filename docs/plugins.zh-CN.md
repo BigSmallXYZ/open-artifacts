@@ -1236,6 +1236,8 @@ routes: [
 
 - 路由的地址是 `/plugins/<id><path>`；`:name` 匹配一段路径并放进 `params.name`，末尾的 `*` 匹配剩下的全部。
 - `principal` 是站点 Cookie 对应的登录用户（带 `Authorization: Bearer` 的请求算匿名）。
+  这次请求算作对这个会话的使用：站点续期会话 Cookie 时（最多一小时一次），你的答复会带上这条 `Set-Cookie`，
+  所以只通过你的路由和站点打交道的页面也会一直保持登录。
 - 写操作（GET、HEAD、OPTIONS 以外）只接受来自站点自己页面的请求（否则 403 `Cross-site requests may not change anything
   here.`），除非 `public: true`。公开路由是给其他服务器调用的，必须自己校验签名。
 - 请求体最大 1 MiB。`throw new HttpError(status, message)` 答复 `{"code":"plugin_error","message"}`；超时答复 504；

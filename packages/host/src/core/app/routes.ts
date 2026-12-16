@@ -10,7 +10,9 @@
  *   page may name trusted frame ancestors. The default CSP forbids framing and loads nothing;
  * - request bodies are capped per route (JSON writes 64 KiB, an uploaded archive {@link IMPORT_MAX_BYTES});
  * - a request that carries one of the app's cookies twice (cookie tossing from a sibling host) is handled without
- *   them, its sessions ended and the copies deleted ({@link guardAppOrigin}).
+ *   them, its sessions ended and the copies deleted ({@link guardAppOrigin});
+ * - an answer, a plugin route's too, carries the session cookie when authenticating the request renewed the session or
+ *   started one (`withSessionCookie`), unless the route set that cookie itself.
  *
  * `GET /.well-known/open-artifacts` (the site's discovery document, `discovery.ts`) is answered before all of this: public,
  * no cookie read or set.
@@ -23,11 +25,11 @@
 import { LINK_API_PREFIX } from '@openartifactsai/protocol';
 import { authRoutes, signInRefusedAnswer } from '../auth/routes.ts';
 import { signInMethodsProblem } from '../config.ts';
-import { authenticate, hasBearer } from '../auth/session.ts';
+import { authenticate, hasBearer, sessionCookieSet } from '../auth/session.ts';
 import { explainAccess } from '../authz/explain.ts';
 import type { ProviderDeps } from '../auth/provider.ts';
 import { LINK_SCOPE, LINK_SHARE_SCOPE } from '../link/services.ts';
-import { assertSameOrigin, errorResponse, httpError, json, readBody, readJson, Router, type BaseCtx, type Handler } from '../http.ts';
+import { assertSameOrigin, errorResponse, httpError, json, readBody, readJson, Router, sessionCookie, type BaseCtx, type Handler } from '../http.ts';
 import type { UserRecord } from '../types.ts';
 import { ADMIN_AUDIT_PATH, auditPage, auditQueryOf } from './audit.ts';
 import { answerSiteDiscovery, isDiscoveryPath } from './discovery.ts';
@@ -61,8 +63,8 @@ export async function answerPluginRoute(request: Request, ctx: BaseCtx): Promise
   const plugins = ctx.plugins;
   if (!plugins || !new URL(request.url).pathname.startsWith(PLUGIN_ROUTE_PREFIX)) return null;
   let response: Response | null;
+  let capped = request;
   try {
-    let capped = request;
     if (request.method !== 'GET' && request.method !== 'HEAD' && request.body) {
       const bytes = await readBody(request, PLUGIN_ROUTE_MAX_BYTES);
       capped = new Request(request.url, { method: request.method, headers: request.headers, body: bytes as Uint8Array<ArrayBuffer>, signal: request.signal });
@@ -71,7 +73,20 @@ export async function answerPluginRoute(request: Request, ctx: BaseCtx): Promise
   } catch (error) {
     response = errorResponse(error, ctx.log);
   }
-  return response ? withAppHeaders(response, ctx.config) : null;
+  return response ? withSessionCookie(withAppHeaders(response, ctx.config), capped, ctx) : null;
+}
+
+/**
+ * The answer with the session cookie that authenticating the request set (renewed, or a new session; see
+ * {@link sessionCookieSet}), whichever route answered. One that set the session cookie itself (a sign-in, a sign-out)
+ * keeps its own. `response` must be one the app made ({@link withAppHeaders}'s copy): its headers are changed.
+ */
+function withSessionCookie(response: Response, request: Request, ctx: BaseCtx): Response {
+  const cookie = sessionCookieSet(request);
+  if (!cookie) return response;
+  const name = `${sessionCookie(ctx.config).name}=`;
+  if (!response.headers.getSetCookie().some((set) => set.startsWith(name))) response.headers.append('set-cookie', cookie);
+  return response;
 }
 
 /** The site's plugins as the list has them (`{plugins: PluginDescription[]}`; settings by name, never values). */
@@ -245,7 +260,7 @@ export function createAppHandler(options: { providers?: ProviderDeps; router?: R
     } catch (error) {
       response = errorResponse(error, ctx.log);
     }
-    return withAppHeaders(await asPageWhenNavigating(request, response), ctx.config);
+    return withSessionCookie(withAppHeaders(await asPageWhenNavigating(request, response), ctx.config), request, ctx);
   });
   // The site's discovery document is public and cookie-free: answered ahead of the app's rules and its cookie guard.
   return async (request, ctx) => {

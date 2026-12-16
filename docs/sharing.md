@@ -176,6 +176,11 @@ Link keeps its address and sign-in in `remotes.json`. `site login` signs in to a
 login official` is how you sign in to the share service, as `account login` does); `--sync` picks the protocol when
 a site has both, and a site with both may ask once for each. `site logout` forgets the sign-in here.
 
+**Opening a site in Desktop.** Approving the code connects this computer for sharing and sync. The site's tabs
+in Desktop have their own sign-in. If signing in redirects to an external provider, Desktop opens the site's
+sign-in page in your browser. Continue with your account there to open the site or artifact in the browser.
+The Desktop tab stays signed out. If the site offers a sign-in that stays on the site, you can use it in the tab.
+
 ### Share to a site
 
 ```bash

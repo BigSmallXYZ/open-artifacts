@@ -173,6 +173,30 @@ export function decideServer(address: string, { allowlist }: { allowlist: Origin
   return { action: 'block' };
 }
 
+/**
+ * A fresh visit to the connected site's sign-in page lets the browser use an existing session or start a
+ * flow with its own cookie. Leave the provider's state behind. The site also checks the return path.
+ */
+export function siteSignIn(address: string, allowlist: OriginAllowlist, previous?: { browser: string; choose: string } | null) {
+  const origin = allowlist.serverOf(address);
+  if (!origin) return null;
+  const url = new URL(address);
+  // Plugins can redirect through an intermediate page on the site. A callback or another site ends the chain.
+  if (previous && origin === allowlist.serverOf(previous.browser) && !url.pathname.startsWith('/auth/')) return previous;
+  if (!/^\/auth\/(?:github|(?:oidc|plugin)(?::|%3[Aa])[a-z0-9][a-z0-9_-]*)\/start$/.test(url.pathname)) return null;
+  const browser = new URL('/auth/sign-in', origin);
+  const choose = new URL('/auth/sign-in?choose=1', origin);
+  const path = url.searchParams.get('return_to');
+  if (
+    path?.startsWith('/') && !path.startsWith('//') && !/[\\\u0000-\u001f\u007f]/.test(path) &&
+    !new URL(path, origin).pathname.startsWith('//')
+  ) {
+    browser.searchParams.set('return_to', path);
+    choose.searchParams.set('return_to', path);
+  }
+  return { browser: browser.href, choose: choose.href };
+}
+
 /** Whether a subframe of a site's page may load this address: its own frames, or any http(s) address not this computer's pages. */
 export function serverSubframeAllowed(address: string, allowlist: OriginAllowlist) {
   return ownSubframe(address) || (httpish(address) && !allowlist.allows(address));
