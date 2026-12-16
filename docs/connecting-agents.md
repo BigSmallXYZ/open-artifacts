@@ -135,6 +135,10 @@ offered this keeps working for everything else, but it may not change sharing un
 and you approve it once more (the site answers it `scope_missing`). A token made in advance (`link-token`, below) does
 not carry it either.
 
+An individual artifact's first publish from a linked computer with the `share` scope uses the person's
+[default folder](library.md#folders-on-a-site) and inherits its sharing. Sending a folder or replacing an existing
+artifact skips this step. Older clients that omit `useDefaultFolder=1` keep the top-level behavior.
+
 When updating a sign-in group's role through `link.share` or `link.folder.share`, keep the full member id returned
 by the site, including the provider id (for example, `group:plugin:teams:design` or `group:oidc:corp:design`).
 The group name can contain colons, slashes or Unicode text. The picker for your own groups is available on the site.
@@ -585,6 +589,10 @@ with a read-only page address valid for 5 minutes (`page_url`, 1440×900) for a 
 Exports and PDFs need a person's browser or a connected computer. A browser-based client must call from the app origin
 or an origin listed in `OA_MCP_ORIGINS`. Allowing a [portal to frame artifacts](hosting.md#embedding-an-artifact-in-a-portal)
 with `OA_FRAME_ANCESTORS` grants no access to MCP. OAuth consent and computer approval still open outside the frame.
+
+On creation, omitting `library_folder` uses the person's saved site folder and its sharing. An explicit
+`library_folder: "top"` keeps the new artifact at the top level. Naming a folder explicitly still requires that
+filing there leaves the audience unchanged.
 
 For library folders, `list` gives each artifact's `library_folder` (the path is
 made of folders the person can see), `list` with `scope: "folders"` lists the person's folders, and `move` files one of

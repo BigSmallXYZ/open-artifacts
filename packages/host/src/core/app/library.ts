@@ -19,6 +19,7 @@ import {
 import { renameArtifact } from '../titles.ts';
 import { newArtifactId, purgeArtifact } from '../catalog/catalog.ts';
 import { randomId } from '../crypto.ts';
+import { fileInDefaultFolder } from '../default-filing.ts';
 import { loadPrincipal, principalRef, type PrincipalRef } from '../authz/access.ts';
 import { folderRoles } from '../authz/folders.ts';
 import { effectiveRole } from '../authz/roles.ts';
@@ -250,6 +251,7 @@ export function libraryRoutes(router: Router<AppCtx>): void {
       }
     }
     const row = await ctx.catalog.createArtifact({ id, type: imported.type, title, ownerUser: person.id });
+    if (new URL(request.url).searchParams.get('useDefaultFolder') === '1') await fileInDefaultFolder(ctx, ctx, person, row, 'site');
     await ctx.catalog.appendAudit({ actorKind: 'user', actorId: person.id, artifactId: id, action: 'artifact.import', detail: { type: imported.type, bytes: bytes.byteLength } });
     ctx.events.emit('artifact-changed', { id });
     emitEvent(ctx, 'artifact.created', { ...eventBase(row, auth.principal), via: 'import' });

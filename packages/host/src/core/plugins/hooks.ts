@@ -43,7 +43,11 @@ export const GUARD_PATHS: Readonly<Record<keyof GuardDetails, readonly string[]>
     'POST /api/open-artifacts.link.folders (access, when it makes the folder)',
     'POST /api/open-artifacts.link.folders.stop',
   ],
-  'folder.move': ['POST /api/open-artifacts.folders.move (a move that changes who can open it, once confirmed)', 'POST /api/open-artifacts.link.folders (a move that changes who can open it)'],
+  'folder.move': [
+    'POST /api/open-artifacts.folders.move (a move that changes who can open it, once confirmed)',
+    'POST /api/open-artifacts.link.folders (a move that changes who can open it)',
+    'Default filing after a site upload, individual Link import or MCP create (a move that changes who can open it)',
+  ],
   'folder.publish': ['POST /api/open-artifacts.link.folders'],
 };
 

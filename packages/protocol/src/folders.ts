@@ -414,6 +414,13 @@ export interface FoldersResponse {
   limits: FolderLimits;
 }
 
+/** A site's `folders.default`: a saved choice and, until the person saves one, suggestions they can use. */
+export interface DefaultFolderResponse {
+  folderId: string | null;
+  unavailable: boolean;
+  suggestedFolderIds: string[];
+}
+
 /** `POST /api/open-artifacts.folders.create`. Answers {@link FolderResponse}. */
 export interface CreateFolderRequest {
   name: string;

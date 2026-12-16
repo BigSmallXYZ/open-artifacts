@@ -330,8 +330,8 @@ export interface GuardDetails {
    * Moving an artifact or a folder into or out of shared folders, asked only when that changes who may open it, once
    * the person confirmed it: the folder ids it leaves and joins (`null`: the top level), and how many people (a person,
    * an address, a domain or a group each) and whether open links it gains and loses through them. An artifact moved
-   * comes as the guard's `artifact` too. `via`: the site's Library (`site`), or the owner's linked computer filing its
-   * artifacts in a folder it puts there (`link`; no confirmation is asked there, the computer's person asked for it).
+   * comes as the guard's `artifact` too. `via` names the site's Library (`site`), the owner's linked computer
+   * (`link`) or a site MCP create (`mcp`). The owner may have chosen a default folder for new artifacts in advance.
    */
   'folder.move': {
     kind: 'artifact' | 'folder';
@@ -340,7 +340,7 @@ export interface GuardDetails {
     to: string | null;
     gains: { people: number; link: boolean };
     loses: { people: number; link: boolean };
-    via?: 'site' | 'link';
+    via?: 'site' | 'link' | 'mcp';
   };
   /**
    * The owner's linked computer puts one of its library folders on the site, or brings it up to date

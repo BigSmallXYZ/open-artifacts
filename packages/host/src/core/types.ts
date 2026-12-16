@@ -175,6 +175,8 @@ export interface HostConfig {
    * off. Absent reads as all three; empty: nobody can be named.
    */
   sharePeople?: SharePeopleKind[];
+  /** Suggestions for a person's default folder, keyed by the sign-in provider and group. */
+  groupFolders?: Record<string, string>;
 }
 
 /** A kind of people an artifact can be shared with by name ({@link HostConfig.sharePeople}). */

@@ -489,6 +489,15 @@ export const MIGRATIONS: readonly Migration[] = [
       'ALTER TABLE artifacts ADD COLUMN title_until TEXT',
     ],
   },
+  {
+    version: 19,
+    name: 'personal default library folder',
+    // No row until a person saves a choice. A null folder is their explicit choice of the top level.
+    statements: [
+      'CREATE TABLE default_folders (user_id TEXT PRIMARY KEY, folder_id TEXT)',
+      'CREATE INDEX default_folders_folder ON default_folders (folder_id)',
+    ],
+  },
 ];
 
 /** Applies the migrations not yet applied; returns the versions it applied. */

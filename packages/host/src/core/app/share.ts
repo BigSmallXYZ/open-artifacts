@@ -74,7 +74,7 @@ const REFRESH_AT_ONCE = 8;
  * platform re-checks many at once (`refreshAccessMany`: Cloudflare queues them in the hub), that one call; otherwise
  * `refreshAccess` for each, a few at a time. A re-check that fails is logged, not thrown.
  */
-export async function refreshArtifacts(ctx: ShareCtx, ids: Iterable<string>): Promise<void> {
+export async function refreshArtifacts(ctx: Pick<ShareCtx, 'log' | 'events' | 'refreshAccess' | 'refreshAccessMany'>, ids: Iterable<string>): Promise<void> {
   const queue = [...new Set(ids)];
   if (queue.length === 0) return;
   if (ctx.refreshAccessMany) {

@@ -298,11 +298,16 @@ opening, moving and searching work as above. Three things are different: every p
 can be **shared**, and what is in a shared folder follows it.
 
 - **Your own folders.** Each signed-in person has their own tree of folders, kept by the site. The folders on your
-  computer and the ones on a site are separate: neither is copied to the other, and publishing an artifact files it at
-  the top level of the site's list.
+  computer and those on the site are separate. The site starts new artifacts at the top level unless you choose a folder.
+- **Default folder.** In **Settings → Default folder**, choose a folder you can add to and click **Save**. This applies
+  to uploads from the top level, the first publication of an individual artifact from a linked computer with sharing
+  permission, and creations through the site's MCP without a location. New artifacts inherit the folder's sharing,
+  including later changes and access through parent folders. An explicit destination wins. Sending a whole folder,
+  syncing and republishing leave this choice out. If the folder is unavailable or the site refuses the move, the
+  new artifact stays at the top level. Save **Top level** to turn this off.
 - **Where uploads go.** **New** on the site offers **New folder**. Choose **Upload** or drop a ZIP inside a
-  folder to file it there. If the move would change who has access, review the change first. Uploads made at
-  the top level, in a folder you can't add to, or when you cancel the move stay at the top level. Use **Move to**
+  folder to file it there. If the move would change who has access, review the change first. If you can't add to
+  the selected folder or cancel the move, the upload stays at the top level. Use **Move to**
   or drag the card to file them later. Opening a folder from the library uses the list address (`?list`) so that
   a refresh keeps the list. Open an artifact from this list to keep the folder's tree beside it.
 - **A folder's address** is `/f/<id>` on the site (`https://artifacts.example.com/f/fld_…`). **Copy address** in the
@@ -448,7 +453,8 @@ else put in goes back to the top level of its owner's list when the folder was a
 - Adding someone to a folder does not send them an e-mail, and a plugin that sends invitations is not told (see
   [Plugins](plugins.md#guarded-actions)); tell them the folder's address.
 - An agent connected to the site files only your own artifacts, and only into or out of folders that no one else can
-  open: a move (or a new artifact in a folder) that would change who can open the artifact is refused, and you do it
+  open. When the agent specifies a folder, a change in access is refused. Your saved default applies on creation
+  when no location is specified. You can move an artifact yourself
   with **Move to** in the library, where you see who gains or loses access. An agent does not make, rename, delete or
   share site folders.
 

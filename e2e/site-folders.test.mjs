@@ -609,6 +609,52 @@ describe('library folders on a site', { skip: skip() }, () => {
     }
   });
 
+  it('saves one site folder for top-level uploads and keeps an explicit destination private', T, async () => {
+    const team = (await api(ANN, 'folders.create', { name: 'Default' })).folder;
+    const drafts = (await api(ANN, 'folders.create', { name: 'Personal' })).folder;
+    await api(ANN, 'folder.share', { id: team.id, members: { ['email:' + BOB]: 'viewer' } });
+    const pick = '#oa-default-folder';
+    const page = await homeOf(ANN, '/#settings/default-folder', `!!${q(pick + ' option[value="' + team.id + '"]')}`);
+    try {
+      await page.evaluate(`(() => {
+        const select = ${q(pick)};
+        select.value = ${JSON.stringify(team.id)};
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      assert.equal((await api(ANN, 'folders.default')).folderId, null);
+      await clickOn(page, '[data-save-default-folder]');
+      assert.ok(await page.waitFor(`!!${q('[data-default-folder] [role=status]')}`, 10000));
+      assert.equal((await api(ANN, 'folders.default')).folderId, team.id);
+      await shots(page, 'site-default-folder.png');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+
+    const file = path.join(ctx.dir, 'new.zip');
+    fs.writeFileSync(file, await zipFolder(SAMPLE));
+    try {
+      for (const [route, expected] of [['/', team.id], [`/f/${drafts.id}?list`, drafts.id]]) {
+        const prior = new Set(await listed(ANN));
+        const library = await homeOf(ANN, route, route === '/' ? `!!${q(LIBRARY)}` : `${q(TITLE)}?.textContent === 'Personal'`);
+        try {
+          const { result } = await library.cdp('Runtime.evaluate', { expression: q('input[data-home-upload]') });
+          await library.cdp('DOM.setFileInputFiles', { files: [file], objectId: result.objectId });
+          assert.ok(await until(async () => (await library.evaluate('location.pathname').catch(() => '')).includes('/art_'), 15000));
+          const created = (await listed(ANN)).filter(id => !prior.has(id));
+          assert.equal(created.length, 1);
+          assert.equal(await filedIn(ANN, created[0]), expected);
+          assert.equal((await listed(BOB)).includes(created[0]), expected === team.id);
+          assert.deepEqual(library.problems, []);
+        } finally {
+          await library.close();
+        }
+      }
+    } finally {
+      await api(ANN, 'folders.default', { folderId: null });
+    }
+  });
+
   it('the title menu confirms a shared move and opens only a folder the viewer can see', T, async () => {
     const made = await as(ANN, '/api/open-artifacts.artifacts.import', {
       method: 'POST', headers: { 'content-type': 'application/zip' }, body: await zipFolder(SAMPLE),

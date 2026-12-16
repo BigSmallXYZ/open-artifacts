@@ -1099,8 +1099,12 @@ export default {
 文件夹不会发出 `share.changed` 或 `share.invited` 事件，也不会发邀请邮件：这两个事件带的是作品，而文件夹的共享是关于文件夹的。插件想知道，从 `audit` 事件里看：
 `folder.create`、`folder.rename`、`folder.update`（简介或主页）、`folder.delete`、`folder.join`（有人打开了文件夹的链接；填名字加入时 actor 是访客）、
 `folder.share`（`detail` 里有文件夹、它的所有者、请求的内容：`access`、`members`、`links`、`reset`、`guests`，以及 `via`）和 `folder.move`
-（只在改变了谁能打开的移动上，移动完成后写：`kind`、`id`、`from`、`to`、`gains`、`loses`）。已连接电脑的文件夹写 `link.folders` 和
+（手动移动改变了谁能打开时，移动完成后写：`kind`、`id`、`from`、`to`、`gains`、`loses`）。已连接电脑的文件夹写 `link.folders` 和
 `link.folders.stop`，以及带 `via: 'link'` 的 `folder.delete` 和 `folder.move`。
+
+保存默认文件夹会记录 `folder.default`。新作品归入默认文件夹后记录 `folder.move`，其中 `defaultFolder: true`，
+`via` 标明来源，私人目录也会记录。如果归档会改变访问范围，站点会询问移动守卫，`via` 为 `site`、`link` 或 `mcp`。
+守卫拒绝时，新作品留在顶层。
 
 ### 受守卫的操作
 

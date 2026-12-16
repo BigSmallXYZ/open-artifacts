@@ -1064,7 +1064,8 @@ export class FolderShares {
       try {
         const current = this.o.store.get(artifact.id);
         if (current && !current.remote) {
-          await link.publish(current, remote);
+          // The tree below supplies its destination. Never expose it in a different folder first.
+          await link.publish(current, remote, { partOfFolder: true });
           touched.add(artifact.id);
           if (options.automatic) this.o.log(`audit: published ${artifact.id} to ${entry.id} as part of the folder ${id} by itself`);
         }

@@ -140,7 +140,8 @@ function upload(files: File[]): void {
   const state = siteStore.getState();
   if (state.importing || state.moveConfirm) return;
   const folder = state.folders.find((f) => f.id === state.folder) ?? null;
-  uploadFiles(files, (artifact) => state.finishUpload(siteArtifact(artifact), folder));
+  // An explicit destination is filed by finishUpload, with its own sharing confirmation.
+  uploadFiles(files, state.folder === null, (artifact) => state.finishUpload(siteArtifact(artifact), folder));
 }
 
 /** Upload: a button with the page's look that picks a .zip and sends it. */

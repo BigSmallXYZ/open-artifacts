@@ -323,6 +323,7 @@ made with it is still needed.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OA_MCP_ORIGINS` | none | Comma-separated browser origins, besides the app origin, that can call `/mcp`. |
+| `OA_GROUP_FOLDERS` | none | JSON map of sign-in groups to [suggested library folders](../../docs/hosting.md#suggesting-default-folders-by-group). Only a person's save enables filing. |
 | `OA_FRAME_ANCESTORS` | none | Comma-separated [trusted portal origins](../../docs/hosting.md#embedding-an-artifact-in-a-portal) allowed to frame `/a/<id>` and its content. The visitor keeps their permissions. Use HTTPS and the same site as the app for signed-in access. |
 | `OA_OAUTH_CLIENTS` | none | Pre-registered OAuth clients: `[{"client_id":"…","client_name":"…","redirect_uris":["https://…"]}]`. |
 | `OA_MCP_EVENTS` | off | Feedback as MCP events (Beta): `/mcp` also serves MCP revision `2026-07-28` with the Events extension. `1` offers `poll` and `push`; a comma-separated list offers exactly those of `poll`, `push`, `webhook`. `webhook` (the host POSTs events to URLs clients subscribe) is on only when named. Another word stops the host with a configuration error. |
@@ -474,6 +475,11 @@ artifact's `grants`, `links` and link members, so no query over those changes), 
 Migration 15 adds `folders.home_artifact` (the folder's home page) and `folders.link_key` (the id a linked computer
 knows the folder by, unique per owner).
 
+Migration 19 adds `default_folders`, one choice per user. The home page sends `useDefaultFolder=1` to
+`artifacts.import` for top-level uploads, as does a linked computer with sharing permission to `link.import`
+when publishing a single artifact for the first time. With MCP, omit `library_folder` to use this choice.
+New artifacts inherit current folder access. A refusal to file leaves the artifact at the top level.
+
 Renaming an artifact from a folder or the home page uses the same editor store as a rename in the artifact.
 Owners and editors can rename. A locked document refuses the change (HTTP 423) until its owner unlocks it.
 The owner's linked computer can also use `POST /api/open-artifacts.link.rename` with `{ id, title, expectedTitle? }`.
@@ -487,6 +493,8 @@ token; every write from the app origin only):
 | Route | Does | Who |
 | --- | --- | --- |
 | `GET artifacts?folder=<id>` | [Filter the list](../../docs/hosting.md#listing-a-folder-in-a-portal) to visible works in a folder and all descendants. Missing or invisible folders give 404. An empty, malformed or repeated ID or a request with `trashed=1` gives 400. | signed in, any role on the folder |
+| `GET folders.default` | Personal `{ folderId, unavailable, suggestedFolderIds }`. A saved top level suppresses suggestions. An inaccessible saved folder returns a null ID and `unavailable: true`. | signed in |
+| `POST folders.default` `{ folderId }` | Save a personal choice. Use `null` for the top level. Returns the same shape as GET. | signed in, can add to the target |
 | `GET folders` | `{ folders, limits }`: their own folders, the folders shared with them (or whose link they opened), and the folders inside those. A `FolderView` has `role`, `owner` (when it is someone else's), `shared`, `can`, `home` (the home page's artifact id, or `null`) and `description` (when set). | signed in |
 | `POST folders.create` `{ name, parentId? }` | 201 `{ folder }`. In someone else's folder, the folder is made in the owner's tree. | the owner; an editor of the parent |
 | `POST folders.update` `{ id, name?, pinned?, description?, home?, etag? }` | Rename; pin is each person's own; `description` (plain text, at most 2,000 code points, empty clears it; 400 `folder_description_invalid`); `home` (an artifact directly in the folder, outside the trash, that the asker can open, or `null`; 400 `folder_home_invalid`). The home is cleared when its artifact is moved out, trashed or deleted. | rename, description, home: the owner; pin: anyone with a role |
@@ -496,7 +504,7 @@ token; every write from the app origin only):
 | `POST folder.share` `{ id, access?, members?, links?, reset?, guests? }` | Changes it, checked whole before any of it is applied (`access` is `restricted` or `link`; `guests` is `{<id>: null}` and only removes, a role is 400 and an unknown id 404; no `settings` or `lan`). Answers the new `FolderShareView`. | the owner, or a site admin, signed in as a person (an agent's session is refused) |
 
 A person with no role on a folder gets 404 `not_found` on every folder route, as for a folder that is not there. Every
-write sends `folders/changed` on the signed-in people's event streams, and `access-changed` for each artifact whose
+change to a folder sends `folders/changed` on the signed-in people's event streams, and `access-changed` for each artifact whose
 access it changed; the open pages of all of them, however many, are re-checked with one `refreshAccessMany` call
 (Node's rooms re-check only artifacts with a page open; Cloudflare's hub queues the live rooms). `artifacts`' `ArtifactView.folderId` is the artifact's folder only when the asker
 has a role on that folder, else `null`.
@@ -530,10 +538,10 @@ has a role on that folder, else `null`.
   skipped without an error). `link.folders.stop` makes the folder restricted (no shares,
   links off) and forgets the keys of it and its subfolders. `link.folder.share` reads and changes the sharing of the
   caller's own folders as `folder.share` does.
-- **Plugins.** The guards `folder.share` and `folder.move` (with `via`: `site` or `link`) and `folder.publish` (a linked
+- **Plugins.** The guards `folder.share` and `folder.move` (`via` is `site` or `link`, also `mcp` for a default move) and `folder.publish` (a linked
   computer's `link.folders`) ([Plugins](../../docs/plugins.md#guarded-actions)). A folder's sharing sends no
   `share.changed` or `share.invited` event; the audit log has `folder.create`, `folder.rename`, `folder.update`,
-  `folder.delete`, `folder.share`, `folder.join`, `folder.move`, `link.folders` and `link.folders.stop`.
+  `folder.default`, `folder.delete`, `folder.share`, `folder.join`, `folder.move`, `link.folders` and `link.folders.stop`.
 - Cloudflare registers the same routes (`packages/host-cloudflare`).
 
 ## Getting artifacts onto the host

@@ -129,7 +129,8 @@ export const LINK_ROUTES = {
    * `POST` a zip (`application/zip`) with query `id`, `type`, `title` → 201 {@link LinkArtifact}. `id` must be a valid
    * artifact id not in use on the host (else 409 `conflict`). The type is read from the archive (`type` is not
    * trusted over it). A title in the files normally wins. `manualTitle=1` keeps an explicit library name for a
-   * page or custom type without changing its source.
+   * page or custom type without changing its source. `useDefaultFolder=1` requests the owner's saved destination for
+   * a first individual publish with the `share` scope. Omit for a folder publish, which supplies its own tree.
    */
   import: 'import',
   /** `GET ?id=` → the artifact's folder as a zip. */

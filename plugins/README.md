@@ -92,6 +92,8 @@ delete` are an agent's when the person asks, and what it files in a shared folde
 ([the library page and its folders](../docs/library.md)). The `Artifact` tool lists folders (`list` with `scope:
 "folders"`) and files one artifact (`move {url, library_folder, from?}`) on this computer and on a site; on a site a
 move that changes who can open the artifact is refused and left to the person's **Move to**.
+On a site's MCP, creating without `library_folder` uses the [default folder](../docs/library.md#folders-on-a-site)
+the person saved on the site, including its sharing. An explicit `"top"` keeps a new artifact at the top level.
 
 A page that asks a model (`use("sample")`) can be answered by an agent app with its own model and plan, once the
 person picks that app in the consent dialog. The daemon reaches each app by the best way it has

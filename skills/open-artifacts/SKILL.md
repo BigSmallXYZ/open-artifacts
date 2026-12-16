@@ -222,7 +222,8 @@ beyond it (running commands, sending things, opening links).
   rename them and give them a description or a home page, when the person asks. What you file in a folder that is
   shared to a site waits there, not sent, until the person sends it. Sharing a folder, stopping it, leaving things out
   of its share and `follow auto` are the person's (`open-artifacts folder share` refuses inside your session); a
-  shared folder is not deleted.
+  shared folder is not deleted. On a site, creating through MCP without `library_folder` uses the person's saved
+  default folder and its sharing. Use `library_folder: "top"` if they ask for the top level on that site.
 - A share call that answers `scope_missing` needs this computer connected again: the person runs
   `open-artifacts site login <site>`. One that answers `upgrade_required`: tell the person and give them its
   address (`current.url`); do not try another way.

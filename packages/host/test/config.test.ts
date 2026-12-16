@@ -197,3 +197,11 @@ test('OA_DATA_DIR: as given, else ~/.open-artifacts-host, else a host from befor
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('OA_GROUP_FOLDERS maps complete group subjects to folder ids', () => {
+  const map = { 'plugin:teams:/design': 'fld_1234567890', 'oidc:corp:role:设计': 'fld_0987654321' };
+  assert.deepEqual(parseConfig({ OA_SIGNING_KEYS: KEY, OA_GROUP_FOLDERS: JSON.stringify(map) }).groupFolders, map);
+  for (const invalid of ['oops', 'null', '[]', 'false', '{"plugin:teams":"fld_0123456789"}', '{"github:design":42}', '{"oidc:corp:design":"top"}']) {
+    fails({ OA_GROUP_FOLDERS: invalid }, 'OA_GROUP_FOLDERS');
+  }
+});

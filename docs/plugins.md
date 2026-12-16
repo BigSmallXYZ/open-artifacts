@@ -1183,9 +1183,13 @@ Library folders send no `share.changed` or `share.invited` event, and no invitat
 and a folder's sharing is about a folder. A plugin that wants to know sees it in the `audit` event: `folder.create`,
 `folder.rename`, `folder.update` (a description or home page), `folder.delete` and `folder.join` (someone opened a
 folder's link; the actor is a guest when they joined by name), `folder.share` (`detail` has the folder, its owner, what
-was asked: `access`, `members`, `links`, `reset`, `guests`, and `via`) and `folder.move` (written only for a move that
+was asked: `access`, `members`, `links`, `reset`, `guests`, and `via`) and `folder.move` (for a manual move that
 changed who may open something, after it was done: `kind`, `id`, `from`, `to`, `gains`, `loses`). A linked computer's
 folder writes `link.folders` and `link.folders.stop`, and `folder.delete` and `folder.move` with `via: 'link'`.
+
+Saving a default folder records `folder.default`. Filing a new artifact there records `folder.move` with
+`defaultFolder: true` and the source in `via`, including for a private folder. If filing changes access, the site
+calls the move guard with `via` set to `site`, `link` or `mcp`. A refusal leaves the new artifact at the top level.
 
 ### Guarded actions
 

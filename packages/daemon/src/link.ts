@@ -1338,7 +1338,7 @@ export class LinkHub {
    * Publishes an artifact to a remote: its zip goes to `link.import` under its own id, and the record remembers where
    * it went (`remote`), with `base` from what the host took. The working copy syncs from then on.
    */
-  async publish(record: ArtifactRecord, name: string, o: { withType?: boolean } = {}): Promise<ArtifactRecord> {
+  async publish(record: ArtifactRecord, name: string, o: { withType?: boolean; partOfFolder?: boolean } = {}): Promise<ArtifactRecord> {
     const localOnly = this.o.localOnly?.(record);
     if (localOnly) throw new OpenArtifactsError('unsupported', localOnly, { fix: 'Keep it on this computer for now; open it here with Artifact {action: "open"}.' });
     if (record.remote) {
@@ -1373,6 +1373,7 @@ export class LinkHub {
       imported = await client.import(zip, {
         id: record.id, type: record.type, title: record.title,
         ...(record.manualTitleSource !== undefined ? { manualTitle: '1' } : {}),
+        ...(o.partOfFolder ? {} : { useDefaultFolder: '1' }),
       });
     } catch (error) {
       const code = (error as OpenArtifactsError).code;

@@ -467,6 +467,21 @@ agent reads of a comment with marks is in [Connecting agents](connecting-agents.
   it, and moves to them from the account that had it (audited); shares still addressed to the email, invitations, and
   admin by `OA_OWNERS` follow it (an account already made admin stays one until an admin changes it). The cost: one person who signs in two ways gets two accounts.
 
+### Suggesting default folders by group
+
+Share a folder with a sign-in group as **Editor**. Copy the folder ID from its address and set
+`OA_GROUP_FOLDERS` to a JSON object on the site. For example, two teams could use these folders.
+
+```sh
+OA_GROUP_FOLDERS='{"plugin:teams:design":"fld_0123456789","oidc:corp:/sales":"fld_9876543210"}'
+```
+
+Keys are the groups as stored at sign-in, without the sharing API's initial `group:`. A suggestion requires an
+active share with that group on the folder or an ancestor, group sharing enabled and permission to add artifacts.
+The mapping grants no access. A single match is preselected in **Settings → Default folder**. For multiple matches
+the person chooses. Only their saved choice affects [new artifacts](library.md#folders-on-a-site). To turn filing off,
+save **Top level**. Changing the mapping leaves saved preferences and existing artifacts alone.
+
 ### Member sessions
 
 Site admins can sign a member out on all devices. On the site's home page, open **Settings → Member sessions**.
