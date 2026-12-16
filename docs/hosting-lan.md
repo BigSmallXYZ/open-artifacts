@@ -365,15 +365,18 @@ curl -s -b jar -H 'Origin: http://192.168.1.20:4900' -H 'content-type: applicati
   --data-binary @team-board.zip http://192.168.1.20:4900/api/open-artifacts.artifacts.import
 ```
 
-**Expect:** a JSON answer starting `{"id":"art_…","url":"http://192.168.1.20:4900/a/art_…","title":…`. A zip must hold
-one folder with files only: one made with `zip -r` of the folder's contents is refused with `".artifact.json" is at
-the top of the zip; an artifact archive holds one folder.`, and one with folder entries with `"team-board/" is a
-folder entry …`; `zip -qrD team-board.zip team-board` (from the folder's parent) makes a good one.
+**Expect:** a JSON answer starting `{"id":"art_…","url":"http://192.168.1.20:4900/a/art_…","title":…`.
+
+If you repack an export, keep the artifact folder as the ZIP's only top-level folder. For example, from its
+parent directory, create a new archive with `zip -r team-board.zip team-board`. Entries such as `team-board/`
+and `team-board/db/` may be present or absent. The host skips zero-byte folder entries and creates directories
+as it writes files. Empty folders are lost.
+
+Files still need Unix regular-file attributes. A file at the root of the ZIP, a second top-level folder such
+as `__MACOSX`, or a file the export excludes such as `.DS_Store` will cause the import to fail. If that happens,
+upload the ZIP from **Whole folder (.zip)** directly.
 
 **Check:** the home page lists it, and its address opens it.
-
-Run here: the folder import, the zip import with the CLI, both refusals and the upload with curl, against
-`http://127.0.0.1:4977`. Not run here: the **Upload** button in a browser.
 
 ### 8. Connect your computers
 

@@ -432,7 +432,7 @@ Open Artifacts' own limits on this host:
 | One file in a Link push | 16 MiB | 64 MiB |
 | A `/mcp` request body | 32 MiB | 32 MiB |
 | `ArtifactComments wait` | 25 s | 25 s |
-| An archive unpacked inside an artifact's object | 256 MiB, 20000 files | (the type server's caps) |
+| An archive unpacked inside an artifact's object | 256 MiB, 20,000 entries including folders | 65,535 entries including folders, subject to the type server's size limits |
 | A published type's package (`types.import`) | 16 MiB | 100 MiB request; inside, both: 2000 files, 16 MiB a file, 64 MiB unpacked |
 
 - Why lower: the Worker holds a body whole in a 128 MB isolate, and the artifact's object parses it again in its own;

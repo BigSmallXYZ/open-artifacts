@@ -87,8 +87,8 @@ node packages/host/src/node/main.ts link-token --revoke <id>
 ```
 
 - `owner-key` works while the host is running. The old key stops working at once.
-- `import` takes an artifact folder or a `.zip` from the Shell's "Download .zip". It belongs to the owner-key user,
-  or to `--owner <email>`; that user is created if it does not exist yet.
+- `import` takes an artifact folder or an [artifact ZIP](#getting-artifacts-onto-the-host). It belongs to the
+  owner-key user or to `--owner <email>`. The host creates that user if needed.
 - `link-token` makes a Link token for a person (created if missing), for setting up a computer without a browser
   approval: see [Set a computer up in advance](#set-a-computer-up-in-advance).
 - Stop the host with Ctrl-C or SIGTERM. It closes its connections and the database, then exits.
@@ -531,6 +531,10 @@ There are four ways to get an artifact onto the host:
   home page's Upload button (or dropping a `.zip` on the page) uses it.
 - **Link a computer's daemon and publish** (next section).
 - **Create one over remote MCP.**
+
+For both import and upload, the ZIP must have one top-level folder. The host checks and skips zero-byte
+folder entries, which count toward the entry limit. It creates directories only as it writes files. Files
+must have Unix regular-file attributes and paths allowed by the artifact exporter.
 
 ## Linking a computer's daemon
 

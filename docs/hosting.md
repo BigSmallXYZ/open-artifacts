@@ -61,9 +61,10 @@ The product and the code use different words for the same things. The guides use
   The trash keeps it for `OA_TRASH_DAYS` days (30 by default; `0` keeps it until its owner deletes it forever), and
   the home page's **Settings → Trash** says how long. **Upload**, at the top of the home page (or a `.zip` dropped on
   it), takes a `.zip` up to the site's limit (100 MiB on Node, 32 MiB on Cloudflare) and refuses a larger one before
-  sending it. Uploading inside a [library folder](library.md#folders-on-a-site) puts the artifact there if
-  you can add to it. The site asks before a move changes access. Owners can also choose **Move to trash**
-  from the artifact's title menu.
+  sending it. If you repack an export, keep the artifact folder as the ZIP's only top-level folder. The host skips
+  zero-byte folder entries and creates only the folders needed for files.
+  Uploading inside a [library folder](library.md#folders-on-a-site) puts the artifact there if you can add to it.
+  The site asks before a move changes access. Owners can also choose **Move to trash** from the artifact's title menu.
 - The home page is the [library page](library.md), titled with the site's name (its plugins' brand, else "Open
   Artifacts"), with your account (or **Sign in**) beside Upload and the site's links at the foot of the window. Its
   **Artifacts** tab lists your artifacts and those shared with you as cards (or a list: **Grid view** / **List view**). The search button finds artifacts by title, and **Sort and

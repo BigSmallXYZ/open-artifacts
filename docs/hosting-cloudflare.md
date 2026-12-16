@@ -652,6 +652,7 @@ through the hub, a poll, and a signed webhook POST from the hub's alarm). Not ru
 | | Cloudflare | Node |
 | --- | --- | --- |
 | Upload (`.zip`) | 32 MiB | 100 MiB |
+| Entries per artifact ZIP, including folders | 20,000 | 65,535 |
 | A Link push | 32 MiB, one file up to 16 MiB | 100 MiB, one file up to 64 MiB |
 | Storage per artifact | 10 GB (Paid), 1 GB (Free) | the disk |
 | Catalog | D1: 10 GB (Paid), 500 MB (Free) | the disk |
