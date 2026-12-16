@@ -362,6 +362,60 @@ test('doc/ is never pushed, and mirrors the host', async () => {
   assert.equal(host.text(id, 'doc/content.json'), '{"host":true}');
 });
 
+test('a failed history pull does not turn later local edits into conflicts with our own uploads', async () => {
+  const id = await create('Interrupted sync', { 'index.html': 'base', 'both.txt': 'base' });
+  await publish(id);
+  await daemon.link.syncNow(id);
+  const syncedAt = daemon.store.require(id).remote!.syncedAt;
+  const root = rootOf(id);
+  const history = 'doc/history/draft/2.json';
+  const blocked = join(root, history);
+  mkdirSync(blocked, { recursive: true });
+  const files = host.artifacts.get(id)!.files;
+  files.set(history, Buffer.from('{}'));
+  for (const path of ['index.html', 'both.txt']) writeFileSync(join(root, path), 'first');
+  await daemon.link.syncNow(id);
+  assert.match(daemon.link.artifactStatus(id)?.lastError ?? '', /rename/);
+  assert.equal(daemon.store.require(id).remote!.syncedAt, syncedAt);
+  assert.equal(host.text(id, 'index.html'), 'first');
+  assert.equal(host.text(id, 'both.txt'), 'first');
+  assert.deepEqual(daemon.link.artifactStatus(id)?.pending, []);
+
+  // Only both.txt was also edited on the site while the history file was blocked.
+  for (const path of ['index.html', 'both.txt']) writeFileSync(join(root, path), 'second');
+  files.set('both.txt', Buffer.from('site'));
+  rmSync(blocked, { recursive: true });
+  await daemon.link.syncNow(id);
+  assert.equal(daemon.link.artifactStatus(id)?.lastError, null);
+  assert.equal(local(id, history), '{}');
+  assert.equal(local(id, 'index.html'), 'second');
+  assert.equal(host.text(id, 'index.html'), 'second');
+  assert.equal(local(id, '_agent/conflicts/index.html'), null);
+  assert.equal(local(id, 'both.txt'), 'site');
+  assert.equal(local(id, '_agent/conflicts/both.txt'), 'second');
+});
+
+test('a site edit downloaded before a history pull fails still reaches the agent in changed_files', async () => {
+  const id = await create('Interrupted download', { 'a.txt': 'base' });
+  await publish(id);
+  await daemon.link.syncNow(id);
+  const url = `open-artifacts://artifact/${id}`;
+  await tool('Artifact', { action: 'read', url });
+  const history = 'doc/history/draft/2.json';
+  const blocked = join(rootOf(id), history);
+  mkdirSync(blocked, { recursive: true });
+  const files = host.artifacts.get(id)!.files;
+  files.set('a.txt', Buffer.from('person'));
+  files.set(history, Buffer.from('{}'));
+  await daemon.link.syncNow(id);
+  assert.match(daemon.link.artifactStatus(id)?.lastError ?? '', /rename/);
+  assert.equal(local(id, 'a.txt'), 'person');
+  rmSync(blocked, { recursive: true });
+  await daemon.link.syncNow(id);
+  const read = await tool('Artifact', { action: 'read', url });
+  assert.ok((read.changed_files as string[] | undefined)?.includes('a.txt'));
+});
+
 test('when both changed a file, the host’s version wins the path, the agent’s is kept, and the owner is told', async () => {
   const id = await create('Both card', { 'index.html': '<h1>Base</h1>' });
   await publish(id);

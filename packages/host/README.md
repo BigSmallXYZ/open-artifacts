@@ -588,6 +588,8 @@ After `publish`:
 - If your change and the host's change collide, the host's version wins. Your version is kept under
   `_agent/conflicts/` in the folder.
 - The `doc/` and `sheet/` folders become a read-only mirror of the host.
+- If a local file cannot be replaced, the daemon backs off for that artifact. The next attempt checks both the
+  working copy and the latest host manifest. See [how to check sync status](../../docs/connecting-agents.md#check-that-a-change-on-your-computer-reached-the-site).
 - `unpublish` takes the artifact off the host, and the folder is local only again.
 
 An agent on that computer keeps using its local tools on the working copy.

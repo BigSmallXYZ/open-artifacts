@@ -4,7 +4,7 @@
  * home folder.
  */
 
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { resolveHomeDetail, type HomeResolution } from '@openartifactsai/harness-kit/legacy';
@@ -161,8 +161,19 @@ export function ensureDir(dir: string, mode?: number): string {
 export function writeFileAtomic(file: string, data: string | Uint8Array, mode?: number): void {
   ensureDir(dirname(file));
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, data, mode ? { mode } : undefined);
-  renameSync(tmp, file);
+  // Only clean up a file we created. A failed open can mean someone else owns that name.
+  const fd = openSync(tmp, 'wx', mode);
+  try {
+    try {
+      writeFileSync(fd, data);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tmp, file);
+  } catch (error) {
+    try { unlinkSync(tmp); } catch { /* Preserve the write or rename error. */ }
+    throw error;
+  }
 }
 
 /** Reads a JSON file, or returns `fallback` when it is missing or broken. */

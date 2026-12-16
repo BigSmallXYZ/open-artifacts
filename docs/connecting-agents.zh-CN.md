@@ -254,10 +254,17 @@ work (https://artifacts.example.com): signed in as Owner, connected
 （用这个人的会话请求它的 Library API `GET /api/open-artifacts.artifact?id=…`，回答 `"title": "Team board"`）。打开网址也能
 看到改动。如果那一行不是 `in sync`，而是 `1 change waiting` 或 `sync failed (…): …`，说明卡在哪里；细节在 `daemon.log` 里。
 
+如果 daemon 无法替换本地文件，会保留原文件，并尝试清理本次写入的临时文件。这个作品首次重试约等 1 秒，
+之后每次等待时间翻倍，最长约 1 分钟。等待期间的改动会在下次重试时一起同步。遇到 `EPERM` 或 `EACCES`，
+请检查应用能否在相应文件夹里替换报错中提到的文件。恢复写入权限后，可以等它自动重试，也可以对实时分享的作品
+运行 `open-artifacts share <id> --site <site> --update`。再用 `open-artifacts remote status` 确认状态回到 `in sync`。
+
 ### 你电脑上的文件夹会怎样
 
 - 它变成**工作副本**。作品现在以站点上的为准。Agent 在文件夹里写的文件几秒内就送到站点（看到过：白板上新加的元素 5 秒内
   出现在站点上），别人在站点上的改动也会回到文件夹。
+- 如果同步中途失败，daemon 会记住哪些文件已经传到站点。等它重试其他文件时，你可以继续编辑已经传好的文件。
+  从站点下载到电脑的改动，Agent 下次读取作品时仍能在 `changed_files` 里看到。
 - 两边改了同一处时，以站点的版本为准，你的版本保存在文件夹的 `_agent/conflicts/` 里。
 - 在你电脑上打开这个作品（本地端口上的 `/a/<id>`），站点连得上时会跳到网址；连不上时，本地页面显示工作副本，改动先等着。
 - Agent 的截图和导出仍然在你的电脑上、用工作副本完成。
