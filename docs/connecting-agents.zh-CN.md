@@ -254,6 +254,11 @@ work (https://artifacts.example.com): signed in as Owner, connected
 （用这个人的会话请求它的 Library API `GET /api/open-artifacts.artifact?id=…`，回答 `"title": "Team board"`）。打开网址也能
 看到改动。如果那一行不是 `in sync`，而是 `1 change waiting` 或 `sync failed (…): …`，说明卡在哪里；细节在 `daemon.log` 里。
 
+如果 daemon 无法替换本地文件，会保留原文件，并尝试清理本次写入的临时文件。这个作品首次重试约等 1 秒，
+之后每次等待时间翻倍，最长约 1 分钟。等待期间的改动会在下次重试时一起同步。遇到 `EPERM` 或 `EACCES`，
+请检查应用能否在相应文件夹里替换报错中提到的文件。恢复写入权限后，可以等它自动重试，也可以对实时分享的作品
+运行 `open-artifacts share <id> --site <site> --update`。再用 `open-artifacts remote status` 确认状态回到 `in sync`。
+
 ### 你电脑上的文件夹会怎样
 
 - 它变成**工作副本**。作品现在以站点上的为准。Agent 在文件夹里写的文件几秒内就送到站点（看到过：白板上新加的元素 5 秒内

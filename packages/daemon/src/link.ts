@@ -1745,13 +1745,20 @@ export class LinkHub {
 
   private schedule(id: string, delay: number): void {
     const state = this.syncs.get(id);
-    if (!state || this.closed) return;
+    // The retry scans the whole working copy, including changes that arrive while it waits.
+    if (!state || this.closed || state.retry) return;
     clearTimeout(state.debounce);
     state.debounce = setTimeout(() => void this.syncNow(id).catch(() => undefined), delay);
     state.debounce.unref?.();
   }
 
-  /** Syncs the artifact now (joining a sync under way, which then runs once more). Failures are kept, not thrown. */
+  /** Site notifications also wait for a pending retry, which reads the latest manifest. */
+  private async syncFromSite(id: string): Promise<void> {
+    if (!this.syncs.has(id)) this.track(id);
+    if (!this.syncs.get(id)?.retry) await this.syncNow(id);
+  }
+
+  /** Syncs now, joining a pass under way and repeating it on success. Failures are kept for the next retry. */
   syncNow(id: string): Promise<void> {
     const state = this.syncs.get(id);
     if (!state) return Promise.resolve();
@@ -1774,11 +1781,14 @@ export class LinkHub {
           state.lastError = message(error);
           state.lastCode = remoteErrorCode(error);
           this.o.log(`link: sync of ${id} failed: ${state.lastError}`);
+          // A change during the failed pass can already be debounced or have asked for another pass.
+          clearTimeout(state.debounce);
           if ((error as OpenArtifactsError).code !== 'unauthorized' && this.syncs.get(id) === state && !this.closed) {
             const wait = this.backoff(state.attempt++);
             state.retry = setTimeout(() => void this.syncNow(id), wait);
             state.retry.unref?.();
           }
+          break;
         }
       } while (state.again && this.syncs.get(id) === state);
     })().finally(() => {
@@ -2038,8 +2048,10 @@ export class LinkHub {
         stream.attempt = 0;
         stream.lastError = null;
         stream.lastCode = null;
-        // Syncs that waited for the host try again now that it answers.
-        for (const [id, state] of this.syncs) if (state.lastError && this.o.store.get(id)?.remote?.name === name) this.schedule(id, 0);
+        // Reconnecting can resolve a connection or sign-in failure, but a local write may still be blocked.
+        for (const [id, state] of this.syncs) {
+          if ((state.lastCode === 'unreachable' || state.lastCode === 'signed_out') && this.o.store.get(id)?.remote?.name === name) void this.syncNow(id);
+        }
         for await (const sse of readSse(response.body!)) {
           const event = parseLinkEvent(sse);
           if (event) await this.handleEvent(name, event);
@@ -2144,8 +2156,7 @@ export class LinkHub {
         const byAgent = /^agent\b/.test(String(event.author ?? ''));
         if (state) for (const path of event.paths ?? []) byAgent ? state.agentPaths.set(path, Date.now() + AGENT_PATH_MS) : state.personPaths.add(path);
         // Pull the current manifest. A replayed event can name a title superseded since it was sent.
-        if (!state) this.track(record.id);
-        await this.syncNow(record.id);
+        await this.syncFromSite(record.id);
         return;
       }
       case 'artifact': {
@@ -2160,10 +2171,7 @@ export class LinkHub {
           );
           return;
         }
-        if (event.title && event.title !== record.title) {
-          if (!this.syncs.has(record.id)) this.track(record.id);
-          await this.syncNow(record.id);
-        }
+        if (event.title && event.title !== record.title) await this.syncFromSite(record.id);
         // The owner changed a page's capabilities on the host (its MCP): they come home, and are the agreed ones.
         if (isRecordValue(event.capabilities) && this.o.needsPages?.(record) === true) {
           const caps = event.capabilities;
