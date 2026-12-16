@@ -224,6 +224,17 @@ OA_FRAME_ANCESTORS=https://portal.example.com
   反向代理额外加的限制也可能拦截嵌入。站点给老浏览器保留 `X-Frame-Options: DENY`，执行 `frame-ancestors` 的
   浏览器以这条指令为准。
 
+### 在门户中列出一个文件夹
+
+如果集成方已经能以登录访客的身份调用作品库 API，可请求
+`GET /api/open-artifacts.artifacts?folder=fld_0123456789`。把示例 ID 换成文件夹地址 `/f/<id>` 里的 ID。
+返回的 `artifacts` 数组只包含访客在这个文件夹和各级子文件夹中能打开的作品。空文件夹返回空数组。
+省略 `folder` 时仍返回常规列表。
+
+文件夹不存在或无权访问都返回 404。ID 为空、格式错误、重复传入或与 `trashed=1` 同用时返回 400。
+门户应提示错误，避免去掉筛选参数后重试。筛选只缩小本次返回的范围，既不授予权限，也不限制访客的其他请求。
+嵌入白名单不会允许跨源读取 API。无法调用 API 的门户可以在新标签页打开 `/f/<id>?list`。
+
 ## 页面类作品
 
 `page` 作品（Agent 写的自由 HTML 页面，带它声明的能力）在站点（Node 或 Cloudflare）上运行时，每个人多用一个主机名，仍在内容源的通配符下：

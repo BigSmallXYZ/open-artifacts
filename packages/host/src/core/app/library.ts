@@ -4,7 +4,18 @@
  * archive as a new artifact (decision 21), the Shell's boot, and Ask (a request into the owner's outbox).
  */
 
-import { ARCHIVE_CONTENT_TYPE, askRequestText, type ArtifactDetail, type AskRequest, type CloudAskAnswer, type UpdateArtifactRequest, type WakeRequestItem } from '@openartifactsai/protocol';
+import {
+  ARCHIVE_CONTENT_TYPE,
+  FOLDER_ERRORS,
+  FOLDER_ID,
+  askRequestText,
+  folderDescendants,
+  type ArtifactDetail,
+  type AskRequest,
+  type CloudAskAnswer,
+  type UpdateArtifactRequest,
+  type WakeRequestItem,
+} from '@openartifactsai/protocol';
 import { renameArtifact } from '../titles.ts';
 import { newArtifactId, purgeArtifact } from '../catalog/catalog.ts';
 import { randomId } from '../crypto.ts';
@@ -51,29 +62,38 @@ export function mayAsk(role: ArtifactRole, artifact: Pick<ArtifactRow, 'settings
  * so the number of queries does not grow with the list. The principal is loaded as the catalog has it now (decision
  * 15); `query` names who the grants are matched against. Without `trashed`, trashed artifacts are left out. Each
  * comes with the library folder it is in (`folderId`) when the person has a role on that folder, else `null`: an
- * artifact shared with them by itself is at their top level.
+ * artifact shared with them by itself is at their top level. With `folder`, only that visible folder and its descendants count.
  */
 export async function artifactsWithRoles(
   ctx: Pick<AppCtx, 'catalog' | 'config' | 'now'> & Partial<Pick<AppCtx, 'access' | 'plugins'>>,
   ref: PrincipalRef,
   query: GrantSubjectQuery,
-  options: { trashed?: boolean } = {},
+  options: { trashed?: boolean; folder?: string } = {},
 ): Promise<Array<{ row: ArtifactRow; role: ArtifactRole; pinned: boolean; shared: boolean; folderId: string | null }>> {
   const now = ctx.now();
   const [listed, principal] = await Promise.all([
-    ctx.catalog.listArtifactsWithAccess(query, { ...options, sharing: { config: ctx.config, at: now.toISOString() } }),
+    ctx.catalog.listArtifactsWithAccess(query, { trashed: options.trashed, sharing: { config: ctx.config, at: now.toISOString() } }),
     loadPrincipal(ctx.catalog, ctx.config, ref, { groupsOf: (id) => ctx.catalog.userGroups(id) }),
   ]);
   if (!principal) return [];
+  // Check the root even for an empty result. A share on an artifact alone never reveals its folder.
+  const folderRole = folderRoles(principal, listed.folders, ctx.config, now);
+  let subtree: Set<string> | undefined;
+  if (options.folder !== undefined) {
+    if (!folderRole(options.folder).role) throw httpError(FOLDER_ERRORS.notFound, 'No such folder, or it is not shared with you.', { status: 404 });
+    subtree = folderDescendants(listed.folders.folders, options.folder).add(options.folder);
+  }
+
   // A plugin with `authz.role` may change each role, and one with `authz.artifacts` may add artifacts: one more
-  // read for the access generation and one for the added rows, whatever the list's length.
+  // read for the access generation and one for the added rows, whatever the list's length. All artifacts of a
+  // visible folder are already candidates, so plugin additions can only contribute to the unfiltered list.
   const access = ctx.access?.hasPluginRoles ? ctx.access : undefined;
   const rows: Array<ArtifactRow & { shared: boolean; folderId?: string | null }> = [...listed.rows];
   let generation = 1;
   if (ctx.plugins || access) {
     const [stamp, extra] = await Promise.all([
       access ? ctx.catalog.accessStamp() : undefined,
-      ctx.plugins?.hasArtifactsHook && !options.trashed ? ctx.plugins.extraArtifacts(principal) : [],
+      ctx.plugins?.hasArtifactsHook && !options.trashed && !subtree ? ctx.plugins.extraArtifacts(principal) : [],
     ]);
     if (stamp) generation = stamp.generation;
     const listedIds = new Set(rows.map((row) => row.id));
@@ -82,14 +102,13 @@ export async function artifactsWithRoles(
       for (const row of (await ctx.catalog.getArtifacts(missing)).values()) rows.push({ ...row, shared: true }); // a plugin shares it
     }
   }
-  // The person's role on each folder, worked out once a folder from the same read.
-  const folderRole = folderRoles(principal, listed.folders, ctx.config, now);
   const out: Array<{ row: ArtifactRow; role: ArtifactRole; pinned: boolean; shared: boolean; folderId: string | null }> = [];
   for (const { shared, folderId: filedIn, ...row } of rows) {
+    const folder = filedIn ? folderRole(filedIn) : null;
+    if (subtree && (!filedIn || !subtree.has(filedIn) || !folder?.role)) continue;
     // Shared through a link the person opened (decision 20): only while that link still works.
     const userLinks = listed.guests.filter((guest) => guest.artifactId === row.id).map((guest) => guest.linkId);
     const links = userLinks.length > 0 ? listed.links.filter((link) => link.artifactId === row.id) : [];
-    const folder = filedIn ? folderRole(filedIn) : null;
     const hostRole = effectiveRole(principal, row, listed.grants, ctx.config, { links, userLinks, now, folder });
     if (!options.trashed && row.trashedAt !== null) continue;
     const role = access ? await access.pluginRole(principal, row, hostRole ?? null, generation) : hostRole;
@@ -104,9 +123,15 @@ export async function artifactsWithRoles(
 export function libraryRoutes(router: Router<AppCtx>): void {
   router.get('/api/open-artifacts.artifacts', async (request, ctx) => {
     const { auth, person } = await signedIn(request, ctx);
-    const trashed = new URL(request.url).searchParams.get('trashed') === '1';
+    const params = new URL(request.url).searchParams;
+    const [folder, ...extra] = params.getAll('folder');
+    if (folder !== undefined) {
+      if (extra.length || !FOLDER_ID.test(folder)) throw invalid('Provide one folder id (folder=fld_...).');
+      if (params.getAll('trashed').includes('1')) throw invalid('A folder filter cannot be used with trashed=1.');
+    }
+    const trashed = params.get('trashed') === '1';
     const query = { id: person.id, email: person.email ?? null, emailVerified: person.emailVerified === true, ...(person.groups ? { groups: person.groups } : {}) };
-    const artifacts = (await artifactsWithRoles(ctx, principalRef(auth.principal), query, { trashed })).map(({ row, role, pinned, shared, folderId }) => artifactView(ctx, row, role, { pinned, shared, folderId }));
+    const artifacts = (await artifactsWithRoles(ctx, principalRef(auth.principal), query, { trashed, folder })).map(({ row, role, pinned, shared, folderId }) => artifactView(ctx, row, role, { pinned, shared, folderId }));
     const headers = auth.setCookie ? { 'set-cookie': auth.setCookie } : undefined;
     return json({ artifacts }, headers ? { headers } : {});
   });

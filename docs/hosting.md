@@ -263,6 +263,19 @@ and keep a link beside it for anyone who needs to sign in or open the full site.
   the frame. The site keeps `X-Frame-Options: DENY` for older browsers. Browsers enforcing `frame-ancestors` use
   that directive instead.
 
+### Listing a folder in a portal
+
+If your integration can already call the Library API as the signed-in visitor, use
+`GET /api/open-artifacts.artifacts?folder=fld_0123456789`. Replace the example ID with the one from the folder's
+`/f/<id>` address. The usual `artifacts` array contains only the works the visitor can open in that folder and its
+subfolders. An empty folder returns an empty array. Leave out `folder` to request the ordinary list.
+
+A missing or inaccessible folder returns 404. An empty, malformed or repeated ID, or combining the filter with
+`trashed=1`, returns 400. Handle the error in the portal without retrying an unfiltered request.
+Filtering limits this response only. It grants no permissions and does not restrict other calls the visitor can make.
+The embedding allowlist does not enable cross-origin API reads. A portal without API access can link to
+`/f/<id>?list` in a new tab.
+
 ## Page artifacts
 
 A `page` artifact (a free HTML page an agent wrote, with the capabilities it declares) runs on a site (Node or
