@@ -311,7 +311,7 @@ made with it is still needed.
 | `OA_INTERNAL_BIND` | `127.0.0.1` | Where the internal listener listens. Compose sets `0.0.0.0` inside its private network. |
 | `OA_ASSETS_DIR` | the checkout's `dist/server` | The built editors, Shell and `support.js`. |
 | `OA_UI_DIR` | the checkout's `dist/daemon` | The built Shell and home pages. |
-| `OA_TYPES_DIR` | the checkout's `artifact-types` | Each type's `artifact-type.json` and `SKILL.md`, which the MCP tools describe to agents; its `page` folder is the page type the host runs. |
+| `OA_TYPES_DIR` | the checkout's `artifact-types` | The host reads each type's `artifact-type.json`, `SKILL.md` and optional `reference/` files here for remote MCP. The `page` folder supplies the page runtime. |
 | `OA_PAGE_NETWORK` | `self` | What a `page` artifact may fetch: `self` (its own origin only) or `https` (any https origin too). |
 | `OA_PAGE_CDN_ORIGINS` | none | https origins, comma-separated, a `page` artifact may load scripts, stylesheets and fonts from (a CDN), without being able to fetch from them. |
 | `OA_TYPES_PUBLISH` | `admins` | Who may publish a type to the site: `admins`, `members` or `off`. Always `off` with `OA_CONTENT_SAME_SITE=true`. Published types live in `<OA_DATA_DIR>/types/<uid>/<version>/`; their pages fetch only what their manifest's `openArtifacts.network` lists. |

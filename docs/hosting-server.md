@@ -150,6 +150,9 @@ docker compose up -d --build
 **Expect:** two services, `host` and `caddy`. Caddy starts once `host` is healthy (its health check calls
 `/__open-artifacts/health` every 30 s).
 
+The image includes the built-in types' `reference/` folders. Agents can read the files named in the type instructions
+[over remote MCP](connecting-agents.md#remote-mcp) without a separate volume.
+
 **Check:**
 
 ```bash

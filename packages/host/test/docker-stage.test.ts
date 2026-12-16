@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { readMcpTypes } from '../src/node/mcp.ts';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const MAIN = join(REPO, 'packages/host/src/node/main.ts');
@@ -120,7 +121,7 @@ test('stage.sh copies every workspace package the host imports (and host-plugin,
   for (const folder of listed) assert.ok(existsSync(join(REPO, 'packages', folder, 'package.json')), `PACKAGES names packages/${folder}, which is not a workspace`);
 });
 
-test('Dockerfile and stage.sh include frame-host client and artifact-types/page/artifact-type', () => {
+test('Dockerfile and stage.sh include the frame client, page assets and type references for remote MCP', () => {
   const dockerfile = readFileSync(join(REPO, 'Dockerfile'), 'utf8');
   assert.match(dockerfile, /--only\s+frame\b/, 'Dockerfile must build frame-host client');
   assert.match(dockerfile, /dist\/daemon\/frame-host\/client\/shell\.html/, 'Dockerfile must verify built frame-host client');
@@ -137,6 +138,15 @@ test('Dockerfile and stage.sh include frame-host client and artifact-types/page/
         assert.ok(existsSync(join(out, 'dist/daemon/frame-host/client', file)), `missing staged frame-host client file: ${file}`);
       }
       assert.ok(existsSync(join(out, 'artifact-types/page/artifact-type/reference/capabilities.md')), 'missing staged artifact-types/page/artifact-type');
+
+      const source = readMcpTypes(join(REPO, 'artifact-types'));
+      const image = readMcpTypes(join(out, 'artifact-types'));
+      assert.ok(image.reference!('design', 'reference/canvas.md'), 'remote MCP can read the canvas guide named by Design');
+      for (const { id } of source.list()) {
+        const paths = source.references!(id);
+        assert.deepEqual(image.references!(id), paths, id);
+        for (const path of paths) assert.equal(image.reference!(id, path), source.reference!(id, path), `${id} ${path}`);
+      }
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

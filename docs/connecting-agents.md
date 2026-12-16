@@ -584,6 +584,10 @@ shared with others changes who can open the artifact, so it is refused (`not_gra
 **Move to** on the site ([Folders on a site](library.md#folders-on-a-site)). The agent does not make, rename, delete or
 share folders there.
 
+When a built-in type's instructions name a file under `reference/`, read it with that type's `type_url`.
+For example, the Design canvas guide is available through
+`Artifact {action: "read", type_url: "open-artifacts://type/design", path: "reference/canvas.md"}`.
+
 Types people published to the site: `Artifact {action: "list", scope: "types"}` and `quickstart` show the ones the
 person may list beside the built-in types, each with `source: "site"`, `published_by`, its `version` and a
 `third_party_notice`; `publish` with its `type_url` makes an artifact of one, with its `SKILL.md` as instructions after

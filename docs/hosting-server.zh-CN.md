@@ -139,6 +139,8 @@ docker compose up -d --build
 
 **预期：** 两个服务，`host` 和 `caddy`。`host` 健康之后 Caddy 才启动（健康检查每 30 秒访问一次 `/__open-artifacts/health`）。
 
+镜像里包含内置类型的 `reference/` 目录。Agent 可以[通过远程 MCP](connecting-agents.zh-CN.md#远程-mcp) 读取类型说明中提到的文件，无需另挂数据卷。
+
 **检查：**
 
 ```bash
