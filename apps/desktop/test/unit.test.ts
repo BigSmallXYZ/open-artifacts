@@ -38,7 +38,7 @@ import {
   startsBlank,
 } from '../src/library.ts';
 import { SETTINGS_ROUTES, type SettingsRoute } from '@openartifactsai/library-page/library';
-import { OriginAllowlist, decide, decideServer, externalTarget, serverSubframeAllowed, shellArtifactId, subframeAllowed } from '../src/navigation.ts';
+import { OriginAllowlist, decide, decideServer, externalTarget, serverSubframeAllowed, shellArtifactId, siteSignIn, subframeAllowed } from '../src/navigation.ts';
 import { daemonEnv, daemonOnDefaultPort, resolveProfile } from '../src/profile.ts';
 import { Servers, serverAddress, suggestName } from '../src/servers.ts';
 import { Settings, chromiumLang } from '../src/settings.ts';
@@ -344,6 +344,34 @@ describe('navigation: the sites this computer is connected to', () => {
     assert.deepEqual(decideServer('https://accounts.example.net/login', { allowlist }), { action: 'external', url: 'https://accounts.example.net/login' });
     assert.deepEqual(decideServer('file:///etc/passwd', { allowlist }), { action: 'block' });
     assert.deepEqual(decideServer('javascript:alert(1)', { allowlist }), { action: 'block' });
+  });
+
+  it('the browser gets a fresh site sign-in with just the return path', () => {
+    const origin = 'https://oa.example.com';
+    for (const id of ['github', 'oidc:work', 'plugin%3Acorp-sso']) {
+      const start = `${origin}/auth/${id}/start`;
+      assert.deepEqual(siteSignIn(`${start}?state=old&return_to=%2Fa%2Fart_1&code=secret#key`, allowlist), {
+        browser: `${origin}/auth/sign-in?return_to=%2Fa%2Fart_1`,
+        choose: `${origin}/auth/sign-in?choose=1&return_to=%2Fa%2Fart_1`,
+      });
+    }
+    const pending = siteSignIn(`${origin}/auth/plugin:demo/start`, allowlist);
+    assert.ok(pending);
+    assert.equal(siteSignIn(`${origin}/sso`, allowlist, pending), pending);
+    assert.equal(siteSignIn(`${origin}/auth/plugin:demo/callback`, allowlist, pending), null);
+    assert.equal(siteSignIn('http://localhost:5100/sso', allowlist, pending), null);
+    for (const path of ['https://example.org/', '//example.org', '/a/..//example.org', '/\\example.org']) {
+      assert.equal(siteSignIn(`${origin}/auth/github/start?return_to=${encodeURIComponent(path)}`, allowlist)?.browser, `${origin}/auth/sign-in`);
+    }
+    for (const address of [
+      'https://other.example.com/auth/github/start',
+      'http://127.0.0.1:4891/auth/github/start',
+      `${origin}/auth/github/callback`,
+      `${origin}/auth/oidc%3Acorp%2Fother/start`,
+      `${origin}/news`,
+    ]) {
+      assert.equal(siteSignIn(address, allowlist), null);
+    }
   });
 
   it("a site's subframes: its own and the web (its CSP decides), never this computer's pages", () => {

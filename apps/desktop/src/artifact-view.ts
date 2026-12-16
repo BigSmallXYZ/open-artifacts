@@ -47,7 +47,7 @@ export interface SiteNavigationOptions {
  */
 import { embedArtifact } from '@openartifactsai/harness-kit/embed';
 import { WebContentsView, nativeTheme } from 'electron';
-import { decide, decideServer, httpish, serverSubframeAllowed, subframeAllowed } from './navigation.ts';
+import { decide, decideServer, httpish, serverSubframeAllowed, siteSignIn, subframeAllowed } from './navigation.ts';
 
 /** The views' own storage: nothing the window keeps (or a page sets) is shared with it. */
 export const PARTITION = 'persist:open-artifacts-pages';
@@ -257,20 +257,38 @@ export function guardSiteNavigation(
   contents: WebContents,
   { allowlist, live, onLocal, onHome, external, onLoaded, onFailed, onGone, log }: SiteNavigationOptions,
 ) {
-  const onTop = (event: Electron.Event & { url?: string }, legacyUrl: string) => {
-    const url = event.url ?? legacyUrl;
+  // With one sign-in method the site can redirect through /start before the first page commits.
+  // Follow only that main-frame redirect chain. A click or a new load starts another chain.
+  let signIn: ReturnType<typeof siteSignIn> = null;
+  let loadingChoices = false;
+  contents.on('did-start-navigation', (event) => {
+    if (event.isMainFrame) signIn = siteSignIn(event.url, allowlist);
+  });
+  const onTop = (event: Electron.Event, url: string, redirect: boolean) => {
     const verdict = decideServer(url, { allowlist });
-    if (verdict.action === 'allow') return;
+    if (verdict.action === 'allow') {
+      if (redirect) signIn = siteSignIn(url, allowlist, signIn);
+      return;
+    }
     event.preventDefault();
     if (verdict.action === 'open-tab') onLocal(verdict.id);
     else if (verdict.action === 'home') onHome();
-    else if (verdict.action === 'external') external(verdict.url);
-    else log(`blocked navigation to ${url}`);
+    else if (verdict.action === 'external') {
+      if (!live()) return;
+      if (!redirect || !signIn || !allowlist.serverOf(signIn.browser)) return external(verdict.url);
+      if (loadingChoices) return; // A site ignoring choose=1 must not start another round.
+      external(signIn.browser);
+      if (contents.getURL()) return onLoaded();
+      // The first navigation was cancelled. Show the site's sign-in choices instead of an empty tab.
+      loadingChoices = true;
+      void contents.loadURL(signIn.choose)
+        .catch(() => {}) // did-fail-load reports a failed page.
+        .finally(() => { loadingChoices = false; });
+    } else log(`blocked navigation to ${url}`);
   };
-  contents.on('will-navigate', onTop);
-  contents.on('will-redirect', (event, legacyUrl) => {
-    if (event.isMainFrame === false) return;
-    onTop(event, legacyUrl);
+  contents.on('will-navigate', (event) => onTop(event, event.url, false));
+  contents.on('will-redirect', (event) => {
+    if (event.isMainFrame) onTop(event, event.url, true);
   });
   guardSubframes(contents, (url) => serverSubframeAllowed(url, allowlist), log);
   contents.setWindowOpenHandler(({ url }) => {

@@ -233,6 +233,52 @@ describe('navigation in a tab', () => {
     );
   });
 
+  it('a site sign-in that leaves the site starts afresh in the browser and leaves a usable tab', T, async () => {
+    const provider = 'https://accounts.example.net/authorize';
+    const path = '/a/art_1?view=compact';
+    const back = encodeURIComponent(path);
+    const server = createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      const redirect = (location: string) => res.writeHead(303, { location }).end();
+      if (url.pathname === '/') return redirect(`/auth/sign-in?return_to=${back}`);
+      if (url.pathname === '/auth/sign-in' && !url.searchParams.has('choose')) return redirect(`/auth/oidc%3Awork/start?return_to=${back}`);
+      if (url.pathname === '/auth/plugin%3Ademo/start') return redirect('/sso');
+      if (url.pathname === '/sso' || url.pathname.endsWith('/start')) return redirect(`${provider}?state=view-only`);
+      if (url.pathname === '/news') return redirect('https://example.org/news');
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(`<!doctype html><a href="/auth/plugin%3Ademo/start?return_to=${back}">Continue</a>`);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const origin = `http://127.0.0.1:${address.port}`;
+    const before = app.lines.length;
+    const external = () => app.lines.slice(before).flatMap((line) => {
+      const match = /\[desktop\] external (.+)/.exec(line);
+      return match ? [match[1]] : [];
+    });
+    try {
+      await app.chrome.evaluate(`desktop.test.probeSite(${JSON.stringify(origin)})`);
+      assert.ok(await until(() => external().length, 10_000));
+      assert.deepEqual(external(), [`${origin}/auth/sign-in`]);
+      const target = await app.cdp.waitTarget((info) => info.type === 'page' && info.url.startsWith(origin));
+      const site = await app.cdp.attach(target.targetId);
+      await site.send('Runtime.enable');
+      assert.ok(await site.waitFor("!!document.querySelector('a')"));
+      assert.equal(await site.evaluate("new URL(location.href).searchParams.get('return_to')"), path);
+      await site.evaluate("document.querySelector('a').click(), true");
+      assert.ok(await until(() => external().length === 2, 10_000));
+      assert.equal(external()[1], `${origin}/auth/sign-in`);
+      await site.evaluate("location.href = '/news', true");
+      assert.ok(await until(() => external().length === 3, 10_000));
+      assert.equal(external()[2], 'https://example.org/news');
+      assert.equal(await site.evaluate('location.pathname'), '/auth/sign-in');
+    } finally {
+      await app.chrome.evaluate("desktop.close('site:probe')");
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it("a site's subframe that redirects to this computer's pages is stopped at the redirect", T, async () => {
     // The site's page may frame its own pages and the web (its CSP decides), not this computer's Open Artifacts pages.
     // An address it may frame answering 302 with one of those is stopped there, as a direct frame of it would be.
