@@ -386,6 +386,9 @@ the 10 minutes are over), so the same cookie and callback sent again, or two sen
 built-in OIDC and GitHub sign-ins record nothing: their provider's authorization code is single use. `start` and
 `finish` get the sign-in page's language (`language`: `en` or `zh-CN`) for a `{reject}` sentence in it.
 
+**Directory removal.** A session from `auth.signIn` can renew without another directory check.
+Only `auth.authenticate` sessions use `auth.recheck`. See [how a plugin can end sessions and revoke tokens](../../docs/plugins.md#when-someone-leaves-your-directory).
+
 ## Accounts and sharing
 
 The artifact detail response includes `permissions.ask` and `permissions.export` for the caller. Refresh them

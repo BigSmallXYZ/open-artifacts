@@ -438,6 +438,8 @@ agent reads of a comment with marks is in [Connecting agents](connecting-agents.
   are recognised by one (`auth.authenticate`). A site with `OA_AUTH=[]` and no running plugin that does either would
   let nobody in, so it refuses to start (on Cloudflare every request answers "Open Artifacts is not configured:
   OA_AUTH: …").
+- **When someone leaves your directory**, an `auth.signIn` session can still renew. The sign-in plugin can
+  [end existing sessions and revoke agent tokens](plugins.md#when-someone-leaves-your-directory).
 - **Straight to the one way in.** When the site has exactly one sign-in method and it sends people elsewhere (one OIDC
   or GitHub provider, or one plugin's button), its sign-in page goes straight there and comes back to where the person
   was going. `/auth/sign-in?choose=1` shows the page anyway. A sign-in that fails lands on the sign-in page with the

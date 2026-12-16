@@ -22,7 +22,8 @@
 | --- | --- | --- |
 | 用公司账号登录（代理加的请求头、你们的 JWT Cookie、你们的 SSO） | `auth.authenticate`、`auth.signIn` | `header-auth.mjs`、`company-jwt.mjs` |
 | 一个跳到你们自己登录页的“使用……登录”按钮，用你们自己的话拒绝已关闭的账号；`OA_AUTH=[]` 时它是唯一的登录方式 | 带 `state: true` 的 `auth.signIn`、`{reject}` | `hosted-login.mjs` |
-| 执行账号关闭或套餐限额（结束某人的会话、数他拥有多少作品） | `ctx.host.users.endSessions`、`ctx.host.usage` | `plan-limits.mjs`（`freeArtifacts`） |
+| 从外部目录移除用户后结束会话 | `ctx.host.users.bySubject`、`ctx.host.users.endSessions` | [目录移除示例](#从外部目录移除用户) |
+| 按套餐限额统计作品数量 | `ctx.host.usage` | `plan-limits.mjs`（`freeArtifacts`） |
 | 任何方式登录后补上所在组，或者拒绝某些人 | `auth.identity` | `company-jwt.mjs`（拒绝不在名单里的部门） |
 | 权限来自你自己的服务 | `authz.role` | `http-authz.mjs` |
 | 权限来自设置里的一张表（“设计组能编辑所有作品”） | `authz.role` | `static-groups.mjs`、`company-jwt.mjs` |
@@ -1138,7 +1139,7 @@ export default {
 | `ctx.host.supports(name)` | 这个站点是否有某个钩子、事件或受守卫操作（`'on.share.invited'`、`'guard.agent.ask'`）、某个 `ctx` 成员（`'ctx.host.usage'`），或钩子的某个部分（`'auth.signIn.state'`、`'auth.signIn.reject'`、`'auth.signIn.language'`）。 |
 | `ctx.host.users.get(id)`、`.findByEmail(email)` | 一个用户 `{id, name, email, emailVerified, avatar, siteRole, createdAt, disabled}`，或 null。 |
 | `ctx.host.users.bySubject(provider, subject)` | 某个登录方式的账号绑定到的用户（`provider`：你的是 `plugin:<id>`，还有 `oidc:<id>`、`github` 等），或 null。 |
-| `ctx.host.users.endSessions(userId)` | 一次结束这个用户的所有会话和 Agent 令牌（已连接的电脑、MCP 客户端），以你的插件为操作者记入审计日志 `user.sessions_ended`：返回 `{sessions, tokens}`，各结束了多少。账号还在，这个人可以再登录，除非你的 `auth.identity` 拒绝他：插件就是用这两样来执行账号关闭的。它不会关掉这个人已经打开的页面：这些页面的页面令牌在重新询问角色之前仍然有效。要让已打开的页面也失去角色，在你的 `authz.role` 里对这个人回答没有角色（`null`），并调用 `ctx.host.access.invalidate()`，这样现在打开着的页面会马上重新检查。 |
+| `ctx.host.users.endSessions(userId)` | 结束该站点账号的全部浏览器会话并撤销全部 Agent 令牌。返回数量 `{sessions, tokens}`，审计日志 `user.sessions_ended` 记录操作插件。如何处理新登录和已打开的页面，见[从外部目录移除用户](#从外部目录移除用户)。 |
 | `ctx.host.usage(userId)` | 这个用户拥有什么：`{artifacts, bytes}`，`artifacts` 只数不在回收站里的。`bytes` 是 null：站点不记录作品的大小（也不会为此去列存储）。 |
 | `ctx.host.artifacts.get(id)` | 一个作品，或 null。 |
 | `ctx.host.artifacts.list({owner?, after?, limit?})` | 站点上不在回收站里的作品，按 id 分页：`{artifacts: [{id, title, type, owner, updatedAt}], next}`（把 `next` 作为 `after` 传入；最后一页是 null）。`limit` 默认 50，最多 200。适合小站点：用它算出来的结果存进 `ctx.kv`，不要每个请求都列一遍。 |
@@ -1176,12 +1177,35 @@ validate(config) {                          // optional, synchronous
 - `OA_OWNERS` 里的地址无论用哪种方式登录都是站点管理员。
 - `auth.identity` 可以加组、改名字，但不能改 `subject`：改了 subject 会导致登录被拒绝。
 - 组存成 `plugin:<id>:<group>`；`authz.role` 看到的、分享时用来指定组的，都是这个形式。
-- `auth.authenticate` 的答复会变成一个会话（30 天，或直到退出登录），之后这个会话的每个请求都会再问插件：同一个
-  `subject` 保留会话，换了身份就结束它并让新的人登录，`null` 或什么都不返回就结束它。插件抛出异常或超时，这一个请求按
-  匿名处理，会话保留。在 `auth` 里写 `recheck: false`，就只在没有会话时才问插件，会话也不再跟着上游变化。组和名字在会话
-  开始时读取。
+- 浏览器会话从站点上次记录使用的时间起算，30 天后到期。站点每小时最多续期一次，持续使用的会话可以超过 30 天。
+- 对于 `auth.authenticate` 创建的会话，站点默认在每次请求时再次调用它。`subject` 相同就保留会话，换了身份就用新身份登录，
+  返回 `null` 或不返回值就结束会话。插件抛出异常或超时时，站点将这次请求视为匿名请求，保留会话。
+  设置 `auth.recheck: false` 后，站点只在没有会话时才问插件。组和名字在会话开始时读取。
 - `authenticate` 认出、但站点拒绝的人（站点的注册规则、插件的 `auth.identity`）会被告知原因：打开页面看到登录页，API 得到
   401 `sign_in_refused` 和原因。其他登录方式照常能用。
+
+### 从外部目录移除用户
+
+`auth.signIn` 只在登录时核验身份。站点给会话续期时不会再调用 `finish`。`auth.recheck` 只适用于 `auth.authenticate`。
+站点没有内置的管理员操作来停用其他账号或让他人退出登录。`POST /api/open-artifacts.auth.sessions.revoke` 只能结束调用者自己的会话。
+
+如果目录能发送移除通知，在[插件路由](#路由)里先验证通知签名。若由管理员手动触发，使用同源 POST 路由，
+并检查 `principal.kind === 'user'` 和 `principal.siteRole === 'admin'` 两个条件都成立。
+在登录插件里，用 `finish` 当初返回的稳定标识 `subject` 查找用户。
+
+```js
+const user = await ctx.host.users.bySubject('plugin:' + ctx.plugin.id, subject);
+if (user) await ctx.host.users.endSessions(user.id);
+```
+
+若由另一个插件处理通知，查询时要指定登录插件的提供方（`plugin:<id>`）。找不到绑定时返回 `null`。
+`endSessions` 会结束该站点账号的所有浏览器会话，包括通过其他方式登录的会话，并撤销该账号的 Link 和 MCP 令牌。
+可在审计日志 `user.sessions_ended` 里核对数量。
+
+- **新登录。** 站点账号仍然保留。在 `auth.signIn.finish` 中拒绝已移除的身份。若还有其他方式能登录同一账号，
+  也要一并检查，例如用 `auth.identity` 拒绝登录。
+- **已打开的作品。** 结束会话后，已打开页面的角色仍然有效。要收回访问权限，让 `authz.role` 对该用户返回 `null`，
+  确保后续插件保留这一结果，再调用 `ctx.host.access.invalidate()` 通知已打开的页面重新检查。单独清缓存不会改变授权。
 
 ### 角色和缓存
 
@@ -1294,9 +1318,7 @@ test('the service makes Ann an editor', async () => {
   列表文件写入时只有所有者可读，但它终究是个文件。
 - **权限检查出错即关闭。** 权限服务挂了，大家都会被挡在外面，所有者也不例外；他们会看到权限检查没能完成，审计日志里的
   `plugin.failed` 说明原因。像监控站点一样监控它；要先让大家进来，就把插件停掉（见[插件出错时](#插件出错时)）。
-- **会话跟着上游登录走。** 插件的 `auth.authenticate` 建立的会话每个请求都会核对：退出公司账号、同一个浏览器换了人，都会
-  结束它。站点自己的登录方式建立的会话（以及 `recheck: false` 的插件）持续 30 天或直到在站点上退出登录；有人离职时，也在
-  站点上停用他的账户。
+- **有人离职时**，请[结束会话](#从外部目录移除用户)并拒绝新登录。只从 `auth.signIn` 使用的目录里移除用户，已有会话仍可续期。
 - 启用插件前，先**检查哪些信息会离开站点**。权限插件会把每个人的邮箱、所在组和作品标题发给它的服务。事件插件可能转发标题、
   地址、请求正文，订阅 `agent.comments_queued` 时还可能转发评论和标记。
 - **审计记录**包括登录、拒绝登录（`auth.sign_in_refused`）、插件出错（`plugin.failed`）、守卫拒绝（`plugin.denied`），

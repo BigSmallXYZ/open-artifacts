@@ -164,6 +164,9 @@ audit: connecting the site work (https://artifacts.example.com), asked by the op
 link: signed in to work (https://artifacts.example.com) as Owner
 ```
 
+站点插件对你的账号调用 [`endSessions`](plugins.zh-CN.md#从外部目录移除用户) 时，站点也会撤销已连接电脑和 MCP 客户端的令牌。
+恢复访问权限后，需要重新连接。
+
 **移除站点：**
 
 ```bash

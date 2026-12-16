@@ -354,6 +354,7 @@ Agent 读到的带标注评论是什么样，见[连接电脑和 Agent](connecti
   `OA_AUTH=[]` 关掉所有内置登录方式，owner key 也在内（这时不需要 `OA_OWNER_KEY`，它的路由也不存在）：人们只能通过插件的
   登录按钮（`auth.signIn`）登录，或由插件认出（`auth.authenticate`）。设了 `OA_AUTH=[]` 却没有一个运行中的插件做这两件事之一，
   站点就谁也进不去，所以它拒绝启动（在 Cloudflare 上每个请求都回答 "Open Artifacts is not configured: OA_AUTH: …"）。
+- **从外部目录移除用户后**，`auth.signIn` 创建的会话仍可续期。登录插件可以[结束已有会话并撤销 Agent 令牌](plugins.zh-CN.md#从外部目录移除用户)。
 - **只有一种登录方式时直接跳过去。** 站点恰好只有一种登录方式、并且它要把人送到别处（一个 OIDC 或 GitHub 提供方，或者一个插件的
   按钮）时，登录页直接跳到那里，登录完回到这人原本要去的地方。`/auth/sign-in?choose=1` 仍然显示登录页。登录失败时落在登录页上，
   写明原因并给一个“再试一次”按钮，不会再自动跳一轮。
