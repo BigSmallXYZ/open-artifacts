@@ -29,7 +29,9 @@
  *   while no adapter declared any, any parent is taken as before but gets no
  *   prompt or comment text, links or saved files (`toHostMessage`). A Shell
  *   opened as a top-level view (`?oa_view=<ticket>`, no parent) speaks the
- *   same protocol through the daemon instead (`view-channel.ts`).
+ *   same protocol through the daemon instead (`view-channel.ts`);
+ * - **portal**, one way: a site's artifact tells the listed portal that frames it which artifact it shows
+ *   (`shell_hello`, to that origin only), and hears nothing from it.
  *
  * The page and the host may be older than the rename (a type server on an older SDK, a host page on an older
  * `harness-kit`): what goes to them carries the envelope under both keys, and what comes with `openArtifact` only is
@@ -62,12 +64,13 @@ import { toast } from '@openartifactsai/ui';
 import { mayComment, roleOf } from '../lib/cloud.ts';
 import { hostsForHellos } from '../lib/host-origins.ts';
 import { t } from '../lib/i18n.ts';
+import { portalTargets } from '../lib/portal.ts';
 import { call as brokerCall, setSavedFileListener, want as brokerWant, type PagePost } from './broker.ts';
 import { browserClipboard, createClipboardRelay } from './clipboard.ts';
 import {
   FRAME_READY_FALLBACK_MS, RENAME_TIMEOUT_MS, actionOf, browserAddress, exportRequestId, frameDeniedReason,
   hostOf, hostVerdict, inlineView, normalizeReport, readyOnLoad, renameAnswer, sheetPageFragment, showsComments,
-  savedMessage, toHostMessage, unansweredRename, type ExportEntry, type HostInfo,
+  savedMessage, shownTitle, toHostMessage, unansweredRename, type ExportEntry, type HostInfo,
 } from './model.ts';
 import { acceptsAnchor, gotoCommand, placeOf } from './place.ts';
 import { onSamplePermission } from './sample-permission.ts';
@@ -588,7 +591,7 @@ function onMessage(event: MessageEvent): void {
     if (event.origin === pageOrigin) onPageMessage(message as PageToShell, event);
     return;
   }
-  // A trusted portal can display a site artifact. It is never a host adapter.
+  // A trusted portal can display a site artifact and hears which one (`tellPortal`). It is never a host adapter.
   if (event.source !== window.parent || !embedded || viaView || useShell.getState().boot?.cloud) return;
   if (message.openArtifacts === 'goto') {
     const host = useShell.getState().host;
@@ -641,6 +644,25 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
   event.returnValue = '';
 }
 
+/** Tells the portal that frames a site's artifact which one it shows: on load, and when its title changes. */
+function tellPortal(): () => void {
+  const { boot } = useShell.getState();
+  const portals = embedded ? boot?.cloud?.portals : undefined;
+  if (!boot || !portals) return () => {};
+  // Not every browser has `ancestorOrigins`.
+  const targets = portalTargets(portals, location.ancestorOrigins?.[0]);
+  let told: string | null = null;
+  const tell = (): void => {
+    const title = shownTitle(useShell.getState());
+    if (title === told) return;
+    told = title;
+    const hello: ShellToHost = { openArtifacts: 'shell_hello', version: boot.version, protocol: HOST_PROTOCOL, artifact: boot.url, id: boot.id, title, type: boot.type };
+    for (const origin of targets) window.parent.postMessage(hello, origin);
+  };
+  tell();
+  return useShell.subscribe(tell);
+}
+
 /** Starts both protocols. Call once the boot is known; returns a function that stops them. */
 export function startBridge(): () => void {
   const followPage = (): void => {
@@ -669,6 +691,7 @@ export function startBridge(): () => void {
   const stopView = boot && hello ? startViewChannel(boot.id, { onCommand: onViewCommand, onOpen: () => viewSend(hello) }) : null;
   viaView = stopView !== null;
   if (embedded && hello && !viaView) window.parent.postMessage(withLegacyEnvelope(hello), '*');
+  const stopPortal = tellPortal();
   // Exports the page's server saved: the declared host hears where.
   setSavedFileListener((path) => void toHost({ openArtifacts: 'saved_file', path }));
   // Asks the page what language it is in, for the bar's Translate.
@@ -681,6 +704,7 @@ export function startBridge(): () => void {
   return () => {
     stopSaved();
     stopProbing();
+    stopPortal();
     stopView?.();
     viaView = false;
     setSavedFileListener(null);

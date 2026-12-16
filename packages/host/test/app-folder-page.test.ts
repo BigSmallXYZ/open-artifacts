@@ -124,6 +124,7 @@ test('allowing a portal to frame one artifact never exposes a folder or its read
     const res = await app.fetch(path, { cookie: ada.cookie });
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
+    assert.ok(!(await res.text()).includes('portal.example.com'), 'a page no portal may frame does not name them');
   }
 });
 

@@ -15,3 +15,12 @@ export function goToSite(href: string, cloud: unknown, win: Win = window): void 
   if (inPortal(cloud, win)) win.open(href, '_blank', 'noopener');
   else win.location.assign(href);
 }
+
+/**
+ * The origins to address a message for the portal to: the parent's own when the browser names it and the site lists
+ * it. Otherwise every listed one, and the browser delivers only to the one that matches.
+ */
+export function portalTargets(portals: readonly string[] | undefined, parent: string | undefined): readonly string[] {
+  if (!portals) return [];
+  return parent !== undefined && portals.includes(parent) ? [parent] : portals;
+}

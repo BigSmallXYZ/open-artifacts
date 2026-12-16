@@ -211,7 +211,7 @@ open-artifacts-host: OA_CONTENT_ORIGIN: must be a different site from OA_APP_ORI
 OA_FRAME_ANCESTORS=https://portal.example.com
 ```
 
-**信任范围是整个源。** 名单里每个源下的所有页面都能嵌入访问者有权打开的任意作品。如果门户允许用户自行发布网页，
+**信任范围是整个源。** 名单里每个源下的所有页面都能嵌入访问者有权打开的任意作品，也会得知框架里作品的 id、标题和类型。如果门户允许用户自行发布网页，
 请给嵌入功能使用单独的可信源。访问者保留原有角色。编辑者仍能编辑，评论者仍能评论，所有者仍能分享或删除。
 这个设置不会授予作品访问权。
 
@@ -230,10 +230,29 @@ OA_FRAME_ANCESTORS=https://portal.example.com
   `SameSite=Lax` 会话 Cookie。作品内容继续用独立域名。`OA_CONTENT_SAME_SITE` 与门户嵌入无关。
 - 只有单件作品页面和所需内容能这样加载。作品库、文件夹、登录、通过分享链接加入、OAuth 授权和电脑批准仍在框架外打开。
   作品库和登录的入口会打开新标签页，iframe 设了 `sandbox` 时要加 `allow-popups allow-popups-to-escape-sandbox`。框架里没有关闭按钮。
-  门户不会收到 Shell 消息，也不会获得 API 权限。[本机嵌入协议](integrating/embedding.zh-CN.md)使用本机视图地址。
+  门户不会获得 API 权限，也不能控制页面。[本机嵌入协议](integrating/embedding.zh-CN.md)使用本机视图地址。
 - 即使响应是 200，框架也可能空白。用浏览器检查应用页和编辑器两层的 `frame-ancestors`。所有外层页面的源都要获准。
   反向代理额外加的限制也可能拦截嵌入。站点给老浏览器保留 `X-Frame-Options: DENY`，执行 `frame-ancestors` 的
   浏览器以这条指令为准。
+
+### 跟上框架里的作品
+
+**切换作品**会在框架内换成另一件作品。页面会告诉门户当前是哪一件，门户自己的标题和地址就能跟着变。每次加载作品
+（包括浏览器后退和前进）都发一次 `shell_hello`，标题改了再发一次。消息只发给名单里正在嵌入它的那个源。
+
+```js
+const frame = document.querySelector('iframe');
+addEventListener('message', (event) => {
+  if (event.source !== frame.contentWindow || event.origin !== 'https://artifacts.example.com') return;
+  if (event.data?.openArtifacts !== 'shell_hello') return;
+  const { id, title, type, artifact } = event.data; // artifact：作品在站点上的地址
+  document.title = title;
+  history.replaceState(history.state, '', '/boards/' + id); // 门户自己给它的地址
+});
+```
+
+切换时浏览器历史里已经多了一步，所以用 `replaceState`。不要重设 iframe 的 `src`，否则作品会加载两次。
+站点不接收门户发来的消息，发 `host_hello` 不起作用。
 
 ### 在门户中列出一个文件夹
 

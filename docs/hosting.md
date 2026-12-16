@@ -248,8 +248,8 @@ and restart it (on Cloudflare, set it in the Worker's `vars` and redeploy).
 OA_FRAME_ANCESTORS=https://portal.example.com
 ```
 
-**Trust the entire origin.** Every page on a listed origin can frame any artifact the visitor can open. Use a
-dedicated origin if people can publish their own pages on the portal. The visitor keeps their role. An editor can
+**Trust the entire origin.** Every page on a listed origin can frame any artifact the visitor can open, and is told
+the id, title and type of the artifact in the frame. Use a dedicated origin if people can publish their own pages on the portal. The visitor keeps their role. An editor can
 still edit, a commenter can comment, and an owner can share or delete. The setting grants no access to an artifact.
 
 Sign in and accept any invitation in a separate tab first. Put the artifact's normal `/a/<id>` address in the portal
@@ -270,12 +270,32 @@ and keep a link beside it for anyone who needs to sign in or open the full site.
 - Only individual artifact pages and their content can load this way. The library, folders, sign-in, joining a
   share link, OAuth consent and computer approval stay outside the frame. Links to the library and sign-in open in a
   new tab, so a sandboxed iframe needs `allow-popups allow-popups-to-escape-sandbox`. There is no Close button. A
-  portal gets no Shell messages or API privileges. The [local embedding
+  portal gets no API privileges and cannot control the page. The [local embedding
   protocol](integrating/embedding.md) uses a local view address.
 - A blank frame can still mean a 200 response. Check `frame-ancestors` on both the app and the editor in the
   browser. Every enclosing origin must be allowed. A reverse proxy adding another restrictive policy can block
   the frame. The site keeps `X-Frame-Options: DENY` for older browsers. Browsers enforcing `frame-ancestors` use
   that directive instead.
+
+### Following the artifact in the frame
+
+**Switch artifact** changes the artifact inside the frame. The page tells the portal which one it shows, so the
+portal's own title and address can follow. It sends `shell_hello` each time an artifact loads, Back and Forward
+included, and again when the title changes. The message goes only to the listed origin that frames the page.
+
+```js
+const frame = document.querySelector('iframe');
+addEventListener('message', (event) => {
+  if (event.source !== frame.contentWindow || event.origin !== 'https://artifacts.example.com') return;
+  if (event.data?.openArtifacts !== 'shell_hello') return;
+  const { id, title, type, artifact } = event.data; // artifact: its address on the site
+  document.title = title;
+  history.replaceState(history.state, '', '/boards/' + id); // the portal's own address for it
+});
+```
+
+Use `replaceState`, as the switch already added a step to the browser's history. Don't set the iframe's `src` again,
+which would load the artifact twice. The site takes no messages from the portal, so a `host_hello` has no effect.
 
 ### Listing a folder in a portal
 

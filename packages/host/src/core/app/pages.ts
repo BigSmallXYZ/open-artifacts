@@ -110,6 +110,8 @@ export function pageRoutes(router: Router<AppCtx>): void {
       return noAccessPage(request, seen.principal, path, { checkFailed: seen.checkFailed !== null });
     }
     const boot = await shellBoot(ctx, access.artifact, access.principal, access.role);
+    // Only this page may be framed, so only its boot names the portals.
+    if (boot.cloud && ctx.config.frameAncestors?.length) boot.cloud.portals = [...ctx.config.frameAncestors];
     const html = inlineBoot(await ctx.shellHtml(), SHELL_BOOT_PLACEHOLDER, boot);
     return builtPage(html, ctx.config, id, {
       allowPortal: true,

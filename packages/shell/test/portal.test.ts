@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { goToSite, inPortal } from '../src/lib/portal.ts';
+import { goToSite, inPortal, portalTargets } from '../src/lib/portal.ts';
 
 /** A window, framed or not, that records where it was sent. */
 function windowOf(framed: boolean) {
@@ -31,5 +31,13 @@ describe('a site’s artifact in a portal', () => {
       goToSite('/', boot, win);
       assert.deepEqual(went, ['assign /']);
     }
+  });
+
+  it('tells only the listed portal that frames it', () => {
+    const portals = ['https://portal.example.com', 'https://ops.example.com'];
+    assert.deepEqual(portalTargets(portals, 'https://ops.example.com'), ['https://ops.example.com']);
+    // A browser that does not say who the parent is: each listed origin is named, and the browser drops the others.
+    for (const parent of [undefined, 'null', 'https://other.example.com']) assert.deepEqual(portalTargets(portals, parent), portals);
+    assert.deepEqual(portalTargets(undefined, 'https://ops.example.com'), []);
   });
 });

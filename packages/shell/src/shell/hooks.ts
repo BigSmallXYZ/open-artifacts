@@ -4,7 +4,7 @@ import type { ArtifactRole, ArtifactView, CloudAgentView, ShellCloud } from '@op
 import { cloudAgentBadge, mayAsk, roleOf } from '../lib/cloud.ts';
 import { t } from '../lib/i18n.ts';
 import { useDetailsHost } from './details-host.ts';
-import { agentNameOf, canOpenSession, isWorking, ownerState, type OwnerState } from './model.ts';
+import { agentNameOf, canOpenSession, isWorking, ownerState, shownTitle, type OwnerState } from './model.ts';
 import { useShell } from './store.ts';
 
 /** What the Shell calls the agent: the owner session's app's name for it, else the host's, else the boot's, else "Agent". */
@@ -19,7 +19,7 @@ export function useAgentName(): string {
 export function useTitle(): string {
   // A type server's own Shell: the title its page last saved (`setDetailsHost`), else the boot's.
   const kept = useDetailsHost((state) => state.title);
-  return useShell((state) => (state.boot?.type === 'docs' && state.report.title) || state.artifact?.title || kept || state.boot?.title || '');
+  return useShell((state) => shownTitle(state, kept));
 }
 
 /** The owner session, as the library reports it. */

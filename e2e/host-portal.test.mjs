@@ -31,7 +31,7 @@ describe('individual artifacts in a trusted portal', { skip }, () => {
       res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' });
       res.end(`<!doctype html><link rel="icon" href="data:,"><script>
         window.received = [];
-        addEventListener("message", e => { if (e.origin === ${JSON.stringify(app)}) received.push(e.data?.openArtifacts); });
+        addEventListener("message", e => { if (e.origin === ${JSON.stringify(app)}) received.push(e.data); });
         </script><style>body{font:16px system-ui}iframe{width:100%;height:88vh;border:1px solid #ccc}</style>
         <p>Internal portal</p><iframe src="${src}"></iframe>`);
     });
@@ -119,16 +119,17 @@ describe('individual artifacts in a trusted portal', { skip }, () => {
 
   const titleMenu = `document.querySelector('button[aria-label="Artifact options"]')`;
 
-  it('keeps every role and saves edits without starting the local host protocol', T, async () => {
+  it('keeps every role and saves edits, and takes no orders from the portal', T, async () => {
     for (const [role, comment, edit] of [['owner', 200, 200], ['editor', 200, 200], ['commenter', 200, 403], ['viewer', 403, 403]]) {
       await signIn(role);
       const tab = await browser.load(allowed, { ready: DRAWN, ignore: [/favicon\.ico/] });
       assert.ok((await tab.evaluateAll(DRAWN)).includes(true), 'the editor must draw in the portal');
-      await tab.evaluate(`document.querySelector('iframe').contentWindow.postMessage({openArtifacts:'host_hello', caps:{}, agentName:'Portal'}, ${JSON.stringify(app)})`);
+      await tab.evaluate(`document.querySelector('iframe').contentWindow.postMessage({openArtifacts:'host_hello', caps:{switcher:true, home:true}, agentName:'Portal', theme:{scheme:'dark'}}, ${JSON.stringify(app)})`);
       assert.deepEqual(await abilities(tab), { role, comment, edit });
       if (role === 'editor') assert.equal(await writeNote(tab, 'kept', 'Saved from the portal'), 200);
       if (role === 'viewer') assert.ok(await tab.waitFor(`document.querySelector('[data-wb-id="kept"]')`, 10000));
-      assert.deepEqual(await tab.evaluate('window.received'), []);
+      assert.deepEqual(await tab.evaluate('window.received.map(m => m.openArtifacts)'), ['shell_hello'], 'the site never answers as it does its own app');
+      assert.ok(!(await tab.evaluateAll(`document.documentElement.dataset.theme === 'dark'`)).includes(true));
       await shots(tab, `portal-${role}.png`);
       await tab.close();
     }
@@ -171,13 +172,40 @@ describe('individual artifacts in a trusted portal', { skip }, () => {
     await tab.close();
   });
 
-  it('switches to another artifact inside the portal', T, async () => {
+  // The portal's own title and address stayed on the first artifact: it cannot read where the frame went.
+  it('tells the portal which artifact it shows, after a switch, Back, Forward and a rename', T, async () => {
     await signIn('owner');
     const tab = await browser.load(allowed, { ready: DRAWN, ignore: [/favicon\.ico/] });
     await press(tab, titleMenu, 'the title menu');
     await press(tab, byText('Switch artifact'), 'Switch artifact');
     await press(tab, `[...document.querySelectorAll('[role=menuitem]')].find(e => e.textContent.includes('Pages test'))`, 'the other whiteboard');
-    assert.ok(await found(async () => (await tab.evaluateAll('location.pathname')).includes('/a/' + spare) && (await tab.evaluateAll(DRAWN)).includes(true), 20000));
+    const told = async (id, title) => {
+      const last = () => tab.evaluate('received.at(-1)');
+      await found(async () => ((m) => m?.id === id && m.title === title)(await last()), 15000);
+      const { version, protocol, ...said } = await last();
+      assert.ok(version && protocol);
+      assert.deepEqual(said, { openArtifacts: 'shell_hello', artifact: app + '/a/' + id, id, title, type: 'whiteboard' });
+    };
+    await told(spare, 'Pages test');
+    const go = async by => {
+      const { entries, currentIndex } = await tab.cdp('Page.getNavigationHistory');
+      await tab.cdp('Page.navigateToHistoryEntry', { entryId: entries[currentIndex + by].id });
+    };
+    await go(-1);
+    await told(board, 'Whiteboard element test');
+    await go(1);
+    await told(spare, 'Pages test');
+    assert.equal(await tab.evaluate('received.length'), 4, 'once for each artifact that loaded');
+    assert.ok(await found(async () => (await tab.evaluateAll(DRAWN)).includes(true), 20000));
+    await press(tab, titleMenu, 'the title menu');
+    await press(tab, byText('Rename'), 'Rename');
+    const naming = `(e => e?.matches('input[aria-label="Artifact name"]') && e.selectionEnd > 0)(document.activeElement)`;
+    assert.ok(await found(async () => (await tab.evaluateAll(naming)).includes(true), 10000), 'the name field has the focus');
+    await new Promise(resolve => setTimeout(resolve, 600)); // the closing menu hands the focus back once
+    await tab.type('Team map');
+    await tab.press('Enter');
+    await told(spare, 'Team map');
+    assert.equal(await tab.evaluate('received.length'), 5, 'and once for the new name');
     await tab.close();
   });
 

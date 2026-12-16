@@ -268,6 +268,11 @@ export function hostVerdict(origin: string, hosts: readonly string[] | null): 'd
   return hosts.includes(origin) ? 'declared' : 'refused';
 }
 
+/** The artifact's title as the Shell shows it: a document's own, the library's, `kept` by a type server's Shell, the boot's. */
+export function shownTitle(state: { boot: Pick<ShellBoot, 'type' | 'title'> | null; report: Pick<ChromeReport, 'title'>; artifact: { title: string } | null }, kept?: string | null): string {
+  return (state.boot?.type === 'docs' && state.report.title) || state.artifact?.title || kept || state.boot?.title || '';
+}
+
 /** The host a `host_hello` makes, reduced to its fields; `null` for anything else. */
 export function hostOf(message: unknown, origin: string, declared: boolean, via: HostInfo['via'] = 'frame'): HostInfo | null {
   const hello = hostToShellOf(message);

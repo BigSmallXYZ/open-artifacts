@@ -714,7 +714,8 @@ export type HostToShell =
 export type ShellToHost =
   /**
    * Sent to `*` on load when the Shell is framed; the host answers with `host_hello`. `protocol`: the host protocol
-   * version ({@link HOST_PROTOCOL}).
+   * version ({@link HOST_PROTOCOL}). A site's artifact sends it only to the listed portal that frames it
+   * (`ShellCloud.portals`), again when the title changes, and takes no answer.
    */
   | { openArtifacts: 'shell_hello'; version: string; protocol: number; artifact: string; id: string; title: string; type: string }
   /** The Shell took `host_hello` (sent to the host's origin). */

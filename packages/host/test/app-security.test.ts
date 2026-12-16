@@ -36,7 +36,9 @@ test('a portal can frame just the artifact the visitor may open, with their exis
     if (role !== 'owner') await app.catalog.upsertGrant({ artifactId: board.id, subjectKind: 'user', subject: person.user.id, role, createdBy: owner.user.id });
     const res = await app.fetch(path, { cookie: person.cookie, headers });
     policy(res, 200, `${portal} ${second}`);
-    assert.equal((bootOf(await res.text()) as ShellBoot).cloud?.role, role);
+    const { cloud } = bootOf(await res.text()) as ShellBoot;
+    assert.equal(cloud?.role, role);
+    assert.deepEqual(cloud?.portals, [portal, second], 'the Shell tells these which artifact it shows');
     assert.equal(res.headers.get('cache-control'), 'no-store');
     if (role === 'viewer') {
       await app.catalog.removeGrant(board.id, 'user', person.user.id);

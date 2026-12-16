@@ -1115,6 +1115,11 @@ export interface ShellCloud {
    * Absent: every kind (a host that predates it, or one that allows all three).
    */
   people?: SitePeopleKind[];
+  /**
+   * The portals the site lets frame this artifact's page (`OA_FRAME_ANCESTORS`): the Shell tells the one that does
+   * which artifact it shows (`shell_hello`). Only in the boot of that page; absent when the site lists none.
+   */
+  portals?: string[];
 }
 
 /** {@link ShellCloud.sample}: the site's `OA_SAMPLE` and `OA_SAMPLE_ENDPOINTS`. */
