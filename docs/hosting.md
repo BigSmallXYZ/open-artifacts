@@ -150,10 +150,12 @@ Even with it, the hosts stay apart. The app's host is never a content host nor a
 The guides show how to set it up: [LAN](hosting-lan.md#one-domain-for-both),
 [server](hosting-server.md#one-domain-for-both), [Cloudflare](hosting-cloudflare.md#one-domain-for-both).
 
-**Why is Settings → Types missing?** This mode disables [Page artifacts](#page-artifacts) and
-[published types](#published-types) for everyone, including site admins. **Settings → Types** lists types people
-published to the site, so the section is hidden. This holds even with `OA_TYPES_PUBLISH=admins` or a
-[trusted portal](#embedding-an-artifact-in-a-portal) in `OA_FRAME_ANCESTORS`.
+**Settings → Types** shows site admins a read-only list of the built-in editors on this site. It includes each
+type's name and ID, even on an empty site. Other members have no Types section in this mode.
+
+[Page artifacts](#page-artifacts) and [published types](#published-types) are disabled for everyone, including
+admins. Setting `OA_TYPES_PUBLISH=admins` or allowing a [trusted portal](#embedding-an-artifact-in-a-portal)
+in `OA_FRAME_ANCESTORS` leaves that restriction in place.
 
 To see which built-in types an agent can use, ask it to call `Artifact {action: "list", scope: "types"}` on
 the [site's MCP server](connecting-agents.md#remote-mcp). To run Page artifacts or published types, use a different
@@ -395,9 +397,8 @@ A **Node** site that runs pages also keeps the types people publish to it (`open
   as their publisher's (`third_party_notice`), and makes artifacts of them; a delisted one takes no new artifacts, and
   no MCP tool publishes, changes or unpublishes a type.
 - The Cloudflare host keeps published types too, in D1, with a 16 MiB limit per package
-  ([Published types on Cloudflare](hosting-cloudflare.md#published-types)). It has type pages, Settings → Types and published
-  types in the site's MCP too, while it runs pages (not with `OA_CONTENT_SAME_SITE`); a download there streams the
-  package from D1.
+  ([Published types on Cloudflare](hosting-cloudflare.md#published-types)). When the site runs pages, its published
+  types have type pages and appear in Settings and the site's MCP. Downloads stream from D1.
 
 ## Roles and sharing
 

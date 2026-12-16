@@ -1,6 +1,6 @@
 /**
- * A site's own sections of the library page's Settings tab, drawn with the page's settings blocks: Types (the types
- * published to the site that the person may list, each a link to its page, and whether they may publish here), Member sessions and Trash
+ * A site's own sections of the library page's Settings tab, drawn with the page's settings blocks: Types (the published
+ * catalog or a one-domain site's built-in editors for admins), Default folder, Member sessions and Trash
  * (Restore, and the owner's Delete forever after a confirmation; how long the site keeps it). The models of this browser
  * are the page's shared sections (site-library.ts's `siteSettings`). Every result is a line in its section.
  */
@@ -10,6 +10,7 @@ import {
   SettingsGroup,
   SettingsNote,
   SettingsRow,
+  SettingsTypeIcon,
   SettingsButton,
   usePage,
   type SettingsSectionEntry,
@@ -17,6 +18,7 @@ import {
 import type { LinkSiteType, SiteTypesResult, SiteTypeVisibility } from '@openartifactsai/protocol';
 import { FolderInput, Shapes, ShieldUser, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import type { HomeCloud } from '../../lib/cloud.ts';
 import { ago } from '../../lib/format.ts';
 import { locale, t, type MessageKey } from '../../lib/i18n.ts';
 import { createSiteTypesApi, typePageHref } from '../../lib/site-types.ts';
@@ -66,6 +68,28 @@ function SiteTypeRow({ type }: { type: LinkSiteType }) {
       hint={type.description || undefined}
       detail={<span className="oa-set-hint">{t('siteTypeBy', { name: publisherName(type), when: type.updatedAt ? ago(type.updatedAt) : '' })}</span>}
     />
+  );
+}
+
+/** A one-domain site has no catalog API. Its home page carries just the built-in names and IDs. */
+function BuiltinTypesSection({ types }: { types: NonNullable<HomeCloud['builtinTypes']> }) {
+  return (
+    <SettingsGroup data-home-builtin-types="" title={t('siteBuiltinTypes')}>
+      {types.map(({ id, title }) => (
+        <SettingsRow
+          key={id}
+          data-builtin-type={id}
+          label={
+            <>
+              <SettingsTypeIcon id={id} builtin />
+              {title}
+            </>
+          }
+        >
+          <code className="oa-set-code">{id}</code>
+        </SettingsRow>
+      ))}
+    </SettingsGroup>
   );
 }
 
@@ -190,8 +214,16 @@ const ICON = { size: 16, strokeWidth: 1.6, 'aria-hidden': true } as const;
 export function siteSettingsSections(sections: readonly SiteSection[]): SettingsSectionEntry[] {
   return sections.map((section): SettingsSectionEntry => {
     switch (section) {
-      case 'types':
-        return { id: 'types', label: t('types'), icon: <Shapes {...ICON} />, description: t('siteTypesSub'), render: () => <TypesSection /> };
+      case 'types': {
+        const builtin = homeBoot.cloud?.builtinTypes;
+        return {
+          id: 'types',
+          label: t('types'),
+          icon: <Shapes {...ICON} />,
+          description: t(builtin ? 'siteTypesOneDomain' : 'siteTypesSub'),
+          render: () => (builtin ? <BuiltinTypesSection types={builtin} /> : <TypesSection />),
+        };
+      }
       case 'default-folder':
         return { id: section, label: t('defaultFolder'), icon: <FolderInput {...ICON} />, description: t('defaultFolderSub'), render: () => <DefaultFolder /> };
       case 'member-sessions':

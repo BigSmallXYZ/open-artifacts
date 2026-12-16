@@ -170,7 +170,7 @@ test('while the site runs pages: the type page, the site API with its SKILL.md, 
   }
 });
 
-test('without pages (no frame build, or OA_CONTENT_SAME_SITE): no type page, no site type API, no Types tab', async () => {
+test('without pages there is no published type API or type page, and only one-domain admins get the built-in list', async () => {
   const same = { OA_APP_ORIGIN: 'http://app.oa.localhost:4900', OA_CONTENT_ORIGIN: 'http://{id}.oa.localhost:4900', OA_CONTENT_SAME_SITE: 'true' };
   for (const [name, options] of [['no frames', {}], ['one site', { frames: FRAMES, env: same }]] as const) {
     const app = await makeApp(options);
@@ -185,6 +185,10 @@ test('without pages (no frame build, or OA_CONTENT_SAME_SITE): no type page, no 
         assert.equal((await app.fetch(`${siteTypeApiPath(route)}?id=poll-kit`, { cookie: ada.cookie })).status, 404, `${name}: ${route}`);
       }
       assert.ok(!bootIn(await (await app.fetch('/', { cookie: ada.cookie, headers: nav })).text()).cloud?.siteTypes, name);
+      const admin = await app.person('Admin', 'admin@example.com', { siteRole: 'admin' });
+      const cloud = bootIn(await (await app.fetch('/', { cookie: admin.cookie, headers: nav })).text()).cloud!;
+      assert.equal(cloud.siteTypes, undefined, name);
+      assert.equal(!!cloud.builtinTypes, name === 'one site', name);
     } finally {
       await app.close();
     }

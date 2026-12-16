@@ -134,9 +134,10 @@ opaque part is an HMAC of the signing key over the artifact, the person and the 
 keeps access. See [Page artifacts](../../docs/hosting.md#page-artifacts) for details. `OA_PAGE_NETWORK` sets what
 pages may fetch. `OA_PAGE_CDN_ORIGINS` sets where they may load scripts, stylesheets and fonts from.
 
-With `OA_CONTENT_SAME_SITE=true` the host runs no Page artifacts or published types. Even admins have no **Settings → Types**
-section. Agents can still list the built-in types available to them by calling `Artifact {action: "list", scope: "types"}`
-on the [site's MCP server](../../docs/connecting-agents.md#remote-mcp).
+With `OA_CONTENT_SAME_SITE=true` the host runs no Page artifacts or published types. Only site admins see
+**Settings → Types**. It lists the names and IDs of the host's built-in editors, with no management controls.
+Agents can list the types available to them by calling `Artifact {action: "list", scope: "types"}` on the
+[site's MCP server](../../docs/connecting-agents.md#remote-mcp).
 
 A page that declares `sample` asks a model with
 the viewer's own key, which their browser keeps and calls the endpoint with (`OA_SAMPLE`, `OA_SAMPLE_ENDPOINTS`; see

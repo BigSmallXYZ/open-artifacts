@@ -145,6 +145,7 @@ export async function makeApp(options: FakeOptions = {}): Promise<TestApp> {
     async refreshAccess(id) {
       refreshed.push(id);
     },
+    builtinTypes: () => Object.entries(TYPES).map(([id, title]) => ({ id, title })),
     typeInfo: (type) => (TYPES[type] ? { title: TYPES[type] } : null),
     async archive(id, method) {
       const headers = { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${id}.zip"` };

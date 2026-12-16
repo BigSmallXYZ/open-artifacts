@@ -540,8 +540,8 @@ HTTP 的 MCP）。它以批准它的那个人的身份、带着那个人的角�
 `Artifact {action: "read", type_url: "open-artifacts://type/design", path: "reference/canvas.md"}`。
 
 在站点的 MCP 服务上调用 `Artifact {action: "list", scope: "types"}`，可以查看 Agent 能在本站使用的内置类型。
-[只有一个域名](hosting.zh-CN.md#只有一个域名)时，列表里没有 `page` 和已发布的类型。Node 站点若自定义了
-`OA_TYPES_DIR`，Agent 能用的类型可能比网站能打开的类型少。
+[只有一个域名](hosting.zh-CN.md#只有一个域名)时，列表里没有 `page` 和已发布的类型。站点管理员可以在
+**设置 → 类型**查看本站的内置编辑器。Node 站点若自定义了 `OA_TYPES_DIR`，Agent 能用的类型可能比管理员看到的少。
 
 在运行页面的站点上，列表和 `quickstart` 还会显示这个人能看到的已发布类型。
 每个类型都带 `source: "site"`、`published_by`、`version` 和 `third_party_notice`。用它的 `type_url` 调用 `publish`

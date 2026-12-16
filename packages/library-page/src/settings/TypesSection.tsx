@@ -18,10 +18,10 @@ import { InstallTypeDialog, NewTypeDialog, type InstallOpen } from './TypeDialog
 type Said = { tone: 'success' | 'danger'; text: string } | null;
 
 /** A type's icon: a built-in one's own, a generic one otherwise (no picture is fetched). */
-function TypeGlyph({ type }: { type: TypeView }) {
+export function SettingsTypeIcon({ id, builtin }: { id: string; builtin: boolean }) {
   return (
-    <span className="oa-set-type-icon" style={type.source === 'builtin' ? typeStyle(type.id) : undefined} data-builtin={type.source === 'builtin'}>
-      {type.source === 'builtin' ? <TypeIcon type={type.id} size={16} /> : <Icon d={ICON.types} size={16} />}
+    <span className="oa-set-type-icon" style={builtin ? typeStyle(id) : undefined} data-builtin={builtin}>
+      {builtin ? <TypeIcon type={id} size={16} /> : <Icon d={ICON.types} size={16} />}
     </span>
   );
 }
@@ -51,7 +51,7 @@ function TypeRow({
       className="oa-set-type"
       label={
         <>
-          <TypeGlyph type={type} />
+          <SettingsTypeIcon id={type.id} builtin={type.source === 'builtin'} />
           <span className="oa-set-type-name">
             {type.title}
             <span className="oa-set-muted"> {type.id}</span>

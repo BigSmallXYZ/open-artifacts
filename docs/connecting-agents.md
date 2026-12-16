@@ -611,7 +611,8 @@ For example, the Design canvas guide is available through
 
 Call `Artifact {action: "list", scope: "types"}` on the site's MCP server to see the built-in types available to
 your agent. With [one domain for both](hosting.md#one-domain-for-both), the list omits `page` and all published
-types. On Node, a custom `OA_TYPES_DIR` can give agents a shorter list than the set of editors the site runs.
+types. Site admins can see the built-in editors under **Settings → Types** in this mode. On Node, a custom
+`OA_TYPES_DIR` can give agents a shorter list than the one admins see there.
 
 On a site that runs pages, the list and `quickstart` also show the published types the person can see.
 Each includes `source: "site"`, `published_by`, `version` and `third_party_notice`. Call `publish` with its `type_url`

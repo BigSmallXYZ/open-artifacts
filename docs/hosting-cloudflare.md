@@ -723,9 +723,10 @@ artifact, and an agent on the site's MCP is told that the type's text is its pub
 - **16 MiB per package** (the `.oatype` file). A larger one is refused with `too_large` (413), naming the limit and
   that a Node site takes more, before the body is read whole. Inside it the limits are the Node site's: at most 2000
   files, 16 MiB per file, 64 MiB unpacked.
-- **Type pages, Settings → Types and the site's MCP**, while the site runs pages (never with `OA_CONTENT_SAME_SITE=true`,
-  where it keeps no published types): as on a Node site ([A type's page on a site](custom-types.md#a-types-page-on-a-site)),
-  each type has its page at `/t/<id>` (its publisher, its SKILL.md drawn as text, the install command, and who sees it
+- With [one domain for both](#one-domain-for-both), only admins see **Settings → Types**. It lists the built-in
+  editors in the Worker build. These rows have no type page or publishing controls.
+- **Published types** on a site that runs pages work as on [a Node site](custom-types.md#a-types-page-on-a-site).
+  Each type has its page at `/t/<id>` (its publisher, its SKILL.md drawn as text, the install command, and who sees it
   for its publisher or a site admin to change), the home page's Settings has a Types section, and the app's API has the site type
   routes (`/api/open-artifacts.types`, `.type`, `.types.package`, `.types.update`, `.types.unpublish`). Who sees a type
   is the Node site's rule: `private` answers someone else as an unknown id does, `site` lists it to every member, `link`

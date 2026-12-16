@@ -11,6 +11,7 @@ export {
   type SharedSettingsSection,
 } from './SettingsView.tsx';
 /** A host's own sections use these blocks, so they look like the shared ones. */
+export { SettingsTypeIcon } from './TypesSection.tsx';
 export {
   SettingsButton,
   SettingsGroup,
