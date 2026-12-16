@@ -131,8 +131,14 @@ Add AAAA records as well if the server has IPv6.
 A `page` artifact uses one more name per person under the same wildcard: the artifact's content host serves the inner
 shell at `/page/<page token>/`, and the page itself runs on `art-<id>--<opaque>.oa-content.example.net`, read only. The
 opaque part is an HMAC of the signing key over the artifact, the person and the site epoch; it lasts while the person
-keeps access. `docs/hosting.md` ("Page artifacts") has the details; `OA_PAGE_NETWORK` sets what pages may fetch, `OA_PAGE_CDN_ORIGINS` where they may load scripts, stylesheets and fonts from. With
-`OA_CONTENT_SAME_SITE=true` the host runs no pages and refuses to take one. A page that declares `sample` asks a model with
+keeps access. See [Page artifacts](../../docs/hosting.md#page-artifacts) for details. `OA_PAGE_NETWORK` sets what
+pages may fetch. `OA_PAGE_CDN_ORIGINS` sets where they may load scripts, stylesheets and fonts from.
+
+With `OA_CONTENT_SAME_SITE=true` the host runs no Page artifacts or published types. Even admins have no **Settings → Types**
+section. Agents can still list the built-in types available to them by calling `Artifact {action: "list", scope: "types"}`
+on the [site's MCP server](../../docs/connecting-agents.md#remote-mcp).
+
+A page that declares `sample` asks a model with
 the viewer's own key, which their browser keeps and calls the endpoint with (`OA_SAMPLE`, `OA_SAMPLE_ENDPOINTS`; see
 `docs/hosting.md`, "Pages and editors that ask a model").
 

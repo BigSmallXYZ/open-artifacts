@@ -609,12 +609,16 @@ When a built-in type's instructions name a file under `reference/`, read it with
 For example, the Design canvas guide is available through
 `Artifact {action: "read", type_url: "open-artifacts://type/design", path: "reference/canvas.md"}`.
 
-Types people published to the site: `Artifact {action: "list", scope: "types"}` and `quickstart` show the ones the
-person may list beside the built-in types, each with `source: "site"`, `published_by`, its `version` and a
-`third_party_notice`; `publish` with its `type_url` makes an artifact of one, with its `SKILL.md` as instructions after
-that notice. A delisted type is refused (`not_granted` to its publisher, an unknown type to others). No tool publishes,
-changes or unpublishes a type: the person does that from their computer or the type's page
-([A type's page on a site](custom-types.md#a-types-page-on-a-site)).
+Call `Artifact {action: "list", scope: "types"}` on the site's MCP server to see the built-in types available to
+your agent. With [one domain for both](hosting.md#one-domain-for-both), the list omits `page` and all published
+types. On Node, a custom `OA_TYPES_DIR` can give agents a shorter list than the set of editors the site runs.
+
+On a site that runs pages, the list and `quickstart` also show the published types the person can see.
+Each includes `source: "site"`, `published_by`, `version` and `third_party_notice`. Call `publish` with its `type_url`
+to create an artifact of that type. Its `SKILL.md` follows the notice in the instructions.
+A delisted type is refused (`not_granted` to its publisher, an unknown type to others).
+The site's MCP tools cannot publish, change or unpublish a type. [Publish the package](custom-types.md#publish-to-a-site)
+from your computer. Its publisher or a site admin can manage it on [the type's page](custom-types.md#a-types-page-on-a-site).
 
 Comments and requests sent to the agent reach a remote MCP client in the next tool call that names the artifact, or in
 `ArtifactComments {action: "wait"}`. With the owner's `comments` scope, omit `url` to wait across that owner's

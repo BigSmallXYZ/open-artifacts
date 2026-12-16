@@ -150,6 +150,16 @@ Even with it, the hosts stay apart. The app's host is never a content host nor a
 The guides show how to set it up: [LAN](hosting-lan.md#one-domain-for-both),
 [server](hosting-server.md#one-domain-for-both), [Cloudflare](hosting-cloudflare.md#one-domain-for-both).
 
+**Why is Settings → Types missing?** This mode disables [Page artifacts](#page-artifacts) and
+[published types](#published-types) for everyone, including site admins. **Settings → Types** lists types people
+published to the site, so the section is hidden. This holds even with `OA_TYPES_PUBLISH=admins` or a
+[trusted portal](#embedding-an-artifact-in-a-portal) in `OA_FRAME_ANCESTORS`.
+
+To see which built-in types an agent can use, ask it to call `Artifact {action: "list", scope: "types"}` on
+the [site's MCP server](connecting-agents.md#remote-mcp). To run Page artifacts or published types, use a different
+registrable domain for the content origin and leave `OA_CONTENT_SAME_SITE` unset. Keep the portal and the app on the
+same site for signed-in access.
+
 ### What it weakens, and what the site does about it
 
 Two origins on two sites keep an artifact's page (HTML a person or an agent wrote) away from the app in every way a
@@ -354,10 +364,11 @@ agent apps.
 A **Node** site that runs pages also keeps the types people publish to it (`open-artifacts types publish`, see
 [Publish to a site](custom-types.md#publish-to-a-site)), and runs the artifacts made with them.
 
-- **`OA_TYPES_PUBLISH`**: who may publish a type. `admins` (default: the site admins), `members` (anyone with an
-  account) or `off` (nobody; what is published keeps running). With one domain for both (`OA_CONTENT_SAME_SITE=true`)
-  it is always `off`, since such a site runs no pages. The start-up line `types:` says which is in effect and where
-  they are kept.
+- **`OA_TYPES_PUBLISH`** controls who may publish a type package. Choose `admins` (default), `members` (anyone with
+  an account) or `off` (nobody). On a site that runs pages, even `off` keeps existing types running and lets members
+  create Page artifacts. Node prints the policy and storage location on the `types:` line at startup.
+  With [one domain for both](#one-domain-for-both), the policy is always `off`. Node prints `pages: off` and omits
+  the `types:` line.
 - **Where they are kept**: `<OA_DATA_DIR>/types/<uid>/<version>/`, holding the package as published
   (`package.oatype`) and its files unpacked (`files/`, plain `0644` files), one version per type: a new version
   replaces the old one's folder. The catalog (id, uid, version, publisher, visibility, sha256) is the `types` table of

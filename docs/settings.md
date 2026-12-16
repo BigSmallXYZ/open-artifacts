@@ -300,7 +300,10 @@ sections, each only where it applies: **Types** (the types published to the site
 page), **Models**, **Access & limits** and **Usage** (your model keys kept in this browser, when the site lets viewers
 use their own key), [**Default folder**](library.md#folders-on-a-site) for new artifacts, and **Trash** (Restore, and Delete forever for the owner). Site admins also see
 [**Member sessions**](hosting.md#member-sessions) to sign a member out on all devices. Someone not signed in has no Settings.
-`/#types`, `/#models` and `/#trash`, the site's addresses from before, open those sections.
+The older addresses `/#types`, `/#models` and `/#trash` open the corresponding sections when available.
+
+A site using [one domain for both](hosting.md#one-domain-for-both) hides **Types** even for admins. An agent can list
+the built-in types it can use through the [site's MCP server](connecting-agents.md#remote-mcp).
 
 ## Models, permissions and connectors
 
