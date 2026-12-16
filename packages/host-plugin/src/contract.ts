@@ -44,6 +44,7 @@ export const EVENT_NAMES: readonly PluginEventName[] = [
   'share.changed',
   'share.invited',
   'agent.requested',
+  'agent.comments_queued',
   'audit',
 ];
 

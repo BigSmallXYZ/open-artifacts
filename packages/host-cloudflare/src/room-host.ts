@@ -53,13 +53,11 @@ import {
   MCP_PRESENT_MS,
   artifactRef,
   emitEvent,
-  offerWake,
+  deliverPageWake,
   queueDataRefresh,
   requestsPresence,
   mayAsk,
   mayExport,
-  wakePayloadOf,
-  wakeRequestIds,
   refKey,
   type Plugins,
   verifyPageToken,
@@ -133,7 +131,7 @@ export interface ProductRoomHostOptions {
   now?: () => Date;
   /** Access cache settings (default: groups from the catalog, {@link ACCESS_MAX_AGE_MS}). */
   accessMaxAgeMs?: number;
-  /** The site's plugins in this object (absent: none): `authz.role`, `wake.deliver`, `artifact.changed`. */
+  /** The site's plugins in this object (absent: none): `authz.role`, `wake.deliver`, `agent.comments_queued`, `artifact.changed`. */
   plugins?: Plugins;
   /** Page artifacts (the frame engine's types, `OA_PAGE_NETWORK`); absent: the site runs none. */
   pages?: { types: RoomFrameTypes; network: PageNetwork };
@@ -241,18 +239,7 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
     async wake(id, body = {}): Promise<TypeApiWakeResult> {
       const artifact = await catalog.getArtifact(id);
       if (!artifact) throw httpError('not_found', `No artifact ${id}.`);
-      const from = body.requests?.find((r) => r.from)?.from ?? body.threads?.find((t) => t.from)?.from;
-      if (from && (from.role !== 'editor' || !artifact.settings.editorsCanAskAgent)) throw httpError('not_granted', 'The owner does not let editors ask their agent.', { status: 403 });
-      if (await offerWake(plugins, catalog, artifact, body, now)) return { status: 'delivered', via: 'live' };
-      await catalog.appendOutbox({
-        artifactId: id,
-        toUser: artifact.ownerUser,
-        kind: 'wake',
-        payload: wakePayloadOf(body, from),
-      });
-      await hub.emit('outbox', { userId: artifact.ownerUser }).catch(() => undefined);
-      const ids = wakeRequestIds(body);
-      return { status: 'inbox', via: 'link', ...(ids.length ? { ids } : {}) };
+      return deliverPageWake(catalog, plugins, artifact, body, now, (userId) => hub.emit('outbox', { userId }).catch(() => undefined));
     },
     async presence(id): Promise<TypeApiPresence> {
       const artifact = await catalog.getArtifact(id);

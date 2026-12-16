@@ -9,12 +9,15 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { request, type IncomingMessage } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { LINK_API_PREFIX, type LinkDeviceStart, type LinkToken } from '@openartifactsai/protocol';
+import type { CommentThreadResponse } from '@openartifactsai/runtime/http-api';
 import { HttpMcpClient, archiveEntries, writeZip } from '@openartifactsai/type-server';
 import { parseConfig } from '../src/core/config.ts';
 import { parseMcpConfig } from '../src/core/mcp/config.ts';
@@ -63,6 +66,7 @@ const EVENTS: Record<string, Record<string, Field | Shape>> = {
   'share.changed': { artifact: REF, by: ACTOR, changes: 'object' },
   'share.invited': { artifact: REF, by: ACTOR, invitee: 'object', role: ['viewer', 'commenter', 'editor'], url: 'string' },
   'agent.requested': { artifact: REF, by: ACTOR, owner: 'string', text: 'string', label: 'string?' },
+  'agent.comments_queued': { artifact: REF, owner: 'string', eventId: 'string', from: { role: ['owner', 'editor'], name: 'string?' }, threads: 'array' },
   audit: { action: 'string', actor: ACTOR, artifact: ['string-or-null'], detail: ['any'] },
 };
 
@@ -171,6 +175,40 @@ test('every guarded action is asked, and every event sent, on each promised path
     await ok(api('artifacts.update', { id, title: 'Renamed' })); // artifact.changed
     await ok(api('artifact.share', { id, members: { 'email:bob@example.com': 'editor' } })); // share.change, share.changed, share.invited
     await ok(api('artifacts.ask', { id, text: 'tidy up', label: 'Tidy' })); // agent.ask, agent.requested
+
+    // A whiteboard sends a comment inside a page request. Reach its content origin without wildcard DNS.
+    const { pageUrl } = (await (await ok(fetch(`${app}/api/open-artifacts.artifacts.boot?id=${id}`, { headers: { cookie } }))).json()) as { pageUrl: string };
+    const comment = async (action: 'create' | 'send', body: unknown) => {
+      const url = new URL(`_api/comments/${action}`, pageUrl);
+      const res = await new Promise<IncomingMessage>((resolve, reject) => {
+        const headers = { host: url.host, 'content-type': 'application/json' };
+        request({ host: '127.0.0.1', port, path: url.pathname, method: 'POST', headers }, resolve).on('error', reject).end(JSON.stringify(body));
+      });
+      const raw = await text(res);
+      assert.equal(res.statusCode, 200, raw);
+      return (JSON.parse(raw) as CommentThreadResponse).thread;
+    };
+    const annotation = {
+      version: 1,
+      space: { kind: 'board', unit: 'px' },
+      frame: { x: 0, y: 0, w: 300, h: 200 },
+      marks: [{ kind: 'rect', color: '#e03131', x1: 10, y1: 10, x2: 140, y2: 60, width: 4 }],
+    };
+    const thread = await comment('create', { input: { anchor: '{"element":"n1"}', label: 'Note', text: 'Move this', annotation } });
+    const queued = () => heard.filter((e) => e.event === 'agent.comments_queued');
+    await host.plugins?.idle();
+    assert.equal(queued().length, 0, 'neither Ask nor saving a comment queues a thread');
+    await comment('send', { threadId: thread.id });
+    await host.plugins?.idle();
+    assert.equal(queued().length, 1, 'one notification for the sent comment');
+    assert.partialDeepStrictEqual(queued()[0], {
+      artifact: { id },
+      owner: (await host.catalog.getArtifact(id))!.ownerUser,
+      from: { role: 'owner' },
+      threads: [{ id: thread.id, n: thread.n, where: 'Note', text: 'Move this', annotation }],
+    });
+    assert.equal(heard.filter((e) => e.event === 'agent.requested').length, 1, 'only Ask');
+
     await ok(fetch(`${app}/api/open-artifacts.artifact.archive?id=${id}`, { headers: { cookie } })); // artifact.export
     // A library folder: shared (folder.share), then the artifact moved into it, confirmed (folder.move).
     const folder = ((await (await ok(api('folders.create', { name: 'Team' }), 201)).json()) as { folder: { id: string } }).folder;

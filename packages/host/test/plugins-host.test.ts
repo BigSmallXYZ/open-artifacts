@@ -5,13 +5,16 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test } from 'node:test';
-import type { ArtifactView, HomeBoot } from '@openartifactsai/protocol';
+import { test, type TestContext } from 'node:test';
+import type { PluginEvent, WakeInput } from '@openartifactsai/host-plugin';
+import type { AgentAnnotation, ArtifactView, HomeBoot } from '@openartifactsai/protocol';
 import { GUARD_PATHS, guards } from '../src/core/plugins/hooks.ts';
 import { PLUGIN_ROUTE_MAX_BYTES } from '../src/core/app/routes.ts';
+import { createRooms } from '../src/node/rooms.ts';
 import { HOME_HTML, bootOf, makeApp, type TestApp } from './app-fixture.ts';
 
 /** Counts the catalog's statements (a batch counts once). */
@@ -540,6 +543,119 @@ test('wake.deliver: a delivered Ask is not put in the outbox; without one it is'
   } finally {
     await app.close();
   }
+});
+
+async function pageWithPlugins(t: TestContext, entries: ReturnType<typeof plugin>[]) {
+  const app = await makeApp({ plugins: entries });
+  const dir = await mkdtemp(join(tmpdir(), 'host-wake-'));
+  const { config, catalog, events, plugins } = app;
+  assert.ok(plugins);
+  const rooms = await createRooms({ config, catalog, events, plugins, dataDir: dir, assetsDir: dir });
+  t.after(async () => {
+    await rooms.stop();
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const { user } = await app.person('Ada');
+  const { id } = await app.artifact(user);
+  return { id, user, catalog, plugins, api: rooms.typeApi, rows: () => catalog.listOutbox(user.id) };
+}
+
+test("wake.deliver: a staged page request waits in the owner's outbox even with a runner", async (t) => {
+  const delivered: string[] = [];
+  const deliver = ({ payload }: WakeInput) => {
+    delivered.push(...payload.requests.map((request) => request.id));
+    return { delivered: true };
+  };
+  const { id, api, rows } = await pageWithPlugins(t, [plugin('runner', { wake: { deliver } })]);
+  await api.wake(id, { requests: [{ id: 'sent', text: 'Now' }] });
+  const staged = { stage: true, requests: [{ id: 'draft', text: 'Later' }] };
+  const answer = await api.wake(id, staged);
+  assert.deepEqual(delivered, ['sent']);
+  assert.deepEqual(answer, { status: 'inbox', via: 'link', ids: ['draft'] });
+  assert.deepEqual((await rows()).map((row) => row.payload), [staged]);
+});
+
+test('agent.comments_queued reports each queued batch once and leaves the feedback for the owner', async (t) => {
+  const heard: PluginEvent<'agent.comments_queued'>[] = [];
+  const runner = plugin('runner', {
+    on: { 'agent.comments_queued': (event: PluginEvent<'agent.comments_queued'>) => void heard.push(event) },
+    wake: { deliver: ({ payload }: WakeInput) => payload.requests[0]?.id === 'taken' ? { delivered: true } : undefined },
+  });
+  let calls = 0;
+  const broken = plugin('broken', {
+    on: {
+      'agent.comments_queued': (event: PluginEvent<'agent.comments_queued'>) => {
+        calls++;
+        event.threads[0]!.text = 'changed';
+        throw new Error('listener failed');
+      },
+    },
+  });
+  const { id, user, catalog, plugins, api, rows } = await pageWithPlugins(t, [broken, runner]);
+  const picture = '_comments/m_3/marked.png';
+  const annotation: AgentAnnotation = {
+    version: 1, capturedAt: '2026-01-01T00:00:00Z', picture,
+    space: { kind: 'board', unit: 'px' }, frame: { x: 0, y: 0, w: 200, h: 50 },
+    marks: [{ kind: 'rect', color: '#e03131', x1: 10, y1: 10, x2: 70, y2: 30, width: 2 }],
+  };
+  const thread = {
+    id: 'c_1', n: 1, where: 'Title',
+    messages: [{ from: 'user', text: 'Earlier' }, { from: 'user', text: 'Move', annotation }, { from: 'agent', text: 'OK' }],
+  };
+  const comment = { id: 'c_2', messages: [{ from: 'user', text: 'Review' }] };
+  await api.wake(id, { requests: [{ id: 'ordinary', text: 'Ordinary' }] });
+  await api.wake(id, { stage: true, requests: [{ id: 'draft', text: 'Draft', comment }] });
+  assert.equal((await api.wake(id, { requests: [{ id: 'taken', text: 'Handled', comment }] })).status, 'delivered');
+  await plugins.idle();
+  assert.equal(heard.length, 0);
+
+  const mixed = { threads: [thread], requests: [{ id: 'a', text: 'Private', comment: thread }, { id: 'b', text: 'Also', comment }] };
+  assert.equal((await api.wake(id, mixed)).status, 'inbox');
+  await api.wake(id, { threads: [thread] });
+  await plugins.idle();
+  const queued = (await rows()).slice(2);
+  assert.equal(queued.length, 2);
+  assert.deepEqual(queued[0]!.payload, mixed);
+  assert.deepEqual(heard.map((e) => e.eventId), queued.map((row) => `fb_${row.id}`));
+  const [first, second] = heard;
+  assert.equal(first!.at, queued[0]!.createdAt);
+  assert.equal(first!.owner, user.id);
+  assert.equal(first!.artifact.id, id);
+  assert.deepEqual(first!.from, { role: 'owner', name: user.name });
+  const one = { id: 'c_1', n: 1, where: 'Title', text: 'Move', annotation, picture };
+  assert.deepEqual(first!.threads, [one, { id: 'c_2', where: '', text: 'Review' }]);
+  assert.deepEqual(second!.threads, [one]);
+  assert.ok(await catalog.claimOutbox(queued[0]!.id, user.id, 'link'));
+  assert.equal(calls, 2, 'the failing listener ran for both sends');
+
+  t.mock.method(catalog, 'appendOutbox', async () => { throw new Error('Write failed'); });
+  await assert.rejects(api.wake(id, { threads: [thread] }), /Write failed/);
+  await plugins.idle();
+  assert.equal(heard.length, 2);
+});
+
+test('comment notifications expose only artifact pictures and survive an unavailable display name', async (t) => {
+  const heard: PluginEvent<'agent.comments_queued'>[] = [];
+  const { api, id, catalog, plugins } = await pageWithPlugins(t, [
+    plugin('watch', { on: { 'agent.comments_queued': (event: PluginEvent<'agent.comments_queued'>) => void heard.push(event) } }),
+  ]);
+  const lookup = t.mock.method(catalog, 'getUser', async () => { throw new Error('Name unavailable'); });
+  await api.wake(id, { requests: [{ text: 'Plain request' }] });
+  assert.equal(lookup.mock.callCount(), 0);
+  const annotation: AgentAnnotation = {
+    version: 1, space: { kind: 'page', unit: 'px' }, frame: { x: 0, y: 0, w: 100, h: 100 },
+    marks: [], capturedAt: '2026-01-01T00:00:00Z', picture: '_comments/../marked.png',
+  };
+  const comment = { id: 'c_3', messages: [{ from: 'user', text: 'Review', annotation }] };
+  assert.equal((await api.wake(id, { requests: [{ text: 'Other', comment }] })).status, 'inbox');
+  await plugins.idle();
+  assert.equal(lookup.mock.callCount(), 1);
+  assert.equal(heard.length, 1);
+  assert.deepEqual(heard[0]!.from, { role: 'owner' });
+  assert.equal(heard[0]!.threads[0]!.picture, undefined);
+  assert.equal(heard[0]!.threads[0]!.annotation!.picture, undefined);
+  assert.equal(annotation.picture, '_comments/../marked.png');
 });
 
 test("a ui address that is not http(s) or a path stops the site with the entry named", async () => {

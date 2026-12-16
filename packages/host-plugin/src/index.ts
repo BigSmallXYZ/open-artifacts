@@ -32,6 +32,8 @@
  * asynchronous and short.
  */
 
+import type { WakeSourceThread } from '@openartifactsai/protocol';
+
 /** The plugin API version this package describes. A plugin sets `apiVersion` to it. */
 export const PLUGIN_API_VERSION = 1 as const;
 
@@ -252,6 +254,16 @@ export interface PluginEventMap {
   };
   /** Someone asked the owner's agent to do something on an artifact (the Ask pane). */
   'agent.requested': { artifact: ArtifactRef; by: Actor; owner: string; text: string; label?: string };
+  /** Comments entered the owner's outbox. Observing them leaves delivery to Link or remote MCP. */
+  'agent.comments_queued': {
+    /** Stable for this send. Sending the same thread again gets another id. */
+    eventId: string;
+    artifact: ArtifactRef;
+    owner: string;
+    from: { role: 'owner' | 'editor'; name?: string };
+    /** One entry per thread with the newest user message. Picture paths are relative to the artifact. */
+    threads: WakeSourceThread[];
+  };
   /** Every entry written to the host's audit log (`action` such as `share.change`, `auth.sign_in`). */
   audit: { action: string; actor: Actor; artifact: string | null; detail: unknown };
 }
@@ -502,9 +514,8 @@ export interface WakeInput {
 }
 
 /**
- * A request to an agent (the Ask pane's text). Only requests are offered to `wake.deliver`: a wake that carries
- * comment threads (comments sent to the agent) always goes to the owner's outbox, because the agent answers those
- * inside the artifact's comment threads from the owner's computer, which a delivery elsewhere could not reply to.
+ * Requests sent from the Ask pane or an artifact page. An editor can send comment text as a request.
+ * Staged requests and wakes with a nonempty `threads` list go straight to the owner's outbox.
  */
 export interface WakePayload {
   kind: 'wake';

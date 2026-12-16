@@ -675,7 +675,7 @@ export function wakeMessage(
       title: artifact.title,
       root: artifact.root,
       viewUrl: options.viewUrl,
-      threads: threads.map((t) => ({ id: t.id, where: t.where ?? '', text: personText(t), ...sourceComment(t) })),
+      threads: threads.map(wakeSourceThread),
       requests: requests.map((r) => ({
         id: r.id,
         label: r.label ?? '',
@@ -690,6 +690,11 @@ export function wakeMessage(
       from: wakeFrom([...threads.map((t) => t.from), ...requests.map((r) => r.from)]),
     },
   };
+}
+
+/** The thread summary shared by feedback events and messages sent to an agent. */
+export function wakeSourceThread(thread: WakeThread): WakeSourceThread {
+  return { id: thread.id, where: thread.where ?? '', text: personText(thread), ...sourceComment(thread) };
 }
 
 /** The {@link WakeSourceComment} fields of a thread: those it has. */
