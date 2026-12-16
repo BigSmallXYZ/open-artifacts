@@ -127,6 +127,15 @@ test('groups are stored per provider as <provider>:<group>', async () => {
   });
 });
 
+test('sign-in remembers exact group names, ignoring invalid claims without shortening them into other groups', async () => {
+  await withHost({ OA_SIGNUP: 'open' }, async (host) => {
+    const names = ['/design', 'role:admin', '国际 设计', 'x'.repeat(200)];
+    const groups = [...names, ' ', 'ops\n', 'x'.repeat(201), 'x\u0000y'];
+    const user = await signInWith(person('g', 'g@x.example', true, { groups }), host.ctx);
+    assert.deepEqual(await host.catalog.userGroups(user.id), names.map((name) => `oidc:corp:${name}`).sort());
+  });
+});
+
 test('a disabled user is refused, whether found by identity or by email', async () => {
   await withHost({ OA_SIGNUP: 'open' }, async (host) => {
     const u = await signInWith(person('d', 'd@x.example'), host.ctx);

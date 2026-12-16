@@ -137,6 +137,8 @@ not carry it either.
 
 When updating a sign-in group's role through `link.share` or `link.folder.share`, keep the full member id returned
 by the site, including the provider id (for example, `group:plugin:teams:design` or `group:oidc:corp:design`).
+The group name can contain colons, slashes or Unicode text. The picker for your own groups is available on the site.
+Linked computers receive the grants, without a list of other groups you belong to.
 
 The panel can show inherited access without granting control of the parent folder. A live sync may be
 private. When sharing by link for the first time, the computer requests just the selected role (viewer by

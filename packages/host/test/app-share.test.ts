@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import type { ArtifactView, ShareView } from '@openartifactsai/protocol';
 import { cleanGuestName } from '../src/core/app/share.ts';
+import { signInWith } from '../src/core/auth/accounts.ts';
 import { guestCookie } from '../src/core/auth/session.ts';
 import type { ArtifactRow, UserRecord } from '../src/core/types.ts';
 import { cookiesSet, makeApp, type TestApp } from './app-fixture.ts';
@@ -52,6 +53,39 @@ describe('share view and changes', () => {
     }
     assert.equal((await change(ada.cookie, { members: { [member]: null } })).status, 200);
     assert.equal((await read()).status, 404);
+  });
+
+  it('offers the signed-in manager’s own groups and keeps the full name separate from the provider', async () => {
+    const names = ['/design', 'role:admin', '设计团队'];
+    for (const provider of ['plugin:teams', 'oidc:corp']) {
+      const user = await signInWith({ provider, subject: 'ada', email: ada.user.email!, emailVerified: true, groups: names }, app.ctx);
+      assert.equal(user.id, ada.user.id);
+    }
+    await app.catalog.setUserGroups(eve.user.id, 'plugin:teams', ['plugin:teams:other']);
+    const choices = (await view(ada.cookie)).cloud?.groups;
+    assert.deepEqual(choices, ['oidc:corp', 'plugin:teams'].flatMap(provider => names.map(label => ({ id: `group:${provider}:${label}`, label, provider }))));
+    assert.equal((await view(eve.cookie)).cloud?.groups, undefined);
+    const artist = await app.person('Artist');
+    await signInWith({ provider: 'plugin:teams', subject: 'artist', email: artist.user.email!, emailVerified: true, groups: ['role:admin'] }, app.ctx);
+    for (const { id, label, provider } of choices!) {
+      const response = await change(ada.cookie, { members: { [id]: 'viewer' } });
+      assert.equal(response.status, 200);
+      const member = ((await response.json()) as ShareView).cloud?.members.find(m => m.id === id);
+      assert.equal(member?.label, label);
+      assert.equal(member?.provider, provider);
+      const read = await app.fetch(`/api/open-artifacts.artifact?id=${board.id}`, { cookie: artist.cookie });
+      assert.equal(read.status, id === 'group:plugin:teams:role:admin' ? 200 : 404);
+      assert.equal((await change(ada.cookie, { members: { [id]: null } })).status, 200);
+    }
+    await signInWith({ provider: 'plugin:teams', subject: 'ada', groups: [] }, app.ctx);
+    assert.deepEqual((await view(ada.cookie)).cloud?.groups, choices!.filter(group => group.provider === 'oidc:corp'), 'the next sign-in updates choices even when the role is cached');
+  });
+
+  it('also accepts a colon in a group name from a single-part provider', async () => {
+    const member = 'group:cloudflare-access:role:admin';
+    const response = await change(ada.cookie, { members: { [member]: 'viewer' } });
+    assert.equal(response.status, 200);
+    assert.equal(((await response.json()) as ShareView).cloud?.members.find(m => m.id === member)?.label, 'role:admin');
   });
 
   it("the owner's first look makes the three links, on (the access level is the switch), with their addresses", async () => {
@@ -150,6 +184,9 @@ describe('share view and changes', () => {
       const owner = await site.person('Ann', 'ann@example.com');
       const kim = await site.person('Kim', 'kim@acme.org');
       const art = await site.artifact(owner.user);
+      await site.catalog.setUserGroups(owner.user.id, 'oidc:corp', ['oidc:corp:ops']);
+      const restricted = await site.fetch(`${SHARE}?id=${art.id}`, { cookie: owner.cookie });
+      assert.equal(((await restricted.json()) as ShareView).cloud?.groups, undefined);
       // Made while domains were allowed.
       await site.catalog.upsertGrant({ artifactId: art.id, subjectKind: 'domain', subject: 'acme.org', role: 'editor', createdBy: owner.user.id });
       const send = (body: Record<string, unknown>) => site.fetch(SHARE, { cookie: owner.cookie, body: { id: art.id, ...body } });
@@ -219,8 +256,10 @@ describe('share view and changes', () => {
       [{ members: { 'group:plugin::team': 'viewer' } }, 400],
       [{ members: { 'group:plugin:bad id:team': 'viewer' } }, 400],
       [{ members: { 'group:oidc:corp:': 'viewer' } }, 400],
-      [{ members: { 'group:oidc:corp:team:extra': 'viewer' } }, 400],
-      [{ members: { 'group:github:acme:team': 'viewer' } }, 400],
+      [{ members: { 'group:oidc:corp:  ': 'viewer' } }, 400],
+      [{ members: { 'group:oidc:corp:de\u0000vs': 'viewer' } }, 400],
+      [{ members: { 'group:github:acme\nteam': 'viewer' } }, 400],
+      [{ members: { [`group:plugin:teams:${'a'.repeat(201)}`]: 'viewer' } }, 400],
       [{ members: 'eve' }, 400],
       [{ members: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`email:p${i}@example.com`, 'viewer'])) }, 400],
       [{ settings: { viewersCanExport: 'no' } }, 400],

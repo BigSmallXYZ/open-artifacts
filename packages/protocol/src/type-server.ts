@@ -165,6 +165,8 @@ export interface CloudMember {
   kind: 'user' | 'email' | 'domain' | 'group';
   /** What the Share panel shows: a name, an address, a domain or a group name. */
   label: string;
+  /** For groups, the sign-in provider, so two groups with the same name can be distinguished. */
+  provider?: string;
   email?: string;
   /** Picture URL. */
   avatar?: string;
@@ -191,6 +193,8 @@ export interface ShareCloudView {
   inherited?: Array<{ id?: string; name?: string; members: CloudMember[]; link?: boolean; canManage?: boolean }>;
   owner: { id: string; name: string; email?: string; avatar?: string };
   members: CloudMember[];
+  /** The signed-in manager’s own sign-in groups when group sharing is enabled. The id includes the `group:` prefix. */
+  groups?: Array<{ id: string; label: string; provider: string }>;
   /** Whether this viewer may change sharing. */
   canManage: boolean;
   settings: {

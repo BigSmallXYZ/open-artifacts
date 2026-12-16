@@ -91,14 +91,15 @@ test('the configuration takes a team domain (bare or https) and an AUD; refuses 
 });
 
 test('a valid assertion with no session signs the person in and sets a session cookie', async () => {
-  const { response, body } = await me({ [ACCESS_JWT_HEADER]: await signJwt(rsa, claims({ groups: ['eng', { name: 'design' }] })) });
+  const groups = ['eng', { name: 'design' }, '/design', { name: 'role:admin' }, 'ops\n', { name: '\tadmin' }];
+  const { response, body } = await me({ [ACCESS_JWT_HEADER]: await signJwt(rsa, claims({ groups })) });
   assert.equal(body.principal.kind, 'user');
   assert.equal(body.principal.email, 'ada@example.com');
   const cookie = setCookies(response).oa_session;
   assert.ok(cookie, 'a session cookie is set');
   const user = (await host.catalog.findUserByEmail('ada@example.com'))!;
   assert.equal(user.emailVerified, true);
-  assert.deepEqual(await host.catalog.userGroups(user.id), ['cloudflare-access:design', 'cloudflare-access:eng']);
+  assert.deepEqual(await host.catalog.userGroups(user.id), ['cloudflare-access:/design', 'cloudflare-access:design', 'cloudflare-access:eng', 'cloudflare-access:role:admin']);
   assert.equal((await host.catalog.findIdentity('cloudflare-access', 'access-sub-ada'))?.userId, user.id);
 
   // The session then works on its own (a request without the header: a bypassed path).

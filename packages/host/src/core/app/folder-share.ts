@@ -40,7 +40,7 @@ import type { ArtifactRole, GrantSubjectKind, Principal, UserRecord } from '../t
 import { accessChanged, folderAsker, folderRoleOf, libraryPath, type FolderAsker, type FolderCtx } from './folders.ts';
 import { signInRedirect } from './pages.ts';
 import type { AppCtx } from './services.ts';
-import { cleanGuestName, goneLink, isShareRole, linkRoles, linkUrl, MAX_GUEST_NAME, MAX_MEMBER_CHANGES, peopleKindOff, SHARE_BODY_BYTES, shareMembers, subjectOf, type LinkMode } from './share.ts';
+import { cleanGuestName, goneLink, isShareRole, linkRoles, linkUrl, MAX_GUEST_NAME, MAX_MEMBER_CHANGES, peopleKindOff, SHARE_BODY_BYTES, shareGroups, shareMembers, subjectOf, type LinkMode } from './share.ts';
 import { personOf, sitePeople } from './views.ts';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -174,6 +174,7 @@ export async function folderShareView(ctx: FolderCtx, asker: { principal: Princi
         ...(owner?.avatar ? { avatar: owner.avatar } : {}),
       },
       members: shareMembers(grants, users, manager, ctx, at),
+      ...shareGroups(ctx, asker.principal, manager),
       shared: shared.size > 0,
       canManage: manager,
     },

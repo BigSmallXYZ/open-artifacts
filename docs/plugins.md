@@ -1264,6 +1264,8 @@ throw. It must answer at once: a promise is a problem too. The `description` sho
 - `auth.identity` may add groups or change the name, but not `subject`: a changed subject refuses the sign-in.
 - The site stores a sign-in plugin's groups as `plugin:<id>:<group>`. If `authz.role` sees `plugin:teams:design`,
   use `group:plugin:teams:design` as the member id when sharing an artifact or folder through the API.
+  Keep the complete group name after the provider, including any colons, slashes and non-Latin text.
+  Use nonblank names of up to 200 UTF-16 code units without control characters, directional overrides or line separators.
   Set that member's role to `null` to remove the grant.
 - A browser session expires 30 days after its last recorded use. The site extends it at most once an hour.
   An active session can last longer than 30 days.

@@ -39,6 +39,7 @@
 
 import { isHttpsOrigin, isPrivateNetworkHostName, PRIVATE_NETWORK_HTTP_RULE, TYPES_PUBLISH_POLICIES, type TypesPublishPolicy } from '@openartifactsai/protocol';
 import type { AccountLinking, AuthConfig, HostConfig, SharePeopleKind, ShareRole, SignupPolicy, SiteSampleSetting } from './types.ts';
+import { OIDC_PROVIDER_ID } from './auth/groups.ts';
 import { MAX_LABEL_SUFFIX } from './page-host.ts';
 
 export const DEFAULT_APP_ORIGIN = 'http://localhost:4900';
@@ -47,9 +48,6 @@ export const DEFAULT_CONTENT_ORIGIN = 'http://{id}.content.localhost:4900';
 export const MIN_SIGNING_KEY_LENGTH = 32;
 /** The shortest owner key accepted (`OA_OWNER_KEY`). */
 export const MIN_OWNER_KEY_LENGTH = 24;
-/** The configured id in the sign-in provider name `oidc:<id>`. */
-export const OIDC_PROVIDER_ID = /^[a-z0-9][a-z0-9_-]*$/;
-
 /** A configuration mistake; `variable` is the environment variable at fault. */
 export class ConfigError extends Error {
   readonly variable: string;

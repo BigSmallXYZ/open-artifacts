@@ -345,7 +345,8 @@ as words, below).
 Open the folder's menu and choose **Share…**, or click **Share** on the folder's page. The dialog is the artifact's
 Share panel, for a folder:
 
-1. **Add people.** Type an email address, or `@domain` for everyone at a domain, choose their role (**Viewer**,
+1. **Add people.** Enter an email address or `@domain` for everyone at a domain. To share with a sign-in group,
+   select **Choose one of your groups** and check the provider shown with its name. Choose a role (**Viewer**,
    **Commenter** or **Editor**) and click **Add**. Under **People with access** each person's role has a menu to change
    it, and **Remove access** takes them off (it asks first). The site decides which kinds of people a folder can be
    shared with by name, as for an artifact ([`OA_SHARE_PEOPLE`](hosting.md#roles-and-sharing)): on a site that shares

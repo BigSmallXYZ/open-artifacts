@@ -118,7 +118,8 @@ Linked work (https://artifacts.example.com) as Owner.
 `scope_missing`）。预先生成的令牌（下面的 `link-token`）也不带这项权限。
 
 通过 `link.share` 或 `link.folder.share` 更改登录群组的角色时，保留站点返回的完整成员 ID，包括登录方的标识
-（例如 `group:plugin:teams:design` 或 `group:oidc:corp:design`）。
+（例如 `group:plugin:teams:design` 或 `group:oidc:corp:design`）。组名可以包含冒号、斜杠或中文。
+站点分享面板可以选择自己所属的组。已连接的电脑会收到现有授权，看不到你所属的其他组。
 
 实时同步的作品可以只对自己开放。面板里能看见继承的权限，不代表可以管理上级文件夹。首次选择凭链接分享时，电脑只请求开启所选角色的链接，默认是查看者。发出更高权限的邀请前，请单独核对角色。
 

@@ -12,8 +12,7 @@
 
 import type { CloudMember, GeneralAccess, ShareCloudView, ShareGuest, ShareRequest, ShareRole, ShareView } from '@openartifactsai/protocol';
 import { shellPath } from '@openartifactsai/protocol';
-import { MAX_PLUGIN_ID, PLUGIN_ID } from '@openartifactsai/host-plugin/contract';
-import { OIDC_PROVIDER_ID } from '../config.ts';
+import { parseGroupSubject } from '../auth/groups.ts';
 import { principalRef, refKey, type CachedAccess } from '../authz/access.ts';
 import { folderInviteOn, folderRoles } from '../authz/folders.ts';
 import { capRole, grantActive, peopleKindOf, peopleKindOn, roleAtLeast } from '../authz/roles.ts';
@@ -42,23 +41,12 @@ export const MAX_MEMBER_CHANGES = 100;
 
 const EMAIL = /^[^\s@,;<>()"]{1,64}@([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)$/;
 const DOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-const GROUP_PART = /^[A-Za-z0-9._@-][A-Za-z0-9._@ /-]{0,127}$/;
 const LINK_TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
 const DOCS_TARGET = /^[a-zA-Z0-9_-]{1,128}$/;
 
 export const isShareRole = (value: unknown): value is ShareRole => value === 'editor' || value === 'commenter' || value === 'viewer';
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const invalid = (message: string): Error => httpError('invalid_argument', message, { status: 400 });
-
-/** A sign-in provider can itself contain a colon, as in plugin:team-login or oidc:corp. */
-function isGroupProvider(provider: string): boolean {
-  if (provider.startsWith('plugin:')) {
-    const id = provider.slice('plugin:'.length);
-    return id.length <= MAX_PLUGIN_ID && PLUGIN_ID.test(id);
-  }
-  if (provider.startsWith('oidc:')) return OIDC_PROVIDER_ID.test(provider.slice('oidc:'.length));
-  return GROUP_PART.test(provider);
-}
 
 /** A guest's name as it may show: no control or markup characters, spaces folded, at most {@link MAX_GUEST_NAME}. */
 export function cleanGuestName(raw: unknown): string {
@@ -150,6 +138,16 @@ async function linksOf(ctx: ShareCtx, artifactId: string, mode: LinkMode): Promi
   return byRole;
 }
 
+/** Choices come only from the signed-in person's memberships. Linked computers never get this list. */
+export function shareGroups(ctx: ShareCtx, principal: Principal, manager: boolean): Pick<ShareCloudView, 'groups'> {
+  if (!manager || principal.kind !== 'user' || !principal.groups?.length || !peopleKindOn(ctx.config, 'group')) return {};
+  const groups = principal.groups.flatMap((subject) => {
+    const group = parseGroupSubject(subject);
+    return group ? [{ id: `group:${subject}`, label: group.name, provider: group.provider }] : [];
+  });
+  return groups.length ? { groups } : {};
+}
+
 /** A grant (an artifact's or a folder's) as a Share panel member. */
 export function memberOf(grant: Pick<GrantRecord, 'subjectKind' | 'subject' | 'role'>, users: ReadonlyMap<string, UserRecord>, manager: boolean): CloudMember | null {
   // A pending address and a group's or domain's identity are in the member id itself.
@@ -171,8 +169,10 @@ export function memberOf(grant: Pick<GrantRecord, 'subjectKind' | 'subject' | 'r
       return { id: `email:${grant.subject}`, kind: 'email', label: grant.subject, email: grant.subject, role: grant.role, pending: true };
     case 'domain':
       return { id: `domain:${grant.subject}`, kind: 'domain', label: `@${grant.subject}`, role: grant.role };
-    case 'group':
-      return { id: `group:${grant.subject}`, kind: 'group', label: grant.subject.slice(grant.subject.indexOf(':') + 1), role: grant.role };
+    case 'group': {
+      const group = parseGroupSubject(grant.subject);
+      return { id: `group:${grant.subject}`, kind: 'group', label: group?.name ?? grant.subject, ...(group ? { provider: group.provider } : {}), role: grant.role };
+    }
     default:
       return null;
   }
@@ -235,8 +235,9 @@ async function inheritedAccess(ctx: ShareCtx, artifact: ArtifactRow, principal: 
  * The share view as this viewer may see it. A manager sees every link (made on first look); anyone else sees the
  * address of a link only while it works and only up to their own role, so nobody can hand out more than they have.
  */
-export async function shareView(ctx: AppCtx, access: CachedAccess): Promise<ShareView> {
-  return shareViewOf(ctx, access.artifact, { principal: access.principal, role: access.role, manager: mayManage(access) });
+export async function shareView(ctx: AppCtx, access: CachedAccess, principal: Principal = access.principal): Promise<ShareView> {
+  // Group choices follow this request's sign-in even while the role is cached.
+  return shareViewOf(ctx, access.artifact, { principal, role: access.role, manager: mayManage(access) });
 }
 
 /** The share view of `artifact` for a viewer with `role` who manages it or not (see {@link shareView}). */
@@ -302,6 +303,7 @@ export async function shareViewOf(ctx: ShareCtx, artifact: ArtifactRow, viewer: 
       ...(owner?.avatar ? { avatar: owner.avatar } : {}),
     },
     members,
+    ...shareGroups(ctx, viewer.principal, manager),
     canManage: manager,
     settings: { ...artifact.settings },
   };
@@ -354,10 +356,7 @@ export async function subjectOf(ctx: ShareCtx, artifact: Pick<ArtifactRow, 'owne
       return { subjectKind: 'domain', subject: domain };
     }
     case 'group': {
-      const split = value.lastIndexOf(':');
-      const provider = split > 0 ? value.slice(0, split) : '';
-      const name = split > 0 ? value.slice(split + 1) : '';
-      if (!isGroupProvider(provider) || !GROUP_PART.test(name)) throw invalid(`Not a group: ${id} (group:<provider>:<name>).`);
+      if (!parseGroupSubject(value)) throw invalid(`Not a group: ${id} (group:<provider>:<name>).`);
       return { subjectKind: 'group', subject: value };
     }
     default:
@@ -581,20 +580,19 @@ export async function changeShare(ctx: ShareCtx, artifact: ArtifactRow, by: Shar
 export function shareRoutes(router: Router<AppCtx>): void {
   router.get('/api/open-artifacts.artifact.share', async (request, ctx) => {
     const id = new URL(request.url).searchParams.get('id') ?? '';
-    const { access } = await reach(request, ctx, id);
-    return json(await shareView(ctx, access));
+    const { access, principal } = await reach(request, ctx, id);
+    return json(await shareView(ctx, access, principal));
   });
 
   router.post('/api/open-artifacts.artifact.share', async (request, ctx) => {
     const body = await readJson<unknown>(request, SHARE_BODY_BYTES);
     if (!isRecord(body) || typeof body.id !== 'string') throw invalid('The body is {id, …changes}.');
-    const { access } = await reach(request, ctx, body.id);
-    const principal = access.principal;
+    const { access, principal } = await reach(request, ctx, body.id);
     if (!mayManage(access) || principal.kind !== 'user') throw httpError('not_granted', 'Only the owner changes who may open this artifact.', { status: 403 });
     await changeShare(ctx, access.artifact, { via: 'site', principal }, body, (changes) => guards.share(ctx, principal, access.artifact, { changes, via: 'site' }));
     const after = await ctx.access.role(access.artifact.id, principalRef(principal));
     if (!after) throw httpError('not_found', 'The artifact is gone.', { status: 404 });
-    return json(await shareView(ctx, after));
+    return json(await shareView(ctx, after, principal));
   });
 }
 

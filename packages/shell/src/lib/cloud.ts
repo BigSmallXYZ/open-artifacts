@@ -435,6 +435,11 @@ export function applyCloudChange(view: ShareView, change: Omit<ShareRequest, 'id
     else if (members.some((m) => m.id === id)) members = members.map((m) => (m.id === id ? { ...m, role } : m));
     else {
       const parsed = memberIdOf(id);
+      if (parsed?.kind === 'group') {
+        const group = cloud.groups?.find((choice) => choice.id === id);
+        if (group) members = [...members, { ...group, kind: 'group', role }];
+        continue;
+      }
       if (!parsed || (parsed.kind !== 'email' && parsed.kind !== 'domain')) continue;
       members = [...members, { id, kind: parsed.kind, label: parsed.kind === 'domain' ? `@${parsed.value}` : parsed.value, role, pending: parsed.kind === 'email' }];
     }

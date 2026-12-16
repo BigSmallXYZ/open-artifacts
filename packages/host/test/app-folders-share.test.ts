@@ -50,6 +50,7 @@ test('sharing a folder with a plugin group grants access to its subfolders only 
     const owner = await app.person('Ada');
     const editor = await app.person('Bo');
     const other = await app.person('Cy');
+    await app.catalog.setUserGroups(owner.user.id, 'plugin:team-login', ['plugin:team-login:design']);
     await app.catalog.setUserGroups(editor.user.id, 'plugin:team-login', ['plugin:team-login:design']);
     await app.catalog.setUserGroups(other.user.id, 'plugin:other', ['plugin:other:design']);
     const team = await create(app, owner.cookie, 'Team');
@@ -59,7 +60,10 @@ test('sharing a folder with a plugin group grants access to its subfolders only 
 
     const member = 'group:plugin:team-login:design';
     const shared = await change(app, owner.cookie, team.id, { members: { [member]: 'editor' } });
-    assert.deepEqual(shared.cloud.members.map((m) => [m.id, m.role]), [[member, 'editor']]);
+    assert.deepEqual(shared.cloud.groups, [{ id: member, label: 'design', provider: 'plugin:team-login' }]);
+    assert.deepEqual(shared.cloud.members.map((m) => [m.id, m.role, m.label, m.provider]), [[member, 'editor', 'design', 'plugin:team-login']]);
+    const asEditor = expect(await share(app, editor.cookie, team.id), 200) as unknown as FolderShareView;
+    assert.equal(asEditor.cloud.groups, undefined);
     assert.equal(await opens(app, editor.cookie, board.id), true);
     assert.equal(await opens(app, other.cookie, board.id), false);
     await change(app, owner.cookie, team.id, { members: { [member]: null } });
@@ -346,7 +350,9 @@ test("OA_SHARE_PEOPLE on folders: a kind that is off is refused with a sentence 
       assert.equal(refused.body.message, sentence);
     }
     // Nothing of a refused change applied; the old domain share is listed, and the view says which kinds the site takes.
+    await site.catalog.setUserGroups(ann.user.id, 'oidc:corp', ['oidc:corp:ops']);
     const view = expect(await share(site, ann.cookie, box.id), 200) as unknown as FolderShareView;
+    assert.equal(view.cloud.groups, undefined);
     assert.deepEqual(view.cloud.members.map((m) => m.id), ['domain:acme.org']);
     assert.deepEqual(view.people, ['email']);
     // It gives Kim nothing: not the folder, not the folder in it, not the artifact below.

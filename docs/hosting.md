@@ -415,7 +415,9 @@ agent reads of a comment with marks is in [Connecting agents](connecting-agents.
 - People get a role: **editor**, **commenter** or **viewer**. A role can go to an email, a whole email domain, or a
   sign-in group. In the sharing API for an artifact or folder, use the full group id after `group:` in
   `members`, for example `{"group:oidc:corp:design":"viewer"}` or `{"group:plugin:teams:design":"editor"}`.
-  Each grant applies only to the named provider's group.
+  Each grant applies only to the named provider's group. The Share panel lets a person managing access choose
+  from their own sign-in groups. It shows the group name and identifies its provider separately. A group name may
+  include slashes, colons and non-Latin text, as in `group:oidc:corp:/design` or `group:plugin:teams:role:设计`.
 - **Who can be named** (`OA_SHARE_PEOPLE`, default `email,domain,group`): the kinds of people an artifact may be shared
   with by name, a comma list of `email` (a person, by address or by their account here),
   `domain` (everyone with a verified address at a domain) and `group` (a sign-in group). Empty or `none`: nobody is
