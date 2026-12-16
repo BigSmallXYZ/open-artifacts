@@ -50,7 +50,7 @@ const GUARD: Record<keyof typeof GUARD_PATHS, Shape> = {
   'mcp.connect': { client: 'object' },
   'agent.ask': { text: 'string', label: 'string?' },
   'folder.share': { folder: 'object', changes: 'object', via: ['site', 'link'] },
-  'folder.move': { kind: ['artifact', 'folder'], id: 'string', from: ['string-or-null'], to: ['string-or-null'], gains: 'object', loses: 'object', via: ['site', 'link'] },
+  'folder.move': { kind: ['artifact', 'folder'], id: 'string', from: ['string-or-null'], to: ['string-or-null'], gains: 'object', loses: 'object', via: ['site', 'link', 'mcp'] },
   'folder.publish': { key: 'string', name: 'string', artifacts: 'array', remove: 'array', replaces: 'boolean', folder: 'object?' },
 };
 
@@ -258,6 +258,7 @@ test('every guarded action is asked, and every event sent, on each promised path
     const issued = (await (await ok(fetch(`${app}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: 'e2e', redirect_uri: REDIRECT, code_verifier: verifier }) }))).json()) as { access_token: string };
     client = new HttpMcpClient('open-artifacts', { url: `${app}/mcp`, headers: { authorization: `Bearer ${issued.access_token}` } });
     const textOf = (result: { content: unknown[] }): Record<string, unknown> => JSON.parse((result.content[0] as { text: string }).text) as Record<string, unknown>;
+    await ok(api('folders.default', { folderId: folder.id }));
     const created = textOf(await client.callTool('Artifact', { action: 'publish', type_url: 'open-artifacts://type/whiteboard', title: 'Retro' }));
     assert.ok(!created.error, JSON.stringify(created));
     assert.ok(!textOf(await client.callTool('Artifact', { action: 'publish', url: created.url, files: { 'notes.md': 'hi' } })).error);
@@ -285,7 +286,7 @@ test('every guarded action is asked, and every event sent, on each promised path
     assert.deepEqual(vias('artifact.import'), new Set(['library']));
     assert.deepEqual(vias('share.change'), new Set(['site', 'link']), 'share.change on the Share panel and from the linked computer');
     assert.deepEqual(vias('folder.share'), new Set(['site', 'link']), 'folder.share on the Share panel and from the linked computer');
-    assert.deepEqual(vias('folder.move'), new Set(['site', 'link']), 'folder.move in the Library and when the computer files an artifact');
+    assert.deepEqual(vias('folder.move'), new Set(['site', 'link', 'mcp']), 'folder.move in the Library, Link and the default folder on MCP create');
     assert.deepEqual(asked.filter((a) => a.action === 'folder.publish').map((a) => a.detail.replaces), [false, true], 'folder.publish made, then again');
     assert.deepEqual(
       asked.filter((a) => a.action === 'share.change').map((a) => a.principal.kind),

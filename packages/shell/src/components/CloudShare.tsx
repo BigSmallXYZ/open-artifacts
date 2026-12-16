@@ -124,7 +124,7 @@ export function PanelMenu({ trigger, items, align = 'end' }: { trigger: ReactEle
         <BaseMenu.Positioner side="bottom" align={align} sideOffset={6} collisionPadding={12} className="z-[1001]">
           <BaseMenu.Popup
             data-share-menu=""
-            className="min-w-[200px] max-w-[min(340px,calc(100vw-24px))] rounded-xl bg-surface p-1.5 text-[13px] text-fg shadow-popup outline-none transition-opacity duration-100 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0"
+            className="max-h-[min(20rem,var(--available-height))] min-w-[200px] max-w-[min(340px,calc(100vw-24px))] overflow-y-auto rounded-xl bg-surface p-1.5 text-[13px] text-fg shadow-popup outline-none transition-opacity duration-100 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0"
           >
             {items.map((item) => (
               <BaseMenu.Item
@@ -135,8 +135,8 @@ export function PanelMenu({ trigger, items, align = 'end' }: { trigger: ReactEle
                 className="flex w-full cursor-default select-none items-center gap-4 rounded-lg py-2 pl-3 pr-2.5 text-left outline-none data-[highlighted]:bg-hover data-[disabled]:opacity-45"
               >
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className={cn('truncate', item.danger && 'text-danger')}>{item.label}</span>
-                  {item.sub ? <span className="text-xs text-fg-muted">{item.sub}</span> : null}
+                  <span className={cn('whitespace-pre-wrap break-words', item.danger && 'text-danger')}>{item.label}</span>
+                  {item.sub ? <span className="break-words text-xs text-fg-muted">{item.sub}</span> : null}
                 </span>
                 {radio ? <span className="flex w-[18px] shrink-0 justify-center text-accent">{item.checked ? <Check className="size-4" /> : null}</span> : null}
               </BaseMenu.Item>
@@ -166,8 +166,8 @@ export function Confirm({ spec, onDone }: { spec: AskSpec; onDone: (yes: boolean
         if (event.target === event.currentTarget) onDone(false);
       }}
     >
-      <div className="w-full max-w-[360px] rounded-xl bg-surface p-[18px] shadow-popup">
-        <h3 className="m-0 mb-1.5 text-[15px] font-semibold">{spec.title}</h3>
+      <div className="max-h-full w-full min-w-0 max-w-[360px] overflow-y-auto rounded-xl bg-surface p-[18px] shadow-popup">
+        <h3 className="m-0 mb-1.5 text-[15px] font-semibold [overflow-wrap:anywhere]">{spec.title}</h3>
         <p className="m-0 mb-4 text-fg-muted">{spec.body}</p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button ref={cancel} size="lg" data-ask-cancel="" onClick={() => onDone(false)}>
@@ -340,6 +340,8 @@ export function MemberRow({
 }) {
   const layers = useContext(LayersContext);
   const label = member.kind === 'domain' ? t('memberDomain', { domain: member.label.replace(/^@/, '') }) : member.label;
+  const provider = member.kind === 'group' ? member.provider : undefined;
+  const name = provider ? `${label} (${provider})` : label;
   const off = memberOff(member, kinds) ?? (member.inactive ? 'inactiveGrant' : null);
   const sub = off ? t(off) : member.pending ? t('memberPending') : member.kind === 'group' ? t('memberGroup') : member.email && member.email !== member.label ? member.email : '';
   const picture =
@@ -348,7 +350,7 @@ export function MemberRow({
     : <span className={cn((member.pending || off) && 'opacity-55 grayscale')}><Avatar id={member.id} name={member.label} avatar={member.avatar} size={36} /></span>;
   const remove = () =>
     layers.ask({
-      title: t('removeTitle', { name: label }),
+      title: t('removeTitle', { name }),
       body: removeBody ?? t('removeMemberBody'),
       ok: t('remove'),
       run: () => void share.change(memberRoleRequest(member.id, null)),
@@ -357,17 +359,17 @@ export function MemberRow({
     <div className={ROW} data-share-member={member.id} data-share-member-off={off ? 'true' : undefined}>
       {picture}
       <div className={cn('min-w-0 flex-1', off && 'text-fg-muted')}>
-        <div className={cn('truncate', off && 'line-through decoration-fg-subtle')}>
+        <div title={name} className={cn('truncate', off && 'line-through decoration-fg-subtle')}>
           {label}
           {share.me && member.id === `user:${share.me}` ? <span className="text-fg-muted"> {t('you')}</span> : null}
         </div>
-        {sub ? <div className={cn('text-xs', off ? 'text-warning' : 'truncate text-fg-muted')} data-share-member-sub="">{sub}</div> : null}
+        {sub ? <div className={cn('text-xs', off ? 'break-words text-warning' : 'truncate text-fg-muted')} data-share-member-sub="">{provider ? `${sub} · ${provider}` : sub}</div> : null}
       </div>
       {off && canManage ? (
-        <IconButton label={t('removeGuest', { name: label })} title={t('remove')} noTooltip size="lg" icon={<Trash2 className="size-4" />} data-share-member-remove={member.id} onClick={remove} />
+        <IconButton label={t('removeGuest', { name })} title={t('remove')} noTooltip size="lg" icon={<Trash2 className="size-4" />} data-share-member-remove={member.id} onClick={remove} />
       ) : off ? null : canManage ? (
         <PanelMenu
-          trigger={selectTrigger(t(ROLE_NAME[member.role]), { 'aria-label': t('changeRole', { name: label }) })}
+          trigger={selectTrigger(t(ROLE_NAME[member.role]), { 'aria-label': t('changeRole', { name }) })}
           items={[
             ...ROLES.map((role) => ({
               key: role,
@@ -459,26 +461,93 @@ export function GuestRow({
   );
 }
 
-/**
- * "Add people": email addresses or `@domain`s, as far as the site allows them (`kinds`; by default every kind), the
- * role they get (`roles`: the ones the site offers), and Add. An entry of a kind the site does not share with is
- * refused here, before anything is asked of the site; a site that shares with nobody by name has no field, one line
- * instead.
- */
-export function AddPeople({ share, roles = ROLES, kinds = ALL_PEOPLE_KINDS }: { share: Pick<ShareActions, 'change'>; roles?: readonly ShareRole[]; kinds?: readonly SitePeopleKind[] }) {
+/** A group is picked by its exact id. Choosing it never changes sharing until the person presses Add. */
+function AddGroup({ groups, roles, share }: {
+  groups: NonNullable<ShareCloudView['groups']>;
+  roles: readonly ShareRole[];
+  share: Pick<ShareActions, 'change'>;
+}) {
+  const defaultRole = roles.includes('viewer') ? 'viewer' : roles[0] ?? 'viewer';
+  const [id, setId] = useState('');
+  const [role, setRole] = useState<ShareRole>(defaultRole);
+  const [busy, setBusy] = useState(false);
+  const picked = groups.find((group) => group.id === id);
+  const add = async () => {
+    if (!picked || busy) return;
+    setBusy(true);
+    if (await share.change(memberRoleRequest(picked.id, role))) setId('');
+    setBusy(false);
+  };
+  return (
+    <div className="mt-2 flex items-center gap-1.5" data-share-add-group="">
+      <PanelMenu
+        align="start"
+        trigger={
+          <Button size="lg" variant="ghost" disabled={busy} className="min-w-0 max-w-full shrink gap-1.5 px-2 font-normal data-[popup-open]:bg-hover">
+            <Users className="size-4 shrink-0 text-fg-muted" />
+            {picked ? (
+              <span className="flex min-w-0 flex-col text-left leading-tight" title={`${picked.label} (${picked.provider})`}>
+                <span className="truncate">{picked.label}</span>
+                <span className="truncate text-xs text-fg-muted">{picked.provider}</span>
+              </span>
+            ) : <span className="truncate">{t('chooseGroup')}</span>}
+            <ChevronDown className="size-3.5 shrink-0 text-fg-muted" />
+          </Button>
+        }
+        items={groups.map((group) => ({
+          key: group.id,
+          label: group.label,
+          sub: group.provider,
+          checked: group.id === id,
+          run: () => {
+            if (group.id !== id) setRole(defaultRole);
+            setId(group.id);
+          },
+        }))}
+      />
+      {picked && <>
+        <div className="ml-auto">
+          <PanelMenu
+            trigger={selectTrigger(t(ROLE_NAME[role]), { 'aria-label': t('groupRole'), disabled: busy })}
+            items={roles.map((r) => ({ key: r, label: t(ROLE_NAME[r]), sub: t(ROLE_NOTE[r]), checked: r === role, run: () => setRole(r) }))}
+          />
+        </div>
+        <Button size="lg" variant="primary" disabled={busy} onClick={() => void add()}>{t('add')}</Button>
+      </>}
+    </div>
+  );
+}
+
+/** Keep typed addresses and domains separate from group names, which may contain spaces and punctuation. */
+export function AddPeople({ share, cloud, roles = ROLES, kinds = ALL_PEOPLE_KINDS }: {
+  share: Pick<ShareActions, 'change'>;
+  cloud: Pick<ShareCloudView, 'groups' | 'members'>;
+  roles?: readonly ShareRole[];
+  kinds?: readonly SitePeopleKind[];
+}) {
+  const direct = new Set(cloud.members.map((member) => member.id));
+  const groups = kinds.includes('group') ? cloud.groups?.filter((group) => !direct.has(group.id)) : undefined;
+  const picker = groups?.length ? <AddGroup groups={groups} roles={roles} share={share} /> : null;
+  if (fieldKinds(kinds) === 'none') {
+    return picker ?? (
+      <p data-share-people-none="" className="mb-0 mt-3 text-xs text-fg-muted">
+        {t(kinds.includes('group') ? 'noGroupsToAdd' : 'peopleNone')}
+      </p>
+    );
+  }
+  return <>
+    <AddAddresses share={share} roles={roles} kinds={kinds} hint={!picker} />
+    {picker}
+  </>;
+}
+
+function AddAddresses({ share, roles, kinds, hint }: { share: Pick<ShareActions, 'change'>; roles: readonly ShareRole[]; kinds: readonly SitePeopleKind[]; hint: boolean }) {
   const [text, setText] = useState('');
   const [role, setRole] = useState<ShareRole>(roles[0] ?? 'viewer');
   const [invalid, setInvalid] = useState('');
   const [busy, setBusy] = useState(false);
   const field = fieldKinds(kinds);
   const words = peopleFieldWords(field);
-  if (field === 'none') {
-    return (
-      <p data-share-people-none="" className="mb-0 mt-3 text-xs text-fg-muted">
-        {t('peopleNone')}
-      </p>
-    );
-  }
   const submit = async (): Promise<void> => {
     const { members, invalid: bad, refused } = parseMembers(text, kinds);
     if (bad.length) return setInvalid(t(words.invalid, { entries: bad.join(', ') }));
@@ -526,7 +595,7 @@ export function AddPeople({ share, roles = ROLES, kinds = ALL_PEOPLE_KINDS }: { 
         <div role="alert" data-share-add-error="" className="mt-1.5 text-xs text-danger">
           {invalid}
         </div>
-      ) : words.hint ? (
+      ) : hint && words.hint ? (
         <div data-share-add-hint="" className="mt-1.5 text-xs text-fg-muted">
           {t(words.hint)}
         </div>

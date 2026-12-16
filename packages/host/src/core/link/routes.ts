@@ -25,6 +25,7 @@
  */
 
 import { ARCHIVE_CONTENT_TYPE, ARTIFACT_ID, LINK_API_PREFIX, LINK_ROUTES, REQUEST_STATES, currentActionName, shellPath, withLegacyMarker, type ArtifactRequest, type LinkArtifact, type RequestState, type LinkArtifactSummary, type LinkArtifactsResult, type LinkFile, type LinkHello, type LinkFilesResult, type LinkManifest, type LinkWrite } from '@openartifactsai/protocol';
+import { fileInDefaultFolder } from '../default-filing.ts';
 import { renameArtifact } from '../titles.ts';
 import { invalidBearer, authenticate } from '../auth/session.ts';
 import { httpError, json, readBody, readJson, type BaseCtx, type Router } from '../http.ts';
@@ -219,6 +220,9 @@ export function linkApiRoutes<C extends BaseCtx>(router: Router<C>, services: Li
         }
       }
       const row = await ctx.catalog.createArtifact({ id, type: imported.type, title, ownerUser: agent.user.id, ...(manual ? { titleSource: declared ?? '' } : {}) });
+      if (!replaces && services.share && agent.scopes.includes(LINK_SHARE_SCOPE) && query.get('useDefaultFolder') === '1') {
+        await fileInDefaultFolder(ctx, services, agent, row, 'link');
+      }
       emitEvent(ctx, 'artifact.created', { ...eventBase(row, agent), via: 'link' });
       await ctx.catalog.appendAudit({ actorKind: 'agent', actorId: agent.id, artifactId: id, action: 'link.import', detail: { type: imported.type, bytes: bytes.byteLength, user: agent.user.id } });
       services.events.emit('artifact-changed', { id, author: LINK_AUTHOR });

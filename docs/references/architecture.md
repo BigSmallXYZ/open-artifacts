@@ -703,6 +703,11 @@ without replacing a newer draft. Sending to the agent still uses the posted thre
   pushes those folders, and each snapshot send first asks about what it left out so (`recheckLeftOut`), so a send never
   drops, and the service never revokes, a share restored meanwhile. `Artifact list` rows carry `library_folder`
   (`FolderStore.pathOf`), on a site too. The test share service with folders is `packages/daemon/test/fake-share-folders.ts`.
+- **Personal default on a site** (migration 19). Only a person's save to `folders.default` writes a choice to
+  `default_folders`. A matching `OA_GROUP_FOLDERS` entry can suggest a destination. The site's top-level upload
+  and Link's first individual publish send `useDefaultFolder=1`. A site MCP creation uses the default when
+  `library_folder` is absent. `default-filing.ts` checks current access and any sharing guard before conditionally
+  filing a still-new artifact. The portal's `artifacts?folder=` filter uses the list's existing folder roles.
 - **Library folders on a site** (migration 14; `packages/host/src/core/catalog/folders.ts`, `authz/folders.ts`,
   `app/folders.ts`, `app/folder-share.ts`): the same route names and shapes, answered per signed-in person (`folderAsker`).
   `folders` holds each person's tree (one owner a tree: a folder an editor makes in someone else's is the tree owner's,

@@ -129,6 +129,8 @@ export class FakeHost {
   readonly accessTokens = new Map<string, number>();
   readonly refreshTokens = new Set<string>();
   readonly artifacts = new Map<string, FakeArtifact>();
+  /** Imports that ask the site to use the person's default folder. */
+  readonly defaultFolderImports = new Set<string>();
   readonly events: LinkEvent[] = [];
   readonly acked = new Set<string>();
   /** Every `link.ack` body's ids, in order. */
@@ -681,6 +683,7 @@ export class FakeHost {
         const artifact: FakeArtifact = { id, type: url.searchParams.get('type') ?? '', title: url.searchParams.get('title') ?? '', files };
         // As the real host: the title the content declares wins over the one in the query.
         artifact.title = titleOf(artifact) ?? artifact.title;
+        if (url.searchParams.get('useDefaultFolder') === '1') this.defaultFolderImports.add(id);
         this.artifacts.set(id, artifact);
         return json(201, { id, url: `${this.url}/a/${id}`, type: artifact.type, title: artifact.title, files: this.manifestFiles(artifact) } satisfies LinkArtifact);
       }

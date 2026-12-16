@@ -649,7 +649,7 @@ export class LinkClient {
   }
 
   /** `link.import`: the artifact's zip, under its own id. */
-  import(zip: Uint8Array, meta: { id: string; type: string; title: string; manualTitle?: '1' }): Promise<LinkArtifact> {
+  import(zip: Uint8Array, meta: { id: string; type: string; title: string; manualTitle?: '1'; useDefaultFolder?: '1' }): Promise<LinkArtifact> {
     return this.json<LinkArtifact>(LINK_ROUTES.import, { method: 'POST', query: meta, body: { bytes: zip, type: 'application/zip' }, timeoutMs: 300_000 });
   }
 

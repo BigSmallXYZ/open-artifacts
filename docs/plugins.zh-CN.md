@@ -1099,8 +1099,12 @@ export default {
 文件夹不会发出 `share.changed` 或 `share.invited` 事件，也不会发邀请邮件：这两个事件带的是作品，而文件夹的共享是关于文件夹的。插件想知道，从 `audit` 事件里看：
 `folder.create`、`folder.rename`、`folder.update`（简介或主页）、`folder.delete`、`folder.join`（有人打开了文件夹的链接；填名字加入时 actor 是访客）、
 `folder.share`（`detail` 里有文件夹、它的所有者、请求的内容：`access`、`members`、`links`、`reset`、`guests`，以及 `via`）和 `folder.move`
-（只在改变了谁能打开的移动上，移动完成后写：`kind`、`id`、`from`、`to`、`gains`、`loses`）。已连接电脑的文件夹写 `link.folders` 和
+（手动移动改变了谁能打开时，移动完成后写：`kind`、`id`、`from`、`to`、`gains`、`loses`）。已连接电脑的文件夹写 `link.folders` 和
 `link.folders.stop`，以及带 `via: 'link'` 的 `folder.delete` 和 `folder.move`。
+
+保存默认文件夹会记录 `folder.default`。新作品归入默认文件夹后记录 `folder.move`，其中 `defaultFolder: true`，
+`via` 标明来源，私人目录也会记录。如果归档会改变访问范围，站点会询问移动守卫，`via` 为 `site`、`link` 或 `mcp`。
+守卫拒绝时，新作品留在顶层。
 
 ### 受守卫的操作
 
@@ -1177,7 +1181,9 @@ validate(config) {                          // optional, synchronous
 - `OA_OWNERS` 里的地址无论用哪种方式登录都是站点管理员。
 - `auth.identity` 可以加组、改名字，但不能改 `subject`：改了 subject 会导致登录被拒绝。
 - 站点把登录插件提供的组存成 `plugin:<id>:<group>`。如果 `authz.role` 看到的是 `plugin:teams:design`，
-  通过 API 分享作品或文件夹时，成员 ID 就填 `group:plugin:teams:design`。把这个成员的角色设为 `null` 可以撤销授权。
+  通过 API 分享作品或文件夹时，成员 ID 就填 `group:plugin:teams:design`。保留登录方之后的完整组名，包括冒号、斜杠和中文。
+  组名不能全为空白，最多 200 个 UTF-16 码元，不含控制字符、双向文本控制符或换行分隔符。
+  把这个成员的角色设为 `null` 可以撤销授权。
 - 浏览器会话从站点上次记录使用的时间起算，30 天后到期。站点每小时最多续期一次，持续使用的会话可以超过 30 天。
 - 对于 `auth.authenticate` 创建的会话，站点默认在每次请求时再次调用它。`subject` 相同就保留会话，换了身份就用新身份登录，
   返回 `null` 或不返回值就结束会话。插件抛出异常或超时时，站点将这次请求视为匿名请求，保留会话。

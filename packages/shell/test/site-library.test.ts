@@ -251,10 +251,10 @@ describe('site library: Settings', () => {
   it('has sections only for a person who is signed in: Types where the site keeps them, the models where `sample` is the viewer’s, Trash always', () => {
     assert.deepEqual(siteSections({ signedIn: false, types: true, models: true }), []);
     assert.deepEqual(siteSections({ signedIn: false, types: false, models: false, siteAdmin: true }), []);
-    assert.deepEqual(siteSections({ signedIn: true, types: false, models: false, siteAdmin: true }), ['member-sessions', 'trash']);
-    assert.deepEqual(siteSections({ signedIn: true, types: false, models: false }), ['trash']);
-    assert.deepEqual(siteSections({ signedIn: true, types: true, models: false }), ['types', 'trash']);
-    assert.deepEqual(siteSections({ signedIn: true, types: true, models: true }), ['types', 'models', 'access', 'usage', 'trash']);
+    assert.deepEqual(siteSections({ signedIn: true, types: false, models: false, siteAdmin: true }), ['default-folder', 'member-sessions', 'trash']);
+    assert.deepEqual(siteSections({ signedIn: true, types: false, models: false }), ['default-folder', 'trash']);
+    assert.deepEqual(siteSections({ signedIn: true, types: true, models: false }), ['types', 'default-folder', 'trash']);
+    assert.deepEqual(siteSections({ signedIn: true, types: true, models: true }), ['types', 'models', 'access', 'usage', 'default-folder', 'trash']);
   });
 
   it("answers the settings view's model routes from this browser's, and refuses the rest", async () => {

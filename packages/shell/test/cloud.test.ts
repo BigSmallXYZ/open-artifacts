@@ -194,6 +194,13 @@ describe('share requests', () => {
     assert.equal(applyCloudChange(local, { access: 'public' }), local);
   });
 
+  it('shows the exact group and provider while a share change is pending', () => {
+    const choice = { id: 'group:plugin:teams:role:admin', label: 'role:admin', provider: 'plugin:teams' };
+    const before = view({ members: [], groups: [choice] });
+    const changed = applyCloudChange(before, memberRoleRequest(choice.id, 'viewer'));
+    assert.deepEqual(changed.cloud?.members, [{ ...choice, kind: 'group', role: 'viewer' }]);
+  });
+
   it('marks the Share button shared once anyone is named or access is open', () => {
     assert.equal(isCloudShared({ access: 'restricted', members: [] }), false);
     assert.equal(isCloudShared({ access: 'link', members: [] }), true);

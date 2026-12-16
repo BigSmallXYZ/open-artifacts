@@ -24,6 +24,7 @@
  * | `OA_FRAME_ANCESTORS` | empty: comma-separated portal origins allowed to frame individual artifacts |
  * | `OA_TYPES_PUBLISH` | `admins` (`off`, `admins`, `members`): who may publish artifact types to the site; always `off` with `OA_CONTENT_SAME_SITE` |
  * | `OA_GUESTS` | `true`: `false` lets a share link in only for people signed in (no guests by name; existing guests get nothing) |
+ * | `OA_GROUP_FOLDERS` | JSON map of sign-in groups to suggested default folders. A person must save their own choice. |
  * | `OA_SHARE_PEOPLE` | `email,domain,group`: the kinds of people an artifact may be shared with by name (empty or `none`: nobody by name; existing shares of a kind that is off give nothing) |
  *
  * The content origin is on another site than the app origin (another registrable domain) unless
@@ -37,8 +38,9 @@
  * Over http the session cookie drops its `__Host-` prefix and `Secure` flag, which browsers only keep over https.
  */
 
-import { isHttpsOrigin, isPrivateNetworkHostName, PRIVATE_NETWORK_HTTP_RULE, TYPES_PUBLISH_POLICIES, type TypesPublishPolicy } from '@openartifactsai/protocol';
+import { FOLDER_ID, isHttpsOrigin, isPrivateNetworkHostName, PRIVATE_NETWORK_HTTP_RULE, TYPES_PUBLISH_POLICIES, type TypesPublishPolicy } from '@openartifactsai/protocol';
 import type { AccountLinking, AuthConfig, HostConfig, SharePeopleKind, ShareRole, SignupPolicy, SiteSampleSetting } from './types.ts';
+import { OIDC_PROVIDER_ID, parseGroupSubject } from './auth/groups.ts';
 import { MAX_LABEL_SUFFIX } from './page-host.ts';
 
 export const DEFAULT_APP_ORIGIN = 'http://localhost:4900';
@@ -47,8 +49,6 @@ export const DEFAULT_CONTENT_ORIGIN = 'http://{id}.content.localhost:4900';
 export const MIN_SIGNING_KEY_LENGTH = 32;
 /** The shortest owner key accepted (`OA_OWNER_KEY`). */
 export const MIN_OWNER_KEY_LENGTH = 24;
-/** The configured id in the sign-in provider name `oidc:<id>`. */
-export const OIDC_PROVIDER_ID = /^[a-z0-9][a-z0-9_-]*$/;
 
 /** A configuration mistake; `variable` is the environment variable at fault. */
 export class ConfigError extends Error {
@@ -98,6 +98,7 @@ export function parseConfig(env: Record<string, string | undefined>): HostConfig
   const publicAccess = parseBoolean('OA_PUBLIC_ACCESS', value('OA_PUBLIC_ACCESS') ?? 'true');
   const guests = parseBoolean('OA_GUESTS', value('OA_GUESTS') ?? 'true');
   const sharePeople = parseSharePeople(env.OA_SHARE_PEOPLE);
+  const groupFolders = parseGroupFolders(value('OA_GROUP_FOLDERS'));
 
   const ownerKey = value('OA_OWNER_KEY');
   if (ownerKey !== undefined && ownerKey.length < MIN_OWNER_KEY_LENGTH) throw new ConfigError('OA_OWNER_KEY', `must be at least ${MIN_OWNER_KEY_LENGTH} characters (leave it unset and the host generates one).`);
@@ -121,6 +122,7 @@ export function parseConfig(env: Record<string, string | undefined>): HostConfig
     publicAccess,
     guests,
     sharePeople,
+    ...(groupFolders ? { groupFolders } : {}),
     typesPublish,
     sample,
     ...(siteName !== undefined ? { siteName } : {}),
@@ -131,6 +133,22 @@ export function parseConfig(env: Record<string, string | undefined>): HostConfig
     ...(pageCdnOrigins.length ? { pageCdnOrigins } : {}),
     ...(frameAncestors.length ? { frameAncestors } : {}),
   };
+}
+
+function parseGroupFolders(text: string | undefined): Record<string, string> | undefined {
+  if (!text) return undefined;
+  const invalid = () => new ConfigError('OA_GROUP_FOLDERS', 'expected a JSON object mapping sign-in groups to folder IDs, for example {"plugin:teams:design":"fld_0123456789"}.');
+  let mappings: unknown;
+  try {
+    mappings = JSON.parse(text);
+  } catch {
+    throw invalid();
+  }
+  if (!mappings || typeof mappings !== 'object' || Array.isArray(mappings)) throw invalid();
+  for (const [group, folder] of Object.entries(mappings)) {
+    if (!parseGroupSubject(group) || typeof folder !== 'string' || !FOLDER_ID.test(folder)) throw invalid();
+  }
+  return mappings as Record<string, string>;
 }
 
 /** Every kind of people an artifact may be shared with by name, in the order the discovery document lists them. */

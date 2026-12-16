@@ -66,7 +66,7 @@ export const IMPORT_URL = '/api/open-artifacts.artifacts.import';
 /**
  * Sends a zip with progress, then lets the library file the artifact before opening it.
  */
-export function uploadFiles(files: readonly File[], finish: (artifact: Partial<ArtifactView>) => Promise<void>): void {
+export function uploadFiles(files: readonly File[], useDefaultFolder: boolean, finish: (artifact: Partial<ArtifactView>) => Promise<void>): void {
   const store = useHome.getState();
   if (uploadBusy(store.upload)) return;
   const picked = pickZip(files);
@@ -86,7 +86,7 @@ export function uploadFiles(files: readonly File[], finish: (artifact: Partial<A
     return;
   }
   const xhr = new XMLHttpRequest();
-  xhr.open('POST', IMPORT_URL);
+  xhr.open('POST', useDefaultFolder ? IMPORT_URL + '?useDefaultFolder=1' : IMPORT_URL);
   xhr.setRequestHeader('Content-Type', ARCHIVE_CONTENT_TYPE);
   xhr.upload.onprogress = (event) => useHome.getState().uploadEvent({ type: 'progress', loaded: event.loaded, total: event.lengthComputable ? event.total : 0 });
   xhr.upload.onload = () => useHome.getState().uploadEvent({ type: 'sent' });

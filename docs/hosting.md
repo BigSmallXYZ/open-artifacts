@@ -263,6 +263,19 @@ and keep a link beside it for anyone who needs to sign in or open the full site.
   the frame. The site keeps `X-Frame-Options: DENY` for older browsers. Browsers enforcing `frame-ancestors` use
   that directive instead.
 
+### Listing a folder in a portal
+
+If your integration can already call the Library API as the signed-in visitor, use
+`GET /api/open-artifacts.artifacts?folder=fld_0123456789`. Replace the example ID with the one from the folder's
+`/f/<id>` address. The usual `artifacts` array contains only the works the visitor can open in that folder and its
+subfolders. An empty folder returns an empty array. Leave out `folder` to request the ordinary list.
+
+A missing or inaccessible folder returns 404. An empty, malformed or repeated ID, or combining the filter with
+`trashed=1`, returns 400. Handle the error in the portal without retrying an unfiltered request.
+Filtering limits this response only. It grants no permissions and does not restrict other calls the visitor can make.
+The embedding allowlist does not enable cross-origin API reads. A portal without API access can link to
+`/f/<id>?list` in a new tab.
+
 ## Page artifacts
 
 A `page` artifact (a free HTML page an agent wrote, with the capabilities it declares) runs on a site (Node or
@@ -402,7 +415,9 @@ agent reads of a comment with marks is in [Connecting agents](connecting-agents.
 - People get a role: **editor**, **commenter** or **viewer**. A role can go to an email, a whole email domain, or a
   sign-in group. In the sharing API for an artifact or folder, use the full group id after `group:` in
   `members`, for example `{"group:oidc:corp:design":"viewer"}` or `{"group:plugin:teams:design":"editor"}`.
-  Each grant applies only to the named provider's group.
+  Each grant applies only to the named provider's group. The Share panel lets a person managing access choose
+  from their own sign-in groups. It shows the group name and identifies its provider separately. A group name may
+  include slashes, colons and non-Latin text, as in `group:oidc:corp:/design` or `group:plugin:teams:role:设计`.
 - **Who can be named** (`OA_SHARE_PEOPLE`, default `email,domain,group`): the kinds of people an artifact may be shared
   with by name, a comma list of `email` (a person, by address or by their account here),
   `domain` (everyone with a verified address at a domain) and `group` (a sign-in group). Empty or `none`: nobody is
@@ -451,6 +466,21 @@ agent reads of a comment with marks is in [Connecting agents](connecting-agents.
   someone else later (a deleted account's address reused). The address then belongs to whoever last signed in proving
   it, and moves to them from the account that had it (audited); shares still addressed to the email, invitations, and
   admin by `OA_OWNERS` follow it (an account already made admin stays one until an admin changes it). The cost: one person who signs in two ways gets two accounts.
+
+### Suggesting default folders by group
+
+Share a folder with a sign-in group as **Editor**. Copy the folder ID from its address and set
+`OA_GROUP_FOLDERS` to a JSON object on the site. For example, two teams could use these folders.
+
+```sh
+OA_GROUP_FOLDERS='{"plugin:teams:design":"fld_0123456789","oidc:corp:/sales":"fld_9876543210"}'
+```
+
+Keys are the groups as stored at sign-in, without the sharing API's initial `group:`. A suggestion requires an
+active share with that group on the folder or an ancestor, group sharing enabled and permission to add artifacts.
+The mapping grants no access. A single match is preselected in **Settings → Default folder**. For multiple matches
+the person chooses. Only their saved choice affects [new artifacts](library.md#folders-on-a-site). To turn filing off,
+save **Top level**. Changing the mapping leaves saved preferences and existing artifacts alone.
 
 ### Member sessions
 

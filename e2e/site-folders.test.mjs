@@ -43,6 +43,7 @@ const SECRET = randomBytes(24).toString('hex');
 const ANN = 'ann@corp.example';
 const BOB = 'bob@corp.example';
 const CAT = 'cat@corp.example';
+const DESIGNER = 'designer@corp.example';
 // A move that changes who can open something is refused once with its preview (409), then sent again confirmed.
 const IGNORE = [/favicon\.ico/, /HTTP 40[13]/, /status of 40[13]/, /HTTP 409: \S+folders\.move$/, /status of 409/];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -110,7 +111,7 @@ describe('library folders on a site', { skip: skip() }, () => {
       OA_CONTENT_ORIGIN: `http://{id}.content.localhost:${port}`,
       OA_SIGNUP: 'open',
       OA_OWNERS: ANN,
-      OA_PLUGINS: JSON.stringify([{ use: HEADER_AUTH, config: { secret: { env: 'PROXY_SECRET' } } }]),
+      OA_PLUGINS: JSON.stringify([{ use: HEADER_AUTH, config: { secret: { env: 'PROXY_SECRET' }, groupsHeader: 'x-forwarded-groups' } }]),
       PROXY_SECRET: SECRET,
     };
     for (const key of ['OA_OWNER_KEY', 'OA_SIGNING_KEYS', 'OA_PLUGINS_FILE', 'OA_LINK_MAX_ROLE']) delete env[key];
@@ -122,7 +123,7 @@ describe('library folders on a site', { skip: skip() }, () => {
     process.on('exit', ctx.stopHost);
     await until(() => /plugins: /.test(ctx.log) || ctx.host.exitCode !== null, 30000);
     assert.equal(ctx.host.exitCode, null, `the host did not start:\n${ctx.log}`);
-    ctx.proxy = await startSignInProxy(port, hostPort, SECRET);
+    ctx.proxy = await startSignInProxy(port, hostPort, SECRET, new Map([[DESIGNER, ['/design', 'role:admin']]]));
 
     for (const email of [ANN, BOB, CAT]) assert.equal((await signIn(email)).kind, 'user');
     // Ann's three artifacts, uploaded as the home page's Upload does, then named.
@@ -562,6 +563,95 @@ describe('library folders on a site', { skip: skip() }, () => {
       assert.deepEqual(bob.problems, []);
     } finally {
       await bob.close();
+    }
+  });
+
+  it('a signed-in owner can pick one of their groups in the folder and artifact Share panels', T, async () => {
+    ctx.browsers[DESIGNER] = await launch({ width: 1280, height: 860 });
+    await signIn(DESIGNER);
+    const { folder } = await api(DESIGNER, 'folders.create', { name: 'Studio' });
+    const made = await as(DESIGNER, '/api/open-artifacts.artifacts.import', { method: 'POST', headers: { 'content-type': 'application/zip' }, body: await zipFolder(SAMPLE) });
+    assert.equal(made.status, 201);
+    const board = await made.json();
+    const picker = '[data-share-add-group]';
+    for (const [kind, path, id, name] of [['folder', '/f/', folder.id, '/design'], ['artifact', '/a/', board.id, 'role:admin']]) {
+      const trigger = kind === 'folder' ? '[data-testid=folder-share]' : 'header button[aria-label="Share"]';
+      const page = await homeOf(DESIGNER, path + id, `!!${q(trigger)}`);
+      const group = 'group:plugin:header-auth:' + name;
+      const read = async () => (await api(DESIGNER, `${kind}.share?id=${id}`)).cloud.members;
+      try {
+        await clickOn(page, trigger);
+        await clickOn(page, `${picker} button`);
+        if (kind === 'artifact') {
+          await clickText(page, '[data-share-menu] [role=menuitemradio]', '/design');
+          await clickOn(page, `${picker} [aria-label="Role for the group"]`);
+          await clickText(page, '[data-share-menu] [role=menuitemradio]', 'Editor');
+          await clickOn(page, `${picker} button`);
+        }
+        await clickText(page, '[data-share-menu] [role=menuitemradio]', name);
+        assert.ok(await page.waitFor(`${q(picker)}?.textContent.includes('plugin:header-auth')`, 5000));
+        assert.equal(await page.evaluate(`${q(`${picker} [aria-label="Role for the group"]`)}.textContent`), 'Viewer', 'a new choice never inherits the last group’s role');
+        assert.deepEqual(await read(), [], 'choosing a group alone grants no access');
+        if (kind === 'folder') {
+          await clickOn(page, `${picker} [aria-label="Role for the group"]`);
+          await clickText(page, '[data-share-menu] [role=menuitemradio]', 'Commenter');
+        }
+        await clickText(page, `${picker} button`, 'Add');
+        const role = kind === 'folder' ? 'commenter' : 'viewer';
+        assert.ok(await until(async () => (await read()).some(m => m.id === group && m.label === name && m.role === role), 10000));
+        const sub = `[data-share-member="${group}"] [data-share-member-sub]`;
+        assert.ok(await page.waitFor(`${q(sub)}?.textContent.includes('plugin:header-auth')`, 5000));
+        await shots(page, `site-${kind}-group-share.png`);
+        assert.deepEqual(page.problems, []);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it('saves one site folder for top-level uploads and keeps an explicit destination private', T, async () => {
+    const team = (await api(ANN, 'folders.create', { name: 'Default' })).folder;
+    const drafts = (await api(ANN, 'folders.create', { name: 'Personal' })).folder;
+    await api(ANN, 'folder.share', { id: team.id, members: { ['email:' + BOB]: 'viewer' } });
+    const pick = '#oa-default-folder';
+    const page = await homeOf(ANN, '/#settings/default-folder', `!!${q(pick + ' option[value="' + team.id + '"]')}`);
+    try {
+      await page.evaluate(`(() => {
+        const select = ${q(pick)};
+        select.value = ${JSON.stringify(team.id)};
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      assert.equal((await api(ANN, 'folders.default')).folderId, null);
+      await clickOn(page, '[data-save-default-folder]');
+      assert.ok(await page.waitFor(`!!${q('[data-default-folder] [role=status]')}`, 10000));
+      assert.equal((await api(ANN, 'folders.default')).folderId, team.id);
+      await shots(page, 'site-default-folder.png');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+
+    const file = path.join(ctx.dir, 'new.zip');
+    fs.writeFileSync(file, await zipFolder(SAMPLE));
+    try {
+      for (const [route, expected] of [['/', team.id], [`/f/${drafts.id}?list`, drafts.id]]) {
+        const prior = new Set(await listed(ANN));
+        const library = await homeOf(ANN, route, route === '/' ? `!!${q(LIBRARY)}` : `${q(TITLE)}?.textContent === 'Personal'`);
+        try {
+          const { result } = await library.cdp('Runtime.evaluate', { expression: q('input[data-home-upload]') });
+          await library.cdp('DOM.setFileInputFiles', { files: [file], objectId: result.objectId });
+          assert.ok(await until(async () => (await library.evaluate('location.pathname').catch(() => '')).includes('/art_'), 15000));
+          const created = (await listed(ANN)).filter(id => !prior.has(id));
+          assert.equal(created.length, 1);
+          assert.equal(await filedIn(ANN, created[0]), expected);
+          assert.equal((await listed(BOB)).includes(created[0]), expected === team.id);
+          assert.deepEqual(library.problems, []);
+        } finally {
+          await library.close();
+        }
+      }
+    } finally {
+      await api(ANN, 'folders.default', { folderId: null });
     }
   });
 

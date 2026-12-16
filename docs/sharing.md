@@ -73,6 +73,10 @@ before anything is sent. Someone the artifact was shared with whose kind the sit
 group) is greyed, says they no longer have access, and offers only Remove. The site's own Share panel (a site you run,
 `OA_SHARE_PEOPLE`) does the same.
 
+On the site, if you manage sharing and the site allows groups, open **Share** on the artifact or folder and
+select **Choose one of your groups**. Pick the group and check its sign-in provider, choose a role and click **Add**.
+The default role is **Viewer**. This list contains your own sign-in groups only.
+
 On a shared card, picking the other way turns the share into it, after one confirmation that says what happens
 ([below](#turning-a-share-into-the-other-way)). A snapshot turned live keeps one card: the live artifact, with the
 earlier link and **Copy** (it leads to the live one). What was done but not finished is said under the card; a step that

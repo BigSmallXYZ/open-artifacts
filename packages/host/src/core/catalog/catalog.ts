@@ -1505,6 +1505,21 @@ export class Catalog {
     return rows.map((row) => ({ ...toArtifact(row), folderId: row.folder_id }));
   }
 
+  /** A saved choice, even if the folder no longer takes artifacts from this person. */
+  async defaultFolderChoice(userId: string): Promise<string | null | undefined> {
+    const row = await this.driver.get<{ folder_id: string | null }>('SELECT folder_id FROM default_folders WHERE user_id = ?', [userId]);
+    return row?.folder_id;
+  }
+
+  /** Where to try filing a new artifact. Suggestions never count as a choice. */
+  async defaultFolderId(userId: string): Promise<string | null> {
+    return (await this.defaultFolderChoice(userId)) ?? null;
+  }
+
+  async setDefaultFolderId(userId: string, folderId: string | null): Promise<void> {
+    await this.driver.run('INSERT INTO default_folders (user_id, folder_id) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET folder_id = excluded.folder_id', [userId, folderId]);
+  }
+
   /** Pins or unpins a folder for one person (not a change of the folder: its `etag` stays). */
   async setFolderPinned(userId: string, folderId: string, pinned: boolean): Promise<void> {
     if (pinned) await this.driver.run('INSERT INTO folder_pins (user_id, folder_id, pinned_at) VALUES (?, ?, ?) ON CONFLICT (user_id, folder_id) DO NOTHING', [userId, folderId, this.#iso()]);
@@ -1554,6 +1569,7 @@ export class Catalog {
       { sql: 'DELETE FROM folder_links WHERE folder_id = ?', params: [id] },
       { sql: 'DELETE FROM folder_grants WHERE folder_id = ?', params: [id] },
       { sql: 'DELETE FROM folder_pins WHERE folder_id = ?', params: [id] },
+      { sql: 'UPDATE default_folders SET folder_id = NULL WHERE folder_id = ?', params: [id] },
       { sql: 'DELETE FROM folders WHERE id = ?', params: [id] },
     ]);
     return { moved: { artifacts: filed, folders: children.length }, affected };
@@ -1600,6 +1616,18 @@ export class Catalog {
       { sql: 'UPDATE folders SET home_artifact = NULL, etag = etag + 1 WHERE home_artifact = ?', params: [artifactId] },
     ]);
     return { folderId: to, moved: true, affected: [artifactId] };
+  }
+
+  /** A saved default must still apply when filing wins the write. Never override a move, deletion or access change. */
+  async fileNewArtifact(artifact: ArtifactRow, to: string, agentId?: string): Promise<boolean> {
+    const result = await this.driver.run(
+      `UPDATE artifacts SET folder_id = ?, grants_version = grants_version + 1
+       WHERE id = ? AND owner_user = ? AND grants_version = ? AND folder_id IS NULL AND trashed_at IS NULL
+       AND EXISTS (SELECT 1 FROM default_folders d JOIN folders f ON f.id = d.folder_id WHERE d.user_id = ? AND d.folder_id = ?)
+       ${agentId ? 'AND EXISTS (SELECT 1 FROM agent_tokens WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND access_expires_at > ?)' : ''}`,
+      [to, artifact.id, artifact.ownerUser, artifact.grantsVersion, artifact.ownerUser, to, ...(agentId ? [agentId, artifact.ownerUser, this.#iso()] : [])],
+    );
+    return result.changes === 1;
   }
 
   /** A folder's general access (`restricted` or `link`); undefined when it is missing. */

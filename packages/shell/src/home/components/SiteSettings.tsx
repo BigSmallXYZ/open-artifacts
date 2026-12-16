@@ -15,7 +15,7 @@ import {
   type SettingsSectionEntry,
 } from '@openartifactsai/library-page';
 import type { LinkSiteType, SiteTypesResult, SiteTypeVisibility } from '@openartifactsai/protocol';
-import { Shapes, ShieldUser, Trash2 } from 'lucide-react';
+import { FolderInput, Shapes, ShieldUser, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ago } from '../../lib/format.ts';
 import { locale, t, type MessageKey } from '../../lib/i18n.ts';
@@ -25,6 +25,7 @@ import { homeBoot } from '../host.ts';
 import type { SiteSection } from '../site-library.ts';
 import { useHome } from '../store.ts';
 import { keepNote, offersPurge, trashRows, type TrashRow } from '../trash.ts';
+import { DefaultFolder } from './DefaultFolder.tsx';
 import { MemberSessions } from './MemberSessions.tsx';
 import { siteStore } from './SiteHome.tsx';
 
@@ -191,6 +192,8 @@ export function siteSettingsSections(sections: readonly SiteSection[]): Settings
     switch (section) {
       case 'types':
         return { id: 'types', label: t('types'), icon: <Shapes {...ICON} />, description: t('siteTypesSub'), render: () => <TypesSection /> };
+      case 'default-folder':
+        return { id: section, label: t('defaultFolder'), icon: <FolderInput {...ICON} />, description: t('defaultFolderSub'), render: () => <DefaultFolder /> };
       case 'member-sessions':
         return { id: section, label: t('memberSessions'), icon: <ShieldUser {...ICON} />, description: t('memberSessionsSub'), render: () => <MemberSessions /> };
       case 'trash':

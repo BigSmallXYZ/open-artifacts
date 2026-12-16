@@ -21,6 +21,7 @@
 
 import type { AuthConfig } from '../types.ts';
 import { fetchJson } from './fetch.ts';
+import { validGroupName } from './groups.ts';
 import { audienceOf, decodeJwt, jwkFits, sameIssuer, timeClaimsProblem, trimSlash, verifyJws, type JwtAlgorithm, type PublicJwk } from './jwt.ts';
 import type { ExternalIdentity, IdentityProvider } from './provider.ts';
 
@@ -48,8 +49,9 @@ function groupsOf(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const names = value
     .map((entry) => (typeof entry === 'string' ? entry : entry && typeof entry === 'object' && typeof (entry as { name?: unknown }).name === 'string' ? (entry as { name: string }).name : ''))
-    .map((name) => name.trim())
-    .filter((name) => name !== '' && name.length <= 200);
+    // Reject controls before trimming so a malformed claim cannot become a different group's name.
+    .filter(validGroupName)
+    .map((name) => name.trim());
   return [...new Set(names)].slice(0, 100);
 }
 

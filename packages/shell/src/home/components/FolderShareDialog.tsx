@@ -167,7 +167,7 @@ function FolderShareBody({ folder }: { folder: SharingFolder }) {
   const signedInOnly = view.signIn === true;
   return (
     <div data-folder-share={manage ? 'manage' : 'read'}>
-      {manage ? <AddPeople share={share} kinds={kinds} /> : null}
+      {manage ? <AddPeople cloud={cloud} share={share} kinds={kinds} /> : null}
       <Label>{t('peopleWithAccess')}</Label>
       <CloudOwnerRow cloud={cloud} share={share} />
       {cloud.members.map((member) => (

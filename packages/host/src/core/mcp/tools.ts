@@ -70,6 +70,7 @@ import type { CachedAccess } from '../authz/access.ts';
 import { artifactsWithRoles } from '../app/library.ts';
 import { emitEvent, eventBase, guards } from '../plugins/hooks.ts';
 import { newArtifactId } from '../catalog/catalog.ts';
+import { fileInDefaultFolder } from '../default-filing.ts';
 import { mayDownloadSiteType, mayListSiteType, SiteTypes, type SiteTypeRow } from '../catalog/site-types.ts';
 import { base64urlDecode, base64urlEncode, sha256Hex } from '../crypto.ts';
 import { httpError, type BaseCtx } from '../http.ts';
@@ -151,6 +152,7 @@ export const REMOTE_NOTE = [
   '- People comment on the page. Their comments and requests reach you in the messages of your next call about that artifact, or from ArtifactComments {action: "wait"}; read them with ArtifactComments {action: "read", url}, handle them and reply.',
   `- The server takes no pictures: Artifact {action: "call", url, name: "snapshot"} returns a read-only address of the page that works for ${SNAPSHOT_TOKEN_TTL_SECONDS / 60} minutes. To see your work, open it with your browser tool if you have one; if not, run check and read the files instead.`,
   '- Artifact {action: "import"} (a copy link, or a claude.ai link) is not available here: a copy is made with Open Artifacts on the computer of the person who wants it.',
+  '- When creating an artifact, omit library_folder to use the default folder the person chose on this site, including its sharing. Use library_folder: "top" when they ask for the top level.',
   '- Library folders here are the site\'s. Artifact {action: "list", scope: "folders"} lists the person\'s, and Artifact {action: "move", url, library_folder} files one of their own artifacts in one (or "top"). A move into or out of a folder shared with others changes who can open the artifact: it is refused here, and the person does it with Move to on the site. You do not make, rename, delete or share folders here.',
 ].join('\n');
 
@@ -844,11 +846,12 @@ export class HostTools {
     if (published) await this.#s.siteTypes!.scaffold!({ id, type: typeId, typeUid: published.row.uid, title });
     else await this.#s.create({ id, type: typeId, title });
     const row = await this.#ctx.catalog.createArtifact({ id, type: typeId, title, ownerUser: this.#agent.user.id });
+    if (capabilities) await this.#s.pages!.setCapabilities(id, capabilities, MCP_AUTHOR);
     if (into !== null) await this.#ctx.catalog.moveArtifactToFolder(id, into, { from: null });
+    else if (args.library_folder === undefined) await fileInDefaultFolder(this.#ctx, this.#s, this.#agent, row, 'mcp');
     emitEvent(this.#ctx, 'artifact.created', { ...eventBase(row, this.#agent), via: 'mcp' });
     await this.#ctx.catalog.appendAudit({ actorKind: 'agent', actorId: this.#agent.id, artifactId: id, action: 'artifact.create', detail: { type: typeId, via: 'mcp', ...(published ? { typeUid: published.row.uid, version: published.row.version } : {}) } });
     this.#s.events.emit('artifact-changed', { id, author: MCP_AUTHOR });
-    if (capabilities) await this.#s.pages!.setCapabilities(id, capabilities, MCP_AUTHOR);
     // What this connection made is one it touched: feedback on it reaches the connection as events.
     if (this.#config.events) await this.#store.saw(this.#agent.id, id, (await this.#changes(id)).etags);
     const check = type.actions.some((a) => a.name === 'check');

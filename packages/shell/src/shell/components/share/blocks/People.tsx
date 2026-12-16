@@ -75,14 +75,6 @@ export function MemberRow({ member, canManage, change, kinds, inherited }: { inh
   return <SharedMemberRow member={member} canManage={canManage} share={useRowShare(change)} {...(inherited ? { removeBody: t('inheritedRemoval') } : {})} {...(kinds ? { kinds } : {})} />;
 }
 
-/**
- * "Add people": email addresses or `@domain`s, as far as the site allows them (`kinds`), the role they get, and Add.
- * `roles`: the ones the site offers.
- */
-export function AddPeople({ change, roles, kinds }: { change: ShareChange; roles?: readonly ShareRole[]; kinds?: readonly SitePeopleKind[] }) {
-  return <SharedAddPeople share={{ change }} {...(roles ? { roles } : {})} {...(kinds ? { kinds } : {})} />;
-}
-
 /** The guests who joined through a link (or "No one has joined yet" on this network). */
 function Guests({ view, change, empty }: { view: ShareView; change: ShareChange; empty: boolean }) {
   const guests = sortedGuests(view);
@@ -112,7 +104,7 @@ export function PeopleBlock({ view, change, roles, kinds }: { view: ShareView; c
   }
   return (
     <section data-share-block="people">
-      {cloud.canManage ? <AddPeople change={change} {...(roles ? { roles } : {})} {...(kinds ? { kinds } : {})} /> : null}
+      {cloud.canManage ? <SharedAddPeople cloud={cloud} share={{ change }} {...(roles ? { roles } : {})} {...(kinds ? { kinds } : {})} /> : null}
       <Label>{t('peopleWithAccess')}</Label>
       <CloudOwnerRow cloud={cloud} />
       {cloud.members.map((member) => (

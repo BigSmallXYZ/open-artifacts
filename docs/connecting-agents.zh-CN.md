@@ -117,8 +117,12 @@ Linked work (https://artifacts.example.com) as Owner.
 站点提供这项能力之前就关联的电脑，其他功能照常，但不能改分享，要等它重新连接站点、你再批准一次之后才行（在那之前站点回答
 `scope_missing`）。预先生成的令牌（下面的 `link-token`）也不带这项权限。
 
+拥有 `share` 权限的已连接电脑首次发布单件作品时，会使用本人设置的[默认文件夹](library.zh-CN.md#在站点上的文件夹)，
+并继承共享权限。发送整个文件夹、替换已有作品时跳过此步骤。未发送 `useDefaultFolder=1` 的旧客户端仍放在顶层。
+
 通过 `link.share` 或 `link.folder.share` 更改登录群组的角色时，保留站点返回的完整成员 ID，包括登录方的标识
-（例如 `group:plugin:teams:design` 或 `group:oidc:corp:design`）。
+（例如 `group:plugin:teams:design` 或 `group:oidc:corp:design`）。组名可以包含冒号、斜杠或中文。
+站点分享面板可以选择自己所属的组。已连接的电脑会收到现有授权，看不到你所属的其他组。
 
 实时同步的作品可以只对自己开放。面板里能看见继承的权限，不代表可以管理上级文件夹。首次选择凭链接分享时，电脑只请求开启所选角色的链接，默认是查看者。发出更高权限的邀请前，请单独核对角色。
 
@@ -521,6 +525,9 @@ HTTP 的 MCP）。它以批准它的那个人的身份、带着那个人的角�
 （`page_url`，1440×900），给能自己打开页面的客户端用。导出和 PDF 需要某个人的浏览器或一台连接着的电脑。浏览器里的客户端
 必须从应用源，或 `OA_MCP_ORIGINS` 里列出的源发起调用。通过 `OA_FRAME_ANCESTORS` 允许[门户嵌入作品](hosting.zh-CN.md#在门户中嵌入作品)
 不会授予 MCP 访问权。OAuth 授权和电脑批准仍在框架外完成。
+
+新建时省略 `library_folder`，站点会使用本人保存的默认文件夹并继承共享权限。指定
+`library_folder: "top"` 会留在顶层。显式指定文件夹时仍须符合原来的限制，不能改变访问范围。
 
 查询作品库文件夹时，`list` 给出每个作品的 `library_folder`（路径只由这个人
 看得到的文件夹组成），`scope: "folders"` 的 `list` 列出这个人的文件夹，`move` 把他自己的一件作品放进文件夹或移回最上层

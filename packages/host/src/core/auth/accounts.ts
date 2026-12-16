@@ -31,6 +31,7 @@ import type { BaseCtx } from '../http.ts';
 import { emitEvent } from '../plugins/hooks.ts';
 import type { HostConfig, UserRecord } from '../types.ts';
 import { SignInError } from './errors.ts';
+import { validGroupName } from './groups.ts';
 import { OWNER_KEY_PROVIDER } from './owner-key.ts';
 import type { ExternalIdentity } from './provider.ts';
 
@@ -59,7 +60,7 @@ async function claimEmail(ctx: BaseCtx, email: string, userId: string | null): P
 
 /** `<provider>:<group>` for each group the identity carries. */
 export function qualifiedGroups(identity: ExternalIdentity): string[] {
-  return (identity.groups ?? []).map((group) => `${identity.provider}:${group}`);
+  return (identity.groups ?? []).filter(validGroupName).map((group) => `${identity.provider}:${group}`);
 }
 
 /** Whether the signup policy lets this identity create an account. */

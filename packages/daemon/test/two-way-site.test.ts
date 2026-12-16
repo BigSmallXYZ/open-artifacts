@@ -404,6 +404,8 @@ test('a library folder shared to the live site: its artifacts published first, t
   let view = await call<FolderShareStatus>(R.foldersShare, { id: top.id, site: 'official', sync: 'live', role: 'viewer' });
   assert.equal(view.code, undefined, JSON.stringify(view));
   assert.ok(host.artifacts.has(fresh_), 'published first');
+  assert.ok(host.defaultFolderImports.has(live), 'an individual publish uses the site default');
+  assert.ok(!host.defaultFolderImports.has(fresh_), 'a folder publish must never pass through the site default');
   const share = view.folder.shares!.official!;
   assert.equal(share.sync, 'live');
   const there = host.siteFolders.get(share.id)!;
