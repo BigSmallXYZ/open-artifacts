@@ -108,6 +108,8 @@ export interface HostConfig {
   appOrigin: string;
   /** Origin template of an artifact's content host, with `{id}` where the host label goes. */
   contentOrigin: string;
+  /** `OA_FRAME_ANCESTORS`: trusted portals that may frame an authorized artifact page. Empty or absent forbids it. */
+  frameAncestors?: readonly string[];
   /** HMAC secrets. The first signs; all verify. */
   signingKeys: string[];
   /**

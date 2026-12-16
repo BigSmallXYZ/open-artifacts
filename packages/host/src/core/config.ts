@@ -21,6 +21,7 @@
  * | `OA_OWNER_NAME` | none: the name the owner-key user starts with (`Owner`) |
  * | `OA_ALLOW_HTTP` | `false`: `true` allows plain http for any host name, not only this computer and a private network |
  * | `OA_CONTENT_SAME_SITE` | `false`: `true` lets the content origin be on the app origin's registrable domain (one domain for both) |
+ * | `OA_FRAME_ANCESTORS` | empty: comma-separated portal origins allowed to frame individual artifacts |
  * | `OA_TYPES_PUBLISH` | `admins` (`off`, `admins`, `members`): who may publish artifact types to the site; always `off` with `OA_CONTENT_SAME_SITE` |
  * | `OA_GUESTS` | `true`: `false` lets a share link in only for people signed in (no guests by name; existing guests get nothing) |
  * | `OA_SHARE_PEOPLE` | `email,domain,group`: the kinds of people an artifact may be shared with by name (empty or `none`: nobody by name; existing shares of a kind that is off give nothing) |
@@ -104,6 +105,7 @@ export function parseConfig(env: Record<string, string | undefined>): HostConfig
   const typesPublish = parseTypesPublish(value('OA_TYPES_PUBLISH'), contentSameSite);
   const sample = parseSample(value('OA_SAMPLE'), value('OA_SAMPLE_ENDPOINTS'), allowHttp);
   const pageCdnOrigins = parsePageCdnOrigins(value('OA_PAGE_CDN_ORIGINS'));
+  const frameAncestors = parseFrameAncestors(env.OA_FRAME_ANCESTORS, contentOrigin);
 
   return {
     appOrigin,
@@ -125,6 +127,7 @@ export function parseConfig(env: Record<string, string | undefined>): HostConfig
     ...(ownerName !== undefined ? { ownerName } : {}),
     ...(contentSameSite ? { contentSameSite: true } : {}),
     ...(pageCdnOrigins.length ? { pageCdnOrigins } : {}),
+    ...(frameAncestors.length ? { frameAncestors } : {}),
   };
 }
 
@@ -220,6 +223,30 @@ function parseSignup(text: string): SignupPolicy {
     if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) return `domain:${domain}`;
   }
   throw new ConfigError('OA_SIGNUP', `must be owners-only, invite, open or domain:<name>, not "${text}".`);
+}
+
+/** A list of origins for CSP, never source expressions or arbitrary URL text. */
+function parseFrameAncestors(text: string | undefined, contentOrigin: string): string[] {
+  if (!text?.trim()) return [];
+  const variable = 'OA_FRAME_ANCESTORS';
+  const origins = new Set<string>();
+  for (const [index, raw] of text.split(',').entries()) {
+    const item = raw.trim();
+    // URL would silently strip control characters, normalise paths and accept wildcards in a host.
+    if (/[\x00-\x1f\x7f]/.test(raw) || !/^https?:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d+)?\/?$/i.test(item)) {
+      throw new ConfigError(variable, `entry ${index + 1} must be a single origin such as https://portal.example.com (separate origins with commas).`);
+    }
+    const origin = parseOrigin(variable, item, true);
+    const url = new URL(origin);
+    if (url.protocol !== 'https:' && !isLocalHost(url.hostname)) {
+      throw new ConfigError(variable, 'requires https except for a localhost portal.');
+    }
+    if (contentHostProblem(origin, contentOrigin)) {
+      throw new ConfigError(variable, 'a portal cannot be an artifact content or page host, or a name under one.');
+    }
+    origins.add(origin);
+  }
+  return [...origins];
 }
 
 /** Whether a host name is one https is not required for (local development). */

@@ -282,11 +282,10 @@ export interface TypeServerHosting {
   pageBase(id: string): string;
   /** The app-origin address of the artifact's Shell, e.g. `https://app.example/a/art_x`. */
   shellUrl(id: string): string;
-  /**
-   * The app origin, e.g. `https://app.example`: the only page that may frame a content page (`frame-ancestors`).
-   * Default: the origin of `shellUrl`.
-   */
+  /** The app Shell's origin, e.g. `https://app.example`. Default: the origin of `shellUrl`. */
   appOrigin?: string;
+  /** Validated portal origins that can frame the app Shell. They get no access to the page API. */
+  frameAncestors?: readonly string[];
   /** Display name of the artifact's owner (the page's `owner` viewer keeps id `'owner'`). */
   ownerName(id: string): string;
   /** The people artifact `id` is shared with (the owner aside), for a page's `@` list. Without it a page lists the owner alone. */
@@ -699,13 +698,16 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
   const senderOf = (who: Viewer): WakeSender | undefined => (who.role === 'owner' ? undefined : { name: who.name, role: who.role });
   /**
    * Who may frame this server's pages (CSP `frame-ancestors`): anyone locally (the daemon's Shell, a LAN guest's
-   * browser, an app that frames the Shell); on a host only the app origin's Shell, and the content host itself (a
-   * type's own frame Shell frames its editor page, and every ancestor must be allowed). Locally there is no
+   * browser, an app that frames the Shell). Hosted editors have to allow every ancestor, including portals around
+   * the app Shell. A type's own standalone Shell stays limited to the app and content host. Locally there is no
    * directive at all: `*` matches only network schemes, so it would refuse an app whose own page is `file://` or a
    * scheme of its own (`app://`), which frames the Shell around these pages and counts as an ancestor too.
    */
   const appOrigin = hosting ? (hosting.appOrigin ?? new URL(hosting.shellUrl('art_0')).origin) : undefined;
-  const frameAncestors: string | undefined = appOrigin ? `'self' ${appOrigin}` : undefined;
+  const shellAncestors = appOrigin ? `'self' ${appOrigin}` : undefined;
+  const frameAncestors = shellAncestors && hosting?.frameAncestors?.length
+    ? [shellAncestors, ...hosting.frameAncestors].join(' ')
+    : shellAncestors;
   const viewer: Viewer = { id: 'owner', name: options.viewerName ?? 'You', role: 'owner' };
   /**
    * The owner as artifact `id`'s pages and stores know them. Several owners' artifacts share a hosted server, so there
@@ -2750,7 +2752,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       return send(res, 200, who.role === 'owner' ? html : withShim(html), mimeOf('index.html'), {
         'cache-control': 'private, no-store',
         vary: 'Cookie',
-        ...(hosting ? { 'content-security-policy': `frame-ancestors ${frameAncestors}` } : {}),
+        ...(hosting ? { 'content-security-policy': `frame-ancestors ${shellAncestors}` } : {}),
       });
     }
     const file = rel === '' || rel === 'index.html' ? 'index.html' : rel;

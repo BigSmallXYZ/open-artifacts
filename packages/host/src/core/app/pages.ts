@@ -111,6 +111,9 @@ export function pageRoutes(router: Router<AppCtx>): void {
     }
     const boot = await shellBoot(ctx, access.artifact, access.principal, access.role);
     const html = inlineBoot(await ctx.shellHtml(), SHELL_BOOT_PLACEHOLDER, boot);
-    return builtPage(html, ctx.config, id, { headers: seen.auth.setCookie ? { 'set-cookie': seen.auth.setCookie } : {} });
+    return builtPage(html, ctx.config, id, {
+      allowPortal: true,
+      headers: seen.auth.setCookie ? { 'set-cookie': seen.auth.setCookie } : {},
+    });
   });
 }

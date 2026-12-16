@@ -152,6 +152,7 @@ describe('rooms', () => {
     config = {
       appOrigin: `http://localhost:${port}`,
       contentOrigin: `http://{id}.content.localhost:${port}`,
+      frameAncestors: ['https://portal.example', 'https://ops.example:9443'],
       signingKeys: KEYS,
       auth: [{ kind: 'owner-key' }],
       owners: [],
@@ -500,6 +501,27 @@ describe('rooms', () => {
     assert.equal((await at(board.id, 'GET', `${path}support.js`)).status, 200);
   });
 
+  it('allows the named ancestors through the editor and its nested files without granting API access', async () => {
+    const path = await pathFor(design, userOf(bob), 'owner');
+    const expected = `'self' ${config.appOrigin} https://portal.example https://ops.example:9443`;
+    const project = join(rooms.rootOf(design.id), 'project');
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, 'sample.html'), '<p>Preview</p>');
+    await writeFile(join(project, 'sample.svg'), '<svg/>');
+    // An address without a Shell parameter serves a standalone Shell, outside the portal path.
+    const standalone = await at(design.id, 'GET', path, { 'sec-fetch-dest': 'iframe' });
+    assert.equal(standalone.headers['content-security-policy'], `frame-ancestors 'self' ${config.appOrigin}`);
+    for (const file of [`?open_artifacts_shell=${encodeURIComponent(config.appOrigin)}`, 'index.html', 'project/sample.html', 'project/sample.svg']) {
+      const answer = await at(design.id, 'GET', path + file, { 'sec-fetch-dest': 'iframe' });
+      assert.equal(answer.status, 200);
+      const csp = String(answer.headers['content-security-policy']);
+      assert.equal(/frame-ancestors ([^;]+)/.exec(csp)?.[1], expected, file);
+      if (file.startsWith('project/')) assert.match(csp, /^sandbox allow-scripts allow-popups;/);
+    }
+    const portal = await at(design.id, 'GET', path + '_api/session', { origin: 'https://portal.example' });
+    assert.equal(portal.headers['access-control-allow-origin'], undefined);
+  });
+
   it('lets only the app origin call the page API cross-origin', async () => {
     const path = await pathFor(board, userOf(eve), 'editor');
     // The Shell's broker: the app origin is registered when a page token opens the artifact.
@@ -606,6 +628,11 @@ describe('rooms', () => {
     const visit = await at(board.id, 'GET', page, { 'sec-fetch-dest': 'document' });
     assert.equal(visit.status, 200);
     assert.match(String(visit.headers['content-security-policy']), /frame-ancestors 'none'/);
+    await mkdir(join(rooms.rootOf(board.id), 'project'), { recursive: true });
+    await writeFile(join(rooms.rootOf(board.id), 'project', 'snapshot.html'), '<p>Snapshot</p>');
+    const file = await at(board.id, 'GET', page + 'project/snapshot.html');
+    assert.equal(file.status, 200);
+    assert.equal(file.headers['content-security-policy'], "sandbox allow-scripts allow-popups; frame-ancestors 'self'");
     // Connected, but not one of the artifact's people.
     const before = rooms.connected(board.id);
     const ws = await socketTo(port, `${page}_api/events?client=snap-1`, { host: hostOf(board.id), origin: config.appOrigin });

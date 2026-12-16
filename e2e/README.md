@@ -556,6 +556,13 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - Search and filters: two more uploads, renamed and one pinned through the page's API. The search button opens the box with the keyboard in it; typing keeps the card whose title has the words, whatever their case; Escape clears and closes it. **Pinned** in Sort and filter keeps the pinned one and the button shows a filter is on (`data-active`). A search that leaves nothing says "No artifacts match", and Clear filters and Clear search bring every card back with nothing picked.
 - In Chinese (a browser started with `--lang=zh-CN`, the session's cookies copied over): the tabs say 作品 | 设置, Upload says 上传, and Settings → Trash says 回收站, with pictures.
 
+**Artifacts in a portal** (`host-portal.test.mjs`, Chrome only)
+
+- A listed portal on a sibling host shows a whiteboard and a Page. All four roles keep their permissions for
+  comments and edits. A viewer sees a note saved by an editor. The portal gets no Shell messages.
+- The library, an unlisted origin, a listed portal inside an unlisted outer frame, and the sign-in page reached
+  without a session cookie on a cross-site portal all stay blocked.
+
 **`return_to` stays on a cloud host** (`host-return-to.test.mjs`; the HTTP case needs no browser)
 
 - The real host on a free port with an owner key, and a second small server on `127.0.0.1` standing in for another site (the host is on `localhost`): it counts every request that reaches it, and nothing leaves this computer. The values tried name that server: paths whose dot segments go when they are resolved (`/.//host/x`, `/..//host/x`, `/a/..//host/x`, `/%2e//host/x`, `/%2e%2e//host/x?x=1#y`), which leaves `//host/x`, and the plain ones (`//host/x`, `/\host/x`, `http://host/x`).

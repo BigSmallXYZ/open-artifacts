@@ -6,8 +6,8 @@
  * - an agent's `Authorization: Bearer` token is taken only by the Link API ({@link takesAgentToken}); on every other
  *   route (the browser's: a session or guest cookie) it is refused with a 401, never read as an anonymous visit;
  * - an error a browser navigates to on a page path (`/`, `/a/*`, `/f/*`, `/s/*`, `/t/*`, `/auth/*`) is a page, not JSON;
- * - every answer carries `nosniff`, `X-Frame-Options: DENY`, `frame-ancestors 'none'` and a Referrer-Policy, and a
- *   CSP that loads nothing unless the route set its own (the Shell and home pages, the sign-in pages);
+ * - every answer carries `nosniff`, `X-Frame-Options: DENY` and a Referrer-Policy. Only a successful single-artifact
+ *   page may name trusted frame ancestors. The default CSP forbids framing and loads nothing;
  * - request bodies are capped per route (JSON writes 64 KiB, an uploaded archive {@link IMPORT_MAX_BYTES});
  * - a request that carries one of the app's cookies twice (cookie tossing from a sibling host) is handled without
  *   them, its sessions ended and the copies deleted ({@link guardAppOrigin}).
