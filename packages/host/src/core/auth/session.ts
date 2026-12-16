@@ -207,6 +207,19 @@ export function hasBearer(request: Request): boolean {
 }
 
 /**
+ * The session cookie {@link authenticate} set for a request (the session renewed, or a new one), kept for the app
+ * handler to send with whatever the route answers. A route that reads only the principal (a plugin route, most of the
+ * API) still marks the session used; without its cookie the browser's copy would run out while the person keeps
+ * using the site.
+ */
+const SESSION_COOKIE_SET = new WeakMap<Request, string>();
+
+/** The `Set-Cookie` an {@link authenticate} of this request made for its session, if any. */
+export function sessionCookieSet(request: Request): string | undefined {
+  return SESSION_COOKIE_SET.get(request);
+}
+
+/**
  * Who makes this request, with the details a caller needs to answer it (see the module comment). `agents`: this route
  * takes agent tokens (the Link API); without it a Bearer token is `invalid`, never an agent.
  */
@@ -234,6 +247,7 @@ export async function authenticate(request: Request, ctx: BaseCtx, options: { ar
 
   const signed = await signedInOnce(request, ctx);
   if (signed.principal) {
+    if (signed.setCookie) SESSION_COOKIE_SET.set(request, signed.setCookie);
     return {
       principal: signed.principal,
       credential: 'session',

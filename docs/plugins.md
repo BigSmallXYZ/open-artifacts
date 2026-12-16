@@ -1329,6 +1329,8 @@ routes: [
 
 - A route lives at `/plugins/<id><path>`; `:name` matches one path part into `params.name`, a final `*` the rest.
 - `principal` is the signed-in person from the site's cookie (a request with `Authorization: Bearer` is anonymous).
+  The request counts as use of that session: when the site renews the session cookie (at most once an hour), your
+  answer carries the `Set-Cookie`, so a page that talks to the site only through your routes stays signed in.
 - A write (not GET, HEAD, OPTIONS) is accepted only from the site's own pages
   (403 `Cross-site requests may not change anything here.`) unless `public: true`. A public route is for other
   servers, and must check a signature itself.

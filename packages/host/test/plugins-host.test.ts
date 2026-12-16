@@ -15,7 +15,7 @@ import type { AgentAnnotation, ArtifactView, HomeBoot } from '@openartifactsai/p
 import { GUARD_PATHS, guards } from '../src/core/plugins/hooks.ts';
 import { PLUGIN_ROUTE_MAX_BYTES } from '../src/core/app/routes.ts';
 import { createRooms } from '../src/node/rooms.ts';
-import { HOME_HTML, bootOf, makeApp, type TestApp } from './app-fixture.ts';
+import { HOME_HTML, bootOf, cookiesSet, makeApp, type TestApp } from './app-fixture.ts';
 
 /** Counts the catalog's statements (a batch counts once). */
 function countQueries(app: TestApp): () => number {
@@ -449,6 +449,61 @@ test('plugin routes: the session person, anonymous with a Bearer header, same-or
     const big = await app.fetch('/plugins/hello/echo', { cookie: ada.cookie, body: new Uint8Array(PLUGIN_ROUTE_MAX_BYTES + 1) });
     assert.equal(big.status, 413);
     assert.equal((await app.fetch('/plugins/nobody/who', { cookie: ada.cookie })).status, 404);
+  } finally {
+    await app.close();
+  }
+});
+
+// Issue #170: a request that marked the session used (an hour after its last use) left the browser's cookie as it was
+// when the route read only the principal: a page that talks to the site through a plugin route (or the artifact API)
+// lost its sign-in 30 days later however much it was used.
+test('plugin routes and the API send the renewed session cookie; sign-out still clears it', async () => {
+  const app = await makeApp({ plugins: [plugin('hello', { routes: [{ method: 'GET', path: '/who', handler: () => new Response('ok') }] })] });
+  try {
+    const ada = await app.person('Ada');
+    const board = await app.artifact(ada.user);
+    const [name, token] = ada.cookie.split('=') as [string, string];
+    const lastUsed = async (): Promise<number> => Date.parse((await app.catalog.driver.get<{ seen_at: string }>('SELECT seen_at FROM sessions', []))!.seen_at);
+    const idle = () => app.catalog.driver.run('UPDATE sessions SET seen_at = ?', [new Date(Date.now() - 2 * 3600_000).toISOString()]);
+    for (const path of ['/plugins/hello/who', `/api/open-artifacts.artifact?id=${board.id}`, `/api/open-artifacts.artifacts.boot?id=${board.id}`, '/api/open-artifacts.auth.sessions', '/api/open-artifacts.artifacts']) {
+      await idle();
+      const response = await app.fetch(path, { cookie: ada.cookie });
+      assert.equal(response.status, 200, path);
+      assert.ok(Date.now() - (await lastUsed()) < 60_000, `${path} marks the session used`);
+      assert.equal(response.headers.getSetCookie().length, 1, `${path}: one Set-Cookie`);
+      assert.equal(cookiesSet(response)[name], token, `${path} renews the cookie`);
+      // Within the hour nothing is touched, and no cookie is sent.
+      assert.deepEqual((await app.fetch(path, { cookie: ada.cookie })).headers.getSetCookie(), [], `${path} again`);
+    }
+    await idle();
+    const out = await app.fetch('/auth/sign-out', { cookie: ada.cookie, body: '' });
+    assert.equal(out.headers.getSetCookie().length, 1, 'sign-out sets the cookie once');
+    assert.equal(cookiesSet(out)[name], '', 'and clears it');
+  } finally {
+    await app.close();
+  }
+});
+
+// Issue #170: a plugin's `auth.authenticate` signing someone in on a plugin route made a session whose cookie was never
+// sent, so each request made another one.
+test('a session auth.authenticate starts on a plugin route is sent and then used', async () => {
+  const proxy = { id: 'proxy', apiVersion: 1, auth: { authenticate: ({ request }: { request: Request }) => (request.headers.get('x-user') === 'ann' ? { subject: 'ann', email: 'ann@example.com', emailVerified: true, name: 'Ann' } : null) } };
+  const app = await makeApp({
+    env: { OA_SIGNUP: 'open' },
+    plugins: [
+      { plugin: proxy },
+      plugin('hello', { routes: [{ method: 'GET', path: '/who', handler: ({ principal }: { principal: { kind: string; name?: string } }) => Response.json({ name: principal.name ?? null }) }] }),
+    ],
+  });
+  try {
+    const first = await app.fetch('/plugins/hello/who', { headers: { 'x-user': 'ann' } });
+    assert.deepEqual(await first.json(), { name: 'Ann' });
+    const set = Object.entries(cookiesSet(first)).find(([key]) => key.endsWith('oa_session'));
+    assert.ok(set, 'the new session cookie is sent');
+    const again = await app.fetch('/plugins/hello/who', { cookie: `${set[0]}=${set[1]}`, headers: { 'x-user': 'ann' } });
+    assert.deepEqual(await again.json(), { name: 'Ann' });
+    const count = await app.catalog.driver.get<{ n: number }>('SELECT COUNT(*) AS n FROM sessions', []);
+    assert.equal(Number(count!.n), 1, 'one session, not one per request');
   } finally {
     await app.close();
   }
