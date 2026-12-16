@@ -5,6 +5,7 @@ import { MovMemoryError } from '../errors.ts';
 import { afterFrames, renderExportFrames, type Headway } from '../frames.ts';
 import type { SurfaceMaker } from '../gif/surface.ts';
 import type { ExportFrame, ExportProgress, HeldFrames } from '../types.ts';
+import { releaseFrame } from './buffers.ts';
 import { framesOnDisk, releaseWhenUnread } from './disk.ts';
 import type { DiskFrames } from './disk.ts';
 import { MOV_SETTINGS } from './plan.ts';
@@ -125,7 +126,9 @@ export async function encodeMov(options: MovEncodeOptions): Promise<EncodedMov> 
       },
       commit: async () => {
         stopIfLost(lost, signal);
-        holding(() => writer.add(target.pixels()));
+        const pixels = holding(() => target.pixels());
+        holding(() => writer.add(pixels));
+        if (target.freshPixels) releaseFrame(pixels);
         // Drawn no faster than kept: frames waiting to be written to disk would be in memory.
         await holdingLater(() => writer.kept());
       },

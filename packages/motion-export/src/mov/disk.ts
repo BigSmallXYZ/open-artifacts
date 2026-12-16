@@ -1,4 +1,5 @@
 import type { MovFrames, MovPart } from '@openartifactsai/wasm-motion';
+import { releaseFrame } from './buffers.ts';
 
 /**
  * A MOV's frames on disk while it is drawn: files in the browser's origin private file system, written a chunk at a
@@ -114,7 +115,7 @@ interface Chunk {
   file: DiskFile;
   writable: DiskWritable;
   size: number;
-  unsure: { index: number; bytes: Uint8Array<ArrayBuffer> }[];
+  unsure: { index: number; bytes: Uint8Array<ArrayBuffer>; owned: boolean }[];
 }
 
 const openChunk = async (folder: DiskFolder, chunk: number): Promise<Chunk> => {
@@ -159,6 +160,9 @@ function diskFrames(folder: string, all: DiskFolder, mine: DiskFolder, first: Ch
     await chunk.writable.close();
     closed.push(chunk.file);
     open = null;
+    // Until close succeeds, even a completed write may have to fall back to the page.
+    for (const { bytes, owned } of chunk.unsure) if (owned) releaseFrame(bytes);
+    chunk.unsure.length = 0;
   };
   /** Gives up the chunk being written: its frames that were not sure to be kept go back to the page. */
   const drop = async (): Promise<void> => {
@@ -172,7 +176,7 @@ function diskFrames(folder: string, all: DiskFolder, mine: DiskFolder, first: Ch
 
   return {
     folder,
-    keep: async (bytes) => {
+    keep: async (bytes, ownership) => {
       if (released) return;
       const index = spots.length;
       if (onDisk && bytes.byteLength >= DISK_LEAST_BYTES) {
@@ -180,7 +184,7 @@ function diskFrames(folder: string, all: DiskFolder, mine: DiskFolder, first: Ch
           const chunk = open ?? (open = await openChunk(mine, closed.length));
           await chunk.writable.write(bytes);
           spots.push({ chunk: closed.length, at: chunk.size, size: bytes.byteLength });
-          chunk.unsure.push({ index, bytes });
+          chunk.unsure.push({ index, bytes, owned: ownership === 'transfer' });
           chunk.size += bytes.byteLength;
           if (chunk.size >= chunkBytes) await close(chunk);
           return;

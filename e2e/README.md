@@ -343,7 +343,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 **Motion: a MOV of hundreds of megabytes, its frames on disk** (`motion.test.mjs`, "long MOV", a silent 4 s film of its own at 30 fps, Chrome only)
 
 - Its one scene is stripes one pixel wide in five colours that move a pixel a frame, so each of the 120 frames keeps about four bytes a pixel: the MOV (720p, the dialog's defaults) must come to more than 300 MB (423 MB here, under the 512 MB a host saves) and start with `ftypqt  `.
-- `performance.memory.usedJSHeapSize` (Chrome started with `--enable-precise-memory-info`), read every 100 ms from just before Export until the file is saved, must grow by less than a third of the file: about 80 MB, the frames not yet collected and those in the chunk being written. Before the fix, every frame stayed in the page until the end and it grew by 436 MB.
+- `performance.memory.usedJSHeapSize` (Chrome started with `--enable-precise-memory-info`), read every 100 ms from just before Export until the file is saved, must grow by less than a third of the file. This includes the storage behind typed arrays. The encoder releases each canvas readback after encoding and each chunk’s backup frames after the file closes. On macOS, waiting for garbage collection alone let the peak rise by 267 MiB for a 423 MiB movie.
 - After the export, the page's origin private file system holds one folder in `open-artifacts-mov-frames` with at least 90% of the file's bytes: the frames the movie is made of.
 - The page is closed and the film opened again: within 30 s (the editor looks 10 s after it opens) that folder is gone, its page no longer holding its lock.
 

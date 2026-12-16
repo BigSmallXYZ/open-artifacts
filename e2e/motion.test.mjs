@@ -5111,10 +5111,8 @@ const DISK_FRAMES = `(async () => {
   return JSON.stringify(found.filter((folder) => folder.bytes > 0));
 })()`;
 
-// A MOV's frames wait on disk as they are written, so the page's own memory stays about where it was however big the
-// movie (what it grows by is frames not yet collected, about 70 MB here): it grew by the whole movie when every frame
-// stayed in the page until the end (2.8 GB for a 7-minute film at 720p). Once the page is gone, the next one removes
-// the frames.
+// As each chunk closes, its frames can leave memory. Measure the peak during export, including buffers
+// awaiting collection. Once the page is gone, the next one removes the frames from disk.
 describe(`${TYPE} long MOV`, { skip: skip() || (browserSkip && 'no Chrome') }, () => {
   let run, browser, page, downloads, url;
   const READY = `document.querySelector('[data-video-transport] button[aria-label="Play"], [data-video-transport] button[aria-label="Pause"]')`;

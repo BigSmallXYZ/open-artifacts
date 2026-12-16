@@ -8,6 +8,8 @@ import { words } from '../words.ts';
 export interface ExportSurface {
   paint(image: CanvasImageSource | null): void;
   pixels(): Uint8ClampedArray<ArrayBuffer>;
+  /** Each read gives the caller its own buffer, safe to detach after use. */
+  freshPixels?: boolean;
   /** Starts watching the canvas: the check says whether the browser took it away. */
   watchLoss?(): () => boolean;
 }
@@ -23,7 +25,7 @@ export function surfaceOn(size: ExportDimensions, backdrop: string | null): Expo
   if (context === null) throw new ExportCheckError(words.noCanvas, 'no_canvas');
   context.imageSmoothingQuality = 'high';
   const readBack = (): Uint8ClampedArray<ArrayBuffer> => context.getImageData(0, 0, canvas.width, canvas.height).data;
-  return { paint: (image) => paintWhole(context, image, backdrop), pixels: readBack, watchLoss: () => watchCanvasLoss(canvas, context) };
+  return { paint: (image) => paintWhole(context, image, backdrop), pixels: readBack, freshPixels: true, watchLoss: () => watchCanvasLoss(canvas, context) };
 }
 
 /** A GIF's frames are drawn on black. */

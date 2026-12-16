@@ -2,6 +2,7 @@ import { createMovWriter } from '@openartifactsai/wasm-motion';
 import type { MovWriter } from '@openartifactsai/wasm-motion';
 import { AUDIO_RENDER_MS_PER_SECOND } from '../estimate.ts';
 import type { ExportSurface } from '../gif/surface.ts';
+import { releaseFrame } from './buffers.ts';
 import type { MovPlan } from './plan.ts';
 import { STEREO_PCM_BYTES_PER_SECOND, estimateMovHeaderBytes } from './plan.ts';
 
@@ -23,7 +24,15 @@ export interface MovProbe {
 }
 
 export function createMovProbe(plan: MovPlan, duration: number, surface: ExportSurface): MovProbe {
-  const writer: MovWriter = createMovWriter({ width: plan.width, height: plan.height, fps: plan.fps, keyEvery: 1, repeats: 'whole' });
+  const writer: MovWriter = createMovWriter({
+    width: plan.width,
+    height: plan.height,
+    fps: plan.fps,
+    keyEvery: 1,
+    repeats: 'whole',
+    // Only the length of a sample is needed for the estimate.
+    frames: { keep: releaseFrame, parts: () => [], release: () => undefined },
+  });
   let largest = 0;
   let encodeMs = 0;
   let probed = 0;
@@ -34,6 +43,7 @@ export function createMovProbe(plan: MovPlan, duration: number, surface: ExportS
       const startedAt = performance.now();
       largest = Math.max(largest, writer.add(pixels));
       encodeMs += performance.now() - startedAt;
+      if (surface.freshPixels) releaseFrame(pixels);
       probed++;
     },
     measure(withAudio) {

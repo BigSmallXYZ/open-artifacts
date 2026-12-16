@@ -11,6 +11,7 @@ import type { ExportFrame } from '../src/types.ts';
 /** A disk of `quota` bytes, as the origin private file system works: a file holds what was written once it is closed. */
 class Disk {
   used = 0;
+  failClose = false;
   readonly quota: number;
   constructor(quota: number) {
     this.quota = quota;
@@ -42,6 +43,7 @@ class FakeFile implements DiskFile {
         swap.push(bytes.slice());
       },
       close: async () => {
+        if (disk.failClose) throw new DOMException('could not commit', 'QuotaExceededError');
         if (ended) throw new TypeError('the file is closed');
         ended = true;
         this.bytes = await join(swap as Uint8Array<ArrayBuffer>[]);
@@ -174,6 +176,18 @@ test('frames the disk has no room for stay in the page, with those not yet sure 
   frames.release();
 });
 
+test('a MOV keeps a chunk in memory if the file fails to close after the writes succeed', async () => {
+  const where = place();
+  const frames = await framesOnDisk(where);
+  assert.ok(frames);
+  const bytes = frameBytes(5000, 1);
+  const expected = bytes.slice();
+  await frames.keep(bytes, 'transfer');
+  where.disk.failClose = true;
+  assert.deepEqual(await join(await frames.parts()), expected);
+  frames.release();
+});
+
 test('frames stay in the page where the browser has no room, or no file system of the page’s own', async () => {
   assert.equal(await framesOnDisk(null), null);
   assert.equal(await framesOnDisk(place(20_000), 15_000), null, 'room for less than two chunks');
@@ -231,6 +245,49 @@ function noisy(): ExportSurface {
   };
 }
 const frame: ExportFrame = () => Promise.resolve({ close: () => undefined } as ImageBitmap);
+
+test('a MOV releases each pixel readback and only the encoded frames safely on disk', async () => {
+  const movie = { ...plan, frames: 10 };
+  const where = place(37_000);
+  const frames = await framesOnDisk(where, 10_000);
+  assert.ok(frames);
+  const pixels: Uint8ClampedArray[] = [];
+  const encoded: Uint8Array[] = [];
+  const keep = frames.keep;
+  frames.keep = (...args) => {
+    encoded.push(args[0]);
+    return keep(...args);
+  };
+  const source = noisy();
+  const surface = {
+    ...source,
+    freshPixels: true,
+    pixels() {
+      const data = source.pixels();
+      pixels.push(data);
+      return data;
+    },
+  };
+
+  const options = { plan: movie, frame, audio: null, supersample: false, page };
+  const original = await encodeMov({ ...options, surface: noisy, frames: async () => null });
+  const made = await encodeMov({ ...options, surface: () => surface, frames: async () => frames, releaseWhenUnread: () => undefined });
+  assert.deepEqual(await made.blob.arrayBuffer(), await original.blob.arrayBuffer(), 'the movie survives a full disk');
+  // Three 4 KiB frames per chunk. The third chunk runs out of space on its third frame.
+  assert.equal(encoded.length, movie.frames);
+  assert.ok(encoded.slice(0, 6).every((data) => data.byteLength === 0), 'both closed chunks are released');
+  assert.ok(encoded.slice(6).every((data) => data.byteLength > 0), 'the failed chunk and later frames stay readable');
+  assert.equal(pixels.length, movie.frames);
+  assert.ok(pixels.every((data) => data.byteLength === 0), 'no readback waits for garbage collection');
+  frames.release();
+});
+
+test('a MOV leaves a reusable pixel buffer with the surface that supplied it', async () => {
+  const data = new Uint8ClampedArray(plan.width * plan.height * 4);
+  const surface = () => ({ paint: () => undefined, pixels: () => data });
+  await encodeMov({ plan, frame, audio: null, supersample: false, surface, page, frames: async () => null });
+  assert.equal(data.byteLength, plan.width * plan.height * 4);
+});
 
 test('a MOV whose frames waited on disk is the same file, and its frames go once nothing reads it', async () => {
   const inPage = await encodeMov({ plan, frame, audio: null, supersample: false, surface: noisy, page, frames: async () => null });

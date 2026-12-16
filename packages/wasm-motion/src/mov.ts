@@ -41,8 +41,8 @@ export type MovPart = Uint8Array<ArrayBuffer> | Blob;
 
 /** Where a MOV's frames wait for the file to be made. */
 export interface MovFrames {
-  /** Takes the next frame's bytes; settles once they are kept. */
-  keep(bytes: Uint8Array<ArrayBuffer>): void | Promise<void>;
+  /** Settles once the frame is kept. With 'transfer' the store may then detach its private buffer. */
+  keep(bytes: Uint8Array<ArrayBuffer>, ownership?: 'transfer'): void | Promise<void>;
   /** Every frame taken, in the order they came. */
   parts(): MovPart[] | Promise<MovPart[]>;
   /** Lets every frame go. */
@@ -111,7 +111,7 @@ export function createMovWriter(options: MovWriterOptions): MovWriter {
   return {
     add: (pixels) => {
       const kept = open().add(pixelBytes(pixels)) as Uint8Array<ArrayBuffer>;
-      keeping = keeping.then(() => frames.keep(kept));
+      keeping = keeping.then(() => frames.keep(kept, 'transfer'));
       keeping.catch(() => undefined);
       return kept.byteLength;
     },
