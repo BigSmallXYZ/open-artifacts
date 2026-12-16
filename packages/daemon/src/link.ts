@@ -4,7 +4,7 @@
  * A published artifact keeps its folder: it becomes the working copy, and the host is the authority. The agent keeps
  * writing files there with its own tools; {@link LinkHub} watches the folder (and rescans after a tool wrote, on a
  * timer and when the host says files changed) and settles each path by comparing three etags: the working copy's,
- * the host's (`link.manifest`) and `base`, the one both had at the last sync (`ArtifactRecord.remote.base`):
+ * the host's (`link.manifest`) and `base`, the last version both agreed on for that path (`ArtifactRecord.remote.base`):
  *
  * - only the working copy changed: pushed with `if_match` = the base etag (`null` for a new file);
  * - only the host changed: pulled into the working copy (atomically) and recorded as the person's edit, so the
@@ -1908,23 +1908,10 @@ export class LinkHub {
         else setBase(result.path, result.etag);
       }
     };
-    for (const write of pushes) {
-      let content: string | null = null;
-      try {
-        const bytes = readFileSync(inside(root, write.path));
-        content = bytes.toString('base64');
-        batchBytes += bytes.length;
-      } catch {
-        content = null;
-      }
-      batch.push({ path: write.path, content, if_match: write.if_match ?? null });
-      if (batchBytes >= PUSH_BATCH_BYTES) await flush();
-    }
-    await flush();
 
-    const edited: string[] = [];
+    const edited = new Set<string>();
     const kept: string[] = [];
-    /** Puts the host's version of `path` in the working copy (or removes it); true when something changed. */
+    /** Puts the host's version of `path` in the working copy (or removes it). */
     const pull = async (path: string): Promise<void> => {
       const file = inside(root, path);
       const got = host.has(path) || conflicts.includes(path) ? await client.readFile(id, path) : null;
@@ -1937,7 +1924,7 @@ export class LinkHub {
         setBase(path, null);
       }
       state.hashes.delete(path);
-      edited.push(path);
+      edited.add(path);
     };
     /** Keeps the working copy's version under `_agent/conflicts/`, when it has one. */
     const keep = (path: string): void => {
@@ -1948,48 +1935,77 @@ export class LinkHub {
       writeFileAtomic(copy, readFileSync(file));
       kept.push(path);
     };
-    for (const path of pulls) {
-      // Written since the scan: that is a conflict now, not a pull.
-      if (pushable(path) && this.hashNow(root, path) !== (local.get(path) ?? null)) {
-        conflicts.push(path);
-        continue;
-      }
-      await pull(path);
-    }
-    for (const path of [...new Set(conflicts)]) {
-      keep(path);
-      await pull(path);
-    }
 
-    state.pending = state.pending.filter((p) => (base[p] ?? null) !== (local.get(p) ?? null) && !conflicts.includes(p));
-    const fresh = this.o.store.get(id);
-    if (!fresh?.remote || fresh.remote.name !== remote.name) return; // unpublished meanwhile
-    const patch: Partial<ArtifactRecord> = { updatedAt: fresh.updatedAt };
-    if (baseChanged || !fresh.remote.syncedAt) patch.remote = { ...fresh.remote, base, syncedAt: new Date().toISOString() };
-    const hostTitle = pushedTitle ?? manifest.title;
-    if (hostTitle && hostTitle !== fresh.title && fresh.title === record.title) patch.title = hostTitle.slice(0, 200);
-    const now = Date.now();
-    const agentCall = now < state.agentUntil;
-    const people = edited.filter((path) => !notAnEdit(path) && (state.personPaths.has(path) || (!state.agentPaths.has(path) && !agentCall)));
-    for (const path of edited) {
-      state.agentPaths.delete(path);
-      state.personPaths.delete(path);
-    }
-    for (const [path, until] of state.agentPaths) if (until < now) state.agentPaths.delete(path);
-    if (people.length) {
-      const at = new Date().toISOString();
-      patch.lastUserEditAt = at;
-      patch.userEdits = userEditsAfter(fresh, people, at);
-    }
-    if (Object.keys(patch).length > 1) this.o.store.update(id, patch);
-    if (edited.length) this.o.log(`link: ${id}: pulled ${edited.length} file(s) from ${remote.name}`);
-    if (kept.length || conflicts.length) {
-      const paths = [...new Set(conflicts)];
-      this.tell(
-        fresh,
-        `[Open Artifacts] People changed ${paths.length === 1 ? 'a file' : `${paths.length} files`} of "${fresh.title}" (${artifactUrl(id)}) on ${remote.host} that you changed too: ${paths.join(', ')}. ` +
-          `Their version is now in the folder${kept.length ? `; yours is kept under ${root}/_agent/conflicts/` : ''}. Read ${paths.length === 1 ? 'it' : 'them'} again (Artifact {action: "read", url, paths}) and re-apply your change.`,
-      );
+    // Record each completed transfer even when a later file fails. Otherwise the next local edit can
+    // conflict with our own upload and the agent misses edits already downloaded from the site.
+    const recordProgress = (complete: boolean): void => {
+      if (this.syncs.get(id) !== state) return;
+      state.pending = state.pending.filter((p) => (base[p] ?? null) !== (local.get(p) ?? null) && !edited.has(p));
+      const fresh = this.o.store.get(id);
+      if (!fresh?.remote || fresh.remote.name !== remote.name) return; // unpublished meanwhile
+      const patch: Partial<ArtifactRecord> = { updatedAt: fresh.updatedAt };
+      if (baseChanged || (complete && !fresh.remote.syncedAt)) {
+        patch.remote = { ...fresh.remote, base, syncedAt: complete ? new Date().toISOString() : fresh.remote.syncedAt };
+      }
+      const hostTitle = pushedTitle ?? manifest.title;
+      if (complete && hostTitle && hostTitle !== fresh.title && fresh.title === record.title) patch.title = hostTitle.slice(0, 200);
+      const now = Date.now();
+      const agentCall = now < state.agentUntil;
+      const people = [...edited].filter((path) => !notAnEdit(path) && (state.personPaths.has(path) || (!state.agentPaths.has(path) && !agentCall)));
+      for (const path of edited) {
+        state.agentPaths.delete(path);
+        state.personPaths.delete(path);
+      }
+      for (const [path, until] of state.agentPaths) if (until < now) state.agentPaths.delete(path);
+      if (people.length) {
+        const at = new Date().toISOString();
+        patch.lastUserEditAt = at;
+        patch.userEdits = userEditsAfter(fresh, people, at);
+      }
+      if (Object.keys(patch).length > 1) this.o.store.update(id, patch);
+      if (edited.size) this.o.log(`link: ${id}: pulled ${edited.size} file(s) from ${remote.name}`);
+      const paths = [...new Set(conflicts)].filter((path) => edited.has(path));
+      if (paths.length) {
+        const hasCopies = kept.some((path) => edited.has(path));
+        this.tell(
+          fresh,
+          `[Open Artifacts] People changed ${paths.length === 1 ? 'a file' : `${paths.length} files`} of "${fresh.title}" (${artifactUrl(id)}) on ${remote.host} that you changed too: ${paths.join(', ')}. ` +
+            `Their version is now in the folder${hasCopies ? `; yours is kept under ${root}/_agent/conflicts/` : ''}. Read ${paths.length === 1 ? 'it' : 'them'} again (Artifact {action: "read", url, paths}) and re-apply your change.`,
+        );
+      }
+    };
+
+    let complete = false;
+    try {
+      for (const write of pushes) {
+        let content: string | null = null;
+        try {
+          const bytes = readFileSync(inside(root, write.path));
+          content = bytes.toString('base64');
+          batchBytes += bytes.length;
+        } catch {
+          content = null;
+        }
+        batch.push({ path: write.path, content, if_match: write.if_match ?? null });
+        if (batchBytes >= PUSH_BATCH_BYTES) await flush();
+      }
+      await flush();
+
+      for (const path of pulls) {
+        // Written since the scan: that is a conflict now, not a pull.
+        if (pushable(path) && this.hashNow(root, path) !== (local.get(path) ?? null)) {
+          conflicts.push(path);
+          continue;
+        }
+        await pull(path);
+      }
+      for (const path of [...new Set(conflicts)]) {
+        keep(path);
+        await pull(path);
+      }
+      complete = true;
+    } finally {
+      recordProgress(complete);
     }
   }
 

@@ -297,6 +297,9 @@ for the live share. Check `open-artifacts remote status` for `in sync`.
 - It becomes a **working copy**. The site holds the artifact now. Files the agent writes in the folder are sent to the
   site within seconds (seen: a new whiteboard element appeared on the site within 5 s), and changes people make on the
   site come back to the folder.
+- If a sync stops partway through, the daemon remembers which files reached the site. You can keep editing those
+  files while it retries the others. The agent still sees changes that reached your computer in `changed_files`
+  on its next read.
 - If both change the same thing, the site's version wins and yours is kept in `_agent/conflicts/` in the folder.
 - Opening the artifact on your computer (`/a/<id>` on the local port) sends you to the web address while the site can
   be reached; when it cannot, the local page shows the working copy and changes wait.
