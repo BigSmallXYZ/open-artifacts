@@ -400,7 +400,9 @@ agent reads of a comment with marks is in [Connecting agents](connecting-agents.
   only once they approved that computer on a site that offers it (the approval page says the computer may change
   sharing). A computer linked before must be connected again to get it. The site's MCP tools cannot change sharing.
 - People get a role: **editor**, **commenter** or **viewer**. A role can go to an email, a whole email domain, or a
-  sign-in group.
+  sign-in group. In the sharing API for an artifact or folder, use the full group id after `group:` in
+  `members`, for example `{"group:oidc:corp:design":"viewer"}` or `{"group:plugin:teams:design":"editor"}`.
+  Each grant applies only to the named provider's group.
 - **Who can be named** (`OA_SHARE_PEOPLE`, default `email,domain,group`): the kinds of people an artifact may be shared
   with by name, a comma list of `email` (a person, by address or by their account here),
   `domain` (everyone with a verified address at a domain) and `group` (a sign-in group). Empty or `none`: nobody is

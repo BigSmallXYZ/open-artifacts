@@ -47,6 +47,8 @@ export const DEFAULT_CONTENT_ORIGIN = 'http://{id}.content.localhost:4900';
 export const MIN_SIGNING_KEY_LENGTH = 32;
 /** The shortest owner key accepted (`OA_OWNER_KEY`). */
 export const MIN_OWNER_KEY_LENGTH = 24;
+/** The configured id in the sign-in provider name `oidc:<id>`. */
+export const OIDC_PROVIDER_ID = /^[a-z0-9][a-z0-9_-]*$/;
 
 /** A configuration mistake; `variable` is the environment variable at fault. */
 export class ConfigError extends Error {
@@ -376,7 +378,7 @@ function parseAuth(text: string | undefined): AuthConfig[] {
         const scopes = e.scopes;
         if (scopes !== undefined && (!Array.isArray(scopes) || scopes.some((s) => typeof s !== 'string'))) throw new ConfigError(variable, `${where} (oidc) "scopes" must be an array of strings.`);
         const id = str('id', true)!;
-        if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) throw new ConfigError(variable, `${where} (oidc) "id" must be lower-case letters, digits, - and _: ${id}`);
+        if (!OIDC_PROVIDER_ID.test(id)) throw new ConfigError(variable, `${where} (oidc) "id" must be lower-case letters, digits, - and _: ${id}`);
         const clientSecret = str('clientSecret', false);
         out = {
           kind: 'oidc',

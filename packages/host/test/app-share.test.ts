@@ -39,6 +39,21 @@ describe('share view and changes', () => {
   };
   const change = (as: string, body: Record<string, unknown>): Promise<Response> => app.fetch(SHARE, { cookie: as, body: { id: board.id, ...body } });
 
+  it('sharing an artifact with an OIDC group keeps the provider id when changing and removing the role', async () => {
+    const artist = await app.person('Artist');
+    const member = 'group:oidc:corp_sso:Design Team';
+    await app.catalog.setUserGroups(artist.user.id, 'oidc:corp_sso', ['oidc:corp_sso:Design Team']);
+    const read = () => app.fetch(`/api/open-artifacts.artifact?id=${board.id}`, { cookie: artist.cookie });
+    for (const role of ['viewer', 'editor'] as const) {
+      const changed = await change(ada.cookie, { members: { [member]: role } });
+      assert.equal(changed.status, 200, await changed.clone().text());
+      assert.equal((await view(ada.cookie)).cloud?.members.find((m) => m.id === member)?.role, role);
+      assert.equal(((await (await read()).json()) as ArtifactView).role, role);
+    }
+    assert.equal((await change(ada.cookie, { members: { [member]: null } })).status, 200);
+    assert.equal((await read()).status, 404);
+  });
+
   it("the owner's first look makes the three links, on (the access level is the switch), with their addresses", async () => {
     const v = await view(ada.cookie);
     assert.equal(v.lan, false);
@@ -201,6 +216,11 @@ describe('share view and changes', () => {
       [{ members: { 'user:usr_nobody': 'viewer' } }, 400],
       [{ members: { 'email:x@example.com': 'owner' } }, 400],
       [{ members: { 'group:nogroup': 'viewer' } }, 400],
+      [{ members: { 'group:plugin::team': 'viewer' } }, 400],
+      [{ members: { 'group:plugin:bad id:team': 'viewer' } }, 400],
+      [{ members: { 'group:oidc:corp:': 'viewer' } }, 400],
+      [{ members: { 'group:oidc:corp:team:extra': 'viewer' } }, 400],
+      [{ members: { 'group:github:acme:team': 'viewer' } }, 400],
       [{ members: 'eve' }, 400],
       [{ members: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`email:p${i}@example.com`, 'viewer'])) }, 400],
       [{ settings: { viewersCanExport: 'no' } }, 400],

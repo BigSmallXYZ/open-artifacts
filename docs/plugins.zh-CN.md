@@ -1176,7 +1176,8 @@ validate(config) {                          // optional, synchronous
   的注册规则（`OA_SIGNUP`）允许时才新建账户。只有你们系统确实验证过这个地址时才写 `emailVerified: true`。
 - `OA_OWNERS` 里的地址无论用哪种方式登录都是站点管理员。
 - `auth.identity` 可以加组、改名字，但不能改 `subject`：改了 subject 会导致登录被拒绝。
-- 组存成 `plugin:<id>:<group>`；`authz.role` 看到的、分享时用来指定组的，都是这个形式。
+- 站点把登录插件提供的组存成 `plugin:<id>:<group>`。如果 `authz.role` 看到的是 `plugin:teams:design`，
+  通过 API 分享作品或文件夹时，成员 ID 就填 `group:plugin:teams:design`。把这个成员的角色设为 `null` 可以撤销授权。
 - 浏览器会话从站点上次记录使用的时间起算，30 天后到期。站点每小时最多续期一次，持续使用的会话可以超过 30 天。
 - 对于 `auth.authenticate` 创建的会话，站点默认在每次请求时再次调用它。`subject` 相同就保留会话，换了身份就用新身份登录，
   返回 `null` 或不返回值就结束会话。插件抛出异常或超时时，站点将这次请求视为匿名请求，保留会话。

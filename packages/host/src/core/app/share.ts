@@ -12,6 +12,8 @@
 
 import type { CloudMember, GeneralAccess, ShareCloudView, ShareGuest, ShareRequest, ShareRole, ShareView } from '@openartifactsai/protocol';
 import { shellPath } from '@openartifactsai/protocol';
+import { MAX_PLUGIN_ID, PLUGIN_ID } from '@openartifactsai/host-plugin/contract';
+import { OIDC_PROVIDER_ID } from '../config.ts';
 import { principalRef, refKey, type CachedAccess } from '../authz/access.ts';
 import { folderInviteOn, folderRoles } from '../authz/folders.ts';
 import { capRole, grantActive, peopleKindOf, peopleKindOn, roleAtLeast } from '../authz/roles.ts';
@@ -47,6 +49,16 @@ const DOCS_TARGET = /^[a-zA-Z0-9_-]{1,128}$/;
 export const isShareRole = (value: unknown): value is ShareRole => value === 'editor' || value === 'commenter' || value === 'viewer';
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const invalid = (message: string): Error => httpError('invalid_argument', message, { status: 400 });
+
+/** A sign-in provider can itself contain a colon, as in plugin:team-login or oidc:corp. */
+function isGroupProvider(provider: string): boolean {
+  if (provider.startsWith('plugin:')) {
+    const id = provider.slice('plugin:'.length);
+    return id.length <= MAX_PLUGIN_ID && PLUGIN_ID.test(id);
+  }
+  if (provider.startsWith('oidc:')) return OIDC_PROVIDER_ID.test(provider.slice('oidc:'.length));
+  return GROUP_PART.test(provider);
+}
 
 /** A guest's name as it may show: no control or markup characters, spaces folded, at most {@link MAX_GUEST_NAME}. */
 export function cleanGuestName(raw: unknown): string {
@@ -342,11 +354,11 @@ export async function subjectOf(ctx: ShareCtx, artifact: Pick<ArtifactRow, 'owne
       return { subjectKind: 'domain', subject: domain };
     }
     case 'group': {
-      const split = value.indexOf(':');
+      const split = value.lastIndexOf(':');
       const provider = split > 0 ? value.slice(0, split) : '';
       const name = split > 0 ? value.slice(split + 1) : '';
-      if (!GROUP_PART.test(provider) || !GROUP_PART.test(name)) throw invalid(`Not a group: ${id} (group:<provider>:<name>).`);
-      return { subjectKind: 'group', subject: `${provider}:${name}` };
+      if (!isGroupProvider(provider) || !GROUP_PART.test(name)) throw invalid(`Not a group: ${id} (group:<provider>:<name>).`);
+      return { subjectKind: 'group', subject: value };
     }
     default:
       throw invalid(`Not a member id: ${id} (user:, email:, domain: or group:).`);

@@ -1262,7 +1262,9 @@ throw. It must answer at once: a promise is a problem too. The `description` sho
   Say `emailVerified: true` only when your system has checked the address.
 - `OA_OWNERS` makes those addresses site admins, whichever way they sign in.
 - `auth.identity` may add groups or change the name, but not `subject`: a changed subject refuses the sign-in.
-- Groups are stored as `plugin:<id>:<group>`; that is how `authz.role` sees them and how a share names a group.
+- The site stores a sign-in plugin's groups as `plugin:<id>:<group>`. If `authz.role` sees `plugin:teams:design`,
+  use `group:plugin:teams:design` as the member id when sharing an artifact or folder through the API.
+  Set that member's role to `null` to remove the grant.
 - A browser session expires 30 days after its last recorded use. The site extends it at most once an hour.
   An active session can last longer than 30 days.
 - By default, the site calls `auth.authenticate` on each request using a session that hook created. The same

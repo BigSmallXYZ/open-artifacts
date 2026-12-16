@@ -427,8 +427,9 @@ No invitation URL or membership list is returned by that query.
 Sharing works like this:
 
 1. Each artifact has one owner. The owner and site admins manage its sharing in the Shell's Share panel.
-2. People get a role: `editor`, `commenter` or `viewer`. You can give it to an email, a whole email domain, or an OIDC
-   group, as far as `OA_SHARE_PEOPLE` allows.
+2. People get a role: `editor`, `commenter` or `viewer`. You can give it to an email, a whole email domain, or a
+   sign-in group, as far as `OA_SHARE_PEOPLE` allows. Use the full member id in artifact and folder shares, such as
+   `group:oidc:corp:design` or `group:plugin:teams:design`.
 3. General access is `restricted`, `link` (a role link), or `public` (anyone can view, if `OA_PUBLIC_ACCESS` allows
    it).
 4. A role link gives at most `OA_LINK_MAX_ROLE`. Signed-in people join through it as themselves; anyone else joins

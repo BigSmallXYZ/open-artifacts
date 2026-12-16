@@ -135,6 +135,9 @@ offered this keeps working for everything else, but it may not change sharing un
 and you approve it once more (the site answers it `scope_missing`). A token made in advance (`link-token`, below) does
 not carry it either.
 
+When updating a sign-in group's role through `link.share` or `link.folder.share`, keep the full member id returned
+by the site, including the provider id (for example, `group:plugin:teams:design` or `group:oidc:corp:design`).
+
 The panel can show inherited access without granting control of the parent folder. A live sync may be
 private. When sharing by link for the first time, the computer requests just the selected role (viewer by
 default). Check higher roles separately before sending an invitation.

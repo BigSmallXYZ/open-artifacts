@@ -44,6 +44,31 @@ async function opens(app: TestApp, cookie: string, id: string): Promise<boolean>
   return (await app.fetch(`/api/open-artifacts.artifact?id=${id}`, { cookie })).status === 200;
 }
 
+test('sharing a folder with a plugin group grants access to its subfolders only for that provider and group', async () => {
+  const app = await makeApp();
+  try {
+    const owner = await app.person('Ada');
+    const editor = await app.person('Bo');
+    const other = await app.person('Cy');
+    await app.catalog.setUserGroups(editor.user.id, 'plugin:team-login', ['plugin:team-login:design']);
+    await app.catalog.setUserGroups(other.user.id, 'plugin:other', ['plugin:other:design']);
+    const team = await create(app, owner.cookie, 'Team');
+    const child = await create(app, owner.cookie, 'Plans', team.id);
+    const board = await app.artifact(owner.user);
+    expect(await call(app, 'folders.move', owner.cookie, { kind: 'artifact', id: board.id, to: child.id }), 200);
+
+    const member = 'group:plugin:team-login:design';
+    const shared = await change(app, owner.cookie, team.id, { members: { [member]: 'editor' } });
+    assert.deepEqual(shared.cloud.members.map((m) => [m.id, m.role]), [[member, 'editor']]);
+    assert.equal(await opens(app, editor.cookie, board.id), true);
+    assert.equal(await opens(app, other.cookie, board.id), false);
+    await change(app, owner.cookie, team.id, { members: { [member]: null } });
+    assert.equal(await opens(app, editor.cookie, board.id), false);
+  } finally {
+    await app.close();
+  }
+});
+
 test("folder.share: every role reads it, only the owner changes it, a stranger finds nothing; the folder's lists say it is shared", async () => {
   const app = await makeApp();
   try {
@@ -314,6 +339,7 @@ test("OA_SHARE_PEOPLE on folders: a kind that is off is refused with a sentence 
     for (const [member, sentence] of [
       ['domain:acme.org', 'This site does not let folders be shared with everyone at an email domain.'],
       ['group:github:acme/devs', 'This site does not let folders be shared with a sign-in group.'],
+      ['group:plugin:team-login:design', 'This site does not let folders be shared with a sign-in group.'],
     ] as const) {
       expect(await call(site, 'folder.share', ann.cookie, { id: box.id, members: { [member]: 'viewer', 'email:bob@example.org': 'viewer' } }), 403, 'not_granted');
       const refused = await call(site, 'folder.share', ann.cookie, { id: box.id, members: { [member]: 'viewer' } });
