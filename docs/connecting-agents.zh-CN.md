@@ -418,8 +418,10 @@ It is good for one sign-in within 90 days. Revoke it: open-artifacts-host link-t
 ```
 
 用 Docker 时：`docker compose exec host node packages/host/src/node/main.ts link-token --user …`（在这里没有运行）。如果
-运行时没有站点的 `OA_APP_ORIGIN`，它会输出 `http://localhost:4900`，并警告这只是默认地址：要用大家实际打开的地址。账号不
-存在时会被创建，那个邮箱算作已验证。
+运行时没有站点的 `OA_APP_ORIGIN`，它会输出 `http://localhost:4900`，并警告这只是默认地址。要用大家实际打开的地址。
+
+Node 和 Cloudflare 站点都把你指定的邮箱视为已验证。令牌发给已验证该邮箱的账号。若该账号被禁用，站点会拒绝签发。
+若只有未验证的账号使用该邮箱，站点会把邮箱移到独立的新账号。若没有人使用该邮箱，站点会创建账号。
 
 撤销：`link-token --revoke agt_…` 回答 `Revoked agt_…: the computer that used it is signed out.`
 

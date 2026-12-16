@@ -480,7 +480,7 @@ Worker 回答 421。这样每个名字都要一条不指定 Worker 的路由，�
 ## Cloudflare 上的 Link 令牌
 
 Worker 旁边没有能操作目录库的命令行，所以 `open-artifacts-host link-token` 在这里是应用源上的一个 API，给已登录的站点
-管理员用。登录后在站点页面的浏览器控制台里：
+管理员用。它和 Node 命令采用相同的[邮箱验证规则](connecting-agents.zh-CN.md#生成-link-令牌)。登录后在站点页面的浏览器控制台里：
 
 ```js
 await (await fetch('/api/open-artifacts.admin.link-tokens', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: 'ada@example.com', label: 'Ada laptop' }) })).json();

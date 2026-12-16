@@ -19,6 +19,7 @@ import { removeTmp, tmpDir } from './lib/target.mjs';
 
 const T = { timeout: 180000 };
 const OWNER_KEY = `owner-${randomBytes(12).toString('hex')}`;
+const OWNER = 'owner@corp.example';
 const SIGNING_KEY = randomBytes(32).toString('hex');
 const CLIENT = 'oa-e2e-client';
 const TEAM = 'https://oa-e2e.invalid';
@@ -33,9 +34,9 @@ function signJwt(claims) {
   return `${input}.${createSign('RSA-SHA256').update(input).sign(privateKey).toString('base64url')}`;
 }
 
-/** An OIDC issuer on 127.0.0.1: discovery, keys, and a token endpoint answering an ID token for `nonce`. */
+/** An OIDC issuer on 127.0.0.1: discovery, keys, and a token endpoint for the current sign-in. */
 async function fakeIssuer() {
-  const issuer = { seen: [], nonce: '', origin: '' };
+  const issuer = { seen: [], claims: {}, origin: '' };
   issuer.server = http.createServer((request, response) => {
     const route = (request.url ?? '').split('?')[0];
     issuer.seen.push(`${request.method} ${route}`);
@@ -48,7 +49,7 @@ async function fakeIssuer() {
     if (route === '/keys') return json({ keys: [JWK] });
     if (route === '/token') {
       const now = Math.floor(Date.now() / 1000);
-      const claims = { iss: origin, aud: CLIENT, sub: 'oidc-sub-ada', email: 'ada@corp.example', email_verified: true, name: 'Ada', iat: now, exp: now + 300, nonce: issuer.nonce };
+      const claims = { iss: origin, aud: CLIENT, iat: now, exp: now + 300, ...issuer.claims };
       return json({ token_type: 'Bearer', access_token: 'at', id_token: signJwt(claims) });
     }
     response.writeHead(404);
@@ -95,7 +96,9 @@ describe('cloudflare: signing in through OIDC and Cloudflare Access on workerd',
         OA_CONTENT_ORIGIN: `http://{id}.content.localhost:${ctx.port}`,
         OA_SIGNING_KEYS: SIGNING_KEY,
         OA_OWNER_KEY: OWNER_KEY,
+        OA_OWNERS: OWNER,
         OA_SIGNUP: 'open',
+        OA_ACCOUNT_LINKING: 'email',
         OA_AUTH: JSON.stringify([
           { kind: 'oidc', id: 'corp', name: 'Corp SSO', issuer: ctx.issuer.origin, clientId: CLIENT, clientSecret: 'shh' },
           { kind: 'cloudflare-access', teamDomain: TEAM, aud: AUD },
@@ -112,13 +115,13 @@ describe('cloudflare: signing in through OIDC and Cloudflare Access on workerd',
     removeTmp();
   });
 
-  it('OIDC: the start reaches the issuer, the callback trades the code and signs the person in', T, async () => {
+  async function signIn(identity) {
     const { app, issuer } = ctx;
     const start = await visit(`${app}/auth/oidc:corp/start`);
     assert.equal(start.status, 303, `the start goes to the issuer (the Worker's log: ${ctx.server.log().split('\n').filter(l => /sign-in refused/.test(l)).join(' | ')})`);
     const authorize = new URL(start.location);
     assert.equal(`${authorize.origin}${authorize.pathname}`, `${issuer.origin}/authorize`);
-    issuer.nonce = authorize.searchParams.get('nonce');
+    issuer.claims = { ...identity, nonce: authorize.searchParams.get('nonce') };
     const flow = cookieOf(start, 'oa_flow');
     assert.ok(flow, 'the flow cookie is set');
 
@@ -126,11 +129,37 @@ describe('cloudflare: signing in through OIDC and Cloudflare Access on workerd',
     const session = cookieOf(callback, 'oa_session');
     assert.equal(callback.status, 303, callback.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 300));
     assert.ok(session, 'a session cookie is set');
-    assert.deepEqual(issuer.seen, ['GET /.well-known/openid-configuration', 'POST /token', 'GET /keys']);
+    return session;
+  }
 
-    const me = await (await fetch(`${app}/api/open-artifacts.auth.me`, { headers: { cookie: `oa_session=${session}` } })).json();
+  async function principal(session) {
+    const me = await (await fetch(`${ctx.app}/api/open-artifacts.auth.me`, { headers: { cookie: `oa_session=${session}` } })).json();
     assert.equal(me.principal.kind, 'user');
-    assert.equal(me.principal.email, 'ada@corp.example');
+    return me.principal;
+  }
+
+  it('OIDC: the start reaches the issuer, the callback trades the code and signs the person in', T, async () => {
+    const session = await signIn({ sub: 'oidc-sub-ada', email: 'ada@corp.example', email_verified: true, name: 'Ada' });
+    assert.deepEqual(ctx.issuer.seen, ['GET /.well-known/openid-configuration', 'POST /token', 'GET /keys']);
+    assert.equal((await principal(session)).email, 'ada@corp.example');
+  });
+
+  it("OIDC: a member's unverified address never links their session or identity to the verified owner", T, async () => {
+    const member = { sub: 'oidc-sub-member', email: OWNER, email_verified: false, name: 'Member' };
+    const session = await signIn(member);
+    const before = await principal(session);
+    assert.equal(before.siteRole, 'member');
+
+    const owner = await principal(await signIn({ sub: 'oidc-sub-owner', email: OWNER, email_verified: true, name: 'Owner' }));
+    assert.notEqual(owner.id, before.id);
+    assert.equal(owner.email, OWNER);
+    assert.equal(owner.siteRole, 'admin');
+
+    const after = await principal(session);
+    assert.equal(after.id, before.id);
+    assert.equal(after.siteRole, 'member');
+    assert.equal(after.email, undefined);
+    assert.deepEqual(await principal(await signIn(member)), after);
   });
 
   it("Access: a refused assertion signs nobody in and the Worker's log says why, once for two requests", T, async () => {

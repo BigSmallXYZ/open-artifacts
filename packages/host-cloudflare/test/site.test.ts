@@ -412,6 +412,30 @@ test('an administrator mints a preset Link token (the CLI\'s link-token); nobody
   }
 });
 
+test('preset Link tokens skip unverified email holders and refuse disabled accounts', async () => {
+  const app = await makeApp();
+  try {
+    const { cookie } = await app.person('Root', 'root@example.com', { siteRole: 'admin' });
+    const email = 'ada@example.com';
+    const holder = await app.catalog.createUser({ name: 'Other', email, emailVerified: false });
+    const mint = () => app.fetch(ADMIN_LINK_TOKENS_PATH, { cookie, body: { user: email } });
+    const response = await mint();
+    assert.equal(response.status, 201);
+    const { id } = (await response.json()) as { id: string };
+    const user = await app.catalog.findUserByEmail(email);
+    assert.ok(user?.emailVerified);
+    assert.notEqual(user.id, holder.id);
+    assert.equal((await app.catalog.getUser(holder.id))?.email, null);
+    assert.equal((await app.catalog.getAgentToken(id))?.userId, user.id);
+
+    await app.catalog.disableUser(user.id);
+    assert.equal((await mint()).status, 403);
+    assert.equal((await app.catalog.listAgentTokens(user.id)).length, 1);
+  } finally {
+    await app.close();
+  }
+});
+
 test('on the Worker a linked computer reads and changes its own artifact\'s sharing (link.share), with the share scope only', async () => {
   const app = await makeApp();
   try {

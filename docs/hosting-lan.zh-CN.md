@@ -332,8 +332,8 @@ Imported "Whiteboard element test" (whiteboard) as art_0mwrwyd1w7a6a58eb2f431e47
   http://192.168.1.20:4900/a/art_0mwrwyd1w7a6a58eb2f431e47
 ```
 
-它属于 owner key 的主人（`--owner <email>` 把它给别人，账号不存在时会创建）。站点运行时也能用；打印的地址由
-`OA_APP_ORIGIN` 拼出来，所以漏了 export 会打印 `http://localhost:4900`。
+导入的作品默认属于 owner key 的主人。指定 `--owner <email>` 后，作品归已验证该邮箱的账号。若该账号被禁用，站点会拒绝导入。
+若还没有账号验证过该邮箱，站点会创建独立账号。站点运行时也能导入。打印的地址由 `OA_APP_ORIGIN` 拼出来，默认是 `http://localhost:4900`。
 
 **在浏览器里：**首页的**上传**按钮接受作品“导出”页签生成的 `.zip`（“整个文件夹（.zip）”），最大 100 MiB。用 curl 和
 第 6 步的会话做同样的上传：

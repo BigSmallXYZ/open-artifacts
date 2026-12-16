@@ -354,8 +354,9 @@ Imported "Whiteboard element test" (whiteboard) as art_0mwrwyd1w7a6a58eb2f431e47
   http://192.168.1.20:4900/a/art_0mwrwyd1w7a6a58eb2f431e47
 ```
 
-It belongs to the owner-key owner (`--owner <email>` gives it to someone else, made if missing). It works while the
-site runs; the address printed is built from `OA_APP_ORIGIN`, so a missing export prints `http://localhost:4900`.
+The owner-key user owns the import by default. With `--owner <email>`, the site uses the verified account for that
+address, refuses a disabled verified account, or creates a separate account if none has verified it. You can import
+while the site runs. The printed address uses `OA_APP_ORIGIN`, which defaults to `http://localhost:4900`.
 
 **From a browser:** on the home page, **Upload** takes the `.zip` an artifact's Export tab makes ("Whole folder
 (.zip)"), up to 100 MiB. The same upload with curl and the session from step 6:

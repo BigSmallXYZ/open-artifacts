@@ -476,7 +476,11 @@ It is good for one sign-in within 90 days. Revoke it: open-artifacts-host link-t
 
 With Docker: `docker compose exec host node packages/host/src/node/main.ts link-token --user …` (not run here). Run
 without the site's `OA_APP_ORIGIN`, it prints `http://localhost:4900` and warns that this is only the default address:
-use the address people open. The person is made if missing, with that email counted as verified.
+use the address people open.
+
+On both Node and Cloudflare, the site treats the address you specify as verified. It issues the token to the account
+that verified it and refuses a disabled verified account. If only an unverified account has the address, the site
+moves it to a separate new account. If nobody has it, the site creates the account.
 
 Revoke: `link-token --revoke agt_…` answers `Revoked agt_…: the computer that used it is signed out.`
 

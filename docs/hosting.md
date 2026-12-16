@@ -460,12 +460,14 @@ agent reads of a comment with marks is in [Connecting agents](connecting-agents.
   or GitHub provider, or one plugin's button), its sign-in page goes straight there and comes back to where the person
   was going. `/auth/sign-in?choose=1` shows the page anyway. A sign-in that fails lands on the sign-in page with the
   reason and a "Try again" button, never on another round trip.
-- **Linking accounts by email** (`OA_ACCOUNT_LINKING`). By default (`email`), the first sign-in of a new identity whose
-  verified address an existing account has joins that account. With `off`, only the same provider and subject find an
-  account, and a new identity always makes a new one: use it when your identity provider can hand an address to
-  someone else later (a deleted account's address reused). The address then belongs to whoever last signed in proving
-  it, and moves to them from the account that had it (audited); shares still addressed to the email, invitations, and
-  admin by `OA_OWNERS` follow it (an account already made admin stays one until an admin changes it). The cost: one person who signs in two ways gets two accounts.
+- **Linking accounts by email** (`OA_ACCOUNT_LINKING`). By default (`email`), a new identity joins an active account
+  only when both have verified the same address. If the account has that address unverified, the site checks
+  `OA_SIGNUP` first. If allowed, it moves the address to a separate new account and records `user.email_moved`.
+  The original account keeps its sign-ins, roles and artifacts. A disabled account with a verified address blocks
+  sign-in by that address without linking the new identity.
+  Use `off` if your provider reassigns addresses. Only the provider and subject identify the account, so signing in
+  two ways creates two accounts. The address moves to whoever last proved it. Email shares, invitations and
+  `OA_OWNERS` follow it. Changing this setting leaves existing identity links and previously granted admin roles in place.
 
 ### Suggesting default folders by group
 

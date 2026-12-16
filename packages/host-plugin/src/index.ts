@@ -598,6 +598,7 @@ export interface PluginHost {
   supports(name: string): boolean;
   users: {
     get(id: string): Promise<UserInfo | null>;
+    /** Looks up the stored address, including unverified ones. Check emailVerified before relying on ownership. */
     findByEmail(email: string): Promise<UserInfo | null>;
     /**
      * The user a sign-in method's account is bound to, or null: `provider` as the host names it (`plugin:<id>` for

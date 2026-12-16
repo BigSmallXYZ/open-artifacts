@@ -516,7 +516,8 @@ as `*-oa.example.com` is taken from that rule, not seen. On the Node host in Chr
 ## Link tokens on Cloudflare
 
 A Worker has no command line next to its catalog, so `open-artifacts-host link-token` is an API on the app origin,
-for a signed-in site admin. In the browser console on the site, signed in:
+for a signed-in site admin. It follows the same [verified address rules](connecting-agents.md#make-a-link-token)
+as the Node command. In the browser console on the site, signed in:
 
 ```js
 await (await fetch('/api/open-artifacts.admin.link-tokens', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: 'ada@example.com', label: 'Ada laptop' }) })).json();

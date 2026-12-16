@@ -123,6 +123,43 @@ test('identities link and find', async () => {
   assert.equal((await catalog.listIdentities(id)).length, 1);
 });
 
+test('linking rechecks ownership and account status at the time of the write', async () => {
+  const email = 'checked@example.com';
+  const { id } = await catalog.createUser({ name: 'Checked', email });
+  const link = (subject: string) => catalog.linkIdentityByEmail('oidc:corp', subject, id, email);
+  assert.equal(await link('unverified'), false);
+  await catalog.updateUser(id, { emailVerified: true });
+  assert.equal(await link('verified'), true);
+  const other = await catalog.createUser({ name: 'Other', email: 'other-owner@example.com', emailVerified: true });
+  assert.equal(await catalog.linkIdentityByEmail('oidc:corp', 'verified', other.id, other.email!), false);
+  assert.equal((await catalog.findIdentity('oidc:corp', 'verified'))?.userId, id);
+  await catalog.updateUser(id, { email: 'changed@example.com' });
+  assert.equal(await link('moved'), false);
+  await catalog.updateUser(id, { email });
+  await catalog.disableUser(id);
+  assert.equal(await link('disabled'), false);
+  assert.deepEqual((await catalog.listIdentities(id)).map((i) => i.subject), ['verified']);
+});
+
+test('a conflicting identity or a newly verified holder rolls back account creation and the email move', async () => {
+  const email = 'reserved@example.com';
+  const holder = await catalog.createUser({ name: 'First', email });
+  const identity = { provider: 'oidc:corp', subject: 'taken' };
+  await catalog.linkIdentity(identity.provider, identity.subject, holder.id);
+  const before = await catalog.countUsers();
+  const create = (subject: string) => catalog.createUser({ name: 'New', email, emailVerified: true }, { identity: { ...identity, subject }, moveEmailFrom: holder });
+  await assert.rejects(create('taken'));
+  assert.deepEqual(await catalog.getUser(holder.id), holder);
+  assert.equal((await catalog.findIdentity(identity.provider, identity.subject))?.userId, holder.id);
+
+  await catalog.updateUser(holder.id, { emailVerified: true });
+  await assert.rejects(create('new'));
+  assert.equal((await catalog.findUserByEmail(email))?.id, holder.id);
+  assert.equal(await catalog.findIdentity(identity.provider, 'new'), undefined);
+  assert.equal(await catalog.countUsers(), before);
+  assert.deepEqual(await catalog.listAudit({ actionPrefix: 'user.email_moved' }), []);
+});
+
 test('sessions: create, find valid, touch, expire, revoke', async () => {
   const id = await owner('Sess');
   const { token, session } = await catalog.createSession({ userId: id, ttlMs: HOUR, userAgent: 'test' });

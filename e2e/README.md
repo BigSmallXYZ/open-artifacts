@@ -1420,6 +1420,7 @@ suite becomes a source and the first dialog has none.
 
 - The providers' requests go out through workerd's `fetch`, which refuses some options Node's accepts (`redirect: 'error'` before compatibility date 2026-12-22): the host's unit tests, on Node, cannot see that.
 - OIDC against an issuer on 127.0.0.1: the start (a top-level visit) goes to its authorization address; the callback trades the code at its token endpoint, checks the ID token with its keys and sets a session; `auth.me` names the person. The issuer saw discovery, the token request and the keys request, nothing else.
+- When two OIDC subjects have the same email address and only the second has verified it, the verified owner gets a separate admin account. The first person's existing session and a fresh sign-in both keep their member account without that email address.
 - Cloudflare Access with a team domain that does not resolve (`.invalid`, nothing reaches Cloudflare): an assertion signs nobody in, and the Worker's log has one `cloudflare access: assertion refused (keys: …)` line for two requests.
 
 **Cloudflare: an artifact's object goes quiet** (`cloudflare-idle.test.mjs`, no browser; `wrangler dev` with `OA_DEBUG_STATS=1`)

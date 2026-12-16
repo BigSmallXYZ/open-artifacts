@@ -111,6 +111,16 @@ test('http-authz: a signed question, the answer as the role, fail closed, a sign
   assert.deepEqual(h.invalidated, [artifact.id, null]);
 });
 
+test('static-groups: an owner-specific role requires a verified owner address', async () => {
+  const h = createPluginHarness(await load('static-groups'), {
+    config: { groups: { design: 'ann@example.com' }, roles: { design: 'editor:lead@example.com' } },
+  });
+  const principal = h.userPrincipal(h.addUser({ email: 'ann@example.com' }));
+  const artifact = h.addArtifact({ owner: h.addUser({ email: 'lead@example.com', emailVerified: false }).id });
+  assert.deepEqual(await h.artifactsFor(principal), []);
+  assert.equal((await h.role({ principal, artifact, role: null })).role, null);
+});
+
 test('static-groups: authz.artifacts lists what a group may open, bounded, and keeps the list for cacheSeconds', async () => {
   const staticGroups = await load('static-groups');
   const h = createPluginHarness(staticGroups, {

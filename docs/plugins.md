@@ -470,7 +470,8 @@ session, and no header (signed out of the company) ends it. The proxy has nothin
 ### 2. Roles from a table (`static-groups`)
 
 `static-groups` names groups of people in its settings and gives each group a role on every artifact (or on one
-person's artifacts). It never lowers a role the site already gives. This example needs only step 0: no proxy and no
+person's artifacts). Both group membership and owner-specific rules use only verified addresses.
+It never lowers a role the site already gives. This example needs only step 0: no proxy and no
 running site, because `oah plugin role` asks the plugin what someone would get. (If you did example 1, its
 `header-auth` entry stays in the list; that changes nothing here.)
 
@@ -1226,7 +1227,7 @@ A refusal answers 403 with your sentence (`{"code":"not_granted","message":"<you
 | `ctx.host.apiVersion`, `ctx.host.version` | The plugin API version and the site's release. |
 | `ctx.host.appOrigin` | The site's address (`https://artifacts.example.com`). |
 | `ctx.host.supports(name)` | Whether this site has a hook, event or guard action (`'on.share.invited'`, `'guard.agent.ask'`), a `ctx` member (`'ctx.host.usage'`), or a part of a hook (`'auth.signIn.state'`, `'auth.signIn.reject'`, `'auth.signIn.language'`). |
-| `ctx.host.users.get(id)`, `.findByEmail(email)` | A user `{id, name, email, emailVerified, avatar, siteRole, createdAt, disabled}`, or null. |
+| `ctx.host.users.get(id)`, `.findByEmail(email)` | A user `{id, name, email, emailVerified, avatar, siteRole, createdAt, disabled}`, or null. Lookups include unverified addresses. Check `emailVerified` before granting access by email. |
 | `ctx.host.users.bySubject(provider, subject)` | The user a sign-in method's account is bound to (`provider`: `plugin:<id>` for yours, `oidc:<id>`, `github`, …), or null. |
 | `ctx.host.users.endSessions(userId)` | Ends all browser sessions and revokes all agent tokens for the site account. Returns the counts `{sessions, tokens}` and records `user.sessions_ended` with your plugin as the actor. See [directory removal](#when-someone-leaves-your-directory) for new sign-ins and open pages. |
 | `ctx.host.usage(userId)` | What the user owns: `{artifacts, bytes}`, `artifacts` counting those outside the trash. `bytes` is null: the site does not record artifact sizes (and does not list its storage to find out). |
@@ -1260,10 +1261,10 @@ throw. It must answer at once: a promise is a problem too. The `description` sho
 ### Who someone is: the rules
 
 - `subject` is the stable id of the person in your system (at most 256 characters). Never reuse one for somebody else.
-- The site finds the account by provider and subject. If there is none, it links to an existing account only by an
-  e-mail address you mark `emailVerified: true` (never with `OA_ACCOUNT_LINKING=off`: then a new subject is always a
-  new account, and the address moves to it), then creates one if the site's sign-up rule (`OA_SIGNUP`) allows.
-  Say `emailVerified: true` only when your system has checked the address.
+- The site finds the account by provider and subject. A new identity can link by email only when both your system
+  and an active account have verified the same address. Set `emailVerified: true` only after verifying the address.
+  If the existing address is unverified, or `OA_ACCOUNT_LINKING=off`, the site checks `OA_SIGNUP` before creating a
+  separate account and moving the verified address to it.
 - `OA_OWNERS` makes those addresses site admins, whichever way they sign in.
 - `auth.identity` may add groups or change the name, but not `subject`: a changed subject refuses the sign-in.
 - The site stores a sign-in plugin's groups as `plugin:<id>:<group>`. If `authz.role` sees `plugin:teams:design`,

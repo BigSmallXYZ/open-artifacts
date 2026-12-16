@@ -10,7 +10,7 @@
  * | `OA_CONTENT_ORIGIN` | `http://{id}.content.localhost:4900` |
  * | `OA_SIGNING_KEYS` | required: comma-separated, each at least 32 characters; the first signs |
  * | `OA_AUTH` | `[{"kind":"owner-key"}]` (JSON array of `AuthConfig`; `[]`: no built-in sign-in, plugins only) |
- * | `OA_ACCOUNT_LINKING` | `email` (`email`, `off`): whether a new sign-in links to the user with its verified e-mail address |
+ * | `OA_ACCOUNT_LINKING` | `email` (`email`, `off`): link only when both the identity and an active account verified the address |
  * | `OA_OWNERS` | none (comma-separated emails) |
  * | `OA_SIGNUP` | `invite` (`owners-only`, `invite`, `domain:<name>`, `open`) |
  * | `OA_LINK_MAX_ROLE` | `editor` |

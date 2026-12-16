@@ -441,7 +441,8 @@ Docker 镜像跑的是同一个 Node 站点，但只包含站点需要的文件�
 
 ### 2. 按一张表给角色（`static-groups`）
 
-`static-groups` 在设置里给一些人分组，再给每个组在所有作品（或某个人的作品）上一个角色。它从不降低站点已经给出的角色。这个示例只需要第 0 步：不用代理，也不用站点在运行，因为 `oah plugin role` 会直接问插件某人能得到什么。
+`static-groups` 在设置里给一些人分组，再给每个组在所有作品（或某个人的作品）上一个角色。匹配组成员和作品所有者时只认已验证的邮箱。
+它从不降低站点已经给出的角色。这个示例只需要第 0 步：不用代理，也不用站点在运行，因为 `oah plugin role` 会直接问插件某人能得到什么。
 （如果你做过示例 1，列表里还留着它的 `header-auth`；这里不受影响。）
 
 1. 先故意写一份错的设置，看看检查怎么说：
@@ -1141,7 +1142,7 @@ export default {
 | `ctx.host.apiVersion`、`ctx.host.version` | 插件 API 版本和站点的发布版本。 |
 | `ctx.host.appOrigin` | 站点地址（`https://artifacts.example.com`）。 |
 | `ctx.host.supports(name)` | 这个站点是否有某个钩子、事件或受守卫操作（`'on.share.invited'`、`'guard.agent.ask'`）、某个 `ctx` 成员（`'ctx.host.usage'`），或钩子的某个部分（`'auth.signIn.state'`、`'auth.signIn.reject'`、`'auth.signIn.language'`）。 |
-| `ctx.host.users.get(id)`、`.findByEmail(email)` | 一个用户 `{id, name, email, emailVerified, avatar, siteRole, createdAt, disabled}`，或 null。 |
+| `ctx.host.users.get(id)`、`.findByEmail(email)` | 一个用户 `{id, name, email, emailVerified, avatar, siteRole, createdAt, disabled}`，或 null。查询结果包含未验证的邮箱。按邮箱授权前请检查 `emailVerified`。 |
 | `ctx.host.users.bySubject(provider, subject)` | 某个登录方式的账号绑定到的用户（`provider`：你的是 `plugin:<id>`，还有 `oidc:<id>`、`github` 等），或 null。 |
 | `ctx.host.users.endSessions(userId)` | 结束该站点账号的全部浏览器会话并撤销全部 Agent 令牌。返回数量 `{sessions, tokens}`，审计日志 `user.sessions_ended` 记录操作插件。如何处理新登录和已打开的页面，见[从外部目录移除用户](#从外部目录移除用户)。 |
 | `ctx.host.usage(userId)` | 这个用户拥有什么：`{artifacts, bytes}`，`artifacts` 只数不在回收站里的。`bytes` 是 null：站点不记录作品的大小（也不会为此去列存储）。 |
@@ -1175,9 +1176,9 @@ validate(config) {                          // optional, synchronous
 ### 身份的规则
 
 - `subject` 是这个人在你们系统里的稳定 id（最多 256 个字符）。绝不要把它给另一个人复用。
-- 站点按 provider 和 subject 找账户。找不到时，只有你标了 `emailVerified: true` 的邮箱才会关联到已有账户（`OA_ACCOUNT_LINKING=off`
-  时永远不会：新的 subject 总是新账户，邮箱移到它名下）；再找不到，站点
-  的注册规则（`OA_SIGNUP`）允许时才新建账户。只有你们系统确实验证过这个地址时才写 `emailVerified: true`。
+- 站点按 provider 和 subject 找账户。只有你的系统和未被禁用的已有账户都验证过同一个邮箱，才能按邮箱关联新身份。
+  只有确实验证过这个地址时才写 `emailVerified: true`。若原账户未验证该邮箱，或设置了 `OA_ACCOUNT_LINKING=off`，
+  站点会先检查 `OA_SIGNUP`，允许注册时才创建独立账户，把已验证的邮箱移过去。
 - `OA_OWNERS` 里的地址无论用哪种方式登录都是站点管理员。
 - `auth.identity` 可以加组、改名字，但不能改 `subject`：改了 subject 会导致登录被拒绝。
 - 站点把登录插件提供的组存成 `plugin:<id>:<group>`。如果 `authz.role` 看到的是 `plugin:teams:design`，

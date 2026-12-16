@@ -177,9 +177,7 @@ async function ownerFor(catalog: Catalog, config: HostConfig, email: string | un
   if (email) {
     const address = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+$/.test(address)) throw new ConfigError('--owner', `"${email}" is not an email address.`);
-    const known = await catalog.findUserByEmail(address);
-    // The operator names the address, so it counts as verified.
-    return known?.id ?? (await catalog.createUser({ name: address, email: address, emailVerified: true })).id;
+    return (await catalog.provisionUser(address)).id;
   }
   const identity = await catalog.findIdentity(OWNER_KEY_PROVIDER, OWNER_SUBJECT);
   if (identity) return identity.userId;
@@ -300,8 +298,7 @@ async function linkTokenCommand(env: Env, args: string[]): Promise<void> {
     }
     const address = given.user!.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+$/.test(address)) throw new ConfigError('--user', `"${given.user}" is not an email address.`);
-    const known = await catalog.findUserByEmail(address);
-    const userId = known?.id ?? (await catalog.createUser({ name: address, email: address, emailVerified: true })).id;
+    const { id: userId } = await catalog.provisionUser(address);
     const label = (given.label ?? 'Preset link token').slice(0, 100);
     const issued = await catalog.issueAgentToken({ userId, label, harness: null, scopes: [LINK_SCOPE], accessTtlMs: LINK_ACCESS_TTL_MS, refreshTtlMs: LINK_REFRESH_TTL_MS });
     await catalog.appendAudit({ actorKind: 'system', actorId: userId, action: 'link.token_issued', detail: { tokenId: issued.token.id, label, userId } });
@@ -511,7 +508,7 @@ function isMain(): boolean {
 
 if (isMain()) {
   main().catch((error: unknown) => {
-    if (error instanceof ConfigError || error instanceof PluginConfigError) console.error(`open-artifacts-host: ${error.message}`);
+    if (error instanceof ConfigError || error instanceof PluginConfigError || error instanceof OpenArtifactsError) console.error(`open-artifacts-host: ${error.message}`);
     else console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
     process.exit(1);
   });

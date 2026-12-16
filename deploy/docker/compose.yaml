@@ -36,6 +36,7 @@ services:
       OA_SITE_NAME: ${OA_SITE_NAME:-}
       OA_SITE_ICON: ${OA_SITE_ICON:-}
       OA_AUTH: ${OA_AUTH:-}
+      OA_ACCOUNT_LINKING: ${OA_ACCOUNT_LINKING:-email}
       OA_OWNERS: ${OA_OWNERS:-}
       OA_SIGNUP: ${OA_SIGNUP:-invite}
       OA_LINK_MAX_ROLE: ${OA_LINK_MAX_ROLE:-editor}

@@ -118,8 +118,8 @@ export interface HostConfig {
    */
   auth: AuthConfig[];
   /**
-   * `OA_ACCOUNT_LINKING`: whether a sign-in whose verified e-mail address an existing user has signs in as that user
-   * (`email`, the default) or only the same provider and subject finds a user (`off`). Absent reads as `email`.
+   * `OA_ACCOUNT_LINKING`: link a new identity when both it and an active account have verified the same address
+   * (`email`, the default), or match only by provider and subject (`off`).
    */
   accountLinking?: AccountLinking;
   /** Site admins, by (lower-case) email. */

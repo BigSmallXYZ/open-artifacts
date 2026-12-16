@@ -290,7 +290,7 @@ made with it is still needed.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OA_AUTH` | `[{"kind":"owner-key"}]` | A JSON array of sign-in methods; `[]` for none, so people sign in only through plugins; see [Sign-in](#sign-in). |
-| `OA_ACCOUNT_LINKING` | `email` | `email`: a first sign-in whose verified email an existing account has signs in as that account. `off`: only the same provider and subject find an account; see [Accounts and sharing](#accounts-and-sharing). |
+| `OA_ACCOUNT_LINKING` | `email` | `email` links a new identity to an active account when both have verified the same address. `off` matches only by provider and subject. See [Accounts and sharing](#accounts-and-sharing). |
 | `OA_OWNERS` | none | Site admins, as comma-separated emails. They can open and manage every artifact. |
 | `OA_SIGNUP` | `invite` | Who can create an account: `owners-only`, `invite`, `domain:<name>` or `open`. |
 | `OA_LINK_MAX_ROLE` | `editor` | The highest role a share link can give: `editor`, `commenter` or `viewer`. |
@@ -406,9 +406,12 @@ exports check before rendering and again before saving or printing. See [Roles a
 The site admins are the `OA_OWNERS` emails, plus the owner-key user. If `OA_OWNERS` is empty, the first user ever
 created is also an admin.
 
-**Linking by email** (`OA_ACCOUNT_LINKING`). By default (`email`), a sign-in the site has not seen before (a new
-provider and subject) whose verified email an existing account has is linked to that account: one person, several
-ways in. Turn it off (`off`) when your identity provider can give an address to someone else over time (an address
+**Linking by email** (`OA_ACCOUNT_LINKING`). By default (`email`), a new provider and subject can join an account
+only when both sides have verified the same address. A disabled verified account refuses the sign-in without
+binding the new identity. If the existing account has the address unverified, the site checks `OA_SIGNUP`
+before moving the address to a separate new account. The original account keeps its identities, roles and artifacts.
+
+Turn it off (`off`) when your identity provider can give an address to someone else over time (an address
 freed by a deleted account and taken by a new person): then only the same provider and subject find an account, and
 a new identity always makes a new account, even when its address is in use. Addresses stay unique among accounts, so
 the address moves to whoever last signed in proving it: the account that had it keeps everything else, its email is
@@ -417,6 +420,10 @@ email shares and invitations that are still addressed to the email, and admin by
 earlier stays admin until an admin changes it). A share made to an address after someone signed in with it went to
 that account and stays with it. The cost: one person who signs in two ways (or two providers) gets two accounts, and
 the address goes back and forth between them as they sign in.
+
+**Addresses specified by an operator.** `import --owner`, `link-token --user` and the Cloudflare Link token API
+use the verified account for the address and refuse a disabled verified account. If no account has verified the
+address, the site creates one, moving the address from any unverified holder.
 
 The library and Share panel include active inherited grants in the shared flag. Only the detail view returns
 visible sources. The Page people list includes named members, deduplicated across direct grants and folders.

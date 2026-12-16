@@ -534,19 +534,66 @@ export class Catalog {
   // -------------------------------------------------------------------------
   // Users
 
-  async createUser(input: { id?: string; name: string; email?: string | null; emailVerified?: boolean; avatar?: string | null; siteRole?: SiteRole }): Promise<UserRecord> {
+  /** A new sign-in creates the user and binds its identity together. A concurrent binding must never be overwritten. */
+  async createUser(
+    input: { id?: string; name: string; email?: string | null; emailVerified?: boolean; avatar?: string | null; siteRole?: SiteRole },
+    options: { identity?: Pick<IdentityRecord, 'provider' | 'subject'>; moveEmailFrom?: UserRecord } = {},
+  ): Promise<UserRecord> {
     const id = input.id ?? randomId('usr');
     const email = input.email ? normalizeEmail(input.email) : null;
-    await this.driver.run('INSERT INTO users (id, name, email, email_verified, avatar, site_role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
-      id,
-      input.name,
-      email,
-      input.emailVerified ? 1 : 0,
-      input.avatar ?? null,
-      input.siteRole ?? 'member',
-      this.#iso(),
-    ]);
+    const now = this.#iso();
+    const writes: SqlStatement[] = [
+      {
+        sql: 'INSERT INTO users (id, name, email, email_verified, avatar, site_role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        params: [id, input.name, email, input.emailVerified ? 1 : 0, input.avatar ?? null, input.siteRole ?? 'member', now],
+      },
+    ];
+    if (options.identity) {
+      writes.push({
+        sql: 'INSERT INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)',
+        params: [options.identity.provider, options.identity.subject, id, now],
+      });
+    }
+    await this.#writeUser(writes, input.emailVerified ? email : null, options.moveEmailFrom);
     return (await this.getUser(id))!;
+  }
+
+  /** An operator names a verified address for an import or preset token. Only its verified owner can receive it. */
+  async provisionUser(email: string): Promise<UserRecord> {
+    const holder = await this.findUserByEmail(email);
+    if (holder?.emailVerified) {
+      if (holder.disabledAt !== null) throw httpError('not_granted', 'This account is disabled.', { status: 403 });
+      return holder;
+    }
+    return this.createUser({ name: email, email, emailVerified: true }, { moveEmailFrom: holder });
+  }
+
+  /**
+   * Release only the address and verification state seen at lookup. If the holder verified it in the meantime,
+   * the unique email constraint stops the write. A failed creation or binding rolls back the move and audit too.
+   */
+  async #writeUser(writes: SqlStatement[], email: string | null, from?: UserRecord, to?: string): Promise<void> {
+    if (!email || !from) {
+      if (writes.length === 1) await this.driver.run(writes[0]!.sql, writes[0]!.params);
+      else await this.driver.batch(writes);
+      return;
+    }
+    const match = 'id = ? AND email = ? AND email_verified = ?';
+    const params = [from.id, email, from.emailVerified ? 1 : 0];
+    const auditId = randomId('aud');
+    const detail = JSON.stringify({ email, from: from.id, to });
+    await this.driver.batch([
+      {
+        sql: `INSERT INTO audit (id, at, actor_kind, action, detail_json) SELECT ?, ?, 'system', 'user.email_moved', ? FROM users WHERE ${match}`,
+        params: [auditId, this.#iso(), detail, ...params],
+      },
+      { sql: `UPDATE users SET email = NULL, email_verified = 0 WHERE ${match}`, params },
+      ...writes,
+    ]);
+    if (this.onAudit) {
+      const row = await this.driver.get<AuditRow>('SELECT * FROM audit WHERE id = ?', [auditId]);
+      if (row) this.onAudit(toAudit(row));
+    }
   }
 
   async getUser(id: string): Promise<UserRecord | undefined> {
@@ -565,6 +612,7 @@ export class Catalog {
     return new Map(rows.map((row) => [row.id, toUser(row)]));
   }
 
+  /** Includes disabled users and unverified addresses. A match alone does not prove address ownership. */
   async findUserByEmail(email: string): Promise<UserRecord | undefined> {
     const row = await this.driver.get<UserRow>('SELECT * FROM users WHERE email = ?', [normalizeEmail(email)]);
     return row && toUser(row);
@@ -575,14 +623,22 @@ export class Catalog {
   }
 
   /** Changes a user's name, email, verification or avatar (fields left out stay). */
-  async updateUser(id: string, patch: { name?: string; email?: string | null; emailVerified?: boolean; avatar?: string | null }): Promise<UserRecord | undefined> {
+  async updateUser(
+    id: string,
+    patch: { name?: string; email?: string | null; emailVerified?: boolean; avatar?: string | null },
+    moveEmailFrom?: UserRecord,
+  ): Promise<UserRecord | undefined> {
     const sets: string[] = [];
     const params: SqlValue[] = [];
+    const email = patch.email ? normalizeEmail(patch.email) : null;
     if (patch.name !== undefined) sets.push('name = ?'), params.push(patch.name);
-    if (patch.email !== undefined) sets.push('email = ?'), params.push(patch.email ? normalizeEmail(patch.email) : null);
+    if (patch.email !== undefined) sets.push('email = ?'), params.push(email);
     if (patch.emailVerified !== undefined) sets.push('email_verified = ?'), params.push(patch.emailVerified ? 1 : 0);
     if (patch.avatar !== undefined) sets.push('avatar = ?'), params.push(patch.avatar);
-    if (sets.length > 0) await this.driver.run(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
+    if (sets.length > 0) {
+      const write = { sql: `UPDATE users SET ${sets.join(', ')} WHERE id = ?`, params: [...params, id] };
+      await this.#writeUser([write], patch.emailVerified ? email : null, moveEmailFrom, id);
+    }
     return this.getUser(id);
   }
 
@@ -622,6 +678,17 @@ export class Catalog {
 
   // -------------------------------------------------------------------------
   // Identities
+
+  /** Recheck the verified address and account status at the write, without rebinding an existing identity. */
+  async linkIdentityByEmail(provider: string, subject: string, userId: string, email: string): Promise<boolean> {
+    const result = await this.driver.run(
+      `INSERT INTO identities (provider, subject, user_id, created_at)
+       SELECT ?, ?, id, ? FROM users WHERE id = ? AND email = ? AND email_verified = 1 AND disabled_at IS NULL
+       ON CONFLICT (provider, subject) DO NOTHING`,
+      [provider, subject, this.#iso(), userId, normalizeEmail(email)],
+    );
+    return result.changes === 1;
+  }
 
   /** Binds an external account to a user (rebinding it if it was bound elsewhere). */
   async linkIdentity(provider: string, subject: string, userId: string): Promise<IdentityRecord> {
