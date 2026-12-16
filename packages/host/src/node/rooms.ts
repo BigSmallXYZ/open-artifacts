@@ -39,10 +39,10 @@ import type { Catalog } from '../core/catalog/catalog.ts';
 import { MCP_HARNESS, MCP_PRESENT_MS } from '../core/mcp/oauth.ts';
 import type { HostEvents } from '../core/events.ts';
 import { httpError } from '../core/http.ts';
-import { queueDataRefresh, requestsPresence, wakePayloadOf, wakeRequestIds } from '../core/link/outbox.ts';
+import { deliverPageWake, queueDataRefresh, requestsPresence } from '../core/link/outbox.ts';
 import { artifactOfContentHost, checkPageToken, contentOriginOf, pageTokenClaims, signPageToken, verifyPageToken } from '../core/page-token.ts';
 import type { ArtifactRole, ArtifactRow, HostConfig, Principal } from '../core/types.ts';
-import { emitEvent, offerWake, type Plugins } from '../core/plugins/index.ts';
+import { emitEvent, type Plugins } from '../core/plugins/index.ts';
 import { artifactRef } from '../core/plugins/registry.ts';
 import type { SiteTitles } from '../core/titles.ts';
 import { createFrameEngine, PAGE_TYPE, pageTitleOf, type FrameEngine, type PageNetwork, type SiteFrameTypes } from './frames.ts';
@@ -312,20 +312,7 @@ export async function createRooms(options: RoomsOptions): Promise<HostRooms> {
     async wake(id, body = {}): Promise<TypeApiWakeResult> {
       const artifact = await catalog.getArtifact(id);
       if (!artifact) throw httpError('not_found', `No artifact ${id}.`);
-      // Sent by someone else than the owner: an editor, and only while the owner lets editors ask (checked live
-      // here as well as on the page). The sender rides on the row (`from`), and the Link names them to the agent.
-      const from = body.requests?.find((r) => r.from)?.from ?? body.threads?.find((t) => t.from)?.from;
-      if (from && (from.role !== 'editor' || !artifact.settings.editorsCanAskAgent)) throw httpError('not_granted', 'The owner does not let editors ask their agent.', { status: 403 });
-      if (await offerWake(plugins, catalog, artifact, body, now)) return { status: 'delivered', via: 'live' };
-      await catalog.appendOutbox({
-        artifactId: id,
-        toUser: artifact.ownerUser,
-        kind: 'wake',
-        payload: wakePayloadOf(body, from),
-      });
-      events.emit('outbox', { userId: artifact.ownerUser });
-      const ids = wakeRequestIds(body);
-      return { status: 'inbox', via: 'link', ...(ids.length ? { ids } : {}) };
+      return deliverPageWake(catalog, plugins, artifact, body, now, (userId) => events.emit('outbox', { userId }));
     },
     async presence(id): Promise<TypeApiPresence> {
       const artifact = await catalog.getArtifact(id);

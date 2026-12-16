@@ -558,7 +558,9 @@ An agent on that computer keeps using its local tools on the working copy.
 
 A [site plugin](../../docs/plugins.md#hooks) can take sent requests through `wake.deliver`. The Node and Cloudflare
 hosts queue staged requests with `stage: true` and send messages with a nonempty `threads` list to the owner's
-outbox. Neither goes through the delivery hook.
+outbox. Neither goes through the delivery hook. After queuing comments sent to the agent, both hosts emit
+[`agent.comments_queued`](../../docs/plugins.md#events) once per outbox entry. This skips staged requests and
+leaves delivery to Link or remote MCP.
 
 `open-artifacts remote default <name>` picks the remote `publish` uses when none is named (the first one added is the
 default; with one remote, that one is always the default). `open-artifacts remote auto on` publishes every artifact

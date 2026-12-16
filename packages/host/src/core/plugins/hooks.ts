@@ -11,11 +11,10 @@
 
 import type { ArtifactRef, GuardDetails, PluginEventMap, PluginEventName } from '@openartifactsai/host-plugin';
 import type { CloudSiteUi, TypeApiWakeRequest } from '@openartifactsai/protocol';
-import type { AuditRecord, ArtifactRow, Principal } from '../types.ts';
+import type { AuditRecord, ArtifactRow, Principal, UserRecord } from '../types.ts';
 import type { BaseCtx } from '../http.ts';
 import { OpenArtifactsError } from '@openartifactsai/protocol';
 import { actorOf, artifactRef, userInfo, type Plugins } from './registry.ts';
-import type { Catalog } from '../catalog/catalog.ts';
 
 /** What a guard helper needs: the context's plugins (absent: no plugin runs). */
 type GuardCtx = Pick<BaseCtx, 'plugins'>;
@@ -151,13 +150,13 @@ export function siteUi(ctx: Pick<BaseCtx, 'plugins' | 'config'>): CloudSiteUi | 
  */
 export async function offerWake(
   plugins: Plugins | undefined,
-  catalog: Pick<Catalog, 'getUser'>,
+  getOwner: () => Promise<UserRecord | undefined>,
   artifact: ArtifactRow,
   body: Omit<TypeApiWakeRequest, 'id'>,
   now: () => Date,
 ): Promise<boolean> {
-  if (!plugins || body.stage || !body.requests?.length || body.threads?.length) return false;
-  const owner = await catalog.getUser(artifact.ownerUser);
+  if (!plugins?.hasWakeHook || body.stage || !body.requests?.length || body.threads?.length) return false;
+  const owner = await getOwner();
   if (!owner) return false;
   const from = body.requests.find((request) => request.from)?.from;
   const requests = body.requests.map((request, index) => ({ id: request.id ?? `wake_${now().getTime().toString(36)}_${index}`, text: request.text, sentAt: request.sentAt ?? now().toISOString(), ...(request.label ? { label: request.label } : {}) }));

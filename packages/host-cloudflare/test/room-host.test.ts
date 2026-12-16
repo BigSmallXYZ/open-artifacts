@@ -12,6 +12,8 @@ import { registerHooks } from 'node:module';
 import { join, relative, sep } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import type { PluginEvent, WakeInput } from '@openartifactsai/host-plugin';
+import type { AgentAnnotation } from '@openartifactsai/protocol';
 import type { Viewer } from '@openartifactsai/runtime/capabilities';
 import { testStorage } from './sqlite.ts';
 import { fakeD1 } from './d1-fake.ts';
@@ -401,6 +403,84 @@ describe('the product room host', () => {
     assert.equal((last.payload as { requests: { text: string }[] }).requests[0]!.text, 'make it blue');
     assert.deepEqual(emitted.filter((e) => e.name === 'outbox'), [{ name: 'outbox', payload: { userId: ada.id } }]);
     assert.equal((await catalog.listOutbox(bob.id)).length, 0);
+  });
+
+  it("notifies plugins of comments only after the room accepts them into the owner's D1 outbox", async () => {
+    const { startCloudflarePlugins } = await import('../src/plugins.ts');
+    const owner = await catalog.createUser({ name: 'Sam' });
+    const page = await catalog.createArtifact({ type: 'page', title: 'Poll', ownerUser: owner.id });
+    const plan = await catalog.createArtifact({ type: 'whiteboard', title: 'Plan', ownerUser: owner.id });
+    const outbox = () => catalog.listOutbox(owner.id);
+    type Notice = PluginEvent<'agent.comments_queued'>;
+    const heard: Notice[] = [];
+    const queued: number[] = [];
+    const recorder = {
+      id: 'recorder',
+      apiVersion: 1,
+      wake: { deliver: ({ payload }: WakeInput) => (payload.requests[0]?.id === 'sent' ? undefined : { delivered: true }) },
+      on: {
+        async 'agent.comments_queued'(event: Notice) {
+          heard.push(event);
+          queued.push((await outbox()).length);
+        },
+      },
+    };
+    const { active: plugins } = startCloudflarePlugins({
+      vars: { OA_PLUGINS: '[{"use":"recorder"}]' },
+      modules: { recorder },
+      catalog,
+      config,
+      version: '1.0.0',
+      log: () => undefined,
+    });
+    assert.ok(plugins);
+    const api = roomHosts.createProductRoomHost({ config, catalog, hub, plugins, rootOf: (id) => `/artifacts/${id}` }).host.typeApi;
+    const from = { name: eve.name, role: 'editor' as const };
+    const thread = {
+      id: 'th_poll', n: 4, where: 'Question', from,
+      messages: [{ from: 'user', text: 'Edit' }, { from: 'user', text: 'Make it shorter' }, { from: 'agent', text: 'Checking' }],
+    };
+    await assert.rejects(api.wake(page.id, { threads: [thread] }), /does not let editors ask/);
+    await plugins.idle();
+    assert.equal(heard.length, 0);
+    assert.deepEqual(await outbox(), []);
+
+    await catalog.setArtifactSettings(page.id, { editorsCanAskAgent: true });
+    emitted.length = 0;
+    assert.deepEqual(await api.wake(page.id, { threads: [thread] }), { status: 'inbox', via: 'link' });
+    await plugins.idle();
+    assert.deepEqual(queued, [1]);
+    assert.deepEqual(emitted.filter((e) => e.name === 'outbox'), [{ name: 'outbox', payload: { userId: owner.id } }]);
+    assert.deepEqual((await outbox())[0]!.payload, { threads: [thread], from });
+    const event = heard[0]!;
+    assert.deepEqual(event.from, from);
+    assert.equal(event.owner, owner.id);
+    assert.deepEqual(event.artifact, core.artifactRef(page));
+    assert.ok(event.eventId);
+    assert.deepEqual(event.threads, [{ id: thread.id, n: 4, where: 'Question', text: 'Make it shorter' }]);
+
+    const space = { kind: 'board', unit: 'px' };
+    const target = { id: 'n1', kind: 'note' };
+    const annotation: AgentAnnotation = {
+      version: 1, space, frame: { x: 0, y: 0, w: 200, h: 80 },
+      marks: [{ kind: 'rect', color: '#e03131', x1: 1, y1: 4, x2: 100, y2: 60, width: 2 }],
+      capturedAt: '2026-12-15T00:00:00.000Z',
+    };
+    const marked = { id: 'th_plan', where: 'Note', target, space, messages: [{ from: 'user', text: 'Move this', annotation }] };
+    const request = { text: 'Comment: Note', comment: marked };
+    await api.wake(plan.id, { requests: [{ id: 'draft', ...request }], stage: true });
+    assert.deepEqual(await api.wake(plan.id, { requests: [{ id: 'taken', ...request }] }), { status: 'delivered', via: 'live' });
+    await plugins.idle();
+    assert.equal(heard.length, 1, 'staging and direct delivery stay silent');
+    assert.deepEqual((await outbox())[1]!.payload, { requests: [{ id: 'draft', ...request }], stage: true });
+
+    await api.wake(plan.id, { requests: [{ id: 'sent', ...request }] });
+    await plugins.idle();
+    assert.deepEqual(queued, [1, 3]);
+    const sent = heard[1]!;
+    assert.deepEqual(sent.from, { role: 'owner', name: owner.name });
+    assert.notEqual(sent.eventId, event.eventId);
+    assert.deepEqual(sent.threads, [{ id: marked.id, where: 'Note', text: 'Move this', target, space, annotation }]);
   });
 
   it('lets an editor ask the agent only while the owner allows it, naming them on the outbox row', async () => {

@@ -33,6 +33,7 @@
 | 插件自己的网址（接收 Webhook、一个小页面） | `routes` | `http-authz.mjs`（`/plugins/http-authz/invalidate`） |
 | 在已连接电脑的分享面板里说明这个账号有什么（只有付费套餐才有实时分享、给出升级页面） | `capabilities`，再用 `guard` 来强制执行 | `plan-limits.mjs` |
 | 把发给所有者 Agent 的请求交给你自己的执行器 | `wake.deliver` | 暂无 |
+| 评论进入所有者的发件箱时收到通知 | `on.agent.comments_queued` | [事件](#事件) |
 
 插件目前做不到的事见[插件做不到的事](#插件做不到的事)。
 
@@ -1063,7 +1064,31 @@ capabilities({ principal }, ctx) {
 | `share.changed` | `artifact`、`by`、`changes {access?, grants?, links?, guests?, settings?}` |
 | `share.invited` | `artifact`、`by`、`invitee {email?, userId?, name?}`、`role`、`url` |
 | `agent.requested` | `artifact`、`by`、`owner`、`text`、`label?` |
+| `agent.comments_queued` | `eventId`、`artifact`、`owner`（用户 ID）、`from {role, name?}`、`threads` |
 | `audit` | `action`、`actor`、`artifact`、`detail`：每条审计记录，插件自己写的除外 |
+
+**发给 Agent 的评论。** 订阅 `agent.comments_queued`，站点把评论放进所有者的发件箱后，插件就能收到通知。
+处理函数在后台运行，消息仍可由 Link 或远程 MCP 领取。
+
+```js
+export default {
+  id: 'comment-log',
+  apiVersion: 1,
+  on: {
+    'agent.comments_queued'({ eventId, artifact, threads }, ctx) {
+      ctx.log('Comments queued', { eventId, artifact: artifact.id, count: threads.length });
+    },
+  },
+};
+```
+
+每条带评论的消息入队后触发一次事件，插件可以用固定的 `eventId` 去重。即使消息里既有 `threads[]`，又有
+`requests[].comment`，同一个线程 ID 也只列一次。只保存评论、暂存请求、发送被拒或失败，以及插件通过 `wake.deliver`
+接手请求时，都不会触发这个事件。
+
+`from.role` 是发送者的角色（`owner` 或 `editor`）。每个线程的字段和 [MCP 反馈](integrating/mcp-events.zh-CN.md)一致，
+带有 `id`、`where`、用户最新一条消息的 `text`，以及可选的 `n`、`target`、`space`、`annotation`（含标记）和
+`picture`（相对作品文件夹的路径）。事件里没有历史消息和其他请求的正文。
 
 移动作品或改动文件夹成员时，可能一次改变多件作品的继承权限，而作品本身的分享设置可以保持不变。要跟踪这些变化，还要看文件夹的审计事件。
 
@@ -1269,8 +1294,8 @@ test('the service makes Ann an editor', async () => {
 - **会话跟着上游登录走。** 插件的 `auth.authenticate` 建立的会话每个请求都会核对：退出公司账号、同一个浏览器换了人，都会
   结束它。站点自己的登录方式建立的会话（以及 `recheck: false` 的插件）持续 30 天或直到在站点上退出登录；有人离职时，也在
   站点上停用他的账户。
-- **哪些信息会离开站点：** 权限插件会把每个人的邮箱、所在组和作品标题发给它的服务；事件插件会发出事件里带的内容（标题、
-  地址、需求文字）。打开插件前先想清楚。
+- 启用插件前，先**检查哪些信息会离开站点**。权限插件会把每个人的邮箱、所在组和作品标题发给它的服务。事件插件可能转发标题、
+  地址、请求正文，订阅 `agent.comments_queued` 时还可能转发评论和标记。
 - **审计记录**包括登录、拒绝登录（`auth.sign_in_refused`）、插件出错（`plugin.failed`）、守卫拒绝（`plugin.denied`），
   以及插件自己写的记录。
 

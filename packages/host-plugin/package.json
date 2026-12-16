@@ -9,6 +9,9 @@
     "./contract": "./src/contract.ts",
     "./testing": "./src/testing.ts"
   },
+  "dependencies": {
+    "@openartifactsai/protocol": "0.28.5"
+  },
   "sideEffects": false,
   "license": "Apache-2.0"
 }

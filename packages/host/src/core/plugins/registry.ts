@@ -185,6 +185,8 @@ export interface Plugins {
   readonly hasArtifactsHook: boolean;
   /** Whether any plugin has `capabilities`. */
   readonly hasCapabilitiesHook: boolean;
+  /** Whether any plugin takes direct delivery of requests. */
+  readonly hasWakeHook: boolean;
   /** Whether any plugin handles the event (the host may skip building its payload otherwise). */
   listens(event: PluginEventName): boolean;
 
@@ -599,6 +601,7 @@ export function createPlugins(input: CreatePluginsInput): Plugins {
     hasRoleHook: roleHooks.length > 0,
     hasArtifactsHook: artifactsHooks.length > 0,
     hasCapabilitiesHook: capabilityHooks.length > 0,
+    hasWakeHook: delivers.length > 0,
     listens: (event) => having(`on.${event}`).length > 0,
 
     async authenticate(request, options = {}) {

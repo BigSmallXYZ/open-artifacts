@@ -13,11 +13,17 @@
  * {@link linkEventOf} turns a row into the {@link LinkEvent} the `link.events` stream sends.
  */
 
-import { DATA_REFRESH_EVENT, wakeItemsOf, type ArtifactRequest, type ArtifactRole, type LinkEvent, type TypeApiPresence, type TypeApiWakeRequest, type WakeRequestItem, type WakeSender, type WakeThread } from '@openartifactsai/protocol';
+import {
+  DATA_REFRESH_EVENT, annotationPicturePath, isAnnotationMessageId, wakeItemsOf, wakeSourceThread,
+  type ArtifactRequest, type ArtifactRole, type LinkEvent, type TypeApiPresence, type TypeApiWakeRequest, type TypeApiWakeResult,
+  type WakeRequestItem, type WakeSender, type WakeSourceThread, type WakeThread,
+} from '@openartifactsai/protocol';
+import { offerWake } from '../plugins/hooks.ts';
+import { artifactRef, type Plugins } from '../plugins/registry.ts';
 import { httpError } from '../http.ts';
 import type { Catalog } from '../catalog/catalog.ts';
 import type { HostEvents } from '../events.ts';
-import type { OutboxRecord } from '../types.ts';
+import type { ArtifactRow, OutboxRecord } from '../types.ts';
 import { LINK_SCOPE } from './services.ts';
 
 /** The author the Link's own changes carry (`files` pushes, imports, unpublish): never echoed to the Link. */
@@ -81,6 +87,71 @@ export function wakePayloadOf(body: Omit<TypeApiWakeRequest, 'id'>, from: WakeSe
     ...(from ? { from } : {}),
     ...(body.stage === true ? { stage: true } : {}),
   };
+}
+
+/** The same outbox row has the same id in a plugin notification and an MCP feedback event. */
+export const feedbackEventIdOf = (row: Pick<OutboxRecord, 'id'>): string => `fb_${row.id}`;
+
+/** The newest user message in each thread, including comments sent as requests by built-in editors. */
+function queuedComments(body: Omit<TypeApiWakeRequest, 'id'>): WakeSourceThread[] {
+  const threads = new Map<string, WakeSourceThread>();
+  const add = (thread: WakeThread) => {
+    if (threads.has(thread.id)) return;
+    const item = wakeSourceThread(thread);
+    // A site exposes only the marked picture under the artifact, never a path on the host.
+    if (item.annotation?.picture !== undefined) {
+      const { picture, ...marks } = item.annotation;
+      const messageId = typeof picture === 'string' && picture.split('/')[1];
+      if (!isAnnotationMessageId(messageId) || picture !== annotationPicturePath(messageId)) {
+        item.annotation = marks;
+        delete item.picture;
+      }
+    }
+    threads.set(thread.id, item);
+  };
+  for (const thread of body.threads ?? []) add(thread);
+  for (const request of body.requests ?? []) if (request.comment) add(request.comment);
+  return [...threads.values()];
+}
+
+/**
+ * Both room hosts check the sender, offer direct delivery, then queue whatever remains. Only the successful insert
+ * can announce comments. A plugin listening for that event has no say in who takes the row.
+ */
+export async function deliverPageWake(
+  catalog: Catalog,
+  plugins: Plugins | undefined,
+  artifact: ArtifactRow,
+  body: Omit<TypeApiWakeRequest, 'id'>,
+  now: () => Date,
+  notify: (userId: string) => void | Promise<void>,
+): Promise<TypeApiWakeResult> {
+  const from = body.requests?.find((r) => r.from)?.from ?? body.threads?.find((t) => t.from)?.from;
+  if (from && (from.role !== 'editor' || !artifact.settings.editorsCanAskAgent)) throw httpError('not_granted', 'The owner does not let editors ask their agent.', { status: 403 });
+  const owner = artifact.ownerUser;
+  // A runner may decline a comment that a listener wants. Read the owner at most once across both hooks.
+  let lookup: ReturnType<Catalog['getUser']> | undefined;
+  const getOwner = () => (lookup ??= catalog.getUser(owner));
+  if (await offerWake(plugins, getOwner, artifact, body, now)) return { status: 'delivered', via: 'live' };
+  const row = await catalog.appendOutbox({ artifactId: artifact.id, toUser: owner, kind: 'wake', payload: wakePayloadOf(body, from) });
+  if (!body.stage && plugins?.listens('agent.comments_queued')) {
+    const threads = queuedComments(body);
+    if (threads.length) {
+      // The name is optional. A failed lookup must not turn a queued send into a retry.
+      const name = from ? from.name : (await getOwner().catch(() => undefined))?.name;
+      plugins.emit('agent.comments_queued', {
+        eventId: feedbackEventIdOf(row),
+        at: row.createdAt,
+        artifact: artifactRef(artifact),
+        owner,
+        from: { role: from ? 'editor' : 'owner', ...(name ? { name } : {}) },
+        threads,
+      });
+    }
+  }
+  await notify(owner);
+  const ids = wakeRequestIds(body);
+  return { status: 'inbox', via: 'link', ...(ids.length ? { ids } : {}) };
 }
 
 /** The ids of the requests a wake carries, in order: what `typeApi.wake` answers as `ids`. */

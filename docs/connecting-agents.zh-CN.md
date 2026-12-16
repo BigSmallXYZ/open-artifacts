@@ -532,6 +532,9 @@ HTTP 的 MCP）。它以批准它的那个人的身份、带着那个人的角�
 `artifact.feedback` 事件推过来：通过 `events/poll`、`events/stream`，或者在站点提供 `webhook` 时，签名后 POST 到一个 URL。
 一个连接收到它读过或写过的作品上的反馈，只收一次。详见 [MCP 事件](integrating/mcp-events.zh-CN.md)。
 
+如果你运营站点，只想知道何时有人把评论发给 Agent，可以用[站点插件](plugins.zh-CN.md#事件)监听 `agent.comments_queued`。
+消息仍留给所有者已连接的电脑或 MCP 客户端领取。
+
 页面还可以暂存请求，留给用户确认。这类请求会跳过[站点插件的投递钩子](plugins.zh-CN.md#钩子)，远程客户端仍可能通过
 `wait` 或事件收到。正文提示请求已暂存时，先向用户确认，再执行。
 

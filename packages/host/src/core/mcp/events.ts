@@ -48,6 +48,7 @@ import {
   type WakeSender,
   type WakeThread,
 } from '@openartifactsai/protocol';
+import { feedbackEventIdOf } from '../link/outbox.ts';
 import type { Catalog } from '../catalog/catalog.ts';
 import type { HostEvents } from '../events.ts';
 import type { AgentPrincipal, OutboxRecord } from '../types.ts';
@@ -83,8 +84,7 @@ export function hostFeedbackEventType(delivery: readonly McpEventDelivery[]): Mc
   });
 }
 
-/** The `eventId` of a wake taken as an event: `fb_` and its outbox id. */
-export const feedbackEventIdOf = (row: Pick<OutboxRecord, 'id'>): string => `fb_${row.id}`;
+export { feedbackEventIdOf };
 
 /** A cursor for a place in a connection's event log. */
 export const eventCursorOf = (at: EventPosition): string => `${at.seq}.${at.id}`;

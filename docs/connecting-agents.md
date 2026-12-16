@@ -598,6 +598,9 @@ revision `2026-07-28` with the Events extension can have them pushed as `artifac
 `events/poll`, an `events/stream`, or, when the site offers `webhook`, signed POSTs to a URL. A connection gets the
 feedback on artifacts it read or wrote, once. [MCP events](integrating/mcp-events.md) has the details.
 
+If you run the site and just need to know when someone sends a comment, a [site plugin](plugins.md#events)
+can listen for `agent.comments_queued`. This leaves the message for the owner's linked computer or MCP client.
+
 A page can also stage a request for confirmation. This skips the [site plugin's delivery hook](plugins.md#hooks)
 but can still reach a remote client through `wait` or an event. If the message says the person staged the request,
 ask them to confirm before acting on it.
