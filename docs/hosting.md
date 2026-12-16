@@ -450,6 +450,26 @@ agent reads of a comment with marks is in [Connecting agents](connecting-agents.
   it, and moves to them from the account that had it (audited); shares still addressed to the email, invitations, and
   admin by `OA_OWNERS` follow it (an account already made admin stays one until an admin changes it). The cost: one person who signs in two ways gets two accounts.
 
+### Member sessions
+
+Site admins can sign a member out on all devices. On the site's home page, open **Settings → Member sessions**.
+Enter the member's full email address or user ID. Check the name, email (if any) and user ID before confirming.
+Admins cannot use this action on themselves or other admins.
+
+The site ends all browser sessions for that account and revokes its Link and MCP tokens. It shows both counts.
+The account stays active. Anyone who still meets the sign-in rules can sign in again. Ending sessions
+leaves the member's roles on open artifacts unchanged.
+
+Removing someone from an external directory alone lets existing `auth.signIn` sessions keep renewing.
+See [how a plugin can handle directory notifications, new sign-ins and open pages](plugins.md#when-someone-leaves-your-directory).
+
+The same two steps are available to a signed-in site admin through the API.
+
+| Request | JSON body | Result |
+| --- | --- | --- |
+| `POST /api/open-artifacts.admin.users.lookup` | `{"user":"alex@example.com"}` or a full user ID in `user` | `{id, name, email, emailVerified}` for an exact match. The email can be `null`. |
+| `POST /api/open-artifacts.admin.sessions.revoke` | `{"userId":"usr_…"}` with the ID you checked, never an email | `{sessions, tokens}` and a `user.sessions_ended` audit entry. |
+
 ## What clients see of your site
 
 A person adds your site in Open Artifacts by its address. Before they sign in, their computer asks the site what it

@@ -386,6 +386,9 @@ the 10 minutes are over), so the same cookie and callback sent again, or two sen
 built-in OIDC and GitHub sign-ins record nothing: their provider's authorization code is single use. `start` and
 `finish` get the sign-in page's language (`language`: `en` or `zh-CN`) for a `{reject}` sentence in it.
 
+**Directory removal.** A session from `auth.signIn` can renew without another directory check.
+Only `auth.authenticate` sessions use `auth.recheck`. See [how a plugin can end sessions and revoke tokens](../../docs/plugins.md#when-someone-leaves-your-directory).
+
 ## Accounts and sharing
 
 The artifact detail response includes `permissions.ask` and `permissions.export` for the caller. Refresh them
@@ -449,6 +452,15 @@ email domain."), before anything of the change is written; removing such a grant
 before stay in the catalog and in the Share panel, but `sharedRole` (and `folderRoles`, for a folder's) skips them
 while the kind is off, so they give no role, on a folder or on anything in it; turning the kind back on makes them count again. The discovery document and `link.hello`'s `capabilities` list only the kinds that are
 on.
+
+### Member sessions
+
+From **Settings → Member sessions** on the site home page, admins can sign out a member. They cannot target
+themselves or another admin. [Look up the account](../../docs/hosting.md#member-sessions) by full email or user ID
+with `POST /api/open-artifacts.admin.users.lookup`. Confirm the ID and send it as `userId` to
+`POST /api/open-artifacts.admin.sessions.revoke`. The host ends all browser sessions and revokes Link and MCP tokens.
+The audit entry `user.sessions_ended` records the admin's ID in `actorId` and the member's ID and both counts in
+`detail` as `{user, sessions, tokens}`. This leaves the account active and roles on open pages unchanged.
 
 ## Library folders
 

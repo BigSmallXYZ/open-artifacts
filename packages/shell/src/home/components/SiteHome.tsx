@@ -78,7 +78,7 @@ export const siteStore = createPageStore({
 });
 
 /** The Settings sections this person has here (none: no Settings tab). */
-const sections = siteSections({ signedIn, types: !!cloud?.siteTypes, models: !!cloud?.sample });
+const sections = siteSections({ signedIn, siteAdmin: !!cloud?.siteAdmin, types: !!cloud?.siteTypes, models: !!cloud?.sample });
 
 const env: PageEnv = {
   t: pageT,

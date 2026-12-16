@@ -743,9 +743,9 @@ export interface PluginAuth<Config = Record<string, unknown>> {
    */
   authenticate?(input: AuthenticateInput, ctx: PluginContext<Config>): Awaitable<Identity | null | void | undefined>;
   /**
-   * Whether the sessions `authenticate` makes are asked again on each request (default true). Set false only for an
-   * upstream that cannot answer on every request (it proves who someone is once, on a sign-in redirect, say): the
-   * session then lasts its 30 days, or until sign-out, whatever the upstream says later.
+   * Recheck sessions created by `authenticate` on each request (default true). This setting has no effect
+   * on `signIn` sessions. With rechecks off, active sessions can renew without another identity check.
+   * Sessions expire 30 days after the last recorded use.
    */
   recheck?: boolean;
   /** An interactive sign-in, shown as a button (`label`) on the sign-in page. */

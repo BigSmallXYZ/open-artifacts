@@ -170,6 +170,7 @@ export function homeBoot(ctx: AppCtx, principal: Principal, returnTo = '/'): Hom
       ...(ctx.trashDays !== undefined ? { trashDays: ctx.trashDays } : {}),
       limits: { importBytes: ctx.importMaxBytes ?? IMPORT_MAX_BYTES },
       ...(ctx.siteTypes ? { siteTypes: true } : {}),
+      ...(principal.kind === 'user' && principal.siteRole === 'admin' ? { siteAdmin: true } : {}),
     },
   };
 }

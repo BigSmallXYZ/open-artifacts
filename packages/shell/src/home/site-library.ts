@@ -239,20 +239,25 @@ export function siteSettings(models: SiteModelRoutes | null, endpoints?: readonl
 /** What decides a site's Settings sections for the person: signed in, the site keeps types, `sample` is the viewer's. */
 export interface SiteFacts {
   signedIn: boolean;
+  siteAdmin?: boolean;
   types: boolean;
   models: boolean;
 }
 
-/** A section of a site's Settings: the shared ones on this browser's models, and the site's own (types, trash). */
-export type SiteSection = 'types' | 'models' | 'access' | 'usage' | 'trash';
+/** A section of a site's Settings: the shared ones on this browser's models, and the site's own (types, member sessions, trash). */
+export type SiteSection = 'types' | 'models' | 'access' | 'usage' | 'member-sessions' | 'trash';
 
 /**
  * A site's Settings sections, in order: Types (a site that keeps them), Models, Access & limits and Usage (a site whose
- * pages ask the viewer's own key), and Trash. None for a visitor who is not signed in: the page then has no Settings.
+ * pages ask the viewer's own key), Member sessions (admins only), and Trash. Visitors have no Settings.
  */
 export function siteSections(facts: SiteFacts): SiteSection[] {
   if (!facts.signedIn) return [];
-  return [...(facts.types ? (['types'] as const) : []), ...(facts.models ? (['models', 'access', 'usage'] as const) : []), 'trash'];
+  const sections: SiteSection[] = [];
+  if (facts.types) sections.push('types');
+  if (facts.models) sections.push('models', 'access', 'usage');
+  if (facts.siteAdmin) sections.push('member-sessions');
+  return [...sections, 'trash'];
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * A site's own sections of the library page's Settings tab, drawn with the page's settings blocks: Types (the types
- * published to the site that the person may list, each a link to its page, and whether they may publish here) and Trash
+ * published to the site that the person may list, each a link to its page, and whether they may publish here), Member sessions and Trash
  * (Restore, and the owner's Delete forever after a confirmation; how long the site keeps it). The models of this browser
  * are the page's shared sections (site-library.ts's `siteSettings`). Every result is a line in its section.
  */
@@ -15,7 +15,7 @@ import {
   type SettingsSectionEntry,
 } from '@openartifactsai/library-page';
 import type { LinkSiteType, SiteTypesResult, SiteTypeVisibility } from '@openartifactsai/protocol';
-import { Shapes, Trash2 } from 'lucide-react';
+import { Shapes, ShieldUser, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ago } from '../../lib/format.ts';
 import { locale, t, type MessageKey } from '../../lib/i18n.ts';
@@ -25,6 +25,7 @@ import { homeBoot } from '../host.ts';
 import type { SiteSection } from '../site-library.ts';
 import { useHome } from '../store.ts';
 import { keepNote, offersPurge, trashRows, type TrashRow } from '../trash.ts';
+import { MemberSessions } from './MemberSessions.tsx';
 import { siteStore } from './SiteHome.tsx';
 
 const siteTypes = createSiteTypesApi();
@@ -190,6 +191,8 @@ export function siteSettingsSections(sections: readonly SiteSection[]): Settings
     switch (section) {
       case 'types':
         return { id: 'types', label: t('types'), icon: <Shapes {...ICON} />, description: t('siteTypesSub'), render: () => <TypesSection /> };
+      case 'member-sessions':
+        return { id: section, label: t('memberSessions'), icon: <ShieldUser {...ICON} />, description: t('memberSessionsSub'), render: () => <MemberSessions /> };
       case 'trash':
         return { id: 'trash', label: t('trash'), icon: <Trash2 {...ICON} />, description: t('trashSub'), render: () => <TrashSection /> };
       default:

@@ -186,6 +186,10 @@ audit: connecting the site work (https://artifacts.example.com), asked by the op
 link: signed in to work (https://artifacts.example.com) as Owner
 ```
 
+When a site admin [ends your sessions](hosting.md#member-sessions) or a plugin calls
+[`endSessions`](plugins.md#when-someone-leaves-your-directory), the site revokes the tokens for your linked
+computers and MCP clients. To use them again, sign in and reconnect them.
+
 **Remove a site:**
 
 ```bash

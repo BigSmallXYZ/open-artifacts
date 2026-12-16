@@ -197,6 +197,13 @@ describe('the Trash view', () => {
     assert.equal(translate('en', 'trashKeptDays', { days: 30 }), 'Deleted for good after 30 days in the trash.');
   });
 
+  it('offers member sessions only with a signed-in user and an explicit admin flag', () => {
+    const home = { user: { id: 'usr_a', name: 'Ada' }, appOrigin: 'https://oa.example', signInUrl: '/in', signOutUrl: '/out' };
+    assert.equal(homeBootOf({ cloud: { ...home, siteAdmin: true } }).cloud?.siteAdmin, true);
+    assert.equal(homeBootOf({ cloud: { ...home, siteAdmin: 'true' } }).cloud?.siteAdmin, undefined);
+    assert.equal(homeBootOf({ cloud: { ...home, user: null, siteAdmin: true } }).cloud?.siteAdmin, undefined);
+  });
+
   it('reads `trashDays` from the home boot when the host sends it, and nothing else extra', () => {
     const home = { user: null, appOrigin: 'https://oa.example', signInUrl: '/in', signOutUrl: '/out' };
     assert.deepEqual(homeBootOf({ cloud: { ...home, trashDays: 30 } }), { cloud: { ...home, trashDays: 30 } });
