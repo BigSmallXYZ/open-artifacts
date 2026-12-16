@@ -8,6 +8,24 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.28.6] - 2026-12-15
+
+Hosted sites can let trusted portals display individual artifacts and notify plugins when comments enter the owner’s outbox.
+
+### Added
+
+- Site administrators can allow trusted portals to embed individual artifacts with existing access permissions. Other site pages remain protected ([#164](https://github.com/openartifactsai/open-artifacts/issues/164)).
+- Site plugins can subscribe to queued Page comments and editor feedback ([#165](https://github.com/openartifactsai/open-artifacts/issues/165)).
+
+### Fixed
+
+- Staged page requests stay out of delivery plugins until the owner confirms them, on both Node and Cloudflare ([#165](https://github.com/openartifactsai/open-artifacts/issues/165)).
+
+### Integrators
+
+- Set `OA_FRAME_ANCESTORS` to allow trusted portal origins. Hosted frames do not participate in the local Shell host protocol.
+- Subscribe to `agent.comments_queued` for a stable ID per send. Drafts, denied requests and directly delivered requests do not trigger the event. Link or remote MCP still handles delivery.
+
 ## [0.28.5] - 2026-12-15
 
 Hermes gateway profiles now keep their Open Artifacts sessions and publishing accounts separate.
@@ -1371,6 +1389,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.28.6]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.5...v0.28.6
 [0.28.5]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.4...v0.28.5
 [0.28.4]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.2...v0.28.4
 [0.28.3]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.2...1b5e3916

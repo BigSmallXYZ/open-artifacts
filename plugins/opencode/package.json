@@ -1,6 +1,6 @@
 {
   "name": "opencode-open-artifacts",
-  "version": "0.28.5",
+  "version": "0.28.6",
   "description": "Open Artifacts in OpenCode 2: the Artifact, ArtifactData and ArtifactComments tools, comments on artifact pages waking the OpenCode session that made them, the open-artifacts skill, and /open-artifacts <type> to make a new one.",
   "private": true,
   "type": "module",
@@ -25,9 +25,9 @@
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
-    "@openartifactsai/cli": "0.28.5",
-    "@openartifactsai/harness-kit": "0.28.5",
-    "@openartifactsai/protocol": "0.28.5"
+    "@openartifactsai/cli": "0.28.6",
+    "@openartifactsai/harness-kit": "0.28.6",
+    "@openartifactsai/protocol": "0.28.6"
   },
   "engines": {
     "node": ">=22.18"
