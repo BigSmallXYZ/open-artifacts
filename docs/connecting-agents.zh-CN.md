@@ -546,11 +546,16 @@ HTTP 的 MCP）。它以批准它的那个人的身份、带着那个人的角�
 内置类型的说明里提到 `reference/` 下的文件时，用该类型的 `type_url` 读取。例如，读取 Design 的画布指南可以调用
 `Artifact {action: "read", type_url: "open-artifacts://type/design", path: "reference/canvas.md"}`。
 
-人们发布到站点的类型：`Artifact {action: "list", scope: "types"}` 和 `quickstart` 会在内置类型旁边列出这个人能列出的
-已发布类型，每个都带 `source: "site"`、`published_by`、`version` 和 `third_party_notice`；用它的 `type_url` 调 `publish`
-就能做一个这种作品，指令是那段说明之后的 `SKILL.md`。已下架的类型会被拒绝（对发布者是 `not_granted`，对其他人就像不存在
-的类型）。没有工具能发布、修改或取消发布类型：这些由人在自己的电脑上或类型的页面上做
-（见[网站上类型的页面](custom-types.zh-CN.md#网站上类型的页面)）。
+在站点的 MCP 服务上调用 `Artifact {action: "list", scope: "types"}`，可以查看 Agent 能在本站使用的内置类型。
+[只有一个域名](hosting.zh-CN.md#只有一个域名)时，列表里没有 `page` 和已发布的类型。站点管理员可以在
+**设置 → 类型**查看本站的内置编辑器。Node 站点若自定义了 `OA_TYPES_DIR`，Agent 能用的类型可能比管理员看到的少。
+
+在运行页面的站点上，列表和 `quickstart` 还会显示这个人能看到的已发布类型。
+每个类型都带 `source: "site"`、`published_by`、`version` 和 `third_party_notice`。用它的 `type_url` 调用 `publish`
+就能创建该类型的作品。返回的指令在提示之后附上类型的 `SKILL.md`。已下架的类型会被拒绝（对发布者返回
+`not_granted`，对其他人显示类型不存在）。站点的 MCP 工具不能发布、修改或取消发布类型。
+请在自己的电脑上[发布类型包](custom-types.zh-CN.md#发布到网站)。发布者或站点管理员可以在
+[类型的页面](custom-types.zh-CN.md#网站上类型的页面)上管理它。
 
 发给 Agent 的评论和请求，会在远程 MCP 客户端下一次点名这个作品的工具调用里送到，或在 `ArtifactComments {action: "wait"}` 里。
 客户端取得所有者授予的 `comments` 权限后，调用 `wait` 时省略 `url` 就能等这个账号所有作品的反馈，包括这个连接从未读过的作品。

@@ -236,7 +236,7 @@ export function siteSettings(models: SiteModelRoutes | null, endpoints?: readonl
   };
 }
 
-/** What decides a site's Settings sections for the person: signed in, the site keeps types, `sample` is the viewer's. */
+/** What decides a site's Settings sections for the person: signed in, a type list is available, `sample` is the viewer's. */
 export interface SiteFacts {
   signedIn: boolean;
   siteAdmin?: boolean;
@@ -248,7 +248,7 @@ export interface SiteFacts {
 export type SiteSection = 'types' | 'models' | 'access' | 'usage' | 'default-folder' | 'member-sessions' | 'trash';
 
 /**
- * A site's Settings sections, in order: Types (a site that keeps them), Models, Access & limits and Usage (a site whose
+ * A site's Settings sections, in order: Types (the published catalog or a read-only list), Models, Access & limits and Usage (a site whose
  * pages ask the viewer's own key), Default folder, Member sessions (admins only), and Trash. Visitors have no Settings.
  */
 export function siteSections(facts: SiteFacts): SiteSection[] {

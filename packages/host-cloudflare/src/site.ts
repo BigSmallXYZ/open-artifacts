@@ -345,7 +345,7 @@ export class Site {
     const appOrigin = new URL(config.appOrigin).origin;
     const siteTypes = this.siteTypes();
     return {
-      // The type page, its routes and the home page's Types tab (`cloud.siteTypes`), while the site runs pages.
+      // The published catalog and its routes are available only while the site runs pages.
       ...(siteTypes ? { siteTypes } : {}),
       events: new ForwardingEvents(this.hub, (promise) => exec.waitUntil(promise), this.#log),
       access: this.access,
@@ -391,6 +391,7 @@ export class Site {
           );
         }
       },
+      builtinTypes: () => Array.from(this.#types.values(), ({ id, title }) => ({ id, title })),
       typeInfo: (type) => this.typeInfo(type),
       archive: async (id, method) => {
         const artifact = await catalog.getArtifact(id);

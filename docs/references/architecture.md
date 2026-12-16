@@ -1269,8 +1269,10 @@ without replacing a newer draft. Sending to the agent still uses the posted thre
   `published_by`, `third_party_notice`), creates them (`scaffold` writes `.artifact.json` with `typeUid` and
   `typeSource`; instructions = notice + SKILL.md) and refuses a delisted one (`not_granted` to managers,
   `type_missing` otherwise); its initialize prompt names built-in types only. The Shell home (`lib/site-types.ts`,
-  `home/components/SiteSettings.tsx`, `home/components/TypePage.tsx`) draws Settings → Types (`cloud.siteTypes`) and
-  the type page, in the library page's look, as text. The daemon
+  `home/components/SiteSettings.tsx`, `home/components/TypePage.tsx`) draws the published catalog (`cloud.siteTypes`)
+  and the type page as text. On a one-domain site, `homeBoot` gives only signed-in site admins `cloud.builtinTypes`,
+  the IDs and titles of the built-in editors from Node's type registry or the Worker build. Settings → Types draws
+  those rows directly, without requesting the published catalog. The daemon
   installs from `https://<site>/t/<id>` (`siteTypePageOf`): `LinkHub.siteTypePackage` uses the remote of that exact
   origin (`LinkClient.typesArchive`), else the public `types.package` address without credentials
   (`fetchTypePackageAnswer`); 401/403/404 become `unauthorized` / `not_granted` / `not_found` with the fix, the

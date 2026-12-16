@@ -73,6 +73,13 @@ export function homeBootOf(value: unknown): HomeBootRead {
   const site = siteUiOf(c.site);
   const sample = siteSampleOf(c.sample);
   const typePage = typePageOf(value);
+  const siteAdmin = !!user && c.siteAdmin === true;
+  const builtinTypes = [];
+  if (siteAdmin && c.siteTypes !== true && Array.isArray(c.builtinTypes)) {
+    for (const type of c.builtinTypes) {
+      if (typeof type?.id === 'string' && type.id && typeof type.title === 'string' && type.title) builtinTypes.push({ id: type.id, title: type.title });
+    }
+  }
   const folderPage = (value as { folderPage?: { id?: unknown } }).folderPage;
   return {
     ...(typePage ? { typePage } : {}),
@@ -86,7 +93,8 @@ export function homeBootOf(value: unknown): HomeBootRead {
       ...(limits ? { limits } : {}),
       ...(site ? { site } : {}),
       ...(c.siteTypes === true ? { siteTypes: true } : {}),
-      ...(user && c.siteAdmin === true ? { siteAdmin: true } : {}),
+      ...(siteAdmin ? { siteAdmin: true } : {}),
+      ...(builtinTypes.length ? { builtinTypes } : {}),
       ...(sample ? { sample } : {}),
     },
   };

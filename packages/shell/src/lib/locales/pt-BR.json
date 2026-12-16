@@ -866,6 +866,8 @@
   "couldNotPurge": "Não foi possível excluir: {error}",
   "moveToTrash": "Mover para a lixeira",
   "movedToTrash": "\"{title}\" movido para a lixeira.",
+  "siteBuiltinTypes": "Tipos integrados",
+  "siteTypesOneDomain": "Este site usa o mesmo domínio para o aplicativo e o conteúdo. Por isso, os artefatos Page e os tipos personalizados estão desativados.",
   "siteTypesSub": "Os tipos publicados neste site que você pode ver e a página de cada um.",
   "siteTypesNote": "Tipos que as pessoas deste site publicaram dos seus computadores. Um agente conectado a este site pode criar artefatos deles; você também pode instalar um no seu computador.",
   "siteTypesYouMayPublish": "Para publicar um tipo aqui, use open-artifacts types publish <id> --remote <este site>.",

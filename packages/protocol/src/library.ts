@@ -1146,8 +1146,10 @@ export interface HomeBoot {
     trashDays?: number;
     /** What the host accepts: `importBytes`, the largest archive (zip) an upload may be. */
     limits?: { importBytes: number };
-    /** The site keeps published types: the home page has a Types tab (absent: it keeps none). */
+    /** The site keeps published types and serves the catalog API. */
     siteTypes?: boolean;
+    /** The built-in editors shown to a site admin in Settings on a one-domain site. */
+    builtinTypes?: Pick<TypeView, 'id' | 'title'>[];
     /** Show site administration in Settings. Each request checks the current role again. */
     siteAdmin?: boolean;
   };

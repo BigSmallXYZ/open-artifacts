@@ -131,6 +131,16 @@ open-artifacts-host: OA_CONTENT_ORIGIN: must be a different site from OA_APP_ORI
 具体怎么设置见各篇指南：[内网](hosting-lan.zh-CN.md#只有一个域名)、[服务器](hosting-server.zh-CN.md#只有一个域名)、
 [Cloudflare](hosting-cloudflare.zh-CN.md#只有一个域名)。
 
+站点管理员可以在**设置 → 类型**查看本站能打开的内置类型。这个只读列表显示每种类型的名称和 ID，
+即使站点还没有作品也能查看。其他成员在这个模式下看不到「类型」。
+
+这个模式对所有人停用[页面类作品](#页面类作品)和[发布的类型](#发布的类型)，管理员也一样。设置
+`OA_TYPES_PUBLISH=admins` 或通过 `OA_FRAME_ANCESTORS` [允许门户嵌入作品](#在门户中嵌入作品)都不会解除限制。
+
+要查 Agent 能在本站使用哪些内置类型，让它通过[站点远程 MCP](connecting-agents.zh-CN.md#远程-mcp) 调用
+`Artifact {action: "list", scope: "types"}`。要运行页面类作品或发布的类型，请让内容源和应用源使用不同的
+可注册域名，并取消设置 `OA_CONTENT_SAME_SITE`。需要登录后在门户中查看作品时，门户和应用仍应同站。
+
 ### 它削弱了什么，站点做了什么
 
 两个源分属两个站点时，浏览器知道的每一条路都把作品页面（人或 Agent 写的 HTML）和应用隔开。放在同一个站点上，浏览器就把
@@ -297,9 +307,10 @@ OA_FRAME_ANCESTORS=https://portal.example.com
 运行页面的 **Node** 站点也会保存人们发布给它的类型（`open-artifacts types publish`，见
 [发布到网站](custom-types.zh-CN.md#发布到网站)），并运行用它们做的作品。
 
-- **`OA_TYPES_PUBLISH`**：谁可以发布类型。`admins`（默认：站点管理员）、`members`（任何有账号的人）或 `off`（谁都不行；
-  已经发布的照常运行）。只有一个域名（`OA_CONTENT_SAME_SITE=true`）时它总是 `off`，因为这样的站点不运行页面。启动输出里的
-  `types:` 一行写明当前生效的设置和保存位置。
+- **`OA_TYPES_PUBLISH`** 控制谁能发布类型包。可选 `admins`（默认，站点管理员）、`members`（任何有账号的人）
+  或 `off`（谁都不行）。在支持页面的站点上，即使设为 `off`，已发布的类型也照常运行，成员仍能创建页面类作品。
+  Node 启动时会在 `types:` 一行写明生效的设置和保存位置。[只有一个域名](#只有一个域名)时，这项设置始终为 `off`，
+  Node 会输出 `pages: off`，省略 `types:` 一行。
 - **保存在哪里**：`<OA_DATA_DIR>/types/<uid>/<version>/`，里面是发布时的包（`package.oatype`）和解开的文件（`files/`，
   普通的 `0644` 文件）；每个类型只留一个版本，新版本会替换旧版本的文件夹。类型目录（id、uid、版本、发布者、可见性、sha256）
   在站点数据库的 `types` 表里。备份时和数据文件夹的其他内容一起备份。
@@ -321,8 +332,7 @@ OA_FRAME_ANCESTORS=https://portal.example.com
 - **站点上的 agent**：站点的 MCP 在内置类型旁边列出这个人能列出的已发布类型，标明出自发布者（`third_party_notice`），
   并能用它们做作品；已下架的类型不能再做新作品，MCP 的工具都不能发布、修改或取消发布类型。
 - Cloudflare 站点也保存发布的类型，存在 D1 里，每个包最多 16 MiB（见 [Cloudflare 上发布的类型](hosting-cloudflare.zh-CN.md#发布的类型)）。
-  站点运行页面时（不是 `OA_CONTENT_SAME_SITE`），它也有类型页面、设置 → 类型和站点 MCP 里的已发布类型；在那里下载时，包从 D1
-  以流的方式发出。
+  站点运行页面时，已发布的类型各有自己的页面，也会出现在设置和站点 MCP 里。下载时，包从 D1 以流的方式发出。
 
 ## 角色和分享
 

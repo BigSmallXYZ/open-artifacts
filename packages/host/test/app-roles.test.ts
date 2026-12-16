@@ -356,3 +356,28 @@ describe('app roles', () => {
     });
   });
 });
+
+it('on one domain only an admin gets the built-in editors, without a published type catalog', async () => {
+  const app = await makeApp({
+    env: { OA_APP_ORIGIN: 'http://app.oa.localhost:4900', OA_CONTENT_ORIGIN: 'http://{id}.oa.localhost:4900', OA_CONTENT_SAME_SITE: 'true', OA_TYPES_PUBLISH: 'admins' },
+  });
+  try {
+    const home = async (cookie: string) => (bootOf(await (await app.fetch('/', { cookie })).text(), '__OPEN_ARTIFACTS_HOME__') as HomeBoot).cloud!;
+    const admin = await app.person('Admin', 'admin@example.com', { siteRole: 'admin' });
+    const member = await app.person('Member');
+    const cloud = await home(admin.cookie);
+    assert.equal(cloud.siteAdmin, true);
+    assert.equal(cloud.siteTypes, undefined);
+    assert.deepEqual(cloud.builtinTypes, [
+      { id: 'design', title: 'Design' },
+      { id: 'docs', title: 'Docs' },
+      { id: 'whiteboard', title: 'Whiteboard' },
+    ]);
+    const other = await home(member.cookie);
+    assert.equal(other.builtinTypes, undefined);
+    assert.equal(other.siteTypes, undefined);
+    assert.equal((await app.fetch('/')).status, 303);
+  } finally {
+    await app.close();
+  }
+});

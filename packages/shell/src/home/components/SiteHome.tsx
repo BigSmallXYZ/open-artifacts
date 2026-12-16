@@ -78,7 +78,7 @@ export const siteStore = createPageStore({
 });
 
 /** The Settings sections this person has here (none: no Settings tab). */
-const sections = siteSections({ signedIn, siteAdmin: !!cloud?.siteAdmin, types: !!cloud?.siteTypes, models: !!cloud?.sample });
+const sections = siteSections({ signedIn, siteAdmin: !!cloud?.siteAdmin, types: !!(cloud?.siteTypes || cloud?.builtinTypes), models: !!cloud?.sample });
 
 const env: PageEnv = {
   t: pageT,
@@ -331,6 +331,7 @@ export const SITE_CSS = `
 .oa-site-main>.oa-page{flex:1}
 .oa-site .oa-tool:disabled{opacity:.5;cursor:default}
 .oa-site-signin{text-decoration:none}
+.oa-site [data-builtin-type] .oa-set-row-text{flex-basis:140px}
 .oa-site-status{position:fixed;left:50%;bottom:24px;z-index:900;display:flex;flex-direction:column;gap:8px;width:min(480px,calc(100% - 32px));padding:10px 14px;border:.5px solid var(--oa-page-border);border-radius:12px;background:var(--oa-page-bg);box-shadow:0 8px 28px -6px rgba(0,0,0,.28);transform:translateX(-50%);color:var(--oa-page-text-primary);font-size:14px;line-height:20px}
 .oa-site-status[data-kind=error]{flex-direction:row;align-items:flex-start;gap:10px;padding-right:6px;color:var(--oa-page-danger)}
 .oa-site-status[data-kind=error]>svg{flex:none;margin-top:2px}

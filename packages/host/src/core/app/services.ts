@@ -34,6 +34,8 @@ export interface AppServices {
    * rooms re-check on their own soon after). Absent: {@link refreshAccess} for each, a few at a time.
    */
   refreshAccessMany?(artifactIds: string[]): Promise<void>;
+  /** The built-in editors this site can open, independent of the remote agent's type manifests. */
+  builtinTypes(): { id: string; title: string }[];
   /** A known type's title, or null when the type is not installed. */
   typeInfo(type: string): { title: string } | null;
   /** The artifact's folder as a zip; `HEAD` answers the same headers (or 413 for a folder too big to zip) without zipping. */

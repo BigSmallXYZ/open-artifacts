@@ -1121,7 +1121,7 @@ export default {
 | `folder.publish` | `{key, name, artifacts, remove, replaces, folder?}`（`key` 是电脑给它的文件夹的 id，`artifacts` 是放进去的作品 id，`remove` 是之后拿出来的作品 id（仍是本人的、仍在文件夹里的会回到最上层）；文件夹已在站点上时 `replaces` 为 true，并带 `folder {id, name, owner}`） | 已连接的电脑把它作品库里的一个文件夹放到站点上（`link.folders`），在建或改任何东西之前。principal 是那台电脑。 |
 | `link.connect` | `{client {name, harness?, version?}}` | 批准一台电脑连接 |
 | `link.publish` | `{type, bytes, replaces}` | 电脑发布或替换一个作品 |
-| `type.publish` | `{id, uid, version, bytes, visibility, replaces}`（`visibility`：`private`、`site`、`link`） | 一个类型发布到站点的类型目录（`open-artifacts types publish`）时，在包检查完之后、保存任何东西之前；已有的类型发布新版本（或同一版本再发一次）时 `replaces` 为真。谁能发布由 `OA_TYPES_PUBLISH` 决定，先于它判断。 |
+| `type.publish` | `{id, uid, version, bytes, visibility, replaces}`（`visibility`：`private`、`site`、`link`） | 一个类型发布到站点的类型目录（`open-artifacts types publish`）时，在包检查完之后、保存任何东西之前；已有的类型发布新版本（或同一版本再发一次）时 `replaces` 为真。站点先按 `OA_TYPES_PUBLISH` 判断能否发布。管理员在[单域名站点](hosting.zh-CN.md#只有一个域名)查看内置类型的只读列表时不会触发这个守卫。 |
 | `mcp.connect` | `{client {id, name}}` | 批准一个远程 MCP 客户端 |
 | `agent.ask` | `{text, label?}` | 在 Ask 面板向所有者的 Agent 提需求 |
 
