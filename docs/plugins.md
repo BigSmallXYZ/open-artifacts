@@ -1275,12 +1275,12 @@ throw. It must answer at once: a promise is a problem too. The `description` sho
 ### When someone leaves your directory
 
 A plugin using `auth.signIn` checks identity at sign-in. Renewing the site session never calls `finish` again.
-`auth.recheck` applies only to `auth.authenticate`. The site has no built-in admin action to disable another
-account or sign it out. `POST /api/open-artifacts.auth.sessions.revoke` handles only the caller's sessions.
+`auth.recheck` applies only to `auth.authenticate`. Site admins can [end a member's sessions](hosting.md#member-sessions)
+in **Settings → Member sessions** without disabling the account. `POST /api/open-artifacts.auth.sessions.revoke`
+handles only the caller's sessions.
 
-If the directory sends removal events, verify the event's signature in a [plugin route](#routes) before acting.
-For a manual action, use a same-origin POST route and check that `principal.kind === 'user'` and
-`principal.siteRole === 'admin'`. In the sign-in plugin, use the same stable `subject` that `finish` returned.
+To automate this when the directory sends removal events, verify the event's signature in a [plugin route](#routes).
+In the sign-in plugin, use the same stable `subject` that `finish` returned.
 
 ```js
 const user = await ctx.host.users.bySubject('plugin:' + ctx.plugin.id, subject);

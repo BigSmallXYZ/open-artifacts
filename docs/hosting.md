@@ -438,8 +438,6 @@ agent reads of a comment with marks is in [Connecting agents](connecting-agents.
   are recognised by one (`auth.authenticate`). A site with `OA_AUTH=[]` and no running plugin that does either would
   let nobody in, so it refuses to start (on Cloudflare every request answers "Open Artifacts is not configured:
   OA_AUTH: …").
-- **When someone leaves your directory**, an `auth.signIn` session can still renew. The sign-in plugin can
-  [end existing sessions and revoke agent tokens](plugins.md#when-someone-leaves-your-directory).
 - **Straight to the one way in.** When the site has exactly one sign-in method and it sends people elsewhere (one OIDC
   or GitHub provider, or one plugin's button), its sign-in page goes straight there and comes back to where the person
   was going. `/auth/sign-in?choose=1` shows the page anyway. A sign-in that fails lands on the sign-in page with the
@@ -450,6 +448,26 @@ agent reads of a comment with marks is in [Connecting agents](connecting-agents.
   someone else later (a deleted account's address reused). The address then belongs to whoever last signed in proving
   it, and moves to them from the account that had it (audited); shares still addressed to the email, invitations, and
   admin by `OA_OWNERS` follow it (an account already made admin stays one until an admin changes it). The cost: one person who signs in two ways gets two accounts.
+
+### Member sessions
+
+Site admins can sign a member out on all devices. On the site's home page, open **Settings → Member sessions**.
+Enter the member's full email address or user ID. Check the name, email (if any) and user ID before confirming.
+Admins cannot use this action on themselves or other admins.
+
+The site ends all browser sessions for that account and revokes its Link and MCP tokens. It shows both counts.
+The account stays active. Anyone who still meets the sign-in rules can sign in again. Ending sessions
+leaves the member's roles on open artifacts unchanged.
+
+Removing someone from an external directory alone lets existing `auth.signIn` sessions keep renewing.
+See [how a plugin can handle directory notifications, new sign-ins and open pages](plugins.md#when-someone-leaves-your-directory).
+
+The same two steps are available to a signed-in site admin through the API.
+
+| Request | JSON body | Result |
+| --- | --- | --- |
+| `POST /api/open-artifacts.admin.users.lookup` | `{"user":"alex@example.com"}` or a full user ID in `user` | `{id, name, email, emailVerified}` for an exact match. The email can be `null`. |
+| `POST /api/open-artifacts.admin.sessions.revoke` | `{"userId":"usr_…"}` with the ID you checked, never an email | `{sessions, tokens}` and a `user.sessions_ended` audit entry. |
 
 ## What clients see of your site
 

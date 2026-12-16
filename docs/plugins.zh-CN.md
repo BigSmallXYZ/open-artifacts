@@ -1187,10 +1187,10 @@ validate(config) {                          // optional, synchronous
 ### 从外部目录移除用户
 
 `auth.signIn` 只在登录时核验身份。站点给会话续期时不会再调用 `finish`。`auth.recheck` 只适用于 `auth.authenticate`。
-站点没有内置的管理员操作来停用其他账号或让他人退出登录。`POST /api/open-artifacts.auth.sessions.revoke` 只能结束调用者自己的会话。
+站点管理员可以在**设置 → 成员会话**里[结束普通成员的会话](hosting.zh-CN.md#成员会话)，账号仍然有效。
+`POST /api/open-artifacts.auth.sessions.revoke` 只能结束调用者自己的会话。
 
-如果目录能发送移除通知，在[插件路由](#路由)里先验证通知签名。若由管理员手动触发，使用同源 POST 路由，
-并检查 `principal.kind === 'user'` 和 `principal.siteRole === 'admin'` 两个条件都成立。
+如果目录能发送移除通知，登录插件可以自动处理。先在[插件路由](#路由)里验证通知签名。
 在登录插件里，用 `finish` 当初返回的稳定标识 `subject` 查找用户。
 
 ```js

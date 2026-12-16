@@ -453,6 +453,15 @@ before stay in the catalog and in the Share panel, but `sharedRole` (and `folder
 while the kind is off, so they give no role, on a folder or on anything in it; turning the kind back on makes them count again. The discovery document and `link.hello`'s `capabilities` list only the kinds that are
 on.
 
+### Member sessions
+
+From **Settings → Member sessions** on the site home page, admins can sign out a member. They cannot target
+themselves or another admin. [Look up the account](../../docs/hosting.md#member-sessions) by full email or user ID
+with `POST /api/open-artifacts.admin.users.lookup`. Confirm the ID and send it as `userId` to
+`POST /api/open-artifacts.admin.sessions.revoke`. The host ends all browser sessions and revokes Link and MCP tokens.
+The audit entry `user.sessions_ended` records the admin's ID in `actorId` and the member's ID and both counts in
+`detail` as `{user, sessions, tokens}`. This leaves the account active and roles on open pages unchanged.
+
 ## Library folders
 
 A person sorts their library into folders on the home page (the library page), and shares a folder like an artifact

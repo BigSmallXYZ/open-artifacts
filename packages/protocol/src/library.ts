@@ -1148,6 +1148,8 @@ export interface HomeBoot {
     limits?: { importBytes: number };
     /** The site keeps published types: the home page has a Types tab (absent: it keeps none). */
     siteTypes?: boolean;
+    /** Show site administration in Settings. Each request checks the current role again. */
+    siteAdmin?: boolean;
   };
   /**
    * The page is a type's page (`/t/<id>`), not the home page: the type as the asker may see it. Every string in it but

@@ -27,7 +27,8 @@ import { authenticate, hasBearer } from '../auth/session.ts';
 import { explainAccess } from '../authz/explain.ts';
 import type { ProviderDeps } from '../auth/provider.ts';
 import { LINK_SCOPE, LINK_SHARE_SCOPE } from '../link/services.ts';
-import { assertSameOrigin, errorResponse, httpError, json, readBody, Router, type BaseCtx, type Handler } from '../http.ts';
+import { assertSameOrigin, errorResponse, httpError, json, readBody, readJson, Router, type BaseCtx, type Handler } from '../http.ts';
+import type { UserRecord } from '../types.ts';
 import { ADMIN_AUDIT_PATH, auditPage, auditQueryOf } from './audit.ts';
 import { answerSiteDiscovery, isDiscoveryPath } from './discovery.ts';
 import { asPageWhenNavigating } from './error-page.ts';
@@ -83,14 +84,50 @@ export const ADMIN_PLUGINS_PATH = '/api/open-artifacts.admin.plugins';
  */
 export const ADMIN_ACCESS_PATH = '/api/open-artifacts.admin.access';
 
+const ADMIN_USERS_LOOKUP_PATH = '/api/open-artifacts.admin.users.lookup';
+const ADMIN_SESSIONS_REVOKE_PATH = '/api/open-artifacts.admin.sessions.revoke';
+
+/** Check the target again at confirmation. An address may have moved, or the member may now be an admin. */
+async function sessionTarget(request: Request, ctx: AppCtx, field: 'user' | 'userId'): Promise<{ adminId: string; member: UserRecord }> {
+  const { person, auth } = await signedIn(request, ctx);
+  if (auth.credential !== 'session' || person.siteRole !== 'admin') throw httpError('not_granted', 'Only a site admin can manage member sessions.');
+
+  const body = await readJson<Record<string, unknown>>(request, 4096);
+  const value = body && typeof body === 'object' && Object.keys(body).length === 1 ? body[field] : null;
+  const key = typeof value === 'string' ? value.trim() : '';
+  const byId = /^usr_[A-Za-z0-9_-]+$/.test(key);
+  if (!byId && (field === 'userId' || !/^[^\s@]+@[^\s@]+$/.test(key))) {
+    throw httpError('invalid_argument', field === 'userId' ? 'Send a user ID in "userId".' : 'Send a complete email address or user ID in "user".');
+  }
+
+  const member = byId ? await ctx.catalog.getUser(key) : await ctx.catalog.findUserByEmail(key);
+  if (!member) throw httpError('not_found', 'No such member.');
+  const owner = member.emailVerified && member.email && ctx.config.owners.includes(member.email);
+  if (member.id === person.id || member.siteRole === 'admin' || owner || member.disabledAt) {
+    throw httpError('not_granted', 'You can only manage sessions for active members without admin privileges.');
+  }
+  return { adminId: person.id, member };
+}
+
 /** Where the built Shell and home page are served (as the daemon serves them). */
 export const UI_PATHS = { shell: '/_open-artifacts/shell/', home: '/_open-artifacts/home/' } as const;
 
 /**
- * The site admin's API, on both hosts: {@link ADMIN_PLUGINS_PATH}, {@link ADMIN_ACCESS_PATH} and {@link ADMIN_AUDIT_PATH} (`audit.ts`). Site
- * admins signed in in a browser only (an agent's Bearer token is refused on every app route).
+ * Site administration on both hosts: plugins, access checks, audit log and member sessions.
+ * Site admins signed in in a browser only (an agent's Bearer token is refused on every app route).
  */
 export function adminPluginRoutes(router: Router<AppCtx>): void {
+  router.post(ADMIN_USERS_LOOKUP_PATH, async (request, ctx) => {
+    const { member } = await sessionTarget(request, ctx, 'user');
+    const { id, name, email, emailVerified } = member;
+    return json({ id, name, email, emailVerified });
+  });
+  router.post(ADMIN_SESSIONS_REVOKE_PATH, async (request, ctx) => {
+    const { adminId, member } = await sessionTarget(request, ctx, 'userId');
+    const ended = await ctx.catalog.endUserSessions(member.id);
+    await ctx.catalog.appendAudit({ actorKind: 'user', actorId: adminId, action: 'user.sessions_ended', detail: { user: member.id, ...ended } });
+    return json(ended);
+  });
   router.get(ADMIN_PLUGINS_PATH, async (request, ctx) => {
     const { person } = await signedIn(request, ctx);
     if (person.siteRole !== 'admin') throw httpError('not_granted', 'Only a site admin sees the plugin list.', { status: 403 });

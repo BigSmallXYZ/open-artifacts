@@ -86,6 +86,7 @@ export function homeBootOf(value: unknown): HomeBootRead {
       ...(limits ? { limits } : {}),
       ...(site ? { site } : {}),
       ...(c.siteTypes === true ? { siteTypes: true } : {}),
+      ...(user && c.siteAdmin === true ? { siteAdmin: true } : {}),
       ...(sample ? { sample } : {}),
     },
   };
