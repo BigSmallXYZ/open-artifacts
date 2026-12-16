@@ -5882,6 +5882,24 @@ describe(`${TYPE} in Chrome: word count in the More menu`, { skip: skip() || chr
       await clickOn(page, buttonNamed('Artifact options'));
       assert.ok(await page.waitFor(`[...document.querySelectorAll('[role^=menuitem]')].some(item => item.textContent.trim() === 'Unlock document')`, 5000), 'the title menu does not offer Unlock document');
       await page.press('Escape');
+      // A locked document must still be readable in portrait orientation.
+      for (const width of [390, 768]) {
+        await page.cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: true });
+        assert.ok(await page.waitFor(`window.innerWidth === ${width} && document.querySelector('.doc-text h1')`, 5000));
+        if (process.env.OA_E2E_SHOTS) {
+          await new Promise(resolve => setTimeout(resolve, 3500));
+          await screenshots()(page, `locked-${width}.png`);
+        }
+        assert.ok(await page.waitFor(`(() => {
+          const heading = document.querySelector('.doc-text h1');
+          const lock = document.querySelector('[data-testid="lock-banner"]');
+          return heading && lock && lock.getBoundingClientRect().bottom <= heading.getBoundingClientRect().top;
+        })()`, 2000), `lock notice covers the heading at ${width}px`);
+      }
+      await clickInEditor(page, `document.querySelector('[data-testid="lock-banner"] summary')`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid="lock-banner"][open]')?.getBoundingClientRect().bottom <= document.querySelector('.doc-text h1')?.getBoundingClientRect().top`, 2000), 'expanded lock details cover the heading');
+      await clickInEditor(page, `document.querySelector('[data-testid="lock-banner"] button')`);
+      assert.ok(await page.waitFor(`document.querySelector('.doc-text[contenteditable="true"]') && !document.querySelector('[data-testid="lock-banner"]')`, 5000), 'unlocking did not restore editing');
       assert.deepEqual(page.problems, []);
     } finally {
       await Promise.all([browser.close(), ctx.cli.run(['stop', root])]);

@@ -11,6 +11,7 @@ import { TopBar } from './chrome/TopBar.tsx';
 import { DocEditor } from './editor/DocEditor.tsx';
 import { fontCss } from './editor/schema.ts';
 import { VersionPreview, useVersionPreviewing } from './history/index.ts';
+import { LockBanner } from './saving/SaveBanner.tsx';
 import { useViewing } from './suggest/mode.ts';
 import { ViewingPane } from './suggest/ViewingPane.tsx';
 import { useZoom, useZoomFactor, watchFit, watchPagePinches } from './page/zoom.ts';
@@ -54,6 +55,7 @@ function DocShell(): ReactNode {
           <Slot name="aside" />
           <TabsCard />
           <main ref={scroller} className="doc-scroll relative min-w-0 flex-1 overflow-y-auto" data-doc-scroll="">
+            <LockBanner />
             <div
               ref={page}
               className="doc-page relative mx-auto px-[52px] pt-16 pb-[40vh]"

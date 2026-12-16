@@ -3,8 +3,7 @@
  * no longer has open (it restarted, or closed the doc). Once saving has stopped the text can't be edited any more (what
  * is typed would be lost); the banner offers to copy the page and to reload, and, when an undo or redo that couldn't be
  * saved stopped it, to save what the page shows.
- * A page that is out of date offers a reload, which saves what waits when this browser kept it. Over it, while an owner has the doc locked, who locked it;
- * under it, after a reload that came before all edits were saved, a word to check that nothing is missing; and under
+ * A page that is out of date offers a reload, which saves what waits when this browser kept it. Under it, after a reload that came before all edits were saved, a word to check that nothing is missing; and under
  * that, words the tab could not save, kept for the person to copy back in (KeptWordsTray.tsx).
  */
 import { Button, Dialog, toast } from '@openartifactsai/ui';
@@ -45,19 +44,16 @@ async function reloadPage(): Promise<void> {
 }
 
 /** Who locked the doc, and that nobody can edit it until an owner unlocks it. */
-function LockBanner(): ReactNode {
+export function LockBanner(): ReactNode {
   const locked = useDocs(state => state.project?.locked);
   if (!locked) return null;
   return (
-    <div
-      role="status"
-      data-testid="lock-banner"
-      title={READ_ONLY_WORDS}
-      className="pointer-events-auto flex max-w-[640px] items-start gap-2.5 rounded-lg border border-chrome-line bg-chrome px-3 py-2.5 text-[13px] text-chrome-fg shadow-sm"
-    >
-      <Lock className="mt-0.5 size-4 flex-none text-chrome-muted" aria-hidden />
-      <div className="flex flex-col gap-1">
-        <p className="font-medium">{lockedByWords(locked.by.name)}</p>
+    <details data-testid="lock-banner" className="border-b border-chrome-line bg-chrome px-4 text-[13px] text-chrome-fg [overflow-wrap:anywhere]">
+      <summary className="cursor-pointer py-2 font-medium" title={READ_ONLY_WORDS}>
+        <Lock className="mx-1 inline-block size-4 align-text-bottom text-chrome-muted" aria-hidden />
+        {lockedByWords(locked.by.name)}
+      </summary>
+      <div className="flex flex-col gap-1 pb-3">
         <p className="text-chrome-muted">{LOCKED_WORDS}</p>
         {locked.note ? <p className="text-chrome-muted">“{locked.note}”</p> : null}
         {mayLock() ? (
@@ -68,14 +64,13 @@ function LockBanner(): ReactNode {
           </div>
         ) : null}
       </div>
-    </div>
+    </details>
   );
 }
 
 export function SaveBanner(): ReactNode {
   return (
     <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex flex-col items-center gap-2 px-4">
-      <LockBanner />
       <SaveStateBanner />
       <ReloadNotice />
       <KeptWordsTray />
