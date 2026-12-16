@@ -41,7 +41,7 @@ const oa = await createHarness({
 
 ### 框架
 
-要嵌入这台电脑上的作品，在 `<iframe>` 里加载本机 daemon 给出的 `viewUrl`。已发布作品的[站点地址](#尚未支持)请在新标签页打开。
+要嵌入这台电脑上的作品，在 `<iframe>` 里加载本机 daemon 给出的 `viewUrl`。使用已发布作品的站点地址时，见[门户](#门户)。
 
 用 `@openartifactsai/harness-kit/embed` 里的 `embedArtifact` 通过 `postMessage` 和 Shell 通信。它在渲染进程里运行，不依赖 Node。
 
@@ -251,6 +251,9 @@ Electron 示例（`examples/harness-electron/src/pane.mjs`）逐条照做了；�
 - [ ] 主题变化时再发一次 `host_hello`。
 - [ ] 绝不把从 `file://` 加载的页面当作框架宿主；它可以在框架里加载视图带票据的 `embedUrl`。
 
-## 尚未支持
+## 门户
 
-[自建站点](../hosting.zh-CN.md)禁止在框架里加载应用页面，包括作品页 `/a/<id>`。浏览器在 Shell 发出 `shell_hello` 之前就拦截了页面。向本机 daemon 声明 `embed.origins` 无法改变站点的策略。另见[已知限制](limits.zh-CN.md)。
+站点默认禁止嵌入。管理员在 `OA_FRAME_ANCESTORS` 中[列出你的门户](../hosting.zh-CN.md#在门户中嵌入作品)后，
+可以用普通 iframe 加载 `/a/<id>`，在旁边保留一个用新标签页打开的链接。登录用户保留原有角色。
+门户收不到 `shell_hello`，站点也会忽略 `host_hello`。使用 `embedArtifact` 时请用本机 daemon 的 `viewUrl`。
+向本机 daemon 声明 `embed.origins` 无法改变站点的策略。

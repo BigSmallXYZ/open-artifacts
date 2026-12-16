@@ -323,6 +323,7 @@ made with it is still needed.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OA_MCP_ORIGINS` | none | Comma-separated browser origins, besides the app origin, that can call `/mcp`. |
+| `OA_FRAME_ANCESTORS` | none | Comma-separated [trusted portal origins](../../docs/hosting.md#embedding-an-artifact-in-a-portal) allowed to frame `/a/<id>` and its content. The visitor keeps their permissions. Use HTTPS and the same site as the app for signed-in access. |
 | `OA_OAUTH_CLIENTS` | none | Pre-registered OAuth clients: `[{"client_id":"…","client_name":"…","redirect_uris":["https://…"]}]`. |
 | `OA_MCP_EVENTS` | off | Feedback as MCP events (Beta): `/mcp` also serves MCP revision `2026-07-28` with the Events extension. `1` offers `poll` and `push`; a comma-separated list offers exactly those of `poll`, `push`, `webhook`. `webhook` (the host POSTs events to URLs clients subscribe) is on only when named. Another word stops the host with a configuration error. |
 

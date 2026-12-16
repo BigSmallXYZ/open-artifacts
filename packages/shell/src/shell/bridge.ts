@@ -588,7 +588,8 @@ function onMessage(event: MessageEvent): void {
     if (event.origin === pageOrigin) onPageMessage(message as PageToShell, event);
     return;
   }
-  if (event.source !== window.parent || !embedded || viaView) return;
+  // A trusted portal can display a site artifact. It is never a host adapter.
+  if (event.source !== window.parent || !embedded || viaView || useShell.getState().boot?.cloud) return;
   if (message.openArtifacts === 'goto') {
     const host = useShell.getState().host;
     if (!host || host.via !== 'frame' || event.origin !== host.origin) return;
@@ -660,9 +661,11 @@ export function startBridge(): () => void {
   window.addEventListener('blur', onBlur);
   window.addEventListener('beforeunload', onBeforeUnload);
   const boot = useShell.getState().boot;
-  const hello: ShellToHost | null = boot ? { openArtifacts: 'shell_hello', version: boot.version, protocol: HOST_PROTOCOL, artifact: boot.url, id: boot.id, title: boot.title, type: boot.type } : null;
+  const hello: ShellToHost | null = boot && !boot.cloud
+    ? { openArtifacts: 'shell_hello', version: boot.version, protocol: HOST_PROTOCOL, artifact: boot.url, id: boot.id, title: boot.title, type: boot.type }
+    : null;
   // A view the adapter opened (top-level, or framed by a host that cannot be declared): the same protocol through the
-  // daemon. Only a Shell with a ticket or its key has one; any other framed Shell greets its parent.
+  // daemon. A local Shell without a view channel greets its parent when framed. Site artifacts use neither channel.
   const stopView = boot && hello ? startViewChannel(boot.id, { onCommand: onViewCommand, onOpen: () => viewSend(hello) }) : null;
   viaView = stopView !== null;
   if (embedded && hello && !viaView) window.parent.postMessage(withLegacyEnvelope(hello), '*');

@@ -214,6 +214,7 @@ describe('the product room host', () => {
     config = {
       appOrigin: 'http://localhost:8787',
       contentOrigin: 'http://{id}.content.localhost:8787',
+      frameAncestors: ['https://portal.example'],
       signingKeys: KEYS,
       auth: [{ kind: 'owner-key' }],
       owners: [],
@@ -285,6 +286,14 @@ describe('the product room host', () => {
     // within ACCESS_MAX_AGE_MS (the Node host re-reads the epoch on every call).
     await until(async () => (await at(board, 'GET', `${before}_api/session`)).status === 403, roomHosts.ACCESS_MAX_AGE_MS + 1500);
     assert.equal((await at(board, 'GET', `${await pathFor(board, userOf(eve), 'editor')}_api/session`)).status, 200);
+  });
+
+  it('allows the same portal around the hosted editor as around the artifact page', async () => {
+    const path = await pathFor(board, userOf(ada), 'owner');
+    const page = await at(board, 'GET', path + 'index.html', { 'sec-fetch-dest': 'iframe' });
+    assert.equal(page.status, 200);
+    const csp = page.headers.get('content-security-policy') ?? '';
+    assert.equal(/frame-ancestors ([^;]+)/.exec(csp)?.[1], `'self' ${config.appOrigin} https://portal.example`);
   });
 
   it('holds roles live: a change applies after a refresh, or within 2 s without one', async () => {

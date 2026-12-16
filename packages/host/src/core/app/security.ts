@@ -56,8 +56,8 @@ export function isPotentiallyTrustworthyOrigin(origin: string): boolean {
 }
 
 /**
- * The answer with the app origin's headers: `nosniff`, no framing (`frame-ancestors 'none'` in its CSP and
- * `X-Frame-Options: DENY`), the Referrer-Policy, a CSP that loads nothing when the handler set none,
+ * The answer with the app origin's headers: `nosniff`, `X-Frame-Options: DENY` for browsers without enforced
+ * `frame-ancestors`, the Referrer-Policy, a CSP that loads nothing when the handler set none,
  * `Cross-Origin-Resource-Policy: same-origin` (no other origin, a content host of the same site included, may load an
  * answer as an image, script or style; a plugin route may set its own) and, on a potentially trustworthy app origin
  * ({@link isPotentiallyTrustworthyOrigin}), `Origin-Agent-Cluster: ?1`.
@@ -200,7 +200,12 @@ export function inlineScripts(html: string): string[] {
  * The CSP of the Shell (with `artifactId`: it frames that artifact's content origin and its broker talks to it over
  * HTTP and WebSocket) or of the home page (without). Scripts: the page's own files and its inline scripts by hash.
  */
-export async function pageCsp(html: string, config: Pick<HostConfig, 'contentOrigin'> & Partial<Pick<HostConfig, 'appOrigin' | 'sample'>>, artifactId?: string): Promise<string> {
+export async function pageCsp(
+  html: string,
+  config: Pick<HostConfig, 'contentOrigin'> & Partial<Pick<HostConfig, 'appOrigin' | 'sample'>>,
+  artifactId?: string,
+  frameAncestors?: readonly string[],
+): Promise<string> {
   const hashes = await Promise.all(inlineScripts(html).map(scriptHash));
   const content = artifactId ? contentOriginOf(config, artifactId) : null;
   const socket = content ? content.replace(/^http/, 'ws') : null;
@@ -215,7 +220,7 @@ export async function pageCsp(html: string, config: Pick<HostConfig, 'contentOri
     `frame-src ${content ?? "'none'"}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
-    "frame-ancestors 'none'",
+    `frame-ancestors ${frameAncestors?.length ? frameAncestors.join(' ') : "'none'"}`,
     "base-uri 'none'",
     "form-action 'self'",
   ].join('; ');
@@ -236,11 +241,18 @@ export function sampleConnectSrc(config: Partial<Pick<HostConfig, 'appOrigin' | 
 }
 
 /** An HTML answer of a built page, never cached, under {@link pageCsp}, with {@link APP_OPENER_POLICY} where it works. */
-export async function builtPage(html: string, config: Pick<HostConfig, 'appOrigin' | 'contentOrigin'> & Partial<Pick<HostConfig, 'sample'>>, artifactId?: string, init: { status?: number; headers?: HeadersInit } = {}): Promise<Response> {
+export async function builtPage(
+  html: string,
+  config: Pick<HostConfig, 'appOrigin' | 'contentOrigin' | 'sample' | 'frameAncestors'>,
+  artifactId?: string,
+  init: { status?: number; headers?: HeadersInit; allowPortal?: boolean } = {},
+): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set('content-type', 'text/html; charset=utf-8');
   headers.set('cache-control', 'no-store');
-  headers.set('content-security-policy', await pageCsp(html, config, artifactId));
+  // A folder's reading view also has an artifact id. Only the artifact's own page opts in.
+  const ancestors = init.allowPortal && artifactId && (init.status ?? 200) === 200 ? config.frameAncestors : undefined;
+  headers.set('content-security-policy', await pageCsp(html, config, artifactId, ancestors));
   if (isPotentiallyTrustworthyOrigin(config.appOrigin)) headers.set('cross-origin-opener-policy', APP_OPENER_POLICY);
   return new Response(html, { status: init.status ?? 200, headers });
 }

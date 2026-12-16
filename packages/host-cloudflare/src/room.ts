@@ -113,6 +113,8 @@ export interface RoomHost {
   pageBase(artifactId: string): string;
   shellUrl(artifactId: string): string;
   appOrigin(): string;
+  /** Additional ancestors of the app Shell. Only the Shell itself can call the editor across origins. */
+  frameAncestors?: readonly string[];
   /** The owner's display name (read at each resolve and action: the type server asks for it synchronously). */
   ownerName(artifactId: string): Promise<string>;
   /** Whether this viewer may ask the owner's agent (an editor, when the owner allows it). Synchronous: cache ahead. */
@@ -892,6 +894,7 @@ export class ArtifactRoom {
       pageBase: () => host.pageBase(id),
       shellUrl: () => host.shellUrl(id),
       appOrigin,
+      frameAncestors: host.frameAncestors,
       ownerName: () => this.ownerName,
       ...(host.mayAskAgent ? { mayAskAgent: (_: string, viewer: Viewer) => host.mayAskAgent!(id, viewer) } : {}),
       ...(host.mayExport ? { mayExport: (_: string, viewer: Viewer) => host.mayExport!(id, viewer) } : {}),

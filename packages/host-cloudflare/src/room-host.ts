@@ -460,6 +460,7 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
     pageBase: (id) => `${contentOriginOf(config, id)}/`,
     shellUrl: (id) => appOrigin + shellPath(id),
     appOrigin: () => appOrigin,
+    frameAncestors: config.frameAncestors,
     async ownerName(id) {
       const artifact = await catalog.getArtifact(id);
       return artifact ? ownerName(artifact) : 'Owner';

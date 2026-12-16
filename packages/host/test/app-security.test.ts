@@ -7,13 +7,56 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, describe, it, test } from 'node:test';
-import type { ArtifactView } from '@openartifactsai/protocol';
+import type { ArtifactView, ShellBoot } from '@openartifactsai/protocol';
 import { APP_OPENER_POLICY, PLAIN_CSP, inlineScripts, isPotentiallyTrustworthyOrigin, scriptJson } from '../src/core/app/security.ts';
 import { guestCookie } from '../src/core/auth/session.ts';
 import type { ArtifactRow, UserRecord } from '../src/core/types.ts';
-import { makeApp, type TestApp } from './app-fixture.ts';
+import { bootOf, makeApp, type TestApp } from './app-fixture.ts';
 
 type Person = { user: UserRecord; cookie: string };
+
+test('a portal can frame just the artifact the visitor may open, with their existing role', async (t) => {
+  const portal = 'https://portal.example.com';
+  const second = 'https://ops.example.com:9443';
+  const app = await makeApp({ env: { OA_FRAME_ANCESTORS: `${portal},${second}` } });
+  t.after(() => app.close());
+  const owner = await app.person('Owner');
+  const board = await app.artifact(owner.user, { generalAccess: 'link' });
+  const path = `/a/${board.id}`;
+  const headers = { 'sec-fetch-dest': 'iframe', 'sec-fetch-mode': 'navigate', 'sec-fetch-site': 'same-site', referer: 'https://not-listed.example/' };
+  const policy = (res: Response, status: number, allowed = "'none'") => {
+    assert.equal(res.status, status);
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    const csp = res.headers.get('content-security-policy') ?? '';
+    assert.deepEqual(csp.split('; ').filter(s => s.startsWith('frame-ancestors ')), [`frame-ancestors ${allowed}`]);
+    assert.ok(!csp.replace('frame-ancestors ' + allowed, '').includes(portal));
+  };
+  for (const role of ['owner', 'editor', 'commenter', 'viewer'] as const) {
+    const person = role === 'owner' ? owner : await app.person(role);
+    if (role !== 'owner') await app.catalog.upsertGrant({ artifactId: board.id, subjectKind: 'user', subject: person.user.id, role, createdBy: owner.user.id });
+    const res = await app.fetch(path, { cookie: person.cookie, headers });
+    policy(res, 200, `${portal} ${second}`);
+    assert.equal((bootOf(await res.text()) as ShellBoot).cloud?.role, role);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    if (role === 'viewer') {
+      await app.catalog.removeGrant(board.id, 'user', person.user.id);
+      app.events.emit('access-changed', { id: board.id });
+      policy(await app.fetch(path, { cookie: person.cookie, headers }), 403);
+    }
+  }
+
+  const { cookie } = await app.person('Invited');
+  const { token } = await app.catalog.createLink(board.id, 'viewer');
+  policy(await app.fetch(`/s/${token}`, { cookie, headers }), 200);
+  policy(await app.fetch(path, { cookie, headers }), 403);
+  policy(await app.fetch(path, { headers }), 303);
+  policy(await app.fetch('/auth/sign-in', { headers }), 200);
+  policy(await app.fetch('/', { cookie: owner.cookie, headers }), 200);
+  policy(await app.fetch('/api/open-artifacts.artifacts.update', { cookie: owner.cookie, origin: portal, body: { id: board.id, title: 'Other' } }), 403);
+  await app.catalog.trashArtifact(board.id);
+  app.events.emit('access-changed', { id: board.id });
+  policy(await app.fetch(path, { cookie: owner.cookie, headers }), 404);
+});
 
 describe('app origin rules', () => {
   let app: TestApp;

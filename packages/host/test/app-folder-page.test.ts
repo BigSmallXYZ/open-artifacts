@@ -116,6 +116,17 @@ test('the reading view: the Shell booted as /a/<id> boots it, the rail with the 
   }
 });
 
+test('allowing a portal to frame one artifact never exposes a folder or its reading view', async (t) => {
+  const app = await makeApp({ env: { OA_FRAME_ANCESTORS: 'https://portal.example.com' } });
+  t.after(() => app.close());
+  const { ada, box, alpha } = await setUp(app);
+  for (const path of [`/f/${box.id}`, `/f/${box.id}/${alpha.id}`]) {
+    const res = await app.fetch(path, { cookie: ada.cookie });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
+  }
+});
+
 test('an artifact not in the subtree, in the trash, or not one at all goes back to the folder', async () => {
   const app = await makeApp();
   try {

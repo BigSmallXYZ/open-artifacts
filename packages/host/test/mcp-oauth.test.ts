@@ -138,6 +138,19 @@ describe('MCP OAuth', () => {
     assert.equal(location.searchParams.get('return_to'), `/oauth/authorize?${query}`);
   });
 
+  it('keeps OAuth consent outside a portal allowed to frame artifacts', async (t) => {
+    const site = await makeMcpHost();
+    t.after(() => site.close());
+    site.config.frameAncestors = ['https://portal.example'];
+    const person = await site.person('Viewer');
+    const query = new URLSearchParams(base(pkce().challenge, { client_id: CONFIG_CLIENT, redirect_uri: CONFIG_REDIRECT }));
+    const page = await site.fetch(`/oauth/authorize?${query}`, { cookie: person.cookie });
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /name="decision" value="approve"/);
+    assert.equal(page.headers.get('x-frame-options'), 'DENY');
+    assert.match(page.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
+  });
+
   it('escapes a hostile client name on the consent page, in English and Chinese', async () => {
     host.documents.set('https://client.example/evil.json', {
       body: JSON.stringify({ client_id: 'https://client.example/evil.json', client_name: '<script>alert(1)</script>"><img src=x>', redirect_uris: [CIMD_REDIRECT] }),

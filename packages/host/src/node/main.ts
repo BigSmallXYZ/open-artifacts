@@ -130,6 +130,7 @@ async function serve(env: Env): Promise<void> {
   log(`Open Artifacts host ${HOST_VERSION} listening on ${host.listening}`);
   log(`  app:     ${config.appOrigin}`);
   log(`  content: ${config.contentOrigin}${config.contentSameSite ? ' (same site as the app: OA_CONTENT_SAME_SITE)' : ''}`);
+  if (config.frameAncestors?.length) log(`  portals: ${config.frameAncestors.join(', ')} (individual artifacts, existing permissions)`);
   log(`  data:   ${node.dataDir}`);
   log(`  ${sampleSummary(config.sample)}`);
   log(

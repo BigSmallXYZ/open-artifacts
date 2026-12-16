@@ -323,6 +323,9 @@ In every new terminal, `cd` to the Open Artifacts folder and `source ~/oa-plugin
 
 ### 1. Sign in through your company's proxy (`header-auth`)
 
+If the company portal also needs to [show an artifact in a frame](hosting.md#embedding-an-artifact-in-a-portal),
+set `OA_FRAME_ANCESTORS` on the site. The proxy and plugins still determine the visitor's identity and permissions.
+
 Many companies put a sign-in proxy (oauth2-proxy, an SSO gateway, an ingress) in front of internal sites. It signs the
 person in and passes their address in a header. `header-auth` trusts that header only when it also carries a shared
 secret, which only the proxy knows.

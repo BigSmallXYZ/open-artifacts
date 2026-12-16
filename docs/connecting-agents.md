@@ -574,7 +574,10 @@ example a "custom connector" or `mcp add --transport http`), see the app's docum
 What it can and cannot do: there is no picture made on the site. `Artifact {action: "call", name: "snapshot"}` answers
 with a read-only page address valid for 5 minutes (`page_url`, 1440×900) for a client that can open pages itself.
 Exports and PDFs need a person's browser or a connected computer. A browser-based client must call from the app origin
-or an origin listed in `OA_MCP_ORIGINS`. Library folders: `list` gives each artifact's `library_folder` (the path is
+or an origin listed in `OA_MCP_ORIGINS`. Allowing a [portal to frame artifacts](hosting.md#embedding-an-artifact-in-a-portal)
+with `OA_FRAME_ANCESTORS` grants no access to MCP. OAuth consent and computer approval still open outside the frame.
+
+For library folders, `list` gives each artifact's `library_folder` (the path is
 made of folders the person can see), `list` with `scope: "folders"` lists the person's folders, and `move` files one of
 their own artifacts in a folder or at the top level (`library_folder` on a create too). A move into or out of a folder
 shared with others changes who can open the artifact, so it is refused (`not_granted`): the person does it with

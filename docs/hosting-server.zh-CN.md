@@ -37,6 +37,7 @@
 | 应用的主机名 | `APP_HOST` | 无 |
 | 内容域名（另一个可注册域名） | `CONTENT_DOMAIN` | 无 |
 | 内容域名就是应用自己的域名（[只有一个域名](#只有一个域名)） | `OA_CONTENT_SAME_SITE` | `false` |
+| [可嵌入单件作品的可信门户](hosting.zh-CN.md#在门户中嵌入作品) | `OA_FRAME_ANCESTORS` | 无 |
 | 每个作品按需申请证书，还是用 DNS 申请一张通配证书 | `COMPOSE_FILE` | 按需 |
 | 登录方式 | `OA_AUTH` | 只有 owner key |
 | 谁登录时会自动建账号 | `OA_SIGNUP` | `invite` |
