@@ -69,9 +69,9 @@ Artifact をその一部にできます。エージェントは自身のツー�
 
 ### 1. エージェントアプリのプラグインとして使う（推奨）
 
-**Node.js 22.18+** をインストールしてから、お使いのアプリ用のプラグインを、専用のビルド済みリポジトリーまたは npm パッケージからインストールします。
-手動で入れる場合は、[GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases) の **Assets** からお使いのアプリ用の ZIP（例 `open-artifacts-codex.zip`）だけをダウンロードしてください。
-多くのプラグインにはランタイムとエディターが含まれます。豆包工作と MiniMax Code は互換性のあるランタイムがない場合に初回起動時にダウンロードします。豆包工作では ZIP をそのままアップロードし、MiniMax Code では展開してガイドに従って `minimax/` フォルダーをコピーします。
+**Node.js 22.18+**（GitHub からインストールするアプリでは Git も）をインストールしてから、お使いのアプリ用のプラグインを、専用のビルド済みリポジトリーまたは npm パッケージからインストールします。
+ファイルを自分でダウンロードしたり展開したりする必要はありません。GitHub に接続できないコンピューターでは、[GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases) の **Assets** にあるアプリごとの ZIP（例 `open-artifacts-codex.zip`）を使えます。手順は各アプリのガイドにあります。
+多くのプラグインにはランタイムとエディターが含まれます。豆包工作と MiniMax Code は互換性のあるランタイムがない場合に初回起動時にダウンロードします。
 
 すでに Open Artifacts がある場合は、Open Artifacts 自身が持っているプラグインを使って、これを代わりに任せることもできます（ダウンロードは不要で、オフラインでも動きます）。
 Open Artifacts Desktop（サイドバーの **Agent plugins**）またはコマンドライン（`npm install -g @openartifactsai/cli`）を使うと、コンピューター上のエージェントアプリを見つけ、
@@ -96,7 +96,7 @@ Orca は、プラグインに何を許可するかを一度だけ確認します
 | [Codex](plugins/codex/README.md)（CLI、アプリ）と ChatGPT デスクトップ | `codex plugin marketplace add openartifactsai/open-artifacts-codex` を実行し、Plugins で **Open Artifacts** をインストールします。 |
 | [Cursor](plugins/cursor/README.md) | `git clone --depth 1 https://github.com/openartifactsai/open-artifacts-cursor ~/.cursor/plugins/local/open-artifacts` を実行し、**Developer: Reload Window** を実行します。 |
 | [GitHub Copilot](plugins/copilot/README.md) CLI | `copilot plugin marketplace add openartifactsai/open-artifacts-copilot` を実行し、続けて `copilot plugin install open-artifacts@open-artifacts` を実行します。 |
-| VS Code の [GitHub Copilot](plugins/copilot/README.md) | `https://github.com/openartifactsai/open-artifacts-copilot` をクローンし、**Chat: Install Plugin from Source** を実行して、クローンしたフォルダーを選びます。 |
+| VS Code の [GitHub Copilot](plugins/copilot/README.md) | **Chat: Install Plugin from Source** を実行し、`https://github.com/openartifactsai/open-artifacts-copilot` を入力します。 |
 | [Antigravity](plugins/antigravity/README.md) | `agy plugin install https://github.com/openartifactsai/open-artifacts-agy` を実行する（または展開した `antigravity/` フォルダーを `~/.gemini/config/plugins/open-artifacts` にコピーする）してから、アプリを再起動します。 |
 | [Grok Build](plugins/grok/README.md) | `grok plugin install openartifactsai/open-artifacts-grok --trust` を実行し（または展開した `grok/` フォルダーを `grok plugin install` でインストールし）、新しい `grok` セッションを始めます。 |
 | [ZCode](plugins/zcode/README.md) | `https://github.com/openartifactsai/open-artifacts-zcode` を恒久的な場所にクローンし、Plugin Marketplace でそのフォルダーをプラグインマーケットプレイスとして追加して、一覧から **Open Artifacts** をインストールします。 |
@@ -106,7 +106,7 @@ Orca は、プラグインに何を許可するかを一度だけ確認します
 | [Kimi Work](plugins/kimi/README.md)（Moonshot AI のデスクトップアプリ、macOS） | `npx -y @openartifactsai/cli@latest agents install kimi` を実行し（または Open Artifacts Desktop の **Agent plugins** で **Install**）、Kimi Work で **Plugins** の **Personal** タブを開いて **Open Artifacts** をインストールします（＋）。専用のリポジトリーはありません。手でインストールする場合は、`open-artifacts-kimi.zip` を恒久的な場所に展開し、その `kimi/` フォルダーをガイドにあるコマンドで登録します。 |
 | [MiniMax Code](plugins/minimax/README.md)（MiniMax のデスクトップエージェントアプリ） | `npx -y @openartifactsai/cli@latest agents install minimax` を実行し（または Open Artifacts Desktop の **Agent plugins** で **Install**）、MiniMax Code で新しいセッションを始めます。専用のリポジトリーはありません。手でインストールする場合は、`open-artifacts-minimax.zip` の `minimax/` フォルダーを `~/.minimax/plugins/open-artifacts` としてコピーします。コンピューターにランタイムがないときは、初回の利用時にダウンロードします。 |
 | [Orca](plugins/orca/README.md)（1.4.276 以降） | 各エージェント自身のプラグインと併用します。`orca plugin install https://github.com/openartifactsai/open-artifacts-orca` を実行し、表示されるアクセス権を確認してから、出力された `--approve <fingerprint>` を付けてもう一度実行します。 |
-| [Web 版の ChatGPT](plugins/chatgpt/README.md) | 展開した `chatgpt/` フォルダーにあるビルド済みのコネクターを実行し、HTTPS で接続します。 |
+| [Web 版の ChatGPT](plugins/chatgpt/README.md) | `npx -y @openartifactsai/cli@latest chatgpt --workspace ~/Documents` でコネクターを実行し、HTTPS で接続します。 |
 | [DeepSeek Harness](https://www.npmjs.com/package/dsh-open-artifacts) | Plugins で **Add plugin** を選び、npm パッケージとして `dsh-open-artifacts` を入力します。CLI では、Web プロファイル向けに `dsh plugin --profile web add dsh-open-artifacts` を実行します（dsh をインストールしていない場合は `npx -p @deepseek-ai/dsh dsh plugin --profile web add dsh-open-artifacts`。pnpm が必要です）。 |
 | [Pi](plugins/pi/README.md) | `pi install npm:pi-open-artifacts` を実行してから、Pi の新しいセッションを始めます。 |
 | [OMP](plugins/omp/README.md) | `omp plugin install npm:omp-open-artifacts` を実行してから、OMP の新しいセッションを始めます。 |

@@ -29,8 +29,9 @@ copilot plugin marketplace add openartifactsai/open-artifacts-copilot
 copilot plugin install open-artifacts@open-artifacts
 ```
 
-In VS Code, clone the repository (`git clone --depth 1 https://github.com/openartifactsai/open-artifacts-copilot`), run
-**Chat: Install Plugin from Source** and select the cloned folder.
+In VS Code, run **Chat: Install Plugin from Source** from the Command Palette and enter
+`https://github.com/openartifactsai/open-artifacts-copilot`: VS Code clones the repository and installs the plugin
+([VS Code's guide](https://code.visualstudio.com/docs/copilot/customization/agent-plugins)). It takes a local folder too.
 
 Without network access to GitHub, download `open-artifacts-copilot.zip` from [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases)
 and extract it to a permanent location. Add that folder as the marketplace instead
@@ -91,8 +92,9 @@ copilot plugin marketplace remove open-artifacts
 To stay on the ZIP, replace the extracted folder at the same path with the one from the new ZIP: Copilot CLI loads a
 local marketplace's plugins from the folder.
 
-In VS Code, run `git pull` in the cloned folder (or replace the extracted `copilot/` folder), rerun
-**Chat: Install Plugin from Source** with it and start a new chat. If the installed plugin still points to a
+In VS Code, run **Chat: Update Plugins** and start a new chat. For a plugin installed from a local folder, run
+`git pull` in the cloned folder (or replace the extracted `copilot/` folder), rerun **Chat: Install Plugin from Source**
+with it and start a new chat. If the installed plugin still points to a
 different folder, uninstall it in **Chat: Open Customizations** before installing from the new path.
 
 ## Switching from `open-artifact`
