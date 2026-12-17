@@ -90,9 +90,11 @@ export function mcpError(code: number, message: string, id: string | number | nu
 }
 
 /** A tool result as `tools/call` answers it: the result as JSON text, then each waiting message as its own text. */
-export function toolCallContent(result: ToolCallResult | null | undefined, structured = false): Record<string, unknown> {
+export function toolCallContent(result: ToolCallResult | null | undefined, structured: boolean | 'app' = false): Record<string, unknown> {
   const isError = !!result?.error && Object.keys(result).filter((k) => k !== 'messages').length === 1;
   const { messages, ...rest } = result ?? {};
+  // An app-only tool can return a large picture. Keep it out of the text transcript.
+  if (structured === 'app' && !isError) return { content: [], isError, structuredContent: rest };
   const content = [{ type: 'text', text: JSON.stringify(rest, null, 2) }];
   for (const text of messages ?? []) content.push({ type: 'text', text });
   return { content, isError, ...(structured && !isError ? { structuredContent: rest } : {}) };
@@ -125,7 +127,7 @@ export interface McpEndpoint {
   tools(apps: boolean): Array<ToolDefinition | Record<string, unknown>>;
   call(name: string, args: Record<string, unknown>, meta: McpMeta): Promise<ToolCallResult>;
   /** Tools whose result also goes in `structuredContent` (an MCP App reads it). */
-  structured?(name: string): boolean;
+  structured?(name: string): boolean | 'app';
   /** The server's resources (MCP Apps' views); none when absent. */
   resources?: {
     list(): unknown[];
@@ -191,7 +193,7 @@ export async function serveMcp(message: McpMessage, endpoint: McpEndpoint): Prom
     case 'tools/call': {
       const name = String(params?.name ?? '');
       const result = await endpoint.call(name, params?.arguments ?? {}, params?._meta ?? {});
-      return reply(toolCallContent(result, !!endpoint.structured?.(name)));
+      return reply(toolCallContent(result, endpoint.structured?.(name)));
     }
     default:
       if (id === undefined) return null;
@@ -258,7 +260,7 @@ async function serveModern(message: McpMessage, endpoint: McpEndpoint, era: { ve
     case 'tools/call': {
       const name = String(params?.name ?? '');
       const result = await endpoint.call(name, params?.arguments ?? {}, meta);
-      return complete(toolCallContent(result, !!endpoint.structured?.(name)));
+      return complete(toolCallContent(result, endpoint.structured?.(name)));
     }
     case 'events/list':
       if (!endpoint.events) break;

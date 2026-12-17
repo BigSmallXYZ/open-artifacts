@@ -1,7 +1,7 @@
 /**
  * The `snapshot` action's camera: headless Chrome over the DevTools protocol,
  * driven with Node's own WebSocket (nothing to install). It loads a page at a
- * given size, waits for it to draw, and returns a PNG.
+ * given size, waits for it to draw, and returns a PNG or an inline JPEG preview.
  *
  * Chrome is `$OPEN_ARTIFACTS_CHROME`, else the usual install places; `findChrome()`
  * answers `null` when there is none, and the action says so.
@@ -15,6 +15,7 @@ import { spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
+import { OpenArtifactsError } from '@openartifactsai/protocol';
 import { stopChild } from './child.ts';
 import { activePortEndpoint, closeBrowserAt, removeProfile, waitForDevTools } from './chrome.ts';
 
@@ -141,6 +142,25 @@ export async function snapshotPage(chrome: string, request: SnapshotRequest): Pr
 
 /** {@link snapshotPage}, and the value of `request.read` after the picture (undefined without one, or when it failed). */
 export async function snapshotPageAndRead(chrome: string, request: SnapshotRequest): Promise<{ png: Buffer; read: unknown }> {
+  const { data, read } = await capturePage(chrome, request, 'png');
+  return { png: Buffer.from(data, 'base64'), read };
+}
+
+/** A bounded preview for chat. Slides opt into the editor's single-page thumbnail surface before it starts. */
+export async function snapshotPreview(request: SnapshotRequest, frameCapture = false): Promise<{ image: string; read: unknown }> {
+  const chrome = findChrome();
+  if (!chrome) throw new OpenArtifactsError('unsupported', 'Preview needs Chrome, Chromium or Edge on this computer.', { status: 400 });
+  const timeoutMs = Math.min(request.timeoutMs ?? 25_000, 25_000);
+  const { data, read } = await capturePage(chrome, { ...request, timeoutMs }, 'jpeg', frameCapture);
+  const image = `data:image/jpeg;base64,${data}`;
+  if (image.length > 1024 * 1024) throw new OpenArtifactsError('too_large', 'Preview exceeds 1 MiB.', { status: 413 });
+  return { image, read };
+}
+
+/** Keep Chrome's base64 data intact for previews. Only PNG callers need the decoded bytes. */
+async function capturePage(
+  chrome: string, request: SnapshotRequest, format: 'png' | 'jpeg', frameCapture = false,
+): Promise<{ data: string; read: unknown }> {
   const profile = mkdtempSync(join(tmpdir(), 'open-artifacts-snapshot-'));
   const stderr = join(profile, 'chrome-stderr.log');
   const fd = openSync(stderr, 'a');
@@ -184,7 +204,7 @@ export async function snapshotPageAndRead(chrome: string, request: SnapshotReque
     await stopChild(child, { graceMs: 0, settleMs: 3000 });
     removeProfile(profile);
   };
-  const work = async (): Promise<{ png: Buffer; read: unknown }> => {
+  const work = async (): Promise<{ data: string; read: unknown }> => {
     const readStderr = (): string => {
       try {
         return readFileSync(stderr, 'utf8');
@@ -192,7 +212,7 @@ export async function snapshotPageAndRead(chrome: string, request: SnapshotReque
         return ''; // not written yet
       }
     };
-    endpoint = await waitForDevTools({ child, profile, stderr: readStderr, timeoutMs: CHROME_START_MS });
+    endpoint = await waitForDevTools({ child, profile, stderr: readStderr, timeoutMs: Math.min(CHROME_START_MS, request.timeoutMs ?? CHROME_START_MS) });
     const socket = new WebSocket(endpoint);
     ws = socket;
     await new Promise<void>((opened, failed) => {
@@ -224,6 +244,13 @@ export async function snapshotPageAndRead(chrome: string, request: SnapshotReque
     const { targetId } = (await send('Target.createTarget', { url: 'about:blank' })) as { targetId: string };
     const { sessionId } = (await send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId: string };
     await send('Page.enable', {}, sessionId);
+    if (frameCapture) {
+      await send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `if (window === window.top) document.addEventListener('readystatechange', () => {
+          document.documentElement?.setAttribute('data-frame-capture', '');
+        }, { once: true });`,
+      }, sessionId);
+    }
     await send('Emulation.setDeviceMetricsOverride', { width: request.width, height: request.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     if (request.scheme) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: request.scheme }] }, sessionId);
     // A page that starts a download while it is photographed saves nothing on this computer.
@@ -259,16 +286,17 @@ export async function snapshotPageAndRead(chrome: string, request: SnapshotReque
     }
     await sleep(request.settleMs ?? 1500);
     if (clip && request.area) clip = areaIn(await evaluate(request.area), request) ?? clip;
-    const shot = (await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}) }, sessionId)) as {
-      data: string;
-    };
-    const png = Buffer.from(shot.data, 'base64');
-    if (!request.read) return { png, read: undefined };
+    const { data } = (await send('Page.captureScreenshot', {
+      format,
+      ...(format === 'jpeg' ? { quality: 84 } : {}),
+      ...(clip ? { clip: { ...clip, scale: 1 } } : {}),
+    }, sessionId)) as { data: string };
+    if (!request.read) return { data, read: undefined };
     const read = (await Promise.race([
       send('Runtime.evaluate', { expression: request.read, returnByValue: true, awaitPromise: true }, sessionId).catch(() => null),
       sleep(10_000).then(() => null),
     ])) as { result?: { value?: unknown } } | null;
-    return { png, read: read?.result?.value };
+    return { data, read: read?.result?.value };
   };
   try {
     return await Promise.race([

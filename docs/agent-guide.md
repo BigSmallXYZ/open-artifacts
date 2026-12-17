@@ -29,7 +29,20 @@ Check available types silently with `Artifact {action: "list", scope: "types"}` 
 | `Artifact` | `quickstart`, `list`, `publish`, `read`, `open`, `call`, `adopt`, `import`, `delete`, `share` | Discover types/artifacts, create/update project files, invoke type actions (`check`, `upload`, `context`, `snapshot`, `read`, `update`, `export`, `import`, `asking`, …), open pages/panels, make a local copy of an artifact shared to the web from its copy link, or of a design canvas, slide deck, design system or page shared on claude.ai from its link (`import`). |
 | `ArtifactData` | `get`, `list`, `query`, `set`, `update`, `delete`, `str_replace`, `batch` | Read and atomically write JSON documents for `db`-backed types (`whiteboard`, `data`, `motion`). |
 | `ArtifactComments` | `read`, `reply`, `resolve`, `reopen`, `wait` | Read comment threads, reply as the agent, resolve/reopen threads, or block waiting for user comments. |
-| `ShowArtifact` | `{url?}` | *Shown only in apps supporting MCP Apps (`io.modelcontextprotocol/ui`).* Embeds the live artifact page (or the Open Artifacts library when `url` is omitted, such as when opened from Antigravity's left sidebar or side-pane `+` menu: the library page DSH and Desktop show, whose cards open an artifact in the same view, where the artifact's own bar starts with a home icon back to the library and its title menu has Open in browser, and whose type tiles make a new one). When the app keeps the page out of the card (Codex shows only https pages in its cards, so it refuses the local page), the card says so at once and offers Open in browser and the page's address to copy. |
+| `ShowArtifact` | `{url?}` | Available in apps that declare MCP Apps (`io.modelcontextprotocol/ui`). Pass the artifact's `url` to show it in chat. Omit `url` for the Open Artifacts library. |
+
+Where the app allows it, the card embeds the live page. Antigravity's left sidebar and side-pane `+` menu open
+the same library as DSH and Desktop. Choose a type to create an artifact or a card to open one in place. The home
+icon returns to the library and the title menu offers **Open in browser**. If the host blocks the frame, as Codex
+does for local HTTP pages, the card offers **Open in browser** and the address to copy.
+
+In the [GitHub Copilot desktop app](../plugins/copilot/README.md#github-copilot-desktop-app), call `ShowArtifact {url}`
+for a read-only preview. Refresh to see changes. Page through slides with the buttons or arrow keys and open the
+current slide in the browser. In Data, switch datasets and numeric columns or select a bar to inspect a value. The
+card checks the first 24 saved dataset declarations and skips sources over 256 KiB. It shows up to six datasets,
+six numeric columns per dataset and the first 50 rows. Only the card calls `ArtifactPreview`.
+For the full dashboard, editing or comments, direct the person
+to **Open in browser**. With no `url`, the card offers to open the library in the browser.
 
 ### B. CLI fallback (any agent without MCP tools)
 
@@ -105,6 +118,7 @@ Artifacts folder. Run the command from the folder you work in.
    - Run `Artifact {action: "call", url, name: "check"}` (for types that support `check`) and fix every reported error.
    - Where visual inspection is helpful and supported, call `Artifact {action: "call", url, name: "snapshot"}` (or `stills` for Motion). A free page and every page-kind type take `args: {width, height, scheme}` (`scheme`: `light` or `dark`), and their snapshot only reads.
 6. **Show the page**
+   - In the GitHub Copilot desktop app, call `ShowArtifact {url}` when available for a read-only card and include `view_url` for editing and comments.
    - If the create result already set `open: "after_first_write"`, the host opens it automatically once you write.
    - Otherwise, once filled (or right after the first playable batch for streaming types like `motion` and `docs`), **open `view_url` in your app's built-in browser by default** (its browser panel, tab, or browser subagent) whenever one is available. Do not use `ShowArtifact` in place of the built-in browser (`ShowArtifact` only embeds an inline card in the chat, which can collapse or scroll out of view in long builds and does not open a browser tab).
    - When no built-in browser is available, call `ShowArtifact {url}` if your app visibly renders MCP Apps inline (or in addition when an inline card is helpful); if no built-in browser exists and no inline preview opened visibly, call `Artifact {action: "open", url}` once.

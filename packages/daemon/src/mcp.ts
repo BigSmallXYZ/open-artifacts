@@ -8,7 +8,9 @@ import type { IncomingMessage } from 'node:http';
 import {
   MCP_EVENTS_EXTENSION,
   MCP_META,
+  clientCapabilitiesOf,
   declaresExtension,
+  metaOf,
   serveMcp,
   type McpMessage,
   type McpMeta,
@@ -17,7 +19,8 @@ import {
   type ToolCallResult,
   type ToolDefinition,
 } from '@openartifactsai/protocol';
-import { MCP_APP_NOTE, SHOW_TOOL, VIEW_URI, clientShowsApps, viewContents, viewListing } from './mcp-app.ts';
+import { MCP_APP_NOTE, SHOW_TOOL, VIEW_URI, clientShowsApps, isCopilotApp, viewContents, viewListing } from './mcp-app.ts';
+import { COPILOT_NOTE, COPILOT_SHOW, COPILOT_VIEW, PREVIEW_TOOL, copilotContents } from './mcp-copilot.ts';
 import type { McpEventsHub } from './mcp-events.ts';
 import { samePath } from './paths.ts';
 
@@ -32,6 +35,7 @@ export const MCP_HEADERS = {
   ppid: 'x-open-artifacts-ppid',
   /** `1`: the client shows MCP Apps (it declared the extension in `initialize`). */
   ui: 'x-open-artifacts-ui',
+  copilotApp: 'x-open-artifacts-copilot-app',
 } as const;
 
 /** Finds a session from process ids or recent hooks, and a session's folder (the Harness hub). */
@@ -91,8 +95,9 @@ export interface McpTools {
 }
 
 /** Whether a request comes from a client that shows MCP Apps: the bridge's header. */
-export function uiFromRequest(request: IncomingMessage): boolean {
-  return header(request, MCP_HEADERS.ui) === '1';
+export function uiFromRequest(request: IncomingMessage): boolean | 'copilot' {
+  if (header(request, MCP_HEADERS.ui) !== '1') return false;
+  return header(request, MCP_HEADERS.copilotApp) === '1' ? 'copilot' : true;
 }
 
 /** One JSON-RPC message → its answer (`null` for a notification). */
@@ -104,7 +109,8 @@ export async function handleMcp(
     version: string;
     workspaceOf?: (ref: SessionRef) => string | null;
     /** The client shows MCP Apps ({@link MCP_HEADERS}`.ui`); `initialize` also reads it from the client's capabilities. */
-    ui?: boolean;
+    ui?: boolean | 'copilot';
+    preview?: (url: string, page: number) => Promise<ToolCallResult>;
     /** The daemon's origin, which the MCP App's view frames. */
     origin?: string;
     /** The event hub: revision 2026-07-28 is served, with the Events extension. */
@@ -113,6 +119,12 @@ export async function handleMcp(
 ): Promise<McpReply | null> {
   const { tools, caller, version, origin, events } = context;
   const ui = !!context.ui && !!origin;
+  // Classic stdio retains initialize on the bridge. The modern endpoint has no initialize.
+  const copilot = !!origin && (
+    context.ui === 'copilot' ||
+    (message?.method === 'initialize' && isCopilotApp(message.params?.clientInfo) && clientShowsApps(message.params?.capabilities)) ||
+    (!!events && isCopilotApp(metaOf(message)?.[MCP_META.clientInfo]) && clientShowsApps(clientCapabilitiesOf(message)))
+  );
   /** Who calls, as a tool call names it: a session id in `_meta` wins; a bridge in a plugin's folder gets the session's. */
   const who = (meta: McpMeta): SessionRef => {
     const metaSession = meta.sessionId ?? meta.threadId ?? meta.conversationId;
@@ -127,19 +139,39 @@ export async function handleMcp(
     apps: (_method, capabilities) => !!origin && (ui || (capabilities !== undefined && clientShowsApps(capabilities))),
     instructions: (apps) => {
       const instructions = tools.instructions(caller.workspace, caller.harness);
-      return apps ? `${instructions}\n\n${MCP_APP_NOTE}`.trim() : instructions;
+      return apps ? `${instructions}\n\n${copilot ? COPILOT_NOTE : MCP_APP_NOTE}`.trim() : instructions;
     },
-    tools: (apps) => (apps ? [...tools.definitions(caller.workspace), SHOW_TOOL] : tools.definitions(caller.workspace)),
-    call: (name, args, meta) => {
+    tools: (apps) => {
+      const definitions = tools.definitions(caller.workspace);
+      if (!apps) return definitions;
+      return copilot ? [...definitions, COPILOT_SHOW, PREVIEW_TOOL] : [...definitions, SHOW_TOOL];
+    },
+    call: async (name, args, meta) => {
+      // A card refresh must not mark the artifact as touched or consume the agent's pending messages.
+      if (copilot && name === PREVIEW_TOOL.name && context.preview) {
+        const page = args.page === undefined ? 1 : args.page;
+        if (typeof args.url !== 'string' || typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1 ||
+            Object.keys(args).some((key) => key !== 'url' && key !== 'page')) {
+          return { error: { code: 'invalid_argument', message: 'Expected an artifact URL and an optional positive page number.' } };
+        }
+        return context.preview(args.url, page);
+      }
       // A client that takes the Events extension gets feedback as events: its tool results leave it out.
       const asEvents = !!events && declaresExtension((meta as Record<string, unknown>)[MCP_META.clientCapabilities], MCP_EVENTS_EXTENSION);
-      return asEvents ? tools.call(name, args, who(meta), { feedback: false }) : tools.call(name, args, who(meta));
+      const result = await (asEvents ? tools.call(name, args, who(meta), { feedback: false }) : tools.call(name, args, who(meta)));
+      if (copilot && name === SHOW_TOOL.name && !result.error) {
+        return { ...result, note: 'The card is read-only. Include view_url in your reply for full editing in the browser.' };
+      }
+      return result;
     },
     // The view reads what to show from structuredContent.
-    structured: (name) => name === SHOW_TOOL.name,
+    structured: (name) => copilot && name === PREVIEW_TOOL.name ? 'app' : name === SHOW_TOOL.name,
     resources: {
-      list: () => (origin ? [viewListing(origin)] : []),
-      read: (uri) => (origin && uri === VIEW_URI ? viewContents(origin, version) : null),
+      list: () => (origin ? [copilot ? COPILOT_VIEW : viewListing(origin)] : []),
+      read: (uri) => {
+        if (copilot) return uri === COPILOT_VIEW.uri ? copilotContents(version) : null;
+        return origin && uri === VIEW_URI ? viewContents(origin, version) : null;
+      },
     },
     ...(events ? { modern: true, events: { list: () => events.types(), poll: (request, meta) => events.poll(who(meta), request) } } : {}),
   });

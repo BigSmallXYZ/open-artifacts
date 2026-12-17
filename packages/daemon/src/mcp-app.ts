@@ -23,7 +23,7 @@ export const MCP_APP_MIME = 'text/html;profile=mcp-app';
 /** The view's resource. */
 export const VIEW_URI = 'ui://open-artifacts/view.html';
 /** The MCP Apps protocol version the view speaks. */
-const APP_PROTOCOL = '2026-01-26';
+export const APP_PROTOCOL = '2026-01-26';
 
 /** Whether an `initialize` request's client capabilities show MCP Apps. */
 export function clientShowsApps(capabilities: unknown): boolean {
@@ -31,6 +31,11 @@ export function clientShowsApps(capabilities: unknown): boolean {
   const ui = extensions?.[MCP_APP_EXTENSION] as { mimeTypes?: unknown } | undefined;
   if (!ui || typeof ui !== 'object') return false;
   return !Array.isArray(ui.mimeTypes) || ui.mimeTypes.includes(MCP_APP_MIME);
+}
+
+// Copilot desktop and its CLI/VS Code integration can use the same plugin but have different views.
+export function isCopilotApp(info: unknown): boolean {
+  return (info as { name?: unknown } | null)?.name === 'github/autopilot';
 }
 
 /** What the agent is told when its app shows MCP Apps. */

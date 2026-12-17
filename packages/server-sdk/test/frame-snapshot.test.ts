@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { archiveIncludes, installedTypeCsp, linkSynced } from '@openartifactsai/protocol';
+import { archiveIncludes, installedTypeCsp, linkSynced, PREVIEW_ACTION } from '@openartifactsai/protocol';
 import { FrameSite, frameActions, mountFrameSite } from '../src/frame/index.ts';
 import { localFrameActions, SNAPSHOTS_KEPT } from '../src/frame/snapshot-action.ts';
 import { TypeApi, TypeServer } from '../src/index.ts';
@@ -267,6 +267,9 @@ describe('frame-host snapshot', () => {
     assert.equal(snap.effect, 'read');
     assert.deepEqual(Object.keys(snap.schema.properties).sort(), ['height', 'scheme', 'width']);
     assert.deepEqual(snap.schema.properties.scheme.enum, ['light', 'dark']);
+    assert.equal(Object.hasOwn(frameActions, PREVIEW_ACTION), false);
+    assert.equal(localFrameActions[PREVIEW_ACTION].effect, 'read');
+    assert.equal(listed.json.actions.some((a: { name: string }) => a.name === PREVIEW_ACTION), false);
   });
 
   it('refuses a size out of range or not an integer, and a scheme that is not light or dark, before Chrome', async () => {
@@ -295,6 +298,10 @@ describe('frame-host snapshot', () => {
       assert.equal(r.json.code, 'unsupported');
       assert.equal(r.json.fix, "Install Google Chrome, or set OPEN_ARTIFACTS_CHROME to a Chromium-based browser's path. Until then, ask the person to look at the page.");
       assert.equal(site(COLOR).snapshotVisits, 0);
+      const preview = await action(PREVIEW_ACTION, COLOR);
+      assert.equal(preview.status, 400, preview.text);
+      assert.equal(preview.json.code, 'unsupported');
+      assert.equal(site(COLOR).snapshotVisits, 0, 'a failed preview ends the visit');
     } finally {
       if (before === undefined) delete process.env.OPEN_ARTIFACTS_CHROME;
       else process.env.OPEN_ARTIFACTS_CHROME = before;
@@ -481,6 +488,22 @@ describe('frame-host snapshot', () => {
   });
 
   // ---- with Chrome ---------------------------------------------------------------------------------------------
+
+  it('the internal preview returns only an inline JPEG and leaves no files or visits behind', WITH_CHROME, async () => {
+    const root = roots.get(WRITES)!;
+    const before = tree(root);
+    const result = await action(PREVIEW_ACTION, WRITES, { width: 400, height: 300 });
+    assert.equal(result.status, 200, result.text);
+    assert.deepEqual(Object.keys(result.json), ['image']);
+    assert.match(result.json.image, /^data:image\/jpeg;base64,\/9j\//);
+    const jpeg = Buffer.from(result.json.image.split(',')[1], 'base64');
+    const frame = jpeg.indexOf(Buffer.from([0xff, 0xc0]));
+    assert.ok(frame >= 0, 'baseline JPEG frame');
+    assert.deepEqual([jpeg.readUInt16BE(frame + 7), jpeg.readUInt16BE(frame + 5)], [1100, 680]);
+    assert.deepEqual(tree(root), before, 'the page’s write on load was refused');
+    assert.equal(existsSync(join(root, '_agent', 'snapshots')), false);
+    assert.equal(site(WRITES).snapshotVisits, 0, 'the preview ends the visit');
+  });
 
   it('draws the page in the light scheme by default and in the dark one when asked', WITH_CHROME, async () => {
     const light = await action('snapshot', COLOR, { width: 400, height: 300 });

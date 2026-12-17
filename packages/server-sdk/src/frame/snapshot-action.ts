@@ -10,8 +10,9 @@
 
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PREVIEW_ACTION } from '@openartifactsai/protocol';
 import type { ServerAction } from '../serve.ts';
-import { findChrome, snapshotPageAndRead } from '../snapshot.ts';
+import { findChrome, snapshotPageAndRead, snapshotPreview } from '../snapshot.ts';
 import { frameActions } from './core.ts';
 import { FrameError, staysInside } from './files.ts';
 import { FrameSite } from './local.ts';
@@ -94,5 +95,22 @@ export const snapshotAction: ServerAction = {
   },
 };
 
-/** frame-host's actions: the core's ({@link frameActions}), and `snapshot`, which needs this computer's Chrome. */
-export const localFrameActions: Record<string, ServerAction> = { ...frameActions, snapshot: snapshotAction };
+/** A one-time, read-only visit for an inline preview. The image never enters the artifact's snapshot history. */
+const previewAction: ServerAction = {
+  hidden: true,
+  effect: 'read',
+  run: async (artifact) => {
+    const site = artifact.site;
+    if (!(site instanceof FrameSite)) throw new FrameError('not_found', `${artifact.id} is not open here.`, 404);
+    const visit = site.beginSnapshot();
+    try {
+      const { image } = await snapshotPreview({ url: visit.url, width: 1100, height: 680, ready: SHELL_READY });
+      return { image };
+    } finally {
+      visit.end();
+    }
+  },
+};
+
+/** frame-host adds snapshots and internal chat previews to the core's actions. Both need this computer's Chrome. */
+export const localFrameActions: Record<string, ServerAction> = { ...frameActions, snapshot: snapshotAction, [PREVIEW_ACTION]: previewAction };

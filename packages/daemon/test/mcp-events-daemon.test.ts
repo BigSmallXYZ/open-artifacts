@@ -139,6 +139,19 @@ test('server/discover: the modern revision, the Events extension, serverInfo in 
   assert.deepEqual(list.body.result.events[0].delivery, ['poll', 'push']);
 });
 
+test('Copilot desktop can request its preview tools per request without a bridge or initialize', async () => {
+  const request = modern('tools/list');
+  Object.assign(request.params!._meta!, {
+    [MCP_META.clientInfo]: { name: 'github/autopilot', version: '1.8.0' },
+    [MCP_META.clientCapabilities]: { extensions: { 'io.modelcontextprotocol/ui': {} } },
+  });
+  const { body } = await post('copilot', request);
+  const tools = body.result.tools as Array<{ name: string; _meta?: { ui?: { visibility?: string[] } } }>;
+  assert.deepEqual(tools.find(tool => tool.name === 'ArtifactPreview')?._meta?.ui?.visibility, ['app']);
+  const plain = await post('copilot', modern('tools/list'));
+  assert.ok(!plain.body.result.tools.some((tool: { name: string }) => tool.name === 'ArtifactPreview'));
+});
+
 test('the mirrored headers: a mismatch or a missing one is 400 -32020; an unknown method 404; an unknown revision -32022', async () => {
   const mismatch = await post('h', modern('tools/list'), { 'mcp-method': 'tools/call' });
   assert.equal(mismatch.status, 400);

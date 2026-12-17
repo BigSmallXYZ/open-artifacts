@@ -20,6 +20,7 @@ import { Readable, type Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
   DATA_REFRESH_ACTION,
+  PREVIEW_ACTION,
   HARNESS_PATH,
   HARNESS_SUBPROTOCOL,
   LEGACY_HARNESS_SUBPROTOCOL,
@@ -2339,7 +2340,28 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     return `/api/open-artifacts.${LIBRARY_ROUTES.thumbnail}?id=${encodeURIComponent(id)}&v=${encodeURIComponent(v)}`;
   }
 
-  /** One picture at a time for "Use current view": each is a headless Chrome of its own. */
+  /** A local type server can render its page under a short-lived read-only credential. */
+  private async cardPreview(url: string, page: number): Promise<Record<string, unknown>> {
+    const take = this.viewPictures.then(async () => {
+      const record = this.store.require(url);
+      const type = this.typeOf(record);
+      if (url !== artifactUrl(record.id) || !type || (type.scope !== 'builtin' && type.runtime !== 'frame') || typeLocation(type).remote) {
+        throw new OpenArtifactsError('unsupported', 'No local preview for this artifact.');
+      }
+      await this.openPage(record);
+      return this.servers.call<Record<string, unknown>>(type, 'POST', `${TYPE_SERVER_ROUTES.actions}${PREVIEW_ACTION}`,
+        { id: record.id, root: this.store.authorizedRoot(record), args: { page } }, undefined, 32_000);
+    });
+    this.viewPictures = take.catch(() => undefined);
+    try {
+      return await take;
+    } catch (error) {
+      this.log(`Card preview: ${(error as Error)?.message ?? error}`);
+      return { error: { code: 'unavailable', message: 'No preview available. Open the artifact in your browser.' } };
+    }
+  }
+
+  /** One picture at a time for card previews and "Use current view": each is a headless Chrome of its own. */
   private viewPictures: Promise<unknown> = Promise.resolve();
 
   /**
@@ -4775,7 +4797,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     const one = (message: McpMessage): Promise<McpReply | null> => {
       const caller = callerFromRequest(req, this.harnesses, message?.params?._meta);
       if (message?.method === 'initialize') sampling = this.mcpSampling.initialize(message, caller.harness) ?? sampling;
-      return handleMcp(message, { tools: this.tools, caller, version: VERSION, workspaceOf: (ref) => this.harnesses.workspaceOf(ref), ui, origin: this.origin });
+      return handleMcp(message, { tools: this.tools, caller, version: VERSION, workspaceOf: (ref) => this.harnesses.workspaceOf(ref), ui, preview: (url, page) => this.cardPreview(url, page), origin: this.origin });
     };
     if (Array.isArray(body)) {
       const out = (await Promise.all(body.map(one))).filter((reply): reply is McpReply => reply !== null);
@@ -4794,7 +4816,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
    * headers must match its body (`400`, `-32020`); it gets no `Mcp-Session-Id`; an unknown method is `404`. An
    * `events/stream` is answered with a stream of its own ({@link mcpEventStream}).
    */
-  private async mcpModern(req: IncomingMessage, res: ServerResponse, message: McpMessage, ui: boolean): Promise<void> {
+  private async mcpModern(req: IncomingMessage, res: ServerResponse, message: McpMessage, ui: ReturnType<typeof uiFromRequest>): Promise<void> {
     const header = (name: string): string | undefined => {
       const value = req.headers[name];
       return Array.isArray(value) ? value[0] : value;
@@ -4807,7 +4829,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       if (era.era === 'modern' && era.supported) return this.mcpEventStream(req, res, message);
     }
     const caller = callerFromRequest(req, this.harnesses, message.params?._meta);
-    const out = await handleMcp(message, { tools: this.tools, caller, version: VERSION, workspaceOf: (ref) => this.harnesses.workspaceOf(ref), ui, origin: this.origin, events: this.mcpEvents });
+    const out = await handleMcp(message, { tools: this.tools, caller, version: VERSION, workspaceOf: (ref) => this.harnesses.workspaceOf(ref), ui, preview: (url, page) => this.cardPreview(url, page), origin: this.origin, events: this.mcpEvents });
     if (!out) {
       res.writeHead(202).end();
       return;

@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
-import { findChrome, snapshotPage } from '../src/snapshot.ts';
+import { findChrome, snapshotPage, snapshotPreview } from '../src/snapshot.ts';
 import { readPng } from './png.ts';
 
 const CHROME = findChrome();
@@ -21,8 +21,23 @@ describe('snapshot area', { skip: SKIP }, () => {
   let server: Server;
   let url = '';
   before(async () => {
-    server = createServer((_request, response) => {
+    server = createServer((request, response) => {
       response.setHeader('content-type', 'text/html');
+      if (request.url === '/thumbnail') {
+        response.end(`<!doctype html><script type="module">
+          window.thumbnail = document.documentElement.hasAttribute('data-frame-capture')
+        </script><iframe srcdoc="<p>embedded</p>"></iframe>`);
+        return;
+      }
+      if (request.url === '/noise') {
+        response.end(`<!doctype html><body style="margin:0"><canvas width="2000" height="1200"></canvas><script>
+          const ctx = document.querySelector('canvas').getContext('2d');
+          const pixels = ctx.createImageData(2000, 1200);
+          for (let i = 0; i < pixels.data.length; i++) pixels.data[i] = i % 4 === 3 ? 255 : Math.random() * 255;
+          ctx.putImageData(pixels, 0, 0);
+        </script>`);
+        return;
+      }
       response.end(PAGE);
     });
     server.listen(0, '127.0.0.1');
@@ -43,5 +58,20 @@ describe('snapshot area', { skip: SKIP }, () => {
   it('cuts an area that runs past the window to the window', async () => {
     const image = readPng(await snapshotPage(CHROME!, { url, width: 400, height: 300, settleMs: 100, area: box('edge') }));
     assert.deepEqual([image.width, image.height], [50, 60]);
+  });
+
+  it('sets thumbnail mode before modules start, on the top document only, and reads back the page state', async () => {
+    const preview = await snapshotPreview({
+      url: url + 'thumbnail', width: 400, height: 300, settleMs: 0,
+      read: "Promise.resolve([window.thumbnail, frames[0].document.documentElement.hasAttribute('data-frame-capture')])",
+    }, true);
+    assert.match(preview.image, /^data:image\/jpeg;base64,\/9j\//);
+    assert.deepEqual(preview.read, [true, false]);
+  });
+
+  it('refuses a preview over the inline image budget', async () => {
+    await assert.rejects(snapshotPreview({ url: url + 'noise', width: 2000, height: 1200, settleMs: 100 }), {
+      code: 'too_large', status: 413,
+    });
   });
 });

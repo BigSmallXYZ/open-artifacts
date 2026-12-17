@@ -10,6 +10,8 @@
 //
 // Codex also keeps every http origin out of a card's `frame-src` (it frames only https pages there), so its cards
 // refuse the daemon's page outright. `?csp=codex` serves the view with the CSP Codex builds.
+// `?csp=copilot` serves the GitHub Copilot desktop card with no child frames. The host answers its ArtifactPreview
+// requests from fixtures so paging and chart interactions do not need a second browser for screenshots.
 //
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -70,16 +72,35 @@ function listen(handler) {
 /** A JSON value inside a <script>. */
 const inScript = value => JSON.stringify(value).replace(/</g, '\\u003c');
 
+const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+const ROW_LABEL = '<b id="markup">East & West</b>';
+const PREVIEWS = {
+  slides: [
+    { image: PIXEL, page: 1, count: 2, slideId: 'one', title: 'One' },
+    { image: PIXEL, page: 2, count: 2, slideId: 'two', title: 'Two' },
+  ],
+  data: [{
+    image: PIXEL,
+    charts: [
+      { name: 'Orders', labels: ['North', ROW_LABEL], series: [{ name: 'Placed', values: [10, 24] }, { name: 'Shipped', values: [8, 17] }], total: 2 },
+      { name: 'Returns', labels: ['South'], series: [{ name: 'Items', values: [3] }], total: 1 },
+    ],
+  }],
+};
+
 /**
  * The host page: frames the view from `viewOrigin` and answers it as an MCP Apps host. `links`: how it answers
  * `ui/open-link` — `ok`, `error` (`isError`), `silent` (never), `none` (it offers no `openLinks`).
  */
 function hostPage(viewOrigin, result, links, csp) {
+  const copilot = csp === 'copilot';
   return `<!doctype html><meta charset="utf-8"><title>MCP Apps host</title>
 <style>body{margin:0;font:14px sans-serif}iframe{display:block;border:0;width:100%;height:720px}</style>
-<iframe id="view" src="${viewOrigin}/view.html${csp ? `?csp=${csp}` : ''}"></iframe>
+<iframe id="view" ${copilot ? 'sandbox="allow-scripts allow-same-origin allow-popups allow-forms"' : ''} src="${viewOrigin}/view.html${csp ? `?csp=${csp}` : ''}"></iframe>
 <script>
 const LINKS = ${inScript(links)}, RESULT = ${inScript(result)};
+const previews = ${inScript(copilot ? PREVIEWS[result.type] ?? [] : null)};
+window.calls = [];
 window.opened = [];
 window.sent = [];
 const view = document.getElementById('view');
@@ -89,9 +110,17 @@ addEventListener('message', (e) => {
   if (!m || m.jsonrpc !== '2.0' || m.method === undefined) return;
   const reply = (answer) => view.contentWindow.postMessage({ jsonrpc: '2.0', id: m.id, ...answer }, '*');
   if (m.method === 'ui/initialize') {
-    reply({ result: { protocolVersion: m.params.protocolVersion, hostInfo: { name: 'e2e-host', version: '1' }, hostCapabilities: LINKS === 'none' ? { message: {} } : { openLinks: {}, message: {} }, hostContext: { theme: 'light', displayMode: 'inline', availableDisplayModes: ['inline'] } } });
+    const hostCapabilities = LINKS === 'none' ? { message: {} } : { openLinks: {}, message: {} };
+    if (previews) hostCapabilities.serverTools = {};
+    reply({ result: { protocolVersion: m.params.protocolVersion, hostInfo: { name: 'e2e-host', version: '1' }, hostCapabilities, hostContext: { theme: 'light', locale: 'en-US', displayMode: 'inline', availableDisplayModes: ['inline'] } } });
   } else if (m.method === 'ui/notifications/initialized') {
     view.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { content: [], structuredContent: RESULT } }, '*');
+  } else if (m.method === 'tools/call' && previews) {
+    window.calls.push(m.params);
+    const { name, arguments: args } = m.params;
+    const preview = name === 'ArtifactPreview' && args && args.url === RESULT.url && previews[args.page - 1];
+    if (preview) reply({ result: { content: [], structuredContent: preview } });
+    else reply({ error: { code: -32602, message: 'Unexpected preview request' } });
   } else if (m.method === 'ui/message') {
     window.sent.push(m.params.content.map((c) => c.text).join(''));
     reply({ result: {} });
@@ -230,8 +259,8 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
 
     // What an MCP Apps client gets: the view resource and ShowArtifact's result.
     const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${ctx.daemon.token}`, 'X-Open-Artifacts-UI': '1', 'X-Open-Artifacts-Harness': 'dsh', 'X-Open-Artifacts-Session': 'mcp-app-e2e' };
-    const rpc = async (method, params) => {
-      const body = await (await fetch(`${ctx.daemon.origin}/mcp`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json();
+    const rpc = async (method, params, requestHeaders = headers) => {
+      const body = await (await fetch(`${ctx.daemon.origin}/mcp`, { method: 'POST', headers: requestHeaders, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json();
       assert.equal(body.error, undefined, `${method}: ${body.error?.message}`);
       return body.result;
     };
@@ -247,19 +276,44 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
     const declared = Object.keys(ctx.view._meta?.['openai/ui']?.permissions ?? {});
     ctx.features = declared.map(name => FEATURES[name]).filter(Boolean);
 
+    const copilot = { ...headers, 'X-Open-Artifacts-Harness': 'copilot', 'X-Open-Artifacts-Copilot-App': '1' };
+    ctx.card = (await rpc('resources/read', { uri: 'ui://open-artifacts/copilot.html' }, copilot)).contents[0];
+    ctx.cards = { linked: ctx.result };
+    ctx.preview = (type, page) => rpc('tools/call', { name: 'ArtifactPreview', arguments: { url: ctx.cards[type].url, page } }, copilot);
+    ctx.roots = {};
+    for (const type of ['slides', 'data', 'library']) {
+      const args = {};
+      if (type !== 'library') {
+        const root = path.join(tmp, type);
+        ctx.roots[type] = root;
+        fs.cpSync(path.join(repoRoot, 'test-artifacts', type, type === 'slides' ? 'ferry' : 'crossings'), root, { recursive: true });
+        const artifact = ctx.daemon.store.create({ root, type, title: `Preview ${type}` });
+        args.url = `open-artifacts://artifact/${artifact.id}`;
+      }
+      const result = await rpc('tools/call', { name: 'ShowArtifact', arguments: args }, copilot);
+      assert.equal(result.isError, false);
+      ctx.cards[type] = result.structuredContent;
+    }
+
     // The host's page and the view's own origin, both on addresses Chrome takes for public ones.
     const viewServer = await listen((req, res) => {
       const url = new URL(req.url, 'http://view');
       if (url.pathname !== '/view.html') return res.writeHead(404).end();
-      const csp = url.searchParams.get('csp') === 'codex' ? codexCsp(ctx.view._meta.ui.csp) : viewCsp(ctx.view._meta.ui.csp);
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp }).end(ctx.view.text);
+      const mode = url.searchParams.get('csp');
+      const view = mode === 'copilot' ? ctx.card : ctx.view;
+      const policy = view._meta?.ui?.csp ?? {};
+      const csp = mode === 'codex' ? codexCsp(policy) : viewCsp(mode === 'copilot' ? { ...policy, frameDomains: [] } : policy);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp }).end(view.text);
     });
     ctx.viewOrigin = `http://127.0.0.1:${viewServer.address().port}`;
     const hostServer = await listen((req, res) => {
       const url = new URL(req.url, 'http://host');
       if (url.pathname === '/blank') return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<!doctype html><title>blank</title>');
       if (url.pathname !== '/host') return res.writeHead(404).end();
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(hostPage(ctx.viewOrigin, url.searchParams.get('show') === 'library' ? ctx.library : ctx.result, url.searchParams.get('links') ?? 'ok', url.searchParams.get('csp') ?? ''));
+      const mode = url.searchParams.get('csp') ?? '';
+      const show = url.searchParams.get('show');
+      const result = mode === 'copilot' ? ctx.cards[show] : show === 'library' ? ctx.library : ctx.result;
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(hostPage(ctx.viewOrigin, result, url.searchParams.get('links') ?? 'ok', mode));
     });
     ctx.hostOrigin = `http://127.0.0.1:${hostServer.address().port}`;
     ctx.servers = [viewServer, hostServer];
@@ -272,6 +326,117 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
     for (const server of ctx.servers ?? []) server.close();
     await ctx.daemon?.close();
     removeTmp();
+  });
+
+  const imageReady = `${IN_VIEW} && document.getElementById('image')?.naturalWidth > 0`;
+
+  it('Copilot receives a rendered slide and a local chart over MCP without saving snapshots', T, async () => {
+    const jpeg = result => {
+      assert.equal(result.isError, false, result.content[0]?.text);
+      assert.deepEqual(result.content, []);
+      const { image } = result.structuredContent;
+      assert.ok(image.startsWith('data:image/jpeg;base64,/9j/') && image.length < 1024 * 1024);
+      return result.structuredContent;
+    };
+    const first = jpeg(await ctx.preview('slides', 1));
+    const second = jpeg(await ctx.preview('slides', 2));
+    assert.deepEqual([first.slideId, second.slideId, second.count], ['route', 'boarding', 3]);
+    assert.ok(first.image !== second.image);
+    const invalid = await ctx.preview('slides', 4);
+    assert.equal(invalid.isError, true);
+    assert.equal(invalid.structuredContent, undefined);
+    const { charts } = jpeg(await ctx.preview('data', 1));
+    assert.deepEqual(charts[0].series[0].values, [260, 468, 345, 127]);
+    for (const root of Object.values(ctx.roots)) assert.ok(!fs.existsSync(path.join(root, '_agent', 'snapshots')));
+  });
+
+  it('Copilot pages through slides, refreshes the current slide and opens its address without framing the editor', T, async () => {
+    await permit('denied');
+    const page = await openHost('ok', imageReady, [], 'copilot', 'slides');
+    try {
+      const atSlide = number => `${imageReady} && document.getElementById('position').textContent.trim() === '${number} / 2'`;
+      assert.deepEqual(page.problems, []);
+      assert.ok(await page.waitFor(`${atSlide(1)} && document.getElementById('prev').disabled && !document.querySelector('iframe')`, 5000));
+      await clickInView(page, 'next');
+      assert.ok(await page.waitFor(`${atSlide(2)} && document.getElementById('next').disabled`, 5000));
+      await clickInView(page, 'refresh');
+      assert.ok(await page.waitFor('window.calls?.length === 3', 5000), 'Refresh made no preview request');
+      await clickInView(page, 'open');
+      assert.ok(await page.waitFor('window.opened?.length === 1', 5000));
+      assert.deepEqual(await page.evaluate('window.opened'), [`${ctx.cards.slides.view_url}#slide-~two`]);
+      await clickInView(page, 'prev');
+      assert.ok(await page.waitFor(atSlide(1), 5000));
+      assert.deepEqual(await page.evaluate('window.calls'), [1, 2, 2, 1].map(page => ({
+        name: 'ArtifactPreview', arguments: { url: ctx.cards.slides.url, page },
+      })));
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('Copilot switches between the image and charts, changes columns and datasets, and treats row labels as text', T, async () => {
+    await permit('denied');
+    const page = await openHost('ok', imageReady, [], 'copilot', 'data');
+    try {
+      assert.deepEqual(page.problems, []);
+      await clickInView(page, 'charts');
+      assert.ok(await page.waitFor(`${IN_VIEW} && document.querySelectorAll('#bars button').length === 2 &&
+        document.getElementById('bars').getClientRects().length > 0 && document.getElementById('image').hidden`, 5000));
+      const change = async id => {
+        await page.evaluateAll(`${IN_VIEW} ? (() => {
+          const select = document.getElementById('${id}');
+          select.value = '1';
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        })() : undefined`);
+      };
+      await change('metric');
+      await page.evaluateAll(`${IN_VIEW} ? document.querySelectorAll('#bars button')[1].click() : undefined`);
+      assert.ok(await page.waitFor(`${IN_VIEW} && document.getElementById('detail').textContent.includes('17') &&
+        document.getElementById('detail').textContent.includes(${inScript(ROW_LABEL)}) && !document.getElementById('markup')`, 5000),
+        'the selected row should show its label as plain text and the value of the second column');
+      await clickInView(page, 'refresh');
+      assert.ok(await page.waitFor('window.calls.length === 2', 5000));
+      assert.ok(await page.waitFor(`${IN_VIEW} && !document.getElementById('refresh').disabled &&
+        document.getElementById('detail').textContent.includes('17')`, 5000), 'refresh lost the selected metric or row');
+      await change('dataset');
+      assert.ok(await page.waitFor(`${IN_VIEW} && document.querySelectorAll('#bars button').length === 1 &&
+        document.getElementById('metric').textContent.includes('Items')`, 5000));
+      await clickInView(page, 'preview');
+      assert.ok(await page.waitFor(`${imageReady} && document.getElementById('image').getClientRects().length > 0`, 5000));
+      assert.equal(await page.evaluate('window.calls.length'), 2, 'only opening and refreshing should fetch data');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('Copilot keeps browser editing and retry available if the preview tool fails', T, async () => {
+    const page = await openHost('ok', `${IN_VIEW} && document.getElementById('status')?.textContent.includes('unavailable')`, [], 'copilot', 'linked');
+    try {
+      await clickInView(page, 'refresh');
+      assert.ok(await page.waitFor('window.calls?.length === 2', 5000));
+      await clickInView(page, 'open');
+      assert.ok(await page.waitFor('window.opened?.length === 1', 5000));
+      assert.deepEqual(await page.evaluate('window.opened'), [ctx.result.view_url]);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('Copilot offers the library link without fetching a preview and shows the address if opening fails', T, async () => {
+    const page = await openHost('error', `${IN_VIEW} && document.getElementById('open')?.getClientRects().length > 0`, [], 'copilot', 'library');
+    try {
+      await clickInView(page, 'open');
+      assert.ok(await page.waitFor(`${IN_VIEW} && document.getElementById('address').getClientRects().length > 0 &&
+        document.getElementById('address').value === ${inScript(ctx.library.view_url)}`, 5000));
+      assert.deepEqual(await page.evaluate('window.opened'), [ctx.library.view_url]);
+      assert.deepEqual(await page.evaluate('window.calls'), []);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
   });
 
   it('declares the loopback permission, and a host that grants it shows the page', T, async () => {

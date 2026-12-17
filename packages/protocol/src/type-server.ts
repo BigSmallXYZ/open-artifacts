@@ -246,6 +246,9 @@ export interface ShareView {
  */
 export const ARCHIVE_CONTENT_TYPE = 'application/zip';
 
+/** Internal, local-only picture for an MCP App. No file is written. */
+export const PREVIEW_ACTION = 'open-artifacts.preview';
+
 /**
  * Reserved action names a server with `actions: true` may implement; the
  * daemon uses them for the ArtifactData and ArtifactComments tools when the

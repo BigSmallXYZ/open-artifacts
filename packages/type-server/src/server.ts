@@ -34,7 +34,7 @@
  * loopback listener `listen()` opens, behind the Bearer secret.
  */
 
-import { ARTIFACT_ID, ARTIFACT_INFO_MAX_LINKS, DATA_REFRESH_ACTION, OpenArtifactsError, SHELL_PARAMS, shellComputer, shellPath, type ShellBoot, type TypeApiArtifactInfo } from '@openartifactsai/protocol';
+import { ARTIFACT_ID, ARTIFACT_INFO_MAX_LINKS, DATA_REFRESH_ACTION, OpenArtifactsError, PREVIEW_ACTION, SHELL_PARAMS, shellComputer, shellPath, type ShellBoot, type TypeApiArtifactInfo } from '@openartifactsai/protocol';
 import { loopbackHostPort } from '@openartifactsai/protocol/local-names';
 import { MAX_TITLE_CHARS as MAX_FILM_TITLE } from '@openartifactsai/motion-core';
 import { dataPeerState, refreshDataSnapshot } from './data.ts';
@@ -91,7 +91,9 @@ import { TYPES, contentDirOf, historyTracksOf, isTypeName, type TypeName } from 
 import { motionUploadNext, motionUploadProblem } from './motion.ts';
 import { ARM_RESCAN_MS, DbHost, threadRequestText, toHttpError } from './db-host.ts';
 import { HISTORY_AGENT, HistoryHost, personOf } from './history-host.ts';
-import { findChrome, snapshotPage } from './snapshot.ts';
+import { findChrome, snapshotPage, snapshotPreview, type SnapshotRequest } from './snapshot.ts';
+import { previewData } from './preview-data.ts';
+import { previewSlide } from './preview-slides.ts';
 import { LanSharing, assertRoleMay, withShim, type ShareChange } from './sharing.ts';
 import { indexedUploads, normalizeSystemIndex } from '@openartifactsai/design-system-core';
 import { sendArchive } from './archive.ts';
@@ -1950,22 +1952,27 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
   /* ---------------------------------------------------------------------- */
 
   /**
-   * The reserved `open-artifacts.db.*` / `open-artifacts.comments.*` actions (ArtifactData and
-   * ArtifactComments). `open-artifacts.db.*` is answered by db-backed types,
+   * Reserved actions include local card previews and the ArtifactData and ArtifactComments tools.
+   * `open-artifacts.db.*` is answered by db-backed types,
    * `open-artifacts.comments.*` by every type that keeps comments; the open artifact's
    * host is used so its pages hear about the agent's writes.
    */
   const runReserved = async (name: string, body: Partial<ActionRequest>, res: ServerResponse): Promise<void> => {
+    if (name === PREVIEW_ACTION && hosting) throw unsupported('Preview');
     const opened = typeof body.id === 'string' ? byId.get(body.id) : undefined;
     const root = typeof body.root === 'string' && isAbsolute(body.root) ? resolve(body.root) : opened?.root;
     if (!root) throw new HttpError(400, 'invalid_argument', 'root (an absolute path) is required.');
     const open = opened?.root === root ? opened : [...byId.values()].find((a) => a.root === root);
     if (open) requireAuthorized(open);
+    const args = body.args && typeof body.args === 'object' ? body.args : {};
+    if (name === PREVIEW_ACTION) {
+      if (!open || (body.id !== undefined && open !== opened)) throw new HttpError(409, 'not_open', 'Open the artifact before previewing it.');
+      return sendJson(res, 200, await preview(open, args));
+    }
     const type = open?.type ?? (await detectType(root));
     if (!type || !hosted.has(type)) throw new HttpError(404, 'unknown_action', `No action ${name}: this type keeps no document store.`);
     if (name.startsWith('open-artifacts.comments.') && !TYPES[type].comments) throw new HttpError(404, 'unknown_action', `No action ${name}: this type has no comments.`);
     if (!name.startsWith('open-artifacts.comments.') && TYPES[type].store !== 'db') throw new HttpError(404, 'unknown_action', `No action ${name}: this type keeps no document store.`);
-    const args = body.args && typeof body.args === 'object' ? body.args : {};
     const host = open?.db ?? new DbHost({ root, documents: TYPES[type].store === 'db', ...(TYPES[type].documentProblem ? { documentProblem: TYPES[type].documentProblem } : {}), ...(TYPES[type].writesProblem ? { writesProblem: TYPES[type].writesProblem } : {}), viewerName: ownerOf(open?.id ?? opened?.id).name, commentLock, localAgent: !hosting, emit: () => undefined, log });
     if (name === DATA_REFRESH_ACTION) return sendJson(res, 200, await refreshData(type, host, open, args));
     const run = () => host.runReserved(name, args);
@@ -2017,6 +2024,56 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     );
   };
 
+  /** Give the camera a temporary read-only page, revoking its token even if Chrome times out. */
+  const withSnapshotPage = async <T>(
+    artifact: OpenArtifacts,
+    capture: (request: Pick<SnapshotRequest, 'url' | 'ready'>) => Promise<T>,
+  ): Promise<T> => {
+    const token = randomBytes(16).toString('hex');
+    byToken.set(token, artifact);
+    snapshotTokens.add(token);
+    try {
+      const sheets = artifact.sheet?.agentRead({ kind: 'readSheets' }, artifact.sheet.revision).sheets;
+      return await capture({
+        url: new URL(`${artifact.type}/${token}/`, baseUrl).href,
+        ...(Array.isArray(sheets) && sheets.length > 0 && { ready: "document.querySelector('[role=gridcell]') !== null" }),
+      });
+    } catch (error) {
+      if (error instanceof OpenArtifactsError) throw new HttpError(error.status ?? 500, error.code, error.message);
+      throw new HttpError(500, 'failed', `snapshot: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      byToken.delete(token);
+      snapshotTokens.delete(token);
+    }
+  };
+
+  /** The local MCP App gets a picture in memory. The caller can select a page, never a URL or browser expression. */
+  const preview = async (artifact: OpenArtifacts, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const page = args.page === undefined ? 1 : args.page;
+    if (typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1)
+      throw new HttpError(400, 'invalid_argument', 'Preview page must be a positive integer.');
+    if (artifact.type === 'slides') {
+      const { id, count, title } = await previewSlide(artifact.store, page);
+      const { image, read } = await withSnapshotPage(artifact, ({ url }) => snapshotPreview({
+        url: `${url}#slide-~${id}`, width: 1152, height: 648, settleMs: 50,
+        ready: "document.documentElement.hasAttribute('data-thumb-ready')",
+        area: "document.querySelector('[data-open-artifacts-thumbnail] > div')?.getBoundingClientRect().toJSON()",
+        read: 'document.documentElement.dataset.thumbPlace',
+      }, true));
+      if (read !== JSON.stringify({ slide: id })) throw new HttpError(500, 'failed', 'The requested slide did not render.');
+      return { image, page, count, title, slideId: id };
+    }
+    const charts = artifact.type === 'data' && artifact.db ? await previewData(artifact.db, artifact.store) : [];
+    try {
+      const { image } = await withSnapshotPage(artifact, (target) =>
+        snapshotPreview({ ...target, width: 1100, height: 680, settleMs: 450 }));
+      return charts.length ? { image, charts } : { image };
+    } catch (error) {
+      if (charts.length) return { charts };
+      throw error;
+    }
+  };
+
   /** The `snapshot` action: the page in headless Chrome, under a read-only token, saved as a PNG in `_agent/snapshots/`. */
   const snapshot = async (root: string, type: TypeName, opened: OpenArtifacts | undefined, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const size = (value: unknown, min: number, max: number, fallback: number): number => {
@@ -2036,22 +2093,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     }
     const artifact = opened?.root === root ? opened : byId.get((await open({ root, type })).id);
     if (!artifact) throw new HttpError(500, 'failed', 'snapshot: the artifact did not open.');
-    const token = randomBytes(16).toString('hex');
-    byToken.set(token, artifact);
-    snapshotTokens.add(token);
-    let png: Buffer;
-    try {
-      const sheets = artifact.sheet?.agentRead({ kind: 'readSheets' }, artifact.sheet.revision).sheets;
-      png = await snapshotPage(chrome, {
-        url: new URL(`${artifact.type}/${token}/`, baseUrl).href, width, height,
-        ...(Array.isArray(sheets) && sheets.length > 0 && { ready: "document.querySelector('[role=gridcell]') !== null" }),
-      });
-    } catch (error) {
-      throw new HttpError(500, 'failed', `snapshot: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      byToken.delete(token);
-      snapshotTokens.delete(token);
-    }
+    const png = await withSnapshotPage(artifact, (target) => snapshotPage(chrome, { ...target, width, height }));
     const files = new WorkspaceDirectory(root);
     const dir = files.resolve('_agent/snapshots');
     await mkdir(dir, { recursive: true });
@@ -2337,7 +2379,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         if (req.method === 'GET') return sendJson(res, 200, { actions: [...SERVER_ACTIONS, ...showActions(hosted.has('design'), hosted.has('data')), ...(hosted.has('sheets') ? SHEET_ACTIONS : []), ...(hosted.has('docs') ? DOC_ACTIONS : []), ...(hosted.has('motion') ? MOTION_ACTIONS : [])] });
         throw new HttpError(404, 'unknown_action', 'Name the action: /__open-artifacts/actions/<name>.');
       default:
-        // Reserved `open-artifacts.*` actions (db, comments) are answered in runReserved.
+        // Internal `open-artifacts.*` actions are answered in runReserved.
         if (route.startsWith('actions/') && req.method === 'POST') return runAction(route.slice('actions/'.length), req, res);
         throw new HttpError(404, 'not_found', 'Unknown route.');
     }

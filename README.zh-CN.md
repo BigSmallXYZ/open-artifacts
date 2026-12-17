@@ -88,6 +88,7 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 | [Codex](plugins/codex/README.md)（CLI、应用）和 ChatGPT 桌面版 | 运行 `codex plugin marketplace add openartifactsai/open-artifacts-codex`，再到 Plugins 安装 **Open Artifacts**。安装及每次更新后，重启 Codex 并在 `/hooks` 中批准插件的 hooks。 |
 | [Cursor](plugins/cursor/README.md) | 运行 `git clone --depth 1 https://github.com/openartifactsai/open-artifacts-cursor ~/.cursor/plugins/local/open-artifacts`，再运行 **Developer: Reload Window**。 |
 | [GitHub Copilot](plugins/copilot/README.md) CLI | 运行 `copilot plugin marketplace add openartifactsai/open-artifacts-copilot`，再运行 `copilot plugin install open-artifacts@open-artifacts`。 |
+| [GitHub Copilot 桌面应用](plugins/copilot/README.md#github-copilot-desktop-app) | 启用 MCP Apps 后，沿用 Copilot CLI 配置的 Open Artifacts MCP 服务，或在 **Customize → MCP** 添加 `open-artifacts mcp --harness copilot`。 |
 | VS Code 里的 [GitHub Copilot](plugins/copilot/README.md) | 克隆 `https://github.com/openartifactsai/open-artifacts-copilot`，运行 **Chat: Install Plugin from Source**，选择克隆出的文件夹。 |
 | [Antigravity](plugins/antigravity/README.md) | 运行 `agy plugin install https://github.com/openartifactsai/open-artifacts-agy`（或把解压出的 `antigravity/` 复制到 `~/.gemini/config/plugins/open-artifacts`），然后重启应用。 |
 | [Grok Build](plugins/grok/README.md) | 运行 `grok plugin install openartifactsai/open-artifacts-grok --trust`（或用 `grok plugin install` 安装解压出的 `grok/`），再开一个新的 `grok` 会话。 |
@@ -133,9 +134,10 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 插件会添加 `Artifact`、`ArtifactData` 和 `ArtifactComments` 三个 MCP 工具、这个 skill，以及把页面评论带回会话的
 hooks。豆包工作的插件只有 skill：它的 agent 用命令行，你发完评论后要告诉它去看。每个应用怎样收到评论、各自测过什么，见 [plugins/README.md](plugins/README.md)。
 
-如果应用能显示 [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps)，Agent 还会多一个 `ShowArtifact`
-工具：它把 Artifact 的实时页面直接放进对话里，你不用离开聊天就能编辑、评论，也能全屏、在浏览器里打开，或把评论发回给
-Agent。不支持 MCP Apps 的应用看不到这个工具。Codex 的卡片只显示 https 页面，所以在 Codex 里卡片会改为提供“在浏览器中打开”（Open in browser）按钮和页面地址。
+只有支持 [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps) 的应用才会提供 `ShowArtifact`。
+应用允许在对话里嵌入本机页面时，你可以直接编辑、评论、全屏查看或把评论发回给 Agent。
+在 [GitHub Copilot 桌面应用](plugins/copilot/README.md#github-copilot-desktop-app)里，你可以在只读预览卡中翻看幻灯片或查看交互式柱状图，点 **Open in browser**（在浏览器中打开）即可编辑或评论。
+Codex 的卡片只允许 HTTPS 页面，所以会提供 **Open in browser** 按钮和可复制的本机地址。
 
 ### 2. 作为 skill 给其他 Agent 用
 

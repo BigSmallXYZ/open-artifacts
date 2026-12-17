@@ -45,7 +45,7 @@ import { harnessProfile, shippedProfilesDir } from '../harness.ts';
 import { addUserProfile, listProfiles, removeProfile } from '../harness-profiles.ts';
 import { hookDialectOf } from '../hook-dialects.ts';
 import { extractHookReply } from '../hook-reply.ts';
-import { clientShowsApps } from '../mcp-app.ts';
+import { clientShowsApps, isCopilotApp } from '../mcp-app.ts';
 import { relaySamplingStream, samplingOf } from '../models/mcp-sampling.ts';
 import { files, openArtifactsHome } from '../paths.ts';
 import { remoteRemovedText, remoteStatusText } from '../remote-status.ts';
@@ -479,6 +479,7 @@ async function mcpBridge(): Promise<void> {
   let state: DaemonState = await ensureDaemon();
   // The client shows MCP Apps (it said so in initialize): the daemon then offers ShowArtifact and its view.
   let apps = false;
+  let copilotApp = false;
   // A client that declared `sampling`: its own session with the daemon, and the stream the daemon's requests come down.
   let samplingSession: string | null = null;
   let initialize: string | null = null;
@@ -491,13 +492,14 @@ async function mcpBridge(): Promise<void> {
     'X-Open-Artifacts-PPID': ppids,
     ...(session ? { 'X-Open-Artifacts-Session': session } : {}),
     ...(apps ? { 'X-Open-Artifacts-UI': '1' } : {}),
+    ...(copilotApp ? { 'X-Open-Artifacts-Copilot-App': '1' } : {}),
   });
   const write = (line: string): void => void process.stdout.write(`${line}\n`);
   let watching = false;
   /** The open event streams, by request id: aborted by the client's `notifications/cancelled`. */
   const streams = new Map<string, AbortController>();
   const send = async (line: string): Promise<void> => {
-    let message: { id?: unknown; method?: string; params?: { capabilities?: unknown; requestId?: unknown } };
+    let message: { id?: unknown; method?: string; params?: { capabilities?: unknown; clientInfo?: unknown; requestId?: unknown } };
     try {
       message = JSON.parse(line) as typeof message;
     } catch {
@@ -505,6 +507,7 @@ async function mcpBridge(): Promise<void> {
     }
     if (message.method === 'initialize') {
       apps = clientShowsApps(message.params?.capabilities);
+      copilotApp = apps && isCopilotApp(message.params?.clientInfo);
       if (samplingOf(message.params?.capabilities).sampling) initialize = JSON.stringify(message);
     }
     if (message.method === 'notifications/cancelled' && streams.has(JSON.stringify(message.params?.requestId))) {
