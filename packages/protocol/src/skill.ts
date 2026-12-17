@@ -368,7 +368,9 @@ const LATER_ITEMS = [
   (\`open-artifacts agents install | update | uninstall | migrate | repair | remove-legacy | prepare\`,
   \`agents update --all\`, \`agents skill install | update | remove\`) is the person's, in their terminal or Desktop's
   Agent plugins page: these refuse inside your session, so ask them. \`open-artifacts agents list\` only reads: it shows which plugin
-  version each app has and whether it needs an update.`,
+  version each app has and whether it needs an update. For manual installation, follow the app's guide and
+  download its ZIP (for example, \`open-artifacts-codex.zip\`) from
+  [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases). Doubao Work takes its ZIP directly.`,
   `**A copy link** (\`https://…/a/<id>/copy\`) is an artifact someone shared to the web:
   \`Artifact {action: "import", source: "<the link>"}\` (or \`open-artifacts import <the link>\`) makes a local copy
   of it, a new artifact of this computer that opens for the person. The share page's own link (\`…/a/<id>\`) works too,

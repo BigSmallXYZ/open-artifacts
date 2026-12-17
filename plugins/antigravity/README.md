@@ -25,9 +25,9 @@ Install directly from the [prebuilt Antigravity plugin repository](https://githu
 agy plugin install https://github.com/openartifactsai/open-artifacts-agy
 ```
 
-If you prefer an offline ZIP or do not have the `agy` CLI, download `open-artifacts-plugins.zip` from
+If you prefer an offline ZIP or do not have the `agy` CLI, download `open-artifacts-antigravity.zip` from
 [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases), extract it, and either install the `antigravity/`
-folder with `agy plugin install "/path/to/open-artifacts-plugins/antigravity"` or copy it to
+folder with `agy plugin install "/path/to/open-artifacts-antigravity/antigravity"` or copy it to
 `~/.gemini/config/plugins/open-artifacts/`.
 
 Restart Antigravity to load the MCP server. Antigravity asks you to allow each Open Artifacts tool call until you choose

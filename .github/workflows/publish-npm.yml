@@ -4,7 +4,7 @@
 # hand.
 #
 # On a tag, CHANGELOG.md must have that version's entry (written from `node scripts/changelog.mjs`): the run stops
-# before publishing without one. The GitHub release gets those notes, a prebuilt plugin bundle and the Doubao Work
+# before publishing without one. The GitHub release gets those notes, one ZIP per plugin and the Doubao Work
 # plugin's ZIP (open-artifacts-doubao.zip, uploaded after npm publish: its launcher downloads that version). After
 # Publish, npmmirror is asked to copy each package now (best effort: `node scripts/publish-npm.mjs --sync-mirror`), so
 # `npx` on its registry finds the new version sooner. The run then commits each plugin's build to the repository its app
@@ -74,11 +74,7 @@ jobs:
         if: github.ref_type == 'tag'
         run: |
           node scripts/build-plugins.mjs --no-skill
-          cp -R dist/plugins "$RUNNER_TEMP/open-artifacts-plugins"
-          # The Doubao Work plugin's ZIP (the file a person uploads in Doubao Work) is a release asset of its own.
-          mv "$RUNNER_TEMP/open-artifacts-plugins/open-artifacts-doubao.zip" "$RUNNER_TEMP/open-artifacts-doubao.zip"
-          cd "$RUNNER_TEMP"
-          zip -qr open-artifacts-plugins.zip open-artifacts-plugins
+          bash scripts/package-plugins.sh dist/plugins "$RUNNER_TEMP/plugin-zips"
 
       - name: Publish
         # npm attempts the OIDC exchange even in a dry run, but logs failures only at verbose level.
@@ -101,7 +97,7 @@ jobs:
         run: |
           node scripts/changelog.mjs --notes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
           # After npm has the version: the Doubao plugin's launcher downloads exactly that version of @openartifactsai/cli.
-          assets=("$RUNNER_TEMP/open-artifacts-plugins.zip" "$RUNNER_TEMP/open-artifacts-doubao.zip")
+          assets=("$RUNNER_TEMP/plugin-zips"/*.zip)
           if uploaded=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[] | select(.state == "uploaded") | .name'); then
             for asset in "${assets[@]}"; do
               if ! grep -qxF "$(basename "$asset")" <<<"$uploaded"; then

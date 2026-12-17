@@ -31,10 +31,10 @@ claude plugin install open-artifacts@open-artifacts
 In a session, `/plugin marketplace add openartifactsai/open-artifacts-claude-code` and
 `/plugin install open-artifacts@open-artifacts` do the same.
 
-Without network access to GitHub, download `open-artifacts-plugins.zip` from [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases),
+Without network access to GitHub, download `open-artifacts-claude-code.zip` from [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases),
 extract it to a permanent location and add that folder instead:
-`claude plugin marketplace add "/path/to/open-artifacts-plugins"`. To try the plugin in one session, run
-`claude --plugin-dir "/path/to/open-artifacts-plugins/claude-code"`.
+`claude plugin marketplace add "/path/to/open-artifacts-claude-code"`. To try the plugin in one session, run
+`claude --plugin-dir "/path/to/open-artifacts-claude-code/claude-code"`.
 
 ## Claude Desktop
 

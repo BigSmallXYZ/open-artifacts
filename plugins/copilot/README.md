@@ -32,10 +32,10 @@ copilot plugin install open-artifacts@open-artifacts
 In VS Code, clone the repository (`git clone --depth 1 https://github.com/openartifactsai/open-artifacts-copilot`), run
 **Chat: Install Plugin from Source** and select the cloned folder.
 
-Without network access to GitHub, download `open-artifacts-plugins.zip` from [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases)
+Without network access to GitHub, download `open-artifacts-copilot.zip` from [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases)
 and extract it to a permanent location. Add that folder as the marketplace instead
-(`copilot plugin marketplace add "/path/to/open-artifacts-plugins"`), or select its `copilot/` folder in VS Code. To
-try the plugin in one CLI session, run `copilot --plugin-dir "/path/to/open-artifacts-plugins/copilot"`.
+(`copilot plugin marketplace add "/path/to/open-artifacts-copilot"`), or select its `copilot/` folder in VS Code. To
+try the plugin in one CLI session, run `copilot --plugin-dir "/path/to/open-artifacts-copilot/copilot"`.
 
 ## VS Code local chat
 

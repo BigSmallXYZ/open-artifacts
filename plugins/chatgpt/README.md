@@ -3,11 +3,11 @@
 **ChatGPT desktop** can install the Codex plugin from its Plugins tab. Follow the [Codex installation and upgrade guide](../codex/README.md).
 
 **ChatGPT on the web** uses a connector that runs on your computer behind an HTTPS tunnel. With Node.js 22.18+
-installed, download `open-artifacts-plugins.zip` from [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases),
+installed, download `open-artifacts-chatgpt.zip` from [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases),
 extract it and run the connector.
 
 ```bash
-node "/path/to/open-artifacts-plugins/chatgpt/skills/open-artifacts/scripts/open-artifacts.mjs" chatgpt --workspace ~/Documents
+node "/path/to/open-artifacts-chatgpt/chatgpt/skills/open-artifacts/scripts/open-artifacts.mjs" chatgpt --workspace ~/Documents
 ```
 
 It prints a local address with a secret path, `http://127.0.0.1:4891/mcp/<secret>`. Then:
