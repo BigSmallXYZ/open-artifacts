@@ -17,12 +17,17 @@ import { useView } from '../state/view.ts';
 import { liveElementRect } from '../services/comments.ts';
 import { useLiveCamera } from '../services/camera-frame.ts';
 import { usePresence, type DesignPeer } from '../services/presence.ts';
+import { useAgent } from '../services/agent.ts';
 import { Tip } from '@openartifactsai/editor-kit/react';
+
+const NONE: string[] = [];
 
 /** Peers' pointers, selections and editing notes on the current page. */
 export function PresenceLayer(): ReactNode {
   const peers = usePresence((s) => s.peers);
   const agentWrote = usePresence((s) => s.agentWrote);
+  const working = useAgent((s) => (s.status.busy && !s.status.waitingForPerson ? s.workingOn : NONE));
+  const agentName = useAgent((s) => s.status.name);
   const page = useView((s) => s.page);
   const mode = useView((s) => s.mode);
   const layoutTick = useView((s) => s.layoutTick);
@@ -57,9 +62,13 @@ export function PresenceLayer(): ReactNode {
       const e = canvas.boards[path];
       if (e && here(e.page)) out.push({ key: `agent:${path}`, color: AGENT_COLOR, rect: e, label: uiText('Agent edited'), agent: true });
     }
+    for (const path of working) {
+      const e = canvas.boards[path];
+      if (e && here(e.page) && !agentWrote?.paths.includes(path)) out.push({ key: `agent-working:${path}`, color: AGENT_COLOR, rect: e, label: uiFormat`${agentName} is working`, agent: true });
+    }
     return out;
     // layoutTick: element boxes move as artboards re-render.
-  }, [peers, agentWrote, canvas, page, layoutTick]);
+  }, [peers, agentWrote, working, agentName, canvas, page, layoutTick]);
 
   const cursorsShown = useOthersCursors((s) => s.shown);
   const camera = useLiveCamera(mode === 'canvas' && (boxes.length > 0 || peers.some(peer => peer.cursor && here(peer.state?.page))));

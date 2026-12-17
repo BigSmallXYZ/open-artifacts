@@ -28,9 +28,17 @@ export const useAgent = create<{
   status: AgentStatus;
   /** The place the agent showed before this page heard from it (`null`: none; left out: no status yet). Not acted on. */
   shownBefore?: number | null;
+  /** The artboards selected here when the agent started working, shown as being worked on until it stops. */
+  workingOn: string[];
 }>()(() => ({
   status: { available: false, busy: false, name: uiText('Agent') },
+  workingOn: [],
 }));
+
+/** The artboards a selection is about: those selected, and those holding selected elements. */
+export function boardsOfSelection(selection: ReturnType<typeof useView.getState>['selection']): string[] {
+  return [...new Set([...selectedBoardsOf(selection), ...elementGroupsOf(selection).map((group) => group.board)])];
+}
 
 /** Template models by source, so labels do not re-parse on every change. */
 const modelCache = new Map<string, TemplateModel>();
@@ -140,7 +148,12 @@ export function startPresence(): void {
   publish();
 
   watchAgentStatus(agent, (status) =>
-    useAgent.setState((state) => ({ status, shownBefore: state.shownBefore === undefined ? (status.shows?.n ?? null) : state.shownBefore })),
+    useAgent.setState((state) => ({
+      status,
+      shownBefore: state.shownBefore === undefined ? (status.shows?.n ?? null) : state.shownBefore,
+      // Taken when the work starts: what the request sent from here was about.
+      workingOn: !status.busy ? [] : state.status.busy ? state.workingOn : boardsOfSelection(useView.getState().selection),
+    })),
   );
 }
 

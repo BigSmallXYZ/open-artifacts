@@ -4320,6 +4320,31 @@ class Component extends DCLogic { ${logic} }
       } finally { await page.close(); }
     });
 
+    // While the agent works, the artboards selected here when it started show as being worked on; the one it writes says so.
+    it('while the agent works, the artboard selected when it started is outlined as being worked on', T, async () => {
+      const { root, url } = await ctx.openNew('agent-working', (_ctx, root) => {
+        copyFixture('design', root);
+        withBoard(root, 'Second.dc.html', positionedBox('rgb(0, 0, 200)'));
+      });
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `document.querySelector('[data-board-title="Second.dc.html"]')`, settle: 800 });
+      const chips = `[...document.querySelectorAll('[data-presence-layer] [role=status]')].map(chip => ({ text: chip.innerText.trim(), x: new DOMMatrix(getComputedStyle(chip.parentElement).transform).m41 }))`;
+      try {
+        await clickOn(page, `document.querySelector('[data-board-title="Second.dc.html"]')`, 'Second artboard title');
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const file = path.join(root, BOARD);
+        fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('</x-dc>', '<p>From the agent</p></x-dc>'));
+        assert.ok(await page.waitFor(`${chips}.some(chip => chip.text === 'Agent is working')`, 10000), `the selected artboard is outlined while the agent works: ${JSON.stringify(await page.evaluate(chips))}`);
+        const shown = await page.evaluate(chips);
+        const working = shown.find(chip => chip.text === 'Agent is working');
+        const edited = shown.find(chip => chip.text === 'Agent edited');
+        assert.ok(edited, `the artboard it wrote says so: ${JSON.stringify(shown)}`);
+        assert.ok(working.x > edited.x, `the working outline is on the selected artboard, right of the one written: ${JSON.stringify(shown)}`);
+        assert.equal(shown.filter(chip => chip.text === 'Agent is working').length, 1, 'the written artboard is not also marked as being worked on');
+        assert.ok(await page.waitFor(`!${chips}.some(chip => chip.text === 'Agent is working')`, 20000), 'the outline goes when the agent stops');
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
     // Two artboards with a box each and a rectangle note: the start of the tests of a selection across files.
     const positionedBox = (color, extra = '') => `<x-dc><helmet><style>body{margin:0}</style></helmet><div style="position: relative; width: 880px; height: 560px"><div id="box" style="position: absolute; left: 100px; top: 100px; width: 160px; height: 80px; background-color: ${color}${extra}"></div></div></x-dc>`;
     const acrossFiles = (change = () => {}) => (_ctx, root) => {
