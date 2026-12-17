@@ -423,6 +423,7 @@ export class Site {
       importMaxBytes: CLOUDFLARE_IMPORT_MAX_BYTES,
       // The hub keeps who has a Link stream open.
       linkOnline: (userId) => this.hub.online(userId),
+      eventSocket: true,
       ...(this.pluginRegistry ? { pluginDescriptions: () => this.pluginRegistry!.describe() } : {}),
     };
   }

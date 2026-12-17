@@ -76,6 +76,8 @@ export interface AppServices {
    * never (a platform without Link).
    */
   linkOnline?(userId: string): boolean | Promise<boolean>;
+  /** The platform also serves `open-artifacts.events` as a WebSocket (the pages' boot says so). Left out: only the stream. */
+  eventSocket?: boolean;
   /**
    * Every plugin of the site's list, running or not (`GET /api/open-artifacts.admin.plugins`). Left out: the site
    * has no plugin list.

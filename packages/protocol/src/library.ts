@@ -1104,6 +1104,11 @@ export interface ShellCloud {
   /** What the host's plugins add to its pages (links, the site's brand); absent when they add nothing. */
   site?: CloudSiteUi;
   /**
+   * The site also takes `open-artifacts.events` as a WebSocket (each message an event as JSON, `ping` answered `pong`;
+   * see `link.ts`). Absent: only the stream.
+   */
+  eventSocket?: true;
+  /**
    * How a page's `sample` (and an editor's) is answered on this site: with the viewer's own API key, which this Shell
    * keeps in the browser and sends only to the endpoint the viewer entered. Absent: `sample` is not available here
    * (`OA_SAMPLE=off`, or a host that predates it).

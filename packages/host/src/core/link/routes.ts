@@ -11,7 +11,9 @@
  * sends the user's unacknowledged outbox rows after `?after=` (or `Last-Event-ID`), then each new row as it is
  * written. Rows are sent to every open stream of the user (two computers each get every event) and again on every
  * new connection until `ack` marks them. A wake row is first claimed (`claimOutbox`), so one an MCP call took is not
- * sent, and one a stream sent is no MCP call's.
+ * sent, and one a stream sent is no MCP call's. The delivery itself is `delivery.ts`; where the platform serves the same
+ * events over a WebSocket too (`services.eventSocket`), it does so before this route and `hello` says
+ * `features.eventSocket`.
  *
  * `import` takes a new id, or the id of an artifact the same person unpublished (in their trash): that one is
  * replaced, its folder, sharing, links, guests and pins gone. Any other id in use is a `conflict`.
@@ -29,12 +31,13 @@ import { fileInDefaultFolder } from '../default-filing.ts';
 import { renameArtifact } from '../titles.ts';
 import { invalidBearer, authenticate } from '../auth/session.ts';
 import { httpError, json, readBody, readJson, type BaseCtx, type Router } from '../http.ts';
-import type { AgentPrincipal, ArtifactRow, OutboxRecord } from '../types.ts';
+import type { AgentPrincipal, ArtifactRow } from '../types.ts';
 import { accountCapsOf, siteNameOf } from '../app/discovery.ts';
 import { changeShare, SHARE_BODY_BYTES, shareViewOf, type ShareCtx } from '../app/share.ts';
 import { emitEvent, eventBase, guards } from '../plugins/hooks.ts';
 import { linkDeviceRoutes, linkUserOf, type DeviceRateLimit } from './device.ts';
-import { LINK_AUTHOR, linkEventOf } from './outbox.ts';
+import { LinkDelivery, linkCursorOf } from './delivery.ts';
+import { LINK_AUTHOR } from './outbox.ts';
 import { linkFolderRoutes } from './folders.ts';
 import { linkTypeRoutes } from './types-routes.ts';
 import { LINK_JSON_BYTES, LINK_MAX_BODY_BYTES, LINK_MAX_FILE_BYTES, LINK_MAX_WRITES, LINK_SCOPE, LINK_SHARE_SCOPE, type LinkServices } from './services.ts';
@@ -66,16 +69,22 @@ function bearerRefused(message?: string): Response {
   return json(body, { status: 401, headers: { 'www-authenticate': message ? 'Bearer' : challenge } });
 }
 
+/** The Link token's principal a request carries, or the answer that refuses it. Throws for a token without the `link` scope. */
+export async function linkAgentOf(request: Request, ctx: BaseCtx): Promise<AgentPrincipal | Response> {
+  if (!request.headers.has('authorization')) return bearerRefused('Link routes need Authorization: Bearer <access token>.');
+  const auth = await authenticate(request, ctx, { agents: true });
+  if (auth.principal.kind !== 'agent') return bearerRefused();
+  if (!auth.principal.scopes.includes(LINK_SCOPE)) {
+    throw httpError('not_granted', 'This token is not a Link token (it lacks the "link" scope).', { status: 403, fix: 'Sign in with open-artifacts link.' });
+  }
+  return auth.principal;
+}
+
 /** A route that needs a Link token (see the module comment). */
 function withAgent<C extends BaseCtx>(handler: AgentHandler<C>): (request: Request, ctx: C & { params: Record<string, string> }) => Promise<Response> {
   return async (request, ctx) => {
-    if (!request.headers.has('authorization')) return bearerRefused('Link routes need Authorization: Bearer <access token>.');
-    const auth = await authenticate(request, ctx, { agents: true });
-    if (auth.principal.kind !== 'agent') return bearerRefused();
-    if (!auth.principal.scopes.includes(LINK_SCOPE)) {
-      throw httpError('not_granted', 'This token is not a Link token (it lacks the "link" scope).', { status: 403, fix: 'Sign in with open-artifacts link.' });
-    }
-    return handler(request, ctx, auth.principal);
+    const agent = await linkAgentOf(request, ctx);
+    return agent instanceof Response ? agent : handler(request, ctx, agent);
   };
 }
 
@@ -127,6 +136,7 @@ export function linkApiRoutes<C extends BaseCtx>(router: Router<C>, services: Li
         ...(services.pages ? { pages: 1 as const } : {}),
         ...(services.siteTypes ? { types: 1 as const } : {}),
         ...(services.share ? { share: 1 as const, folders: 1 as const } : {}),
+        ...(services.eventSocket ? { eventSocket: 1 as const } : {}),
       };
       const capabilities = await accountCapsOf(ctx, agent);
       const hello: LinkHello = {
@@ -436,21 +446,17 @@ export function linkApiRoutes<C extends BaseCtx>(router: Router<C>, services: Li
     route(LINK_ROUTES.events),
     withAgent<C>(async (request, ctx, agent) => {
       const userId = agent.user.id;
-      const cursorText = new URL(request.url).searchParams.get('after') ?? request.headers.get('last-event-id') ?? '';
-      let cursor = /^\d{1,15}$/.test(cursorText.trim()) ? Number(cursorText.trim()) : 0;
-      // A message never sent behind the cursor (a site before `outbox.seq` handed its id out again): start before it.
-      // Rows sent and not acknowledged in between go again, as on any reconnect.
-      const unsent = cursor > 0 ? await ctx.catalog.firstUnsentOutbox(userId, cursor) : undefined;
-      if (unsent !== undefined) cursor = unsent - 1;
+      const cursor = await linkCursorOf(request, ctx.catalog, userId);
       const encoder = new TextEncoder();
       let closed = false;
       let off: (() => void) | null = null;
       let timer: ReturnType<typeof setInterval> | null = null;
-      let queue = Promise.resolve();
+      let delivery: LinkDelivery | null = null;
 
       const finish = (): void => {
         if (closed) return;
         closed = true;
+        delivery?.close();
         off?.();
         if (timer) clearInterval(timer);
         services.presence.disconnected(userId);
@@ -476,47 +482,22 @@ export function linkApiRoutes<C extends BaseCtx>(router: Router<C>, services: Li
               return false;
             }
           };
-          /** Sends rows in order; the cursor moves past them only when `advance`. */
-          const deliver = async (rows: readonly OutboxRecord[], advance: boolean): Promise<void> => {
-            const sent: number[] = [];
-            for (const row of rows) {
-              if (closed) break;
-              if (advance) cursor = row.id;
-              const event = linkEventOf(row);
-              if (!event) continue;
-              // A wake goes to a Link or to an MCP call, never both: take it first (the same atomic claim).
-              if (row.kind === 'wake' && !(await ctx.catalog.claimOutbox(row.id, userId, 'link'))) continue;
-              if (send(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`)) sent.push(row.id);
-            }
-            await ctx.catalog.markOutboxDelivered(sent);
-          };
-          /**
-           * Sends every row after the cursor, a page at a time, and first any row behind it that was never sent: two
-           * messages queued at once can be written in the other order than their ids, so a stream that already sent
-           * the later one has its cursor past the earlier one when that row arrives.
-           */
-          const pump = (): void => {
-            queue = queue
-              .then(async () => {
-                if (cursor > 0 && !closed) await deliver(await ctx.catalog.listUnsentOutbox(userId, cursor, 100), false);
-                for (;;) {
-                  if (closed) return;
-                  const rows = await ctx.catalog.listOutbox(userId, cursor, 100);
-                  await deliver(rows, true);
-                  if (rows.length < 100) return;
-                }
-              })
-              .catch((error: unknown) => ctx.log(`link events: ${error instanceof Error ? error.message : String(error)}`));
-          };
+          const rows = (delivery = new LinkDelivery({
+            catalog: ctx.catalog,
+            userId,
+            cursor,
+            send: (event) => send(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`),
+            log: (line) => ctx.log(line),
+          }));
           services.presence.connected(userId);
           off = services.events.on('outbox', (payload) => {
-            if (payload.userId === userId) pump();
+            if (payload.userId === userId) void rows.pump();
           });
           timer = setInterval(() => send(': ping\n\n'), LINK_HEARTBEAT_MS);
           request.signal.addEventListener('abort', close, { once: true });
           send(': hello\n\n');
           if (request.signal.aborted) close();
-          else pump();
+          else void rows.pump();
         },
         cancel() {
           finish();

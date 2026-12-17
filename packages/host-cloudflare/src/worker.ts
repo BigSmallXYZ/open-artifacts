@@ -21,6 +21,7 @@ import type { ExecutionContext, ProductEnv } from './bindings.ts';
 import { parseCloudflareConfig, parseRoomTimings, stringVars } from './config.ts';
 import { d1Driver, ensureMigrated, type D1Driver } from './d1.ts';
 import { HubClient, SiteHub, type HubStorage } from './hub.ts';
+import type { HubSocketState } from './hub-sockets.ts';
 import { handleRoomCall, isRoomCall, RoomClient } from './room-calls.ts';
 import { createProductRoomHost, type ProductRoomHost } from './room-host.ts';
 import { ArtifactRoom, type RoomState } from './room.ts';
@@ -149,7 +150,7 @@ export class SiteHubObject {
   readonly #hub: SiteHub | null = null;
   readonly #error: Error | null = null;
 
-  constructor(state: { storage: HubStorage }, env: ProductEnv) {
+  constructor(state: { storage: HubStorage } & HubSocketState, env: ProductEnv) {
     const parsed = configOrError(env);
     if ('error' in parsed) {
       this.#error = parsed.error;
@@ -180,7 +181,21 @@ export class SiteHubObject {
       notifyType: (id, type) => new RoomClient(env.ROOMS.get(env.ROOMS.idFromName(id)), id).typeChanged(type),
       // The live rooms, the refresh queue and webhook delivery's due time, worked by the alarm below.
       storage: state.storage,
+      // Linked computers' and browsers' event sockets, which the hub hibernates with (`hub-sockets.ts`).
+      sockets: state,
     });
+  }
+
+  // The WebSocket Hibernation API's handlers. The sockets only carry events out: a client's `ping` is answered by the
+  // platform without waking the object, and nothing else it says means anything.
+  webSocketMessage(): void {}
+
+  webSocketClose(ws: unknown): void {
+    this.#hub?.socketClosed(ws);
+  }
+
+  webSocketError(ws: unknown): void {
+    this.#hub?.socketClosed(ws);
   }
 
   /** The hub's alarm: the refresh queue and MCP webhook delivery (`hub.ts`). */

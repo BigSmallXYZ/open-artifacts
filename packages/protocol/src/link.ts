@@ -32,6 +32,12 @@
  *   the redelivery. Every open stream of the person gets every event (two computers each hear it), and the person's
  *   agent counts as online while at least one stream is open. Frames are `id: <n>` + `data: <json>`; comment lines
  *   (`: hello`, `: ping` about every 25 s) keep the stream open and carry nothing.
+ * - On a host whose `hello` says `features.eventSocket`, `link.events` also takes a WebSocket handshake (the same
+ *   address, `?after=` and `Authorization` header): every text message is then one event as JSON. The daemon sends
+ *   {@link EVENT_SOCKET_PING} every {@link EVENT_SOCKET_PING_MS} and hears {@link EVENT_SOCKET_PONG}; a host may count
+ *   a socket it has not heard for three of those as gone. Closed with {@link EVENT_SOCKET_REVOKED}, the token no
+ *   longer has the person's events. Such a host can let go of its memory between events, which a stream never allows;
+ *   the stream stays for daemons that do not know the socket and networks that do not pass one.
  * - Changes the Link made itself (`link.files` pushes, `link.import`, `link.unpublish`, `db` writes through
  *   `link.call`) are not sent back on `link.events`. So a daemon that forwards a write with `link.call` syncs once
  *   the call is answered, to bring the result home (it is the agent's own change, not a person's edit).
@@ -103,6 +109,15 @@ import type { ArtifactRequest, RequestState, WakeRequestItem, WakeThread } from 
 
 /** What every Link route's path starts with. */
 export const LINK_API_PREFIX = '/api/open-artifacts.link.';
+
+/** What the client of an event socket (`link.events`, or the Library's events on a site) sends to keep it open. */
+export const EVENT_SOCKET_PING = 'ping';
+/** The host's answer to {@link EVENT_SOCKET_PING}. */
+export const EVENT_SOCKET_PONG = 'pong';
+/** How often the client sends it, ms. */
+export const EVENT_SOCKET_PING_MS = 25_000;
+/** The close code of an event socket whose token was revoked, or whose person may no longer sign in. */
+export const EVENT_SOCKET_REVOKED = 4401;
 
 /** Link API route names, after {@link LINK_API_PREFIX}. */
 export const LINK_ROUTES = {
@@ -485,8 +500,9 @@ export interface LinkHello {
    * {@link LINK_SHARE_SCOPE} scope too ({@link LinkHello.scopes}).
    * `folders: 1`: {@link LINK_FOLDER_ROUTES} (library folders shared from the computer); how the site takes them is its
    * `live.folders` (`SyncCaps.folders`, in its discovery document or {@link capabilities}).
+   * `eventSocket: 1`: {@link LINK_ROUTES.events} also takes a WebSocket handshake (see the module comment).
    */
-  features?: { pages?: 1; types?: 1; requests?: 1; share?: 1; folders?: 1 };
+  features?: { pages?: 1; types?: 1; requests?: 1; share?: 1; folders?: 1; eventSocket?: 1 };
   /** With `features.types`: who may publish a type ({@link TypesPublishPolicy}). */
   typesPublish?: TypesPublishPolicy;
   /**

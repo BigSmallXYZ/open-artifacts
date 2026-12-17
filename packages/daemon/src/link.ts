@@ -88,7 +88,6 @@ import {
   linkToken,
   parseLinkEvent,
   pollDeviceToken,
-  readSse,
   remoteErrorCode,
   remoteNameFor,
   tokenFields,
@@ -2034,7 +2033,7 @@ export class LinkHub {
 
   // ---- events --------------------------------------------------------------------------------------------------------
 
-  /** Opens (or keeps) the remote's event stream. */
+  /** Opens (or keeps) the remote's event stream (`LinkClient.events`: a WebSocket where the site takes one). */
   connect(name: string): void {
     if (this.closed) return;
     const have = this.streams.get(name);
@@ -2054,7 +2053,7 @@ export class LinkHub {
           stream.lastCode = 'signed_out';
           break;
         }
-        const response = await client.events(this.remotes.get(name)?.lastEventId ?? null, signal);
+        const events = await client.events(this.remotes.get(name)?.lastEventId ?? null, signal);
         // A site that came back may be a newer one: what it offers is asked again. And it is told where what it sent
         // stands now: a change it could not be told of while it was away, or before this daemon restarted, is not lost
         // (the site changes nothing for a state it has already).
@@ -2068,7 +2067,7 @@ export class LinkHub {
         for (const [id, state] of this.syncs) {
           if ((state.lastCode === 'unreachable' || state.lastCode === 'signed_out') && this.o.store.get(id)?.remote?.name === name) void this.syncNow(id);
         }
-        for await (const sse of readSse(response.body!)) {
+        for await (const sse of events) {
           const event = parseLinkEvent(sse);
           if (event) await this.handleEvent(name, event);
           else this.o.log(`link: ${name}: an event that is not a Link event: ${sse.data.slice(0, 200)}`);

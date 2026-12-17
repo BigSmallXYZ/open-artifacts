@@ -1457,6 +1457,11 @@ suite becomes a source and the first dialog has none.
 - One artifact of each built-in type, each with a WebSocket open and left alone for 60 s: every object hibernates and sends its page nothing (a Sheet's used to send the time every minute, from a timer that kept it in memory).
 - After the last page leaves, the artifact closes within `OA_ROOM_IDLE_CLOSE_MS` and stops every timer; a request opens it again with the write made before. A page is closed in a `finally`, so one failed case does not leave a connection that the next case counts.
 
+**Cloudflare: the site hub hibernates with people connected** (`cloudflare-hub.test.mjs`; `wrangler dev` with `OA_DEBUG_STATS=1`; its second case needs Chrome)
+
+- A real daemon, linked, and nothing else for 60 s: the hub's stats then come from a new instance (`hub.instance`) with the daemon's socket kept; its person's agent still reads as online; a request sent then reaches the session once.
+- The same with the artifact's page and the library open in Chrome: no event stream is open, the hub hibernates, and a new title then shows in both without a reload.
+
 **Cloudflare: pages connected while the object hibernates** (`cloudflare-hibernation.test.mjs`, no browser; `wrangler dev` with `OA_DEBUG_STATS=1`)
 
 - (i) A whiteboard shared by name; the owner's and the editor's WebSockets open; the object hibernates and a new instance takes both over. Removing the editor closes their socket (1000) at once, from that same instance; their write is refused; the owner's socket stays open and hears a write.

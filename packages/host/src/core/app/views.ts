@@ -143,6 +143,7 @@ function cloudAccount(ctx: AppCtx, principal: Principal, returnTo: string): Omit
     signInUrl: `${ctx.config.appOrigin}${SIGN_IN_PATH}?${new URLSearchParams({ return_to: returnTo })}`,
     signOutUrl: `${ctx.config.appOrigin}${SIGN_OUT_PATH}`,
     ...(site ? { site } : {}),
+    ...(ctx.eventSocket ? { eventSocket: true } : {}),
     ...siteSample(ctx.config.sample),
   };
 }

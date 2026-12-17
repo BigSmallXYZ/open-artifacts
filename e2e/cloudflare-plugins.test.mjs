@@ -7,7 +7,8 @@
 // e-mail header and the shared secret to every request, and the site rechecks its session against them.
 // Over HTTP: `header-auth` signs in whoever sends the e-mail header with the shared secret (and nobody without it);
 // a session holds only while the proxy says the same person; the admin API lists the plugins for a site admin; `static-groups` makes Bob an editor of Ann's artifact (the site's
-// isolate); the guard refuses the archive with its sentence.
+// isolate); the guard refuses the archive with its sentence. `http-authz` asks a permission service of this test for
+// Cat: when the service takes her role back after the site hub has hibernated, her open page is cut off at once.
 // In Chrome (skipped with E2E_BROWSER=0): Bob opens Ann's artifact; the framed page's session, answered by the
 // artifact's own Durable Object (another isolate, with its own copy of the plugins), says editor, and his edit is
 // taken.
@@ -15,13 +16,14 @@
 // Skipped (with the reason) when deploy/cloudflare has no node_modules.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch } from './lib/browser.mjs';
 import { buildSeparateWorkers, DEPLOY, freePort, startWrangler, wranglerMissing, zipFolder } from './lib/cloudflare.mjs';
 import { abilities } from './lib/host-page.mjs';
-import { requestWithHost } from './lib/http.mjs';
+import { requestWithHost, until } from './lib/http.mjs';
 import { startSignInProxy } from './lib/proxy.mjs';
 import { browserOff, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
@@ -34,6 +36,7 @@ const SECRET = randomBytes(24).toString('hex');
 const REFUSAL = 'Downloads are turned off on this site; ask an administrator.';
 const ANN = 'ann@corp.example';
 const BOB = 'bob@corp.example';
+const CAT = 'cat@corp.example';
 const IGNORE = [/favicon\.ico/];
 const DRAWN = "location.hostname.endsWith('.content.localhost') && document.getElementById('root')?.childElementCount > 0";
 
@@ -73,10 +76,19 @@ describe('cloudflare: host plugins bundled into the Worker, under wrangler dev',
     ctx.port = await freePort();
     ctx.workerPort = await freePort();
     ctx.app = `http://localhost:${ctx.port}`;
+    // The permission service: a role for those it knows, and nothing to say of the others.
+    ctx.roles = new Map();
+    ctx.service = http.createServer(async (req, res) => {
+      const { user } = JSON.parse((await req.toArray()).join(''));
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(ctx.roles.has(user.email) ? { role: ctx.roles.get(user.email) } : {}));
+    });
+    await new Promise(resolve => ctx.service.listen(0, '127.0.0.1', resolve));
     const list = [
       { use: 'header-auth', config: { secret: { env: 'PROXY_SECRET' } } },
       { use: 'static-groups', config: { groups: { design: BOB }, roles: { design: `editor:${ANN}` } } },
       { use: 'no-export' },
+      { use: 'http-authz', config: { url: `http://127.0.0.1:${ctx.service.address().port}/`, secret: { env: 'AUTHZ_SECRET' } } },
     ];
     ctx.proxy = await startSignInProxy(ctx.port, ctx.workerPort, SECRET);
     ctx.server = await startWrangler({
@@ -93,6 +105,8 @@ describe('cloudflare: host plugins bundled into the Worker, under wrangler dev',
         OA_SIGNUP: 'open',
         OA_PLUGINS: JSON.stringify(list),
         PROXY_SECRET: SECRET,
+        AUTHZ_SECRET: SECRET,
+        OA_DEBUG_STATS: '1',
       },
       ready: async origin => (await fetch(`${origin}/__open-artifacts/health`)).status === 200,
     });
@@ -106,6 +120,7 @@ describe('cloudflare: host plugins bundled into the Worker, under wrangler dev',
     await ctx.browser?.close();
     await ctx.server?.stop();
     ctx.proxy?.close();
+    ctx.service?.close();
     fs.rmSync(DIST, { recursive: true, force: true });
     removeTmp();
   });
@@ -133,7 +148,7 @@ describe('cloudflare: host plugins bundled into the Worker, under wrangler dev',
     assert.equal(plugins.status, 200);
     const text = await plugins.text();
     assert.ok(!text.includes(SECRET));
-    assert.deepEqual(JSON.parse(text).plugins.map(p => p.id), ['header-auth', 'static-groups', 'no-export']);
+    assert.deepEqual(JSON.parse(text).plugins.map(p => p.id), ['header-auth', 'static-groups', 'no-export', 'http-authz']);
     assert.equal((await as(BOB, '/api/open-artifacts.admin.plugins')).status, 403);
   });
 
@@ -144,6 +159,35 @@ describe('cloudflare: host plugins bundled into the Worker, under wrangler dev',
     const archive = await as(ANN, `/api/open-artifacts.artifact.archive?id=${ctx.artifact.id}`);
     assert.equal(archive.status, 403);
     assert.deepEqual(await archive.json(), { code: 'not_granted', message: REFUSAL });
+  });
+
+  it('a role the permission service takes back while the site hub is asleep closes the open page', T, async t => {
+    ctx.roles.set(CAT, 'editor');
+    assert.equal((await signIn(CAT)).principal.email, CAT);
+    const boot = await as(CAT, `/api/open-artifacts.artifacts.boot?id=${ctx.artifact.id}`);
+    assert.equal(boot.status, 200, await boot.clone().text());
+    const ws = new WebSocket(`${(await boot.json()).pageUrl.replace(/^http/, 'ws')}_api/events?client=cat`);
+    const closed = new Promise(resolve => ws.addEventListener('close', resolve, { once: true }));
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', resolve, { once: true });
+      ws.addEventListener('error', () => reject(new Error('the page did not connect')), { once: true });
+    });
+    const hub = async () => (await (await fetch(`${ctx.app}/__open-artifacts/stats`)).json()).hub.instance;
+    const before = await hub();
+    let slept = false;
+    for (let i = 0; i < 4 && !slept; i++) {
+      await new Promise(resolve => setTimeout(resolve, 20_000));
+      slept = (await hub()) !== before;
+    }
+    if (!slept) return t.skip('the hub did not hibernate here');
+    assert.equal(ws.readyState, WebSocket.OPEN);
+    ctx.roles.set(CAT, null);
+    const body = '{}';
+    const told = await fetch(`${ctx.app}/plugins/http-authz/invalidate`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-oa-signature': `sha256=${createHmac('sha256', SECRET).update(body).digest('hex')}` }, body });
+    assert.equal(told.status, 200, await told.clone().text());
+    assert.ok(await until(() => ws.readyState !== WebSocket.OPEN, 5000, 50), 'her page is still connected 5 s after');
+    await Promise.race([closed, new Promise(resolve => setTimeout(resolve, 1000))]);
+    ws.close();
   });
 
   it("inside the artifact's room, Bob's framed page is an editor's: its session says so and his edit is taken", { ...T, skip: browserSkip() }, async () => {

@@ -62,7 +62,9 @@ import {
 } from '@openartifactsai/protocol';
 import { BOOT_TIMEOUT_MS } from '../shell/preboot.ts';
 import type { CloudInfo, ConnectStart, ConnectWait, PublishResult, RemoteInfo, RemotesAnswer } from './publish.ts';
-import { pageStreamEnv, sharedStream, type StreamEnv } from './shared-events.ts';
+import { siteTakesEventSocket } from './cloud.ts';
+import { pageStreamEnv, sharedStream, type SourceLike, type StreamEnv } from './shared-events.ts';
+import { openEvents, socketUrlOf } from './socket-source.ts';
 
 /** A failed Library API call: the daemon's `{ code, message, fix? }` and the HTTP status. */
 export class ApiError extends Error {
@@ -562,7 +564,7 @@ export type EventSourceLike = new (url: string) => {
 
 /** Where {@link listenLibraryStream} listens, and how; tests pass fakes. */
 export interface LibraryStreamOptions {
-  /** The stream's address; the daemon's `/api/open-artifacts.events` by default. */
+  /** The stream's address; by default the daemon's `/api/open-artifacts.events`, or a site's socket where it takes one. */
   url?: string;
   /** A stream of this page's own, from this constructor. */
   EventSource?: EventSourceLike;
@@ -580,17 +582,16 @@ export interface LibraryStreamOptions {
  * connections to the daemon; a given `EventSource`, or a browser with neither, gets a stream of its own.
  */
 export function listenLibraryStream(onData: (data: string) => void, options: LibraryStreamOptions = {}): (() => void) | null {
-  const url = options.url ?? api.eventsUrl;
+  const url = options.url ?? (siteTakesEventSocket() ? socketUrlOf(api.eventsUrl) : api.eventsUrl);
   const env = options.shared !== undefined ? options.shared : options.EventSource ? null : pageStreamEnv();
   if (env) return sharedStream(url, env).listen(onData);
-  const Source = options.EventSource ?? (typeof EventSource === 'undefined' ? null : (EventSource as unknown as EventSourceLike));
-  if (!Source) return null;
-  let source: InstanceType<EventSourceLike>;
+  let source: InstanceType<EventSourceLike> | SourceLike | null;
   try {
-    source = new Source(url);
+    source = options.EventSource ? new options.EventSource(url) : openEvents(url);
   } catch {
     return null;
   }
+  if (!source) return null;
   source.onopen = () => onData('');
   source.onmessage = (message) => onData(message.data);
   if (options.onError) source.onerror = () => options.onError?.();

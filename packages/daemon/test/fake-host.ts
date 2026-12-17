@@ -27,6 +27,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
+import { acceptWebSocket, type WebSocketConnection } from '@openartifactsai/server-sdk/ws';
 import type { CloudMember, GeneralAccess, LinkArtifact, LinkEvent, LinkFile, LinkWrite, LinkWriteResult, ShareGuest, ShareRole, ShareView } from '@openartifactsai/protocol';
 import { parseTitleFrom, TITLE_FROM, valueAtPointer } from '../../type-server/src/title.ts';
 import { readZip } from '../../type-server/src/unzip.ts';
@@ -211,6 +213,13 @@ export class FakeHost {
   private readonly filedByComputer = new Set<string>();
   /** `link.unpublish` answers 500 this many more times. */
   failUnpublish = 0;
+  /** Takes `link.events` as a WebSocket: `hello` says `features.eventSocket`. */
+  eventSocket = false;
+  /** Handshakes of it refused this many more times (500). */
+  failSockets = 0;
+  /** Handshakes of it seen, refused ones too. */
+  handshakes = 0;
+  private readonly eventSockets = new Set<WebSocketConnection>();
   private serial = 0;
 
   /** Listens on a free port of 127.0.0.1. */
@@ -224,6 +233,7 @@ export class FakeHost {
       this.sockets.add(socket);
       socket.on('close', () => this.sockets.delete(socket));
     });
+    this.server.on('upgrade', (req, socket, head) => this.upgrade(req, socket, head));
     await new Promise<void>((done) => this.server!.listen(0, '127.0.0.1', done));
     this.url = `http://127.0.0.1:${(this.server!.address() as { port: number }).port}`;
     return this;
@@ -247,6 +257,36 @@ export class FakeHost {
   dropStreams(): void {
     for (const res of this.streams) res.destroy();
     this.streams.clear();
+    for (const socket of this.eventSockets) socket.close();
+  }
+
+  /** Open event sockets. */
+  get socketCount(): number {
+    return this.eventSockets.size;
+  }
+
+  /** The handshake of `link.events` over a WebSocket. */
+  private upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+    const url = new URL(req.url ?? '/', this.url);
+    const token = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ''))?.[1];
+    this.handshakes++;
+    if (!this.eventSocket || !url.pathname.endsWith('link.events') || this.failSockets > 0) {
+      this.failSockets = Math.max(0, this.failSockets - 1);
+      socket.end('HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    if (!token || (this.accessTokens.get(token) ?? 0) <= Date.now()) {
+      socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    const connection = acceptWebSocket(req, socket, head);
+    if (!connection) return;
+    this.eventSockets.add(connection);
+    connection.handlers = { message: (text) => void (text === 'ping' && connection.sendText('pong')), close: () => this.eventSockets.delete(connection) };
+    const after = url.searchParams.get('after');
+    this.connects.push(after);
+    const from = after ? this.events.findIndex((e) => e.id === after) + 1 : 0;
+    for (const event of this.events.slice(from)) if (!this.acked.has(event.id)) connection.sendText(JSON.stringify(event));
   }
 
   /** Open event streams. */
@@ -275,6 +315,7 @@ export class FakeHost {
     const full = { ...event, id: event.id ?? `ev_${String(++this.serial).padStart(4, '0')}` } as LinkEvent;
     this.events.push(full);
     for (const res of this.streams) this.send(res, full);
+    for (const socket of this.eventSockets) socket.sendText(JSON.stringify(full));
     return full;
   }
 
@@ -610,7 +651,7 @@ export class FakeHost {
           version: '0.12.3',
           user: this.user,
           limits: { maxBodyBytes: 50 << 20, maxFileBytes: 20 << 20 },
-          ...(this.pages || this.follows || this.share ? { features: { ...(this.pages ? { pages: 1 } : {}), ...(this.follows ? { requests: 1 } : {}), ...(this.share ? { share: 1 } : {}), ...(this.share && this.folders ? { folders: 1 } : {}) } } : {}),
+          ...(this.pages || this.follows || this.share || this.eventSocket ? { features: { ...(this.eventSocket ? { eventSocket: 1 } : {}), ...(this.pages ? { pages: 1 } : {}), ...(this.follows ? { requests: 1 } : {}), ...(this.share ? { share: 1 } : {}), ...(this.share && this.folders ? { folders: 1 } : {}) } } : {}),
           ...(this.helloCapabilities() ? { capabilities: this.helloCapabilities() } : {}),
           ...(this.siteName ? { site: { name: this.siteName } } : {}),
           scopes: this.scopes.get(bearer) ?? ['link'],

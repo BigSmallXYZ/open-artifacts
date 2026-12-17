@@ -54,6 +54,15 @@ export const HOME_BOOT_GLOBAL = '__OPEN_ARTIFACTS_HOME__';
 /** The placeholder in the home page's `index.html` the host replaces with a {@link HomeBoot} as JSON. */
 export const HOME_BOOT_PLACEHOLDER = '/*__OPEN_ARTIFACTS_HOME__*/null';
 
+/**
+ * Whether the site that served this page also takes its events over a WebSocket ({@link ShellCloud.eventSocket}), from
+ * the boot it inlined in the Shell's page or the home page.
+ */
+export function siteTakesEventSocket(page: unknown = globalThis): boolean {
+  const globals = page as { __OPEN_ARTIFACTS_BOOT__?: ShellBoot | null; [HOME_BOOT_GLOBAL]?: HomeBoot | null };
+  return (globals.__OPEN_ARTIFACTS_BOOT__ ?? globals[HOME_BOOT_GLOBAL])?.cloud?.eventSocket === true;
+}
+
 /** A boot (the Shell's or the home page's) that a cloud host served. */
 export function isCloud<B extends { cloud?: unknown }>(boot: B | null | undefined): boot is B & { cloud: NonNullable<B['cloud']> } {
   return !!boot?.cloud;

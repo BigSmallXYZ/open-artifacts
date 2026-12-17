@@ -18,7 +18,13 @@
  * origin and ends it with the last page, so no page has to be elected and no
  * timer keeps a claim alive. Where there is no worker, or it cannot start, or
  * it has no `EventSource`, each page keeps a stream of its own.
+ *
+ * On a site that takes a WebSocket for its events, the stream's address says so
+ * and what holds it opens a socket instead (socket-source.ts). The sharing is
+ * the same.
  */
+
+import { openEvents } from './socket-source.ts';
 
 /** The parts of `EventSource` used here. */
 export interface SourceLike {
@@ -54,7 +60,7 @@ export function browserEnv(): SharedStreamEnv | null {
   const locks = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { locks?: LocksLike }).locks;
   if (!locks || typeof BroadcastChannel === 'undefined' || typeof EventSource === 'undefined') return null;
   return {
-    openSource: (url) => new EventSource(url) as unknown as SourceLike,
+    openSource: (url) => openEvents(url)!,
     openChannel: (name) => new BroadcastChannel(name) as unknown as ChannelLike,
     locks,
   };
@@ -358,7 +364,7 @@ export function workerEnv(): WorkerStreamEnv | null {
         return null;
       }
     },
-    openSource: (url) => new EventSource(url) as unknown as SourceLike,
+    openSource: (url) => openEvents(url)!,
     lifecycle(hide, show) {
       addEventListener('pagehide', hide);
       addEventListener('pageshow', (event) => {

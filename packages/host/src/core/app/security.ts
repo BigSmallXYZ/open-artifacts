@@ -63,6 +63,8 @@ export function isPotentiallyTrustworthyOrigin(origin: string): boolean {
  * ({@link isPotentiallyTrustworthyOrigin}), `Origin-Agent-Cluster: ?1`.
  */
 export function withAppHeaders(response: Response, config: Pick<HostConfig, 'appOrigin'>): Response {
+  // A WebSocket's handshake (a platform's event socket) is the platform's answer: it cannot be made again.
+  if (response.status === 101) return response;
   // Headers of a fetched answer (the archive) cannot be changed: copy the answer.
   const headers = new Headers(response.headers);
   if (!headers.has('content-security-policy')) headers.set('content-security-policy', PLAIN_CSP);
