@@ -27,7 +27,8 @@ import { remoteCanvasChanged } from './follow.ts';
 import { lostTextEdits } from './text-edit.ts';
 import type { BoardOp } from '../lib/ops.ts';
 import { saveProblem } from './recovery.ts';
-import { noteRemoteChange } from './remote-changes.ts';
+import { noteBoardChangedElsewhere, noteCanvasChangedElsewhere, noteRemoteChange } from './remote-changes.ts';
+import { awaitingAnswer, onFileChangedAnswer, resetFileChanged, takeAnswer, waitForAnswer } from './file-changed.ts';
 
 /** Delay between the last change and the save, ms. */
 const SAVE_DELAY = 600;
@@ -103,12 +104,14 @@ export async function loadProject(loaded?: () => void): Promise<void> {
       item: (path) => (path.endsWith('.dc.html') ? projectPath(path) : undefined),
     });
     const canvas = files[CANVAS_PATH];
+    resetFileChanged();
     store.load({ title, readOnly: !canEdit, canvas: { text: canvas?.text ?? null, hash: canvas?.hash ?? null }, boards });
   } catch (error) {
     store.fail(error instanceof Error ? error.message : String(error));
     return;
   }
   if (useDocument.getState().status === 'ready') loaded?.();
+  onFileChangedAnswer((board, hash) => void sync.applyRemote({ [artifactPath(board)]: hash }, { force: true }));
   sync.start();
 }
 
@@ -152,6 +155,8 @@ function collect(): { batch: PublishBatch; sent: SentBatch } {
   }
   for (const [path, board] of Object.entries(state.boards)) {
     if (!boardNeedsWrite(state, path, board) || board.source === null) continue;
+    // Changed elsewhere and not yet answered: saving now would only conflict again.
+    if (awaitingAnswer(path)) continue;
     // A deleted artboard is only written again once it is back on the canvas.
     if (state.trash.includes(path) && !(path in state.canvas.boards)) continue;
     batch[artifactPath(path)] = { content: board.source, ifMatch: board.hash };
@@ -166,7 +171,7 @@ function collect(): { batch: PublishBatch; sent: SentBatch } {
 }
 
 /** How one changed file of the project is taken. */
-function remoteFile(path: string, _hash: string | null, run: RemoteRun): RemoteFile | undefined {
+function remoteFile(path: string, hash: string | null, run: RemoteRun): RemoteFile | undefined {
   const project = projectPath(path);
   if (!project) return undefined;
   const state = useDocument.getState();
@@ -174,7 +179,9 @@ function remoteFile(path: string, _hash: string | null, run: RemoteRun): RemoteF
     return {
       hash: state.canvasHash,
       apply(text, hash) {
+        const before = Object.keys(useDocument.getState().canvas.boards);
         useDocument.getState().remoteCanvas(text, hash);
+        noteCanvasChangedElsewhere(before);
         remoteCanvasChanged();
         noteRemoteChange();
       },
@@ -184,8 +191,11 @@ function remoteFile(path: string, _hash: string | null, run: RemoteRun): RemoteF
   return {
     hash: state.boards[project]?.hash,
     held: run.textEdit?.board === project,
+    waitForInput: () => hash !== null && waitForAnswer(project, hash, useDocument.getState().boards[project]?.pending.length ?? 0),
     apply(text, hash) {
-      useDocument.getState().remoteBoard(project, text, text === null ? null : hash, (ops) => run.lost.push({ board: project, ops }));
+      const ours = takeAnswer(project) === 'reload' ? 'discard' : 'keep';
+      useDocument.getState().remoteBoard(project, text, text === null ? null : hash, (ops) => run.lost.push({ board: project, ops }), ours);
+      if (text !== null) noteBoardChangedElsewhere(project);
       noteRemoteChange();
     },
   };

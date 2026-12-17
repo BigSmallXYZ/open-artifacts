@@ -3,6 +3,7 @@
  * artboard.
  */
 
+import { REDUCED_MOTION_STYLE } from './reduced-motion.ts';
 import { attributeValue, parseDcDocument, parseTemplate, SUPPORT_SCRIPT_TAG, supportScriptTag, escapeAttribute, escapeText } from '@openartifactsai/dc';
 
 /** URLs the frame document needs. */
@@ -47,7 +48,7 @@ export function componentFiles(source: string): string[] {
  * frames keep scrolling.
  */
 export function frameDocument(path: string, source: string, urls: FrameUrls, options: { canvas?: boolean } = {}): string {
-  const base = `<base href="${escapeAttribute(new URL(dirOf(path), urls.project).toString())}">${options.canvas ? CANVAS_FRAME : ''}`;
+  const base = `<base href="${escapeAttribute(new URL(dirOf(path), urls.project).toString())}">${options.canvas ? CANVAS_FRAME : ''}${REDUCED_MOTION_STYLE}`;
   const runtime = `<script src="${escapeAttribute(urls.runtime)}"></script>`;
   const tag = supportScriptTag(source);
   let html = tag ? source.replace(tag, () => runtime) : source;

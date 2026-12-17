@@ -34,6 +34,32 @@ export function keptInProjectZip(path: string): boolean {
   return path.split('/').every((part) => part !== '' && !part.startsWith('.'));
 }
 
+/**
+ * Files that Python, Git or OpenCode would run, or read as settings, when
+ * started in the folder the zip is unpacked into: Python modules and
+ * extensions, programs named after them, Git's `HEAD`, OpenCode's settings.
+ */
+const PYTHON_FILES = new Set(['py', 'pyc', 'pyd', 'pyo', 'pyw', 'so']);
+/** Programs a shell finds before the real Python, Git or OpenCode when it starts in this folder. */
+const PROGRAM_TYPES = new Set(['com', 'exe', 'bat', 'cmd', 'vbe', 'vbs', 'jse', 'wsf', 'wsh', 'msc', 'cpl', 'rb', 'rbw', 'pl', 'tcl']);
+const SETTINGS_FILES = new Set(['head', 'opencode.json', 'opencode.jsonc', 'tui.json', 'tui.jsonc']);
+const isToolName = (stem: string): boolean => /^(?:py|python[\d.]*|git|opencode)$/.test(stem);
+
+/** Whether a file goes into the zip under a `.txt` name, so nothing started there runs it. */
+export function runsCodeInFolder(path: string): boolean {
+  const lower = path.toLowerCase();
+  const name = lower.slice(lower.lastIndexOf('/') + 1);
+  if (SETTINGS_FILES.has(name)) return true;
+  const dot = name.lastIndexOf('.');
+  if (dot < 0) return false;
+  const stem = name.slice(0, dot);
+  const type = name.slice(dot + 1);
+  if (PYTHON_FILES.has(type)) return true;
+  if (!isToolName(stem)) return false;
+  // A script named after the tool runs only from the folder itself.
+  return PROGRAM_TYPES.has(type) || (type === 'js' && !lower.includes('/'));
+}
+
 /** A file to pack, by its name in the zip. */
 export interface ZipItem {
   name: string;
@@ -104,6 +130,8 @@ export interface ProjectReadme {
   runtimes: readonly string[];
   /** Text files copied as they were, because they aren't UTF-8. */
   notUtf8: readonly string[];
+  /** Files whose names now end in `.txt` ({@link runsCodeInFolder}), by their new names. */
+  renamed?: readonly string[];
   /** Uploads that could not be read, with the files that use them and, when known, why. */
   missing: readonly { ref: string; usedIn: readonly string[]; why?: string }[];
   /** Files left out so far. */
@@ -137,6 +165,11 @@ export function projectReadme(input: ProjectReadme): string {
   if (input.notUtf8.length) {
     lines.push('These files aren’t UTF-8, so they were copied unchanged. Any uploads they link to still point to the project, so those images may not show from this folder:', '');
     for (const file of input.notUtf8) lines.push(`- ${code(file)}`);
+    lines.push('');
+  }
+  if (input.renamed?.length) {
+    lines.push(`These files could run code if you use Python, Git or OpenCode in this folder, so their names now end in ${code('.txt')}. Pages that load them won\u2019t find them. Rename one back only if you trust whoever added it:`, '');
+    for (const file of input.renamed) lines.push(`- ${code(file)}`);
     lines.push('');
   }
   if (input.missing.length) {

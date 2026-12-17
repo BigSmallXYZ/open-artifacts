@@ -10,7 +10,7 @@ import { Check, ChevronDown, Palette } from 'lucide-react';
 import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { cn, isComposingKey, useSelectAnnouncement, type SliderLook } from '@openartifactsai/ui';
 import { historyKeyOf, stepLength } from '../lib/field-keys.ts';
-import { DESIGN_ENTRY_WORDS, refusesKey, settleField, stepField, type NumberFieldRule } from '../lib/number-field.ts';
+import { DESIGN_ENTRY_WORDS, negativeSizeRefusal, refusesKey, settleField, stepField, type NumberFieldRule } from '../lib/number-field.ts';
 import { announce } from '../services/announce.ts';
 import { blurEndsCommitted, COMMITTED_ATTRIBUTE, endsCommitted } from '../lib/input-handoff.ts';
 import { isSaveKey } from '../lib/physical-keys.ts';
@@ -73,6 +73,8 @@ const fill = (className?: string) => (className?.includes('w-[') ? null : 'w-ful
 /** Props of {@link PInput}. */
 export interface PInputProps {
   value: string;
+  /** A size: a negative number changes nothing. */
+  size?: boolean;
   onCommit: (value: string) => void;
   /** Clear feedback on a rejected draft when the user edits or discards it. */
   onDraftChange?(): void;
@@ -116,7 +118,7 @@ function numberRule({ min, max, unit, numeric }: Pick<PInputProps, 'min' | 'max'
  * canvas shortcuts with a modifier (⇧X, ⌘L, ⌘]) work from it until it is
  * typed in or left.
  */
-export function PInput({ value, onCommit, onDraftChange, placeholder, unit, prefix, disabled, className, mono, step = 1, min, max, numeric, name, source, ...aria }: PInputProps) {
+export function PInput({ value, onCommit, onDraftChange, placeholder, unit, prefix, disabled, className, mono, step = 1, min, max, numeric, size, name, source, ...aria }: PInputProps) {
   const rule = numberRule({ min, max, unit, numeric });
   const width = fill(className);
   const describedBy = useId();
@@ -132,6 +134,12 @@ export function PInput({ value, onCommit, onDraftChange, placeholder, unit, pref
     if (input && input.ownerDocument.activeElement === input) requestAnimationFrame(() => input.ownerDocument.activeElement === input && input.select());
   }, [value]);
   const commit = (text = draft) => {
+    const refused = size ? negativeSizeRefusal(text, said) : null;
+    if (refused) {
+      setDraft(value);
+      announce(refused);
+      return;
+    }
     if (rule) {
       const settled = settleField(text, rule, said);
       if (settled.kind === 'refuse') {
@@ -243,6 +251,8 @@ export interface POption {
   group?: string;
   /** Rendered as a sample (font names in their own face). */
   style?: CSSProperties;
+  /** A short word after the label, with a tip that explains it. */
+  detail?: { text: string; tip: string };
 }
 
 const SELECT = 'flex cursor-default items-center gap-1.5 pl-3 pr-2 text-left aria-expanded:bg-chrome-ring data-[disabled]:opacity-50';
@@ -351,6 +361,10 @@ export function PSearchSelect({
   placeholder = '—',
   icon,
   searchLabel = uiText('Search'),
+  noMatches = uiText('No matches'),
+  foundFor,
+  footer,
+  onOpenChange,
   disabled,
   className,
   ...aria
@@ -362,11 +376,23 @@ export function PSearchSelect({
   icon?: ReactNode;
   /** Name and placeholder of the search field. */
   searchLabel?: string;
+  /** Said when nothing matches the search. */
+  noMatches?: string;
+  /** An option for exactly what was typed, when no option matches it. */
+  foundFor?: (typed: string) => POption | null;
+  /** Below the list, inside the popup. */
+  footer?: ReactNode;
+  onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   className?: string;
   'aria-label'?: string;
 }) {
-  const byValue = new Map(options.map((option) => [option.value, option]));
+  const [typed, setTyped] = useState('');
+  const query = typed.trim().toLowerCase();
+  const matches = (option: POption) => (typeof option.label === 'string' ? option.label : option.value).toLowerCase().includes(query);
+  const found = foundFor && query && !options.some(matches) ? foundFor(typed.trim()) : null;
+  const all = found ? [...options, found] : options;
+  const byValue = new Map(all.map((option) => [option.value, option]));
   const current = value === null ? undefined : byValue.get(value);
   const nameOf = (item: string) => {
     const label = byValue.get(item)?.label;
@@ -374,10 +400,16 @@ export function PSearchSelect({
   };
   return (
     <BaseCombobox.Root
-      items={options.map((option) => option.value)}
+      items={all.map((option) => option.value)}
       value={current ? value : null}
       onValueChange={(next: string | null) => next !== null && onChange(next)}
       itemToStringLabel={nameOf}
+      inputValue={typed}
+      onInputValueChange={(next) => setTyped(next)}
+      onOpenChange={(open) => {
+        if (!open) setTyped('');
+        onOpenChange?.(open);
+      }}
       autoHighlight
       disabled={disabled}
     >
@@ -397,7 +429,7 @@ export function PSearchSelect({
               spellCheck={false}
               className={cn(FIELD, 'mb-1 shrink-0 px-3 placeholder:text-chrome-secondary')}
             />
-            <BaseCombobox.Empty className="px-2.5 py-1.5 text-chrome-muted empty:hidden">{uiText("No matches")}</BaseCombobox.Empty>
+            <BaseCombobox.Empty className="px-2.5 py-1.5 text-chrome-muted empty:hidden">{noMatches}</BaseCombobox.Empty>
             <BaseCombobox.List className="min-h-0 flex-1 overflow-y-auto">
               {(item: string) => (
                 <BaseCombobox.Item
@@ -413,9 +445,16 @@ export function PSearchSelect({
                   <span className="truncate" style={byValue.get(item)?.style}>
                     {byValue.get(item)?.label ?? item}
                   </span>
+                  {byValue.get(item)?.detail ? (
+                    <span className="ml-auto shrink-0 pl-2 text-[11px] text-chrome-muted" title={byValue.get(item)!.detail!.tip}>
+                      {byValue.get(item)!.detail!.text}
+                      <span className="sr-only">. {byValue.get(item)!.detail!.tip}</span>
+                    </span>
+                  ) : null}
                 </BaseCombobox.Item>
               )}
             </BaseCombobox.List>
+            {footer}
           </BaseCombobox.Popup>
         </BaseCombobox.Positioner>
       </BaseCombobox.Portal>

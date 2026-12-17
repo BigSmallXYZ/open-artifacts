@@ -64,6 +64,7 @@ import { copyPageLink } from '../services/page-link.ts';
 import { PageFaces } from './FollowChip.tsx';
 import { peersByPage } from '../services/peer-follow.ts';
 import { usePresence } from '../services/presence.ts';
+import { useChangedPages } from '../services/remote-changes.ts';
 
 /* ================================ top left ================================ */
 
@@ -99,7 +100,7 @@ function ScreenPill({ file }: { file: string }) {
       className="max-h-[min(30rem,60vh)] min-w-60 max-w-[28rem] overflow-y-auto"
       tip={{ label: uiText('Choose a screen') }}
       trigger={
-        <ChromeButton data-focus-landing="" data-play-control="picker" className="pr-2" aria-label={uiFormat`Screen: ${title}. Choose a screen`}>
+        <ChromeButton data-focus-landing="" data-play-control="picker" className="pr-2" aria-label={uiFormat`Screens, ${title}`}>
           <span className="max-w-[min(20rem,clamp(10rem,50cqw-11rem,20rem))] truncate">{title}</span>
           <ChevronDown className="-mx-0.5 size-3 text-chrome-muted" strokeWidth={2} />
         </ChromeButton>
@@ -137,6 +138,10 @@ function PagePill() {
   const canvas = useDocument((s) => s.canvas);
   const drag = usePageRowDrag(pages.map((p) => p.id), !readOnly && pages.length > 1, open);
   const peers = usePresence((s) => s.peers);
+  const changedPages = useChangedPages((s) => s.pages);
+  const changedElsewhere = list.some((p) => p.id !== current.id && changedPages.has(p.id));
+  const hint = readOnly ? uiText('Pages: switch pages') : uiText('Pages: switch, add, rename or delete a page');
+  const named = list.length > 1 ? uiFormat`${list.length} pages, ${current.name}` : uiFormat`Pages, ${current.name}`;
   // People by the page they are on (no page: the first one).
   const onPage = useMemo(() => {
     const byPage = peersByPage(peers);
@@ -160,15 +165,16 @@ function PagePill() {
   return (
     <>
       <Popover.Root open={open} onOpenChange={setOpen}>
-        <Tip label={current.name} shortcut={undefined}>
+        <Tip label={<span className="flex flex-col"><span>{current.name}</span><span className="opacity-70">{hint}</span></span>} shortcut={undefined}>
           <Popover.Trigger
             render={
-              <ChromeButton data-focus-landing="" className="pr-2" aria-label={readOnly ? uiText('Pages: switch pages') : uiText('Pages: switch, add, rename or delete a page')}>
+              <ChromeButton data-focus-landing="" className="relative pr-2" aria-label={changedElsewhere ? uiFormat`${named}, changes elsewhere` : named} aria-description={hint}>
                 {list.length > 1 ? (
                   <span className="min-w-[18px] rounded-full bg-chrome-hover px-1.5 text-[11px] leading-[18px] tabular-nums text-chrome-muted">{list.length}</span>
                 ) : null}
                 <span className="max-w-[min(20rem,clamp(10rem,50cqw-11rem,20rem))] truncate">{current.name}</span>
                 <ChevronDown className="-mx-0.5 size-3 text-chrome-muted" strokeWidth={2} />
+                {changedElsewhere ? <span aria-hidden="true" data-pages-changed="" className="absolute end-0.5 top-0.5 size-1.5 rounded-full bg-chrome-accent" /> : null}
               </ChromeButton>
             }
           />
@@ -204,6 +210,7 @@ function PagePill() {
                       {p.id === current.id ? <Check className="size-4 text-chrome-accent" strokeWidth={2.25} /> : null}
                     </span>
                     <span className="truncate">{p.name}</span>
+                    {p.id !== current.id && changedPages.has(p.id) ? <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-chrome-accent" /> : null}
                   </button>
                   <PageFaces peers={onPage.get(p.id || null) ?? []} onFollow={() => setOpen(false)} />
                   {renaming === p.id ? <PageNameField id={p.id} name={p.name} onDone={() => setRenaming(null)} /> : null}

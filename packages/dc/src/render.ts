@@ -240,7 +240,7 @@ function elementProps(element: HtmlElement, tid: number, scopes: readonly Scope[
     }
     props[name] = value;
   }
-  if (host.stamp) props[TID_ATTRIBUTE] = String(tid);
+  if (host.stamp && tid >= 0) props[TID_ATTRIBUTE] = String(tid);
   return props;
 }
 

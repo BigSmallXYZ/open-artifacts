@@ -20,6 +20,7 @@
  * it lists come from `lib/export-formats.ts`.
  */
 
+import { finishAnimations } from '../lib/reduced-motion.ts';
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { SUPPORT_SCRIPT_TAG, supportScriptTag, escapeAttribute, escapeText, type BoardBoot } from '@openartifactsai/dc';
 import { boardsOnPage, pageOf, serializeCanvas, type BoardEntry } from '@openartifactsai/design-core';
@@ -30,8 +31,8 @@ import { toast } from '@openartifactsai/ui';
 import { contentBottom, groupLines, maxCaptureScale } from '@openartifactsai/export-kit';
 import { buildPdf, optimizePng, packZip, PT_PER_PX, type PdfPage, type ZipEntry } from '@openartifactsai/wasm-export';
 import { ExportFonts } from '../lib/export-fonts.ts';
-import { blankTail, blankTailNotice, exportNotesTitle, type BlankTail } from '../lib/export-notices.ts';
-import { FAILED, INCOMPLETE, keptInProjectZip, leftOutNotice, OVER_LIMIT, planZipParts, PREPARING, preparingPart, PROJECT_ZIP_LIMITS, projectReadme, readmeName, savedAll, savedSome, UNREADABLE, WAITING, zipPartName, type LeftOut } from '../lib/project-zip.ts';
+import { blankTail, blankTailNotice, exportNotesTitle, fontsLeftOutNote, fontSubstitutionNote, type BlankTail } from '../lib/export-notices.ts';
+import { FAILED, INCOMPLETE, keptInProjectZip, runsCodeInFolder, leftOutNotice, OVER_LIMIT, planZipParts, PREPARING, preparingPart, PROJECT_ZIP_LIMITS, projectReadme, readmeName, savedAll, savedSome, UNREADABLE, WAITING, zipPartName, type LeftOut } from '../lib/project-zip.ts';
 import { exportStem, fileName, pngNames } from '../lib/export-names.ts';
 import type { ExportJob } from '../lib/export-formats.ts';
 import { assetName, blobRefs, canvasIndexHtml, dataUrl, exportReadme, relativePath, rewriteRefs, standaloneCanvas, standaloneDocument, TEXT_FILE, type ExportedBoard } from '../lib/export-html.ts';
@@ -162,6 +163,7 @@ async function settle(doc: Document): Promise<void> {
     ]),
     new Promise((resolve) => setTimeout(resolve, 5000)),
   ]);
+  finishAnimations(doc);
   await new Promise((resolve) => view.requestAnimationFrame(() => view.requestAnimationFrame(resolve)));
   await new Promise((resolve) => setTimeout(resolve, 60));
 }
@@ -200,6 +202,9 @@ const noteSmaller = (): void => {
   drewSmaller = true;
 };
 
+/** Web fonts a file of this export could not carry. */
+const leftOutFonts = new Set<string>();
+
 /** Things an export could not do as asked, shown once it is saved (a line each, no repeats). */
 const notes = new Set<string>();
 const note = (text: string): void => {
@@ -222,8 +227,8 @@ function noteTail(path: string, doc: Document, height: number): void {
 }
 
 /** One toast for what an export could not do as asked; its Details lists every note. */
-function showExportNotes(list: readonly string[]): void {
-  const title = exportNotesTitle(list);
+function showExportNotes(list: readonly string[], fontNotes: number): void {
+  const title = exportNotesTitle(list, fontNotes);
   if (title === null) return;
   toast.add({ title, actionProps: { children: uiText('Details'), onClick: () => useExportNotes.getState().show(list) } });
 }
@@ -243,6 +248,7 @@ async function run(label: string, work: (status: (title: string) => void) => Pro
     if (document.activeElement?.closest('[data-export-progress]') && previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
   };
   lostFonts.clear();
+  leftOutFonts.clear();
   notes.clear();
   tails.length = 0;
   drewSmaller = false;
@@ -252,11 +258,13 @@ async function run(label: string, work: (status: (title: string) => void) => Pro
     await work(progress);
     owner.signal.throwIfAborted();
     const tail = blankTailNotice(tails);
-    showExportNotes([
-      ...(lostFonts.size ? [uiFormat`Some fonts could not be embedded and are drawn in a fallback font: ${[...lostFonts].join(', ')}.`] : []),
-      ...(tail ? [tail] : []),
-      ...notes,
-    ]);
+    const fontNotes = [
+      ...(lostFonts.size ? [fontSubstitutionNote([...lostFonts])] : []),
+      ...(leftOutFonts.size ? [fontsLeftOutNote([...leftOutFonts])] : []),
+    ];
+    const list = [...new Set([...fontNotes, ...(tail ? [tail] : []), ...notes])];
+    // The title counts the notes about fonts among those after the first.
+    showExportNotes(list, list.slice(1).filter((note) => fontNotes.includes(note)).length);
     return { state: 'done' };
   } catch (error) {
     if (owner.signal.aborted) {
@@ -686,7 +694,7 @@ export function exportSingleHtml(path: string): Promise<ExportOutcome> {
 
 async function withFontNotices(html: string, fonts: ExportFonts): Promise<string> {
   const notice = await fonts.notice();
-  if (fonts.missing.size) toast.add({ title: uiText('Some fonts need a network connection'), description: [...fonts.missing].join(', ') });
+  for (const family of fonts.missing) leftOutFonts.add(family);
   if (!notice) return html;
   toast.add({ title: uiText('Fonts embedded'), description: uiText('Please check their licenses before redistributing.') });
   return html.replace(/<!doctype html>/i, tag => tag + '\n' + notice);
@@ -840,6 +848,14 @@ async function projectZips(status: (title: string) => void): Promise<void> {
   const zipped = withAssets(files, found);
   if (canvasFile !== undefined) zipped.unshift({ name: 'canvas.json', data: canvasFile });
   const taken = new Set(zipped.map((entry) => entry.name));
+  const renamed: string[] = [];
+  for (const entry of zipped) {
+    if (!runsCodeInFolder(entry.name)) continue;
+    taken.delete(entry.name);
+    entry.name = freeName(`${entry.name}.txt`, taken);
+    taken.add(entry.name);
+    renamed.push(entry.name);
+  }
   const runtime = await runtimeCode();
   const folders = [...new Set([...files.keys()].filter((file) => file.endsWith('.dc.html')).map(dirOf))].sort();
   for (const folder of folders) {
@@ -879,6 +895,7 @@ async function projectZips(status: (title: string) => void): Promise<void> {
       assets: [...found].some(([ref, upload]) => packed.has(assetName(ref, upload.type))),
       runtimes: folders.filter((folder) => packed.has(`${folder}support.js`)),
       notUtf8,
+      renamed: renamed.filter((name) => packed.has(name)),
       missing: uploads.missing,
       leftOut,
       complete,

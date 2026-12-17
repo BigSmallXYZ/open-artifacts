@@ -135,7 +135,12 @@ function registry(win: Window | null | undefined): { highlights: HighlightRegist
  * The highlight colors, injected at runtime: `::highlight()` is newer than
  * the build's CSS minifier, which warns about it in a stylesheet.
  */
-const HIGHLIGHT_CSS = `::highlight(${FIND_HIGHLIGHT}){background-color:rgb(250 204 21 / .45);color:inherit}::highlight(${FIND_HIGHLIGHT_CURRENT}){background-color:rgb(249 115 22 / .75);color:inherit}`;
+const HIGHLIGHT_CSS = [
+  `::highlight(${FIND_HIGHLIGHT}){background-color:rgb(250 204 21 / .45);color:inherit;-webkit-text-fill-color:currentcolor}`,
+  // The current match is darker and underlined; SVG text draws no underline, so there it stays lighter.
+  `::highlight(${FIND_HIGHLIGHT_CURRENT}){background-color:rgb(234 88 12 / .9);color:inherit;-webkit-text-fill-color:currentcolor;text-decoration:underline;text-decoration-thickness:max(2px,.08em)}`,
+  `svg text::highlight(${FIND_HIGHLIGHT_CURRENT}),svg text *::highlight(${FIND_HIGHLIGHT_CURRENT}){background-color:rgb(249 115 22 / .75)}`,
+].join('');
 
 function installStyles(doc: Document): void {
   if (doc.getElementById('open-artifacts-find-styles')) return;

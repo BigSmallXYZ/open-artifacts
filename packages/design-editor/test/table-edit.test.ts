@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseTemplate, type HtmlElement } from '@openartifactsai/dc';
+import { elementAtPath, elementPath, parseTemplate, type HtmlElement } from '@openartifactsai/dc';
 import { cellOf, editTable, tableCommands, tableGrid, TABLE_SAYS, type TableCommand } from '../src/lib/table-edit.ts';
 
 const TABLE = `<table style="width: 300px">
@@ -117,5 +117,41 @@ describe('moving rows and columns, and the header row', () => {
     assert.match(on.html!, /<thead><tr><th scope="col" style="width: 50%">Plan<\/th><th scope="col" style="width: 50%">Price<\/th><\/tr><\/thead>\n  <tbody>\n    <tr><td>Starter/);
     const loose = run('<table><tr><td>A</td></tr><tr><td>B</td></tr></table>', 'B', 'header');
     assert.deepEqual(loose.rows, ['th:A', 'td:B']);
+  });
+});
+
+describe('column tags', () => {
+  const COLUMNS = `<table style="width: 300px">
+  <colgroup><col style="width: 40%"><col width="180"></colgroup>
+  <tbody>
+    <tr><td>Starter</td><td>$4</td></tr>
+    <tr><td>Team</td><td>$12</td></tr>
+  </tbody>
+</table>`;
+
+  it('give no tid and take no place in a path', () => {
+    const model = parseTemplate(COLUMNS);
+    assert.equal(model.elements.some((element) => element.tag === 'col' || element.tag === 'colgroup'), false);
+    assert.deepEqual(model.elements.map((element) => element.tag), ['table', 'tbody', 'tr', 'td', 'td', 'tr', 'td', 'td']);
+    const body = model.elements[1]!;
+    assert.deepEqual(elementPath(model, body), [0, 0]);
+    assert.equal(elementAtPath(model, [0, 0]), body);
+  });
+
+  it('go when a column is added, moved or deleted, and their widths stay on the first row', () => {
+    const added = run(COLUMNS, '$4', 'col-right');
+    assert.ok(!('refused' in added));
+    assert.doesNotMatch(added.html!, /<col/);
+    const first = parseTemplate(added.html!).elements.filter((element) => element.tag === 'td').slice(0, 3);
+    assert.equal(first.length, 3);
+    assert.match(added.html!, /<td style="width: [\d.]+%">Starter/);
+    const moved = run(COLUMNS, '$4', 'move-left');
+    assert.doesNotMatch(moved.html!, /<col/);
+    assert.match(moved.html!, /<td style="width: 180px">\$4<\/td><td style="width: 40%">Starter/);
+  });
+
+  it('stay when only a row changes', () => {
+    const below = run(COLUMNS, 'Starter', 'row-below');
+    assert.match(below.html!, /<colgroup><col style="width: 40%"><col width="180"><\/colgroup>/);
   });
 });

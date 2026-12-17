@@ -145,7 +145,8 @@ it in document order (depth-first, the way the tags appear in the
 source, as an HTML parser reads them), starting at 0: that number is
 the `tid`. Every tag counts,
 including `<helmet>` and each tag inside it (`<style>`, `<link>` …),
-`<sc-for>`, `<sc-if>` and `<dc-import>`; text and comments do not. The
+`<sc-for>`, `<sc-if>` and `<dc-import>`. Neither the `tid` nor the `path`
+counts text, comments, `<col>` or `<colgroup>`. The
 `path` is the same element addressed by child position: the first
 number is its top-level ancestor's index among the fragment's top-level
 elements, then each further number the index among that element's

@@ -12,6 +12,7 @@
  * Locked layers show a lock; clicking it unlocks that layer alone.
  */
 
+import { sectionFacts } from '../lib/section-holds.ts';
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { Box, ChevronRight, Eye, EyeOff, GitBranch, Image, LayoutGrid, Lock, Repeat, Shapes, Video } from 'lucide-react';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
@@ -67,6 +68,13 @@ const focusRow = (row: HTMLElement | undefined): void => {
 };
 
 /** Leave selection, focus and double-click rename to the row. Click also handles assistive input. */
+function rowLabel(name: string, context: readonly (string | undefined)[], locked: boolean): string | undefined {
+  const extra = context.filter((part): part is string => !!part);
+  if (!extra.length) return locked ? uiFormat`${name}, Locked` : undefined;
+  const label = [name, ...extra].join(', ');
+  return locked ? uiFormat`${label}, Locked` : label;
+}
+
 function rowButton(action: () => void) {
   return {
     onMouseDown(event: ReactMouseEvent) {
@@ -132,6 +140,7 @@ function TreeRow({
   into = false,
   label,
   hidden = false,
+  context = [],
   drop = null,
   dropShift = 0,
   editable = false,
@@ -147,6 +156,8 @@ function TreeRow({
   level: number;
   name: string;
   detail?: string;
+  /** Read after the name: what a section holds, which section a row sits in. */
+  context?: readonly (string | undefined)[];
   glyph: OutlineGlyph | 'artboard';
   selected: boolean;
   hovered: boolean;
@@ -226,7 +237,7 @@ function TreeRow({
       data-row-key={rowKey}
       tabIndex={tabStop.key === rowKey ? 0 : -1}
       aria-description={editable && !locked ? uiText('Alt with an arrow key moves it. Add Shift to move it further.') : undefined}
-      aria-label={locked ? uiFormat`${detail ? `${name} ${detail}` : name}, Locked` : undefined}
+      aria-label={rowLabel(detail ? `${name} ${detail}` : name, context, locked)}
       data-outline-row={row?.board}
       data-outline-tid={row?.tid}
       data-outline-board={board}
@@ -432,7 +443,7 @@ function pressLoose(members: () => LooseObjects, from: string | null) {
   };
 }
 
-function BoardTree({ path, flipped, flip, unflip, carry, autoOpen }: { path: string; flipped: Set<string>; flip(key: string): void; unflip(keys: string[]): void; carry(path: string, before: string, after: string): void; autoOpen: boolean }) {
+function BoardTree({ path, flipped, flip, unflip, carry, autoOpen, inSection }: { path: string; flipped: Set<string>; flip(key: string): void; unflip(keys: string[]): void; carry(path: string, before: string, after: string): void; autoOpen: boolean; inSection?: string }) {
   const entry = useDocument((s) => s.canvas.boards[path]);
   const thumbnail = useDocument(s => s.canvas.cover === path);
   const source = useDocument((s) => s.boards[path]?.source ?? null);
@@ -633,6 +644,7 @@ function BoardTree({ path, flipped, flip, unflip, carry, autoOpen }: { path: str
         name={entry.title || path.replace(/\.dc\.html$/, '')}
         glyph="artboard"
         detail={thumbnail ? uiText('Thumbnail') : undefined}
+        context={[inSection]}
         selected={boardSelected}
         hovered={false}
         bold={false}
@@ -667,6 +679,7 @@ export function Outline() {
     const items = ids.map(id => ({ id, groups: canvas.notes[id]!.groups }));
     return groupSelectionUnits(noteGroupIndex(items), items, new Set(ids));
   }, [canvas, shown]);
+  const facts = useMemo(() => sectionFacts(canvas, shown.notes), [canvas, shown]);
   const [flipped, setFlipped] = useState<Set<string>>(() => new Set());
   const scroller = useRef<HTMLDivElement>(null);
   const [stop, setStop] = useState<string | null>(null);
@@ -755,7 +768,7 @@ export function Outline() {
     const note = canvas.notes[id]!;
     const name = note.kind === 'link' ? linkCardTitle(note, note.href ? linked.get(note.href) : undefined) : note.name || note.title || note.text?.split('\n')[0] || note.alt || note.href || (note.video ? uiText('Video') : note.kind === 'image' ? uiText('Image, no alt text') : note.kind) || uiText('Sticky');
     const glyph = note.kind === 'image' ? 'image' : !note.kind || ['link', 'title1', 'sticky'].includes(note.kind) ? 'text' : 'shape';
-    return <TreeRow key={id} rowKey={`n:${id}`} level={level} name={name} glyph={glyph} selected={selectedNotes.includes(id)}
+    return <TreeRow key={id} rowKey={`n:${id}`} level={level} name={name} glyph={glyph} context={[facts.holds.get(id), level ? undefined : facts.objectsIn.get(id)]} selected={selectedNotes.includes(id)}
       hovered={false} open={false} hasChildren={false} onHover={on => hoverNote(on ? id : null)} onToggle={() => {}} onSelect={add => selectNotes([id], add)}
       editable={!readOnly} onPress={pressLoose(draggedNotes([id]), null)} locked={isLockedObject(note)} onUnlock={() => unlockObjects([], [id])} />;
   };
@@ -776,13 +789,14 @@ export function Outline() {
         else setMenuPoint(null);
       }}
     >
-      {boards.map(path => <BoardTree key={path} path={path} flipped={flipped} flip={flip} unflip={unflip} carry={carry} autoOpen={boards.length === 1 || path === activeBoard} />)}
+      {boards.map(path => <BoardTree key={path} path={path} flipped={flipped} flip={flip} unflip={unflip} carry={carry} autoOpen={boards.length === 1 || path === activeBoard} inSection={facts.filesIn.get(path)} />)}
       {units.map(({ group, ids }) => {
         if (!group) return noteRow(ids[0]!, 0);
         const key = 'g:' + group;
         const open = flipped.has(key);
+        const where = new Set(ids.map(id => facts.objectsIn.get(id)));
         return <div key={key} role="group">
-          <TreeRow rowKey={key} level={0} name={uiText('Group')} detail={String(ids.length)} glyph="frame" selected={ids.every(id => selectedNotes.includes(id))}
+          <TreeRow rowKey={key} level={0} name={uiText('Group')} detail={String(ids.length)} context={[where.size === 1 ? [...where][0] : undefined]} glyph="frame" selected={ids.every(id => selectedNotes.includes(id))}
             hovered={false} open={open} hasChildren onHover={on => hoverNote(on ? ids[0]! : null)} onToggle={() => flip(key)} onSelect={add => selectNotes(ids, add)} onPress={pressLoose(draggedNotes(ids), null)} />
           {open && ids.map(id => noteRow(id, 1))}
         </div>;

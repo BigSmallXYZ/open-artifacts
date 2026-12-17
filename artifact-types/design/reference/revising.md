@@ -26,6 +26,12 @@ if a control sits on top of it, they switch to Prototype view to click through t
 there. The notes in `notes` are shared as well, and anyone who can edit may change them on the canvas. Leaving a
 comment takes nothing more than a commenter link (`open-artifacts share`).
 
+When a comment is pinned to a single `<sc-for>` row (its location reads like `row 2 of 4`, counting rows as drawn),
+change that row alone. For wording, edit that row's item. For styling, add a field to that item and read it in the
+template (`font-weight: {{ item.weight }}`, or pass it as a prop when each row is a component). Rows whose item lacks
+the field keep what they inherit; where the template itself set that style, keep the current value as their fallback.
+Touch every row only to fix a bug, or when the person asks for all of them or names the whole group ("the prices").
+
 On a multi-page canvas (`pages` set), a request naming no page is about the page the person has open: the `page` of
 the request's `view` record (asked in the conversation: the record `open-artifacts context <root>` prints, unless its
 `at` shows it is stale). A comment is about the page in its thread's `location.page`. A follow-up to your last change

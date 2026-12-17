@@ -7,6 +7,7 @@
  * at once.
  */
 
+import { sectionAddedSentence, sectionHolds } from '../lib/section-holds.ts';
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { contains, elementChildren, elementPath, resolveElement, type TemplateModel } from '@openartifactsai/dc';
 import { isLockedObject, type Rect } from '@openartifactsai/design-core';
@@ -346,7 +347,13 @@ export function placeWithEnter(tool: Tool): boolean {
       inside = item.title || board.replace(/\.dc\.html$/, '');
     } else {
       if (tool === 'section') view.setCamera(fitRect({ ...at, w, h }, 82, view.camera.zoom));
-      addNote(tool, at, tool === 'line' || tool === 'arrow' ? { points: [[0, 0], [w, h]] } : { w, h });
+      const id = addNote(tool, at, tool === 'line' || tool === 'arrow' ? { points: [[0, 0], [w, h]] } : { w, h });
+      if (id && tool === 'section') {
+        announce(sectionAddedSentence(sectionHolds(useDocument.getState().canvas, id)));
+        view.setTool('select');
+        document.querySelector<HTMLElement>('[data-canvas-surface]')?.focus({ preventScroll: true });
+        return true;
+      }
     }
     announce(inside
       ? uiFormat`${shapeNames[tool]} added to \u201c${inside}\u201d and selected. Arrow keys move it.`

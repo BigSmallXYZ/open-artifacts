@@ -11,6 +11,7 @@
  */
 
 import { attributeBlock, linkBlock } from './link-edit.ts';
+import { withFontFaces } from './font-files.ts';
 import { writeChange, type ThemeChange } from './theme/apply.ts';
 import type { Look } from './theme/look.ts';
 import {
@@ -78,7 +79,7 @@ export interface TextChange {
 
 /** One recorded edit. */
 export type BoardOp =
-  | { kind: 'style'; targets: Address[]; patch: StylePatch }
+  | { kind: 'style'; targets: Address[]; patch: StylePatch; /** `@font-face` rules the new font needs in the artboard. */ fontFaces?: string[] }
   /** A different style patch per element, as one edit (nudging, pasting properties). */
   | { kind: 'styles'; edits: { target: Address; patch: StylePatch }[] }
   /**
@@ -229,6 +230,12 @@ function helmetSplice(model: TemplateModel, markup: string): Splice {
  */
 export function applyOp(source: string, op: BoardOp): OpResult | null {
   if (op.kind === 'source') return { source: op.text, created: [] };
+  if (op.kind === 'style' && op.fontFaces?.length) {
+    const styled = applyOp(source, { kind: 'style', targets: op.targets, patch: op.patch });
+    const doc = styled && parseDcDocument(styled.source);
+    if (!styled || !doc?.template) return styled;
+    return { ...styled, source: replaceTemplate(doc, withFontFaces(doc.template.text, op.fontFaces)) };
+  }
   if (op.kind === 'theme') {
     try {
       const next = writeChange(source, op.change, op.looks, op.holdStatus);

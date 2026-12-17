@@ -376,9 +376,10 @@ export async function launch({ chrome = findChrome(), width = 1440, height = 900
    * `navigator.userAgent` (a host browser that is not Chrome). `cache: false`: the tab and its frames and workers
    * take nothing from the HTTP cache, so it fetches every file as a browser that never loaded the page would (built
    * files are kept for good, and an earlier tab of this browser may hold them). Returns {problems, evaluate,
-   * evaluateAll, crashed, click, close}.
+   * evaluateAll, crashed, click, close}. `beforeLoad`: script source run in every document of the tab before its
+   * own scripts (to stand in for a browser feature the test can't grant).
    */
-  async function load(url, { ready = 'true', timeout = 30000, settle = 1000, ignore = [], userAgent, cache = true } = {}) {
+  async function load(url, { ready = 'true', timeout = 30000, settle = 1000, ignore = [], userAgent, cache = true, beforeLoad } = {}) {
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
     const { sessionId: top } = await send('Target.attachToTarget', { targetId, flatten: true });
     const sessions = new Set([top]);
@@ -831,6 +832,7 @@ export async function launch({ chrome = findChrome(), width = 1440, height = 900
       await send('Page.enable', {}, top);
       await enable(top);
       if (userAgent) await send('Emulation.setUserAgentOverride', { userAgent }, top);
+      if (beforeLoad) await send('Page.addScriptToEvaluateOnNewDocument', { source: beforeLoad }, top);
       pagesOpen.add(page);
       pages.add(page);
       if (initialStorage && /^https?:/.test(url)) {

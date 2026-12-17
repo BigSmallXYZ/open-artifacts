@@ -44,3 +44,26 @@ export function isFontAvailable(name: string): boolean {
   cache.set(key, available);
   return available;
 }
+
+/**
+ * Fonts offered beyond those the design already uses. Only those that render
+ * on this computer are listed: any other shows in a substitute face.
+ */
+export const ALL_FONTS: [string, string][] = [
+  ['Inter', 'sans-serif'],
+  ['Helvetica Neue', 'sans-serif'],
+  ['Arial', 'sans-serif'],
+  ['system-ui', ''],
+  ['Roboto', 'sans-serif'],
+  ['PingFang SC', 'sans-serif'],
+  ['Noto Sans SC', 'sans-serif'],
+  ['Noto Serif SC', 'serif'],
+  ['Georgia', 'serif'],
+  ['Times New Roman', 'serif'],
+  ['Playfair Display', 'serif'],
+  ['JetBrains Mono', 'monospace'],
+  ['Menlo', 'monospace'],
+];
+
+/** A family as a stack: quoted when it has spaces, then the fallback. */
+export const familyCss = (name: string, fallback: string): string => (fallback ? `${/\s/.test(name) ? `"${name}"` : name}, ${fallback}` : name);

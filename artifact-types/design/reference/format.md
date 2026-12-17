@@ -212,9 +212,9 @@ Rules beyond SKILL.md's "Rules that bite":
   item in `renderVals()` (e.g. each item carries `ringStyle` or
   `selected`) and either branch with `<sc-if>` or bind the computed
   value — a style hole is acceptable for live, state-driven values
-  (selection highlights) and for a declared tweak prop (`{{accent}}`),
-  just never for other static theme tokens, which belong inline so they
-  paint while streaming.
+  (selection highlights), for a declared tweak prop (`{{accent}}`) and
+  for styling requested on a single row; other fixed theme values stay
+  inline so they show while the file streams in.
 - **Logic class**: plain classic JS, no TypeScript, no import/export;
   must be `class Component extends DCLogic`. You get `this.props`,
   `state`/`setState`/`forceUpdate` and React class lifecycle

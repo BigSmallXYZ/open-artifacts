@@ -92,7 +92,7 @@ export function designHelpGroups(offer: SheetOffer, apple: boolean): HelpGroup[]
     },
     {
       name: uiText('Text'),
-      rows: [row(uiText('Bold'), mod('B')), row(uiText('Italic'), mod('I')), row(uiText('Underline'), mod('U')), row(uiText('Link'), mod('K'))],
+      rows: [row(uiText('Bold'), mod('B')), row(uiText('Italic'), mod('I')), row(uiText('Underline'), mod('U')), row(uiText('Strikethrough'), mod('X', { shift: true })), row(uiText('Link'), mod('K'))],
     },
     {
       name: uiText('Objects'),

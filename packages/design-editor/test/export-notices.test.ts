@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { BLANK_TAIL_NOTICE, blankTail, blankTailNotice, exportNotesTitle } from '../src/lib/export-notices.ts';
+import { BLANK_TAIL_NOTICE, blankTail, blankTailNotice, exportNotesTitle, fontsLeftOutNote, fontSubstitutionNote } from '../src/lib/export-notices.ts';
 
 describe('blank space below an artboard’s content', () => {
   it(`is worth a notice from ${BLANK_TAIL_NOTICE} px`, () => {
@@ -43,5 +43,27 @@ describe('the Export notes toast', () => {
     assert.equal(exportNotesTitle([]), null);
     assert.equal(exportNotesTitle(['Some fonts could not be embedded.']), 'Export notes: Some fonts could not be embedded.');
     assert.equal(exportNotesTitle(['A.', 'B.', 'C.']), 'Export notes: A. (+2 more)');
+  });
+
+  it('says how many of the rest are about fonts', () => {
+    assert.equal(exportNotesTitle(['A.', 'B.'], 1), 'Export notes: A. (+1 more, about fonts)');
+    assert.equal(exportNotesTitle(['A.', 'B.', 'C.'], 2), 'Export notes: A. (+2 more, 2 about fonts)');
+    assert.equal(exportNotesTitle(['A.', 'B.', 'C.'], 5), 'Export notes: A. (+2 more, 2 about fonts)', 'never more than the rest');
+    assert.equal(exportNotesTitle(['A.'], 1), 'Export notes: A.');
+  });
+});
+
+describe('notes about fonts', () => {
+  it('names up to four fonts a picture could not use, then counts the rest', () => {
+    assert.equal(fontSubstitutionNote(['Inter']), 'Couldn\u2019t fully use Inter, so some text may appear in a substitute font.');
+    assert.equal(fontSubstitutionNote(['A', 'B', 'C', 'D']), 'Couldn\u2019t fully use A, B, C, and D, so some text may appear in a substitute font.');
+    assert.equal(fontSubstitutionNote(['A', 'B', 'C', 'D', 'E']), 'Couldn\u2019t fully use A, B, C, and 2 other fonts, so some text may appear in a substitute font.');
+    assert.match(fontSubstitutionNote([]), /^Some text in this export may be in a substitute font/);
+  });
+
+  it('says which web fonts a file left out and that their text keeps its look only online', () => {
+    assert.equal(fontsLeftOutNote(['Lora']), 'The font Lora couldn\u2019t be included in the file. Its text keeps that typeface only while online.');
+    assert.equal(fontsLeftOutNote(['Lora', 'Inter']), 'The fonts Lora and Inter couldn\u2019t be included in the file. Their text keeps those typefaces only while online.');
+    assert.match(fontsLeftOutNote([]), /^Some web fonts couldn\u2019t be included/);
   });
 });

@@ -7,12 +7,13 @@
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { ENTER_KEY } from '../lib/shortcut-sheet.ts';
 import { announce } from '@openartifactsai/editor-kit';
-import { boardsOnPage, isLockedObject } from '@openartifactsai/design-core';
+import { boardsOnPage, isLockedObject, type Canvas, type CanvasNote } from '@openartifactsai/design-core';
 import { useDocument } from '../state/document.ts';
 import { useView, type Selection } from '../state/view.ts';
 import { templateOf } from './agent.ts';
 import { describeElement } from '../lib/outline.ts';
 import { noteName } from '../lib/comment-anchors.ts';
+import { sectionHolds, sectionSelectedSentence } from '../lib/section-holds.ts';
 import { selectionCounts, selectionSummary } from '../lib/selection.ts';
 import { resolveElement } from '@openartifactsai/dc';
 
@@ -32,13 +33,14 @@ export function describeSelection(selection: Selection): string {
       return isLockedObject(useDocument.getState().canvas.boards[boards[0]!]) ? uiFormat`Artboard ${name}, locked, selected` : uiFormat`Artboard ${name} selected`;
     }
     if (notes.length === 1 && boards.length === 0) {
-      const note = useDocument.getState().canvas.notes[notes[0]!];
+      const canvas = useDocument.getState().canvas;
+      const note = canvas.notes[notes[0]!];
+      if (note?.kind === 'section') return sectionSelectedSentence(sectionHolds(canvas, notes[0]!));
       const name = noteName(note);
       return isLockedObject(note) ? uiFormat`${name}, locked, selected` : uiFormat`${name} selected`;
     }
-    const a = boards.length === 1 ? uiText('1 artboard') : uiFormat`${boards.length} artboards`;
-    const b = notes.length === 1 ? uiText('1 note') : uiFormat`${notes.length} notes`;
-    const summary = boards.length && notes.length ? uiFormat`${a} and ${b}` : boards.length ? a : b;
+    const parts = objectCounts(useDocument.getState().canvas, boards.length, notes);
+    const summary = parts.length > 1 ? uiFormat`${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
     return uiFormat`${summary} selected`;
   }
   if (selection.kind === 'mixed') return uiFormat`${selectionSummary(selectionCounts(selection), 'in')} selected`;
@@ -50,6 +52,34 @@ export function describeSelection(selection: Selection): string {
   if (element?.tag === 'img') return uiText('An image selected');
   const name = element ? describeElement(element).name : uiText('Element');
   return uiFormat`${name} selected in ${boardTitle(selection.board)}`;
+}
+
+const COUNTED = [
+  ['section', (n: number) => n === 1 ? uiText('1 section') : uiFormat`${n} sections`],
+  ['note', (n: number) => n === 1 ? uiText('1 note') : uiFormat`${n} notes`],
+  ['shape', (n: number) => n === 1 ? uiText('1 shape') : uiFormat`${n} shapes`],
+  ['image', (n: number) => n === 1 ? uiText('1 image') : uiFormat`${n} images`],
+  ['video', (n: number) => n === 1 ? uiText('1 video') : uiFormat`${n} videos`],
+  ['link', (n: number) => n === 1 ? uiText('1 link card') : uiFormat`${n} link cards`],
+] as const;
+
+function countedKind(note: CanvasNote | undefined): (typeof COUNTED)[number][0] {
+  if (note?.kind === 'section' || note?.kind === 'link') return note.kind;
+  if (note?.video) return 'video';
+  if (note?.kind === 'image') return 'image';
+  if (note?.kind && ['rect', 'oval', 'line', 'arrow', 'pen'].includes(note.kind)) return 'shape';
+  return 'note';
+}
+
+/** “2 artboards, 1 section and 3 shapes”: each kind of object counted on its own. */
+function objectCounts(canvas: Canvas, boards: number, notes: readonly string[]): string[] {
+  const kinds = notes.map(id => countedKind(canvas.notes[id]));
+  const parts = boards ? [boards === 1 ? uiText('1 artboard') : uiFormat`${boards} artboards`] : [];
+  for (const [kind, say] of COUNTED) {
+    const n = kinds.filter(k => k === kind).length;
+    if (n) parts.push(say(n));
+  }
+  return parts;
 }
 
 let started = false;

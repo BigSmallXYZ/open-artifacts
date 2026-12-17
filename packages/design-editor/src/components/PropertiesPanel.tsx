@@ -100,7 +100,9 @@ import { MOD } from '@openartifactsai/editor-kit';
 import { Tip } from '@openartifactsai/editor-kit/react';
 import { GuideInspector } from './LayoutGuides.tsx';
 import { Outline } from './Outline.tsx';
-import { isFontAvailable } from '../lib/fonts.ts';
+import { ALL_FONTS, familyCss, isFontAvailable } from '../lib/fonts.ts';
+import { FONT_FILE_TYPES } from '../lib/font-files.ts';
+import { addedFamilyNames, addFontFiles, copyInstalledFamily, fontFacesFor, isInstalledFamily, loadAddedFonts, showInstalledFonts, useAddedFonts } from '../services/added-fonts.ts';
 import { matchSystemStyle, systemStylePatch, styleById, useDesignSystems, useSystemSwatches, useSystemTextStyles } from '../services/design-systems.ts';
 import { ThemePanel } from './ThemePanel.tsx';
 import { MediaSection } from './MediaSection.tsx';
@@ -221,7 +223,7 @@ export interface ElementContext {
    */
   lockedWhy: string | null;
   /** Writes to the selection; edits with the same `coalesce` key are one undo step (a slider drag). */
-  set(patch: StylePatch, options?: { coalesce?: string }): void;
+  set(patch: StylePatch, options?: { coalesce?: string; fontFaces?: string[] }): void;
   /** Several elements are selected: the fields show what they share, and read `Mixed` where they differ. */
   many: boolean;
   /** Each selected element when several are (else empty). */
@@ -258,6 +260,8 @@ function SizeRow({ ctx, axis }: { ctx: ElementContext; axis: 'width' | 'height' 
     <PRow label={axis === 'width' ? uiText('Width') : uiText('Height')} title={mixed ? MIXED_ACROSS : undefined}>
       <PInput
         aria-label={axis}
+        name={axis === 'width' ? uiText('Width') : uiText('Height')}
+        size
         value={mode === 'fixed' && !mixed ? withoutUnit(value) : ''}
         placeholder={mixed ? MIXED : String(rendered)}
         unit="px"
@@ -707,29 +711,21 @@ const WEIGHTS: POption[] = [
 
 const normalWeight = (value: string | undefined) => (value === 'normal' ? '400' : value === 'bold' ? '700' : value ?? null);
 
-/**
- * Fonts offered beyond those the design already uses. Only those that render
- * on this computer are listed: any other shows in a substitute face.
- */
-const ALL_FONTS: [string, string][] = [
-  ['Inter', 'sans-serif'],
-  ['Helvetica Neue', 'sans-serif'],
-  ['Arial', 'sans-serif'],
-  ['system-ui', ''],
-  ['Roboto', 'sans-serif'],
-  ['PingFang SC', 'sans-serif'],
-  ['Noto Sans SC', 'sans-serif'],
-  ['Noto Serif SC', 'serif'],
-  ['Georgia', 'serif'],
-  ['Times New Roman', 'serif'],
-  ['Playfair Display', 'serif'],
-  ['JetBrains Mono', 'monospace'],
-  ['Menlo', 'monospace'],
-];
+
+const FONT_FOOT_ITEM = 'flex w-full cursor-default flex-col items-start gap-0.5 rounded-[8px] px-2.5 py-1.5 text-left outline-none hover:bg-chrome-hover focus-visible:bg-chrome-hover';
+
+/** Text matched as itself inside a regular expression. */
+const literalPattern = (text: string): string => [...text].map((letter) => ('\\^$.*+?()[]{}|/'.includes(letter) ? `\\${letter}` : letter)).join('');
+
+/** Whether the artboard loads this family itself (a font stylesheet or its own `@font-face`). */
+const loadsWebFont = (source: string, name: string) => {
+  const plus = name.replace(/ /g, '+').toLowerCase();
+  const text = source.toLowerCase();
+  return text.includes(`family=${plus}`) || new RegExp(`@font-face\\s*\\{[^}]*font-family:\\s*["']?${literalPattern(name.toLowerCase())}["']?\\s*;`).test(text);
+};
 
 /** The first family of a font-family list, unquoted. */
 const firstFamily = (value: string | undefined) => (value ?? '').split(',')[0]!.trim().replace(/^["']|["']$/g, '');
-const familyCss = (name: string, fallback: string) => (fallback ? `${/\s/.test(name) ? `"${name}"` : name}, ${fallback}` : name);
 
 /** Font stacks written anywhere in the artboard. */
 function fontsInDesign(source: string): string[] {
@@ -782,12 +778,39 @@ function TextSection({ ctx, source }: { ctx: ElementContext; source: string }) {
   ];
 
   const designFonts = useMemo(() => fontsInDesign(source), [source]);
-  const designNames = new Set(designFonts.map(firstFamily));
+  const added = useAddedFonts((s) => s.faces);
+  const installed = useAddedFonts((s) => s.installed);
+  const access = useAddedFonts((s) => s.access);
+  useEffect(() => void loadAddedFonts(), []);
+  const addedNames = addedFamilyNames(added);
+  const shared = new Set([...designFonts.map(firstFamily), ...addedNames].map((name) => name.toLowerCase()));
+  const notShared = { text: uiText('Not shared'), tip: uiText('Only people who have this font will see it. To share it, add its file.') };
+  // Installed here but not carried by the design: others see a substitute.
+  const localOnly = (name: string) =>
+    isInstalledFamily(name) && !addedNames.some((one) => one.toLowerCase() === name.toLowerCase()) && !ALL_FONTS.some(([known]) => known.toLowerCase() === name.toLowerCase()) && !loadsWebFont(source, name);
+  const fontOption = (name: string, css: string, group: string, local: boolean): POption & { css: string } => ({
+    value: name,
+    label: name,
+    css,
+    group,
+    style: { fontFamily: css },
+    ...(local ? { detail: notShared } : {}),
+  });
+  const offered = new Set(shared);
   const fontOptions: (POption & { css: string })[] = [
-    ...designFonts.map((css) => ({ value: firstFamily(css), label: firstFamily(css), css, group: uiText('In this design'), style: { fontFamily: css } })),
-    ...ALL_FONTS.filter(([name]) => !designNames.has(name) && isFontAvailable(name)).map(([name, fallback]) => ({ value: name, label: name, css: familyCss(name, fallback), group: uiText('All fonts'), style: { fontFamily: familyCss(name, fallback) } })),
+    ...designFonts.map((css) => fontOption(firstFamily(css), css, uiText('In this design'), localOnly(firstFamily(css)))),
+    ...addedNames.filter((name) => !designFonts.some((css) => firstFamily(css).toLowerCase() === name.toLowerCase())).map((name) => fontOption(name, familyCss(name, 'sans-serif'), uiText('In this design'), false)),
+    ...[...ALL_FONTS.filter(([name]) => isFontAvailable(name)), ...installed.map((name): [string, string] => [name, 'sans-serif'])]
+      .filter(([name]) => !offered.has(name.toLowerCase()) && offered.add(name.toLowerCase()))
+      .map(([name, fallback]) => fontOption(name, familyCss(name, fallback), uiText('All fonts'), false)),
   ];
   const currentFont = firstFamily(family);
+  const pickFont = async (name: string) => {
+    const css = fontOptions.find((f) => f.value === name)?.css ?? familyCss(name, 'sans-serif');
+    if (localOnly(name)) await copyInstalledFamily(name);
+    ctx.set({ 'font-family': css }, { fontFaces: fontFacesFor(name) });
+  };
+  const fontFiles = useRef<HTMLInputElement>(null);
 
   return (
     <PSection title={uiText("Text")} action={<SectionToggle name={uiText('Italic')} open={expanded} onChange={setExtra} />}>
@@ -818,7 +841,40 @@ function TextSection({ ctx, source }: { ctx: ElementContext; source: string }) {
           placeholder={currentFont || uiText('Default')}
           options={fontOptions}
           disabled={ctx.locked}
-          onChange={(name) => ctx.set({ 'font-family': fontOptions.find((f) => f.value === name)?.css ?? name })}
+          noMatches={access === 'granted' ? uiText('No matches') : uiText('No matches. To find an installed font, type its full name.')}
+          foundFor={(typed) => (isFontAvailable(typed) ? fontOption(typed, familyCss(typed, 'sans-serif'), uiText('All fonts'), false) : null)}
+          onChange={(name) => void pickFont(name)}
+          footer={
+            ctx.locked ? null : (
+              <div data-testid="font-menu-foot" className="-mx-1.5 mt-1.5 flex flex-col border-t border-chrome-border px-1.5 pt-1.5">
+                <button type="button" className={FONT_FOOT_ITEM} onClick={() => fontFiles.current?.click()}>
+                  {uiText('Add font file')}
+                </button>
+                {access === 'prompt' ? (
+                  <button type="button" className={FONT_FOOT_ITEM} onClick={() => void showInstalledFonts()}>
+                    <span>{uiText('Show all installed fonts')}</span>
+                    <span className="text-[11px] text-chrome-muted">{uiText('Fonts you use are saved with the design, so everyone sees them.')}</span>
+                  </button>
+                ) : null}
+              </div>
+            )
+          }
+        />
+        <input
+          ref={fontFiles}
+          type="file"
+          accept={FONT_FILE_TYPES}
+          multiple
+          hidden
+          data-testid="font-file-input"
+          onChange={(event) => {
+            const files = [...(event.currentTarget.files ?? [])];
+            event.currentTarget.value = '';
+            if (!files.length) return;
+            void addFontFiles(files, fontOptions.map((f) => f.value)).then((families) => {
+              if (families.length === 1) void pickFont(families[0]!);
+            });
+          }}
         />
       </PRow>
       <PRow label={uiText("Weight")}>

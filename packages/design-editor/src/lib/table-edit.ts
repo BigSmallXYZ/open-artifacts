@@ -7,7 +7,7 @@
  */
 
 import { uiText } from '../i18n/locale.ts';
-import { elementChildren, type HtmlElement, type HtmlNode, type TemplateModel } from '@openartifactsai/dc';
+import { attributeValue, elementChildren, isColumnTag, parseTemplate, styleMap, type HtmlElement, type HtmlNode, type TemplateModel } from '@openartifactsai/dc';
 
 export type TableCommand =
   | 'row-above' | 'row-below' | 'row-delete' | 'col-left' | 'col-right' | 'col-delete' | 'add-row' | 'add-col'
@@ -82,7 +82,7 @@ export function tableGrid(cell: HtmlElement): TableGrid | null {
   for (const child of elementChildren(table)) {
     const section = child.tag === 'thead' || child.tag === 'tbody' || child.tag === 'tfoot';
     if (!section && child.tag !== 'tr') {
-      if (child.tag === 'caption' || child.tag === 'colgroup') continue;
+      if (child.tag === 'caption' || isColumnTag(child)) continue;
       return null;
     }
     for (const each of section ? elementChildren(child) : [child]) {
@@ -129,11 +129,91 @@ export function tableCommands(grid: TableGrid): TableCommand[] {
   return (Object.keys(offered) as TableCommand[]).filter((command) => offered[command]);
 }
 
+/** The cell at a row and column of a table's grid. */
+function cellAt(table: HtmlElement, row: number, col: number): HtmlElement | null {
+  const rows: HtmlElement[] = [];
+  for (const child of elementChildren(table)) {
+    if (child.tag === 'tr') rows.push(child);
+    else if (child.tag === 'thead' || child.tag === 'tbody' || child.tag === 'tfoot') rows.push(...elementChildren(child).filter((each) => each.tag === 'tr'));
+  }
+  return elementChildren(rows[row] ?? { children: [] })[col] ?? null;
+}
+
 /** Whether the table has a header row now (for the Header row switch). */
 export const hasHeaderRow = (grid: TableGrid): boolean => grid.rows[0]!.head;
 
+const RESHAPES_COLUMNS = new Set<TableCommand>(['col-left', 'col-right', 'col-delete', 'add-col', 'move-left', 'move-right']);
+
+/** The width a `<col>` sets, from its style or its `width` attribute, as CSS. */
+function columnWidth(column: HtmlElement): string | null {
+  const styled = styleMap(attributeValue(column, 'style') ?? '')['width'];
+  if (styled) return styled;
+  const attr = attributeValue(column, 'width')?.trim();
+  if (!attr) return null;
+  return /^\d+(\.\d+)?$/.test(attr) ? `${attr}px` : attr;
+}
+
+/**
+ * The table's markup with its `<colgroup>` and `<col>` tags taken out and the
+ * widths they set written on the first row's cells instead, or null when the
+ * table has no column tags.
+ */
+export function columnTagsToCells(model: TemplateModel, grid: TableGrid): string | null {
+  const tags = elementChildren(grid.table).filter(isColumnTag);
+  if (!tags.length) return null;
+  const widths: (string | null)[] = [];
+  for (const tag of tags) {
+    for (const column of tag.tag === 'col' ? [tag] : elementChildren(tag).filter((child) => child.tag === 'col')) {
+      const span = Math.max(1, Math.min(1000, Number.parseInt(attributeValue(column, 'span') ?? '1', 10) || 1));
+      for (let i = 0; i < span; i++) widths.push(columnWidth(column));
+    }
+  }
+  const text = model.text;
+  const outer = (node: HtmlNode): string => text.slice(node.start, node.end);
+  const replace = new Map<HtmlNode, string>();
+  for (const tag of tags) {
+    replace.set(tag, '');
+    const siblings = tag.parent?.children ?? [];
+    const before = siblings[siblings.indexOf(tag) - 1];
+    if (before?.type === 'text' && /^\s*$/.test(before.value)) replace.set(before, '');
+  }
+  grid.rows[0]!.cells.forEach((cell, index) => {
+    const width = widths[index];
+    if (!width) return;
+    const open = text.slice(cell.start, cell.openEnd);
+    const style = attributeValue(cell, 'style');
+    const next = style === undefined
+      ? open.replace(/^<(\w+)/, `<$1 style="width: ${width}"`)
+      : open.replace(/(\sstyle\s*=\s*)("([^"]*)"|'([^']*)')/i, (_all, lead: string, _quoted, double?: string, single?: string) => {
+        const kept = (double ?? single ?? '').replace(/(^|;)\s*width\s*:[^;]*/gi, '$1').replace(/^[;\s]+|[;\s]+$/g, '');
+        return `${lead}"${kept ? `${kept}; ` : ''}width: ${width}"`;
+      });
+    replace.set(cell, next + text.slice(cell.openEnd, cell.end));
+  });
+  const touched = new Set<HtmlNode>();
+  for (const node of replace.keys()) for (let up = node.parent; up; up = up.parent) touched.add(up);
+  const write = (node: HtmlNode): string => {
+    const swapped = replace.get(node);
+    if (swapped !== undefined) return swapped;
+    if (node.type !== 'element' || !touched.has(node)) return outer(node);
+    return text.slice(node.start, node.openEnd) + node.children.map(write).join('') + (node.closeStart < 0 ? '' : text.slice(node.closeStart, node.end));
+  };
+  return write(grid.table);
+}
+
 /** The edit a command makes to the cell's table. */
 export function editTable(model: TemplateModel, grid: TableGrid, command: TableCommand): TableEdit {
+  // Adding, moving or deleting a column drops the column tags and keeps only their widths, on the first row.
+  if (RESHAPES_COLUMNS.has(command)) {
+    const flattened = columnTagsToCells(model, grid);
+    if (flattened !== null) {
+      const alone = parseTemplate(flattened);
+      const table = alone.elements[0];
+      const cell = table && cellAt(table, grid.row, grid.col);
+      const again = cell && tableGrid(cell);
+      if (again) return editTable(alone, again, command);
+    }
+  }
   const text = model.text;
   const outer = (node: HtmlNode): string => text.slice(node.start, node.end);
   const startTag = (element: HtmlElement): string => text.slice(element.start, element.openEnd);

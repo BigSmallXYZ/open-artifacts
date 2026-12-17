@@ -13,9 +13,11 @@ type, spacing, emphasis, and what goes in a cell (status chips, avatars, icons, 
 - Every row and cell is written out literally. Don't wrap the table, a row or a cell in `sc-for`, `sc-if`, an
   import or a `{{hole}}`; inside a cell they are fine. Generate the rows with `sc-for` only for a table that must
   sort, filter or follow state, and accept that nobody can then edit those rows by hand.
-- No `colspan`, `rowspan`, `<colgroup>` or `<col>`. Rows that form a group get their own table under their own
-  heading. Give the table a width and give each cell of the first row an inline `width` in `%`; no other cell gets a
-  width. Keep `{{holes}}` out of the `style` of the table and of its header cells.
+- No `colspan` or `rowspan`. Rows that form a group get their own table under their own heading. Give the table a
+  width and give each cell of the first row an inline `width` in `%`; no other cell gets a width. Use those widths
+  rather than `<colgroup>` and `<col>`: their columns still resize by dragging, yet the first column insert, move or
+  delete drops the tags and moves their widths onto the first row. No `{{holes}}` in a `<col>`, nor in the `style`
+  of the table or of its header cells.
 - Put a column's or a row's styling (its alignment, a highlighted plan, a bold total) on every one of its cells, so
   it moves when they move. Styling tied to a place in the table rather than to its content (the last row without a
   bottom rule, padding at the outer edge) is written once, in `<helmet><style>`, with selectors that start from the

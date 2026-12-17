@@ -6,8 +6,8 @@
 import { setKitLanguage } from '@openartifactsai/editor-kit/language';
 
 export const languages = [
-  'da', 'de-DE', 'es-419', 'es-ES', 'fi', 'fr-FR', 'hi-IN', 'id-ID', 'it-IT', 'ja-JP', 'ko-KR',
-  'nb', 'nl', 'pt-BR', 'ru', 'sv', 'th', 'tr', 'uk', 'vi', 'zh-Hans', 'zh-Hant',
+  'am', 'bho', 'bn', 'da', 'de-DE', 'es-419', 'es-ES', 'fi', 'fil', 'fr-FR', 'gu', 'ha', 'hi-IN', 'id-ID', 'it-IT',
+  'ja-JP', 'kn', 'ko-KR', 'ml', 'mr', 'nb', 'nl', 'pt-BR', 'ru', 'sv', 'sw', 'ta', 'te', 'th', 'tr', 'uk', 'vi', 'zh-Hans', 'zh-Hant',
 ] as const;
 type Language = (typeof languages)[number];
 type Messages = Readonly<Record<string, string>>;

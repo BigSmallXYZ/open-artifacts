@@ -713,7 +713,7 @@ editorSuite({
         assert.ok(await page.waitFor(shopText('Main', 'Bag (1)')), 'the callback updated the bag and returned to List');
         assert.ok(await page.waitFor(shopText('List', 'Bag (0)')), 'the independent List preview is unchanged');
         await page.evaluate(`${titleAction('Main.dc.html', 'play')}.click()`);
-        await clickOn(page, `document.querySelector('button[aria-label^="Pages:"]')`);
+        await clickOn(page, `document.querySelector('button[aria-description^="Pages:"]')`);
         await clickOn(page, `document.querySelector('[data-page-row] > button[aria-label^="Components,"]')`);
         assert.ok(await page.waitFor(shopText('Card', 'Quiet Shore')), 'the shared card renders on its own page');
         assert.deepEqual(page.problems, []);
@@ -864,7 +864,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         const shown = `[...document.querySelectorAll('[data-board-title]')].map((e) => e.getAttribute('data-board-title')).sort().join()`;
         const play = `document.querySelector('button[aria-label="Play"]')`;
         const back = `document.querySelector('button[aria-label="Back to canvas"]')`;
-        const screenIs = (title) => `!!document.querySelector('button[aria-label^="Screen: ${title}."]')`;
+        const screenIs = (title) => `!!document.querySelector('button[aria-label="Screens, ${title}"]')`;
         const tools = `!!document.querySelector('[role=toolbar][aria-label="Canvas tools"]')`;
         const fit = (label) => page.evaluate(`[...document.querySelectorAll('[role=radiogroup][aria-label="Artboard size"] [role=radio]')].find((b) => b.textContent.trim() === '${label}').click()`);
 
@@ -892,7 +892,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         await page.evaluate(inFrame('Main.dc.html', `doc.getElementById('go').click()`));
         assert.ok(await page.waitFor(screenIs('Next')), 'a link shows the next screen again');
 
-        await page.evaluate(`document.querySelector('button[aria-label^="Screen: Next."]').click()`);
+        await page.evaluate(`document.querySelector('button[aria-label="Screens, Next"]').click()`);
         assert.ok(await page.waitFor(`document.querySelectorAll('[role=menuitemcheckbox], [role=menuitemradio], [role=menuitem]').length > 0`), 'the screens menu opened');
         const items = await page.evaluate(`[...document.querySelectorAll('[role=menuitemcheckbox], [role=menuitemradio], [role=menuitem]')].map((e) => e.textContent.trim())`);
         assert.deepEqual(items, ['Start', 'Next', 'Static'], 'static and interactive screens share the picker');
@@ -910,7 +910,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         assert.ok(await page.waitFor(`!!document.querySelector('button[aria-label^="Zoom "]')`));
         await page.evaluate(`${back}.click()`);
         assert.ok(await page.waitFor(`${shown} === 'Main.dc.html,Next.dc.html,Static.dc.html'`), 'Canvas shows every artboard of the page again');
-        assert.ok(await page.waitFor(`!!document.querySelector('button[aria-label^="Pages:"]')`), 'with the page switcher');
+        assert.ok(await page.waitFor(`!!document.querySelector('button[aria-description^="Pages:"]')`), 'with the page switcher');
         assert.deepEqual(page.problems, []);
       } finally { await page.close(); }
     });
@@ -960,7 +960,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
 
         await playFromTitle(page, 'Main.dc.html', 'Play full screen');
         assert.ok(await page.waitFor(`!!document.querySelector('button[aria-label="Back to canvas"]')`), 'Play full screen opens Prototype view');
-        assert.ok(await page.waitFor(`!!document.querySelector('button[aria-label^="Screen: Start."]')`), 'on this artboard');
+        assert.ok(await page.waitFor(`!!document.querySelector('button[aria-label="Screens, Start"]')`), 'on this artboard');
         assert.ok(await page.waitFor(`[...document.querySelectorAll('[role=status][aria-live]')].some(el => el.textContent.includes('The editor is hidden and the prototype is playing.'))`, 5000), 'it says the editor is hidden');
         assert.deepEqual(page.problems, []);
       } finally { await page.close(); }
@@ -974,7 +974,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(index));
       });
       const browser = await ctx.browser();
-      const pageButton = 'button[aria-label^="Pages:"]';
+      const pageButton = 'button[aria-description^="Pages:"]';
       const onPage = name => `document.querySelector('${pageButton}')?.innerText.includes(${JSON.stringify(name)})`;
       const shell = await browser.load(url + '#page=review', { ready: onPage('Review page') });
       try {
@@ -1018,7 +1018,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(index));
       });
       const browser = await ctx.browser();
-      const onPage = name => `document.querySelector('button[aria-label^="Pages:"]')?.innerText.includes(${JSON.stringify(name)})`;
+      const onPage = name => `document.querySelector('button[aria-description^="Pages:"]')?.innerText.includes(${JSON.stringify(name)})`;
       const shell = await browser.load(url + '#artboard-main', { ready: onPage('Review page') });
       try {
         assert.ok(await shell.waitFor(onPage('Review page')), 'opened the artboard\'s page');
@@ -1058,7 +1058,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
             await typeInto(page, "document.querySelector('input[name=name]')", role);
             await page.press('Enter');
             assert.ok(await page.waitFor("document.querySelector('header [data-comments-button]')"));
-            assert.ok(await page.waitFor("document.querySelector('button[aria-label^=Pages]')?.innerText.includes('Review page')"), 'invite retains the page through sign-in');
+            assert.ok(await page.waitFor("document.querySelector('button[aria-description^=Pages]')?.innerText.includes('Review page')"), 'invite retains the page through sign-in');
             await clickOn(page, buttonNamed('Share'));
             await page.evaluate(`navigator.clipboard.writeText = async value => { window.copiedAddress = value }`);
             const pageAddress = await page.evaluate("location.origin + location.pathname + '#page=review'");
@@ -1230,6 +1230,124 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         assert.ok(near(pdf.pixels[0], INK) && near(pdf.pixels[1], INK) && near(pdf.pixels[2], PAPER), `the paged PDF lost the web font: ${JSON.stringify(pdf.pixels)}`);
         assert.deepEqual(paged.problems, []);
       } finally { await paged.close(); }
+    });
+
+    // With the installed fonts listed, editing text set in a font this computer lacks asks first; Replace font sets
+    // another font and opens the text for typing.
+    it('editing text in a font this computer lacks asks to replace it first', T, async () => {
+      const { root, url } = await ctx.openNew('missing-font', (_ctx, root) => {
+        copyFixture('design', root);
+        const file = path.join(root, BOARD);
+        fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/<x-dc>[\s\S]*?<\/x-dc>/, `<x-dc><helmet><style>body{margin:0}</style></helmet><div style="width:880px;height:560px;padding:40px;box-sizing:border-box">
+    <h1 style="margin:0;font:48px 'Brand Grotesk', sans-serif">Set in a missing font</h1></div></x-dc>`));
+      });
+      // This computer lists Arial and Inter, and lets the page see them.
+      const beforeLoad = `if (window === window.top) {
+        const face = (family, postscriptName) => ({ family, fullName: family, postscriptName, style: 'Regular', blob: async () => new Blob([new Uint8Array([0, 1, 0, 0])]) });
+        window.queryLocalFonts = async () => [face('Arial', 'ArialMT'), face('Inter', 'Inter-Regular')];
+        const query = navigator.permissions.query.bind(navigator.permissions);
+        navigator.permissions.query = (what) => what && what.name === 'local-fonts' ? Promise.resolve({ state: 'granted', onchange: null, addEventListener() {}, removeEventListener() {} }) : query(what);
+      }`;
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `document.querySelector('[data-board-title="Main.dc.html"]')`, settle: 800, beforeLoad });
+      const boardText = () => fs.readFileSync(path.join(root, BOARD), 'utf8');
+      const dialog = `document.querySelector('[data-testid="missing-font-dialog"]')?.closest('[role=dialog]')`;
+      try {
+        await page.clickTimes(...await page.evaluate(boardMiddle('h1')), 2);
+        assert.ok(await page.waitFor(dialog, 5000), 'the question comes up instead of the text box');
+        const text = await page.evaluate(`${dialog}.innerText`);
+        assert.match(text, /You don\u2019t have Brand Grotesk/);
+        assert.match(text, /You can still move and restyle this text\. To change the words, use another font, or install this one and reload\./);
+        assert.ok(await page.evaluate(`!document.querySelector('iframe[data-board="Main.dc.html"]').contentDocument.activeElement?.isContentEditable`), 'no text box opened');
+        await page.evaluate(`[...${dialog}.querySelectorAll('button')].find(el => el.innerText.trim() === 'Replace font').click()`);
+        assert.ok(await until(() => /<h1 style="[^"]*; font-family: (?:&quot;)?(?!Brand Grotesk)\w/.test(boardText()), 10000), `the heading takes another font: ${boardText().slice(0, 500)}`);
+        assert.ok(await page.waitFor(`document.querySelector('iframe[data-board="Main.dc.html"]').contentDocument.activeElement?.isContentEditable`, 5000), 'the text box opens for typing');
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
+    // A font file added from the Font menu: listed in added-fonts.css, its @font-face written into the artboard with
+    // the font in one undo step, and carried by every export. Starting the editor reads no missing file.
+    it('a font file added from the Font menu is saved with the artboard and goes into its exports', T, async () => {
+      const browser = await ctx.browser();
+      fs.mkdirSync(ctx.downloads, { recursive: true });
+      await browser.downloadsTo(ctx.downloads);
+      const { root, url } = await ctx.openNew('added-font', (_ctx, root) => {
+        copyFixture('design', root);
+        const index = canvasOf(root);
+        Object.assign(index.boards['Main.dc.html'], { title: 'Added font' });
+        fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(index));
+        const file = path.join(root, BOARD);
+        fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/<x-dc>[\s\S]*?<\/x-dc>/, `<x-dc><helmet><style>body{margin:0}</style></helmet><div style="width:880px;height:560px;background:rgb(${PAPER});position:relative">
+    <p id="block" style="position:absolute;left:20px;top:20px;margin:0;font:40px/40px monospace;color:rgb(${INK})">....</p></div></x-dc>`));
+      });
+      const boardText = () => fs.readFileSync(path.join(root, BOARD), 'utf8');
+      const addedCss = () => { try { return fs.readFileSync(path.join(root, 'project/added-fonts.css'), 'utf8'); } catch { return ''; } };
+      const menuItem = text => `[...document.querySelectorAll('[role=menuitem]')].find(item => item.textContent.trim().endsWith(${JSON.stringify(text)}) && item.getAttribute('aria-disabled') !== 'true')`;
+      const exported = async (page, item, match) => {
+        const before = new Set(fs.readdirSync(ctx.downloads));
+        await clickOn(page, buttonNamed('Export'));
+        assert.ok(await page.waitFor(menuItem(item)), `the Export menu lists ${item}`);
+        await page.evaluate(`(${menuItem(item)}).scrollIntoView({ block: 'center' })`);
+        await clickOn(page, menuItem(item), item);
+        let name;
+        assert.ok(await until(() => (name = fs.readdirSync(ctx.downloads).find(file => !before.has(file) && match.test(file) && fs.statSync(path.join(ctx.downloads, file)).size > 0)), 30000), `${item} was not saved`);
+        return path.join(ctx.downloads, name);
+      };
+      const page = await browser.load(new URL('index.html', url).href, { ready: `document.querySelector('[data-board-title="Main.dc.html"]')`, settle: 800 });
+      const mod = { meta: process.platform === 'darwin', ctrl: process.platform !== 'darwin' };
+      try {
+        const point = await page.evaluate(`(() => {
+          const frame = document.querySelector('iframe[data-board="Main.dc.html"]');
+          const rect = frame.getBoundingClientRect();
+          const box = frame.contentDocument.querySelector('#block').getBoundingClientRect();
+          const zoom = rect.width / frame.offsetWidth;
+          return [rect.left + (box.left + box.width / 2) * zoom, rect.top + (box.top + box.height / 2) * zoom];
+        })()`);
+        await page.click(...point);
+        await clickOn(page, buttonNamed('Properties'));
+        assert.ok(await page.waitFor(`document.querySelector('[data-testid="font-file-input"]')`), 'the text fields offer a font file');
+        await page.evaluate(`(() => {
+          const bytes = Uint8Array.from(atob(${JSON.stringify(blockFont('Blocky').toString('base64'))}), c => c.charCodeAt(0));
+          const input = document.querySelector('[data-testid="font-file-input"]');
+          const files = new DataTransfer();
+          files.items.add(new File([bytes], 'Blocky.ttf', { type: 'font/ttf' }));
+          input.files = files.files;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        })()`);
+        assert.ok(await until(() => /font-family:"Blocky"[^}]*url\("\/_blob\//.test(addedCss()), 15000), `added-fonts.css lists the font: ${addedCss()}`);
+        assert.ok(await until(() => /<helmet><style>\s*@font-face\{font-family:"Blocky"/.test(boardText()) && /id="block" style="[^"]*font-family: "?Blocky/.test(boardText()), 15000), `the artboard carries the face and uses it: ${boardText().slice(0, 600)}`);
+        assert.ok(await page.waitFor(`[...(document.querySelector('iframe[data-board="Main.dc.html"]')?.contentDocument?.fonts ?? [])].some(face => face.family.replace(/["']/g, '') === 'Blocky' && face.status === 'loaded')`, 15000), 'the artboard loads the added font');
+
+        await page.evaluate(`document.querySelector('[data-canvas-surface]').focus()`);
+        await page.press('z', mod);
+        assert.ok(await until(() => !/Blocky/.test(boardText()), 10000), 'one undo takes the font and its face back out of the artboard');
+        await page.press('z', { ...mod, shift: true });
+        assert.ok(await until(() => /@font-face\{font-family:"Blocky"/.test(boardText()) && /font-family: "?Blocky/.test(boardText()), 10000), 'redo puts both back');
+
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+
+      // Opened again, the editor reads added-fonts.css and the exports carry the font.
+      const again = await browser.load(new URL('index.html', url).href, { ready: `document.querySelector('[data-board-title="Main.dc.html"]')`, settle: 800 });
+      try {
+        const page = again;
+        assert.ok(await page.waitFor(`[...(document.querySelector('iframe[data-board="Main.dc.html"]')?.contentDocument?.fonts ?? [])].some(face => face.family.replace(/["']/g, '') === 'Blocky' && face.status === 'loaded')`, 15000), 'the artboard loads the added font again');
+        await clickOn(page, titleAction('Main.dc.html', 'expand'), 'Open full window');
+        assert.ok(await page.waitFor(buttonNamed('Back to canvas')), 'the focused view opened');
+        const png = await exported(page, 'Selected artboard, 1\u00d7', /^Added font.*\.png$/);
+        const image = await pixelsOf(page, `'data:image/png;base64,${fs.readFileSync(png).toString('base64')}'`, [[30, 26], [170, 26], [30, 80]]);
+        assert.deepEqual(image.pixels, [INK, INK, PAPER], 'the PNG draws the text in the added font');
+        const single = fs.readFileSync(await exported(page, 'Selected artboard as one file that works offline', /^Added font.*\.html$/), 'utf8');
+        assert.doesNotMatch(single, /\/_blob\//, 'the one file carries the font itself');
+        assert.match(single, /font-family:"Blocky"[^}]*url\("?data:/, 'its face is inlined');
+        assert.doesNotMatch(single, /data-reduced-motion/, 'an export plays its animations as written');
+        const zip = readZip(fs.readFileSync(await exported(page, 'Entire project (.zip)', /\.zip$/)), 32 * 1024 * 1024);
+        const font = [...zip.keys()].find(name => name.startsWith('assets/'));
+        assert.ok(font, `the zip carries the font under assets/: ${[...zip.keys()]}`);
+        const main = zip.get('Main.dc.html')().toString('utf8');
+        assert.ok(main.includes(font) && !main.includes('/_blob/'), 'the artboard in the zip points at its copy of the font');
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
     });
 
     for (const renderer of ['webgl', 'dom']) {
@@ -2726,7 +2844,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       const { root, url } = await ctx.openNew('page-order', threePages);
       const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: textIn('Smoke canvas'), settle: 800 });
       const order = () => canvasOf(root).pages.map(p => p.id);
-      const pill = `document.querySelector('button[aria-label^="Pages:"]')`;
+      const pill = `document.querySelector('button[aria-description^="Pages:"]')`;
       const row = name => `[...document.querySelectorAll('[data-page-row] > button')].find(b => b.getAttribute('aria-label')?.startsWith(${JSON.stringify(name + ',')}))`;
       try {
         await clickOn(page, pill, 'the Pages menu');
@@ -2760,10 +2878,10 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       };
       const { root, url } = await ctx.openNew('page-delete', twoPages);
       // The first page is empty: wait for the Pages menu rather than the canvas.
-      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `document.querySelector('button[aria-label^="Pages:"]')`, settle: 800 });
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `document.querySelector('button[aria-description^="Pages:"]')`, settle: 800 });
       const pages = () => canvasOf(root).pages.map(p => p.id).join();
       try {
-        await clickOn(page, `document.querySelector('button[aria-label^="Pages:"]')`, 'the Pages menu');
+        await clickOn(page, `document.querySelector('button[aria-description^="Pages:"]')`, 'the Pages menu');
         await clickOn(page, buttonNamed('Actions for Two'), 'the page’s actions');
         await clickOn(page, buttonNamed('Delete page'), 'Delete page');
         await page.press('Enter');
@@ -2806,7 +2924,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: textIn('Smoke canvas'), settle: 800 });
       const mod = { meta: process.platform === 'darwin', ctrl: process.platform !== 'darwin' };
       const status = phrase => `[...document.querySelectorAll('[role=status][aria-live]')].some(el => el.textContent.includes(${JSON.stringify(phrase)}))`;
-      const pill = `document.querySelector('button[aria-label^="Pages:"]')`;
+      const pill = `document.querySelector('button[aria-description^="Pages:"]')`;
       try {
         await clickOn(page, pill, 'the Pages menu');
         await clickOn(page, buttonNamed('Actions for One'), 'the page’s actions');
@@ -3902,6 +4020,47 @@ class Component extends DCLogic { ${logic} }
         await page.type('180');
         await page.press('s', mod);
         assert.ok(await until(() => /width:\s*180px/.test(boxTag()), 10000), `⌘S commits the field: ${boxTag()}`);
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
+    // Changed outside while words typed here were not saved yet: the editor asks whether to keep them or take the new version.
+    it('an artboard changed outside during unsaved edits asks to keep them or discard and reload', T, async () => {
+      const { root, url } = await ctx.openNew('file-changed', paintBoard);
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `document.querySelector('iframe[data-board="Main.dc.html"]')?.contentDocument?.querySelector('#box')`, settle: 800 });
+      const file = path.join(root, BOARD);
+      const boardText = () => fs.readFileSync(file, 'utf8');
+      const editing = `document.querySelector('iframe[data-board="Main.dc.html"]').contentDocument.activeElement?.isContentEditable`;
+      const dialog = `document.querySelector('[data-testid="file-changed-dialog"]')`;
+      const dialogText = `(${dialog}?.closest('[role=dialog]')?.innerText ?? '')`;
+      const typeThenChangeOutside = async (words, colour) => {
+        await page.clickTimes(...await page.evaluate(boardMiddle('p')), 2);
+        assert.ok(await page.waitFor(editing, 5000), 'double-click opens the text box');
+        await page.press('End');
+        await page.type(words);
+        fs.writeFileSync(file, boardText().replace(/background-color: rgb\([^)]*\)/, `background-color: ${colour}`));
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        await page.press('Escape');
+        assert.ok(await page.waitFor(dialog, 5000), `the question comes up: ${await page.evaluate(dialogText)}`);
+      };
+      try {
+        await typeThenChangeOutside(' ours', 'rgb(0, 160, 0)');
+        const text = await page.evaluate(dialogText);
+        assert.match(text, /This file changed/);
+        assert.match(text, /It was updated outside this editor\. What do you want to do with your unsaved edit\?/);
+        assert.match(text, /Discard and reload[\s\S]*Load the latest version\. The edits from this session are removed\.[\s\S]*Keep them[\s\S]*Your edits may replace the changes made outside this editor\./);
+        assert.ok(await page.evaluate(`${dialog}.querySelector('input[value=keep]').checked`), 'Keep them is chosen at first');
+        await page.evaluate(`${dialog}.querySelector('input[value=reload]').click()`);
+        await page.evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(el => el.innerText.trim() === 'Okay').click()`);
+        assert.ok(await page.waitFor(`!${dialog}`, 5000), 'Okay closes it');
+        assert.ok(await page.waitFor(`getComputedStyle(document.querySelector('iframe[data-board="Main.dc.html"]').contentDocument.querySelector('#box')).backgroundColor === 'rgb(0, 160, 0)' && !document.querySelector('iframe[data-board="Main.dc.html"]').contentDocument.body.innerText.includes('ours')`, 10000), 'the artboard shows their version without the typed words');
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        assert.ok(/rgb\(0, 160, 0\)/.test(boardText()) && !/ours/.test(boardText()), `the file stays as they wrote it: ${boardText().slice(0, 400)}`);
+
+        await typeThenChangeOutside(' kept', 'rgb(0, 0, 160)');
+        await page.press('Escape');
+        assert.ok(await page.waitFor(`!${dialog}`, 5000), 'closing the question keeps the edits');
+        assert.ok(await until(() => /rgb\(0, 0, 160\)/.test(boardText()) && /Paragraph kept</.test(boardText()), 20000), `the typed words are saved on top of their change: ${/<p[^>]*>[^<]*<\/p>/.exec(boardText())?.[0]} ${/background-color: [^;]+/.exec(boardText())?.[0]}`);
         assert.deepEqual(page.problems, []);
       } finally { await page.close(); }
     });
@@ -5783,10 +5942,10 @@ class Component extends DCLogic { ${logic} }
         canvas.pages = [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }];
         fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(canvas));
       });
-      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `document.querySelector('button[aria-label^="Pages:"]')`, settle: 800 });
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `document.querySelector('button[aria-description^="Pages:"]')`, settle: 800 });
       const actions = buttonNamed('Actions for Two');
       try {
-        await clickOn(page, `document.querySelector('button[aria-label^="Pages:"]')`, 'the Pages menu');
+        await clickOn(page, `document.querySelector('button[aria-description^="Pages:"]')`, 'the Pages menu');
         await clickOn(page, actions, 'the page’s actions');
         assert.ok(await page.waitFor(`document.querySelector('[role=menu]')`, 5000), 'the actions menu is open');
         await page.press('Escape');
@@ -8815,7 +8974,7 @@ renderVals() {`)
         fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(canvas));
       });
       const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: textIn('Smoke canvas'), settle: 400 });
-      const picker = (title) => `document.querySelector('button[aria-label^="Screen: ${title}."]')`;
+      const picker = (title) => `document.querySelector('button[aria-label="Screens, ${title}"]')`;
       const button = (name) => `document.querySelector('button[aria-label="${name}"]')`;
       try {
         await page.press('Enter', { meta: process.platform === 'darwin', ctrl: process.platform !== 'darwin' });

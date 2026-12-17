@@ -51,6 +51,9 @@ import { FindBar } from './components/FindBar.tsx';
 import { RecoveryBanner } from './components/RecoveryBanner.tsx';
 import { ExportProgress } from './components/ExportProgress.tsx';
 import { ExportNotesDialog } from './components/ExportNotes.tsx';
+import { MissingFontDialog } from './components/MissingFont.tsx';
+import { loadAddedFonts } from './services/added-fonts.ts';
+import { FileChangedDialog } from './components/FileChanged.tsx';
 import { ShortcutSheet } from './components/ShortcutSheet.tsx';
 import { startFirstArtboard } from './services/first-artboard.ts';
 import { startPictureCutouts } from './services/picture-edit.ts';
@@ -101,6 +104,8 @@ async function boot(): Promise<void> {
   startCollab();
   startShellBridge();
   startLinkedArtifacts();
+  // Added fonts, and the installed ones when the page may list them: the missing-font question needs both.
+  void loadAddedFonts();
   document.title = useDocument.getState().title || uiText('Design');
 }
 
@@ -302,6 +307,8 @@ export function App() {
           <HistoryPreview />
           <ExportProgress />
           <ExportNotesDialog />
+          <MissingFontDialog />
+          <FileChangedDialog />
           <ShortcutSheet />
           <CommentList />
           <Announcer />

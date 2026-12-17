@@ -63,7 +63,9 @@ intentionality, not intensity. Then execute with precision:
   with sharp accents outperform timid, evenly-distributed palettes.
 - **Motion**: where a design carries animation (CSS in the artboard),
   focus on high-impact moments — one well-orchestrated reveal creates
-  more delight than scattered micro-interactions.
+  more delight than scattered micro-interactions. When a viewer has
+  Reduce Motion on, the design still looks finished with nothing moving
+  on its own; with it off, the motion stays (see Reduce Motion below).
 - **Spatial composition**: unexpected layouts. Asymmetry. Overlap (never over text).
   Diagonal flow. Grid-breaking elements. Generous negative space OR
   controlled density.
@@ -224,6 +226,18 @@ than from screenshots: when source is available, treat screenshots as
 high-level guidance only. If you can't read the source, stop and say
 so rather than inventing from memory. (And the shared
 copyrighted-designs rule governs whether to recreate at all.)
+
+## Reduce Motion
+
+Turn your CSS animations off inside `@media (prefers-reduced-motion: reduce)`. When that setting is
+on, the canvas runs any animation you didn't turn off a single time, snapping between keyframes (an
+export doesn't). So the resting style of each element is its final look, and an entrance keeps its
+starting state in `from`: no element starts invisible and relies on an animation to appear.
+Script-driven movement is yours to stop: `requestAnimationFrame` loops, timers, the Web Animations
+API, transitions that slide, smooth scrolling. When the media query matches, jump to the end state,
+leave carousels, tickers and count-ups still until someone acts, and for motion that keeps going,
+watch the query's `change` event so it halts when the setting turns on and picks up again when it
+turns off. With the setting off, all of it runs as designed: don't remove it.
 
 ## With a Gemini model
 

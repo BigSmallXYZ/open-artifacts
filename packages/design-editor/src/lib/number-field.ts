@@ -19,6 +19,7 @@ import {
   type NumberEntryWords,
 } from '@openartifactsai/ui/number-entry';
 import { stepLength } from './field-keys.ts';
+import { uiFormat, uiText } from '../i18n/locale.ts';
 
 /** A number field's rules: its limits, its unit, and whether it takes a number only. */
 export interface NumberFieldRule extends NumberBounds {
@@ -30,6 +31,13 @@ export interface NumberFieldRule extends NumberBounds {
    * only plain numbers are held inside the limits.
    */
   strict?: boolean;
+}
+
+/** What a size field says to a negative number, which changes nothing; null for any other text. */
+export function negativeSizeRefusal(text: string, name: string | undefined): string | null {
+  const trimmed = text.trim();
+  if (!startsWithMinus(trimmed) || !/[1-9\uff11-\uff19]/.test(trimmed)) return null;
+  return uiFormat`Nothing changed. ${name?.trim() || uiText('This field')} can\u2019t take a negative value.`;
 }
 
 /** A number as said: at most six decimals. */

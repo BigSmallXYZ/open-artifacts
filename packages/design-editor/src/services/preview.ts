@@ -39,6 +39,8 @@ export async function previewImage(doc: Document, width: number, height: number,
     const css: string[] = [];
     for (const sheet of [...doc.styleSheets, ...doc.adoptedStyleSheets]) {
       if (sheet.disabled || (sheet.media.mediaText && !view.matchMedia(sheet.media.mediaText).matches)) continue;
+      // A still picture has no animation to settle.
+      if ((sheet.ownerNode as Element | null)?.hasAttribute?.('data-reduced-motion')) continue;
       const styles = styleRules(sheet.cssRules, view);
       if (styles === null) return null;
       css.push(images.inline(styles, sheet.href ?? doc.baseURI));

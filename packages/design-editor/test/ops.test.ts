@@ -210,6 +210,14 @@ describe('frame helpers', () => {
     assert.doesNotMatch(frameDocument('Home.dc.html', source, urls), /data-dc-canvas/);
   });
 
+  it('lets every frame play CSS animations once under Reduce Motion', () => {
+    const urls = { runtime: 'http://127.0.0.1:1/design/t/support.js', project: 'http://127.0.0.1:1/design/t/project/' };
+    const source = newBoardSource({ title: 'Home', width: 10, height: 10 });
+    for (const html of [frameDocument('Home.dc.html', source, urls, { canvas: true }), frameDocument('Home.dc.html', source, urls)]) {
+      assert.match(html, /<style data-reduced-motion>@layer\{@media \(prefers-reduced-motion: reduce\)\{[^<]*animation-iteration-count:1!important/);
+    }
+  });
+
   it('finds a free artboard name', () => {
     assert.equal(freeBoardName('Artboard', new Set()), 'Artboard.dc.html');
     assert.equal(freeBoardName('Artboard', new Set(['Artboard.dc.html', 'Artboard-2.dc.html'])), 'Artboard-3.dc.html');

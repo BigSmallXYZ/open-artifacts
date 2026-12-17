@@ -103,7 +103,7 @@ import { addressCardKeys } from './address-card.ts';
 import { NOTE_COLORS, type CanvasNote, type NoteColor } from '@openartifactsai/design-core';
 import { DEFAULT_STICKY, NOTE_PALETTE, noteColor, noteStroke } from '../lib/notes.ts';
 import { linkDisplay } from '../lib/link-card.ts';
-import { useInlinePage } from '../services/linked-artifacts.ts';
+import { useInlinePage, useLinkedArtifact } from '../services/linked-artifacts.ts';
 import { shapeFill } from '../lib/note-look.ts';
 import { NOTE_TEXT_COLOR } from '../lib/style-clipboard.ts';
 import { NOTE_SIZE_MAX, NOTE_SIZE_MIN, NOTE_SIZE_PRESETS, lineColorPatch, lineStyleOf, lineStylePatch, readTextStyle, restylePatch, shapeFillPatch, type TextRestyle } from '../lib/note-style.ts';
@@ -1837,8 +1837,12 @@ const LINE_STYLES = [
 ] as const;
 
 /** The look controls of a shape, a line or a link card. */
+/** Types whose page, shown in a card, changes only its words on a double-click. */
+const TEXT_ONLY_EDITS = new Set(['slides', 'whiteboard', 'design']);
+
 function NoteShapeControls({ id, note }: { id: string; note: CanvasNote }) {
   const inline = useInlinePage(note.kind === 'link' ? note.href : undefined);
+  const linked = useLinkedArtifact(note.kind === 'link' ? note.href : undefined);
   if (note.kind === 'section') {
     return <PalettePopup tip={uiText("Section color")} choices={STROKE_CHOICES} value={note.color || undefined} shown={noteColor(note.color, 'stroke', NOTE_LINE_STROKE)} onPick={(color) => patchNote(id, { color: color ?? undefined })} />;
   }
@@ -1849,7 +1853,7 @@ function NoteShapeControls({ id, note }: { id: string; note: CanvasNote }) {
   if (note.kind === 'link') {
     return (
       <>
-        <StripButton tip={uiText("Open in a new tab (or double-click the card)")} aria-label={uiText("Open")} disabled={!note.href} onClick={() => note.href && window.open(note.href, '_blank', 'noopener,noreferrer')}>
+        <StripButton tip={note.live ? uiText('Open link') : uiText("Open in a new tab (or double-click the card)")} aria-label={note.live ? uiText('Open link') : uiText("Open")} disabled={!note.href} onClick={() => note.href && window.open(note.href, '_blank', 'noopener,noreferrer')}>
           <ExternalLink {...ICON} />
         </StripButton>
         {inline || note.live ? (
@@ -1858,7 +1862,7 @@ function NoteShapeControls({ id, note }: { id: string; note: CanvasNote }) {
           </ChromeButton>
         ) : null}
         {inline && note.live ? (
-          <Tip label={note.live.editable ? uiText('People with edit access can edit it here.') : uiText('View only here')}>
+          <Tip label={!note.live.editable ? uiText('View only here') : TEXT_ONLY_EDITS.has(linked?.type ?? '') ? uiText('People with edit access can double-click text here to change it.') : uiText('People with edit access can edit it here.')}>
             <ChromeButton disabled={!!note.locked} pressed={!!note.live.editable}
               onClick={() => patchNote(id, { live: { ...note.live, editable: !note.live?.editable } }, 'Link permissions')}>
               {uiText("Allow edits")}

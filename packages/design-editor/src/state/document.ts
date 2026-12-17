@@ -110,7 +110,7 @@ export interface DocumentActions {
   undoLast(): HistoryEntry | null;
   redoLast(): HistoryEntry | null;
   /** Someone else changed an artboard: take theirs, replay our pending operations. Returns dropped count. */
-  remoteBoard(path: string, text: string | null, hash: string | null, lost?: (ops: BoardOp[]) => void): number;
+  remoteBoard(path: string, text: string | null, hash: string | null, lost?: (ops: BoardOp[]) => void, ours?: 'keep' | 'discard'): number;
   /** Someone else changed the canvas: three-way merge. */
   remoteCanvas(text: string | null, hash: string | null): void;
   /** A save went through. */
@@ -343,9 +343,10 @@ export const useDocument = create<DocumentState & DocumentActions>()((set, get) 
     return entry;
   },
 
-  remoteBoard(path, text, hash, lost) {
+  remoteBoard(path, text, hash, lost, ours = 'keep') {
     const state = get();
-    const board = state.boards[path];
+    const found = state.boards[path];
+    const board = found && ours === 'discard' ? { ...found, pending: [] } : found;
     // Their change rewrites the history of this artboard: our undo steps would revert it.
     const clear = (list: HistoryEntry[]) => list.filter((entry) => !touchesBoard(entry, path));
     if (text === null) {

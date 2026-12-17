@@ -68,6 +68,7 @@ import { canAddNotes } from './canvas-room.ts';
 import { historyRoomMessage, stepChangesNothing, useDocument, type HistoryEntry } from '../state/document.ts';
 import { pagesOfMove } from '../lib/board-arrange.ts';
 import { NO_SELECTION, useView, type ElementSelection } from '../state/view.ts';
+import { askAboutMissingFont } from './missing-font.ts';
 import { nextSectionName, sectionOffset } from '../lib/sections.ts';
 import { withContents } from './note-metrics.ts';
 import { selectionFrom, selectionParts, type BoardElements, type MixedSelection } from '../lib/selection.ts';
@@ -79,6 +80,7 @@ import { boardTitleRect, revealRect, visibleBoards, visibleRect, zoomToBoards, z
 import { announce, boardTitle } from './announce.ts';
 import { refuseLocked } from './locks.ts';
 import { refuseWhileCropping } from './note-crop.ts';
+import { sectionDeletedSentence, sectionHolds } from '../lib/section-holds.ts';
 import { usePathEdit } from './path-edit.ts';
 import { CROP_MESSAGES } from '../lib/note-crop.ts';
 
@@ -133,9 +135,10 @@ function selectedAddresses(): { board: string; targets: Address[] } | null {
 }
 
 /** Sets inline styles on every selected element. */
-export function styleSelection(patch: StylePatch, options: { coalesce?: string } = {}): void {
+export function styleSelection(patch: StylePatch, options: { coalesce?: string; fontFaces?: string[] } = {}): void {
   const selected = selectedAddresses();
-  if (selected) edit(selected.board, { kind: 'style', targets: selected.targets, patch }, options);
+  const { fontFaces, ...rest } = options;
+  if (selected) edit(selected.board, { kind: 'style', targets: selected.targets, patch, ...(fontFaces?.length ? { fontFaces } : {}) }, rest);
 }
 
 /** One selected element, as a patch made for it reads it. */
@@ -206,11 +209,13 @@ export function deleteSelection(): void {
     };
     const note = free.notes.length === 1 && !free.boards.length ? doc.canvas.notes[free.notes[0]!] : undefined;
     const section = selection.notes.length === 1 && !selection.boards.length && doc.canvas.notes[selection.notes[0]!]?.kind === 'section';
+    const held = section && free.boards.length + free.notes.length > 1 ? sectionHolds(doc.canvas, selection.notes[0]!, { boards: free.boards, notes: free.notes }) : undefined;
     const label = section ? uiText('Section delete') : note?.kind === 'image' && !note.video ? uiText('Image delete') : undefined;
     doc.transact(() => removeObjects(free.boards, free.notes), { label });
     view.select(remaining.boards.length || remaining.notes.length ? { kind: 'objects', ...remaining } : NO_SELECTION);
     const count = free.notes.length + free.boards.length;
-    if (section) announce(uiText('Section deleted'));
+    if (held) announce(sectionDeletedSentence(held));
+    else if (section) announce(uiText('Section deleted'));
     else if (count > 1) announce(uiFormat`${count} objects deleted`);
     else if (note?.video) announce(uiText('Video deleted'));
     else if (note?.kind === 'image') announce(uiText('Image deleted'));
@@ -1177,7 +1182,7 @@ export function selectChild(): void {
  * Starts in-place text editing of an element: `all` selects its words,
  * `end` puts the caret after them, a point (board pixels) puts it there.
  */
-export function startTextEdit(board: string, item: ElementSelection, caret: 'all' | 'end' | { x: number; y: number } = 'all'): boolean {
+export function startTextEdit(board: string, item: ElementSelection, caret: 'all' | 'end' | { x: number; y: number } = 'all', options: { fontAsked?: boolean } = {}): boolean {
   // Words typed elsewhere are written first (that may change this board's source).
   const previous = useView.getState().textEdit;
   if (previous && !commitTextEdit()) return false;
@@ -1202,6 +1207,7 @@ export function startTextEdit(board: string, item: ElementSelection, caret: 'all
   if (!api) return false;
   const view = useView.getState();
   view.select({ kind: 'elements', board, items: [item] });
+  if (!options.fontAsked && askAboutMissingFont(board, item)) return false;
   view.setTextEdit({ board, tid: item.tid });
   if (!api.editText(item.tid, item.instance, textEditOptions(source, model.text, element, view.overrides[board], caret))) {
     view.setTextEdit(null);
@@ -1795,6 +1801,7 @@ export function editTextAt(board: string, item: ElementSelection, point: { x: nu
     if (!commitTextEdit()) return;
     const targets = importTargets(source, element, view.overrides[board]);
     view.select({ kind: 'elements', board, items: [item] });
+    if (targets.length && askAboutMissingFont(board, item, { inComponent: true })) return;
     view.setTextEdit({ board, tid: item.tid, plain: true });
     if (targets.length && api.editImportText(item.tid, item.instance, point.x, point.y, targets)) return;
     useView.getState().setTextEdit(null);
