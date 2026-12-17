@@ -178,6 +178,8 @@ export function cloudflareLinkServices(site: AgentSite, ctx: AppCtx): LinkServic
     presence: { connected: () => undefined, disconnected: () => undefined, online: () => false },
     events: ctx.events,
     version: site.build.version,
+    // The hub takes a computer's events as a WebSocket too, which it can hibernate with.
+    eventSocket: true,
   };
 }
 

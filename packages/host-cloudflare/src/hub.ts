@@ -68,6 +68,9 @@ import {
   LinkPresenceCounter,
   Router,
   eventRoutes,
+  libraryAudienceOf,
+  linkAgentOf,
+  linkCursorOf,
   errorResponse,
   httpError,
   linkApiRoutes,
@@ -86,6 +89,8 @@ import {
   type WebhookFetch,
 } from '@openartifactsai/host';
 import { HubRooms } from './hub-rooms.ts';
+import { HubSockets, type HubSocketState } from './hub-sockets.ts';
+import type { WebSocketPairFactory } from './bridge/ws.ts';
 import type { FetchStub } from './room-calls.ts';
 import type { HubLink } from './room-host.ts';
 
@@ -153,6 +158,11 @@ export interface SiteHubOptions {
    * `outbox` event (a retry waits for the next event or sweep).
    */
   storage?: HubStorage;
+  /** The hub object's state, where it has the WebSocket Hibernation API: event sockets are served (`hub-sockets.ts`). Absent: streams only. */
+  sockets?: HubSocketState;
+  /** Makes a WebSocket pair, and the handshake's answer from its client end (tests; by default the platform's). */
+  pair?: WebSocketPairFactory;
+  upgraded?: (client: unknown) => Response;
   /** Clock for the queue (tests), ms. */
   clock?: () => number;
   /** {@link REFRESH_TIMEOUT_MS} (tests). */
@@ -163,11 +173,15 @@ export interface SiteHubOptions {
 
 /** What the hub reports. */
 export interface HubStats {
+  /** This instance of the object: another one after a hibernation. */
+  instance: string;
   streams: number;
   listeners: Record<HostEventName, number>;
   online: number;
-  /** Link event streams open. */
+  /** Computers connected over Link: their streams and their sockets. */
   links: number;
+  /** Event sockets open: computers' and browsers'. The hub hibernates with these, and not with a stream. */
+  sockets: number;
   emitted: number;
   /** Rooms told of their owner's presence changes. */
   watchingRooms: number;
@@ -192,6 +206,8 @@ export class SiteHub {
   readonly #access: Promise<AccessCache>;
   /** user id → the connection keys that hold them online. */
   readonly #online = new Map<string, Set<string>>();
+  /** The event sockets, or null where the hub serves streams only. */
+  readonly #sockets: HubSockets | null;
   /** Users with a Link event stream open here. */
   readonly #links = new LinkPresenceCounter();
   /** Which rooms asked about whom, are awake, and run which published type (see the module comment). */
@@ -199,6 +215,7 @@ export class SiteHub {
   #notified = 0;
   /** Settles once the outbox feed listens: an `emit` call waits for it, so no edit is missed while the hub starts. */
   readonly #feed: Promise<void>;
+  readonly #instance = crypto.randomUUID();
   #streams = 0;
   #linkStreams = 0;
   #emitted = 0;
@@ -217,6 +234,20 @@ export class SiteHub {
     this.events = new HostEvents({ onError: (error, name) => log(`hub event ${name}: ${error instanceof Error ? error.message : String(error)}`) });
     this.#access = options.catalog().then((catalog) => new AccessCache(catalog, options.config, { groupsOf: (id) => catalog.userGroups(id), ...(options.now ? { now: options.now } : {}) }));
     this.#access.catch(() => undefined);
+    this.#sockets = options.sockets?.acceptWebSocket
+      ? new HubSockets({
+          state: options.sockets,
+          sql: options.storage?.sql ?? null,
+          events: this.events,
+          catalog: options.catalog,
+          access: () => this.#access,
+          now: () => this.#now(),
+          log,
+          flipping: (user, change, before) => this.#flipping(user, change, before),
+          ...(options.pair ? { pair: options.pair } : {}),
+          ...(options.upgraded ? { upgraded: options.upgraded } : {}),
+        })
+      : null;
     eventRoutes(this.#router);
     linkApiRoutes(this.#router, this.#linkServices(options.version ?? '0.0.0'));
     if (this.#mcpStreams) this.#router.post(MCP_PATH, mcpEventStreamHandler({ config: options.mcp!, events: this.events }));
@@ -302,12 +333,14 @@ export class SiteHub {
   }
 
   isOnline(userId: string): boolean {
-    return (this.#online.get(userId)?.size ?? 0) > 0 || this.#links.online(userId);
+    return (this.#online.get(userId)?.size ?? 0) > 0 || this.#links.online(userId) || this.#sockets?.online(userId) === true;
   }
 
   /** Whether `userId` is online, remembering that room `room` asks (it is told when the answer flips). */
   online(userId: string, room?: string): boolean {
     if (room && userId) this.#rooms.watchUser(room, userId);
+    // A computer that went without a word is let go of now, and the other rooms that asked are told.
+    this.#sockets?.reap(userId);
     return this.isOnline(userId);
   }
 
@@ -317,8 +350,7 @@ export class SiteHub {
   }
 
   /** Runs a change of `userId`'s connections and tells the rooms that asked when it flipped the answer. */
-  #flipping(userId: string, change: () => void): void {
-    const before = this.isOnline(userId);
+  #flipping(userId: string, change: () => void, before = this.isOnline(userId)): void {
     change();
     if (this.isOnline(userId) === before) return;
     // The Shells listening here: their owner's agent came or went (the Ask pane's words). Not counted in `emitted`
@@ -597,11 +629,14 @@ export class SiteHub {
     const listeners = {} as Record<HostEventName, number>;
     for (const name of EVENT_NAMES) listeners[name as HostEventName] = this.events.listenerCount(name as HostEventName);
     const rooms = this.#rooms.counts();
+    const sockets = this.#sockets?.counts() ?? { links: 0, libraries: 0 };
     return {
+      instance: this.#instance,
       streams: this.#streams,
       listeners,
       online: this.#online.size,
-      links: this.#linkStreams,
+      links: this.#linkStreams + sockets.links,
+      sockets: sockets.links + sockets.libraries,
       emitted: this.#emitted,
       watchingRooms: rooms.watching,
       notified: this.#notified,
@@ -623,7 +658,14 @@ export class SiteHub {
         return errorResponse(error, this.#options.log);
       }
     }
-    if ((url.pathname === EVENTS_PATH || url.pathname === LINK_EVENTS_PATH) && request.method === 'GET') return this.#stream(request);
+    if ((url.pathname === EVENTS_PATH || url.pathname === LINK_EVENTS_PATH) && request.method === 'GET') {
+      if (!this.#sockets || request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return this.#stream(request);
+      try {
+        return await this.#socket(request, url.pathname === LINK_EVENTS_PATH);
+      } catch (error) {
+        return errorResponse(error, this.#options.log);
+      }
+    }
     if (url.pathname === MCP_PATH && request.method === 'POST' && this.#mcpStreams) return this.#stream(request);
     return Response.json({ code: 'not_found', message: `No hub route ${url.pathname}.` }, { status: 404 });
   }
@@ -691,24 +733,52 @@ export class SiteHub {
     }
   }
 
+  async #ctx(): Promise<EventStreamCtx> {
+    return {
+      config: this.#options.config,
+      catalog: await this.#options.catalog(),
+      now: this.#options.now ?? (() => new Date()),
+      log: this.#options.log ?? ((line) => console.log(line)),
+      events: this.events,
+      access: await this.#access,
+    };
+  }
+
+  /**
+   * A computer's or a browser's event socket: the same checks as its stream's, then the socket (`hub-sockets.ts`). A
+   * browser's handshake carries its cookies from any page that asks for it and no CORS stops that, so it must come from
+   * the app's own origin; a computer's carries a token, which no page can add to one.
+   */
+  async #socket(request: Request, link: boolean): Promise<Response> {
+    const ctx = await this.#ctx();
+    if (link) {
+      const agent = await linkAgentOf(request, ctx);
+      if (agent instanceof Response) return agent;
+      return this.#sockets!.openLink(agent.user.id, agent.id, await linkCursorOf(request, ctx.catalog, agent.user.id));
+    }
+    if (request.headers.get('origin') !== new URL(this.#options.config.appOrigin).origin) {
+      throw httpError('not_granted', 'The event socket is for the pages of this site.', { status: 403 });
+    }
+    const { audience, known } = await libraryAudienceOf(request, ctx);
+    const answer = this.#sockets!.openLibrary(audience, known);
+    if (!answer) throw httpError('too_large', 'This library is followed over a stream, not a socket.', { status: 413 });
+    return answer;
+  }
+
+  /** The platform closed one of the hub's sockets, or it failed. */
+  socketClosed(ws: unknown): void {
+    this.#sockets?.closed(ws);
+  }
+
   /**
    * The Library's, the Link's or an MCP connection's stream: the core's route, with a heartbeat that notices a client
    * that left. An answer that is not a stream (a refusal) goes back as it is.
    */
   async #stream(request: Request): Promise<Response> {
-    const catalog = await this.#options.catalog();
-    const access = await this.#access;
+    const ctx = await this.#ctx();
     const abort = new AbortController();
     const signal = AbortSignal.any([abort.signal, request.signal]);
     const inner = new Request(request, { signal });
-    const ctx: EventStreamCtx = {
-      config: this.#options.config,
-      catalog,
-      now: this.#options.now ?? (() => new Date()),
-      log: this.#options.log ?? ((line) => console.log(line)),
-      events: this.events,
-      access,
-    };
     const response = await this.#router.handle(inner, ctx);
     if (!response.ok || !response.body || !(response.headers.get('content-type') ?? '').startsWith('text/event-stream')) return response;
     this.#streams++;

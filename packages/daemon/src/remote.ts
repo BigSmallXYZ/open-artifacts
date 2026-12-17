@@ -51,6 +51,7 @@ import {
   PRIVATE_NETWORK_HTTP_RULE,
   readSse as readSseEvents,
 } from '@openartifactsai/protocol';
+import { openLinkSocket, type HeaderWebSocket } from './link-socket.ts';
 import { files, readJson, writeJson } from './paths.ts';
 
 /** How a remote is kept in `remotes.json`. */
@@ -441,7 +442,12 @@ export interface LinkClientOptions {
   remotes: RemotesFile;
   fetch?: Fetch;
   now?: () => number;
+  /** What event sockets are opened with (default Node's); null: streams only. */
+  WebSocket?: HeaderWebSocket | null;
 }
+
+/** How long to wait before an event socket's handshake that did not work is tried once more, ms. */
+const SOCKET_AGAIN_MS = 1_000;
 
 /**
  * A failure as one stable code, for the Shell and `remote status --json` to act on without reading the message: the host
@@ -492,6 +498,7 @@ export class LinkClient {
   private readonly remotes: RemotesFile;
   private readonly fetchImpl: Fetch;
   private readonly now: () => number;
+  private readonly socketImpl: HeaderWebSocket | null;
   private refreshing: Promise<string> | null = null;
 
   constructor(options: LinkClientOptions) {
@@ -499,6 +506,8 @@ export class LinkClient {
     this.remotes = options.remotes;
     this.fetchImpl = options.fetch ?? fetch;
     this.now = options.now ?? Date.now;
+    // A given `fetch` stands for the whole connection to the host: no socket goes around it.
+    this.socketImpl = options.WebSocket !== undefined ? options.WebSocket : options.fetch ? null : ((globalThis as { WebSocket?: unknown }).WebSocket as HeaderWebSocket | undefined) ?? null;
   }
 
   private stored(): StoredRemote {
@@ -682,11 +691,22 @@ export class LinkClient {
     return this.json<LinkFilesResult>(LINK_ROUTES.files, { method: 'POST', json: { id, writes }, timeoutMs: 300_000 });
   }
 
-  /** The event stream after `after` (a response whose body is the stream). */
-  async events(after: string | null, signal: AbortSignal): Promise<Response> {
+  /**
+   * The events after `after`, as they come, until the host or the network ends them. Over a WebSocket where the host
+   * takes one (`features.eventSocket`); a handshake that fails twice (a proxy that passes none) leaves it to the stream.
+   */
+  async events(after: string | null, signal: AbortSignal): Promise<AsyncIterable<SseMessage>> {
+    if (this.socketImpl && (await this.hello()).features?.eventSocket === 1) {
+      const url = linkUrl(this.stored().host, LINK_ROUTES.events, { after: after ?? undefined });
+      for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
+        if (attempt) await new Promise((done) => setTimeout(done, SOCKET_AGAIN_MS));
+        const messages = await openLinkSocket(url, await this.accessToken(), { signal, WebSocket: this.socketImpl });
+        if (messages) return socketMessages(messages);
+      }
+    }
     const response = await this.request(LINK_ROUTES.events, { query: { after: after ?? undefined }, headers: { Accept: 'text/event-stream' }, signal, timeoutMs: null });
     if (!response.ok || !response.body) throw await hostError(response, `${this.name} events`);
-    return response;
+    return readSse(response.body);
   }
 
   /** `link.ack`. `follows`: this daemon goes on to say where the requests of these events stand ({@link requests}). */
@@ -786,6 +806,11 @@ export interface SseMessage {
 /** The events of a `text/event-stream` body, as they arrive. An event the body ends in the middle of is dropped. */
 export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<SseMessage> {
   for await (const { id, event, data } of readSseEvents(body)) yield { id: id ?? null, event: event ?? null, data };
+}
+
+/** An event socket's messages as a stream's: the event's id is in its data. */
+async function* socketMessages(messages: AsyncIterable<string>): AsyncGenerator<SseMessage> {
+  for await (const data of messages) yield { id: null, event: null, data };
 }
 
 /** A {@link LinkEvent} from an event's data, or `null` when it is not one. */

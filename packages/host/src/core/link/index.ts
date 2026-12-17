@@ -8,3 +8,4 @@ export * from './presence.ts';
 export * from './outbox.ts';
 export * from './device.ts';
 export * from './routes.ts';
+export * from './delivery.ts';

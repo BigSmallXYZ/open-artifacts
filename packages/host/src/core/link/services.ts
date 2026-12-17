@@ -70,6 +70,8 @@ export interface LinkServices {
   events: HostEvents;
   /** The host's version (`link.hello`). */
   version: string;
+  /** The platform also serves `link.events` as a WebSocket (`link.hello` says `features.eventSocket`). */
+  eventSocket?: boolean;
   /**
    * Page artifacts, when this host runs them (`link.hello` says `features.pages`; the import takes them, and
    * `link.capabilities` sets what they declare). Absent: a page archive is refused as any unknown type is.
