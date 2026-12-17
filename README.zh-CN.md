@@ -135,9 +135,8 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 hooks。豆包工作的插件只有 skill：它的 agent 用命令行，你发完评论后要告诉它去看。每个应用怎样收到评论、各自测过什么，见 [plugins/README.md](plugins/README.md)。
 
 只有支持 [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps) 的应用才会提供 `ShowArtifact`。
-应用允许在对话里嵌入本机页面时，你可以直接编辑、评论、全屏查看或把评论发回给 Agent。
-在 [GitHub Copilot 桌面应用](plugins/copilot/README.md#github-copilot-desktop-app)里，你可以在只读预览卡中翻看幻灯片或查看交互式柱状图，点 **Open in browser**（在浏览器中打开）即可编辑或评论。
-Codex 的卡片只允许 HTTPS 页面，所以会提供 **Open in browser** 按钮和可复制的本机地址。
+在 [Codex](plugins/codex/README.md#the-card-in-the-conversation) 和 [GitHub Copilot](plugins/copilot/README.md#github-copilot-desktop-app) 桌面应用里，你可以在只读预览卡中翻看幻灯片或查看交互式柱状图，点 **Open in browser**（在浏览器打开）即可编辑或评论。
+其他允许在对话中嵌入本机页面的应用可直接显示实时编辑器，支持评论和全屏查看。
 
 ### 2. 作为 skill 给其他 Agent 用
 

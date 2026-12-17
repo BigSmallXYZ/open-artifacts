@@ -46,14 +46,14 @@ try the plugin in one CLI session, run `copilot --plugin-dir "/path/to/open-arti
    enables it by default. Restart the app if you change the [MCP Apps setting](https://docs.github.com/en/copilot/how-tos/github-copilot-app/customize-github-copilot-app#using-mcp-apps).
 3. In a local session, try “Use Open Artifacts to make a three-slide deck, then call ShowArtifact to show it in chat.”
 
-Copilot 1.8.0 blocks the local editor in an embedded frame. The app gets a read-only card. Choose **Refresh** to
-see changes to the artifact.
+Copilot 1.8.0 blocks the local editor in an embedded frame. The agent calls `ShowArtifact {url}` for the same
+read-only preview as [Codex Desktop](../codex/README.md#the-card-in-the-conversation). Choose **Refresh** to see changes.
 
 - **Slides** lets you page through the deck in chat with the buttons or arrow keys. The browser opens at that slide.
 - **Data** lets you switch numeric columns in a bar chart. The preview uses up to the first 50 rows of a locally
   saved CSV, TSV, JSON file or shared table. It can show up to six datasets with six numeric columns each.
-  The card checks the first 24 saved dataset declarations and skips sources over 256 KiB. Open the full
-  dashboard for its own charts, scripts, live queries and filters.
+  The card checks the first 24 saved dataset declarations. Each file or the first 50 rows of a shared table
+  must fit within 256 KiB. Open the full dashboard for its own charts, scripts, live queries and filters.
 
 Choose **Open in browser** to edit or comment. This also works if local Chromium cannot render a preview image.
 When called without an artifact URL, `ShowArtifact` offers to open the library in the browser.

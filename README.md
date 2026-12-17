@@ -160,10 +160,10 @@ after you send comments you tell it to check them. How each app gets comments ba
 [plugins/README.md](plugins/README.md).
 
 Only apps that support [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps) get `ShowArtifact`.
-Where the app allows the local page in chat, you can edit, comment, go full screen or send comments to the agent.
-In the [GitHub Copilot desktop app](plugins/copilot/README.md#github-copilot-desktop-app), you can page through
-slides or explore a bar chart in a read-only preview. Choose **Open in browser** to edit or comment.
-Codex only allows HTTPS pages in cards, so its card offers **Open in browser** and the local address to copy.
+In the [Codex](plugins/codex/README.md#the-card-in-the-conversation) and
+[GitHub Copilot](plugins/copilot/README.md#github-copilot-desktop-app) desktop apps, you can page through slides
+or explore a bar chart in a read-only preview. Choose **Open in browser** to edit or comment.
+Other apps that allow the local page in chat can embed the live editor, including comments and full screen.
 
 ### 2. As a skill for any other agent
 

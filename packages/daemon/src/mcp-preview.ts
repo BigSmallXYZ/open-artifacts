@@ -1,23 +1,26 @@
 /**
- * GitHub Copilot desktop drops loopback URLs from frame-src. This MCP App uses only the host bridge.
+ * Some hosts cannot frame local HTTP pages. This MCP App uses only the host bridge.
  * Its pictures and chart values arrive on demand, separately from the agent's ShowArtifact result.
  */
 import { APP_PROTOCOL, MCP_APP_MIME, SHOW_TOOL } from './mcp-app.ts';
 
-export const COPILOT_NOTE = 'Call ShowArtifact {url} after creating or updating an artifact to show a read-only preview in chat. Include view_url in your reply so the person can edit and comment in their browser.';
+export const PREVIEW_NOTE = 'Call ShowArtifact {url} after creating or updating an artifact to show a read-only preview in chat. Also open view_url in the built-in browser if available. Include view_url in your reply so the person can edit and comment in their browser.';
 
-export const COPILOT_VIEW = {
-  uri: 'ui://open-artifacts/copilot.html',
+/** Cards in existing Copilot conversations can still request the original address. */
+export const LEGACY_COPILOT_URI = 'ui://open-artifacts/copilot.html';
+
+export const PREVIEW_VIEW = {
+  uri: 'ui://open-artifacts/preview.html',
   name: 'open-artifacts-preview',
   title: 'Open Artifacts',
   mimeType: MCP_APP_MIME,
   _meta: { ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [], frameDomains: [] } } },
 };
 
-export const COPILOT_SHOW = {
+export const PREVIEW_SHOW = {
   ...SHOW_TOOL,
   description: 'Preview an artifact in chat, with slide navigation and charts for saved Data tables. Omit url to offer the library. Editing and comments open in the browser. Include view_url in your reply.',
-  _meta: { ui: { resourceUri: COPILOT_VIEW.uri } },
+  _meta: { ui: { resourceUri: PREVIEW_VIEW.uri } },
 };
 
 export const PREVIEW_TOOL = {
@@ -33,8 +36,8 @@ export const PREVIEW_TOOL = {
   _meta: { ui: { visibility: ['app'] } },
 };
 
-export function copilotContents(version: string): Record<string, unknown> {
-  const { uri, mimeType, _meta } = COPILOT_VIEW;
+export function previewContents(version: string): Record<string, unknown> {
+  const { uri, mimeType, _meta } = PREVIEW_VIEW;
   return { uri, mimeType, _meta, text: HTML.replace('__VERSION__', () => JSON.stringify(version).replaceAll('<', '\\u003c')) };
 }
 

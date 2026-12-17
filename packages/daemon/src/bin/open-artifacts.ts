@@ -45,7 +45,7 @@ import { harnessProfile, shippedProfilesDir } from '../harness.ts';
 import { addUserProfile, listProfiles, removeProfile } from '../harness-profiles.ts';
 import { hookDialectOf } from '../hook-dialects.ts';
 import { extractHookReply } from '../hook-reply.ts';
-import { clientShowsApps, isCopilotApp } from '../mcp-app.ts';
+import { uiHeaders } from '../mcp.ts';
 import { relaySamplingStream, samplingOf } from '../models/mcp-sampling.ts';
 import { files, openArtifactsHome } from '../paths.ts';
 import { remoteRemovedText, remoteStatusText } from '../remote-status.ts';
@@ -478,8 +478,7 @@ async function mcpBridge(): Promise<void> {
   const ppids = ancestors(process.ppid, 4).join(',');
   let state: DaemonState = await ensureDaemon();
   // The client shows MCP Apps (it said so in initialize): the daemon then offers ShowArtifact and its view.
-  let apps = false;
-  let copilotApp = false;
+  let ui: Record<string, string> = {};
   // A client that declared `sampling`: its own session with the daemon, and the stream the daemon's requests come down.
   let samplingSession: string | null = null;
   let initialize: string | null = null;
@@ -491,8 +490,7 @@ async function mcpBridge(): Promise<void> {
     ...(workspace ? { 'X-Open-Artifacts-Workspace': encodeURIComponent(workspace) } : {}),
     'X-Open-Artifacts-PPID': ppids,
     ...(session ? { 'X-Open-Artifacts-Session': session } : {}),
-    ...(apps ? { 'X-Open-Artifacts-UI': '1' } : {}),
-    ...(copilotApp ? { 'X-Open-Artifacts-Copilot-App': '1' } : {}),
+    ...ui,
   });
   const write = (line: string): void => void process.stdout.write(`${line}\n`);
   let watching = false;
@@ -506,8 +504,7 @@ async function mcpBridge(): Promise<void> {
       return;
     }
     if (message.method === 'initialize') {
-      apps = clientShowsApps(message.params?.capabilities);
-      copilotApp = apps && isCopilotApp(message.params?.clientInfo);
+      ui = uiHeaders(message.params?.clientInfo, message.params?.capabilities);
       if (samplingOf(message.params?.capabilities).sampling) initialize = JSON.stringify(message);
     }
     if (message.method === 'notifications/cancelled' && streams.has(JSON.stringify(message.params?.requestId))) {

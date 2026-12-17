@@ -31,14 +31,15 @@
 | `ShowArtifact` | `{url?}` | 仅在声明支持 MCP Apps（`io.modelcontextprotocol/ui`）的应用中可用。传入作品的 `url` 在对话里展示作品，省略 `url` 则展示 Open Artifacts 作品库。 |
 
 应用允许时，卡片会嵌入实时页面。Antigravity 左侧边栏和侧边面板 `+` 菜单打开的作品库与 DSH 和 Desktop 相同。
-点类型卡片可以新建作品，点作品卡片可以在原处打开作品。点首页图标回到作品库，标题菜单里有 **Open in browser**（在浏览器中打开）。
-如果宿主拦截了嵌入的页面（例如 Codex 会拦截本机 HTTP 页面），卡片会提供 **Open in browser** 按钮和可复制的地址。
+点类型卡片可以新建作品，点作品卡片可以在原处打开作品。点首页图标回到作品库，标题菜单里有 **Open in browser**（在浏览器打开）。
+如果宿主拦截了嵌入的页面，卡片会提供 **Open in browser** 按钮和可复制的地址。
 
-在 [GitHub Copilot 桌面应用](../plugins/copilot/README.md#github-copilot-desktop-app)里，调用 `ShowArtifact {url}` 展示只读预览。
-卡片支持刷新，用按钮或方向键翻页后，在浏览器打开时会定位到当前幻灯片。Data 卡片可以切换数据集和数值列，点选柱状图中的一行查看数值。
-卡片检查前 24 个已保存的数据集声明，跳过超过 256 KiB 的数据源，最多展示 6 组数据，每组最多 6 个指标、前 50 行。
-`ArtifactPreview` 仅供卡片调用。
-要查看完整看板、编辑或评论，请引导用户点 **Open in browser**。省略 `url` 时，卡片会提供在浏览器中打开作品库的入口。
+在 [Codex](../plugins/codex/README.md#the-card-in-the-conversation) 和 [GitHub Copilot](../plugins/copilot/README.md#github-copilot-desktop-app) 桌面应用里，`ShowArtifact {url}` 会展示只读预览。`ArtifactPreview` 仅供卡片调用。点 **刷新** 可查看最新内容。
+
+- **Slides** 支持用按钮或方向键翻页。点 **在浏览器打开** 会定位到当前幻灯片。
+- **Data** 支持切换数据集和数值列，点选柱状图中的一行即可查看数值。卡片会检查前 24 个已保存的数据集声明，读取本机的 CSV、TSV、JSON 文件和共享表。最多展示 6 组数据，每组最多 6 个数值列、前 50 行。每个文件或每张共享表前 50 行的数据量上限为 256 KiB。
+
+要查看完整看板、编辑或评论，请点 **在浏览器打开**。省略 `url` 时，卡片会提供在浏览器打开作品库的入口。未声明支持 MCP Apps 的 CLI 客户端不会收到这两个预览工具。
 
 ### B. 命令行回退（未接入 MCP 的任意 Agent）
 
@@ -110,10 +111,10 @@ skill 版本的最新运行时；一个都没有时，第一次运行会下载�
    - 对支持校验的类型运行 `Artifact {action: "call", url, name: "check"}`，修复所有报错。
    - 需要视觉检查且环境支持看图时，可调用 `Artifact {action: "call", url, name: "snapshot"}`（Motion 支持 `stills`）。自由页面和所有页面型类型可以带 `args: {width, height, scheme}`（`scheme` 为 `light` 或 `dark`），它们的截图只读。
 6. **向用户展示页面**
-   - 在 GitHub Copilot 桌面应用里，若有 `ShowArtifact`，调用 `ShowArtifact {url}` 展示只读卡片，并附上 `view_url` 供用户编辑和评论。
+   - 在 Codex 和 GitHub Copilot 桌面应用里，若有 `ShowArtifact` 工具，创建或更新作品后**默认调用 `ShowArtifact {url}`** 展示只读卡片，并附上 `view_url` 供用户编辑和评论。
    - 若创建结果已返回 `open: "after_first_write"`，写入后宿主会自动打开页面。
-   - 否则，在内容就绪后（对于 `motion` 粗剪或 `docs` 骨架等支持实时观看进度的类型，在第一批可播放/可预览内容写入后立即展示），只要应用提供内置浏览器（浏览器面板、标签页或 `browser` 子代理），**默认在内置浏览器中打开 `view_url`**。不要用 `ShowArtifact` 替代内置浏览器（`ShowArtifact` 只会在对话中渲染一张内联卡片，不会打开浏览器标签页，且长任务中容易折叠或被后续步骤淹没）。
-   - 仅当没有内置浏览器时：如果当前应用支持可见内联渲染 MCP Apps，可调用 `ShowArtifact {url}`；如果没有内置浏览器且无法确认内联预览已可见展示，则调用一次 `Artifact {action: "open", url}` 打开系统浏览器。
+   - 否则，在内容就绪后（对于 `motion` 粗剪或 `docs` 骨架等支持实时观看进度的类型，在第一批可播放或可预览内容写入后立即展示），只要应用提供内置浏览器，就**默认在内置浏览器中打开 `view_url`**。即使对话里已有卡片也要这样做。卡片不会打开浏览器标签页，而且在长任务中容易滚出视野。
+   - 没有内置浏览器时，如果当前应用能在对话中显示 MCP Apps，就用 `ShowArtifact {url}`。若没有出现预览，调用一次 `Artifact {action: "open", url}`。
    - 人在 Open Artifacts Desktop 的设置里打开了 **agent 做的作品在这个 App 里打开**（默认关）时，`Artifact {action: "open"}` 原本打开浏览器的那一步改交给这个 App：在 App 里开一个标签页（App 没在运行时，用作品的 `open-artifacts://` 链接启动它；启动失败就回到浏览器）。这时结果里是 `opened_in: "desktop"`。自己显示页面的应用不受影响。这个设置只有人能改：在 agent 的会话里，daemon 会拒绝。
    - daemon 打不开这台电脑的浏览器（没有屏幕，比如在服务器上），或者你在 Orca 服务器（有屏幕的也算）的终端里，而这里有 Orca 的命令行时，`Artifact {action: "open"}` 会在包含你工作文件夹的 Orca 工作区里把页面开成一个标签页，已经开着就切到前面。用 Remote Orca Server 时，这个标签页显示在和它配对的 Orca 桌面端上。这时结果里是 `opened_in: "orca"`。`OPEN_ARTIFACTS_BROWSER=orca` 让有屏幕的电脑也这样做，`OPEN_ARTIFACTS_BROWSER=none` 关掉所有自动打开，`OPEN_ARTIFACTS_ORCA` 指定 Orca 的命令行（或写 `off`）。
 7. **简短汇报**

@@ -8,10 +8,9 @@
 // frames the view from another such origin, with the CSP of the view's `_meta.ui.csp`, and speaks the host side of
 // MCP Apps. It grants what the view's `_meta["openai/ui"].permissions` asks for, or denies it.
 //
-// Codex also keeps every http origin out of a card's `frame-src` (it frames only https pages there), so its cards
-// refuse the daemon's page outright. `?csp=codex` serves the view with the CSP Codex builds.
-// `?csp=copilot` serves the GitHub Copilot desktop card with no child frames. The host answers its ArtifactPreview
-// requests from fixtures so paging and chart interactions do not need a second browser for screenshots.
+// Both desktop hosts use the same preview card. Codex filters out HTTP frame origins, and GitHub Copilot blocks
+// child frames. The host answers ArtifactPreview from fixtures for UI checks. A separate test calls the real tool.
+// `?csp=codex-live` exercises the generic view's fallback under the same restrictions as Codex Desktop.
 //
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -73,6 +72,7 @@ function listen(handler) {
 const inScript = value => JSON.stringify(value).replace(/</g, '\\u003c');
 
 const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+const DESKTOPS = { codex: 'Codex Desktop', copilot: 'GitHub Copilot desktop' };
 const ROW_LABEL = '<b id="markup">East & West</b>';
 const PREVIEWS = {
   slides: [
@@ -93,13 +93,13 @@ const PREVIEWS = {
  * `ui/open-link` — `ok`, `error` (`isError`), `silent` (never), `none` (it offers no `openLinks`).
  */
 function hostPage(viewOrigin, result, links, csp) {
-  const copilot = csp === 'copilot';
+  const desktop = Object.hasOwn(DESKTOPS, csp);
   return `<!doctype html><meta charset="utf-8"><title>MCP Apps host</title>
 <style>body{margin:0;font:14px sans-serif}iframe{display:block;border:0;width:100%;height:720px}</style>
-<iframe id="view" ${copilot ? 'sandbox="allow-scripts allow-same-origin allow-popups allow-forms"' : ''} src="${viewOrigin}/view.html${csp ? `?csp=${csp}` : ''}"></iframe>
+<iframe id="view" ${desktop ? 'sandbox="allow-scripts allow-same-origin allow-popups allow-forms"' : ''} src="${viewOrigin}/view.html${csp ? `?csp=${csp}` : ''}"></iframe>
 <script>
 const LINKS = ${inScript(links)}, RESULT = ${inScript(result)};
-const previews = ${inScript(copilot ? PREVIEWS[result.type] ?? [] : null)};
+const previews = ${inScript(desktop ? PREVIEWS[result.type] ?? [] : null)};
 window.calls = [];
 window.opened = [];
 window.sent = [];
@@ -198,8 +198,8 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
   }
 
   /**
-   * Opens the host page; `ready` is when it is up. `csp`: `codex` for the CSP of a Codex card. `show`: `library` for
-   * ShowArtifact's result with no url (an app's sidebar or side pane).
+   * Opens the host page. `csp` selects the desktop preview or a restricted generic view.
+   * `show` selects the artifact, with `library` for ShowArtifact's result without a URL.
    */
   function openHost(links, ready, ignore = [], csp = '', show = '') {
     return ctx.browser.load(`${ctx.hostOrigin}/host?links=${links}${csp ? `&csp=${csp}` : ''}${show ? `&show=${show}` : ''}`, { ready, ignore: [/favicon\.ico/, ...ignore], settle: 200 });
@@ -264,6 +264,9 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
       assert.equal(body.error, undefined, `${method}: ${body.error?.message}`);
       return body.result;
     };
+    const live = await rpc('tools/list', {});
+    assert.equal(live.tools.find(tool => tool.name === 'ShowArtifact')?._meta?.ui?.resourceUri, 'ui://open-artifacts/view.html');
+    assert.ok(!live.tools.some(tool => tool.name === 'ArtifactPreview'));
     ctx.view = (await rpc('resources/read', { uri: 'ui://open-artifacts/view.html' })).contents[0];
     const shown = await rpc('tools/call', { name: 'ShowArtifact', arguments: { url: `open-artifacts://artifact/${id}` } });
     assert.equal(shown.isError, false);
@@ -276,23 +279,34 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
     const declared = Object.keys(ctx.view._meta?.['openai/ui']?.permissions ?? {});
     ctx.features = declared.map(name => FEATURES[name]).filter(Boolean);
 
-    const copilot = { ...headers, 'X-Open-Artifacts-Harness': 'copilot', 'X-Open-Artifacts-Copilot-App': '1' };
-    ctx.card = (await rpc('resources/read', { uri: 'ui://open-artifacts/copilot.html' }, copilot)).contents[0];
-    ctx.cards = { linked: ctx.result };
-    ctx.preview = (type, page) => rpc('tools/call', { name: 'ArtifactPreview', arguments: { url: ctx.cards[type].url, page } }, copilot);
+    const examples = { linked: { url: ctx.result.url }, library: {} };
     ctx.roots = {};
-    for (const type of ['slides', 'data', 'library']) {
-      const args = {};
-      if (type !== 'library') {
-        const root = path.join(tmp, type);
-        ctx.roots[type] = root;
-        fs.cpSync(path.join(repoRoot, 'test-artifacts', type, type === 'slides' ? 'ferry' : 'crossings'), root, { recursive: true });
-        const artifact = ctx.daemon.store.create({ root, type, title: `Preview ${type}` });
-        args.url = `open-artifacts://artifact/${artifact.id}`;
+    for (const type of ['slides', 'data']) {
+      const root = path.join(tmp, type);
+      ctx.roots[type] = root;
+      fs.cpSync(path.join(repoRoot, 'test-artifacts', type, type === 'slides' ? 'ferry' : 'crossings'), root, { recursive: true });
+      const artifact = ctx.daemon.store.create({ root, type, title: `Preview ${type}` });
+      examples[type] = { url: `open-artifacts://artifact/${artifact.id}` };
+    }
+    ctx.desktops = new Map();
+    for (const harness of Object.keys(DESKTOPS)) {
+      const desktop = { ...headers, 'X-Open-Artifacts-Harness': harness, 'X-Open-Artifacts-Preview': '1' };
+      const { tools } = await rpc('tools/list', {}, desktop);
+      const uri = tools.find(tool => tool.name === 'ShowArtifact')?._meta?.ui?.resourceUri;
+      assert.equal(uri, 'ui://open-artifacts/preview.html', harness);
+      assert.deepEqual(tools.find(tool => tool.name === 'ArtifactPreview')?._meta?.ui?.visibility, ['app'], harness);
+      const view = (await rpc('resources/read', { uri }, desktop)).contents[0];
+      assert.deepEqual(view._meta.ui.csp, { connectDomains: [], resourceDomains: [], frameDomains: [] }, harness);
+      assert.equal(view._meta['openai/ui']?.permissions, undefined, harness);
+      const cards = {};
+      for (const [type, args] of Object.entries(examples)) {
+        const result = await rpc('tools/call', { name: 'ShowArtifact', arguments: args }, desktop);
+        assert.equal(result.isError, false, harness);
+        cards[type] = result.structuredContent;
+        assert.equal(cards[type].url, args.url, harness);
       }
-      const result = await rpc('tools/call', { name: 'ShowArtifact', arguments: args }, copilot);
-      assert.equal(result.isError, false);
-      ctx.cards[type] = result.structuredContent;
+      const preview = (type, page) => rpc('tools/call', { name: 'ArtifactPreview', arguments: { url: cards[type].url, page } }, desktop);
+      ctx.desktops.set(harness, { view, cards, preview });
     }
 
     // The host's page and the view's own origin, both on addresses Chrome takes for public ones.
@@ -300,9 +314,9 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
       const url = new URL(req.url, 'http://view');
       if (url.pathname !== '/view.html') return res.writeHead(404).end();
       const mode = url.searchParams.get('csp');
-      const view = mode === 'copilot' ? ctx.card : ctx.view;
+      const view = ctx.desktops.get(mode)?.view ?? ctx.view;
       const policy = view._meta?.ui?.csp ?? {};
-      const csp = mode === 'codex' ? codexCsp(policy) : viewCsp(mode === 'copilot' ? { ...policy, frameDomains: [] } : policy);
+      const csp = mode === 'codex' || mode === 'codex-live' ? codexCsp(policy) : viewCsp(mode === 'copilot' ? { ...policy, frameDomains: [] } : policy);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp }).end(view.text);
     });
     ctx.viewOrigin = `http://127.0.0.1:${viewServer.address().port}`;
@@ -312,7 +326,7 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
       if (url.pathname !== '/host') return res.writeHead(404).end();
       const mode = url.searchParams.get('csp') ?? '';
       const show = url.searchParams.get('show');
-      const result = mode === 'copilot' ? ctx.cards[show] : show === 'library' ? ctx.library : ctx.result;
+      const result = ctx.desktops.get(mode)?.cards[show] ?? (show === 'library' ? ctx.library : ctx.result);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(hostPage(ctx.viewOrigin, result, url.searchParams.get('links') ?? 'ok', mode));
     });
     ctx.hostOrigin = `http://127.0.0.1:${hostServer.address().port}`;
@@ -330,7 +344,9 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
 
   const imageReady = `${IN_VIEW} && document.getElementById('image')?.naturalWidth > 0`;
 
-  it('Copilot receives a rendered slide and a local chart over MCP without saving snapshots', T, async () => {
+  it('both desktop hosts receive rendered slides and saved data over MCP without saving snapshots', T, async () => {
+    const codex = ctx.desktops.get('codex');
+    const copilot = ctx.desktops.get('copilot');
     const jpeg = result => {
       assert.equal(result.isError, false, result.content[0]?.text);
       assert.deepEqual(result.content, []);
@@ -338,21 +354,27 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
       assert.ok(image.startsWith('data:image/jpeg;base64,/9j/') && image.length < 1024 * 1024);
       return result.structuredContent;
     };
-    const first = jpeg(await ctx.preview('slides', 1));
-    const second = jpeg(await ctx.preview('slides', 2));
+    const first = jpeg(await codex.preview('slides', 1));
+    const second = jpeg(await copilot.preview('slides', 2));
     assert.deepEqual([first.slideId, second.slideId, second.count], ['route', 'boarding', 3]);
     assert.ok(first.image !== second.image);
-    const invalid = await ctx.preview('slides', 4);
+    const invalid = await copilot.preview('slides', 4);
     assert.equal(invalid.isError, true);
     assert.equal(invalid.structuredContent, undefined);
-    const { charts } = jpeg(await ctx.preview('data', 1));
+    const { charts } = jpeg(await codex.preview('data', 1));
     assert.deepEqual(charts[0].series[0].values, [260, 468, 345, 127]);
     for (const root of Object.values(ctx.roots)) assert.ok(!fs.existsSync(path.join(root, '_agent', 'snapshots')));
   });
 
-  it('Copilot pages through slides, refreshes the current slide and opens its address without framing the editor', T, async () => {
+  function onEachDesktop(description, check) {
+    for (const [harness, title] of Object.entries(DESKTOPS)) {
+      it(`${title} ${description}`, T, () => check(harness, ctx.desktops.get(harness).cards));
+    }
+  }
+
+  onEachDesktop('pages through slides, refreshes the current slide and opens its address without framing the editor', async (harness, cards) => {
     await permit('denied');
-    const page = await openHost('ok', imageReady, [], 'copilot', 'slides');
+    const page = await openHost('ok', imageReady, [], harness, 'slides');
     try {
       const atSlide = number => `${imageReady} && document.getElementById('position').textContent.trim() === '${number} / 2'`;
       assert.deepEqual(page.problems, []);
@@ -363,11 +385,11 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
       assert.ok(await page.waitFor('window.calls?.length === 3', 5000), 'Refresh made no preview request');
       await clickInView(page, 'open');
       assert.ok(await page.waitFor('window.opened?.length === 1', 5000));
-      assert.deepEqual(await page.evaluate('window.opened'), [`${ctx.cards.slides.view_url}#slide-~two`]);
+      assert.deepEqual(await page.evaluate('window.opened'), [`${cards.slides.view_url}#slide-~two`]);
       await clickInView(page, 'prev');
       assert.ok(await page.waitFor(atSlide(1), 5000));
       assert.deepEqual(await page.evaluate('window.calls'), [1, 2, 2, 1].map(page => ({
-        name: 'ArtifactPreview', arguments: { url: ctx.cards.slides.url, page },
+        name: 'ArtifactPreview', arguments: { url: cards.slides.url, page },
       })));
       assert.deepEqual(page.problems, []);
     } finally {
@@ -375,9 +397,9 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
     }
   });
 
-  it('Copilot switches between the image and charts, changes columns and datasets, and treats row labels as text', T, async () => {
+  onEachDesktop('switches between image and charts, changes columns and datasets, and treats row labels as text', async harness => {
     await permit('denied');
-    const page = await openHost('ok', imageReady, [], 'copilot', 'data');
+    const page = await openHost('ok', imageReady, [], harness, 'data');
     try {
       assert.deepEqual(page.problems, []);
       await clickInView(page, 'charts');
@@ -411,8 +433,8 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
     }
   });
 
-  it('Copilot keeps browser editing and retry available if the preview tool fails', T, async () => {
-    const page = await openHost('ok', `${IN_VIEW} && document.getElementById('status')?.textContent.includes('unavailable')`, [], 'copilot', 'linked');
+  onEachDesktop('keeps browser editing and retry available if the preview tool fails', async harness => {
+    const page = await openHost('ok', `${IN_VIEW} && document.getElementById('status')?.textContent.includes('unavailable')`, [], harness, 'linked');
     try {
       await clickInView(page, 'refresh');
       assert.ok(await page.waitFor('window.calls?.length === 2', 5000));
@@ -425,8 +447,8 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
     }
   });
 
-  it('Copilot offers the library link without fetching a preview and shows the address if opening fails', T, async () => {
-    const page = await openHost('error', `${IN_VIEW} && document.getElementById('open')?.getClientRects().length > 0`, [], 'copilot', 'library');
+  onEachDesktop('offers the library link without fetching a preview and shows the address if opening fails', async harness => {
+    const page = await openHost('error', `${IN_VIEW} && document.getElementById('open')?.getClientRects().length > 0`, [], harness, 'library');
     try {
       await clickInView(page, 'open');
       assert.ok(await page.waitFor(`${IN_VIEW} && document.getElementById('address').getClientRects().length > 0 &&
@@ -507,10 +529,10 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
     }
   });
 
-  it('says at once when the host refuses to frame the page, as a Codex card does, and opens it through the host', T, async () => {
+  it('the generic live view handles a Codex-style frame refusal immediately and opens through the host', T, async () => {
     await permit('granted');
     const started = Date.now();
-    const page = await openHost('ok', `${IN_VIEW} && !document.getElementById('notice').hidden`, REFUSED, 'codex');
+    const page = await openHost('ok', `${IN_VIEW} && !document.getElementById('notice').hidden`, REFUSED, 'codex-live');
     try {
       const waited = Date.now() - started;
       let state = await viewState(page);

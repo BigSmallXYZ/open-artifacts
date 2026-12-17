@@ -33,16 +33,21 @@ Check available types silently with `Artifact {action: "list", scope: "types"}` 
 
 Where the app allows it, the card embeds the live page. Antigravity's left sidebar and side-pane `+` menu open
 the same library as DSH and Desktop. Choose a type to create an artifact or a card to open one in place. The home
-icon returns to the library and the title menu offers **Open in browser**. If the host blocks the frame, as Codex
-does for local HTTP pages, the card offers **Open in browser** and the address to copy.
+icon returns to the library and the title menu offers **Open in browser**. If the host blocks the frame, the card
+offers **Open in browser** and the address to copy.
 
-In the [GitHub Copilot desktop app](../plugins/copilot/README.md#github-copilot-desktop-app), call `ShowArtifact {url}`
-for a read-only preview. Refresh to see changes. Page through slides with the buttons or arrow keys and open the
-current slide in the browser. In Data, switch datasets and numeric columns or select a bar to inspect a value. The
-card checks the first 24 saved dataset declarations and skips sources over 256 KiB. It shows up to six datasets,
-six numeric columns per dataset and the first 50 rows. Only the card calls `ArtifactPreview`.
-For the full dashboard, editing or comments, direct the person
-to **Open in browser**. With no `url`, the card offers to open the library in the browser.
+In the [Codex](../plugins/codex/README.md#the-card-in-the-conversation) and
+[GitHub Copilot](../plugins/copilot/README.md#github-copilot-desktop-app) desktop apps, `ShowArtifact {url}`
+shows a read-only preview. Only the card calls `ArtifactPreview`. Choose **Refresh** to see changes.
+
+- **Slides** supports paging with buttons or arrow keys. **Open in browser** opens the current slide.
+- **Data** lets you switch datasets and numeric columns or select a bar to inspect a value. The card checks the
+  first 24 saved dataset declarations for local CSV, TSV or JSON files and shared tables. It shows up to six
+  datasets, six numeric columns per dataset and the first 50 rows. The 256 KiB limit applies to each file or
+  the first 50 rows of each shared table.
+
+For the full dashboard, editing or comments, choose **Open in browser**. With no `url`, the card offers to open
+the library in the browser. CLI clients without MCP Apps get neither preview tool.
 
 ### B. CLI fallback (any agent without MCP tools)
 
@@ -118,10 +123,10 @@ Artifacts folder. Run the command from the folder you work in.
    - Run `Artifact {action: "call", url, name: "check"}` (for types that support `check`) and fix every reported error.
    - Where visual inspection is helpful and supported, call `Artifact {action: "call", url, name: "snapshot"}` (or `stills` for Motion). A free page and every page-kind type take `args: {width, height, scheme}` (`scheme`: `light` or `dark`), and their snapshot only reads.
 6. **Show the page**
-   - In the GitHub Copilot desktop app, call `ShowArtifact {url}` when available for a read-only card and include `view_url` for editing and comments.
-   - If the create result already set `open: "after_first_write"`, the host opens it automatically once you write.
-   - Otherwise, once filled (or right after the first playable batch for streaming types like `motion` and `docs`), **open `view_url` in your app's built-in browser by default** (its browser panel, tab, or browser subagent) whenever one is available. Do not use `ShowArtifact` in place of the built-in browser (`ShowArtifact` only embeds an inline card in the chat, which can collapse or scroll out of view in long builds and does not open a browser tab).
-   - When no built-in browser is available, call `ShowArtifact {url}` if your app visibly renders MCP Apps inline (or in addition when an inline card is helpful); if no built-in browser exists and no inline preview opened visibly, call `Artifact {action: "open", url}` once.
+   - In the Codex and GitHub Copilot desktop apps, **call `ShowArtifact {url}` by default** after creating or updating an artifact when the tool is available. Include `view_url` for editing and comments.
+   - If the create result already set `open: "after_first_write"`, the host opens the page automatically once you write.
+   - Otherwise, once filled (or right after the first playable batch for streaming types like `motion` and `docs`), **open `view_url` in your app's built-in browser by default** whenever one is available. Do this even if a card is visible in chat. The card does not open a browser tab and can scroll out of view during long builds.
+   - Without a built-in browser, use `ShowArtifact {url}` if your app displays MCP Apps inline. If no preview appeared, call `Artifact {action: "open", url}` once.
    - When the person has turned on **Open agents' artifacts in this app** in Open Artifacts Desktop's settings (off by default), the browser step of `Artifact {action: "open"}` goes to that app: a tab there (or the app is started with the artifact's `open-artifacts://` link when it is not running; the browser when that fails). The result then says `opened_in: "desktop"`. Apps that show pages themselves are not affected. Only the person changes this setting: the daemon refuses it from inside an agent's session.
    - When the daemon cannot open this computer's browser (it has no screen, as on a server), or you run in a terminal of an Orca server (one with a screen too), and Orca's command line is there, `Artifact {action: "open"}` opens the page as a tab in the Orca workspace that holds your working folder, or brings its tab to the front. With a Remote Orca Server, that tab shows on the Orca desktop paired with it. The result then says `opened_in: "orca"`. `OPEN_ARTIFACTS_BROWSER=orca` asks for this even on a computer with a screen, `OPEN_ARTIFACTS_BROWSER=none` turns all automatic opening off, and `OPEN_ARTIFACTS_ORCA` names Orca's command line (or `off`).
 7. **Summarize briefly**

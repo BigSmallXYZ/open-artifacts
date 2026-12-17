@@ -2,15 +2,16 @@
  * The MCP App: an artifact's live page inside the conversation, for MCP clients that show MCP Apps
  * (the `io.modelcontextprotocol/ui` extension).
  *
- * A client that declares the extension in `initialize` (the `open-artifacts mcp` bridge then sends
+ * By default, a client that declares the extension in `initialize` (the `open-artifacts mcp` bridge then sends
  * {@link MCP_HEADERS}`.ui` with every request) gets:
  * - the `ShowArtifact {url}` tool, whose `_meta.ui.resourceUri` is {@link VIEW_URI};
  * - the view resource: a bar with the artifact's title, Full screen, Open in browser and Send comments, over a frame
  *   of the artifact's page (the Shell on the daemon's loopback origin, which its CSP `frameDomains` allows and its
  *   `openai/ui` network permission asks the host to let through);
  * - a note in the instructions saying when to call it.
+ * Clients that cannot frame local HTTP pages get a read-only card instead (mcp-preview.ts).
  * The view knows the page showed when the Shell greets it (`shell_hello`). When the host's content policy refuses the
- * frame (Codex frames only https pages in its cards, so it drops the loopback `frameDomains`), the view says so at once,
+ * frame, the view says so at once,
  * with Open in browser and the address to copy. When no greeting comes in time (the host may ask the person to allow the
  * page first), it says so with Retry as well. When the host does not open the link, the view points to the address.
  * Other clients see none of this: their tools and instructions stay as they were.
@@ -33,9 +34,13 @@ export function clientShowsApps(capabilities: unknown): boolean {
   return !Array.isArray(ui.mimeTypes) || ui.mimeTypes.includes(MCP_APP_MIME);
 }
 
-// Copilot desktop and its CLI/VS Code integration can use the same plugin but have different views.
-export function isCopilotApp(info: unknown): boolean {
-  return (info as { name?: unknown } | null)?.name === 'github/autopilot';
+export type McpAppMode = false | 'live' | 'preview';
+
+/** The CLI can have the same name or plugin as its desktop app. Only hosts that negotiate the UI get a card. */
+export function clientAppMode(info: unknown, capabilities: unknown): McpAppMode {
+  if (!clientShowsApps(capabilities)) return false;
+  const name = (info as { name?: unknown } | null)?.name;
+  return name === 'github/autopilot' || name === 'codex-mcp-client' ? 'preview' : 'live';
 }
 
 /** What the agent is told when its app shows MCP Apps. */
@@ -95,8 +100,7 @@ export function networkPermission(origin: string): 'loopbackNetwork' | 'localNet
 
 /**
  * The view's `_meta`: it frames pages from the daemon's origin and fetches nothing itself. A host that keeps MCP Apps
- * on a public origin needs the network permission too, or Chromium blocks the frame (Codex reads it, though it does
- * not frame http pages at all yet).
+ * on a public origin needs the network permission too, or Chromium blocks the frame.
  */
 function viewMeta(origin: string): Record<string, unknown> {
   const permission = networkPermission(origin);
@@ -277,7 +281,7 @@ iframe:not([src]){display:none}
     framed=url;
     f.setAttribute('src',url);
   }
-  /* The host's content policy refused the frame (Codex keeps http pages out of its cards): no wait, and no Retry. */
+  /* The host's content policy refused the frame: no wait, and no Retry. */
   document.addEventListener('securitypolicyviolation',function(e){
     var d=String(e.effectiveDirective||e.violatedDirective||''),at;
     if(shown||!data||!data.view_url||!/^(frame|child|default)-src/.test(d))return;

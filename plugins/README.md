@@ -12,7 +12,7 @@ arguments and [the agent guide](../docs/agent-guide.md) for handling requests ac
 | Folder | For | Gives the agent | Comments sent from the page reach the agent |
 |---|---|---|---|
 | [`claude-code/`](claude-code/README.md) | Claude Code (CLI, desktop, IDE) | MCP tools, skill, hooks, monitor | at session start, with the person's next message, at the end of a turn (the turn goes on), and while the session idles (monitor, once the session has used the skill) |
-| [`codex/`](codex/README.md) | Codex (CLI, app) and ChatGPT desktop | MCP tools, skill, hooks | at session start, with the next message, at the end of a turn; an idle thread gets a message queued with `codex queue` |
+| [`codex/`](codex/README.md) | Codex (CLI, app) and ChatGPT desktop | MCP tools, skill, hooks, a [read-only preview in Codex Desktop](codex/README.md#the-card-in-the-conversation) with MCP Apps | at session start, with the next message, at the end of a turn; an idle thread gets a message queued with `codex queue` |
 | [`cursor/`](cursor/README.md) | Cursor (editor) | MCP tools, skill, hooks | at session start, after each tool call, and at the end of a turn as a follow-up message |
 | [`copilot/`](copilot/README.md) | GitHub Copilot CLI, VS Code agent mode (Copilot harness) | MCP tools, skill, hooks | at session start, with the next message (CLI), at the end of a turn |
 | [`copilot/`](copilot/README.md#github-copilot-desktop-app) | GitHub Copilot desktop app (local sessions with MCP Apps) | MCP tools and a read-only preview in chat with `ShowArtifact` | open the full page to comment and ask Copilot to read the thread with `ArtifactComments` |
@@ -615,9 +615,11 @@ told it may write the Open Artifacts folder. The whole of it, with what was meas
   started with `--no-workspace` (below).
   The `--harness` it names wins over the session variables of other agent apps (`CLAUDECODE`, `CODEX_THREAD_ID`), which
   an app started from inside another agent's session inherits.
-- The [GitHub Copilot desktop app](copilot/README.md#github-copilot-desktop-app) can use the same MCP server.
-  Its `ShowArtifact` card calls the app-only `ArtifactPreview` tool to refresh or turn pages. Use **Open in browser**
-  for editing, comments and the full dashboard.
+- With MCP Apps, the [Codex](codex/README.md#the-card-in-the-conversation) and
+  [GitHub Copilot](copilot/README.md#github-copilot-desktop-app) desktop apps share a read-only preview card.
+  The agent calls `ShowArtifact {url}`. Only the card calls `ArtifactPreview` to refresh the image, turn slides
+  or load chart data. Use **Open in browser** for editing, comments and the full dashboard.
+  Clients that do not declare MCP Apps, including CLI sessions without a UI, get neither tool.
 - **Hooks:** `… open-artifacts.mjs hook <event> --harness <name>` registers the session (and its processes, so the MCP
   bridge's calls are tied to it) and prints the messages that wait, in the app's own hook format: Claude Code and
   Codex `hookSpecificOutput.additionalContext` and Stop `decision: "block"`; Cursor `additional_context` and stop
