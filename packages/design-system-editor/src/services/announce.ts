@@ -4,6 +4,8 @@ import { uiFormat, uiText } from '../i18n/locale.ts';
 import { announce } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { useFiles } from '../state/files.ts';
+import { keepFocusThroughStep } from '../lib/history-focus.ts';
+import { fileNames } from '../lib/file-names.ts';
 
 /** `Added {name}`, read out to screen readers. */
 export function announceAdded(name: string): void {
@@ -12,10 +14,23 @@ export function announceAdded(name: string): void {
 
 export function stepHistory(redo: boolean): void {
   const state = useFiles.getState();
+  const refocus = keepFocusThroughStep();
   const result = redo ? state.redoStep() : state.undoStep();
-  if (result === 'skipped') {
-    toast.add({ title: uiText('The same content changed elsewhere. This step was skipped.'), type: 'warning' });
+  refocus();
+  if (typeof result === 'object') {
+    const what = fileNames(result.skipped);
+    toast.add({
+      title: redo ? uiText('Nothing to redo there any more: {what} changed since.', { what })
+        : uiText('Nothing to undo there any more: {what} changed since.', { what }),
+      type: 'warning',
+    });
   }
+}
+
+/** The viewer took another version of a file: the edits to it before then leave the undo history, and the toast says so. */
+export function forgetEditsTo(path: string): void {
+  if (!useFiles.getState().forgetEdits(path)) return;
+  toast.add({ title: uiText('{names} has changed since, so your earlier edits to it can no longer be undone from here.', { names: fileNames([path]) }) });
 }
 
 /** Reports a change the files store can undo; the toast goes once the undo history moves. */

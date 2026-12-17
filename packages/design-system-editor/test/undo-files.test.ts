@@ -75,3 +75,24 @@ it('undo keeps later changes to other tokens and the last save receipt', () => {
   assert.deepEqual(JSON.parse(useFiles.getState().texts[name]!), JSON.parse(tokens('blue', 'cream')));
   assert.deepEqual(JSON.parse(useFiles.getState().texts[index]!), { title: 'Blue book', lastChange: { by: 'Ali' } });
 });
+
+it('an undo with nothing safe to apply names the files changed since', () => {
+  const book = project({ [file]: 'A', 'README.md': 'B' });
+  book.edit({ [file]: 'C', 'README.md': 'D' });
+  book.acknowledge({ [file]: { hash: 'b', text: 'E', adopt: true } });
+  assert.deepEqual(book.undoStep(), { skipped: [file] });
+  assert.equal(useFiles.getState().undoStep(), 'empty');
+});
+
+it('taking another version of a file drops it from the undo and redo history', () => {
+  const book = project({ [file]: 'A', 'README.md': 'B', 'other.md': 'X' });
+  book.edit({ [file]: 'C', 'README.md': 'D' });
+  book.edit({ [file]: 'E' });
+  book.edit({ 'other.md': 'Y' });
+  book.undoStep();
+  assert.equal(useFiles.getState().forgetEdits('missing.md'), false);
+  assert.equal(useFiles.getState().forgetEdits(file), true);
+  const { undo, redo } = useFiles.getState();
+  assert.deepEqual(undo.map((entry) => entry.changes.map((change) => change.path)), [['README.md']]);
+  assert.deepEqual(redo.map((entry) => entry.changes.map((change) => change.path)), [['other.md']]);
+});

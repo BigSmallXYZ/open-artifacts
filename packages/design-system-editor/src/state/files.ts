@@ -122,6 +122,8 @@ export interface FilesState {
   edit(changes: Record<string, string | null>, key?: string): void;
   undoStep(): HistoryResult;
   redoStep(): HistoryResult;
+  /** Drops a file from the undo and redo history (the viewer took another version of it); whether any step changed. */
+  forgetEdits(path: string): boolean;
   setSave(save: SaveState): void;
   /**
    * Records what the server now holds (after a read, a save or a remote
@@ -134,13 +136,15 @@ export interface FilesState {
   setReading(path: string, reading: ListedFile | null): void;
 }
 
-type HistoryResult = 'applied' | 'skipped' | 'empty';
+/** What an undo or redo did; `skipped` names the files changed since, which left the step nothing safe to apply. */
+type HistoryResult = 'applied' | 'empty' | { skipped: string[] };
 
 /** Replay only the part of a file an edit changed. A save receipt may have
  * updated lastChange and someone else may have edited a different line or
  * token. A collision in any file makes the whole command unsafe to replay. */
-function replay(texts: FilesState['texts'], entry: HistoryEntry, redo: boolean): FilesState['texts'] | null {
+function replay(texts: FilesState['texts'], entry: HistoryEntry, redo: boolean): { texts: FilesState['texts'] } | { clashes: string[] } {
   const next = { ...texts };
+  const clashes: string[] = [];
   for (const { path, before, after } of entry.changes) {
     const base = (redo ? before : after) ?? null;
     const wanted = (redo ? after : before) ?? null;
@@ -151,30 +155,31 @@ function replay(texts: FilesState['texts'], entry: HistoryEntry, redo: boolean):
       // deletion explicit so an arriving receipt cannot bring the file back.
       next[path] = wanted;
     } else if (current === null || base === null || wanted === null || current === wanted) {
-      return null;
+      clashes.push(path);
     } else if (path === 'design-system.json' || path === 'tokens.json') {
       const combined = mergeTokensText(base, wanted, current);
-      if (!combined || combined.conflicts.length) return null;
-      next[path] = combined.text;
+      if (!combined || combined.conflicts.length) clashes.push(path);
+      else next[path] = combined.text;
     } else {
       const combined = autoMerge(path, base, wanted, current);
-      if (!combined) return null;
-      next[path] = combined.text;
+      if (!combined) clashes.push(path);
+      else next[path] = combined.text;
     }
   }
-  return next;
+  return clashes.length ? { clashes } : { texts: next };
 }
 
 function step(state: FilesState, set: (patch: Partial<FilesState>) => void, redo: boolean): HistoryResult {
   const take = redo ? state.redo : state.undo;
   const entry = take.at(-1);
   if (!entry || state.readOnly || state.preview !== null) return 'empty';
-  const texts = replay(state.texts, entry, redo);
+  const replayed = replay(state.texts, entry, redo);
   const rest = take.slice(0, -1);
-  if (!texts) {
+  if ('clashes' in replayed) {
     set(redo ? { redo: rest } : { undo: rest });
-    return 'skipped';
+    return { skipped: replayed.clashes };
   }
+  const { texts } = replayed;
   const stacks = redo ? { undo: [...state.undo, { ...entry, at: 0 }], redo: rest }
     : { undo: rest, redo: [...state.redo, entry] };
   set({ texts, ...stacks, edits: state.edits + 1 });
@@ -245,6 +250,19 @@ export const useFiles = create<FilesState>()((set, get) => ({
 
   redoStep() {
     return step(get(), set, true);
+  },
+
+  forgetEdits(path) {
+    const { undo, redo } = get();
+    const touches = (entry: HistoryEntry): boolean => entry.changes.some((change) => change.path === path);
+    if (!undo.some(touches) && !redo.some(touches)) return false;
+    const without = (entries: HistoryEntry[]): HistoryEntry[] => entries.flatMap((entry) => {
+      if (!touches(entry)) return [entry];
+      const changes = entry.changes.filter((change) => change.path !== path);
+      return changes.length ? [{ ...entry, changes }] : [];
+    });
+    set({ undo: without(undo), redo: without(redo) });
+    return true;
   },
 
   setSave(save) {

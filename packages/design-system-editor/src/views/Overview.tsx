@@ -96,10 +96,12 @@ function AddSection() {
 }
 
 /** One brand-book section (a Markdown file), with its comments. */
-function Section({ path, source, readOnly }: { path: string; source: string; readOnly: boolean }) {
+function Section({ path, title, source, readOnly }: { path: string; title: string; source: string; readOnly: boolean }) {
   const focus = useFocusProps({ kind: 'section', name: path });
   return (
-    <section id={anchorId('section', path)} className="group relative mb-10 rounded-lg border-t border-line pt-8" {...focus}>
+    // Escape from its editor lands on the section itself.
+    <section id={anchorId('section', path)} tabIndex={-1} role="group" aria-label={title} data-card-landing=""
+      className="group relative mb-10 rounded-lg border-t border-line pt-8 outline-none focus-visible:ring-2 focus-visible:ring-accent/40" {...focus}>
       <CommentBadge focus={{ kind: 'section', name: path }} className="absolute -left-8 top-8" />
       <EditableMarkdown source={source} from={path} readOnly={readOnly} onCommit={(text) => editText(path, text, path)} />
     </section>
@@ -125,7 +127,7 @@ export function Overview() {
         />
       </section>
       {model.sections.map((section) => (
-        <Section key={section.path} path={section.path} source={model.files.get(section.path) ?? ''} readOnly={readOnly} />
+        <Section key={section.path} path={section.path} title={section.title} source={model.files.get(section.path) ?? ''} readOnly={readOnly} />
       ))}
       {readOnly ? null : (
         <div className="border-t border-line pt-6">

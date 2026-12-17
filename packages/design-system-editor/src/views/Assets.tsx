@@ -177,7 +177,8 @@ function useAssetGrid(items: AssetItem[], editable: boolean) {
       setSelection({ anchor: id, selected: order });
       announce(uiFormat`${order.length} selected`);
     } else if (key === 'Enter' && !command) {
-      useAssetUi.setState({ details: id });
+      // A held Enter opens the details once.
+      if (!event.repeat) useAssetUi.setState({ details: id });
     } else if (key === ' ') {
       if (!event.repeat) setSelection(clickSelection(selection, order, id, { shiftKey: false, ctrlKey: true, metaKey: false, altKey: false }));
     } else if (key === 'Escape' && selected.size) {
@@ -279,6 +280,7 @@ function Tile({ item, width, editable, dragging, selected, grid, onDragStart, on
   const focus = useFocusProps({ kind: 'asset', name: itemKey(item) });
   const renaming = useAssetUi((s) => s.renaming === itemKey(item));
   const setRenaming = (on: boolean): void => useAssetUi.setState({ renaming: on ? itemKey(item) : null });
+  const renamedByKey = useRef(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const source = useFileSource(item.path, item.blob);
   const revision = useFiles((s) => s.listing[item.path ?? '']?.hash);
@@ -337,12 +339,18 @@ function Tile({ item, width, editable, dragging, selected, grid, onDragStart, on
               className="h-6 text-[12px]"
               onBlur={(event) => {
                 if (blurredWithWindow(event.currentTarget)) return;
+                const fromKeyboard = renamedByKey.current;
+                renamedByKey.current = false;
                 setRenaming(false);
-                void renameAsset(item, event.target.value);
+                // Ended from the keyboard, focus stays on the file under its new name.
+                void renameAsset(item, event.target.value).then((name) => { if (fromKeyboard) jumpToAsset(`${item.group}/${name}`); });
               }}
               onKeyDown={(event) => {
                 if (isComposingKey(event.nativeEvent)) return;
-                if (event.key === 'Enter' || ((event.metaKey || event.ctrlKey) && !event.altKey && shortcutLetter(event) === 's')) event.currentTarget.blur();
+                if (event.key === 'Enter' || ((event.metaKey || event.ctrlKey) && !event.altKey && shortcutLetter(event) === 's')) {
+                  renamedByKey.current = true;
+                  event.currentTarget.blur();
+                }
                 if (event.key === 'Escape') setRenaming(false);
               }}
             />

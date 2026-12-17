@@ -159,11 +159,16 @@ export function removeFontFile(raw: RawTokens, file: string): RawTokens {
   return withType(raw, { fonts: typeNode(raw).fonts.filter((font) => !(isObject(font) && typeof font.file === 'string' && (font.file.includes('/') ? font.file : `fonts/${font.file}`) === file)) });
 }
 
+/** A word of a font file name made of weight and style words only (`SemiBoldItalic`, `400`). */
+const STYLE_WORD = /^(thin|hairline|extra|ultra|semi|demi|light|regular|romans?|book|normal|text|medium|bold|heavy|black|italics?|it|oblique|variable|var|vf|web|webfont|\d{3})+$/i;
+
 const WEIGHTS: [RegExp, number][] = [
-  [/(hairline|thin)/, 100],
+  // `Rethink` is no Thin.
+  [/(hairline|(?<!^re)thin)/, 100],
   [/(extra|ultra)-?light/, 200],
   [/light/, 300],
-  [/(regular|normal|book|roman)/, 400],
+  // `Regular Bold` is a Bold.
+  [/(regular|normal|book|roman)(?!.*(medium|demi|bold|heavy|black))/, 400],
   [/medium/, 500],
   [/(semi|demi)-?bold/, 600],
   [/(extra|ultra)-?bold/, 800],
@@ -180,9 +185,14 @@ export function guessFontFace(fileName: string): { family: string; weight: strin
   const base = fileName.replace(/^.*[/\\]/, '').replace(/\.(woff2?|ttf|otf|ttc)$/i, '');
   const variable = /\[[^\]]*wght[^\]]*\]|variable|-vf\b|_vf\b/i.test(base);
   const italic = /italic|oblique|\bit\b/i.test(base.replace(/[-_]/g, ' '));
-  // The family is what comes before the first separator that starts the style part.
-  const [head, ...tail] = base.replace(/\[[^\]]*\]/g, '').split(/[-_ ]+/);
-  let family = head ?? base;
+  // A variable font's axis tag (`-VariableFont_wght`, `[wght]`) is no part of the name.
+  const words = base.replace(/[-_ ]VariableFont(?:_[a-z\d,]*)?$/i, '').replace(/\[[^\]]*\]/g, '').split(/[-_ ]+/).filter(Boolean);
+  // The family is the words before the first weight or style word (`Times New Roman` keeps its Roman).
+  const styleAt = words.findIndex((word, at) => at > 0 && STYLE_WORD.test(word) &&
+    !(word.toLowerCase() === 'roman' && words.slice(0, at).join(' ').toLowerCase().endsWith('times new')));
+  const head = words.slice(0, styleAt === -1 ? words.length : styleAt);
+  const tail = styleAt === -1 ? [] : words.slice(styleAt);
+  let family = head.join(' ') || base;
   let style = tail.join('-').toLowerCase();
   if (!tail.length) {
     // `InterBold`, `InterVariable`: split a trailing style word off the camel case.
@@ -192,7 +202,7 @@ export function guessFontFace(fileName: string): { family: string; weight: strin
       style = base.slice(match[1]!.length).toLowerCase();
     }
   }
-  family = family.replace(/(Variable|VF)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').trim() || 'Font';
+  family = family.replace(/(Variable|VF)$/, '').replace(/(?<=[a-z])(?=[A-Z])/g, ' ').replace(/\s+/g, ' ').trim() || 'Font';
   let weight = 400;
   for (const [pattern, value] of WEIGHTS) {
     if (pattern.test(style)) {

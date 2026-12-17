@@ -162,11 +162,14 @@ export function aliasTarget(value: unknown): string | null {
   return typeof value === 'string' ? (ALIAS.exec(value.trim())?.[1] ?? null) : null;
 }
 
+/** `.5` → `0.5`, `-.5em` → `-0.5em`. */
+const withLeadingZero = (text: string): string => text.replace(/^(-?)\./, '$10.');
+
 /** A length: `12px`, `0.75rem`, `1em`, `50%`, `0`, or a number (px). */
 export function length(value: unknown): string | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value === 0 ? '0' : `${value}px`;
   if (typeof value !== 'string') return null;
-  const text = value.trim();
+  const text = withLeadingZero(value.trim());
   if (text === '0') return '0';
   return LENGTH.test(text) ? text : null;
 }
@@ -176,7 +179,7 @@ export function lineHeight(value: unknown): string | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value > 0 && value < 10 ? String(value) : `${value}px`;
   if (typeof value === 'string' && /^\d*\.?\d+$/.test(value.trim())) {
     const n = Number(value);
-    return n > 0 && n < 10 ? value.trim() : null;
+    return n > 0 && n < 10 ? withLeadingZero(value.trim()) : null;
   }
   return length(value);
 }

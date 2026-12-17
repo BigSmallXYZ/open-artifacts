@@ -1,7 +1,7 @@
 /** Where Safari's arrows go astray in textareas with right-to-left text. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { caretLevels, finalRow, linePieces } from '../src/caret-lines.ts';
+import { caretLevels, finalRow, linePieces, wrapWidths } from '../src/caret-lines.ts';
 import { arrowGoesAstray, lastWordWraps, numberEndBeforeCaret, tabbedLastLine } from '../src/textarea-arrows.ts';
 
 describe('arrowGoesAstray', () => {
@@ -85,6 +85,26 @@ describe('mixed directions on the last visible row', () => {
     assert.equal(finalRow('a\t222', metrics), '222');
     assert.equal(finalRow('\u0645 abc-27', metrics), '27');
     assert.equal(finalRow('a  b  c', metrics), 'c');
+  });
+
+  it('indents the first row and breaks a word wider than a row between its characters', () => {
+    const metrics = { width: 6, tab: 4, measure: (token: string) => token.length };
+    assert.equal(finalRow('abc de', metrics), 'abc de');
+    assert.equal(finalRow('abc de', { ...metrics, indent: 2 }), 'de');
+    assert.equal(finalRow('abcdefghij', metrics), 'ghij');
+    assert.equal(finalRow('x abcdefghijklm', metrics), 'm');
+    assert.equal(finalRow('abcdefg', { ...metrics, indent: 3 }), 'defg');
+  });
+
+  it('wraps at the widths a zoomed field leaves after borders and scrollbar', () => {
+    const css = { width: '200px', boxSizing: 'border-box', paddingLeft: '4px', paddingRight: '4px', borderLeftWidth: '1px', borderRightWidth: '1px' };
+    assert.deepEqual(wrapWidths({ clientWidth: 198, offsetWidth: 200 }, css, { zoom: 1, devicePixels: 1 }), [190]);
+    assert.deepEqual(wrapWidths({ clientWidth: 183, offsetWidth: 200 }, css, { zoom: 1, devicePixels: 1 }), [175]);
+    assert.deepEqual(wrapWidths({ clientWidth: 400, offsetWidth: 200 }, { ...css, width: 'auto' }, { zoom: 1, devicePixels: 1 }), [392]);
+    // At 150 % a 1 px border is one device pixel wide (2/3 px); only a 16 device pixel scrollbar gives this clientWidth.
+    const widths = wrapWidths({ clientWidth: 188, offsetWidth: 200 }, css, { zoom: 1.5, devicePixels: 1.5 });
+    assert.equal(widths.length, 1);
+    assert.ok(Math.abs(widths[0]! - (200 - 4 / 3 - 8 - 16 / 1.5)) < 0.01, String(widths));
   });
 
   it('corrects a wrapped number and only corrects a Latin suffix at an interior plain-text line boundary', () => {

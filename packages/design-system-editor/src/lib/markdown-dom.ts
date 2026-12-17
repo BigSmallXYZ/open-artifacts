@@ -34,6 +34,22 @@ function childrenOf(parent: Node): string {
   return output;
 }
 
+/** An item whose `value` is the one before it: the browser copied it onto an item that Enter split off. */
+function copiedNumber(item: Element): boolean {
+  const value = item.getAttribute('value');
+  return value !== null && item.previousElementSibling?.getAttribute('value') === value;
+}
+
+/** Drops the numbers Enter copied onto new list items, so they count on from the item before them. */
+export function dropCopiedNumbers(root: Element): void {
+  for (const item of root.querySelectorAll('ol > li[value]')) if (copiedNumber(item)) item.removeAttribute('value');
+}
+
+/** A list's `start` or an item's `value`, when it is a whole number of up to four digits. */
+function wholeNumber(text: string | null): number | undefined {
+  return text !== null && /^\d{1,4}$/.test(text) ? Number(text) : undefined;
+}
+
 function tickFence(text: string, shortest: number): string {
   let width = shortest;
   for (const run of text.matchAll(/`+/g)) width = Math.max(width, run[0].length + 1);
@@ -68,11 +84,16 @@ export function markdownOf(node: Node): string {
     case 'A': return '[' + contents() + '](' + (node.dataset.target ?? node.getAttribute('href') ?? '') + ')';
     case 'IMG': return '![' + (node.getAttribute('alt') || '') + '](' + (node.dataset.target ?? node.getAttribute('src') ?? '') + ')';
     case 'INPUT': return node instanceof HTMLInputElement && node.type === 'checkbox' ? (node.checked ? '[x] ' : '[ ] ') : '';
-    case 'UL': case 'OL':
+    case 'UL': case 'OL': {
+      // Each item is written with the number it shows; what it holds is indented under its marker.
+      let shown = wholeNumber(node.getAttribute('start')) ?? 1;
       return (node.parentElement?.tagName === 'LI' ? '\n' : '') + Array.from(node.children, (item, i) => {
+        if (i > 0) shown = copiedNumber(item) ? shown + 1 : wholeNumber(item.getAttribute('value')) ?? shown + 1;
+        const marker = node.tagName === 'UL' ? '- ' : `${Math.min(shown, 9999)}. `;
         const nested = childrenOf(item).trimEnd().split('\n');
-        return (node.tagName === 'UL' ? '- ' : (i + 1) + '. ') + nested.join('\n  ');
+        return marker + nested.join('\n' + ' '.repeat(marker.length));
       }).join('\n') + '\n\n';
+    }
     case 'TABLE': {
       const rows = Array.from((node as HTMLTableElement).rows);
       if (!rows[0]) return '';

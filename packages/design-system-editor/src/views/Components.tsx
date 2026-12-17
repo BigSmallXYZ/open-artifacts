@@ -4,10 +4,10 @@
  */
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
-import { Bot, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { Bot, ChevronDown, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { componentProps, type ComponentInfo, type PropInfo } from '@openartifactsai/design-system-core';
-import { Button, CommitInput, Popover, Segmented, SelectInput, SwitchInput, TextInput } from '@openartifactsai/ui';
+import { Button, CommitInput, Menu, MenuLabel, MenuRadioGroup, MenuRadioItem, Popover, Segmented, SelectInput, SwitchInput, TextInput } from '@openartifactsai/ui';
 import { controlFor, initialProps, type PropControl } from '../lib/live-props.ts';
 import { CommentBadge } from '../components/Comments.tsx';
 import { useFiles } from '../state/files.ts';
@@ -251,12 +251,7 @@ export function Components() {
       <PageHeader
         title={uiText('Components')}
         actions={tokens.themes.length > 1 && components.length ? (
-          <label className="flex items-center gap-2 text-sm">{uiText('Preview theme')}
-            <select aria-label={uiText('Component preview theme')} value={tokens.themes.find((t) => t.id === theme)?.id ?? tokens.themes[0]!.id}
-              onChange={(event) => useView.getState().setTheme(event.target.value)} className="rounded border border-line bg-surface px-2 py-1">
-              {tokens.themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </label>
+          <PreviewThemeMenu themes={tokens.themes} value={theme} />
         ) : null}
         description={
           files.has('components/bundle.js') ? (
@@ -283,5 +278,28 @@ export function Components() {
         <p className="text-[13px] text-fg-subtle">{uiText('No components. Ask the agent to add them from your code or design files.')}</p>
       )}
     </div>
+  );
+}
+
+/** The theme the previews render in: a button named for the action and the current theme, opening the system's themes. */
+function PreviewThemeMenu({ themes, value }: { themes: readonly { id: string; name: string }[]; value: string | null }) {
+  const current = themes.find((t) => t.id === value) ?? themes[0]!;
+  const heading = uiText('Themes in this system');
+  return (
+    <Menu
+      align="end"
+      trigger={
+        <button type="button" aria-label={uiText('Preview theme, {theme}', { theme: current.name })}
+          className="flex h-8 max-w-56 items-center gap-1 rounded-control border border-line bg-surface px-2.5 text-sm text-fg hover:bg-hover">
+          <span className="min-w-0 truncate text-left">{current.name}</span>
+          <ChevronDown className="size-3.5 shrink-0 text-fg-muted" />
+        </button>
+      }
+    >
+      <MenuLabel>{heading}</MenuLabel>
+      <MenuRadioGroup label={heading} value={current.id} onValueChange={(next) => useView.getState().setTheme(next)}>
+        {themes.map((t) => <MenuRadioItem key={t.id} value={t.id}>{t.name}</MenuRadioItem>)}
+      </MenuRadioGroup>
+    </Menu>
   );
 }

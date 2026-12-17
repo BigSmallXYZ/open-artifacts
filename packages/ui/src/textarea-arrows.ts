@@ -12,7 +12,7 @@
  *   the field is isolated for one frame so the caret moves the way it looks.
  */
 
-import { numericBoundary, rightLetter as RTL_LETTER, measuredRow, type LineEnd } from './caret-lines.ts';
+import { numericBoundary, rightLetter as RTL_LETTER, measuredRows, type LineEnd } from './caret-lines.ts';
 import { onApplePlatform } from './key-chord.ts';
 import { isComposingKey } from './keys.ts';
 
@@ -86,7 +86,7 @@ function steerLeftOverNumber(view: Window, field: HTMLTextAreaElement, style: CS
   const apple = onApplePlatform();
   if (event.altKey && !apple) return;
   const byWord = !event.metaKey && (apple ? event.altKey && !event.ctrlKey : event.ctrlKey);
-  const at = numberEndBeforeCaret({ value: field.value, caret, plaintext: style.unicodeBidi === 'plaintext', row: line => measuredRow(line, field, style) }, byWord);
+  const at = numberEndBeforeCaret({ value: field.value, caret, plaintext: style.unicodeBidi === 'plaintext', row: (line, first) => measuredRows(line, field, style, first) }, byWord);
   if (at === undefined) return;
   const lastDigit = at - 1;
   const selectedTo = modified ? lastDigit : at;

@@ -7,6 +7,8 @@ import {
   checkDesignSystem,
   compileTokensCss,
   emptySystemIndex,
+  length,
+  lineHeight,
   listComponents,
   normalizeTokens,
   parseCardMarker,
@@ -40,6 +42,16 @@ const TOKENS = {
 
 describe('tokens', () => {
   const { tokens, notes } = normalizeTokens(TOKENS);
+
+  it('writes a leading zero before a bare decimal point', () => {
+    assert.equal(length('.5rem'), '0.5rem');
+    assert.equal(length(' -.25em '), '-0.25em');
+    assert.equal(length('0.5px'), '0.5px');
+    assert.equal(lineHeight('.9'), '0.9');
+    assert.equal(lineHeight('.5em'), '0.5em');
+    const spaced = normalizeTokens({ spacing: { tokens: [{ name: 'hair', value: '.5px' }] } }).tokens;
+    assert.equal(spaced.spacing[0]!.value, '0.5px');
+  });
 
   it('validates, lowercases and resolves', () => {
     assert.deepEqual(tokens.themes.map((t) => t.id), ['light', 'dark']);

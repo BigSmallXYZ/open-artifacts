@@ -163,3 +163,12 @@ export function followReducedMotion(doc: Document): void {
 
 /** The preview's script that runs `followReducedMotion`. */
 export const PREVIEW_STILL_DRAWINGS = `<script>(${followReducedMotion.toString()})(document);</script>`;
+
+/**
+ * Under reduced motion a preview's CSS animations run one iteration and jump between keyframes instead of easing.
+ * The anonymous layer lets a component's own unlayered `!important` rules lose to it. `linear()` replaces
+ * `step-start` where the browser supports it.
+ */
+export const PREVIEW_REDUCED_MOTION_CSS = '<style>@layer{@media (prefers-reduced-motion: reduce){*,*::before,*::after{'
+  + 'animation-iteration-count:1!important;animation-timing-function:step-start!important;'
+  + 'animation-timing-function:linear(0, 1 0.01%, 1)!important}}}</style>';
