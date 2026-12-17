@@ -8,6 +8,32 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.31.0] - 2026-12-17
+
+Bring your own fonts to Design, start a whiteboard from a card and update Desktop and its runtime together.
+
+### Added
+
+- Design accepts font files, prompts for missing fonts, outlines artboards an agent is editing and supports twelve more languages.
+- Whiteboards offer starter cards, route arrows around items and let an embedded page request a connection to the board.
+- Each agent plugin has its own release ZIP. The quick start also shows how to install directly from each app.
+
+### Changed
+
+- Where Desktop supports automatic updates, one update covers the app and its runtime. A dot on the version marks unread release notes.
+- Cloudflare sites can let the hub hibernate while computers stay linked and tabs stay open. **Update the site and every connected computer, then reload open tabs** to get the savings.
+
+### Fixed
+
+- Design asks once about an external artboard change even if a save finishes while you decide.
+- Design System keeps focus through undo and rename, preserves nested list numbering and handles tables pasted with text.
+- Sheets shows TODAY and NOW on opening and lets idle Cloudflare objects sleep.
+- On Windows, DeepSeek Harness releases its executable on exit so its updater can replace it. Temporary folder cleanup failures no longer hide CLI results.
+
+### Integrators
+
+- Set `daemon.endWithApp` in harness-kit to stop a newly launched daemon and its type servers when the calling process exits. Existing daemons are unaffected. The DSH desktop plugin enables this on Windows by default.
+
 ## [0.30.0] - 2026-12-17
 
 Preview artifacts in four desktop clients and select a stretch of a Motion film to comment on or play in a loop.
@@ -1443,6 +1469,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.31.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.6...v0.29.0
 [0.28.6]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.5...v0.28.6
