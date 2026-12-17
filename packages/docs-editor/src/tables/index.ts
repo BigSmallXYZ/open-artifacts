@@ -11,11 +11,14 @@ import { DockedScrollbar } from './DockedScrollbar.tsx';
 import { TableControls } from './TableControls.tsx';
 import { TableTip } from './TableTip.tsx';
 import { tableDropPlugin } from './TableHandle.tsx';
+import { AUTO_COLUMN } from './fit.ts';
 import { tablePlugins } from './plugin.ts';
+import { FitTableView } from './view.ts';
 import './tables.css';
 import { CustomFillPanel } from './CustomFill.tsx';
 
-addEditorExtension({ plugins: tablePlugins });
+// Every view draws its tables this way, read-only ones too: the wrapper is what a table too wide for the page scrolls in.
+addEditorExtension({ plugins: tablePlugins, nodeViews: { table: node => new FitTableView(node, AUTO_COLUMN) } });
 addEditorExtension({ plugins: () => [tableDropPlugin()] });
 fillSlot('layer', 'table-controls', TableControls, 20);
 fillSlot('layer', 'table-cell-bar', CellBar, 21);

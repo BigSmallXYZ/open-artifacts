@@ -314,6 +314,30 @@ export function paintGrip(view: EditorView, target?: CellTarget, kind?: MoveKind
 /** How long after the Menu key (or Shift+F10) the browser's own context menu event is still that key's. */
 const KEY_MENU_MS = 1000;
 
+/** Tables in a text that is only read (Viewing, a version): fitted to the page, and marked where they are cut off. */
+export function readTablesPlugin(): Plugin {
+  const fitted = new PluginKey<DecorationSet>('readTables');
+  return new Plugin<DecorationSet>({
+    key: fitted,
+    state: {
+      init: (_config, state) => tableDecorations(state.doc, null),
+      apply: (tr, before) => (tr.docChanged ? tableDecorations(tr.doc, null) : before),
+    },
+    view(view) {
+      const room = roomTracker(view);
+      const clip = clipTracker(view);
+      return {
+        update: () => clip.sync(),
+        destroy() {
+          room();
+          clip.destroy();
+        },
+      };
+    },
+    props: { decorations: state => fitted.getState(state) },
+  });
+}
+
 export function tablePlugins(): Plugin[] {
   let keyMenuAt = 0;
   return [

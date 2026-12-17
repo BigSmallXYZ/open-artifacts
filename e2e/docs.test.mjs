@@ -1060,6 +1060,85 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
+  it('a wide table in a narrow page scrolls by itself where the doc is only read: for a guest who may view and in Viewing, on a phone, and in a past version', T, async () => {
+    const { createTypeServer } = await import('../packages/type-server/src/index.ts');
+    const secret = 'docs-read-tables';
+    const server = createTypeServer({
+      secret, idleMs: 0, assetsDir: path.join(typePath('docs'), 'scripts'), lanAddresses: () => [], isLocal: req => req.headers['x-test-owner'] === 'yes',
+    });
+    const root = path.join(tmpDir('docs-read-tables'), 'phone');
+    const source = path.join(tmpDir('docs-read-tables-src'), 'phone.md');
+    const words = 'words enough to wrap on a few lines';
+    const row = cells => `| ${cells.join(' | ')} |`;
+    fs.writeFileSync(source, ['# Phone', '', 'Above the table.', '', row(['Rule', 'Mistake', 'Answer', 'Result']), row(['---', '---', '---', '---']),
+      row([`First ${words}`, `Second ${words}`, `Third ${words}`, `Last ${words}`]), '', 'After the table.', ''].join('\n'));
+    const tab = (await ctx.cli.json(['create', root, '--markdown', source, '--name', 'Phone'])).lids.f;
+    await ctx.cli.json(['update', root, JSON.stringify({ tab, ops: [{ op: 'replace', target: { kind: 'find', text: 'After the table.' }, source: { text: 'Below the table.' } }] })]);
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const shared = path.join(tmpDir('docs-read-tables-shared'), 'phone');
+    fs.cpSync(path.join(root, 'doc'), path.join(shared, 'doc'), { recursive: true });
+    const browser = await launch();
+    /** Scrolls the table in `text` to its end, and says what moved: the table may, the page may not. */
+    const reads = text => `(() => {
+      const table = document.querySelector('${text} > .tableWrapper > table') ?? document.querySelector('${text} table');
+      const page = document.querySelector('[data-doc-scroll]');
+      if (!table || !page) return null;
+      const box = table.parentElement;
+      box.scrollLeft = box.scrollWidth;
+      page.scrollLeft = 1000;
+      const now = { page: page.scrollLeft, over: page.scrollWidth - page.clientWidth, moved: box.scrollLeft > 0, last: table.rows[0].cells[3].getBoundingClientRect().right <= innerWidth };
+      box.scrollLeft = page.scrollLeft = 0;
+      return now;
+    })()`;
+    const fits = { page: 0, over: 0, moved: true, last: true };
+    const check = async (page, text, who) => {
+      let now = null;
+      await until(async () => JSON.stringify(now = await inEditor(page, reads(text))) === JSON.stringify(fits), 5000);
+      assert.deepEqual(now, fits, who);
+    };
+    const phone = async page => {
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, mobile: true, deviceScaleFactor: 1 });
+      await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    };
+    try {
+      await server.listen(0, '127.0.0.1');
+      const opened = await server.open({ root: shared, type: 'docs', title: 'Phone' });
+      const share = await fetch(new URL('/__open-artifacts/share', opened.url), {
+        method: 'POST',
+        headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json', 'x-test-owner': 'yes' },
+        body: JSON.stringify({ id: opened.id, lan: true }),
+      });
+      const { links } = await share.json();
+      const guest = await browser.load(new URL(new URL(links.viewer.url).pathname, opened.url).href, { ready: 'document.querySelector("input[name=name]")' });
+      await phone(guest);
+      await guest.evaluate("document.querySelector('[name=name]').value = 'Guest'; document.querySelector('form').requestSubmit()");
+      assert.ok(await guest.waitFor(textIn('Below the table.')), 'the guest does not see the doc');
+      await check(guest, '.doc-text', 'a guest who may view');
+
+      const page = await browser.load(url, { ready: textIn('Below the table.'), ignore: [/\/favicon\.ico$/] });
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `[...document.querySelectorAll('[role="menuitemradio"], [role="menuitemcheckbox"], [role="menuitem"]')].find(item => item.textContent.trim().startsWith('Viewing'))`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid="viewing-pane"] table')`, 5000), 'Viewing does not show the table');
+      await phone(page);
+      await check(page, '[data-testid="viewing-pane"] .doc-text', 'Viewing');
+      await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await page.cdp('Emulation.clearDeviceMetricsOverride');
+
+      await clickOn(page, buttonNamed('Version history'));
+      const versions = `[...document.querySelectorAll('[data-testid="history-version"] button[aria-pressed]')]`;
+      assert.ok(await page.waitFor(`${versions}.length >= 1`, 10000), 'the history lists no version');
+      await clickInEditor(page, `${versions}.at(-1)`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid="version-preview"] table')`, 5000), 'no version preview');
+      // The history panel lies beside the text, which is left 440 px.
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width: 760, height: 812, mobile: false, deviceScaleFactor: 1 });
+      await check(page, '[data-testid="version-preview"] .doc-text', 'a past version');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await browser.close();
+      await Promise.all([server.stop(), ctx.cli.run(['stop', root])]);
+    }
+  });
+
   // GitHub issue #26: a table too wide for the room beside the text was cut off 48 px left of the text when scrolled, so
   // the space left of the centred text was never used. It starts at the text's left edge, and scrolls into that space.
   it('a picture in a centered table cell keeps its side handles under the pointer while it widens', T, async () => {

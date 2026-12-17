@@ -44,7 +44,6 @@ import { docInputRules } from './input-rules.ts';
 import { schema } from './schema.ts';
 import { STYLE_KEYS, paragraphIndentCommand } from './style-keys.ts';
 import { fullTableResizePlugin } from '../tables/full-resize.ts';
-import { FitTableView } from '../tables/view.ts';
 import { checkSaidPlugin } from './check-said.ts';
 import { outsideChangesPlugin } from './outside-plugin.ts';
 import { struckTypingPlugin } from '../suggest/struck-typing.ts';
@@ -191,7 +190,8 @@ export function docPlugins(actions: EditorActions, options: { writable: boolean 
     placeholderGuard(),
   ];
   if (options.writable) {
-    plugins.unshift(columnResizing({ cellMinWidth: 48, defaultCellMinWidth: 48, View: FitTableView }));
+    // How a table is drawn comes with the editor's node views (tables/index.ts), as a text that is only read needs it too.
+    plugins.unshift(columnResizing({ cellMinWidth: 48, defaultCellMinWidth: 48, View: null }));
     // Use document pixels when dragging a divider. Full-width tables trade width between neighbours.
     plugins.unshift(fullTableResizePlugin());
     // A change no one typed is refused before any other plugin sees it.
