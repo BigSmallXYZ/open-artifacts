@@ -36,7 +36,8 @@ import type { MenuType } from './menu.ts';
  * its sign-ins, the partitions, the install folder of "install as app") is taken over at start (`legacy.ts`).
  *
  *   electron . --home <dir> --port <n> [--open <artifact id>]… [open-artifacts://artifact/<id>]…
- *              [--test-mode --devtools-port <n> [--locale en|zh] [--theme light|dark] [--thumbnails] [--offline]]
+ *              [--test-mode --devtools-port <n> [--locale en|zh] [--theme light|dark] [--thumbnails] [--offline]
+ *               [--app-update <x.y.z>]]
  */
 import { createHarness, readDaemon, runtimeInfo } from '@openartifactsai/harness-kit';
 import { thumbnailStamp } from '@openartifactsai/library-page/library';
@@ -48,6 +49,7 @@ import { homedir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import { wordsFor } from '../renderer/src/words.ts';
 import { electronAppUpdates } from './app-update-electron.ts';
+import { updatesWithApp } from './app-update.ts';
 import { desktopChangelog, releaseNotesSources } from './changelog.ts';
 import { daemonHostGone, daemonHostLive } from './daemon-host.ts';
 import { desktopPage, rendererUrl } from './development.ts';
@@ -85,7 +87,7 @@ import { AgentApps, agentsEnv, noticeDue } from './agent-apps.ts';
 import { Notice } from './notice.ts';
 import { blockOffline } from './offline.ts';
 import { bundleOfExecutable, daemonEnv, daemonOnDefaultPort, resolveProfile } from './profile.ts';
-import { RuntimeUpdates } from './runtime.ts';
+import { newer, RuntimeUpdates, type RuntimeView } from './runtime.ts';
 import { Servers } from './servers.ts';
 import { Service } from './service.ts';
 import { squirrelCommand, squirrelEvent } from './squirrel.ts';
@@ -449,7 +451,8 @@ async function start() {
     log: (line: string) => log(`kit: ${line}`),
   });
   const photographer = new Photographer({ allowlist, log });
-  // The service panel and the runtime's updates: every call here, the page gets display data only.
+  // The service panel and the runtime's updates: every call here, the page gets display data only. Where the app updates
+  // itself the page offers only that (the runtime comes with it).
   const service = new Service({
     harness,
     library,
@@ -463,6 +466,8 @@ async function start() {
       if (tabs) send();
     },
   });
+  /** Brings the app to a newer runtime already on this computer (set once the app's own updates are there). */
+  let followRuntime = (_view: RuntimeView) => {};
   const runtime = new RuntimeUpdates({
     harness,
     runtimeDir,
@@ -471,13 +476,17 @@ async function start() {
     log,
     onChange: (view) => {
       if (!window.isDestroyed()) window.webContents.send('desktop:runtime', view);
+      followRuntime(view);
     },
   });
-  // The library page's release notes: the runtime's version, and what it and an offered one bring.
+  // The library page's release notes: where the app updates itself, its version and the one it is offered (the runtime
+  // comes with it); elsewhere the runtime's.
   const changelog = desktopChangelog({
     file: join(here, 'CHANGELOG.md'),
     versions: () => {
       const view = runtime.view();
+      const own = appUpdates.view();
+      if (updatesWithApp(own)) return { running: own.current, carried: view.carried, available: own.release?.version ?? null };
       return { running: view.running, carried: view.carried, available: view.available };
     },
     // Test mode's --offline asks nowhere, as nothing else of the app reaches past this computer then.
@@ -701,6 +710,7 @@ async function start() {
   });
   const appUpdates = electronAppUpdates({
     testMode: profile.testMode,
+    testRelease: profile.appUpdate,
     preferences: () => ({ autoCheck: settings.get('appAutoCheck'), autoDownload: settings.get('appAutoDownload') }),
     save: (name, on) => settings.set(name === 'autoCheck' ? 'appAutoCheck' : 'appAutoDownload', on),
     confirmInstall: (install) => confirmQuit(install),
@@ -1022,7 +1032,9 @@ async function start() {
       case 'checking':
       case 'auto-download':
         if (typeof on !== 'boolean') throw new Error('Expected an update preference');
-        return appUpdates.setPreference(act === 'checking' ? 'autoCheck' : 'autoDownload', on);
+        appUpdates.setPreference(act === 'checking' ? 'autoCheck' : 'autoDownload', on);
+        followRuntime(runtime.view());
+        return appUpdates.view();
       default: throw new Error(`not a desktop update action: ${act}`);
     }
   });
@@ -1646,6 +1658,9 @@ async function start() {
   if (harness.connected) void refreshTypes();
   if (harness.connected) servers.start();
   appUpdates.start();
+  // Running, or downloaded and waiting for the service to be idle: whichever is newer.
+  followRuntime = (view) => appUpdates.follow(newer(view.pending, view.running) ? view.pending : view.running);
+  followRuntime(runtime.view());
   void agentsNotice().catch((error: unknown) => log(`agents: notice: ${errorInfo(error).message ?? error}`));
 
   window.on('closed', () => app.quit());

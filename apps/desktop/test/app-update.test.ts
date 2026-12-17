@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compareVersions, githubReleases, releaseBase, selectRelease, UPDATE_FEED, updateFeed, validateFeed } from '../src/app-update-feed.ts';
-import { AppUpdates, CHECK_INTERVAL_MS, FIRST_CHECK_MS, hasAppUpdate, updateAvailability, type AppUpdateDeps, type AppUpdateView } from '../src/app-update.ts';
+import { AppUpdates, CHECK_INTERVAL_MS, FIRST_CHECK_MS, hasAppUpdate, updateAvailability, updatesWithApp, type AppUpdateDeps, type AppUpdateView } from '../src/app-update.ts';
 
 const digest = 'a'.repeat(64);
 const size = 12345;
@@ -210,6 +210,88 @@ test('canceling a download clears progress and ignores late progress from that r
     f.updates.downloaded();
     assert.equal(f.updates.view().progress, null);
   } finally { f.updates.close(); }
+});
+
+test('a runtime updated first brings the app to it without asking; never an older, the same or a cancelled one', async () => {
+  const f = setup();
+  try {
+    f.updates.follow(null);
+    f.updates.follow('0.16.0');
+    f.updates.follow('0.16.1');
+    assert.equal(f.checks(), 0);
+    f.updates.follow('0.17.0');
+    f.updates.follow('0.17.0');
+    await f.updates.check();
+    assert.equal(f.checks(), 1);
+    assert.equal(f.updates.view().phase, 'downloading');
+    assert.equal(f.downloads.length, 1);
+    assert.equal(f.prefs.autoDownload, false, 'the preference is left as it was');
+    // Cancelled: it stays an offer, and following the same runtime again does not start it again.
+    assert.equal(f.updates.cancel(), true);
+    f.updates.follow('0.17.0');
+    assert.equal((await f.updates.check()).phase, 'available');
+    assert.equal(f.downloads.length, 1);
+  } finally { f.updates.close(); }
+});
+
+test('following waits for the release of that version, takes an offer already found, and does nothing with checks off', async () => {
+  let published = false;
+  const late = setup({ releases: async () => (published ? [candidate()] : []) });
+  try {
+    late.updates.follow('0.17.0');
+    assert.equal((await late.updates.check()).phase, 'current', 'npm has it before the desktop build is published');
+    published = true;
+    assert.equal((await late.updates.check()).phase, 'downloading');
+  } finally { late.updates.close(); }
+
+  const found = setup();
+  try {
+    await found.updates.check();
+    assert.equal(found.downloads.length, 0);
+    found.updates.follow('0.17.0');
+    assert.equal(found.downloads.length, 1);
+    assert.equal(found.checks(), 1);
+  } finally { found.updates.close(); }
+
+  // A release older than the runtime would need another update after it: offered, not downloaded by itself.
+  const behind = setup();
+  try {
+    behind.updates.follow('0.18.0');
+    assert.equal((await behind.updates.check()).phase, 'available');
+    assert.equal(behind.downloads.length, 0);
+  } finally { behind.updates.close(); }
+
+  for (const overrides of [{ preferences: () => ({ autoCheck: false, autoDownload: false }) }, { unavailable: 'platform' as const }]) {
+    const off = setup(overrides);
+    off.updates.follow('0.17.0');
+    assert.equal(off.checks(), 0);
+    off.updates.close();
+  }
+});
+
+test('where the app updates itself, the page has that one offer and draws no panel for it', async () => {
+  const { appUpdates, appUpdateState, runtimeLine } = await import('../renderer/src/service.ts');
+  assert.equal(updatesWithApp(null), false);
+  assert.equal(updatesWithApp({ unavailable: null }), true);
+  assert.equal(updatesWithApp({ unavailable: 'platform' }), false);
+  const f = setup();
+  try {
+    let opened = 0;
+    const page = appUpdates({ get: () => f.updates.view(), subscribe: () => () => {}, t: (key, params) => `${key} ${params?.version ?? ''}`.trim(), open: () => { opened++; } });
+    assert.equal(page.quiet, true);
+    assert.deepEqual(page.getSnapshot().updates, []);
+    await f.updates.check();
+    assert.deepEqual(page.getSnapshot().updates, [{ name: 'Open Artifacts', version: '0.16.1', latest: '0.17.0' }]);
+    assert.equal(page.getSnapshot(), page.getSnapshot(), 'the same snapshot while nothing changed');
+    assert.equal(page.t('available', { version: '0.17.0' }), 'appUpdate.notice.available 0.17.0');
+    page.start();
+    assert.equal(opened, 1);
+    assert.deepEqual(appUpdateState(null).updates, []);
+  } finally { f.updates.close(); }
+  // The service panel does not offer the runtime by itself then.
+  const runtime = { policy: { update: 'prompt', source: 'default' }, available: '0.17.0', check: { at: '', available: '0.17.0', error: null }, pending: null, pin: null, unreadable: null } as never;
+  assert.equal(runtimeLine(key => key, runtime, true), 'runtime.withApp');
+  assert.match(runtimeLine(key => key, runtime), /runtime\.available/);
 });
 
 test('development/ad hoc/unsupported/test builds never check or install; shutdown aborts in-flight checks', async () => {

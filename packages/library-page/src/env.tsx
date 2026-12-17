@@ -14,7 +14,7 @@ export interface PageEnv {
   sessions: ExternalStore<SessionsSnapshot>;
   /** The host's update offer, for the panel at the top of the page; none without one. */
   updates?: PageUpdates;
-  /** The host's release notes, for "What's new", the offer's notes and the changelog; none without them. */
+  /** The host's release notes, for the version beside the title, the offer's notes and the changelog; none without them. */
   changelog?: ChangelogReader;
   /** The host's way to the daemon's settings routes: with it the heading has a gear and the page a settings view. */
   settings?: SettingsApi;

@@ -13,12 +13,13 @@ import { NewDialog } from './NewDialog.tsx';
 import { ServerButton, ServerPanel, useServers } from './ServerSwitcher.tsx';
 import { ServicePanel, ServiceStatus } from './ServicePanel.tsx';
 import { settingsSections } from './SettingsSections.tsx';
+import { updatesWithApp } from '../../src/app-update.ts';
 import { AppUpdateDialog, useAppUpdates } from './AppUpdate.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { TabBar } from './TabBar.tsx';
 import { MissingFolder, UnsavedDialog } from './Unsaved.tsx';
 import { createArtifact, pageApi, pageHost, setTypeWords, settingsApi, tileGroups } from './host.ts';
-import { runtimeUpdates, useRuntime, useService } from './service.ts';
+import { appUpdates as pageAppUpdates, runtimeUpdates, useRuntime, useService } from './service.ts';
 import { typeName, wordsFor } from './words.ts';
 
 /** The cards' icons for Show in Finder (a folder) and Move files to… (a folder with an arrow), 16×16 paths. */
@@ -55,10 +56,12 @@ export function App({ initial }: { initial: DesktopState }) {
   const [atAgents, setAtAgents] = useState(false);
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
-  const runtimeListeners = useRef(new Set<() => void>());
+  const appUpdatesRef = useRef(appUpdates);
+  appUpdatesRef.current = appUpdates;
+  const updateListeners = useRef(new Set<() => void>());
   useEffect(() => {
-    for (const listener of runtimeListeners.current) listener();
-  }, [runtime]);
+    for (const listener of updateListeners.current) listener();
+  }, [runtime, appUpdates]);
   const stateRef = useRef(initial);
   stateRef.current = state;
   const { locale, theme, platform } = state.look;
@@ -82,22 +85,27 @@ export function App({ initial }: { initial: DesktopState }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
-  // The runtime's offer at the top of the library (the shared page's update panel); "Restart now" is the service's
-  // restart, asked first as in the service panel.
-  const updates = useMemo(
-    () =>
-      runtimeUpdates({
-        get: () => runtimeRef.current,
-        subscribe: (listener) => {
-          runtimeListeners.current.add(listener);
-          return () => runtimeListeners.current.delete(listener);
-        },
-        t,
-        restart: () => setServicePanel({ ask: 'restart' }),
-      }),
-    [t],
-  );
-  // The release notes, for the runtime that runs: read again (a new reader) when another one runs.
+  /** The app update's window; a click also starts the download. */
+  const openUpdate = useCallback(() => {
+    setUpdatesOpen(true);
+    if (appUpdatesRef.current && ['available', 'error'].includes(appUpdatesRef.current.phase)) void window.desktop.updates.do('download');
+  }, []);
+  // One offer, never two. Where the app updates itself (the runtime comes with it) it is the sidebar's button, and the
+  // library only has a dot on its version. Elsewhere it is the runtime's, at the top of the library (the shared page's
+  // update panel); "Restart now" is the service's restart, asked first as in the service panel. Until it is known which,
+  // nothing is drawn.
+  const withApp = updatesWithApp(appUpdates);
+  const ownOffer = appUpdates === null || withApp;
+  const updates = useMemo(() => {
+    const subscribe = (listener: () => void) => {
+      updateListeners.current.add(listener);
+      return () => void updateListeners.current.delete(listener);
+    };
+    return ownOffer
+      ? pageAppUpdates({ get: () => appUpdatesRef.current, subscribe, t, open: openUpdate })
+      : runtimeUpdates({ get: () => runtimeRef.current, subscribe, t, restart: () => setServicePanel({ ask: 'restart' }) });
+  }, [t, ownOffer, openUpdate]);
+  // The release notes (the main process says whose): read again (a new reader) when another runtime runs.
   const running = runtime?.running ?? null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const changelog = useMemo(() => (upcoming: boolean) => window.desktop.changelog(upcoming), [running]);
@@ -328,11 +336,7 @@ export function App({ initial }: { initial: DesktopState }) {
               onLibrary={() => setAtAgents(false)}
               agentsDot={agentsUpdates(agents) > 0}
               appUpdates={appUpdates}
-              onUpdate={() => {
-                setUpdatesOpen(true);
-                if (appUpdates && ['available', 'error'].includes(appUpdates.phase))
-                  void window.desktop.updates.do('download');
-              }}
+              onUpdate={openUpdate}
               artifactDo={artifactDo}
               onInstallApp={installApp}
               onOpenFolder={openFolder}
@@ -394,7 +398,7 @@ export function App({ initial }: { initial: DesktopState }) {
         {updatesOpen && <AppUpdateDialog t={t} view={appUpdates} onClose={() => setUpdatesOpen(false)} />}
         {serversOpen && !servicePanel && <ServerPanel t={t} view={servers} onClose={() => setServersOpen(false)} onManage={onSharing} />}
         {servicePanel && (
-          <ServicePanel t={t} service={service} runtime={runtime} ask={servicePanel.ask} unsaved={unsavedNames} onClose={() => setServicePanel(null)} />
+          <ServicePanel t={t} service={service} runtime={runtime} withApp={withApp} ask={servicePanel.ask} unsaved={unsavedNames} onClose={() => setServicePanel(null)} />
         )}
         {state.ask && <UnsavedDialog key={state.ask.id} t={t} ask={state.ask} />}
       </StoreProvider>

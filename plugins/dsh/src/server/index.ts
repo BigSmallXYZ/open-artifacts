@@ -423,7 +423,7 @@ export function setup(ctx: DshContext, config: Config = {}, deps: SetupDeps = {}
 
   // Whether a newer release is out, for the page to offer (src/client/updates.tsx installs it).
   const updates = updateChecker([PACKAGE_NAME], () => service<PluginManager>(ctx, 'pluginManager'));
-  // What this release and the offered one bring, for the page's "What's new" and its changelog.
+  // What this release and the offered one bring, for the page's version badge and its changelog.
   const changelog = changelogReader({ name: PACKAGE_NAME, root: packageRoot(), updates });
 
   // The page's routes, in a context of their own that goes with the app's route registry (the `connection` service).

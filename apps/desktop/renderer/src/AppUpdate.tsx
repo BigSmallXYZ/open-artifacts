@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AppUpdateAction, AppUpdateView } from '../../src/app-update.ts';
-import { hasAppUpdate } from '../../src/app-update.ts';
+import { hasAppUpdate, updatesWithApp } from '../../src/app-update.ts';
 import { errorInfo } from '../../src/errors.ts';
 import type { WordsProps } from './types.ts';
 import { timeOf, unwrap } from './service.ts';
@@ -28,7 +28,7 @@ export function SidebarUpdateButton({ t, view, onOpen }: WordsProps & { view: Ap
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
         <path d="M8 2v8m-3-3 3 3 3-3M3 10v3h10v-3" />
       </svg>
-      {view.phase === 'downloading' ? `${percentOf(view)}%` : t('appUpdate.sidebar')}
+      {view.phase === 'downloading' ? `${percentOf(view)}%` : t(view.phase === 'ready' ? 'appUpdate.sidebarReady' : 'appUpdate.sidebar')}
     </button>
   );
 }
@@ -88,13 +88,15 @@ export function AppUpdateDialog({ t, view, onClose }: WordsProps & { view: AppUp
 }
 
 /**
- * Settings → Service & updates → Desktop application updates: this app's own version, where its updates stand, Check,
- * Download and Install, and its two preferences (separate from the runtime's policy, which the daemon keeps).
+ * Settings → Service & updates → Updates: this app's version, where its updates stand, Check, Download and Install, and
+ * its two preferences. Where the app updates itself this is the only group of updates (the runtime comes with the app):
+ * `children`, the runtime's own setting, is its last row. Elsewhere it stands beside the runtime's group.
  */
-export function AppUpdateSettings({ t, view }: WordsProps & { view: AppUpdateView | null }) {
+export function AppUpdateSettings({ t, view, children }: WordsProps & { view: AppUpdateView | null; children?: ReactNode }) {
   const [error, setError] = useState('');
   if (!view) return null;
   const { phase, release, unavailable } = view;
+  const withApp = updatesWithApp(view);
   const busy = ['checking', 'downloading', 'installing'].includes(phase);
   const act = async (action: AppUpdateAction, on?: boolean) => {
     setError('');
@@ -102,13 +104,14 @@ export function AppUpdateSettings({ t, view }: WordsProps & { view: AppUpdateVie
     catch (failure) { setError(errorInfo(failure).message ?? String(failure)); }
   };
   return (
-    <SettingsGroup title={t('appUpdate.title')} data-testid="app-update-settings" data-phase={phase}>
+    <SettingsGroup title={t(withApp ? 'appUpdate.titleAll' : 'appUpdate.title')} data-testid="app-update-settings" data-phase={phase}>
       <SettingsRow
-        label={t('appUpdate.version', { version: view.current })}
+        label={t(withApp ? 'appUpdate.versionAll' : 'appUpdate.version', { version: view.current })}
         hint={<span data-testid="app-update-line" role="status">
           {t(unavailable ? `appUpdate.unavailable.${unavailable}` : `appUpdate.phase.${phase}`, { version: release?.version ?? '' })}
         </span>}
         detail={<>
+          {withApp && <span className="oa-set-hint" data-testid="app-update-with-service">{t('appUpdate.withService')}</span>}
           {view.checkedAt && <span className="oa-set-hint">{t('appUpdate.checked', { time: timeOf(t, view.checkedAt) })}</span>}
           <DownloadProgress t={t} view={view} />
           {(error || view.error) && <SettingsNote tone="danger" data-testid="app-update-error">{error || view.error}</SettingsNote>}
@@ -134,6 +137,7 @@ export function AppUpdateSettings({ t, view }: WordsProps & { view: AppUpdateVie
             onChange={(on) => void act('auto-download', on)} />
         </SettingsRow>
       </>)}
+      {children}
       {release && (
         <SettingsRow
           label={t('appUpdate.available', { version: release.version })}

@@ -1,4 +1,4 @@
-import { selectRelease, validateFeed, type DesktopRelease } from './app-update-feed.ts';
+import { compareVersions, selectRelease, stableVersion, validateFeed, type DesktopRelease } from './app-update-feed.ts';
 import type { UpdateProgress } from './app-update-download.ts';
 
 export const FIRST_CHECK_MS = 15_000;
@@ -37,7 +37,13 @@ export interface AppUpdateDeps {
   log(line: string): void;
 }
 
-/** Independent of runtime updates. Electron's adapter supplies networking and the native signed ZIP installer. */
+/**
+ * The app's own updates. The app carries the runtime of its version and replaces an older running daemon when it connects
+ * (harness-kit's `ensureDaemon`), so one update here moves the app and the service: where these are available, the
+ * app offers nothing else. When the runtime was updated first (the browser's library page, a command line, an agent
+ * app), {@link follow} brings the app to it without asking again. Electron's adapter supplies networking and the
+ * native signed ZIP installer.
+ */
 export class AppUpdates {
   private deps: AppUpdateDeps;
   private state: AppUpdateView;
@@ -48,6 +54,9 @@ export class AppUpdates {
   private abort = new AbortController();
   private downloadAbort: AbortController | null = null;
   private closed = false;
+  /** The newer runtime version this app is to reach by itself, and the one whose download the person cancelled. */
+  private followed: string | null = null;
+  private declined: string | null = null;
 
   constructor(deps: AppUpdateDeps) {
     this.deps = deps;
@@ -91,12 +100,29 @@ export class AppUpdates {
         if (release) validateFeed(await this.deps.feed(release.feed, signal), release);
         if (this.closed) return this.view();
         this.change({ release, phase: release ? 'available' : 'current', checkedAt: new Date().toISOString() });
-        if (release && this.state.autoDownload) this.download();
+        if (release && (this.state.autoDownload || this.follows(release))) this.download();
       } catch (error) { this.failed(error); }
       return this.view();
     })().finally(() => { this.checking = null; });
     this.checking = run;
     return run;
+  }
+  private follows(release: DesktopRelease) {
+    return this.followed !== null && compareVersions(release.version, this.followed) >= 0;
+  }
+  /**
+   * The runtime on this computer is already on `version`: when that is newer than this app, its release is downloaded
+   * without asking (installed on the next quit, or with Restart), now or by a later check once it is published. Not
+   * while checks are off, nor again for a version whose download was cancelled.
+   */
+  follow(version: string | null) {
+    if (this.closed || this.state.unavailable || !this.state.autoCheck) return;
+    if (!stableVersion(version) || compareVersions(version, this.state.current) <= 0) return;
+    if (version === this.followed || version === this.declined) return;
+    this.followed = version;
+    this.deps.log(`desktop update: the runtime is already ${version}; the app follows`);
+    if (this.state.phase === 'available' && this.state.release && this.follows(this.state.release)) this.download();
+    else void this.check();
   }
   download() {
     this.requireAvailable();
@@ -119,6 +145,7 @@ export class AppUpdates {
   cancel() {
     if (this.state.phase !== 'downloading' || this.state.progress?.stage !== 'download') return false;
     this.downloadAbort?.abort(); this.downloadAbort = null;
+    if (this.followed) { this.declined = this.followed; this.followed = null; }
     this.change({ phase: 'available', progress: null, error: null });
     return true;
   }
@@ -155,6 +182,11 @@ export class AppUpdates {
     this.abort.abort();
     this.downloadAbort?.abort();
   }
+}
+
+/** Whether the app updates itself here, and the runtime with it: then the runtime's own updates are not offered. */
+export function updatesWithApp(view: Pick<AppUpdateView, 'unavailable'> | null) {
+  return !!view && view.unavailable === null;
 }
 
 export function hasAppUpdate(view: AppUpdateView | null) {

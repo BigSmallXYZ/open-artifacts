@@ -1,7 +1,7 @@
 import { app, autoUpdater, net } from 'electron';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { githubReleases, validateFeed } from './app-update-feed.ts';
+import { githubReleases, releaseBase, UPDATE_FEED, updateFeed, validateFeed } from './app-update-feed.ts';
 import { AppUpdates, updateAvailability, type AppUpdateDeps } from './app-update.ts';
 import { downloadUpdateZip, nativeUpdateServer } from './app-update-download.ts';
 
@@ -27,7 +27,31 @@ async function fetchJson(url: string, signal: AbortSignal) {
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
 
-export function electronAppUpdates(options: Pick<AppUpdateDeps, 'preferences' | 'save' | 'confirmInstall' | 'openNotes' | 'changed' | 'log'> & { testMode: boolean }) {
+type Options = Pick<AppUpdateDeps, 'preferences' | 'save' | 'confirmInstall' | 'openNotes' | 'changed' | 'log'>;
+
+/** Test mode's `--app-update <version>`: a stand-in release, found and "downloaded" without the network, never installed. */
+function standInUpdates(options: Options, version: string) {
+  const size = 1024 * 1024;
+  const asset = (name: string, bytes: number) => ({ name, state: 'uploaded', size: bytes });
+  const updates: AppUpdates = new AppUpdates({
+    ...options, current: app.getVersion(), unavailable: null,
+    releases: async () => [{ draft: false, prerelease: false, tag_name: `desktop-v${version}`, body: `Stand-in notes for ${version}`,
+      assets: [asset(UPDATE_FEED, 1), asset(`Open-Artifacts-${version}-darwin-arm64.zip`, size)] }],
+    feed: async (url) => {
+      if (url !== `${releaseBase(version)}/${UPDATE_FEED}`) throw new Error(`not the stand-in feed: ${url}`);
+      return updateFeed(version, size, '0'.repeat(64));
+    },
+    download: (_release, _signal, progress) => {
+      progress({ received: size, total: size, stage: 'verify' });
+      setTimeout(() => updates.downloaded(), 200);
+    },
+    install: () => options.log(`desktop update: test mode does not install ${version}`),
+  });
+  return updates;
+}
+
+export function electronAppUpdates(options: Options & { testMode: boolean; testRelease?: string | null }) {
+  if (options.testMode && options.testRelease) return standInUpdates(options, options.testRelease);
   let release = false;
   try { release = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).desktopUpdates === true; } catch { /* development */ }
   const unavailable = updateAvailability(app.isPackaged, release, options.testMode, process.platform, process.arch);

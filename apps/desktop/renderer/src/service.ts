@@ -1,5 +1,6 @@
-import type { PageUpdates, UpdateState } from '@openartifactsai/library-page';
+import type { PageUpdates, UpdateState, UpdateWord } from '@openartifactsai/library-page';
 import type { RuntimeResults, ServiceResults } from '../../src/contracts.ts';
+import { hasAppUpdate, type AppUpdateView } from '../../src/app-update.ts';
 import type { RuntimeView } from '../../src/runtime.ts';
 import type { ServiceView } from '../../src/service.ts';
 import type { Reply } from '../../src/types.ts';
@@ -84,8 +85,11 @@ export function timeOf(t: Translate, at: string) {
   }
 }
 
-/** The runtime's line: the update state in words (one sentence), for the service panel and Settings. */
-export function runtimeLine(t: Translate, rt: RuntimeView | null) {
+/**
+ * The runtime's line: the update state in words (one sentence), for the service panel and Settings. `withApp`: the app
+ * updates itself here and the runtime with it, so the runtime's own checks are not told.
+ */
+export function runtimeLine(t: Translate, rt: RuntimeView | null, withApp = false) {
   if (!rt) return '';
   // Not connected: what was read before may no longer be true (another daemon may run, with other settings).
   if (rt.unreadable === 'offline') return t('runtime.offline');
@@ -93,7 +97,8 @@ export function runtimeLine(t: Translate, rt: RuntimeView | null) {
   const parts: string[] = [];
   const policy = rt.policy;
   if (rt.pending) parts.push(t('runtime.pending', { version: rt.pending }));
-  if (policy?.update === 'off') parts.push(t('runtime.off.machine'));
+  if (withApp) parts.push(t('runtime.withApp'));
+  else if (policy?.update === 'off') parts.push(t('runtime.off.machine'));
   else if (policy?.update === 'bundled') parts.push(t(policy.source === 'settings' ? 'runtime.off.bundled.settings' : 'runtime.off.bundled.adapter'));
   else if (rt.busy === 'checking') parts.push(t('runtime.checking'));
   else if (!rt.check) parts.push(t('runtime.never'));
@@ -108,6 +113,34 @@ export function runtimeLine(t: Translate, rt: RuntimeView | null) {
 export function runtimeVersion(t: Translate, rt: RuntimeView | null) {
   const version = rt?.running ?? rt?.carried ?? '';
   return `${t('runtime.version', { version })}${version && version === rt?.carried ? t('runtime.carriedNote') : ''}`;
+}
+
+/** The offer's words that name the runtime, as this app's own update says them. */
+const OWN_WORDS: Partial<Record<UpdateWord, string>> = { available: 'appUpdate.notice.available', 'update.one': 'appUpdate.one' };
+
+/** Where this app's own update stands, for the shared page (`quiet`: a dot on the version and the changelog's Update). */
+export function appUpdateState(view: AppUpdateView | null): UpdateState {
+  if (!hasAppUpdate(view) || !view?.release) return NO_STATE;
+  return { ...NO_STATE, updates: [{ name: 'Open Artifacts', version: view.current, latest: view.release.version }] };
+}
+
+/** The shared page's `PageUpdates` over this app's own updates: the sidebar's button and its window are the offer. */
+export function appUpdates({ get, subscribe, t, open }: { get(): AppUpdateView | null; subscribe(listener: () => void): () => void; t: Translate; open(): void }): PageUpdates {
+  let state = NO_STATE;
+  return {
+    quiet: true,
+    getSnapshot() {
+      const next = appUpdateState(get());
+      state = JSON.stringify(next) === JSON.stringify(state) ? state : next;
+      return state;
+    },
+    subscribe,
+    start: open,
+    later() {},
+    close() {},
+    reopen() {},
+    t: (key, params) => t(OWN_WORDS[key] ?? `upd.${key}`, params),
+  };
 }
 
 const NO_STATE: UpdateState = Object.freeze({ updates: [], phase: 'idle', to: '', restart: false, failure: null, dismissed: '' });

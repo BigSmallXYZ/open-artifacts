@@ -242,7 +242,7 @@ node scripts/build-wasm.mjs   # 需要 cargo + wasm32-unknown-unknown、wasm-bin
 Open Artifacts Desktop 共用版本号，使用独立的 `desktop-v<版本>` tag。[Desktop release 工作流](.github/workflows/desktop-release.yml)
 为 macOS 应用完成 Developer ID 签名、Apple 公证并在 GitHub 发布 ZIP / DMG 和更新清单，同一个 release 里还有 Windows x64
 安装程序和免安装 ZIP（暂未做代码签名）。macOS Apple Silicon 正式签名版默认从
-GitHub 检查桌面应用更新；有更新时，侧边栏“设置”右边显示更新按钮，点击可查看下载进度并重启安装，也可开启自动下载。
+GitHub 检查桌面应用更新；有更新时，侧边栏“设置”右边显示更新按钮，点击可查看下载进度并重启安装，本机服务随之一起更新，也可开启自动下载。
 Open Artifact Desktop 0.19.x 会原地更新到它，设置、登录状态、装成应用的作品和 `open-artifact://` 链接都保留。
 配置见[桌面应用发布指南](apps/desktop/RELEASING.zh-CN.md)。
 

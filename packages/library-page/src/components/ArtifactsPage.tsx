@@ -37,7 +37,7 @@ import { isKey, type Translate } from '../i18n.ts';
 import { dragOffersLink, droppedLink, isEditableTarget, sharedLinkIn } from '../import-link.ts';
 import { ArtifactsIcon, BETA, Doodle, Drawn, Icon, ICON, inTypeOrder, svg, TypeIcon, typeStyle } from '../look.tsx';
 import { usePage } from '../store.ts';
-import { ChangelogFooter, ChangelogView, closeChangelog, useChangelog, VersionBadge, WhatsNewPanel } from '../changelog.tsx';
+import { ChangelogFooter, ChangelogView, closeChangelog, useChangelog, VersionBadge } from '../changelog.tsx';
 import { UpdatePanel } from '../updates.tsx';
 import { SettingsView, type SettingsSectionEntry } from '../settings/SettingsView.tsx';
 import { Dialog } from './Dialog.tsx';
@@ -1451,7 +1451,6 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           ) : inFolder && current === undefined ? null : (
             <>
               {!inFolder && <UpdatePanel />}
-              {!inFolder && <WhatsNewPanel />}
               {!inFolder && canCreate && tiles.length > 0 && (
                 <>
                   {tileGroups === undefined ? (

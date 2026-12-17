@@ -1,5 +1,5 @@
 // End-to-end test of making an artifact without an agent, in Chrome: a real daemon (in this process, from source, in a
-// temporary home) and no agent session at all. The home page's (the library page's) Docs tile makes a blank doc, which
+// temporary home) and no agent session at all. The installed version's release notes are a dot on the version beside the home page's title. The home page's (the library page's) Docs tile makes a blank doc, which
 // opens in its editor rather than the empty state with the hand-over prompt, and its New button (+) lists the types
 // only, one of them making it as its tile does; an empty whiteboard made earlier opens on
 // the empty state, and its "Start blank" opens the editor. An empty design's hand-over prompt carries what the person types it should be. A blank Design System's "Start by hand" goes to its Colors section. The Design
@@ -178,6 +178,28 @@ describe('making an artifact without an agent', { skip: skip() }, () => {
       assert.deepEqual(home.problems, []);
     } finally {
       await home.close();
+    }
+  });
+
+  it("the installed version's notes are no panel: a dot on the version beside the title, until the changelog was opened", T, async () => {
+    const DOT = "document.querySelector('[data-testid=open-artifacts-version] .oa-version-dot')";
+    const news = "document.querySelector('[data-testid=open-artifacts-version]')?.dataset.news";
+    const page = await loadHome();
+    try {
+      // The browser keeps what was seen per origin: start as a person who never opened the changelog.
+      await page.evaluate("localStorage.removeItem('open-artifacts.changelog.seen')");
+      await page.evaluate('location.reload()');
+      assert.ok(await page.waitFor(`${news} === 'true' && !!${DOT}`, 20000), `no dot: ${await page.evaluate("document.querySelector('.oa-heading')?.outerHTML")}`);
+      assert.equal(await page.evaluate("document.querySelectorAll('.oa-page .oau-panel').length"), 0, 'nothing at the top of the page announces the version');
+      await clickOn(page, '[data-testid=open-artifacts-version]');
+      assert.ok(await page.waitFor("!!document.querySelector('.oa-changelog .oa-release')", 10000), 'the changelog opens');
+      await clickOn(page, '.oa-dialog-actions button[data-primary=true]');
+      assert.ok(await page.waitFor(`!document.querySelector('.oa-changelog') && ${news} === 'false' && !${DOT}`, 10000), 'the dot is gone once the changelog was opened');
+      await page.evaluate('location.reload()');
+      assert.ok(await page.waitFor(`${news} === 'false'`, 20000), 'still gone after a reload');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
     }
   });
 

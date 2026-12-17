@@ -231,7 +231,8 @@ open-artifacts config unset artifactsLocation [--local | --project]
 
 在 Open Artifacts Desktop 里，点侧边栏的**设置**（或者菜单里的**设置…**：macOS 在应用菜单里，`⌘,`；Windows 在
 **文件**菜单里，`Ctrl+,`）会在首页标签里打开同一个设置页，前后加上 Desktop 自己的分区：通用、
-作品、模型、权限与限额、用量、类型、服务与更新、高级。在 DeepSeek Harness 里，运行时随插件一起更新，所以「关于」显示
+作品、模型、权限与限额、用量、类型、服务与更新、高级。Desktop 能自己更新时（Apple 芯片的 macOS），App 和这台电脑上
+的服务一次更新完；**在其他应用里提示更新**只决定浏览器里的作品库和 agent 应用要不要提示。在 DeepSeek Harness 里，运行时随插件一起更新，所以「关于」显示
 的是插件的更新，不能在那里单独更新运行时。
 
 **Agent 插件**不是设置里的分区，而是单独的一页：点侧边栏作品库下面的那一行（有可更新的内容时带一个圆点），或者菜单里的

@@ -558,6 +558,17 @@ describe('profile: test-mode looks', () => {
     assert.match(dev(['--test-mode', '--locale', 'fr']).problems.join(' '), /en or zh/);
     assert.match(dev(['--test-mode', '--theme', 'sepia']).problems.join(' '), /light or dark/);
   });
+
+  it('--app-update, a stand-in for a newer release, only in test mode and only a version', () => {
+    const test = dev(['--test-mode', '--app-update', '0.99.0']);
+    assert.deepEqual(test.problems, []);
+    assert.equal(test.appUpdate, '0.99.0');
+    assert.equal(dev(['--test-mode']).appUpdate, null);
+    const refused = dev(['--app-update', '0.99.0']);
+    assert.match(refused.problems.join(' '), /--app-update is for test mode only/);
+    assert.equal(refused.appUpdate, null);
+    assert.match(dev(['--test-mode', '--app-update', 'latest']).problems.join(' '), /not a version/);
+  });
 });
 
 describe('tab history', () => {

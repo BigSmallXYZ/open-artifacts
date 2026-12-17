@@ -288,8 +288,9 @@ Open Artifacts Desktop uses the same version, with separate `desktop-v<version>`
 signs the macOS app with Developer ID, notarizes it and publishes ZIP / DMG assets and update metadata to GitHub, with
 a Windows x64 installer and portable ZIP (not code signed yet) in the same release. The signed macOS Apple Silicon app
 checks GitHub for desktop updates by default; a button beside Settings in the sidebar offers download with progress
-and restart to install. Automatic download is optional. Open Artifact Desktop 0.19.x updates to it in place and keeps
-its settings, sign-ins, installed artifact apps and `open-artifact://` links.
+and restart to install, and the update brings the matching local service with it. Automatic download is optional. Open
+Artifact Desktop 0.19.x updates to it in place and keeps its settings, sign-ins, installed artifact apps and
+`open-artifact://` links.
 See [desktop release setup](apps/desktop/RELEASING.md).
 
 ## Repository layout

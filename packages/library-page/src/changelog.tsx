@@ -1,9 +1,9 @@
 /**
  * The release notes on the Open Artifacts page (changelog-state.ts holds them; the host's {@link PageEnv.changelog} reads them):
  *
- *   - {@link WhatsNewPanel}: once a new version is installed, what it brings, at the top of the page until Got it;
+ *   - {@link VersionBadge}: the version installed, beside the page's title, with a dot when an update is on offer or
+ *     this version's notes were not opened yet (nothing else on the page announces a version once it is installed);
  *   - {@link UpcomingNotes}: in the update's offer (updates.tsx), what the offered version brings;
- *   - {@link VersionBadge}: the version installed, beside the page's title, with a dot when an update is on offer;
  *   - {@link ChangelogFooter} and {@link ChangelogView}: the version at the foot of the page, and every release in a
  *     dialog, the offered one first.
  */
@@ -13,7 +13,6 @@ import {
   closeChangelog,
   loadChangelog,
   loadUpcoming,
-  markSeen,
   openChangelog,
   subscribeChangelog,
   whatsNew,
@@ -132,33 +131,6 @@ function useLoadChangelog(): void {
   }, [phase, read]);
 }
 
-/** What the version installed brings, at the top of the page until Got it. */
-export function WhatsNewPanel() {
-  const { t } = usePageEnv();
-  useLoadChangelog();
-  const changelog = useChangelog();
-  const releases = whatsNew(changelog);
-  if (releases.length === 0) return null;
-  return (
-    <section className="oau-panel oa-news" role="status" aria-label={t('changelog.new', { version: changelog.version })} data-testid="open-artifacts-whats-new">
-      <div className="oau-head">
-        <div className="oau-head-text">
-          <div className="oau-title">{t('changelog.new', { version: changelog.version })}</div>
-        </div>
-        <div className="oau-actions">
-          <button type="button" className="oa-btn" onClick={openChangelog}>
-            {t('changelog.all')}
-          </button>
-          <button type="button" className="oa-btn" data-primary="true" onClick={markSeen}>
-            {t('changelog.gotIt')}
-          </button>
-        </div>
-      </div>
-      <ReleaseNotesList releases={releases} headings={releases.length > 1} fold />
-    </section>
-  );
-}
-
 /** What the offered update brings, in the offer. Nothing while the notes are not known. */
 export function UpcomingNotes() {
   const { t, changelog: read } = usePageEnv();
@@ -178,19 +150,27 @@ export function UpcomingNotes() {
   );
 }
 
-/** The version installed, beside the page's title: opens the changelog; a dot says an update is on offer. */
+/**
+ * The version installed, beside the page's title: opens the changelog. A dot says an update is on offer (the accent's
+ * colour), or that this version's notes were not opened yet (a quiet one, gone once the changelog was opened).
+ */
 export function VersionBadge() {
   const { t } = usePageEnv();
-  const { version } = useChangelog();
+  useLoadChangelog();
+  const changelog = useChangelog();
+  const { version } = changelog;
   const { updates, offer } = useUpdates();
   if (version === '') return null;
   const latest = latestOf(updates);
   const update = latest !== '' && isNewer(latest, version);
-  const label = update ? `${t('changelog.version', { version })} · ${offer.t('available', { version: latest })}` : t('changelog.version', { version });
+  const news = !update && whatsNew(changelog).length > 0;
+  const label = update
+    ? `${t('changelog.version', { version })} · ${offer.t('available', { version: latest })}`
+    : t(news ? 'changelog.new' : 'changelog.version', { version });
   return (
-    <button type="button" className="oa-version" title={`${label} · ${t('changelog.title')}`} aria-label={label} data-update={update} onClick={openChangelog} data-testid="open-artifacts-version">
+    <button type="button" className="oa-version" title={`${label} · ${t('changelog.title')}`} aria-label={label} data-update={update} data-news={news} onClick={openChangelog} data-testid="open-artifacts-version">
       v{version}
-      {update && <span className="oa-version-dot" aria-hidden="true" />}
+      {(update || news) && <span className="oa-version-dot" aria-hidden="true" />}
     </button>
   );
 }
@@ -215,10 +195,13 @@ export function ChangelogFooter() {
 export function ChangelogView() {
   const { t, changelog: read } = usePageEnv();
   const { version, releases, upcoming } = useChangelog();
-  const latest = latestOf(useUpdates().updates);
+  const { updates, offer } = useUpdates();
+  const latest = latestOf(updates);
   useEffect(() => {
     if (read) void loadUpcoming(latest, read);
   }, [latest, read]);
+  // The page draws no panel for this host's offer (`PageUpdates.quiet`): the way to it is here too.
+  const update = offer.quiet === true && latest !== '' && isNewer(latest, version);
   const tag = (release: ReleaseNotes) =>
     release.version === version ? (
       <span className="oau-tag" data-tone="neutral">
@@ -239,9 +222,24 @@ export function ChangelogView() {
         <a className="oa-btn oa-btn-link" href="https://github.com/openartifactsai/open-artifacts/releases" target="_blank" rel="noopener noreferrer">
           {t('changelog.releases')}
         </a>
-        <button type="button" className="oa-btn" data-primary="true" autoFocus onClick={closeChangelog}>
+        <button type="button" className="oa-btn" data-primary={!update} autoFocus onClick={closeChangelog}>
           {t('dialog.close')}
         </button>
+        {update && (
+          <button
+            type="button"
+            className="oa-btn"
+            data-primary="true"
+            data-testid="open-artifacts-changelog-update"
+            aria-label={offer.t('update.one', { version: latest })}
+            onClick={() => {
+              closeChangelog();
+              offer.start();
+            }}
+          >
+            {offer.t('update')}
+          </button>
+        )}
       </div>
     </>
   );

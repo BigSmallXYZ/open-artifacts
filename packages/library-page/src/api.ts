@@ -186,7 +186,7 @@ export type UpdateWord =
   | 'show'
   | 'restart';
 
-/** A host's update offer and its run: what the panel at the top of the page draws and starts. */
+/** A host's update offer and its run: what the panel at the top of the page draws and starts (unless `quiet`). */
 export interface PageUpdates extends ExternalStore<UpdateState> {
   /** Starts updating. */
   start(): void;
@@ -201,5 +201,10 @@ export interface PageUpdates extends ExternalStore<UpdateState> {
    * panel of such an install has a button for it (`restart` word). Without it (the default) the panel only says so.
    */
   restart?(): void;
+  /**
+   * The host shows the offer itself: no panel at the top of the page, only the dot on the version beside the title and
+   * an Update button in the changelog (`start`).
+   */
+  quiet?: boolean;
   t(key: UpdateWord, params?: Record<string, string>): string;
 }
