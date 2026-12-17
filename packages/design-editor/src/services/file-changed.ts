@@ -30,10 +30,12 @@ export function onFileChangedAnswer(apply: (board: string, hash: string | null) 
 /**
  * Whether a change to `board` waits for the person: it does while edits to
  * the artboard are unsaved and nobody has answered yet. Asks on the first call.
+ * `held` is the version this page already has: a save that went out before the
+ * answer was applied is refused over that same version, which is nothing new.
  */
-export function waitForAnswer(board: string, hash: string | null, unsavedEdits: number): boolean {
+export function waitForAnswer(board: string, hash: string | null, held: string | null, unsavedEdits: number): boolean {
   if (answers.has(board)) return false;
-  if (unsavedEdits < 1 && !waiting.has(board)) return false;
+  if (!waiting.has(board) && (unsavedEdits < 1 || hash === held)) return false;
   waiting.set(board, hash);
   if (useFileChanged.getState().board === null) useFileChanged.setState({ board });
   return true;

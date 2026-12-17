@@ -191,7 +191,10 @@ function remoteFile(path: string, hash: string | null, run: RemoteRun): RemoteFi
   return {
     hash: state.boards[project]?.hash,
     held: run.textEdit?.board === project,
-    waitForInput: () => hash !== null && waitForAnswer(project, hash, useDocument.getState().boards[project]?.pending.length ?? 0),
+    waitForInput() {
+      const board = useDocument.getState().boards[project];
+      return hash !== null && waitForAnswer(project, hash, board?.hash ?? null, board?.pending.length ?? 0);
+    },
     apply(text, hash) {
       const ours = takeAnswer(project) === 'reload' ? 'discard' : 'keep';
       useDocument.getState().remoteBoard(project, text, text === null ? null : hash, (ops) => run.lost.push({ board: project, ops }), ours);

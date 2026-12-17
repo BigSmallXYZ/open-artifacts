@@ -4094,16 +4094,67 @@ class Component extends DCLogic { ${logic} }
         assert.ok(await page.evaluate(`${dialog}.querySelector('input[value=keep]').checked`), 'Keep them is chosen at first');
         await page.evaluate(`${dialog}.querySelector('input[value=reload]').click()`);
         await page.evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(el => el.innerText.trim() === 'Okay').click()`);
-        assert.ok(await page.waitFor(`!${dialog}`, 5000), 'Okay closes it');
+        assert.ok(await page.waitFor(`window === top && !${dialog}`, 5000), 'Okay closes it');
         assert.ok(await page.waitFor(`getComputedStyle(document.querySelector('iframe[data-board="Main.dc.html"]').contentDocument.querySelector('#box')).backgroundColor === 'rgb(0, 160, 0)' && !document.querySelector('iframe[data-board="Main.dc.html"]').contentDocument.body.innerText.includes('ours')`, 10000), 'the artboard shows their version without the typed words');
         await new Promise(resolve => setTimeout(resolve, 1500));
         assert.ok(/rgb\(0, 160, 0\)/.test(boardText()) && !/ours/.test(boardText()), `the file stays as they wrote it: ${boardText().slice(0, 400)}`);
 
         await typeThenChangeOutside(' kept', 'rgb(0, 0, 160)');
+        // 2026-12-17: the dialog takes the focus a moment after it shows; an Escape before that went to the artboard and
+        // left the question open. `waitFor` asks every frame, and an artboard never holds the dialog: ask the top page.
+        assert.ok(await page.waitFor(`document.activeElement?.closest('[role=dialog]')`, 5000), 'the question takes the focus');
         await page.press('Escape');
-        assert.ok(await page.waitFor(`!${dialog}`, 5000), 'closing the question keeps the edits');
+        assert.ok(await page.waitFor(`window === top && !${dialog}`, 5000), 'closing the question keeps the edits');
         assert.ok(await until(() => /rgb\(0, 0, 160\)/.test(boardText()) && /Paragraph kept</.test(boardText()), 20000), `the typed words are saved on top of their change: ${/<p[^>]*>[^<]*<\/p>/.exec(boardText())?.[0]} ${/background-color: [^;]+/.exec(boardText())?.[0]}`);
         assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
+    // 2026-12-17: an autosave that went out between the answer and the merge lost to the same outside change, and its
+    // refusal, arriving after the merge, asked the same question again. The words stayed unsaved until a second answer.
+    it('keeping the edits to an artboard changed outside is asked once, also when a save crosses the answer', T, async () => {
+      const { root, url } = await ctx.openNew('file-changed-once', paintBoard);
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `document.querySelector('iframe[data-board="Main.dc.html"]')?.contentDocument?.querySelector('#box')`, settle: 800 });
+      const file = path.join(root, BOARD);
+      const boardText = () => fs.readFileSync(file, 'utf8');
+      const dialog = `document.querySelector('[data-testid="file-changed-dialog"]')`;
+      try {
+        await page.clickTimes(...await page.evaluate(boardMiddle('p')), 2);
+        assert.ok(await page.waitFor(`document.querySelector('iframe[data-board="Main.dc.html"]').contentDocument.activeElement?.isContentEditable`, 5000), 'double-click opens the text box');
+        await page.press('End');
+        await page.type(' kept');
+        fs.writeFileSync(file, boardText().replace(/background-color: rgb\([^)]*\)/, 'background-color: rgb(0, 0, 160)'));
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        await page.press('Escape');
+        assert.ok(await page.waitFor(`document.activeElement?.closest('[role=dialog]')?.querySelector('[data-testid="file-changed-dialog"]')`, 5000), 'the question comes up');
+        // A slow connection: their version is not read until a save has gone out, and the save hears back after the merge.
+        await page.evaluate(`(() => {
+          const real = window.fetch;
+          const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+          let sent;
+          const saveSent = new Promise(resolve => { sent = resolve; });
+          let read = false;
+          window.__refused = 0;
+          window.fetch = async (...args) => {
+            const address = String(args[0]?.url ?? args[0]);
+            if (!read && address.includes('_api/file?')) {
+              read = true;
+              await Promise.race([saveSent, wait(5000)]);
+              return real(...args);
+            }
+            const response = await real(...args);
+            if (address.includes('_api/publish') && response.status === 409) {
+              sent();
+              await wait(1000);
+              window.__refused++;
+            }
+            return response;
+          };
+        })()`);
+        await page.press('Escape');
+        assert.ok(await page.waitFor(`window.__refused === 1`, 10000), 'a save crossed the answer');
+        assert.ok(await until(() => /rgb\(0, 0, 160\)/.test(boardText()) && /Paragraph kept</.test(boardText()), 10000), `the typed words are saved on top of their change: ${/<p[^>]*>[^<]*<\/p>/.exec(boardText())?.[0]}, asked again: ${await page.evaluate(`!!${dialog}`)}`);
+        assert.equal(await page.evaluate(`!!${dialog}`), false, 'the same change is not asked about again');
       } finally { await page.close(); }
     });
 
