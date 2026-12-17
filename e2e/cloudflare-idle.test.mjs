@@ -8,6 +8,7 @@
 //     the object in memory: the same instance, no SQL. A WebSocket is hibernatable, and the object must hibernate in
 //     those 60 s: the stats read after them come from a new instance (`instance.id`) that took the socket over and
 //     wrote no row doing so (its counters start at 0, so the rows it read are its boot, not the idle time).
+// (d) The same for a page of every built-in type: each object hibernates, and says nothing to its page meanwhile.
 // (b) After the last page leaves and `OA_ROOM_IDLE_CLOSE_MS` passes, the room reports nothing open and the isolate no
 //     live timer at all: the state in which Cloudflare may evict the object.
 // (c) A request after that opens the artifact again, with every write made before.
@@ -26,7 +27,18 @@ import { until } from './lib/http.mjs';
 import { removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
 const T = { timeout: 300000 };
-const SAMPLE = path.join(repoRoot, 'test-artifacts', 'whiteboard', 'elements');
+/** An artifact of each built-in type whose page keeps a connection to the type server. */
+const SAMPLES = {
+  whiteboard: ['whiteboard', 'elements'],
+  sheets: ['sheets', 'sales'],
+  docs: ['docs', 'review'],
+  slides: ['slides', 'browser-smoke'],
+  data: ['data', 'saved-rows'],
+  motion: ['motion', 'bakery'],
+  design: ['design', 'sections'],
+  'design-system': ['design-system', 'tidepool'],
+};
+const sampleOf = type => path.join(repoRoot, 'test-artifacts', ...SAMPLES[type]);
 const OWNER_KEY = `owner-${randomBytes(12).toString('hex')}`;
 const SIGNING_KEY = randomBytes(32).toString('hex');
 /** How long the room waits after its last page before it closes the artifact, ms (the test's setting). */
@@ -76,20 +88,23 @@ async function site(label, vars = {}) {
   const later = new Date(Date.now() + 86400_000).toISOString();
   d1(s.state, `INSERT INTO users (id, name, email, email_verified, site_role, created_at) VALUES (${[user.id, 'Ida Idle', 'ida@example.com', 1, 'member', now].map(sqlValue).join(', ')}); INSERT INTO sessions (id_hash, user_id, created_at, seen_at, expires_at) VALUES (${[tokenHash(user.token), user.id, now, now, later].map(sqlValue).join(', ')});`);
   s.as = (route, init = {}) => fetch(`${s.app}${route}`, { ...init, headers: { cookie: `oa_session=${user.token}`, ...(init.headers ?? {}) } });
-  const imported = await s.as('/api/open-artifacts.artifacts.import', { method: 'POST', headers: { 'content-type': 'application/zip' }, body: await zipFolder(SAMPLE) });
-  assert.equal(imported.status, 201, await imported.clone().text());
-  s.id = (await imported.json()).id;
-  const boot = await (await s.as(`/api/open-artifacts.artifacts.boot?id=${s.id}`)).json();
-  s.page = boot.pageUrl;
-  assert.match(s.page, /^http:\/\/.*\.content\.localhost:\d+\/whiteboard\/[^/]+\/$/);
-  s.origin = new URL(s.page).origin;
-  s.stats = async () => {
-    const res = await fetch(`${s.app}/__open-artifacts/stats?id=${s.id}`);
-    assert.equal(res.status, 200);
-    const body = await res.json();
-    assert.ok(body.room && !body.room.error, JSON.stringify(body.room));
-    return body.room;
+  /** Imports the sample of `type`; answers its id, its page's URL and origin, and how to read its room's stats. */
+  s.import = async type => {
+    const imported = await s.as('/api/open-artifacts.artifacts.import', { method: 'POST', headers: { 'content-type': 'application/zip' }, body: await zipFolder(sampleOf(type)) });
+    assert.equal(imported.status, 201, `${type}: ${await imported.clone().text()}`);
+    const { id } = await imported.json();
+    const { pageUrl: page } = await (await s.as(`/api/open-artifacts.artifacts.boot?id=${id}`)).json();
+    assert.match(page, new RegExp(`^http://.*\\.content\\.localhost:\\d+/${type}/[^/]+/$`));
+    const stats = async () => {
+      const res = await fetch(`${s.app}/__open-artifacts/stats?id=${id}`);
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.ok(body.room && !body.room.error, JSON.stringify(body.room));
+      return body.room;
+    };
+    return { type, id, page, origin: new URL(page).origin, stats };
   };
+  Object.assign(s, await s.import('whiteboard'));
   /** A write through the page's API (as the whiteboard writes a note). */
   s.write = async (client, name) => {
     const res = await fetch(`${s.page}_api/db/write`, {
@@ -176,6 +191,33 @@ describe('cloudflare: an artifact\'s object goes quiet', { skip: skip() }, () =>
         page.close();
       }
       assert.ok(await until(async () => (await s.stats()).connections === 0, 10000, 200), `${kind}: the page that left is still counted`);
+    }
+  });
+
+  // openartifactsai/open-artifacts#182: a Sheet's object stayed in memory, its clock ticking for the open page.
+  it('(d) lets the object of every type hibernate while its page sits idle', T, async () => {
+    // All at once, so that one wait covers them.
+    const open = [];
+    try {
+      for (const type of Object.keys(SAMPLES)) {
+        const artifact = await s.import(type);
+        open.push({ ...artifact, socket: await socket(artifact, `idle-${type}`) });
+      }
+      for (const a of open) assert.ok(await until(async () => (await a.stats()).connections === 1, 10000, 200), `${a.type}: not connected`);
+      await sleep(3000); // let the first status, peers and scans settle
+      for (const a of open) {
+        a.first = await a.stats();
+        a.heard = a.socket.messages.length;
+      }
+      await sleep(QUIET_MS);
+      for (const a of open) a.sent = a.socket.messages.slice(a.heard); // before the look below wakes the object
+      for (const a of open) a.last = await a.stats();
+      for (const a of open) console.log(`# cloudflare-idle: ${a.type}, ${QUIET_MS / 1000} s idle: ${a.last.instance.id !== a.first.instance.id ? 'hibernated' : 'stayed in memory'}; ${a.sent.length} message(s) sent`);
+      const awake = open.filter(a => a.last.instance.id === a.first.instance.id).map(a => a.type);
+      assert.deepEqual(awake, [], `objects that stayed in memory with only an idle WebSocket open; live timers:\n${describeTimers(open[0].last.isolate.timers)}`);
+      for (const a of open) assert.deepEqual(a.sent, [], `${a.type}: the object spoke to an idle page`);
+    } finally {
+      for (const a of open) a.socket.close();
     }
   });
 

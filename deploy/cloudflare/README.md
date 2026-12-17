@@ -569,12 +569,16 @@ What is in memory, and what happens to it across a sleep:
 | A doc's decision journal (`DecisionJournal`: decisions a page may still take back) | lost: undoing an accept or reject made before the sleep restores nothing on the server; the page's own undo list still shows it |
 | The type server's `usedAt` (which of the owner's pages was used last) | lost: a walkthrough the agent starts goes to whichever of the owner's pages reconnects or speaks first |
 
-What still keeps an object in memory (no hibernation while it runs): an open event stream (SSE heartbeats), an open
-spreadsheet (its 60 s clock), an artifact of a published type with pages open (its 30 s type check), the type server's
+What still keeps an object in memory (no hibernation while it runs): an open event stream (SSE heartbeats), an
+artifact of a published type with pages open (its 30 s type check), the type server's
 idle-close timer for `OA_ROOM_IDLE_CLOSE_MS` after the last page leaves, a snapshot viewer's expiry `setTimeout`, the
 events-mode status deadline (`scheduleStatusDeadline`: the next agent status change that comes with time), the stores'
 and pages' debounce timers while they run, and the room's calls to the site hub that are not awaited (`hub.live`,
-`hub.forget`) until they answer. All but the first three end on their own; the object hibernates after them.
+`hub.forget`) until they answer. All but the first two end on their own; the object hibernates after them.
+
+A spreadsheet runs no timer in the object: the page is told the time once and keeps `NOW()` and `TODAY()` going itself.
+Its page does ask for the revision, which wakes the object: every 30 s while the tab is visible, about every 5 minutes
+while it is hidden.
 
 Seen under `wrangler dev` (local workerd; `e2e/cloudflare-idle.test.mjs` and `e2e/cloudflare-hibernation.test.mjs`
 assert it): with only WebSockets open and nothing happening for 20–60 s, a new instance of the object took the sockets

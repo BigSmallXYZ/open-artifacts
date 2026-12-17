@@ -124,7 +124,6 @@ const MOST_ACTS_OF_A_VERSION = 40;
 /** How many widget creates are remembered by their opId (a page sends one again when it did not hear the answer). */
 const MAX_REMEMBERED = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const CLOCK_MS = 60_000;
 const RESCAN_MS = 1_000;
 /**
  * How long a refresh the agent was asked for keeps another of the same call from being asked: long enough to turn
@@ -295,8 +294,6 @@ export function readEdits(sheetDir: string, files?: WorkspaceDirectory): { edits
 interface Stream {
   viewer: Viewer;
   emit: (frame: SheetFrame) => void;
-  /** Tells the page the clock each minute. */
-  clock: ReturnType<typeof setInterval>;
 }
 
 /** One Sheet's store. */
@@ -635,6 +632,7 @@ export class SheetStore {
       createdAt: this.meta.createdAt,
       revision: this.revision,
       newestFormatVersion: this.newest,
+      clock: clockReading(this.timeZone),
       widgets: this.widgets.list().map((w) => ({ id: w.id, pub: w.pub })),
       viewer: { personId: personId(viewer.id), canEdit: viewer.canEdit, isOwner: viewer.isOwner },
       // Only the owner's pages ask for a refresh: the agent makes the call with the owner's access.
@@ -642,22 +640,23 @@ export class SheetStore {
     };
   }
 
+  /** The time now, for a page that just opened or whose workbook changed time zone; the page keeps it going itself. */
   private clockFrame(): SheetFrame {
     return { phase: 'clock', ...clockReading(this.timeZone) };
   }
 
-  /** A page opened its stream: a snapshot and the clock now, the clock each minute, then a frame per edit until it closes. */
+  /**
+   * A page opened its stream: a snapshot and the clock now, then a frame per edit until it closes. No timer runs for the
+   * page: one would keep a host that hibernates (a Durable Object) in memory for as long as the page is open.
+   */
   open(viewer: Viewer, emit: (frame: SheetFrame) => void): () => void {
     this.rescan();
     emit(this.snapshotFor(viewer));
     emit(this.clockFrame());
-    const clock = setInterval(() => emit(this.clockFrame()), CLOCK_MS);
-    clock.unref();
-    const stream: Stream = { viewer, emit, clock };
+    const stream: Stream = { viewer, emit };
     this.streams.add(stream);
     if (!this.rescanTimer && !this.watcher) this.startNoticing();
     return () => {
-      clearInterval(clock);
       this.streams.delete(stream);
       if (this.streams.size === 0) this.stopNoticing();
     };
@@ -1582,7 +1581,6 @@ export class SheetStore {
   }
 
   close(): void {
-    for (const stream of this.streams) clearInterval(stream.clock);
     this.streams.clear();
     this.stopNoticing();
     this.dropSessions();

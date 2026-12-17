@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./protocol": "./src/protocol.ts",
     "./cells": "./src/agent/cells.ts",
+    "./clock": "./src/agent/clock.ts",
     "./person-ids": "./src/agent/person-ids.ts",
     "./stock-charts": "./src/agent/stock-charts.ts"
   },

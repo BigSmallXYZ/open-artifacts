@@ -230,7 +230,7 @@ plugins** page (its sidebar's row, the app menu's Agent Plugins…) is a UI over
 On Cloudflare, a room's event WebSockets use the Durable Object Hibernation API (`host-cloudflare/src/sockets.ts`): each
 socket's attachment holds its page, session ref, role, accept time and presence; after a wake, `ArtifactRoom.enter()`
 resumes every socket through the same `resolve`/`placeShell` check (expiry judged at the accept time), restores
-presence, and re-reads the artifact's access when 30 s (`REVALIDATE_MS`) have passed. Event streams, sheet clocks and
+presence, and re-reads the artifact's access when 30 s (`REVALIDATE_MS`) have passed. Event streams and
 published-type checks still hold an object in memory. Access changes for many artifacts (`AppServices.refreshAccessMany`)
 go to the site hub (`hub.ts`), which queues only rooms that reported a page open (`oa_live_rooms`) in
 `oa_refresh_queue` and refreshes them from its alarm, 40 per alarm, retried with backoff for about a minute.

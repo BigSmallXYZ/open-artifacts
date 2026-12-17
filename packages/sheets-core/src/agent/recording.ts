@@ -176,30 +176,3 @@ export function recordEdits(log: RecordingLog, make: (context: EditContext) => v
     session.free();
   }
 }
-
-/** A clock reading for the engine (TODAY() and NOW()), in the workbook's time zone. */
-export interface ClockReading {
-  unixMilliseconds: number;
-  utcOffsetInMinutes: number;
-  timeZone: string | null;
-}
-
-/**
- * Now, in the workbook's time zone: the engine works out TODAY() and NOW() only from a reading that names the
- * workbook's own zone (null for a workbook with none, the offset then being this computer's); a reading in another zone
- * leaves them #N/A.
- */
-export function clockReading(timeZone: string | null, now = new Date()): ClockReading {
-  let offset = -now.getTimezoneOffset();
-  if (timeZone !== null) {
-    try {
-      // "GMT-06:00", "GMT+05:45", or "GMT" for UTC.
-      const name = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' }).formatToParts(now).find((p) => p.type === 'timeZoneName')?.value ?? '';
-      const m = /^GMT(?:([+-])(\d{1,2}):?(\d{2})?)?$/.exec(name);
-      if (m) offset = m[1] ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0)) : 0;
-    } catch {
-      // An unknown zone keeps this computer's offset.
-    }
-  }
-  return { unixMilliseconds: now.getTime(), utcOffsetInMinutes: offset, timeZone };
-}

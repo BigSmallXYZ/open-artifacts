@@ -593,8 +593,10 @@ A doc page also takes a new writing session on its next write after a sleep, and
 the sleep can no longer be taken back on the server. A page's address longer than 4 KiB cannot open its connection
 (414).
 
-These keep an object in memory, as before: an open event stream (the fallback when a WebSocket cannot be used), an open
-spreadsheet (its clock ticks every minute), and an artifact of a published type (it checks its type every 30 seconds).
+These keep an object in memory, as before: an open event stream (the fallback when a WebSocket cannot be used), and an
+artifact of a published type (it checks its type every 30 seconds). A spreadsheet's object sleeps too, but the page wakes
+it: a tab being looked at asks every 30 seconds whether it missed an edit, one in the background about every 5 minutes,
+and each time the object stays in memory for about 10 seconds.
 
 **Access changes reach open pages within seconds.** When a share, a link or a grant changes (an artifact's, or a
 library folder's, which reaches everything in it however many artifacts that is; a folder moved or deleted and an

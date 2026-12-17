@@ -545,8 +545,8 @@ describe(TYPE, { skip: skip() }, () => {
     return { sheetId, ...table };
   };
 
-  const openSheet = async (url, ready = "document.querySelector('[role=gridcell]')") =>
-    (await (ctx.browserPromise ??= launch())).load(url, { ready, settle: 500, ignore: [/\/favicon\.ico$/] });
+  const openSheet = async (url, ready = "document.querySelector('[role=gridcell]')", options = {}) =>
+    (await (ctx.browserPromise ??= launch())).load(url, { ready, settle: 500, ignore: [/\/favicon\.ico$/], ...options });
 
   /** Click `element` (an expression on the sheet page) with the real mouse, once it holds still and nothing covers it. */
   async function clickOnSheet(page, element, { right = false, shift = false, hover = false } = {}) {
@@ -770,6 +770,32 @@ describe(TYPE, { skip: skip() }, () => {
       assert.ok(await page.waitFor(`window.__copiedText === ${JSON.stringify(label)}`, 5000), `the copy key did not copy A1: ${JSON.stringify(await page.evaluateAll('window.__copiedText'))}`);
       await ctx.cli.json(['update', root, edits(revision, [{ kind: 'writeCells', sheet: 'Sheet1', topLeft: 'B1', rows: [[null]] }])]);
       assert.ok(await page.waitFor(shows([label, '', '7']), 10000), `B1 was not cleared on the page: ${JSON.stringify((await page.evaluateAll(rowOne)).find(Array.isArray))}`);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  // openartifactsai/open-artifacts#182: the server tells an open page the time once; the page keeps it going.
+  it('TODAY and NOW move on in a page left open, with no word from the server', { ...T, skip: browserOff }, async () => {
+    const root = path.join(tmpDir('sheets-clock'), 'book');
+    const opened = await ctx.cli.json(['open', root, '--type', 'sheets', '--json']);
+    await ctx.cli.json(['update', root, edits(1, [{ kind: 'writeCells', sheet: 'Sheet1', topLeft: 'A1', rows: [['=TEXT(TODAY(),"yyyy-mm-dd")', '=TEXT(NOW(),"yyyy-mm-dd hh")']] }])]);
+    const shown = "Array.from(document.querySelectorAll('[role=gridcell]'), cell => cell.textContent).slice(0, 2)";
+    const days = `${shown}.filter(text => /^\\d{4}-\\d{2}-\\d{2}/.test(text)).length === 2`;
+    // The page's timers of a minute fire every 300 ms here.
+    const page = await openSheet(opened.url, days, { beforeLoad: 'window.setInterval = (real => (call, ms, ...args) => real(call, ms === 60000 ? 300 : ms, ...args))(window.setInterval.bind(window));' });
+    const read = async () => (await page.evaluateAll(shown)).find(texts => Array.isArray(texts) && texts.length === 2);
+    const dayAfter = text => new Date(Date.parse(`${text.slice(0, 10)}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10);
+    const shots = screenshots();
+    try {
+      const before = await read();
+      await shots(page, 'sheets-clock-before.png');
+      await page.evaluateAll('Date.now = (real => () => real() + 86400_000)(Date.now)');
+      const next = dayAfter(before[0]);
+      const moved = await page.waitFor(`${shown}.every(text => text.startsWith(${JSON.stringify(next)}))`, 10000);
+      await shots(page, 'sheets-clock-after.png');
+      assert.ok(moved, `a day later the page shows ${JSON.stringify(await read())}, was ${JSON.stringify(before)}`);
       assert.deepEqual(page.problems, []);
     } finally {
       await page.close();

@@ -394,6 +394,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - A stale `base`, an unknown edit and an unknown key are refused as JSON on stderr, and the revision stays.
 - `check` passes the Sheet. `export` writes an Excel file, and `--csv --sheet` the shown values of one sheet.
 - A Sheet with a named range, default values with limits and a protected range: `export` lists what Excel loses in words (cells can't be reset to their defaults, protected cells are locked with no password), never an engine code such as `defaultValues`. The three are set with `setNamedRange`, `saveAsDefaults` and `setLimits`, and `setProtection`. After the named cells' column is deleted, `readSheets` gives the name with a `null` range, not `#REF!`.
+- `TODAY()` and `NOW()` the agent wrote show the date as soon as the page opens, and move to the next day in a page left open (its clock put forward, its minute timers sped up) with no word from the server.
 - `open` serves the page and reuses the address. In Chrome, the grid shows the sheet, and an `update` sent while it is open reaches the formula bar at once.
 - A connected table the agent fetches when the owner presses **Load data** (after **Run**): the records sent with `refresh` reach the grid and the bar counts them; a `refresh` with `failed` shows its reason on the bar.
 - A refresh the agent took and never answered (Chrome only, about a minute): a second tab's press is turned away with "Couldn’t refresh right now", and 61 s after the first request a press reaches the agent again. Before, the server held every press back for 15 minutes after an agent that ended its turn without records or `failed`.
@@ -1453,6 +1454,7 @@ suite becomes a source and the first dialog has none.
 **Cloudflare: an artifact's object goes quiet** (`cloudflare-idle.test.mjs`, no browser; `wrangler dev` with `OA_DEBUG_STATS=1`)
 
 - One page left alone for 60 s: over an event stream the object stays the same instance, runs no SQL and only the two keep-alive timers. Over a WebSocket it must hibernate: the room's stats after the 60 s come from a new instance (`instance.id`) that took the socket over (`instance.resumedSockets` 1) and wrote no row, and no timer runs.
+- One artifact of each built-in type, each with a WebSocket open and left alone for 60 s: every object hibernates and sends its page nothing (a Sheet's used to send the time every minute, from a timer that kept it in memory).
 - After the last page leaves, the artifact closes within `OA_ROOM_IDLE_CLOSE_MS` and stops every timer; a request opens it again with the write made before. A page is closed in a `finally`, so one failed case does not leave a connection that the next case counts.
 
 **Cloudflare: pages connected while the object hibernates** (`cloudflare-hibernation.test.mjs`, no browser; `wrangler dev` with `OA_DEBUG_STATS=1`)

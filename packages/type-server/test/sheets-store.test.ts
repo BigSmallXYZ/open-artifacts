@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { after, describe, it } from 'node:test';
-import { type EditsToTakeBack, type Engine, engineOf, isObject, type Json, type JsonObject, type SheetFrame, type SheetReadRefusal } from '@openartifactsai/sheets-core';
+import { type EditsToTakeBack, type Engine, engineOf, isObject, type Json, type JsonObject, type SheetFrame, type SheetReadRefusal, type SnapshotFrame } from '@openartifactsai/sheets-core';
 import { sheetsEngine } from '@openartifactsai/wasm-sheets/node';
 import { EARLIER_STOCK_CHART_PROGRAMS, STOCK_CHART_PROGRAMS } from '@openartifactsai/sheets-core/stock-charts';
 import { runSheetsCommand } from '../src/sheets/cli.ts';
@@ -106,9 +106,35 @@ describe('SheetStore', () => {
     const close = store.open(owner, (frame) => frames.push(frame));
     close();
     assert.deepEqual(frames.map((f) => f.phase), ['snapshot', 'clock']);
-    assert.deepEqual(store.read({ kind: 'snapshot' }, owner), frames[0]);
+    const { clock, ...snapshot } = store.read({ kind: 'snapshot' }, owner) as SnapshotFrame;
+    const { clock: clockOfTheStream, ...first } = frames[0] as SnapshotFrame;
+    assert.deepEqual(snapshot, first);
+    // Both tell the time, a page that missed the stream's clock frame reading it with the snapshot.
+    assert.deepEqual({ ...clock, unixMilliseconds: 0 }, { ...clockOfTheStream, unixMilliseconds: 0 });
+    assert.ok(clock.unixMilliseconds >= clockOfTheStream.unixMilliseconds && clock.unixMilliseconds <= Date.now());
     const page = store.read({ kind: 'load', from: 0 }, owner);
     assert.deepEqual(page, { kind: 'loadPage', from: 0, revision: 0, v: (frames[0] as { newestFormatVersion: number }).newestFormatVersion, ops: [], next: null });
+  });
+
+  // openartifactsai/open-artifacts#182: a clock timer for each open page kept the object of a Sheet on a Cloudflare site in memory.
+  it('says nothing to an idle page after the snapshot and the clock, and runs no timer for it where writes are watched', (t) => {
+    const root = folder();
+    const store = new SheetStore({ root, watch: 'events', log: () => {} });
+    stores.push(store);
+    let timers = 0;
+    const setIntervalAsWas = globalThis.setInterval;
+    t.mock.method(globalThis, 'setInterval', (...args: Parameters<typeof setInterval>) => {
+      timers++;
+      return setIntervalAsWas(...args);
+    });
+    const frames: SheetFrame[] = [];
+    const close = store.open(owner, (frame) => frames.push(frame));
+    try {
+      assert.deepEqual(frames.map((f) => f.phase), ['snapshot', 'clock']);
+      assert.equal(timers, 0);
+    } finally {
+      close();
+    }
   });
 
   it('makes the agent\'s update one revision on a new Sheet\'s first sheet, and reads the formulas worked out', () => {
