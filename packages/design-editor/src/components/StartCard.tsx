@@ -1,5 +1,6 @@
 import { uiText } from '../i18n/locale.ts';
-import type { KeyboardEvent, ReactElement } from 'react';
+import type { ReactElement } from 'react';
+import { moveAmongCards } from '@openartifactsai/editor-kit';
 import { Card } from '@openartifactsai/editor-kit/react';
 import { PLAIN_CARD, PLAIN_PAINT, START_HEADING, START_LINE, START_SYSTEM_LINE, starterLabel, starterSizes, systemPaint, type StarterPaint, type StarterSize } from '../lib/starter.ts';
 import { useDesignSystems } from '../services/design-systems.ts';
@@ -46,27 +47,6 @@ function cardName(title: string): string {
   const rest = words.slice(0, -2);
   if (['-', '\u2013', '\u2014'].includes(rest.at(-1)!)) rest.pop();
   return rest.join(' ') || title.trim();
-}
-
-/**
- * Arrow keys move between the cards (up and down by a row), Home and End to
- * the first and last; a held Enter or Space adds nothing more.
- */
-function moveAmongCards(event: KeyboardEvent<HTMLDivElement>): void {
-  if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
-    event.preventDefault();
-    return;
-  }
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const cards = [...event.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > button')];
-  const at = cards.indexOf(event.currentTarget.ownerDocument.activeElement as HTMLButtonElement);
-  if (at < 0) return;
-  const perRow = cards.filter((card) => card.offsetTop === cards[0]!.offsetTop).length;
-  const steps: Record<string, number> = { ArrowLeft: at - 1, ArrowRight: at + 1, ArrowUp: at - perRow, ArrowDown: at + perRow, Home: 0, End: cards.length - 1 };
-  const to = steps[event.key];
-  if (to === undefined) return;
-  event.preventDefault();
-  cards[to]?.focus();
 }
 
 const CARD_CLASS =
