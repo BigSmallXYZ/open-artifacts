@@ -42,7 +42,8 @@ import {
   type WakeRequestItem,
   type WakeThread,
 } from '@openartifactsai/protocol';
-import { TypeApi } from './daemon.ts';
+import { pidOf, whenProcessGone } from './child.ts';
+import { TypeApi, typeServerEnv } from './daemon.ts';
 import { LanNetwork, type SiteNetwork } from './lan.ts';
 import { acceptWebSocket, type WebSocketConnection } from './ws.ts';
 import { sendArchive } from './zip.ts';
@@ -1091,7 +1092,7 @@ export class TypeServer {
 
 /**
  * Runs a type server: listens, prints the ready line, and closes everything
- * on SIGTERM / SIGINT. Resolves with the {@link TypeServer}.
+ * on SIGTERM / SIGINT, or once the daemon that started it is gone. Resolves with the {@link TypeServer}.
  */
 export async function serve(options: TypeServerOptions): Promise<TypeServer> {
   const server = new TypeServer(options);
@@ -1102,6 +1103,8 @@ export async function serve(options: TypeServerOptions): Promise<TypeServer> {
   };
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);
+  const daemon = pidOf(typeServerEnv().OPEN_ARTIFACTS_DAEMON_PID);
+  if (daemon) whenProcessGone(daemon, stop);
   server.ready();
   server.log(`${server.type} type server at ${server.origin}/ (pid ${process.pid}${threadId ? `, thread ${threadId}` : ''}, ${hostname()})`);
   return server;

@@ -918,6 +918,13 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - (b) The shell is killed outright: watch exits.
 - (c) The app is killed and its shell stays (as a monitor does on Windows): watch exits, and the shell ends after it.
 
+**Quitting DSH** (`dsh-quit.test.mjs`, no browser)
+
+- The built DSH plugin (`plugins/dsh/lib`, `vendor/`) runs in a process standing in for DSH (`lib/dsh-app.mjs`), in a temporary `OPEN_ARTIFACTS_HOME`. It starts the daemon from the vendored runtime and opens a data dashboard through its own `Artifact` tool, so a Data type server runs too. Skipped when the plugin is not built.
+- (a) With `endWithApp: true` the app is killed outright: the daemon and the type server end within 10 s, `daemon.json` and `daemon.lock` are gone, and `daemon.log` says which app quit.
+- (b) With `endWithApp: false` both still run 3 s after the app is killed.
+- (c) The app and then the daemon are killed outright, as Windows stops a daemon from outside: the type server ends by itself.
+
 **An agent's page in Orca** (`orca-open.test.mjs`, no browser; skipped on Windows)
 
 - A real daemon (`open-artifacts daemon run` from source, in a temporary `OPEN_ARTIFACTS_HOME` on a free port) with `OPEN_ARTIFACTS_BROWSER=orca`, so the browser step does not open the page, as on a Remote Orca Server with no screen. `OPEN_ARTIFACTS_ORCA` names a stand-in for Orca's command line (a `#!` script) that keeps its arguments, its folder and the `ORCA_*` variables it got, and answers with Orca's `--json` envelopes. The daemon is started with a stale `ORCA_WORKTREE_ID`, `ORCA_CLI_CWD` and `ORCA_PANE_KEY`, and an `ORCA_USER_DATA_PATH`. The agent is the `open-artifacts` command line run in its folder as a Claude Code session (`artifact '{…}' --harness claude-code`); `note` is a static user type, so nothing has to be built.

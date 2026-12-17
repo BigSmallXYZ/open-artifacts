@@ -41,6 +41,11 @@ export interface TypeServerEnv {
   OPEN_ARTIFACTS_SECRET: string;
   /** Base URL of the daemon. */
   OPEN_ARTIFACTS_DAEMON_URL: string;
+  /**
+   * The daemon's process id. A server ends itself once that process is gone: on Windows a daemon that is stopped from
+   * outside gets no chance to stop its servers. Left out by a daemon older than this variable.
+   */
+  OPEN_ARTIFACTS_DAEMON_PID?: string;
   /** Bearer token of the Type API. */
   OPEN_ARTIFACTS_TYPE_TOKEN: string;
   /** Folder the server may keep state in. */

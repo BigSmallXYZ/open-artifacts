@@ -605,6 +605,7 @@ export class TypeServers {
       OPEN_ARTIFACTS_PORT: String(Number(last?.port) || 0),
       OPEN_ARTIFACTS_SECRET: secret,
       OPEN_ARTIFACTS_DAEMON_URL: this.options.daemonUrl(),
+      OPEN_ARTIFACTS_DAEMON_PID: String(process.pid),
       OPEN_ARTIFACTS_TYPE_TOKEN: this.options.tokenFor(type.id),
       OPEN_ARTIFACTS_STATE_DIR: stateDir,
       OPEN_ARTIFACTS_TYPE_SCOPE: type.scope,

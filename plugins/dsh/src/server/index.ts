@@ -83,6 +83,11 @@ export interface Config {
    * computer, the vendored one among them).
    */
   daemonBin?: string;
+  /**
+   * Whether a daemon this plugin starts ends when DSH quits. Default: in the desktop app on Windows, where a daemon left
+   * behind keeps the app from updating (vendor.ts); elsewhere it stays for the other apps and open pages.
+   */
+  endWithApp?: boolean;
   /** The folder new artifacts go to when a session has none. */
   workspace?: string;
 }

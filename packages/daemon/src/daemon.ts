@@ -193,7 +193,8 @@ import { RuntimeManager } from './runtime.ts';
 import { daemonChangelog } from './changelog.ts';
 import { remoteArchiveBytes, remoteErrorBody } from './remote-archive.ts';
 import { ownRuntime } from './client.ts';
-import { startDaemonProcess } from '@openartifactsai/harness-kit';
+import { APP_PID_VARIABLE, startDaemonProcess } from '@openartifactsai/harness-kit';
+import { pidOf, whenProcessGone } from '@openartifactsai/server-sdk/child';
 import { configSet } from './config.ts';
 import { loadSettings, saveSettings, saveSharingSettings, type SharingPatch } from './settings.ts';
 import { ArtifactStore, sessionKeyOf, userEditsAfter, type StoreChange } from './store.ts';
@@ -561,6 +562,11 @@ export interface DaemonOptions {
   port?: number;
   /** Exit after this long with nothing connected, ms; `0` never. Default `$OPEN_ARTIFACTS_IDLE_MS`, else 30 min. */
   idleMs?: number;
+  /**
+   * The process of the app this daemon ends with: once it is gone, the daemon closes. `null`: none. Default
+   * `$OPEN_ARTIFACTS_APP_PID`, which the kit sets for a host with `daemon.endWithApp`.
+   */
+  appPid?: number | null;
   /** No log lines on stderr. */
   quiet?: boolean;
   /** The built Shell (`index.html` and assets). Default {@link defaultUiDir}`('shell')`. */
@@ -641,7 +647,7 @@ function turnKeysOf(session: SessionRef): Array<string | null> {
   return [sessionKeyOf(session), sessionKeyOf({ harness: session.harness, session: null, workspace: session.workspace })];
 }
 
-/** The daemon. Emits `exit` when it closes itself (idle). */
+/** The daemon. Emits `exit` when it closes itself (idle, or the app it ends with has quit). */
 export class Daemon extends EventEmitter<{ exit: [] }> {
   /** The listening port, once started. */
   port = 0;
@@ -707,6 +713,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
 
   private readonly wantPort: number;
   private readonly idleMs: number;
+  private readonly appPid: number | null;
+  private stopAppWatch: (() => void) | undefined;
   private readonly quiet: boolean;
   private readonly logFile: string;
   private readonly eventClients = new Set<ServerResponse>();
@@ -746,6 +754,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
     this.settings = loadSettings(this.preset);
     this.wantPort = options.port ?? this.settings.serverPort;
     this.idleMs = options.idleMs ?? Number(process.env.OPEN_ARTIFACTS_IDLE_MS ?? 30 * 60_000);
+    this.appPid = options.appPid !== undefined ? options.appPid : pidOf(process.env[APP_PID_VARIABLE]);
     this.quiet = options.quiet ?? false;
     this.shellDir = resolve(options.shellDir ?? defaultUiDir('shell'));
     this.homeDir = resolve(options.homeDir ?? defaultUiDir('home'));
@@ -1330,6 +1339,14 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
     this.timer = setInterval(() => this.tick(), 30_000);
     this.timer.unref?.();
     this.log(`daemon ${VERSION} listening at ${this.origin} (home ${openArtifactsHome()})`);
+    if (this.appPid) {
+      const app = this.appPid;
+      this.log(`this daemon ends with the app that started it (pid ${app})`);
+      this.stopAppWatch = whenProcessGone(app, () => {
+        this.close(`the app that started it, pid ${app}, has quit`);
+        this.emit('exit');
+      });
+    }
     // The home from before 0.23: moved here, or kept where it is (and why).
     const homeNote = homeResolution().note;
     if (homeNote) this.log(homeNote);
@@ -1561,6 +1578,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this.timer);
+    this.stopAppWatch?.();
     this.runtime.close();
     this.orcaWaker.stop();
     this.servers.closeAll();

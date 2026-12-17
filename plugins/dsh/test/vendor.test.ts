@@ -11,7 +11,7 @@ import { join, relative } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { daemonStartPlan, ensureDaemon, runtimeInfo } from '@openartifactsai/harness-kit';
 import { PROTOCOL_MAX, PROTOCOL_MIN } from '@openartifactsai/protocol';
-import { daemonOptions, packageRoot, runtimeOf, vendorPaths } from '../src/server/vendor.ts';
+import { daemonOptions, endsWithApp, packageRoot, runtimeOf, vendorPaths } from '../src/server/vendor.ts';
 
 /** A daemon that answers health and writes daemon.json naming itself, then stays until killed. */
 const fakeDaemon = (name: string, version: string) => `
@@ -130,6 +130,19 @@ describe('the daemon the plugin starts', () => {
     assert.equal(state.which, 'shared 0.14.0');
     // The vendored Shell belongs to the vendored runtime: the shared one brings its own.
     assert.equal(state.shellDir, null);
+  });
+
+  // Issue #181: a daemon left running on DSH's own executable kept the desktop app on Windows from updating itself.
+  it('ends with DSH in the desktop app on Windows, and where the setting says so', () => {
+    assert.equal(endsWithApp('win32', '44.0.0'), true);
+    assert.equal(endsWithApp('win32', undefined), false, 'the command line runs on Node: no file of the app is held');
+    assert.equal(endsWithApp('darwin', '44.0.0'), false);
+    assert.equal(endsWithApp('linux', '44.0.0'), false);
+    const { dir, root, home } = setUp();
+    const env = { OPEN_ARTIFACTS_HOME: home };
+    assert.equal(daemonOptions({}, root, env).endWithApp, false, 'these tests run on Node');
+    assert.equal(daemonOptions({ endWithApp: true }, root, env).endWithApp, true);
+    assert.equal(daemonOptions({ endWithApp: true, daemonBin: join(dir, 'pinned.mjs') }, root, env).endWithApp, true);
   });
 
   it('starts what the daemonBin setting names, skipping the choice', async () => {

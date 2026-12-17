@@ -37,6 +37,18 @@ function daemonEnv(env: NodeJS.ProcessEnv, home: string | undefined): NodeJS.Pro
   return out;
 }
 
+/** The process id of the app a daemon ends with (see {@link EnsureDaemonOptions.endWithApp}), in its environment. */
+export const APP_PID_VARIABLE = 'OPEN_ARTIFACTS_APP_PID';
+
+/**
+ * `env` for a daemon that ends with this process, or with none. A value already there belongs to the daemon this
+ * process runs under (an agent's command started from a page, say), not to one started here.
+ */
+function withApp(env: NodeJS.ProcessEnv, endWithApp: boolean | undefined): NodeJS.ProcessEnv {
+  const { [APP_PID_VARIABLE]: _inherited, ...out } = env;
+  return endWithApp ? { ...out, [APP_PID_VARIABLE]: String(process.pid) } : out;
+}
+
 /** `env` with the old names of its variables adopted, as a copy (the caller's object is left alone). */
 function adopted(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const copy = { ...env };
@@ -153,6 +165,15 @@ export interface EnsureDaemonOptions {
    * harness its own daemon and library.
    */
   home?: string;
+  /**
+   * Whether a daemon started by this call ends with this process: once the process is gone (quit, crashed or killed),
+   * the daemon stops its type servers and exits within about a second. For an app whose executable runs the daemon and
+   * is replaced in place by its updater: on Windows a running executable cannot be replaced, so a daemon left behind
+   * makes the app's update fail. Other apps connected to it reconnect, and one with `autoStart` starts a daemon on its
+   * own executable. A daemon that already runs is used as it is. Default false: the daemon outlives the app, until 30
+   * minutes with nothing connected.
+   */
+  endWithApp?: boolean;
   /**
    * Starts the daemon process instead of the kit, for a host that cannot run a script with its own executable (an
    * Electron app whose `RunAsNode` fuse is off: `utilityProcess.fork(start.bin, start.args, { env: start.env })`).
@@ -288,7 +309,7 @@ export function startDaemonProcess(bin: string, options: { env?: NodeJS.ProcessE
  */
 export async function ensureDaemon(options: EnsureDaemonOptions = {}): Promise<DaemonState> {
   const { timeoutMs = 15_000 } = options;
-  const env = adopted(options.env ?? process.env);
+  const env = withApp(adopted(options.env ?? process.env), options.endWithApp);
   const home = options.home ?? env.OPEN_ARTIFACTS_HOME ?? undefined;
   const running = await readDaemon(home);
   let plan = daemonStartPlan({ ...options, env });

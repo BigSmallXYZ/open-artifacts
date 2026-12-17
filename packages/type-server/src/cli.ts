@@ -38,7 +38,7 @@ import { basename, delimiter, dirname, join, relative, resolve } from 'node:path
 import { fileURLToPath } from 'node:url';
 import { clearAsking, clearWaiter, formatRequests, markAsking, markTaken, pending, settleTaken, touchWaiter, WAITER_HEARTBEAT_MS, agentPaths } from './agent.ts';
 import type { ReadyLine } from '@openartifactsai/protocol';
-import { endProcess } from '@openartifactsai/server-sdk/child';
+import { endProcess, pidOf, whenProcessGone } from '@openartifactsai/server-sdk/child';
 import { daemonFromEnv, envPort, typeServerEnv } from './daemon.ts';
 import { mimeOf } from './http.ts';
 import { createTypeServer, detectType, type OpenResult } from './server.ts';
@@ -164,7 +164,7 @@ async function startServer(port?: number): Promise<ServerRecord> {
   const child = spawn(process.execPath, [SELF, 'serve', '--record', ...(port ? ['--port', String(port)] : [])], {
     detached: true,
     stdio: ['ignore', logFile, logFile],
-    env: { ...process.env, OPEN_ARTIFACTS_SECRET: '', OPEN_ARTIFACTS_PORT: '', OPEN_ARTIFACTS_DAEMON_URL: '', OPEN_ARTIFACTS_TYPE_TOKEN: '', OPEN_ARTIFACTS_TYPE: '' },
+    env: { ...process.env, OPEN_ARTIFACTS_SECRET: '', OPEN_ARTIFACTS_PORT: '', OPEN_ARTIFACTS_DAEMON_URL: '', OPEN_ARTIFACTS_DAEMON_PID: '', OPEN_ARTIFACTS_TYPE_TOKEN: '', OPEN_ARTIFACTS_TYPE: '' },
   });
   child.unref();
   for (let i = 0; i < 100; i++) {
@@ -677,6 +677,9 @@ async function cmdServe(args: Args): Promise<void> {
   process.stdout.write(`${JSON.stringify(ready)}\n`);
   process.once('SIGTERM', () => void shutdown(0));
   process.once('SIGINT', () => void shutdown(0));
+  // A daemon stopped from outside on Windows cannot stop its servers: this one ends by itself then.
+  const daemon = pidOf(env.OPEN_ARTIFACTS_DAEMON_PID);
+  if (daemon) whenProcessGone(daemon, () => void shutdown(0));
 }
 
 const USAGE = `open-artifacts-type-server <command>

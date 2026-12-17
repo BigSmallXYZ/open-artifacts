@@ -1155,7 +1155,14 @@ without replacing a newer draft. Sending to the agent still uses the posted thre
   `HarnessClient.halt` keeps that harness from starting it again (no reconnect; a call that would connect fails with
   `disconnected`; the state is `stopped`) until `daemon.start()`, `daemon.restart()` or `ready()`; its answer lists the
   other connections (`harnesses` adapters) because their kits, with `autoStart`, start the daemon again.
-  The Library routes `types.servers` (the running type servers and their state) and `types.restart` (`{id}`: stop one;
+- **Ending with an app**: `ensureDaemon({ endWithApp })` puts the caller's pid in the started daemon's environment
+  (`OPEN_ARTIFACTS_APP_PID`; an inherited value is dropped otherwise, and a runtime switch passes it on). The daemon
+  looks for that process twice a second (`whenProcessGone`, `packages/server-sdk/src/child.ts`) and closes itself once
+  it is gone, since on Windows a stop from outside ends it before it can stop its type servers. For those the daemon
+  gives each server its own pid (`OPEN_ARTIFACTS_DAEMON_PID`), and `serve()` and the built-in types' server end by
+  themselves once the daemon is gone. The DSH plugin sets `endWithApp` in the desktop app on Windows: the daemon runs on
+  DSH's executable, and its updater cannot replace a file in use.
+- The Library routes `types.servers` (the running type servers and their state) and `types.restart` (`{id}`: stop one;
   the next page open starts it again) are for the person's app: `types.restart` takes a JSON `POST` from the daemon's
   own origin or the token, refuses another origin and `X-Open-Artifacts-Agent` with 403 `not_granted`, and logs an
   `audit:` line.

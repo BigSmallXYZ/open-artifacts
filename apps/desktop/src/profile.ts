@@ -263,6 +263,8 @@ export function daemonEnv(env: NodeJS.ProcessEnv, profile: DaemonProfile) {
   for (const name of [
     'OPEN_ARTIFACTS_DAEMON_BIN',
     'OPEN_ARTIFACTS_DAEMON_URL',
+    'OPEN_ARTIFACTS_DAEMON_PID',
+    'OPEN_ARTIFACTS_APP_PID',
     'OPEN_ARTIFACTS_HARNESS',
     'OPEN_ARTIFACTS_SESSION',
     'ELECTRON_RUN_AS_NODE',
