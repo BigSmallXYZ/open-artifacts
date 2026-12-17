@@ -5,9 +5,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { BLOB_ID } from '@openartifactsai/docs-core';
+import { BLOB_ID, mediaType } from '@openartifactsai/docs-core';
 import type { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
-import { mimeOf } from '../http.ts';
+import { HttpError, mimeOf } from '../http.ts';
 import { blobFilenames } from '../store.ts';
 import { drawingIds } from './visuals.ts';
 import type { DocStore } from './store.ts';
@@ -82,13 +82,49 @@ export function noteUpload(store: DocFolder, files: WorkspaceDirectory, id: stri
 }
 
 /** The uploads of the artifact, by id, with their stored file names. */
-function storedUploads(files: WorkspaceDirectory): Map<string, string> {
+function storedUploads(files: Pick<WorkspaceDirectory, 'resolve'>): Map<string, string> {
   try {
     return blobFilenames(fs.readdirSync(files.resolve('_blobs'), { withFileTypes: true }));
   } catch {
     return new Map();
   }
 }
+
+/** How much a doc may hold before people other than its owner can add no more, in bytes. */
+export const GUEST_STORE_MAX = 1024 * 1024 * 1024;
+
+/** Refuses a guest's upload once the doc holds `max` bytes of files, so a link to edit it can't fill the owner's disk. */
+export function assertRoomForGuest(files: Pick<WorkspaceDirectory, 'resolve'>, max = GUEST_STORE_MAX): void {
+  let held = 0;
+  for (const name of storedUploads(files).values()) {
+    try {
+      held += fs.statSync(files.resolve(path.join('_blobs', name))).size;
+    } catch {}
+  }
+  if (held >= max) throw new HttpError(413, 'invalid', 'This document has no room for more files. Its owner can delete the ones it doesn’t use.');
+}
+
+/**
+ * The type a file added from the page is stored and served under: what its own bytes say, never what the request calls
+ * it. Only pictures and videos are taken, so an upload can't put a web page or a script on this server's address.
+ */
+export function uploadTypeOf(bytes: Uint8Array): string {
+  const type = mediaType(bytes);
+  if (!type) throw new HttpError(415, 'invalid', 'This document holds only images and videos: PNG, JPEG, GIF, WebP, MP4 or WebM.');
+  return type;
+}
+
+/** Types that only ever show or play. An SVG is not one: opened by itself it is a document that can run scripts. */
+const INERT = /^(?:image\/(?!svg)|video\/|audio\/)/;
+
+/**
+ * How a doc's file is served. Opened by itself it runs nothing, whoever stored it, and one that isn't a picture, a video
+ * or a sound is saved rather than shown.
+ */
+export const uploadHeaders = (contentType: string): Record<string, string> => ({
+  'content-security-policy': 'sandbox',
+  ...(INERT.test(contentType) ? {} : { 'content-disposition': 'attachment' }),
+});
 
 /** Every text that may name an upload, by where it is: the tabs as they are, and the deleted tabs. */
 function namedIn(store: DocStore, files: WorkspaceDirectory): { live: string; deleted: string } {

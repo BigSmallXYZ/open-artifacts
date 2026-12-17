@@ -49,7 +49,7 @@ import {
   type HistoryRestoreResponse,
 } from '@openartifactsai/runtime/http-api';
 import { DB_DIR, DbStore } from '@openartifactsai/server-sdk/db';
-import { HttpError, mimeOf, readJson, send, sendJson } from './http.ts';
+import { HttpError, asInertFile, mimeOf, readJson, send, sendJson } from './http.ts';
 import { HISTORY_AGENT, HISTORY_SYSTEM, History, MAX_DIFF_BYTES, textOf, type HistoryOptions, type StoredVersion } from './history.ts';
 import { ArtifactStore, PROJECT_DIR, pagePathProblem, writeAtomic } from './store.ts';
 
@@ -341,7 +341,8 @@ export class HistoryHost {
         const sha = this.history.stateAt(n)?.get(path);
         const bytes = sha ? this.history.read(sha) : null;
         if (!sha || !bytes) throw new HttpError(404, 'not_found', `${path} did not exist after version ${n}.`);
-        send(res, 200, bytes, path.startsWith(DOC_PREFIX) ? 'application/json; charset=utf-8' : mimeOf(path, bytes), { [SHA_HEADER]: sha, 'cache-control': 'no-store' });
+        const type = path.startsWith(DOC_PREFIX) ? 'application/json; charset=utf-8' : mimeOf(path, bytes);
+        send(res, 200, bytes, type, { ...asInertFile(type), [SHA_HEADER]: sha, 'cache-control': 'no-store' });
         return true;
       }
       case API.historyDiff: {

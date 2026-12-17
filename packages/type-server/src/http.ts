@@ -136,6 +136,14 @@ export async function sendUpload(req: IncomingMessage, res: ServerResponse, file
   }
 }
 
+/**
+ * Headers for a file of an artifact sent from this server's own address. Opened by itself it runs nothing and belongs to
+ * no site, whoever stored it; a page that shows, plays or reads it is not affected. A PDF goes without them: a
+ * browser's viewer does not open one in a sandbox, and it runs nothing as a page of this server.
+ */
+export const asInertFile = (contentType: string): Record<string, string> =>
+  /^application\/pdf\b/i.test(contentType) ? {} : { 'content-security-policy': 'sandbox' };
+
 /** `cache-control` of a file whose name carries its content's hash: it never changes under that name. */
 export const IMMUTABLE = 'public, max-age=31536000, immutable';
 

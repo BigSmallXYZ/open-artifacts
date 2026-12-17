@@ -1,6 +1,6 @@
 /** Adding pictures and videos: from a paste, a drop or the file picker, uploaded to the host and put in as `media` atoms. */
 import { blobRef } from '@openartifactsai/docs-core';
-import type { AssetRecord } from '@openartifactsai/runtime';
+import { type AssetRecord, isArtifactError } from '@openartifactsai/runtime';
 import { announce } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import type { Attrs, Node as PMNode } from 'prosemirror-model';
@@ -176,6 +176,8 @@ export function addImageFiles(view: EditorView, files: readonly File[], at?: num
   void (async () => {
     const added: File[] = [];
     const later: { kind: MediaRefusal; name: string }[] = [];
+    // What the host itself refused (not a picture after all, no room left), each said once in its words.
+    const refusedWords = new Set<string>();
     for (const [index, result] of results.entries()) {
       const id = ids[index]!;
       const name = nameOf(taken[index]!, index);
@@ -196,8 +198,9 @@ export function addImageFiles(view: EditorView, files: readonly File[], at?: num
         insertMediaAt(done, place, picture);
         live.dispatch(done);
         added.push(file);
-      } catch {
-        later.push({ kind: 'failed', name });
+      } catch (error) {
+        if (isArtifactError(error, 'invalid')) refusedWords.add(error.message);
+        else later.push({ kind: 'failed', name });
         const live = viewOf(tab);
         if (live) live.dispatch(removePending(live.state.tr, [id]));
       } finally {
@@ -205,6 +208,7 @@ export function addImageFiles(view: EditorView, files: readonly File[], at?: num
       }
     }
     sayRefusals(later);
+    for (const title of refusedWords) toast.add({ title, type: 'error' });
     if (added.length) announce(addedMessage(added.filter(file => !VIDEO_TYPES.has(file.type.toLowerCase())).length, added.filter(file => VIDEO_TYPES.has(file.type.toLowerCase())).length));
   })();
   return true;

@@ -21,7 +21,8 @@ elsewhere in the doc. A video the person added in the page (an MP4 or WebM up to
 that plays in the page. A YouTube video has no file: it is `<media src='https://www.youtube.com/watch?v=…' alt='its
 title'/>`, and in markdown `![its title](https://www.youtube.com/watch?v=…)` (any link to one video is read:
 `youtu.be/…`, `/shorts/…`; `&t=90s` starts it there). `[words](<link>)` stays a link, as does a video on another
-site. People add one with **Media → Embed a video link**, or by pasting its link on an empty line.
+site. People add one with **Media → Embed a video link**, or by pasting its link on an empty line. From the page only
+PNG, JPEG, GIF and WebP images and MP4 and WebM videos are taken, by what the file holds rather than its name.
 
 | Format | Comes across | Stays behind |
 |---|---|---|

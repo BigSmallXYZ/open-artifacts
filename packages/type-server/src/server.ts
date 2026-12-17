@@ -85,7 +85,7 @@ import { agentView } from '@openartifactsai/server-sdk/comments';
 import { acceptWebSocket } from '@openartifactsai/server-sdk/ws';
 import { reportTouch } from './daemon.ts';
 import { downloadName, saveDownload } from './downloads.ts';
-import { HttpError, IMMUTABLE, isFramedNavigation, isHashedName, isLocalHost, mimeOf, readBody, readJson, send, sendError, sendFrameDenied, sendJson, sendUpload } from './http.ts';
+import { HttpError, IMMUTABLE, asInertFile, isFramedNavigation, isHashedName, isLocalHost, mimeOf, readBody, readJson, send, sendError, sendFrameDenied, sendJson, sendUpload } from './http.ts';
 import { ArtifactStore, MAX_BATCH_FILES, PROJECT_DIR, sha256, writeAtomic } from './store.ts';
 import { TYPES, contentDirOf, historyTracksOf, isTypeName, type TypeName } from './types.ts';
 import { motionUploadNext, motionUploadProblem } from './motion.ts';
@@ -108,6 +108,7 @@ import { upgradeFilm } from './upgrade-cli.ts';
 import { SHEET_ACTIONS, SheetsCommandError, assertSheetFor, isSheetsCommand, runSheetCall, type SheetCall, type SheetCallHost } from './sheets/cli.ts';
 import { DOC_API, type DocCallRequest, type DocHistoryRequest, type DocReadRequest, type DocRestoreRequest, type DocSessionRequest, type DocVersionRequest } from '@openartifactsai/runtime/doc-api';
 import { DocHost, DocRequestError } from './docs/host.ts';
+import { assertRoomForGuest, uploadHeaders, uploadTypeOf } from './docs/uploads.ts';
 import { DOC_ACTIONS, type DocActionName, isDocAction, runDocAction } from './docs/actions.ts';
 import { dashboardPlaceOf, showActions, ShowArgsError, ShownPlace, showPlaceOf } from './show.ts';
 import { exportDocFile, importDocFile, DocTransferError } from './docs/transfer.ts';
@@ -1678,7 +1679,8 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       case API.file: {
         const path = url.searchParams.get('path') ?? '';
         const { bytes, sha256: hash } = await artifact.store.read(path);
-        return send(res, 200, bytes, mimeOf(path, bytes), { [SHA_HEADER]: hash });
+        const type = mimeOf(path, bytes);
+        return send(res, 200, bytes, type, { ...asInertFile(type), [SHA_HEADER]: hash });
       }
 
       case API.publish: {
@@ -1708,9 +1710,10 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
         const name = url.searchParams.get('name') ?? '';
         const declared = String(req.headers['content-type'] ?? '');
         const type = declared && declared !== 'application/octet-stream' ? declared : mimeOf(name);
+        if (artifact.type === 'docs' && who.role !== 'owner') assertRoomForGuest(artifact.store);
         const bytes = await readBody(req, artifact.type === 'design-system' ? systemUploadLimit(name, type) : uploadLimitOf(artifact.type, hosting !== null));
         if (!bytes.length) throw new HttpError(400, 'invalid', 'Empty upload.');
-        const blob = await artifact.store.putBlob(bytes, type);
+        const blob = await artifact.store.putBlob(bytes, artifact.type === 'docs' ? uploadTypeOf(bytes) : type);
         if (name === 'motion-preview.mp4') artifact.motionPreviews?.uploaded(blob.id);
         if (artifact.motionPictures && blob.contentType === 'image/jpeg') {
           if (name === 'motion-look.jpg' && who.role === 'owner') await artifact.motionPictures.uploaded(blob.id, bytes);
@@ -2484,7 +2487,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     const serveAsset = (asset: StoredBlob) => sendUpload(req, res, asset.file, { 'content-security-policy': 'sandbox', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', vary: 'Referer, Cookie' });
     const blob = await artifact.store.findBlob(id);
     if (blob) {
-      await sendUpload(req, res, blob.file, { 'content-type': blob.contentType, 'cache-control': 'public, max-age=31536000, immutable' });
+      await sendUpload(req, res, blob.file, { 'content-type': blob.contentType, 'cache-control': 'public, max-age=31536000, immutable', ...(artifact.type === 'docs' ? uploadHeaders : asInertFile)(blob.contentType) });
       return true;
     }
     if (artifact.type === 'design-system') {
