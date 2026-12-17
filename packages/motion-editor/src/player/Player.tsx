@@ -5,6 +5,7 @@ import { filmMomentOf, pointAnchorAt, stageCamera } from '../comments/anchor-pla
 import { CommentLayer } from '../comments/CommentLayer.tsx';
 import { draftComment, useComments } from '../comments/comments.ts';
 import { pause, play, seekTo } from '../engine/actions.ts';
+import { StagePresence, usePresenceWatch } from '../presence/Presence.tsx';
 import { useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { useUi } from '../stores/ui.ts';
@@ -19,9 +20,11 @@ import { WorkingBar } from './WorkingBar.tsx';
 export function Player(): ReactElement {
   const ready = useFilm((s) => s.stage === 'ready');
   const commenting = useComments((s) => s.on);
+  usePresenceWatch();
   return (
     <div className="relative min-h-0 flex-1" data-video-player="">
       <StageView under={ready && !commenting ? <PictureClickArea /> : null}>
+        <StagePresence />
         <ComingScene />
         <FilmStates />
         <BlankVeil />

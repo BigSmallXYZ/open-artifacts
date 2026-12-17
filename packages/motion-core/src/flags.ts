@@ -8,7 +8,7 @@ const optional = [
   'addClips', 'trimClips', 'clipCaptions', 'soundFiles', 'restoreLinks', 'musicCheck',
   'media', 'controls', 'script', 'recording', 'voiceover',
   'fontSlots', 'fetchFonts', 'colorRows',
-  'storyboard', 'firstLooks', 'answerLooks', 'lookFlashes', 'undoAgent', 'smoothRestart', 'phoneEditing',
+  'storyboard', 'firstLooks', 'answerLooks', 'lookFlashes', 'undoAgent', 'smoothRestart', 'phoneEditing', 'presenceEffects',
   'movExport', 'sceneExport', 'sourceExport',
 ] as const;
 

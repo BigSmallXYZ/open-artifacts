@@ -22,6 +22,7 @@ import { CARD_NAME_PX, DRAG_SLOP, STRIP_MIN_PX, clampStripHeight, heightAfterCli
 import { OPEN_POPUP } from '../layers/press-away.ts';
 import { useFilmStrip } from './strip-fit.ts';
 import { useTimelineGestures, useTimelinePinches } from './gestures.ts';
+import { ScenePresence, WaitingBars, WaitingTrack } from '../presence/Presence.tsx';
 import { Overview } from './Overview.tsx';
 import { keepView, revealed, useTimelineView } from './view.ts';
 import * as words from './words.ts';
@@ -172,6 +173,7 @@ export function Timeline(): ReactElement | null {
       {strip ? <HeightHandle /> : null}
       {total > 0 && viewWidth > 0 ? <Overview total={total} /> : null}
       {total === 0 && strip && viewWidth > 0 ? <BlankColumns width={viewWidth} /> : null}
+      {total === 0 && !strip && viewWidth > 0 ? <WaitingTrack width={viewWidth} /> : null}
       {total > 0 && viewWidth > 0 ? (
         <div className="relative">
         <div ref={windowRef} className="overflow-clip" data-timeline-window="">
@@ -180,6 +182,7 @@ export function Timeline(): ReactElement | null {
             <ScrubTrack keys={tracks.rows} total={total} fps={fps} width={width} rail={railRef} marks={!strip} />
             <div data-comment-scenes="" className="relative">
               <SceneStrip context={context} />
+              <ScenePresence />
             </div>
             {tracks.rows.length ? <KeyLane tracks={tracks} context={context} rail={railRef} /> : null}
             {lanes.map((lane) => (
@@ -197,6 +200,8 @@ export function Timeline(): ReactElement | null {
   );
 }
 
+/** How tall the empty timeline's tracks are. */
+const BLANK_TRACKS_PX = 48;
 /** How far apart the empty timeline's time columns are, and what time each further one says. */
 const BLANK_COLUMN_REM = 5.5;
 const BLANK_COLUMN_SECONDS = 5;
@@ -207,6 +212,7 @@ function BlankColumns({ width }: { width: number }): ReactElement {
   const count = Math.ceil(width / (BLANK_COLUMN_REM * rem)) + 2;
   return (
     <div aria-hidden="true" data-blank-tracks="" className="pointer-events-none relative h-12 overflow-hidden">
+      <WaitingBars width={width} height={BLANK_TRACKS_PX} />
       <div className="absolute inset-y-0 left-0 flex whitespace-nowrap tabular-nums">
         {Array.from({ length: count }, (_, index) => (
           <span

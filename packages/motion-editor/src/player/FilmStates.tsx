@@ -5,7 +5,10 @@ import { Button } from '@openartifactsai/ui';
 import { ratioName, shapeIdOfSize, shownRatio, type ScenesFile } from '@openartifactsai/motion-core';
 import { askFixError } from '../agent/requests.ts';
 import { EmptyFilmAdd } from '../clips/AddVideoEntries.tsx';
+import { WaitingPicture } from '../presence/Presence.tsx';
+import { presenceShown } from '../presence/watch.ts';
 import { useFilm, type StageProblem } from '../stores/film.ts';
+import { useUi } from '../stores/ui.ts';
 import { useWorking } from '../stores/working.ts';
 import { formatPlaybackTime } from '../transport/time-format.ts';
 import { useWaitingAnnouncement } from './waiting-announcement.ts';
@@ -52,6 +55,17 @@ function ErrorCover({ problem }: { problem: StageProblem }): ReactElement {
   );
 }
 
+/** Where the picture will be, the film's shape, behind what the cover says while the agent makes the film. */
+function WaitingStage(): ReactElement | null {
+  const box = useUi((s) => s.stageBox);
+  if (box === null || !presenceShown()) return null;
+  return (
+    <div aria-hidden="true" data-presence-waiting-stage="" className="pointer-events-none absolute -z-10 overflow-hidden rounded-xl" style={box}>
+      <WaitingPicture />
+    </div>
+  );
+}
+
 /** What covers the picture while there is none to show: connecting, empty, loading, or stopped by an error. */
 export function FilmStates(): ReactElement | null {
   const sync = useWorking((s) => s.sync);
@@ -89,6 +103,7 @@ export function FilmStates(): ReactElement | null {
       if (videoFlags().workingCursor && activity === 'working')
         return (
           <Cover>
+            <WaitingStage />
             <WaitingCursor plan={plan} waitsOnYou={waitsOnYou} />
             <p className="sr-only">{said}</p>
             <p className="text-[13px] text-chrome-muted">{words.PLAYS_HERE_YOURS}</p>
@@ -101,6 +116,7 @@ export function FilmStates(): ReactElement | null {
         );
       return (
         <Cover>
+          <WaitingStage />
           {waitsOnYou ? null : <LoaderCircle className="size-5 animate-spin text-chrome-muted" aria-hidden="true" />}
           <p className="text-[15px] font-medium">{said}</p>
           <p className="text-[13px] text-chrome-muted">{words.PLAYS_HERE_YOURS}</p>
