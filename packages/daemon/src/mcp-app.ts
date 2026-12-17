@@ -40,7 +40,9 @@ export type McpAppMode = false | 'live' | 'preview';
 export function clientAppMode(info: unknown, capabilities: unknown): McpAppMode {
   if (!clientShowsApps(capabilities)) return false;
   const name = (info as { name?: unknown } | null)?.name;
-  return name === 'github/autopilot' || name === 'codex-mcp-client' ? 'preview' : 'live';
+  // Claude uses the connector's display name as the suffix in its shared Cowork and Code process.
+  const claude = name === 'claude-ai' || (typeof name === 'string' && name.startsWith('local-agent-mode-'));
+  return claude || name === 'github/autopilot' || name === 'codex-mcp-client' || name === 'opencode' ? 'preview' : 'live';
 }
 
 /** What the agent is told when its app shows MCP Apps. */

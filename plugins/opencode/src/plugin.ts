@@ -21,14 +21,17 @@
  *   (`open.ts`, `gui.ts`); the computer's browser when no Desktop window shows them.
  *
  * Each location's instance registers its own tools, hooks, command, skill and RPC; they share one daemon connection
- * (`hub.ts`). The daemon is only started by a tool call: OpenCode that never makes an artifact starts nothing. When a
- * daemon already runs, the plugin connects when it loads, so comments reach the sessions.
+ * (`hub.ts`). By default only a tool call starts the daemon. With `options.preview`, OpenCode also connects a local MCP
+ * server for cards, which can start the daemon during discovery. When a daemon already runs, the plugin connects when
+ * it loads, so comments reach the sessions.
  */
-import { adoptLegacyEnv } from '@openartifactsai/harness-kit';
+import { adoptLegacyEnv, runtimeInfo } from '@openartifactsai/harness-kit';
 import type { ToolDefinition } from '@openartifactsai/protocol';
-import { COMMAND, Hub, type HubLocation, type OpenArtifactsOpenCodeOptions } from './hub.ts';
+import { COMMAND, HARNESS, Hub, type HubLocation, type OpenArtifactsOpenCodeOptions } from './hub.ts';
+import { findNode, NO_NODE_MESSAGE } from './node.ts';
 import { registerOpenRpc } from './open.ts';
 import type { OpenCodeCleanup, OpenCodeContext, OpenCodePlugin, OpenCodeRegistration, OpenCodeTool } from './opencode.ts';
+import { hostRuntime } from './runtime.ts';
 
 export { absolutePath, AGENT_NAME, COMMAND, EVENT_TYPES, HARNESS, Hub, HUB_KEY, modelChoices, modelId, patchPaths, PROFILE, SKILL, SYNTHETIC_LABEL, VERSION, writtenPaths, type HubOptions, type OpenArtifactsOpenCodeOptions } from './hub.ts';
 
@@ -135,6 +138,30 @@ export async function setup(ctx: OpenCodeContext, options: OpenArtifactsOpenCode
   const hub = Hub.join(location, options);
 
   await registerTools(hub.definitions);
+
+  // OpenCode attaches MCP App views to MCP tool results. Keep the session's three native tools on the Harness API.
+  if (ctx.options?.preview === true && ctx.mcp?.transform) {
+    try {
+      const runtime = options.runtime === undefined ? hostRuntime() : options.runtime;
+      const bin = runtime && runtimeInfo(runtime.dir)?.bin;
+      if (!bin) throw new Error('The plugin has no Open Artifacts runtime for preview cards.');
+      const node = findNode();
+      if (!node) throw new Error(NO_NODE_MESSAGE);
+      registrations.push(
+        await ctx.mcp.transform((editor) => {
+          if (editor.get('open_artifacts')) return;
+          editor.set('open_artifacts', {
+            type: 'local',
+            command: [node, bin, 'mcp', '--harness', HARNESS],
+            environment: { OPEN_ARTIFACTS_MCP_PREVIEW_ONLY: '1', ...(options.home ? { OPEN_ARTIFACTS_HOME: options.home } : {}) },
+            codemode: false,
+          });
+        }),
+      );
+    } catch (error) {
+      hub.log(`open-artifacts preview: ${messageOf(error)}`);
+    }
+  }
 
   // The always-on prompt, at the end of the agent loop's system prompt (not titles, summaries or compaction).
   registrations.push(

@@ -467,13 +467,20 @@ without replacing a newer draft. Sending to the agent still uses the posted thre
   - `ArtifactComments`: `read`, `reply`, `resolve`, `reopen`, `wait`. The daemon and remote MCP resolve a thread ID against the full list before checking its delivery state or previous reply. Writes use the resulting full ID.
   - Only MCP clients declaring the `io.modelcontextprotocol/ui` extension get `ShowArtifact`.
     If the extension lists `mimeTypes` it must include `text/html;profile=mcp-app`. In `packages/daemon/src/mcp-app.ts`,
-    `clientAppMode` selects a read-only preview for `clientInfo.name` equal to `codex-mcp-client` (Codex Desktop)
-    or `github/autopilot` (GitHub Copilot desktop app). Other MCP Apps clients get the live view.
+    `clientAppMode` selects a read-only preview for `clientInfo.name` equal to `codex-mcp-client` (Codex Desktop),
+    `github/autopilot` (GitHub Copilot desktop app), `claude-ai` (Claude Desktop chat), `local-agent-mode-<server>`
+    (Claude's shared Cowork and Code process) or `opencode`. Other MCP Apps clients get the live view, including
+    VS Code local chat, Grok Build's classic IDE and Antigravity.
     The stdio bridge remembers this choice from `initialize` and sends `X-Open-Artifacts-UI: 1` and
     `X-Open-Artifacts-Preview` (`1` for preview, `0` for live). For Copilot desktop it also sends
     `X-Open-Artifacts-Copilot-App: 1` for older daemons. With an older bridge that sends the UI header
     but omits the preview header, `X-Open-Artifacts-Harness: codex` or `X-Open-Artifacts-Copilot-App: 1` selects
     the preview. Modern MCP requests carry their own client info and capabilities in `_meta`.
+  - OpenCode's three native tools stay on the Harness API. With `options.preview`, `plugins/opencode/src/plugin.ts`
+    registers a local `open_artifacts` server unless one already exists. It sets `OPEN_ARTIFACTS_MCP_PREVIEW_ONLY=1`
+    on the stdio bridge. When OpenCode advertises MCP Apps (`experimental.mcp_apps`), `previewBridgeReply` in
+    `mcp.ts` serves the card resource locally and forwards only `ShowArtifact` and `ArtifactPreview` calls to the
+    daemon. Otherwise the bridge lists no tools.
   - The model calls `ShowArtifact {url}`. In preview mode it points to `ui://open-artifacts/preview.html`
     (`packages/daemon/src/mcp-preview.ts`). The daemon also serves this card at the earlier `copilot.html`
     and `view.html` resource addresses for cached tool definitions. Only the card calls

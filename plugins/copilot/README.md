@@ -37,6 +37,11 @@ and extract it to a permanent location. Add that folder as the marketplace inste
 (`copilot plugin marketplace add "/path/to/open-artifacts-plugins"`), or select its `copilot/` folder in VS Code. To
 try the plugin in one CLI session, run `copilot --plugin-dir "/path/to/open-artifacts-plugins/copilot"`.
 
+## VS Code local chat
+
+In VS Code 1.151.0, local chat with MCP Apps enabled (`chat.mcp.apps.enabled`) can embed the live page when
+the agent calls `ShowArtifact {url}`. You can open a slide deck or a Data dashboard directly in the conversation.
+
 ## GitHub Copilot desktop app
 
 1. In **Customize → MCP**, check for the Open Artifacts server. The app picks up MCP servers configured for Copilot CLI

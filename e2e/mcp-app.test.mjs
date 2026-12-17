@@ -8,8 +8,9 @@
 // frames the view from another such origin, with the CSP of the view's `_meta.ui.csp`, and speaks the host side of
 // MCP Apps. It grants what the view's `_meta["openai/ui"].permissions` asks for, or denies it.
 //
-// Both desktop hosts use the same preview card. Codex filters out HTTP frame origins, and GitHub Copilot blocks
-// child frames. The host answers ArtifactPreview from fixtures for UI checks. A separate test calls the real tool.
+// The desktop hosts use the same preview card. Codex filters out HTTP frame origins, Copilot and Claude block
+// child frames, and OpenCode uses a sandboxed srcdoc with an opaque origin. The host answers ArtifactPreview
+// from fixtures for UI checks. A separate test calls the real tool.
 // `?csp=codex-live` exercises the generic view's fallback under the same restrictions as Codex Desktop.
 //
 import assert from 'node:assert/strict';
@@ -28,7 +29,7 @@ const LINK_MS = 3000;
 /** Chrome's permission for each network permission an MCP App declares (as Codex maps them). */
 const FEATURES = { loopbackNetwork: 'loopback-network', localNetwork: 'local-network' };
 /** In the view's frame. */
-const IN_VIEW = "location.pathname === '/view.html'";
+const IN_VIEW = "(location.pathname === '/view.html' || (location.href === 'about:srcdoc' && self.origin === 'null'))";
 /** In the static page, inside the Shell, inside the view: the page shows. */
 const IN_PAGE = "location.hostname.endsWith('.frame.localhost') && !!document.querySelector('h1')";
 /** In the library page (ShowArtifact with no url), once it lists the artifact. */
@@ -72,7 +73,12 @@ function listen(handler) {
 const inScript = value => JSON.stringify(value).replace(/</g, '\\u003c');
 
 const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
-const DESKTOPS = { codex: 'Codex Desktop', copilot: 'GitHub Copilot desktop' };
+const DESKTOPS = {
+  codex: 'Codex Desktop',
+  copilot: 'GitHub Copilot desktop',
+  'claude-code': 'Claude Desktop',
+  opencode: 'OpenCode',
+};
 const ROW_LABEL = '<b id="markup">East & West</b>';
 const PREVIEWS = {
   slides: [
@@ -92,13 +98,18 @@ const PREVIEWS = {
  * The host page: frames the view from `viewOrigin` and answers it as an MCP Apps host. `links`: how it answers
  * `ui/open-link` — `ok`, `error` (`isError`), `silent` (never), `none` (it offers no `openLinks`).
  */
-function hostPage(viewOrigin, result, links, csp) {
+function hostPage(viewOrigin, result, links, csp, card) {
   const desktop = Object.hasOwn(DESKTOPS, csp);
+  const opencode = csp === 'opencode';
+  const frame = opencode
+    ? 'sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" style="height:160px"'
+    : `${desktop ? 'sandbox="allow-scripts allow-same-origin allow-popups allow-forms"' : ''} src="${viewOrigin}/view.html${csp ? `?csp=${csp}` : ''}"`;
   return `<!doctype html><meta charset="utf-8"><title>MCP Apps host</title>
 <style>body{margin:0;font:14px sans-serif}iframe{display:block;border:0;width:100%;height:720px}</style>
-<iframe id="view" ${desktop ? 'sandbox="allow-scripts allow-same-origin allow-popups allow-forms"' : ''} src="${viewOrigin}/view.html${csp ? `?csp=${csp}` : ''}"></iframe>
+<iframe id="view" ${frame}></iframe>
 <script>
 const LINKS = ${inScript(links)}, RESULT = ${inScript(result)};
+const OPENCODE = ${opencode};
 const previews = ${inScript(desktop ? PREVIEWS[result.type] ?? [] : null)};
 window.calls = [];
 window.opened = [];
@@ -110,11 +121,23 @@ addEventListener('message', (e) => {
   if (!m || m.jsonrpc !== '2.0' || m.method === undefined) return;
   const reply = (answer) => view.contentWindow.postMessage({ jsonrpc: '2.0', id: m.id, ...answer }, '*');
   if (m.method === 'ui/initialize') {
-    const hostCapabilities = LINKS === 'none' ? { message: {} } : { openLinks: {}, message: {} };
+    window.cardOrigin = e.origin;
+    const hostInfo = OPENCODE ? { name: 'opencode', version: '2.5.1' } : { name: 'e2e-host', version: '1' };
+    const hostContext = { theme: 'light', locale: 'en-US', displayMode: 'inline', availableDisplayModes: ['inline'] };
+    const hostCapabilities = OPENCODE
+      ? { serverResources: {}, logging: {}, sandbox: { permissions: {}, csp: ${inScript(opencode ? card._meta.ui.csp : {})} } }
+      : { message: {} };
+    if (OPENCODE) Object.assign(hostContext, { platform: 'desktop', containerDimensions: { maxHeight: 640 } });
+    if (LINKS !== 'none') hostCapabilities.openLinks = {};
     if (previews) hostCapabilities.serverTools = {};
-    reply({ result: { protocolVersion: m.params.protocolVersion, hostInfo: { name: 'e2e-host', version: '1' }, hostCapabilities, hostContext: { theme: 'light', locale: 'en-US', displayMode: 'inline', availableDisplayModes: ['inline'] } } });
+    reply({ result: { protocolVersion: m.params.protocolVersion, hostInfo, hostCapabilities, hostContext } });
   } else if (m.method === 'ui/notifications/initialized') {
+    if (OPENCODE) view.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-input', params: { arguments: RESULT.url ? { url: RESULT.url } : {} } }, '*');
     view.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { content: [], structuredContent: RESULT } }, '*');
+  } else if (OPENCODE && m.method === 'ui/notifications/size-changed') {
+    view.style.height = Math.min(640, Math.max(0, Math.ceil(m.params.height))) + 'px';
+  } else if (OPENCODE && ['ui/message', 'ui/update-model-context'].includes(m.method)) {
+    reply({ error: { code: -32000, message: 'Unsupported in OpenCode' } });
   } else if (m.method === 'tools/call' && previews) {
     window.calls.push(m.params);
     const { name, arguments: args } = m.params;
@@ -130,7 +153,19 @@ addEventListener('message', (e) => {
     else if (LINKS === 'error') reply({ result: { isError: true } });
   } else if (m.id !== undefined) reply({ result: {} });
 });
+${opencode ? `view.srcdoc = ${inScript(openCodeDocument(card.text))};` : ''}
 </script>`;
+}
+
+/** OpenCode 2.5.1 prepends the policy to the supplied HTML. This card declares no external origins. */
+function openCodeDocument(html) {
+  const policy = [
+    "default-src 'none'", "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:",
+    "style-src 'self' 'unsafe-inline' blob: data:", "img-src 'self' data: blob:", "font-src 'self' data: blob:",
+    "media-src 'self' data: blob:", "worker-src 'self' blob:", "connect-src 'none'", "frame-src 'none'",
+    "object-src 'none'", "form-action 'none'", "base-uri 'self'",
+  ].join('; ');
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">${html}`;
 }
 
 /** The view's CSP, as a host builds it from `_meta.ui.csp`. */
@@ -316,7 +351,9 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
       const mode = url.searchParams.get('csp');
       const view = ctx.desktops.get(mode)?.view ?? ctx.view;
       const policy = view._meta?.ui?.csp ?? {};
-      const csp = mode === 'codex' || mode === 'codex-live' ? codexCsp(policy) : viewCsp(mode === 'copilot' ? { ...policy, frameDomains: [] } : policy);
+      const csp = mode === 'codex' || mode === 'codex-live'
+        ? codexCsp(policy)
+        : viewCsp(mode === 'copilot' || mode === 'claude-code' ? { ...policy, frameDomains: [] } : policy);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp }).end(view.text);
     });
     ctx.viewOrigin = `http://127.0.0.1:${viewServer.address().port}`;
@@ -326,8 +363,9 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
       if (url.pathname !== '/host') return res.writeHead(404).end();
       const mode = url.searchParams.get('csp') ?? '';
       const show = url.searchParams.get('show');
-      const result = ctx.desktops.get(mode)?.cards[show] ?? (show === 'library' ? ctx.library : ctx.result);
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(hostPage(ctx.viewOrigin, result, url.searchParams.get('links') ?? 'ok', mode));
+      const desktop = ctx.desktops.get(mode);
+      const result = desktop?.cards[show] ?? (show === 'library' ? ctx.library : ctx.result);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(hostPage(ctx.viewOrigin, result, url.searchParams.get('links') ?? 'ok', mode, desktop?.view));
     });
     ctx.hostOrigin = `http://127.0.0.1:${hostServer.address().port}`;
     ctx.servers = [viewServer, hostServer];
@@ -344,7 +382,7 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
 
   const imageReady = `${IN_VIEW} && document.getElementById('image')?.naturalWidth > 0`;
 
-  it('both desktop hosts receive rendered slides and saved data over MCP without saving snapshots', T, async () => {
+  it('desktop hosts receive rendered slides and saved data over MCP without saving snapshots', T, async () => {
     const codex = ctx.desktops.get('codex');
     const copilot = ctx.desktops.get('copilot');
     const jpeg = result => {
@@ -356,12 +394,13 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
     };
     const first = jpeg(await codex.preview('slides', 1));
     const second = jpeg(await copilot.preview('slides', 2));
-    assert.deepEqual([first.slideId, second.slideId, second.count], ['route', 'boarding', 3]);
-    assert.ok(first.image !== second.image);
+    const third = jpeg(await ctx.desktops.get('opencode').preview('slides', 3));
+    assert.deepEqual([first.slideId, second.slideId, third.slideId, third.count], ['route', 'boarding', 'timetable', 3]);
+    assert.equal(new Set([first.image, second.image, third.image]).size, 3);
     const invalid = await copilot.preview('slides', 4);
     assert.equal(invalid.isError, true);
     assert.equal(invalid.structuredContent, undefined);
-    const { charts } = jpeg(await codex.preview('data', 1));
+    const { charts } = jpeg(await ctx.desktops.get('claude-code').preview('data', 1));
     assert.deepEqual(charts[0].series[0].values, [260, 468, 345, 127]);
     for (const root of Object.values(ctx.roots)) assert.ok(!fs.existsSync(path.join(root, '_agent', 'snapshots')));
   });
@@ -378,6 +417,7 @@ describe('the MCP App view in a host on a public address', { skip: skip() }, () 
     try {
       const atSlide = number => `${imageReady} && document.getElementById('position').textContent.trim() === '${number} / 2'`;
       assert.deepEqual(page.problems, []);
+      if (harness === 'opencode') assert.equal(await page.evaluate('window.cardOrigin'), 'null');
       assert.ok(await page.waitFor(`${atSlide(1)} && document.getElementById('prev').disabled && !document.querySelector('iframe')`, 5000));
       await clickInView(page, 'next');
       assert.ok(await page.waitFor(`${atSlide(2)} && document.getElementById('next').disabled`, 5000));

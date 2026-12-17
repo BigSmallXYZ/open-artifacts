@@ -139,8 +139,9 @@ that alone is no reason to refuse an artifact they asked for.
    playable batch when the type's instructions ask to show progress live (never while it is empty) — open `view_url` in
    your app's built-in browser (its browser panel, tab, or browser subagent) whenever available, even if you
    show a card. Cards can scroll out of view and do not open a browser tab.
-   In the Codex and GitHub Copilot desktop apps, also call `ShowArtifact {url}` by default when available after
-   creating or updating an artifact. The card is read-only. Give `view_url` for editing and comments.
+   In Claude Desktop, Codex Desktop, GitHub Copilot desktop and OpenCode Desktop, call `ShowArtifact {url}`
+   (`open_artifacts_ShowArtifact` in the OpenCode plugin) when available after creating or updating an artifact.
+   The card is read-only. Give `view_url` for editing and comments.
    Without a built-in browser, use `ShowArtifact {url}` if your app displays MCP Apps inline, or call
    `Artifact {action: "open", url}` once (if no preview opened visibly),
    which opens it in the computer's browser (with the command line, `node <skill>/scripts/open-artifacts.mjs open <url> --browser`).

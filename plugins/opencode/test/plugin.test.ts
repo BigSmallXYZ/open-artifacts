@@ -5,14 +5,14 @@
  * connection, and new sessions from a page.
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { localSkill } from '@openartifactsai/harness-kit';
 import { startFakeDaemon, type FakeDaemon } from '@openartifactsai/harness-kit/testing';
 import { AGENT_PROMPT, TOOL_DEFINITIONS, type HelloParams, type ToolCallResult, type ToolDefinition } from '@openartifactsai/protocol';
-import { NO_NODE_MESSAGE } from '../src/node.ts';
+import { findNode, NO_NODE_MESSAGE } from '../src/node.ts';
 import { HUB_KEY, openArtifacts, patchPaths, PROFILE, SKILL, SYNTHETIC_LABEL, writtenPaths, type OpenArtifactsOpenCodeOptions } from '../src/plugin.ts';
 import { hostRuntime } from '../src/runtime.ts';
 import type {
@@ -20,6 +20,7 @@ import type {
   OpenCodeCommand,
   OpenCodeContext,
   OpenCodeEvent,
+  OpenCodeMcpEditor,
   OpenCodeModel,
   OpenCodePromptInput,
   OpenCodeSessionCreateInput,
@@ -274,9 +275,9 @@ const tempDir = (prefix: string): string => {
 };
 
 /** Loads the plugin for a location, as OpenCode does; unloaded at the end of the test (or by `unload`). */
-async function load(oc: FakeProcess, directory: string, options: OpenArtifactsOpenCodeOptions) {
+async function load(oc: FakeProcess, directory: string, options: OpenArtifactsOpenCodeOptions, config: Pick<OpenCodeContext, 'options' | 'mcp'> = {}) {
   const location = oc.location(directory);
-  const done = (await openArtifacts(options).setup(location.ctx)) as OpenCodeCleanup;
+  const done = (await openArtifacts(options).setup({ ...location.ctx, ...config })) as OpenCodeCleanup;
   location.setupReturned();
   let unloaded = false;
   const unload = async () => {
@@ -327,6 +328,66 @@ describe('opencode-open-artifacts', () => {
     await load(oc, tempDir('oa-oc-loc-'), { home, runtime: null, key: Symbol('test hub') });
     await tick(100);
     assert.equal(existsSync(join(home, 'daemon.json')), false);
+  });
+
+  it('adds a preview-only MCP server on request, respects an existing server and removes the registration on unload', async () => {
+    const oc = fakeOpenCode();
+    const dir = tempDir('oa-oc-loc-');
+    const home = tempDir('oa-oc-home-');
+    const runtime = { dir: tempDir('oa-oc-runtime-'), version: '1.0.0' };
+    mkdirSync(join(runtime.dir, 'scripts'));
+    const bin = join(runtime.dir, 'scripts', 'open-artifacts.mjs');
+    writeFileSync(bin, '');
+    const options = { home, runtime, key: Symbol('test hub') };
+    const transforms = new Set<(editor: OpenCodeMcpEditor) => void>();
+    const mcp: OpenCodeContext['mcp'] = {
+      transform: async (callback) => {
+        transforms.add(callback);
+        return {
+          dispose: async () => {
+            transforms.delete(callback);
+          },
+        };
+      },
+    };
+    const servers = new Map<string, unknown>();
+    const rebuild = () => {
+      for (const transform of transforms) transform({ get: (name) => servers.get(name), set: (name, server) => servers.set(name, server) });
+    };
+    const off = await load(oc, dir, options, { mcp });
+    assert.equal(transforms.size, 0);
+    await off.unload();
+    const on = await load(oc, dir, options, { mcp, options: { preview: true } });
+    assert.deepEqual([...on.tools().keys()], TOOL_DEFINITIONS.map((d) => d.name));
+    assert.equal(transforms.size, 1);
+    rebuild();
+    assert.deepEqual(servers.get('open_artifacts'), {
+      type: 'local',
+      command: [findNode(), bin, 'mcp', '--harness', 'opencode'],
+      environment: { OPEN_ARTIFACTS_MCP_PREVIEW_ONLY: '1', OPEN_ARTIFACTS_HOME: home },
+      codemode: false,
+    });
+    const existing = { disabled: true };
+    servers.set('open_artifacts', existing);
+    rebuild();
+    assert.equal(servers.get('open_artifacts'), existing);
+    await on.unload();
+    assert.equal(transforms.size, 0);
+  });
+
+  it('keeps the native tools and command when the optional preview server cannot register', async () => {
+    const dir = tempDir('oa-oc-loc-');
+    const home = tempDir('oa-oc-home-');
+    const logs: string[] = [];
+    const location = await load(
+      fakeOpenCode(),
+      dir,
+      { home, runtime: null, key: Symbol(), log: (text) => logs.push(text) },
+      { options: { preview: true }, mcp: { transform: async () => assert.fail('no runtime to register') } },
+    );
+    assert.ok(logs.some((line) => line.includes('no Open Artifacts runtime')));
+    assert.deepEqual([...location.tools().keys()], TOOL_DEFINITIONS.map((d) => d.name));
+    assert.ok(location.commands().has('open-artifacts'));
   });
 
   it('connects once as harness opencode, with its profile, when a daemon runs', async () => {

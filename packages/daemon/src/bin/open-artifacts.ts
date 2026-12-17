@@ -45,7 +45,7 @@ import { harnessProfile, shippedProfilesDir } from '../harness.ts';
 import { addUserProfile, listProfiles, removeProfile } from '../harness-profiles.ts';
 import { hookDialectOf } from '../hook-dialects.ts';
 import { extractHookReply } from '../hook-reply.ts';
-import { uiHeaders } from '../mcp.ts';
+import { previewBridgeReply, uiHeaders } from '../mcp.ts';
 import { relaySamplingStream, samplingOf } from '../models/mcp-sampling.ts';
 import { files, openArtifactsHome } from '../paths.ts';
 import { remoteRemovedText, remoteStatusText } from '../remote-status.ts';
@@ -467,6 +467,7 @@ async function watch(): Promise<void> {
  */
 async function mcpBridge(): Promise<void> {
   const harness = flag('harness', process.env.OPEN_ARTIFACTS_HARNESS ?? 'mcp');
+  const previewOnly = process.env.OPEN_ARTIFACTS_MCP_PREVIEW_ONLY === '1';
   const channel = argv.includes('--channel') || process.env.OPEN_ARTIFACTS_CHANNEL === '1';
   if (argv.includes('--channel')) argv.splice(argv.indexOf('--channel'), 1);
   const events = argv.includes('--events') || process.env.OPEN_ARTIFACTS_EVENTS === '1';
@@ -505,7 +506,14 @@ async function mcpBridge(): Promise<void> {
     }
     if (message.method === 'initialize') {
       ui = uiHeaders(message.params?.clientInfo, message.params?.capabilities);
-      if (samplingOf(message.params?.capabilities).sampling) initialize = JSON.stringify(message);
+      if (!previewOnly && samplingOf(message.params?.capabilities).sampling) initialize = JSON.stringify(message);
+    }
+    if (previewOnly) {
+      const reply = await previewBridgeReply(message as McpMessage, ui, state.version);
+      if (reply !== undefined) {
+        if (reply) write(JSON.stringify(reply));
+        return;
+      }
     }
     if (message.method === 'notifications/cancelled' && streams.has(JSON.stringify(message.params?.requestId))) {
       streams.get(JSON.stringify(message.params?.requestId))!.abort();

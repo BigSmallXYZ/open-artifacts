@@ -116,6 +116,27 @@ export function uiFromRequest(request: IncomingMessage): McpAppMode {
   return header(request, MCP_HEADERS.legacyCopilotApp) === '1' || header(request, MCP_HEADERS.harness) === 'codex' ? 'preview' : 'live';
 }
 
+/**
+ * A native plugin already supplies the authoring tools. On its companion stdio connection, serve just the card
+ * and forward only its two calls to the daemon. This also keeps older running daemons from listing duplicate tools.
+ */
+export async function previewBridgeReply(message: McpMessage, headers: Record<string, string>, version: string): Promise<McpReply | null | undefined> {
+  const enabled = headers[MCP_HEADERS.preview] === '1';
+  const name = message.params?.name;
+  if (enabled && message.method === 'tools/call' && (name === PREVIEW_SHOW.name || name === PREVIEW_TOOL.name)) return undefined;
+  return serveMcp(message, {
+    version,
+    apps: () => enabled,
+    instructions: () => enabled ? PREVIEW_NOTE : '',
+    tools: () => enabled ? [PREVIEW_SHOW, PREVIEW_TOOL] : [],
+    call: async () => ({ error: { code: 'unknown_tool', message: 'This connection only serves preview cards.' } }),
+    resources: enabled ? {
+      list: () => [PREVIEW_VIEW],
+      read: (uri) => uri === PREVIEW_VIEW.uri ? previewContents(version) : null,
+    } : undefined,
+  });
+}
+
 /** One JSON-RPC message → its answer (`null` for a notification). */
 export async function handleMcp(
   message: McpMessage,

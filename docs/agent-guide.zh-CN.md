@@ -30,11 +30,11 @@
 | `ArtifactComments` | `read`、`reply`、`resolve`、`reopen`、`wait` | 读取评论线程、以 Agent 身份回复、标记已解决/重新打开，或阻塞等待页面发来的评论。 |
 | `ShowArtifact` | `{url?}` | 仅在声明支持 MCP Apps（`io.modelcontextprotocol/ui`）的应用中可用。传入作品的 `url` 在对话里展示作品，省略 `url` 则展示 Open Artifacts 作品库。 |
 
-应用允许时，卡片会嵌入实时页面。Antigravity 左侧边栏和侧边面板 `+` 菜单打开的作品库与 DSH 和 Desktop 相同。
+[VS Code 本地聊天](../plugins/copilot/README.md#vs-code-local-chat)、[Grok Build 经典 IDE](../plugins/cursor/README.md#grok-build-3354) 和 Antigravity 可在卡片中嵌入实时页面。Grok Build 3.35.4 的 Agents Window 只显示工具调用，请提供 `view_url` 链接。Antigravity 左侧边栏和侧边面板 `+` 菜单打开的作品库与 DSH 和 Desktop 相同。
 点类型卡片可以新建作品，点作品卡片可以在原处打开作品。点首页图标回到作品库，标题菜单里有 **Open in browser**（在浏览器打开）。
 如果宿主拦截了嵌入的页面，卡片会提供 **Open in browser** 按钮和可复制的地址。
 
-在 [Codex](../plugins/codex/README.md#the-card-in-the-conversation) 和 [GitHub Copilot](../plugins/copilot/README.md#github-copilot-desktop-app) 桌面应用里，`ShowArtifact {url}` 会展示只读预览。`ArtifactPreview` 仅供卡片调用。点 **刷新** 可查看最新内容。
+在 [Claude Desktop](../plugins/claude-code/README.md#claude-desktop)、[Codex Desktop](../plugins/codex/README.md#the-card-in-the-conversation) 和 [GitHub Copilot 桌面应用](../plugins/copilot/README.md#github-copilot-desktop-app)里，`ShowArtifact {url}` 会展示只读预览。在 [OpenCode Desktop](../plugins/opencode/README.zh-CN.md#在-opencode-desktop-中启用预览卡片可选) 中，启用 `experimental.mcp_apps` 和插件的 `options.preview` 后，除原生工具外还可调用 `open_artifacts_ShowArtifact {url}`。`ArtifactPreview` 仅供卡片调用。点 **刷新** 可查看最新内容。
 
 - **Slides** 支持用按钮或方向键翻页。点 **在浏览器打开** 会定位到当前幻灯片。
 - **Data** 支持切换数据集和数值列，点选柱状图中的一行即可查看数值。卡片会检查前 24 个已保存的数据集声明，读取本机的 CSV、TSV、JSON 文件和共享表。最多展示 6 组数据，每组最多 6 个数值列、前 50 行。每个文件或每张共享表前 50 行的数据量上限为 256 KiB。
@@ -111,7 +111,7 @@ skill 版本的最新运行时；一个都没有时，第一次运行会下载�
    - 对支持校验的类型运行 `Artifact {action: "call", url, name: "check"}`，修复所有报错。
    - 需要视觉检查且环境支持看图时，可调用 `Artifact {action: "call", url, name: "snapshot"}`（Motion 支持 `stills`）。自由页面和所有页面型类型可以带 `args: {width, height, scheme}`（`scheme` 为 `light` 或 `dark`），它们的截图只读。
 6. **向用户展示页面**
-   - 在 Codex 和 GitHub Copilot 桌面应用里，若有 `ShowArtifact` 工具，创建或更新作品后**默认调用 `ShowArtifact {url}`** 展示只读卡片，并附上 `view_url` 供用户编辑和评论。
+   - 在 Claude Desktop、Codex Desktop 和 GitHub Copilot 桌面应用里，若有 `ShowArtifact` 工具，创建或更新作品后**默认调用 `ShowArtifact {url}`** 展示只读卡片。在 OpenCode Desktop 中启用了预览时，调用 `open_artifacts_ShowArtifact {url}`。附上 `view_url` 供用户编辑和评论。
    - 若创建结果已返回 `open: "after_first_write"`，写入后宿主会自动打开页面。
    - 否则，在内容就绪后（对于 `motion` 粗剪或 `docs` 骨架等支持实时观看进度的类型，在第一批可播放或可预览内容写入后立即展示），只要应用提供内置浏览器，就**默认在内置浏览器中打开 `view_url`**。即使对话里已有卡片也要这样做。卡片不会打开浏览器标签页，而且在长任务中容易滚出视野。
    - 没有内置浏览器时，如果当前应用能在对话中显示 MCP Apps，就用 `ShowArtifact {url}`。若没有出现预览，调用一次 `Artifact {action: "open", url}`。

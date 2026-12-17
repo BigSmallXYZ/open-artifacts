@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { IncomingMessage } from 'node:http';
 import { test } from 'node:test';
 import type { McpMessage } from '@openartifactsai/protocol';
-import { handleMcp, uiFromRequest, uiHeaders } from '../src/mcp.ts';
+import { handleMcp, previewBridgeReply, uiFromRequest, uiHeaders } from '../src/mcp.ts';
 import { MCP_APP_EXTENSION, MCP_APP_MIME, VIEW_URI, clientAppMode, type McpAppMode } from '../src/mcp-app.ts';
 import { LEGACY_COPILOT_URI, PREVIEW_VIEW } from '../src/mcp-preview.ts';
 
@@ -10,6 +10,9 @@ const capabilities = { extensions: { [MCP_APP_EXTENSION]: { mimeTypes: [MCP_APP_
 const desktops = [
   { name: 'github/autopilot', version: '1.8.0' },
   { name: 'codex-mcp-client', title: 'Codex', version: '0.178.0-alpha.5' },
+  { name: 'claude-ai', version: '0.1.0' },
+  { name: 'local-agent-mode-Open Artifacts', version: '1.0.0' },
+  { name: 'opencode', version: '2.5.1' },
 ];
 const url = 'open-artifacts://artifact/art_example';
 const image = 'data:image/jpeg;base64,AQ==';
@@ -44,8 +47,36 @@ test('Hosts negotiate a card only for the MCP Apps MIME type', () => {
     assert.equal(clientAppMode(info, { extensions: { [MCP_APP_EXTENSION]: { mimeTypes: ['text/html'] } } }), false);
     assert.equal(clientAppMode(info, capabilities), 'preview');
   }
-  assert.equal(clientAppMode({ name: 'other' }, capabilities), 'live');
+  for (const name of ['Visual Studio Code', 'vscode-agent-host', 'antigravity-client', 'cursor-vscode', 'Cursor', 'claude-code', 'other']) {
+    assert.equal(clientAppMode({ name }, capabilities), 'live', name);
+  }
   assert.equal(clientAppMode(null, capabilities), 'live');
+});
+
+test('OpenCode companion serves just the card and forwards only negotiated preview calls', async () => {
+  const headers = uiHeaders({ name: 'opencode' }, capabilities);
+  const reply = (method: string, params: McpMessage['params'] = {}, ui = headers) =>
+    previewBridgeReply({ id: 1, method, params }, ui, '1');
+  const init = await reply('initialize');
+  assert.match((init!.result as { instructions: string }).instructions, /read-only preview/);
+  const list = (await reply('tools/list'))!.result as { tools: { name: string }[] };
+  assert.deepEqual(list.tools.map(tool => tool.name), ['ShowArtifact', 'ArtifactPreview']);
+  assert.deepEqual((await reply('resources/list'))!.result, { resources: [PREVIEW_VIEW] });
+  assert.ok((await reply('resources/read', { uri: PREVIEW_VIEW.uri }))!.result);
+  assert.ok((await reply('resources/read', { uri: VIEW_URI }))!.error);
+  for (const name of ['ShowArtifact', 'ArtifactPreview']) {
+    assert.equal(await reply('tools/call', { name }), undefined);
+  }
+  for (const name of ['Artifact', 'ArtifactData', 'ArtifactComments']) {
+    assert.equal(((await reply('tools/call', { name }))!.result as { isError: boolean }).isError, true);
+  }
+  for (const ui of [{}, uiHeaders({ name: 'other' }, capabilities)]) {
+    assert.deepEqual((await reply('tools/list', {}, ui))!.result, { tools: [] });
+    assert.deepEqual((await reply('resources/list', {}, ui))!.result, { resources: [] });
+    const blocked = await reply('tools/call', { name: 'ShowArtifact' }, ui);
+    assert.equal((blocked!.result as { isError: boolean }).isError, true);
+  }
+  assert.equal(await previewBridgeReply({ method: 'notifications/initialized' }, headers, '1'), null);
 });
 
 test('The bridge selects a preview only with UI support and accepts earlier desktop bridges', () => {

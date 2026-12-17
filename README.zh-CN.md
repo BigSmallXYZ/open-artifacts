@@ -85,6 +85,7 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 | Agent 应用 | 安装方法 |
 |---|---|
 | [Claude Code](plugins/claude-code/README.md)（CLI、桌面版、IDE） | 运行 `claude plugin marketplace add openartifactsai/open-artifacts-claude-code`，再运行 `claude plugin install open-artifacts@open-artifacts`。 |
+| [Claude Desktop](plugins/claude-code/README.md#claude-desktop)（聊天） | 将 `open-artifacts mcp --harness claude-code` 配置为本地 MCP 服务。只需配置一次，无需安装 Claude Code 插件。 |
 | [Codex](plugins/codex/README.md)（CLI、应用）和 ChatGPT 桌面版 | 运行 `codex plugin marketplace add openartifactsai/open-artifacts-codex`，再到 Plugins 安装 **Open Artifacts**。安装及每次更新后，重启 Codex 并在 `/hooks` 中批准插件的 hooks。 |
 | [Cursor](plugins/cursor/README.md) | 运行 `git clone --depth 1 https://github.com/openartifactsai/open-artifacts-cursor ~/.cursor/plugins/local/open-artifacts`，再运行 **Developer: Reload Window**。 |
 | [GitHub Copilot](plugins/copilot/README.md) CLI | 运行 `copilot plugin marketplace add openartifactsai/open-artifacts-copilot`，再运行 `copilot plugin install open-artifacts@open-artifacts`。 |
@@ -135,8 +136,8 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 hooks。豆包工作的插件只有 skill：它的 agent 用命令行，你发完评论后要告诉它去看。每个应用怎样收到评论、各自测过什么，见 [plugins/README.md](plugins/README.md)。
 
 只有支持 [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps) 的应用才会提供 `ShowArtifact`。
-在 [Codex](plugins/codex/README.md#the-card-in-the-conversation) 和 [GitHub Copilot](plugins/copilot/README.md#github-copilot-desktop-app) 桌面应用里，你可以在只读预览卡中翻看幻灯片或查看交互式柱状图，点 **Open in browser**（在浏览器打开）即可编辑或评论。
-其他允许在对话中嵌入本机页面的应用可直接显示实时编辑器，支持评论和全屏查看。
+在 [Claude Desktop](plugins/claude-code/README.md#claude-desktop)、[Codex Desktop](plugins/codex/README.md#the-card-in-the-conversation) 和 [GitHub Copilot 桌面应用](plugins/copilot/README.md#github-copilot-desktop-app)里，你可以在只读预览卡中翻看幻灯片或查看交互式柱状图。[OpenCode Desktop](plugins/opencode/README.zh-CN.md#在-opencode-desktop-中启用预览卡片可选) 也可手动启用这张卡片。点 **Open in browser**（在浏览器打开）即可编辑或评论。
+[VS Code 本地聊天](plugins/copilot/README.md#vs-code-local-chat)、[Grok Build 经典 IDE](plugins/cursor/README.md#grok-build-3354) 和 [Antigravity](plugins/antigravity/README.md) 可嵌入实时编辑器。
 
 ### 2. 作为 skill 给其他 Agent 用
 

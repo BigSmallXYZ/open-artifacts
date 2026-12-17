@@ -68,6 +68,12 @@ export interface OpenCodeToolEditor {
   remove?(id: string): void;
 }
 
+/** Local MCP servers added by a plugin live only for the duration of its registration. */
+export interface OpenCodeMcpEditor {
+  get(name: string): unknown;
+  set(name: string, config: { type: 'local'; command: string[]; environment: Record<string, string>; codemode: boolean }): void;
+}
+
 /** `tool.hook('execute.after')`: a tool call ended. `input` is what the model sent. */
 export interface OpenCodeToolAfter {
   readonly tool: string;
@@ -285,6 +291,9 @@ export interface OpenCodeRpcRegistration extends OpenCodeRegistration {
 /** The context `setup` is called with: one per location. */
 export interface OpenCodeContext {
   readonly app?: { name?: string; version?: string };
+  /** The options of this plugin's entry in OpenCode's `plugins` list. */
+  readonly options?: Readonly<Record<string, unknown>>;
+  readonly mcp?: { transform: OpenCodeTransform<OpenCodeMcpEditor> };
   /** The folder this instance is for. */
   readonly location: { directory: string };
   readonly tool: {

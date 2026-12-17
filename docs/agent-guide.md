@@ -31,14 +31,18 @@ Check available types silently with `Artifact {action: "list", scope: "types"}` 
 | `ArtifactComments` | `read`, `reply`, `resolve`, `reopen`, `wait` | Read comment threads, reply as the agent, resolve/reopen threads, or block waiting for user comments. |
 | `ShowArtifact` | `{url?}` | Available in apps that declare MCP Apps (`io.modelcontextprotocol/ui`). Pass the artifact's `url` to show it in chat. Omit `url` for the Open Artifacts library. |
 
-Where the app allows it, the card embeds the live page. Antigravity's left sidebar and side-pane `+` menu open
+The card can embed the live page in [VS Code local chat](../plugins/copilot/README.md#vs-code-local-chat),
+[Grok Build's classic IDE](../plugins/cursor/README.md#grok-build-3354) and Antigravity. In Grok Build 3.35.4's
+Agents Window, share `view_url` because only the tool call appears. Antigravity's left sidebar and side-pane `+` menu open
 the same library as DSH and Desktop. Choose a type to create an artifact or a card to open one in place. The home
 icon returns to the library and the title menu offers **Open in browser**. If the host blocks the frame, the card
 offers **Open in browser** and the address to copy.
 
-In the [Codex](../plugins/codex/README.md#the-card-in-the-conversation) and
-[GitHub Copilot](../plugins/copilot/README.md#github-copilot-desktop-app) desktop apps, `ShowArtifact {url}`
-shows a read-only preview. Only the card calls `ArtifactPreview`. Choose **Refresh** to see changes.
+In [Claude Desktop](../plugins/claude-code/README.md#claude-desktop), [Codex Desktop](../plugins/codex/README.md#the-card-in-the-conversation)
+and the [GitHub Copilot desktop app](../plugins/copilot/README.md#github-copilot-desktop-app), `ShowArtifact {url}`
+shows a read-only preview. In [OpenCode Desktop](../plugins/opencode/README.md#optional-preview-cards-in-opencode-desktop),
+enable `experimental.mcp_apps` and the plugin's `options.preview` to use `open_artifacts_ShowArtifact {url}` alongside
+the native tools. Only the card calls `ArtifactPreview`. Choose **Refresh** to see changes.
 
 - **Slides** supports paging with buttons or arrow keys. **Open in browser** opens the current slide.
 - **Data** lets you switch datasets and numeric columns or select a bar to inspect a value. The card checks the
@@ -123,7 +127,7 @@ Artifacts folder. Run the command from the folder you work in.
    - Run `Artifact {action: "call", url, name: "check"}` (for types that support `check`) and fix every reported error.
    - Where visual inspection is helpful and supported, call `Artifact {action: "call", url, name: "snapshot"}` (or `stills` for Motion). A free page and every page-kind type take `args: {width, height, scheme}` (`scheme`: `light` or `dark`), and their snapshot only reads.
 6. **Show the page**
-   - In the Codex and GitHub Copilot desktop apps, **call `ShowArtifact {url}` by default** after creating or updating an artifact when the tool is available. Include `view_url` for editing and comments.
+   - In Claude Desktop, Codex Desktop and the GitHub Copilot desktop app, **call `ShowArtifact {url}` by default** after creating or updating an artifact when the tool is available. In OpenCode Desktop, use `open_artifacts_ShowArtifact {url}` when enabled. Include `view_url` for editing and comments.
    - If the create result already set `open: "after_first_write"`, the host opens the page automatically once you write.
    - Otherwise, once filled (or right after the first playable batch for streaming types like `motion` and `docs`), **open `view_url` in your app's built-in browser by default** whenever one is available. Do this even if a card is visible in chat. The card does not open a browser tab and can scroll out of view during long builds.
    - Without a built-in browser, use `ShowArtifact {url}` if your app displays MCP Apps inline. If no preview appeared, call `Artifact {action: "open", url}` once.
