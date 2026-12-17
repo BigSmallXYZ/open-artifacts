@@ -22,7 +22,7 @@ Teams can share folders and artifacts with sign-in groups, choose where new work
 ### Changed
 
 - Desktop opens external site sign-ins in the system browser ([#172](https://github.com/openartifactsai/open-artifacts/issues/172)).
-- Linking accounts by email now requires a verified address on both accounts.
+- Linking accounts by email now requires a verified address on both accounts. Thanks to [Qedix by Qohere](https://qedix.qohere.ai) ([@qedix](https://github.com/qedix)) for privately reporting this issue.
 
 ### Fixed
 
