@@ -198,6 +198,7 @@
   "Added {1}": "{1} を追加しました",
   "Nothing to undo there any more: {what} changed since.": "そこで取り消せる操作はもうありません。{what} はその後変更されています。",
   "Nothing to redo there any more: {what} changed since.": "そこでやり直せる操作はもうありません。{what} はその後変更されています。",
+  "{count} more": "ほか {count} 件",
   "{names} has changed since, so your earlier edits to it can no longer be undone from here.": "{names} はその後変更されたため、以前の編集はここから取り消せなくなりました。",
   "Removed {1}": "{1} を取り除きました",
   "Deleted {1}": "{1} を削除しました",

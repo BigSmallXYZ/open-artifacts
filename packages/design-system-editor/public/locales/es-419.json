@@ -198,6 +198,7 @@
   "Added {1}": "Se agregó {1}",
   "Nothing to undo there any more: {what} changed since.": "Ya no hay nada que deshacer ahí: {what} cambió desde entonces.",
   "Nothing to redo there any more: {what} changed since.": "Ya no hay nada que rehacer ahí: {what} cambió desde entonces.",
+  "{count} more": "{count} más",
   "{names} has changed since, so your earlier edits to it can no longer be undone from here.": "{names} cambió desde entonces, así que tus ediciones anteriores ya no se pueden deshacer desde aquí.",
   "Removed {1}": "Se quitó {1}",
   "Deleted {1}": "Se eliminó {1}",

@@ -198,6 +198,7 @@
   "Added {1}": "{1} जोड़ा गया",
   "Nothing to undo there any more: {what} changed since.": "वहाँ पूर्ववत करने के लिए अब कुछ नहीं है: {what} तब से बदल गया है।",
   "Nothing to redo there any more: {what} changed since.": "वहाँ फिर से करने के लिए अब कुछ नहीं है: {what} तब से बदल गया है।",
+  "{count} more": "{count} और",
   "{names} has changed since, so your earlier edits to it can no longer be undone from here.": "{names} तब से बदल गया है, इसलिए इसमें किए गए आपके पिछले बदलाव अब यहाँ से पूर्ववत नहीं किए जा सकते।",
   "Removed {1}": "{1} हटाया गया",
   "Deleted {1}": "{1} मिटाया गया",

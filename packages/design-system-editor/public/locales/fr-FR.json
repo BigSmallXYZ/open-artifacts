@@ -198,6 +198,7 @@
   "Added {1}": "Ajout de {1}",
   "Nothing to undo there any more: {what} changed since.": "Plus rien à annuler ici : {what} a changé depuis.",
   "Nothing to redo there any more: {what} changed since.": "Plus rien à rétablir ici : {what} a changé depuis.",
+  "{count} more": "{count} de plus",
   "{names} has changed since, so your earlier edits to it can no longer be undone from here.": "{names} a changé depuis, vos modifications précédentes ne peuvent donc plus être annulées ici.",
   "Removed {1}": "Retrait de {1}",
   "Deleted {1}": "Suppression de {1}",

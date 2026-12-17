@@ -198,6 +198,7 @@
   "Added {1}": "{1} ditambahkan",
   "Nothing to undo there any more: {what} changed since.": "Tidak ada lagi yang bisa diurungkan di sana: {what} sudah berubah sejak itu.",
   "Nothing to redo there any more: {what} changed since.": "Tidak ada lagi yang bisa diulangi di sana: {what} sudah berubah sejak itu.",
+  "{count} more": "{count} lainnya",
   "{names} has changed since, so your earlier edits to it can no longer be undone from here.": "{names} sudah berubah sejak itu, jadi edit Anda sebelumnya tidak bisa lagi diurungkan dari sini.",
   "Removed {1}": "{1} disingkirkan",
   "Deleted {1}": "{1} dihapus",

@@ -198,6 +198,7 @@
   "Added {1}": "{1} hinzugefügt",
   "Nothing to undo there any more: {what} changed since.": "Dort gibt es nichts mehr rückgängig zu machen: {what} wurde inzwischen geändert.",
   "Nothing to redo there any more: {what} changed since.": "Dort gibt es nichts mehr zu wiederholen: {what} wurde inzwischen geändert.",
+  "{count} more": "{count} weitere",
   "{names} has changed since, so your earlier edits to it can no longer be undone from here.": "{names} wurde inzwischen geändert, deshalb lassen sich deine früheren Änderungen daran hier nicht mehr rückgängig machen.",
   "Removed {1}": "{1} entfernt",
   "Deleted {1}": "{1} gelöscht",

@@ -5,6 +5,7 @@ import { announce } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { useFiles } from '../state/files.ts';
 import { keepFocusThroughStep } from '../lib/history-focus.ts';
+import { fileNames } from '../lib/file-names.ts';
 
 /** `Added {name}`, read out to screen readers. */
 export function announceAdded(name: string): void {
@@ -24,12 +25,6 @@ export function stepHistory(redo: boolean): void {
       type: 'warning',
     });
   }
-}
-
-/** Files by their names, in a list: `a.svg`, `a.svg and b.svg`, `a.svg, b.svg and c.svg`. */
-export function fileNames(paths: readonly string[]): string {
-  const names = paths.map((path) => path.slice(path.lastIndexOf('/') + 1));
-  return new Intl.ListFormat(document.documentElement.lang || undefined, { type: 'conjunction' }).format(names);
 }
 
 /** The viewer took another version of a file: the edits to it before then leave the undo history, and the toast says so. */

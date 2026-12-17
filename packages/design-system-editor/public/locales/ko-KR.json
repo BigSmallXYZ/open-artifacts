@@ -198,6 +198,7 @@
   "Added {1}": "{1} 추가됨",
   "Nothing to undo there any more: {what} changed since.": "더 이상 실행 취소할 내용이 없습니다. {what}이(가) 그 후 변경되었습니다.",
   "Nothing to redo there any more: {what} changed since.": "더 이상 다시 실행할 내용이 없습니다. {what}이(가) 그 후 변경되었습니다.",
+  "{count} more": "외 {count}개",
   "{names} has changed since, so your earlier edits to it can no longer be undone from here.": "{names}이(가) 그 후 변경되어 이전 편집을 여기서 더 이상 실행 취소할 수 없습니다.",
   "Removed {1}": "{1} 제거됨",
   "Deleted {1}": "{1} 삭제됨",
