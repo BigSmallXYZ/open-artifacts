@@ -6,7 +6,7 @@
  */
 
 import { videoFlags } from '../host/flags.ts';
-import type { MouseEvent, PointerEvent } from 'react';
+import type { PointerEvent } from 'react';
 import { create } from 'zustand';
 import { seekTo } from '../engine/actions.ts';
 import { pickScene } from './scene-pick.ts';
@@ -44,34 +44,30 @@ export const draggableScene = (span: PartSpan, writable: boolean): boolean => vi
 /** Controls on or over the card keep their own presses: its menu button, its ends, and anything drawn from it elsewhere. */
 const CARD_CONTROLS = 'button, input, a, [role="slider"], [role="menu"], [role="menuitem"], [role="dialog"]';
 
-/** The press landed on the card itself, not on a control in it or on something it renders elsewhere (a menu). */
-function pressedOnCard(event: PointerEvent<HTMLDivElement> | MouseEvent<HTMLDivElement>): boolean {
+/**
+ * The press landed on the element listening itself, not on a control in it (`own`: one that does not count) or on
+ * something it renders elsewhere (a menu).
+ */
+export function pressedOnSurface(event: PointerEvent<HTMLElement>, own: Element | null = null): boolean {
   const target = event.target;
   if (!(target instanceof Element) || !event.currentTarget.contains(target)) return false;
   const control = target.closest(CARD_CONTROLS);
-  return control === null || !event.currentTarget.contains(control) || control === event.currentTarget;
+  return control === null || control === own || !event.currentTarget.contains(control) || control === event.currentTarget;
 }
 
 /** Goes to the point of the scene that was pressed, and picks the scene. */
 function seekAndPick(span: PartSpan, x: number, card: HTMLElement): void {
   seekTo(span.start + shareAcross(x, card.getBoundingClientRect()) * span.dur);
-  pickScene(span.key ?? `#${span.index}`);
+  pickSpan(span);
 }
 
-/** A card that can't be dragged: a click goes to that point of the scene and picks it. */
-export function sceneClickHandlers(span: PartSpan) {
-  return {
-    onClick(event: MouseEvent<HTMLDivElement>): void {
-      if (event.button !== 0 || !pressedOnCard(event)) return;
-      seekAndPick(span, event.clientX, event.currentTarget);
-    },
-  };
-}
+/** Picks the scene of a card. */
+export const pickSpan = (span: PartSpan): void => pickScene(span.key ?? `#${span.index}`);
 
 export function sceneDragHandlers(span: PartSpan, context: LaneContext) {
   return {
     onPointerDown(event: PointerEvent<HTMLDivElement>): void {
-      if (event.button !== 0 || span.key === null || !pressedOnCard(event)) return;
+      if (event.button !== 0 || span.key === null || !pressedOnSurface(event)) return;
       event.currentTarget.setPointerCapture(event.pointerId);
       const bottom = mayMoveToOwnRow(span.index) ? event.currentTarget.getBoundingClientRect().bottom : null;
       useSceneDrag.setState({ drag: { from: span.index, key: span.key, pointer: event.pointerId, x0: event.clientX, dx: 0, to: span.index, moving: false, bottom, ownRow: false } });

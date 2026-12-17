@@ -111,8 +111,11 @@ export const SHAPE_SETTINGS = { label: defaults.ratios, afterExport: defaults.ra
 /** Versions of a film: how many it may have, the first counted (2 to 32), and how many copies "Ask the agent for variations" makes (1 to 3). */
 export const VERSION_SETTINGS = { most: 8, variations: 3 } as const;
 
-/** How the scene cards show a scene: a picture of it, or only its name. */
-export type SceneCardLook = 'thumbs' | 'names';
+/**
+ * How the scene cards show a scene: `beside`, a small picture next to its name and length (the picture goes over the name,
+ * then away, as the cards get narrow); `thumbs`, a filmstrip of pictures over the name, with a ruler.
+ */
+export type SceneCardLook = 'beside' | 'thumbs';
 
 export interface TimelineSettings {
   /** Rows under the scene cards (entrances, and whatever else registers one), on one shared zoom and scroll. */
@@ -132,7 +135,7 @@ export interface TimelineSettings {
 export const TIMELINE_SETTINGS: TimelineSettings = {
   rows: defaults.timelineRows,
   move: defaults.moveScenes,
-  cards: 'names',
+  cards: 'beside',
   strip: defaults.timelineRows,
   stripPx: 160,
   stripPxRange: [80, 360],
@@ -142,7 +145,7 @@ export const TIMELINE_SETTINGS: TimelineSettings = {
 
 export interface ToolbarSettings {
   /**
-   * Give editing tools their own bar. With scene names it goes below the timeline and playback stays on top.
+   * Give editing tools their own bar. With small scene cards it goes below the timeline and playback stays on top.
    * With a filmstrip the tools and playback both sit above the timeline.
    */
   floating: boolean;

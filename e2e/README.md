@@ -352,6 +352,15 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - At 1200px two bars float on top. Playback holds Play, Back to the start and Loop, a divider, then the time (and Mute, for a film with sound); Actions ends with Export, Full screen, More and Properties. Neither has a shape menu or a Comments button (comments sit in the Shell's header).
 - At 340px the two join into one bar at the bottom, with Properties in it.
 
+**Motion: the scene cards as the playhead's track, and comment pins over them** (`motion.test.mjs`, "scene cards and timeline pins", the 5 s playback film at 1200×800, Chrome only)
+
+- One slider, **Playhead**, lies on the cards and no scrub track sits over them. A press at 80% goes to 0:04 and marks the Outro card, a drag to 30% takes the film to 0:01.5 with the line under the pointer, and a resting pointer shows a line at its moment without moving the film. With no comments no room is kept for pins.
+- A drag from 30% to 60% runs a bar over the cards from 0:01.5 to 0:03 with the playhead at the pointer, and the preview says the stretch. On release **Comment on 0:01.5–0:03.0** and **Loop** stand over its middle; Escape, or a step of the playhead, takes them away, and a drag of 2 px offers nothing. Two clicks offer what lies between them, and **Loop** plays it over and over.
+- **Comment on…** opens the composer right of the stretch's middle, over the cards. The thread opens beside its pin, level with the pin's foot, from the pin and from a press on the cards inside the stretch, with the playhead at the stretch's start.
+- Focus on the playhead and on a scene's button keeps the page up (before the fix a hook behind a condition crashed it), and the arrow keys move the film.
+- A comment at 0:01 has a stem there and a pin over the cards with its author's initial and no number; one on 0:03.5–0:04.5 has a bar along that stretch and its pin at the middle. A press on a pin goes to the moment and opens the thread.
+- Six comments within 50 ms show three pins and **+3**, with all six stems. **+3** opens the group with the row to itself, and Escape closes it.
+
 **Motion: an export's sound, how far it has come and its cancel** (`motion.test.mjs`, three cases in "band" that render from the audio package itself, and the "says how far the sound has come" case in "current format", Chrome only)
 
 - A 30 s score under a loudness target with a line said over it renders in two passes (the score alone, measured, then the film), telling how far it has come from 0 to 1 at each stretch's stop, the measure as the first half and the film as the second. Before the fix it said nothing until the sound was made.

@@ -2825,6 +2825,225 @@ kit.scene("${id}", {
   });
 });
 
+/**
+ * The scene cards are the playhead's track: no scrub track of its own sits over them, a press or a drag on a card moves
+ * the film, and the pointer shows the moment under it. Comments stand over the cards as pins, with a stem at a moment
+ * and a bar along a stretch, and a crowd of them is gathered behind "+N".
+ */
+describe(`${TYPE} scene cards and timeline pins`, { skip: skip() || (browserSkip && 'no Chrome') }, () => {
+  let run, publicUrl, url, browser, page;
+  const fixture = path.join(repoRoot, 'test-artifacts', 'motion', 'playback');
+  const READY = `document.querySelector('[data-scene-button]') && document.querySelector('[role="slider"][aria-label="Playhead"]')`;
+  const at = (ms) => `animation-v1:nth-of-type(1) > at-${ms}ms:nth-of-type(1) > x5000-y5000:nth-of-type(1)`;
+  const stretch = (from, to) => `animation-v1:nth-of-type(1) > at-${from}ms:nth-of-type(1) > to-${to}ms:nth-of-type(1)`;
+  const box = (selector) => page.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
+  // The slider speaks whole seconds, so the moment is read off its line.
+  const SECONDS = `(() => {
+    const rail = document.querySelector('[role="slider"][aria-label="Playhead"]').getBoundingClientRect();
+    const line = document.querySelector('[data-playhead]').getBoundingClientRect();
+    return ((line.x + line.width / 2 - rail.x) / rail.width) * 5;
+  })()`;
+  const time = () => page.evaluate(SECONDS);
+  const near = (seconds) => `Math.abs(${SECONDS} - ${seconds}) < 0.06`;
+  const IN_LAYERS = (pick) => `[...document.querySelectorAll('[data-comment-layer]')].map((layer) => layer.shadowRoot ?? layer).flatMap((root) => [...root.querySelectorAll('*')]).${pick}`;
+  const comment = async (anchor, text) => {
+    const answer = await fetch(new URL('_api/comments/create', publicUrl), { method: 'POST', headers: { 'content-type': 'application/json', origin: new URL(publicUrl).origin }, body: JSON.stringify({ input: { anchor, label: 'Film', text } }) });
+    assert.equal(answer.status, 200, await answer.text());
+  };
+  const reopen = async () => {
+    await page?.close();
+    page = await browser.load(url, { ready: READY });
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await page.waitFor(`document.querySelector('[role="slider"][aria-label="Playhead"]').getBoundingClientRect().width > 1000`, 10_000));
+  };
+
+  before(async () => {
+    const { dir } = install(typePath(TYPE), TYPE);
+    run = cli(dir, { HOME: tmpDir('motion-cards-home'), OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('motion-cards-state'), OPEN_ARTIFACTS_USER: 'E2E' });
+    const root = path.join(tmpDir('motion-cards-film'), 'film');
+    fs.cpSync(fixture, root, { recursive: true });
+    ({ url: publicUrl } = await run.json(['open', root, '--type', TYPE, '--json']));
+    url = new URL('index.html', publicUrl).href;
+    // With `moveScenes` on, a drag on a card moves its scene instead.
+    browser = await launchBrowser({ initialStorage: { 'open-artifacts.video.flags': JSON.stringify({ ...tools, moveScenes: false }) } });
+  });
+
+  after(async () => {
+    await browser?.close();
+    await run?.run(['stop']).catch(() => {});
+    removeTmp();
+  });
+
+  it('moves the playhead by a press and a drag on the scene cards, with no scrub track over them', T, async () => {
+    await reopen();
+    const rail = await box('[role="slider"][aria-label="Playhead"]');
+    const cards = await page.evaluate(`[...document.querySelectorAll('[data-scene-button]')].map((card) => { const r = card.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })`);
+    assert.equal(await page.evaluate(`document.querySelectorAll('[role="slider"][aria-label="Playhead"]').length`), 1);
+    assert.equal(cards.length, 2);
+    for (const card of cards) assert.ok(card.top >= rail.y - 1 && card.bottom <= rail.y + rail.height + 1, `the slider lies on the cards: ${JSON.stringify({ rail, card })}`);
+    assert.equal(await page.evaluate(`document.querySelector('[data-comment-lane]')`), null, 'no room is kept for comments there are none of');
+
+    const y = rail.y + rail.height * 0.75;
+    await page.click(rail.x + rail.width * 0.8, y);
+    assert.ok(await page.waitFor(near(4), 5_000), `a press goes to its moment: ${await time()}`);
+    assert.ok(await page.waitFor(`document.querySelectorAll('[data-now]').length === 1 && /Outro/.test(document.querySelector('[data-now]').textContent)`, 5_000), 'the card at the playhead is marked');
+    await page.dragMouse([rail.x + rail.width * 0.8, y], [rail.x + rail.width * 0.3, y]);
+    assert.ok(await page.waitFor(near(1.5), 5_000), `a drag takes the playhead along: ${await time()}`);
+
+    await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rail.x + rail.width * 0.7, y });
+    await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rail.x + rail.width * 0.5, y });
+    assert.ok(await page.waitFor(`document.querySelector('[data-hover-line]')`, 5_000), 'the pointer shows the moment under it');
+    assert.ok(await page.waitFor(near(1.5), 1_000), 'without moving the film');
+    assert.deepEqual(page.problems.filter((p) => !p.includes('/favicon.ico')), []);
+  });
+
+  // 2026-12-17: the first pick of a scene from the keyboard or a script crashed the page (a hook behind a condition).
+  it('takes the arrow keys on the playhead, and keeps the page up when the focus comes to it', T, async () => {
+    await reopen();
+    await page.evaluate(`document.querySelector('[role="slider"][aria-label="Playhead"]').focus()`);
+    const before = await time();
+    await page.press('ArrowRight');
+    assert.ok(await page.waitFor(`${SECONDS} > ${before} + 0.01`, 5_000));
+    await page.evaluate(`document.querySelector('[data-scene-button]').focus()`);
+    await page.press('Enter');
+    assert.ok(await page.waitFor(`document.querySelectorAll('[data-scene-button]').length === 2`, 5_000), 'the cards are still there');
+    assert.deepEqual(page.problems.filter((p) => !p.includes('/favicon.ico')), []);
+  });
+
+  /** The page has read the comments: from then on a drag can select a stretch. */
+  const commentsRead = () => page.waitFor(`performance.getEntriesByType('resource').some((entry) => /_api\\/comments(\\?|$)/.test(entry.name) && entry.responseEnd > 0 && performance.now() - entry.responseEnd > 300)`, 15_000);
+
+  it('selects a stretch by a drag on the cards, and offers to comment on it or loop it', T, async () => {
+    await reopen();
+    assert.ok(await commentsRead());
+    const rail = await box('[role="slider"][aria-label="Playhead"]');
+    const y = rail.y + rail.height * 0.75;
+    const mouse = (type, share, buttons = 1) => page.cdp('Input.dispatchMouseEvent', { type, x: rail.x + rail.width * share, y, button: buttons || type === 'mouseReleased' ? 'left' : 'none', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+    const spot = (seconds) => rail.x + (rail.width * seconds) / 5;
+    const offer = `document.querySelector('[data-stretch-offer]')`;
+    const select = async (from, to) => {
+      await mouse('mousePressed', from);
+      for (const share of [(from + to) / 2, to]) await mouse('mouseMoved', share);
+    };
+    await select(0.3, 0.6);
+    assert.ok(await page.waitFor(`document.querySelector('[data-hover-preview]')?.textContent === '0:01.5–0:03.0'`, 5_000), 'the preview says the stretch');
+    const bar = await box('[data-stretch]');
+    assert.ok(Math.abs(bar.x - spot(1.5)) <= 2 && Math.abs(bar.x + bar.width - spot(3)) <= 2 && bar.y + bar.height <= rail.y + 1, `a bar runs along it, over the cards: ${JSON.stringify(bar)}`);
+    assert.ok(await page.waitFor(near(3), 1_000), 'the playhead follows the pointer');
+    assert.equal(await page.evaluate(offer), null, 'nothing is offered while the button is down');
+    await mouse('mouseReleased', 0.6, 0);
+    assert.ok(await page.waitFor(`${offer}?.textContent === 'Comment on 0:01.5–0:03.0Loop'`, 5_000));
+    assert.ok(await page.waitFor(`!document.querySelector('[data-hover-preview]') && document.querySelector('[data-stretch]')`, 5_000), 'the bar stays, the preview goes');
+    const middle = await box('[data-stretch-offer]');
+    assert.ok(Math.abs(middle.x + middle.width / 2 - spot(2.25)) <= 2 && middle.y + middle.height <= rail.y, `over the stretch's middle: ${JSON.stringify(middle)}`);
+    await page.press('Escape');
+    assert.ok(await page.waitFor(`!${offer} && !document.querySelector('[data-stretch]') && document.activeElement?.getAttribute('aria-label') === 'Playhead'`, 5_000), 'Escape lets it go');
+
+    // An offer stands for where the playhead rests: a step on takes it away. A hair of a drag is only a press.
+    await select(0.3, 0.6);
+    await mouse('mouseReleased', 0.6, 0);
+    assert.ok(await page.waitFor(offer, 5_000));
+    await page.evaluate(`document.querySelector('[role="slider"][aria-label="Playhead"]').focus()`);
+    await page.press('ArrowLeft');
+    assert.ok(await page.waitFor(`!${offer}`, 5_000));
+    await mouse('mousePressed', 0.2);
+    await mouse('mouseMoved', 0.202);
+    await mouse('mouseReleased', 0.202, 0);
+    assert.equal(await page.evaluate(`${offer} || document.querySelector('[data-stretch]')`), null);
+
+    // Two clicks one after the other select what lies between them.
+    await page.click(spot(2.8), y);
+    assert.ok(await page.waitFor(`${offer}?.textContent.startsWith('Comment on 0:01.0')`, 5_000));
+    await page.evaluate(`[...document.querySelectorAll('[data-stretch-offer] button')][1].click()`);
+    assert.ok(await page.waitFor(`!${offer} && document.querySelector('[data-loop-span]') && document.querySelector('button[aria-label="Pause"]')`, 5_000), 'Loop plays the stretch over and over');
+    assert.deepEqual(page.problems.filter((p) => !p.includes('/favicon.ico')), []);
+  });
+
+  it('writes a comment on the stretch beside its pin over the cards, and opens it there again', T, async () => {
+    await reopen();
+    assert.ok(await commentsRead());
+    const rail = await box('[role="slider"][aria-label="Playhead"]');
+    const y = rail.y + rail.height * 0.75;
+    const card = async (what) => {
+      const find = `${IN_LAYERS(`find((e) => e.matches('[data-comment-card]'))`)}`;
+      assert.ok(await page.waitFor(`${find}?.getBoundingClientRect().height > 40 && getComputedStyle(${find}).opacity === '1'`, 5_000), what);
+      return page.evaluate(`(() => { const r = ${find}.getBoundingClientRect(); return { x: r.x, bottom: r.bottom }; })()`);
+    };
+    await page.dragMouse([rail.x + rail.width * 0.2, y], [rail.x + rail.width * 0.6, y]);
+    assert.ok(await page.waitFor(`document.activeElement?.closest('[data-stretch-offer]')`, 5_000), 'the first button has the focus');
+    await page.press('Enter');
+    const composer = await card('the composer opens');
+    assert.ok(composer.x > rail.x + rail.width * 0.4 && composer.x < rail.x + rail.width * 0.4 + 60, `right of the stretch's middle: ${JSON.stringify(composer)}`);
+    assert.ok(composer.bottom <= rail.y, 'over the cards');
+    assert.ok(await page.waitFor(`document.querySelector('[data-stretch]')`, 1_000), 'the bar stays while the comment is written');
+    await page.cdp('Input.insertText', { text: 'Hold this longer' });
+    await page.press('Enter');
+    assert.ok(await page.waitFor(`document.querySelectorAll('[data-timeline-pin]').length === 1 && document.querySelector('[data-comment-bar]')`, 10_000), 'it has a pin and a bar');
+
+    await reopen();
+    assert.ok(await page.waitFor(`document.querySelector('[data-timeline-pin]')`, 15_000));
+    const cards = await box('[role="slider"][aria-label="Playhead"]');
+    const pin = await box('[data-timeline-pin]');
+    await page.click(pin.x + pin.width / 2, pin.y + pin.height / 2);
+    const thread = await card('the thread opens');
+    assert.ok(thread.x >= pin.x + pin.width && thread.x <= pin.x + pin.width + 16 && Math.abs(thread.bottom - (pin.y + pin.height)) <= 4, `beside its pin, level with its foot: ${JSON.stringify({ thread, pin })}`);
+    assert.ok(await page.waitFor(near(1), 5_000), 'the playhead goes to where the stretch starts');
+
+    // A press on the cards inside the stretch opens it as well.
+    await reopen();
+    assert.ok(await page.waitFor(`document.querySelector('[data-comment-bar]')`, 15_000));
+    await page.click(cards.x + cards.width * 0.4, cards.y + cards.height * 0.75);
+    await card('the thread opens from the cards');
+    assert.deepEqual(page.problems.filter((p) => !p.includes('/favicon.ico')), []);
+    const { threads } = await (await fetch(new URL('_api/comments', publicUrl))).json();
+    assert.equal(threads.length, 1);
+    const answer = await fetch(new URL('_api/comments/remove', publicUrl), { method: 'POST', headers: { 'content-type': 'application/json', origin: new URL(publicUrl).origin }, body: JSON.stringify({ threadId: threads[0].id }) });
+    assert.equal(answer.status, 200, await answer.text());
+  });
+
+  it('stands a pin over the cards for each comment, tied to its moment or its stretch, and a press on it opens the thread', T, async () => {
+    await comment(at(1000), 'At one second');
+    await comment(stretch(3500, 4500), 'This stretch');
+    await reopen();
+    assert.ok(await page.waitFor(`document.querySelectorAll('[data-timeline-pin]').length === 2`, 15_000));
+    const rail = await box('[role="slider"][aria-label="Playhead"]');
+    const stem = await box('[data-comment-stem]');
+    const bar = await box('[data-comment-bar]');
+    const pins = await page.evaluate(`[...document.querySelectorAll('[data-timeline-pin]')].map((pin) => { const r = pin.getBoundingClientRect(); return { x: r.x, bottom: r.bottom, text: pin.textContent }; })`);
+    const spot = (seconds) => rail.x + (rail.width * seconds) / 5;
+    assert.ok(Math.abs(stem.x + stem.width / 2 - spot(1)) <= 2, `the stem stands at 0:01: ${JSON.stringify(stem)}`);
+    assert.ok(Math.abs(bar.x - spot(3.5)) <= 2 && Math.abs(bar.x + bar.width - spot(4.5)) <= 2, `the bar runs along the stretch: ${JSON.stringify(bar)}`);
+    assert.ok(Math.abs(pins[0].x - spot(1)) <= 4 && Math.abs(pins[1].x - spot(4)) <= 4, `a pin at each, the stretch's at its middle: ${JSON.stringify(pins)}`);
+    for (const pin of pins) {
+      assert.ok(pin.bottom <= rail.y, 'over the cards');
+      assert.equal(pin.text.trim(), 'E', 'with the author\'s initial and no number');
+    }
+    const first = await box('[data-timeline-pin]');
+    await page.click(first.x + first.width / 2, first.y + first.height / 2);
+    assert.ok(await page.waitFor(near(1), 5_000), `the film goes to the comment: ${await time()}`);
+    assert.ok(await page.waitFor(IN_LAYERS(`some((e) => e.textContent === 'At one second')`), 5_000), 'and its thread opens');
+    assert.ok(await page.waitFor(`document.querySelector('[data-timeline-pin]').getAttribute('aria-expanded') === 'true'`, 5_000));
+    assert.deepEqual(page.problems.filter((p) => !p.includes('/favicon.ico')), []);
+  });
+
+  it('gathers crowded pins behind a "+N" that shows them all, and closes with Escape', T, async () => {
+    for (let n = 1; n <= 5; n++) await comment(at(1000 + n * 10), `Crowd ${n}`);
+    await reopen();
+    const more = `document.querySelector('[data-video-comment-more]')`;
+    assert.ok(await page.waitFor(more, 15_000), 'the crowd is gathered');
+    assert.equal(await page.evaluate(`${more}.textContent`), '+3');
+    assert.equal(await page.evaluate(`document.querySelectorAll('[data-timeline-pin]').length`), 4, 'three of the crowd and the stretch');
+    assert.equal(await page.evaluate(`document.querySelectorAll('[data-comment-stem]').length`), 6, 'every comment keeps its stem');
+    const button = await box('[data-video-comment-more]');
+    await page.click(button.x + button.width / 2, button.y + button.height / 2);
+    assert.ok(await page.waitFor(`document.querySelectorAll('[data-timeline-pin]').length === 6 && ${more}.getAttribute('aria-expanded') === 'true'`, 5_000), 'the group opens with the row to itself');
+    await page.evaluate(`${more}.focus()`);
+    await page.press('Escape');
+    assert.ok(await page.waitFor(`${more}?.textContent === '+3'`, 5_000), 'Escape closes it');
+    assert.deepEqual(page.problems.filter((p) => !p.includes('/favicon.ico')), []);
+  });
+});
+
 describe(`${TYPE} comment pins`, { skip: skip() || (browserSkip && 'no Chrome') }, () => {
   let run, publicUrl, url, browser, page;
   const fixture = path.join(repoRoot, 'test-artifacts', 'motion', 'playback');

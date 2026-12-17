@@ -686,6 +686,11 @@ function PinButton({
   );
 }
 
+/** The pin of a comment being written, or (`onClick`) of one set aside, for a page that places it itself. */
+export function DraftPin({ pin, onClick }: { pin: PinBox; onClick?(): void }): ReactNode {
+  return onClick === undefined ? <PinButton pin={pin} draft label={uiText('New comment')} /> : <PinButton pin={pin} parked label={uiText('Your draft comment')} onClick={onClick} />;
+}
+
 /** A message's author as the cards name them. */
 function authorName(message: CommentMessage, agent: AgentBadge): string {
   if (message.author.kind === 'agent') return message.author.name || agent.name;

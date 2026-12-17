@@ -8,6 +8,7 @@ export * from './use-export-allowed.tsx';
 export * from './collab/CommentViews.tsx';
 export * from './collab/CommentList.tsx';
 export { AuthorColorContext, useAuthorColor, type AuthorColor } from './collab/author-colors.tsx';
+export { ThreadFace } from './collab/ThreadFace.tsx';
 export { CommentsLayer, InLayer } from './collab/cds/layer.tsx';
 export { AnnotateToolbar, type AnnotateToolbarProps } from './annotate/AnnotateToolbar.tsx';
 export { AnnotateLayer } from './annotate/AnnotateLayer.tsx';

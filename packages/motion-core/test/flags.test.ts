@@ -6,7 +6,7 @@ import { EXPORT_SETTINGS, SCENE_SETTINGS, TIMELINE_SETTINGS, TOOLBAR_SETTINGS } 
 test('a fresh player shows scene names and leaves optional tools off', () => {
   assert.deepEqual(Object.entries(DEFAULT_VIDEO_FLAGS).filter(([, on]) => on).map(([key]) => key), ['midiExport', 'stageSameOrigin']);
   assert.equal(TOOLBAR_SETTINGS.floating, true);
-  assert.equal(TIMELINE_SETTINGS.cards, 'names');
+  assert.equal(TIMELINE_SETTINGS.cards, 'beside');
   assert.equal(TIMELINE_SETTINGS.rows, false);
   assert.equal(SCENE_SETTINGS.flashCheck, true);
   assert.equal(EXPORT_SETTINGS.captions, true);

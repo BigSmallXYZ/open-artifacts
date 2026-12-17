@@ -40,7 +40,7 @@ export function Ruler({ total, width }: { total: number; width: number }): React
           {formatTenthsTime(Math.min(time, total))}
         </span>
       </div>
-      <TimelineMarks total={total} row="ruler" />
+      <TimelineMarks total={total} />
     </div>
   );
 }

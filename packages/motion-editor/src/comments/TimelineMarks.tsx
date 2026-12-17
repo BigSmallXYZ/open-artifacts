@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { COMMENT_TARGET } from '@openartifactsai/editor-kit/react';
-import { cn } from '@openartifactsai/ui';
 import { partIndexAt } from '../layers/stretch.ts';
 import { selectParts, useFilm } from '../stores/film.ts';
 import { formatPlaybackTime } from '../transport/time-format.ts';
@@ -11,11 +10,11 @@ import * as words from './words.ts';
 import { useVersions } from '../versions/store.ts';
 import { shownInView } from './view.ts';
 
-/** Moments closer than this many pixels on the track are gathered. */
+/** Moments closer than this many pixels on the ruler are gathered. */
 const CROWD_PX = 10;
 
-/** The track's width in pixels, as it changes; measured from when the marks' box is put on the page. */
-function useTrackWidth(): [(node: HTMLSpanElement | null) => void, number] {
+/** The ruler's width in pixels, as it changes; measured from when the marks' box is put on the page. */
+function useRulerWidth(): [(node: HTMLSpanElement | null) => void, number] {
   const [node, setNode] = useState<HTMLSpanElement | null>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -47,35 +46,17 @@ export function useShownMarks(total: number): readonly TimelineMark[] {
   }, [available, threads, showResolved, clock, total, view]);
 }
 
-const ROW_CLASSES = {
-  track: { box: 'pointer-events-none absolute inset-0', mark: '-top-1 h-1.5 min-w-1.5', more: '-top-2.5' },
-  ruler: { box: 'pointer-events-none absolute inset-x-0 top-0 h-5', mark: 'top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2', more: 'top-0.5' },
-} as const;
+/** Shows the thread a mark stands for. */
+export function showMarked(id: string): void {
+  const thread = useComments.getState().threads.find((t) => t.id === id);
+  if (thread !== undefined) filmComments.show(thread);
+}
 
-/**
- * Each open thread's mark; a press shows the thread. On the scrub track a moment is a dot and a stretch a bar; on the
- * ruler (the film strip's) every mark is a pin at its start, and the ruler's times step aside for them.
- */
-export function TimelineMarks({ total, row = 'track' }: { total: number; row?: 'track' | 'ruler' }): ReactElement | null {
+/** What a mark's button says: the thread's number, its moment (and scene) or stretch, and whether it is resolved. */
+export function useMarkLabel(total: number, ordered: readonly TimelineMark[]): (mark: TimelineMark) => string {
   const threads = useComments((s) => s.threads);
-  const active = useComments((s) => s.active);
-  const ordered = useShownMarks(total);
   const parts = useFilm(selectParts);
-  const [ref, width] = useTrackWidth();
-  const [pages, setPages] = useState<ReadonlyMap<string, number>>(new Map());
-  const classes = ROW_CLASSES[row];
-  const pin = row === 'ruler';
-  const groups = useMemo(
-    () => groupMarks(ordered.map((mark) => ({ id: mark.id, x: mark.from * width, range: mark.to !== null })), CROWD_PX, pages),
-    [ordered, width, pages],
-  );
-  if (ordered.length === 0) return null;
-  const show = (id: string): void => {
-    const thread = useComments.getState().threads.find((t) => t.id === id);
-    if (thread !== undefined) filmComments.show(thread);
-  };
-  const turn = (group: MarkGroup, page: number): void => setPages((known) => new Map(known).set(group.key, page));
-  const label = (mark: TimelineMark): string => {
+  return (mark) => {
     const thread = threads.find((t) => t.id === mark.id);
     // The thread's own number, as its pin and the list show it.
     const number = thread?.n ?? ordered.indexOf(mark) + 1;
@@ -88,8 +69,26 @@ export function TimelineMarks({ total, row = 'track' }: { total: number; row?: '
     const drawn = (thread !== undefined && filmComments.annotate?.annotationOf(thread) != null) || (anchor !== null && anchor.kind === 'point' && anchor.ink !== undefined);
     return words.commentNumberAt(number, formatPlaybackTime(at), part >= 0 ? (parts[part]?.label ?? '') : '', resolved, drawn);
   };
+}
+
+/**
+ * The comments on the filmstrip's ruler: a dot at each thread's start, whose times step aside for them; a press shows
+ * the thread. Without the filmstrip they are pins over the scene cards (`CommentLane.tsx`).
+ */
+export function TimelineMarks({ total }: { total: number }): ReactElement | null {
+  const active = useComments((s) => s.active);
+  const ordered = useShownMarks(total);
+  const label = useMarkLabel(total, ordered);
+  const [ref, width] = useRulerWidth();
+  const [pages, setPages] = useState<ReadonlyMap<string, number>>(new Map());
+  const groups = useMemo(
+    () => groupMarks(ordered.map((mark) => ({ id: mark.id, x: mark.from * width, range: mark.to !== null })), CROWD_PX, pages),
+    [ordered, width, pages],
+  );
+  if (ordered.length === 0) return null;
+  const turn = (group: MarkGroup, page: number): void => setPages((known) => new Map(known).set(group.key, page));
   return (
-    <span ref={ref} className={classes.box} data-video-comment-marks={row}>
+    <span ref={ref} className="pointer-events-none absolute inset-x-0 top-0 h-5" data-video-comment-marks="ruler">
       {groups.map((group) => {
         const hidden = hiddenCount(group);
         const last = ordered.find((mark) => mark.id === group.shown[group.shown.length - 1]);
@@ -105,10 +104,10 @@ export function TimelineMarks({ total, row = 'track' }: { total: number; row?: '
                   type="button"
                   aria-label={label(mark)}
                   data-active={mark.id === active ? '' : undefined}
-                  className={cn('pointer-events-auto absolute rounded-full opacity-80 hover:opacity-100 data-[active]:opacity-100', classes.mark)}
-                  style={{ backgroundColor: COMMENT_TARGET, left: `${mark.from * 100}%`, width: mark.to === null || pin ? undefined : `${Math.max(0, mark.to - mark.from) * 100}%` }}
+                  className="pointer-events-auto absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-80 hover:opacity-100 data-[active]:opacity-100"
+                  style={{ backgroundColor: COMMENT_TARGET, left: `${mark.from * 100}%` }}
                   onPointerDown={(event) => event.stopPropagation()}
-                  onClick={() => show(mark.id)}
+                  onClick={() => showMarked(mark.id)}
                 />
               );
             })}
@@ -116,7 +115,7 @@ export function TimelineMarks({ total, row = 'track' }: { total: number; row?: '
               <button
                 type="button"
                 aria-label={group.page === group.pages - 1 ? words.firstCommentsNear(near) : words.moreCommentsNear(hidden, near)}
-                className={cn('pointer-events-auto absolute ml-2 h-4 rounded-full px-1 text-[10px] leading-4 font-medium text-white tabular-nums', classes.more)}
+                className="pointer-events-auto absolute top-0.5 ml-2 h-4 rounded-full px-1 text-[10px] leading-4 font-medium text-white tabular-nums"
                 style={{ backgroundColor: COMMENT_TARGET, left: `${last.from * 100}%` }}
                 data-video-comment-more=""
                 onPointerDown={(event) => event.stopPropagation()}

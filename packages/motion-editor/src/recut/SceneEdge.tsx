@@ -76,7 +76,7 @@ function step(event: KeyboardEvent<HTMLDivElement>, span: PartSpan): void {
   void setSceneLength(span.index, span.dur + by * (event.shiftKey ? 10 : 1) * SCENE_DURATION_STEP);
 }
 
-/** The handle on a scene card's right edge: drag it, or use the arrow keys, to make the scene play longer or shorter. */
+/** The handle in the gap after a scene's card: drag it, or use the arrow keys, to make the scene play longer or shorter. */
 export function SceneEdge({ span, context }: { span: PartSpan; context: LaneContext }): ReactElement | null {
   const playing = usePlayback((s) => s.playing);
   const readOnly = useWorking((s) => !editingShown(s));
@@ -107,7 +107,7 @@ export function SceneEdge({ span, context }: { span: PartSpan; context: LaneCont
         aria-disabled={playing || undefined}
         title={words.DRAG_LENGTH}
         className={cn(
-          'group absolute top-0 -right-1.5 bottom-0 z-10 flex w-3 justify-center outline-none',
+          'group absolute top-0 -right-[3px] bottom-0 z-10 flex w-3 justify-center outline-none',
           playing ? 'pointer-events-none' : 'cursor-ew-resize',
         )}
         onPointerDown={(event) => {

@@ -1,14 +1,17 @@
 import { builtInName, uiText } from '../i18n/labels.ts';
-import { useLayoutEffect, useRef, useState, type ReactElement, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type PointerEvent } from 'react';
 import { makePointCommentAnchor, makeRangeCommentAnchor, playSeconds, trackName } from '@openartifactsai/motion-core';
 import { pause, seekTo } from '../engine/actions.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { useFilm } from '../stores/film.ts';
+import { useUi } from '../stores/ui.ts';
 import { useVersions } from '../versions/store.ts';
 import { formatTenthsTime } from '../transport/time-format.ts';
 import { timelineMark, filmMomentOf, type VideoAnchor } from './anchor-place.ts';
 import { draftComment, filmComments, useComments, useRangeMark } from './comments.ts';
 import { shownInView } from './view.ts';
+import { useStretch } from '../timeline/stretch.ts';
+import { draggedStretch } from '../timeline/stretch-math.ts';
 
 const tracks = [
   '[data-comment-scenes]',
@@ -79,6 +82,13 @@ function Rows({ total }: { total: number }) {
   const on = useComments((s) => s.on);
   const clock = useFilm((s) => s.clock);
   const view = useVersions((s) => s.view);
+  const selecting = range === null ? null : draggedStretch(range.start, range.end, ((range.end - range.start) / total) * (root.current?.clientWidth ?? 0));
+  const from = selecting?.from, to = selecting?.to;
+  useEffect(() => {
+    if (from === undefined || to === undefined) return;
+    useStretch.setState({ selecting: { from, to } });
+    return () => useStretch.setState({ selecting: null });
+  }, [from, to]);
   useLayoutEffect(() => {
     const el = root.current,
       parent = el?.parentElement;
@@ -136,6 +146,8 @@ function Rows({ total }: { total: number }) {
     event.preventDefault();
     const at = time(row, event.clientX);
     event.currentTarget.setPointerCapture(event.pointerId);
+    pause();
+    seekTo(at);
     showRange({ row: row.name, start: useRangeMark.getState().from ?? at, end: at });
   };
   const markers = (row: Row, anchor: VideoAnchor, id: string, action?: () => void) => {
@@ -176,7 +188,17 @@ function Rows({ total }: { total: number }) {
                 className="pointer-events-auto absolute inset-0 cursor-crosshair touch-none rounded hover:bg-chrome-accent/10 focus-visible:ring-2"
                 onPointerDown={(e) => begin(e, row)}
                 onPointerMove={(e) => {
-                  if (e.currentTarget.hasPointerCapture(e.pointerId)) showRange((r) => r && { ...r, end: time(row, e.clientX) });
+                  const held = e.currentTarget.hasPointerCapture(e.pointerId);
+                  const t = time(row, e.clientX);
+                  if (held) {
+                    showRange((r) => r && { ...r, end: t });
+                    seekTo(t);
+                  }
+                  // The scenes keep their hover preview under the button.
+                  if (row.name === 'scenes') useUi.setState({ hoverTime: playSeconds(t) });
+                }}
+                onPointerLeave={() => {
+                  if (row.name === 'scenes') useUi.setState({ hoverTime: null });
                 }}
                 onPointerUp={(e) => {
                   if (!range || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
@@ -201,7 +223,8 @@ function Rows({ total }: { total: number }) {
               />
             )}
             {threads.map((thread) =>
-              resolved || thread.status === 'open'
+              // The scenes' comments have their pins and bars over the cards.
+              row.name !== 'scenes' && (resolved || thread.status === 'open')
                 ? markers(row, filmComments.anchorOf(thread), thread.id, () => filmComments.show(thread))
                 : null,
             )}

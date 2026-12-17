@@ -36,6 +36,7 @@ import { focusFrom, focusLater, stageActionLabel, stageKeyHelp, stretchText } fr
 import { formatPlaybackTime } from '../transport/time-format.ts';
 import * as words from './words.ts';
 import { InkMarks } from './InkMarks.tsx';
+import { onTimeline, useScenesUp } from './timeline-place.ts';
 import { inCurrentView, shownInView } from './view.ts';
 import { useVersions } from '../versions/store.ts';
 
@@ -67,6 +68,7 @@ export function CommentLayer(): ReactElement | null {
   const film = useFilmSize();
   const agent = useAgentBadge();
   const view = useVersions((s) => s.view);
+  const scenesUp = useScenesUp((s) => s.up);
   const camera = useMemo(() => (box === null ? NO_CAMERA : stageCamera(box, film)), [box, film]);
   const activeAnchor = useMemo(() => {
     const thread = active === null ? undefined : threads.find((t) => t.id === active);
@@ -75,14 +77,15 @@ export function CommentLayer(): ReactElement | null {
   const place = useCallback(
     (anchor: VideoAnchor): PinPlace | null => {
       const world = pinWorldPoint(anchor, film);
-      if (world === null) return null;
+      // A comment on a stretch, or on a row, has its pin and its card by the scene cards (TimelineCard.tsx).
+      if (world === null || (scenesUp && onTimeline(anchor))) return null;
       const open =
         anchor === draft || anchor === parked?.anchor || anchor === activeAnchor || (activeAnchor !== null && sameAnchor(anchor, activeAnchor));
       if (!open && (!shownInView(anchor, view) || (anchor.kind !== 'film' && anchor.on))) return null;
       if (anchor.kind !== 'film' && anchor.on) return { world: { x: film.width * 0.5, y: film.height * 0.9 }, state: 'ok' };
       return open || anchorShowsAt(anchor, time, clock) ? { world, state: 'ok' } : null;
     },
-    [film, draft, parked, activeAnchor, time, clock, view],
+    [film, draft, parked, activeAnchor, time, clock, view, scenesUp],
   );
   // An open card goes once the playhead leaves its comment's moment, and its pin with it. Until the playhead has been
   // there it stays: opening a thread goes to its moment, and the playhead gets there a moment later.

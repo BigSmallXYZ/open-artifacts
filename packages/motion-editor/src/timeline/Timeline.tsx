@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type RefObject } from 'react';
 import { playSeconds } from '@openartifactsai/motion-core';
 import { announce } from '@openartifactsai/editor-kit';
-import { Tooltip } from '@openartifactsai/ui';
+import { Tooltip, cn } from '@openartifactsai/ui';
 import { pause, play, seekTo } from '../engine/actions.ts';
 import { selectChapters, selectDuration, selectFps, selectParts, useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
@@ -9,13 +9,21 @@ import { useUi } from '../stores/ui.ts';
 import { formatPlaybackTime, spokenPosition } from '../transport/time-format.ts';
 import { KeyLane, useKeyTracks } from '../controls/KeyLane.tsx';
 import { snapScrub, type KeyMark } from '../controls/key-time.ts';
+import { filmComments, useComments, useRangeMark } from '../comments/comments.ts';
+import { useScenesUp } from '../comments/timeline-place.ts';
+import { showMarked } from '../comments/TimelineMarks.tsx';
 import { TrackNotes } from '../comments/TrackNotes.tsx';
-import { TimelineMarks } from '../comments/TimelineMarks.tsx';
+import { CommentLane, STEM_ROOM_PX, useCommentLane } from '../comments/CommentLane.tsx';
 import { LoopSpanBand } from '../review/LoopSpanBand.tsx';
+import { useFoldRoom } from '../recut/Folds.tsx';
 import { useTimelineSeams, type LaneContext } from './lanes.ts';
+import { pickSpan, pressedOnSurface, useSceneDrag } from './SceneDrag.ts';
 import { SceneStrip } from './SceneStrip.tsx';
 import { partSpans, scrubTime, spanAt, timeToX, type PartSpan } from './timeline-math.ts';
 import { hoverPlace, hoverStillTime } from './scene-names.ts';
+import { dropOffer, offerStretch, useStretch } from './stretch.ts';
+import { draggedStretch, sameMoment, stretchBetween, stretchUnder, worthOffering, type Stretch } from './stretch-math.ts';
+import { StretchBar, StretchOffer, stretchTimes } from './StretchViews.tsx';
 import { useStill } from './use-still.ts';
 import { Ruler } from './Ruler.tsx';
 import { CARD_NAME_PX, DRAG_SLOP, STRIP_MIN_PX, clampStripHeight, heightAfterClick, heightAfterKey, setStripHeight, stripDefault, stripMost, useLowStrip, useShownStripHeight, useWindowHeight } from './strip-height.ts';
@@ -141,8 +149,8 @@ function HeightHandle(): ReactElement {
 }
 
 /**
- * Under the player: the scrub track with chapters and comment marks, the scene strip, and the rows under it, all in
- * one window that zooms and scrolls together (see {@link LaneContext}).
+ * Under the player: the scene cards, which are the playhead's track, with the comment pins above them and the rows
+ * under them, all in one window that zooms and scrolls together (see {@link LaneContext}).
  */
 export function Timeline(): ReactElement | null {
   const total = useFilm(selectDuration);
@@ -176,14 +184,12 @@ export function Timeline(): ReactElement | null {
       {total === 0 && !strip && viewWidth > 0 ? <WaitingTrack width={viewWidth} /> : null}
       {total > 0 && viewWidth > 0 ? (
         <div className="relative">
-        <div ref={windowRef} className="overflow-clip" data-timeline-window="">
+        {/* Cut a little outside the window, so the playhead, stems and focus rings at its very ends show whole. */}
+        <div className="-mx-2 overflow-x-clip px-2">
+        <div ref={windowRef} data-timeline-window="">
           <div className="relative flex flex-col gap-1.5" data-timeline-rows="" style={{ width: `${view.zoom * 100}%`, transform: `translateX(${-shift}px)` }}>
             {strip ? <Ruler total={total} width={width} /> : null}
-            <ScrubTrack keys={tracks.rows} total={total} fps={fps} width={width} rail={railRef} marks={!strip} />
-            <div data-comment-scenes="" className="relative">
-              <SceneStrip context={context} />
-              <ScenePresence />
-            </div>
+            <ScenesTrack keys={tracks.rows} context={context} fps={fps} rail={railRef} pins={!strip} />
             {tracks.rows.length ? <KeyLane tracks={tracks} context={context} rail={railRef} /> : null}
             {lanes.map((lane) => (
               <div key={lane.id} className="relative" style={{ height: lane.height }} data-timeline-lane={lane.id}>
@@ -193,7 +199,9 @@ export function Timeline(): ReactElement | null {
             <TrackNotes total={total} />
           </div>
         </div>
+        </div>
         <HoverPreview total={total} width={width} seen={viewWidth} shift={shift} spans={spans} />
+        <StretchOffer x={(t) => timeToX(t, total, width) - shift} seen={viewWidth} onClose={() => railRef.current?.focus({ preventScroll: true })} />
         </div>
       ) : null}
     </div>
@@ -228,100 +236,210 @@ function BlankColumns({ width }: { width: number }): ReactElement {
   );
 }
 
-function ScrubTrack({
-  keys,
-  total,
-  fps,
-  width,
-  rail,
-  marks,
-}: {
-  keys: KeyMark[][];
-  total: number;
-  fps: number;
-  width: number;
-  rail: RefObject<HTMLDivElement | null>;
-  marks: boolean;
-}): ReactElement {
+/** A press that moves less than this is a click. */
+const CLICK_PX = 3;
+
+/** A click on the cards: its moment, where the playhead may rest after it, and the comment it opened. */
+interface Click {
+  at: number;
+  rests: readonly number[];
+  opened: string | null;
+}
+
+/**
+ * The scene cards as the playhead's track: a press on them, or on the line of the playhead, puts the playhead there and
+ * drags it; one that does not move also picks its scene, and opens the comment whose stretch is there. For someone who
+ * can comment, on a paused film, the drag also selects the stretch it goes over, offered to comment on or loop once the
+ * pointer lets go; so do two clicks one after the other. A card that can be moved keeps its own drag, and controls on
+ * the cards their presses. Above them is the room for the comment pins and their stems. A film without scene cards has
+ * a thin line for a track.
+ */
+function ScenesTrack({ keys, context, fps, rail, pins }: { keys: KeyMark[][]; context: LaneContext; fps: number; rail: RefObject<HTMLDivElement | null>; pins: boolean }): ReactElement {
+  const { total, width, spans } = context;
   const time = usePlayback((s) => s.time);
   const chapters = useFilm(selectChapters);
   const parts = useFilm(selectParts);
-  const scrubbing = useRef<{ resume: boolean } | null>(null);
-  const track = rail;
+  const commenting = useComments((s) => s.on);
+  const keyed = useUi((s) => s.playheadKeys);
+  const foldRoom = useFoldRoom();
+  const comments = useCommentLane(total);
+  const scrubbing = useRef<{ resume: boolean; x: number; at: number; moved: boolean; card: boolean; after: Click | null } | null>(null);
+  const clicked = useRef<Click | null>(null);
+  useLayoutEffect(() => {
+    useScenesUp.setState({ up: true });
+    return () => useScenesUp.setState({ up: false });
+  }, []);
   const timeAt = (event: ReactPointerEvent): number => {
-    const rect = track.current?.getBoundingClientRect();
+    const rect = rail.current?.getBoundingClientRect();
     if (!rect) return 0;
-    const time = scrubTime(event.clientX - rect.left, total, rect.width, fps);
-    return event.ctrlKey ? time : snapScrub(keys, time, rect.width / total);
+    const at = scrubTime(event.clientX - rect.left, total, rect.width, fps);
+    return event.ctrlKey ? at : snapScrub(keys, at, rect.width / total);
   };
   const down = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    scrubbing.current = { resume: usePlayback.getState().playing };
-    useUi.setState({ hoverTime: null });
+    if (event.button !== 0 || rail.current === null || !pressedOnSurface(event, rail.current)) return;
+    const target = event.target as Element;
+    if (target.closest('[data-scene-drag]') !== null) return;
+    rail.current.setPointerCapture(event.pointerId);
+    const { playing, time: rested } = usePlayback.getState();
+    const before = clicked.current;
+    clicked.current = null;
+    const at = timeAt(event);
+    // A click before this one starts a stretch, unless the playhead has moved since.
+    const after = before !== null && !playing && before.rests.some((t) => sameMoment(t, rested, fps)) ? before : null;
+    scrubbing.current = { resume: playing, x: event.clientX, at, moved: false, card: target.closest('[data-scene-button]') !== null, after };
+    useUi.setState({ hoverTime: null, playheadKeys: false });
+    dropOffer();
+    useRangeMark.setState({ from: null });
     pause();
-    seekTo(timeAt(event));
+    seekTo(at);
   };
   const move = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    const t = timeAt(event);
-    // While scrubbing the picture itself shows the moment: no preview over it.
-    useUi.setState({ hoverTime: scrubbing.current === null ? playSeconds(t) : null });
-    if (scrubbing.current !== null) seekTo(t);
+    const held = scrubbing.current;
+    if (held !== null) {
+      held.moved ||= Math.abs(event.clientX - held.x) >= CLICK_PX;
+      const at = timeAt(event);
+      seekTo(at);
+      const selecting = selects() ? draggedStretch(held.at, at, event.clientX - held.x) : null;
+      useStretch.setState({ selecting });
+      useUi.setState({ hoverTime: selecting === null ? null : playSeconds(at) });
+      return;
+    }
+    // The moment under the pointer, for the hover preview: none while a button is down (a drag) or outside the cards.
+    const over = event.target instanceof Element && event.currentTarget.contains(event.target) && event.buttons === 0 && useSceneDrag.getState().drag === null;
+    const t = over ? playSeconds(timeAt(event)) : null;
+    if (useUi.getState().hoverTime !== t) useUi.setState({ hoverTime: t });
   };
-  const up = (): void => {
-    const resume = scrubbing.current?.resume ?? false;
+  const up = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const held = scrubbing.current;
+    if (held === null) return;
     scrubbing.current = null;
-    if (resume) play();
+    const { selecting } = useStretch.getState();
+    useStretch.setState({ selecting: null });
+    useUi.setState({ hoverTime: null });
+    const done = event.type === 'pointerup';
+    const now = usePlayback.getState().time;
+    if (held.card && !held.moved && done) {
+      const span = spanAt(spans, now);
+      if (span !== null) pickSpan(span);
+    }
+    if (held.resume) play();
+    if (!done) return;
+    const worth = (span: Stretch): boolean => selects() && worthOffering(span, width / total, useFilm.getState().clock);
+    if (selecting !== null) {
+      if (!held.resume && worth(selecting)) offerStretch(selecting, [now]);
+      return;
+    }
+    if (!held.moved) click(now, held);
   };
-  const spans = partSpans(parts, total, width);
-  const chapter = spanAt(spans, time)?.label ?? chapterAt(chapters, time);
+  /** A press that stayed where it was: the comment there opens, and the stretch since the click before is offered. */
+  const click = (now: number, { after, resume }: { after: Click | null; resume: boolean }): void => {
+    const { threads, active } = useComments.getState();
+    const open = new Set(threads.filter((thread) => thread.status === 'open').map((thread) => thread.id));
+    const under = stretchUnder(comments.marks, now / total, active, open);
+    const since = after === null ? null : stretchBetween(after.at, now);
+    const offer = since !== null && selects() && worthOffering(since, width / total, useFilm.getState().clock) ? since : null;
+    const rests = under === null ? [now] : [now, under.from * total];
+    // The comment the first click of a pair opened is open already: opening it again would move the playhead off this click.
+    const again = under !== null && under.id === after?.opened && under.id === active;
+    if (under !== null && !(offer !== null && again)) showMarked(under.id);
+    if (offer !== null) offerStretch(offer, rests);
+    else if (!resume && selects()) clicked.current = { at: now, rests, opened: under?.id ?? null };
+  };
+  /** Stretches can be selected here: for someone who can comment. */
+  const selects = (): boolean => useComments.getState().available && filmComments.canComment();
+  const bare = spans.length === 0;
+  const chapter = spanAt(partSpans(parts, total, width), time)?.label ?? chapterAt(chapters, time);
   const paged = chapters.length > 0 ? 'chapter' : parts.length > 1 ? 'scene' : null;
+  const pinRow = pins ? comments.pinRow : 0;
+  const room = pinRow + STEM_ROOM_PX + foldRoom;
+  const x = `${(Math.min(time, total) / total) * 100}%`;
   return (
-    <div className="relative pt-1">
+    <div className="relative" style={{ paddingTop: room }}>
+      {pins ? <CommentLane total={total} width={width} height={room} lane={comments} /> : null}
+      <LoopSpanBand total={total} top={pinRow + 3} />
+      <StretchBar total={total} top={pinRow + 3} />
       {paged !== null ? (
         <span id="video-page-keys" hidden>
           {words.pageKeysHint(paged)}
         </span>
       ) : null}
       <div
-        ref={track}
-        role="slider"
-        tabIndex={0}
-        aria-label={words.PLAYHEAD}
-        aria-valuemin={0}
-        aria-valuemax={Math.floor(total)}
-        aria-valuenow={Math.floor(time)}
-        aria-valuetext={spokenPosition(time, total, chapter)}
-        aria-describedby={paged !== null ? 'video-page-keys' : undefined}
-        className="relative h-5 cursor-pointer touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-chrome-accent"
+        data-comment-scenes=""
+        className={cn('relative cursor-pointer touch-none select-none', bare && 'h-5')}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
         onPointerLeave={() => useUi.setState({ hoverTime: null })}
-        onFocus={(event) => useUi.setState({ playheadKeys: event.currentTarget.matches(':focus-visible') })}
-        onBlur={() => useUi.setState({ playheadKeys: false })}
+        onMouseDown={(event) => {
+          // The track takes the focus of a press that scrubs, not the card under it.
+          if (scrubbing.current === null) return;
+          event.preventDefault();
+          rail.current?.focus({ preventScroll: true });
+        }}
       >
-        <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-[var(--vid-track)]">
-          <div className="h-full rounded-full bg-[var(--vid-played)]" style={{ width: `${(Math.min(time, total) / total) * 100}%` }} />
+        <div
+          ref={rail}
+          role="slider"
+          tabIndex={0}
+          aria-label={words.PLAYHEAD}
+          aria-valuemin={0}
+          aria-valuemax={Math.floor(total)}
+          aria-valuenow={Math.floor(time)}
+          aria-valuetext={spokenPosition(time, total, chapter)}
+          aria-describedby={paged !== null ? 'video-page-keys' : undefined}
+          className="absolute inset-0 outline-none"
+          onFocus={(event) => useUi.setState({ playheadKeys: scrubbing.current === null && event.currentTarget.matches(':focus-visible') })}
+          // A press takes the focus without its ring; a key brings it.
+          onKeyDown={() => useUi.setState({ playheadKeys: true })}
+          onBlur={() => useUi.setState({ playheadKeys: false })}
+        >
+          {bare ? <BareTrack chapters={chapters} total={total} played={x} /> : null}
         </div>
-        {chapters.map((mark) => (
-          <span
-            key={`${mark.t}:${mark.label}`}
-            title={mark.label}
-            className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 bg-chrome-muted"
-            style={{ left: `${(mark.t / total) * 100}%` }}
-          />
-        ))}
-        {marks ? <TimelineMarks total={total} /> : null}
-        <LoopSpanBand total={total} />
-        <span
+        <SceneStrip context={context} />
+        <ScenePresence />
+        <HoverLine total={total} />
+        <div
           aria-hidden="true"
-          className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--vid-played)] shadow"
-          style={{ left: `${(Math.min(time, total) / total) * 100}%` }}
-        />
+          data-playhead=""
+          className={cn(
+            'absolute -top-1 -bottom-1 flex w-3 -translate-x-1/2 justify-center',
+            // Over the tracks' comment buttons in comment mode, so the playhead can still be dragged.
+            commenting ? 'z-[13]' : 'z-[8]',
+            keyed && '[&>span]:shadow-[0_0_0_2px_var(--vid-card),0_0_0_4px_var(--vid-played)]',
+          )}
+          style={{ left: x }}
+        >
+          <span className="h-full w-0.5 rounded-full bg-[var(--vid-played)]" />
+        </div>
       </div>
     </div>
+  );
+}
+
+/** Where the pointer is on the cards. */
+function HoverLine({ total }: { total: number }): ReactElement | null {
+  const t = useUi((s) => s.hoverTime);
+  if (t === null) return null;
+  return <span aria-hidden="true" data-hover-line="" className="pointer-events-none absolute inset-y-0 z-[7] -ml-px w-px bg-chrome-fg/35" style={{ left: `${(Math.min(t, total) / total) * 100}%` }} />;
+}
+
+/** The track of a film without scene cards: a thin line, filled as far as it has played, with its chapters. */
+function BareTrack({ chapters, total, played }: { chapters: readonly { t: number; label: string }[]; total: number; played: string }): ReactElement {
+  return (
+    <>
+      <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-[var(--vid-track)]">
+        <div className="h-full rounded-full bg-[var(--vid-played)]" style={{ width: played }} />
+      </div>
+      {chapters.map((mark) => (
+        <span
+          key={`${mark.t}:${mark.label}`}
+          title={mark.label}
+          className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 bg-chrome-muted"
+          style={{ left: `${(mark.t / total) * 100}%` }}
+        />
+      ))}
+    </>
   );
 }
 
@@ -332,16 +450,19 @@ function chapterAt(chapters: readonly { t: number; label: string }[], time: numb
 }
 
 /**
- * The still and the time under the pointer while it is over the scrub track or the scene strip, with the scene (or
- * chapter) it is in. Drawn above the timeline's window, which clips what it holds, within the part in view.
+ * The still and the time under the pointer while it is over the scene cards, with the scene (or
+ * chapter) it is in; while a stretch is being selected, the stretch. Out of the way once it is offered. Drawn above
+ * the timeline's window, which clips what it holds, within the part in view.
  */
 function HoverPreview({ total, width, seen, shift, spans }: { total: number; width: number; seen: number; shift: number; spans: readonly PartSpan[] }): ReactElement | null {
   const t = useUi((s) => s.hoverTime);
+  const selecting = useStretch((s) => s.selecting);
+  const offered = useStretch((s) => s.offered !== null);
   const chapters = useFilm(selectChapters);
   const filmWidth = useFilm((s) => s.meta?.width ?? 1920);
   const filmHeight = useFilm((s) => s.meta?.height ?? 1080);
   const url = useStill(t === null ? null : hoverStillTime(t), PREVIEW_WIDTH);
-  if (t === null) return null;
+  if (t === null || offered) return null;
   const height = Math.round((PREVIEW_WIDTH * filmHeight) / Math.max(1, filmWidth));
   const left = Math.min(Math.max(0, timeToX(t, total, width) - shift - PREVIEW_WIDTH / 2), Math.max(0, seen - PREVIEW_WIDTH));
   const place = hoverPlace(spans, chapters, t);
@@ -350,9 +471,15 @@ function HoverPreview({ total, width, seen, shift, spans }: { total: number; wid
       <div className="bg-[var(--vid-track)]" style={{ height }}>
         {url === null ? null : <img src={url} alt="" draggable={false} className="block h-full w-full object-cover" />}
       </div>
-      <span className="truncate px-1.5 py-0.5 text-center text-[11px] tabular-nums">
-        {place === null ? null : <span className="text-chrome-muted">{place} · </span>}
-        {formatPlaybackTime(t)}
+      <span className="truncate bg-[var(--vid-tip)] px-1.5 py-0.5 text-center text-[11px] tabular-nums text-[var(--vid-tip-fg)]">
+        {selecting !== null ? (
+          stretchTimes(selecting)
+        ) : (
+          <>
+            {place === null ? null : <span className="opacity-70">{place} · </span>}
+            {formatPlaybackTime(t)}
+          </>
+        )}
       </span>
     </div>
   );

@@ -50,7 +50,7 @@ export function SceneMenu({ span, count, open, onOpenChange }: { span: PartSpan;
             aria-label={words.sceneOptions(span.label, number)}
             data-scene-menu={span.index}
             tabIndex={onOpenChange === undefined ? undefined : -1}
-            className="flex size-5 items-center justify-center rounded text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg"
+            className="flex size-[18px] items-center justify-center rounded text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg"
             onPointerDown={(event) => event.stopPropagation()}
           >
             <Ellipsis className="size-3.5" aria-hidden="true" />

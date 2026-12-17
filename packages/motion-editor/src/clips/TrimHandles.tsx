@@ -197,7 +197,7 @@ function TrimHandle({ edge, span, context, clip, range }: { edge: Edge; span: Pa
         data-trim-scene={sceneId}
         className={cn(
           'group absolute top-0 bottom-0 z-10 flex w-3 justify-center outline-none',
-          edge === 'start' ? '-left-1' : '-right-1',
+          edge === 'start' ? '-left-1' : 'right-0.5',
           playing ? 'pointer-events-none' : 'cursor-ew-resize',
         )}
         onPointerDown={onPointerDown}

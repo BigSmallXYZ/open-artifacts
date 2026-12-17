@@ -68,10 +68,10 @@ export function rowsRoom({ player, strip, plain, rem, sound }: { player: number;
 /** The form shown, and the room the laid rows have under it (see {@link rowsRoom}). */
 export const useStripForm = create<{ form: StripForm; rowsRoom: number | null }>()(() => ({ form: 'full', rowsRoom: null }));
 
-/** Name cards need no extra space for a filmstrip, even in a short window. */
+/** Small cards need no extra space for a filmstrip, even in a short window. */
 export function useFloatingTools(): boolean {
   const form = useStripForm((s) => s.form);
-  return TOOLBAR_SETTINGS.floating && (TIMELINE_SETTINGS.cards === 'names' || form !== 'plain');
+  return TOOLBAR_SETTINGS.floating && (TIMELINE_SETTINGS.cards === 'beside' || form !== 'plain');
 }
 
 /** The filmstrip is shown: tall pictures on the cards, the ruler and the height handle. */

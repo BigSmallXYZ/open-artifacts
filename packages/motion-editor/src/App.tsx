@@ -6,6 +6,7 @@ import { FilmAllComments } from './comments/CommentPages.tsx';
 import { useAppPhase } from './app/start.ts';
 import { OPEN_FAILED, OPENING } from './app/words.ts';
 import { useAgentBadge } from './comments/CommentLayer.tsx';
+import { TimelineCard } from './comments/TimelineCard.tsx';
 import { COMMENTS_HINT } from './comments/words.ts';
 import { SidePanel } from './panels/SidePanel.tsx';
 import { EditTools } from './edit-tools/EditTools.tsx';
@@ -84,6 +85,7 @@ function VideoPage(): ReactElement {
         <SpokenLines />
       </main>
       {watching ? null : <SidePanel />}
+      <TimelineCard agent={agent} />
       <FilmAllComments agent={agent} top={8} hint={COMMENTS_HINT} />
       <Announcer />
       <RenameDialog />

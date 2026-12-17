@@ -93,7 +93,7 @@ function useAllFolds(): Fold[] {
   }, [parts, record, clips]);
 }
 
-/** The room (px) the strip leaves above itself for fold tabs: none while there are no folds. */
+/** The room (px) the timeline leaves above the cards for fold tabs: none while there are no folds. */
 export const useFoldRoom = (): number => (useAllFolds().length > 0 ? ROOM_PX : 0);
 
 /**

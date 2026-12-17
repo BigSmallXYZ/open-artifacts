@@ -8,6 +8,8 @@ import { sceneName } from './words.ts';
 
 /** A name gets this much room on its card at least, or it is not shown there. */
 export const NAME_MIN_PX = 28;
+/** With less room than this for both on one line, a small card leaves its length out. */
+export const NAME_AND_LENGTH_PX = 72;
 /** The card's padding around its name line. */
 export const NAME_PAD_PX = 14;
 /** The scene menu's button at the end of the name line, with its gap. */

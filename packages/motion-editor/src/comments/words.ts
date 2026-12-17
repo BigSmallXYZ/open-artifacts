@@ -52,3 +52,4 @@ export const CHIP_R_AGAIN = uiText('R again for one moment');
 export const CHIP_ESC_MOMENT = uiText('Esc goes back to one moment');
 export const CHIP_R_MARKS = uiText('R marks a stretch');
 export const CHIP_P_PICKS = uiText('P picks a spot');
+export const commentOn = (what: string): string => uiText('Comment on {0}', what);
