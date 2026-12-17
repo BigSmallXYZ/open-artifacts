@@ -112,6 +112,8 @@ export interface ArrowGeometry {
   /** Routed through manual bends. */
   bent?: true;
   curve?: ArrowCurve;
+  /** Where the label goes when it was moved off what it would sit on (its top left, and whether on the line). */
+  labelAt?: { x: number; y: number; onLine: boolean };
 }
 
 /* -------------------------------------------------------------------------- */

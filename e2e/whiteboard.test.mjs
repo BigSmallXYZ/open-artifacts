@@ -13,6 +13,17 @@ import { browserOff, fixtures, install, removeTmp, skipFor, tmpDir, typePath } f
 import { assertCardPicture, assertClearStart, assertMarkInHeader, clearDrag, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
+/** Shares the board in `root` with one other person (an editor who joined by link), so it is not its owner's alone. */
+function shareWithSomeone(root) {
+  const link = 'e2e-shared-editor-link-0001';
+  const off = { token: 'e2e-unused-link-token-0001', on: false };
+  fs.writeFileSync(path.join(root, '.sharing.json'), JSON.stringify({
+    lan: false,
+    links: { editor: { token: link, on: true }, commenter: off, viewer: { ...off, token: 'e2e-unused-link-token-0002' } },
+    guests: [{ id: 'ada1', secret: 'e2e-guest-secret-000000000001', name: 'Ada', role: 'editor', link, joined: new Date(0).toISOString() }],
+  }));
+}
+
 const noBrowser = browserOff || !findChrome();
 const pictureId = '0123456789abcdef0123456789abcdef';
 const videoId = 'fedcba9876543210fedcba9876543210';
@@ -514,6 +525,46 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await until(() => saved().bow === 0), 'Straight saves a zero bow');
       await pick('elbow');
       assert.ok(await until(() => !('bow' in saved())), 'Elbow routes it again');
+      assert.deepEqual(p.problems, []);
+    } finally { await p.close(); }
+  });
+
+  it('draws an agent arrow around a card in its way, and moves its label off a badge, without saving either', { skip: noBrowser }, async () => {
+    const p = await browser.load(url + '?open_artifacts_bench=1', { ready });
+    try {
+      const bench = 'window.__openArtifactsWhiteboard';
+      assert.ok(await p.waitFor(bench));
+      await p.evaluate(`${bench}.show(${JSON.stringify([
+        { type: 'shape', id: 'from', kind: 'rect', x: 0, y: 0, w: 160, h: 100, color: 'white', text: 'From' },
+        { type: 'shape', id: 'to', kind: 'rect', x: 700, y: 0, w: 160, h: 100, color: 'white', text: 'To' },
+        { type: 'shape', id: 'wall', kind: 'rect', x: 300, y: -20, w: 160, h: 140, color: 'yellow', text: 'In the way' },
+        { type: 'arrow', id: 'a1', from: 'from', to: 'to', head: 'end', dash: false, color: 'ink' },
+        { type: 'shape', id: 'up', kind: 'rect', x: 0, y: 400, w: 160, h: 100, color: 'white', text: 'Up' },
+        { type: 'shape', id: 'down', kind: 'rect', x: 700, y: 400, w: 160, h: 100, color: 'white', text: 'Down' },
+        { type: 'shape', id: 'badge', kind: 'ellipse', x: 410, y: 430, w: 40, h: 40, color: 'red', text: '' },
+        { type: 'arrow', id: 'a2', from: 'up', to: 'down', head: 'end', dash: false, color: 'ink', label: 'Sends the report' },
+      ])})`);
+      assert.ok(await p.waitFor(`document.querySelector('#wb-a1 .wb-hit') && document.querySelector('#wb-a2 .wb-arrow-label')`));
+      const offWall = await p.evaluate(`(() => {
+        const path = document.querySelector('#wb-a1 .wb-hit');
+        const wall = document.querySelector('#wb-wall').getBoundingClientRect();
+        const m = path.getScreenCTM();
+        const total = path.getTotalLength();
+        for (let i = 0; i <= 60; i++) {
+          const at = path.getPointAtLength(total * i / 60);
+          const [x, y] = [at.x * m.a + at.y * m.c + m.e, at.x * m.b + at.y * m.d + m.f];
+          if (x > wall.left && x < wall.right && y > wall.top && y < wall.bottom) return false;
+        }
+        return true;
+      })()`);
+      assert.ok(offWall, 'the line keeps off the card in its way');
+      const clear = await p.evaluate(`(() => {
+        const label = document.querySelector('#wb-a2 .wb-arrow-label').getBoundingClientRect();
+        const badge = document.querySelector('#wb-badge').getBoundingClientRect();
+        return label.right <= badge.left || label.left >= badge.right || label.bottom <= badge.top || label.top >= badge.bottom;
+      })()`);
+      assert.ok(clear, 'the label sits clear of the badge');
+      assert.equal(await p.evaluate(`${bench}.elements(['a1'])[0]?.bends`), undefined, 'the stored arrow keeps no bends');
       assert.deepEqual(p.problems, []);
     } finally { await p.close(); }
   });
@@ -1196,7 +1247,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await p.waitFor("document.querySelector('[data-wb-id=link]')", 5000));
       await p.evaluate("document.querySelector('[data-testid=\"board-surface\"]').focus()");
       await p.press('Tab');
-      assert.ok(await p.waitFor("document.querySelector('[data-wb-id=box]')?.getAttribute('aria-describedby') === 'wb-item-hint-edit wb-item-hint-resize wb-item-hint-joins'", 3000), 'the box Tab reached is described by its keys');
+      assert.ok(await p.waitFor("document.querySelector('[data-wb-id=box]')?.getAttribute('aria-describedby') === 'wb-item-hint-edit wb-item-hint-resize wb-item-hint-more'", 3000), 'the box Tab reached is described by its keys');
       assert.ok(await p.waitFor(live('to edit, arrow keys to move, Escape to leave the board.'), 3000), 'Tab says the edit key after the item');
       assert.ok(await p.waitFor(live('with arrow keys to resize.'), 3000), 'and the resize keys');
 
@@ -1295,6 +1346,40 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await until(() => stored('grid').cols.c2.w === 150), `the column width is saved: ${JSON.stringify(stored('grid').cols)}`);
       assert.deepEqual(p.problems, []);
     } finally { await p.close(); }
+  });
+
+  it('offers the starters on an empty board while the agent waits, and a pick sends one request', { skip: noBrowser, timeout: 90000 }, async () => {
+    const board = tmpDir('whiteboard-starters');
+    fs.mkdirSync(path.join(board, 'db/board'), { recursive: true });
+    fs.writeFileSync(path.join(board, 'db/board/meta.json'), JSON.stringify({ v: 1, title: 'Empty board', order: [] }));
+    const opened = await run.json(['open', board, '--type', 'whiteboard', '--json']);
+    const cards = "[...document.querySelectorAll('.wb-start[data-up] button')]";
+    let p, waiter;
+    try {
+      p = await browser.load(opened.url, { ready });
+      // Nobody takes requests yet: no starters.
+      await new Promise(done => setTimeout(done, 1500));
+      assert.equal(await p.evaluate(`${cards}.length`), 0);
+      waiter = await run.start(['wait', board, '--timeout', '60'], { firstLine: false });
+      assert.ok(await until(() => fs.existsSync(path.join(board, '_agent', 'waiting')), 10000), 'wait wrote no heartbeat');
+      assert.ok(await p.waitFor(`${cards}.length === 4`, 15000), 'no starters while the agent waits');
+      const names = await p.evaluate(`${cards}.map(card => card.textContent.trim())`);
+      assert.deepEqual(names, ['Diagram', 'Timeline', 'Brainstorm', 'Prototype']);
+      // The cards rise in: wait until the middle of the second one is the card itself, then press there.
+      const middle = `(() => { const box = ${cards}[1].getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; })()`;
+      assert.ok(await p.waitFor(`${cards}[1].contains(document.elementFromPoint(...${middle}))`, 5000), 'Timeline is not up yet');
+      await p.click(...await p.evaluate(middle));
+      const { code } = await waiter.exited;
+      assert.equal(code, 0, waiter.stdout());
+      assert.match(waiter.stdout(), /Make a timeline on this board\./);
+      // The cards step aside and the timeline's sketch holds the page until the person acts.
+      assert.ok(await p.waitFor(`${cards}.length === 0 && !!document.querySelector('[data-wb-sketch="timeline"]:not([data-out])')`, 5000));
+      await p.press('Escape');
+      assert.ok(await p.waitFor(`!document.querySelector('[data-wb-sketch="timeline"]:not([data-out])')`, 5000), 'a key leaves the sketch up');
+    } finally {
+      waiter?.child.kill();
+      await p?.close();
+    }
   });
 
   it('comments on an area chosen with the keys, on an item with two Returns and on an empty spot, and leaves comment mode on Escape', { skip: noBrowser, timeout: 60000 }, async () => {
@@ -2164,7 +2249,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     try {
       assert.ok(await p.waitFor(shown('a')));
       assert.equal(await p.evaluate(shown('b')), false, 'the other page\'s element is not drawn');
-      assert.equal(await p.evaluate(label), 'One, 2 pages');
+      assert.equal(await p.evaluate(label), '2 pages, One');
 
       // From the keyboard the list opens on the open page's row; Escape takes focus back.
       await p.evaluate(`${at('[data-wb-pages-button]')}.focus()`);
@@ -2175,11 +2260,11 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
 
       await openPage('p2');
       assert.ok(await p.waitFor(`${shown('b')} && !${shown('a')}`, 3000), 'the second page shows only its own');
-      assert.equal(await p.evaluate(label), 'Two, 2 pages');
+      assert.equal(await p.evaluate(label), '2 pages, Two');
       // Both pages fit at the same position and zoom. A page change alone still needs to be remembered.
       const beforeReload = await p.evaluate('performance.timeOrigin');
       await p.cdp('Page.reload', {});
-      assert.ok(await p.waitFor(`performance.timeOrigin !== ${beforeReload} && ${label} === 'Two, 2 pages' && ${shown('b')}`, 8000), 'a reload restores the page that owns the saved view');
+      assert.ok(await p.waitFor(`performance.timeOrigin !== ${beforeReload} && ${label} === '2 pages, Two' && ${shown('b')}`, 8000), 'a reload restores the page that owns the saved view');
       await p.click(...await p.evaluate(center('.wb-elements [data-wb-id="b"]')));
       await p.press('Backspace');
       assert.ok(await until(() => stored('b') === undefined), 'the delete is saved');
@@ -2187,7 +2272,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await openPage('p1');
       assert.ok(await p.waitFor(shown('a'), 3000));
       await p.press('z', mod);
-      assert.ok(await p.waitFor(`${label} === 'Two, 2 pages'`, 3000), 'undoing a change made on another page opens that page');
+      assert.ok(await p.waitFor(`${label} === '2 pages, Two'`, 3000), 'undoing a change made on another page opens that page');
       assert.ok(await p.waitFor(`document.body.textContent.includes('The change to undo is on “Two”. Undo again to take it back.')`, 3000));
       assert.equal(stored('b'), undefined, 'and leaves the change for the next undo');
       await p.press('z', mod);
@@ -2201,18 +2286,18 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await p.type('Three');
       await p.press('Enter');
       assert.ok(await until(() => Object.values(pages()).some(page => page.name === 'Three' && page.at === 3)), 'the named page is saved after the others');
-      assert.ok(await p.waitFor(`${label} === 'Three, 3 pages'`, 3000));
+      assert.ok(await p.waitFor(`${label} === '3 pages, Three'`, 3000));
 
       // The agent adds a page by updating the list with its entry alone, then fills it.
       await run.json(['write-db', board, JSON.stringify([
         { op: 'update', path: 'board/pages', data: { pages: { p9: { name: 'Risks', at: 9 } } } },
         { op: 'set', path: 'elements/r', data: { page: 'p9', type: 'shape', kind: 'rect', x: 0, y: 0, w: 160, h: 100, color: 'pink', text: 'risk', by: 'agent' } },
       ])]);
-      assert.ok(await p.waitFor(`${label} === 'Three, 4 pages, changed'`, 5000), 'the new page joins the list, marked as changed');
+      assert.ok(await p.waitFor(`${label} === '4 pages, Three, changes elsewhere'`, 5000), 'the new page joins the list, marked as changed');
       assert.equal(Object.keys(pages()).length, 4, 'and the update keeps the other pages');
       assert.equal(await p.evaluate(shown('r')), false, 'its element stays on its page');
       await openPage('p9');
-      assert.ok(await p.waitFor(`${shown('r')} && ${label} === 'Risks, 4 pages'`, 3000));
+      assert.ok(await p.waitFor(`${shown('r')} && ${label} === '4 pages, Risks'`, 3000));
       assert.deepEqual(p.problems, []);
     } finally { await p.close(); await run.run(['stop', board]); }
   });
@@ -2264,7 +2349,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       await p.click(...await p.evaluate(rowCentre('To “Two”')));
       assert.ok(await until(() => stored('note').page === 'p2'), 'the note moves to Two');
       assert.ok(await p.waitFor(live('Moved 1 item to “Two”.'), 3000));
-      assert.ok(await p.waitFor("document.querySelector('[data-wb-pages-button]')?.getAttribute('aria-label') === 'Two, 3 pages' && document.querySelector('[data-wb-id=note]')", 3000), 'Two opens with the note on it');
+      assert.ok(await p.waitFor("document.querySelector('[data-wb-pages-button]')?.getAttribute('aria-label') === '3 pages, Two' && document.querySelector('[data-wb-id=note]')", 3000), 'Two opens with the note on it');
       if (!await p.evaluate("Boolean(document.querySelector('[data-wb-page-row=p1] [data-wb-page-name]'))")) await p.click(...await p.evaluate(centre('[data-wb-pages-button]')));
       assert.ok(await p.waitFor("document.querySelector('[data-wb-page-row=p1] [data-wb-page-name]')", 3000), 'the page list shows');
       await p.click(...await p.evaluate(centre('[data-wb-page-row=p1] [data-wb-page-name]')));
@@ -2272,7 +2357,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       if (await p.evaluate("Boolean(document.querySelector('[role=dialog] [data-wb-page-row]'))")) await p.press('Escape');
 
       await p.click(...await p.evaluate(centre('[data-wb-id=card] a[data-wb-page]')));
-      assert.ok(await p.waitFor("document.querySelector('[data-wb-pages-button]')?.getAttribute('aria-label') === 'Ideas, 3 pages'", 3000), 'the card opens its page');
+      assert.ok(await p.waitFor("document.querySelector('[data-wb-pages-button]')?.getAttribute('aria-label') === '3 pages, Ideas'", 3000), 'the card opens its page');
       assert.deepEqual(p.problems, []);
     } finally { await p.close(); await run.run(['stop', board]); }
   });
@@ -2636,7 +2721,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await guest.waitFor("document.querySelector('input[name=name]')"));
       await guest.evaluate("document.querySelector('[name=name]').value = 'Guest'; document.querySelector('form').requestSubmit()");
       const button = "document.querySelector('[data-wb-pages-button]')";
-      assert.ok(await guest.waitFor(`${button}?.getAttribute('aria-label') === 'One, 2 pages'`, 15000), 'the viewer gets the page list');
+      assert.ok(await guest.waitFor(`${button}?.getAttribute('aria-label') === '2 pages, One'`, 15000), 'the viewer gets the page list');
       await guest.evaluate(`${button}.click()`);
       assert.ok(await guest.waitFor("document.querySelectorAll('[data-wb-page-row]').length === 2"));
       assert.equal(await guest.evaluate("!!document.querySelector('[data-wb-page-add-under]') || [...document.querySelectorAll('[data-wb-pages-list] button')].some(b => b.textContent.trim() === 'New page')"), false, 'no New page and no Add subpage');
@@ -2649,7 +2734,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       assert.ok(await guest.waitFor("document.querySelectorAll('[role=menuitem]').length === 0"));
       assert.equal(await guest.evaluate("document.querySelectorAll('[data-wb-page-row]').length"), 2, 'Escape closes the row menu and leaves the list open');
       await guest.evaluate("document.querySelector('[data-wb-page-row=\"p2\"] [data-wb-page-name]').click()");
-      assert.ok(await guest.waitFor(`${button}?.getAttribute('aria-label') === 'Two, 2 pages' && !!document.querySelector('.wb-elements [data-wb-id="two"]')`, 5000), 'and can switch pages');
+      assert.ok(await guest.waitFor(`${button}?.getAttribute('aria-label') === '2 pages, Two' && !!document.querySelector('.wb-elements [data-wb-id="two"]')`, 5000), 'and can switch pages');
       assert.deepEqual(guest.problems, []);
     } finally { await guest?.close(); await server.stop(); }
   });
@@ -3314,11 +3399,12 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
 
         const spot = await p.evaluate(`(() => { const r = document.querySelector('[data-testid="board-surface"]').getBoundingClientRect(); return [r.x + r.width * 0.5, r.y + r.height * 0.8]; })()`);
         await p.rightClick(...spot);
-        const row = `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.includes('Snap to grid for everyone'))`;
-        assert.ok(await p.waitFor(row, 5000), 'the board menu has Snap to grid for everyone');
+        const row = `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.includes('Snap to grid') && !item.textContent.includes('everyone'))`;
+        assert.ok(await p.waitFor(row, 5000), 'the board menu of a board nobody else has says Snap to grid');
         assert.equal(await p.evaluate(`Boolean(${row}.querySelector('svg'))`), false, 'the row is not ticked yet');
         await p.evaluate(`${row}.click()`);
-        assert.ok(await p.waitFor(said('Snap to grid is on for everyone'), 3000), 'turning it on is said');
+        assert.ok(await p.waitFor(said('Snap to grid is on'), 3000), 'turning it on is said');
+        assert.equal(await p.evaluate(said('for everyone')), false, 'not as everyone\u2019s');
         assert.ok(await p.waitFor(`document.querySelector('.wb-grid')?.hasAttribute('data-snaps') === true`, 3000), 'the grid shows it snaps');
         const grid = path.join(board, 'db/board/grid.json');
         for (let tries = 0; tries < 50 && !fs.existsSync(grid); tries++) await new Promise(resolve => setTimeout(resolve, 100));
@@ -5711,7 +5797,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
       } finally { await p.close(); }
     });
 
-    it('places a note where one is dragged off the tool bar', async () => {
+    it('holds a note under the pointer when one is dragged off the tool bar, and hangs it from the drop', async () => {
       const p = await fresh();
       try {
         const noteIds = () => fs.readdirSync(path.join(board, 'db/elements')).filter(name => JSON.parse(fs.readFileSync(path.join(board, 'db/elements', name), 'utf8')).type === 'note').map(name => name.replace(/\.json$/, ''));
@@ -5722,11 +5808,17 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await mouse(p, 'mousePressed', bx, by, 1);
         for (let i = 1; i <= 10; i++) await mouse(p, 'mouseMoved', bx + ((x + 150) - bx) * i / 10, by + ((y - 120) - by) * i / 10, 1);
         assert.ok(await p.waitFor(`document.querySelector('.wb-surface')?.classList.contains('wb-tool-note')`, 3000), 'the dragged tool is in hand');
+        assert.ok(await p.waitFor(`document.querySelector('[data-wb-peel-layer] canvas.wb-peel') !== null`, 3000), 'a held note follows the pointer');
+        assert.ok(await p.waitFor(`document.querySelector('.wb-surface')?.hasAttribute('data-wb-holds-note')`, 3000), 'the arrow shows over the board while a note is held');
+        assert.equal(await p.evaluate(`document.querySelector('.wb-ghost .wb-note')`), null, 'no flat note ghost');
         await mouse(p, 'mouseReleased', x + 150, y - 120, 0);
         assert.ok(await until(() => noteIds().length === before.length + 1), 'a note was placed');
         const id = noteIds().find(each => !before.includes(each));
-        const dropped = await centre(p, `document.querySelector('#wb-${id}')`);
-        assert.ok(Math.abs(dropped[0] - (x + 150)) < 40 && Math.abs(dropped[1] - (y - 120)) < 40, `the note sits at the drop, not at ${dropped}`);
+        const top = await p.evaluate(`(() => { const r = document.querySelector('#wb-${id}').getBoundingClientRect(); return [r.left + r.width / 2, r.top]; })()`);
+        assert.ok(Math.abs(top[0] - (x + 150)) < 20, `the note hangs straight below the drop, not at ${top}`);
+        assert.ok(top[1] < y - 120 && top[1] > y - 120 - 40, `its top edge is just above the drop, at ${top[1]} for ${y - 120}`);
+        assert.equal(await p.evaluate(`document.querySelector('[data-wb-peel-layer] canvas.wb-peel')`), null, 'the held note is put down');
+        assert.ok(await p.waitFor(`!document.querySelector('#wb-${id}')?.hasAttribute('data-wb-lands') && !document.querySelector('.wb-surface')?.hasAttribute('data-wb-landing')`, 3000), 'the landing finishes');
         assert.ok(await p.waitFor(`document.querySelector('.wb-surface')?.classList.contains('wb-tool-select')`, 3000), 'the tool goes back to Select');
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); }
@@ -5964,7 +6056,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         // A change on the other page puts a dot on the pages button and the page's row, until the page opens.
         await write(text('b', 'second, changed'));
         assert.ok(await p.waitFor(`!!${at('[data-wb-pages-button] [data-wb-changed-dot]')}`, 5000), 'no dot on the pages button');
-        assert.equal(await p.evaluate(`${at('[data-wb-pages-button]')}.getAttribute('aria-label')`), 'First, 2 pages, changed');
+        assert.equal(await p.evaluate(`${at('[data-wb-pages-button]')}.getAttribute('aria-label')`), '2 pages, First, changes elsewhere');
         await openList(p);
         assert.equal(await p.evaluate(`${at('[data-wb-page-row="p2"] [data-wb-page-name]')}.getAttribute('aria-label')`), 'Second, changed');
         assert.ok(await p.evaluate(`!!${at('[data-wb-page-row="p2"] [data-wb-changed-dot]')}`), 'no dot on the page\'s row');
@@ -6081,6 +6173,43 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.equal(saved().textAlign, undefined, 'the table keeps its own');
         assert.ok(await p.waitFor(`document.querySelector('${cell('r2', 'c2')}').dataset.wbSide === 'center'`, 3000), 'the column draws centered');
         assert.ok(await p.waitFor(said('Text aligned'), 3000));
+        assert.deepEqual(p.problems, []);
+      } finally { await p.close(); }
+    });
+
+    it('duplicates picked rows with the duplicate key, and copies and pastes picked rows as a table', async () => {
+      restore();
+      const p = await openOver('r3', 'c2');
+      const mod = process.platform === 'darwin' ? { meta: true } : { ctrl: true };
+      const words = () => rowOrder().map((row) => saved().rows[row].c1);
+      try {
+        await p.click(...await p.evaluate(center(rowHandle)));
+        assert.ok(await p.waitFor(`document.querySelector('[role=menu]')`, 3000), 'the row menu opens');
+        await p.press('Escape');
+        assert.ok(await p.waitFor(`!document.querySelector('[role=menu]') && document.querySelector('[data-testid=table-lines-picked]')`, 3000), 'the row stays picked');
+        await p.press('d', mod);
+        assert.ok(await until(() => rowOrder().length === 5), 'a copy of the row is added');
+        assert.deepEqual(words(), ['Name', 'A', 'B', 'B', 'C'], 'right after it');
+        assert.ok(await p.waitFor(said('Row added'), 3000));
+        await p.press('z', mod);
+        assert.ok(await until(() => rowOrder().length === 4), 'one undo takes the copy away');
+
+        await p.click(...await p.evaluate(center(rowHandle)));
+        assert.ok(await p.waitFor(`document.querySelector('[role=menu]')`, 3000));
+        await p.press('Escape');
+        assert.ok(await p.waitFor(`!document.querySelector('[role=menu]') && document.querySelector('[data-testid=table-lines-picked]')`, 3000));
+        await p.press('c', { ...mod, commands: ['copy'] });
+        await p.click(...await p.evaluate(center(cell('r4', 'c1'))));
+        await p.hover(...await p.evaluate(center(cell('r4', 'c2'))));
+        assert.ok(await p.waitFor(`document.querySelector('${rowHandle}')`, 3000));
+        await p.click(...await p.evaluate(center(rowHandle)));
+        assert.ok(await p.waitFor(`document.querySelector('[role=menu]')`, 3000));
+        await p.press('Escape');
+        assert.ok(await p.waitFor(`!document.querySelector('[role=menu]') && document.querySelector('[data-testid=table-lines-picked]')`, 3000), 'the last row is picked');
+        await p.press('v', { ...mod, commands: ['paste'] });
+        assert.ok(await until(() => saved().rows.r4.c1 === 'B' && saved().rows.r4.c3 === '$2'), 'the copied row pastes over the picked one');
+        assert.equal(rowOrder().length, 4, 'into the table, not as a new item');
+        assert.ok(await p.waitFor(said('Cells pasted'), 3000));
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); }
     });
@@ -7813,7 +7942,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.equal(await p.evaluate(`${added}.getAttribute('aria-keyshortcuts')`), 'Delete');
         await clickOn(p, added, 'the board\u2019s color');
         assert.ok(await until(async () => (await prefs(p)).arrowInk === '#3366cc'));
-        const cross = (hex) => `getComputedStyle(${inks}.find(b => b.getAttribute('aria-label') === '${hex}').parentElement.querySelector('button[aria-label="Remove color ${hex} for everyone"]').parentElement).display`;
+        const cross = (hex) => `getComputedStyle(${inks}.find(b => b.getAttribute('aria-label') === '${hex}').parentElement.querySelector('button[aria-label="Remove color ${hex}"]').parentElement).display`;
         assert.notEqual(await p.evaluate(cross('#3366CC')), 'none', 'the picked board color shows its cross');
         assert.equal(await p.evaluate(cross('#AA5500')), 'none', 'another board color hides its cross until pointed at or focused');
         await p.evaluate(`${added}.focus()`);
@@ -7947,6 +8076,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
     before(async () => {
       board = tmpDir('whiteboard-polish-messages');
       for (const sub of ['db/elements', 'db/board', '_blobs']) fs.mkdirSync(path.join(board, sub), { recursive: true });
+      shareWithSomeone(board);
       fs.writeFileSync(path.join(board, 'db/board/meta.json'), JSON.stringify({ v: 1, title: 'Messages', order: Object.keys(items) }));
       for (const [id, item] of Object.entries(items)) fs.writeFileSync(path.join(board, 'db/elements', id + '.json'), JSON.stringify(item));
       fs.writeFileSync(path.join(board, '_blobs', pictureId), bytes);
@@ -8533,7 +8663,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.deepEqual(rows.slice(0, 3), ['Rename page', 'Duplicate page', 'Copy link to page'], rows.join(', '));
         assert.equal(rows.at(-1), 'Delete page', rows.join(', '));
         await p.click(...await p.evaluate(center(menuRow('Duplicate page'))));
-        assert.ok(await p.waitFor(`${label} === 'One copy, 3 pages'`, 5000), `the copy is not open: ${await p.evaluate(label)}`);
+        assert.ok(await p.waitFor(`${label} === '3 pages, One copy'`, 5000), `the copy is not open: ${await p.evaluate(label)}`);
         assert.ok(await p.waitFor(said('Page \u201cOne\u201d duplicated'), 3000));
         const copy = () => Object.entries(pages()).find(([, page]) => page.name === 'One copy' && !page.gone);
         assert.ok(await until(copy, 5000), `the copy is not saved: ${JSON.stringify(pages())}`);
@@ -8545,7 +8675,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
 
         await p.evaluate(`${surface}.focus(); 1`);
         await p.press('z', mod);
-        assert.ok(await p.waitFor(`${label} === 'One, 2 pages'`, 5000), `undo did not take the copy away: ${await p.evaluate(label)}`);
+        assert.ok(await p.waitFor(`${label} === '2 pages, One'`, 5000), `undo did not take the copy away: ${await p.evaluate(label)}`);
         assert.ok(await until(() => !copy() && storedAll().every(item => item.page !== copyId), 5000), `the copy stays saved: ${JSON.stringify(pages())}`);
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); }
@@ -8992,11 +9122,11 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await p.waitFor(`${draw}.querySelector('.wb-case-face .lucide-pencil') !== null`, 3000), 'the Draw button shows the crayon');
         await pickSlot(p, 'eraser');
         await openOptions(p);
-        assert.ok(await p.evaluate(`${option('What it erases', 'Rub out')}?.getAttribute('aria-checked') === 'true'`), 'the eraser rubs out');
-        await clickOn(p, option('What it erases', 'Whole line'));
+        assert.ok(await p.evaluate(`${option('What it erases', 'Pixel')}?.getAttribute('aria-checked') === 'true'`), 'the eraser rubs out');
+        await clickOn(p, option('What it erases', 'Line'));
         assert.ok(await p.waitFor(`[...document.querySelectorAll('.wb-case [role="radiogroup"][aria-label="Size"] [role="radio"]')].every(r => r.getAttribute('aria-checked') === 'false')`, 3000), 'no size while it takes whole lines');
         await clickOn(p, option('Size', 'Thick'));
-        assert.ok(await p.waitFor(`${option('What it erases', 'Rub out')}?.getAttribute('aria-checked') === 'true'`, 3000), 'a size makes it rub out');
+        assert.ok(await p.waitFor(`${option('What it erases', 'Pixel')}?.getAttribute('aria-checked') === 'true'`, 3000), 'a size makes it rub out');
         assert.ok(await p.waitFor(`${kept}.size?.eraser === 2`, 3000), 'the eraser size is kept');
         await pickSlot(p, 'pen');
         assert.deepEqual(p.problems, []);
@@ -9075,7 +9205,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.ok(await p.waitFor(`${row('#3366cc')} !== null && ${row('#aa5500')} !== null`, 3000), 'Any color offers the board\u2019s colors');
         await clickOn(p, row('#3366cc'));
         assert.ok(await p.waitFor(`${kept}.color?.pen === '#3366cc'`, 3000), 'the pen takes the board\u2019s color');
-        assert.ok(await p.waitFor(`${trash}?.getAttribute('aria-label') === 'Remove color #3366CC for everyone' && !${trash}.disabled`, 3000), 'the trash names it');
+        assert.ok(await p.waitFor(`${trash}?.getAttribute('aria-label') === 'Remove color #3366CC' && !${trash}.disabled`, 3000), 'the trash names it (as the board is its owner\u2019s alone)');
         assert.ok(await p.evaluate(`document.querySelector('.wb-case-any').hasAttribute('data-worn')`), 'Any color wears a color not laid out');
         await clickOn(p, trash);
         assert.ok(await p.waitFor(`document.activeElement === ${any}`, 3000), 'the focus goes to Any color');
@@ -9151,7 +9281,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await takeDraw(p);
         await pickSlot(p, 'eraser');
         await openOptions(p);
-        await clickOn(p, option('What it erases', 'Whole line'));
+        await clickOn(p, option('What it erases', 'Line'));
         await p.press('Escape');
         const [sx, sy] = await centre(p, item('s2'));
         const line = await p.evaluate(`(l => l && [l.x1, l.y1, l.x2, l.y2])(window.__openArtifactsWhiteboard.arrowLine('a1'))`);
@@ -9177,7 +9307,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await takeDraw(p);
         await pickSlot(p, 'eraser');
         await openOptions(p);
-        await clickOn(p, option('What it erases', 'Rub out'));
+        await clickOn(p, option('What it erases', 'Pixel'));
         await p.press('Escape');
         const before = strokes().length;
         const original = stored().find(el => el.id === 's1');
@@ -9208,7 +9338,7 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         await takeDraw(p);
         await pickSlot(p, 'eraser');
         await openOptions(p);
-        await clickOn(p, option('What it erases', 'Whole line'));
+        await clickOn(p, option('What it erases', 'Line'));
         assert.ok(await p.waitFor(`Object.keys(sessionStorage).some(k => k.startsWith('wb-pens:') && JSON.parse(sessionStorage.getItem(k)).rubs === false)`, 3000), 'the tab keeps it');
         await pickSlot(p, 'pencil');
         const loaded = await p.evaluate('performance.timeOrigin');
@@ -9219,8 +9349,8 @@ describe('whiteboard', { skip: skipFor('whiteboard') }, () => {
         assert.equal(await p.evaluate(`${slot('pencil')}.getAttribute('aria-pressed')`), 'true', 'the crayon is in hand again');
         await pickSlot(p, 'eraser');
         await openOptions(p);
-        assert.ok(await p.evaluate(`${option('What it erases', 'Whole line')}?.getAttribute('aria-checked') === 'true'`), 'the eraser still takes whole lines');
-        await clickOn(p, option('What it erases', 'Rub out'));
+        assert.ok(await p.evaluate(`${option('What it erases', 'Line')}?.getAttribute('aria-checked') === 'true'`), 'the eraser still takes whole lines');
+        await clickOn(p, option('What it erases', 'Pixel'));
         await pickSlot(p, 'pen');
         assert.deepEqual(p.problems, []);
       } finally { await p.close(); }

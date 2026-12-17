@@ -300,8 +300,9 @@ export const SectionView = memo(function SectionView({ element }: { element: Con
   const scheme = useColorScheme();
   const item = useItemProps(element);
   const grown = useMeasures((state) => state.measures.get(element.id)?.sectionH);
+  const widened = useMeasures((state) => state.measures.get(element.id)?.sectionW);
   const h = Math.max(element.h, grown ?? 0);
-  const { w } = element;
+  const w = Math.max(element.w, widened ?? 0);
   const style: ViewStyle = {
     left: element.x,
     top: element.y,

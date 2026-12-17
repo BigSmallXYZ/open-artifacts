@@ -7,6 +7,7 @@
  */
 
 import { htmlPieces, readHtmlText, type HtmlPiece, type HtmlTag } from './html-tags.ts';
+import { raisedDigits, withRaisedNumbers } from './superscripts.ts';
 
 /** How a stretch of pasted words looks. */
 export interface PastedLook {
@@ -428,7 +429,7 @@ function asBlockWhenAmount(tag: HtmlTag, ahead: readonly (HtmlPiece | undefined)
 /** The pieces of `html`, with flex rows that only spell an amount read as blocks when `amounts`. */
 function* linePieces(html: string, amounts: boolean): Generator<HtmlPiece | undefined> {
   if (!amounts || !html.toLowerCase().replace(/\s+/g, '').includes('display:flex')) {
-    yield* htmlPieces(html);
+    yield* withRaisedNumbers(htmlPieces(html), html);
     return;
   }
   const ahead: (HtmlPiece | undefined)[] = [];
@@ -436,7 +437,7 @@ function* linePieces(html: string, amounts: boolean): Generator<HtmlPiece | unde
     const piece = ahead.shift();
     return piece !== undefined && 'tag' in piece ? { tag: asBlockWhenAmount(piece.tag, ahead) } : piece;
   };
-  for (const piece of htmlPieces(html)) if (ahead.push(piece) > FLEX_LOOKAHEAD) yield next();
+  for (const piece of withRaisedNumbers(htmlPieces(html), html)) if (ahead.push(piece) > FLEX_LOOKAHEAD) yield next();
   while (ahead.length > 0) yield next();
 }
 
@@ -700,7 +701,7 @@ export function withoutListLabels(text: string): string {
  * lines the HTML also broke at. `undefined` when a line cannot be found.
  */
 function placedInPlainText(lines: readonly PastedLine[], blankBefore: ReadonlySet<number>, text: string, fromNewLine = true): PastedLine[] | undefined {
-  const haystack = text.toUpperCase();
+  const haystack = raisedDigits(text.toUpperCase());
   const result: PastedLine[] = [];
   let cursor = 0;
   for (let index = 0; index < lines.length; index++) {
@@ -708,7 +709,7 @@ function placedInPlainText(lines: readonly PastedLine[], blankBefore: ReadonlySe
     if (fromNewLine && index > 0) cursor = Math.max(cursor, haystack.indexOf('\n', cursor));
     const searchFrom = cursor;
     let found = -1;
-    for (const char of line.text.toUpperCase().replace(/\s+/g, '')) {
+    for (const char of raisedDigits(line.text.toUpperCase()).replace(/\s+/g, '')) {
       cursor = haystack.indexOf(char, cursor);
       if (cursor < 0) return fromNewLine ? placedInPlainText(lines, blankBefore, text, false) : undefined;
       if (found < 0) found = cursor;

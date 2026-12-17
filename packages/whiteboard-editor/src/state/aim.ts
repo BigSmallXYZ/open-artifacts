@@ -29,8 +29,10 @@ export interface AimCarry {
 
 /** A leg of an elbow arrow being moved ("Bend arrow…"). */
 export interface AimBend {
-  /** The arrow as it was. */
+  /** The arrow as it was shown (going round what is in its way, when it does). */
   arrow: ArrowElement;
+  /** The arrow as stored, when that differs from how it was shown. */
+  stored?: ArrowElement;
   /** The leg being moved. */
   leg: number;
   /** Where the leg is aimed. */

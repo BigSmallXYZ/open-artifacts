@@ -36,7 +36,9 @@ takes): the new `x`, `y`, `w` and `h` of what moves or resizes, and nothing else
 ## Requests from the board
 
 People send requests with the Ask button, ⌘K, by dragging over open ground, from a selection, from cursor chat or by
-sending a comment. Under a host each reaches your session by itself, as a message naming the board by its `url`, with
+sending a comment. On an empty page the owner can also pick a starter (Diagram, Timeline, Brainstorm or Prototype)
+while you can take requests: it sends its `text` (such as "Make a timeline on this board.") and nothing to reply to,
+so do what the text says, look at the view context first, and answer on the board. Under a host each reaches your session by itself, as a message naming the board by its `url`, with
 what was selected and the view context. Standalone, `open-artifacts wait <root>` prints each one
 (`reference/cli.md`).
 

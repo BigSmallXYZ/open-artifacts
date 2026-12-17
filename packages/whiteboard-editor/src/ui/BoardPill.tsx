@@ -12,6 +12,7 @@
  * here, the zoom menu switches them.
  */
 
+import { useAlone } from '../state/alone.ts';
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { LIVE_MESSAGES, hasFlowingArrow } from '@openartifactsai/whiteboard-core';
 import { ChevronDown, CloudOff, Loader2, Lock, MessageCircle, RotateCcw, TriangleAlert } from 'lucide-react';
@@ -287,8 +288,10 @@ function FollowItems() {
   // Same color as the peer's cursor, which is keyed by user rather than tab.
   const collabPeers = useCollabPeers((state) => state.peers);
   const people = [...peers.values()];
+  const alone = useAlone((state) => state.alone);
   const session = maybeSession();
-  if (!session?.room) return null;
+  // Nothing to follow or lead on a board nobody else has.
+  if (!session?.room || alone) return null;
   // Only editors ask everyone to follow them, and only with someone here to follow.
   const cannotLead = !session.canEdit ? FOLLOW_MESSAGES.viewOnly : people.length === 0 && !leading ? FOLLOW_MESSAGES.alone : undefined;
   return (

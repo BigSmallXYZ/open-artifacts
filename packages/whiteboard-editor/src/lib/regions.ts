@@ -23,7 +23,7 @@ export const REGION_HINT_QUIET_MS = 1500;
 export const REGION_HINT = uiText('Press F6 to move between the toolbars and the board.');
 
 /** Said a moment after something is selected from the keyboard. */
-export const SELECTION_REGION_HINT = uiText('Press F6 to reach the selection toolbar.');
+export const SELECTION_REGION_HINT = uiText('F6 goes to the Selection actions toolbar.');
 
 /** The parts of a key press {@link regionKeyStep} reads. */
 export interface RegionKeyPress {

@@ -15,10 +15,21 @@
 
 import { uiText } from '../i18n/locale.ts';
 import {
+  BOARD_CLIPBOARD_KIND,
   TEXT_CUT_NOTICE,
+  artifactClipboardHtml,
+  boardClipboardCopy,
+  boardClipboardPayload,
+  pinColumnWidths,
+  removeTableColumn,
+  removeTableRow,
   exceedsTableCellLimit,
   isElementLocked,
-  parseTsvGrid,
+  ownClipboardHtml,
+  parseArtifactClipboardHtml,
+  pastedCellRows,
+  readBoardClipboardElements,
+  tableCellGrid,
   tableCellValue,
   tableColumnIds,
   tableRowIds,
@@ -35,6 +46,10 @@ import { TABLE_LINE_WORDS, lineMoves, pickedLinesTint, tableMoveTarget, type Pic
 import { useBoard } from '../state/board.ts';
 import { useSelection } from '../state/selection.ts';
 import { useTableHeat } from '../state/table-heat.ts';
+import { pastingPlainText } from '../lib/plain-paste.ts';
+import { thisBoardId } from '../elements/links.ts';
+import { currentMeasures } from '../state/measures.ts';
+import { clearPickedTableLines, pickedTableLines, useTableLines } from '../state/table-lines.ts';
 import { TABLE_MESSAGES, ensureEditable } from './actions.ts';
 import { LOCKED_MESSAGE, announce, notify, refuse, textAlignedMessage } from './announce.ts';
 
@@ -122,18 +137,28 @@ export function typeTableCell(id: ElementId, row: string, col: string, text: str
   }
 }
 
+/** The cells a paste into a table cell spreads over: a table copied alone from a board, else a grid in the paste. */
+function pastedCells(text: string, html: string): string[][] | undefined {
+  const payload = html === '' ? undefined : parseArtifactClipboardHtml(html);
+  const [first, ...rest] = payload?.kind === BOARD_CLIPBOARD_KIND ? readBoardClipboardElements(payload.data) : [];
+  if (first?.type === 'table' && rest.length === 0) return tableCellGrid(first);
+  return pastedCellRows(text, html, ownClipboardHtml(html));
+}
+
 /**
- * Pastes tab-separated text into a table from a cell, growing the table as
- * needed, and ends the edit. Returns `false` when the text is not a grid
- * (a plain paste into the cell).
+ * Pastes a grid into a table from a cell, growing the table as needed, and
+ * ends the edit. Returns `false` when the paste is not a grid, or when only
+ * the words are being pasted (a plain paste into the cell).
  */
-export function pasteTableCells(id: ElementId, row: string, col: string, text: string): boolean {
-  const grid = parseTsvGrid(text);
-  if (grid === undefined || editor === null) return false;
+export function pasteTableCells(id: ElementId, row: string, col: string, text: string, html = ''): boolean {
+  if (editor === null || pastingPlainText()) return false;
+  const grid = pastedCells(text, html);
+  if (grid === undefined) return false;
   flushTableCell();
   const { lists, cut } = trimPastedTableCells(grid);
   if (!editor.fill(id, row, col, lists)) return true;
   if (cut) notify(TEXT_CUT_NOTICE);
+  else announce(TABLE_MESSAGES.pasted);
   useSelection.getState().edit(null);
   return true;
 }
@@ -254,6 +279,79 @@ export function removeTableLines(id: ElementId, axis: TableAxis, keys: readonly 
   const changed = keys.length === 1 ? (axis === 'rows' ? target.tables.removeRow(id, keys[0]!) : target.tables.removeCol(id, keys[0]!)) : target.tables.removeLines(id, axis, keys);
   if (changed) announce(keys.length === 1 ? TABLE_MESSAGES.removed(axis === 'rows' ? 'row' : 'column') : TABLE_LINE_WORDS.removed(axis, keys.length));
   return changed;
+}
+
+/** Adds a copy of each picked row or column after the last of them as one step, says so, and picks the copies. */
+export function duplicateTableLines(id: ElementId, axis: TableAxis, keys: readonly string[]): string[] | undefined {
+  const target = editableTable(id);
+  if (target === undefined || keys.length === 0) return undefined;
+  const rows = tableRowIds(target.table).length;
+  const cols = tableColumnIds(target.table).length;
+  if (axis === 'rows' ? exceedsTableCellLimit(rows + keys.length, cols) : exceedsTableCellLimit(rows, cols + keys.length)) {
+    refuse(TABLE_MESSAGES.full);
+    return undefined;
+  }
+  const copies = target.tables.duplicateLines(id, axis, keys);
+  if (copies === undefined) return undefined;
+  announce(TABLE_MESSAGES.added(axis === 'rows' ? 'row' : 'column'));
+  useTableLines.getState().pick({ id, axis, keys: copies, anchor: copies[0]! });
+  return copies;
+}
+
+/** The picked rows or columns of a table as a table of their own (the header row kept when it is picked, or columns are). */
+function pickedLinesTable(): { table: TableElement; axis: TableAxis; keys: readonly string[]; all: boolean } | undefined {
+  const picked = pickedTableLines();
+  const table = picked === null ? undefined : useBoard.getState().byId.get(picked.id);
+  if (picked === null || table?.type !== 'table') return undefined;
+  const order = picked.axis === 'rows' ? tableRowIds(table) : tableColumnIds(table);
+  const keys = order.filter((key) => picked.keys.includes(key));
+  if (keys.length === 0) return undefined;
+  const left = order.filter((key) => !keys.includes(key)).reduce((part, key) => (picked.axis === 'rows' ? removeTableRow(part, key) : removeTableColumn(part, key)), pinColumnWidths(table));
+  const head = table.head === true && (picked.axis === 'cols' || keys.includes(order[0]!));
+  return { table: { ...left, head }, axis: picked.axis, keys, all: keys.length === order.length };
+}
+
+/**
+ * Copies (or cuts) the picked rows or columns of a table into a clipboard
+ * event as a table of their own. `false` when no lines are picked, or the
+ * event carries no clipboard.
+ */
+export function copyPickedTableLines(event: ClipboardEvent, cut: boolean): boolean {
+  const part = pickedLinesTable();
+  const data = event.clipboardData;
+  if (part === undefined || data === null) return false;
+  if (cut && editableTable(part.table.id) === undefined) {
+    event.preventDefault();
+    return true;
+  }
+  const copy = boardClipboardCopy([part.table], [part.table], currentMeasures());
+  event.preventDefault();
+  try {
+    data.setData('text/plain', copy.text);
+    data.setData('text/html', artifactClipboardHtml(boardClipboardPayload(copy, thisBoardId()), copy.text, copy.html));
+  } catch {
+    return true;
+  }
+  if (cut && !part.all) {
+    removeTableLines(part.table.id, part.axis, part.keys);
+    clearPickedTableLines(part.table.id);
+  }
+  return true;
+}
+
+/** Pastes a grid from the first picked row or column's first cell. `false` when no lines are picked or the paste is no grid. */
+export function pasteIntoPickedTableLines(event: ClipboardEvent): boolean {
+  const picked = pickedTableLines();
+  const data = event.clipboardData;
+  const table = picked === null ? undefined : useBoard.getState().byId.get(picked.id);
+  if (picked === null || data === null || table?.type !== 'table') return false;
+  const order = picked.axis === 'rows' ? tableRowIds(table) : tableColumnIds(table);
+  const first = order.find((key) => picked.keys.includes(key));
+  if (first === undefined) return false;
+  const [row, col] = picked.axis === 'rows' ? [first, tableColumnIds(table)[0]!] : [tableRowIds(table)[0]!, first];
+  if (!pasteTableCells(table.id, row, col, data.getData('text/plain'), data.getData('text/html'))) return false;
+  event.preventDefault();
+  return true;
 }
 
 /** Moves rows or columns of table `id` (keys in table order) to the edge `edge` as one step, and says so. */

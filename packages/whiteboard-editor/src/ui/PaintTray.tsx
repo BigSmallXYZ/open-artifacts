@@ -35,7 +35,7 @@ import { layerEditBlocked } from '../services/drawing-layers.ts';
 import { useBoard } from '../state/board.ts';
 import { useDrawingPaint } from '../state/drawing-paint.ts';
 import { ColorChip, ColorPopover } from './ColorPopover.tsx';
-import { NibPreview, PEN_ART, PenArt } from './PencilCaseArt.tsx';
+import { NibPreview, PEN_ART, DippingPenArt } from './PencilCaseArt.tsx';
 import { RadioOptions, type RadioOption } from './RadioOptions.tsx';
 import { Card, ChromeDivider, ChromeMenuItem, ChromeMenuSeparator, Tip, ToolButton, type ChromeSide } from './chrome.tsx';
 
@@ -165,7 +165,7 @@ export function PaintTray() {
                   onClick={() => setTool(tool)}
                 >
                   <span className="wb-case-tool" style={{ width: units(PEN_ART.w * 1.12), marginLeft: units(-PEN_ART.w * 0.56), transform: `translateY(${units(-(current ? PEN_HEIGHTS.up : PEN_HEIGHTS.rest))})` }}>
-                    <PenArt slot={slot} ink={ink} size={kit.size[tool]} rubs={tool === 'away'} />
+                    <DippingPenArt slot={slot} ink={ink} size={kit.size[tool]} rubs={tool === 'away'} />
                   </span>
                 </button>
               </Tip>

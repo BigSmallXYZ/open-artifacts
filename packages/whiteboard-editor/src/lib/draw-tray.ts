@@ -5,6 +5,7 @@
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { capitalizeFirstLetter, inkPalette, isCustomInkColor, type HexColor } from '@openartifactsai/whiteboard-core';
 import { DEFAULT_INK_LABEL } from './color-rows.ts';
+import { isBoardAlone } from '../state/alone.ts';
 
 /** What the arrow tray's color choices are called. */
 export const INK_COLOR_LABEL = uiText('Ink color');
@@ -15,9 +16,9 @@ export const REMOVE_INK_IDLE_LABEL = uiText('Remove color (pick a color you adde
 /** The tip of that button then. */
 export const REMOVE_INK_IDLE_TIP = uiText('Pick a color you added to remove it');
 
-/** What the control removing one of the board's colors is called. */
-export function removeInkLabel(hex: string): string {
-  return uiFormat`Remove color ${hex.toUpperCase()} for everyone`;
+/** What the control removing one of the board's colors is called ("for everyone" unless the board is one person's). */
+export function removeInkLabel(hex: string, alone = isBoardAlone()): string {
+  return alone ? uiFormat`Remove color ${hex.toUpperCase()}` : uiFormat`Remove color ${hex.toUpperCase()} for everyone`;
 }
 
 /**

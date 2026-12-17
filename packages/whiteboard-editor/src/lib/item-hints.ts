@@ -31,8 +31,7 @@ export type ItemHintKey =
   | 'bend'
   | 'legs'
   | 'resize'
-  | 'ends'
-  | 'joins'
+  | 'more'
   | 'connect'
   | 'aim'
   | 'move'
@@ -148,13 +147,13 @@ export function itemHintTexts(names: HintKeyNames = hintKeyNames()): Readonly<Re
   const leave = uiText('Escape to leave the board.');
   const backToSelect = uiText('Escape to go back to Select.');
   return {
-    edit: uiFormat`Press ${enter} to edit, arrow keys to move, ${leave}`,
-    label: uiFormat`Press ${enter} to edit, ${leave}`,
-    open: uiFormat`Press ${enter} to open, arrow keys to move, ${leave}`,
-    openRead: uiFormat`Press ${enter} to open, ${leave}`,
-    play: uiFormat`Press ${enter} to play or pause, arrow keys to move, ${leave}`,
-    playRead: uiFormat`Press ${enter} to play or pause, ${leave}`,
-    layers: uiFormat`Press Return to select a layer, arrow keys to move, ${leave}`,
+    edit: uiFormat`${enter} to edit, arrow keys to move, ${leave}`,
+    label: uiFormat`${enter} to edit, ${leave}`,
+    open: uiFormat`${enter} to open, arrow keys to move, ${leave}`,
+    openRead: uiFormat`${enter} to open, ${leave}`,
+    play: uiFormat`${enter} to play or pause, arrow keys to move, ${leave}`,
+    playRead: uiFormat`${enter} to play or pause, ${leave}`,
+    layers: uiFormat`${enter} to select a layer, arrow keys to move, ${leave}`,
     restart: uiText('Press Return to run it again.'),
     starting: uiText('Starting\u2026'),
     use: uiFormat`Press ${enter} to use it, then Escape to come back to the board. F2 edits its HTML.`,
@@ -165,8 +164,7 @@ export function itemHintTexts(names: HintKeyNames = hintKeyNames()): Readonly<Re
     bend: uiText('Press Alt or Option with Up or Down to curve it.'),
     legs: uiFormat`${alt} with arrow keys to move its bends.`,
     resize: uiFormat`${mod} with arrow keys to resize.`,
-    ends: 'Shift with F10 opens a menu to move its start or end.',
-    joins: 'Shift with F10 opens a menu to connect it to another item.',
+    more: uiText('Shift+F10 opens Item actions.'),
     connect: uiFormat`Press Return to start an arrow here, ${backToSelect}`,
     aim: uiText('Tab for the next item, arrow keys to pick a side or move off it, Return to place, Escape to cancel.'),
     move: uiFormat`Arrow keys to move, ${leave}`,
@@ -175,7 +173,7 @@ export function itemHintTexts(names: HintKeyNames = hintKeyNames()): Readonly<Re
     note: uiFormat`Press ${enter} to add a sticky note, arrow keys to move, ${backToSelect}`,
     table: uiFormat`Press ${enter} to add a table, arrow keys to move, ${backToSelect}`,
     sticker: uiFormat`Press ${enter} to add the sticker, ${backToSelect}`,
-    read: uiFormat`Press ${leave}`,
+    read: leave,
     comment: uiFormat`Press ${enter} to comment, Shift+${enter} for an empty spot, Tab for the next item, Escape to leave comment mode.`,
     sketch: uiText('To change its words, ask the agent.'),
   };

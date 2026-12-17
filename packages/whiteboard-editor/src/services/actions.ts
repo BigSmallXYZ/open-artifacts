@@ -88,6 +88,7 @@ import {
 import type { LayerMove } from '../lib/tools.ts';
 import { boxForTextSize, type TextSizeBoxes } from '../lib/text-size-boxes.ts';
 import { blockKindOf, isKindChangeable, setKindForElements, setShapeFillMode, type BlockKind } from '../selection/kind-change.ts';
+import { isBoardAlone } from '../state/alone.ts';
 import { changeBoard, useBoard, type ChangeOptions } from '../state/board.ts';
 import { storedLinkOf } from '../elements/links.ts';
 import { currentMeasures } from '../state/measures.ts';
@@ -906,6 +907,7 @@ export const TABLE_MESSAGES = {
   aboveHead: uiText('Set the header color to None to add a row above it'),
   added: (axis: 'row' | 'column'): string => axis === 'row' ? uiText('Row added') : uiText('Column added'),
   removed: (axis: 'row' | 'column'): string => axis === 'row' ? uiText('Row deleted') : uiText('Column deleted'),
+  pasted: uiText('Cells pasted'),
 } as const;
 
 /** Why each table command cannot run on a cell (absent when it can). */
@@ -960,18 +962,18 @@ export function runTableCellCommand(tableId: ElementId, cell: { row: string; col
   return changed;
 }
 
-/** The words of snap to grid for everyone: its menu row and what is said when it changes. */
-export const SNAP_WORDS = {
-  menu: uiText('Snap to grid for everyone'),
-  on: uiText('Snap to grid is on for everyone'),
-  off: uiText('Snap to grid is off for everyone'),
-} as const;
+/** The words of snap to grid: its menu row and what is said when it changes ("for everyone" unless the board is one person's). */
+export function snapWords(alone: boolean = isBoardAlone()): { menu: string; on: string; off: string } {
+  return alone
+    ? { menu: uiText('Snap to grid'), on: uiText('Snap to grid is on'), off: uiText('Snap to grid is off') }
+    : { menu: uiText('Snap to grid for everyone'), on: uiText('Snap to grid is on for everyone'), off: uiText('Snap to grid is off for everyone') };
+}
 
 /** Turns snap to grid on or off for everyone on the board, and says which. */
 export function toggleBoardSnap(): boolean {
   if (!ensureEditable()) return false;
   const on = useBoard.getState().board.content.snap !== true;
   changeBoard((board) => ({ ...board, content: { ...board.content, snap: on } }), { history: false });
-  announce(on ? SNAP_WORDS.on : SNAP_WORDS.off);
+  announce(on ? snapWords().on : snapWords().off);
   return true;
 }

@@ -35,6 +35,7 @@ import { isPenEraser } from '../tools/pen-input.ts';
 import { installToolbarDrag } from '../tools/toolbar-drag.ts';
 import { Grid } from './Grid.tsx';
 import { PlaceGhost } from './PlaceGhost.tsx';
+import { useNotePeel } from './note-peel.ts';
 import { boardGestureCanceller, surfaceRef } from './surface.ts';
 import { paintCursor } from '../services/drawing-paint.ts';
 import { useDrawingPaint } from '../state/drawing-paint.ts';
@@ -235,6 +236,8 @@ export function BoardSurface({ elements, children, overlay }: BoardSurfaceProps)
       window.removeEventListener('keydown', onKey, { capture: true });
     };
   }, []);
+
+  useNotePeel(surface);
 
   // A tool dragged off the tool bar and dropped on the board places one there.
   useEffect(() => {

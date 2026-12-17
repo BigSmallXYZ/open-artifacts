@@ -24,6 +24,7 @@ import {
   type Point,
 } from './geometry.ts';
 import { collectMovingSet, everyArrowEndId, selectionGroupCells } from './groups.ts';
+import { detouredArrow } from './arrows/detours.ts';
 import { isSvgBase64DataUrl } from './image-source.ts';
 import {
   IMAGE_FRAME_PADDING,
@@ -117,7 +118,11 @@ export function elementsToCopy(elements: readonly BoardElement[], ids: ReadonlyS
     (element) => element.type === 'arrow' && typeof element.from === 'string' && typeof element.to === 'string' && element.from !== element.to && taken.has(element.from) && taken.has(element.to),
   );
   for (const arrow of between) taken.add(arrow.id);
-  return elements.filter((element) => taken.has(element.id) && (element.type !== 'arrow' || everyArrowEndId(element, (id) => taken.has(id))));
+  const copied = elements.filter((element) => taken.has(element.id) && (element.type !== 'arrow' || everyArrowEndId(element, (id) => taken.has(id))));
+  // An arrow goes along as the board shows it, keeping its way around what was in it.
+  if (!copied.some((element) => element.type === 'arrow')) return copied;
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  return copied.map((element) => (element.type === 'arrow' ? detouredArrow(element, byId, measures) : element));
 }
 
 /** The elements that move with `ids` (arrows only when both attached ends move). */

@@ -20,6 +20,8 @@ import { lineIdle } from '../lib/line-idle.ts';
 import { useAgent } from '../services/agent.ts';
 import { announceIfIdle, notify } from '../services/announce.ts';
 import { useAsk } from '../state/ask.ts';
+import { isBoardAlone } from '../state/alone.ts';
+import { maybeSession } from '../services/session.ts';
 import { useSelection } from '../state/selection.ts';
 import { useTool } from '../state/tool.ts';
 import { announce } from './announce.ts';
@@ -109,9 +111,17 @@ export function keepCursorChatOpen(): void {
 }
 
 /** Opens the line at the pointer; false when it cannot open now. */
+/**
+ * Whether `/` opens the line: there is a room, and someone to read it
+ * (another person may have the board, or the agent can be asked).
+ */
+export function cursorChatOpens(): boolean {
+  return hasRoom() && (!isBoardAlone() || (useAgent.getState().available && (maybeSession()?.canAsk ?? false)));
+}
+
 export function openCursorChat(): boolean {
   const at = pointerOnBoard();
-  if (!at || !hasRoom()) return false;
+  if (!at || !cursorChatOpens()) return false;
   clearSentTimers();
   useCursorChat.setState({ open: true, text: '', asking: false, at, sent: null, leaving: false });
   publishPresence({ chat: null, chatAsk: null });

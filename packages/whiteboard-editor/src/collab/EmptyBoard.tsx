@@ -1,6 +1,7 @@
 /**
- * The empty board's guidance: one tip about asking the agent, with a small
- * scene acting it out, shown once for the scene's length (plus a moment)
+ * The empty board's guidance: for its owner while an agent takes requests,
+ * the starters (`StartBoard.tsx`); otherwise one tip about asking the agent,
+ * with a small scene acting it out, shown once for the scene's length (plus a moment)
  * or until the person starts; and, while the agent fills an empty board,
  * its cursor wandering there with the working line (or, while it waits on
  * the person, "Waiting for you in the chat").
@@ -22,6 +23,7 @@ import { useTurn } from '../services/agent-turn.ts';
 import { TIP_ENDING_EVENTS, WAITING_LATE, dismissesTip, emptyBoardTips, pickTip, startedLine, waitingLineAt, workingLabel, type TipSceneKey } from './empty-tips.ts';
 import { hasRoom } from './presence.ts';
 import { playTipScene } from './tip-scenes.ts';
+import { StartBoard } from './StartBoard.tsx';
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
@@ -187,10 +189,12 @@ interface EmptyBoardStateProps {
   chance: number;
   onUp: () => void;
   onShown: () => void;
+  /** The starters are up: they take the tip's place. */
+  starters: boolean;
 }
 
 /** The tip while the agent can be asked, or the working line while it works. */
-function EmptyBoardState({ fresh, begun, gone, chance, onUp, onShown }: EmptyBoardStateProps) {
+function EmptyBoardState({ fresh, begun, gone, chance, onUp, onShown, starters }: EmptyBoardStateProps) {
   const available = useAgent((state) => state.available);
   const phase = useTurn((state) => state.turn.phase);
   const name = useAgent((state) => state.name);
@@ -210,7 +214,7 @@ function EmptyBoardState({ fresh, begun, gone, chance, onUp, onShown }: EmptyBoa
       </div>
     );
   }
-  if (!available) return null;
+  if (!available || starters) return null;
   return (
     <div className="wb-empty">
       {!(fresh && claiming) && visible ? (
@@ -220,7 +224,7 @@ function EmptyBoardState({ fresh, begun, gone, chance, onUp, onShown }: EmptyBoa
   );
 }
 
-/** The empty board's tip, or the agent's working line (nothing once the board has content). */
+/** The empty board's starters or tip, or the agent's working line (nothing once the board has content). */
 export function EmptyBoard() {
   const empty = useBoard((state) => state.status === 'ready' && state.board.content.elements.length === 0);
   const filled = useBoard((state) => state.status === 'ready' && state.board.content.elements.length > 0);
@@ -234,6 +238,12 @@ export function EmptyBoard() {
   useEffect(() => {
     if (filled) setPhase('over');
   }, [filled]);
-  if (!empty || !canEdit) return null;
-  return <EmptyBoardState fresh={phase === 'new'} begun={phase === 'up'} gone={acted || phase === 'over'} chance={chance} onUp={markUp} onShown={markOver} />;
+  const [starters, setStarters] = useState(false);
+  if (!canEdit) return null;
+  return (
+    <>
+      <StartBoard onUp={setStarters} />
+      {empty ? <EmptyBoardState fresh={phase === 'new'} begun={phase === 'up'} gone={acted || phase === 'over'} chance={chance} onUp={markUp} onShown={markOver} starters={starters} /> : null}
+    </>
+  );
 }

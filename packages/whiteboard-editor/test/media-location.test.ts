@@ -65,6 +65,20 @@ describe('location data in media uploads', () => {
     const out = await clean(movie, 'video/webm');
     assert.ok(!out.includes('44.123') && out.includes('Friends') && out.includes(cluster));
   });
+  it('clears a location cut across the pieces of a long XMP packet in a JPEG', async () => {
+    const header = 'http://ns.adobe.com/xmp/extension/\0' + '0'.repeat(32);
+    const segment = (body: string) => {
+      const payload = data(header, number(0), number(0), body);
+      const size = Buffer.alloc(2);
+      size.writeUInt16BE(payload.length + 2);
+      return data([255, 225], size, payload);
+    };
+    const jpg = data([255, 216], segment('<x exif:GPSLatit'), segment('ude="51,30.1N"/>'), [255, 217]);
+    const cleaned = (await clean(jpg, 'image/jpeg')).toString('latin1');
+    assert.ok(!cleaned.includes('51,30'), 'the coordinate is gone');
+    assert.ok(cleaned.includes('exif:GPSLatit'), 'the field name stays');
+  });
+
   it('returns clean data untouched and rejects truncated or disguised metadata', async () => {
     const file = packet(data(atom('ftyp', data('mp42')), atom('mdat', data('Scene'))), 'video/mp4');
     assert.equal(await withoutLocation(file), file);

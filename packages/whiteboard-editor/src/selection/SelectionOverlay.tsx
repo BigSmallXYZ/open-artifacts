@@ -23,6 +23,7 @@ import {
   ELEMENT_KIND_AFFORDANCES,
   arrowBow,
   arrowLegHandles,
+  detouredArrow,
   arrowStrokeLook,
   drawingPlacement,
   noteFillColor,
@@ -896,7 +897,7 @@ export function SelectionOverlay(): ReactNode {
   const legsNow = useMemo((): ArrowLegs => {
     if (!loneArrow || typing || (!loneArrow.line.elbow && arrowBow(loneArrow.arrow) === undefined)) return NO_LEGS;
     const { arrow, line } = loneArrow;
-    return { route: line.elbow ?? [], handles: arrowLegHandles(arrow, line, byId, layoutBoxResolver(measures), labelRoom(arrow, line, byId, measures, camera.zoom), camera.zoom, coarse) };
+    return { route: line.elbow ?? [], handles: arrowLegHandles(detouredArrow(arrow, byId, measures), line, byId, layoutBoxResolver(measures), labelRoom(arrow, line, byId, measures, camera.zoom), camera.zoom, coarse) };
   }, [loneArrow, typing, byId, measures, camera.zoom, coarse]);
   const legsHeld = useRef(legsNow);
   if (transform !== 'arrow') legsHeld.current = legsNow;

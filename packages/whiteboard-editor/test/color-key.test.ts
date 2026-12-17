@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type BoardElement, type ShapeElement, type StickerElement, type TextElement } from '@openartifactsai/whiteboard-core';
-import { cellDetails, colorKey, itemDetails } from '../src/lib/color-key.ts';
+import { cellDetails, colorKey, firstPhrase, itemDetails } from '../src/lib/color-key.ts';
 
 const box = (id: string, color: ShapeElement['color'], x = 0, y = 160): ShapeElement =>
   ({ type: 'shape', id, x, y, color, kind: 'rect', w: 200, h: 120, text: 'Order' });
@@ -63,5 +63,20 @@ describe('spoken explanations of board colors', () => {
     assert.equal(cellDetails(key, 't', 'row', 'col', 'Check', 'blue'), 'Color key: Waiting. 2 face stickers');
     assert.equal(cellDetails(key, 't', 'row', 'col', 'Waiting', 'blue'), '2 face stickers');
     assert.equal(cellDetails(key, 't', 'row', 'elsewhere', 'Check'), '');
+  });
+});
+
+describe('the first phrase of a written key', () => {
+  it('ends at a stop, a bar or the next entry, and keeps abbreviations, numbers and brackets', () => {
+    assert.equal(firstPhrase('Ready to ship. Blue: later'), 'Ready to ship');
+    assert.equal(firstPhrase('Max. three items | next'), 'Max. three items');
+    assert.equal(firstPhrase('Due Jan. 5 at noon. Then'), 'Due Jan. 5 at noon');
+    assert.equal(firstPhrase('Started in Jan. Then more'), 'Started in Jan');
+    assert.equal(firstPhrase('Cost e.g. rent; travel'), 'Cost e.g. rent');
+    assert.equal(firstPhrase('Version 1.2 only'), 'Version 1.2 only');
+    assert.equal(firstPhrase('Blocked (waiting on legal) now'), 'Blocked (waiting on legal) now');
+    assert.equal(firstPhrase('Open (unclosed'), 'Open');
+    assert.equal(firstPhrase('Done, red = late'), 'Done');
+    assert.equal(firstPhrase('Done, shipped and closed'), 'Done, shipped and closed');
   });
 });

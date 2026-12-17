@@ -211,6 +211,7 @@ export function normalizeLinkFields(input: { href?: unknown; title?: unknown; ki
         w: dimension('w' in entry ? entry.w : null, ARTIFACT_FRAME.w),
         h: dimension('h' in entry ? entry.h : null, ARTIFACT_FRAME.h),
         editable: 'editable' in entry && entry.editable === true,
+        ...('page' in entry && entry.page === true ? { page: true as const } : {}),
       }
     : undefined;
   return {

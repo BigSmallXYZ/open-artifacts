@@ -100,3 +100,8 @@ export function createChangedPages(host: ChangedPagesHost): ChangedPages {
 export function changedName(name: string): string {
   return uiFormat`${name}, changed`;
 }
+
+/** The pages button's name while another page than the one shown has changed. */
+export function changedElsewhereName(name: string): string {
+  return uiFormat`${name}, changes elsewhere`;
+}

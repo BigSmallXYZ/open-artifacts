@@ -71,6 +71,8 @@ import { cellDetails, colorKey } from '../lib/color-key.ts';
 import { cellPaintDescription, tableColorKey } from '../lib/table-heat.ts';
 import { TABLE_LINE_COLORS, TABLE_RADIUS, tableHeadColors, tableHeadWeight, tableTintDividers, type TableCellDividers } from '../export/look.ts';
 import { announce } from '../services/announce.ts';
+import { timerActionWords } from '../lib/timer-words.ts';
+import { isBoardAlone } from '../state/alone.ts';
 import { TABLE_EDITOR_HINT, flushTableCell, pasteTableCells, typeTableCell } from '../services/table-edits.ts';
 import { linkedKind, useLinkInfo } from '../services/linked-artifacts.ts';
 import { ArtifactFrame } from './ArtifactFrame.tsx';
@@ -315,7 +317,7 @@ export const TableView = memo(function TableView({ element }: { element: TableEl
                             value={text}
                             onChange={(next) => typeTableCell(element.id, row, col, next)}
                             onEnd={() => flushTableCell({ id: element.id, row, col })}
-                            onPasteText={(pasted) => pasteTableCells(element.id, row, col, pasted)}
+                            onPasteText={(pasted, html) => pasteTableCells(element.id, row, col, pasted, html)}
                             profile={TEXT_PROFILES.cell}
                             label={uiFormat`Edit cell, row ${index + 1}, column ${colIndex + 1}${color ? `. ${color}` : ''}`}
                             describedBy={`wb-${element.id}-keys`}
@@ -365,7 +367,12 @@ function useNow(running: boolean): number {
 function runTimerAction(id: TimerElement['id'], action: 'start' | 'pause' | 'reset'): void {
   const now = Date.now();
   const labels = { start: uiText('Start timer'), pause: uiText('Pause timer'), reset: uiText('Reset timer') } as const;
-  updateElements([id], (element) => (element.type === 'timer' ? { ...element, ...applyTimerAction(element, action, now) } : element), { label: labels[action] });
+  const timer = useBoard.getState().byId.get(id);
+  if (timer?.type !== 'timer') return;
+  const left = timerRemainingMs(timer, now);
+  if (updateElements([id], (element) => (element.type === 'timer' ? { ...element, ...applyTimerAction(element, action, now) } : element), { label: labels[action] })) {
+    announce(timerActionWords(action, left > 0 ? left : timer.durationMs, isBoardAlone()));
+  }
 }
 
 /**

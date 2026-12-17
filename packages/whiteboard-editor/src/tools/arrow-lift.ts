@@ -9,6 +9,7 @@
 import {
   arrowEndIds,
   arrowLegHandles,
+  detouredArrow,
   isCustomArrowSide,
   isFramedBoxElement,
   layoutBoxResolver,
@@ -58,7 +59,7 @@ export function arrowLiftOnPress(arrow: BoardElement, selection: ReadonlySet<Ele
   const handles = [
     { x: line.x1, y: line.y1 },
     { x: line.x2, y: line.y2 },
-    ...arrowLegHandles(arrow, line, context.byId, layoutBoxResolver(context.measures), label, context.zoom, false),
+    ...arrowLegHandles(detouredArrow(arrow, context.byId, context.measures), line, context.byId, layoutBoxResolver(context.measures), label, context.zoom, false),
   ];
   if (handles.some((handle) => Math.hypot(handle.x - at.x, handle.y - at.y) < reach)) return undefined;
   return liftArrow(arrow, context.byId, layoutBoxResolver(context.measures));

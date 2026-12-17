@@ -32,6 +32,7 @@ import {
   noteUnderlays,
   orderElementsForReading,
   sectionGrowthForContents,
+  sectionWideningForContents,
   textBackdrops,
   withoutSectionHeights,
   type BoardElement,
@@ -274,14 +275,17 @@ function LayerBookkeeping() {
       const frozen = useElementView.getState().frozen ?? undefined;
 
       // Sections grow around what sits in them, and nested titles get room.
-      const growth = sectionGrowthForContents(elements, withoutSectionHeights(measures), frozen);
+      const plain = withoutSectionHeights(measures);
+      const growth = sectionGrowthForContents(elements, plain, frozen);
+      const widening = sectionWideningForContents(elements, plain, frozen);
       const titleRoom = nestedSectionTitleRoom(elements, measures, frozen);
       for (const element of elements) {
         if (element.type !== 'container') continue;
         const sectionH = growth.get(element.id);
+        const sectionW = widening.get(element.id);
         const room = titleRoom.get(element.id);
         const measured = measures.get(element.id);
-        if (measured?.sectionH !== sectionH || measured?.titleMost !== room) reportMeasure(element.id, { sectionH, titleMost: room });
+        if (measured?.sectionH !== sectionH || measured?.sectionW !== sectionW || measured?.titleMost !== room) reportMeasure(element.id, { sectionH, sectionW, titleMost: room });
       }
 
       // Measures of elements that are gone.

@@ -657,6 +657,7 @@ export interface HtmlElement extends ElementBase, BoxGeometry {
 
 /** An embed's access to its board, or `undefined` for any other element and an embed without it. */
 export function embedBoardAccess(element: BoardElement | undefined): EmbedBoardAccess | undefined {
+  if (element?.type === 'link') return element.preview?.page === true ? 'change' : undefined;
   return element?.type === 'html' ? element.board : undefined;
 }
 
@@ -687,8 +688,12 @@ export interface LinkElement extends ElementBase {
   kind?: LinkKind;
   /** `page`: a card of one of the board's pages (`href` `#page-<id>`), showing a picture of it. */
   look?: 'page';
-  /** A host-confirmed artifact displayed in place of its card. Editing still requires access to it. */
-  preview?: { w: number; h: number; editable: boolean };
+  /**
+   * A host-confirmed artifact displayed in place of its card. Editing still requires access to it.
+   * `page`: the person connected it to the board, so the page shown can read the board and, for people
+   * who can edit, change it.
+   */
+  preview?: { w: number; h: number; editable: boolean; page?: true };
 }
 
 /** One column of a table. */

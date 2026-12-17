@@ -14,6 +14,7 @@ import { followColorScheme } from '../state/theme.ts';
 import { installBenchHook } from './bench.ts';
 import { installHover } from '../tools/index.ts';
 import { primeAgentState, watchAgent, whenAgentSettled } from './agent.ts';
+import { learnWhetherAlone } from './alone.ts';
 import { announce } from './announce.ts';
 import { startDrawingLayers } from './drawing-layers.ts';
 import { startScreenParts } from './screen-parts.ts';
@@ -147,6 +148,7 @@ function startServices(stops: Array<() => void>): void {
   }));
   stops.push(startShell());
   stops.push(watchAgent());
+  stops.push(learnWhetherAlone());
   stops.push(startSync({ announce }));
   stops.push(startBoardView());
   stops.push(keepPensForTab(boardScope()));

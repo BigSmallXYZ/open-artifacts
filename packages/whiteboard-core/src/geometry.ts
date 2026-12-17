@@ -18,6 +18,7 @@
 import { wbGeom } from '@openartifactsai/wasm-wb-geom';
 import { arrowLabelBox, offLineArrowLabelBox, type ArrowLabelBox, type LabelMeasure } from './arrows/labels.ts';
 import { arrowGeometry, type ArrowGeometry, type ElementLayoutBoxResolver } from './arrows/layout.ts';
+import { detouredLine } from './arrows/detours.ts';
 import { edgeCode, encodePoints } from './geom-codec.ts';
 import {
   linkCardSize,
@@ -87,6 +88,8 @@ export interface ElementMeasure {
   w?: number;
   h?: number;
   sectionH?: number;
+  /** A section's width grown to fit a table that sits in it. */
+  sectionW?: number;
   /** Per-row heights, keyed by row id so reordering cannot swap them. */
   rows?: Readonly<Record<string, number>>;
   titleMost?: number;
@@ -151,7 +154,7 @@ export function layoutBoxResolver(measures?: ElementMeasures): ElementLayoutBoxR
 
 /** Where an arrow is drawn, with elements at their measured sizes; `undefined` when an end is missing. */
 export function measuredArrowGeometry(arrow: ArrowElement, byId: ElementsById, measures?: ElementMeasures): ArrowGeometry | undefined {
-  return arrowGeometry(arrow, byId, layoutBoxResolver(measures));
+  return detouredLine(arrow, byId, measures) ?? arrowGeometry(arrow, byId, layoutBoxResolver(measures));
 }
 
 /** The arrow label's box, using the label's measured words when the page has them. */
@@ -411,8 +414,13 @@ export function elementLayoutBox(element: BoardElement, measures?: ElementMeasur
       return undefined;
     case 'note':
       return { x: element.x, y: element.y, w: element.w, h: Math.max(element.h, measures?.get(element.id)?.h ?? estimateNoteHeight(element)) };
-    case 'container':
-      return { x: element.x, y: element.y, w: element.w, h: Math.max(element.h, measures?.get(element.id)?.sectionH ?? 0) };
+    case 'container': {
+      const fit = measures?.get(element.id);
+      const box = { x: element.x, y: element.y, w: element.w, h: element.h };
+      if (fit?.sectionW !== undefined && fit.sectionW > box.w) box.w = fit.sectionW;
+      if (fit?.sectionH !== undefined && fit.sectionH > box.h) box.h = fit.sectionH;
+      return box;
+    }
     case 'shape':
     case 'image':
     case 'sticker':

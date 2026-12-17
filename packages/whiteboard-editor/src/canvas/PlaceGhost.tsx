@@ -1,9 +1,10 @@
 /**
  * The place ghost: what a placing tool would drop, drawn faintly under the
- * pointer. The Note, Shape, Text and Table tools show the new item
- * at its real size and zoom; the Sticker tool shows its sticker (or the
- * copy of a picture it places) in place of the pointer. The Note and Sticker tools hide the system cursor while the
- * ghost shows, so the pointer becomes the note or sticker; the others keep
+ * pointer. The Shape, Text and Table tools show the new item at its real
+ * size and zoom; the Sticker tool shows its sticker (or the copy of a
+ * picture it places) in place of the pointer. (The Note tool holds a note
+ * instead: canvas/note-peel.ts.) The Sticker tool hides the system cursor while the
+ * ghost shows, so the pointer becomes the sticker; the others keep
  * their crosshair (or text caret) in the ghost's middle.
  *
  * The ghost follows the pointer without re-rendering; it hides off the
@@ -16,12 +17,8 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import {
   DEFAULT_STICKER_SIZE,
   FACE_STICKER_ART,
-  NOTE_SHADOWS,
-  noteFillColor,
-  boxShadowCss,
   defaultShapeSize,
   inkTextColor,
-  noteColorForAuthor,
   tableColumnIds,
   tableRowHeights,
   tableWidth,
@@ -38,12 +35,11 @@ import { useBoard } from '../state/board.ts';
 import { useCamera } from '../state/camera.ts';
 import { useColorScheme } from '../state/theme.ts';
 import { effectiveTool, useTool, type StickerChoice } from '../state/tool.ts';
-import { NOTE_TEMPLATE_SIZE, TEXT_TEMPLATE_Y, createTableAt } from '../tools/place.ts';
+import { TEXT_TEMPLATE_Y, createTableAt } from '../tools/place.ts';
 import { StickerGlyph } from '../ui/StickerGlyph.tsx';
 
 /** What the ghost shows. */
 type Ghost =
-  | { kind: 'note'; tilt: number }
   | { kind: 'shape'; shape: ShapeKind }
   | { kind: 'text' }
   | { kind: 'table' }
@@ -54,14 +50,9 @@ function useGhost(): Ghost | undefined {
   const tool = useTool((state) => effectiveTool(state));
   const commenting = useTool((state) => state.commentMode);
   const shape = useTool((state) => state.shapeKind);
-  const leaning = useTool((state) => state.noteTilt);
-  // While the board snaps to its grid, notes go down straight.
-  const tilt = useBoard((state) => state.board.content.snap === true) ? 0 : leaning;
   const sticker = useTool((state) => state.sticker);
   if (commenting || !canEditBoard()) return undefined;
   switch (tool) {
-    case 'note':
-      return { kind: 'note', tilt };
     case 'shape':
       return { kind: 'shape', shape };
     case 'text':
@@ -175,16 +166,6 @@ function BlockGhost({ ghost }: { ghost: Exclude<Ghost, { kind: 'sticker' }> }): 
     return (
       <div className="wb-el wb-text wb-text-body" style={{ left: 0, top: TEXT_TEMPLATE_Y, '--wb-ink': inkTextColor('ink', scheme) } as React.CSSProperties}>
         {uiText("Text")}
-      </div>
-    );
-  }
-  if (ghost.kind === 'note') {
-    const author = viewerAuthor().id;
-    const fill = noteFillColor(author !== null ? noteColorForAuthor(author) : useTool.getState().noteColor);
-    const half = NOTE_TEMPLATE_SIZE / 2;
-    return (
-      <div className="wb-el wb-note" style={{ left: -half, top: -half, width: NOTE_TEMPLATE_SIZE, '--wb-note-fill': fill, '--wb-note-shadow': boxShadowCss(NOTE_SHADOWS[scheme]) } as React.CSSProperties}>
-        <div className="wb-note-paper" style={{ minHeight: NOTE_TEMPLATE_SIZE, transform: `rotate(${ghost.tilt}deg)` }} />
       </div>
     );
   }

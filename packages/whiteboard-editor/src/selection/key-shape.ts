@@ -37,6 +37,7 @@ import {
   type ResizeDrag,
   type ResizeEdges,
   type RoutePoint,
+  detouredArrow,
 } from '@openartifactsai/whiteboard-core';
 import { ARROW_ROUTE_MOVED_MESSAGE, LOCKED_MESSAGE, announce, refuse } from '../services/announce.ts';
 import { arrowShapeLabel, boardElements, editContent, ensureEditable, selectedIds } from '../services/actions.ts';
@@ -173,9 +174,11 @@ export function keyBentArrow(key: string): { arrow: ArrowElement; route: readonl
   const ids = selectedIds();
   if (ids.size !== 1) return undefined;
   const [id] = ids;
-  const arrow = id === undefined ? undefined : useBoard.getState().byId.get(id);
+  const found = id === undefined ? undefined : useBoard.getState().byId.get(id);
   // Left and Right turn an arrow with both ends free.
-  if (arrow?.type !== 'arrow' || (arrowEndIds(arrow).length === 0 && (key === 'ArrowLeft' || key === 'ArrowRight'))) return undefined;
+  if (found?.type !== 'arrow' || (arrowEndIds(found).length === 0 && (key === 'ArrowLeft' || key === 'ArrowRight'))) return undefined;
+  // Bent from the line as shown, round what is in its way when it goes round.
+  const arrow = detouredArrow(found, useBoard.getState().byId, currentMeasures());
   const route = arrowGeometry(arrow, useBoard.getState().byId, layoutBoxResolver(currentMeasures()))?.elbow;
   return route ? { arrow, route } : undefined;
 }
@@ -249,7 +252,7 @@ export function moveArrowLegByKeys(bent: { arrow: ArrowElement; route: readonly 
     for (let n = 1; n <= tries; n++) {
       const bends = bendsForDraggedSegment(arrow, route, leg, from[0] + way[0] * step * n, from[1] + way[1] * step * n, 0.5, board, layoutBox);
       if (bends === undefined || bends === 'same') continue;
-      const moved = editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrow.id && element.type === 'arrow' ? setArrowBends(element, bends ?? undefined) : element)) }), {
+      const moved = editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrow.id && element.type === 'arrow' ? setArrowBends(withShownSides(element, arrow), bends ?? undefined) : element)) }), {
         label: uiText('Move arrow route'),
       });
       if (!moved) break;
@@ -260,4 +263,9 @@ export function moveArrowLegByKeys(bent: { arrow: ArrowElement; route: readonly 
   }
   announce(ARROW_CANT_BEND_MESSAGE);
   return false;
+}
+
+/** `stored` with the sides its line is shown leaving and entering by (a detour picks its own). */
+function withShownSides(stored: ArrowElement, shown: ArrowElement): ArrowElement {
+  return { ...stored, ...(shown.fromSide !== undefined ? { fromSide: shown.fromSide } : {}), ...(shown.toSide !== undefined ? { toSide: shown.toSide } : {}) };
 }

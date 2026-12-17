@@ -70,12 +70,12 @@ hidden characters and nested markup. The renderer shapes the words for the drawi
 
 Every drawing of yours carries a `style`, and the page paints the SVG in it. Any subject can be drawn in any style. Use
 the one the person names, or the closest to what they describe; failing that the `pinnedStyle`; failing that choose as an
-illustrator would, the one that does most for this particular drawing, and don't fall back on one out of habit. A board
-mostly keeps to one style. Each style asks for something different in the SVG, so a new style means a new drawing.
+illustrator would, the one that does most for this particular drawing, and don't fall back on one out of habit. With no
+pin, a board mostly keeps to one style. Each style asks for something different in the SVG, so a new style means a new drawing.
 
 Look for `pinnedStyle` in the request's `context`. Next look for it in `board/style`.
 If neither supplies a style, older boards can carry it in `board/meta`. An explicit `false` clears it.
-This preference applies to future drawings. Keep the current style when changing a detail of an existing
+This preference applies to future drawings, even next to drawings in another style. Keep the current style when changing a detail of an existing
 picture and leave the pin to the person using the Style menu.
 
 - `watercolor`: a few loose, wet washes around the subject, set apart from each other, each a different size, none of

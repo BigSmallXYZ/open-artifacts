@@ -26,6 +26,7 @@ import { tableCellFill, tableCellToneFill } from './table-tints.ts';
 import { blockColorHex, contrastRatio, parseRgbaColor, strongerContrastColor } from './theme.ts';
 import { TEXT_PROFILE_BY_ELEMENT_TYPE, plainTextOfMarkup, textLinesWithSpans } from './text/markup.ts';
 import { breakMarkdownLinkSyntax } from './text-limits.ts';
+import { OWN_TABLE_ATTRIBUTES } from './pasted-grid.ts';
 
 /* -------------------------------------------------------------------------- */
 /* Artifact clipboard payload                                                 */
@@ -375,7 +376,7 @@ export function tableClipboardHtml(table: TableElement): string | undefined {
     return `<${tag}${light ? ` data-bg="${solid}"` : ''}${style !== '' ? ` style="${style}"` : ''}>${cellHtml(runs, shown)}</${tag}>`;
   };
   const rows = grid.map((row, rowIndex) => `<tr>${row.map((runs, columnIndex) => cellTag(rowIndex, columnIndex, runs)).join('\t')}</tr>`);
-  return `<table border="1" cellpadding="4" style="border-collapse:collapse"><tbody>${rows.join('\n')}</tbody></table>`;
+  return `<table ${OWN_TABLE_ATTRIBUTES} style="border-collapse:collapse"><tbody>${rows.join('\n')}</tbody></table>`;
 }
 
 /**

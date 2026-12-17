@@ -17,6 +17,13 @@ submits by default). Nobody tells you whether its script ran, so keep the script
 24 units of its `h`, so size the page to 100vh. Anything taller or wider than the box is clipped unless
 some part of the page scrolls (`overflow: auto`).
 
+Some people turn motion down (`prefers-reduced-motion: reduce`). For them, put every CSS animation at its last frame
+inside that media query, and never wait for `animationend` or `animationiteration` to move on: with the animation gone
+they may not come. Motion you drive yourself (`requestAnimationFrame`, timers, a canvas, `element.animate()`) has to ask
+`matchMedia('(prefers-reduced-motion: reduce)')`: while it matches, show the end state, or a single frame of a loop,
+and hold it; a clock may still tick its numbers. Listen for that query's `change` from the start, even when it already
+matches, so a loop stops or starts again as the setting changes; with motion on, play everything as made.
+
 ## What an embed keeps
 
 What people enter is kept with the board only if the embed's script does this, every line:

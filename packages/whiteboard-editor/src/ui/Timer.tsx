@@ -40,14 +40,14 @@ import {
   type TimerFields,
 } from '@openartifactsai/whiteboard-core';
 import { startStickerParty, warmStickerParty } from '../lib/sticker-party.ts';
+import { timerActionWords, timerLeftWords, timerName, timerSetWords } from '../lib/timer-words.ts';
+import { useAlone } from '../state/alone.ts';
+import { announce } from '../services/announce.ts';
 import { scheduleAtDeadline, useTimerChime } from '../services/chime.ts';
 import { maybeSession } from '../services/session.ts';
 import { changeBoard, useBoard } from '../state/board.ts';
 import { usePreferences } from '../state/preferences.ts';
 import { ChromeButton, ChromePopover, Tip } from './chrome.tsx';
-
-/** Accessible name of the timer. */
-const SHARED_TIMER_LABEL = uiText('Shared timer');
 
 /** A click this soon after the panel switched to Reset (a double click on a step) is dropped. */
 const TIMER_CLICK_GUARD_MS = 400;
@@ -92,6 +92,7 @@ function fieldDigits(ms: number, draft: TimerDraft): [string, string] {
 /** The timer button and panel. Viewers see it only while it runs. */
 export function BoardTimer() {
   const timer = useBoardTimer();
+  const alone = useAlone((state) => state.alone);
   const readOnly = !(maybeSession()?.canEdit ?? false);
   const chime = usePreferences((state) => state.timerChime);
   const now = useTicking(timer.endsAt === null ? null : timer.endsAt + TIMER_DONE_LINGER_MS);
@@ -123,10 +124,23 @@ export function BoardTimer() {
 
   if (readOnly && resting) return null;
 
-  const act = (action: TimerAction) => writeTimer(applyTimerAction(timer, action, Date.now()));
+  const act = (action: TimerAction) => {
+    const next = applyTimerAction(timer, action, Date.now());
+    writeTimer(next);
+    announce(timerActionWords(action, action === 'start' ? next.remainingMs : timer.durationMs, alone));
+  };
   const step = (minutes: number) => {
-    const next = nudgeTimerMinutes(timer, minutes, Date.now());
-    if (next) writeTimer(next);
+    const at = Date.now();
+    const next = nudgeTimerMinutes(timer, minutes, at);
+    if (!next) return;
+    writeTimer(next);
+    announce(isTimerIdle(next, at) ? timerSetWords(next.durationMs, alone) : timerLeftWords(timerRemainingMs(next, at), alone));
+  };
+  const setLength = (ms: number) => {
+    const next = setTimerDuration(timer, ms, Date.now());
+    if (next === timer) return;
+    writeTimer(next);
+    announce(timerSetWords(next.durationMs, alone));
   };
   const goLabel = running ? 'Pause' : paused ? uiText('Resume') : uiText('Start');
 
@@ -140,11 +154,11 @@ export function BoardTimer() {
         }}
         side="bottom"
         align="end"
-        label={SHARED_TIMER_LABEL}
+        label={timerName(alone)}
         className="wb-timer-panel"
         trigger={
           <ChromeButton
-            aria-label={resting ? SHARED_TIMER_LABEL : describeTimer(shownMs, timer.endsAt !== null)}
+            aria-label={resting ? timerName(alone) : describeTimer(shownMs, timer.endsAt !== null, alone)}
             className="wb-timer-face shrink-0 tabular-nums"
             data-wb-faced={faced ? '' : undefined}
             data-wb-clock={resting || ended ? undefined : running ? 'running' : 'held'}
@@ -183,7 +197,7 @@ export function BoardTimer() {
                   rests={resting}
                   draft={draft}
                   onDraft={setDraft}
-                  onLength={(ms) => writeTimer(setTimerDuration(timer, ms, Date.now()))}
+                  onLength={setLength}
                 />
               ) : (
                 <span className="sr-only">{formatTimerFace(shownMs)}</span>
@@ -230,7 +244,7 @@ export function BoardTimer() {
             )}
           </div>
           <p className="sr-only" aria-live="polite">
-            {ended ? uiText('Time\u2019s up') : paused ? uiText('Paused') : uiText('One shared countdown for this board')}
+            {ended ? uiText('Time\u2019s up') : paused ? uiText('Paused') : alone ? null : uiText('One shared countdown for this board')}
           </p>
           <i className="wb-timer-hair" data-on={running || paused ? '' : undefined} data-held={paused ? '' : undefined} style={{ '--wb-timer-left': left } as CSSProperties} aria-hidden="true" />
         </div>

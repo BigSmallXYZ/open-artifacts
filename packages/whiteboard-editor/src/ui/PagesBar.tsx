@@ -17,7 +17,7 @@ import { ChevronDown, ChevronRight, Ellipsis, FileText, Plus } from 'lucide-reac
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useCollabPeers } from '../collab/peers.ts';
 import { avatarInk, initialsOf } from '../lib/avatar.ts';
-import { changedName } from '../lib/changed-pages.ts';
+import { changedElsewhereName, changedName } from '../lib/changed-pages.ts';
 import { faceTip, onThisPage, PAGE_FACES_SHOWN, pagePeople, type PagePeople } from '../lib/page-people.ts';
 import { modKey } from '../lib/tools.ts';
 import { canEditBoard } from '../services/actions.ts';
@@ -315,7 +315,7 @@ export function PagesBar() {
             aria-expanded={shown}
             aria-keyshortcuts={shown ? 'ArrowDown' : undefined}
             aria-description={shown ? (pops ? uiText('Press Down Arrow to move into the list.') : uiText('The list of pages is open beside the board. Press Down Arrow to move into the list.')) : undefined}
-            aria-label={changed.size > 0 ? changedName(PAGE_MESSAGES.button(current.name, pages.length)) : PAGE_MESSAGES.button(current.name, pages.length)}
+            aria-label={changed.size > 0 ? changedElsewhereName(PAGE_MESSAGES.button(current.name, pages.length)) : PAGE_MESSAGES.button(current.name, pages.length)}
             className="relative min-w-0 gap-1.5 pl-2 pr-1.5"
             onClick={(event) => {
               if (shown) return setShown(false);

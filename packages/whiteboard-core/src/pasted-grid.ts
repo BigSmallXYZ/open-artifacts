@@ -9,6 +9,7 @@
 import { htmlPieces, readHtmlText, type HtmlTag } from './html-tags.ts';
 import { layoutOf, lookInside, marksOfLooks, pastedHref, styleDeclarations, type PastedLook, type PastedMark } from './pasted-lines.ts';
 import { blankedCodeAndEscapes, starsEscapedWhereLoose } from './markdown-stars.ts';
+import { matchKey, prefersRaised, withRaisedNumbers } from './superscripts.ts';
 import { parseTsvGrid } from './table.ts';
 import { tokenizeInlineMarkdown } from './text/inline-markdown.ts';
 import { parseRgbaColor } from './theme.ts';
@@ -61,15 +62,15 @@ interface ReadGrid {
 
 const NO_CELL: ReadCell = { marks: [] };
 
-/** Rows padded to the widest, when there are at least two rows and two columns and not too many cells. */
-function paddedRows(rows: readonly (readonly (string | undefined)[])[]): string[][] | undefined {
+/** Rows padded to the widest, when there are at least two rows and `narrowest` columns and not too many cells. */
+function paddedRows(rows: readonly (readonly (string | undefined)[])[], narrowest = 2): string[][] | undefined {
   const width = rows.reduce((widest, row) => Math.max(widest, row.length), 0);
-  if (rows.length < 2 || width < 2 || rows.length * width > PASTED_GRID_LIMITS.cells) return undefined;
+  if (rows.length < 2 || width < narrowest || rows.length * width > PASTED_GRID_LIMITS.cells) return undefined;
   return rows.map((row) => Array.from({ length: width }, (_, column) => row[column] ?? ''));
 }
 
-/** Text without spaces, in capitals: what is compared with the plain text. */
-const compacted = (text: string): string => text.replace(/\s+/g, '').toUpperCase();
+/** Text without spaces, in capitals and with digits raised: what is compared with the plain text. */
+const compacted = matchKey;
 
 /* ------------------------------------------------------------------------ */
 /* HTML tables                                                              */
@@ -186,10 +187,12 @@ class HtmlTableReader {
   private numbersInText: Set<string> | undefined;
   private readonly text: string;
   private readonly plain: string;
+  private readonly narrowest: number;
 
-  constructor(text: string) {
+  constructor(text: string, narrowest: number) {
     this.text = text;
     this.plain = compacted(text);
+    this.narrowest = narrowest;
   }
 
   /** A number written on a list, kept only when the plain text has it followed by a dot. */
@@ -348,7 +351,7 @@ class HtmlTableReader {
     if (this.stage !== 'after' || this.words === '') return undefined;
     let found = 0;
     for (let at = 0; at < this.plain.length && found < this.words.length; at++) if (this.plain[at] === this.words[found]) found++;
-    const rows = found === this.words.length ? paddedRows(this.rows) : undefined;
+    const rows = found === this.words.length ? paddedRows(this.rows, this.narrowest) : undefined;
     if (rows === undefined) return undefined;
     const header = this.headerCells > 0 && this.firstRowDataColumns.every((column) => column === 0 && rows[0]?.[column] === '');
     return { rows, header, cells: rows.map((row, r) => row.map((_, c) => this.cells[r]?.[c] ?? NO_CELL)) };
@@ -356,10 +359,10 @@ class HtmlTableReader {
 }
 
 /** One table of clipboard HTML read once, picture descriptions read as words or not. */
-function readHtmlTable(html: string, text: string, altAsWords: boolean): ReadGrid | undefined {
+function readHtmlTable(html: string, text: string, altAsWords: boolean, narrowest = 2): ReadGrid | undefined {
   if (html.length > PASTED_GRID_LIMITS.chars || !/<table[\s>]/i.test(html)) return undefined;
-  const reader = new HtmlTableReader(text);
-  for (const piece of htmlPieces(html)) {
+  const reader = new HtmlTableReader(text, narrowest);
+  for (const piece of withRaisedNumbers(htmlPieces(html), html)) {
     if (piece === undefined) return undefined;
     if ('comment' in piece) continue;
     const read = 'text' in piece ? reader.addWords(piece.text) : reader.addTag(piece.tag, altAsWords);
@@ -613,9 +616,11 @@ export function pastedGrid(text: string, html: string, fromThisApp: boolean): Pa
   const htmlHasTable = /<table[\s>]/i.test(html);
   const textRows = fromThisApp || html === '' || htmlHasTable ? parseTsvGrid(text, htmlHasTable && text.trim() !== '') : undefined;
   const copiedList = html === '' && textRows !== undefined && textRows.every((row) => row.length === 2 && isListMarkCell(row[0]!));
-  const rows = textRows !== undefined && textRows.length >= 2 && !copiedList ? textRows : undefined;
   const fromHtml = htmlTableGrid(html, text);
-  const sameShape = rows !== undefined && fromHtml !== undefined && fromHtml.rows.length === rows.length && fromHtml.rows[0]?.length === rows[0]?.length;
+  const plainRows = textRows !== undefined && textRows.length >= 2 && !copiedList ? textRows : undefined;
+  const sameShape = plainRows !== undefined && fromHtml !== undefined && fromHtml.rows.length === plainRows.length && fromHtml.rows[0]?.length === plainRows[0]?.length;
+  // Numbers the HTML raised (m², footnotes) are kept over the plain text's flat digits.
+  const rows = plainRows !== undefined && sameShape ? plainRows.map((row, r) => row.map((cell, c) => (prefersRaised(fromHtml.rows[r]?.[c] ?? '', cell) ? fromHtml.rows[r]![c]! : cell))) : plainRows;
   const fromText: ReadGrid | undefined =
     rows === undefined
       ? undefined
@@ -630,4 +635,58 @@ export function pastedGrid(text: string, html: string, fromThisApp: boolean): Pa
   }
   const grid = (fromText && withoutEmptyEdges(fromText)) ?? fromHtml ?? markdownTableGrid(text);
   return grid && gridWithLooks(grid, false);
+}
+
+/** What Apple's apps put at the edge of a copy; a table this app wrote has {@link OWN_TABLE_ATTRIBUTES} instead. */
+const APPLE_EDGE = 'Apple-interchange-newline';
+/** The attributes of the tables this app copies. */
+export const OWN_TABLE_ATTRIBUTES = 'border="1" cellpadding="4"';
+
+/**
+ * A copy from one of Apple's apps that is a single row or column, without
+ * the empty cells its edge marker made at either end (at the start only
+ * when the marker comes before the table ends). Fewer than two cells left
+ * is no table.
+ */
+function withoutAppleEdges(grid: ReadGrid, html: string): ReadGrid | undefined {
+  const wide = grid.rows[0]?.length ?? 0;
+  if (!html.includes(APPLE_EDGE) || html.includes(OWN_TABLE_ATTRIBUTES) || (grid.rows.length > 1 && wide !== 1)) return grid;
+  const words = grid.rows.flat();
+  const cells = grid.cells.flat();
+  const filled = words.map((word) => word !== '');
+  const from = html.split('</table')[0]!.includes(APPLE_EDGE) ? filled.indexOf(true) : 0;
+  const to = filled.lastIndexOf(true) + 1;
+  if (to - from < 2) return undefined;
+  const keptWords = words.slice(from, to);
+  const keptCells = cells.slice(from, to);
+  return grid.rows.length === 1
+    ? { ...grid, rows: [keptWords], cells: [keptCells] }
+    : { ...grid, rows: keptWords.map((word) => [word]), cells: keptCells.map((cell) => [cell]) };
+}
+
+/**
+ * The words a paste into a table cell spreads over the cells from there, or
+ * `undefined` when it goes into the cell as text. Without an HTML table the
+ * tab-separated text must have two rows or more (and not be a copied list);
+ * with one the text is read against it, keeping the numbers it raised, and a
+ * table of one column counts too. From this app's own clipboard only the
+ * text is read, with the formula guards taken off.
+ */
+export function pastedCellRows(text: string, html: string, fromThisApp: boolean): string[][] | undefined {
+  if (text.length > PASTED_GRID_LIMITS.chars) return undefined;
+  if (!/<table[\s>]/i.test(html)) {
+    const rows = parseTsvGrid(text);
+    return rows !== undefined && rows.length >= 2 && !rows.every((row) => row.length === 2 && isListMarkCell(row[0]!)) ? rows : undefined;
+  }
+  if (fromThisApp) return parseTsvGrid(text, true)?.map((row) => row.map((cell) => (hasFormulaGuard(cell) ? cell.slice(1) : cell)));
+  const fromHtml = htmlTableGrid(html, text);
+  const plain = parseTsvGrid(text, true);
+  const raised =
+    plain && fromHtml && fromHtml.rows.length === plain.length && fromHtml.rows[0]?.length === plain[0]?.length
+      ? plain.map((row, r) => row.map((cell, c) => (prefersRaised(fromHtml.rows[r]?.[c] ?? '', cell) ? fromHtml.rows[r]![c]! : cell)))
+      : plain;
+  const column = raised === undefined ? readHtmlTable(html, text, true, 1) : undefined;
+  const rows = raised ?? (column?.rows[0]?.length === 1 ? column.rows : undefined);
+  if (rows === undefined) return undefined;
+  return withoutAppleEdges({ rows, header: false, cells: rows.map((row) => row.map(() => NO_CELL)) }, html)?.rows;
 }

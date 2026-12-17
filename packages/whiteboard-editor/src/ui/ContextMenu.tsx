@@ -50,7 +50,7 @@ import { isApplePlatform, modKey } from '../lib/tools.ts';
 import { useContextMenu, type MenuCell, type MenuKind } from '../selection/menu-store.ts';
 import { useInteraction } from '../selection/store.ts';
 import {
-  SNAP_WORDS,
+  snapWords,
   TIDY_REFUSAL,
   arrangedContent,
   arrangeSelection,
@@ -875,7 +875,7 @@ function BoardMenuItems({ board }: { board: Point | null }) {
         [
           item('fit', uiText('Fit the board'), keysOn ? keyLabel('1', { shift: true }) : undefined),
           ...(byPointer && board !== null ? [item('center', VIEW_WORDS.center)] : []),
-          ...(editable ? [<ChromeMenuItem key="snap" checked={snaps} onSelect={() => runBoardCommand('snap', board)}>{SNAP_WORDS.menu}</ChromeMenuItem>] : []),
+          ...(editable ? [<ChromeMenuItem key="snap" checked={snaps} onSelect={() => runBoardCommand('snap', board)}>{snapWords().menu}</ChromeMenuItem>] : []),
           ...(!cursorsShown || othersHere ? [<ChromeMenuItem key="cursors" checked={cursorsShown} onSelect={() => runBoardCommand('cursors', board)}>{CURSOR_WORDS.show}</ChromeMenuItem>] : []),
           item('add-note', uiText('Add a note here')),
         ],

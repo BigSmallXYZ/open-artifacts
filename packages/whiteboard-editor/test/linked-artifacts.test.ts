@@ -28,6 +28,9 @@ it('only displays a frame for a different known artifact on the same host', () =
   assert.equal(edit.editing, true);
   assert.equal(new URL(edit.url).hash, '#results');
   assert.equal(new URL(edit.url).searchParams.has('open_artifacts_card'), false);
+  const page = cardSource(link, { title: 'Poll', type: 'page' }, host, false)!;
+  assert.equal(new URL(page.url).pathname, '/a/art_1234567890', 'a plain page shows in place too');
+  assert.equal(new URL(page.url).searchParams.get('toolbar'), '0');
 });
 
 it('preserves preview size on disk, defaults to viewing, and keeps ordinary addresses as cards', () => {
@@ -35,6 +38,8 @@ it('preserves preview size on disk, defaults to viewing, and keeps ordinary addr
   assert.deepEqual(linkCardSize(normalized), { w: 570, h: 390 });
   const blank = normalizeElement({ ...link, preview: {} }) as LinkElement;
   assert.deepEqual(blank.preview, { w: 560, h: 360, editable: false });
+  const connected = normalizeElement({ ...link, preview: { ...link.preview, page: true } }) as LinkElement;
+  assert.deepEqual(connected.preview, { w: 570, h: 390, editable: true, page: true }, 'a connected page stays connected through a save');
   const plain = normalizeElement({ ...link, href: 'https://example.org/' }) as LinkElement;
   assert.equal(plain.preview, undefined);
   assert.equal(linkCardSize(plain).h, 56);

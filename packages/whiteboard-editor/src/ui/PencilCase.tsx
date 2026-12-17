@@ -13,6 +13,7 @@
  * the pen is put down they drop before it goes.
  */
 
+import { useAlone } from '../state/alone.ts';
 import { uiText } from '../i18n/locale.ts';
 import { Eraser, Highlighter, Spline, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent } from 'react';
@@ -56,7 +57,7 @@ import { useTool } from '../state/tool.ts';
 import { useInteraction } from '../selection/store.ts';
 import { stepPenSize } from '../tools/pen.ts';
 import { ColorChip, ColorPopover } from './ColorPopover.tsx';
-import { NibPreview, PEN_ART, PenArt } from './PencilCaseArt.tsx';
+import { NibPreview, PEN_ART, DippingPenArt } from './PencilCaseArt.tsx';
 import { RadioOptions, type RadioOption } from './RadioOptions.tsx';
 import { focusTrayOpener, trayTakesFocus } from './Tray.tsx';
 import { useCoarsePointer } from './hooks.ts';
@@ -360,7 +361,7 @@ export function PencilCase({ leaving }: { leaving: boolean }) {
                     className="wb-case-tool"
                     style={{ width: units(PEN_ART.w * 1.12), marginLeft: units(-PEN_ART.w * 0.56) }}
                   >
-                    <PenArt slot={pen} ink={pen === 'eraser' ? 'currentColor' : drawnInk(pen, kit.color[pen], scheme)} size={kit.size[pen]} rubs={kit.rubs} />
+                    <DippingPenArt slot={pen} ink={pen === 'eraser' ? 'currentColor' : drawnInk(pen, kit.color[pen], scheme)} size={kit.size[pen]} rubs={kit.rubs} />
                   </span>
                 </button>
               </Tip>
@@ -441,6 +442,7 @@ function CaseColors({ pen, kit, wide, scheme, onKit, onMixing }: { pen: InkSlot;
   const drawn = (ink: string): string => drawnInk(pen, ink, scheme) + (sheer ? SHEER_SWATCH_ALPHA : '');
   const pick = (ink: InkColor): void => onKit((current) => withSlotColor(current, pen, ink));
   const removable = added.find((hex) => hex === color);
+  const alone = useAlone((state) => state.alone);
   const switchSheer = (): void =>
     onKit((current) => {
       const next = isMarkerSlot(current.pen) && current.pen === 'highlighter' ? 'marker' : 'highlighter';
@@ -502,7 +504,7 @@ function CaseColors({ pen, kit, wide, scheme, onKit, onMixing }: { pen: InkSlot;
       {!marker && added.length > 0 ? (
         <ToolButton
           size="lg"
-          label={removable !== undefined ? removeInkLabel(removable) : REMOVE_INK_IDLE_TIP}
+          label={removable !== undefined ? removeInkLabel(removable, alone) : REMOVE_INK_IDLE_TIP}
           tipSide="top"
           icon={<Trash2 aria-hidden="true" />}
           disabled={removable === undefined}

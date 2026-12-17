@@ -225,3 +225,25 @@ describe('edits an embed sends', () => {
     assert.equal(applyEmbedEdits('[{', start()), undefined);
   });
 });
+
+describe('a page connected to the board from its link card', () => {
+  const href = 'open-artifacts://artifact/art_abcdef1234';
+  it('reads and changes the board only while its link is connected, and keeps that through a save', () => {
+    const content = parseBoardContent({
+      v: 1,
+      elements: [
+        { type: 'link', id: 'shown', x: 0, y: 0, href, preview: { w: 560, h: 360, editable: false, page: true } },
+        { type: 'link', id: 'apart', x: 0, y: 400, href, preview: { w: 560, h: 360, editable: false } },
+        { type: 'link', id: 'card', x: 0, y: 800, href, preview: undefined },
+        { type: 'link', id: 'web', x: 0, y: 900, href: 'https://example.com/', preview: { w: 560, h: 360, page: true } },
+      ],
+    });
+    assert.ok(content);
+    const byId = new Map(content.elements.map((element) => [element.id, element]));
+    assert.equal(embedBoardAccess(byId.get('shown')), 'change');
+    assert.equal(embedBoardAccess(byId.get('apart')), undefined);
+    assert.equal(embedBoardAccess(byId.get('card')), undefined);
+    assert.equal(embedBoardAccess(byId.get('web')), undefined, 'a web link has no preview to connect');
+    assert.deepEqual(embedBoardReaders(content.elements), ['shown']);
+  });
+});

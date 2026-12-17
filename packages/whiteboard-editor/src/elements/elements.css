@@ -1498,7 +1498,7 @@ html[data-wb-file-drag] .wb-html-frame {
   pointer-events: none;
 }
 .wb-linked-preview[data-entered] iframe { pointer-events: auto; }
-.wb-linked-preview button {
+.wb-linked-preview > button {
   position: absolute;
   inset-inline-end: 12px;
   bottom: 12px;
@@ -1511,4 +1511,60 @@ html[data-wb-file-drag] .wb-html-frame {
   box-shadow: var(--wbc-card-shadow);
   pointer-events: auto;
   cursor: pointer;
+}
+
+/* A shown page that asks to read the board: the question covers it, above the enter button. */
+.wb-connect-ask {
+  position: absolute;
+  inset: 0 0 46px;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: color-mix(in srgb, var(--wbc-card) 92%, transparent);
+  pointer-events: auto;
+}
+.wb-connect-ask > div {
+  display: grid;
+  gap: 12px;
+  width: 280px;
+  text-align: center;
+}
+.wb-connect-ask p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.wb-connect-ask-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.wb-connect-ask-buttons button {
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--wbc-line);
+  background: var(--wbc-card);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.wb-connect-ask-buttons button[data-primary] {
+  border-color: transparent;
+  background: var(--wbc-pressed);
+  color: var(--wbc-pressed-fg);
+}
+
+/* A shown page connected to the board says so in its corner. */
+.wb-connected {
+  position: absolute;
+  inset-inline-start: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--wbc-card);
+  box-shadow: var(--wbc-card-shadow);
+  font-size: 12px;
 }

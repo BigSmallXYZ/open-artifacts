@@ -33,7 +33,7 @@ const VIEW_MARGIN_PX = 48;
 export type RoomPlacer = (size: { w: number; h: number }, placed: readonly Box[]) => Point;
 
 /** The visible board area, inside the margin and between the top and bottom bars. */
-function visibleArea(): Box {
+export function visibleArea(): Box {
   const { camera, width, height, insets } = useCamera.getState();
   return {
     x: camera.x + VIEW_MARGIN_PX / camera.zoom,

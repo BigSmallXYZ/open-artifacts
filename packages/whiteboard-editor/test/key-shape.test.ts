@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { tableColumnIds, type ArrowElement, type Board, type BoardElement, type ShapeElement, type TableElement } from '@openartifactsai/whiteboard-core';
+import { arrowGeometry, layoutBoxResolver, tableColumnIds, type ArrowElement, type Board, type BoardElement, type ShapeElement, type TableElement } from '@openartifactsai/whiteboard-core';
 import { onAnnouncement } from '../src/services/announce.ts';
 import { itemHintKeys, itemHintWords } from '../src/services/item-hints.ts';
 import { itemKeyAction } from '../src/services/keyboard.ts';
@@ -132,6 +132,24 @@ describe('moving an elbow arrow’s legs with the keys', () => {
     assert.ok(moved?.type === 'arrow' && moved.bends !== undefined);
   });
 
+  it('bends an arrow drawn around what is in its way from the route it shows, and keeps it clear when saved', () => {
+    const through: ArrowElement = { type: 'arrow', id: 'a', from: 'l', to: 'r', head: 'end', dash: false, color: 'ink' };
+    const wall = shape('w', 250, -40, { w: 160, h: 140 });
+    load([shape('l', 0, 0), shape('r', 600, 0), wall, through], ['a']);
+    const bent = keyBentArrow('ArrowUp');
+    assert.ok(bent && bent.arrow.bends !== undefined, 'the keys start from the route around the wall');
+    assert.equal(moveArrowLegByKeys(bent, [0, -1], false), true);
+    const saved = element('a');
+    assert.ok(saved?.type === 'arrow' && saved.bends !== undefined, 'the bent route is saved');
+    const line = arrowGeometry(saved, useBoard.getState().byId, layoutBoxResolver())?.elbow ?? [];
+    assert.ok(line.length > 2, 'a bent route');
+    const crosses = line.slice(1).some(([x, y], at) => {
+      const [px, py] = line[at]!;
+      return Math.max(px, x) > wall.x && Math.min(px, x) < wall.x + wall.w && Math.max(py, y) > wall.y && Math.min(py, y) < wall.y + wall.h;
+    });
+    assert.equal(crosses, false, 'the saved route still keeps off the wall');
+  });
+
   it('says so when no leg can move that way', () => {
     load(zBoard(), ['a']);
     const bent = keyBentArrow('ArrowRight');
@@ -153,27 +171,27 @@ describe('moving an elbow arrow’s legs with the keys', () => {
 describe('the hints said for an item', () => {
   it('names Enter to edit, then the turn and resize keys and the menu that connects it', () => {
     load([shape('s', 0, 0)], ['s']);
-    assert.deepEqual(itemHintKeys(element('s')!), ['edit', 'resize', 'joins']);
+    assert.deepEqual(itemHintKeys(element('s')!), ['edit', 'resize', 'more']);
     noteHintUsed('edit');
-    assert.deepEqual(itemHintKeys(element('s')!), ['turn', 'resize', 'joins']);
+    assert.deepEqual(itemHintKeys(element('s')!), ['turn', 'resize', 'more']);
     noteHintUsed('resize');
     noteHintUsed('leave');
     noteHintUsed('turn');
-    assert.deepEqual(itemHintKeys(element('s')!), ['joins']);
-    assert.equal(itemHintWords(['joins']), 'Shift with F10 opens a menu to connect it to another item.');
+    assert.deepEqual(itemHintKeys(element('s')!), ['more']);
+    assert.equal(itemHintWords(['more']), 'Shift+F10 opens Item actions.');
     noteHintUsed('menu');
     assert.deepEqual(itemHintKeys(element('s')!), []);
   });
 
   it('says how to unlock a locked item', () => {
     load([shape('s', 0, 0, { locked: true })], ['s']);
-    assert.deepEqual(itemHintKeys(element('s')!), ['read', 'unlock', 'joins']);
+    assert.deepEqual(itemHintKeys(element('s')!), ['read', 'unlock', 'more']);
     assert.match(itemHintWords(['unlock']), /^Press Shift with (Command|Ctrl) and L to unlock\.$/);
   });
 
   it('names the legs of an attached elbow arrow, and the menu that moves its ends', () => {
     load([shape('l', 0, 0), shape('r', 400, 200), { type: 'arrow', id: 'a', from: 'l', to: 'r', fromSide: 'right', toSide: 'left', head: 'end', dash: false, color: 'ink' }], ['a']);
-    assert.deepEqual(itemHintKeys(element('a')!), ['label', 'legs', 'ends']);
+    assert.deepEqual(itemHintKeys(element('a')!), ['label', 'legs', 'more']);
   });
 
   it('names the tool’s Enter while one is armed', () => {

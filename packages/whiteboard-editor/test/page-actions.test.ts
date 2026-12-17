@@ -251,7 +251,7 @@ describe('page actions', () => {
   });
 
   it('names the button with the open page and the count', () => {
-    assert.equal(PAGE_MESSAGES.button('One', 1), 'One, pages');
-    assert.equal(PAGE_MESSAGES.button('One', 3), 'One, 3 pages');
+    assert.equal(PAGE_MESSAGES.button('One', 1), 'Pages, One');
+    assert.equal(PAGE_MESSAGES.button('One', 3), '3 pages, One');
   });
 });

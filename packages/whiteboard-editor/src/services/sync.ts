@@ -369,7 +369,7 @@ export function startSync(options: SyncOptions = {}): () => void {
       },
       growth: {
         plan: (elements, changed) => planSectionGrowth(elements, changed, currentMeasures()),
-        stillNeedsGrowth: (elements, section, height, moved) => sectionStillNeedsGrowth(elements, section, height, currentMeasures(), moved),
+        stillNeedsGrowth: (elements, section, size, moved) => sectionStillNeedsGrowth(elements, section, size, currentMeasures(), moved),
       },
       onTextKept(direction) {
         const message = TEXT_KEPT_MESSAGES[direction];
@@ -410,6 +410,7 @@ export function startSync(options: SyncOptions = {}): () => void {
     setFills: (...args) => (beforeTableEdit(), tables.setFills(...args)),
     setHeat: (...args) => (beforeTableEdit(), tables.setHeat(...args)),
     removeLines: (...args) => (beforeTableEdit(), tables.removeLines(...args)),
+    duplicateLines: (...args) => (beforeTableEdit(), tables.duplicateLines(...args)),
     moveLine: (...args) => (beforeTableEdit(), tables.moveLine(...args)),
     moveLines: (...args) => (beforeTableEdit(), tables.moveLines(...args)),
     setHead: (...args) => (beforeTableEdit(), tables.setHead(...args)),

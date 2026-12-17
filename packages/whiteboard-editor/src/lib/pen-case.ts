@@ -16,8 +16,8 @@ export const PRESS_AGAIN = uiText('Press again for its options');
 export const COLOR_LABEL = uiText('Color');
 export const SIZE_LABEL = uiText('Size');
 export const ERASES_LABEL = uiText('What it erases');
-export const RUB_OUT_LABEL = uiText('Rub out');
-export const WHOLE_LINE_LABEL = uiText('Whole line');
+export const RUB_OUT_LABEL = uiText('Pixel');
+export const WHOLE_LINE_LABEL = uiText('Line');
 /** The Draw button's description. */
 export const DRAW_DESCRIPTION = uiText('Shows the drawing tools');
 

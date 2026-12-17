@@ -40,6 +40,7 @@ import { useAgent } from '../services/agent.ts';
 import { announce, toolNameMessage } from '../services/announce.ts';
 import { maybeSession } from '../services/session.ts';
 import { useAsk } from '../state/ask.ts';
+import { useAlone } from '../state/alone.ts';
 import { usePreferences } from '../state/preferences.ts';
 import { useTool, type StickerChoice } from '../state/tool.ts';
 import { useCoarsePointer, useLingering, useMediaQuery, useNarrowTouch } from './hooks.ts';
@@ -358,7 +359,9 @@ function StickerButton({ keysOn }: { keysOn: boolean }) {
   const session = maybeSession();
   const on = tool === 'sticker';
   const awaiting = on && sticker === undefined;
-  const me = session ? { id: session.viewer.id, name: session.viewer.name } : undefined;
+  const alone = useAlone((state) => state.alone);
+  // A face sticker is a vote: nobody to vote with on a board nobody else has.
+  const me = session && !alone ? { id: session.viewer.id, name: session.viewer.name } : undefined;
 
   // The tool went down elsewhere (Escape, another tool): close the picker.
   useEffect(() => {

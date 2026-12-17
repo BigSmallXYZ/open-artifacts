@@ -5,6 +5,7 @@
  * (`PencilCase.tsx`).
  */
 
+import { useAlone } from '../state/alone.ts';
 import { uiText } from '../i18n/locale.ts';
 import { Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
@@ -102,6 +103,7 @@ function ArrowInks() {
     [ink, added, own, scheme],
   );
   const removable = isCustomInkColor(ink) && added.includes(ink) ? ink : undefined;
+  const alone = useAlone((state) => state.alone);
   return (
     <>
       <RadioOptions
@@ -119,8 +121,8 @@ function ArrowInks() {
           size="lg"
           data-touch-remove=""
           className="not-pointer-coarse:hidden"
-          label={removable !== undefined ? removeInkLabel(removable) : REMOVE_INK_IDLE_LABEL}
-          tip={removable !== undefined ? removeInkLabel(removable) : REMOVE_INK_IDLE_TIP}
+          label={removable !== undefined ? removeInkLabel(removable, alone) : REMOVE_INK_IDLE_LABEL}
+          tip={removable !== undefined ? removeInkLabel(removable, alone) : REMOVE_INK_IDLE_TIP}
           icon={<Trash2 aria-hidden="true" />}
           disabled={removable === undefined}
           onClick={() => {

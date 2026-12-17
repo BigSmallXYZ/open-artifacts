@@ -347,10 +347,36 @@ body {
 .wb-surface.wb-tool-sticker {
   cursor: crosshair;
 }
-/* The Note and Sticker tools' ghost is the pointer (canvas/PlaceGhost.tsx). */
-.wb-surface:is(.wb-tool-note, .wb-tool-sticker)[data-wb-ghost],
-.wb-surface:is(.wb-tool-note, .wb-tool-sticker)[data-wb-ghost] :is(.wb-el, .wb-text) {
+/* The Sticker tool's ghost is the pointer (canvas/PlaceGhost.tsx). */
+.wb-surface.wb-tool-sticker[data-wb-ghost],
+.wb-surface.wb-tool-sticker[data-wb-ghost] :is(.wb-el, .wb-text) {
   cursor: none;
+}
+/* The Note tool holds a note under the arrow (canvas/note-peel.ts). */
+.wb-surface[data-wb-holds-note],
+.wb-surface[data-wb-holds-note] :is(.wb-el, .wb-text, .wb-layer *) {
+  cursor: default !important;
+}
+[data-wb-peel-layer] {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+}
+.wb-peel {
+  position: absolute;
+  pointer-events: none;
+}
+.wb-note[data-wb-lands] > .wb-note-paper {
+  background: none;
+  box-shadow: none;
+}
+.wb-surface[data-wb-landing=""] .wb-sel-marks {
+  opacity: 0;
+}
+.wb-surface[data-wb-landing="done"] .wb-sel-marks {
+  transition: opacity 120ms ease-out;
 }
 .wb-surface[data-wb-ghost] .wb-layer * {
   cursor: inherit;
@@ -637,7 +663,38 @@ body {
 }
 
 .wb-case-art :is(path, rect) {
-  transition: fill 0.28s, stroke 0.28s;
+  transition: fill 0.28s, stroke 0.28s, d 0.3s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+/* A pen taking a new color dips into it, and the old color drains away up its body (wb-pen-drain, from lib/pen-coats.ts). */
+.wb-pen-dip {
+  display: block;
+  position: relative;
+}
+.wb-pen-dip[data-dips] {
+  animation: wb-pen-dip 0.72s ease-in-out;
+}
+@keyframes wb-pen-dip {
+  28% { translate: 0 11%; }
+  80% { translate: 0 -1.5%; }
+}
+.wb-pen-coat {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  animation: wb-pen-drain 0.72s linear;
+}
+
+/* A brush picked up flexes its hair. */
+[aria-pressed="true"] .wb-brush-hair {
+  transform-box: view-box;
+  transform-origin: 20px 28px;
+  animation: wb-hair-flex 0.7s ease-in-out;
+}
+@keyframes wb-hair-flex {
+  15% { transform: skewX(7deg); }
+  45% { transform: skewX(-3deg); }
+  72% { transform: skewX(1deg); }
 }
 
 .wb-case-shade {
@@ -770,6 +827,11 @@ body {
   .wb-case-face {
     animation: none !important;
     transition: none !important;
+  }
+  /* Still ends, so the old color goes at once. */
+  .wb-pen-dip[data-dips],
+  .wb-pen-coat {
+    animation-duration: 0s !important;
   }
 }
 

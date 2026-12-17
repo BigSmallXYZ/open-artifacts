@@ -246,8 +246,8 @@ export interface TextEditorProps {
   onChange(text: string): void;
   /** Writes the final text when the edit ends (defaults to nothing more). */
   onEnd?(text: string): void;
-  /** Handles pasted plain text itself; returns `true` when it did (a table cell pasting a grid). */
-  onPasteText?(text: string): boolean;
+  /** Handles a paste itself, given its plain text and HTML; returns `true` when it did (a table cell pasting a grid). */
+  onPasteText?(text: string, html: string): boolean;
   /** The field's text profile; none for raw source (embeds). */
   profile?: TextProfile | undefined;
   /** Most characters (defaults to the profile's cap). */
@@ -411,7 +411,7 @@ function PlainTextEditor({ target, value, onChange, onEnd, onPasteText, profile,
   const paste = (event: ClipboardEvent<HTMLDivElement>) => {
     event.stopPropagation();
     const text = event.clipboardData.getData('text/plain');
-    if (handlers.current.onPasteText?.(text)) {
+    if (handlers.current.onPasteText?.(text, event.clipboardData.getData('text/html'))) {
       event.preventDefault();
       return;
     }
@@ -870,7 +870,7 @@ function RichTextEditor({
     event.stopPropagation();
     event.preventDefault();
     const text = event.clipboardData.getData('text/plain');
-    if (handlers.current.onPasteText?.(text) || pasteAddressOver(text)) return;
+    if (handlers.current.onPasteText?.(text, event.clipboardData.getData('text/html')) || pasteAddressOver(text)) return;
     // ⇧⌘V pastes the words only, without the formatting copied with them.
     const plain = pastingPlainText();
     // Words copied from a text here, or the texts of items copied from the board.
@@ -909,7 +909,7 @@ function RichTextEditor({
       selection.removeAllRanges();
       selection.addRange(at);
     }
-    if (!handlers.current.onPasteText?.(text)) insertPlain(text);
+    if (!handlers.current.onPasteText?.(text, event.dataTransfer.getData('text/html'))) insertPlain(text);
   };
 
   const blur = (event: { relatedTarget: EventTarget | null }) => {

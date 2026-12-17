@@ -23,7 +23,7 @@
 import { tableContentBytes } from '../edits.ts';
 import { canonicalValuesEqual } from '../json.ts';
 import type { BoardContent, ElementId, FillColor, TableElement, TextAlign } from '../schema.ts';
-import { setTableFillsWhereUnchanged, setTableHeatWhereUnchanged, tableCellFill, tableFillSwaps, withTableHeat } from '../table-tints.ts';
+import { setTableFillsWhereUnchanged, setTableHeatWhereUnchanged, tableCellFill, tableFillSwaps, withTableHeat, type TableFillSwap } from '../table-tints.ts';
 import {
   COLUMN_WIDTH_LIMITS,
   TABLE_LIMITS,
@@ -227,6 +227,13 @@ export interface TableEditor {
   setHeat(id: ElementId, axis: TableAxis, line: string, color: FillColor | ''): boolean;
   /** Deletes rows or columns as one step (undo brings each back at its place, with its cells). */
   removeLines(id: ElementId, axis: TableAxis, lines: readonly string[]): boolean;
+  /**
+   * Adds a copy of each of the rows or columns `lines` (keys in table
+   * order) after the last of them, with their words, fills, heat map,
+   * column alignment and width, as one step. Returns the copies' keys, or
+   * `undefined` when refused (the table would pass its cell limit).
+   */
+  duplicateLines(id: ElementId, axis: TableAxis, lines: readonly string[]): string[] | undefined;
   /** Moves a row or column to `index` (counted without it) as one step. */
   moveLine(id: ElementId, axis: TableAxis, line: string, index: number): boolean;
   /** Moves rows or columns, one after the other, as one step; refuses when any move does nothing. */
@@ -324,6 +331,55 @@ export function createTableEditor(doc: StepDocument, history: StepHistory, optio
     }
     return applyAll(id, axis === 'rows' ? 'Move row' : 'Move column', changes);
   };
+  const duplicateLines = (id: ElementId, axis: TableAxis, lines: readonly string[]): string[] | undefined => {
+    const table = tableOf(id);
+    if (table === undefined || lines.length === 0) return undefined;
+    const order = tableAxisIds(table, axis);
+    if (lines.some((line) => !order.includes(line))) return undefined;
+    const rows = axis === 'rows';
+    if (exceedsTableCellLimit(tableRowIds(table).length + (rows ? lines.length : 0), tableColumnIds(table).length + (rows ? 0 : lines.length))) {
+      onRefused?.(TABLE_STEP_MESSAGES.tooBig);
+      return undefined;
+    }
+    const taken: Record<string, unknown> = { ...table[axis] };
+    const keys = lines.map((): string => {
+      const key = freshTableKey(rows ? 'r' : 'c', taken);
+      taken[key] = true;
+      return key;
+    });
+    const crossing = rows ? tableColumnIds(table) : tableRowIds(table);
+    const cellOf = (line: string, across: string): readonly [string, string] => (rows ? [line, across] : [across, line]);
+    // Each copy goes after the one before it (the first after the last picked line), so redo finds its place again.
+    const changes = lines.map((line, k): [TableChange, TableChange] => {
+      const key = keys[k]!;
+      const after = keys[k - 1] ?? lines.at(-1)!;
+      const words = crossing.map((across) => [...cellOf(key, across), tableCellValue(table, ...cellOf(line, across))] as const);
+      const fills = crossing.flatMap((across): TableFillSwap[] => {
+        const fill = tableCellFill(table, ...cellOf(line, across));
+        return fill === '' ? [] : [[...cellOf(key, across), '', fill]];
+      });
+      const heat = table.heat?.[axis]?.[line];
+      const align = rows ? undefined : tableColumnAlign(table, line);
+      const add: TableChange = (current) => {
+        const index = tableAxisIds(current, axis).indexOf(after);
+        const placed = tableInsertPosition(current, axis, index < 0 ? Number.POSITIVE_INFINITY : index + 1);
+        const grown = rows ? addTableRows(placed.table, [[key, placed.at]], true) : addTableColumns(placed.table, [[key, placed.at, columnWidth(table, line)]], true);
+        const tinted = setTableFillsWhereUnchanged(fillEmptyCells(words)(grown), fills);
+        const heated = heat === undefined ? tinted : withTableHeat(tinted, axis, key, heat);
+        return align === undefined ? heated : withTableColumnAlign(heated, key, align);
+      };
+      // Undo takes back only what is still as the copy left it; a copy someone changed since stays.
+      const takeBack: TableChange = (current) => {
+        const cleared = setCellsWhereUnchanged(words.map(([row, col, value]) => [row, col, value, ''] as const))(current);
+        const unfilled = setTableFillsWhereUnchanged(cleared, fills.map(([row, col, , fill]) => [row, col, fill, ''] as const));
+        const cooled = heat !== undefined && unfilled.heat?.[axis]?.[key] === heat ? withTableHeat(unfilled, axis, key, '') : unfilled;
+        const plain = align !== undefined && tableColumnAlign(cooled, key) === align ? withTableColumnAlign(cooled, key, undefined) : cooled;
+        return (rows ? dropEmptyTableRows : dropEmptyTableColumns)([key])(plain);
+      };
+      return [add, takeBack];
+    });
+    return applyAll(id, rows ? 'Duplicate row' : 'Duplicate column', changes) ? keys : undefined;
+  };
   const setAligns = (id: ElementId, cols: readonly string[], align: TextAlign | undefined): boolean => {
     const table = tableOf(id);
     if (table === undefined) return false;
@@ -392,6 +448,8 @@ export function createTableEditor(doc: StepDocument, history: StepHistory, optio
     },
 
     removeLines,
+
+    duplicateLines,
 
     moveLine(id, axis, line, index) {
       return moveLines(id, axis, [[line, index]]);

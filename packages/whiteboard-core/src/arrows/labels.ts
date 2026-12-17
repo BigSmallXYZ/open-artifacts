@@ -242,6 +242,16 @@ export function placeArrowLabel(
   measure: LabelMeasure,
   endBoxes?: readonly [RouteBox | undefined, RouteBox | undefined],
 ): PlacedArrowLabel {
+  const placed = placedWhereItFits(line, heads, measure, endBoxes);
+  return line.labelAt === undefined ? placed : { ...placed, ...line.labelAt };
+}
+
+function placedWhereItFits(
+  line: ArrowGeometry,
+  heads: readonly [ArrowHeadKind, ArrowHeadKind],
+  measure: LabelMeasure,
+  endBoxes?: readonly [RouteBox | undefined, RouteBox | undefined],
+): PlacedArrowLabel {
   if (line.elbow && line.elbow.length > 2) return placeElbowArrowLabelCached(line, heads, measure, endBoxes);
   if (line.curve) return placeCurvedArrowLabel(line, line.curve.c, heads, measure, endBoxes);
   return placeLabel(line, heads, measure, endBoxes, false);

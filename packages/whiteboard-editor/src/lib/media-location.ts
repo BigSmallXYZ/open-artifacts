@@ -117,8 +117,30 @@ function png(b: Bytes): boolean {
   return changed;
 }
 
+/** The header of a JPEG segment carrying part of a long XMP packet; a 32-character id and two lengths follow it. */
+const XMP_EXTENSION = 'http://ns.adobe.com/xmp/extension/\0';
+
+/** Redacts an XMP packet split over several pieces as one, so a field cut at a piece's end is found too. */
+function redactSplitXmp(pieces: readonly Bytes[]): boolean {
+  if (pieces.length === 0) return false;
+  const whole = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
+  let at = 0;
+  for (const piece of pieces) {
+    whole.set(piece, at);
+    at += piece.length;
+  }
+  if (!redactXmp(whole)) return false;
+  at = 0;
+  for (const piece of pieces) {
+    piece.set(whole.subarray(at, at + piece.length));
+    at += piece.length;
+  }
+  return true;
+}
+
 function jpeg(b: Bytes): boolean {
   const data = view(b);
+  const extension: Bytes[] = [];
   let changed = false;
   let p = 2;
   while (p < b.length) {
@@ -132,10 +154,12 @@ function jpeg(b: Bytes): boolean {
     if (marker === 0xe1 || marker === 0xed) {
       const segment = b.subarray(p + 2, p + n);
       if (read(segment, 0, 6) === 'Exif\0\0') changed = cleanExif(segment) || changed;
+      else if (marker === 0xe1 && read(segment, 0, XMP_EXTENSION.length) === XMP_EXTENSION) extension.push(segment.subarray(XMP_EXTENSION.length + 40));
       else changed = redactXmp(segment) || changed;
     }
     p += n;
   }
+  changed = redactSplitXmp(extension) || changed;
   // Some phones append a short movie after the photograph.
   const text = latin.decode(b);
   const end = text.indexOf('\xff\xd9', p - 2);

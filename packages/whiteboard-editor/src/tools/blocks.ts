@@ -1,8 +1,8 @@
 /**
  * The placing tools: Note, Text, Shape, Section and Table.
  *
- * - Note: a click drops a note centered on it, over an item too (the tool
- *   stays the Note tool).
+ * - Note: a click drops a note there, over an item too (the tool stays the
+ *   Note tool); with a mouse the note hangs from the pointer by its top edge.
  * - Text: a click starts a new text whose first line sits on it; with a
  *   mouse, a drag sideways sets the width it wraps at.
  * - Shape and Section: drag out a box (Shift keeps it square); a click
@@ -40,8 +40,11 @@ import {
   createTextAt,
   currentZoom,
   ensureRoom,
+  NOTE_TEMPLATE_SIZE,
   placeElement,
 } from './place.ts';
+import { dropDepth } from '../lib/note-peel.ts';
+import { notePeel } from '../canvas/note-peel.ts';
 import { hitContext } from './hit.ts';
 import { forgetTap } from './select.ts';
 import { snappedNoteCenter } from './snap.ts';
@@ -57,12 +60,26 @@ function placeOnRelease(place: (at: Point) => void): Gesture {
   };
 }
 
+/**
+ * Places a note at `at`. With a mouse (or while the held note shows) the note
+ * hangs from the pointer by its top edge, so it goes down a little below it,
+ * and lands from the held note.
+ */
+function placeNote(at: Point, held: boolean): boolean {
+  const center = held ? { x: at.x, y: at.y + dropDepth(NOTE_TEMPLATE_SIZE, currentZoom()) } : at;
+  const note = createNoteAt(snappedNoteCenter(center, boardSnaps(), hitContext()));
+  if (!placeElement(note, { label: uiText('Add note') })) return false;
+  notePeel.drop();
+  notePeel.land(note);
+  return true;
+}
+
 /** The Note tool's press. */
 export function notePress(sample: PointerSample): Gesture | null {
   forgetTap();
   if (!ensureRoom()) return null;
-  const at = sample.board;
-  return placeOnRelease(() => placeElement(createNoteAt(snappedNoteCenter(at, boardSnaps(), hitContext())), { label: uiText('Add note') }));
+  const held = sample.event.pointerType === 'mouse' || notePeel.shows();
+  return placeOnRelease((at) => placeNote(at, held));
 }
 
 /** The Text tool's press: a click starts a text; with a mouse, a drag sideways sets the width it wraps at. */
@@ -223,7 +240,7 @@ export function placeToolItemAt(tool: DraggedTool, at: Point): boolean {
   if (!ensureRoom()) return false;
   switch (tool) {
     case 'note':
-      return placeElement(createNoteAt(snappedNoteCenter(at, boardSnaps(), hitContext())), { label: uiText('Add note') });
+      return placeNote(at, true);
     case 'text':
       return placeElement(createTextAt(at), { label: uiText('Add text') });
     case 'table':

@@ -119,6 +119,9 @@ describe('hand-drawn stickers', () => {
     assert.deepEqual(lines({ fills: 'p', hue: 'blue' }), { title: 'box', strokes: [square], hue: 'blue', fills: 'p' });
     assert.deepEqual(lines({ fills: 'fp', move: 'hop' }), { title: 'box', strokes: [square], move: 'hop' });
     assert.deepEqual(lines({ fills: 'x' }), { title: 'box', strokes: [square] });
+    assert.deepEqual(lines({ fills: 'G', hue: 'green' }), { title: 'box', strokes: [square], hue: 'green', fills: 'G' }, 'a shape may name its own colour');
+    assert.deepEqual(lines({ fills: '5' }), { title: 'box', strokes: [square], fills: '5' }, 'or a pale tint by its digit');
+    assert.deepEqual(lines({ fills: 'g' }), { title: 'box', strokes: [square] }, 'a lower-case colour letter is not a mark');
     assert.deepEqual(lines({ fills: 'f', hue: 'vermilion' }), { title: 'box', strokes: [square], hue: 'vermilion' });
     assert.deepEqual(lines({ move: 'dance' }), { title: 'box', strokes: [square] });
   });

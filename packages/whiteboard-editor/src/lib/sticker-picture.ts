@@ -2,8 +2,8 @@
  * A drawn sticker as marks in a 100 × 100 box, the same for the page (SVG)
  * and for exports (canvas):
  *
- * - lines with fills (a pictogram): per stroke, in the order written, a pale
- *   area (`p`), a full-colour area (`f`), then the ink line;
+ * - lines with fills (a pictogram): per stroke, in the order written, its
+ *   area (pale `p`, full `f`, or the colour the stroke names), then the ink line;
  * - lines without fills (a doodle): ink lines, and when it has a hue, a
  *   coloured-pencil hatch over its largest closed loop (or a soft band under
  *   its lines when nothing closes);
@@ -212,8 +212,8 @@ function linesPicture(drawing: Extract<StickerDrawing, { kind: 'lines' }>, seed:
     const shades = HUE_SHADES[drawing.hue ?? 'grey'];
     const marks: PictureMark[] = [];
     strokes.forEach((runs, index) => {
-      const fill = drawing.fills![index];
-      if (fill === 'p' || fill === 'f') marks.push({ kind: 'area', rings: runs.map(rounded), color: fill === 'p' ? shades.pale : shades.base });
+      const color = strokeFillColor(drawing.fills![index]!, shades);
+      if (color !== undefined) marks.push({ kind: 'area', rings: runs.map(rounded), color });
       for (const run of runs) marks.push({ kind: 'line', points: rounded(run), color: PICTOGRAM_INK, width: 4.2 });
     });
     return { kind: 'pictogram', marks };
@@ -232,6 +232,17 @@ function linesPicture(drawing: Extract<StickerDrawing, { kind: 'lines' }>, seed:
   }
   for (const run of runs) marks.push({ kind: 'line', points: rounded(run), color: DOODLE_INK, width: 3 });
   return { kind: 'doodle', marks };
+}
+
+/** The fill of one pictogram stroke: the drawing's own colour or pale tint, or a colour the stroke names (`undefined`: a bare line). */
+function strokeFillColor(mark: string, shades: { base: string; pale: string }): string | undefined {
+  if (mark === 'f') return shades.base;
+  if (mark === 'p') return shades.pale;
+  if (mark === 'K') return PICTOGRAM_INK;
+  if (mark === 'W') return WHITE.base;
+  if (mark >= '2' && mark <= '9') return HUE_SHADES[PIXEL_HUES[PIXEL_TINT_ORDER[Number(mark) - 1]!]!].pale;
+  const hue = PIXEL_HUES[mark.toLowerCase()];
+  return hue === undefined || mark === mark.toLowerCase() ? undefined : HUE_SHADES[hue].base;
 }
 
 /** The colour of one pixel letter (`undefined` for an empty cell). */

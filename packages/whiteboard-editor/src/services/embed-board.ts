@@ -231,6 +231,7 @@ const goesAlong = (element: BoardElement): boolean => ridesHost(element);
 
 const embedName = (id: ElementId): string => {
   const element = useBoard.getState().byId.get(id);
+  if (element?.type === 'link') return embedNewsName(element.title);
   return embedNewsName(element?.type === 'html' ? htmlDocumentTitle(element.html) : undefined);
 };
 

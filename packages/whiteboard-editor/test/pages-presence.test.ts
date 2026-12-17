@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AFTER_WORK_MS, changedName, createChangedPages, FIRST_FILL_GAP_MS, FIRST_FILL_QUIET_MS } from '../src/lib/changed-pages.ts';
+import { AFTER_WORK_MS, changedElsewhereName, changedName, createChangedPages, FIRST_FILL_GAP_MS, FIRST_FILL_QUIET_MS } from '../src/lib/changed-pages.ts';
 import { faceTip, onThisPage, PAGE_PEOPLE_KEPT, pagePeople, type PagePeer } from '../src/lib/page-people.ts';
 
 const peer = (id: string, user: string, page?: string, kind: 'person' | 'agent' = 'person'): PagePeer => ({ id, name: `Name ${user}`, kind, user, color: '#123456', ...(page ? { page } : {}) });
@@ -87,5 +87,6 @@ describe('pages changed meanwhile', () => {
 
   it('names a changed page', () => {
     assert.equal(changedName('Plan'), 'Plan, changed');
+    assert.equal(changedElsewhereName('Pages, Plan'), 'Pages, Plan, changes elsewhere');
   });
 });

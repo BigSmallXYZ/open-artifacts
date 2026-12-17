@@ -50,8 +50,8 @@ export function cardSource(item: LinkElement, info: LinkedArtifact | undefined, 
   const address = artifactAddressParts(item.href);
   if (!host || !address || !info || item.look || host.artifactId === address.artifact) return;
   // Never nest one board inside another, even indirectly. Only known document
-  // editors with a local host view can appear in a card.
-  if (!['slides', 'sheets', 'docs', 'data', 'design', 'motion'].includes(info.type)) return;
+  // editors and plain pages with a local host view can appear in a card.
+  if (!['slides', 'sheets', 'docs', 'data', 'design', 'motion', 'page'].includes(info.type)) return;
   const editing = canEdit && item.preview?.editable === true;
   try {
     const url = new URL('/a/' + encodeURIComponent(address.artifact), host.origin);

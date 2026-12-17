@@ -717,8 +717,8 @@ function embedAccessKey(element: BoardElement): string | undefined {
     return JSON.stringify(['html', element.board, element.html, element.state]);
   }
   if (element.type === 'link' && element.preview) {
-    const { w, h, editable } = element.preview;
-    return JSON.stringify(['link', element.href, w, h, editable]);
+    const { w, h, editable, page } = element.preview;
+    return JSON.stringify(['link', element.href, w, h, editable, page === true]);
   }
   return undefined;
 }

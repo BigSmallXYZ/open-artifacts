@@ -11,6 +11,7 @@ import { fillColorLabel } from '../lib/color-names.ts';
 export { fillColorLabel } from '../lib/color-names.ts';
 import { textSizeName } from '../lib/text-style-chip.ts';
 import { shownShapeKind } from '../lib/tools.ts';
+import { isBoardAlone } from '../state/alone.ts';
 import {
   DEFAULT_TEXT_PROFILE,
   LINE_MARKS,

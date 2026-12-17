@@ -59,6 +59,7 @@ import {
   type ResizeEdges,
   type RoutePoint,
   type TextResizeFitting,
+  detouredArrow,
 } from '@openartifactsai/whiteboard-core';
 import { create } from 'zustand';
 import { ARROW_ROUTE_MOVED_MESSAGE, addedMessage, announce, turnedMessage } from '../services/announce.ts';
@@ -316,8 +317,11 @@ function sameRoute(a: ArrowElement, b: ArrowElement): boolean {
  * A bowed arrow's one handle curves it instead ({@link curveForDraggedHandle}).
  */
 export function arrowLegGesture(sample: PointerSample, arrowId: ElementId, leg: number, route: readonly RoutePoint[]): Gesture | null {
-  const arrow = useBoard.getState().byId.get(arrowId);
-  if (arrow?.type !== 'arrow' || isElementLocked(arrow)) return null;
+  const stored = useBoard.getState().byId.get(arrowId);
+  if (stored?.type !== 'arrow' || isElementLocked(stored)) return null;
+  // Bending starts from the line as shown, round what is in its way when it goes round.
+  const arrow = detouredArrow(stored, useBoard.getState().byId, currentMeasures());
+  const sides = arrow === stored ? undefined : { fromSide: arrow.fromSide, toSide: arrow.toSide };
   const key = gestureKey('arrow-leg', arrowId);
   const start = sample.screen;
   const slop = sample.event.pointerType === 'mouse' ? ARROW_LEG_START_SLOP_PX.mouse : ARROW_LEG_START_SLOP_PX.touch;
@@ -327,7 +331,14 @@ export function arrowLegGesture(sample: PointerSample, arrowId: ElementId, leg: 
   const write = (next: ArrowElement): void => {
     if (sameRoute(next, held)) return;
     held = next;
-    editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrowId && element.type === 'arrow' ? withRouteOf(element, next) : element)) }), {
+    const shaped = (element: ArrowElement): ArrowElement => {
+      const routed = withRouteOf(element, next);
+      if (sides === undefined) return routed;
+      const { fromSide: _from, toSide: _to, ...rest } = routed;
+      const keep = next === stored ? { fromSide: stored.fromSide, toSide: stored.toSide } : sides;
+      return { ...rest, ...(keep.fromSide !== undefined ? { fromSide: keep.fromSide } : {}), ...(keep.toSide !== undefined ? { toSide: keep.toSide } : {}) };
+    };
+    editContent((content) => ({ ...content, elements: content.elements.map((element) => (element.id === arrowId && element.type === 'arrow' ? shaped(element) : element)) }), {
       label: uiText('Move arrow route'),
       coalesce: key,
     });
@@ -355,7 +366,7 @@ export function arrowLegGesture(sample: PointerSample, arrowId: ElementId, leg: 
     },
     cancel() {
       useInteraction.getState().reset();
-      write(arrow);
+      if (moved) write(stored);
     },
   };
 }

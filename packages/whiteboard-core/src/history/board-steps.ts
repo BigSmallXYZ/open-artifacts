@@ -29,17 +29,39 @@ export interface StepHistory {
 export interface SectionGrowth {
   from: number;
   to: number;
+  /** Set when the section widens too. */
+  fromW?: number;
+  toW?: number;
 }
 
 /**
  * Section growth hooks (they need text measurement, so the editor supplies
  * them). `plan` says which sections must grow to fit what the step changed;
- * `stillNeedsGrowth` says whether a section must keep its grown height when
+ * `stillNeedsGrowth` says whether a section must keep its grown size when
  * the step is undone.
  */
 export interface SectionGrowthHooks {
   plan(elements: readonly BoardElement[], changed: readonly BoardElement[]): ReadonlyMap<ElementId, SectionGrowth>;
-  stillNeedsGrowth(elements: readonly BoardElement[], section: ContainerElement, height: number, moved: ReadonlySet<ElementId>): boolean;
+  stillNeedsGrowth(elements: readonly BoardElement[], section: ContainerElement, size: { w: number; h: number }, moved: ReadonlySet<ElementId>): boolean;
+}
+
+/** A section at least as big as the step grew it. */
+function grownSection(section: ContainerElement, growth: SectionGrowth): ContainerElement {
+  const taller = growth.to > section.h ? growth.to : section.h;
+  const wider = growth.toW !== undefined && growth.toW > section.w ? growth.toW : section.w;
+  return taller === section.h && wider === section.w ? section : { ...section, w: wider, h: taller };
+}
+
+/**
+ * A section put back to its size before the step grew it, on each axis the
+ * step's growth still holds, unless what is in it still needs the room.
+ */
+function shrunkSection(section: ContainerElement, growth: SectionGrowth, keeps: (back: { w: number; h: number }) => boolean): ContainerElement {
+  let { w, h } = section;
+  if (section.h === growth.to) h = growth.from;
+  if (growth.toW !== undefined && growth.fromW !== undefined && section.w === growth.toW) w = growth.fromW;
+  if (w === section.w && h === section.h) return section;
+  return keeps({ w, h }) ? section : { ...section, w, h };
 }
 
 /** Options of {@link createBoardStepCommitter}. */
@@ -163,8 +185,7 @@ export function createBoardStepCommitter(doc: StepDocument, history: StepHistory
       for (const [id, size] of growth) {
         elements = elements.map((element) => {
           if (element.id !== id || element.type !== 'container') return element;
-          if (side === 'to') return { ...element, h: Math.max(element.h, size.to) };
-          return element.h === size.to && hooks?.stillNeedsGrowth(elements, element, size.from, moved) !== true ? { ...element, h: size.from } : element;
+          return side === 'to' ? grownSection(element, size) : shrunkSection(element, size, (back) => hooks?.stillNeedsGrowth(elements, element, back, moved) === true);
         });
       }
       return elements === content.elements ? content : { ...content, elements };

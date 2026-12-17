@@ -31,6 +31,7 @@ import {
   measureLabelWordWidth,
   measureLabelWords,
   measuredArrowGeometry,
+  movedLabelAnchor,
   placeArrowLabel,
   strokeBounds,
   strokeDrawing,
@@ -110,6 +111,12 @@ interface ArrowDrawing {
 
 /** Measure of the hint shown while an empty label is being edited. */
 const EMPTY_LABEL_MEASURE = measureLabelWords(uiText('Label'));
+
+/** Where a label being typed sits: on its place, growing from the middle, or, moved beside its line, from the side next to the line. */
+function editBoxPlace(label: { x: number; y: number; w: number; h: number; onLine: boolean }, line: ArrowGeometry): ViewStyle {
+  const anchor = line.labelAt === undefined ? 0.5 : movedLabelAnchor(label, line);
+  return { left: label.x + label.w * anchor, top: label.y + label.h / 2, translate: `${-anchor * 100}% -50%` };
+}
 
 /** The drawing of an arrow, or `undefined` when its ends cannot be resolved. */
 function arrowDrawing(arrow: ArrowElement, editing: boolean, byId: Parameters<typeof measuredArrowGeometry>[1], measures: Parameters<typeof measuredArrowGeometry>[2]): ArrowDrawing | undefined {
@@ -243,7 +250,7 @@ export const ArrowView = memo(function ArrowView({ element }: { element: ArrowEl
         ) : null}
       </svg>
       {editing && label ? (
-        <div className="wb-el wb-arrow-edit" style={{ left: label.x + label.w / 2, top: label.y + label.h / 2, '--wb-ink': labelInk } as ViewStyle}>
+        <div className="wb-el wb-arrow-edit" style={{ ...editBoxPlace(label, drawing.line), '--wb-ink': labelInk } as ViewStyle}>
           <TextEditor
             target={editing}
             value={element.label ?? ''}

@@ -93,6 +93,8 @@ import { useBoard } from '../state/board.ts';
 import { useCamera } from '../state/camera.ts';
 import { currentMeasures } from '../state/measures.ts';
 import { useSelection } from '../state/selection.ts';
+import { copyPickedTableLines, pasteIntoPickedTableLines } from './table-edits.ts';
+import { pickedTableLines } from '../state/table-lines.ts';
 import { addElements, boardElements, canEditBoard, deleteIds, editContent, ensureEditable, selectedElements, selectedIds, setImageLink, viewerAuthor } from './actions.ts';
 import { NOTE_TEMPLATE_SIZE } from '../tools/place.ts';
 import { offerEditMenuCommands, type EditMenuCommand } from '../lib/edit-menu.ts';
@@ -657,6 +659,10 @@ export function installClipboard(): () => void {
     if (event.defaultPrevented || belongsToText(event) || hasPageTextSelection()) return;
     cutIds = undefined;
     cutLeft = {};
+    if (pickedTableLines() !== null && copyPickedTableLines(event, false)) {
+      lastCopy = undefined;
+      return;
+    }
     const selection = copyOfSelection();
     if (!selection) return;
     event.preventDefault();
@@ -667,6 +673,10 @@ export function installClipboard(): () => void {
     if (event.defaultPrevented || belongsToText(event) || hasPageTextSelection()) return;
     cutIds = undefined;
     cutLeft = {};
+    if (pickedTableLines() !== null && copyPickedTableLines(event, true)) {
+      lastCopy = undefined;
+      return;
+    }
     if (selectedIds().size === 0) return;
     event.preventDefault();
     if (!mayCut()) return;
@@ -676,6 +686,7 @@ export function installClipboard(): () => void {
 
   const onPaste = (event: ClipboardEvent): void => {
     if (event.defaultPrevented || belongsToText(event) || !canEditBoard()) return;
+    if (pasteIntoPickedTableLines(event)) return;
     const data = event.clipboardData;
     if (!data) return;
     const html = data.getData('text/html');

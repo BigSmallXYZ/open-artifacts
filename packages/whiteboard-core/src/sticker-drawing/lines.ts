@@ -4,13 +4,23 @@
  * - `strokes`: 1 to 32 SVG paths (see `path.ts`), each at most 600 characters, 3,000 in all, numbers within ±400,
  *   1,500 points and a length of 4,000 at most, each path and all together.
  * - `hue`: the drawing's one colour.
- * - `fills`: one mark a stroke, in order: `f` filled in the colour, `p` filled in its pale tint, `-` a bare line. A
- *   drawing with fills is drawn as flat shapes under a bold line, fitted to the sticker; without, as loose lines
- *   with the largest closed shape coloured in. Fills are not read with `vermilion`.
+ * - `fills`: one mark a stroke, in order: `f` filled in the colour, `p` filled in its pale tint, `-` a bare line;
+ *   or a colour of its own: `R` red, `P` rose, `O` ochre, `G` green, `B` blue, `M` plum, `N` brown, `Y` grey,
+ *   `2` to `9` the pale tints of those (in the pixel tint order), `W` white, `K` black. A drawing with
+ *   fills is drawn as flat shapes under a bold line, fitted to the sticker; without, as loose lines with the
+ *   largest closed shape coloured in. Fills are not read with `vermilion`.
  * - `move`: how it moves for a moment when it lands; a drawing with fills keeps none.
  */
 
 import { readPathRuns } from './path.ts';
+
+/** The marks `fills` may hold, one a stroke: bare, the hue, its tint, then the colours of their own and their tints. */
+const FILL_MARKS = new Set(['-', 'f', 'p', ...'RPOGBMNYWK', ...'23456789']);
+
+/** Whether `fills` is a run of fill marks. */
+export function isStrokeFills(fills: string): boolean {
+  return fills.length > 0 && [...fills].every((mark) => FILL_MARKS.has(mark));
+}
 
 /** Colours a hand-drawn sticker can be. */
 export const STICKER_HUES = ['vermilion', 'red', 'rose', 'ochre', 'green', 'blue', 'plum', 'brown', 'grey'] as const;
@@ -114,7 +124,7 @@ export function readLineDrawing(input: { title?: unknown; strokes?: unknown; hue
   if (sized.reduce((sum, stroke) => sum + stroke.points, 0) > LINE_STICKER_LIMITS.points) return undefined;
   if (sized.reduce((sum, stroke) => sum + stroke.length, 0) > LINE_STICKER_LIMITS.length) return undefined;
   const hue = isHue(input.hue) ? input.hue : undefined;
-  const fills = typeof input.fills === 'string' && input.fills.length === paths.length && /^[fp-]+$/.test(input.fills) && hue !== 'vermilion' ? input.fills : undefined;
+  const fills = typeof input.fills === 'string' && input.fills.length === paths.length && isStrokeFills(input.fills) && hue !== 'vermilion' ? input.fills : undefined;
   const move = fills === undefined && isLineMove(input.move) ? input.move : undefined;
   return { title, strokes: paths, ...(hue !== undefined ? { hue } : {}), ...(fills !== undefined ? { fills } : {}), ...(move !== undefined ? { move } : {}) };
 }

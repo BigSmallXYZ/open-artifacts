@@ -53,6 +53,56 @@ function appendToGroup<K, T>(map: Map<K, T[]>, key: K, value: T): void {
   else map.set(key, [value]);
 }
 
+/** Abbreviations whose dot never ends a phrase. */
+const ALWAYS_SHORT = /(?:^|[^\p{L}])(?:Dr|Mrs?|Ms|Prof|vs|[Ee]\.g|[Ii]\.e)$/u;
+/** Abbreviations whose dot ends a phrase only before a capital (the next sentence). */
+const SHORT_BEFORE_WORDS = /(?:^|[^\p{L}])(?:[Mm]ax|[Mm]in|[Aa]pprox|[Ii]ncl|[Ee]xcl|ca|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)$/u;
+/** Characters that always end a phrase. */
+const PHRASE_ENDS = new Set(['\n', ';', '\u00b7', '\u2022', '|', '\u3002']);
+
+/** Where the bracketed part opening at `from` closes (one level of brackets inside, no line break or `#`), or -1. */
+function bracketEnd(text: string, from: number): number {
+  let depth = 0;
+  for (let at = from; at < text.length; at++) {
+    const char = text[at]!;
+    if (char === '\n' || char === '#') return -1;
+    if (char === '(') {
+      depth += 1;
+      if (depth > 2) return -1;
+    } else if (char === ')' && --depth === 0) return at;
+  }
+  return -1;
+}
+
+/**
+ * The first phrase of a key's words: up to a line break, `;`, `|`, a bullet,
+ * a full stop or a comma before the next `name =`. A dot inside a number or
+ * after a common abbreviation (Max., e.g., Jan. 5) does not end it, and a
+ * bracketed part stays in it.
+ */
+export function firstPhrase(text: string): string {
+  let at = 0;
+  while (at < text.length) {
+    const char = text[at]!;
+    if (PHRASE_ENDS.has(char) || char === ')') break;
+    if (char === '(') {
+      const end = bracketEnd(text, at);
+      if (end < 0) break;
+      at = end + 1;
+      continue;
+    }
+    if (char === '.') {
+      const before = text.slice(0, at);
+      const next = text[at + 1];
+      const endsHere = next === undefined || /\s/.test(next);
+      if (endsHere && !ALWAYS_SHORT.test(before) && !(SHORT_BEFORE_WORDS.test(before) && next !== '\n' && /^[^\S\n][^\p{Lu}\s]/u.test(text.slice(at + 1)))) break;
+    }
+    if (char === ',' && /^,[^,]{1,24}=/.test(text.slice(at))) break;
+    at += 1;
+  }
+  return text.slice(0, at).trim();
+}
+
 /** A lone colon can be ordinary prose. An actual table fill or a second entry disambiguates it. */
 function writtenKeys(elements: readonly BoardElement[], tableColors: Set<string>): Sample[] {
   const tones = new Map([['peach', 'orange'], ['grey', 'gray']]);
@@ -72,7 +122,7 @@ function writtenKeys(elements: readonly BoardElement[], tableColors: Set<string>
       const color = tones.get(fold(match[1]!));
       if (!color || neutral(color)) continue;
       const rest = match.input.slice(match.index + match[0].length, clauses[i + 1]?.index);
-      const label = rest.split(/[|;\n\u00b7\u2022()\u3002]|[.](?=\s|$)/u, 1)[0]!.replace(/[,\uff0c\u3001\s]+$/u, '').trim();
+      const label = firstPhrase(rest).replace(/[,\uff0c\u3001\s]+$/u, '').trim();
       if (!/\p{Letter}/u.test(label) || label.startsWith('#') || /[=\uff1d]/u.test(label)) continue;
       const sample = { id: entry.id, color, label, explicit: true };
       if (match[2] === ':' || match[2] === '\uff1a') {

@@ -28,7 +28,8 @@ import { isApplePlatform } from '../lib/tools.ts';
 import { TABLE_MESSAGES, runTableCellCommand } from '../services/actions.ts';
 import { useBoard } from '../state/board.ts';
 import { announce } from '../services/announce.ts';
-import { flushTableCell, moveTableLines, removeTableLines, setTableHeadRow } from '../services/table-edits.ts';
+import { isDuplicateShortcut } from '../services/keyboard.ts';
+import { duplicateTableLines, flushTableCell, moveTableLines, removeTableLines, setTableHeadRow } from '../services/table-edits.ts';
 import { useSelection } from '../state/selection.ts';
 import { clearPickedTableLines, untintPickedTableLines, useTableLines } from '../state/table-lines.ts';
 import { ChromeMenuItem, ChromeMenuSeparator, POPUP, Tip } from '../ui/chrome.tsx';
@@ -114,7 +115,7 @@ function popupOpen(): boolean {
 /** Keys that leave picked lines picked: modifiers, F6, Space, and the format, undo and zoom keys. */
 function keepsPick(event: KeyboardEvent): boolean {
   if (['Shift', 'Meta', 'Control', 'Alt', 'CapsLock', 'F6', ' '].includes(event.key)) return true;
-  if ((event.metaKey || event.ctrlKey) && /^[biuzy=+\-0-9]$/i.test(event.key)) return true;
+  if ((event.metaKey || event.ctrlKey) && /^[biuzy=+\-0-9cxv]$/i.test(event.key)) return true;
   return event.shiftKey && /^Digit[0-9]$/.test(event.code);
 }
 
@@ -210,6 +211,13 @@ export function TableLineHandles({ element, scale, controls }: { element: TableE
         event.stopPropagation();
         announce(uiText('Whole table selected'));
         return clearPickedTableLines(id);
+      }
+      if (isDuplicateShortcut(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+        const order = current.axis === 'rows' ? rows : cols;
+        if (!event.repeat) duplicateTableLines(id, current.axis, current.lines.map((line) => order[line]!));
+        return;
       }
       if (target?.closest(`[data-table-line], ${BAR}`) || keepsPick(event)) return;
       clearPickedTableLines(id);

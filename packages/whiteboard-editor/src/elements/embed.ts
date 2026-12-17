@@ -88,9 +88,13 @@ export interface EmbedStateMessage {
   state: string | null;
 }
 
-/** A message from an embed's bootstrap (on `window`): its private port is attached. */
+/**
+ * A message from an embed's bootstrap (on `window`): its private port is attached. A page shown in place
+ * of its link card sends the same offer; `want` asks the person to connect it to the board.
+ */
 export interface EmbedPortOffer {
   boardEmbed: 'port';
+  want?: boolean;
 }
 
 /** A message from an embed's bootstrap on its private port. */
@@ -279,11 +283,18 @@ addEventListener('message',function(event){if(event.source!==parent)return;var d
 /** What every embed's page starts with: no margins, and nothing scrolls past the card. */
 export const EMBED_CLIP_STYLE = 'html,body{margin:0;padding:0;overflow:hidden}';
 
-/** The `srcdoc` of an embed: policy, clip style, bootstrap, then its HTML (without a doctype of its own). */
+/**
+ * For people who turn motion down: every CSS animation in the embed plays once and lands on its last frame at once.
+ * In a layer of its own, so its `!important` outranks the embed's own rules.
+ */
+export const EMBED_CALM_STYLE =
+  '@layer{@media (prefers-reduced-motion: reduce){*,::before,::after{animation-iteration-count:1!important;animation-timing-function:step-start!important}}}';
+
+/** The `srcdoc` of an embed: policy, clip and calm styles, bootstrap, then its HTML (without a doctype of its own). */
 export function buildEmbedSrcdoc(html: string, state: string | undefined): string {
   const body = html.replace(/^\s*<!doctype[^>]*>/i, '');
   const csp = EMBED_CSP.replace(/"/g, '&quot;');
-  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><style>${EMBED_CLIP_STYLE}</style><script>${embedBootstrap(state)}</script>${body}`;
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><style>${EMBED_CLIP_STYLE}${EMBED_CALM_STYLE}</style><script>${embedBootstrap(state)}</script>${body}`;
 }
 
 /* ------------------------------------------------------------------------ */

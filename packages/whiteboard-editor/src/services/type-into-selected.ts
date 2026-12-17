@@ -17,6 +17,7 @@ import { useSelection } from '../state/selection.ts';
 import { useTool } from '../state/tool.ts';
 import { canEditBoard } from './actions.ts';
 import { isChromeTarget, isTypingTarget } from './keyboard.ts';
+import { cursorChatOpens } from '../collab/cursor-chat.ts';
 
 /** How far (CSS pixels) a press may travel and still count as a click that picked something. */
 const CLICK_SLOP_PX = 4;
@@ -38,14 +39,15 @@ export interface TypedKey {
 /**
  * Whether `key` types a character into a text: not a repeat, no ⌘ (nor Ctrl on a Mac, nor Ctrl or Alt elsewhere
  * unless it is AltGr), not the space bar; a single character, a dead key or an input method's key. With single-letter
- * shortcuts on, the keys that stay shortcuts there (`/`, `[` and `]`, ⇧ zoom keys other than digits) do not type.
+ * shortcuts on, the keys that stay shortcuts there (`/` while it opens the cursor chat, `[` and `]`, ⇧ zoom keys
+ * other than digits) do not type.
  */
-export function keyTypesCharacter(key: TypedKey, letterKeys: boolean, apple = isApplePlatform()): boolean {
+export function keyTypesCharacter(key: TypedKey, letterKeys: boolean, apple = isApplePlatform(), slashChats = true): boolean {
   if (key.repeat || key.metaKey || key.key === ' ' || key.code === 'Space') return false;
   if ((key.ctrlKey || key.altKey) && (apple ? key.ctrlKey : !key.altGraph)) return false;
   if ([...key.key].length !== 1 && key.key !== 'Dead' && key.key !== 'Process') return false;
   if (!letterKeys) return true;
-  if (key.key === '/' || layerOrderShortcutOf(key, true) !== undefined) return false;
+  if ((key.key === '/' && slashChats) || layerOrderShortcutOf(key, true) !== undefined) return false;
   return zoomShortcutOf(key, true) === undefined || /^\d$/.test(key.key);
 }
 
@@ -100,7 +102,7 @@ export function installTypeIntoSelected(surface: HTMLElement): () => void {
       shiftKey: event.shiftKey,
       altGraph: event.getModifierState('AltGraph'),
     };
-    if (!keyTypesCharacter(typed, usePreferences.getState().letterKeys)) return;
+    if (!keyTypesCharacter(typed, usePreferences.getState().letterKeys, isApplePlatform(), cursorChatOpens())) return;
     const element = itemTypedInto();
     if (element === undefined) return;
     // The editor mounts and takes focus before the key's default runs, so the character goes into it.

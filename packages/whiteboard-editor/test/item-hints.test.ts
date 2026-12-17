@@ -88,13 +88,15 @@ describe('itemHintKey', () => {
 describe('itemHintTexts', () => {
   it('names the keys of the computer', () => {
     const apple = itemHintTexts(hintKeyNames(true));
-    assert.equal(apple.edit, 'Press Return to edit, arrow keys to move, Escape to leave the board.');
+    assert.equal(apple.edit, 'Return to edit, arrow keys to move, Escape to leave the board.');
     assert.equal(apple.resize, 'Command with arrow keys to resize.');
     assert.equal(apple.turn, 'Arrow keys to move, Option with Left or Right to turn, Escape to leave the board.');
     const other = itemHintTexts(hintKeyNames(false));
     assert.equal(other.unlock, 'Press Shift with Ctrl and L to unlock.');
     assert.equal(other.legs, 'Alt with arrow keys to move its bends.');
     assert.equal(other.comment, 'Press Enter to comment, Shift+Enter for an empty spot, Tab for the next item, Escape to leave comment mode.');
-    assert.equal(other.read, 'Press Escape to leave the board.');
+    assert.equal(other.read, 'Escape to leave the board.');
+    assert.equal(other.layers, 'Enter to select a layer, arrow keys to move, Escape to leave the board.');
+    assert.equal(other.more, 'Shift+F10 opens Item actions.');
   });
 });

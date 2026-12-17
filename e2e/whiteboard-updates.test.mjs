@@ -250,6 +250,78 @@ describe('whiteboard editing across pages and layers', { skip: skipFor('whiteboa
     }
   });
 
+  it('shows a plain page in place, asks before connecting it to the board, and lets it read the board once connected', async () => {
+    const env = {
+      OPEN_ARTIFACTS_HOME: tmpDir('wb-host'), OPEN_ARTIFACTS_USER_TYPES: tmpDir('wb-types'),
+      OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('wb-servers'), OPEN_ARTIFACTS_BROWSER: 'none',
+    };
+    const held = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+    Object.assign(process.env, env);
+    let daemon, p;
+    try {
+      const { startDaemon } = await import('../packages/daemon/src/daemon.ts');
+      daemon = await startDaemon({ port: 0, idleMs: 0, quiet: true, browse: null, builtinTypesDir: path.dirname(typePath('whiteboard')) });
+      const caller = { harness: 'e2e', session: 'board-page', workspace: tmpDir('wb-client') };
+      const publish = async (type, title) => {
+        const made = await daemon.tools.call('Artifact', { action: 'publish', type_url: 'open-artifacts://type/' + type, title, open: 'never' }, caller);
+        assert.equal(made.error, undefined, JSON.stringify(made.error));
+        return daemon.store.require(made.url);
+      };
+      const tally = await publish('page', 'Tally');
+      fs.writeFileSync(path.join(tally.root, 'index.html'), `<!doctype html><html><body><p id="tally">none</p><script>
+const link = new MessageChannel();
+link.port1.onmessage = ({ data }) => {
+  if ('copy' in data) document.getElementById('tally').textContent = data.copy === null ? 'none' : JSON.parse(data.copy).items.length + ' items';
+};
+parent.postMessage({ boardEmbed: 'port', want: true }, '*', [link.port2]);
+</script></body></html>`);
+      const board = await publish('whiteboard', 'Plans');
+      const write = (key, body) => {
+        const file = path.join(board.root, 'db', key + '.json');
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify(body));
+      };
+      write('board/meta', { v: 1, title: 'Plans', order: ['tally', 'idea'] });
+      write('elements/tally', { type: 'link', x: 0, y: 0, title: 'Tally', href: 'open-artifacts://artifact/' + tally.id });
+      write('elements/idea', { type: 'note', x: 900, y: 0, w: 160, h: 160, color: 'yellow', text: 'Idea' });
+      const saved = () => JSON.parse(fs.readFileSync(path.join(board.root, 'db/elements/tally.json'))).preview;
+      const label = query('#wb-tally .al-title');
+      const check = async (condition, message) => assert.ok(await until(async () => (await p.evaluateAll(condition)).some(Boolean), 12000), message);
+      const click = async (selector, shift = false) => {
+        await check(`!!${query(selector)}`, selector);
+        const inner = (await p.evaluateAll(`(() => {
+          const r = ${query(selector)}?.getBoundingClientRect();
+          return r ? [r.left + r.width * .5, r.top + r.height * .5] : null;
+        })()`)).find(Boolean);
+        const top = await p.evaluate(`document.querySelector('iframe').getBoundingClientRect().top`);
+        await p.click(inner[0], inner[1] + top, { shift });
+      };
+      p = await browser.load(`${daemon.origin}/a/${board.id}`, { ready: label, settle: 300 });
+      await click('#wb-tally .al-title', true);
+      await click('[data-wb-card-switch]');
+      assert.ok(await until(() => saved()?.editable === false), 'shows the page');
+      await check(`document.getElementById('tally')?.textContent === 'none'`, 'the page reads nothing yet');
+      await check(`!!${query('[data-wb-card-connect]')} && !${query('[data-wb-card-edit]')}`, 'the bar offers Connect to board, and no Allow edits for a plain page');
+      await check(`!!${query('[data-wb-connect]')}`, 'the page asked, so the question shows over it');
+      await shot(p, 'whiteboard-connect-page.png');
+      await click('[data-wb-connect]');
+      assert.ok(await until(() => saved()?.page === true), 'connecting is saved with the link');
+      await check(`document.getElementById('tally')?.textContent === '2 items'`, 'the connected page reads the board');
+      await check(`!!${query('[data-wb-connected]')} && !${query('[data-wb-connect]')}`, 'it says it is connected');
+      await click('[data-wb-card-connect]');
+      assert.ok(await until(() => saved() !== undefined && saved().page === undefined), 'disconnecting is saved');
+      await check(`document.getElementById('tally')?.textContent === 'none'`, 'a disconnected page reads nothing');
+      await check(`!${query('[data-wb-connect]')}`, 'and is not asked again');
+    } finally {
+      await p?.close();
+      await daemon?.close();
+      for (const [key, value] of Object.entries(held)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   it('labels the heat scale, fills and header outside the text in a cell', async t => {
     const { page: p } = await openBoard(t, {
       budget: { ...grid, rows: { one: grid.rows.one, two: { ...grid.rows.two, b: '23' }, three: { ...grid.rows.three, b: '78' } },

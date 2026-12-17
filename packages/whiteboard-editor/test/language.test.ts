@@ -11,6 +11,7 @@ describe('whiteboard interface languages', () => {
     assert.equal(matchLanguage('zh-CN'), 'zh-Hans');
     assert.equal(matchLanguage('fr-CA'), 'fr-FR');
     assert.equal(matchLanguage('es-MX'), 'es-419');
+    assert.equal(matchLanguage('yo-NG'), 'yo');
     assert.equal(matchLanguage('de-AT-u-co-phonebk'), 'de-DE');
     assert.equal(matchLanguage('en-GB'), undefined);
     assert.equal(matchLanguage('not a tag'), undefined);

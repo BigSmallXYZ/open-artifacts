@@ -93,7 +93,7 @@ export const PAGE_MESSAGES = {
   full: uiFormat`This board is at its page limit (${MAX_PAGES}).`,
   filled: uiText('The page stays, because someone has added to it.'),
   confirmRemove: uiText('Delete page'),
-  button: (page: string, count: number): string => (count === 1 ? uiFormat`${page}, pages` : uiFormat`${page}, ${count.toLocaleString('en-US')} pages`),
+  button: (page: string, count: number): string => (count === 1 ? uiFormat`Pages, ${page}` : uiFormat`${count.toLocaleString('en-US')} pages, ${page}`),
   actions: (name: string): string => uiFormat`Page \u201c${name}\u201d actions`,
   shown: (name: string): string => uiFormat`Page \u201c${name}\u201d`,
   agentOn: (name: string): string => uiFormat`The agent\u2019s changes are on \u201c${name}\u201d`,
