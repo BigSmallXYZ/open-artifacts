@@ -1265,6 +1265,48 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       } finally { await page.close(); }
     });
 
+    // A web font the export can't fetch: the file is still saved, and the export notes say which font was left out.
+    it('an export that cannot carry a web font says which one in its notes', T, async () => {
+      const browser = await ctx.browser();
+      fs.mkdirSync(ctx.downloads, { recursive: true });
+      await browser.downloadsTo(ctx.downloads);
+      const { url } = await ctx.openNew('left-out-font', (_ctx, root) => {
+        copyFixture('design', root);
+        const index = canvasOf(root);
+        Object.assign(index.boards['Main.dc.html'], { title: 'Left out' });
+        fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(index));
+        const file = path.join(root, BOARD);
+        fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/<x-dc>[\s\S]*?<\/x-dc>/, `<x-dc><helmet><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ghost+Grotesk&amp;display=swap"><style>body{margin:0}</style></helmet><div style="width:880px;height:560px;padding:40px;box-sizing:border-box">
+    <h1 style="margin:0;font:48px 'Ghost Grotesk', sans-serif">Set in a web font</h1></div></x-dc>`));
+      });
+      // The font service can't be reached from the editor.
+      const beforeLoad = `if (window === window.top) {
+        const fetch = window.fetch.bind(window);
+        window.fetch = (input, init) => /fonts\\.(googleapis|gstatic)\\.com/.test(String(input?.url ?? input)) ? Promise.reject(new TypeError('Failed to fetch')) : fetch(input, init);
+      }`;
+      const page = await browser.load(new URL('index.html', url).href, { ready: `document.querySelector('[data-board-title="Main.dc.html"]')`, settle: 800, beforeLoad, ignore: [/fonts\.(googleapis|gstatic)\.com|Failed to load resource/] });
+      const menuItem = text => `[...document.querySelectorAll('[role=menuitem]')].find(item => item.textContent.trim().endsWith(${JSON.stringify(text)}) && item.getAttribute('aria-disabled') !== 'true')`;
+      const note = 'The font Ghost Grotesk couldn\u2019t be included in the file. Its text keeps that typeface only while online.';
+      try {
+        await clickOn(page, titleAction('Main.dc.html', 'expand'), 'Open full window');
+        assert.ok(await page.waitFor(buttonNamed('Back to canvas')), 'the focused view opened');
+        const before = new Set(fs.readdirSync(ctx.downloads));
+        const item = 'Selected artboard as one file that works offline';
+        await clickOn(page, buttonNamed('Export'));
+        assert.ok(await page.waitFor(menuItem(item)), `the Export menu lists ${item}`);
+        await page.evaluate(`(${menuItem(item)}).scrollIntoView({ block: 'center' })`);
+        await clickOn(page, menuItem(item), item);
+        assert.ok(await until(() => fs.readdirSync(ctx.downloads).some(file => !before.has(file) && /^Left out.*\.html$/.test(file)), 30000), 'the file is saved all the same');
+        const toast = `[...document.querySelectorAll('[data-toast]')].find(el => el.innerText.includes('Export notes'))`;
+        assert.ok(await page.waitFor(toast, 10000), 'the export notes come up');
+        assert.equal((await page.evaluate(`${toast}.innerText`)).split('\n')[0].trim(), `Export notes: ${note}`);
+        await page.evaluate(`[...${toast}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Details').click()`);
+        assert.ok(await page.waitFor(`document.querySelector('[data-export-notes]')`, 5000), 'Details lists the notes');
+        assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('[data-export-notes] li')].map(li => li.textContent)`), [note]);
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
     // A font file added from the Font menu: listed in added-fonts.css, its @font-face written into the artboard with
     // the font in one undo step, and carried by every export. Starting the editor reads no missing file.
     it('a font file added from the Font menu is saved with the artboard and goes into its exports', T, async () => {
