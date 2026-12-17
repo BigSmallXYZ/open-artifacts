@@ -2014,6 +2014,50 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
+  it('a phone reads the text at 17 px between 20 px margins, and a doc mostly in Chinese gets looser lines', T, async () => {
+    const base = tmpDir('docs-phone-text');
+    const make = async (name, markdown) => {
+      const root = path.join(base, name);
+      await ctx.cli.json(['create', root, JSON.stringify({ name, doc: { markdown } })]);
+      return { root, url: (await ctx.cli.json(['open', root, '--json'])).url };
+    };
+    const chinese = await make('chinese', '# 中文文档\n\n## 第一节\n\n外界很多人以为我们是从浏览器插件直接转型做出了现在的产品。事实并非如此：从年初拒绝收购，到年底正式立项，中间隔了整整十一个月。也是在三月组建新团队的时候，首席科学家和我一起加入了这家公司。\n\n第二段也是中文，夹着几个 English words 和 API 名字。');
+    const english = await make('english', '# English doc\n\n## First part\n\nPeople often assume the product grew straight out of the browser extension. It did not: eleven months passed between turning down the offer and starting the project.');
+    const browser = await launch({ initialStorage: { 'open-artifacts.docs.wide-tip-done': '1' } });
+    const measure = `(() => {
+      const text = document.querySelector('.doc-text'), page = document.querySelector('.doc-page'), p = text?.querySelector('p:not(:empty)'), h2 = text?.querySelector('h2');
+      if (!text || !p || !h2) return null;
+      const style = getComputedStyle(p), box = text.getBoundingClientRect(), outer = page.getBoundingClientRect();
+      return { script: text.dataset.script ?? null, size: parseFloat(style.fontSize), line: parseFloat(style.lineHeight), h2: parseFloat(getComputedStyle(h2).fontSize),
+        left: Math.round(box.left - outer.left), right: Math.round(outer.right - box.right), width: Math.round(box.width), over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        edge: !!document.querySelector('[data-edge-lines]') };
+    })()`;
+    const read = async (url, width, mobile) => {
+      const page = await browser.load(url, { ready: `document.querySelector('.doc-text p')`, ignore: [/\/favicon\.ico$/] });
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width, height: 812, mobile, deviceScaleFactor: 1 });
+      let found = null;
+      await until(async () => (found = await inEditor(page, measure)) && (mobile ? found.width < 360 : found.width > 600), 5000);
+      assert.deepEqual(page.problems, []);
+      await page.close();
+      return found;
+    };
+    try {
+      const phone = await read(chinese.url, 375, true);
+      assert.deepEqual({ script: phone.script, size: phone.size, line: phone.line, h2: phone.h2, left: phone.left, right: phone.right, over: phone.over, edge: phone.edge },
+        { script: 'cjk', size: 17, line: 29.75, h2: 23.375, left: 20, right: 20, over: 0, edge: false }, JSON.stringify(phone));
+      const desk = await read(chinese.url, 1440, false);
+      assert.deepEqual({ script: desk.script, size: desk.size, line: desk.line, h2: desk.h2, width: desk.width }, { script: 'cjk', size: 16, line: 28, h2: 22, width: 672 }, JSON.stringify(desk));
+      const latinPhone = await read(english.url, 375, true);
+      assert.deepEqual({ script: latinPhone.script, size: latinPhone.size, line: latinPhone.line, left: latinPhone.left }, { script: null, size: 17, line: 25.5, left: 20 }, JSON.stringify(latinPhone));
+      const latin = await read(english.url, 1440, false);
+      assert.deepEqual({ script: latin.script, size: latin.size, line: latin.line }, { script: null, size: 16, line: 24 }, JSON.stringify(latin));
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', chinese.root]);
+      await ctx.cli.run(['stop', english.root]);
+    }
+  });
+
   it('a chart keeps its width and scrolls sideways on a phone, and Full page width lays it across the page', T, async () => {
     const root = path.join(tmpDir('docs-wide-widget'), 'wide');
     const widget = (id, tab, visual) => ({ verb: 'create', object: 'node', engine: 'widget', $lid: id, payload: { parent: { object: 'file', id: tab }, visual } });
@@ -2049,7 +2093,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, mobile: true, deviceScaleFactor: 1 });
       await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
       let phone = null;
-      assert.ok(await until(async () => (phone = await inEditor(page, sizes))?.text < 300, 5000), `the page did not narrow: ${JSON.stringify(phone)}`);
+      assert.ok(await until(async () => (phone = await inEditor(page, sizes))?.text < 360, 5000), `the page did not narrow: ${JSON.stringify(phone)}`);
       assert.equal(phone.drawing, 672, JSON.stringify(phone));
       assert.ok(phone.scrolls > 300 && phone.over === 0 && phone.embed === phone.text, JSON.stringify(phone));
       await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
@@ -2067,14 +2111,23 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       assert.ok(Math.abs(wide.left + wide.right) <= 1 && wide.left < -200 && wide.over === 0 && wide.drawing === 1200, JSON.stringify(wide));
       // On a phone it is as wide as the text again, and scrolls.
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, mobile: true, deviceScaleFactor: 1 });
-      assert.ok(await until(async () => (phone = await inEditor(page, sizes))?.text < 300 && phone.embed === phone.text && phone.left === 0 && phone.scrolls > 300 && phone.over === 0, 5000), JSON.stringify(phone));
+      assert.ok(await until(async () => (phone = await inEditor(page, sizes))?.text < 360 && phone.embed === phone.text && phone.left === 0 && phone.scrolls > 300 && phone.over === 0, 5000), JSON.stringify(phone));
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1800, height: 1000, mobile: false, deviceScaleFactor: 1 });
+      // The widget's More actions menu has it too, checked, with Refresh and Delete widget.
       await clickInEditor(page, svg);
-      await clickInEditor(page, `document.querySelector('[data-visual-bar] button[aria-label="Set size"]')`);
+      await clickInEditor(page, `document.querySelector('[data-visual-bar] button[aria-label="More actions"]')`);
+      const rows = `[...document.querySelectorAll('[role="menuitem"]')].map(row => row.textContent.trim())`;
+      assert.ok(await page.waitFor(`JSON.stringify(${rows}) === '["Refresh","Full page width","Delete widget"]'`, 5000), `the More actions menu: ${JSON.stringify(await page.evaluateAll(rows))}`);
       assert.ok(await page.waitFor(`!!${item}?.querySelector('.text-chrome-accent')`, 5000), 'Full page width is not checked');
       await clickInEditor(page, item);
       assert.ok(await until(async () => (await width()) === 'full', 8000), 'Full page width was not taken off');
       assert.ok(await until(async () => (wide = await inEditor(page, sizes))?.embed === wide?.text, 5000), JSON.stringify(wide));
+      const remove = `[...document.querySelectorAll('[role="menuitem"]')].find(row => row.textContent.trim() === 'Delete widget')`;
+      await clickInEditor(page, svg);
+      await clickInEditor(page, `document.querySelector('[data-visual-bar] button[aria-label="More actions"]')`);
+      assert.ok(await page.waitFor(`!!${remove}`, 5000), 'no Delete widget');
+      await clickInEditor(page, remove);
+      assert.ok(await until(async () => !fs.readFileSync(path.join(root, 'doc/tabs', `${tab}.json`), 'utf8').includes('"embed"'), 8000), 'the widget was not deleted');
       assert.deepEqual(page.problems, []);
     } finally {
       await browser.close();

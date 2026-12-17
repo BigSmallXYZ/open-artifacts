@@ -471,10 +471,14 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - A 26-column table starts at the text's left edge, and its wrapper reaches to 24 px from the page's left edge. Scrolled by the width of the space left of the text, it is drawn there (a cell is under a point 40 px from the page's edge) and is cut off on both sides (`data-clip="left right"`, with the left edge drawn); at its right end only on the left. An 8-column table wider than the text that fits the room beside it starts at the text and does not scroll. Before the fix for issue #26, the wrapper stopped 48 px left of the text, so a scrolled table was cut off there and the space left of the centred text stayed empty.
 - A four-column table in a doc that is only read: for a guest with a view link and in Viewing, both 375 px wide with touch, and in a past version in a 760 px window. The table scrolls to its last column and the page has nothing to scroll sideways. Before, only an editable text put a table in a wrapper of its own, so it made the whole page 254 px wider than the phone.
 
+**Docs: text on a phone** (`docs.test.mjs`, the "a phone reads the text…" case in the "wide tables and folded sections" group, Chrome only)
+
+- A tab in Chinese at 375 px: the text is 17 px with lines 1.75 apart (29.75 px), an h2 is 23.375 px, the text is 20 px from the page's edges on both sides, the page does not scroll sideways and there are no page-edge marks (the tabs are in the menu). At 1440 px: 16 px, lines 28 px apart, 672 px wide. A tab in English: 17 px with lines 25.5 px apart on the phone, 16 px and 24 px on the desktop. Before, the text was 16 px with lines 1.5 apart in every script, between 52 px margins on a phone, and in a narrow desktop window the page-edge marks lay over the text.
+
 **Docs: a chart's width** (`docs.test.mjs`, the "a chart keeps its width…" case in the "wide tables and folded sections" group, Chrome only)
 
 - A bar chart (760 units wide) at 375 px with touch: it is drawn 672 px wide, the text's own width, and scrolls sideways in its frame; the page has nothing to scroll sideways. Before, it was shrunk to the phone's width, so its labels were too small to read.
-- In an 1800 px window it fits the text. **Set size** → **Full page width** saves `width: 1200` and lays it 1200 px wide, centred on the text; back at 375 px it is as wide as the text again and scrolls. Choosing it again saves `width: "full"` and it fits the text. Before, a chart had no full page width.
+- In an 1800 px window it fits the text. **Set size** → **Full page width** saves `width: 1200` and lays it 1200 px wide, centred on the text; back at 375 px it is as wide as the text again and scrolls. The widget's **More actions** menu lists Refresh, Full page width (checked) and Delete widget; choosing Full page width there saves `width: "full"` and it fits the text, and Delete widget takes the chart out of the tab's file. Before, a chart had no full page width and no More actions menu.
 
 **Docs: the heading gutter and check items** (`docs.test.mjs`, a case in the "wide tables and folded sections" group, Chrome only)
 

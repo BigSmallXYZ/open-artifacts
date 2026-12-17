@@ -1,6 +1,6 @@
 import { usePanelWidth } from '@openartifactsai/editor-kit/react';
 import { createContext, type CSSProperties, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { PHONE_QUERY, useMedia } from '../app/media.ts';
+import { NARROW_QUERY, PHONE_QUERY, useMedia } from '../app/media.ts';
 import { useDisplay, useDocs } from '../app/store.ts';
 import { writeDisplay } from '../page/display.ts';
 import { rememberTabFolds, setTabsUi, useTabsUi } from './state.ts';
@@ -31,6 +31,7 @@ export function useTabsFitOnPage(): boolean {
 export function TabsFrame({ children }: { children: ReactNode }): ReactNode {
   const frame = useRef<HTMLDivElement>(null);
   const phone = useMedia(PHONE_QUERY);
+  const narrow = useMedia(NARROW_QUERY);
   const display = useDisplay();
   const id = useDocs(state => state.project?.id);
   const second = useTabsUi(state => state.busy || state.renaming || state.pickerOpen ? null : state.secondTab);
@@ -62,7 +63,7 @@ export function TabsFrame({ children }: { children: ReactNode }): ReactNode {
   }, [icons]);
   const { auto, max } = tabsWidths(size.width, display.pageWidth === 'wide', zoom, icons);
   const panel = usePanelWidth('docs.tabs.left.width', auto, TAB_MIN, max);
-  const mode: Mode = phone || !fits ? 'menu' : display.tabsLocation === 'left' && size.room ? 'aside' : 'edge';
+  const mode: Mode = phone || narrow || !fits ? 'menu' : display.tabsLocation === 'left' && size.room ? 'aside' : 'edge';
   const inset = mode === 'aside' ? Math.max(176, panel.width) + 20 : 0;
   return (
     <Context.Provider value={{ mode, ...panel, max }}>

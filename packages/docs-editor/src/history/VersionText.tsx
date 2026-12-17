@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { editorNodeViews } from '../editor/DocEditor.tsx';
 import { readTablesPlugin } from '../tables/plugin.ts';
 import { type Comparison, compareVersions } from './compare.ts';
+import { scriptAttributes } from '../editor/script.ts';
 import { changesPlugin, previewDocOf } from './preview-doc.ts';
 
 interface VersionTextProps {
@@ -39,7 +40,7 @@ export function VersionText({ doc, base = null, active = null, missWords = VERSI
       state: stateOf(),
       nodeViews: editorNodeViews(),
       editable: () => false,
-      attributes: { class: 'doc-text doc-version-text', 'aria-readonly': 'true', 'aria-label': 'Version preview' },
+      attributes: state => ({ class: 'doc-text doc-version-text', 'aria-readonly': 'true', 'aria-label': 'Version preview', ...scriptAttributes(state.doc) }),
       dispatchTransaction: () => undefined,
     });
     view.current = editor;

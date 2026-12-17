@@ -12,6 +12,7 @@ import { useEditor } from './format.ts';
 import { baseNodeViews } from './node-views.ts';
 import { type EditorActions, docPlugins } from './plugins.ts';
 import { isSuggestionMark } from './schema.ts';
+import { scriptAttributes } from './script.ts';
 
 /** Once a tab's saving has stopped, what is typed would be lost: the text is no longer editable. */
 const savingGoes = (tab: string) => useDocs.getState().saving[tab] !== 'stopped' && !useDocs.getState().outdated;
@@ -92,7 +93,7 @@ export function DocEditor({ tabId, actions }: { tabId: string; actions: EditorAc
           state,
           nodeViews,
           editable: () => useDocs.getState().writable && savingGoes(tabId),
-          attributes: { class: 'doc-text', spellcheck: 'true', 'data-tab': tabId },
+          attributes: state => ({ class: 'doc-text', spellcheck: 'true', 'data-tab': tabId, ...scriptAttributes(state.doc) }),
           transformPasted: slice => freshSlice(slice),
           dispatchTransaction(tr) {
             if (tr.docChanged && !editor.editable && !isSyncedTransaction(tr)) return;

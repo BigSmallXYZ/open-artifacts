@@ -229,8 +229,9 @@
   clip-path: inset(50%);
   pointer-events: none;
 }
-@media (max-width: 480px) and (pointer: coarse) {
-  .doc-page { padding-inline: 52px 66px; }
+/* On a phone the text has the width: 20 px each side, room for a heading's fold button left of it. */
+@media screen and (max-width: 599px) {
+  .doc-page { padding-inline: 20px; }
 }
 
 html,

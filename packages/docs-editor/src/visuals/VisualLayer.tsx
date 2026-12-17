@@ -1,7 +1,7 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { Card, ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, TipButton } from '@openartifactsai/editor-kit/react';
 import { Button, Dialog, isComposingKey, toast } from '@openartifactsai/ui';
-import { AlignCenter, AlignLeft, AlignRight, Code, Maximize2, MessageSquare, Pencil, RefreshCw, Trash2 } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Code, Maximize2, MessageSquare, MoreHorizontal, Pencil } from 'lucide-react';
 import { NodeSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { type ReactNode, useState } from 'react';
@@ -82,6 +82,7 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
   const wide = isWide(data.width);
   const size = wide ? null : (sizeOf(data.width) ?? 'full');
   const sourceLabel = part && 'row' in part ? label : null;
+  const toggleWide = () => (wide ? update('width', 'full', 'Full page width removed') : update('width', WIDE_WIDGET, 'Widget set to full page width'));
   const update = (key: 'width' | 'align', value: string | number, words: string) => {
     const { selection, tr } = view.state;
     if (!editing || !(selection instanceof NodeSelection) || selection.node !== selected.node)
@@ -124,13 +125,19 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
             <ChromeMenu mark="data-visual-bar" tip={{ label: 'Set widget size' }} trigger={<ChromeButton square aria-label="Set size"><Maximize2 className="size-4" /></ChromeButton>}>
               {IMAGE_SIZES.map(row => <ChromeMenuItem key={row.width} checked={size === row.width} onSelect={() => update('width', row.width, `Size set to ${row.label}`)}>{row.label}</ChromeMenuItem>)}
               <ChromeMenuSeparator />
-              <ChromeMenuItem checked={wide} onSelect={() => (wide ? update('width', 'full', 'Full page width removed') : update('width', WIDE_WIDGET, 'Widget set to full page width'))}>Full page width</ChromeMenuItem>
+              <ChromeMenuItem checked={wide} onSelect={toggleWide}>Full page width</ChromeMenuItem>
             </ChromeMenu>
           </>}
           {canComment() && <TipButton square tip="Comment" aria-label="Comment" onClick={() => void commentOnSelection()}><MessageSquare className="size-4" /></TipButton>}
           {item?.code && <TipButton square tip="View code" aria-label="View code" onClick={() => setSource(true)}><Code className="size-4" /></TipButton>}
-          <TipButton square tip="Refresh" aria-label="Refresh" onClick={() => void drawing.load()}><RefreshCw className="size-4" /></TipButton>
-          {writable && <TipButton square tip="Delete widget" aria-label="Delete widget" onClick={remove}><Trash2 className="size-4" /></TipButton>}
+          <ChromeMenu mark="data-visual-bar" align="end" tip={{ label: 'More actions' }} trigger={<ChromeButton square aria-label="More actions"><MoreHorizontal className="size-4" /></ChromeButton>}>
+            <ChromeMenuItem onSelect={() => void drawing.load()}>Refresh</ChromeMenuItem>
+            {editing && <ChromeMenuItem checked={wide} onSelect={toggleWide}>Full page width</ChromeMenuItem>}
+            {writable && <>
+              <ChromeMenuSeparator />
+              <ChromeMenuItem danger onSelect={remove}>Delete widget</ChromeMenuItem>
+            </>}
+          </ChromeMenu>
         </div>
       </Card>
       {source && item?.code && <Dialog open title="View code" description={title} onOpenChange={setSource}><Source item={item} /></Dialog>}
