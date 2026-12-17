@@ -70,11 +70,11 @@ file format, `artifact-type.json` describes it to hosts, and `scripts/` (built) 
 
 ### 1. As a plugin in your agent app (recommended)
 
-Install **Node.js 22.18+** and follow your app's guide below. For manual installation, choose just your app's ZIP
-(for example, `open-artifacts-codex.zip`) under **Assets** on [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases).
-Most plugins include the runtime and editors. Doubao Work and MiniMax Code use a launcher that downloads the runtime
-on first use if a compatible version is missing. Upload the Doubao ZIP directly. For MiniMax Code, extract the ZIP
-and copy the `minimax/` folder as described in its guide.
+Install **Node.js 22.18+** (and Git, for the apps that install from GitHub), then run your app's commands from the
+table below: there is no file to download or extract. Most plugins include the runtime and editors. Doubao Work and
+MiniMax Code use a launcher that downloads the runtime on first use if a compatible version is missing. For a computer
+that cannot reach GitHub, each release has one ZIP per app (for example, `open-artifacts-codex.zip`) under **Assets** on
+[GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases), and the app's guide has the ZIP steps.
 
 If you already have Open Artifacts, let it do this instead, from the plugin it carries (nothing is downloaded, and it
 works offline). With Open Artifacts Desktop (**Agent plugins** in the sidebar) or the command line
@@ -106,7 +106,7 @@ own repository with the app's own commands. Keep to one way per computer;
 | [Cursor](plugins/cursor/README.md) | Run `git clone --depth 1 https://github.com/openartifactsai/open-artifacts-cursor ~/.cursor/plugins/local/open-artifacts`, then run **Developer: Reload Window**. |
 | [GitHub Copilot](plugins/copilot/README.md) CLI | Run `copilot plugin marketplace add openartifactsai/open-artifacts-copilot`, then `copilot plugin install open-artifacts@open-artifacts`. |
 | [GitHub Copilot desktop app](plugins/copilot/README.md#github-copilot-desktop-app) | With MCP Apps enabled, use the Open Artifacts MCP server configured for Copilot CLI or add `open-artifacts mcp --harness copilot` under **Customize → MCP**. |
-| [GitHub Copilot](plugins/copilot/README.md) in VS Code | Clone `https://github.com/openartifactsai/open-artifacts-copilot`, run **Chat: Install Plugin from Source** and select the folder containing `plugin.json` and `mcp.json`. |
+| [GitHub Copilot](plugins/copilot/README.md) in VS Code | Run **Chat: Install Plugin from Source** and enter `https://github.com/openartifactsai/open-artifacts-copilot`. |
 | [Antigravity](plugins/antigravity/README.md) | Run `agy plugin install https://github.com/openartifactsai/open-artifacts-agy` (or copy the extracted `antigravity/` folder to `~/.gemini/config/plugins/open-artifacts`), then restart the app. |
 | [Grok Build](plugins/grok/README.md) | Run `grok plugin install openartifactsai/open-artifacts-grok --trust` (or `grok plugin install` the extracted `grok/` folder), then start a new `grok` session. |
 | [ZCode](plugins/zcode/README.md) | Clone `https://github.com/openartifactsai/open-artifacts-zcode` to a permanent location, add that folder as a plugin marketplace in Plugin Marketplace, then install **Open Artifacts** from the listing. |
@@ -116,7 +116,7 @@ own repository with the app's own commands. Keep to one way per computer;
 | [Kimi Work](plugins/kimi/README.md) (Moonshot AI's desktop app, macOS) | Run `npx -y @openartifactsai/cli@latest agents install kimi` (or **Install** in Open Artifacts Desktop's **Agent plugins**), then in Kimi Work open **Plugins**, the **Personal** tab, and install **Open Artifacts** (+). It has no repository of its own: by hand, extract `open-artifacts-kimi.zip` to a permanent location and register its `kimi/` folder with the command in the guide. |
 | [MiniMax Code](plugins/minimax/README.md) (MiniMax's desktop agent app) | Run `npx -y @openartifactsai/cli@latest agents install minimax` (or **Install** in Open Artifacts Desktop's **Agent plugins**), then start a new session in MiniMax Code. It has no repository of its own: by hand, copy the `minimax/` folder of `open-artifacts-minimax.zip` to `~/.minimax/plugins/open-artifacts`. The first use downloads the runtime when the computer has none. |
 | [Orca](plugins/orca/README.md) (1.4.276+) | Alongside your agents' own plugins: run `orca plugin install https://github.com/openartifactsai/open-artifacts-orca`, then run it again with the `--approve <fingerprint>` it prints to approve the access it lists. |
-| [ChatGPT on the web](plugins/chatgpt/README.md) | Run the prebuilt connector from the extracted `chatgpt/` folder and connect it over HTTPS. |
+| [ChatGPT on the web](plugins/chatgpt/README.md) | Run the connector with `npx -y @openartifactsai/cli@latest chatgpt --workspace ~/Documents` and connect it over HTTPS. |
 | [DeepSeek Harness](https://www.npmjs.com/package/dsh-open-artifacts) | In Plugins, choose **Add plugin** and enter `dsh-open-artifacts` as the npm package. In the CLI, run `dsh plugin --profile web add dsh-open-artifacts` for the web profile (without dsh installed, `npx -p @deepseek-ai/dsh dsh plugin --profile web add dsh-open-artifacts`; pnpm is needed). |
 | [Pi](plugins/pi/README.md) | Run `pi install npm:pi-open-artifacts`, then start a new Pi session. |
 | [OMP](plugins/omp/README.md) | Run `omp plugin install npm:omp-open-artifacts`, then start a new OMP session. |

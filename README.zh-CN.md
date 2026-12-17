@@ -63,8 +63,8 @@ Sheets 帮你写公式），用的是你选定并允许的来源：你自己的 
 
 ### 1. 作为 Agent 应用的插件（推荐）
 
-安装 **Node.js 22.18+**，按下表中对应应用的指南安装。手动安装时，只需从 [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases)
-的 **Assets** 下载对应应用的 ZIP（例如 `open-artifacts-codex.zip`）。多数插件自带运行时和编辑器。豆包工作和 MiniMax Code 使用轻量启动器，首次使用时如果缺少兼容的运行时，会自动下载。豆包工作直接上传 ZIP，无需解压。MiniMax Code 则需要解压，按指南复制其中的 `minimax/` 文件夹。
+安装 **Node.js 22.18+**（从 GitHub 安装的应用还需要 Git），再运行下表中对应应用的命令，不用自己下载或解压文件。多数插件自带运行时和编辑器。豆包工作和 MiniMax Code 使用轻量启动器，首次使用时如果缺少兼容的运行时，会自动下载。电脑连不上 GitHub 时，可以用 [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases)
+的 **Assets** 里每个应用各自的 ZIP（例如 `open-artifacts-codex.zip`），步骤见对应应用的指南。
 
 如果已经有 Open Artifacts，也可以让它来装：装的是它自带的插件，不用下载，离线也能装。用 Open Artifacts Desktop
 （侧边栏的 **Agent 插件**）或命令行（`npm install -g @openartifactsai/cli`），它会找到你电脑上的 agent 应用，显示每个应用里的插件版本，并为 Claude Code、Codex、GitHub Copilot CLI、Grok Build、Cursor、
@@ -89,7 +89,7 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 | [Cursor](plugins/cursor/README.md) | 运行 `git clone --depth 1 https://github.com/openartifactsai/open-artifacts-cursor ~/.cursor/plugins/local/open-artifacts`，再运行 **Developer: Reload Window**。 |
 | [GitHub Copilot](plugins/copilot/README.md) CLI | 运行 `copilot plugin marketplace add openartifactsai/open-artifacts-copilot`，再运行 `copilot plugin install open-artifacts@open-artifacts`。 |
 | [GitHub Copilot 桌面应用](plugins/copilot/README.md#github-copilot-desktop-app) | 启用 MCP Apps 后，沿用 Copilot CLI 配置的 Open Artifacts MCP 服务，或在 **Customize → MCP** 添加 `open-artifacts mcp --harness copilot`。 |
-| VS Code 里的 [GitHub Copilot](plugins/copilot/README.md) | 克隆 `https://github.com/openartifactsai/open-artifacts-copilot`，运行 **Chat: Install Plugin from Source**，选择包含 `plugin.json` 和 `mcp.json` 的文件夹。 |
+| VS Code 里的 [GitHub Copilot](plugins/copilot/README.md) | 运行 **Chat: Install Plugin from Source**，填入 `https://github.com/openartifactsai/open-artifacts-copilot`。 |
 | [Antigravity](plugins/antigravity/README.md) | 运行 `agy plugin install https://github.com/openartifactsai/open-artifacts-agy`（或把解压出的 `antigravity/` 复制到 `~/.gemini/config/plugins/open-artifacts`），然后重启应用。 |
 | [Grok Build](plugins/grok/README.md) | 运行 `grok plugin install openartifactsai/open-artifacts-grok --trust`（或用 `grok plugin install` 安装解压出的 `grok/`），再开一个新的 `grok` 会话。 |
 | [ZCode](plugins/zcode/README.md) | 把 `https://github.com/openartifactsai/open-artifacts-zcode` 克隆到一个长期保留的位置，在插件市场里把这个文件夹添加为插件市场，再从列表安装 **Open Artifacts**。 |
@@ -99,7 +99,7 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 | [Kimi Work](plugins/kimi/README.zh-CN.md)（月之暗面的桌面应用，macOS） | 运行 `npx -y @openartifactsai/cli@latest agents install kimi`（或在 Open Artifacts Desktop 的 **Agent 插件** 里点 **安装**），再在 Kimi Work 里打开「插件」→「个人」，安装 **Open Artifacts**（＋）。它没有自己的仓库：手动安装时，把 `open-artifacts-kimi.zip` 解压到一个长期保留的位置，用指南里的命令登记其中的 `kimi/` 文件夹。 |
 | [MiniMax Code](plugins/minimax/README.zh-CN.md)（MiniMax 的桌面 agent 应用） | 运行 `npx -y @openartifactsai/cli@latest agents install minimax`（或在 Open Artifacts Desktop 的 **Agent 插件** 里点 **安装**），再在 MiniMax Code 里开一个新会话。它没有自己的仓库：手动安装时，把 `open-artifacts-minimax.zip` 里的 `minimax/` 文件夹复制成 `~/.minimax/plugins/open-artifacts`。电脑上没有运行时时，第一次使用会下载它。 |
 | [Orca](plugins/orca/README.zh-CN.md)（1.4.276+） | 与各 agent 自己的插件一起用：运行 `orca plugin install https://github.com/openartifactsai/open-artifacts-orca`，核对它列出的权限后，带上它打印的 `--approve <fingerprint>` 再运行一次。 |
-| [网页版 ChatGPT](plugins/chatgpt/README.md) | 从解压出的 `chatgpt/` 运行预构建连接器，再通过 HTTPS 接入。 |
+| [网页版 ChatGPT](plugins/chatgpt/README.md) | 用 `npx -y @openartifactsai/cli@latest chatgpt --workspace ~/Documents` 运行连接器，再通过 HTTPS 接入。 |
 | [DeepSeek Harness](https://www.npmjs.com/package/dsh-open-artifacts) | 在插件页面选择「添加插件」，输入 npm 包名 `dsh-open-artifacts`。CLI 的 web profile 可用 `dsh plugin --profile web add dsh-open-artifacts`（没装 dsh 的话用 `npx -p @deepseek-ai/dsh dsh plugin --profile web add dsh-open-artifacts`，需要 pnpm）。 |
 | [Pi](plugins/pi/README.zh-CN.md) | 运行 `pi install npm:pi-open-artifacts`，再开一个新的 Pi 会话。 |
 | [OMP](plugins/omp/README.zh-CN.md) | 运行 `omp plugin install npm:omp-open-artifacts`，再开一个新的 OMP 会话。 |
