@@ -630,9 +630,9 @@ export interface InitOutput {
     readonly wb_tip_path: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly wrap_label_words: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly zoom_camera_at: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly rotated_boxes_overlap_of: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly rotate_point_around_xy: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly prepare_nibs: () => void;
-    readonly rotated_boxes_overlap_of: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly container_title_scale_for_band: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
