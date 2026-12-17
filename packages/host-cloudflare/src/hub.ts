@@ -9,12 +9,14 @@
  * - The Library's event stream (`GET /api/open-artifacts.events`, the core's `eventRoutes`) is served from inside the
  *   hub: the Worker forwards the browser's request, the hub authenticates it against D1 and listens. An idle stream
  *   is written an SSE comment every {@link STREAM_HEARTBEAT_MS}: that write is how a client that left is noticed (the
- *   abort signal of a forwarded request does not always reach an object), and its listeners go.
+ *   abort signal of a forwarded request does not always reach an object), and its listeners go. An open stream keeps
+ *   the hub in memory; the same route asked with a WebSocket handshake does not (`hub-sockets.ts`), and that is what
+ *   the pages use.
  * - The Link's event stream (`GET /api/open-artifacts.link.events`, the core's `linkApiRoutes`) is served here too, for
  *   the same reason: the Worker forwards the daemon's request (its Bearer token), the hub authenticates it and sends
  *   the user's outbox rows, with the core's own delivery (the atomic `claimOutbox` of a wake, redelivery of what was
  *   not acknowledged, every open connection of a user pumped on each `outbox` event). The same heartbeat ends a
- *   stream whose daemon left.
+ *   stream whose daemon left. It too takes a WebSocket instead, and daemons use that.
  * - An MCP connection's event stream (`POST /mcp` of an `events/stream`, while `OA_MCP_EVENTS` offers push; the core's
  *   `mcpEventStreamHandler`) is served here too, for the same reason: the Worker forwards it, the hub checks the token
  *   and the request, and takes the connection's feedback from the D1 outbox whenever it hears the user's `outbox`
@@ -23,7 +25,7 @@
  * - The outbox feed (`startLinkFeed`): people's edits (`artifact-touched`, `artifact-changed`) become outbox rows for
  *   a linked owner, as in the Node host. The Link's own pushes carry the author `agent` and are not fed back.
  * - A presence registry (`POST /presence`, `GET /presence?user=&room=`): which users have an agent connected over Link
- *   (the Link streams above count themselves in); the rooms read it for the page's agent status. A room that asks
+ *   (the Link streams and sockets above count themselves in); the rooms read it for the page's agent status. A room that asks
  *   names itself, and when the user's answer flips the hub calls each such room (`agent-changed`, {@link
  *   SiteHubOptions.notifyRoom}) so its pages hear at once; a room whose artifact closed says so (`POST
  *   /presence/forget`) and is not called again until it asks again. Which room asked about whom is in the hub's SQLite
@@ -54,10 +56,10 @@
  *   all in D1, so an evicted hub or a run cut short loses nothing: a delivery held by an attempt is due again after
  *   its lease.
  *
- * Eviction or a redeploy ends the hub's instance: its streams close, and browsers' `EventSource` reconnects (the
- * Library then reads its list again, as after any reconnect). Nothing is lost that matters: wakes are in the D1 outbox,
- * the presence registry refills as Links reconnect (a Link whose stream closed reconnects too), and an MCP client
- * opens its event stream again with its cursor.
+ * A hibernation ends the hub's instance and keeps its sockets, which the next one takes over. Eviction or a redeploy
+ * ends them too, and the streams: the pages connect again (the Library then reads its list again, as after any
+ * reconnect). Nothing is lost that matters: wakes are in the D1 outbox, people come online again as their computers
+ * reconnect, and an MCP client opens its event stream again with its cursor.
  */
 
 import { LINK_API_PREFIX, LINK_ROUTES } from '@openartifactsai/protocol';

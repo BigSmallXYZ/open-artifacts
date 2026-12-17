@@ -235,6 +235,14 @@ published-type checks still hold an object in memory. Access changes for many ar
 go to the site hub (`hub.ts`), which queues only rooms that reported a page open (`oa_live_rooms`) in
 `oa_refresh_queue` and refreshes them from its alarm, 40 per alarm, retried with backoff for about a minute.
 
+The hub hibernates with people connected: a daemon's `link.events` and the pages' `open-artifacts.events` are also
+served as hibernatable WebSockets (`host-cloudflare/src/hub-sockets.ts`), offered by `link.hello`
+(`features.eventSocket`) and the pages' boot (`cloud.eventSocket`). Both transports run the same core code
+(`LinkDelivery` in `host/src/core/link/delivery.ts`, `LibraryFeed` in `core/app/stream.ts`); the clients
+(`daemon/src/link-socket.ts`, `shell/src/lib/socket-source.ts`) go back to the stream where no socket gets through. The
+Node host serves only the stream. What the rooms told the hub is in `oa_hub_rooms`, so anything new the hub must
+remember goes to its SQLite or a socket's attachment, never only to a field.
+
 ### Desktop app
 
 `apps/desktop/` is Open Artifacts Desktop, an Electron app with no agent: a sidebar, a tab bar, the library page as

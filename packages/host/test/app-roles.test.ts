@@ -268,7 +268,9 @@ describe('app roles', () => {
       assert.equal(boot.typeServer, undefined);
       assert.ok(boot.page?.startsWith(`http://${board.id.replace('_', '-')}.content.localhost:4900/whiteboard/`), boot.page ?? '');
       assert.ok(boot.page?.endsWith(`?open_artifacts_shell=${encodeURIComponent(app.config.appOrigin)}`));
-      assert.deepEqual(boot.cloud, {
+      // How the platform serves the events is checked by each platform's tests.
+      const { eventSocket: _, ...cloud } = boot.cloud!;
+      assert.deepEqual(cloud, {
         user: { id: ada.user.id, name: 'Ada', email: 'ada@example.com' },
         appOrigin: app.config.appOrigin,
         signInUrl: `${app.config.appOrigin}/auth/sign-in?return_to=%2Fa%2F${board.id}`,
@@ -337,8 +339,8 @@ describe('app roles', () => {
       const home = await app.fetch('/', { cookie: eve.cookie });
       assert.equal(home.status, 200);
       const boot = bootOf(await home.text(), '__OPEN_ARTIFACTS_HOME__') as HomeBoot;
-      // The platform's own numbers (the Node host's, the Worker's) are checked by each platform's tests.
-      const { trashDays, limits, ...account } = boot.cloud ?? {};
+      // What is the platform's own (the Node host's, the Worker's) is checked by each platform's tests.
+      const { trashDays, limits, eventSocket: _, ...account } = boot.cloud ?? {};
       assert.deepEqual(account, {
         user: { id: eve.user.id, name: 'Eve', email: 'eve@example.com' },
         appOrigin: app.config.appOrigin,

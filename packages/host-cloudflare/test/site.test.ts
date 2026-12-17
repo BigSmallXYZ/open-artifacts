@@ -321,7 +321,7 @@ test(`an upload larger than ${CLOUDFLARE_IMPORT_MAX_BYTES / 1024 / 1024} MiB is 
   }
 });
 
-test("the home page says the Worker's own upload limit and OA_TRASH_DAYS", async () => {
+test("the home page says the Worker's own upload limit and OA_TRASH_DAYS, and that events come over a socket", async () => {
   const app = await makeApp({ env: { OA_TRASH_DAYS: '7' } });
   try {
     const sam = await app.person('Sam');
@@ -330,6 +330,7 @@ test("the home page says the Worker's own upload limit and OA_TRASH_DAYS", async
     const boot = bootOf(await home.text(), '__OPEN_ARTIFACTS_HOME__') as HomeBoot;
     assert.equal(boot.cloud?.trashDays, 7);
     assert.deepEqual(boot.cloud?.limits, { importBytes: CLOUDFLARE_IMPORT_MAX_BYTES });
+    assert.equal(boot.cloud?.eventSocket, true);
   } finally {
     await app.close();
   }
