@@ -20,6 +20,8 @@ import {
   restoreRecordingScene,
   sceneModuleName,
   setRecordingFace,
+  setRecordingFaceShape,
+  recordingFaceShape,
   takeFilesId,
   isModuleDocument,
   type FacePlace,
@@ -98,7 +100,10 @@ export function removeRecording(sceneId: string): boolean {
 }
 
 /** A recorded scene's face, when its module still has the face line: where it is, `null` while hidden. */
-export function recordingFace(sceneId: string | null, documents: FilmDocuments = filmSource.documents()): { place: FacePlace | null } | null {
+export function recordingFace(
+  sceneId: string | null,
+  documents: FilmDocuments = filmSource.documents(),
+): { place: FacePlace | null; shape: 'circle' | 'square' } | null {
   if (sceneId === null || !isRecordingSceneId(sceneId)) return null;
   const module = documents.get(moduleDocumentPath(sceneModuleName(sceneId)));
   if (!isModuleDocument(module) || !hasFaceLine(module.text)) return null;
@@ -107,9 +112,9 @@ export function recordingFace(sceneId: string | null, documents: FilmDocuments =
   const face = take.face;
   if (face === null) {
     const filesId = /^(rec-[a-z0-9]{6})-1\.mp4$/.exec(take.parts[0]?.[0] ?? '')?.[1];
-    return filesId !== undefined && documents.has(`assets/${filesId}-face.mp4`) ? { place: null } : null;
+    return filesId !== undefined && documents.has(`assets/${filesId}-face.mp4`) ? { place: null, shape: recordingFaceShape(take) } : null;
   }
-  return { place: { x: face.x, y: face.y, w: face.w } };
+  return { place: { x: face.x, y: face.y, w: face.w }, shape: recordingFaceShape(take) };
 }
 
 /** The recorded scenes that show the same take's face as `sceneId` (itself first): pieces of one recording. */
@@ -144,8 +149,27 @@ export function setFace(sceneIds: string | readonly string[], place: FacePlace |
   }
   if (texts.size === 0) return false;
   const label = place === null ? words.HIDE_FACE : place === 'corner' ? words.SHOW_FACE : words.MOVE_FACE;
-  if (!writeStep(moduleDocuments(texts, documents), label, words.CHANGED_SINCE)) return false;
+  const was = typeof sceneIds === 'string' && typeof place === 'object' && place !== null ? recordingFace(sceneIds, documents)?.place ?? null : null;
+  const says = was !== null && typeof place === 'object' && place !== null ? { undo: words.faceMoved(was, place, frame), redo: words.faceMoved(place, was, frame) } : undefined;
+  if (!writeStep(moduleDocuments(texts, documents), label, words.CHANGED_SINCE, says)) return false;
   if (place === null) announce(words.FACE_HIDDEN);
   else if (place === 'corner') announce(words.FACE_SHOWN);
+  else if (says !== undefined) announce(says.redo);
+  return true;
+}
+
+/** Shows the face in a circle or a rounded square in each of `sceneIds`, as one undo step. */
+export function setFaceShape(sceneIds: readonly string[], shape: 'circle' | 'square'): boolean {
+  const documents = filmSource.documents();
+  const texts = new Map<string, string>();
+  for (const sceneId of sceneIds) {
+    const module = documents.get(moduleDocumentPath(sceneModuleName(sceneId)));
+    if (!isModuleDocument(module)) continue;
+    const text = setRecordingFaceShape(module.text, shape);
+    if (text !== null && text !== module.text) texts.set(sceneModuleName(sceneId), text);
+  }
+  if (texts.size === 0) return false;
+  if (!writeStep(moduleDocuments(texts, documents), words.CHANGE_FACE_SHAPE, words.CHANGED_SINCE)) return false;
+  announce(words.faceShapeLabel(shape));
   return true;
 }

@@ -15,7 +15,7 @@ export const PAGE_ONLY_COLLECTIONS: readonly string[] = [VERSION_EDITS_COLLECTIO
 /** Pieces a person kept from the film, and the page's own requests to look at a picture: not the film's, but the page's. */
 export const PIECES_COLLECTION = 'pieces';
 export const PICTURE_TAG = 'Open Artifacts motion sheet ';
-export const LOOK_PATHS: readonly string[] = ['look/ask', 'look/seen', 'look/brief', 'look/notes'];
+export const LOOK_PATHS: readonly string[] = ['look/ask', 'look/seen'];
 
 export const FILM_META_PATH = 'film/meta';
 export const FILM_SCRIPT_PATH = 'film/script';

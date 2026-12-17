@@ -319,7 +319,7 @@ function barKeys(event: ReactKeyboardEvent<HTMLElement>, item: LaidItem, parts: 
     event.stopPropagation();
     if (locked || refuseIfLocked(item)) return;
     commitHeld();
-    if (changeLaid(words.DELETE_LAID, (record) => removeLaidItem(record, item.id), words.deleted(item)) !== null) selectLaid(null);
+    if (changeLaid(words.DELETE_LAID, (record) => removeLaidItem(record, item.id), words.deleted(item), words.restored(item)) !== null) selectLaid(null);
     return;
   }
   const key = barKeyOf(event);

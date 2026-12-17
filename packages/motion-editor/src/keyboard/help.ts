@@ -100,6 +100,7 @@ export function helpGroups(offer: HelpOffer): HelpGroup[] {
           row(uiText('Align left'), { mod: true, shift: true, key: 'L' }),
           row(uiText('Center text'), { mod: true, shift: true, key: 'E' }),
           row(uiText('Align right'), { mod: true, shift: true, key: 'R' }),
+          row(uiText('Justify text'), { mod: true, shift: true, key: 'J' }),
         ],
       },
       {

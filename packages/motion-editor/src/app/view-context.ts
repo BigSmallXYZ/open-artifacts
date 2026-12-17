@@ -48,7 +48,7 @@ function currentInputs(): ViewInputs {
     ...versionContext(changes, flags),
     ...(editing ? { editing: {
       controls: flags.controls,
-      sources: flags.media && flags.sources,
+      looks: flags.firstLooks,
       record: flags.recording && current.viewer.role === 'owner' && current.assets !== null && recordingOffer()?.microphone === true,
     } } : {}),
   };

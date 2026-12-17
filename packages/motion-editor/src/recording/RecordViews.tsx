@@ -8,7 +8,7 @@ import type { SceneMenuContext } from '../timeline/scene-menu.ts';
 import { clockParts } from '../recut/actions.ts';
 import { useFilmDocuments } from '../clips/scene-clip.ts';
 import { agentName, editingShown, useWorking } from '../stores/working.ts';
-import { askAboutRecording, closeRecord, recordNow, recordOff, recordShown, retryRecord, startRecord, stopRecord, useRecord } from './record.ts';
+import { askAboutRecording, closeRecord, dropRecord, recordNow, recordOff, recordShown, retryRecord, startRecord, stopRecord, useRecord } from './record.ts';
 import { canRemoveRecording, removeRecording } from './scene.ts';
 import { RecordingWords } from './RecordingWords.tsx';
 import * as words from './words.ts';
@@ -68,7 +68,7 @@ function RecordingBar({ startedAt, face, longest }: { startedAt: number; face: M
         <span className="tabular-nums text-chrome-muted">
           {clock(seconds)} / {clock(longest)}
         </span>
-        <Button size="sm" onClick={closeRecord} data-discard-recording="">
+        <Button size="sm" onClick={dropRecord} data-discard-recording="">
           {uiText('Discard')}
         </Button>
         <Button size="sm" variant="primary" icon={<Square className="size-3.5" />} onClick={stopRecord} autoFocus data-stop-recording="">
@@ -94,7 +94,7 @@ function RecordingBar({ startedAt, face, longest }: { startedAt: number; face: M
 /** Screen or camera, when both can be recorded. */
 function ChooseDialog(): ReactElement {
   return (
-    <Dialog open onOpenChange={(open) => !open && closeRecord()} title={words.RECORD} className="w-[min(24rem,calc(100vw-2rem))]" footer={<Button onClick={closeRecord}>{words.CANCEL}</Button>}>
+    <Dialog open onOpenChange={(open) => !open && dropRecord()} title={words.RECORD} className="w-[min(24rem,calc(100vw-2rem))]" footer={<Button onClick={dropRecord}>{words.CANCEL}</Button>}>
       <div className="flex flex-col gap-2" data-record-choose="">
         <Button icon={<Monitor className="size-4" />} onClick={() => void recordNow('screen')} autoFocus data-record-screen="">
           {words.RECORD_SCREEN}

@@ -191,7 +191,7 @@ function SelectedFrame({ item, size }: { item: LaidItem; size: Picture }): React
     }
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
-      if (changeLaid(words.DELETE_LAID, (record) => removeLaidItem(record, item.id), words.deleted(item)) !== null) selectLaid(null);
+      if (changeLaid(words.DELETE_LAID, (record) => removeLaidItem(record, item.id), words.deleted(item), words.restored(item)) !== null) selectLaid(null);
       return;
     }
     if (event.key === 'Escape') {
@@ -292,8 +292,8 @@ function SelectedFrame({ item, size }: { item: LaidItem; size: Picture }): React
       {handle && curve && !item.locked && (
         <button
           type="button"
-          aria-label={bendLabel}
-          title={uiText('Drag to bend. Double-click to straighten.')}
+          aria-label={uiText('Move the middle')}
+          title={uiText('Move the middle')}
           data-laid-bend=""
           className="absolute size-3.5 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-full border-2 border-white bg-chrome-accent shadow-sm outline-1 outline-chrome-accent before:absolute before:-inset-1.5"
           style={{ left: handle.x, top: handle.y, pointerEvents: 'auto', touchAction: 'none' }}

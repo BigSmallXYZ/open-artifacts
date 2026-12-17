@@ -6,9 +6,9 @@ const optional = [
   'layers', 'titles', 'shapes', 'sceneCopy', 'hideScenes', 'trimScenes', 'splitScenes', 'moveScenes', 'transitions',
   'timelineRows', 'musicRows', 'captionRows', 'workingCursor',
   'addClips', 'trimClips', 'clipCaptions', 'soundFiles', 'restoreLinks', 'musicCheck',
-  'media', 'sources', 'controls', 'script', 'recording', 'voiceover',
+  'media', 'controls', 'script', 'recording', 'voiceover',
   'fontSlots', 'fetchFonts', 'colorRows',
-  'storyboard', 'answerLooks', 'lookFlashes', 'lookNotes', 'undoAgent', 'smoothRestart', 'phoneEditing',
+  'storyboard', 'firstLooks', 'answerLooks', 'lookFlashes', 'undoAgent', 'smoothRestart', 'phoneEditing',
   'movExport', 'sceneExport', 'sourceExport',
 ] as const;
 

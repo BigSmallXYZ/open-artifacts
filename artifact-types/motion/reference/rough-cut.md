@@ -24,7 +24,7 @@ ArtifactData call; standalone, one `open-artifacts write-db <root> '<writes>'` w
 
 ```json
 {"v":1,"stage":"rough","prompt":"2","look":"First bell: A drawn brick yard in morning light, with smoke and long shadows",
- "palettes":[["#17455C","#FFC24B","#FFF1DE","#2A1410"],["#10201D","#3E8F84","#C9E4DC","#D98A3D"],["#F3EFE6","#7A4B2A","#2B211A","#C8962E"]],"theirs":0,
+ "palettes":[["#17455C","#FFC24B","#FFF1DE","#2A1410"],["#10201D","#3E8F84","#C9E4DC","#D98A3D"],["#F3EFE6","#7A4B2A","#2B211A","#C8962E"]],"theirs":0,"brand":"none",
  "width":1920,"height":1080,"fps":60,"background":"#F3EFE6",
  "fonts":{"sans":{"family":"…","or":"…"}},"scenes":[
   {"id":"yard","name":"The yard","dur":3,"desc":"Gates open on the foundry yard; the date sets in."},
@@ -117,6 +117,9 @@ prepare them all, and one it hasn't prepared plays as a cut.
   own, the palette you made of that stands first and counts as theirs.
   With no Colors question: the film's own four alone, `theirs` 1 if they are the user's, else 0. Keep both keys at every
   later write: the page offers them again.
+- `brand`: the source of its colors, typefaces or logo. `"system"` means a design system supplied them, `"given"` means
+  the person's own words or files did, and `"none"` covers the rest. Carry it through every rewrite; if it changes on a
+  later turn, rewrite all of `scenes.json` with `set`.
 - `lang`: what language the film's words are in, as a language tag (`"en"`, `"de"`, `"pt-BR"`). For French, join with a
   no-break space (`\u00A0` inside a script, `&nbsp;` inside HTML) the thousands groups of a number (`2\u00A0940,00`), the
   space before %, €, :, ;, !, ? and », and the space after « and n°, so a line can never break there.
@@ -280,8 +283,8 @@ before editing any of those files.
 | `modules/take-words.json` | An optional script for someone to read while recording. Follow [Voice](voice.md) for writing it once and the page's import. |
 | `modules/tuned.json` | The editor's chosen control values and keyframes. See [Controls](controls.md). |
 | `modules/clip-music.json` | The editor's soundtrack checks and decisions for imported files, shared across versions. |
-| `sources/list` and `sources/on` | Candidate sources and the user's selection in Media. You can publish the list. Only the page writes the selection. See [Their work](their-work.md). |
-| `look/ask`, `look/seen`, `look/brief`, `look/notes` | Optional requests for pictures and visual checks. Write only the request and brief. See [Looking at your film](look.md). |
+| `modules/first-looks.json`, `modules/first-look-<n>.txt` | Looks sketched before the film, for the person to pick from. They are not part of the film. See [Looks first](looks-first.md). |
+| `look/ask`, `look/seen` | Optional requests for pictures and visual checks. Write only the request. See [Looking at your film](look.md). |
 | `modules/<name>` | Any other module: `{"kind": "css" \| "html" \| "js" \| "json" \| "text", "text"}`, read with `kit.module(name)` or `kit.json(name)`. |
 | `assets/<name>` | `{"ref": "/_blob/<32 hex>" \| "data:…;base64,…", "mime", "w"?, "h"?}`: an image, font, clip or voice clip (`reference/film-api.md` §1). A clip's document may add `"note"`, at most 200 characters: which of their videos and which of its seconds it holds, never their file name (`reference/footage.md`). |
 | `film/versions`, `film/first`, `versions/<id>`, `version-modules/<id>.<module>`, `version-edits/<id>.<record>` | The film's other versions, each a whole edit of its own (`reference/versions.md`). `version-edits/` is the page's. |

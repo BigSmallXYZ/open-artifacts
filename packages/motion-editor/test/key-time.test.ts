@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { durationLabel, roundedValue, sliderScale } from '../src/controls/control-value.ts';
+import { durationLabel, durationSpoken, roundedValue, sliderScale } from '../src/controls/control-value.ts';
 import {
   readControls,
   type SliderField,
@@ -148,9 +148,11 @@ describe('Values shown beside a control', () => {
     assert.equal(slider.convert(14, true), 0.625);
     assert.equal(slider.convert(14, false), 14 / 24);
     assert.equal(slider.convert(48, true), 2);
-    assert.equal(durationLabel(1.99, 30), '2s 00f');
-    assert.equal(durationLabel(-2.1, 60), '\u22122s 06f');
-    assert.equal(durationLabel(-0.001, 24), '0s 00f');
+    assert.equal(durationLabel(1.99, 30), '2s 0f');
+    assert.equal(durationLabel(-2.1, 60), '-2s 6f');
+    assert.equal(durationLabel(-0.001, 24), '0s 0f');
+    assert.equal(durationSpoken(1.99, 30), '2 seconds 0 frames');
+    assert.equal(durationSpoken(-1 - 1 / 24, 24), 'minus 1 second 1 frame');
   });
   it('rounds an interpolated value relative to the minimum and keeps typed values exact', () => {
     const field = { ...duration, step: 0.2, min: -0.33 };

@@ -3,7 +3,6 @@ import { uiText } from '../i18n/labels.ts';
 import { FlashSequence } from '@openartifactsai/motion-export';
 import { sceneSound, narrationHolds, flashSpans } from '@openartifactsai/motion-stage/tools';
 import type { JsonRecord } from '@openartifactsai/runtime';
-import { visualSummary } from './notes.ts';
 import { checkControls } from './controls.ts';
 import { moments, rounded, type Inspection } from './request.ts';
 import { contactSheet, type Tile } from './sheet.ts';
@@ -11,7 +10,6 @@ import type { CheckStage } from './stage.ts';
 
 export interface InspectionResult {
   sheets: Blob[];
-  summary?: JsonRecord | null;
   details: JsonRecord;
 }
 
@@ -121,7 +119,6 @@ async function pictures(stage: CheckStage, ask: Inspection, report: (error: stri
     return {
       sheets,
       details: { times: drawn, ...(await sound) },
-      summary: whole && ask.version === null && ask.ratio === null ? visualSummary(tiles, drawn) : null,
     };
   } finally {
     for (const tile of tiles) tile.image.close();
@@ -137,7 +134,6 @@ export async function inspect(stage: CheckStage, ask: Inspection, report: (error
   const result: InspectionResult = ask.controls === null ? await pictures(stage, ask, report) : await checkControls(stage, ask.controls, report);
   return {
     sheets: result.sheets,
-    ...(result.summary ? { summary: result.summary } : {}),
     details: {
       revision: stage.revision,
       width: meta.width,

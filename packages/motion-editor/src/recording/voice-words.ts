@@ -46,4 +46,3 @@ export const agentVoiceMuted = (agent: string): string => uiText('{0}\u2019s voi
 export const RECORD_AGAIN = uiText('Record again');
 export const MUTE = uiText('Mute');
 export const RECORDING_DELETED = uiText('Recording deleted');
-export const MOVE_THE_FACE = uiText('Move the face');

@@ -148,10 +148,43 @@ export function laidWithTake(record: LaidRecord, parts: readonly LaidPart[], ass
 }
 
 /** Every take with a face shows it in one place: the first one stored, or the bottom right corner. */
-export const laidTakeFace = (record: LaidRecord): LaidFace => record.items.find((item) => item.face !== undefined)?.face ?? DEFAULT_TAKE_FACE;
+export const laidTakeFace = (record: LaidRecord): LaidFace =>
+  record.items.find((item) => item.face !== undefined)?.face ?? (record.faceShape === 'square' ? { ...DEFAULT_TAKE_FACE, shape: 'square' } : DEFAULT_TAKE_FACE);
+
+/** Every take's face, and those recorded from now on, in a circle or a rounded square. */
+export function withTakeFaceShape(record: LaidRecord, shape: 'circle' | 'square'): LaidRecord {
+  const { faceShape: _was, ...rest } = record;
+  const shaped = (face: LaidFace): LaidFace => {
+    const { shape: _old, ...place } = face;
+    return shape === 'square' ? { ...place, shape } : place;
+  };
+  return {
+    ...rest,
+    ...(shape === 'square' ? { faceShape: shape } : {}),
+    items: record.items.map((item) => (item.face === undefined ? item : { ...item, face: shaped(item.face) })),
+  };
+}
 
 export function withTakeFace(record: LaidRecord, face: LaidFace): LaidRecord {
   return { ...record, items: record.items.map((item) => (item.face === undefined ? item : { ...item, face: { ...face } })) };
+}
+
+/**
+ * The takes `which` picks shown with `face`, or with no face (hidden) when it is left out. `shape` is the shape the
+ * face had: the record keeps a square one for the takes shown again later, and for the next ones recorded.
+ */
+export function withTakeFacesSet(record: LaidRecord, which: (item: LaidItem) => boolean, face: LaidFace | undefined, shape: 'circle' | 'square'): LaidRecord {
+  const { faceShape: _was, ...rest } = record;
+  return {
+    ...rest,
+    ...((face?.shape ?? shape) === 'square' ? { faceShape: 'square' as const } : {}),
+    items: record.items.map((item) => {
+      if (!which(item)) return item;
+      if (face !== undefined) return { ...item, face: { ...face } };
+      const { face: _hidden, ...bare } = item;
+      return bare;
+    }),
+  };
 }
 
 const unit = (value: number): number => Math.round(Math.min(1, Math.max(0, value)) * 1000) / 1000;

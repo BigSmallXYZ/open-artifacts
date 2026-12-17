@@ -63,6 +63,8 @@ five questions. Omit rows the brief already answers. Give priority to the source
 `reference/their-work.md`. Usually the next question should be the one only this person can answer that most
 affects the cut. For instance, which shift will watch the training? Follow with **Style**, **Colors** and
 **Length** where needed. Drop a discretionary question or take care of the length yourself if space runs out.
+Where the view context says `"looks":"on"` and the look is still open, the Style row becomes "Want to see some looks
+first?": read [Looks first](looks-first.md).
 
 Use brief headers and two to four choices per row. Put your pick first (the option to let you decide for Style,
 their own colors for Colors). Allow typed answers when possible. Leave built-in skip and custom options to the form. After

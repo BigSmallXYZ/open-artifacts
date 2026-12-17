@@ -196,7 +196,7 @@ final card, the calm bar included (thinner, but the same pulse). Into each join,
 line: silence, a held chord or a crash there all sound like the end. A single riff of stabs over the bass comes back
 every bar or two, growing each time.
 
-**Chords anyone can sing along to**, instead of the color and runs `sound.md` asks for, rooted on the home note: four
+**Chords anyone can sing along to**, instead of the loop `sound.md` asks for, rooted on the home note: four
 chords looped, one per bar, played in full. Pick them by the last letter of the film's title:
 
 | Last letter | Loop |

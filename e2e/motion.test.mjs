@@ -29,9 +29,9 @@ const optionalTools = [
   'layers', 'titles', 'shapes', 'sceneCopy', 'hideScenes', 'trimScenes', 'splitScenes', 'moveScenes', 'transitions',
   'timelineRows', 'musicRows', 'captionRows', 'workingCursor',
   'addClips', 'trimClips', 'clipCaptions', 'soundFiles', 'restoreLinks', 'musicCheck',
-  'media', 'sources', 'controls', 'script', 'recording', 'voiceover',
+  'media', 'controls', 'script', 'recording', 'voiceover',
   'fontSlots', 'fetchFonts', 'colorRows',
-  'storyboard', 'answerLooks', 'lookFlashes', 'lookNotes', 'undoAgent', 'smoothRestart', 'phoneEditing',
+  'storyboard', 'firstLooks', 'answerLooks', 'lookFlashes', 'undoAgent', 'smoothRestart', 'phoneEditing',
   'movExport', 'sceneExport', 'sourceExport',
 ];
 const tools = Object.fromEntries(optionalTools.map((key) => [key, true]));
@@ -3848,7 +3848,7 @@ describe(`${TYPE} the agent's undo, held views and the grid's export`, { skip: s
     // The board is shown first; the export opens once the stage has it.
     assert.ok(await page.waitFor(`${board(label)}?.getAttribute('aria-current') === 'true' && document.querySelector('[role="dialog"]') && !document.querySelector('[role="dialog"]').textContent.includes('Checking this browser')`, 20_000), 'the export opens on the night version, tall');
     // The film is laid out in other ratios: the export makes it in this shape only, without asking for another.
-    assert.equal(await page.evaluate(`document.querySelectorAll('[role="dialog"] [aria-label="Shape"]').length`), 0);
+    assert.equal(await page.evaluate(`document.querySelectorAll('[role="dialog"] [data-export-shape]').length`), 0);
     const MP4 = `document.querySelector('[role="dialog"] button[aria-label="An MP4 video with its sound"]')`;
     if (!(await page.waitFor(`!!${MP4}`, 10_000))) {
       t.skip('this browser cannot make an MP4');

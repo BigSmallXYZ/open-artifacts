@@ -165,7 +165,8 @@ part with `style.transform` and `style.transformOrigin` in px, or its `transform
 ## 4. Render discipline
 
 `init` is the only place for async work and building the DOM. `render` is synchronous and total: it computes from `t` and writes
-styles, and never reads layout to decide. Measure once in `init`. Periodic things derive from t: caret `floor(t/0.53)%2`, breathe
+styles, and never reads layout to decide. Measure once in `init`; the one exception is a pointer, which
+follows its target frame by frame (`reference/recreate-ui.md`). Periodic things derive from t: caret `floor(t/0.53)%2`, breathe
 `sin(2πt/3)`. Text that changes is one element whose `textContent` flips at the midpoint of a fade. Aim for 8 ms a frame.
 
 ## 5. What the runner enforces

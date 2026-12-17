@@ -512,7 +512,7 @@ function LaidActions({ item, onClose }: { item: LaidItem; onClose?: () => void }
         onClick={() => {
           if (off) return;
           const said = isLaidTake(item) ? voiceWords.RECORDING_DELETED : words.deleted(item);
-          if (changeLaid(words.DELETE_LAID, (now) => removeLaidItem(now, item.id), said) !== null) selectLaid(null);
+          if (changeLaid(words.DELETE_LAID, (now) => removeLaidItem(now, item.id), said, words.restored(item)) !== null) selectLaid(null);
         }}
       >
         {words.DELETE}

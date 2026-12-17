@@ -36,11 +36,6 @@ A new request replaces an old one. Do not keep polling a closed page.
 - On `drawn` inspect every JPEG in `pictures` in order, or `picture` alone. These are temporary asset
   ids. Read with the host's asset reader or open the matching files in `<root>/_blobs`. Never put them
   into the film. Check the returned times and errors. A comparison may return measurements alone.
-- If `notes` is `writing`, the initial check can take a short original brief and brand colors in
-  `look/brief`, for example `{"n":381706,"brief":"Portrait film in 9:16","brand":"#104e58"}`.
-  Read `look/notes` for that number. A `ready` reply gives local checks to verify against the pictures.
-  Respect `none`. Move on if the check has not finished after 12 seconds. Leave both response documents
-  to the editor. The local checks use measured colors and frames and can miss layout problems.
 - On `off`, `spent`, `failed`, a missing picture or no reply, continue with stills below. For an invalid
   version or ratio, resolve the correct one first. Avoid repeating identical requests. When you no longer
   have access to a local clip, explain what you could verify.

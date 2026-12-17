@@ -28,7 +28,7 @@ import { laidBlock, selectLaid, useLaidRecord } from '../laid/state.ts';
 import { PROPERTIES } from '../objects/words.ts';
 import * as objectWords from '../objects/words.ts';
 import { useFilm } from '../stores/film.ts';
-import { agentName, editingShown, useWorking } from '../stores/working.ts';
+import { editingShown, useWorking } from '../stores/working.ts';
 import type { LaneContext } from '../timeline/lanes.ts';
 import { voiceClock } from '../voiceover/lines.ts';
 import { BandTiming, EffectFields, EffectMarkers } from './EffectFields.tsx';
@@ -362,7 +362,7 @@ function BandCardView({ card, takes, broken, record, blocked }: { card: BandCard
     wasWorking.current = working;
   }, [working, busy]);
   useEffect(() => {
-    if (musicShown && broken !== null) announce(words.variationBroken(broken, agentName()));
+    if (musicShown && broken !== null) announce(words.variationBroken(broken));
   }, [musicShown, broken]);
 
   const close = (): void => {
@@ -405,7 +405,7 @@ function BandCardView({ card, takes, broken, record, blocked }: { card: BandCard
             takes={takes}
             record={record}
             blocked={blocked}
-            note={musicShown && broken !== null ? words.variationBroken(broken, agentName()) : null}
+            note={musicShown && broken !== null ? words.variationBroken(broken) : null}
             ask={ask}
           />
         )}

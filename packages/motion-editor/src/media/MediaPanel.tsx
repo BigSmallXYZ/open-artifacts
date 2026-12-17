@@ -5,7 +5,6 @@ import { Film as FilmIcon, Image as ImageIcon, Mic, Plus } from 'lucide-react';
 import { announce } from '@openartifactsai/editor-kit';
 import { TipButton } from '@openartifactsai/editor-kit/react';
 import { SoundFiles } from './SoundFiles.tsx';
-import { ContextList } from './ContextList.tsx';
 import { seekTo } from '../engine/actions.ts';
 import { laidNow, laidPartsOf } from '../laid/state.ts';
 import { fetchableRef, tileRatio, tileSeconds } from '../laid/tiles.ts';
@@ -158,7 +157,6 @@ export function MediaPanel(): ReactElement {
   };
   return (
     <div role="tabpanel" aria-label={words.MEDIA} className="h-full min-h-0 overflow-y-auto" data-video-media="">
-      {videoFlags().sources && <ContextList />}
       {videoFlags().soundFiles && <SoundFiles edit={writable} />}
       {listed.length === 0 ? (
         <p className="px-4 py-3 text-[12px] text-chrome-muted">{words.MEDIA_EMPTY}</p>

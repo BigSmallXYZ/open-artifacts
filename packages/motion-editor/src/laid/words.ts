@@ -1,5 +1,5 @@
 import { uiText } from '../i18n/labels.ts';
-import type { LaidItem, LaidShape } from '@openartifactsai/motion-core';
+import { isLaidTake, type LaidItem, type LaidShape } from '@openartifactsai/motion-core';
 
 /** Seconds as people read them: up to two decimals, no trailing zeros. */
 export const secs = (value: number): string => uiText('{0} s', Math.round(value * 100) / 100);
@@ -23,6 +23,17 @@ export const redoWhileWorking = (agent: string): string => uiText('Redo is off w
 export const KIND_NAMES: Record<LaidItem['kind'], string> = { video: uiText('Video'), photo: uiText('Photo'), sound: uiText('Sound'), shape: uiText('Shape') };
 export const deleteName = (name: string): string => uiText('Delete {0}', name);
 export const deleted = (item: LaidItem): string => uiText('{0} deleted', item.kind === 'shape' ? uiText('Shape') : KIND_NAMES[item.kind]);
+/** What an undo of its deletion says. */
+export const restored = (item: LaidItem): string =>
+  item.kind === 'shape'
+    ? uiText('Shape restored')
+    : item.kind === 'photo'
+      ? uiText('Photo restored')
+      : item.kind === 'video'
+        ? uiText('Video restored')
+        : isLaidTake(item)
+          ? uiText('Recording restored')
+          : uiText('Sound restored');
 
 export const ADD_LAID = uiText('Add');
 export const CHANGE_LAID = uiText('Change');

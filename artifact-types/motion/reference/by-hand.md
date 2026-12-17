@@ -13,7 +13,7 @@ and the saved edits stay the same.
 - `modules/recolored.json`: colors.
 - `modules/refaced.json`: typefaces.
 - `modules/fetched-fonts.json`: the font files that the page fetched (no change by hand).
-- `modules/recut.json`: scenes' lengths, names, transitions, and hidden scenes.
+- `modules/recut.json`: scenes' lengths, names, order, transitions, and hidden scenes.
 - `modules/laid.json`: what was placed on top of the film, uploaded pictures and shapes.
 - `modules/hand-titles.json`: titles placed over scenes.
 - `modules/retouched.json`: how one thing on the picture looks.
@@ -90,7 +90,7 @@ anything there; any other value is ignored. To get the film's own transition bac
 panel's Transition, next to Length, they pick the option the film itself set, or press "Reset all changes". For some
 other transition, write it into `scenes.json`; the hand-set one stops counting.
 
-**Your code.** Nothing changes for it: `scenes.json`, T, kit.dur, render(t) and a comment's Anchor detail or Element path stay in the film's own seconds. What people see and say, a comment's Location, and what the player reports (duration, chapters, stills, video) are as played: tell the user lengths and totals so, "v" wherever it counts.
+**Your code.** Nothing changes for it: `scenes.json`, T, kit.dur, render(t) and a comment's Anchor detail or Element path stay in the film's own seconds. The page, the people using it and the player's reports (duration, chapters, stills, video) all count played time, so quote lengths and totals that way, with "v" where it applies. A comment's Location was played time at the moment it was written, and a later change by hand may have shifted it since. Map it back to the film's own seconds by walking `scenes.json` in order, hidden scenes and added length included, to find its scene; if that moment has gone from the film, tell them.
 
 **Asked to change the seconds of a scene with a hand-set length, or the film's total.** Count from "v" (a second longer is "v" + 1, not "was" + 1), write the result as the scene's seconds in the film, and refit its code and its cues in the score to that (people saw its times multiplied by "v"/"was"); the hand-set "dur" then lapses (unless the result is "was": write 0.01 more).
 
@@ -98,6 +98,15 @@ other transition, write it into `scenes.json`; the hand-set one stops counting.
 player passes over it, picture and sound, so don't count it when numbering scenes or totalling lengths. Leave its id,
 dur and file untouched. Show, in the side panel, brings it back, and so does a dur 0.01 longer written by you. A
 request to delete it is handled as for any scene.
+
+**Moved scenes.** `"place":{"was":…,"v":…}` on an entry reorders playback by the "v" values. A moved scene takes its
+effects, captions, titles and voiceover along; the music does not move. Count scenes in that new order, as people on the
+page do. A place holds only as long as `scenes.json` keeps those scenes in their "was" order. When you add or reorder
+scenes yourself, rewrite the full list in `scenes.json` (hidden scenes included) in the playing order you want; the
+places then lapse and it is a move under [Later](later.md), which means fitting the score and seconds-timed voiceover
+again. A split scene whose two parts now sit apart becomes two scenes before that. Asked for the "was" order back, a
+write of yours has no effect: send them to Move earlier and Move later in the scene's menu ("Reset all changes" leaves
+the new order in place).
 
 **Trimmed scenes.** An entry may hold `"trim":{"was","from","to"}`. While the scene's dur in `scenes.json` is still
 "was", the player shows only its seconds "from" to "to" and skips the rest, so every time and length you report for
@@ -143,7 +152,8 @@ that the sound no longer lines up with the picture, and moving it back into step
 
 A sound whose upload is named `voice-…` is the person's own voiceover, recorded on the page while the film played. One
 recording becomes one item per scene it crossed, all pointing at the same file, with `"from"` saying where in that file
-each piece begins; a camera recording also has `"face"`, the circle of their face on the picture, and may have `"words"`,
+each piece begins; a camera recording also has `"face"`, their face on the picture in a circle (or, with
+`"shape":"square"`, a rounded square; `"faceShape":"square"` at the top makes later recordings start square), and may have `"words"`,
 what they said at seconds of the file. `"voices"` turns a voice off: `"agent"` is your narration, `"own"` their
 recordings. `"owed"` names, per recording, the stretches nobody hears any more, which the page silences in a fresh copy
 of the file and then drops from the list. Leave all of it alone: when they ask for your voice back, or theirs gone, tell
@@ -174,7 +184,7 @@ no music at all, delete every `score-<n>.js` as well.
 ### Spoken and file audio
 
 The optional `script` maps scene ids to read-along text, separate from recorded audio. Honor manual scripts
-when writing `modules/take-words.json` (`reference/voice.md`). A face circle's `size` is relative to the
+when writing `modules/take-words.json` (`reference/voice.md`). A face's `size` is relative to the
 short side. Its `x` and `y` give the fraction of remaining travel horizontally and vertically. Keep important
 details clear. A take's `words` describe speech in file seconds. Keep that timing through cuts. A drawn
 screen recording has a different format (`reference/page-scenes.md`).

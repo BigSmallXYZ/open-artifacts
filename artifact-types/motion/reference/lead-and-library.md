@@ -7,7 +7,10 @@ follow this one. Anything a page refuses or forbids stays refused, except for th
 
 ## Several systems: one leads, each other has one job
 
-A film not made for them has no lead (design-systems.md). Decide which system leads before reading any system past
+A film not made for them has no lead (design-systems.md). When the film is built from their own deck or design, a lead
+system they didn't choose or mention contributes logo, sound and tone only, and the look comes from that deck or design
+([Their work](their-work.md)).
+Decide which system leads before reading any system past
 its tokens. The systems involved are: the ones picked or named, the default, the system of a product whose screens the
 film shows, and, in a film for their organization or about it or its product, any system of that organization whose
 title or description concerns its brand, marketing or video.

@@ -153,11 +153,11 @@ export const commonSizes = (current: number | null, min: number, max: number): n
 
 const primaryWithShift = (press: ModKeyPress, apple: boolean): boolean => press.shiftKey && !press.altKey && (apple ? press.metaKey && !press.ctrlKey : press.ctrlKey && !press.metaKey);
 
-/** Cmd+Shift+L, E or R (Ctrl elsewhere): where the lines stand. */
-export function alignKey(press: ModKeyPress, apple: boolean): 'left' | 'center' | 'right' | null {
+/** Cmd+Shift+L, E, R or J (Ctrl elsewhere): where the lines stand. */
+export function alignKey(press: ModKeyPress, apple: boolean): 'left' | 'center' | 'right' | 'justify' | null {
   if (!primaryWithShift(press, apple)) return null;
   const code = /^\p{Script=Latin}$/u.test(press.key) ? 'Key' + press.key.toUpperCase() : press.code;
-  return code === 'KeyL' ? 'left' : code === 'KeyE' ? 'center' : code === 'KeyR' ? 'right' : null;
+  return code === 'KeyL' ? 'left' : code === 'KeyE' ? 'center' : code === 'KeyR' ? 'right' : code === 'KeyJ' ? 'justify' : null;
 }
 
 /** Cmd+Shift+. a size up, Cmd+Shift+, a size down (Ctrl elsewhere); null: neither. */

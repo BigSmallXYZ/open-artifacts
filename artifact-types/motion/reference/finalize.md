@@ -175,7 +175,8 @@ with the same richness, whatever no other scene shows.
 **Their real things sit in HTML above the picture.** Anything they uploaded, whether photo, logo or screenshot, is an
 `<img>` with `src` set to `kit.assets.url('<file>')` (film-api.md §1, which also covers SVGs; clips use `kit.video`);
 their product's screens are its own markup and CSS, lifted (recreate-ui.md). All of this lies above the backdrop and is
-never repainted onto the canvas; HTML on top also carries any cursor, typing, or cover that hides private details (§1).
+never repainted onto the canvas; HTML on top also carries any cursor or typing. Hide private details in the uploaded
+file itself (§1); a box painted over them in the film leaves them readable in the upload.
 What comes from a design system is governed by design-systems.md only; its components are rebuilt rather than copied. Unless the
 look or the brand is flat, or design-systems.md says otherwise, the paint gives them a setting: a soft shadow beneath a
 screen, light around it, the set behind. They are not things in the plan; paint.md explains how they track the camera.

@@ -245,7 +245,7 @@ export function deleteObject(object: PictureObject): void {
   if (entry === undefined || refuseIfLocked(entry)) return;
   if (object.kind === 'title') return removeTitle(object.id);
   const item = entry as LaidItem;
-  if (changeLaid(words.DELETE, (record) => removeLaidItem(record, object.id), laidWords.deleted(item)) !== null) selectLaid(null);
+  if (changeLaid(words.DELETE, (record) => removeLaidItem(record, object.id), laidWords.deleted(item), laidWords.restored(item)) !== null) selectLaid(null);
 }
 
 /** Shows the thing's fields in Properties. */

@@ -27,6 +27,7 @@ import {
 import { missingScenes, parseScenesFile } from './scenes-file.ts';
 import { VERSION_SETTINGS } from './settings.ts';
 import { FILM_COVER_PATH } from './cover.ts';
+import { isFirstLooksModule } from './first-looks.ts';
 
 export type FilmDocumentMap = ReadonlyMap<string, JsonObject>;
 
@@ -201,7 +202,7 @@ export function readFilmVersions(documents: FilmDocumentMap): FilmVersions {
     if (at === null) continue;
     used.add(at.version);
     if (!recorded.has(at.version)) strays.add(at.version);
-    if (isRecordModule(at.name) || typeof data.text !== 'string' || !shown.has(at.version)) continue;
+    if (isRecordModule(at.name) || isFirstLooksModule(at.name) || typeof data.text !== 'string' || !shown.has(at.version)) continue;
     const list = modules.get(at.version) ?? new Map<string, JsonObject>();
     list.set(at.name, data);
     modules.set(at.version, list);
@@ -344,7 +345,7 @@ export function versionSource(documents: FilmDocumentMap, versions: FilmVersions
     for (const [path, data] of documents) {
       if (!path.startsWith(`${MODULES_COLLECTION}/`)) continue;
       const name = path.slice(MODULES_COLLECTION.length + 1);
-      if (name === CLIP_MUSIC_MODULE) continue;
+      if (name === CLIP_MUSIC_MODULE || isFirstLooksModule(name)) continue;
       if (isPageOnlyRecord(name)) edits.set(name, typeof data.text === 'string' ? { ...data, text: withoutAbout(data.text) } : data);
       else if (!isRecordModule(name)) modules.set(name, data);
     }

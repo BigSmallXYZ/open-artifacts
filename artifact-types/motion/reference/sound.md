@@ -22,7 +22,7 @@ number, skipping 0, 3, 6, a sound at odds with the mood and any line-up already 
 Hold back on effects. Resolve on the logo once. For a launch in the Hype style, a sizzle, story,
 serious subject or a film timed by `reference/moves.md`, follow that film's own score direction.
 
-**Before writing, sketch a song sheet in thought:** the key and its color (below); the style (an upbeat film picks it
+**Before writing, sketch a song sheet in thought:** the key and its chord loop (below); the style (an upbeat film picks it
 by tempo, below; a calm one takes the simple loop) and the two or three sounds that define it; and one line per
 section giving its bars, chords, groove and what changes there. Only then write the score.
 
@@ -40,19 +40,21 @@ word (skip generic words such as launch, reel, update or video):
 | s | F |
 | t to z | D♭ |
 
-When the title is in another script or ends on a digit, any row will do. The color comes from that word's last letter
-(a plural s doesn't count); if the mood plainly contradicts it, choose a different row:
+When the title is in another script or ends on a digit, any row will do, in both tables. The chord loop comes from that
+word's last letter (a plural s doesn't count); if the mood plainly contradicts it, choose a different row:
 
-| last letter | color | chords | feel |
-|---|---|---|---|
-| r, d | dorian | i7, IV, plus ♭III and ♭VII | cool, confident |
-| p, g, h | pedal | home stays in the bass while triads move above it (I, ♭VII, IV, ii); release it at the lift | |
-| n, k | minor anthem | ♭VI, ♭VII, i; at the peak V or a major I | |
-| t | mixolydian | I, ♭VII, IV and v | the open road |
-| l, m | two sides | a section in the relative minor, then one in the major; ♭VI–♭VII once | |
-| y, w | lydian | I, II/I, vi, iii | wonder |
-| e | bold | I, ♭III, IV, ♭VI, plain or as add9 chords | |
-| any other | warm | IVmaj7, iii7, vi7, with I late | |
+| last letter | chord loop |
+|---|---|
+| e | I, V, vi, IV |
+| r | vi, IV, I, V |
+| t | mixolydian: I, ♭VII, IV, I |
+| y, w | I, iii, vi, IV |
+| n, k | minor: i, ♭VI, ♭III, ♭VII |
+| l, m | minor: i, ♭VII, ♭VI, ♭VII |
+| d, p, h | dorian: i, ♭III, ♭VII, IV |
+| g | I, vi, ii, V |
+| a, o | I, vi, IV, V |
+| any other | I, IV, V, IV |
 
 The rest of the song:
 
@@ -81,14 +83,13 @@ The rest of the song:
   score holds on to its sounds until they ask for others. Single picked notes end up sounding like marimba, so
   arpeggios only on mute or eguitar. Stories and serious subjects keep to the sounds of its tempo (below).
 - **Sections** run two to four bars and begin where scenes begin. Each one changes something nobody can miss: the
-  groove, the chords, or the way the band plays them. A 30-second film has four to six of them, with two grooves or
-  more and two chord runs or more that differ. The bar before a new section prepares it (a fill, a chord held over, a
+  groove, the parts, or the way the band plays the chords. A 30-second film has four to six of them, with two grooves or
+  more. The bar before a new section prepares it (a fill, a chord held over, a
   walking bass, a beat of silence), not with a riser. The last card arrives on the home chord and leaves it time to
   ring.
-- **Chords** follow the color, in two or three runs you invent; don't repeat one loop through the whole film, and avoid
-  I–vi–IV–V and I–V–vi–IV (apart from the simple loop). Sometimes put the third or the fifth in the bass; sus, add9 and
-  sevenths are welcome, jazz extensions aren't; save one chord the film has not yet used for its biggest moment. Two
-  chords to a bar when the music drives, one when it floats.
+- **Chords people know.** The chord loop runs one chord to a bar, played in full. Add flavor through sevenths, add9 and
+  sus versions of those chords, not by swapping in others; skip jazz extensions. Keep back one chord of the key, unheard
+  so far, for the film's biggest moment.
 - **Voicing.** Spell out every chord: four or five notes in MIDI 50 to 75, spread over more than an octave, without the
   root (the bass plays that), with the top voice moving by step or staying put from one chord to the next. No
   root-position blocks, and nothing narrower than a fifth below MIDI 52. Sustained parts (pad, strings, organ, a long
@@ -108,7 +109,10 @@ The rest of the song:
   reached in steps rather than all at once. A quiet passage still keeps one part in motion.
 - **Beneath a voice,** the score comes last, fitted to the cut: keep the song sheet but drop half its parts, hold the
   chords, and run a gentle pulse beneath the words.
-- **The simple loop** takes the place of the color, the sections, the chords and the groove above: a single loop, one
+- **A beat you can hear.** Through the middle of the film the kick and the backbeat lead, louder than the chords, in the
+  simple loop as well. Not in stories, serious, calm or gentle films, films with a voice, or films timed by
+  `reference/moves.md`, and never under a clip's own sound.
+- **The simple loop** takes the place of the chord loop, the sections, the chords and the groove above: a single loop, one
   chord per bar, that carries on across every cut. Its row is picked by the last letter of the same word (a plural s
   doesn't count), and a mood that plainly contradicts it may pick another row:
 
@@ -333,7 +337,8 @@ it is; say so.
 - The picture's hits (`kit.hits`, `kit.bounce`, `kit.slam`) go on following score.js's drums: put a hit of your own on
   those beats.
 - **Different from the first bar,** from score.js and from one another: a different band (the dealt number plus its own),
-  groove and chords (another row of the lookups than the title gives). Make one calmer and one livelier, unless the
+  groove and chords (a different lookup row than the title points to; if that row would begin the same way, begin it on
+  a different chord of the row). Make one calmer and one livelier, unless the
   subject is grave.
 - The rest of this page still applies, and so does anything they wanted from the music earlier on.
 - Close with a line for each and how to choose: "Music 2: calm, felt piano over a soft kick. Music 3: bright, with plucks

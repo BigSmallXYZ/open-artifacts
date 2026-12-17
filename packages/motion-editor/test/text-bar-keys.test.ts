@@ -8,6 +8,7 @@ describe('the text bar’s size and alignment keys', () => {
   it('reads Cmd+Shift+L/E/R as alignment and Cmd+Shift+. / , as a size step', () => {
     assert.equal(alignKey(press('L', 'KeyL'), true), 'left');
     assert.equal(alignKey(press('e', 'KeyE'), true), 'center');
+    assert.equal(alignKey(press('J', 'KeyJ'), true), 'justify');
     assert.equal(alignKey(press('r', 'KeyR', { shiftKey: false }), true), null);
     assert.equal(sizeStepKey(press('>', 'Period'), true), 1);
     assert.equal(sizeStepKey(press('<', 'Comma'), true), -1);

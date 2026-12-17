@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
-import { cn, Menu, MenuItem, MenuLabel, MenuSeparator } from '@openartifactsai/ui';
-import { cornerFacePlace, defaultFacePlace, filmFrame, fitFacePlace, moduleDocumentPath, isModuleDocument, SCENES_MODULE, type FaceCorner, type FacePlace } from '@openartifactsai/motion-core';
+import { cn, Menu, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator } from '@openartifactsai/ui';
+import { FACE_SHAPES, type FaceShape } from '@openartifactsai/motion-core';
+import { cornerFacePlace, defaultFacePlace, filmFrame, fitFacePlace, moduleDocumentPath, isModuleDocument, SCENES_MODULE, type FaceCorner, type FacePlace, type FrameSize } from '@openartifactsai/motion-core';
 import type { StageOverlayContext } from '../player/overlays.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { useFilm } from '../stores/film.ts';
@@ -8,7 +9,7 @@ import { editingShown, useWorking } from '../stores/working.ts';
 import { useComments } from '../comments/comments.ts';
 import { useFilmDocuments } from '../clips/scene-clip.ts';
 import { partIndexAt } from '../layers/stretch.ts';
-import { faceScenes, recordingFace, setFace } from './scene.ts';
+import { faceScenes, recordingFace, setFace, setFaceShape } from './scene.ts';
 import { dragWidth, faceRect, growSide, resizeToward, HANDLE_INSET, SIDE_KEPT_MS, type FaceSide } from './face-size.ts';
 import { snapHandle, snapRect, type Guide, type Rect } from '../snap/geometry.ts';
 import { hideGuides, pictureGuides, showGuides, snapOff } from '../snap/guides.ts';
@@ -43,33 +44,36 @@ interface Press {
   grow: FaceSide | null;
 }
 
+/** A face on the picture, and what its controls change. */
+export interface FaceHandle {
+  /** Where it is, or where its dashed ring shows while it is hidden. */
+  place: FacePlace;
+  hidden: boolean;
+  frame: FrameSize;
+  shape: FaceShape;
+  move(place: FacePlace): void;
+  /** Left out where the face's shape can't change now. */
+  reshape?(shape: FaceShape): void;
+  hide(): void;
+  /** Hides every face of the same recording, when more than one shows; left out otherwise. */
+  hideAll?(): void;
+  show(): void;
+}
+
 /**
- * Over a paused recorded scene with a face: the face circle, to drag somewhere else or to press for its menu (corners,
- * size, hide). A hidden face shows as a dashed ring in its corner, whose menu shows it again.
+ * Over a paused picture with a face: the face, to drag somewhere else or to press for its menu (corners, size, shape,
+ * hide). A hidden face shows as a dashed ring that shows it again when pressed.
  */
-export function FaceOverlay({ box }: StageOverlayContext): ReactElement | null {
-  const time = usePlayback((s) => s.time);
-  const playing = usePlayback((s) => s.playing);
-  const parts = useFilm((s) => s.clock?.parts ?? null);
-  const documents = useFilmDocuments();
-  const writable = useWorking(editingShown);
-  const commenting = useComments((s) => s.on);
+export function FaceControls({ box, face }: { box: StageOverlayContext['box']; face: FaceHandle }): ReactElement {
   const [dragged, setDragged] = useState<FacePlace | null>(null);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const press = useRef<Press | null>(null);
   const [heldSide, setHeldSide] = useState<FaceSide | null>(null);
   useEffect(() => hideGuides, []);
-  if (playing || !writable || commenting || parts === null) return null;
-  const sceneId = parts[partIndexAt(parts, time)]?.key ?? null;
-  const face = sceneId === null ? null : recordingFace(sceneId, documents);
-  if (sceneId === null || face === null) return null;
-  const scenes = documents.get(moduleDocumentPath(SCENES_MODULE));
-  const frame = filmFrame(isModuleDocument(scenes) ? scenes.text : null);
-  const hidden = face.place === null;
-  const place = dragged ?? face.place ?? fitFacePlace(defaultFacePlace(frame), frame);
+  const { frame, hidden } = face;
+  const place = dragged ?? face.place;
   const across = place.w * box.width;
-  const pieces = faceScenes(sceneId, documents);
-  const move = (next: FacePlace): void => void setFace(sceneId, fitFacePlace(next, frame));
+  const move = (next: FacePlace): void => face.move(fitFacePlace(next, frame));
   const openMenu = (x: number, y: number): void => setMenuAt({ x, y });
   const side = heldSide ?? growSide(place);
   const holdSide = (): void => {
@@ -159,7 +163,7 @@ export function FaceOverlay({ box }: StageOverlayContext): ReactElement | null {
     if (delta !== undefined && !hidden) {
       event.preventDefault();
       move({ ...place, x: place.x + delta[0], y: place.y + delta[1] });
-    } else if (event.key === 'Enter' || event.key === ' ') {
+    } else if (!hidden && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       const rect = event.currentTarget.getBoundingClientRect();
       openMenu(rect.left + rect.width / 2, rect.top + rect.height / 2);
@@ -172,17 +176,23 @@ export function FaceOverlay({ box }: StageOverlayContext): ReactElement | null {
         data-recording-face=""
         data-live={dragged !== null ? '' : undefined}
         className="absolute"
-        style={{ left: place.x * box.width - across / 2, top: place.y * box.height - across / 2, width: across, height: across }}
+        style={{
+          left: place.x * box.width - across / 2,
+          top: place.y * box.height - across / 2,
+          width: across,
+          height: across,
+          ['--face-round' as string]: face.shape === 'square' ? '12%' : '50%',
+        }}
       >
         <button
           type="button"
           aria-label={hidden ? words.SHOW_FACE : words.MOVE_THE_FACE}
-          title={hidden ? undefined : words.MOVE_THE_FACE}
+          title={hidden ? words.SHOW_FACE : words.MOVE_THE_FACE}
           data-recording-face-place={hidden ? 'hidden' : 'shown'}
           className={
             hidden
-              ? 'absolute inset-0 rounded-full border-2 border-dashed border-white/70 outline-none focus-visible:ring-2 focus-visible:ring-chrome-accent'
-              : 'absolute inset-0 cursor-grab touch-none rounded-full outline-1 outline-transparent hover:outline-chrome-accent hover:outline-dashed focus-visible:outline-2 focus-visible:outline-chrome-accent active:cursor-grabbing'
+              ? 'absolute inset-0 rounded-[var(--face-round)] border-2 border-dashed border-white/70 outline-none focus-visible:ring-2 focus-visible:ring-chrome-accent'
+              : 'absolute inset-0 cursor-grab touch-none rounded-[var(--face-round)] outline-1 outline-transparent hover:outline-chrome-accent hover:outline-dashed focus-visible:outline-2 focus-visible:outline-chrome-accent active:cursor-grabbing'
           }
           style={{ pointerEvents: 'auto' }}
           onPointerDown={(event) => onPointerDown(event)}
@@ -190,7 +200,9 @@ export function FaceOverlay({ box }: StageOverlayContext): ReactElement | null {
           onPointerUp={onPointerUp}
           onPointerCancel={cancelPress}
           onClick={(event) => {
-            if (hidden) openMenu(event.clientX, event.clientY);
+            if (!hidden) return;
+            event.stopPropagation();
+            face.show();
           }}
           onKeyDown={onKeyDown}
         />
@@ -227,9 +239,7 @@ export function FaceOverlay({ box }: StageOverlayContext): ReactElement | null {
       </div>
       <Menu open={menuAt !== null} onOpenChange={(open) => !open && setMenuAt(null)} at={menuAt ?? undefined} trigger={<span aria-hidden className="pointer-events-none absolute size-0" />}>
         <MenuLabel>{words.FACE}</MenuLabel>
-        {hidden ? (
-          <MenuItem onSelect={() => setFace(pieces, 'corner')}>{words.SHOW_FACE}</MenuItem>
-        ) : (
+        {hidden ? null : (
           <>
             {CORNERS.map(([corner, label]) => (
               <MenuItem key={corner} onSelect={() => move(cornerFacePlace(place, corner, frame))}>
@@ -240,17 +250,58 @@ export function FaceOverlay({ box }: StageOverlayContext): ReactElement | null {
             <MenuItem onSelect={() => move({ ...place, w: place.w * SIZE_STEP })}>{words.LARGER}</MenuItem>
             <MenuItem onSelect={() => move({ ...place, w: place.w / SIZE_STEP })}>{words.SMALLER}</MenuItem>
             <MenuSeparator />
-            {pieces.length > 1 ? (
+            {face.reshape !== undefined ? (
               <>
-                <MenuItem onSelect={() => setFace(sceneId, null)}>{words.HIDE_IN_THIS_SCENE}</MenuItem>
-                <MenuItem onSelect={() => setFace(pieces, null)}>{words.HIDE_IN_ALL_SCENES}</MenuItem>
+                <MenuRadioGroup value={face.shape} onValueChange={(shape: FaceShape) => face.reshape?.(shape)}>
+                  {FACE_SHAPES.map((shape) => (
+                    <MenuRadioItem key={shape} value={shape}>
+                      {words.faceShapeLabel(shape)}
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+                <MenuSeparator />
+              </>
+            ) : null}
+            {face.hideAll !== undefined ? (
+              <>
+                <MenuItem onSelect={() => face.hide()}>{words.HIDE_IN_THIS_SCENE}</MenuItem>
+                <MenuItem onSelect={() => face.hideAll?.()}>{words.HIDE_IN_ALL_SCENES}</MenuItem>
               </>
             ) : (
-              <MenuItem onSelect={() => setFace(sceneId, null)}>{words.HIDE_FACE}</MenuItem>
+              <MenuItem onSelect={() => face.hide()}>{words.HIDE_FACE}</MenuItem>
             )}
           </>
         )}
       </Menu>
     </div>
   );
+}
+
+/** The face of the recorded scene under the paused playhead. */
+export function FaceOverlay({ box }: StageOverlayContext): ReactElement | null {
+  const time = usePlayback((s) => s.time);
+  const playing = usePlayback((s) => s.playing);
+  const parts = useFilm((s) => s.clock?.parts ?? null);
+  const documents = useFilmDocuments();
+  const writable = useWorking(editingShown);
+  const commenting = useComments((s) => s.on);
+  if (playing || !writable || commenting || parts === null) return null;
+  const sceneId = parts[partIndexAt(parts, time)]?.key ?? null;
+  const face = sceneId === null ? null : recordingFace(sceneId, documents);
+  if (sceneId === null || face === null) return null;
+  const scenes = documents.get(moduleDocumentPath(SCENES_MODULE));
+  const frame = filmFrame(isModuleDocument(scenes) ? scenes.text : null);
+  const pieces = faceScenes(sceneId, documents);
+  const handle: FaceHandle = {
+    place: face.place ?? fitFacePlace(defaultFacePlace(frame), frame),
+    hidden: face.place === null,
+    frame,
+    shape: face.shape,
+    move: (place) => void setFace(sceneId, place),
+    reshape: (shape) => void setFaceShape(pieces, shape),
+    hide: () => void setFace(sceneId, null),
+    ...(pieces.length > 1 ? { hideAll: () => void setFace(pieces, null) } : {}),
+    show: () => void setFace(pieces, 'corner'),
+  };
+  return <FaceControls key={sceneId} box={box} face={handle} />;
 }

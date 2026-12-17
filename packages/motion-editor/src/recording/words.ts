@@ -1,5 +1,6 @@
-import { MAX_FILM_SECONDS } from '@openartifactsai/motion-core';
+import { MAX_FILM_SECONDS, type FacePlace, type FrameSize } from '@openartifactsai/motion-core';
 import { uiText } from '../i18n/labels.ts';
+import { movedTo, resizedTo } from '../laid/words.ts';
 export const RECORD = uiText('Record');
 export const RECORD_SCREEN_OR_CAMERA = uiText('Record your screen or camera, with your voice');
 export const RECORD_SCREEN = uiText('Record your screen and voice');
@@ -15,6 +16,7 @@ export const DIDNT_START = uiText('Recording didn\u2019t start. Try again.');
 export const WAIT_A_MOMENT = uiText('Wait a moment, then try recording again.');
 export const CANT_PREPARE = uiText('This browser can\u2019t prepare recordings, so this one wasn\u2019t added. Record in Chrome, Edge, or Safari.');
 export const TOO_LONG_TO_STORE = uiText('This recording is too long to store, so it wasn\u2019t added. Record a shorter one.');
+export const NO_RECORDING_ADDED = uiText('No recording added');
 export const PREPARE_FAILED = uiText('The recording couldn\u2019t be prepared. Try again, or discard it.');
 export const UNREADABLE = uiText('The recording couldn\u2019t be read, so it wasn\u2019t added. Record it again.');
 export const TOO_SHORT = uiText('The recording is too short to add. Record for at least a second.');
@@ -66,5 +68,15 @@ export const LARGER = uiText('Larger');
 export const SMALLER = uiText('Smaller');
 export const HIDE_IN_THIS_SCENE = uiText('Hide in this scene');
 export const HIDE_IN_ALL_SCENES = uiText('Hide in all scenes');
+export const CIRCLE = uiText('Circle');
+export const SQUARE = uiText('Square');
+export const CHANGE_FACE_SHAPE = uiText('Change face shape');
+export const faceShapeLabel = (shape: 'circle' | 'square'): string => (shape === 'square' ? SQUARE : CIRCLE);
 
 export const ADDED_ON_ROW = uiText('Added on its own row at the playhead.');
+
+/** What a move of the face did, for a screen reader: its new size when that changed, else where its top left corner is now. */
+export function faceMoved(to: FacePlace, from: FacePlace, frame: FrameSize): string {
+  const down = to.w * (frame.width / frame.height);
+  return Math.abs(to.w - from.w) > 0.001 ? resizedTo(to.w, down) : movedTo(to.x - to.w / 2, to.y - down / 2);
+}

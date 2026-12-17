@@ -52,5 +52,11 @@ same sort, does not fix that.
 5. **Let the music mark it.** The score thins out in every turn and changes most where a part begins.
 6. **Close on the overview,** complete, before or under the last card.
 
+## The ending
+
+End when the point has landed; a summary or a slogan you invented comes across as corny, in voice or in text. Close on
+their logo or name by itself, or on the title if there is none. The only extra words allowed there are theirs, their
+call to action, or a label some other guide asks for. Ads and launches may keep a single short line.
+
 When you look at the stills (look.md), check that the eye lands first on the thing named for each shot, and that
 someone new could point to where each part begins. Fix what fails.

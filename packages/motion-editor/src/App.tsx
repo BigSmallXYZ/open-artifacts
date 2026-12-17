@@ -35,6 +35,7 @@ import { CustomRatioDialog } from './versions/CustomRatioDialog.tsx';
 import { ViewGrid } from './versions/ViewGrid.tsx';
 import { ViewStrip } from './versions/ViewStrip.tsx';
 import { Storyboard } from './storyboard/Storyboard.tsx';
+import { FirstLooks } from './looks/FirstLooks.tsx';
 import { useBoardShown } from './storyboard/board.ts';
 
 function VideoPage(): ReactElement {
@@ -70,6 +71,7 @@ function VideoPage(): ReactElement {
           <Player />
           <ViewGrid />
           <Storyboard />
+          <FirstLooks />
           <FilmFind />
           <ObjectMenu />
         </div>

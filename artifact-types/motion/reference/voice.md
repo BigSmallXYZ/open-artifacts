@@ -10,6 +10,22 @@ a key the person supplied. Check the capabilities actually present. Keep a clip'
 existing takes separate. Generate a voice only when asked or when `reference/questions.md` calls for
 one. A new recording by the person always needs their action on the page.
 
+## Writing the script
+
+A listener gets each line one time, and knows nothing but what the film has said so far. Talk the way someone tells a
+good story across a table: roughly a short sentence per 5 seconds, contractions welcome, concrete details and real
+quotes in. Plain is not dull; it just must not read like a memo. Afterwards, listen back as a newcomer and repair three
+common slips:
+
+- **Alluding.** A telling detail works only after the bare fact is on the table. Name who, what and why first, then
+  keep the detail.
+- **Assuming.** Any term, name or cause this audience may not know is explained or cut. The running time won't grow,
+  so free the space by cutting a point of yours.
+- **Performing.** Remove witticisms and aphorisms nobody would actually say, unless humor, verse or a slogan was asked for.
+
+**No sign-off.** Finish with the last new fact, in plain words. Summaries, slogans and morals ring false; add one only on
+request, and let the final shot run silent.
+
 ## When the person wants to narrate
 
 Use this path for a script to read, a face in a corner or a request to speak over the film personally.

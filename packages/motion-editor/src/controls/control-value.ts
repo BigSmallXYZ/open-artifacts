@@ -1,4 +1,5 @@
 import type { SliderField } from '@openartifactsai/motion-core';
+import { uiText } from '../i18n/labels.ts';
 
 export function roundedValue(field: SliderField, n: number): number {
   const { min, max, step } = field;
@@ -29,7 +30,20 @@ export function sliderScale(field: SliderField, value: number, fps: number, exac
   };
 }
 
+/** A length rounded to the nearest frame, as whole seconds and the frames left over. */
+function secondsAndFrames(seconds: number, fps: number): { whole: number; frames: number; minus: boolean } {
+  const total = Math.round(Math.abs(seconds) * fps);
+  return { whole: Math.floor(total / fps), frames: total % fps, minus: seconds < 0 && total > 0 };
+}
+
 export function durationLabel(seconds: number, fps: number): string {
-  const frames = Math.round(Math.abs(seconds) * fps);
-  return (seconds < 0 && frames ? '\u2212' : '') + Math.floor(frames / fps) + 's ' + String(frames % fps).padStart(2, '0') + 'f';
+  const { whole, frames, minus } = secondsAndFrames(seconds, fps);
+  return minus ? uiText('-{0}s {1}f', whole, frames) : uiText('{0}s {1}f', whole, frames);
+}
+
+/** The same length in words, for a screen reader. */
+export function durationSpoken(seconds: number, fps: number): string {
+  const { whole, frames, minus } = secondsAndFrames(seconds, fps);
+  const both = uiText('{0} {1}', whole === 1 ? uiText('1 second') : uiText('{0} seconds', whole), frames === 1 ? uiText('1 frame') : uiText('{0} frames', frames));
+  return minus ? uiText('minus {0}', both) : both;
 }

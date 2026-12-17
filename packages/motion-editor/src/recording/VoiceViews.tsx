@@ -13,7 +13,13 @@ import {
   isLaidTake,
   takeAt,
   withTakeFace,
+  withTakeFaceShape,
   laidTakeFace,
+  type FaceShape,
+  TAKE_NO_VIDEO_SIZE,
+  assetDocumentPath,
+  isAssetDocument,
+  withTakeFacesSet,
   laidVoiceOn,
   setLaidVoice,
   type FaceSpot,
@@ -30,6 +36,9 @@ import { changeLaid, laidNow, useLaidParts, useLaidRecord, useLaidUi } from '../
 import { dropVoiceTake, recordVoiceTake, retryVoiceTake, stopVoiceTake, useVoiceTake, voiceCameraShown, voiceTakeOff, voiceTakesShown } from './voice-take.ts';
 import { readAlongAt, readAlongLines, readAlongTail, splitSaidWords, type ReadAlongLine } from './read-along.ts';
 import * as words from './voice-words.ts';
+import { CHANGE_FACE_SHAPE, FACE_HIDDEN, FACE_SHOWN, HIDE_FACE, MOVE_FACE, SHOW_FACE, faceMoved, faceShapeLabel } from './words.ts';
+import { FaceControls, type FaceHandle } from './FaceOverlay.tsx';
+import { useFilmDocuments } from '../clips/scene-clip.ts';
 
 /** In the add menu, after Record: a voiceover over the film, and one with the camera. */
 export function VoiceMenuItems(): ReactElement | null {
@@ -321,74 +330,49 @@ export function ReadAlongOverlay({ box, filmWidth, filmHeight }: StageOverlayCon
   );
 }
 
-/** How far a press moves before it is a drag, in px; how far the arrow keys move the face. */
-const FACE_DRAG_SLOP = 4;
-const FACE_NUDGE = 0.01;
-const FACE_NUDGE_FAR = 0.05;
-
-/** Over the paused picture where a take with a face is heard: the face circle, to drag or nudge somewhere else. */
+/**
+ * Over the paused picture where a take recorded with the camera is heard: its face, with the controls a recorded
+ * scene's face has. A hidden one shows as a ring to show it again.
+ */
 export function TakeFaceOverlay({ box, filmWidth, filmHeight }: StageOverlayContext): ReactElement | null {
   const time = usePlayback((s) => s.time);
   const playing = usePlayback((s) => s.playing);
   const record = useLaidRecord();
   const parts = useLaidParts();
+  const documents = useFilmDocuments();
   const writable = useWorking(editingShown);
   const recording = useVoiceTake((s) => s.phase.kind !== 'idle');
   const carded = useLaidUi((s) => s.selected !== null);
-  const [dragged, setDragged] = useState<FaceSpot | null>(null);
-  const press = useRef<{ pointer: number; x: number; y: number; from: FaceSpot; moved: boolean } | null>(null);
   if (playing || !writable || recording || carded || !laidVoiceOn(record, 'own')) return null;
   const take = takeAt(record, parts, time);
-  if (take?.face === undefined) return null;
-  const frame = { width: filmWidth, height: filmHeight };
-  const spot = dragged ?? faceSpotOf(take.face, frame);
-  const across = spot.w * box.width;
-  const fit = (next: FaceSpot): FaceSpot => {
-    const h = (next.w * filmWidth) / filmHeight;
-    return { w: next.w, x: Math.min(1 - next.w / 2, Math.max(next.w / 2, next.x)), y: Math.min(1 - h / 2, Math.max(h / 2, next.y)) };
+  const filmed = (item: LaidItem): boolean => {
+    if (!isLaidTake(item)) return false;
+    const file = documents.get(assetDocumentPath(item.asset!));
+    return isAssetDocument(file) && (file.w ?? 0) > TAKE_NO_VIDEO_SIZE;
   };
-  const move = (next: FaceSpot): void => void changeLaid(words.MOVE_THE_FACE, (laid) => withTakeFace(laid, faceOfSpot(fit(next), frame)));
-  return (
-    <div className="pointer-events-none absolute inset-0" data-take-face-overlay="">
-      <button
-        type="button"
-        aria-label={words.MOVE_THE_FACE}
-        data-take-face=""
-        className="pointer-events-auto absolute cursor-grab touch-none rounded-full outline-1 outline-transparent hover:outline-dashed hover:outline-chrome-accent focus-visible:outline-2 focus-visible:outline-chrome-accent active:cursor-grabbing"
-        style={{ left: spot.x * box.width - across / 2, top: spot.y * box.height - across / 2, width: across, height: across }}
-        onPointerDown={(event) => {
-          if (event.button !== 0) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          press.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, from: spot, moved: false };
-        }}
-        onPointerMove={(event) => {
-          const now = press.current;
-          if (now === null || now.pointer !== event.pointerId) return;
-          const dx = event.clientX - now.x;
-          const dy = event.clientY - now.y;
-          if (!now.moved && Math.hypot(dx, dy) < FACE_DRAG_SLOP) return;
-          now.moved = true;
-          setDragged(fit({ ...now.from, x: now.from.x + dx / box.width, y: now.from.y + dy / box.height }));
-        }}
-        onPointerUp={(event) => {
-          const now = press.current;
-          press.current = null;
-          if (now?.pointer === event.pointerId && now.moved && dragged !== null) move(dragged);
-          setDragged(null);
-        }}
-        onPointerCancel={() => {
-          press.current = null;
-          setDragged(null);
-        }}
-        onKeyDown={(event) => {
-          const step = event.shiftKey ? FACE_NUDGE_FAR : FACE_NUDGE;
-          const by: Partial<Record<string, [number, number]>> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-          const delta = by[event.key];
-          if (delta === undefined) return;
-          event.preventDefault();
-          move({ ...spot, x: spot.x + delta[0], y: spot.y + delta[1] });
-        }}
-      />
-    </div>
-  );
+  if (take === null || !filmed(take)) return null;
+  const frame = { width: filmWidth, height: filmHeight };
+  const stored = take.face ?? laidTakeFace(record);
+  const shape: FaceShape = stored.shape ?? 'circle';
+  const showing = (laid: LaidRecord): number => laid.items.filter((item) => item.face !== undefined).length;
+  const thisTake = (item: LaidItem): boolean => item.id === take.id;
+  const place = faceSpotOf(stored, frame);
+  const handle: FaceHandle = {
+    place,
+    hidden: take.face === undefined,
+    frame,
+    shape,
+    move: (next) => void changeLaid(MOVE_FACE, (laid) => withTakeFace(laid, { ...faceOfSpot(next, frame), ...(shape === 'square' ? { shape } : {}) }), faceMoved(next, place, frame), faceMoved(place, next, frame)),
+    ...(take.face !== undefined
+      ? {
+          reshape: (next: FaceShape) =>
+            void (next !== shape && changeLaid(CHANGE_FACE_SHAPE, (laid) => withTakeFaceShape(laid, next), faceShapeLabel(next), faceShapeLabel(shape))),
+        }
+      : {}),
+    hide: () => void changeLaid(HIDE_FACE, (laid) => withTakeFacesSet(laid, thisTake, undefined, shape), FACE_HIDDEN, FACE_SHOWN),
+    ...(showing(record) > 1 ? { hideAll: () => void changeLaid(HIDE_FACE, (laid) => withTakeFacesSet(laid, filmed, undefined, shape), FACE_HIDDEN, FACE_SHOWN) } : {}),
+    show: () =>
+      void changeLaid(SHOW_FACE, (laid) => withTakeFacesSet(laid, showing(laid) === 0 ? filmed : thisTake, laidTakeFace(laid), shape), FACE_SHOWN, FACE_HIDDEN),
+  };
+  return <FaceControls key={take.id} box={box} face={handle} />;
 }

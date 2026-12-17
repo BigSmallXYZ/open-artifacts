@@ -5,7 +5,6 @@ import { videoFlags } from '../host/flags.ts';
 import { filmPending } from '../host/live-film.ts';
 import type { Session } from '../host/session.ts';
 import { useWorking } from '../stores/working.ts';
-import { noteWriter } from './notes.ts';
 import { inspect } from './inspect.ts';
 import { readInspection, type Inspection } from './request.ts';
 import { inspectFilm, revisionOf, withStage } from './stage.ts';
@@ -48,7 +47,6 @@ export function answerInspections(session: Session): () => void {
   const { db, assets } = session;
   if (session.inline || session.viewer.role !== 'owner' || !session.canEdit) return () => {};
   const count = counters();
-  const writer = videoFlags().answerLooks && videoFlags().lookNotes ? noteWriter(db) : null;
   const busy = () => filmPending() > 0 || useWorking.getState().readOnlyReason !== null;
   let active: AbortController | null = null;
   let stopped = false;
@@ -111,9 +109,7 @@ export function answerInspections(session: Session): () => void {
       signal.throwIfAborted();
       if (busy() || result.details.revision !== (await revisionOf(await inspectFilm(db, ask)))) return await send('busy');
       const drawn = { ...result.details, picture: pictures[0] ?? null, ...(pictures.length > 1 ? { pictures } : {}) };
-      if (writer && result.summary && !(await db.get('look/notes')) && (await stillAsked())) {
-        await writer.publish({ n: ask.n, state: 'drawn', errors, ...drawn }, result.summary);
-      } else await send('drawn', drawn);
+      await send('drawn', drawn);
     } catch (error) {
       if (!signal.aborted || late) {
         report(
@@ -152,16 +148,13 @@ export function answerInspections(session: Session): () => void {
     }
   }
   const stop = db.onChange((event) => {
-    if (event.resync || 'look/brief' in event.changes) writer?.start();
     if (path in event.changes) {
       if (event.changes[path]?.n !== current) active?.abort();
       void answer();
     } else if (event.resync) void answer();
   });
-  writer?.start();
   void answer();
   return () => {
-    writer?.dispose();
     stopped = true;
     stop();
     active?.abort();

@@ -150,11 +150,12 @@ Pitstop is an invented app for booking a bicycle repair. Learn from how it is bu
 words, colors or notes. Four lines carry the story, the one figure is 45 min, and the rest is pictures. A bell goes from
 chapter to chapter; the street is shown at dawn with its shops still dark, the workshop with its lights coming on. Each
 `desc` repeats its chapter's line and any figure on screen, since a listener gets only the chapter's name and that one
-sentence. The sets here are trimmed for the page; a real reel's are several times as rich.
+sentence. `brand` says where the colors, type or logo come from: `"system"`, `"given"` or `"none"`, as in
+[Rough cut](rough-cut.md). The sets here are trimmed for the page; a real reel's are several times as rich.
 
 ```json
 {"v":1,"prompt":"2","stage":"final","lang":"en","look":{"name":"Pitstop","line":"Teal, tomato and cream: a lit workshop and a street at dawn, one bell, cut to club drums"},
- "width":1920,"height":1080,"fps":60,"background":"#0E3B43","palettes":[["#FFF4E6","#E4572E","#0E3B43","#FFC145"]],"theirs":1,
+ "width":1920,"height":1080,"fps":60,"background":"#0E3B43","palettes":[["#FFF4E6","#E4572E","#0E3B43","#FFC145"]],"theirs":1,"brand":"given",
  "scenes":[
   {"id":"flat","name":"A flat","dur":4.1,"desc":"Bikes stand in a row on a street at dawn, then days pass over a dark shop: “A flat tyre on Monday.”"},
   {"id":"full","name":"Booked up","dur":4.1,"desc":"One shop pulls back into twelve, and a clock lands on each: “Every shop is booked.”"},

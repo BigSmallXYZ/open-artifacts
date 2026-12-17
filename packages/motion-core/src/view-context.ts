@@ -46,6 +46,8 @@ export interface VideoViewOptions {
   sceneCount?: number;
   /** The paused moment in the film's own time, in milliseconds. */
   atMs?: number;
+  /** The film is playing: no moment is paused on. */
+  playing?: boolean;
   /** What is picked on the picture, and the box around all of it in film pixels. */
   selection?: readonly PickedEntry[];
   box?: { x: number; y: number; w: number; h: number } | null;
@@ -84,7 +86,8 @@ export function buildVideoViewContext(options: VideoViewOptions): VideoViewConte
     ...(options.sceneNumber !== undefined && options.sceneCount !== undefined && options.sceneNumber >= 1 && options.sceneNumber <= options.sceneCount
       ? { sceneNumber: options.sceneNumber, sceneCount: options.sceneCount }
       : {}),
-    ...(options.atMs !== undefined && Number.isFinite(options.atMs) ? { atMs: Math.round(Math.min(MAX_FILM_SECONDS * 1000, Math.max(0, options.atMs))) } : {}),
+    ...(options.playing === true ? { playing: true } : {}),
+    ...(options.playing !== true && options.atMs !== undefined && Number.isFinite(options.atMs) ? { atMs: Math.round(Math.min(MAX_FILM_SECONDS * 1000, Math.max(0, options.atMs))) } : {}),
     ...pickedContext(options.selection ?? [], options.box ?? null),
     ...(options.highlight ? { words: { text: shortLabel(options.highlight.words) }, wordsAt: options.highlight.at } : {}),
     ...(options.ratios === true ? { ratios: 'on' } : {}),

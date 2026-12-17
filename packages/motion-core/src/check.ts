@@ -27,6 +27,7 @@ import {
   modulePartOf,
 } from './names.ts';
 import { FILM_PROMPT } from './scenes-file.ts';
+import { FIRST_LOOKS_MODULE } from './first-looks.ts';
 import { USER_DATA_COLLECTION } from './writes.ts';
 import { VERSION_ID_PATTERN, VERSION_SCRIPT, splitVersionDocId } from './versions.ts';
 
@@ -158,8 +159,11 @@ function checkMetaAndScript(docs: ReadonlyMap<string, JsonObject>, report: Repor
   if (meta === undefined) report.error(FILM_META_PATH, 'missing: write {"v":1, "title":"…", "updatedAt":"…"} first.');
   else if (meta.v !== 1) report.warn(FILM_META_PATH, 'v is 1.');
   const script = docs.get(FILM_SCRIPT_PATH);
-  if (script === undefined) report.error(FILM_SCRIPT_PATH, 'missing: the page shows "No animation yet" until it is written (last in its batch).');
-  else if (typeof script.code === 'string') {
+  // While the looks wait to be picked, nothing of the film is written yet.
+  const picking = script === undefined && docs.has(`${MODULES_COLLECTION}/${FIRST_LOOKS_MODULE}`);
+  if (script === undefined) {
+    if (!picking) report.error(FILM_SCRIPT_PATH, 'missing: the page shows "No animation yet" until it is written (last in its batch).');
+  } else if (typeof script.code === 'string') {
     if (script.code.trim() === '') report.error(FILM_SCRIPT_PATH, 'code is empty.');
     const syntax = context.syntaxError?.(script.code, 'cut.js') ?? null;
     if (syntax !== null) report.error(FILM_SCRIPT_PATH, `does not parse: ${syntax.message}`, syntax.line);

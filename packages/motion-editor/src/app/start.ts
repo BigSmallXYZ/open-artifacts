@@ -50,7 +50,6 @@ import { installSceneMoves } from '../timeline/SceneMoves.tsx';
 import { installTransitionRow } from '../timeline/TransitionRow.tsx';
 import { markInspector } from '../panels/inspector.ts';
 import { watchStaleBuild } from './stale-build.ts';
-import { installContextList } from '../media/ContextList.tsx';
 import { answerInspections } from '../inspection/answer.ts';
 import { startEditActivity } from './edit-activity.ts';
 import { resumeOnReload } from './resume.ts';
@@ -61,6 +60,8 @@ import { installVersions } from '../versions/install.ts';
 import { installThumbnail } from '../thumbnail/install.ts';
 import { installReview } from '../review/install.ts';
 import { registerStoryboard } from '../storyboard/StoryboardButton.tsx';
+import { installFirstLooks } from '../looks/store.ts';
+import { disposeLookStills } from '../looks/stills.ts';
 import { answerRenames } from '../host/rename.ts';
 
 export type AppPhase = 'starting' | 'ready' | 'failed';
@@ -114,6 +115,7 @@ export async function startVideoApp(): Promise<() => void> {
     installThumbnail(),
     installReview(),
     ...(flags.storyboard ? [registerStoryboard()] : []),
+    ...(flags.firstLooks ? [installFirstLooks(), disposeLookStills] : []),
     installSnapGuides(),
     ...(flags.layers || flags.shapes || flags.titles ? [installGroups()] : []),
     ...(flags.addClips || flags.shapes || flags.titles ? [watchBlankStart()] : []),
@@ -122,7 +124,6 @@ export async function startVideoApp(): Promise<() => void> {
   ];
   if (page.session !== null) {
     stops.push(installVersions(), answerRenames(), startFilmHistory(), resumeOnReload(engine));
-    if (flags.media && flags.sources) stops.push(installContextList());
     engine.start();
     stops.push(answerInspections(page.session), startViewContext(), startEditActivity(), startRetypedUpkeep(), startSpeed());
   }

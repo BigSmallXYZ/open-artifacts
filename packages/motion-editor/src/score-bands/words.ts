@@ -23,7 +23,7 @@ export const REMOVE_EFFECTS = uiText('Remove sound effects');
 export const deleteVariation = (take: number): string => uiText('Delete variation {0}', take);
 export const variationDeleted = (take: number): string => uiText('Variation {0} deleted', take);
 export const variationSelected = (take: number): string => uiText('Variation {0} selected', take);
-export const variationBroken = (take: number, agent: string): string => uiText('Variation {0} can\u2019t play, so variation 1 is playing. Ask {1} to fix it.', take, agent);
+export const variationBroken = (take: number): string => uiText('Variation {0} can\u2019t play, so variation 1 is playing. Ask the agent to fix it.', take);
 export const volumeSaid = (percent: number): string => uiText('Volume {0}%', percent);
 export const VARIATIONS_READY = uiText('New variations are ready');
 export const NOTHING_SELECTED = uiText('Nothing selected');

@@ -10,7 +10,7 @@
 
 On wide screens, playback sits above the picture and scene names appear below it. Use **Properties** to rename a scene or adjust its length and speed. Attach comments to frames with the **Comments** button at the top right (or press C), and save the complete film as MP4 or GIF with **Export**.
 
-This guide also covers optional tools. Pages, alternate cuts and ratios, layer editing, extra tracks, recording, storyboard view and on-device music detection start off. Saved edits still play. The host’s version history works independently.
+This guide also covers optional tools. Pages, alternate cuts and ratios, layer editing, extra tracks, recording, storyboard view, sketched looks before a film and on-device music detection start off. Saved edits still play. The host’s version history works independently.
 
 To try optional tools, set the `open-artifacts.video.flags` entry in the browser’s local storage to a JSON object, then reload. For example, `{"versions":true,"pages":true}` enables alternate cuts and page management. Remove the entry to restore the defaults.
 

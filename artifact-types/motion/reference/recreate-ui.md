@@ -192,6 +192,13 @@ for cursor keys; `kit.phraseRect(el, 'phrase')` /
 `kit.phraseCamRect(el, phrase, cam)` → the box of a sub-string (null
 until it has streamed in) for underlines and circles.
 
+**Pointers stay on their targets.** Anything that points (the cursor, a click ring, a highlight, a badge, an
+annotation) must sit on its target in every frame, camera moves included. So derive its position from the target each
+frame instead of hard-coding stage coordinates: `at: kit.center(el)` for cursor keys, `geom: () => kit.srect(el)` for
+circles, for a point inside a screenshot, that fraction of its `kit.srect`, and for a mark without words on a
+painted object, the object's own draw. The kit mounts the cursor and the annotation layer; keep them there, draw them
+after everything else, and toggle a target's visibility with opacity, not `display: none`.
+
 **Cursor** — `const cur = kit.cursor()` mounts the arrow at stage level
 and returns it; move `cur.el` into your camera layer to author in scene
 coordinates (it then scales with the zoom; counter-scale by 1/z if you

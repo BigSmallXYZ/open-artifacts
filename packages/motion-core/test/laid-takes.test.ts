@@ -19,6 +19,7 @@ import {
   setLaidVoice,
   takeAt,
   withOwed,
+  withTakeFacesSet,
   type LaidPart,
   type LaidRecord,
   isLaidTakeAsset,
@@ -145,5 +146,23 @@ describe('a take with a face and words', () => {
     const spot = faceSpotOf({ x: 0.965, y: 0.93, size: 0.26 }, frame);
     assert.ok(spot.x > 0.8 && spot.y > 0.7 && spot.w > 0.14 && spot.w < 0.15);
     assert.deepEqual(faceOfSpot(spot, frame), { x: 0.965, y: 0.93, size: 0.26 });
+  });
+
+  test('hides one take or every one, keeping a square shape for when they show again', () => {
+    const face = { x: 0.9, y: 0.9, size: 0.3, shape: 'square' as const };
+    const take = (id: string, scene: string) => ({ id, kind: 'sound' as const, asset: 'voice-aaaaaa.mp4', scene, at: 0, dur: 2, face });
+    const record: LaidRecord = { items: [take('a1', 's1'), take('a2', 's2')], mutes: [], faceShape: 'square' };
+    const one = withTakeFacesSet(record, (item) => item.id === 'a1', undefined, 'square');
+    assert.equal(one.items[0]!.face, undefined);
+    assert.ok(!('face' in one.items[0]!));
+    assert.deepEqual(one.items[1]!.face, face);
+    const all = withTakeFacesSet(record, isLaidTake, undefined, 'square');
+    assert.ok(all.items.every((item) => item.face === undefined));
+    assert.equal(all.faceShape, 'square');
+    assert.deepEqual(laidTakeFace(all), { x: 0.965, y: 0.93, size: 0.26, shape: 'square' });
+    const shown = withTakeFacesSet(all, isLaidTake, laidTakeFace(all), 'square');
+    assert.ok(shown.items.every((item) => item.face?.shape === 'square'));
+    const round = withTakeFacesSet(record, (item) => item.id === 'a2', { x: 0.1, y: 0.1, size: 0.3 }, 'circle');
+    assert.equal(round.faceShape, undefined);
   });
 });

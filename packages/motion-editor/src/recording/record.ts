@@ -366,6 +366,12 @@ export function closeRecord(): void {
   useRecord.setState({ phase: { kind: 'idle' }, after: null, toRow: false });
 }
 
+/** Closes the recording before anything was added, and says so. */
+export function dropRecord(): void {
+  closeRecord();
+  announce(words.NO_RECORDING_ADDED);
+}
+
 /** Asks the agent to build the film around the recording, or to fit it in. */
 export function askAboutRecording(blank: boolean, scene: number): void {
   void sendAgentRequest(addedRecordingRequest(blank, scene));

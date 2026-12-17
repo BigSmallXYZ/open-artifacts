@@ -1,7 +1,7 @@
 import { useMemo, useRef, type ReactElement } from 'react';
 import { Diamond, RotateCcw } from 'lucide-react';
 import { ToolButton } from '@openartifactsai/editor-kit/react';
-import { ScrubNumberField, Segmented, SelectInput, SliderInput, SwitchInput } from '@openartifactsai/ui';
+import { ScrubNumberField, Segmented, SelectInput, SliderInput, SwitchInput, Tooltip } from '@openartifactsai/ui';
 import {
   WHOLE_FILM,
   controlCurve,
@@ -17,7 +17,7 @@ import { pause } from '../engine/actions.ts';
 import { builtInName, uiText } from '../i18n/labels.ts';
 import { selectFps, useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
-import { durationLabel, roundedValue, sliderScale } from './control-value.ts';
+import { durationLabel, durationSpoken, roundedValue, sliderScale } from './control-value.ts';
 import { editSetting, focusField, goToKey, resetFields, updateKey, useAxis, useControls } from './edit.ts';
 
 export interface RowProps {
@@ -113,12 +113,15 @@ export function ControlField({ board, scope, part, field }: RowProps): ReactElem
             />
           </div>
         ) : (
-          <span
-            className="min-w-10 text-right text-chrome-muted tabular-nums"
-            title={slider.frames ? at.toFixed(3) + ' s, ' + fps + ' fps' : undefined}
-          >
-            {builtin ? builtInName(caption) : caption}
-          </span>
+          slider.frames ? (
+            <Tooltip side="top" label={lengthBlocked ? uiText('Reset this scene\u2019s length, trim, or split to use this.') : uiText('Seconds and frames, at {0} frames a second', fps)}>
+              <span aria-hidden="true" className="min-w-10 text-right text-chrome-muted tabular-nums">
+                {caption}
+              </span>
+            </Tooltip>
+          ) : (
+            <span className="min-w-10 text-right text-chrome-muted tabular-nums">{builtin ? builtInName(caption) : caption}</span>
+          )
         )}
         {keyed ? (
           <span
@@ -153,6 +156,7 @@ export function ControlField({ board, scope, part, field }: RowProps): ReactElem
             step={slider.step}
             disabled={lengthBlocked}
             aria-label={label}
+            {...(slider.frames ? { valueText: (v: number) => durationSpoken(slider.convert(v, false), fps) } : {})}
             onChange={(v) => set(slider.convert(v, pointer.current), true)}
             onCommit={(v) => set(slider.convert(v, pointer.current))}
           />

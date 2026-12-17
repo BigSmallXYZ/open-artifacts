@@ -1,4 +1,4 @@
-import { chord, lineDrawing } from '@openartifactsai/motion-core';
+import { FACE_SQUARE_ROUND, chord, lineDrawing } from '@openartifactsai/motion-core';
 import {
   LAID_VIDEO_LEAD,
   faceSpotOf,
@@ -353,9 +353,13 @@ export function makeLaidLayer(loaded: LaidRecord | null, parts: readonly FilmPar
             const node = each.box.firstElementChild;
             if (node instanceof HTMLElement) IMPORTANT(node.style, 'object-fit', item.fit);
             if (item.face !== undefined) {
-              IMPORTANT(each.box.style, 'border-radius', '50%');
+              const side = faceBox(item.face, width, height).w * width;
+              IMPORTANT(each.box.style, 'border-radius', item.face.shape === 'square' ? `${FACE_SQUARE_ROUND * side}px` : '50%');
               IMPORTANT(each.box.style, 'box-sizing', 'border-box');
               IMPORTANT(each.box.style, 'border', `${Math.max(1, 0.004 * Math.min(width, height))}px solid #ffffff`);
+            } else if (item.circle === true) {
+              const side = Math.min(item.box.w * width, item.box.h * height);
+              IMPORTANT(each.box.style, 'border-radius', item.rounded === true ? `${FACE_SQUARE_ROUND * side}px` : '50%');
             }
           }
         }

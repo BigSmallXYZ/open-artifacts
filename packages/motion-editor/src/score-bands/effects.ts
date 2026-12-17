@@ -46,10 +46,10 @@ export function effectSpans(events: readonly PlayedScoreEvent[]): CueSpan[] {
 export function adjustSound(cue: SoundCue, patch: SoundAdjustment | null, label: string): boolean {
   const change = setSoundEdit(laidNow(), cue, patch);
   if (change === null) {
-    toast.add({ title: uiText('You can adjust {0} sounds. Reset another sound first.', MAX_FX_EDITS) });
+    toast.add({ title: uiText('You can change up to {0} sound effects. Reset one to change another.', MAX_FX_EDITS) });
     return false;
   }
-  return changeLaid(label, () => change, patch?.off ? uiText('Sound effect deleted') : label) !== null;
+  return changeLaid(label, () => change, patch?.off ? uiText('Sound effect deleted') : label, patch?.off ? uiText('Sound effect restored') : undefined) !== null;
 }
 
 export function moveEffect(item: CueSpan, at: number, duration: number): void {

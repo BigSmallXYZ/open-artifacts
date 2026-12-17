@@ -175,10 +175,11 @@ function write(record: LaidRecord): boolean {
 }
 
 /**
- * Writes `make(record)` as one undo step called `label`; `said` is announced once the picture shows it. Refused, with a toast, while the
- * agent works, in comment mode, or when a newer page wrote the record. Returns the record written, or `null`.
+ * Writes `make(record)` as one undo step called `label`; `said` is announced once the picture shows it, `undone` once
+ * an undo of it does. Refused, with a toast, while the agent works, in comment mode, or when a newer page wrote the
+ * record. Returns the record written, or `null`.
  */
-export function changeLaid(label: string, make: (record: LaidRecord) => LaidRecord, said?: string): LaidRecord | null {
+export function changeLaid(label: string, make: (record: LaidRecord) => LaidRecord, said?: string, undone?: string): LaidRecord | null {
   const block = laidBlock();
   if (block !== null) {
     toast.add({ title: block });
@@ -202,7 +203,11 @@ export function changeLaid(label: string, make: (record: LaidRecord) => LaidReco
   useLaidUi.setState({ draft: after });
   pushUndo({
     label,
-    undo: () => step(after, before, words.undoWhileWorking(agentName())),
+    undo: () => {
+      const declined = step(after, before, words.undoWhileWorking(agentName()));
+      if (declined === undefined && undone !== undefined) sayOnceShown(undone);
+      return declined;
+    },
     redo: () => step(before, after, words.redoWhileWorking(agentName())),
   });
   if (said !== undefined) sayOnceShown(said);

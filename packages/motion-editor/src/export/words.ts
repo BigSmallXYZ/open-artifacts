@@ -41,15 +41,23 @@ export const GIF_SIZES = { standard: uiText('Standard'), small: uiText('Small') 
 
 export const SHAPE = uiText('Shape');
 export const RATIO = uiText('Ratio');
-export const OWN_SHAPE = uiText('This animation\u2019s shape');
 export const SHAPE_NAMES: Readonly<Record<FilmShapeId | 'custom', string>> = {
   wide: uiText('Wide'),
   vertical: uiText('Vertical'),
   square: uiText('Square'),
   portrait: uiText('Portrait'),
-  custom: uiText('Other ratio'),
+  custom: uiText('Custom'),
 };
-export const shapeLabel = (name: string, ratio: string): string => `${name} · ${ratio}`;
+/** A shape as its menu shows it: its name (none for a size of no named shape) and its ratio. */
+export interface ShapeWords {
+  name: string | null;
+  detail: string;
+}
+/** The name and the ratio, the ratio marked `<quiet>` to show in a quieter colour. */
+export const shapeNamed = (name: string, ratio: string): string => uiText('{0} <quiet>{1}</quiet>', name, ratio);
+export const shapeWords = ({ name, detail }: ShapeWords): string => (name === null ? detail : uiText('{0} {1}', name, detail));
+export const shapeMenuLabel = (shape: string): string => uiText('{0}: {1}', SHAPE, shape);
+export const ANOTHER_SHAPE = uiText('Make it in another shape');
 export const makeShapeLabel = (id: FilmShapeId | null, ratio: string): string =>
   id === null ? uiText('Make {0} animation', ratio) : uiText('Make {0} animation', SHAPE_NAMES[id].toLowerCase());
 export const shapeSecondAnimation = (agent: string): string =>
@@ -125,7 +133,7 @@ export const heldFrames = (count: number, total: number, where: string, kind: 'v
 export const heldAt = (time: string): string => uiText('at {0}', time);
 export const heldBetween = (from: string, to: string): string => uiText('between {0} and {1}', from, to);
 export const askToFix = (agent: string): string => uiText('Ask {0} to fix', agent);
-export const askToFixThen = (agent: string): string => uiText('Ask {0} to fix it, then export again.', agent);
+export const askToFixThen = (agent: string): string => uiText('Ask {0} to fix it, then make the video again.', agent);
 export const EXPORT_INCOMPLETE = uiText('The export didn\u2019t finish.');
 export const frameFailedAt = (time: string): string => uiText('A frame at {0} could not be rendered.', time);
 export const askForFix = (agent: string): string => uiText('Ask {0} for a fix, or try again.', agent);

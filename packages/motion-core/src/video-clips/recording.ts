@@ -78,6 +78,8 @@ export interface RecordingTake {
   voice: string | null;
   /** Captions typed on the page for the voice, in the take's seconds. */
   said?: SaidLine[];
+  /** The face shows in a rounded square, not a circle. */
+  faceShape?: 'square';
 }
 
 const round3 = (value: number): number => Math.round(value * 1000) / 1000;
@@ -95,17 +97,18 @@ function takeJson(take: RecordingTake): string {
 }
 
 /** The line that puts the face circle on: while a module has it as written, its face can be moved, hidden and shown. */
-const faceLine = (said: boolean): string =>
-  `      const circle = kit.video(face.src, { sound: talks, ${said ? 'captions: talks ? SAID : null, ' : ''}from: TAKE.from, style: 'position:absolute;aspect-ratio:1;translate:-50% -50%;border-radius:50%;object-fit:cover;' + spot });`;
+const faceLine = (said: boolean, square = false): string =>
+  `      const circle = kit.video(face.src, { sound: talks, ${said ? 'captions: talks ? SAID : null, ' : ''}from: TAKE.from, style: 'position:absolute;aspect-ratio:1;translate:-50% -50%;border-radius:${square ? '12%' : '50%'};object-fit:cover;' + spot });`;
 
-const HEAD =
-  "/* Recorded on the page. TAKE: from, the take's second at the scene's start; parts, the screen's files in turn [file, start, seconds]; face, a circle; voice, the file heard throughout.";
+const headOf = (square: boolean): string =>
+  `/* Recorded on the page. TAKE: from, the take's second at the scene's start; parts, the screen's files in turn [file, start, seconds]; face, ${square ? 'a rounded square' : 'a circle'}; voice, the file heard throughout.`;
 
 /** A recorded scene's module: a comment, the TAKE line (and a SAID line), and the scene that plays them. */
 export function recordingSceneModule(take: RecordingTake): string {
   const said = (take.said ?? []).length > 0;
   const captioned = (when: string): string => (said ? `captions: ${when} ? SAID : null, ` : '');
-  const head = [`${HEAD}${said ? " SAID: the voice's captions, typed on the page, in the take's seconds." : ''} */`, `const TAKE = ${takeJson(take)};`];
+  const square = take.faceShape === 'square';
+  const head = [`${headOf(square)}${said ? " SAID: the voice's captions, typed on the page, in the take's seconds." : ''} */`, `const TAKE = ${takeJson(take)};`];
   if (said) head.push(saidLineCode(take.said ?? []).trimEnd());
   const setUp = [
     "    const cover = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain';",
@@ -126,7 +129,7 @@ export function recordingSceneModule(take: RecordingTake): string {
     "      const at = (side, share) => side + ':' + share * 100 + '%;';",
     "      const spot = at('left', face.x) + at('top', face.y) + at('width', face.w);",
     '      const talks = face.src === TAKE.voice;',
-    faceLine(said),
+    faceLine(said, square),
     "      circle.setAttribute('data-label', 'Face');",
     '      kit.stage.append(circle);',
     '    }',
@@ -201,6 +204,7 @@ export function parseRecordingModule(text: string): RecordingTake | null {
     face: face === null ? null : { src: face.src as string, x: face.x as number, y: face.y as number, w: face.w as number },
     voice: record.voice as string | null,
     ...(said.length > 0 ? { said } : {}),
+    ...(text.startsWith(headOf(true)) ? { faceShape: 'square' as const } : {}),
   };
   if (takeJson(take) !== head.take || !takeIsSound(take) || (said.length > 0 && take.voice === null)) return null;
   return take;
@@ -221,7 +225,21 @@ export function readRecordingModule(text: string): RecordingTake | null {
 
 /** Whether a module still has its face line, so its face can be moved, hidden or shown. */
 export function hasFaceLine(text: string): boolean {
-  return text.includes(faceLine(false)) || text.includes(faceLine(true));
+  return [false, true].some((said) => text.includes(faceLine(said)) || text.includes(faceLine(said, true)));
+}
+
+/** The shape a recorded scene's face shows in. */
+export const recordingFaceShape = (take: Pick<RecordingTake, 'faceShape'>): 'circle' | 'square' => take.faceShape ?? 'circle';
+
+/** The module with its face in a circle or a rounded square; the same text when nothing changes, `null` when it can't. */
+export function setRecordingFaceShape(text: string, shape: 'circle' | 'square'): string | null {
+  const take = parseRecordingModule(text);
+  if (take === null || take.face === null || !hasFaceLine(text)) return null;
+  if (recordingFaceShape(take) === shape) return text;
+  const square = shape === 'square';
+  let written = text.replace(headOf(!square), headOf(square));
+  for (const said of [false, true]) written = written.replace(faceLine(said, !square), faceLine(said, square));
+  return parseRecordingModule(written)?.faceShape === (square ? 'square' : undefined) ? written : null;
 }
 
 /** The take names only its own files, within the limits. */

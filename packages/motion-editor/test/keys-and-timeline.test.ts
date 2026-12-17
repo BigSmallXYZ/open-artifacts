@@ -93,6 +93,8 @@ test('the view context names the mode, and the playhead only while paused', () =
   const playing = videoViewContext({ panel: null, time: 3, playing: true, sceneKey: null, place: null, filmTime: 3, picks: none, dirty: true, handEditRecords: [] });
   assert.equal('at' in playing, false);
   assert.equal('atMs' in playing, false);
+  assert.equal(playing.playing, true);
+  assert.equal('playing' in paused, false);
   assert.equal(playing.dirty, true);
 });
 
@@ -162,12 +164,13 @@ test('editing requests advertise available controls, pages and recording without
     handEditRecords: ['modules/laid.json', 'modules/tuned.json', 'modules/clip-music.json', 'sources/on'],
     versions: { most: 8, list: ['night'], version: 'night' },
     pages: true,
-    editing: { record: true, controls: true, sources: true },
+    editing: { record: true, controls: true, looks: true },
   });
   assert.equal(context['record'], 'on');
   assert.equal(context['controls'], 'on');
   assert.equal(context['pages'], 'on');
-  assert.equal(context['sources'], 'on');
+  assert.equal(context['sources'], undefined);
+  assert.equal(context['looks'], 'on');
   assert.equal(context['version'], 'night');
   assert.deepEqual(context['handEditRecords'], ['modules/laid.json', 'modules/tuned.json', 'modules/clip-music.json']);
   assert.deepEqual(validateVideoViewContext(context), context);

@@ -187,6 +187,10 @@ change version one and say so.
 
 - **A Duplicate** someone made on the page is an ordinary version: rework it as asked, then rename it after its new
   difference.
+- **The voice.** All versions draw on one `assets/`. Before replacing or removing any voice clip or its `assets` entry,
+  read every version's `narration.js` (version one included, or its `film/script`); if any of them still plays it, keep
+  it. Give each newly recorded line its own unused `name` (such as `vo-2-v482913`, without a dot) and point only the
+  current version's line at it with `audio`.
 - **Rename** by a `set` of its record with the new `name` (`if_match`).
 - **Remove** by deleting `versions/<id>` first (`if_match`), which is the removal itself, then each
   `version-modules/<id>.…` document, up to 50 per batch. The page's Undo cannot restore it, so remove only the versions
