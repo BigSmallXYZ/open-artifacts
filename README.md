@@ -70,11 +70,11 @@ file format, `artifact-type.json` describes it to hosts, and `scripts/` (built) 
 
 ### 1. As a plugin in your agent app (recommended)
 
-Install **Node.js 22.18+**, then install the plugin for your app from its own prebuilt repository or npm package:
-there is nothing to download by hand, and the plugins include the skill, daemon and editors. Without network access
-to GitHub, download your app’s ZIP (for example, `open-artifacts-codex.zip`) from the **Assets** section of a
-[GitHub Release](https://github.com/openartifactsai/open-artifacts/releases) instead, extract it to a permanent location, and
-follow the ZIP steps in your app's guide.
+Install **Node.js 22.18+** and follow your app's guide below. For manual installation, choose just your app's ZIP
+(for example, `open-artifacts-codex.zip`) under **Assets** on [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases).
+Most plugins include the runtime and editors. Doubao Work and MiniMax Code use a launcher that downloads the runtime
+on first use if a compatible version is missing. Upload the Doubao ZIP directly. For MiniMax Code, extract the ZIP
+and copy the `minimax/` folder as described in its guide.
 
 If you already have Open Artifacts, let it do this instead, from the plugin it carries (nothing is downloaded, and it
 works offline). With Open Artifacts Desktop (**Agent plugins** in the sidebar) or the command line
@@ -112,7 +112,7 @@ own repository with the app's own commands. Keep to one way per computer;
 | [ZCode](plugins/zcode/README.md) | Clone `https://github.com/openartifactsai/open-artifacts-zcode` to a permanent location, add that folder as a plugin marketplace in Plugin Marketplace, then install **Open Artifacts** from the listing. |
 | [Devin](plugins/devin/README.md) (CLI, Devin Desktop) | Run `devin plugins install openartifactsai/open-artifacts-devin`, then start a new session. |
 | [WorkBuddy](plugins/workbuddy/README.md) (WorkBuddy AI desktop app) | In WorkBuddy, add `openartifactsai/open-artifacts-workbuddy` as a plugin marketplace (or the extracted `open-artifacts-workbuddy` folder), install **Open Artifacts** from it, then start a new task. |
-| [Doubao Work](plugins/doubao/README.md) (豆包工作, macOS) | Run `npx -y @openartifactsai/cli@latest agents install doubao` (or **Install** in Open Artifacts Desktop's **Agent plugins**; add `--registry=https://registry.npmjs.org` after `-y` when your npm mirror lags). The first time, open the sign-in link it prints, check the code and approve, then run it again. Then start a new 「本地电脑」 (Local computer) task and ask for it by name (「用 Open Artifacts 做……」) or pick it under 「技能」 (Skills); a plain request goes to Doubao's own skills. By hand: upload `open-artifacts-doubao.zip` from a release's **Assets** in 「插件 · 技能」 (Plugins · Skills), the 「插件」 tab, 「+ 添加」 (Add), 「上传插件」 (Upload plugin). The first use downloads the runtime (about 26 MB). |
+| [Doubao Work](plugins/doubao/README.md) (豆包工作, macOS) | Run `npx -y @openartifactsai/cli@latest agents install doubao` (or **Install** in Open Artifacts Desktop's **Agent plugins**; add `--registry=https://registry.npmjs.org` after `-y` when your npm mirror lags). The first time, open the sign-in link it prints, check the code and approve, then run it again. Then start a new 「本地电脑」 (Local computer) task and ask for it by name (「用 Open Artifacts 做……」) or pick it under 「技能」 (Skills); a plain request goes to Doubao's own skills. By hand: upload `open-artifacts-doubao.zip` from a release's **Assets** in 「插件 · 技能」 (Plugins · Skills), the 「插件」 tab, 「+ 添加」 (Add), 「上传插件」 (Upload plugin). If needed, the launcher downloads the runtime on first use (about 40 MB). |
 | [Kimi Work](plugins/kimi/README.md) (Moonshot AI's desktop app, macOS) | Run `npx -y @openartifactsai/cli@latest agents install kimi` (or **Install** in Open Artifacts Desktop's **Agent plugins**), then in Kimi Work open **Plugins**, the **Personal** tab, and install **Open Artifacts** (+). It has no repository of its own: by hand, extract `open-artifacts-kimi.zip` to a permanent location and register its `kimi/` folder with the command in the guide. |
 | [MiniMax Code](plugins/minimax/README.md) (MiniMax's desktop agent app) | Run `npx -y @openartifactsai/cli@latest agents install minimax` (or **Install** in Open Artifacts Desktop's **Agent plugins**), then start a new session in MiniMax Code. It has no repository of its own: by hand, copy the `minimax/` folder of `open-artifacts-minimax.zip` to `~/.minimax/plugins/open-artifacts`. The first use downloads the runtime when the computer has none. |
 | [Orca](plugins/orca/README.md) (1.4.276+) | Alongside your agents' own plugins: run `orca plugin install https://github.com/openartifactsai/open-artifacts-orca`, then run it again with the `--approve <fingerprint>` it prints to approve the access it lists. |
@@ -182,8 +182,8 @@ npx skills add openartifactsai/open-artifacts-skills -g
 project, about 70 MB to keep out of git, or with `--light` a small `SKILL.md` that runs the global copy, safe to commit;
 add `--link .claude/skills` and Claude Code reads the same copy); see [Install and upgrade](plugins/README.md#for-any-other-agent-the-skill). Every release is committed to
 [openartifactsai/open-artifacts-skills](https://github.com/openartifactsai/open-artifacts-skills) and tagged `vX.Y.Z` there. Without the
-Skills CLI, copy `codex/skills/open-artifacts/` from the extracted plugin bundle to your agent's skill directory.
-From the extracted bundle root, you can try:
+Skills CLI, extract `open-artifacts-codex.zip` and copy `codex/skills/open-artifacts/` from inside
+`open-artifacts-codex/` to your agent's skill directory. To test it from `open-artifacts-codex/`, run
 
 ```bash
 node codex/skills/open-artifacts/scripts/open-artifacts.mjs artifact '{"action":"list","scope":"types"}'

@@ -63,9 +63,8 @@ Sheets 帮你写公式），用的是你选定并允许的来源：你自己的 
 
 ### 1. 作为 Agent 应用的插件（推荐）
 
-安装 **Node.js 22.18+**，然后按下表从各应用自己的预构建仓库或 npm 包安装插件：不用手动下载，插件内已包含 skill、
-后台服务和编辑器。连不上 GitHub 时，改为到 [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases) 的
-**Assets** 下载对应应用的 ZIP（例如 `open-artifacts-codex.zip`），解压到一个长期保留的位置，按对应指南里的 ZIP 步骤安装。
+安装 **Node.js 22.18+**，按下表中对应应用的指南安装。手动安装时，只需从 [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases)
+的 **Assets** 下载对应应用的 ZIP（例如 `open-artifacts-codex.zip`）。多数插件自带运行时和编辑器。豆包工作和 MiniMax Code 使用轻量启动器，首次使用时如果缺少兼容的运行时，会自动下载。豆包工作直接上传 ZIP，无需解压。MiniMax Code 则需要解压，按指南复制其中的 `minimax/` 文件夹。
 
 如果已经有 Open Artifacts，也可以让它来装：装的是它自带的插件，不用下载，离线也能装。用 Open Artifacts Desktop
 （侧边栏的 **Agent 插件**）或命令行（`npm install -g @openartifactsai/cli`），它会找到你电脑上的 agent 应用，显示每个应用里的插件版本，并为 Claude Code、Codex、GitHub Copilot CLI、Grok Build、Cursor、
@@ -96,7 +95,7 @@ Orca 第一次装会请你批准插件可以做的事：Desktop 会问你，命�
 | [ZCode](plugins/zcode/README.md) | 把 `https://github.com/openartifactsai/open-artifacts-zcode` 克隆到一个长期保留的位置，在插件市场里把这个文件夹添加为插件市场，再从列表安装 **Open Artifacts**。 |
 | [Devin](plugins/devin/README.md)（CLI、Devin Desktop） | 运行 `devin plugins install openartifactsai/open-artifacts-devin`，再开一个新会话。 |
 | [WorkBuddy](plugins/workbuddy/README.zh-CN.md)（WorkBuddy AI 桌面应用） | 在 WorkBuddy 里把 `openartifactsai/open-artifacts-workbuddy`（或解压出的 `open-artifacts-workbuddy` 文件夹）添加为插件市场，从中安装 **Open Artifacts**，再新建一个任务。 |
-| [豆包工作](plugins/doubao/README.zh-CN.md)（Doubao Work，macOS） | 运行 `npx -y @openartifactsai/cli@latest agents install doubao`（或在 Open Artifacts Desktop 的 **Agent 插件** 里点 **安装**；npm 镜像还没同步时，在 `-y` 后面加上 `--registry=https://registry.npmjs.org`）。第一次会打印登录链接：打开它，核对验证码并同意授权，再运行一次。然后新建一个「本地电脑」任务，点名使用（「用 Open Artifacts 做……」），或在「技能」里选它；不点名的话豆包会用自带的技能。手动安装：从 Release 的 **Assets** 下载 `open-artifacts-doubao.zip`，在「插件 · 技能」的「插件」标签点「+ 添加」→「上传插件」。第一次使用会下载运行时（约 26 MB）。 |
+| [豆包工作](plugins/doubao/README.zh-CN.md)（Doubao Work，macOS） | 运行 `npx -y @openartifactsai/cli@latest agents install doubao`（或在 Open Artifacts Desktop 的 **Agent 插件** 里点 **安装**；npm 镜像还没同步时，在 `-y` 后面加上 `--registry=https://registry.npmjs.org`）。第一次会打印登录链接：打开它，核对验证码并同意授权，再运行一次。然后新建一个「本地电脑」任务，点名使用（「用 Open Artifacts 做……」），或在「技能」里选它；不点名的话豆包会用自带的技能。手动安装：从 Release 的 **Assets** 下载 `open-artifacts-doubao.zip`，在「插件 · 技能」的「插件」标签点「+ 添加」→「上传插件」。缺少兼容运行时才会在首次使用时下载（约 40 MB）。 |
 | [Kimi Work](plugins/kimi/README.zh-CN.md)（月之暗面的桌面应用，macOS） | 运行 `npx -y @openartifactsai/cli@latest agents install kimi`（或在 Open Artifacts Desktop 的 **Agent 插件** 里点 **安装**），再在 Kimi Work 里打开「插件」→「个人」，安装 **Open Artifacts**（＋）。它没有自己的仓库：手动安装时，把 `open-artifacts-kimi.zip` 解压到一个长期保留的位置，用指南里的命令登记其中的 `kimi/` 文件夹。 |
 | [MiniMax Code](plugins/minimax/README.zh-CN.md)（MiniMax 的桌面 agent 应用） | 运行 `npx -y @openartifactsai/cli@latest agents install minimax`（或在 Open Artifacts Desktop 的 **Agent 插件** 里点 **安装**），再在 MiniMax Code 里开一个新会话。它没有自己的仓库：手动安装时，把 `open-artifacts-minimax.zip` 里的 `minimax/` 文件夹复制成 `~/.minimax/plugins/open-artifacts`。电脑上没有运行时时，第一次使用会下载它。 |
 | [Orca](plugins/orca/README.zh-CN.md)（1.4.276+） | 与各 agent 自己的插件一起用：运行 `orca plugin install https://github.com/openartifactsai/open-artifacts-orca`，核对它列出的权限后，带上它打印的 `--approve <fingerprint>` 再运行一次。 |
@@ -150,8 +149,8 @@ npx skills add openartifactsai/open-artifacts-skills -g
 升级用 `npx skills update`。Open Artifacts 也能自己装这个 skill：`open-artifacts agents skill install --global`（在 `~/.agents/skills`
 里放一份完整副本），或 `open-artifacts agents skill install --project <文件夹>`（给项目放一份完整副本，大约 70 MB，别提交进 git；加 `--light` 则只放一个运行全局副本的很小的 `SKILL.md`，可以提交进仓库；加上 `--link .claude/skills`，Claude Code 读的也是这一份），
 见[安装与升级](plugins/README.md#for-any-other-agent-the-skill)。每个版本都会提交到 [openartifactsai/open-artifacts-skills](https://github.com/openartifactsai/open-artifacts-skills)
-并打上 `vX.Y.Z` tag。不用 Skills CLI 的话，把解压目录里的 `codex/skills/open-artifacts/` 复制到 Agent 的 skill 目录。
-在解压目录中可以运行：
+并打上 `vX.Y.Z` tag。不用 Skills CLI 的话，解压 `open-artifacts-codex.zip`，把 `open-artifacts-codex/` 下的 `codex/skills/open-artifacts/` 复制到 Agent 的 skill 目录。
+在 `open-artifacts-codex/` 目录中可以运行以下命令。
 
 ```bash
 node codex/skills/open-artifacts/scripts/open-artifacts.mjs artifact '{"action":"list","scope":"types"}'

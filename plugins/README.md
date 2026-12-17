@@ -167,7 +167,9 @@ someone who already has Open Artifacts Desktop or the command line. The plugin i
   **Update**) after Open Artifacts is.
 - **From the plugin's own repository, with the app's own commands**, for someone starting from the agent app. Each
   release updates the repository, and the plugin updates through the app's own plugin update.
-- **From the ZIP** (`open-artifacts-<app>.zip` on GitHub Releases), the offline fallback: each guide has the steps.
+- **From a ZIP**, choose only your app's `open-artifacts-<app>.zip` on [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases).
+  When upgrading from the combined ZIP, follow the app's guide to register the new folder or keep the existing
+  registered path. Doubao Work and MiniMax Code need a network connection on first use if no compatible runtime is installed.
 
 Doubao Work, Kimi Work and MiniMax Code are the exceptions: their plugins have no repository. `open-artifacts agents install doubao`
 uploads Doubao Work's as a personal plugin with Doubao's developer command line (`dbx`), or a prompt pasted into a

@@ -882,8 +882,8 @@ test('doubao: the guide: a prompt for its agent, make the ZIP and upload it, the
   assert.deepEqual(stepCodes(first), ['guide-doubao-prompt', 'guide-prepare-zip', 'guide-doubao-upload', 'guide-doubao-use', 'guide-doubao-runtime', 'guide-doubao-comments']);
   assert.deepEqual(first.steps[1], { code: 'guide-prepare-zip', args: { command: 'open-artifacts agents prepare doubao' }, command: 'open-artifacts agents prepare doubao', path: zip });
   assert.deepEqual(first.steps[2], { code: 'guide-doubao-upload', args: { path: zip }, path: zip });
-  assert.equal(agentText(first.steps[2]!), `In Doubao Work, open 插件 · 技能 (Plugins · Skills) in the sidebar, the 插件 tab, then + 添加 (Add) at the top right → 上传插件 (Upload plugin), and choose ${zip}.`);
-  assert.match(agentText(first.steps[4]!), /about 26 MB/);
+  assert.equal(agentText(first.steps[2]!), `In Doubao Work, open 插件 · 技能 (Plugins · Skills) in the sidebar, the 插件 tab, then + 添加 (Add) at the top right → 上传插件 (Upload plugin), and choose ${zip} without extracting it.`);
+  assert.match(agentText(first.steps[4]!), /if no compatible version is installed/);
   assert.match(agentText(first.steps[5]!), /「看评论」/);
 
   await runAgentAction(ctx, 'doubao', 'prepare');

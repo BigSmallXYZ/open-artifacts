@@ -70,9 +70,8 @@ Artifact をその一部にできます。エージェントは自身のツー�
 ### 1. エージェントアプリのプラグインとして使う（推奨）
 
 **Node.js 22.18+** をインストールしてから、お使いのアプリ用のプラグインを、専用のビルド済みリポジトリーまたは npm パッケージからインストールします。
-手動でダウンロードするものはなく、プラグインには skill、デーモン、エディターが含まれています。GitHub に接続できない場合は、
-[GitHub Release](https://github.com/openartifactsai/open-artifacts/releases) の **Assets** セクションから `open-artifacts-<app>.zip` をダウンロードして恒久的な場所に展開し、
-各アプリのガイドにある ZIP の手順に従ってください。
+手動で入れる場合は、[GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases) の **Assets** からお使いのアプリ用の ZIP（例 `open-artifacts-codex.zip`）だけをダウンロードしてください。
+多くのプラグインにはランタイムとエディターが含まれます。豆包工作と MiniMax Code は互換性のあるランタイムがない場合に初回起動時にダウンロードします。豆包工作では ZIP をそのままアップロードし、MiniMax Code では展開してガイドに従って `minimax/` フォルダーをコピーします。
 
 すでに Open Artifacts がある場合は、Open Artifacts 自身が持っているプラグインを使って、これを代わりに任せることもできます（ダウンロードは不要で、オフラインでも動きます）。
 Open Artifacts Desktop（サイドバーの **Agent plugins**）またはコマンドライン（`npm install -g @openartifactsai/cli`）を使うと、コンピューター上のエージェントアプリを見つけ、
@@ -103,7 +102,7 @@ Orca は、プラグインに何を許可するかを一度だけ確認します
 | [ZCode](plugins/zcode/README.md) | `https://github.com/openartifactsai/open-artifacts-zcode` を恒久的な場所にクローンし、Plugin Marketplace でそのフォルダーをプラグインマーケットプレイスとして追加して、一覧から **Open Artifacts** をインストールします。 |
 | [Devin](plugins/devin/README.md)（CLI、Devin Desktop） | `devin plugins install openartifactsai/open-artifacts-devin` を実行し、新しいセッションを始めます。 |
 | [WorkBuddy](plugins/workbuddy/README.md)（WorkBuddy AI デスクトップアプリ） | WorkBuddy で `openartifactsai/open-artifacts-workbuddy`（または展開した `open-artifacts-workbuddy` フォルダー）をプラグインマーケットプレイスとして追加し、そこから **Open Artifacts** をインストールして、新しいタスクを始めます。 |
-| [豆包工作](plugins/doubao/README.md)（Doubao Work、macOS） | `npx -y @openartifactsai/cli@latest agents install doubao` を実行します（または Open Artifacts Desktop の **Agent plugins** で **Install**。npm のミラーが最新版に追いついていないときは `-y` の後に `--registry=https://registry.npmjs.org` を付けます）。初回は表示されるサインインのリンクを開き、コードを確かめて承認してから、もう一度実行します。そのあと新しい「本地电脑」（ローカルコンピューター）のタスクで、名前を挙げて頼む（「用 Open Artifacts 做……」）か、「技能」（スキル）から選びます。名前を挙げない依頼は豆包自身のスキルが受けます。手でインストールする場合は、リリースの **Assets** にある `open-artifacts-doubao.zip` を「插件 · 技能」（プラグイン・スキル）の「插件」タブの「+ 添加」（追加）→「上传插件」（プラグインをアップロード）でアップロードします。初回の利用時にランタイム（約 26 MB）をダウンロードします。 |
+| [豆包工作](plugins/doubao/README.md)（Doubao Work、macOS） | `npx -y @openartifactsai/cli@latest agents install doubao` を実行します（または Open Artifacts Desktop の **Agent plugins** で **Install**。npm のミラーが最新版に追いついていないときは `-y` の後に `--registry=https://registry.npmjs.org` を付けます）。初回は表示されるサインインのリンクを開き、コードを確かめて承認してから、もう一度実行します。そのあと新しい「本地电脑」（ローカルコンピューター）のタスクで、名前を挙げて頼む（「用 Open Artifacts 做……」）か、「技能」（スキル）から選びます。名前を挙げない依頼は豆包自身のスキルが受けます。手でインストールする場合は、リリースの **Assets** にある `open-artifacts-doubao.zip` を「插件 · 技能」（プラグイン・スキル）の「插件」タブの「+ 添加」（追加）→「上传插件」（プラグインをアップロード）でアップロードします。必要に応じて初回の利用時にランタイム（約 40 MB）をダウンロードします。 |
 | [Kimi Work](plugins/kimi/README.md)（Moonshot AI のデスクトップアプリ、macOS） | `npx -y @openartifactsai/cli@latest agents install kimi` を実行し（または Open Artifacts Desktop の **Agent plugins** で **Install**）、Kimi Work で **Plugins** の **Personal** タブを開いて **Open Artifacts** をインストールします（＋）。専用のリポジトリーはありません。手でインストールする場合は、`open-artifacts-kimi.zip` を恒久的な場所に展開し、その `kimi/` フォルダーをガイドにあるコマンドで登録します。 |
 | [MiniMax Code](plugins/minimax/README.md)（MiniMax のデスクトップエージェントアプリ） | `npx -y @openartifactsai/cli@latest agents install minimax` を実行し（または Open Artifacts Desktop の **Agent plugins** で **Install**）、MiniMax Code で新しいセッションを始めます。専用のリポジトリーはありません。手でインストールする場合は、`open-artifacts-minimax.zip` の `minimax/` フォルダーを `~/.minimax/plugins/open-artifacts` としてコピーします。コンピューターにランタイムがないときは、初回の利用時にダウンロードします。 |
 | [Orca](plugins/orca/README.md)（1.4.276 以降） | 各エージェント自身のプラグインと併用します。`orca plugin install https://github.com/openartifactsai/open-artifacts-orca` を実行し、表示されるアクセス権を確認してから、出力された `--approve <fingerprint>` を付けてもう一度実行します。 |
@@ -166,8 +165,8 @@ npx skills add openartifactsai/open-artifacts-skills -g
 `npx skills update` でアップグレードします。Open Artifacts 自身でも skill をインストールできます。`open-artifacts agents skill install --global`（`~/.agents/skills` に完全なコピー）、
 または `open-artifacts agents skill install --project <folder>`（プロジェクトに完全なコピー、約 70 MB で git には入れない。`--light` ならグローバルのコピーを実行する小さな `SKILL.md` だけで、コミットしても安全。`--link .claude/skills` を付けると Claude Code も同じコピーを読みます）です。
 詳しくは [Install and upgrade](plugins/README.md#for-any-other-agent-the-skill) を参照してください。各リリースは [openartifactsai/open-artifacts-skills](https://github.com/openartifactsai/open-artifacts-skills)
-にコミットされ、`vX.Y.Z` タグが付きます。Skills CLI を使わない場合は、展開したプラグインバンドルから
-`codex/skills/open-artifacts/` をエージェントの skill ディレクトリにコピーします。展開したバンドルのルートで、次を試せます。
+にコミットされ、`vX.Y.Z` タグが付きます。Skills CLI を使わない場合は、`open-artifacts-codex.zip` を展開し、`open-artifacts-codex/` 内の
+`codex/skills/open-artifacts/` をエージェントの skill ディレクトリにコピーします。`open-artifacts-codex/` で、次を試せます。
 
 ```bash
 node codex/skills/open-artifacts/scripts/open-artifacts.mjs artifact '{"action":"list","scope":"types"}'

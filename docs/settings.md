@@ -276,7 +276,7 @@ sign-in code with **Open the Sign-in Page**, and once you approve there you pres
 Its **Steps** (in the row's **⋯** menu when **Install** or **Update** is the row's button, or once the plugin is up to
 date: the row then has no button, as for the other apps) have **Download the ZIP**, which saves the plugin ZIP to your Downloads folder as
 `open-artifacts-doubao-<version>.zip` and shows it, and **Copy the Prompt**, a message in this app's language to paste
-into a 「本地电脑」 task so Doubao's agent installs it itself. Kimi Work's **Install** and **Update** register the plugin
+into a 「本地电脑」 task so Doubao's agent installs it itself. For manual installation, upload the ZIP directly. On first use the launcher downloads the runtime if no compatible version is installed. Kimi Work's **Install** and **Update** register the plugin
 in Kimi Work's Personal plugins with the command line inside the app; the row's note then says what to click in Kimi
 Work (**Plugins**, the **Personal** tab: install it, or **Update**) until Kimi Work runs that version, and there is no
 **Uninstall**: remove it in Kimi Work. MiniMax Code's **Install**, **Update** and **Uninstall** copy the plugin
