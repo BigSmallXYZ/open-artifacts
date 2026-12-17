@@ -1,4 +1,5 @@
 /** The arithmetic of pictures and videos: which files are taken, size names, alt text, crops and widths. */
+import { hostedVideoOf } from '@openartifactsai/docs-core';
 
 /** Pictures and videos larger than this are not taken. */
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -14,6 +15,9 @@ export const VIDEO_TYPES: ReadonlySet<string> = new Set(['video/mp4', 'video/web
 
 /** Whether a stored file's type (`mime` of a `media` atom) is a video. */
 export const isVideoType = (mime: unknown): boolean => typeof mime === 'string' && VIDEO_TYPES.has(mime.toLowerCase().split(';')[0]!.trim());
+
+/** Whether a `media` atom shows a video: a stored file the page plays, or one on YouTube. */
+export const showsVideo = (attrs: Readonly<Record<string, unknown>> | null | undefined): boolean => isVideoType(attrs?.mime) || !!hostedVideoOf(attrs);
 
 /** What the file picker of each kind offers. */
 export const PICK_TYPES = { image: [...IMAGE_TYPES].join(','), video: [...VIDEO_TYPES].join(',') } as const;

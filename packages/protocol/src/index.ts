@@ -35,6 +35,7 @@
  * - `type-package.ts`: type packages (`types pack`, `types install`): the share rules, the installed index, the notice.
  * - `stream.ts`: reading a streamed body: server-sent events and newline-delimited lines.
  * - `pending.ts`: a table of calls waiting for their answer, each ended once (answer, deadline, abort, disconnect).
+ * - `video-links.ts`: links to hosted videos (YouTube, Vimeo, Loom, Google Drive): their ids, players and watch pages.
  * - `errors.ts`: errors on the wire.
  * - `legacy-wire.ts`: the names the wire protocols had before the rename, still accepted from older peers and files.
  *

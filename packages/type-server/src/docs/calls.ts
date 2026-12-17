@@ -1188,6 +1188,7 @@ export function exportMarkdown(store: DocStore, user: DocPerson, tabKey?: string
   const body = tabs.map((tab, index) =>
     blocksToMarkdown(tab.blocks, {
       ...context,
+      stills: true,
       fragment: href => {
         const target = anchors.resolve(href, index);
         const block = target ? (target.block ?? tabs[target.tab]!.blocks[0]) : undefined;

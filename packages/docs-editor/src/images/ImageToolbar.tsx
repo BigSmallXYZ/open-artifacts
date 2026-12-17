@@ -2,9 +2,10 @@
  * The bar over a selected picture: Replace, Crop, Align and its caption for writers, then Comment and React, then a menu
  * to copy or download it, describe it, caption it, size it or remove it.
  */
+import { hostedVideoOf } from '@openartifactsai/docs-core';
 import { useExportAllowed, Card, ChromeButton, ChromeDivider, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu, TipButton } from '@openartifactsai/editor-kit/react';
 import { announce, assertMayExport, saveFile } from '@openartifactsai/editor-kit';
-import { AlignCenter, AlignLeft, AlignRight, Captions, ChevronDown, Copy, Crop, Download, Ellipsis, Expand, ImageUp, Link, Maximize2, Trash2, Type } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Captions, ChevronDown, Copy, Crop, Download, Ellipsis, Expand, ExternalLink, ImageUp, Link, Link2, Maximize2, Trash2, Type } from 'lucide-react';
 import { type FocusEvent, type MouseEvent, type ReactNode, useEffect, useState } from 'react';
 import { editorActions } from '../app/actions.ts';
 import { type SelectionActionKey, useSelectionActions } from '../app/selection-actions.ts';
@@ -16,9 +17,10 @@ import { getDocs } from '../app/store.ts';
 import { mayExportDoc } from '../topbar/export.ts';
 import { type ImageAlign, IMAGE_ALIGNS, canViewLarger, copyImage, deleteImage, downloadImage, findTarget, imageAlignOf, onPicture, openAltText, setImageAlign, setImageSize, startCrop, viewLarger } from './actions.ts';
 import { CAPTION_WORDS, addCaption, captionAction, editCaption, removeCaption } from './captions.ts';
-import { IMAGE_SIZES, isVideoType, sizeOf } from './geometry.ts';
+import { IMAGE_SIZES, showsVideo, sizeOf } from './geometry.ts';
 import { type ImageTarget, getImages, setImages, useImages } from './store.ts';
 import { canAddImages, replaceImage } from './upload.ts';
+import { openVideoLink } from './video-link.ts';
 import type { MediaBox } from './useMediaBox.ts';
 
 /** Height of the bar and its gap to the picture. */
@@ -56,7 +58,8 @@ export function ImageToolbar({ target, box, writable, onMenu }: { target: ImageT
   const node = found?.node ?? null;
   const align = imageAlignOf(node);
   const AlignIcon = ALIGN_ICONS[align];
-  const video = isVideoType(node?.attrs.mime);
+  const video = showsVideo(node?.attrs);
+  const hosted = hostedVideoOf(node?.attrs);
   const caption = writable && found ? captionAction(found.view.state, found.pos) : null;
   const offered = PICTURE_ACTIONS.flatMap(key => {
     const action = actions[key];
@@ -86,7 +89,7 @@ export function ImageToolbar({ target, box, writable, onMenu }: { target: ImageT
     // Once the menu has closed, the keyboard goes back to the picture, unless what was chosen opened a place of its own.
     setTimeout(() => {
       const images = getImages();
-      if (!images.alt && !images.crop && !images.view) findTarget(target)?.view.focus();
+      if (!images.alt && !images.crop && !images.view && !images.link) findTarget(target)?.view.focus();
     });
   };
   const leave = (event: FocusEvent) => {
@@ -101,7 +104,11 @@ export function ImageToolbar({ target, box, writable, onMenu }: { target: ImageT
         }} onBlur={leave} data-image-bar="">
         {writable ? (
           <>
-            {canAddImages() ? (
+            {hosted ? (
+              <TipButton tip="Change video link" aria-label="Change video link" square onClick={() => openVideoLink(target)}>
+                <Link2 className="size-4" strokeWidth={1.75} />
+              </TipButton>
+            ) : canAddImages() ? (
               <TipButton tip={video ? 'Replace video' : 'Replace image'} aria-label={video ? 'Replace video' : 'Replace image'} square onClick={() => void replaceImage(found?.pos ?? target.pos)}>
                 <ImageUp className="size-4" strokeWidth={1.75} />
               </TipButton>
@@ -202,12 +209,18 @@ function PictureMenuItems({ target, writable }: { target: ImageTarget; writable:
   const size = sizeOf(node?.attrs.width);
   const caption = writable && found ? captionAction(found.view.state, found.pos) : null;
   // A video has no picture to copy, crop or describe: its menu sizes, places and removes it.
-  const video = isVideoType(node?.attrs.mime);
+  const video = showsVideo(node?.attrs);
+  const hosted = hostedVideoOf(node?.attrs);
   return (
     <>
       {canViewLarger(node) ? (
         <ChromeMenuItem icon={<Expand className="size-4" />} onSelect={() => viewLarger(target)}>
           View larger
+        </ChromeMenuItem>
+      ) : null}
+      {hosted ? (
+        <ChromeMenuItem icon={<ExternalLink className="size-4" />} onSelect={() => window.open(hosted.url, '_blank', 'noopener,noreferrer')}>
+          Open on YouTube
         </ChromeMenuItem>
       ) : null}
       {video ? null : (
@@ -225,6 +238,11 @@ function PictureMenuItems({ target, writable }: { target: ImageTarget; writable:
       </ChromeMenuItem>
       {writable ? (
         <>
+          {hosted ? (
+            <ChromeMenuItem icon={<Link2 className="size-4" />} onSelect={() => openVideoLink(target)}>
+              Change video link
+            </ChromeMenuItem>
+          ) : null}
           {video ? null : (
             <ChromeMenuItem icon={<Type className="size-4" />} onSelect={() => openAltText(target)}>
               Edit alt text

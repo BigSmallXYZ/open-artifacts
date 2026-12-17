@@ -82,6 +82,9 @@ const SOUND: [string, Record<string, string>][] = [
   ['path', { d: 'M19.4 18.4a9 9 0 0 0 0-12.8' }],
 ];
 
+/** The Play sign of the round button over a video at rest. */
+export const playIcon = (doc: Document): SVGSVGElement => icon(doc, 18, PLAY);
+
 export interface VideoPlayerOptions {
   /** The video's file name, for the controls' labels; empty when it has none. */
   name: string;
@@ -101,7 +104,7 @@ export interface VideoPlayer {
 /** Puts the keyboard on the control a person would use next: Play at rest, else the bar's current control. */
 export function focusPlayer(frame: Element | null): boolean {
   const player = frame?.querySelector<HTMLElement>('.doc-video');
-  const target = player?.querySelector<HTMLElement>(player.dataset.state === 'rest' ? '.doc-video-start' : '.doc-video-bar [tabindex="0"]');
+  const target = player?.querySelector<HTMLElement>(player.dataset.state === 'rest' ? '.doc-video-start' : '.doc-video-bar [tabindex="0"], .doc-hosted-frame');
   target?.focus();
   return !!target && target.ownerDocument.activeElement === target;
 }
@@ -127,7 +130,7 @@ export function videoPlayer(doc: Document, video: HTMLVideoElement, options: Vid
     return made;
   };
   const start = button('doc-video-start');
-  start.append(icon(doc, 18, PLAY));
+  start.append(playIcon(doc));
   const bar = doc.createElement('span');
   bar.className = 'doc-video-bar';
   bar.setAttribute('role', 'toolbar');

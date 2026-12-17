@@ -15,7 +15,7 @@ import { clearRange, insertDate, insertDropdownChip } from './chips.ts';
 import { isoDate, today } from './dates.ts';
 import { dropdownFromTemplate } from './dropdown-calls.ts';
 import { DROPDOWN_TEMPLATES } from './dropdown-model.ts';
-import { canPickImage, chooseImage } from './image.ts';
+import { askVideoLink, canPickImage, chooseImage } from './image.ts';
 import { languagesFor } from './languages.ts';
 import { type InsertIcon, type MenuOption, type Range, openPicker } from './plugin.ts';
 
@@ -142,6 +142,17 @@ const BASE_ITEMS: readonly SlashItem[] = [
     },
   },
   {
+    id: 'video-link',
+    label: 'Embed a video link',
+    icon: 'videoLink',
+    keywords: 'embed video link youtube youtu.be url',
+    when: place => place.canPickImage,
+    run(view, range) {
+      clearRange(view, range);
+      askVideoLink();
+    },
+  },
+  {
     id: 'bullet-list',
     label: 'Bulleted list',
     icon: 'bullet',
@@ -215,7 +226,7 @@ const BASE_ITEMS: readonly SlashItem[] = [
 const FEATURED = ['h1', 'h2', 'h3', 'table', 'dropdown'];
 
 /** The menu's items in order: the featured ones, then the rest by label. */
-/** The Media menu's rows: each opens the picker for its own kind of file. */
+/** The Media menu's own rows: each opens the picker for its own kind of file. */
 export const MEDIA_PICKS: readonly SlashItem[] = (['image', 'video'] as const).map(kind => ({
   id: kind,
   label: kind === 'image' ? 'Image…' : 'Video…',

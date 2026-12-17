@@ -9,9 +9,10 @@ import { useEditor } from '../editor/format.ts';
 import { canViewLarger, openPictureMenu, pictureTarget, viewLarger } from './actions.ts';
 import { pagePoint } from '../tables/store.ts';
 import type { ImageTarget } from './store.ts';
-import { IMAGE_TYPES, isVideoType, VIDEO_TYPES } from './geometry.ts';
+import { IMAGE_TYPES, showsVideo, VIDEO_TYPES } from './geometry.ts';
 import { pendingPlugin } from './pending.ts';
 import { addImageFiles, canAddImages, filesOf } from './upload.ts';
+import { videoLinkPlugin } from './video-link.ts';
 import { focusPlayer } from './video-player.ts';
 
 /** True when pasted HTML says more than the picture beside it (an office app puts both on the clipboard). */
@@ -57,7 +58,7 @@ function enterBarPlugin(): Plugin {
         const { selection } = view.state;
         if (!(selection instanceof NodeSelection) || selection.node.type.name !== 'media') return;
         if (previous.selection instanceof NodeSelection && previous.selection.from === selection.from) return;
-        announce(isVideoType(selection.node.attrs.mime) ? MEDIA_SELECTED.video : MEDIA_SELECTED.image);
+        announce(showsVideo(selection.node.attrs) ? MEDIA_SELECTED.video : MEDIA_SELECTED.image);
       },
     }),
     props: {
@@ -65,7 +66,7 @@ function enterBarPlugin(): Plugin {
         if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return false;
         const { selection } = view.state;
         if (!(selection instanceof NodeSelection) || selection.node.type.name !== 'media') return false;
-        if (isVideoType(selection.node.attrs.mime) && focusPlayer(view.nodeDOM(selection.from) as Element | null)) {
+        if (showsVideo(selection.node.attrs) && focusPlayer(view.nodeDOM(selection.from) as Element | null)) {
           event.preventDefault();
           return true;
         }
@@ -113,5 +114,5 @@ function pictureClicksPlugin(): Plugin {
 }
 
 export function imagePlugins(): Plugin[] {
-  return [pendingPlugin(), filesPlugin(), enterBarPlugin(), pictureClicksPlugin()];
+  return [pendingPlugin(), filesPlugin(), videoLinkPlugin(), enterBarPlugin(), pictureClicksPlugin()];
 }

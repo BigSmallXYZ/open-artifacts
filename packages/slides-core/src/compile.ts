@@ -45,7 +45,6 @@ import {
   nodeText,
   labelProperty,
   TRANSITIONS,
-  VIDEO_PROVIDERS,
   emptySlide,
   isPinned,
   type BoxNode,
@@ -86,7 +85,7 @@ import {
 import { badLanguageMessage, canonicalLanguageTag, LANG_PLACE_MESSAGE, textDirection } from './language.ts';
 import { connectorBend, parseTarget } from './connectors.ts';
 import { countMarks, isSafeHref, normalizeRuns, runsLength } from './text.ts';
-import { normalizeVideoLink, normalizeVideoStart } from './video.ts';
+import { normalizeVideoLink, normalizeVideoStart, VIDEO_PROVIDERS } from './video.ts';
 
 /** Severity of a diagnostic. */
 export type DiagnosticLevel = 'error' | 'warning' | 'note' | 'unsupported' | 'lint';

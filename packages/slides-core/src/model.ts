@@ -15,6 +15,7 @@
  * browser as-is and the serializer only has to order them.
  */
 
+import type { VideoLink } from '@openartifactsai/protocol/video-links';
 import type { CssProperty } from './css/properties.ts';
 import type { IconName } from './icons.ts';
 
@@ -204,19 +205,6 @@ export interface Crop {
   x: number;
   /** object-position y in percent (0–100). */
   y: number;
-}
-
-/** Hosted video providers a clip link may point at. */
-export const VIDEO_PROVIDERS = ['youtube', 'vimeo', 'loom', 'drive'] as const;
-export type VideoProvider = (typeof VIDEO_PROVIDERS)[number];
-
-/** A link to a clip hosted elsewhere (`data-video-<provider>="<id>"`). */
-export interface VideoLink {
-  provider: VideoProvider;
-  /** The provider's video id (with `/key` where the provider has one). */
-  id: string;
-  /** Whole seconds to start at (`data-video-at`). */
-  start?: number;
 }
 
 /** A clip played in place of a picture. */

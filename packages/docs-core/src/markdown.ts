@@ -12,6 +12,7 @@ import { type IdSource, textToInline } from './content.ts';
 import { isContents } from './contents.ts';
 import { embedText, type ExportSource } from './export-source.ts';
 import { footnoteAtomKey, footnoteKeyFrom, footnoteNumbers, noteKeyOf } from './footnotes.ts';
+import { hostedVideoAttrs, hostedVideoOf, videoStills, youtubeLinkOf } from './hosted-video.ts';
 import { type Atom, type Block, footnoteKeyOf, type Inline, type Marks, isAtom, newBlock, textColorOf } from './model.ts';
 
 export type Chip = Record<string, unknown> & { type: string };
@@ -598,7 +599,7 @@ class InlineParser {
         const link = parseLink(text, ch === '!' ? index + 1 : index);
         if (link) {
           flush();
-          const attrs = ch === '!' ? this.imageAttrs(link.label, link.href) : null;
+          const attrs = ch === '!' ? this.imageAttrs(link.label, link.href) : linkedStill(link.label, link.href);
           if (attrs) this.out.push({ id: this.ids.take(), atom: 'media', attrs, ...(marks ? { marks: { ...marks } } : {}) });
           // A picture nothing can be shown for keeps what it said and where it was.
           else this.run(link.label || (ch === '!' ? link.href : ''), { ...(marks ?? {}), link: link.href });
@@ -672,13 +673,13 @@ class InlineParser {
     flush();
   }
 
-  /** The attrs of the `media` atom `![alt](src)` makes: the doc's own image by its `blob/<id>`, or what the reader makes of it. */
+  /** The attrs of the `media` atom `![alt](src)` makes: the doc's own image by its `blob/<id>`, a YouTube video by its link, or what the reader makes of it. */
   private imageAttrs(alt: string, src: string): Record<string, unknown> | null {
     if (BLOB_REF.test(src)) {
       const mime = this.context.mediaType?.(src);
       return { blob: src, ...(alt ? { alt } : {}), ...(mime ? { mime } : {}) };
     }
-    return this.context.image?.(alt, src) ?? null;
+    return hostedVideoAttrs(src, unescapeMarkdown(alt)) ?? this.context.image?.(alt, src) ?? null;
   }
 
   private chip(key: string, marks: Marks | undefined): void {
@@ -746,6 +747,18 @@ function parseLink(text: string, open: number): { label: string; href: string; e
   return null;
 }
 
+/**
+ * A YouTube video as a file writes it, its still picture linked to it: the `media` atom that shows the video again.
+ * Null for any other link, a picture that isn't that video's still included.
+ */
+function linkedStill(label: string, href: string): Record<string, unknown> | null {
+  if (!label.startsWith('![')) return null;
+  const video = youtubeLinkOf(href);
+  const picture = video ? parseLink(label, 1) : null;
+  if (!video || !picture || picture.end !== label.length || !videoStills(video.id).includes(picture.href)) return null;
+  return hostedVideoAttrs(video.url, unescapeMarkdown(picture.label));
+}
+
 /** The closing delimiter: same run, not right after whitespace, and (for * and _) not inside a word for _. */
 function findClose(text: string, open: number, delimiter: string): number {
   const after = text[open + delimiter.length];
@@ -803,11 +816,14 @@ export interface ExportContext extends Pick<ExportSource, 'visual'> {
    * tab: a `toc` code block.
    */
   contents?: (block: Block) => string | null;
+  /** For a file: a YouTube video as its still picture linked to it, which any reader of markdown shows. Without it, `![title](its link)`. */
+  stills?: boolean;
   /** The footnotes' numbers by key (footnoteNumbers), worked out once for the whole tab. */
   footnotes?: ReadonlyMap<number, number>;
 }
 
 const escapeMarkdown = (text: string) => text.replace(/([\\`*_[\]<>|~=])/g, '\\$1');
+const unescapeMarkdown = (text: string) => text.replace(/\\([\\`*_[\]<>|~=])/g, '$1');
 
 function inlineToMarkdown(inline: Inline[], context: ExportContext, code = false): string {
   if (code) return inline.map(item => (isAtom(item) ? (item.atom === 'hardBreak' ? '\n' : '') : item.ch)).join('');
@@ -870,8 +886,14 @@ function atomToMarkdown(item: Atom, context: ExportContext): string {
       const index = attrs.index === null || attrs.index === undefined ? -1 : Number(attrs.index);
       return options && index >= 0 ? (options[index] ?? '') : '';
     }
-    case 'media':
+    case 'media': {
+      const video = hostedVideoOf(attrs);
+      if (video) {
+        const title = escapeMarkdown(video.title);
+        return context.stills ? `[![${title}](${videoStills(video.id)[1]})](${video.url})` : `![${title}](${video.url})`;
+      }
       return `![${String(attrs.alt ?? '')}](${String(attrs.blob ?? (typeof attrs.src === 'string' ? attrs.src : attrs.url) ?? '')})`;
+    }
     case 'footnote': {
       const key = footnoteAtomKey(item);
       return key === null ? '' : `[^${context.footnotes?.get(key) ?? key}]`;

@@ -3,6 +3,7 @@
  * turned into model blocks and inline items. Ids are taken from an IdSource in document order: a block's own id first,
  * then its inline items, then its children.
  */
+import { youtubeLinkOf } from './hosted-video.ts';
 import { type Atom, type AtomType, type Block, type BlockType, type Char, type DocState, footnoteKeyOf, type Inline, isAtom, MARK_ORDER, type MarkName, type Marks, CONTAINER_TYPES, sameMarks, TEXT_TYPES, textColorOf, highlightColorOf } from './model.ts';
 import { blockStyleValue, isStyleMark, STYLE_MARKS, styleMarkValue, stylesOf, type StyledBlock } from './styles.ts';
 
@@ -143,6 +144,11 @@ function atomAttrs(type: AtomType, attrs: Json): Record<string, unknown> | undef
       break;
     case 'media':
       for (const [key, value] of Object.entries(attrs)) if (value != null && !['bid', 'id', 'type', 'attrs', 'marks'].includes(key)) out[key] = value;
+      // A YouTube video keeps the address of its page, whichever of its links was given.
+      if (!out.blob) {
+        const video = youtubeLinkOf(out.src);
+        if (video) out.src = video.url;
+      }
       break;
     case 'footnote':
       out.footnote = footnoteKeyOf(attrs.footnote);

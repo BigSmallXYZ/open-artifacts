@@ -6,6 +6,7 @@
  */
 import { DocAnchors, githubSlug, type LinkTarget, uniqueSlugs } from './anchors.ts';
 import { imageInfo, isVideoMime } from './blobs.ts';
+import { hostedVideoLine, hostedVideoOf, type HostedVideo } from './hosted-video.ts';
 import { CONTENTS_PER_FILE, contentsGrouped, contentsOf, isContents } from './contents.ts';
 import { type Atom, type Block, HIGHLIGHT_COLORS, type Inline, isAtom, type Marks, sameMarks, walk } from './model.ts';
 import type { DocFont } from './styles.ts';
@@ -35,6 +36,8 @@ export interface ExportSource {
   names: Record<string, string>;
   /** An image's bytes, by its `blob/<id>`. */
   blob?: (ref: string) => Uint8Array | null;
+  /** A YouTube video's still picture, by the video's id; null when it could not be had. */
+  still?: (id: string) => Uint8Array | null;
   /** The last published drawing, by its node reference. */
   visual?: (ref: string) => RenderedVisual | null;
   /** Tabs a chip can name (`file/<id>`). */
@@ -198,6 +201,8 @@ export function embedText(block: Block, source: Pick<ExportSource, 'visual'>): s
 export const noteEmbed = (notes: ExportNotes) => notes.add('kept_as_text', 'embed snapshot (not drawn here)');
 /** An image whose bytes aren't in the doc's folder. */
 const noteImage = (notes: ExportNotes) => notes.add('kept_as_text', 'image (not available here)');
+/** A YouTube video: a file shows its picture, when there is one, and where to watch it. */
+const noteHosted = (notes: ExportNotes, still: boolean) => notes.add('kept_as_text', still ? 'video (its picture and link)' : 'video (its link)');
 /** A section the agent has not written yet: nothing to print. */
 export const notePending = (notes: ExportNotes) => notes.add('dropped', 'pending section');
 
@@ -278,12 +283,37 @@ function imageOf(item: Atom, source: ExportSource): SegmentImage | null {
   return { bytes, mime: info.mime, alt: String(attrs.alt ?? attrs.name ?? ''), ...(width > 0 && height > 0 ? { width, height } : {}), ...(align ? { align } : {}) };
 }
 
+/** The share of the column each size takes. */
+const SIZE_SHARE: Readonly<Record<string, number>> = { small: 1 / 3, medium: 0.5, large: 0.75 };
+/** How wide a video's picture is in a file when it has the whole column, in CSS pixels. */
+const STILL_WIDTH = 640;
+
+/** A YouTube video's still picture as the file shows it; null without one. */
+function stillOf(video: HostedVideo, item: Atom, source: ExportSource): SegmentImage | null {
+  const bytes = source.still?.(video.id) ?? null;
+  const info = bytes ? imageInfo(bytes) : null;
+  if (!bytes || !info) return null;
+  const width = Math.round(STILL_WIDTH * (SIZE_SHARE[String(item.attrs?.width)] ?? 1));
+  const height = info.width && info.height ? Math.round((width * info.height) / info.width) : Math.round((width * 9) / 16);
+  const align = imageAlignOf(item.attrs?.align);
+  return { bytes, mime: info.mime, alt: video.title, width, height, ...(align ? { align } : {}) };
+}
+
 /** A text block's items as runs: its characters joined by marks, each chip as itself. */
 export function segmentsOf(inline: Inline[], source: ExportSource, notes: ExportNotes): Segment[] {
   const out: Segment[] = [];
   for (const item of inline) {
     if (isAtom(item)) {
       if (item.atom === 'media') {
+        const video = hostedVideoOf(item.attrs);
+        if (video) {
+          const still = stillOf(video, item, source);
+          noteHosted(notes, !!still);
+          const marks = { ...item.marks, link: video.url };
+          if (still) out.push({ text: '', image: still, marks });
+          out.push({ text: `${still ? '\n' : ''}${hostedVideoLine(video)}`, marks });
+          continue;
+        }
         const image = imageOf(item, source);
         if (image) {
           out.push({ text: '', image, ...(item.marks ? { marks: item.marks } : {}) });

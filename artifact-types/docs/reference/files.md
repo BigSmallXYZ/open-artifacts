@@ -18,7 +18,10 @@ The file's pictures come along and are kept in the folder, under `_blobs/`. In t
 blob='blob/<id>' …/>`, and in markdown `![description](blob/<id>)`, which you can move with the text or write again
 elsewhere in the doc. A video the person added in the page (an MP4 or WebM up to 20 MB) is the same `media` with
 `mime='video/mp4'` or `'video/webm'`; `![description](blob/<id>)` of an MP4 or WebM file you uploaded puts in a video
-that plays in the page.
+that plays in the page. A YouTube video has no file: it is `<media src='https://www.youtube.com/watch?v=…' alt='its
+title'/>`, and in markdown `![its title](https://www.youtube.com/watch?v=…)` (any link to one video is read:
+`youtu.be/…`, `/shorts/…`; `&t=90s` starts it there). `[words](<link>)` stays a link, as does a video on another
+site. People add one with **Media → Embed a video link**, or by pasting its link on an empty line.
 
 | Format | Comes across | Stays behind |
 |---|---|---|
@@ -53,7 +56,9 @@ that toolbar, **Zoom → Print** is available when the owner allows printing.
   bytes, pages?, notes?}`. `--out`'s extension also says which; with no `--out` the file goes into the folder's
   `exports/`, named after the doc. Several tabs are one file, each tab on its own page; `--tab` takes one. The
   paper defaults to this computer's region. Pictures go in; links inside the doc jump to their heading or tab. A
-  video can't play in a file: Word, PDF, the print page and plain text show `[video: its file name]` where it stood.
+  video can't play in a file: Word, PDF, the print page and plain text show `[video: its file name]` where it stood. A
+  YouTube video shows its picture, fetched from YouTube for the export, over `▶ its title (youtube.com/watch?v=…)`, both
+  linked to it; with no network, and in plain text, that line alone. Markdown links the picture to the video.
 - Published charts and diagrams appear in HTML, PDF and Word. Word uses SVG and also supplies a PNG for older
   readers when a local browser is available. Markdown and plain text retain the title and caption. Drafts and
   proposed additions stay out. See `reference/charts.md` to inspect a picture before publishing.

@@ -8,6 +8,7 @@
  * the block they start in, labelled by the words. And what marks drawn on the tab hang on: the words they ring, else the
  * block that holds them or best matches them, else the block their middle is in; never bare page.
  */
+import { isVideoMedia } from '@openartifactsai/docs-core';
 import type { AnnotationBox, AnnotationSpace, AnnotationTarget, CommentPlace } from '@openartifactsai/editor-kit';
 import type { Node as PMNode } from 'prosemirror-model';
 import { CellSelection } from 'prosemirror-tables';
@@ -129,7 +130,7 @@ function kindOf(node: PMNode): string {
       let kind = 'picture';
       node.descendants(child => {
         if (child.type.name === 'embed') kind = 'chart';
-        else if (child.type.name === 'media' && child.attrs.kind === 'video') kind = 'video';
+        else if (child.type.name === 'media' && isVideoMedia(child.attrs)) kind = 'video';
         return kind === 'picture';
       });
       return kind;

@@ -32,8 +32,8 @@ function fontCss(): Promise<string> {
 
 /** Why a block cannot be drawn from the page, or `null` when it can. */
 export function undrawable(element: Element): string | null {
-  if (element.querySelector('iframe, object, embed')) return 'An embedded page cannot be drawn into the picture.';
-  if (element.querySelector('video')) return 'A video cannot be drawn into the picture.';
+  if (element.querySelector('iframe:not(.doc-hosted-frame), object, embed')) return 'An embedded page cannot be drawn into the picture.';
+  if (element.querySelector('video, .doc-hosted')) return 'A video cannot be drawn into the picture.';
   for (const canvas of element.querySelectorAll('canvas')) {
     try {
       canvas.toDataURL('image/png');

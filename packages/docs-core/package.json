@@ -8,7 +8,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@openartifactsai/live-store": "0.31.0"
+    "@openartifactsai/live-store": "0.31.0",
+    "@openartifactsai/protocol": "0.31.0"
   },
   "license": "Apache-2.0"
 }

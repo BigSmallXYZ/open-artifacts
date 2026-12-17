@@ -9,6 +9,7 @@ import { publishedVisuals } from './export-visuals.ts';
 import { type DocPerson, exportMarkdown } from './calls.ts';
 import { DOCX_MIME, renderDocx } from './docx.ts';
 import { printHtml, renderPdf } from './print.ts';
+import { stillsOf } from './stills.ts';
 import { plainTextFile } from './text.ts';
 import { type DocStore, StoreError } from './store.ts';
 
@@ -98,6 +99,8 @@ export async function exportFile(store: DocStore, person: DocPerson, request: Ex
   // Plain text numbers its own footnotes, `[n]`, rather than raising digits as a page does.
   if (format === 'text') return done(Buffer.from(plainTextFile(sourceOf(store, person, tabId, request.paper ?? defaultPaper(), title, false)), 'utf8'), []);
   const source = sourceOf(store, person, tabId, request.paper ?? defaultPaper(), title);
+  const stills = await stillsOf(source.tabs);
+  source.still = id => stills.get(id) ?? null;
   if (format === 'html') {
     const notes = new ExportNotes();
     const html = printHtml(source, notes);

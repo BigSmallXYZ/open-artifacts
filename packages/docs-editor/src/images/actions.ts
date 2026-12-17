@@ -1,5 +1,5 @@
 /** What the picture tools do to the picture they were opened on: size, alt text, copy, delete, resize and crop. */
-import { blobRef } from '@openartifactsai/docs-core';
+import { blobRef, hostedVideoOf } from '@openartifactsai/docs-core';
 import { announce } from '@openartifactsai/editor-kit';
 import { closeHistory, redoDepth } from 'prosemirror-history';
 import { toast } from '@openartifactsai/ui';
@@ -10,17 +10,20 @@ import { selectedMedia } from '../editor/commands.ts';
 import { currentView, useEditor } from '../editor/format.ts';
 import { cropOf, mediaSrc } from '../editor/node-views.ts';
 import { schema } from '../editor/schema.ts';
-import { ALT_MAX, type CropRect, FULL_CROP, type ImageSize, cleanAlt, imageFileName, isVideoType, pixelDims, sameCrop, sizeLabel, storedCrop, storedDims, widthAfterCrop } from './geometry.ts';
+import { ALT_MAX, type CropRect, FULL_CROP, type ImageSize, cleanAlt, imageFileName, pixelDims, sameCrop, showsVideo, sizeLabel, storedCrop, storedDims, widthAfterCrop } from './geometry.ts';
 import { type ImageTarget, getImages, setImages } from './store.ts';
 import { upload } from './upload.ts';
 import { suggestingNow } from '../suggest/mode.ts';
 import { REMOVAL_SAID } from './removed-said.ts';
 
+/** What tells a picture or video from the others: its stored file, or the page of one on YouTube. */
+const identityOf = (node: PMNode): unknown => node.attrs.blob ?? hostedVideoOf(node.attrs)?.url ?? null;
+
 /** The picture selected in the tab shown. */
 export function selectedTarget(): ImageTarget | null {
   const { state, tab } = useEditor.getState();
   const found = state && tab ? selectedMedia(state) : null;
-  return found && tab ? { tab, pos: found.pos, blob: found.node.attrs.blob } : null;
+  return found && tab ? { tab, pos: found.pos, blob: identityOf(found.node) } : null;
 }
 
 /**
@@ -31,7 +34,7 @@ export function findTarget(target: ImageTarget): { view: EditorView; node: PMNod
   const view = currentView();
   if (!view || view.isDestroyed || useEditor.getState().tab !== target.tab || !target.blob) return null;
   const { doc, selection } = view.state;
-  const matches = (node: PMNode | null | undefined) => node?.type === schema.nodes.media && node.attrs.blob === target.blob;
+  const matches = (node: PMNode | null | undefined) => node?.type === schema.nodes.media && identityOf(node) === target.blob;
   const there = target.pos >= 0 && target.pos < doc.content.size ? doc.nodeAt(target.pos) : null;
   if (there && matches(there)) return { view, node: there, pos: target.pos };
   if (selection instanceof NodeSelection && matches(selection.node)) return { view, node: selection.node, pos: selection.from };
@@ -118,7 +121,7 @@ export function deleteImage(target: ImageTarget): void {
   tr.setSelection(Selection.near(tr.doc.resolve(Math.min(pos, tr.doc.content.size))));
   view.dispatch(tr.scrollIntoView().setMeta(REMOVAL_SAID, true));
   view.focus();
-  announce(isVideoType(node.attrs.mime) ? 'Video removed' : 'Image removed');
+  announce(showsVideo(node.attrs) ? 'Video removed' : 'Image removed');
 }
 
 export function openAltText(target: ImageTarget): void {
@@ -284,7 +287,7 @@ export function pictureTarget(view: EditorView, tab: string, element: HTMLElemen
   }
   for (const at of [pos, pos - 1]) {
     const node = at >= 0 ? view.state.doc.nodeAt(at) : null;
-    if (node?.type === schema.nodes.media && view.nodeDOM(at) === element) return { tab, pos: at, blob: node.attrs.blob };
+    if (node?.type === schema.nodes.media && view.nodeDOM(at) === element) return { tab, pos: at, blob: identityOf(node) };
   }
   return null;
 }
@@ -303,7 +306,7 @@ const VIEW_FAILED = 'Couldn’t open the image. Try again.';
 
 /** Whether the picture can be shown larger: it has an address to show. */
 export function canViewLarger(node: PMNode | null | undefined): boolean {
-  return !!node && node.type === schema.nodes.media && !!mediaSrc(node.attrs) && !isVideoType(node.attrs.mime);
+  return !!node && node.type === schema.nodes.media && !!mediaSrc(node.attrs) && !showsVideo(node.attrs);
 }
 
 /** Shows the picture on its own, at its crop, over the page. */

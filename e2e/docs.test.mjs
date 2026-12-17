@@ -3555,7 +3555,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       const page = await browser.load(url, { ready: textIn('The clip goes here.'), ignore: [/\/favicon\.ico$/] });
       // The foot bar's Media menu opens a picker for each kind.
       await clickInEditor(page, `document.querySelector('[data-testid="doc-foot-media"]')`);
-      assert.ok(await page.waitFor(`[...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent.trim()).join('|') === 'Image…|Video…'`, 5000), 'the Media menu does not offer Image… and Video…');
+      assert.ok(await page.waitFor(`[...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent.trim()).join('|') === 'Image…|Video…|Embed a video link'`, 5000), 'the Media menu does not offer its three rows');
       await page.press('Escape');
       assert.ok((await page.evaluateAll(paste([['talk.mov', 'video/quicktime', 'AAAA']]))).includes(true), 'could not paste');
       assert.ok(await page.waitFor(`document.body.textContent.includes('“talk.mov” isn’t a supported file type. Use a PNG, JPEG, GIF, or WebP image, or an MP4 or WebM video.')`, 5000), 'the movie was not refused by name');
@@ -3580,6 +3580,90 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await page.close?.();
       const again = await browser.load(url, { ready: textIn('The clip goes here.'), ignore: [/\/favicon\.ico$/] });
       assert.ok(await again.waitFor(`document.querySelector('.doc-media video')?.videoWidth === 320`, 15000), 'the video is not a video after a reload');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
+  it('a YouTube video goes in by its link from the Media menu or pasted on an empty line, and plays in YouTube’s player', T, async () => {
+    const root = path.join(tmpDir('docs-youtube'), 'talks');
+    const source = path.join(tmpDir('docs-youtube-src'), 'talks.md');
+    fs.writeFileSync(source, '# Talks\n\nFirst line.\n');
+    const tab = (await ctx.cli.json(['create', root, '--markdown', source, '--name', 'Talks'])).lids.f;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    // YouTube's pictures, answers and player may not be reachable here, and none is needed.
+    const ignore = [/\/favicon\.ico$/, /ytimg\.com/, /youtube(-nocookie)?\.com/];
+    const caretAfter = words => `(() => {
+      const p = [...document.querySelectorAll('.doc-text p')].find(each => each.textContent === ${JSON.stringify(words)});
+      p.closest('[contenteditable]').focus();
+      getSelection().collapse(p.firstChild, p.firstChild.data.length);
+      return true;
+    })()`;
+    const field = `document.querySelector('[role="dialog"] input[aria-label="Video link"]')`;
+    const videos = `[...document.querySelectorAll('.doc-media[data-kind="video"] .doc-hosted')]`;
+    const markdown = async () => (await ctx.cli.run(['export', root, '--tab', tab])).stdout;
+    try {
+      const page = await browser.load(url, { ready: textIn('First line.'), ignore });
+      await inEditor(page, `(() => {
+        const real = window.fetch;
+        window.asked = [];
+        window.fetch = (input, init) => {
+          const address = new URL(String(input?.url ?? input), location.href);
+          if (address.host !== 'www.youtube.com') return real(input, init);
+          const id = new URL(address.searchParams.get('url')).searchParams.get('v');
+          window.asked.push(id);
+          if (id === 'privateAAAA') return Promise.resolve(new Response('', { status: 403 }));
+          return Promise.resolve(Response.json({ title: 'Talk ' + id }));
+        };
+        return true;
+      })()`);
+      await inEditor(page, caretAfter('First line.'));
+      await page.press('Enter');
+      await clickInEditor(page, `document.querySelector('[data-testid="doc-foot-media"]')`);
+      await clickInEditor(page, `[...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === 'Embed a video link')`);
+      assert.ok(await page.waitFor(`document.activeElement === ${field}`, 5000), 'the link field did not open with the keyboard');
+      await page.type('https://vimeo.com/76979871');
+      await page.press('Enter');
+      assert.ok(await page.waitFor(`document.querySelector('[role="dialog"]')?.textContent.includes('No video added. Try again with the share link of a single video on YouTube.')`, 5000), 'another site’s link was not refused');
+      // A refused link is selected, so typing replaces it.
+      await page.type('https://youtu.be/privateAAAA');
+      await page.press('Enter');
+      assert.ok(await page.waitFor(`document.querySelector('[role="dialog"]')?.textContent.includes('This video is private')`, 5000), 'a private video was not refused');
+      await page.type('https://youtu.be/jNQXAC9IVRw?t=5');
+      await page.press('Enter');
+      assert.ok(await page.waitFor(`!document.querySelector('[role="dialog"]') && ${videos}.length === 1`, 5000), 'the video did not go in');
+      assert.ok(await until(async () => (await markdown()).includes('](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=5s)'), 10000), `the video was not saved: ${await markdown()}`);
+
+      // Pasted on an empty line, a link becomes its video; Undo brings the link back.
+      await page.press('Enter');
+      assert.ok(await inEditor(page, `(() => {
+        const data = new DataTransfer();
+        data.setData('text/plain', 'https://www.youtube.com/watch?v=aqz-KE-bpKQ');
+        document.querySelector('.doc-text').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+        return true;
+      })()`));
+      assert.ok(await page.waitFor(`${videos}.length === 2`, 5000), 'the pasted link did not become a video');
+      await page.press('z', process.platform === 'darwin' ? { meta: true, commands: ['undo'] } : { ctrl: true });
+      assert.ok(await page.waitFor(`${videos}.length === 1 && !!document.querySelector('.doc-text a[href="https://www.youtube.com/watch?v=aqz-KE-bpKQ"]')`, 5000), 'Undo did not bring the link back');
+
+      // Nothing of the player is loaded until Play, and then only from the address that keeps no cookies.
+      assert.equal(await inEditor(page, `document.querySelector('.doc-text')?.querySelectorAll('iframe').length`), 0);
+      await clickInEditor(page, `document.querySelector('.doc-hosted .doc-video-start[aria-label="Play video: Talk jNQXAC9IVRw"]')`);
+      const frame = await inEditor(page, `(() => {
+        const frame = document.querySelector('.doc-hosted iframe');
+        const address = new URL(frame.src);
+        return { at: address.origin + address.pathname, start: address.searchParams.get('start'), sandbox: frame.getAttribute('sandbox'), title: frame.title };
+      })()`);
+      assert.deepEqual(frame, {
+        at: 'https://www.youtube-nocookie.com/embed/jNQXAC9IVRw', start: '5',
+        sandbox: 'allow-scripts allow-same-origin allow-presentation allow-popups', title: 'Talk jNQXAC9IVRw (YouTube player)',
+      });
+      await page.close?.();
+      const again = await browser.load(url, { ready: textIn('First line.'), ignore });
+      assert.ok(await again.waitFor(`${videos}.length === 1 && ${videos}[0].dataset.state === 'rest'`, 10000), 'the video is not there after a reload');
       assert.deepEqual(page.problems, []);
     } finally {
       await browser.close();

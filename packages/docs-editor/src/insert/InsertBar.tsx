@@ -21,7 +21,7 @@ import { MEDIA_PICKS, ORDERED_ITEMS, type SlashItem, fitsPlace, slashPlace } fro
 const itemById = (id: string) => [...MEDIA_PICKS, ...ORDERED_ITEMS].find(item => item.id === id)!;
 
 /** What each menu offers, in its order and groups. */
-const MEDIA = [['image', 'video']];
+const MEDIA = [['image', 'video', 'video-link']];
 const LISTS = [['bullet-list', 'ordered-list', 'checkbox', 'toggle']];
 const BLOCKS = [['quote', 'code', 'divider', 'toc'], ['dropdown', 'date', 'footnote']];
 
@@ -42,7 +42,7 @@ function useFitting(groups: readonly (readonly string[])[], canImage: boolean): 
   const state = useEditor(hold => hold.state);
   const place = state ? slashPlace(state) : { inTable: false, inQuoteOrItem: false, canPickImage: false, canFootnote: false };
   return groups
-    .map(ids => ids.filter(id => (id !== 'image' && id !== 'video') || canImage).map(itemById).filter(item => fitsPlace(item, place)))
+    .map(ids => ids.filter(id => !MEDIA[0]!.includes(id) || canImage).map(itemById).filter(item => fitsPlace(item, place)))
     .filter(group => group.length > 0);
 }
 

@@ -5,7 +5,7 @@
 import { announce } from '@openartifactsai/editor-kit';
 import type { Node as PMNode } from 'prosemirror-model';
 import { Plugin, PluginKey, type Transaction } from 'prosemirror-state';
-import { isVideoType } from './geometry.ts';
+import { showsVideo } from './geometry.ts';
 
 const key = new PluginKey<string[]>('removed-said');
 
@@ -16,8 +16,8 @@ export const REMOVAL_SAID = 'removalSaid';
 export function removedWords(node: PMNode): string | null {
   if (node.type.name === 'embed') return 'Widget deleted';
   if (node.type.name !== 'media') return null;
+  if (showsVideo(node.attrs)) return 'Video removed';
   const mime = typeof node.attrs.mime === 'string' ? node.attrs.mime : '';
-  if (isVideoType(mime)) return 'Video removed';
   return !mime || mime.startsWith('image/') ? 'Image removed' : 'File removed';
 }
 

@@ -1,11 +1,13 @@
 /** How the editor draws what plain DOM can't: check boxes, chips, pictures and blocks still being written. */
-import { type ChipLookup, chipText, shownDate, tabOfRef } from '@openartifactsai/docs-core';
+import { type ChipLookup, chipText, hostedVideoOf, shownDate, tabOfRef } from '@openartifactsai/docs-core';
+import { toast } from '@openartifactsai/ui';
 import type { Node as PMNode } from 'prosemirror-model';
 import { NodeSelection } from 'prosemirror-state';
 import type { EditorView, NodeView, NodeViewConstructor } from 'prosemirror-view';
 import { nameOfPerson, usePeopleNames } from '../app/people.ts';
 import { getDocs, useDocs } from '../app/store.ts';
 import { isVideoType, storedDims } from '../images/geometry.ts';
+import { type HostedPlayer, hostedPlayer, type PlayFailure } from '../images/hosted-player.ts';
 import { playerTakes, type VideoPlayer, videoPlayer } from '../images/video-player.ts';
 import { schema } from './schema.ts';
 
@@ -120,12 +122,25 @@ export function cropOf(value: unknown): Crop | null {
   return crop.w > 0 && crop.h > 0 && crop.w <= 1 && crop.h <= 1 && (crop.w < 1 || crop.h < 1) ? crop : null;
 }
 
+/** What is said when a YouTube video did not play. */
+const PLAY_FAILED: Record<PlayFailure, string> = {
+  refused: 'This video can’t play here. Open it on YouTube.',
+  silent: 'This video isn’t loading. Try again, or open it on YouTube.',
+  offline: 'You’re offline. Play this video once you’re back online.',
+};
+
+function sayPlayFailed(why: PlayFailure, url: string): void {
+  const open = why === 'offline' ? {} : { actionProps: { children: 'Open on YouTube', onClick: () => window.open(url, '_blank', 'noopener,noreferrer') } };
+  toast.add({ title: PLAY_FAILED[why], type: 'error', ...open });
+}
+
 class MediaView implements NodeView {
   dom: HTMLElement;
-  /** The picture, or the video when the stored file is one. */
-  private shown: HTMLImageElement | HTMLVideoElement;
+  /** The picture, the video when the stored file is one, or a YouTube video's frame. */
+  private shown: HTMLElement;
   /** The video's own controls, around it. */
   private player: VideoPlayer | null = null;
+  private hosted: HostedPlayer | null = null;
   private node: PMNode;
   private readonly view: EditorView;
   private readonly getPos: () => number | undefined;
@@ -136,14 +151,28 @@ class MediaView implements NodeView {
     this.getPos = getPos;
     this.dom = document.createElement('span');
     this.dom.className = 'doc-media';
-    this.shown = this.make(isVideoType(node.attrs.mime));
+    this.shown = this.make();
     this.dom.append(this.player?.dom ?? this.shown);
     this.draw();
   }
 
-  private make(video: boolean): HTMLImageElement | HTMLVideoElement {
+  /** Gives the keyboard back to the page, with the video selected. */
+  private readonly leave = () => {
+    const at = this.getPos();
+    const { state } = this.view;
+    if (at !== undefined) this.view.dispatch(state.tr.setSelection(new NodeSelection(state.doc.resolve(at))));
+    this.view.focus();
+  };
+
+  private make(): HTMLElement {
     this.player = null;
-    if (!video) {
+    this.hosted?.destroy();
+    this.hosted = null;
+    if (hostedVideoOf(this.node.attrs)) {
+      this.hosted = hostedPlayer(document, { editable: () => this.view.editable, leave: this.leave, failed: (why, video) => sayPlayFailed(why, video.url) });
+      return this.hosted.dom;
+    }
+    if (!isVideoType(this.node.attrs.mime)) {
       const img = document.createElement('img');
       img.draggable = false;
       return img;
@@ -155,26 +184,23 @@ class MediaView implements NodeView {
     this.player = videoPlayer(document, element, {
       name: typeof this.node.attrs.name === 'string' ? this.node.attrs.name : '',
       editable: () => this.view.editable,
-      leave: () => {
-        const at = this.getPos();
-        const { state } = this.view;
-        if (at !== undefined) this.view.dispatch(state.tr.setSelection(new NodeSelection(state.doc.resolve(at))));
-        this.view.focus();
-      },
+      leave: this.leave,
     });
     return element;
   }
 
   private draw(): void {
     const { attrs } = this.node;
-    const video = isVideoType(attrs.mime);
-    if (video !== this.shown instanceof HTMLVideoElement) {
+    const hosted = hostedVideoOf(attrs);
+    const video = !!hosted || isVideoType(attrs.mime);
+    if (!!hosted !== !!this.hosted || (video && !hosted) !== !!this.player) {
       const was = this.player?.dom ?? this.shown;
-      const next = this.make(video);
+      const next = this.make();
       was.replaceWith(this.player?.dom ?? next);
       this.shown = next;
     }
     this.dom.dataset.kind = video ? 'video' : 'image';
+    this.dom.classList.toggle('doc-media-hosted', !!hosted);
     const dims = video ? null : storedDims(attrs.dims);
     const crop = video ? null : cropOf(attrs.crop);
     if (this.shown instanceof HTMLImageElement) {
@@ -183,8 +209,11 @@ class MediaView implements NodeView {
       this.shown.style.aspectRatio = dims && !crop ? `auto ${dims.w} / ${dims.h}` : '';
       this.shown.alt = (attrs.alt as string | null) ?? '';
     } else this.player?.rename(typeof attrs.name === 'string' ? attrs.name : '');
-    const src = mediaSrc(attrs);
-    if (this.shown.getAttribute('src') !== src) this.shown.src = src;
+    if (hosted) this.hosted?.show(hosted);
+    else {
+      const src = mediaSrc(attrs);
+      if (this.shown.getAttribute('src') !== src) this.shown.setAttribute('src', src);
+    }
     const width = attrs.width as string | number | null;
     this.dom.dataset.size = typeof width === 'string' ? width : '';
     const align = attrs.align as string | null;
@@ -222,6 +251,10 @@ class MediaView implements NodeView {
 
   deselectNode(): void {
     this.dom.classList.remove('doc-selected');
+  }
+
+  destroy(): void {
+    this.hosted?.destroy();
   }
 }
 

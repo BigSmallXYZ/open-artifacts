@@ -96,7 +96,7 @@ function viewOf(tab: string): EditorView | null {
 }
 
 /** Makes the selection a place inline content can go, adding an empty paragraph when it is on a block, and returns it. */
-function inlinePlace(tr: Transaction): number {
+export function inlinePlace(tr: Transaction): number {
   if (!tr.selection.empty) tr.deleteSelection();
   const { $from } = tr.selection;
   if ($from.parent.inlineContent && $from.parent.type !== nodes.codeBlock) return $from.pos;
@@ -109,7 +109,7 @@ function inlinePlace(tr: Transaction): number {
 }
 
 /** Puts a picture in at `pos`: inline where text can go, else in a paragraph of its own after the block there. */
-function insertMediaAt(tr: Transaction, pos: number, node: PMNode): void {
+export function insertMediaAt(tr: Transaction, pos: number, node: PMNode): void {
   const $pos = tr.doc.resolve(Math.min(pos, tr.doc.content.size));
   if ($pos.parent.inlineContent && $pos.parent.type !== nodes.codeBlock) {
     tr.insert($pos.pos, node);

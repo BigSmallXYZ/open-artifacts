@@ -8,12 +8,20 @@ import { create } from 'zustand';
 /** Puts the chosen picture files in at the view's caret. */
 export type ImagePicker = (files: File[], view: EditorView) => void;
 
-const useImagePickerStore = create<{ picker: ImagePicker | null }>(() => ({ picker: null }));
+const useImagePickerStore = create<{ picker: ImagePicker | null; videoLink: (() => void) | null }>(() => ({ picker: null, videoLink: null }));
 
 /** Sets (or, with null, clears) what the Image item hands its chosen files to. */
 export function setImagePicker(picker: ImagePicker | null): void {
   useImagePickerStore.setState({ picker });
 }
+
+/** Sets (or, with null, clears) what opens the dialog that adds a video by its link. */
+export function setVideoLinkOpener(open: (() => void) | null): void {
+  useImagePickerStore.setState({ videoLink: open });
+}
+
+/** Asks for a video's link; the video goes in at the caret. */
+export const askVideoLink = (): void => useImagePickerStore.getState().videoLink?.();
 
 export const canPickImage = (): boolean => useImagePickerStore.getState().picker !== null;
 

@@ -789,6 +789,14 @@
   margin-inline-start: auto;
 }
 
+/* A YouTube video has the line to itself, as wide as the column until it is given a size. */
+.doc-text .doc-media-hosted {
+  display: block;
+}
+.doc-text .doc-media-hosted[data-size=""] {
+  width: 100%;
+}
+
 .doc-text .doc-media[data-size="small"] {
   width: 33.333%;
 }

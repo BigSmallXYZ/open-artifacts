@@ -42,6 +42,7 @@ export type InsertIcon =
   | 'divider'
   | 'image'
   | 'video'
+  | 'videoLink'
   | 'ordered'
   | 'quote'
   | 'toggle'

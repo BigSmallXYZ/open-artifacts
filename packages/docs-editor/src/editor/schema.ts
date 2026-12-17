@@ -4,7 +4,7 @@
  * `suggestIns` / `suggestDel` / `suggestFormat` mark.
  */
 import { type DOMOutputSpec, type Mark, type Node as PMNode, type NodeSpec, type MarkSpec, Schema } from 'prosemirror-model';
-import { DEVICE_FONTS, type DocFont, footnoteKeyOf, isDeviceFont, isDocFont, isFontSize, PARAGRAPH_STYLES, type ParagraphStyle, readFormatChanges, storedBlockStyle, TABLE_STYLES } from '@openartifactsai/docs-core';
+import { DEVICE_FONTS, type DocFont, footnoteKeyOf, hostedVideoAttrs, hostedVideoOf, isDeviceFont, isDocFont, isFontSize, PARAGRAPH_STYLES, type ParagraphStyle, readFormatChanges, storedBlockStyle, TABLE_STYLES, videoStills } from '@openartifactsai/docs-core';
 import { isAllowedHref, normalizeHref } from '../selbar/link-url.ts';
 import type { EditorView } from 'prosemirror-view';
 import { MEDIA_ATTRS } from '../sync/page.ts';
@@ -287,6 +287,11 @@ const nodes: Record<string, NodeSpec> = {
     draggable: true,
     attrs: Object.fromEntries(MEDIA_ATTRS.map(key => [key, { default: null }])),
     parseDOM: [
+      // A YouTube video copied here, or YouTube's player in a page copied from elsewhere.
+      {
+        tag: 'img[data-video],iframe[src]',
+        getAttrs: dom => hostedVideoAttrs(dom.getAttribute('data-video') ?? dom.getAttribute('src') ?? '', dom.getAttribute('alt') ?? '') ?? false,
+      },
       {
         tag: 'img[src]',
         getAttrs: dom => {
@@ -296,7 +301,11 @@ const nodes: Record<string, NodeSpec> = {
         },
       },
     ],
-    toDOM: (node): DOMOutputSpec => ['img', { src: node.attrs.src ?? '', alt: node.attrs.alt ?? '', 'data-blob': node.attrs.blob ?? '' }],
+    toDOM: (node): DOMOutputSpec => {
+      const video = hostedVideoOf(node.attrs);
+      if (video) return ['img', { src: videoStills(video.id)[1], alt: video.title, 'data-video': video.url }];
+      return ['img', { src: node.attrs.src ?? '', alt: node.attrs.alt ?? '', 'data-blob': node.attrs.blob ?? '' }];
+    },
   },
 };
 
