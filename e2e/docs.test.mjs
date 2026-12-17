@@ -2014,6 +2014,74 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
+  it('a chart keeps its width and scrolls sideways on a phone, and Full page width lays it across the page', T, async () => {
+    const root = path.join(tmpDir('docs-wide-widget'), 'wide');
+    const widget = (id, tab, visual) => ({ verb: 'create', object: 'node', engine: 'widget', $lid: id, payload: { parent: { object: 'file', id: tab }, visual } });
+    const chart = {
+      definition: { kind: 'chart', source: 'rows', title: 'Review hours', axes: { x: [{ type: 'band', column: 'team' }] }, marks: [{ type: 'bar', y: 'hours' }] },
+      sources: { rows: { kind: 'data', data: [{ team: 'East', hours: 12 }, { team: 'West', hours: 8 }] } },
+    };
+    const birth = { name: 'Wide', batch: [widget('hours', '$lid:f', chart)], doc: { markdown: '# Wide\n\nAbove the chart.\n\n<?oa block hours?>\n\nBelow the chart.', blocks: { hours: { type: 'embed', ref: 'node/$lid:hours' } } } };
+    const { f: tab } = (await ctx.cli.json(['create', root, JSON.stringify(birth)])).lids;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch({ initialStorage: { 'open-artifacts.docs.wide-tip-done': '1' } });
+    const svg = `document.querySelector('.doc-embed svg')`;
+    const sizes = `(() => {
+      const embed = document.querySelector('.doc-embed'), frame = embed?.querySelector('.doc-visual-frame'), text = document.querySelector('.doc-text');
+      const page = document.querySelector('[data-doc-scroll]');
+      if (!frame?.querySelector('svg') || !page) return null;
+      const box = embed.getBoundingClientRect(), along = text.getBoundingClientRect();
+      return { embed: Math.round(box.width), text: Math.round(along.width), left: Math.round(box.left - along.left), right: Math.round(box.right - along.right),
+        drawing: Math.round(frame.querySelector('svg').getBoundingClientRect().width), scrolls: frame.scrollWidth - frame.clientWidth, over: page.scrollWidth - page.clientWidth, size: embed.dataset.size };
+    })()`;
+    /** The chart's saved width, from the tab's file. */
+    const width = async () => {
+      let found = null;
+      JSON.parse(fs.readFileSync(path.join(root, 'doc/tabs', `${tab}.json`), 'utf8'), (key, value) => {
+        if (value && typeof value === 'object' && value.type === 'embed') found = value.attrs?.width ?? null;
+        return value;
+      });
+      return found;
+    };
+    try {
+      const page = await browser.load(url, { ready: svg, ignore: [/\/favicon\.ico$/] });
+      // On a phone the chart is drawn at the text's own width (672 px) and scrolls in its frame; the page does not.
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, mobile: true, deviceScaleFactor: 1 });
+      await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      let phone = null;
+      assert.ok(await until(async () => (phone = await inEditor(page, sizes))?.text < 300, 5000), `the page did not narrow: ${JSON.stringify(phone)}`);
+      assert.equal(phone.drawing, 672, JSON.stringify(phone));
+      assert.ok(phone.scrolls > 300 && phone.over === 0 && phone.embed === phone.text, JSON.stringify(phone));
+      await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
+      // In a wide window it fits the text, and Full page width (the Size menu) lays it across the page, centred on the text.
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1800, height: 1000, mobile: false, deviceScaleFactor: 1 });
+      let wide = null;
+      assert.ok(await until(async () => (wide = await inEditor(page, sizes))?.text > 600 && wide.embed === wide.text && wide.scrolls === 0, 5000), `the chart does not fit the text: ${JSON.stringify(wide)}`);
+      await clickInEditor(page, svg);
+      await clickInEditor(page, `document.querySelector('[data-visual-bar] button[aria-label="Set size"]')`);
+      const item = `[...document.querySelectorAll('[role="menuitemcheckbox"], [role="menuitemradio"], [role="menuitem"]')].find(row => row.textContent.trim() === 'Full page width')`;
+      assert.ok(await page.waitFor(`${item} && !${item}.querySelector('.text-chrome-accent')`, 5000), 'the Size menu has no Full page width');
+      await clickInEditor(page, item);
+      assert.ok(await until(async () => (await width()) === 1200, 8000), 'Full page width was not saved');
+      assert.ok(await until(async () => (wide = await inEditor(page, sizes))?.size === 'wide' && wide.embed === 1200, 5000), `not across the page: ${JSON.stringify(wide)}`);
+      assert.ok(Math.abs(wide.left + wide.right) <= 1 && wide.left < -200 && wide.over === 0 && wide.drawing === 1200, JSON.stringify(wide));
+      // On a phone it is as wide as the text again, and scrolls.
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, mobile: true, deviceScaleFactor: 1 });
+      assert.ok(await until(async () => (phone = await inEditor(page, sizes))?.text < 300 && phone.embed === phone.text && phone.left === 0 && phone.scrolls > 300 && phone.over === 0, 5000), JSON.stringify(phone));
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1800, height: 1000, mobile: false, deviceScaleFactor: 1 });
+      await clickInEditor(page, svg);
+      await clickInEditor(page, `document.querySelector('[data-visual-bar] button[aria-label="Set size"]')`);
+      assert.ok(await page.waitFor(`!!${item}?.querySelector('.text-chrome-accent')`, 5000), 'Full page width is not checked');
+      await clickInEditor(page, item);
+      assert.ok(await until(async () => (await width()) === 'full', 8000), 'Full page width was not taken off');
+      assert.ok(await until(async () => (wide = await inEditor(page, sizes))?.embed === wide?.text, 5000), JSON.stringify(wide));
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
   it('a chart links its bars to rows, saves a title edit and reviews a proposed drawing before rendering it', T, async () => {
     const root = path.join(tmpDir('docs-drawing-page'), 'report');
     const widget = (id, tab, visual) => ({ verb: 'create', object: 'node', engine: 'widget', $lid: id, payload: { parent: { object: 'file', id: tab }, visual } });

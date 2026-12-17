@@ -9,7 +9,7 @@ import { currentView } from '../editor/format.ts';
 import { blockDropped } from '../history/preview-doc.ts';
 import { sizeOf } from '../images/geometry.ts';
 import { readVisual } from './review.ts';
-import { type Publication, type VisualPart, record, visualId, visualPart, visualPartName } from './model.ts';
+import { type Publication, type VisualPart, isWide, record, visualId, visualPart, visualPartName } from './model.ts';
 
 interface Drawing {
   title: string;
@@ -60,6 +60,13 @@ function draw(item: Publication): SVGSVGElement | HTMLImageElement {
   }
   root.setAttribute('aria-label', item.description || result.title);
   return document.importNode(root, true);
+}
+
+/** How wide a drawing is drawn at its own size: its view box's width, or a picture's own width. */
+function naturalWidth(content: SVGSVGElement | HTMLImageElement): number {
+  if (content instanceof HTMLImageElement) return content.naturalWidth || 0;
+  const box = content.viewBox.baseVal;
+  return box && box.width > 0 ? box.width : Number.parseFloat(content.getAttribute('width') ?? '') || 0;
 }
 
 export const views = new WeakMap<HTMLElement, VisualView>();
@@ -154,6 +161,7 @@ export class VisualView implements NodeView {
       }
       const content = draw(item);
       this.frame.replaceChildren(content);
+      this.frame.style.setProperty('--visual-width', `${naturalWidth(content)}px`);
       const title = content instanceof HTMLImageElement ? content.alt : content.getAttribute('aria-label');
       this.store.setState({ title: title || 'Widget', item });
       this.choose(findPart(this.frame, this.store.getState().part));
@@ -173,8 +181,12 @@ export class VisualView implements NodeView {
     const data = node.attrs.data ?? {};
     this.caption.textContent = typeof data.caption === 'string' ? data.caption : '';
     this.dom.dataset.align = data.align === 'center' || data.align === 'right' ? data.align : 'left';
-    this.dom.dataset.size = sizeOf(data.width) ?? 'full';
-    this.dom.style.width = typeof data.width === 'number' && data.width > 0 && Number.isFinite(data.width) ? `${data.width}px` : '';
+    const wide = isWide(data.width);
+    const pixels = !wide && typeof data.width === 'number' && data.width > 0 && Number.isFinite(data.width) ? data.width : null;
+    this.dom.dataset.size = wide ? 'wide' : (sizeOf(data.width) ?? (pixels ? 'pixels' : 'full'));
+    this.dom.style.width = pixels ? `${pixels}px` : '';
+    if (pixels) this.dom.style.setProperty('--visual-share', `${pixels}px`);
+    else this.dom.style.removeProperty('--visual-share');
     return true;
   }
 

@@ -1,5 +1,5 @@
 import { announce } from '@openartifactsai/editor-kit';
-import { Card, ChromeButton, ChromeMenu, ChromeMenuItem, TipButton } from '@openartifactsai/editor-kit/react';
+import { Card, ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, TipButton } from '@openartifactsai/editor-kit/react';
 import { Button, Dialog, isComposingKey, toast } from '@openartifactsai/ui';
 import { AlignCenter, AlignLeft, AlignRight, Code, Maximize2, MessageSquare, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { NodeSelection } from 'prosemirror-state';
@@ -16,7 +16,7 @@ import { IMAGE_SIZES, sizeOf } from '../images/geometry.ts';
 import { type MediaBox, useMediaBox } from '../images/useMediaBox.ts';
 import { useSuggestMode } from '../suggest/mode.ts';
 import { FROM_BLOCK_MENU } from '../suggest/whole-blocks.ts';
-import type { Publication } from './model.ts';
+import { type Publication, WIDE_WIDGET, isWide } from './model.ts';
 import { Source } from './ReviewDialog.tsx';
 import { type VisualView, views } from './view.ts';
 
@@ -79,9 +79,10 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
   const [source, setSource] = useState(false);
   const { data } = selected.node.attrs;
   const Align = data.align === 'center' ? icons.center : data.align === 'right' ? icons.right : icons.left;
-  const size = sizeOf(data.width) ?? 'full';
+  const wide = isWide(data.width);
+  const size = wide ? null : (sizeOf(data.width) ?? 'full');
   const sourceLabel = part && 'row' in part ? label : null;
-  const update = (key: 'width' | 'align', value: string, words: string) => {
+  const update = (key: 'width' | 'align', value: string | number, words: string) => {
     const { selection, tr } = view.state;
     if (!editing || !(selection instanceof NodeSelection) || selection.node !== selected.node)
       return void toast.add({ title: 'The widget changed or was deleted.' });
@@ -122,6 +123,8 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
             </ChromeMenu>
             <ChromeMenu mark="data-visual-bar" tip={{ label: 'Set widget size' }} trigger={<ChromeButton square aria-label="Set size"><Maximize2 className="size-4" /></ChromeButton>}>
               {IMAGE_SIZES.map(row => <ChromeMenuItem key={row.width} checked={size === row.width} onSelect={() => update('width', row.width, `Size set to ${row.label}`)}>{row.label}</ChromeMenuItem>)}
+              <ChromeMenuSeparator />
+              <ChromeMenuItem checked={wide} onSelect={() => (wide ? update('width', 'full', 'Full page width removed') : update('width', WIDE_WIDGET, 'Widget set to full page width'))}>Full page width</ChromeMenuItem>
             </ChromeMenu>
           </>}
           {canComment() && <TipButton square tip="Comment" aria-label="Comment" onClick={() => void commentOnSelection()}><MessageSquare className="size-4" /></TipButton>}

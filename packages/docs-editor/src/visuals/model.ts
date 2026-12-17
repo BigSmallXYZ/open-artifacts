@@ -8,6 +8,12 @@ export type VisualPart =
 type Json = Record<string, unknown>;
 export const record = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
 
+/** The width that lays a widget across the whole page, into both margins as far as they reach (`data-size="wide"`). */
+export const WIDE_WIDGET = 1200;
+
+/** Whether a widget's width lays it across the whole page. */
+export const isWide = (width: unknown): boolean => width === WIDE_WIDGET;
+
 export function visualId(ref: unknown): string | null {
   return typeof ref === 'string' ? /^node\/([a-zA-Z0-9_-]{1,64})$/.exec(ref)?.[1] ?? null : null;
 }

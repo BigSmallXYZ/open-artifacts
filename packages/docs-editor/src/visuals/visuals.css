@@ -6,9 +6,39 @@
   border-radius: 4px;
   cursor: pointer;
 }
-.doc-text .doc-embed[data-size="small"] { width: 33.333%; }
-.doc-text .doc-embed[data-size="medium"] { width: 50%; }
-.doc-text .doc-embed[data-size="large"] { width: 75%; }
+.doc-text .doc-embed[data-size="small"] { width: 33.333%; --visual-share: calc(var(--doc-width, 672px) / 3); }
+.doc-text .doc-embed[data-size="medium"] { width: 50%; --visual-share: calc(var(--doc-width, 672px) / 2); }
+.doc-text .doc-embed[data-size="large"] { width: 75%; --visual-share: calc(var(--doc-width, 672px) * 0.75); }
+
+/*
+ * Across the whole page (width 1200): as wide as the room on both sides of the text allows, up to 1200 px, and centred
+ * on the text as far as the room on its left allows; the text's width when that gains less than 96 px. The room is
+ * what tables/plugin.ts measures for a table.
+ */
+@media screen {
+  .doc-text > .doc-embed[data-size="wide"],
+  .doc-text > figure > .doc-embed[data-size="wide"] {
+    --wide-text: var(--table-text, 100%);
+    --wide-room: min(1200px, calc(var(--table-room, 100%) + var(--table-left, 0px)));
+    --wide-gain: calc(var(--wide-room) - var(--wide-text));
+    --wide-width: calc(var(--wide-text) + max(0px, min(var(--wide-gain), calc((var(--wide-gain) - 96px) * 100000))));
+    width: var(--wide-width);
+    max-width: none;
+    margin-left: min(0px, calc(var(--table-room, 100%) - var(--wide-width)), max(calc(0px - var(--table-left, 0px)), calc((var(--wide-text) - var(--wide-width)) / 2)));
+  }
+}
+
+/*
+ * A page narrower than the text's own width does not shrink a drawing below the width it has there (up to its own
+ * width): the drawing scrolls sideways in its frame instead, as on a phone.
+ */
+.doc-visual-frame {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.doc-visual-frame > :is(svg, img) {
+  min-width: min(var(--visual-width, 0px), var(--visual-share, var(--doc-width, 672px)));
+}
 .doc-text .doc-embed[data-align="center"] { margin-inline: auto; }
 .doc-text .doc-embed[data-align="right"] { margin-inline-start: auto; }
 .doc-visual-frame { color: var(--doc-muted); font-size: .875em; }
