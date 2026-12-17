@@ -46,8 +46,8 @@ export function SceneOptions(): ReactNode {
               aria-label={uiText('Export captions')}
               value={value}
               options={[
-                { value: 'picture', label: uiText('On'), title: uiText('Draw captions on the picture') },
-                ...(track ? [{ value: 'track' as const, label: uiText('Optional'), title: uiText('Add a selectable subtitle track') }] : []),
+                { value: 'picture', label: uiText('On'), title: uiText('In the picture') },
+                ...(track ? [{ value: 'track' as const, label: uiText('Optional'), title: uiText('For players with a subtitles menu, like QuickTime') }] : []),
                 { value: 'off', label: uiText('Off') },
               ]}
               onChange={(captions) => pick({ captions })}

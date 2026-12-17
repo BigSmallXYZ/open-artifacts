@@ -167,7 +167,7 @@ export function updateKey(
   const next = removing ? keys.filter((_, i) => i !== index) : placeKey(keys, index, keys[index]?.[0] ?? time, value);
   const ok = editSetting(board, scope, field, { value: next.at(-1)?.[1] ?? keys[index]?.[1] ?? value, keys: next }, preview);
   if (ok && !preview && (action === 'toggle' || index < 0))
-    announce(uiText('Keyframe {0}, {1}', removing ? uiText('removed') : uiText('added'), field.label));
+    announce(removing ? uiText('Keyframe removed, {0}', field.label) : uiText('Keyframe added, {0}', field.label));
   return ok;
 }
 

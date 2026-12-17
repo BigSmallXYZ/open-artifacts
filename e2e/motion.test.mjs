@@ -3175,6 +3175,18 @@ describe(`${TYPE} comment marks`, { skip: skip() || (browserSkip && 'no Chrome')
     assert.ok(await shell.waitFor(stretchNote, 3000), `R did not start a stretch: ${await shell.evaluate(`[${DOC}.activeElement?.outerHTML.slice(0, 120), [...${DOC}.querySelectorAll('[role="status"]')].map(el => el.textContent)]`)}`);
     await key('r');
     assert.ok(await shell.waitFor(`!(${stretchNote})`, 3000), 'R again did not go back');
+    // P picks a spot on the picture; Shift with an arrow draws an area; the chip at the top names the keys, and P goes back.
+    const chip = `(${DOC}.querySelector('[data-comment-key-chip]')?.textContent ?? '')`;
+    const surfaceName = `${DOC}.querySelector('[data-comment-surface]').getAttribute('aria-label')`;
+    assert.ok(await shell.waitFor(`/^Return to comment at 0:01/.test(${chip}) && ${chip}.includes('P picks a spot')`, 3000), `chip: ${await shell.evaluate(chip)}`);
+    await key('p');
+    assert.ok(await shell.waitFor(`${chip}.startsWith('Return to comment on this spot')`, 3000), `spot chip: ${await shell.evaluate(chip)}`);
+    assert.match(await shell.evaluate(surfaceName), /^Comment on a spot of the picture at 0:01/);
+    await key('ArrowRight', { shift: true });
+    assert.ok(await shell.waitFor(`${chip}.startsWith('Return to comment on this area')`, 3000), `area chip: ${await shell.evaluate(chip)}`);
+    assert.match(await shell.evaluate(surfaceName), /^Comment on an area of the picture at 0:01/);
+    await key('p');
+    assert.ok(await shell.waitFor(`/^Comment on the picture at 0:01/.test(${surfaceName})`, 3000), `P did not go back: ${await shell.evaluate(surfaceName)}`);
     await clickOn(toolButton('Shapes'));
     await clickOn(`${deep('[role="menuitemcheckbox"]')}.find(item => item.textContent.includes('Rectangle'))`);
     assert.equal(await shell.evaluate(toolPressed), 'Rectangle');

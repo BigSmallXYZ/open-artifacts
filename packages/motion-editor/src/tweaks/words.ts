@@ -1,8 +1,8 @@
 import { uiText } from '../i18n/labels.ts';
 /** The properties panel and tab name. */
 export const PROPERTIES = uiText('Properties');
-export const SHOW_PANEL = uiText('Show the side panel');
-export const HIDE_PANEL = uiText('Hide the side panel');
+export const SHOW_PANEL = uiText('Show the properties panel');
+export const HIDE_PANEL = uiText('Hide the properties panel');
 export const ON_SCREEN_NOW = uiText('On screen now');
 export const sceneOf = (number: number, total: number): string => uiText('Scene {0} of {1}', number, total);
 export const PREVIOUS_SCENE = uiText('Previous scene');

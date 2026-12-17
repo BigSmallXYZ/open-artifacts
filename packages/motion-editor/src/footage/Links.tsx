@@ -38,7 +38,7 @@ export function LinkButtons({ refs, ask }: { refs: string[]; ask: boolean }): Re
       {canFindFolder() && (
         <Button size="sm" variant="secondary" disabled={busy} onClick={() => void chooseFolder(refs)}>
           <FolderSearch />
-          {uiText('Find folder')}
+          {uiText('Choose folder')}
         </Button>
       )}
       <input

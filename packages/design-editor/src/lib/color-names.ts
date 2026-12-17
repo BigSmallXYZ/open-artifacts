@@ -7,56 +7,39 @@
  */
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
-import { rgbaToOklch, toRgba, formatHex } from '@openartifactsai/ui/color';
+import { colorLook, toRgba, formatHex, type ColorLook, type GrayLook } from '@openartifactsai/ui/color';
 
-/** Grays from light to dark: the lowest lightness each name covers. */
-const GRAYS: readonly (readonly [floor: number, name: string])[] = [
-  [0.985, uiText('White')],
-  [0.93, uiText('Off-white')],
-  [0.78, uiText('Light gray')],
-  [0.56, uiText('Gray')],
-  [0.42, uiText('Dark gray')],
-  [0.26, uiText('Charcoal')],
-  [0, uiText('Black')],
-];
-
-/** Hue families around the OKLCH circle: each runs up to `until` degrees. */
-const FAMILIES: readonly (readonly [until: number, family: string])[] = [
-  [15, 'pink'],
-  [45, 'red'],
-  [80, 'orange'],
-  [118, 'yellow'],
-  [168, 'green'],
-  [228, 'teal'],
-  [285, 'blue'],
-  [325, 'purple'],
-  [360, 'pink'],
-];
+/** Grays and warm looks in this editor's words. */
+const PLAIN: Readonly<Record<GrayLook | 'Brown' | 'Beige', string>> = {
+  White: uiText('White'),
+  'Off-white': uiText('Off-white'),
+  'Light gray': uiText('Light gray'),
+  Gray: uiText('Gray'),
+  'Dark gray': uiText('Dark gray'),
+  Charcoal: uiText('Charcoal'),
+  Black: uiText('Black'),
+  Brown: uiText('Brown'),
+  Beige: uiText('Beige'),
+};
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** The name of an opaque color from its OKLCH reading. */
-function nameOf(l: number, c: number, h: number): string {
-  // Very pale colors need very little chroma to look tinted; mid tones and near-blacks need more.
-  const grayBelow = l > 0.92 ? 0.015 : (l > 0.5 && l < 0.82) || l < 0.3 ? 0.04 : 0.028;
-  if (c < grayBelow || l < 0.17) return GRAYS.find(([floor]) => l >= floor)![1];
-  const family = FAMILIES.find(([until]) => h < until)![1];
-  const warm = family === 'orange' || family === 'yellow';
-  if (warm && l < 0.62 && c < 0.12) return uiText('Brown');
-  if (warm && l > 0.7 && c < 0.08) return uiText('Beige');
-  // Vivid colors stay themselves however light they are (pure yellow is not "light yellow").
-  if (l > 0.82 && c < 0.16) return uiFormat`Light ${family}`;
-  if (l < 0.42) return warm ? uiText('Brown') : uiFormat`Dark ${family}`;
+/** The name of a look in this editor's words. */
+function nameOf(look: ColorLook): string {
+  if (look.kind === 'gray') return PLAIN[look.gray];
+  if (look.kind === 'warm') return PLAIN[look.warm];
+  const family = look.family;
+  if (look.shade === 'light') return uiFormat`Light ${family}`;
+  if (look.shade === 'dark') return uiFormat`Dark ${family}`;
   return capital(family);
 }
 
 /** A plain name for a CSS color ("Blue", "Light gray", "Blue 50%"), or null when it isn't one color or can't be seen. */
 export function colorName(css: string): string | null {
-  const rgba = toRgba(css.trim());
-  if (!rgba || rgba.a === 0) return null;
-  const { l, c, h } = rgbaToOklch({ ...rgba, a: 1 });
-  const name = nameOf(l, c, h);
-  return rgba.a < 0.995 ? `${name} ${Math.round(rgba.a * 100)}%` : name;
+  const seen = colorLook(css);
+  if (seen === null) return null;
+  const name = nameOf(seen.look);
+  return seen.alpha < 0.995 ? `${name} ${Math.round(seen.alpha * 100)}%` : name;
 }
 
 /** Whether a swatch's label is only its color's code (`#…`, `rgb(…)`, `hsl(…)`): such a swatch gets a plain name. */

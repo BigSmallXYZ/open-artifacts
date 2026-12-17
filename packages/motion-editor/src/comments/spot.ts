@@ -1,4 +1,4 @@
-import { uiText } from '../i18n/labels.ts';
+import { describeArea, describeSpotAt } from './words.ts';
 /** A keyboard selection on a 20 by 20 grid. The extent is signed while drawing backwards. */
 export interface Spot {
   x: number;
@@ -28,7 +28,6 @@ export function spotRect({ x, y, dx, dy }: Spot) {
 }
 export function describeSpot(spot: Spot) {
   const rect = spotRect(spot);
-  const pct = (fraction: number) => Math.round(fraction * 100) + '%';
-  const position = `${pct(rect.x)} across, ${pct(rect.y)} down`;
-  return rect.w ? uiText('Area at {0}, {1} wide and {2} high', position, pct(rect.w), pct(rect.h)) : uiText('Point at {0}', position);
+  const pct = (fraction: number) => Math.round(fraction * 100);
+  return rect.w ? describeArea(pct(rect.w), pct(rect.h), pct(rect.x), pct(rect.y)) : describeSpotAt(pct(rect.x), pct(rect.y));
 }

@@ -20,6 +20,7 @@ import { cancelLive, commitLive, previewLayerProperties, rowEntry, setLayerPrope
 import { useLayers } from './store.ts';
 import { appearanceRow, collectLayerTints, type LayerTint } from './tints.ts';
 import { layerSecondLabel } from './tree.ts';
+import { lookSwatchNames } from '../colors/looks.ts';
 import * as words from './words.ts';
 
 /** Re-renders when a change by hand is made, dragged or read again. */
@@ -33,7 +34,12 @@ export function useRetouchState(): void {
 /** The colors the film's code writes, as swatches. */
 export function useFilmSwatches(): ColorSwatch[] {
   const film = useFilm((s) => s.film);
-  return useMemo(() => (film === null ? [] : scanFilmColors(film).map((color) => ({ name: color.hex.toUpperCase(), value: color.hex, group: words.IN_THIS_ANIMATION }))), [film]);
+  return useMemo(() => {
+    if (film === null) return [];
+    const colors = scanFilmColors(film);
+    const names = lookSwatchNames(colors.map((color) => color.hex));
+    return colors.map((color, at) => ({ name: names[at]!, value: color.hex, group: words.IN_THIS_ANIMATION }));
+  }, [film]);
 }
 
 export const countsIn = (look: EntryLook, property: RetouchProperty) => (entry: RetouchLayer): boolean =>

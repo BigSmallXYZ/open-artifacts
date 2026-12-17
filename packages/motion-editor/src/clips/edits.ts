@@ -38,6 +38,7 @@ import { usePlayback } from '../stores/playback.ts';
 import { agentName, useWorking } from '../stores/working.ts';
 import { recordText } from '../tweaks/record-documents.ts';
 import { knownClipLength, sceneClip } from './scene-clip.ts';
+import { OVERLAP_AFTER_TRIM, watchVoiceOverlap } from '../voiceover/overlap.ts';
 import * as words from './words.ts';
 
 export type Changes = Map<string, DocumentValue | null>;
@@ -168,6 +169,7 @@ export function trimScene(sceneId: string, from: number, to: number, number: num
   if (laid !== undefined) changes.set(LAID_MODULE, laid);
   const gone = titlesTrimmedOff(recordText(HAND_TITLES_MODULE), sceneId, shift);
   if (!writeStep(moduleDocuments(changes), words.TRIM, words.TRIM_STALE)) return false;
+  watchVoiceOverlap(OVERLAP_AFTER_TRIM);
   announce(words.sceneTrimmed(number));
   if (gone > 0) toast.add({ title: words.titlesTrimmedOff(gone) });
   return true;

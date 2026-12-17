@@ -39,7 +39,7 @@ export function ClipMusic(): ReactElement | null {
       toast.add({
         title:
           choice === 'muted'
-            ? uiText('Clip muted')
+            ? uiText('Clip sound muted')
             : choice === 'rights'
               ? uiText('Rights confirmed for this film')
               : uiText('Clip sound enabled'),
@@ -90,7 +90,7 @@ export function ClipMusic(): ReactElement | null {
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button size="sm" variant="secondary" onClick={() => change(ref, choice === 'muted' ? undefined : 'muted')}>
                   {choice === 'muted' ? <Volume2 /> : <VolumeX />}
-                  {choice === 'muted' ? uiText('Turn sound on') : uiText('Mute clip')}
+                  {choice === 'muted' ? uiText('Turn sound back on') : uiText('Mute clip sound')}
                 </Button>
                 {choice === 'rights' ? (
                   <span className="inline-flex items-center gap-1 text-xs">

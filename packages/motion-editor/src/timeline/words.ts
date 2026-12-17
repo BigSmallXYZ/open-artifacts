@@ -57,5 +57,4 @@ export const movedToOwnRow = (number: number): string => uiText('Scene {0} moved
 export const backInSceneRow = (number: number): string => uiText('Scene {0} is back in the row of scenes', number);
 export const changeOnceDone = (agent: string): string => uiText('You can change this once {0} has finished.', agent);
 export const OWN_ROW_STALE = uiText('That scene or its row changed since, so nothing changed.');
-export const VOICEOVER_OVERLAP_AFTER_MOVE = uiText('Two voiceover lines now play at once. You can undo the move, or move one of the lines.');
 export const OWN_ROW = uiText('Own row');

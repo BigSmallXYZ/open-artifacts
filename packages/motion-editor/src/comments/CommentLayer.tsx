@@ -1,5 +1,4 @@
 import { isComposingKey } from '@openartifactsai/ui';
-import { uiText } from '../i18n/labels.ts';
 import { useCallback, useState, useEffect, useId, useMemo, useRef, type KeyboardEvent, type ReactElement } from 'react';
 import {
   AnnotateToolbar,
@@ -33,7 +32,7 @@ import { maybeSession } from '../host/session.ts';
 import { useLetterKeys } from '../keyboard/letter-keys.ts';
 import { centerSpot, describeSpot, spotRect, stepSpot, type Spot } from './spot.ts';
 import { commentHere, draftComment, filmComments, toggleRangeMark, useComments, useRangeMark } from './comments.ts';
-import { focusFrom, focusLater, stageActionLabel, stageKeyHelp } from './stage-focus.ts';
+import { focusFrom, focusLater, stageActionLabel, stageKeyHelp, stretchText } from './stage-focus.ts';
 import { formatPlaybackTime } from '../transport/time-format.ts';
 import * as words from './words.ts';
 import { InkMarks } from './InkMarks.tsx';
@@ -132,6 +131,7 @@ export function CommentLayer(): ReactElement | null {
   const from = useRangeMark((s) => s.from);
   const fullscreen = useUi((s) => s.fullscreen);
   const [spot, setSpot] = useState<Spot | null>(null);
+  const [keyed, setKeyed] = useState(false);
   const rect = spot ? spotRect(spot) : null;
   useEffect(() => {
     if (playing || !on || draft || active || from !== null) setSpot(null);
@@ -150,6 +150,7 @@ export function CommentLayer(): ReactElement | null {
     );
   }, [on]);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (on && event.target === event.currentTarget) setKeyed(true);
     if (!on || event.target !== event.currentTarget || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (isComposingKey(event.nativeEvent) || active || draft) return;
     const key = event.key;
@@ -162,7 +163,7 @@ export function CommentLayer(): ReactElement | null {
       if (event.repeat) return;
       useRangeMark.setState({ from: null });
       setSpot(spot ? null : centerSpot);
-      announce(spot ? uiText('Whole picture') : describeSpot(centerSpot));
+      announce(spot ? words.BACK_TO_WHOLE_PICTURE : describeSpot(centerSpot));
       return;
     }
     if (spot && rect) {
@@ -211,24 +212,28 @@ export function CommentLayer(): ReactElement | null {
         style={on ? undefined : { pointerEvents: 'none' }}
         data-uncommentable=""
         data-comment-surface=""
-        onPointerDownCapture={() => setSpot(null)}
+        onPointerDownCapture={() => {
+          setSpot(null);
+          setKeyed(false);
+        }}
         {...(on
           ? {
               role: 'button',
               tabIndex: 0,
-              'aria-label': spot ? uiText('Comment on {0}', describeSpot(spot)) : stageActionLabel(time, playing, from),
+              'aria-label': rect ? (rect.w ? words.commentOnAreaAt(formatPlaybackTime(time)) : words.commentOnSpotAt(formatPlaybackTime(time))) : stageActionLabel(time, playing, from),
               'aria-describedby': helpId,
             }
           : {})}
         onKeyDown={onKeyDown}
+        onFocus={(event) => setKeyed(event.target === event.currentTarget && event.currentTarget.matches(':focus-visible'))}
+        onBlur={() => setKeyed(false)}
       >
         {on ? (
           <span id={helpId} className="sr-only">
-            {spot
-              ? uiText('Arrow keys move the point. Hold Shift to draw an area. Press Enter to comment or P to cancel.')
-              : stageKeyHelp(playing, from !== null, !fullscreen)}
+            {spot ? (fullscreen ? words.SPOT_HELP_NO_ESCAPE : words.SPOT_HELP) : stageKeyHelp(playing, from !== null, !fullscreen)}
           </span>
         ) : null}
+        {on && keyed ? <KeyChip spot={rect} playing={playing} from={from} time={time} fullscreen={fullscreen} /> : null}
         {rect && (
           <div
             aria-hidden="true"
@@ -243,9 +248,6 @@ export function CommentLayer(): ReactElement | null {
               transform: rect.w ? undefined : 'translate(-50%,-50%)',
             }}
           >
-            <span className="absolute left-1/2 top-full mt-2 w-max max-w-52 -translate-x-1/2 rounded-md bg-chrome px-2 py-1 text-xs text-chrome-fg shadow-chrome">
-              {uiText('Arrows move \u00b7 Shift draws \u00b7 Enter comments')}
-            </span>
           </div>
         )}
         <InkMarks camera={camera} film={film} place={place} />
@@ -303,6 +305,39 @@ function RangeMarkNote(): ReactElement | null {
   return (
     <div role="status" className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
       <span className="rounded-md bg-chrome px-2.5 py-1 text-[12px] shadow-chrome">{words.rangeFrom(formatPlaybackTime(from))}</span>
+    </div>
+  );
+}
+
+/** The keys the picture answers to, shown at its top while it has the keyboard's focus in comment mode. */
+function KeyChip({ spot, playing, from, time, fullscreen }: { spot: { w: number } | null; playing: boolean; from: number | null; time: number; fullscreen: boolean }): ReactElement {
+  const at = formatPlaybackTime(time);
+  let lead: string;
+  let keys: string[];
+  if (from !== null) {
+    const stretch = stretchText(from, time);
+    lead = stretch !== null ? words.chipOnStretch(stretch) : playing ? words.CHIP_ON_MOMENT : words.chipAt(at);
+    keys = [stretch !== null ? words.CHIP_MOVE_END : words.CHIP_GIVE_LENGTH, fullscreen ? words.CHIP_R_AGAIN : words.CHIP_ESC_MOMENT];
+  } else if (spot !== null) {
+    lead = spot.w ? words.CHIP_ON_AREA : words.CHIP_ON_SPOT;
+    keys = [words.CHIP_ARROWS, words.CHIP_SHIFT, fullscreen ? words.CHIP_P_AGAIN : words.CHIP_ESC_WHOLE];
+  } else {
+    lead = playing ? words.CHIP_ON_MOMENT : words.chipAt(at);
+    keys = playing ? [] : [words.CHIP_R_MARKS, words.CHIP_P_PICKS];
+  }
+  return (
+    <div
+      aria-hidden="true"
+      data-comment-key-chip=""
+      className="pointer-events-none absolute left-1/2 top-3 z-[6] w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-md bg-chrome px-2 py-1 text-center text-xs text-chrome-fg shadow-chrome"
+    >
+      {lead}
+      {keys.map((key) => (
+        <span key={key} className="text-chrome-muted">
+          {' \u00b7 '}
+          {key}
+        </span>
+      ))}
     </div>
   );
 }

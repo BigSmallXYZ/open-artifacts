@@ -97,7 +97,7 @@ function SelectionBar({ box, view, onComment }: { box: Rect; view: { width: numb
         <FoldGroup>
           <ChromeMenu
             side="top"
-            tip={{ label: refused ?? words.ALIGN }}
+            tip={{ label: refused === null ? words.ALIGN : words.alignRefused(refused) }}
             trigger={
               <ChromeButton square aria-label={words.ALIGN} data-group-align="" aria-disabled={refused !== null ? true : undefined}>
                 {ALIGN_ICONS.left}

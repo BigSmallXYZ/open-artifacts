@@ -106,6 +106,14 @@ export const PHASES: Readonly<Record<ExportPhase | 'files' | 'save', string>> = 
   files: uiText('Gathering files\u2026'),
   save: uiText('Saving\u2026'),
 };
+export const FINISHING_FILE = uiText('Finishing the file\u2026');
+export const renderingFrames = (percent: number): string => uiText('Rendering frames, {0}%', percent);
+export const SAVE_WINDOW_FAILED = uiText('The save window couldn\u2019t open. Try again in a moment.');
+export const DISK_WRITE_FAILED = uiText('The video couldn\u2019t be written to the file.');
+export const SAVES_AS_MADE = uiText('Saves as it\u2019s made');
+export const PICKED_FIRST = uiText('You choose where to save the video before it\u2019s made.');
+export const flashesNear = (time: string): string => uiText('It flashes quickly near {0}, which can trigger seizures.', time);
+export const FLASH_FIX = uiText('To fix it, make that part of the animation longer, then export again.');
 export const framesProgress = (done: number, total: number, percent: number, fps: string | null = null): string =>
   uiText('{0} / {1} frames \u00b7 {2}%{3}', done, total, percent, fps === null ? '' : ` \u00b7 ${fps} fps`);
 export const percent = (value: number): string => `${value}%`;

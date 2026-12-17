@@ -20,7 +20,7 @@ import {
 import { moduleDocuments, writeStep } from '../clips/edits.ts';
 import { videoSceneFilm } from '../clips/remove-video.ts';
 import { filmSource } from '../host/live-film.ts';
-import { useVoiceover } from '../voiceover/store.ts';
+import { OVERLAP_AFTER_MOVE, watchVoiceOverlap } from '../voiceover/overlap.ts';
 import { useFilm } from '../stores/film.ts';
 import { agentName, useWorking } from '../stores/working.ts';
 import { readRecord, recordText, refusesLaterRecord } from '../tweaks/record-documents.ts';
@@ -44,24 +44,6 @@ function ownRowPlan(index: number): OwnRowPlan | null {
       const asset = documents.get(assetDocumentPath(name));
       return isAssetDocument(asset) ? asset.mime : undefined;
     },
-  });
-}
-
-/** How many voiceover lines start before the one before them has ended. */
-const overlapping = (lines: ReadonlyArray<{ at: number; dur: number }>): number => {
-  const sorted = [...lines].sort((a, b) => a.at - b.at);
-  return sorted.filter((line, at) => at > 0 && sorted[at - 1]!.at + sorted[at - 1]!.dur > line.at + 0.05).length;
-};
-
-/** Once the voiceover has been placed again after the move, says so when more of its lines now overlap. */
-function watchVoiceOverlap(): void {
-  const before = useVoiceover.getState().lines;
-  if (before === null) return;
-  const had = overlapping(before);
-  const stop = useVoiceover.subscribe((state) => {
-    if (state.lines === before) return;
-    stop();
-    if (state.lines !== null && overlapping(state.lines) > had) toast.add({ title: words.VOICEOVER_OVERLAP_AFTER_MOVE });
   });
 }
 
@@ -124,7 +106,7 @@ export function moveToOwnRow(index: number): boolean {
     },
   );
   if (!wrote) return false;
-  watchVoiceOverlap();
+  watchVoiceOverlap(OVERLAP_AFTER_MOVE);
   announce(words.movedToOwnRow(number));
   focusOnceShown(laidBar(plan.item.id));
   return true;

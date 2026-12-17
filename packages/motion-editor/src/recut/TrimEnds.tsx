@@ -154,7 +154,7 @@ function TrimEnd({ edge, span, context }: { edge: Edge; span: PartSpan; context:
         aria-valuemax={toMs(limits[1])}
         aria-valuetext={words.secondsIn(value)}
         aria-disabled={playing || undefined}
-        title={words.TRIM_NOTE}
+        title={words.TRIM_NOTE_SHORT}
         data-recut-trim={edge}
         className={cn('group absolute top-0 bottom-0 z-10 flex w-3 justify-center outline-none', edge === 'start' ? '-left-1' : '-right-1', playing ? 'pointer-events-none' : 'cursor-ew-resize')}
         onPointerDown={onPointerDown}

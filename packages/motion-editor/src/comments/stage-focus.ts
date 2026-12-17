@@ -1,4 +1,3 @@
-import { uiText } from '../i18n/labels.ts';
 import { formatPlaybackTime, formatTenthsTime } from '../transport/time-format.ts';
 import * as words from './words.ts';
 
@@ -12,7 +11,7 @@ export function stageActionLabel(time: number, playing: boolean, from: number | 
 /** The keys the picture answers to, for a screen reader. Escape does nothing in full screen (it leaves full screen). */
 export function stageKeyHelp(playing: boolean, marked: boolean, escapeWorks: boolean): string {
   if (marked) return escapeWorks ? words.MARKED_HELP : words.MARKED_HELP_NO_ESCAPE;
-  return [words.RETURN_OR_SPACE, ...(playing ? [] : [words.ARROWS_CHANGE_MOMENT, words.R_MARKS_STRETCH, uiText('P selects a point or area')])].join('; ');
+  return [words.RETURN_OR_SPACE, ...(playing ? [] : [words.ARROWS_CHANGE_MOMENT, words.R_MARKS_STRETCH, words.P_PICKS_SPOT_OR_AREA])].join('; ');
 }
 
 const nothingFocused = (doc: Document): boolean => doc.activeElement === null || doc.activeElement === doc.body || doc.activeElement === doc.documentElement;
@@ -45,4 +44,12 @@ export function focusLater(target: () => HTMLElement | null, still: () => boolea
 export function focusFrom(doc: Document): Element | null | undefined {
   if (!doc.hasFocus()) return undefined;
   return nothingFocused(doc) ? null : undefined;
+}
+
+/** The stretch marked so far, "0:01\u20130:03" (tenths when both ends fall in one second), or null when it has no length. */
+export function stretchText(from: number, to: number): string | null {
+  if (Math.abs(to - from) < 0.05) return null;
+  const [low, high] = [Math.min(from, to), Math.max(from, to)];
+  const format = formatPlaybackTime(low) === formatPlaybackTime(high) ? formatTenthsTime : formatPlaybackTime;
+  return `${format(low)}\u2013${format(high)}`;
 }

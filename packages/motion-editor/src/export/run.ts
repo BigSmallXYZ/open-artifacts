@@ -578,6 +578,7 @@ export async function startExport(transcript?: () => string): Promise<void> {
   };
   report({ phase: null, done: 0, total: 0 });
   let disk: DiskMovie | undefined;
+  let choosing = false;
   try {
     await assertMayExport(maybeSession()?.downloads);
     if (run.signal.aborted || exportRun !== run) return;
@@ -585,7 +586,9 @@ export async function startExport(transcript?: () => string): Promise<void> {
       const title = selectionTitle(own?.title ?? uiText('Video'), state.scene ?? undefined);
       const name = exportFilename(title, 'mp4');
       const conflict = useFilm.getState().film?.assets.some((asset) => asset.name.toLowerCase() === name.toLowerCase());
+      choosing = true;
       disk = await chooseMovie(conflict ? exportFilename(title + ' export', 'mp4') : name);
+      choosing = false;
       run.signal.throwIfAborted();
     }
     const made: MadeFile = await produce(format, state, run.signal, report, disk, transcript);
@@ -634,11 +637,8 @@ export async function startExport(transcript?: () => string): Promise<void> {
         step: {
           kind: 'failed',
           format,
-          title: uiText('Could not write the video'),
-          message: uiText(
-            '{0}. Check available space and file access, or retry with a regular download.',
-            error instanceof Error ? error.message.replace(/[.]+$/, '') : uiText('The file could not be written'),
-          ),
+          title: choosing ? words.SAVE_WINDOW_FAILED : words.DISK_WRITE_FAILED,
+          message: '',
           file: null,
           fix: null,
           smaller: false,

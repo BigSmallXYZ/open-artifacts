@@ -40,6 +40,7 @@ import { sceneClip } from '../clips/scene-clip.ts';
 import { useFilm } from '../stores/film.ts';
 import { usePlayback } from '../stores/playback.ts';
 import { useVoiceover } from '../voiceover/store.ts';
+import { OVERLAP_AFTER_TRIM, watchVoiceOverlap } from '../voiceover/overlap.ts';
 import { useWorking } from '../stores/working.ts';
 import { readRecord, refusesLaterRecord } from '../tweaks/record-documents.ts';
 import { clockParts, listedPieces, listedScenes } from './actions.ts';
@@ -123,6 +124,7 @@ export function trimPart(index: number, from: number, to: number): boolean {
     return same;
   }
   if (!writeRecut(next, words.TRIM, words.TRIM_STALE, { undo: words.TRIM_UNDONE, redo: words.TRIM_REDONE })) return false;
+  watchVoiceOverlap(OVERLAP_AFTER_TRIM);
   announce(words.trimmedTo(to - from));
   return true;
 }

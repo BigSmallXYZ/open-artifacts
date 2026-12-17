@@ -4,6 +4,7 @@ import { toast } from '@openartifactsai/ui';
 import {
   createPageWrites,
   deletePageWrites,
+  filmPages,
   readFilmVersions,
   renamePageWrites,
   reorderPageWrites,
@@ -103,18 +104,22 @@ export function addPage(name: string, from?: FilmPage) {
     );
     return false;
   }
-  return apply(result.writes, from ? uiText('Page duplicated') : uiText('Page added'), { version: result.open, ratio: null });
+  return apply(result.writes, from ? uiText('Page \u201c{0}\u201d duplicated', from.name) : uiText('Page added'), { version: result.open, ratio: null });
 }
 export const renamePage = (page: FilmPage, name: string) =>
   apply(renamePageWrites(storedFilmDocuments(), page.id, name), uiText('Page renamed'));
-export const movePage = (page: FilmPage, index: number) => apply(reorderPageWrites(storedFilmDocuments(), page.id, index), uiText('Page moved'));
+export function movePage(page: FilmPage, index: number) {
+  const docs = storedFilmDocuments();
+  const from = filmPages(readFilmVersions(docs)).findIndex((each) => each.id === page.id);
+  return apply(reorderPageWrites(docs, page.id, index), index < from ? uiText('Page moved up') : uiText('Page moved down'));
+}
 export function deletePage(page: FilmPage) {
   const docs = storedFilmDocuments();
   const gone = page.versions.filter((id): id is string => id !== null);
   const { view } = useVersions.getState();
   const next =
     view.version && gone.includes(view.version) ? { version: versionAfterRemoval(readFilmVersions(docs), gone), ratio: null } : undefined;
-  return apply(deletePageWrites(docs, page.id), uiText('Page deleted'), next, true);
+  return apply(deletePageWrites(docs, page.id), uiText('Page \u201c{0}\u201d deleted', page.name), next, true);
 }
 export function moveToPage(version: string, name: string, destination?: FilmPage) {
   const change = sendVersionWrites(storedFilmDocuments(), version, destination ? destination.id : { name });

@@ -49,6 +49,7 @@ import { changeItem, changeLaid, editInPanel, isVideoAsset, laidName, laidNow, l
 import { editingShown, useWorking } from '../stores/working.ts';
 import { editOnPicture, stateLabel, stateOn, toggleState, type ObjectState } from '../objects/actions.ts';
 import { useFilmSize } from '../player/StageView.tsx';
+import { lookSwatchNames } from '../colors/looks.ts';
 import * as titleWords from '../titles/words.ts';
 import * as words from './words.ts';
 import { flushLaidKeys } from './LaidRows.tsx';
@@ -191,7 +192,12 @@ function ShapeLook({ item, stroke }: { item: LaidItem; stroke: boolean }): React
   const inks = useLaidInks();
   const film = useFilmSize();
   const short = Math.min(film.width, film.height);
-  const swatches = useMemo<ColorSwatch[]>(() => inks.map((ink) => ({ name: titleWords.INK_NAMES[ink.name] ?? ink.value.toUpperCase(), value: ink.value, css: ink.name })), [inks]);
+  const swatches = useMemo<ColorSwatch[]>(() => {
+    const taken = inks.flatMap((ink) => titleWords.INK_NAMES[ink.name] ?? []);
+    const unnamed = inks.filter((ink) => titleWords.INK_NAMES[ink.name] === undefined);
+    const looks = lookSwatchNames(unnamed.map((ink) => ink.value), taken);
+    return inks.map((ink) => ({ name: titleWords.INK_NAMES[ink.name] ?? looks[unnamed.indexOf(ink)]!, value: ink.value, css: ink.name }));
+  }, [inks]);
   const setInk = (value: string): void => {
     const ink = inks.some((each) => each.name === value) ? value : HEX.test(value) ? value.toLowerCase() : null;
     if (ink !== null && ink !== item.ink) void changeItem(item.id, words.CHANGE_LAID, (now) => ({ ...now, ink: ink as LaidInk }));

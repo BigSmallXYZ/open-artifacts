@@ -18,7 +18,7 @@ export function ShareCopies(): ReactElement | null {
   return (
     <Dialog
       open
-      title={uiText('Share smaller video copies?')}
+      title={uiText('Share copies of your videos with anyone who can open this?')}
       onOpenChange={(v) => {
         if (!v) cancelOffer();
       }}

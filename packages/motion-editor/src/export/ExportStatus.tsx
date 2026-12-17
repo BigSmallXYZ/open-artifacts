@@ -1,11 +1,11 @@
 /** The export dialog past its picks: the progress, what was saved, a file kept after its save failed, and what went wrong. */
 
-import { uiText } from '../i18n/labels.ts';
-import type { ReactNode } from 'react';
+import { announce } from '@openartifactsai/editor-kit';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { formatPlaybackTime } from '../transport/time-format.ts';
 import { useWorking } from '../stores/working.ts';
 import { formatFileSize, formatFrameRate, heldWhere, progressPercent } from './options.ts';
-import type { ExportStep, Progress } from './store.ts';
+import { useExport, type ExportStep, type Progress } from './store.ts';
 import * as words from './words.ts';
 
 function Line({ tone = 'muted', children }: { tone?: 'muted' | 'warning' | 'plain'; children: ReactNode }): ReactNode {
@@ -13,14 +13,30 @@ function Line({ tone = 'muted', children }: { tone?: 'muted' | 'warning' | 'plai
   return <p className={`text-xs ${color}`}>{children}</p>;
 }
 
+/** Says the phase when it changes, and each quarter of the frames as they render. */
+function useProgressSaid(progress: Progress, toDisk: boolean, share: number): void {
+  const said = useRef('');
+  const quarter = progress.phase === 'frames' ? Math.min(3, Math.floor(share / 25)) : 0;
+  const step = `${progress.phase ?? ''}:${quarter}`;
+  useEffect(() => {
+    const [before] = said.current.split(':');
+    said.current = step;
+    if (progress.phase === null) return;
+    if (before === progress.phase && quarter > 0) announce(words.renderingFrames(quarter * 25));
+    else announce(progress.phase === 'save' && toDisk ? words.FINISHING_FILE : words.PHASES[progress.phase]);
+  }, [step]);
+}
+
 function ProgressView({ progress }: { progress: Progress }): ReactNode {
+  const toDisk = useExport((state) => state.disk && state.format === 'video');
   const share = progress.phase === 'save' ? 100 : progressPercent(progress.done, progress.total);
-  const phase = progress.phase === null ? words.STARTING : words.PHASES[progress.phase];
+  useProgressSaid(progress, toDisk, share);
+  const phase = progress.phase === null ? words.STARTING : progress.phase === 'save' && toDisk ? words.FINISHING_FILE : words.PHASES[progress.phase];
   const fps = progress.fps === undefined || progress.fps === null ? null : formatFrameRate(progress.fps);
   const counted =
     progress.phase === 'frames' && progress.total > 0 ? words.framesProgress(progress.done, progress.total, share, fps) : progress.total > 0 ? words.percent(share) : '';
   return (
-    <div className="flex flex-col gap-2" aria-live="polite">
+    <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-2 text-xs">
         <span>{phase}</span>
         <span className="tabular-nums text-fg-muted">{counted}</span>
@@ -71,8 +87,8 @@ export function ExportStatus({ step }: { step: Exclude<ExportStep, { kind: 'opti
     case 'warning':
       return (
         <div role="alert" className="flex flex-col gap-2">
-          <Line tone="warning">{uiText('Rapid flashing near {0} may affect viewers with photosensitivity.', formatPlaybackTime(step.at))}</Line>
-          <Line>{uiText('To reduce the flashing, slow down this section or reduce the contrast before exporting again.')}</Line>
+          <Line tone="warning">{words.flashesNear(formatPlaybackTime(step.at))}</Line>
+          <Line>{words.FLASH_FIX}</Line>
         </div>
       );
     case 'running':
@@ -85,7 +101,7 @@ export function ExportStatus({ step }: { step: Exclude<ExportStep, { kind: 'opti
       return (
         <div className="flex flex-col gap-1">
           <Line tone="plain">{step.title}</Line>
-          <Line>{step.message}</Line>
+          {step.message ? <Line>{step.message}</Line> : null}
         </div>
       );
     default: {

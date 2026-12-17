@@ -12,7 +12,8 @@ export const CANT_DUPLICATE_ONE = uiText('One of these can\u2019t be duplicated 
 export const CANT_HIDE_ONE = uiText('One of these can\u2019t be hidden here. Ask the agent to hide it.');
 export const SAVE_FAILED_UNDONE = uiText('That change couldn\u2019t be saved, so it was undone.');
 export const SELECT_ALL = uiText('Select all');
-export const ALIGN = uiText('Align');
+export const ALIGN = uiText('Align items');
+export const alignRefused = (reason: string): string => uiText('Align items. {0}', reason);
 
 export const selectedCount = (n: number): string => n === 1 ? uiText('1 object selected') : uiText('{0} objects selected', n);
 export const movedCount = (n: number): string => n === 1 ? uiText('1 object moved') : uiText('{0} objects moved', n);

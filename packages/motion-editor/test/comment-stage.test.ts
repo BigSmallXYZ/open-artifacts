@@ -9,7 +9,7 @@ test('the picture names what Return does in comment mode', () => {
 });
 
 test('the key help follows play, a marked stretch and full screen', () => {
-  assert.equal(stageKeyHelp(false, false, true), 'Return or Space comments here; Left and Right arrow change the moment; R marks the start of a stretch of time; P selects a point or area');
+  assert.equal(stageKeyHelp(false, false, true), 'Return or Space comments here; Left and Right arrow change the moment; R marks the start of a stretch of time; P picks a spot or an area of the picture');
   assert.equal(stageKeyHelp(true, false, true), 'Return or Space comments here');
   assert.match(stageKeyHelp(false, true, true), /Escape or R goes back/);
   assert.doesNotMatch(stageKeyHelp(false, true, false), /Escape/);

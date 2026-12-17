@@ -265,3 +265,22 @@ describe('the two colours of a mixed swatch', () => {
     assert.equal(mixedPair(['#ff0000', 'linear-gradient(red, blue)']), null);
   });
 });
+
+describe('color looks', () => {
+  it('names grays by lightness and hues by family and shade', async () => {
+    const { colorLook, lookName } = await import('../src/color.ts');
+    const name = (css: string) => {
+      const seen = colorLook(css);
+      return seen === null ? null : lookName(seen.look);
+    };
+    assert.equal(name('#ffffff'), 'White');
+    assert.equal(name('#000000'), 'Black');
+    assert.equal(name('#808080'), 'Gray');
+    assert.equal(name('#3b6ef5'), 'Blue');
+    assert.equal(name('#0b1f5c'), 'Dark blue');
+    assert.equal(name('#cfe0ff'), 'Light blue');
+    assert.equal(name('#6b4423'), 'Brown');
+    assert.equal(name('transparent'), null);
+    assert.equal(colorLook('rgba(59, 110, 245, 0.5)')?.alpha, 0.5);
+  });
+});

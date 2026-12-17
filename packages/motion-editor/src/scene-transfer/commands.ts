@@ -35,11 +35,11 @@ import { focusedSceneCard } from '../timeline/scene-focus.ts';
 import { partAt } from '../tweaks/scene-place.ts';
 
 const errors: Record<TransferFault, string> = {
-  scene: uiText('Finish this scene before copying it.'),
-  video: uiText('Video scenes can\u2019t be copied. Add the clip in Media instead.'),
-  big: uiText('This scene is too large to copy. Its files can total up to 8 MB.'),
+  scene: uiText('This scene isn\u2019t finished, so it can\u2019t be copied yet.'),
+  video: uiText('Scenes with video can\u2019t be copied yet.'),
+  big: uiText('This scene is too large to copy.'),
   list: uiText('Scenes can\u2019t be pasted into this animation.'),
-  scenes: uiText('There\u2019s no room for another scene.'),
+  scenes: uiText('This animation has no room for another scene.'),
   length: uiText('That scene would make this animation too long.'),
   files: uiText('There are too many files to add this scene.'),
   changed: uiText('The animation changed while the scene was being added. Try again.'),
@@ -132,7 +132,7 @@ export async function copy(part: ClockPart, event?: ClipboardEvent) {
   const scene = prepare(part);
   if (!scene) return tell(errors.scene);
   if (typeof scene.value === 'string') return tell(errors[scene.value]);
-  const done = () => tell(uiText('Scene copied'));
+  const done = () => tell(uiText('Scene copied. Paste it here or in another animation.'));
   if (event?.clipboardData && scene.value) {
     event.clipboardData.setData('text/html', encode(scene.value));
     event.clipboardData.setData('text/plain', part.label);
@@ -161,7 +161,7 @@ export async function copy(part: ClockPart, event?: ClipboardEvent) {
 
 async function insert(packet: ScenePacket, after: ClockPart | null, duplicate = false) {
   if (!editable() || pasting) return;
-  if (useWorking.getState().activity === 'working') return tell(uiText('Wait for the current changes to finish.'));
+  if (useWorking.getState().activity === 'working') return tell(uiText('Pasting scenes is off while {0} is working.', useWorking.getState().name));
   pasting = true;
   pause();
   const film = current();
@@ -217,7 +217,7 @@ export function remove(part: ClockPart) {
   const next = removeTransfer(current(), part.key);
   if (!next) return tell(uiText('Leave at least one scene in the animation.'));
   pause();
-  if (writeStep(next, uiText('Remove pasted scene'), stale)) tell(uiText('Pasted scene removed'));
+  if (writeStep(next, uiText('Remove pasted scene'), uiText('That scene was edited after you pasted it, so it stays.'))) tell(uiText('Paste undone'));
 }
 
 export async function pasteAt(part: ClockPart) {

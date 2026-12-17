@@ -1,11 +1,11 @@
 /** The export dialog's picks: the file, its settings, and the shape, with the estimate and notes under them. */
 
 import { videoFlags } from '../host/flags.ts';
-import { uiText } from '../i18n/labels.ts';
 import { localSummary, useLocalVideos } from '../clips/local-videos.ts';
 import { FILM_SHAPES, FILM_SHAPE_IDS, GIF_SETTINGS, type FilmShapeId } from '@openartifactsai/motion-core';
 import type { GifPresetName, VideoHeight, VideoQuality } from '@openartifactsai/motion-export';
 import { Button, Menu, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, NumberInput, Row, Segmented, SwitchInput, type Option } from '@openartifactsai/ui';
+import { Tip } from '@openartifactsai/editor-kit/react';
 import { Crop } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { maybeSession } from '../host/session.ts';
@@ -24,7 +24,6 @@ import {
   type ExportFormatId,
 } from './options.ts';
 import { SceneOptions } from './SceneOptions.tsx';
-import { canWriteVideo } from './file-target.ts';
 import { pick } from './run.ts';
 import { chosenShape, ownShapeDetail, shapeIdOf, typedStart, type FilmSize, type ShapeChoice } from './shapes.ts';
 import { shownVideoOptions, useExport, type EstimateState } from './store.ts';
@@ -215,12 +214,13 @@ function VideoRows({ fps, quality = true, encoded = false }: { fps: number; qual
           />
         </Row>
       ) : null}
-      {encoded && canWriteVideo() && (
-        <label className="flex items-center gap-2 text-xs">
-          <SwitchInput aria-label={uiText('Write directly to disk')} checked={disk} onChange={(disk) => pick({ disk })} />
-          {uiText('Write directly to disk')}
-        </label>
-      )}
+      {disk ? (
+        <Tip label={words.PICKED_FIRST} side="top">
+          <p className="w-fit text-xs text-fg-muted underline decoration-dotted underline-offset-2" tabIndex={0} aria-description={words.PICKED_FIRST}>
+            {words.SAVES_AS_MADE}
+          </p>
+        </Tip>
+      ) : null}
       <label className="flex items-center gap-2 text-xs">
         <SwitchInput checked={video.supersample} onChange={(supersample) => pick({ video: { ...video, supersample } })} aria-label={words.SUPERSAMPLE} />
         {words.SUPERSAMPLE}
