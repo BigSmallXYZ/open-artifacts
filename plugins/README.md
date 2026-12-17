@@ -447,6 +447,9 @@ run the new entry and bundle) and the `openArtifact.protocols` field beside `ope
 
 `node scripts/build-plugins.mjs --only codex` builds one; `--no-skill` reuses the built skill.
 
+The [Copilot plugin](copilot/README.md#what-it-adds) uses the Agent Plugins 1.0.0 layout. In `dist/plugins/copilot/`,
+`plugin.json` and `mcp.json` sit at the root. Copilot loads its hooks from `com.github.copilot/hooks/hooks.json`.
+
 `dsh/` is different: it is an npm workspace package (`dsh-open-artifacts`) with its own build, `node plugins/dsh/scripts/build.mjs`
 (run by `npm run build`), which writes `lib/` and vendors the daemon into `vendor/`. DeepSeek Harness installs it from
 that folder; `build-plugins.mjs` leaves it alone.

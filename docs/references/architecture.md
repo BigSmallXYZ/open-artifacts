@@ -480,6 +480,10 @@ without replacing a newer draft. Sending to the agent still uses the posted thre
   changes and reconnect. The downloads capability reports availability to open editors and checks again at
   delivery. Page checks the sender at the host before queueing. Its comment and the agent request have separate
   lifetimes, so a failed send can be retried from the saved thread.
+- **Copilot plugin** (`plugins/copilot/`) uses Agent Plugins 1.0.0. Copilot discovers the stdio server in
+  `mcp.json` beside `plugin.json` and the hooks in `com.github.copilot/hooks/hooks.json`. Both run the launcher
+  in `skills/open-artifacts/scripts/` with `--harness copilot`. The daemon selects the tools from the client's
+  MCP capabilities and identity.
 - **Codex hooks** (`plugins/codex/hooks/hooks.json`) run in the session's working folder. On Windows,
   `commandWindows` uses Node to resolve the launcher relative to `process.env.PLUGIN_ROOT` and import it as a file URL.
   Passing the launcher as the first argument after `node -e` keeps `process.argv.slice(2)` identical to the Unix

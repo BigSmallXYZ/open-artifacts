@@ -116,10 +116,12 @@ To keep them under your own Open Artifacts folder instead (`~/OpenArtifacts/<pro
 
 ## What it adds
 
-- `.mcp.json` provides `Artifact`, `ArtifactData` and `ArtifactComments` over stdio through the local daemon.
+The plugin follows Agent Plugins 1.0.0. The files below are relative to the folder containing `plugin.json`.
+
+- `mcp.json` provides `Artifact`, `ArtifactData` and `ArtifactComments` over stdio through the local daemon.
   With MCP Apps enabled, the desktop app gives the model `ShowArtifact` and the card a read-only `ArtifactPreview` tool.
 - `skills/open-artifacts/` contains the skill and the daemon.
-- `hooks.json` registers `sessionStart`, `userPromptTransformed` and `agentStop`.
+- `com.github.copilot/hooks/hooks.json` registers `sessionStart`, `userPromptTransformed` and `agentStop`.
 
 ## Pages that ask a model
 

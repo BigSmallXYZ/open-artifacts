@@ -77,7 +77,7 @@ export const PLUGIN_REPOS = {
     repo: 'openartifactsai/open-artifacts-copilot',
     env: 'COPILOT_PLUGIN',
     manifest: 'plugin.json',
-    files: ['.mcp.json', 'hooks.json'],
+    files: ['mcp.json', 'com.github.copilot/hooks/hooks.json'],
     marketplace: '.github/plugin/marketplace.json',
   },
   cursor: { repo: 'openartifactsai/open-artifacts-cursor', env: 'CURSOR_PLUGIN', manifest: '.cursor-plugin/plugin.json', files: ['mcp.json', 'hooks/hooks.json'] },

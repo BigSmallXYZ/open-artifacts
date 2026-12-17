@@ -65,6 +65,27 @@ test('every table entry names its own repository and environment prefix', () => 
   }
 });
 
+test('Copilot publishes the Agent Plugins 1.0 manifest, stdio server and client hooks at their discovery paths', () => {
+  const plugin = new URL('../plugins/copilot/', import.meta.url);
+  const read = (file) => JSON.parse(readFileSync(new URL(file, plugin), 'utf8'));
+  const entry = PLUGIN_REPOS.copilot;
+  const manifest = read(entry.manifest);
+  assert.equal(manifest.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
+  assert.equal(manifest.name, 'open-artifacts');
+  for (const legacy of ['category', 'skills', 'mcpServers', 'hooks']) assert.ok(!(legacy in manifest), legacy);
+  assert.deepEqual(entry.files, ['mcp.json', 'com.github.copilot/hooks/hooks.json']);
+  const config = read('mcp.json');
+  assert.equal(config.$schema, 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json');
+  assert.deepEqual(config.mcpServers[manifest.name], {
+    type: 'stdio', command: 'node', args: ['${PLUGIN_ROOT}/skills/open-artifacts/scripts/open-artifacts.mjs', 'mcp', '--harness', 'copilot'],
+  });
+  const { hooks } = read('com.github.copilot/hooks/hooks.json');
+  for (const event of ['sessionStart', 'userPromptTransformed', 'agentStop']) {
+    const [handler] = hooks[event];
+    for (const shell of ['bash', 'powershell']) assert.ok(handler[shell].endsWith(` hook ${event} --harness copilot`));
+  }
+});
+
 test('rootMarketplace points the one plugin at the folder the catalog is in', () => {
   assert.deepEqual(rootMarketplace({ name: 'm', plugins: [{ name: 'p', source: './claude-code' }] }), { name: 'm', plugins: [{ name: 'p', source: './' }] });
   assert.deepEqual(rootMarketplace({ name: 'm', plugins: [{ name: 'p', source: { source: 'local', path: './codex' } }] }).plugins[0].source, {
