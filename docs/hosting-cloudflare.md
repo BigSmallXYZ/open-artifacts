@@ -574,9 +574,11 @@ Not measured on a bill. From Cloudflare's pricing pages as read on 2026-11-22 (U
   artifact, and nothing else; and most tabs not even that: a page's WebSocket is hibernatable, so an object whose pages
   are all idle leaves memory after about 10 seconds and is not billed for duration while they stay connected
   ([Open pages and access changes](#open-pages-and-access-changes)). The one poll: while an artifact of a published type has pages open, its object reads
-  that type's catalog row from D1 every 30 seconds ([Published types](#published-types)), one D1 query each time. **What keeps the site hub awake:** any open Shell tab, and every
-  connected computer (it holds the computer's event stream). A computer left on and connected keeps the hub in memory
-  all the time.
+  that type's catalog row from D1 every 30 seconds ([Published types](#published-types)), one D1 query each time. **What keeps the site hub awake:** any open Shell tab, every
+  connected computer and every MCP client with an event stream open (it holds their event streams). A computer left on
+  and connected keeps the hub in memory all the time, with nothing happening too: about 11,000 GB-s a day, or 335,000 a
+  month, of the 400,000 Workers Paid includes for the whole account. More computers or tabs do not add to it: a site has
+  one hub.
 - **D1:** rows read and written. Local counts: the home page 3 queries, the artifact list 10 queries whatever its
   length.
 
@@ -692,9 +694,8 @@ Object, next to its files and database.
   instead.
 - The frame's own scripts are kept as Worker assets at `/_open-artifacts/frame/<hash>/`, a new path each build. The
   object reads them from there once per isolate and serves them to the page itself, uncached, as the Node site does.
-- An open page holds a WebSocket to its object, and the object takes it with `accept()` (no hibernation), so the
-  object stays in memory while the page is open, like any open tab of an artifact ([Costs](#costs)); it closes about
-  a minute after the last one goes (`OA_ROOM_IDLE_CLOSE_MS`).
+- An open page holds a WebSocket to its object, which can sleep while the page is open and idle, like the object of any
+  other artifact ([Costs](#costs)); it closes about a minute after the last one goes (`OA_ROOM_IDLE_CLOSE_MS`).
 
 **Run here** only under `wrangler dev` (`e2e/cloudflare-page.test.mjs`, page hosts on `*.content.localhost`): a page
 published from a computer, opened by the owner and by a person who joined by the viewer link and was then made a

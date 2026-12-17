@@ -466,8 +466,8 @@ last updated Oct 30, 2026; read 2026-11-22). Prices are USD and change; check th
   exceed (not measured on Cloudflare).
 - **Durable Objects:** 1 million requests a month included, then $0.15 a million; 400,000 GB-s of duration included,
   then $12.50 a million GB-s. An object costs duration only while it is in memory; a hibernated object with WebSockets
-  open costs none ([Hibernation](#hibernation)). An open event stream (a Shell tab, a linked daemon) keeps the site
-  hub in memory. SQLite storage: 5 GB-month included, then
+  open costs none ([Hibernation](#hibernation)). An open event stream (a Shell tab, a linked daemon, an MCP
+  client's `events/stream`) keeps the site hub in memory, about 335,000 GB-s a month when one is always open. SQLite storage: 5 GB-month included, then
   $0.20 per GB-month; rows read and written priced as D1.
 - **D1:** 25 billion rows read and 50 million rows written a month included, then $0.001 a million read and $1.00 a
   million written; 5 GB stored included, then $0.75 per GB-month.
