@@ -370,7 +370,10 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
    */
   async function refresh(room: RoomConnections, id: string): Promise<{ dropped: number }> {
     const answer = await refreshConnections(room, id);
-    if (room.holders().length === 0) live.delete(id);
+    if (room.holders().length === 0) {
+      live.delete(id);
+      told.delete(id);
+    }
     return answer;
   }
 

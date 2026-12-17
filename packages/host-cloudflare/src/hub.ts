@@ -26,16 +26,15 @@
  *   (the Link streams above count themselves in); the rooms read it for the page's agent status. A room that asks
  *   names itself, and when the user's answer flips the hub calls each such room (`agent-changed`, {@link
  *   SiteHubOptions.notifyRoom}) so its pages hear at once; a room whose artifact closed says so (`POST
- *   /presence/forget`) and is not called again until it asks again. That list is in memory: a hub evicted forgets it,
- *   and rooms fall back to re-asking after their short cache ({@link PRESENCE_MS} in `room-host.ts`) when a page asks.
+ *   /presence/forget`) and is not called again until it asks again. Which room asked about whom is in the hub's SQLite
+ *   (`hub-rooms.ts`), as are the next two registries: the hub hibernates when nothing happens, and a room says these once.
  *
  * - A registry of awake rooms whose roles a plugin decides (`POST /rooms/awake`, dropped by `/presence/forget`): when a
  *   plugin forgets every cached role (`ctx.host.access.invalidate()`), `POST /rooms/refresh` asks each of them, and
  *   each room that asked about presence, to work its pages' roles out again ({@link SiteHubOptions.refreshRoom}).
  * - A registry of rooms running a published type's artifact (`POST /types/watch`, dropped by `/presence/forget`): when
  *   a type's row changes (a new version, delisted, removed), `POST /types/changed` calls each room of that type
- *   (`type-changed`, {@link SiteHubOptions.notifyType}) so its open pages move to the new version at once. In memory
- *   too: a hub evicted forgets it, and the rooms fall back to their own check (`site-types.ts`).
+ *   (`type-changed`, {@link SiteHubOptions.notifyType}) so its open pages move to the new version at once.
  *
  * - A registry of live rooms (`POST /rooms/live`, dropped by `/presence/forget` and by a refresh that finds no
  *   connection left), kept in the hub's own SQLite: the rooms with an event connection open. An access change of many
@@ -86,6 +85,7 @@ import {
   type McpConfig,
   type WebhookFetch,
 } from '@openartifactsai/host';
+import { HubRooms } from './hub-rooms.ts';
 import type { FetchStub } from './room-calls.ts';
 import type { HubLink } from './room-host.ts';
 
@@ -194,14 +194,8 @@ export class SiteHub {
   readonly #online = new Map<string, Set<string>>();
   /** Users with a Link event stream open here. */
   readonly #links = new LinkPresenceCounter();
-  /** user id → the rooms (artifact ids) that asked about them, and room → its user. */
-  readonly #watchers = new Map<string, Set<string>>();
-  readonly #roomUser = new Map<string, string>();
-  /** Rooms with pages open whose roles a plugin decides (see the module comment). */
-  readonly #awake = new Set<string>();
-  /** type id → the rooms running an artifact of it, and room → its type. */
-  readonly #typeRooms = new Map<string, Set<string>>();
-  readonly #roomType = new Map<string, string>();
+  /** Which rooms asked about whom, are awake, and run which published type (see the module comment). */
+  readonly #rooms: HubRooms;
   #notified = 0;
   /** Settles once the outbox feed listens: an `emit` call waits for it, so no edit is missed while the hub starts. */
   readonly #feed: Promise<void>;
@@ -218,6 +212,7 @@ export class SiteHub {
 
   constructor(options: SiteHubOptions) {
     this.#options = options;
+    this.#rooms = new HubRooms(options.storage?.sql ?? null);
     const log = options.log ?? ((line: string) => console.log(line));
     this.events = new HostEvents({ onError: (error, name) => log(`hub event ${name}: ${error instanceof Error ? error.message : String(error)}`) });
     this.#access = options.catalog().then((catalog) => new AccessCache(catalog, options.config, { groupsOf: (id) => catalog.userGroups(id), ...(options.now ? { now: options.now } : {}) }));
@@ -312,29 +307,13 @@ export class SiteHub {
 
   /** Whether `userId` is online, remembering that room `room` asks (it is told when the answer flips). */
   online(userId: string, room?: string): boolean {
-    if (room && userId) {
-      const before = this.#roomUser.get(room);
-      if (before !== userId) {
-        if (before) this.forget(room);
-        this.#roomUser.set(room, userId);
-        let rooms = this.#watchers.get(userId);
-        if (!rooms) this.#watchers.set(userId, (rooms = new Set()));
-        rooms.add(room);
-      }
-    }
+    if (room && userId) this.#rooms.watchUser(room, userId);
     return this.isOnline(userId);
   }
 
   /** Room `room` no longer wants presence changes (its artifact closed). */
   forget(room: string): void {
-    this.#awake.delete(room);
-    this.#unwatchType(room);
-    const userId = this.#roomUser.get(room);
-    if (userId === undefined) return;
-    this.#roomUser.delete(room);
-    const rooms = this.#watchers.get(userId);
-    rooms?.delete(room);
-    if (rooms?.size === 0) this.#watchers.delete(userId);
+    this.#rooms.forget(room);
   }
 
   /** Runs a change of `userId`'s connections and tells the rooms that asked when it flipped the answer. */
@@ -347,7 +326,7 @@ export class SiteHub {
     this.events.emit('agent-changed', { userId });
     const notify = this.#options.notifyRoom;
     if (!notify) return;
-    for (const room of this.#watchers.get(userId) ?? []) {
+    for (const room of this.#rooms.ofUser(userId)) {
       this.#notified++;
       notify(room).catch((error: unknown) => this.#options.log?.(`hub: telling ${room} of a presence change failed: ${error instanceof Error ? error.message : String(error)}`));
     }
@@ -355,34 +334,18 @@ export class SiteHub {
 
   /** Room `room` has pages open whose roles a plugin decides. */
   awake(room: string): void {
-    this.#awake.add(room);
-    if (this.#awake.size > 100_000) this.#awake.delete(this.#awake.values().next().value!);
+    this.#rooms.awake(room, this.#now());
   }
 
   /** Room `room` runs an artifact of the published type `type`: it is told when that type changes. */
   watchType(room: string, type: string): void {
-    if (this.#roomType.get(room) === type) return;
-    this.#unwatchType(room);
-    this.#roomType.set(room, type);
-    let rooms = this.#typeRooms.get(type);
-    if (!rooms) this.#typeRooms.set(type, (rooms = new Set()));
-    rooms.add(room);
-    if (this.#roomType.size > 100_000) this.#unwatchType(this.#roomType.keys().next().value!);
-  }
-
-  #unwatchType(room: string): void {
-    const type = this.#roomType.get(room);
-    if (type === undefined) return;
-    this.#roomType.delete(room);
-    const rooms = this.#typeRooms.get(type);
-    rooms?.delete(room);
-    if (rooms?.size === 0) this.#typeRooms.delete(type);
+    this.#rooms.watchType(room, type);
   }
 
   /** Tells every room running an artifact of `type` that its row changed; how many were told. One failing stops none. */
   async typeChanged(type: string): Promise<number> {
     const notify = this.#options.notifyType;
-    const rooms = [...(this.#typeRooms.get(type) ?? [])];
+    const rooms = this.#rooms.ofType(type);
     if (!notify) return 0;
     await Promise.allSettled(
       rooms.map((room) => notify(room, type).catch((error: unknown) => this.#options.log?.(`hub: telling ${room} that ${type} changed failed: ${error instanceof Error ? error.message : String(error)}`))),
@@ -394,11 +357,20 @@ export class SiteHub {
   async refreshRooms(): Promise<number> {
     const refresh = this.#options.refreshRoom;
     if (!refresh) return 0;
-    const rooms = new Set([...this.#awake, ...this.#roomUser.keys()]);
+    const rooms = this.#rooms.open();
+    const started = this.#now();
     await Promise.all(
-      [...rooms].map((room) => refresh(room).catch((error: unknown) => this.#options.log?.(`hub: refreshing ${room} failed: ${error instanceof Error ? error.message : String(error)}`))),
+      rooms.map(async (room) => {
+        try {
+          const answer = (await refresh(room)) as { connections?: unknown } | undefined;
+          // A room that closed without saying so (a deploy, a call that failed) is not asked for ever.
+          if (answer?.connections === 0) this.#rooms.empty(room, started);
+        } catch (error) {
+          this.#options.log?.(`hub: refreshing ${room} failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }),
     );
-    return rooms.size;
+    return rooms.length;
   }
 
   // ---- live rooms and the refresh queue (see the module comment) ---------------------------------------------------
@@ -624,16 +596,17 @@ export class SiteHub {
   stats(): HubStats {
     const listeners = {} as Record<HostEventName, number>;
     for (const name of EVENT_NAMES) listeners[name as HostEventName] = this.events.listenerCount(name as HostEventName);
+    const rooms = this.#rooms.counts();
     return {
       streams: this.#streams,
       listeners,
       online: this.#online.size,
       links: this.#linkStreams,
       emitted: this.#emitted,
-      watchingRooms: this.#roomUser.size,
+      watchingRooms: rooms.watching,
       notified: this.#notified,
-      awakeRooms: this.#awake.size,
-      typeRooms: this.#roomType.size,
+      awakeRooms: rooms.awake,
+      typeRooms: rooms.types,
       liveRooms: this.#sql ? Number(this.#sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${LIVE_ROOMS_TABLE}`).toArray()[0]?.n ?? 0) : this.#liveMemory.size,
       queuedRefreshes: this.#sql ? Number(this.#sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${REFRESH_QUEUE_TABLE}`).toArray()[0]?.n ?? 0) : 0,
       webhooksDue: ((at) => (at === undefined ? null : Number(at)))(this.#sql?.exec<{ at: number }>(`SELECT at FROM ${HUB_DUE_TABLE} WHERE name = 'webhooks'`).toArray()[0]?.at),
