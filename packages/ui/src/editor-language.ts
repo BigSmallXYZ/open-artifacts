@@ -23,14 +23,17 @@ export interface EditorLanguage {
 
 const english: EditorLanguage = { lang: 'en', messages: {} };
 
-/** Only a bundled language can become part of a request path. */
-export function matchLanguage(tag: string): Language | undefined {
+/**
+ * Only a bundled language can become part of a request path. An editor that
+ * ships more languages than the shared set passes its own list.
+ */
+export function matchLanguage<L extends string = Language>(tag: string, bundled: readonly L[] = languages as readonly string[] as readonly L[]): L | undefined {
   try {
     const locale = new Intl.Locale(tag);
-    const exact = languages.find((language) => language === locale.baseName);
+    const exact = bundled.find((language) => language === locale.baseName);
     if (exact) return exact;
     const request = locale.maximize();
-    return languages.find((language) => {
+    return bundled.find((language) => {
       const candidate = new Intl.Locale(language).maximize();
       return request.language === candidate.language && request.script === candidate.script;
     });
@@ -56,10 +59,11 @@ function isDictionary(value: unknown): value is Messages {
   return entries.length > 0 && entries.every((entry) => typeof entry === 'string' && entry.trim());
 }
 
-export async function dictionaryFor(
+export async function dictionaryFor<L extends string = Language>(
   request: LanguageRequest,
-  read: (language: Language, signal: AbortSignal) => Promise<unknown>,
+  read: (language: L, signal: AbortSignal) => Promise<unknown>,
   timeout = 3000,
+  bundled: readonly L[] = languages as readonly string[] as readonly L[],
 ): Promise<EditorLanguage> {
   const { host, search, frameName } = request;
   const tag = host?.lang ?? new URLSearchParams(search).get('lang') ?? frameLanguage(frameName);
@@ -67,7 +71,7 @@ export async function dictionaryFor(
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const offered = host?.settled ?? host?.words;
-    const local = offered ? undefined : matchLanguage(tag);
+    const local = offered ? undefined : matchLanguage(tag, bundled);
     if (!offered && !local) return english;
     const lang = local ?? new Intl.Locale(tag).baseName;
     const controller = new AbortController();
@@ -90,12 +94,14 @@ export function languageDirection(tag: string): 'ltr' | 'rtl' {
 }
 
 /** Ask the host first. Without a pack from the host, fetch just the selected built-in language. */
-export function readEditorLanguage(host?: HostLanguage): Promise<EditorLanguage> {
-  return dictionaryFor(
+export function readEditorLanguage(host?: HostLanguage, bundled: readonly string[] = languages): Promise<EditorLanguage> {
+  return dictionaryFor<string>(
     { host, search: location.search, frameName: window === window.parent ? undefined : window.name },
     async (tag, signal) => {
       const response = await fetch(`./locales/${tag}.json`, { signal, credentials: 'same-origin' });
       return response.ok ? response.json() : null;
     },
+    3000,
+    bundled,
   );
 }
