@@ -5,8 +5,10 @@
 //
 // (a) A real daemon, linked by an admin's token, and nothing else, for 60 s: the hub hibernates, the computer is still
 //     online in the instance that comes after, and a request sent then reaches the session, once.
+// (b) The same with the artifact's page and the library open in Chrome, whose events come over a socket too: after
+//     the quiet minute a new title shows in both.
 //
-// Skipped (with the reason) when deploy/cloudflare has no node_modules, or before `npm run build`.
+// (b) needs Chrome. Skipped (with the reason) when deploy/cloudflare has no node_modules, or before `npm run build`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,8 +16,9 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { buildWorkers, d1, freePort, sqlValue, startWrangler, tokenHash, wranglerMissing } from './lib/cloudflare.mjs';
+import { findChrome, launch } from './lib/browser.mjs';
 import { until } from './lib/http.mjs';
-import { removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
+import { browserOff, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
 const T = { timeout: 300000 };
 const CLI = path.join(repoRoot, 'packages', 'daemon', 'src', 'bin', 'open-artifacts.ts');
@@ -59,6 +62,7 @@ describe('cloudflare: the site hub hibernates with people connected', { skip: sk
     assert.ok(await until(() => d1(s.state, 'SELECT id FROM artifacts').length === 1, 60000, 1000), `the board was not published\n${s.agent.log().slice(-1500)}`);
   }, T);
   after(async () => {
+    await s.browser?.close();
     await s.agent?.stop();
     await s.server?.stop();
     removeTmp();
@@ -94,6 +98,30 @@ describe('cloudflare: the site hub hibernates with people connected', { skip: sk
     assert.deepEqual([now.links, now.sockets], [1, 1], 'the computer is still connected');
     assert.equal(await agentState(), 'online');
     await asked('Please make it blue');
+  });
+
+  it('(b) with the artifact and the library open in a browser; both still hear what changes', { ...T, skip: browserOff || !findChrome() ? 'no browser (E2E_BROWSER=0 or no Chrome)' : false }, async () => {
+    s.browser = await launch();
+    const open = async (route, text) => {
+      const page = await s.browser.load('about:blank', { ready: 'true', settle: 0 });
+      await page.cdp('Network.setCookie', { name: 'oa_session', value: s.user.token, url: s.app, httpOnly: true });
+      await page.cdp('Page.navigate', { url: `${s.app}${route}` });
+      assert.ok(await page.waitFor(`document.body?.innerText.includes(${JSON.stringify(text)})`, 30000), `${route} did not show ${text}`);
+      return page;
+    };
+    const library = await open('/', 'Board');
+    const shell = await open(`/a/${s.board}`, 'Board');
+    assert.ok(await until(async () => (await hub()).sockets >= 2, 15000, 500), `no page opened a socket: ${JSON.stringify(await hub())}`);
+    await sleep(5000);
+    const { was, now } = await quiet();
+    assert.deepEqual([was.links, was.streams], [1, 0], 'nobody is on a stream');
+    assert.notEqual(now.instance, was.instance, 'the hub stayed in memory for a minute in which nothing happened');
+    assert.equal(now.sockets, was.sockets, 'everyone is still connected');
+    const renamed = await as('/api/open-artifacts.artifacts.update', { method: 'POST', body: JSON.stringify({ id: s.board, title: 'Renamed while asleep' }) });
+    assert.equal(renamed.status, 200, await renamed.clone().text());
+    assert.ok(await library.waitFor("document.body.innerText.includes('Renamed while asleep')", 20000), 'the library did not hear it');
+    assert.ok(await shell.waitFor("document.body.innerText.includes('Renamed while asleep') || document.title.includes('Renamed while asleep')", 20000), 'the artifact page did not hear it');
+    await asked('And now green');
   });
 });
 
