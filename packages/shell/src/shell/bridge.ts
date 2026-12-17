@@ -584,7 +584,34 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
   }
 }
 
+/**
+ * A whiteboard that shows this Shell in place of a link card (a framed Shell without its bar) hears the page's
+ * offer of a private port, the same offer an embed on the board makes, so the person can connect the page to the
+ * board. Whether the board answers on that port is the board's to decide.
+ */
+function relayBoardPort(event: MessageEvent): boolean {
+  const data: unknown = event.data;
+  if (typeof data !== 'object' || data === null || (data as { boardEmbed?: unknown }).boardEmbed !== 'port') return false;
+  const port = event.ports[0];
+  if (!frame || event.source !== frame.contentWindow || port === undefined) return true;
+  const { barHidden, boot } = useShell.getState();
+  const card = new URLSearchParams(location.search).get('open_artifacts_card');
+  // Only a board's own card hears it, never a listed portal that frames a site's artifact (or, where the browser
+  // can't name the parent, any page on a site that lists portals).
+  const portals = boot?.cloud?.portals;
+  const parent = location.ancestorOrigins?.[0];
+  const byPortal = portals !== undefined && portals.length > 0 && (parent === undefined || portals.includes(parent));
+  if (!embedded || viaView || !barHidden || (card !== 'read' && card !== 'edit') || byPortal) {
+    port.close();
+    return true;
+  }
+  const want = (data as { want?: unknown }).want === true;
+  window.parent.postMessage({ boardEmbed: 'port', ...(want ? { want: true } : {}) }, '*', [port]);
+  return true;
+}
+
 function onMessage(event: MessageEvent): void {
+  if (relayBoardPort(event)) return;
   const message: unknown = adoptLegacyEnvelope(event.data);
   if (!isShellMessage(message)) return;
   if (frame && event.source === frame.contentWindow) {

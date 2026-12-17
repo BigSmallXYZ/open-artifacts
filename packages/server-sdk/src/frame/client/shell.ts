@@ -558,6 +558,15 @@ type Any = any;
   window.addEventListener('message', (ev) => {
     const m = ev.data;
     if (!m || typeof m !== 'object') return;
+    // A whiteboard showing this page in place of a link card hears the page's offer of a private port through
+    // each frame around it; the board alone decides whether to answer.
+    if (frame && ev.source === frame.contentWindow && (m as { boardEmbed?: unknown }).boardEmbed === 'port') {
+      const port = ev.ports[0];
+      if (port !== undefined && window.parent !== window) {
+        window.parent.postMessage({ boardEmbed: 'port', ...((m as { want?: unknown }).want === true ? { want: true } : {}) }, '*', [port]);
+      }
+      return;
+    }
     if (frame && ev.source === frame.contentWindow && ev.origin === contentOrigin) {
       pageWin = ev.source as Window;
       takeOver();
