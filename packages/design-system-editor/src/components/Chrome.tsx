@@ -142,13 +142,15 @@ export function TransferBar() {
   const save = useFiles((s) => s.save);
   const pending = useFiles(isDirty);
   const [slow, setSlow] = useState(false);
+  // A retried load keeps its failure up, with Retry busy, until the new attempt has an answer.
+  const [reloading, setReloading] = useState(false);
   useEffect(() => {
     if (refresh !== 'reading') { setSlow(false); return; }
     const id = setTimeout(() => setSlow(true), 500);
     return () => clearTimeout(id);
   }, [refresh]);
   if (preview !== null) return null;
-  const failed = refresh === 'failed' || missingListing;
+  const failed = refresh === 'failed' || missingListing || reloading;
   const message = failed ? uiText('The latest content failed to load. Click to retry.')
     : readOnly && pending ? uiText('Your last changes have not been saved.')
     : disconnected ? uiText('Not saved yet. The server couldn\u2019t be reached.')
@@ -163,7 +165,19 @@ export function TransferBar() {
   return (
     <div role="status" className="flex items-center gap-2 border-b border-warning/40 bg-warning/10 px-4 py-2 text-[12px]">
       <span className="min-w-0 flex-1">{message} {pending ? recover : null}</span>
-      {retry ? <Button size="sm" onClick={() => void retrySync()}>{uiText('Retry')}</Button> : null}
+      {retry ? (
+        <Button
+          size="sm"
+          aria-busy={reloading || undefined}
+          icon={reloading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : undefined}
+          onClick={() => {
+            if (reloading) return;
+            if (!failed) { void retrySync(); return; }
+            setReloading(true);
+            void retrySync().finally(() => setReloading(false));
+          }}
+        >{uiText('Retry')}</Button>
+      ) : null}
     </div>
   );
 }

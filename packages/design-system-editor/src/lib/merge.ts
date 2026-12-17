@@ -17,6 +17,7 @@
  */
 
 import { mergeLines } from '@openartifactsai/editor-kit';
+import { indexText } from './index-text.ts';
 
 type Json = Record<string, unknown>;
 
@@ -57,7 +58,7 @@ export function mergeIndexText(base: string, ours: string, theirs: string): stri
   try {
     const [b, o, t] = [JSON.parse(base || '{}'), JSON.parse(ours), JSON.parse(theirs)] as unknown[];
     if (!isObject(b) || !isObject(o) || !isObject(t)) return null;
-    return `${JSON.stringify(mergeJson(b, o, t), null, 2)}\n`;
+    return indexText(mergeJson(b, o, t));
   } catch {
     return null;
   }

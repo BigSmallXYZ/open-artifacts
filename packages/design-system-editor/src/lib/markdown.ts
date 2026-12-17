@@ -1,6 +1,6 @@
 /**
  * A small Markdown reader for READMEs and brand-book sections: headings,
- * paragraphs, lists (one nesting level), block quotes, fenced code,
+ * paragraphs, nested lists that keep their numbers, block quotes, fenced code,
  * tables, rules and images; inline bold, italic, code, links and images.
  *
  * It produces a tree for React to render, never HTML strings, so text
@@ -21,7 +21,8 @@ export type Inline =
 export type Block =
   | { kind: 'heading'; level: number; children: Inline[] }
   | { kind: 'paragraph'; children: Inline[] }
-  | { kind: 'list'; ordered: boolean; items: { children: Inline[]; checked?: boolean; sub?: Block }[] }
+  /** `start`: an ordered list's first number when not 1. `value`: an item's own number where the count does not run on. */
+  | { kind: 'list'; ordered: boolean; start?: number; items: { children: Inline[]; checked?: boolean; sub?: Block; value?: number }[] }
   | { kind: 'quote'; blocks: Block[] }
   | { kind: 'code'; lang: string; text: string }
   | { kind: 'table'; head: Inline[][]; rows: Inline[][][]; align: ('left' | 'center' | 'right' | null)[] }
@@ -112,6 +113,9 @@ function cells(line: string): string[] {
 
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 
+/** The number of an ordered list marker (`3.`, `12)`), up to four digits. */
+const listNumber = (marker: string): number => Math.min(Number.parseInt(marker, 10), 9999);
+
 /** Indent of a list item line; -1 when the line is not a list item. */
 const itemIndent = (line: string): number => LIST_ITEM.exec(line)?.[1]!.length ?? -1;
 
@@ -170,10 +174,16 @@ export function parseMarkdown(source: string, starts?: number[]): Block[] {
     if (item) {
       const ordered = /\d/.test(item[2]!);
       const indent = item[1]!.length;
-      const items: { children: Inline[]; checked?: boolean; sub?: Block }[] = [];
+      const items: { children: Inline[]; checked?: boolean; sub?: Block; value?: number }[] = [];
+      const first = ordered ? listNumber(item[2]!) : 1;
+      let shown = first - 1;
       while (i < lines.length) {
         const current = LIST_ITEM.exec(lines[i]!);
         if (current && current[1]!.length <= indent) {
+          // An item written after a nested list keeps the number it was given.
+          const natural = shown + 1;
+          const written = ordered && items.at(-1)?.sub ? listNumber(current[2]!) : natural;
+          shown = written;
           const text = [current[3]!];
           i++;
           // Continuation lines and nested items.
@@ -186,7 +196,12 @@ export function parseMarkdown(source: string, starts?: number[]): Block[] {
           const sub = nested.length ? parseMarkdown(nested.map((l) => l.slice(Math.min(l.search(/\S/), indent + 2))).join('\n'))[0] : undefined;
           const value = text.join(' ');
           const task = /^\[([ xX])\]\s+/.exec(value);
-          items.push({ children: parseInline(task ? value.slice(task[0].length) : value), ...(task ? { checked: task[1] !== ' ' } : {}), ...(sub ? { sub } : {}) });
+          items.push({
+            children: parseInline(task ? value.slice(task[0].length) : value),
+            ...(task ? { checked: task[1] !== ' ' } : {}),
+            ...(sub ? { sub } : {}),
+            ...(written !== natural ? { value: written } : {}),
+          });
           continue;
         }
         if (!lines[i]!.trim() && i + 1 < lines.length && itemIndent(lines[i + 1]!) === indent) {
@@ -195,7 +210,7 @@ export function parseMarkdown(source: string, starts?: number[]): Block[] {
         }
         break;
       }
-      blocks.push({ kind: 'list', ordered, items });
+      blocks.push({ kind: 'list', ordered, ...(first !== 1 ? { start: first } : {}), items });
       continue;
     }
     // Paragraph: until a blank line or another block starts.

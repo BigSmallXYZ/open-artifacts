@@ -558,12 +558,14 @@ editorSuite({
       try {
         await clickOn(page, `[...document.querySelectorAll('nav button')].find(b => b.textContent.startsWith('Components'))`, 'Components');
         assert.ok(await page.waitFor(`document.querySelector('iframe[title="Button preview"]')?.contentDocument?.documentElement.dataset.theme === 'light'`, 8000));
-        await page.evaluate(`(() => {
-          const select = document.querySelector('[aria-label="Component preview theme"]');
-          select.value = 'dark';
-          select.dispatchEvent(new Event('change', { bubbles: true }));
-        })()`);
+        const menu = `[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label')?.startsWith('Preview theme, '))`;
+        assert.equal(await page.evaluate(`${menu}.getAttribute('aria-label')`), 'Preview theme, Light');
+        await clickOn(page, menu);
+        assert.ok(await page.waitFor(`[...document.querySelectorAll('[role=menuitemradio]')].some(r => r.textContent === 'Dark')`, 4000));
+        assert.ok(await page.evaluate(`document.querySelector('[role=group][aria-label="Themes in this system"]') !== null`));
+        await clickOn(page, `[...document.querySelectorAll('[role=menuitemradio]')].find(r => r.textContent === 'Dark')`);
         assert.ok(await page.waitFor(`document.querySelector('iframe[title="Button preview"]')?.contentDocument?.documentElement.dataset.theme === 'dark'`, 8000));
+        assert.equal(await page.evaluate(`${menu}.getAttribute('aria-label')`), 'Preview theme, Dark');
         assert.ok(await page.evaluate(textIn('Warm paper surfaces')));
         assert.deepEqual(page.problems, []);
       } finally {
@@ -1009,6 +1011,34 @@ editorSuite({
       }
     });
 
+    it('keeps the README being edited, with its undo, while the shortcut sheet is open', T, async () => {
+      const { url } = await ctx.openNew('hotkeys-editing');
+      const box = `document.querySelector('[contenteditable=true][aria-label="README.md"]')`;
+      const page = await (await ctx.browser()).load(url, { ready: box });
+      const sheet = `document.querySelector('[data-shortcuts-sheet]')`;
+      try {
+        await page.evaluate(`(() => {
+          const editor = ${box};
+          editor.focus();
+          const range = document.createRange();
+          range.selectNodeContents(editor.querySelector('p')); range.collapse(false);
+          getSelection().removeAllRanges(); getSelection().addRange(range);
+        })()`);
+        await page.type('Q');
+        await page.press('/', undoKey);
+        assert.ok(await page.waitFor(`!!${sheet}`, 2200));
+        await page.press('Escape');
+        assert.ok(await inEditor(page, `!${sheet}`, 4000), 'the sheet closes');
+        const where = `(document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName) + ' ' + !!${box}`;
+        assert.ok(await inEditor(page, `document.activeElement === ${box}`, 2500), `focus is back in the text, still editing: ${await page.evaluate(where)}`);
+        await page.press('z', undoKey);
+        assert.ok(await inEditor(page, `document.activeElement === ${box} && !${box}.querySelector('p').textContent.endsWith('Q')`, 2500), 'Undo takes back the letter in the text');
+        assert.deepEqual(page.problems, []);
+      } finally {
+        await page.close();
+      }
+    });
+
     it('uses list shortcuts across keyboard layouts and moves between active formatting tools', T, async () => {
       const { root, url } = await ctx.openNew('format-keys');
       const page = await (await ctx.browser()).load(url, { ready: textIn('Warm paper surfaces') });
@@ -1277,6 +1307,31 @@ editorSuite({
       }
     });
 
+    it('taking their version of a file says its earlier edits can no longer be undone, and undo leaves it alone', T, async () => {
+      const { root, url } = await ctx.openNew('take-theirs');
+      const readme = path.join(root, README);
+      const page = await (await ctx.browser()).load(url, { ready: textIn('Warm paper surfaces') });
+      try {
+        await page.cdp('Network.setBlockedURLs', { urls: ['*/_api/publish*'] });
+        await typeInBook(page, ' Mine.');
+        await page.evaluate('document.activeElement.blur()');
+        const theirs = fs.readFileSync(readme, 'utf8').replace('Warm paper surfaces', 'Cold slate surfaces');
+        fs.writeFileSync(readme, theirs);
+        assert.ok(await page.waitFor(textIn('README.md was changed elsewhere while you were editing it.'), 8000));
+        await page.cdp('Network.setBlockedURLs', { urls: [] });
+        await clickOn(page, `[...document.querySelectorAll('button')].find(b => b.textContent === 'Use theirs')`);
+        assert.ok(await page.waitFor(textIn('README.md has changed since, so your earlier edits to it can no longer be undone from here.'), 5000));
+        assert.ok(await page.waitFor(textIn('Cold slate surfaces'), 5000));
+        await page.press('z', undoKey);
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        assert.equal(fs.readFileSync(readme, 'utf8'), theirs);
+        assert.equal(await page.evaluate(textIn('Mine.')), false);
+        assert.deepEqual(page.problems, []);
+      } finally {
+        await page.close();
+      }
+    });
+
     it('cancels a slow preview on close and catches up on changes made during a preview', T, async () => {
       const { root, url } = await ctx.openNew('slow-history');
       const page = await (await ctx.browser()).load(url, { ready: textIn('Warm paper surfaces') });
@@ -1529,7 +1584,27 @@ editorSuite({
           ['Smoke\nPaper\nInk\nGuide\n', '<p>Smoke</p><ul><li><i>Paper</i></li><li><b>Ink</b></li></ul><p><a href="https://example.org">Guide</a></p>',
             'Smoke\n\n- *Paper*\n- **Ink**\n\n[Guide](https://example.org)'],
           ['North\nSouth', '<p><b>North</b></p><p>South</p>', '**North**\n\nSouth'],
+          ['Area 12 m2', 'Area 12 m<sup>2</sup>', 'Area 12 m\u00b2'],
+          ['E = mc\u00b2', 'E = mc<sup>2</sup>', 'E = mc\u00b2'],
           ['Two words', 'Two<a href="https://example.org/blank"> </a>words', 'Two words'],
+          // Tables that come with other words paste a paragraph a row, cells apart by tabs, without their marks.
+          ['Bold intro\nArea\tNote\nm2\tsay "hi"\n', '<p><b>Bold</b> intro</p><table><tr><td>Area</td><td>Note</td></tr><tr><td>m<sup>2</sup></td><td>say "hi"</td></tr></table>',
+            '**Bold** intro\n\nArea\tNote\n\nm\u00b2\tsay "hi"'],
+          ['a\tb\nc\td\n\ne\tf\ng\th', '<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table><table><tr><td>e</td><td>f</td></tr><tr><td>g</td><td>h</td></tr></table>',
+            'a\tb\n\nc\td\n\ne\tf\n\ng\th'],
+          ['Lead\nbold cell\tplain\nu\tv', '<p><i>Lead</i></p><table><tr><td><b>bold</b> cell</td><td><a href="https://example.com">plain</a></td></tr><tr><td>u</td><td>v</td></tr></table>',
+            '*Lead*\n\nbold cell\tplain\n\nu\tv'],
+          ['Lead\nx y\tz\nu\tv\nAfter', '<p>Lead</p><table><tr><td>x<br>y</td><td>z</td></tr><tr><td>u</td><td>v</td></tr></table><p><b>After</b></p>',
+            'Lead\n\nx y\tz\n\nu\tv\n\n**After**'],
+          // Pictures the plain text leaves out; a row whose first cell is a picture starts with its words, not a tab.
+          ['Lead\nPic\tName\n\tSea star\n\tWhelk', '<p>Lead</p><table><tr><td>Pic</td><td>Name</td></tr><tr><td><img alt="Star" src="x.png"></td><td>Sea star</td></tr><tr><td><img alt="Shell" src="y.png"></td><td>Whelk</td></tr></table>',
+            'Lead\n\nPic\tName\n\nSea star\n\nWhelk'],
+          ['Lead\nZone\tAnimal\nLow\tCrab\n\tStar', '<p>Lead</p><table><tr><td>Zone</td><td>Animal</td></tr><tr><td rowspan="2">Low</td><td>Crab</td></tr><tr><td>Star</td></tr></table>',
+            'Lead\n\nZone\tAnimal\n\nLow\tCrab\n\nStar'],
+          // The plain text disagrees with the table (a quoted cell): all of it pastes as that text.
+          ['Lead\n"x\ny"\tz\nu\tv', '<p><b>Lead</b></p><table><tr><td>x<br>y</td><td>z</td></tr><tr><td>u</td><td>v</td></tr></table>',
+            'Lead\n\n"x\n\ny"\tz\n\nu\tv'],
+          ['Use a*b, /*path, 2*3 and *lone bold', '<p>Use a*b, /*path, 2*3 and *lone <b>bold</b></p>', 'Use a*b, /*path, 2*3 and *lone **bold**'],
           ['', '<img alt="A small leaf" src="https://example.org/picture" onerror="window.clipboardScript=true">', 'A small leaf'],
         ]) {
           await paste(text, html);
@@ -1632,6 +1707,44 @@ editorSuite({
       }
     });
 
+    it('keeps the numbers and indents of a nested ordered list after an edit three levels down', T, async () => {
+      const list = '3. three\n4. four\n   1. inner one\n   2. inner two\n      - deep\n9. nine\n';
+      const { root, url } = await ctx.openNew('list-numbers', (c, dir) => {
+        c.spec.make(c, dir);
+        fs.appendFileSync(path.join(dir, README), `\n${list}`);
+      });
+      const box = `document.querySelector('[contenteditable][aria-label="README.md"]')`;
+      const page = await (await ctx.browser()).load(url, { ready: box });
+      const read = () => fs.readFileSync(path.join(root, README), 'utf8');
+      try {
+        assert.ok(await page.waitFor(`!!${box}.querySelector('ol[start="3"]')`, 3000), 'the list starts at 3');
+        assert.equal(await page.evaluate(`${box}.querySelector('ol[start="3"] > li:last-child').value`), 9);
+        await page.evaluate(`(() => {
+          const deep = [...${box}.querySelectorAll('li')].find((li) => li.textContent === 'deep');
+          ${box}.focus();
+          const range = document.createRange();
+          range.selectNodeContents(deep); range.collapse(false);
+          getSelection().removeAllRanges(); getSelection().addRange(range);
+        })()`);
+        await page.type('er');
+        assert.ok(await until(() => read().includes(list.replace('deep', 'deeper')), 5000), read().slice(-160));
+        // Enter after a numbered item counts on from it, not copying its number.
+        await page.evaluate(`(() => {
+          const nine = [...${box}.querySelectorAll('li')].find((li) => li.textContent === 'nine');
+          const range = document.createRange();
+          range.selectNodeContents(nine); range.collapse(false);
+          getSelection().removeAllRanges(); getSelection().addRange(range);
+        })()`);
+        await page.press('Enter');
+        await page.type('ten');
+        assert.ok(await until(() => read().includes('9. nine\n10. ten\n'), 5000), read().slice(-160));
+        assert.equal(await page.evaluate(`[...${box}.querySelectorAll('li')].find((li) => li.textContent === 'ten').getAttribute('value')`), null, 'the new item counts on from 9');
+        assert.deepEqual(page.problems, []);
+      } finally {
+        await page.close();
+      }
+    });
+
     it('combines edits from the Markdown source field and the file during a focused save', T, async () => {
       const { root, url } = await ctx.openNew('source-save');
       const page = await (await ctx.browser()).load(url, { ready: textIn('Warm paper surfaces') });
@@ -1650,6 +1763,7 @@ editorSuite({
         assert.equal(await page.evaluate(`document.activeElement === ${field}`), true);
         await page.press('Escape');
         assert.ok(await page.waitFor(textIn('Another paragraph from disk.'), 1900));
+        assert.ok(await page.waitFor(`document.activeElement.matches('[data-system-section], [data-card-landing]')`, 1500), 'Escape lands on the section');
         assert.ok(both());
         assert.deepEqual(page.problems, []);
       } finally {
@@ -2303,7 +2417,7 @@ editorSuite({
         const loader = path.join(root, 'project/components/Loader');
         fs.mkdirSync(loader, { recursive: true });
         fs.writeFileSync(path.join(loader, 'README.md'), '# Loader\n\nShows that something is on its way.\n');
-        fs.writeFileSync(path.join(loader, 'preview.html'), `<div id="loader">${spinner.replace('<rect', '<rect id="turning"')}${pulse.replace('<circle', '<circle id="fading"')}</div>`);
+        fs.writeFileSync(path.join(loader, 'preview.html'), `<style>@keyframes wobble { to { transform: rotate(8deg) } } #wobbling { animation: wobble 1s ease-in-out infinite alternate }</style><div id="loader">${spinner.replace('<rect', '<rect id="turning"')}${pulse.replace('<circle', '<circle id="fading"')}<span id="wobbling">.</span></div>`);
       });
       const page = await (await ctx.browser()).load(url, { ready: textIn('Warm paper surfaces') });
       const src = name => `([...document.querySelectorAll('figure img')].find(img => img.alt === ${JSON.stringify(name)})?.getAttribute('src') ?? '')`;
@@ -2324,7 +2438,11 @@ editorSuite({
         await clickOn(page, `[...document.querySelectorAll('nav button')].find(b => b.textContent.startsWith('Components'))`, 'Components');
         await page.evaluate(`[...document.querySelectorAll('h2, h3')].find(h => h.textContent.trim() === 'Loader')?.scrollIntoView({ block: 'center' })`);
         assert.ok(await until(async () => (await previewState())?.join() === ',', 10000), `before: ${JSON.stringify(await previewState())}`);
+        const wobble = async () => (await page.evaluateFrames(`(() => { const node = document.getElementById('wobbling'); if (!node) return; const css = getComputedStyle(node); return css.animationIterationCount + ' ' + css.animationTimingFunction; })()`)).values.find(v => typeof v === 'string');
+        assert.ok(await until(async () => (await wobble())?.startsWith('infinite'), 5000), `css animation: ${await wobble()}`);
         await reduce('reduce');
+        // A CSS animation in the preview plays once, stepping, while reduced motion is asked for.
+        assert.ok(await until(async () => /^1 (step-start|linear)/.test((await wobble()) ?? ''), 5000), `reduced css animation: ${await wobble()}`);
         // In the preview, the turning square is let go of; the drawing with the fade is left alone.
         assert.ok(await until(async () => {
           const [turning, fading] = (await previewState()) ?? [];
@@ -2350,6 +2468,7 @@ editorSuite({
         assert.ok(await until(async () => (await previewState())?.[0] === null, 2700));
         await reduce('');
         assert.ok(await until(async () => (await previewState())?.join() === ',', 5000), `after: ${JSON.stringify(await previewState())}`);
+        assert.ok(await until(async () => (await wobble())?.startsWith('infinite'), 5000), `css animation after: ${await wobble()}`);
         assert.ok(await until(() => held(false), 2400), 'animations stayed paused after turning off reduced motion');
         assert.deepEqual(page.problems, []);
       } finally {
@@ -2441,6 +2560,7 @@ editorSuite({
         assert.ok(await inEditor(page, `!${linkCard} && document.activeElement.isContentEditable`, 1500));
         await page.press('Escape');
         assert.ok(await inEditor(page, `!document.activeElement.isContentEditable`));
+        assert.ok(await inEditor(page, `document.activeElement.matches('[data-system-section], [data-card-landing]')`, 1500), 'Escape lands on the section, not the page');
         assert.deepEqual(page.problems, []);
       } finally {
         await page.close();
@@ -3225,9 +3345,11 @@ editorSuite({
         assert.ok(await until(() => read(source).includes('var(--brand, gray)') && read(preview).includes('var(--brand)'), 6000));
         assert.ok(read(README).includes('Apply `brand` to this accent.'));
         assert.deepEqual(JSON.parse(read(files[2])).color.tokens.at(-1).value, { light: '{brand}', print: '{brand}' });
+        await page.evaluate(`document.querySelector('[aria-label="brand options"]').focus()`);
         await page.press('z', undoKey);
         assert.ok(await until(() => files.every((f, i) => read(f) === before[i]), 6000));
         assert.ok(read(README).includes('Apply `accent` to this accent.'));
+        assert.ok(await page.waitFor(`document.activeElement?.getAttribute('aria-label') === 'accent options'`, 2000), 'undo keeps focus on the renamed row');
         assert.deepEqual(page.problems, []);
       } finally {
         await page.close();

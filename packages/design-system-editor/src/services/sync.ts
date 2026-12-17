@@ -32,6 +32,8 @@ import { prepareRecovery, startRecovery } from './recovery.ts';
 import { autoMerge } from '../lib/merge.ts';
 import { createFileReader } from '../lib/read-retry.ts';
 import { artifactPath, projectPath, session } from './session.ts';
+import { indexText as textOfIndex } from '../lib/index-text.ts';
+import { forgetEditsTo } from './announce.ts';
 
 /** Delay between the last change and the save, ms. */
 const SAVE_DELAY = 700;
@@ -139,7 +141,7 @@ export async function loadSystem(): Promise<void> {
     if (isDirty(stashed ?? useFiles.getState())) {
       void flush();
       event.preventDefault();
-    }
+    } else if (uploading) event.preventDefault();
   });
   // Bring generated files up to date with what the agent wrote.
   schedule(0);
@@ -203,6 +205,18 @@ export function schedule(delay = SAVE_DELAY): void {
   timer = setTimeout(() => void flush(), Math.max(0, due - now));
 }
 
+let uploading = 0;
+
+/** Runs an upload; leaving the page before it ends asks first. */
+export async function whileUploading<T>(upload: () => Promise<T>): Promise<T> {
+  uploading++;
+  try {
+    return await upload();
+  } finally {
+    uploading--;
+  }
+}
+
 /** Resume immediately after reconnecting or a manual retry. */
 export async function retrySync(checkFiles = false): Promise<void> {
   failures = retryAt = 0;
@@ -238,7 +252,7 @@ function collect(): { batch: PublishBatch; sent: Sent } {
     try {
       const index = JSON.parse(indexText) as Record<string, unknown>;
       index.lastChange = { by: session().viewer.name, at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'), via: 'page' };
-      indexText = `${JSON.stringify(index, null, 2)}\n`;
+      indexText = textOfIndex(index);
       put(INDEX, indexText);
     } catch {
       // An index that does not parse is written as the viewer left it.
@@ -521,6 +535,7 @@ export function takeTheirs(path: string): void {
   if (!conflict || refresh.has(path)) return;
   state.acknowledge({ [path]: conflict.theirs === null ? { hash: null, adopt: true } : { text: conflict.theirs, hash: conflict.theirsHash, adopt: true } });
   state.resolveConflict(path);
+  forgetEditsTo(path);
   schedule();
 }
 
@@ -593,7 +608,7 @@ export async function writeFiles(files: { path: string; data: Blob }[]): Promise
 export async function publishAssetMove(moves: Map<string, string>, index: Record<string, unknown>): Promise<boolean> {
   const state = useFiles.getState();
   if (state.readOnly || state.preview !== null || isDirty(state)) return false;
-  const indexText = JSON.stringify(index, null, 2) + '\n';
+  const indexText = textOfIndex(index);
   const batch: PublishBatch = { [artifactPath(INDEX)]: { content: indexText, ifMatch: state.listing[INDEX]?.hash ?? null } };
   try {
     for (const [from, to] of moves) {

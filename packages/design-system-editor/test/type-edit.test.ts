@@ -89,6 +89,19 @@ describe('guessFontFace', () => {
   it('gives variable files the weight range', () => {
     assert.deepEqual(guessFontFace('Inter[wght].ttf'), { family: 'Inter', weight: '100 900', style: 'normal' });
     assert.deepEqual(guessFontFace('InterVariable-Italic.woff2'), { family: 'Inter', weight: '100 900', style: 'italic' });
+    assert.deepEqual(guessFontFace('RethinkSans-VariableFont_wght.ttf'), { family: 'Rethink Sans', weight: '100 900', style: 'normal' });
+    assert.deepEqual(guessFontFace('Roboto-Italic-VariableFont_wdth,wght.ttf'), { family: 'Roboto', weight: '100 900', style: 'italic' });
+  });
+
+  it('keeps the words of a family that only look like weights', () => {
+    assert.deepEqual(guessFontFace('Rethink.woff2'), { family: 'Rethink', weight: '400', style: 'normal' });
+    assert.deepEqual(guessFontFace('Times New Roman.ttf'), { family: 'Times New Roman', weight: '400', style: 'normal' });
+    assert.deepEqual(guessFontFace('Times New Roman Bold.ttf'), { family: 'Times New Roman', weight: '700', style: 'normal' });
+    assert.deepEqual(guessFontFace('Source Sans Pro-Regular.otf'), { family: 'Source Sans Pro', weight: '400', style: 'normal' });
+  });
+
+  it('reads Regular Bold as a Bold', () => {
+    assert.deepEqual(guessFontFace('Inter Regular Bold.otf'), { family: 'Inter', weight: '700', style: 'normal' });
   });
 });
 

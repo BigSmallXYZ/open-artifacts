@@ -7,6 +7,7 @@ import { uiText } from './i18n/locale.ts';
 import { Loader2, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Button, EmptyState, toast } from '@openartifactsai/ui';
+import { inSafari, watchTextareaArrows } from '@openartifactsai/ui/textarea-arrows';
 import { isTextField } from '@openartifactsai/editor-kit';
 import { COMMENT_CURSOR } from '@openartifactsai/editor-kit/react';
 import { useFiles } from './state/files.ts';
@@ -103,6 +104,9 @@ export function App() {
     }
     return installKeyboard();
   }, []);
+
+  // Safari moves the caret the wrong way at the end of a right-to-left line that ends in a number.
+  useEffect(() => (inSafari(window) ? watchTextareaArrows(document) : undefined), []);
 
   useEffect(() => {
     if (status === 'ready') document.title = index.title || uiText('Design system');

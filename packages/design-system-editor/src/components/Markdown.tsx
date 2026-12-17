@@ -9,8 +9,9 @@ import { Fragment, useEffect, useMemo, useRef, useState, type FocusEvent, type R
 import { Button, IconButton, Menu, MenuItem, blurredWithWindow, cn, isComposingKey, shortcutLetter, toast } from '@openartifactsai/ui';
 import { CommandHistory } from '../lib/command-history.ts';
 import { formattedPaste, pasteText, plainPaste, trimBlockSelection } from '../lib/markdown-clipboard.ts';
+import { tablesAsRows } from '../lib/pasted-tables.ts';
 import { BlockShortcuts, paragraphStyles, styleAt, styleSelection, type CurrentStyle, type ParagraphStyle } from '../lib/paragraph-style.ts';
-import { markdownOf } from '../lib/markdown-dom.ts';
+import { dropCopiedNumbers, markdownOf } from '../lib/markdown-dom.ts';
 import { parseMarkdown, type Block, type Inline } from '../lib/markdown.ts';
 import { resolveProjectLink } from '../lib/color.ts';
 import { MOD, announce, getToolbarKeyTarget, isApplePlatform } from '@openartifactsai/editor-kit';
@@ -20,6 +21,7 @@ import { FORMAT_KEYS, applyBlock, applyInline, continueOnEnter, indentList, type
 import { isWebLink, normalizeTypedLink } from '../lib/link-card.ts';
 import { useStillPicture } from '@openartifactsai/editor-kit/react';
 import { useComments } from '../services/comments.ts';
+import { useView } from '../state/view.ts';
 import { LinkCard, linkTarget } from './LinkCard.tsx';
 
 const TOOLS: ({ kind: 'inline'; format: InlineFormat; label: string; icon: ReactNode; key?: string } | { kind: 'block'; format: BlockFormat; label: string; icon: ReactNode } | { kind: 'gap' })[] = [
@@ -111,9 +113,9 @@ function BlockView({ block, from }: { block: Block; from: string }): ReactNode {
     case 'list': {
       const Tag = block.ordered ? 'ol' : 'ul';
       return (
-        <Tag className={cn('my-2 flex flex-col gap-1 pl-5', block.ordered ? 'list-decimal' : 'list-disc')}>
+        <Tag start={block.ordered ? block.start : undefined} className={cn('my-2 flex flex-col gap-1 pl-5', block.ordered ? 'list-decimal' : 'list-disc')}>
           {block.items.map((item, index) => (
-            <li dir="auto" key={index} className={cn("leading-relaxed", item.checked !== undefined && "list-none")}>
+            <li dir="auto" key={index} value={block.ordered ? item.value : undefined} className={cn("leading-relaxed", item.checked !== undefined && "list-none")}>
               {item.checked !== undefined && <input type="checkbox" checked={item.checked} disabled className="mr-1.5" />}
               <InlineView runs={item.children} from={from} />
               {item.sub ? <BlockView block={item.sub} from={from} /> : null}
@@ -196,6 +198,26 @@ type LinkEdit =
   | { kind: 'restored'; anchor: HTMLAnchorElement };
 
 /** What a Markdown file is called in a message: `README` for a README, otherwise its file name. */
+/** Where focus goes when Escape ends editing: the card the editor is in, else its section. */
+function landingOf(editor: HTMLElement): HTMLElement | null {
+  return editor.closest<HTMLElement>('[data-card-landing], [data-system-section]');
+}
+
+/** Ends editing and puts focus on the card or section, not the page. */
+function leaveEditor(editor: HTMLElement): void {
+  const landing = landingOf(editor);
+  editor.blur();
+  landing?.focus({ preventScroll: true });
+}
+
+/** After the source editor unmounts, focus the card or section it was in. */
+function landAfterEditing(editor: HTMLElement): void {
+  const landing = landingOf(editor);
+  requestAnimationFrame(() => {
+    if (landing?.isConnected && (document.activeElement === document.body || document.activeElement === null)) landing.focus({ preventScroll: true });
+  });
+}
+
 function fileLabel(path: string): string {
   const name = path.split('/').pop() ?? path;
   return /^readme\.md$/i.test(name) ? 'README' : name;
@@ -412,8 +434,12 @@ function RichMarkdown({ source, from, onCommit, placeholder }: EditableMarkdownP
   };
 
   const endEditing = (event: FocusEvent<HTMLDivElement>) => {
-    if (styleOpen.current || blurredWithWindow(event.target)) return;
+    // The shortcut sheet borrows focus; closing it returns to the text, still being edited.
+    if (styleOpen.current || blurredWithWindow(event.target) || useView.getState().shortcuts) return;
     if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+    finishEditing();
+  };
+  const finishEditing = () => {
     if (!focused) return;
     writes.current!.reset(source);
     history.current.clear();
@@ -421,6 +447,20 @@ function RichMarkdown({ source, from, onCommit, placeholder }: EditableMarkdownP
     setFocused(false);
     setRevision((current) => current + 1);
   };
+
+  // The sheet hands focus back once it has closed; landing anywhere but this text ends the editing it held open.
+  const finishLater = useRef(finishEditing);
+  finishLater.current = finishEditing;
+  useEffect(() => useView.subscribe((now, before) => {
+    if (!before.shortcuts || now.shortcuts) return;
+    const settle = (): void => {
+      document.removeEventListener('focusin', settle);
+      clearTimeout(fallback);
+      if (!wrapper.current?.contains(document.activeElement)) finishLater.current();
+    };
+    document.addEventListener('focusin', settle);
+    const fallback = setTimeout(settle, 1000);
+  }), []);
 
   return <div ref={wrapper} onBlur={endEditing}
     onKeyDown={(event) => {
@@ -533,13 +573,14 @@ function RichMarkdown({ source, from, onCommit, placeholder }: EditableMarkdownP
       onInput={(event) => {
         if (blocks.current.busy || composing.current) return;
         history.current.clear();
+        dropCopiedNumbers(event.currentTarget);
         if (!commenting) blocks.current.format(event.currentTarget, event.nativeEvent as InputEvent);
         save();
       }}
       onPaste={(event) => {
         event.preventDefault();
         const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
-        const html = event.clipboardData.getData('text/html');
+        const html = tablesAsRows(text, event.clipboardData.getData('text/html'));
         const range = document.getSelection();
         const node = range?.anchorNode;
         const inCode = Boolean((node instanceof Element ? node : node?.parentElement)?.closest('pre,code'));
@@ -556,13 +597,15 @@ function RichMarkdown({ source, from, onCommit, placeholder }: EditableMarkdownP
       onKeyDown={(event) => {
         if (isComposingKey(event.nativeEvent)) return;
         keyboardLink.current = /^(Arrow\w+|Home|End|PageUp|PageDown)$/.test(event.key);
+        // While the shortcut sheet is up, Escape is the sheet's, even before focus has moved into it.
+        if (event.key === 'Escape' && useView.getState().shortcuts) return;
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
           if (link && !commenting) {
             setLink(null);
             announce(uiText('Link details closed. Still editing text. Escape again when done'));
-          } else event.currentTarget.blur();
+          } else leaveEditor(event.currentTarget);
           return;
         }
         if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -699,6 +742,7 @@ export function EditableMarkdown({ source, from, readOnly, onCommit, placeholder
               event.preventDefault();
               setDraft(source);
               setEditing(false);
+              landAfterEditing(event.currentTarget);
             } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
               commit();

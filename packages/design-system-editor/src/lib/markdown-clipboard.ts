@@ -28,7 +28,27 @@ function normalized(text: string): string {
 
 type Resolve = (path: string) => string | null;
 
-function appendWords(source: Node, target: HTMLElement, resolve: Resolve): void {
+const PLAIN = '0123456789+-\u2212\u2013';
+const RAISED = '\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079\u207a\u207b\u207b\u207b';
+
+/** Digits and signs written raised: `10<sup>3</sup>` pastes as `10³`. */
+export function raised(text: string): string {
+  return [...text].map((char) => (PLAIN.includes(char) ? RAISED.charAt(PLAIN.indexOf(char)) : char)).join('');
+}
+
+/** A number set raised: a sign, a digit, then digits, spaces and the marks a formula keeps between them. */
+const RAISED_NUMBER = /^[-+\u2212\u2013]?[0-9][-+\u2212\u2013\s0-9.,)*]*$/;
+/** What a raised number may follow: text, not a space, sign or opening bracket. */
+const RAISED_AFTER = /[^\s+\-\u2212\u2013([]$/;
+
+/** A `<sup>` (or `vertical-align: super`) holding a number right after text: its words are written raised. */
+export function raisedNumber(source: HTMLElement, before: string): string | null {
+  if (source.tagName !== 'SUP' && !/super/i.test(source.style.verticalAlign)) return null;
+  const words = source.textContent ?? '';
+  return RAISED_AFTER.test(before) && RAISED_NUMBER.test(words) ? raised(words) : null;
+}
+
+function appendWords(source: Node, target: HTMLElement, resolve: Resolve, root: HTMLElement = target): void {
   if (source.nodeType === Node.TEXT_NODE) {
     target.append(source.nodeValue ?? '');
     return;
@@ -36,6 +56,11 @@ function appendWords(source: Node, target: HTMLElement, resolve: Resolve): void 
   if (!(source instanceof HTMLElement) || source.matches(invisible)) return;
   const { style, tagName } = source;
   if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return;
+  const number = raisedNumber(source, root.textContent ?? '');
+  if (number !== null) {
+    target.append(number);
+    return;
+  }
   if (tagName === 'BR') {
     target.append(document.createElement('br'));
     return;
@@ -51,7 +76,7 @@ function appendWords(source: Node, target: HTMLElement, resolve: Resolve): void 
     : /^(?:TR|SECTION|ARTICLE)$/.test(tagName) ? 'DIV' : /^H[1-6]$/.test(tagName) ? 'P' : null;
   if (block) {
     const box = document.createElement(block);
-    for (const child of source.childNodes) appendWords(child, box, resolve);
+    for (const child of source.childNodes) appendWords(child, box, resolve, root);
     if (visible(box.textContent) || box.querySelector('br')) target.append(box);
     return;
   }
@@ -77,7 +102,7 @@ function appendWords(source: Node, target: HTMLElement, resolve: Resolve): void 
     if (tagName === 'I' || tagName === 'EM' || style.fontStyle === 'italic') content = wrap(content, 'i');
     if (['DEL', 'S', 'STRIKE'].includes(tagName) || style.textDecorationLine.includes('line-through')) content = wrap(content, 's');
   }
-  for (const node of source.childNodes) appendWords(node, content, resolve);
+  for (const node of source.childNodes) appendWords(node, content, resolve, root);
   if (content !== target && !visible(content.textContent)) content.replaceWith(content.textContent);
 }
 
@@ -88,10 +113,12 @@ export function formattedPaste(text: string, html: string, resolve: Resolve): st
   const clean = document.createElement('div');
   for (const child of source.content.childNodes) appendWords(child, clean, resolve);
   if (!visible(clean.textContent)) return null;
-  if (text && normalized(copiedText(clean)) !== normalized(text)) {
+  // The plain flavor loses raised digits: compare both with every digit raised.
+  const copied = raised(normalized(copiedText(clean)));
+  if (text && copied !== raised(normalized(text))) {
     // Some applications put list markers in the plain flavor only.
     const withoutMarkers = text.replace(/^[ \t]*(?:[-*\u2022]|\d+[.)])[ \t]+/gm, '');
-    if (!clean.querySelector('li') || normalized(copiedText(clean)) !== normalized(withoutMarkers)) return null;
+    if (!clean.querySelector('li') || copied !== raised(normalized(withoutMarkers))) return null;
   }
   // A single pasted paragraph should flow into the current sentence.
   for (;;) {

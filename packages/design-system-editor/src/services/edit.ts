@@ -15,9 +15,10 @@ import { isDirty, useFiles } from '../state/files.ts';
 import { deriveModel } from '../state/model.ts';
 import { session } from './session.ts';
 import { useView, type SectionId } from '../state/view.ts';
-import { deleteFiles, flush, moveFile, publishAssetMove, writeFiles } from './sync.ts';
+import { deleteFiles, flush, moveFile, publishAssetMove, whileUploading, writeFiles } from './sync.ts';
 import { addFontFiles, ensureFamily, familyForFontFile, guessFontFace, namedFamilies, removeFontFile } from '../lib/type-edit.ts';
 import { renamedFileName } from '../lib/file-name.ts';
+import { indexText } from '../lib/index-text.ts';
 
 const INDEX = 'design-system.json';
 
@@ -58,7 +59,7 @@ export function editIndex(update: (index: Record<string, unknown>) => Record<str
   if (!raw) return false;
   const next = update(raw);
   if (next === raw) return false;
-  useFiles.getState().edit({ [INDEX]: `${JSON.stringify(next, null, 2)}\n` }, key);
+  useFiles.getState().edit({ [INDEX]: indexText(next) }, key);
   return true;
 }
 
@@ -115,7 +116,11 @@ export function addAssetGroup(name: string): string | null {
 export type ImportedFile = { file: File; asset: AssetItem } | { file: File; fontPath: string };
 
 /** Media uploads use the index, while supporting files stay readable under assets/<group>/. */
-export async function uploadAssets(group: string, files: readonly File[], keepFolderPaths = false, added?: ImportedFile[]): Promise<number> {
+export function uploadAssets(group: string, files: readonly File[], keepFolderPaths = false, added?: ImportedFile[]): Promise<number> {
+  return whileUploading(() => storeAssets(group, files, keepFolderPaths, added));
+}
+
+async function storeAssets(group: string, files: readonly File[], keepFolderPaths: boolean, added?: ImportedFile[]): Promise<number> {
   if (!isAssetGroupName(group) || !editableIndex()) return 0;
   let written = 0;
   const records: { file: File; name: string; blob: string; size: number; type: string }[] = [];
@@ -187,17 +192,17 @@ export function reorderAssets(group: string, names: readonly string[]): void {
   });
 }
 
-/** Renames an asset; a file-backed one is moved on disk. */
-export async function renameAsset(item: AssetItem, to: string): Promise<void> {
+/** Renames an asset; a file-backed one is moved on disk. Answers the name it now has. */
+export async function renameAsset(item: AssetItem, to: string): Promise<string> {
   const name = renamedFileName(item.name, to.trim());
-  if (name === item.name) return;
+  if (name === item.name) return item.name;
   if (namesIn(item.group).includes(name)) {
     toast.add({ title: uiFormat`${name} already exists in ${item.group}` });
-    return;
+    return item.name;
   }
   if (item.path) {
     const target = `${item.path.slice(0, item.path.length - item.name.length)}${name}`;
-    if (!(await moveFile(item.path, target))) return;
+    if (!(await moveFile(item.path, target))) return item.name;
   }
   editIndex((index) => {
     const groups = groupsOf(index);
@@ -212,6 +217,7 @@ export async function renameAsset(item: AssetItem, to: string): Promise<void> {
     }
     return { ...index, assetGroups: { ...groups, [key]: { ...current, files, order: (current.order ?? []).map((n) => (n === item.name ? name : n)) } } };
   });
+  return name;
 }
 
 /** An upload is undoable. Moving files and updating their groups must succeed together. */
@@ -337,7 +343,11 @@ const FONT = /\.(woff2?|ttf|otf|ttc)$/i;
  * weight and style read from the file name), adding a family stack for
  * each new family. Returns the families added.
  */
-export async function uploadFonts(files: readonly File[], added?: ImportedFile[]): Promise<string[]> {
+export function uploadFonts(files: readonly File[], added?: ImportedFile[]): Promise<string[]> {
+  return whileUploading(() => storeFonts(files, added));
+}
+
+async function storeFonts(files: readonly File[], added?: ImportedFile[]): Promise<string[]> {
   const fonts = files.filter((file) => FONT.test(file.name));
   if (useFiles.getState().readOnly) return [];
   if (!fonts.length) {

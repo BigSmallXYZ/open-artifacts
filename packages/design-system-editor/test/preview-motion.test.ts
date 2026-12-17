@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { followReducedMotion, PREVIEW_STILL_DRAWINGS } from '../src/lib/preview-motion.ts';
+import { followReducedMotion, PREVIEW_REDUCED_MOTION_CSS, PREVIEW_STILL_DRAWINGS } from '../src/lib/preview-motion.ts';
 
 describe('the preview script for reduced motion', () => {
   it('can observe a preview in the interval before a replacement document element exists', () => {
@@ -29,5 +29,14 @@ describe('the preview script for reduced motion', () => {
     assert.doesNotMatch(body, /<\/script/i);
     // Compiles, and asks nothing of the page it runs in until it is called with a document.
     assert.doesNotThrow(() => new Function('document', body.replace(/\(document\);$/, ';')));
+  });
+
+  it('plays CSS animations once, stepping, only while reduced motion is asked for', () => {
+    const css = /^<style>([\s\S]*)<\/style>$/.exec(PREVIEW_REDUCED_MOTION_CSS)?.[1];
+    assert.ok(css);
+    assert.match(css, /^@layer\{@media \(prefers-reduced-motion: reduce\)\{/);
+    assert.match(css, /animation-iteration-count:1!important/);
+    assert.match(css, /animation-timing-function:step-start!important;animation-timing-function:linear\(0, 1 0\.01%, 1\)!important/);
+    assert.equal(css.split('{').length, css.split('}').length);
   });
 });

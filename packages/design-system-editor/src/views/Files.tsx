@@ -27,6 +27,7 @@ import { rowMenu, type Point } from './row-menu.ts';
 import { ContextMenu, PageHeader, counted } from './common.tsx';
 import { titleWhenCut } from '../lib/cut-title.ts';
 import { serializeAnchor } from '../lib/comment-anchors.ts';
+import { firstFileBeside } from '../lib/file-list.ts';
 
 /** What the tree's rows do: select (with ⌘/Ctrl or Shift, several) and open a context menu. */
 interface TreeActions {
@@ -263,6 +264,15 @@ export function Files() {
   const [anchor, setAnchor] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; kind: 'file' | 'dir'; path: string } | null>(null);
   const [doomed, setDoomed] = useState<string[] | null>(null);
+  // Shown a path that is no file (a folder, a file that went away), the first file of its folder is opened instead.
+  const [revealed, setRevealed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selected || selected === revealed || !paths.length) return;
+    setRevealed(selected);
+    if (paths.includes(selected)) return;
+    const first = firstFileBeside(paths, selected);
+    if (first) useView.getState().openFile(first);
+  }, [selected, revealed, paths]);
   // Marks of files that went away drop out.
   useEffect(() => {
     setMarked((current) => {
