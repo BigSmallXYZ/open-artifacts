@@ -146,10 +146,15 @@ export interface SiteDiscovery {
  * What a site says for the signed-in account, as `capabilities` in `GET /api/v1/me` (snapshot) and `link.hello`
  * (live). A key that is there replaces the discovery document's (`null`: this account does not have it); a key that is
  * absent leaves it.
+ *
+ * `live` may also name the Link protocol's version and API prefix (`protocol`, `api`), as the discovery document's
+ * `live` does, by the same rule (the site's own origin or a subdomain of its host): a site that offers live artifacts to
+ * some accounts only keeps `live` out of its public document and says where they are here
+ * ({@link accountLiveApi}). A discovery document's own `live.api` wins over it.
  */
 export interface SiteAccountCaps {
   snapshot?: SyncCaps | null;
-  live?: SyncCaps | null;
+  live?: (SyncCaps & { protocol?: number; api?: string }) | null;
   upgrade?: SiteLock & { url: string };
 }
 
@@ -358,6 +363,20 @@ export function withAccountCaps(caps: SiteCaps, account: unknown, siteUrl: strin
   const upgrade = readUpgrade(account.upgrade, origin);
   if (upgrade) next.upgrade = upgrade;
   return next;
+}
+
+/**
+ * Where the signed-in account's live artifacts are, as its `capabilities` say ({@link SiteAccountCaps.live}): the
+ * Link protocol's version and API prefix, checked as a discovery document's are (the API on the site's own origin or
+ * a subdomain of its host; `https`, or `http` on this computer). `null` when the account has no live artifacts, or
+ * says nothing of where they are, or names an address that fails the rule (the rest of its capabilities still count).
+ */
+export function accountLiveApi(account: unknown, siteUrl: string): { protocol: number; api: string } | null {
+  const origin = siteOrigin(siteUrl);
+  if (!origin || !isRecord(account) || !isRecord(account.live) || !readSyncCaps(account.live)) return null;
+  const api = onOrigin(account.live.api, origin);
+  const protocol = Number(account.live.protocol);
+  return api && Number.isInteger(protocol) && protocol >= 1 ? { protocol, api } : null;
 }
 
 /** Whether an option is there, and why not when it is not. */

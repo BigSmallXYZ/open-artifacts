@@ -92,6 +92,8 @@ export interface FakeShareServer {
   folderCalls: Array<{ method: string; path: string; body: unknown }>;
   /** `capabilities` in `GET /api/v1/me` from now on (`undefined`: none). */
   setCapabilities(capabilities: unknown): void;
+  /** The account a sign-in approved from now on is (another account on the same computer). */
+  setUser(user: { id: string; name: string; email?: string }): void;
   /** Approves the sign-in waiting (false when none waits). */
   approve(): boolean;
   deny(): boolean;

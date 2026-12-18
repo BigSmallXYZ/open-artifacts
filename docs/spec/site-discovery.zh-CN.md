@@ -105,6 +105,7 @@ GET https://artifacts.example.com/.well-known/open-artifacts
 ```
 
 - `snapshot` 和 `live`：这个账号有什么。出现的键**替换**文档里的 `snapshot` 或 `live`（形状同上，不含 `protocol` 和 `api`）；`null` 表示这个账号没有；没写的键保持文档里的。客户端读不懂的值，等于没写。
+- `GET /api/v1/me` 里的 `live` 还可以带 `protocol` 和 `api`，和文档里的 `live` 一样，按同一条规则检查（站点自己的源或它主机名的子域名，见"地址"）。只对部分账号提供实时作品的站点，不在公开文档里写 `live`，而在这里说明实时作品在哪里：这个账号在一台电脑上以快照方式登录期间，电脑在这个地址登录 Link，并把它当作这个站点的地址。它属于这个账号：账号退出后不再使用，同一台电脑上登录的另一个账号也不会继承它。文档自己的 `live.api` 优先于它。不符合规则的地址会被忽略，`capabilities` 的其余部分照常生效。检查函数是 `@openartifactsai/protocol` 里的 `accountLiveApi(capabilities, siteUrl)`。
 - `upgrade`：升级后这个账号会有什么，以及去哪里升级。它可以写 `live: true`（整个实时分享）、`roles`、`access`、`people: true`（按名字分享）和 `url`：站点自己的源上的 `https` 地址。面板在这些选项上标"付费功能"，并给出"升级"链接，在用户的浏览器里打开。客户端不显示价格、不经手付款，也不知道套餐。
 
 `capabilities` 只是告诉面板。**站点仍然在做事的那个调用上决定账号能做什么**（`link.publish`、`share.change` 等被拒绝时，用户会看到一句话），因为客户端可能是旧的，也可能是脚本。站点说得比允许的少，面板就少给几个选项；说得比允许的多，用户会看到站点自己的拒绝。

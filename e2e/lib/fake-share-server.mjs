@@ -80,7 +80,8 @@ export async function startFakeShareServer(options = {}) {
   const accountLimits = { shares: 100, total_bytes: 1024 * 1024 * 1024, share_bytes: meta.limits.share_bytes, file_bytes: meta.limits.file_bytes, files: meta.limits.files, new_shares_per_day: 50, ...options.accountLimits };
   /** `capabilities` in `GET /api/v1/me`: changed with `setCapabilities` (a plan that changed). */
   let capabilities = options.capabilities;
-  const user = options.user ?? { id: 'usr_1', name: 'Pat' };
+  /** Who a device sign-in approved from now on is: changed with `setUser` (another account on the same computer). */
+  let user = options.user ?? { id: 'usr_1', name: 'Pat' };
   /** device_code → { user_code, state: 'pending'|'approved'|'denied'|'expired', name } */
   const devices = new Map();
   /** token → { user, device } */
@@ -638,6 +639,9 @@ export async function startFakeShareServer(options = {}) {
     folderCalls,
     setCapabilities: (next) => {
       capabilities = next;
+    },
+    setUser: (next) => {
+      user = next;
     },
     approve: () => {
       const d = pendingDevice();

@@ -131,7 +131,8 @@ are two shares, each with its own link.
 ### A site with both ways
 
 A site can offer both, each at its own address: the official site takes snapshots at its own address and keeps live
-artifacts where its discovery document's `live.api` says (another origin of the same site). It is still **one site**:
+artifacts where its discovery document's `live.api` says (another origin of the same site), or, when it offers live
+artifacts to some accounts only, where your account's capabilities say once you are signed in. It is still **one site**:
 one line in `site list`, one card in the Share panel. Signing in for live is a second approval, on the live address:
 `site login official --sync live` after `site login official`. `site status official` says who you are for each way and
 where live artifacts are.

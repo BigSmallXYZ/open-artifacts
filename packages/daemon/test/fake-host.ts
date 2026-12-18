@@ -221,6 +221,8 @@ export class FakeHost {
   handshakes = 0;
   private readonly eventSockets = new Set<WebSocketConnection>();
   private serial = 0;
+  /** The `Authorization` header of every request and event-socket handshake, in order (`''`: none). */
+  readonly authorizations: string[] = [];
 
   /** Listens on a free port of 127.0.0.1. */
   async start(): Promise<this> {
@@ -268,6 +270,7 @@ export class FakeHost {
   /** The handshake of `link.events` over a WebSocket. */
   private upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
     const url = new URL(req.url ?? '/', this.url);
+    this.authorizations.push(String(req.headers.authorization ?? ''));
     const token = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ''))?.[1];
     this.handshakes++;
     if (!this.eventSocket || !url.pathname.endsWith('link.events') || this.failSockets > 0) {
@@ -585,6 +588,7 @@ export class FakeHost {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    this.authorizations.push(String(req.headers.authorization ?? ''));
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const raw = Buffer.concat(chunks);
