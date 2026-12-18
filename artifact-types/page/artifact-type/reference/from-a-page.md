@@ -29,8 +29,9 @@ what people see. Use a real browser when you have one (your app's browser, a bro
    `source.html`. Keep both in your scratch folder, not in `<root>`: they are your material, not the page.
 4. Take screenshots of the original, section by section, at one width: you compare against them at the end.
 
-With no browser, fetch the HTML and each file it names, and tell the person that what the page's scripts draw may be
-missing.
+With no browser of your own, use the page type's `capture` action (below): it does these four steps in headless
+Chrome on this computer, runs this same collector, and downloads the files. With neither (a site, or no Chrome
+here), fetch the HTML and each file it names, and tell the person that what the page's scripts draw may be missing.
 
 ```js
 (() => {
@@ -50,13 +51,31 @@ missing.
     const url = abs(value, base);
     if (url) set.add(url);
   };
+  // A srcset's candidates: a URL runs to a space (commas inside it stay, as in w_400,h_300), then its descriptor.
+  const candidates = (srcset) => {
+    const out = [];
+    let rest = srcset;
+    while ((rest = rest.replace(/^[\s,]+/, ''))) {
+      let url = rest.match(/^\S+/)[0];
+      rest = rest.slice(url.length);
+      let descriptor = '';
+      if (url.endsWith(',')) {
+        url = url.replace(/,+$/, '');
+      } else {
+        const end = rest.includes(',') ? rest.indexOf(',') : rest.length;
+        descriptor = rest.slice(0, end).trim();
+        rest = rest.slice(end);
+      }
+      out.push([url, descriptor]);
+    }
+    return out;
+  };
   const largest = (srcset) => {
     let best = null;
     let size = -1;
-    for (const part of srcset.split(',')) {
-      const [url, descriptor = '1x'] = part.trim().split(/\s+/);
+    for (const [url, descriptor] of candidates(srcset)) {
       const n = parseFloat(descriptor) || 1;
-      if (url && n > size) [best, size] = [url, n];
+      if (n > size) [best, size] = [url, n];
     }
     return best;
   };
@@ -133,6 +152,37 @@ missing.
 - A stylesheet marked `unreadable` comes from another origin: download it and look for `url(…)` in it yourself,
   resolved against the stylesheet's own address.
 
+### With `capture`
+
+`Artifact {"action": "call", "url": "<url>", "name": "capture", "args": {"source": "https://…"}}` (`width`: 320 to
+3840, default 1440; `index`: `true` to write `index.html` too) mirrors the page into the artifact's folder:
+
+- Every file of `inPage` goes into `<root>/assets/`, by kind (`css/`, `js/`, `fonts/`, `img/`, `media/`, `files/`),
+  under its own name. Each stylesheet's `url(…)` and `@import` point at the copies, relative to the stylesheet; a
+  file a stylesheet names comes along only when this page shows it (it is in `inPage`, or the browser loaded it).
+- The rendered page, with every `src`, `srcset`, `href`, `poster`, `data` and `url(…)` pointed at its copy, is
+  `<root>/_agent/capture/source.html`. Its paths are relative to `<root>`, as `index.html`'s are. Its scripts are
+  off (`type="text/plain"`, the original type kept in `data-captured-type`): turn on only the ones section 3 keeps.
+  `<base>`, a `<meta>` CSP, `integrity` and hints that would load from the site are gone; a link to another page
+  keeps the site's address. `index: true` writes it as `index.html` too; without it `index.html` is never touched.
+- Screenshots of the original, one per screen from the top (at most 12), are in `_agent/capture/screens/`, and the
+  collector's lists, with every file written and left out, in `_agent/capture/capture.json`. `_agent/` is never
+  served, shared or exported: it is your material, not the page. A cookie banner the site showed is in them too:
+  leave it out of `index.html`.
+- The answer lists `written` (path, address, kind, bytes), `left_out` with a `reason` each (`css_only`,
+  `embedded_page` for an iframe, `private_address`, `too_large`, `total_limit`, `file_limit`, `http_error`, `not_a_file` for an HTML or
+  JSON answer where a file was named, `wrong_type`, `failed`, `timeout`, `not_saved`), `screenshots` and `counts`.
+  Bring by hand what the page needs of `left_out` (a `css_only` picture it shows on hover, a video over 16 MB).
+- Limits: 16 MB a file (the most a Cloudflare site takes), 100 MB and 400 files in all, about a minute in all.
+  Chrome starts with a fresh profile and the downloads carry no cookies: nothing of the person's sign-ins goes along,
+  so a page behind a sign-in captures as its sign-in page. A page that answers an HTTP error is refused. A page on
+  the internet gets nothing from this computer or its local network (`private_address`).
+- Capture again after the original changed: a file an earlier capture wrote, unchanged since, is written over; any
+  other file at that name is kept, and the copy takes the name with a short hash added.
+- It runs on the person's computer only, with Chrome, Chromium or Edge; a site refuses it with `unsupported`.
+
+Then go on with section 2 (`capture` has done its first five points: check them against `left_out`) and section 3.
+
 ## 2. Bring the files into the folder
 
 - Download every picture, icon, SVG file, font, stylesheet, video, audio and data file the page shows into
@@ -152,7 +202,7 @@ missing.
   (Chinese, Japanese, Korean, Arabic, …), add fallbacks after the original family in each stack
   (`"Original Sans", "PingFang SC", "Noto Sans CJK SC", sans-serif`); never replace the original family.
 - A file over 16 MB (a long video) works here, but a Cloudflare site refuses it: keep it, and say so when you hand the
-  page over.
+  page over. `capture` leaves it out (`too_large`): download it yourself when the page needs it.
 - Leave out the framework's data blobs (`__NEXT_DATA__`, `self.__next_f.push(…)`, hydration JSON), tracking pixels
   and hidden templates. Move a `<style>` block of more than a few KB into a file beside the page, so that whoever
   changes the page next can read `index.html`.

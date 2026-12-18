@@ -1,0 +1,280 @@
+/**
+ * The scripts the page type's `capture` action runs in the page it mirrors (capture.ts). Strings, not functions: they
+ * run in the page, untouched by a bundler.
+ */
+
+/**
+ * The collector of `artifact-types/page/artifact-type/reference/from-a-page.md`, character for character (a test
+ * checks it): an agent with a browser of its own runs the same lines. It answers a JSON string: the page's address,
+ * title and language, its stylesheets, and three lists of absolute addresses, `inPage` (what the page shows or runs),
+ * `cssOnly` (named only by rules that match nothing here) and `fetched` (other requests).
+ */
+export const COLLECTOR = String.raw`(() => {
+  const here = location.href.split('#')[0];
+  const abs = (value, base = document.baseURI) => {
+    if (!value || /^(data|blob|javascript|about):/i.test(value) || value.startsWith('#')) return null;
+    try {
+      const url = new URL(value, base).href;
+      return url.split('#')[0] === here ? null : url;
+    } catch {
+      return null;
+    }
+  };
+  const inPage = new Set();
+  const cssOnly = new Set();
+  const add = (set, value, base) => {
+    const url = abs(value, base);
+    if (url) set.add(url);
+  };
+  // A srcset's candidates: a URL runs to a space (commas inside it stay, as in w_400,h_300), then its descriptor.
+  const candidates = (srcset) => {
+    const out = [];
+    let rest = srcset;
+    while ((rest = rest.replace(/^[\s,]+/, ''))) {
+      let url = rest.match(/^\S+/)[0];
+      rest = rest.slice(url.length);
+      let descriptor = '';
+      if (url.endsWith(',')) {
+        url = url.replace(/,+$/, '');
+      } else {
+        const end = rest.includes(',') ? rest.indexOf(',') : rest.length;
+        descriptor = rest.slice(0, end).trim();
+        rest = rest.slice(end);
+      }
+      out.push([url, descriptor]);
+    }
+    return out;
+  };
+  const largest = (srcset) => {
+    let best = null;
+    let size = -1;
+    for (const [url, descriptor] of candidates(srcset)) {
+      const n = parseFloat(descriptor) || 1;
+      if (n > size) [best, size] = [url, n];
+    }
+    return best;
+  };
+  const query = 'img, picture source, video, audio, track, svg image, svg use, script[src], object, embed, iframe[src], '
+    + 'link[rel~="stylesheet"], link[rel~="icon"], link[rel~="apple-touch-icon"]';
+  for (const el of document.querySelectorAll(query)) {
+    for (const name of ['src', 'href', 'xlink:href', 'poster', 'data', 'data-src']) add(inPage, el.getAttribute(name));
+    for (const name of ['srcset', 'data-srcset']) add(inPage, largest(el.getAttribute(name) || ''));
+    if (el.currentSrc) add(inPage, el.currentSrc);
+  }
+  const urls = (text) => [...text.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)].map((m) => m[2]);
+  for (const el of document.querySelectorAll('[style]')) for (const url of urls(el.getAttribute('style'))) add(inPage, url);
+  // A rule counts as shown when its selector, without states and pseudo-elements, matches an element of the page.
+  const shown = (selector) => {
+    try {
+      const bare = selector.split(',').map((part) => part.replace(/::?[a-z-]+(\([^)]*\))?/gi, '').trim() || '*');
+      return document.querySelector(bare.join(',')) !== null;
+    } catch {
+      return true;
+    }
+  };
+  const families = new Set([...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')));
+  const sheets = [];
+  const walk = (rules, base) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSImportRule) {
+        add(inPage, rule.href, base);
+        if (rule.styleSheet) read(rule.styleSheet);
+      } else if (rule instanceof CSSFontFaceRule) {
+        const family = rule.style.getPropertyValue('font-family').replace(/["']/g, '').trim();
+        add(families.has(family) ? inPage : cssOnly, urls(rule.style.getPropertyValue('src'))[0], base);
+      } else if (rule.selectorText !== undefined) {
+        const set = shown(rule.selectorText) ? inPage : cssOnly;
+        for (const url of urls(rule.style.cssText)) add(set, url, base);
+        if (rule.cssRules) walk(rule.cssRules, base);
+      } else if (rule.cssRules) {
+        walk(rule.cssRules, base);
+      }
+    }
+  };
+  const read = (sheet) => {
+    try {
+      walk(sheet.cssRules, sheet.href || document.baseURI);
+      sheets.push({ href: sheet.href, rules: sheet.cssRules.length });
+    } catch {
+      sheets.push({ href: sheet.href, unreadable: true });
+    }
+  };
+  for (const sheet of document.styleSheets) read(sheet);
+  const fetched = new Set();
+  for (const entry of performance.getEntriesByType('resource')) add(fetched, entry.name);
+  const sorted = (set, ...not) => [...set].filter((url) => !not.some((other) => other.has(url))).sort();
+  return JSON.stringify({
+    url: here,
+    title: document.title,
+    lang: document.documentElement.lang,
+    svgs: document.querySelectorAll('svg').length,
+    canvases: document.querySelectorAll('canvas').length,
+    sheets,
+    inPage: sorted(inPage),
+    cssOnly: sorted(cssOnly, inPage),
+    fetched: sorted(fetched, inPage, cssOnly),
+  }, null, 1);
+})();`;
+
+/** Where the page held its rendered document for {@link REWRITE}: a name no page uses. */
+const HELD = '__openArtifactsCaptureHeld';
+
+/**
+ * Read after the collector: what the capture needs besides its lists (where the page ended up, its status and type,
+ * the frames and scripts it names, its height), and the rendered document, held in the page for {@link REWRITE}.
+ */
+export const HOLD = `(() => {
+  const nav = performance.getEntriesByType('navigation')[0];
+  window.${HELD} = {
+    html: document.documentElement.outerHTML,
+    doctype: document.doctype ? new XMLSerializer().serializeToString(document.doctype) : '',
+    base: document.baseURI,
+  };
+  return JSON.stringify({
+    url: location.href.split('#')[0],
+    base: document.baseURI,
+    agent: navigator.userAgent,
+    contentType: document.contentType,
+    status: nav && typeof nav.responseStatus === 'number' ? nav.responseStatus : 0,
+    frames: [...document.querySelectorAll('iframe[src], frame[src]')].map((el) => el.src).filter(Boolean),
+    scripts: [...document.querySelectorAll('script[src]')].map((el) => el.src).filter(Boolean),
+    height: Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0),
+  });
+})()`;
+
+/**
+ * Called with the map of each saved file's address (no `#fragment`) to its path in the artifact's folder: the held
+ * document, parsed apart from the page (nothing in it loads or runs), with every `src`, `srcset`, `href`, `poster`,
+ * `data` and CSS `url(…)` pointed at the local copy, or at the original's absolute address when there is none; scripts
+ * turned off (`type="text/plain"`, the original type kept in `data-captured-type`); `<base>`, a `<meta>` CSP, `integrity`
+ * and hints that would load from the original site taken out; the charset set to UTF-8. Answers `{html, left}`, `left`
+ * being the addresses the page still loads from the original site.
+ */
+export const REWRITE = `((map) => {
+  const held = window.${HELD};
+  const doc = new DOMParser().parseFromString(held.html, 'text/html');
+  const base = held.base;
+  const left = new Set();
+  const resolve = (value) => {
+    const v = (value || '').trim();
+    if (!v || v.startsWith('#') || /^(data|blob|javascript|about|mailto|tel):/i.test(v)) return null;
+    let url;
+    try { url = new URL(v, base); } catch { return null; }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    const hash = url.hash;
+    url.hash = '';
+    const local = Object.prototype.hasOwnProperty.call(map, url.href) ? map[url.href] : null;
+    return { abs: url.href + hash, local: local === null ? null : local + hash };
+  };
+  /** The local copy, else the original's absolute address (a relative one would point into the copy's folder). */
+  const point = (value, load = true) => {
+    const r = resolve(value);
+    if (!r) return value;
+    if (r.local) return r.local;
+    if (load) left.add(r.abs);
+    return r.abs;
+  };
+  // Single quotes, so a style attribute stays readable (double ones come out as &quot;).
+  const quoted = (value) => (value.includes("'") ? '"' + value + '"' : "'" + value + "'");
+  const css = (text) => text
+    .replace(/url\\(\\s*(['"]?)([^'")]+)\\1\\s*\\)/g, (m, q, value) => (/^\\s*(data|#)/i.test(value) ? m : 'url(' + quoted(point(value)) + ')'))
+    .replace(/@import\\s+(['"])([^'"]+)\\1/g, (m, q, value) => '@import "' + point(value) + '"');
+  const candidates = (srcset) => {
+    const out = [];
+    let rest = srcset;
+    while ((rest = rest.replace(/^[\\s,]+/, ''))) {
+      let url = rest.match(/^\\S+/)[0];
+      rest = rest.slice(url.length);
+      let descriptor = '';
+      if (url.endsWith(',')) {
+        url = url.replace(/,+$/, '');
+      } else {
+        const end = rest.includes(',') ? rest.indexOf(',') : rest.length;
+        descriptor = rest.slice(0, end).trim();
+        rest = rest.slice(end);
+      }
+      out.push([url, descriptor]);
+    }
+    return out;
+  };
+  for (const el of doc.querySelectorAll('img, source, video, audio, track, input[type="image" i], svg image, svg use, object, embed, iframe, frame, script[src]')) {
+    for (const name of ['src', 'poster', 'data', 'data-src', 'href', 'xlink:href']) {
+      const value = el.getAttribute(name);
+      if (value !== null && value.trim()) el.setAttribute(name, point(value, !/^i?frame$/.test(el.localName)));
+    }
+    let best = null;
+    let size = -1;
+    for (const name of ['srcset', 'data-srcset']) {
+      const value = el.getAttribute(name);
+      if (value === null) continue;
+      const kept = [];
+      for (const [url, descriptor] of candidates(value)) {
+        const r = resolve(url);
+        if (!r || !r.local) continue;
+        kept.push(descriptor ? r.local + ' ' + descriptor : r.local);
+        const n = parseFloat(descriptor) || 1;
+        if (n > size) [best, size] = [r.local, n];
+      }
+      if (kept.length) el.setAttribute(name, kept.join(', '));
+      else {
+        for (const [url] of candidates(value)) {
+          const r = resolve(url);
+          if (r) left.add(r.abs);
+        }
+        el.removeAttribute(name);
+      }
+    }
+    // An image whose own src was not saved shows the srcset's largest saved copy.
+    if (best && el.localName === 'img') {
+      const src = el.getAttribute('src');
+      if (!src || /^https?:/i.test(src)) {
+        if (src) left.delete(src);
+        el.setAttribute('src', best);
+      }
+    }
+  }
+  const hints = ['preload', 'modulepreload', 'prefetch', 'preconnect', 'dns-prefetch', 'prerender', 'manifest'];
+  const shown = ['stylesheet', 'icon', 'shortcut', 'apple-touch-icon', 'apple-touch-icon-precomposed', 'mask-icon'];
+  for (const el of doc.querySelectorAll('link[href]')) {
+    const rel = (el.getAttribute('rel') || '').toLowerCase().split(/\\s+/);
+    el.removeAttribute('integrity');
+    const r = resolve(el.getAttribute('href'));
+    if (!r) continue;
+    if (r.local) {
+      el.setAttribute('href', r.local);
+      el.removeAttribute('imagesrcset');
+    } else if (rel.some((x) => shown.includes(x))) {
+      el.setAttribute('href', r.abs);
+      left.add(r.abs);
+    } else if (rel.some((x) => hints.includes(x))) {
+      el.remove();
+    } else {
+      el.setAttribute('href', r.abs);
+    }
+  }
+  for (const el of doc.querySelectorAll('a[href], area[href]')) el.setAttribute('href', point(el.getAttribute('href'), false));
+  for (const el of doc.querySelectorAll('[style]')) el.setAttribute('style', css(el.getAttribute('style')));
+  for (const el of doc.querySelectorAll('style')) el.textContent = css(el.textContent);
+  const js = /^(module|.*(java|ecma|j|live)script.*)$/i;
+  for (const el of doc.querySelectorAll('script')) {
+    el.removeAttribute('integrity');
+    const type = (el.getAttribute('type') || '').trim();
+    if (type && !js.test(type)) continue;
+    el.setAttribute('data-captured-type', type);
+    el.setAttribute('type', 'text/plain');
+  }
+  for (const el of doc.querySelectorAll('base')) el.remove();
+  for (const el of doc.querySelectorAll('meta[http-equiv]')) {
+    const name = (el.getAttribute('http-equiv') || '').toLowerCase();
+    if (name === 'content-security-policy') el.remove();
+    else if (name === 'content-type') el.setAttribute('content', 'text/html; charset=utf-8');
+  }
+  const charset = doc.querySelector('meta[charset]');
+  if (charset) charset.setAttribute('charset', 'utf-8');
+  else if (!doc.querySelector('meta[http-equiv="content-type" i]')) {
+    const meta = doc.createElement('meta');
+    meta.setAttribute('charset', 'utf-8');
+    doc.head.prepend(meta);
+  }
+  return JSON.stringify({ html: (held.doctype ? held.doctype + '\\n' : '') + doc.documentElement.outerHTML, left: [...left] });
+})`;

@@ -83,7 +83,11 @@ When the person gives a URL (or a saved page) to translate, rebuild, keep a copy
 is that page, carried over: read `artifact-type/reference/from-a-page.md` before you write anything. The short form:
 
 - Capture the page as a browser renders it (scrolled to the end, so lazy pictures load), and list every file it
-  loads.
+  loads. With no browser of your own,
+  `Artifact {"action": "call", "url": "<url>", "name": "capture", "args": {"source": "https://…"}}` does it in headless
+  Chrome on this computer: the page's files land in `assets/`, the rendered page pointed at them in
+  `_agent/capture/source.html` (`index.html` only with `"index": true`), with screenshots of the original and a list
+  of what was left out and why.
 - Download its pictures, SVG files, fonts, stylesheets, media and scripts into the folder and point the page at the
   copies. Inline SVG, `@keyframes` and the original's classes come over character for character.
 - Never redraw what the original shows: no CSS drawing for a photo, no hand-made chart for its SVG, no new palette,

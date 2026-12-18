@@ -15,7 +15,8 @@
  * `data:`, `blob:` and the manifest's `openArtifacts.network`), and its page framed
  * with a `sandbox` (no popups, no top navigation).
  * Its actions are the frame core's (`info` and the reserved `open-artifacts.*`) and
- * `snapshot`, a PNG of the page drawn by this computer's headless Chrome.
+ * `snapshot`, a PNG of the page drawn by this computer's headless Chrome; a page type's also
+ * `capture`, a web page mirrored into the artifact's folder (src/frame/capture-action.ts).
  * Nothing of the type folder is run here: its declaration is read as literal data.
  *
  * Runs from source (`node packages/server-sdk/bin/frame-host.ts`) or as the
@@ -24,6 +25,7 @@
 import { basename, resolve } from 'node:path';
 import { mountFrameSite, readDeclaration } from '../src/frame/index.ts';
 import { localFrameActions } from '../src/frame/snapshot-action.ts';
+import { localPageActions } from '../src/frame/capture-action.ts';
 import { installedTypeCsp, networkOrigins } from '@openartifactsai/protocol';
 import { serve, typeManifest } from '../src/serve.ts';
 
@@ -40,8 +42,9 @@ const allowedNetworkOrigins = networkOrigins(manifest);
 const contentSecurityPolicy = restricted ? installedTypeCsp(allowedNetworkOrigins) : null;
 await serve({
   mountSite: (root, ctx) => mountFrameSite(root, { ...ctx, typeDir: dir, page, contentSecurityPolicy, allowedNetworkOrigins, restricted }),
-  // The core's actions and `snapshot` (this computer's headless Chrome): a hosted site serves `frameActions` alone.
-  actions: localFrameActions,
+  // The core's actions and `snapshot` (this computer's headless Chrome), and for a page type `capture` (a web page
+  // mirrored into the folder): a hosted site serves `frameActions` alone.
+  actions: page ? localPageActions : localFrameActions,
   // The type id: the daemon passes it; by hand, the folder name (as the daemon would derive it).
   type: process.env.OPEN_ARTIFACTS_TYPE ?? basename(dir),
   version: manifest.version ?? '0',

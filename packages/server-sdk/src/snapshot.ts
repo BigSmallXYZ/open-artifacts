@@ -169,10 +169,37 @@ export async function snapshotPreview(request: SnapshotRequest, frameCapture = f
   return { image, read };
 }
 
-/** Keep Chrome's base64 data intact for previews. Only PNG callers need the decoded bytes. */
-async function capturePage(
-  chrome: string, request: SnapshotRequest, format: 'png' | 'jpeg', frameCapture = false,
-): Promise<{ data: string; read: unknown; inner?: InnerLook }> {
+/** A page in a fresh headless Chrome, over DevTools: what {@link withChromePage} hands its work. */
+export interface ChromePage {
+  /** A DevTools command to the page's session; `browser: true` sends it to the browser instead. */
+  send(method: string, params?: Record<string, unknown>, browser?: boolean): Promise<Record<string, unknown>>;
+  /** The value of `expression` in the page (undefined when it threw or could not be read); `awaitPromise` waits for one. */
+  evaluate(expression: string, awaitPromise?: boolean): Promise<unknown>;
+  /** Listens to the page session's events; the answer stops listening. */
+  on(listener: (method: string, params: Record<string, unknown>) => void): () => void;
+  /** Resolves on the page's next `load` event. */
+  loaded(): Promise<void>;
+  /** The whole connection: a command to any session (the browser's without one), and every session's events. */
+  devtools: DevTools;
+  /** The page session's id, for {@link devtools}. */
+  sessionId: string;
+}
+
+/** How {@link withChromePage} starts its Chrome and how long it lets the work run. */
+export interface ChromePageOptions {
+  width: number;
+  height: number;
+  /** The whole run, Chrome's start included, ms; past it the work is abandoned with `timeoutMessage`. */
+  timeoutMs: number;
+  timeoutMessage: string;
+}
+
+/**
+ * Starts a fresh headless Chrome (a temporary profile: no cookies, sign-ins or extensions of anyone's), opens one page
+ * at `width` × `height` with downloads refused, runs `work` on it, and ends Chrome and removes the profile, whatever
+ * happened. `work` is abandoned past `timeoutMs`.
+ */
+export async function withChromePage<T>(chrome: string, options: ChromePageOptions, work: (page: ChromePage) => Promise<T>): Promise<T> {
   const profile = mkdtempSync(join(tmpdir(), 'open-artifacts-snapshot-'));
   const stderr = join(profile, 'chrome-stderr.log');
   const fd = openSync(stderr, 'a');
@@ -184,7 +211,7 @@ async function capturePage(
       `--user-data-dir=${profile}`,
       // Keep this temporary profile independent of the macOS login keychain.
       ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
-      `--window-size=${request.width},${request.height}`,
+      `--window-size=${options.width},${options.height}`,
       '--hide-scrollbars',
       '--no-first-run',
       '--no-default-browser-check',
@@ -216,7 +243,7 @@ async function capturePage(
     await stopChild(child, { graceMs: 0, settleMs: 3000 });
     removeProfile(profile);
   };
-  const work = async (): Promise<{ data: string; read: unknown; inner?: InnerLook }> => {
+  const run = async (): Promise<T> => {
     const readStderr = (): string => {
       try {
         return readFileSync(stderr, 'utf8');
@@ -224,7 +251,7 @@ async function capturePage(
         return ''; // not written yet
       }
     };
-    endpoint = await waitForDevTools({ child, profile, stderr: readStderr, timeoutMs: Math.min(CHROME_START_MS, request.timeoutMs ?? CHROME_START_MS) });
+    endpoint = await waitForDevTools({ child, profile, stderr: readStderr, timeoutMs: Math.min(CHROME_START_MS, options.timeoutMs) });
     const socket = new WebSocket(endpoint);
     ws = socket;
     await new Promise<void>((opened, failed) => {
@@ -256,85 +283,101 @@ async function capturePage(
     const { targetId } = (await send('Target.createTarget', { url: 'about:blank' })) as { targetId: string };
     const { sessionId } = (await send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId: string };
     await send('Page.enable', {}, sessionId);
-    if (frameCapture) {
-      await send('Page.addScriptToEvaluateOnNewDocument', {
-        source: `if (window === window.top) document.addEventListener('readystatechange', () => {
-          document.documentElement?.setAttribute('data-frame-capture', '');
-        }, { once: true });`,
-      }, sessionId);
-    }
-    await send('Emulation.setDeviceMetricsOverride', { width: request.width, height: request.height, deviceScaleFactor: 1, mobile: false }, sessionId);
-    if (request.scheme) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: request.scheme }] }, sessionId);
-    // A page that starts a download while it is photographed saves nothing on this computer.
+    await send('Emulation.setDeviceMetricsOverride', { width: options.width, height: options.height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    // A page that starts a download while it is open saves nothing on this computer.
     await send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => undefined);
-    // The page inside a viewer: watched from before it loads (./snapshot-look.ts).
-    const devtools: DevTools = {
-      send,
-      listen: (on) => {
-        const listener = (message: CdpMessage): void => {
-          if (message.method) on(message.method, message.params ?? {}, message.sessionId);
-        };
-        listeners.add(listener);
-        return () => void listeners.delete(listener);
-      },
-    };
-    const inner = request.page ? await watchInnerPage(devtools, sessionId, request.page) : null;
-    const loaded = new Promise<void>((done) => {
-      const listener = (message: CdpMessage): void => {
-        if (message.sessionId === sessionId && message.method === 'Page.loadEventFired') {
-          listeners.delete(listener);
-          done();
-        }
+    const on: ChromePage['on'] = (listener) => {
+      const wrapped = (message: CdpMessage): void => {
+        if (message.sessionId === sessionId && message.method) listener(message.method, message.params ?? {});
       };
-      listeners.add(listener);
-    });
-    const navigated = (await send('Page.navigate', { url: request.url }, sessionId)) as { errorText?: string };
-    if (navigated.errorText) throw new Error(`the page did not load: ${navigated.errorText}`);
-    await Promise.race([loaded, sleep(15_000)]);
-    const evaluate = async (expression: string): Promise<unknown> => {
-      const out = (await send('Runtime.evaluate', { expression, returnByValue: true }, sessionId).catch(() => null)) as {
-        result?: { value?: unknown };
-      } | null;
-      return out?.result?.value;
+      listeners.add(wrapped);
+      return () => void listeners.delete(wrapped);
     };
-    const ready = request.ready ?? DEFAULT_READY;
-    const until = Date.now() + 10_000;
-    while (Date.now() < until) {
-      if ((await evaluate(`!!(${ready})`)) === true) break;
-      await sleep(150);
-    }
-    let clip = request.area ? areaIn(await evaluate(request.area), request) : null;
-    while (request.area && !clip && Date.now() < until) {
-      await sleep(250);
-      clip = areaIn(await evaluate(request.area), request);
-    }
-    await sleep(request.settleMs ?? 1500);
-    if (clip && request.area) clip = areaIn(await evaluate(request.area), request) ?? clip;
-    const capture = async (): Promise<string> => ((await send('Page.captureScreenshot', {
-      format,
-      ...(format === 'jpeg' ? { quality: 84 } : {}),
-      ...(clip ? { clip: { ...clip, scale: 1 } } : {}),
-    }, sessionId)) as { data: string }).data;
-    const readNow = async (): Promise<unknown> => {
-      if (!request.read) return undefined;
-      const out = (await Promise.race([
-        send('Runtime.evaluate', { expression: request.read, returnByValue: true, awaitPromise: true }, sessionId).catch(() => null),
-        sleep(10_000).then(() => null),
-      ])) as { result?: { value?: unknown } } | null;
-      return out?.result?.value;
+    const page: ChromePage = {
+      send: (method, params = {}, browser = false) => send(method, params, browser ? undefined : sessionId),
+      evaluate: async (expression, awaitPromise = false) => {
+        const out = (await send('Runtime.evaluate', { expression, returnByValue: true, ...(awaitPromise ? { awaitPromise: true } : {}) }, sessionId).catch(() => null)) as {
+          result?: { value?: unknown };
+        } | null;
+        return out?.result?.value;
+      },
+      on,
+      devtools: {
+        send,
+        listen: (listener) => {
+          const wrapped = (message: CdpMessage): void => {
+            if (message.method) listener(message.method, message.params ?? {}, message.sessionId);
+          };
+          listeners.add(wrapped);
+          return () => void listeners.delete(wrapped);
+        },
+      },
+      sessionId,
+      loaded: () =>
+        new Promise<void>((done) => {
+          const stop = on((method) => {
+            if (method !== 'Page.loadEventFired') return;
+            stop();
+            done();
+          });
+        }),
     };
-    const data = await capture();
-    const read = await readNow();
-    return inner ? { data, read, inner: await inner.finish(capture, request.read ? readNow : undefined) } : { data, read };
+    return work(page);
   };
   try {
     return await Promise.race([
-      work(),
+      run(),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('the page took too long to draw')), request.timeoutMs ?? 45_000);
+        timer = setTimeout(() => reject(new Error(options.timeoutMessage)), options.timeoutMs);
       }),
     ]);
   } finally {
     await cleanup();
   }
+}
+
+/** Keep Chrome's base64 data intact for previews. Only PNG callers need the decoded bytes. */
+async function capturePage(
+  chrome: string, request: SnapshotRequest, format: 'png' | 'jpeg', frameCapture = false,
+): Promise<{ data: string; read: unknown; inner?: InnerLook }> {
+  const options = { width: request.width, height: request.height, timeoutMs: request.timeoutMs ?? 45_000, timeoutMessage: 'the page took too long to draw' };
+  return withChromePage(chrome, options, async (page) => {
+    if (frameCapture) {
+      await page.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `if (window === window.top) document.addEventListener('readystatechange', () => {
+          document.documentElement?.setAttribute('data-frame-capture', '');
+        }, { once: true });`,
+      });
+    }
+    if (request.scheme) await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: request.scheme }] });
+    // The page inside a viewer: watched from before it loads (./snapshot-look.ts).
+    const inner = request.page ? await watchInnerPage(page.devtools, page.sessionId, request.page) : null;
+    const loaded = page.loaded();
+    const navigated = (await page.send('Page.navigate', { url: request.url })) as { errorText?: string };
+    if (navigated.errorText) throw new Error(`the page did not load: ${navigated.errorText}`);
+    await Promise.race([loaded, sleep(15_000)]);
+    const ready = request.ready ?? DEFAULT_READY;
+    const until = Date.now() + 10_000;
+    while (Date.now() < until) {
+      if ((await page.evaluate(`!!(${ready})`)) === true) break;
+      await sleep(150);
+    }
+    let clip = request.area ? areaIn(await page.evaluate(request.area), request) : null;
+    while (request.area && !clip && Date.now() < until) {
+      await sleep(250);
+      clip = areaIn(await page.evaluate(request.area), request);
+    }
+    await sleep(request.settleMs ?? 1500);
+    if (clip && request.area) clip = areaIn(await page.evaluate(request.area), request) ?? clip;
+    const capture = async (): Promise<string> => ((await page.send('Page.captureScreenshot', {
+      format,
+      ...(format === 'jpeg' ? { quality: 84 } : {}),
+      ...(clip ? { clip: { ...clip, scale: 1 } } : {}),
+    })) as { data: string }).data;
+    const readNow = async (): Promise<unknown> =>
+      request.read ? Promise.race([page.evaluate(request.read, true), sleep(10_000).then(() => undefined)]) : undefined;
+    const data = await capture();
+    const read = await readNow();
+    return inner ? { data, read, inner: await inner.finish(capture, request.read ? readNow : undefined) } : { data, read };
+  });
 }

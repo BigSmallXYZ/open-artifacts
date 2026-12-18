@@ -36,6 +36,8 @@
 
 Agent 会把原网页搬过来，而不是照着截图重画：它在浏览器里打开网页，滚动到底让所有图片都加载出来，再把网页的图片、SVG、字体、样式表、视频和脚本下载到 Artifact 的文件夹里。动画随样式表一起过来；交互部件保留原网页的结构，数值和节奏取自原网页的脚本。只改你要求改的部分（翻译时就是文字），页面上会有一行注明原文并链接过去。做完后，Agent 会逐段对照原网页，告诉你哪些没能搬过来：图片里的文字、要靠原网站服务器才能运行的部分，或者超过 16 MB、Cloudflare 站点放不下的文件。副本里是别人的作品：它始终标明是副本，不会冒充原网站。
 
+Agent 自己没有浏览器时，由 Open Artifacts 来抓取：你电脑上的无头 Chrome 打开网页（不带你的任何 Cookie 或登录状态），滚动到底，逐屏截图，再把网页的文件下载到作品文件夹里（见[镜像一张网页](#镜像一张网页capture)）。需要登录才能看的网页，抓到的会是它的登录页。
+
 ### 把 claude.ai 上的网页搬过来
 
 Claude 在 claude.ai 上不按类型做出的网页（HTML 作品）是一个自成一体的文档，所以 Open Artifacts 能在本机把它复制成一个 page 作品。先在 claude.ai 上把网页分享给任何拿到链接的人，再从它的 Share 菜单复制链接（`https://claude.ai/artifact/<id>`）。然后把链接贴给你的 Agent（“导入这个：https://claude.ai/artifact/…”），或者运行：
@@ -61,7 +63,7 @@ open-artifacts import https://claude.ai/artifact/<id> --folder ./quiz      # 放
 - **类型 ID**：`page`（`type_url: "open-artifacts://type/page"`）
 - **存储方式**：文件夹本身。`<root>/index.html` 是页面，旁边的其他文件按相对地址提供。`<root>/db/` 是数据库（每个文档一个 JSON 文件），`<root>/_blobs/` 是上传的文件，`<root>/comments.json` 是评论。声明的能力保存在 Artifact 记录和 `<root>/.artifact.json` 里。
 - **运行方式**：由 `frame-host` 以页面模式提供，每个 Artifact 有自己的源（`<id>.frame.localhost`）。类型文件夹里没有 `index.html`，清单中写的是 `openArtifacts.style: "page"`。
-- **来自网页**：要翻译、复刻或保存副本的网址一律搬原物，不重画。Agent 先读 `artifact-type/reference/from-a-page.md`：抓取浏览器渲染后的页面和它加载的每个文件，把图片、SVG、字体、样式表和脚本放进文件夹，只改要求改的部分，注明来源，再和原网页对照（见[翻译或复刻一张网页](#翻译或复刻一张网页)）。
+- **来自网页**：要翻译、复刻或保存副本的网址一律搬原物，不重画。Agent 先读 `artifact-type/reference/from-a-page.md`：抓取浏览器渲染后的页面和它加载的每个文件，把图片、SVG、字体、样式表和脚本放进文件夹，只改要求改的部分，注明来源，再和原网页对照（见[翻译或复刻一张网页](#翻译或复刻一张网页)）。Agent 自己没有浏览器时运行 `capture` 动作，由它在本机完成抓取和下载（见[镜像一张网页](#镜像一张网页capture)）。
 - **来自 claude.ai**：claude.ai 上公开分享的网页，用 `Artifact {action: "import", source: "https://claude.ai/artifact/<id>"}` 就能变成一个 page 作品，不声明任何能力。结果的 `notes` 说网页要用能力时，声明它用到的那些（`Artifact {action: "publish", url, capabilities: {…}}`）；有素材没搬过来时，`notes` 也会写明（见[把 claude.ai 上的网页搬过来](#把-claudeai-上的网页搬过来)）。
 
 ### 工作流与命令
@@ -73,6 +75,7 @@ open-artifacts import https://claude.ai/artifact/<id> --folder ./quiz      # 放
 | 修改能力声明 | `Artifact {action: "publish", url, capabilities: {…}}`（可以不带 files） |
 | 读写数据库 | `ArtifactData {action: "list" \| "get" \| "set" \| "batch", url, …}` |
 | 看一眼页面 | `Artifact {action: "call", url, name: "snapshot", args: {width?, height?, scheme?, clicks?}}` |
+| 把一张网页镜像到文件夹 | `Artifact {action: "call", url, name: "capture", args: {source, width?, index?}}` |
 | 回复评论 | `ArtifactComments` |
 
 Page 没有独立的类型 CLI：页面需要守护进程来提供。
@@ -108,7 +111,8 @@ Page 没有独立的类型 CLI：页面需要守护进程来提供。
 - **网络**：由站点的 `OA_PAGE_NETWORK` 统一决定：`self`（默认）只能访问页面自己的源；`https` 还能访问任意 https 源，这时
   `network.origins()` 返回 `["https:"]`。`OA_PAGE_CDN_ORIGINS` 列出还可以加载脚本、样式表和字体的 CDN 源（默认不设）。
   在这台电脑上，内置 page 类型不按这套策略运行，所以从 CDN 加载的页面在本机能用，到站点上不一定能用。
-- **站点上没有的**：快照（图片）和其他类型一样，在这台电脑上从工作副本生成。
+- **站点上没有的**：快照（图片）和其他类型一样，在这台电脑上从工作副本生成。`capture` 只在这台电脑上运行：站点回答
+  `unsupported`，因为站点从不替 Agent 去抓取网页。
 
 ### Agent 须知
 
@@ -142,6 +146,41 @@ Page 没有独立的类型 CLI：页面需要守护进程来提供。
 - **别人看不到它。** 它不会出现在其他打开的视图的参与者里，不会让它们重新加载，不会唤醒智能体；截图文件不会被页面访问到，也不会进入归档、副本或同步到站点。
 - **不会一直等。** 页面画好后才拍；没有 `index.html` 的作品拍到的是空状态，8 秒内没启动的页面拍到的是“页面未启动”卡片。
 - **只在本机。** 需要 Chrome、Chromium 或 Edge（可用 `OPEN_ARTIFACTS_CHROME` 指定）；没有时返回 `unsupported`。发布到站点的页面用本机的工作副本来画；站点不生成图片。
+
+### 镜像一张网页（`capture`）
+
+`Artifact {action: "call", url, name: "capture", args: {source, width?, index?}}` 把 `source`（`http` 或 `https`
+地址）上的网页镜像到这个 page 作品的文件夹里，给自己没有浏览器的 Agent 用（`from-a-page.md`）。本机的无头 Chrome 以
+`width`（320 到 3840，默认 1440）× 900 打开网页，等网络安静下来，滚动到底让懒加载的图片加载出来，从顶部起逐屏截图，再运行
+`from-a-page.md` 里的收集脚本。然后下载网页展示的每个文件（`inPage` 列表），把样式表和渲染后的页面都指向这些本地副本。
+
+| 位置 | 内容 |
+| --- | --- |
+| `assets/css/`、`js/`、`fonts/`、`img/`、`media/`、`files/` | 网页的文件，按类型分放，用各自原来的文件名。每个样式表里的 `url(…)` 和 `@import` 都指向本地副本。 |
+| `_agent/capture/source.html` | 渲染后的页面：每个 `src`、`srcset`、`href`、`poster`、`data` 和 `url(…)` 都指向本地副本（路径相对于作品文件夹，和 `index.html` 里的一样），脚本被关掉（`type="text/plain"`，原来的类型留在 `data-captured-type`），去掉了 `<base>`、`<meta>` 里的 CSP、`integrity` 和会去原网站加载的预加载提示；指向其他网页的链接保留原网站的地址。 |
+| `_agent/capture/screens/01.png` 等 | 原网页从顶部起每屏一张（最多 12 张）。 |
+| `_agent/capture/capture.json` | 收集脚本给出的列表，以及写下的和没留下的每个文件。 |
+| `index.html` | 只有 `index: true` 时才写；否则从不动它。 |
+
+返回 `{url, title, lang, source, index?, written, left_out, screenshots, manifest, counts, notes?, limits, note}`：
+`written` 列出每个文件的路径、地址、类型和大小；`left_out` 列出没留下的文件和原因 `reason`：`css_only`（只有在本页上
+匹配不到任何元素的样式规则提到它）、`embedded_page`（iframe，保留原地址）、`private_address`、`too_large`、`total_limit`、`file_limit`、
+`http_error`、`not_a_file`（该是文件的地方回的是 HTML 或 JSON：错误页或登录页绝不会被当成图片留下）、`wrong_type`、
+`failed`、`timeout` 或 `not_saved`。返回里每个列表最多 100 项（多了会有 `truncated: true`），`capture.json` 里是全部。
+
+- **限制。** 单个文件 16 MB（Cloudflare 站点能放的上限），总共 100 MB、400 个文件，整个过程约一分钟。回 HTTP 错误的网页，
+  或者根本不是网页的地址，会被拒绝。
+- **不带走你的任何东西。** Chrome 用全新的配置启动；下载由这台电脑在浏览器之外完成，不带 Cookie，也不带登录信息。地址里
+  带用户名或密码的会被拒绝。互联网上的网页
+  如果指向这台电脑或本地网络上的文件（回环或私有地址，直接写的或经重定向到达的），一律不下载（`private_address`），和
+  Chrome 自己的做法一致；本机提供的网页可以。
+- **不覆盖你改过的东西。** `_agent/capture/` 每次抓取都会被替换，从不对外提供，也不进入归档、分享或同步。`assets/` 里
+  之前抓取写下、之后没人改过的文件会被重写；同名的其他文件保留不动，副本改用加了一段短哈希的名字。
+- **只在这台电脑上。** 需要 Chrome、Chromium 或 Edge（用 `OPEN_ARTIFACTS_CHROME` 指定别的；找不到时回答
+  `unsupported`）。站点回答 `unsupported`。
+
+之后 Agent 按 `from-a-page.md` 从 `source.html` 做出 `index.html`：重新打开要运行的脚本，用原网页的数值接好交互部件，
+只做要求的改动，加上注明来源的一行，再和截图对照。
 
 ### 设计指引
 

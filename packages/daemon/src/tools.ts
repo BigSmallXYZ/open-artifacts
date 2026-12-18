@@ -1173,7 +1173,7 @@ export class Tools {
 
   /**
    * Whether the type has a `check` action (assumed, while its list is not known, when it declares actions). A type
-   * frame-host serves (a page-kind type) has none: its actions are `info` and `snapshot`.
+   * frame-host serves (a page-kind type) has none: its actions are `info`, `snapshot` and, for a page type, `capture`.
    */
   private hasCheck(type: TypeInfo, actions: TypeAction[] | null): boolean {
     if (actions) return actions.some((a) => a.name === 'check');
