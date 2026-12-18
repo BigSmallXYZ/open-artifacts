@@ -37,9 +37,11 @@ or folders.
 
 2. **Write `index.html`** (and any files beside it) into `root`, with your own file tools, or with
    `Artifact {"action": "publish", "url": "<url>", "files": {"index.html": "<!doctype html>…"}}`. Open views reload
-   when the file changes, and keep their place (see "When the files change").
+   when the file changes, and keep their place (see "When the files change"). Start writing soon: a plan of a few
+   lines (the idea, the list of parts) is enough, and text, data and code are worked out as you write them.
 
-3. **Give it a `<title>`, and a description after it.** Choose a short, specific title ("Team lunch poll").
+3. **Give it a `<title>`, and a description after it.** Choose a short, specific title in sentence case ("Team lunch
+   poll"), or the person's own name for the thing, as they wrote it.
    The library uses it until the person renames the artifact. Keep the same `<title>` when editing the body so
    their chosen name survives. Changing the title itself also updates the library name. Right after it
    put `<meta name="description" content="…">`: what the page is, what someone does on it, how it looks, and the
@@ -207,6 +209,21 @@ filled halfway, a chosen tab) is lost unless the page hands it over itself throu
   "hard-reload" })` starts fresh with nothing handed over.
 - `hot` is missing outside an Open Artifacts view (a file opened by hand): write it with `?.`, as above.
 
+**Fields people fill in.** A reload puts back only the active text field. A page with fields to fill in (a form, a
+calculator, a sign-up) puts back the rest itself: when you build one, or make more than a small change (adding a field
+counts) to one that does not use `hot` yet, give each field an `id` and end the `<body>` with this, as it is:
+
+```html
+<script type="module">const h=self.openArtifacts?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+```
+
+Leave out of its selector (`input,textarea,select`) only the fields for secrets (passwords, card numbers, keys) and
+those that save or send as they change, since putting them back would do that again; with none left, add no script,
+or remove it. Do the same for fields you add or change later. Reset a form once it is sent. Where script holds the
+values, draws the fields or has other state to lose (framework state, steps, added rows, a game), keep that state
+yourself with `hot.snapshot` and `hot.ready` in place of this script, never beside it (`ready` takes one `start`), and
+without passwords, card numbers or keys.
+
 ## Views a link can open
 
 A plain `#name` on the page's address is the page's own: the Shell's address follows `location.hash`, and opening
@@ -265,6 +282,8 @@ must work without it. The board takes a change only right after the person click
 - One self-contained document. Inline your CSS and scripts, or put them in files beside it. Scripts and fonts from a
   CDN may not load: the page runs on its own origin, a site that hosts it loads them only from the CDNs its operator
   allows, and the person may be offline.
+- Write a new page's code as plain scripts or modules, neither bundled nor minified: whoever changes the page next
+  edits these files. A project that already has a build step keeps it: build it and write the result into the folder.
 - The page can replace itself: `(await window.openArtifacts.use('artifact')).publish(html)` writes a new `index.html`, as long
   as nobody changed the page since this view loaded it (otherwise it is refused with `conflict`). Every open view then
   reloads, this one too. `publish({"notes.txt": "…"})` writes other files and leaves the view running.
