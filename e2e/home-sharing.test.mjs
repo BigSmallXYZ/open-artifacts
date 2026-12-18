@@ -220,8 +220,18 @@ describe('Settings → Sharing on the home page: the sites, adding one, signing 
       assert.equal(await text(page, '[data-testid=site-add-upload]'), `Artifacts will be uploaded to ${host} and kept by whoever runs it.`);
       assert.equal(await page.evaluate("document.querySelector('[data-testid=site-add-terms]').href"), `${ctx.team.origin}/terms`);
       assert.equal(await page.evaluate("document.querySelector('[data-testid=site-add-privacy]').href"), `${ctx.team.origin}/privacy`);
-      const suggested = await page.evaluate("document.querySelector('[data-testid=site-name]').value");
-      assert.ok(suggested, 'the name field is filled in');
+      // The short name comes from the site's own name, not from its host.
+      assert.equal(await page.evaluate("document.querySelector('[data-testid=site-name]').value"), 'team-share');
+      // "Make this the default site" is a checkbox beside its words, not a field as wide as the dialog.
+      const check = await page.evaluate(`(() => {
+        const box = document.querySelector('[data-testid=site-add-default]');
+        if (!box) return null;
+        const words = box.nextElementSibling.getBoundingClientRect();
+        const rect = box.getBoundingClientRect();
+        return { width: rect.width, wordsWidth: words.width, wordsRight: words.left > rect.right };
+      })()`);
+      assert.ok(check, 'the default checkbox is shown');
+      assert.ok(check.width < 30 && check.wordsRight && check.wordsWidth > 200, `the default checkbox is laid out beside its words: ${JSON.stringify(check)}`);
       await shots(page, 'sharing-2-add-review.png');
       // Its own name.
       await clickOn(page, '[data-testid=site-name]');
