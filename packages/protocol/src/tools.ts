@@ -9,6 +9,7 @@
 
 import type { ActionKind } from './harness.ts';
 import type { TypeSourceKind } from './type-package.ts';
+import type { DesignSystemDefault } from './design-systems.ts';
 
 /** A JSON Schema property, the subset the tool schemas use. */
 export interface JsonSchemaProperty {
@@ -150,7 +151,9 @@ export interface ArtifactArgs {
    * The library folder (`fld_…`, `folders.ts`): how the person organizes the library page, not where files go
    * (`folder`). publish without url: the folder to file the new artifact in, checked before anything is made. move:
    * where to file the artifact, or {@link LIBRARY_TOP}. Only when the person asked; a folder that is not there is
-   * refused (`not_found`). A write (publish with url) refuses it: filing an artifact that exists is `move`.
+   * refused (`not_found`). A write (publish with url) refuses it: filing an artifact that exists is `move`. list and
+   * quickstart: the folder the new artifact will go into, so a default design system its folder names is marked
+   * (`default: "folder"`); not filed by it.
    */
   library_folder?: string;
   /** move: only when the artifact is in this folder now (`fld_…`, or {@link LIBRARY_TOP}); else `moved_elsewhere`. */
@@ -358,6 +361,11 @@ export interface QuickstartArtifact {
   root?: string;
   /** The calling session owns it. */
   mine?: boolean;
+  /**
+   * A design system that is the default for the new artifact (`design-systems.ts`): named by the library folder it
+   * goes into or one above it (`folder`), the person's own (`you`), or the site's (`site`). Listed first.
+   */
+  default?: DesignSystemDefault;
 }
 
 /**
@@ -398,11 +406,11 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
     scope: {
       type: 'string',
       enum: ['types', 'mine', 'all', 'folders'],
-      description: "list: types (the installed types), mine (this session's and this project's artifacts; the default), all (every artifact) or folders (the person's library folders: id, name, path, parent, shared).",
+      description: "list: types (the installed types), mine (this session's and this project's artifacts; the default), all (every artifact) or folders (the person's library folders: id, name, path, parent, shared, and design_system {url, title, from} when one applies there).",
     },
     type: {
       type: 'string',
-      description: 'list: only artifacts of this type (an id, or open-artifacts://type/<id>). quickstart: the type already chosen (an id), to get its create call and steps without matching.',
+      description: 'list: only artifacts of this type (an id, or open-artifacts://type/<id>); with design-system, the default design system that applies comes first, marked default (folder, you or site). quickstart: the type already chosen (an id), to get its create call and steps without matching.',
     },
     query: { type: 'string', description: 'list: only artifacts whose title (or, for a page, its description) contains this text.' },
     limit: { type: 'integer', description: 'list: how many to return (default 50, at most 200). read (file list): how many files (default and at most 400).' },
@@ -426,7 +434,7 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
     library_folder: {
       type: 'string',
       description:
-        'A library folder (fld_..., a folder of the library page that organizes artifacts; list scope "folders" gives each one\'s id). Not a folder on disk: that is folder. publish without url: the folder to file the new artifact in. move: where to file the artifact, or "top" for the top level. Only when the person asked for a folder; never guess an id or file artifacts on your own. A folder that is not there is refused (not_found) and nothing is made or moved. publish with url refuses it: use move.',
+        'A library folder (fld_..., a folder of the library page that organizes artifacts; list scope "folders" gives each one\'s id). Not a folder on disk: that is folder. publish without url: the folder to file the new artifact in. move: where to file the artifact, or "top" for the top level. Only when the person asked for a folder; never guess an id or file artifacts on your own. A folder that is not there is refused (not_found) and nothing is made or moved. publish with url refuses it: use move. list and quickstart: the folder the new artifact will be filed in, so the design system that folder names is marked default.',
     },
     from: {
       type: 'string',
@@ -460,7 +468,7 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
       enum: ['after_first_write', 'now', 'never'],
       description: "publish without url: after_first_write (the default) opens the page in your app once your first write lands; now opens it at once; never leaves it closed. import: now (the default) opens the copy once it is made; never leaves it closed. Where your app cannot show pages by itself the result says so: open view_url in your app's built-in browser, if you have one.",
     },
-    related: { type: 'boolean', description: 'quickstart: list existing artifacts the recommended type can build on, such as design systems (default true).' },
+    related: { type: 'boolean', description: 'quickstart: list existing artifacts the recommended type can build on, such as design systems (default true); a default design system comes first, marked default.' },
     path: { type: 'string', description: "read: one file or folder under the root (omitted: the record and the file list). With type_url: one of the type's reference files (reference/<file>)." },
     paths: { type: 'array', items: { type: 'string' }, description: 'read: several files under the root at once.' },
     at: { type: 'integer', description: 'read: the files (path, paths, or without either the file list) as this version left them: its n from history.' },

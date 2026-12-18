@@ -20,6 +20,10 @@ import { Readable, type Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
   DATA_REFRESH_ACTION,
+  DESIGN_SYSTEM_ERRORS,
+  DESIGN_SYSTEM_TYPE,
+  type DesignSystemDefaultRequest,
+  type DesignSystemDefaultResponse,
   PREVIEW_ACTION,
   HARNESS_PATH,
   HARNESS_SUBPROTOCOL,
@@ -202,6 +206,7 @@ import { loadSettings, saveSettings, saveSharingSettings, type SharingPatch } fr
 import { ArtifactStore, sessionKeyOf, userEditsAfter, type StoreChange } from './store.ts';
 import { FolderShares, checkedSource } from './folder-shares.ts';
 import { FolderStore } from './folders.ts';
+import { DesignDefaults } from './design-defaults.ts';
 import { ModelService, SAMPLE_BODY_LIMIT, type SampleArtifact } from './models/service.ts';
 import { PageMcpService, routePageMcp, type McpArtifact } from './page-mcp.ts';
 import { HarnessSources } from './models/harness-sources.ts';
@@ -662,6 +667,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
   readonly store: ArtifactStore;
   /** The library's folders (`folders.json`): how the person organizes the library. */
   readonly folders: FolderStore;
+  /** The default design system: a folder's, else the person's own (`design-defaults.ts`). */
+  readonly designDefaults: DesignDefaults;
   readonly inbox: Inbox;
   /** MCP clients' event streams and polls, and the logs of what they took (`mcp-events.ts`). */
   readonly mcpEvents: McpEventsHub;
@@ -765,6 +772,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
     this.types = new TypeRegistry(() => this.settings, options.builtinTypesDir !== undefined ? { builtinDir: options.builtinTypesDir } : {});
     this.store = new ArtifactStore(options.workspaceFoldersOnly === true);
     this.folders = new FolderStore(this.store);
+    this.designDefaults = new DesignDefaults(this.store, this.folders);
     this.harnessSources = new HarnessSources({
       // The hub is made below; it is there before any call asks.
       adapters: () =>
@@ -1024,9 +1032,11 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
         const nodes = this.folders.artifactNodes();
         return all.map((record) => {
           const view = this.folders.view(record, all, nodes);
-          return { id: record.id, name: record.name, path: this.folders.pathOf(record.id)?.path ?? record.name, parent: view.parentId, shared: view.shared };
+          const system = view.designSystem ? { design_system: { url: artifactUrl(view.designSystem.id), title: view.designSystem.title, from: view.designSystem.from } } : {};
+          return { id: record.id, name: record.name, path: this.folders.pathOf(record.id)?.path ?? record.name, parent: view.parentId, shared: view.shared, ...system };
         });
       },
+      designDefault: (folderId) => this.designDefaults.for(folderId),
       // As `folders.move` from an agent's session: never previewed, never sent (what joins a shared folder waits).
       moveToFolder: (id, to, from) => {
         const before = this.folders.liveId(this.store.get(id)?.folderId);
@@ -2478,6 +2488,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         : null,
       ...releaseView(record, type?.version ?? null),
       ...(this.requests.has(record.id) ? { requests: this.requests.of(record.id) } : {}),
+      ...(record.type === DESIGN_SYSTEM_TYPE && this.designDefaults.chosen() === record.id ? { designDefault: { you: true } } : {}),
     };
   }
 
@@ -4350,6 +4361,31 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const answer: FoldersResponse = { folders: this.folders.views(), limits: { ...FOLDER_LIMITS } };
         return sendJson(res, 200, answer);
       }
+      case R.designSystemsDefault: {
+        if (get) {
+          const answer: DesignSystemDefaultResponse = { you: this.designDefaults.chosen() };
+          return sendJson(res, 200, answer);
+        }
+        // The person's own choice: an agent's session reads it (Artifact list marks it) but does not make it.
+        if (req.headers['x-open-artifacts-agent']) {
+          throw new OpenArtifactsError('not_granted', 'Choosing a default design system is for the person: they use the menu of the design system in the library.', { status: 403 });
+        }
+        const body = await readJsonBody<DesignSystemDefaultRequest>(req);
+        if (body.level !== 'you') throw new OpenArtifactsError('invalid_argument', "level is 'you': this computer's library has no site default.");
+        if (typeof body.on !== 'boolean') throw new OpenArtifactsError('invalid_argument', 'on is true or false.');
+        const record = this.store.require(body.id);
+        if (record.type !== DESIGN_SYSTEM_TYPE) throw new OpenArtifactsError(DESIGN_SYSTEM_ERRORS.invalid, 'Only a design system can be a default design system.', { status: 400 });
+        const was = this.designDefaults.chosen();
+        if (body.on && was !== record.id) this.designDefaults.choose(record.id);
+        else if (!body.on && was === record.id) this.designDefaults.choose(null);
+        const now = this.designDefaults.chosen();
+        if (now !== was) {
+          this.log(`audit: ${now ? `made ${now} the default design system` : 'left no default design system'}${was ? ` (was ${was})` : ''}`);
+          for (const id of new Set([was, now])) if (id) this.broadcast({ type: 'artifacts/changed', id });
+        }
+        const answer: DesignSystemDefaultResponse = { you: now };
+        return sendJson(res, 200, answer);
+      }
       case R.foldersCreate: {
         if (get) throw new OpenArtifactsError('invalid_argument', `${R.foldersCreate} is a write (POST).`, { status: 405 });
         const body = await readJsonBody<CreateFolderRequest>(req);
@@ -4376,7 +4412,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         if (body.follow !== undefined) this.folderShares.checkFollow(body.follow, caller);
         const record = this.folders.update(
           String(body.id ?? ''),
-          { name: body.name, pinned: body.pinned, description: body.description, home: body.home, follow: body.follow },
+          { name: body.name, pinned: body.pinned, description: body.description, home: body.home, follow: body.follow, designSystem: body.designSystem },
           body.etag,
         );
         this.folderShares.personChanged([record.id], caller);

@@ -208,6 +208,12 @@ export interface ShareCloudView {
     /** Editors may send requests to the owner's agent. */
     editorsCanAskAgent: boolean;
   };
+  /**
+   * A design system only: whether it is the site's default design system (`on`), whether the viewer may change that
+   * (`canSet`: a site admin), and whether it can be (`everyone`: everyone on the site can open it). Left out for other
+   * types and by sites without defaults.
+   */
+  siteDefault?: { on: boolean; canSet: boolean; everyone: boolean };
 }
 
 /** Someone who joined through a share link. */

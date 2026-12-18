@@ -28,9 +28,11 @@
  */
 
 import {
+  DESIGN_SYSTEM_TYPE,
   FOLDER_ERRORS,
   FOLDER_ID,
   LIBRARY_TOP,
+  withDefaultFirst,
   type FolderView,
   agentPrompt,
   capabilitiesProblem,
@@ -72,6 +74,9 @@ import { artifactsWithRoles } from '../app/library.ts';
 import { emitEvent, eventBase, guards } from '../plugins/hooks.ts';
 import { newArtifactId } from '../catalog/catalog.ts';
 import { fileInDefaultFolder } from '../default-filing.ts';
+import { designDefaultFor, withFolderDesignSystems, type DesignDefaultPick } from '../design-defaults.ts';
+import { live } from '../app/views.ts';
+import { principalRef } from '../authz/access.ts';
 import { mayDownloadSiteType, mayListSiteType, SiteTypes, type SiteTypeRow } from '../catalog/site-types.ts';
 import { base64urlDecode, base64urlEncode, sha256Hex } from '../crypto.ts';
 import { httpError, type BaseCtx } from '../http.ts';
@@ -191,6 +196,8 @@ function checkedPath(rel: unknown): string {
 const invalid = (message: string, fix?: string): Error => httpError('invalid_argument', message, fix ? { fix } : {});
 
 const LIST_FOLDERS = 'Artifact {action: "list", scope: "folders"} lists the folders with their ids and paths.';
+/** What quickstart says of a design system marked default. */
+const DEFAULT_NOTE = 'The design system marked default was chosen for this artifact (by its library folder, the person, or the site): use it, without asking.';
 
 /** `library_folder` or `from` of `move` (and a create's): `top` is the top level (`null`), else a folder id. */
 function libraryPlace(value: unknown, name: 'library_folder' | 'from'): string | null {
@@ -650,7 +657,8 @@ export class HostTools {
     const ranked = types.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s || a.t.id.localeCompare(b.t.id));
     const fit = ranked.filter(({ s }) => s > 0);
     const top = fit[0]?.t;
-    const related = top && args.related !== false && top.uses.length && this.#agent.scopes.includes('artifacts.read') ? await this.#related(top) : [];
+    const related = top && args.related !== false && top.uses.length && this.#agent.scopes.includes('artifacts.read') ? await this.#related(top, args) : [];
+    const marked = related.some((item) => item.default !== undefined);
     return {
       recommended: top ? this.#typeSummary(top) : null,
       alternatives: fit.slice(1, 6).map(({ t }) => this.#typeSummary(t)),
@@ -659,7 +667,7 @@ export class HostTools {
       types: ranked.map(({ t }) => this.#typeSummary(t)),
       next: top
         ? related.length
-          ? `Create it with the create call above, then follow the instructions it returns. related lists the person's artifacts of the types ${top.id} builds on (${top.uses.join(', ')}): when one fits the request, read it with Artifact {action: "read", url} and use it.`
+          ? `Create it with the create call above, then follow the instructions it returns. related lists the person's artifacts of the types ${top.id} builds on (${top.uses.join(', ')}): when one fits the request, read it with Artifact {action: "read", url} and use it.${marked ? ` ${DEFAULT_NOTE}` : ''}`
           : 'Create it with the create call above, then follow the instructions it returns.'
         : want
           ? NO_TYPE_FITS
@@ -684,7 +692,30 @@ export class HostTools {
     const listed = await this.#ctx.catalog.listFoldersWithAccess(query, { config: this.#ctx.config, at: now.toISOString() });
     const others = [...new Set(listed.folders.map((row) => row.ownerUser))].filter((id) => id !== person.id);
     const owners = others.length > 0 ? await this.#ctx.catalog.getUsers(others) : new Map<string, { name: string }>();
-    return new Map(folderViews(this.#agent, listed, owners, this.#ctx.config, now).map((view) => [view.id, view]));
+    const views = await withFolderDesignSystems(this.#ctx.catalog, listed.folders, folderViews(this.#agent, listed, owners, this.#ctx.config, now), (id) => this.#canOpen(id));
+    return new Map(views.map((view) => [view.id, view]));
+  }
+
+  /** Whether the person may open an artifact now (outside the trash). */
+  async #canOpen(id: string): Promise<boolean> {
+    return !!live(await this.#s.access.role(id, principalRef(this.#agent)));
+  }
+
+  /**
+   * The default design system for a new artifact (`design-defaults.ts`): filed in `library_folder` when the call names
+   * one (a folder the person cannot see is `not_found`), else where `publish` would file it (the person's default
+   * folder, when it is still one they have a role on); then the person's own; then the site's.
+   */
+  async #designDefault(args: ArtifactArgs): Promise<DesignDefaultPick | null> {
+    const named = args.library_folder !== undefined && args.library_folder !== null && args.library_folder !== '';
+    const folderId = named ? libraryPlace(args.library_folder, 'library_folder') : await this.#ctx.catalog.defaultFolderId(this.#agent.user.id);
+    let inFolder = false;
+    if (folderId) {
+      const facts = await this.#ctx.catalog.folderChainsAccess([folderId]);
+      inFolder = facts.folders.some((row) => row.id === folderId) && !!folderRoles(this.#agent, facts, this.#ctx.config, this.#ctx.now())(folderId).role;
+      if (named && !inFolder) throw httpError(FOLDER_ERRORS.notFound, `No library folder ${folderId} that you can see.`, { fix: LIST_FOLDERS });
+    }
+    return designDefaultFor({ catalog: this.#ctx.catalog, config: this.#ctx.config }, { userId: this.#agent.user.id, folderId, inFolder, canOpen: (id) => this.#canOpen(id) });
   }
 
   /** `library_folder` of a listed or moved artifact: its folder as the person sees it, or null. */
@@ -735,11 +766,20 @@ export class HostTools {
     return { url: artifactUrl(artifact.id), library_folder: this.#libraryFolder(await this.#folderViews(), to), moved: result.moved };
   }
 
-  async #related(type: McpTypeInfo): Promise<Array<Record<string, unknown>>> {
-    return (await this.#visible())
+  async #related(type: McpTypeInfo, args: ArtifactArgs): Promise<Array<Record<string, unknown> & { url: string; default?: string }>> {
+    const items = (await this.#visible())
       .filter(({ row }) => type.uses.includes(row.type))
-      .slice(0, RELATED_MAX)
       .map(({ row, role }) => ({ url: artifactUrl(row.id), title: row.title, type: row.type, role, mine: row.ownerUser === this.#agent.user.id, updatedAt: row.updatedAt }));
+    const pick = type.uses.includes(DESIGN_SYSTEM_TYPE) ? await this.#designDefault(args) : null;
+    // A default the list leaves out (the site's, open to everyone but shared with nobody by name) is added.
+    const role = pick && !items.some((item) => item.url === artifactUrl(pick.row.id)) ? await this.#roleOn(pick.row.id) : null;
+    const extra = pick && role ? { url: artifactUrl(pick.row.id), title: pick.row.title, type: pick.row.type, role, mine: pick.row.ownerUser === this.#agent.user.id, updatedAt: pick.row.updatedAt } : null;
+    return withDefaultFirst(items, pick ? { url: artifactUrl(pick.row.id), default: pick.level } : null, () => extra).slice(0, RELATED_MAX);
+  }
+
+  /** The person's role on an artifact outside the trash, or null. */
+  async #roleOn(id: string): Promise<ArtifactRole | null> {
+    return live(await this.#s.access.role(id, principalRef(this.#agent)))?.role ?? null;
   }
 
   async #list(args: ArtifactArgs): Promise<ToolCallResult> {
@@ -757,6 +797,7 @@ export class HostTools {
         parent: view.parentId,
         shared: view.shared,
         ...(view.owner ? { owner: view.owner.name } : {}),
+        ...(view.designSystem ? { design_system: { url: artifactUrl(view.designSystem.id), title: view.designSystem.title, from: view.designSystem.from } } : {}),
       }));
       return { folders, ...(!folders.length ? { next: 'The person has no library folders here; they make them on the site.' } : {}) };
     }
@@ -769,13 +810,22 @@ export class HostTools {
     const offset = args.cursor === undefined || args.cursor === '' ? 0 : Number(args.cursor);
     if (!Number.isInteger(offset) || offset < 0) throw invalid('cursor: the next_cursor of the previous page.');
     const me = this.#agent.user.id;
-    const shown = (await this.#visible()).filter(
+    const visible = await this.#visible();
+    const matched = visible.filter(
       ({ row }) => (scope === 'all' || row.ownerUser === me) && (!typeId || row.type === typeId) && (!query || row.title.toLowerCase().includes(query)),
     );
+    // Design systems: the default one that applies first, marked (added when the scope left it out).
+    const pick = typeId === DESIGN_SYSTEM_TYPE && !query ? await this.#designDefault(args) : null;
+    const keyed = matched.map((item) => ({ ...item, url: artifactUrl(item.row.id) }));
+    const found = pick ? visible.find(({ row }) => row.id === pick.row.id) : undefined;
+    // One the list leaves out (the site's, open to everyone but shared with nobody by name) is added.
+    const role = pick && !found ? await this.#roleOn(pick.row.id) : null;
+    const extra = found ? { ...found, url: artifactUrl(found.row.id) } : pick && role ? { row: pick.row, role, folderId: null, url: artifactUrl(pick.row.id) } : null;
+    const shown = withDefaultFirst(keyed, pick ? { url: artifactUrl(pick.row.id), default: pick.level } : null, () => extra);
     const page = shown.slice(offset, offset + limit);
     const views = page.some(({ folderId }) => folderId) ? await this.#folderViews() : new Map<string, FolderView>();
     return {
-      artifacts: page.map(({ row, role, folderId }) => ({
+      artifacts: page.map(({ row, role, folderId, default: level }) => ({
         url: artifactUrl(row.id),
         title: row.title,
         type: row.type,
@@ -784,6 +834,7 @@ export class HostTools {
         role,
         mine: row.ownerUser === me,
         ...(this.#libraryFolder(views, folderId) ? { library_folder: this.#libraryFolder(views, folderId)! } : {}),
+        ...(level ? { default: level } : {}),
       })),
       total: shown.length,
       ...(offset + limit < shown.length ? { next_cursor: String(offset + limit) } : {}),

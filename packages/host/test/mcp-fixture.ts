@@ -78,6 +78,34 @@ const TYPES: McpTypeInfo[] = [
   },
 ];
 
+/** A design system and a design canvas that starts from one (`uses`), for the tests of default design systems. */
+export const DESIGN_TYPES: McpTypeInfo[] = [
+  {
+    id: 'design-system',
+    title: 'Design system',
+    description: 'Colors, type and components.',
+    intents: ['design system'],
+    exports: [],
+    uses: [],
+    store: null,
+    comments: true,
+    openEarly: false,
+    actions: [],
+  },
+  {
+    id: 'design',
+    title: 'Design',
+    description: 'A canvas of screens.',
+    intents: ['design', 'mockup'],
+    exports: [],
+    uses: ['design-system'],
+    store: null,
+    comments: true,
+    openEarly: false,
+    actions: [],
+  },
+];
+
 interface FakeThread {
   id: string;
   agent?: boolean;
@@ -116,7 +144,7 @@ export interface McpHost {
 }
 
 export async function makeMcpHost(
-  options: { env?: Record<string, string>; waitCapMs?: number; registrationRate?: { limit: number; windowMs: number }; eventHeartbeat?: { minMs: number; maxMs: number; defaultMs: number } } = {},
+  options: { env?: Record<string, string>; types?: McpTypeInfo[]; waitCapMs?: number; registrationRate?: { limit: number; windowMs: number }; eventHeartbeat?: { minMs: number; maxMs: number; defaultMs: number } } = {},
 ): Promise<McpHost> {
   const dir = await mkdtemp(join(tmpdir(), 'open-artifacts-host-mcp-'));
   const dataDir = join(dir, 'data');
@@ -147,10 +175,11 @@ export async function makeMcpHost(
     ],
   ]);
   const fetched: string[] = [];
+  const types = [...TYPES, ...(options.types ?? [])];
   const services: McpServices = {
     types: {
-      list: () => TYPES,
-      get: (id) => TYPES.find((t) => t.id === id) ?? null,
+      list: () => types,
+      get: (id) => types.find((t) => t.id === id) ?? null,
       skill: (id) => `# ${id}\nWrite index.html.`,
       references: (id) => (id === 'whiteboard' ? ['reference/elements.md'] : []),
       reference: (id, path) => (id === 'whiteboard' && path === 'reference/elements.md' ? '# Every element\n' : null),

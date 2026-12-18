@@ -108,6 +108,8 @@ const EPOCH_KEY = 'epoch';
 const ACCESS_GENERATION_KEY = 'plugins.access_generation';
 /** The last outbox id handed out (migration 11); ids never come back, even after their rows are deleted. */
 const OUTBOX_SEQ_KEY = 'outbox.seq';
+/** The `site` key of the site's default design system (migration 20): an artifact id. */
+export const SITE_DESIGN_SYSTEM_KEY = 'design.default';
 
 /** How long the site goes on saying that a request is done, stopped or failed, ms. */
 const REQUEST_SAID_MS = 10 * 60_000;
@@ -849,6 +851,17 @@ export class Catalog {
   }
 
   /** Several artifacts by id, in one query (as {@link getUsers}): id → row; unknown ids are left out. */
+  /** Artifacts by id, each with the folder it is filed in (`null`: none, or a folder that is gone). */
+  async getArtifactsFiled(ids: readonly string[]): Promise<Map<string, ArtifactRow & { folderId: string | null }>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Map();
+    const rows = await this.driver.all<ArtifactDbRow & { oa_folder: string | null }>(
+      'SELECT a.*, f.id AS oa_folder FROM artifacts a LEFT JOIN folders f ON f.id = a.folder_id WHERE a.id IN (SELECT value FROM json_each(?))',
+      [JSON.stringify(unique)],
+    );
+    return new Map(rows.map((row) => [row.id, { ...toArtifact(row), folderId: row.oa_folder ?? null }]));
+  }
+
   async getArtifacts(ids: readonly string[]): Promise<Map<string, ArtifactRow>> {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Map();
@@ -1124,6 +1137,10 @@ export class Catalog {
       { sql: 'DELETE FROM pins WHERE artifact_id = ?', params: [id] },
       { sql: 'DELETE FROM mcp_seen WHERE artifact_id = ?', params: [id] },
       { sql: 'UPDATE folders SET home_artifact = NULL, etag = etag + 1 WHERE home_artifact = ?', params: [id] },
+      // A default naming it would no longer apply anyway (`design-defaults.ts`); nothing is left naming what is gone.
+      { sql: 'UPDATE folders SET design_system = NULL, etag = etag + 1 WHERE design_system = ?', params: [id] },
+      { sql: 'DELETE FROM default_design_systems WHERE artifact_id = ?', params: [id] },
+      { sql: 'DELETE FROM site WHERE key = ? AND value = ?', params: [SITE_DESIGN_SYSTEM_KEY, id] },
       { sql: 'DELETE FROM artifacts WHERE id = ?', params: [id] },
     ]);
   }
@@ -1527,7 +1544,7 @@ export class Catalog {
    * `home` may be its home (an artifact directly in it, outside the trash, that the person may open) is the caller's
    * to check.
    */
-  async updateFolder(id: string, change: { name?: unknown; description?: string | null; home?: string | null }, options: { etag?: unknown } = {}): Promise<FolderRow> {
+  async updateFolder(id: string, change: { name?: unknown; description?: string | null; home?: string | null; designSystem?: string | null }, options: { etag?: unknown } = {}): Promise<FolderRow> {
     const folder = await this.getFolder(id);
     if (!folder) throw folderRefused(FOLDER_ERRORS.notFound, `No folder ${JSON.stringify(id)}.`);
     let name = folder.name;
@@ -1539,12 +1556,14 @@ export class Catalog {
     if (staleEtag(folder, options.etag)) throw folderStale(folder);
     const description = change.description === undefined ? folder.description : change.description;
     const home = change.home === undefined ? folder.homeArtifact : change.home;
-    if (name === folder.name && description === folder.description && home === folder.homeArtifact) return folder;
+    const designSystem = change.designSystem === undefined ? folder.designSystem : change.designSystem;
+    if (name === folder.name && description === folder.description && home === folder.homeArtifact && designSystem === folder.designSystem) return folder;
     // `AND etag = ?`: a write that came in since the read above makes this one stale rather than lost.
-    const { changes } = await this.driver.run('UPDATE folders SET name = ?, description = ?, home_artifact = ?, etag = etag + 1, updated_at = ? WHERE id = ? AND etag = ?', [
+    const { changes } = await this.driver.run('UPDATE folders SET name = ?, description = ?, home_artifact = ?, design_system = ?, etag = etag + 1, updated_at = ? WHERE id = ? AND etag = ?', [
       name,
       description,
       home,
+      designSystem,
       this.#iso(),
       id,
       folder.etag,
@@ -1585,6 +1604,42 @@ export class Catalog {
 
   async setDefaultFolderId(userId: string, folderId: string | null): Promise<void> {
     await this.driver.run('INSERT INTO default_folders (user_id, folder_id) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET folder_id = excluded.folder_id', [userId, folderId]);
+  }
+
+  // -------------------------------------------------------------------------
+  // Default design systems (`design-defaults.ts`): what each person and the site named. Whether one still applies
+  // (outside the trash, a design system, open to whom it must be) is the reader's to check.
+
+  /** The design system a person made their own default, or `null`. */
+  async personalDesignSystem(userId: string): Promise<string | null> {
+    return (await this.driver.get<{ artifact_id: string }>('SELECT artifact_id FROM default_design_systems WHERE user_id = ?', [userId]))?.artifact_id ?? null;
+  }
+
+  /** Makes a design system a person's own default, or (`null`) forgets theirs. */
+  async setPersonalDesignSystem(userId: string, artifactId: string | null): Promise<void> {
+    if (artifactId === null) await this.driver.run('DELETE FROM default_design_systems WHERE user_id = ?', [userId]);
+    else await this.driver.run('INSERT INTO default_design_systems (user_id, artifact_id) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET artifact_id = excluded.artifact_id', [userId, artifactId]);
+  }
+
+  /** How many people made this design system their own default. */
+  async personalDesignSystemCount(artifactId: string): Promise<number> {
+    return Number((await this.driver.get<{ n: number }>('SELECT COUNT(*) AS n FROM default_design_systems WHERE artifact_id = ?', [artifactId]))?.n ?? 0);
+  }
+
+  /** The site's default design system, or `null`. */
+  async siteDesignSystem(): Promise<string | null> {
+    return (await this.getSite(SITE_DESIGN_SYSTEM_KEY)) ?? null;
+  }
+
+  /** Makes a design system the site's default, or (`null`) leaves the site without one. */
+  async setSiteDesignSystem(artifactId: string | null): Promise<void> {
+    if (artifactId === null) await this.deleteSite(SITE_DESIGN_SYSTEM_KEY);
+    else await this.setSite(SITE_DESIGN_SYSTEM_KEY, artifactId);
+  }
+
+  /** The folders that name this design system themselves. */
+  async foldersNamingDesignSystem(artifactId: string): Promise<FolderRow[]> {
+    return (await this.driver.all<FolderDbRow>('SELECT * FROM folders WHERE design_system = ? ORDER BY created_at, id', [artifactId])).map(toFolder);
   }
 
   /** Pins or unpins a folder for one person (not a change of the folder: its `etag` stays). */

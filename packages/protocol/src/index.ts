@@ -6,6 +6,7 @@
  * - `library.ts`: the daemon's records and the Library API (`/api/open-artifacts.*`).
  * - `folders.ts`: library folders: their records, the rules for names and moves, and the `folders.*` routes' bodies.
  * - `folder-shares.ts`: sharing a library folder to a site: the share's record, which shares take what, what a share sends.
+ * - `design-systems.ts`: default design systems (a folder's, the person's own, the site's) and how they are inherited.
  * - `harness.ts`: the Harness API (`/__harness`, JSON-RPC) and polling API.
  * - `type-server.ts`: `entry.start`, `/__open-artifacts/*` and the Type API.
  * - `wake.ts`: wake messages from pages to agent sessions.
@@ -48,6 +49,7 @@ export * from './manifest.ts';
 export * from './library.ts';
 export * from './folders.ts';
 export * from './folder-shares.ts';
+export * from './design-systems.ts';
 export * from './harness.ts';
 export * from './type-server.ts';
 export * from './wake.ts';

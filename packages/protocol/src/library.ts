@@ -19,6 +19,7 @@ import type { WorkspaceDirectoryIdentity } from './workspace-files.ts';
 import { SAMPLE_LIBRARY_ROUTES, type SampleLibraryEvent } from './sample.ts';
 import type { PageMcpLibraryEvent } from './page-mcp.ts';
 import type { FolderProgressEvent } from './folder-shares.ts';
+import type { ArtifactDesignDefault } from './design-systems.ts';
 import type { ArtifactRequest, RequestState } from './wake.ts';
 
 /** The record the daemon keeps for one artifact (`artifacts/<id>.json`). */
@@ -235,6 +236,11 @@ export interface ArtifactView {
   open: boolean;
   /** Set by a cloud host: the viewer's role on this artifact (own artifacts are `owner`). The daemon leaves it out. */
   role?: ArtifactRole;
+  /**
+   * A design system that is a default now (`design-systems.ts`): the person's own (`you`), the site's (`site`). Left
+   * out when it is neither, and by hosts that keep no defaults.
+   */
+  designDefault?: ArtifactDesignDefault;
   /**
    * Set by the daemon: where the artifact is published (its web address is `remote.url`), or `null` when it is local
    * only. The sync state is `GET remotes`'s. A cloud host leaves it out.
@@ -850,6 +856,12 @@ export const LIBRARY_ROUTES = {
    * own library is shared to a site with `folders.share` instead.
    */
   folderShare: 'folder.share',
+  /**
+   * Default design systems (`design-systems.ts`): `GET` answers the person's (and on a site the site's) default
+   * ({@link DesignSystemDefaultResponse}); `POST` ({@link DesignSystemDefaultRequest}) makes a design system one or stops
+   * it being one. The person's own: refused inside an agent's session. The site's: its admins', on a site.
+   */
+  designSystemsDefault: 'design-systems.default',
   delete: 'artifacts.delete',
   ask: 'artifacts.ask',
   /**

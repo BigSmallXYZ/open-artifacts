@@ -498,6 +498,18 @@ export const MIGRATIONS: readonly Migration[] = [
       'CREATE INDEX default_folders_folder ON default_folders (folder_id)',
     ],
   },
+  {
+    version: 20,
+    name: 'default design systems',
+    // The design system new designs and decks start from (`design-systems.ts` of the protocol): one a folder names for
+    // itself and the folders in it (`folders.design_system`, an artifact id), and each person's own (no row until they
+    // make one theirs). The site's is the site value `design.default`. Whether one still applies is read each time.
+    statements: [
+      'ALTER TABLE folders ADD COLUMN design_system TEXT',
+      'CREATE TABLE default_design_systems (user_id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL)',
+      'CREATE INDEX default_design_systems_artifact ON default_design_systems (artifact_id)',
+    ],
+  },
 ];
 
 /** Applies the migrations not yet applied; returns the versions it applied. */

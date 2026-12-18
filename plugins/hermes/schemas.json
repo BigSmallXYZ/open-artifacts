@@ -37,11 +37,11 @@
        "all",
        "folders"
       ],
-      "description": "list: types (the installed types), mine (this session's and this project's artifacts; the default), all (every artifact) or folders (the person's library folders: id, name, path, parent, shared)."
+      "description": "list: types (the installed types), mine (this session's and this project's artifacts; the default), all (every artifact) or folders (the person's library folders: id, name, path, parent, shared, and design_system {url, title, from} when one applies there)."
      },
      "type": {
       "type": "string",
-      "description": "list: only artifacts of this type (an id, or open-artifacts://type/<id>). quickstart: the type already chosen (an id), to get its create call and steps without matching."
+      "description": "list: only artifacts of this type (an id, or open-artifacts://type/<id>); with design-system, the default design system that applies comes first, marked default (folder, you or site). quickstart: the type already chosen (an id), to get its create call and steps without matching."
      },
      "query": {
       "type": "string",
@@ -77,7 +77,7 @@
      },
      "library_folder": {
       "type": "string",
-      "description": "A library folder (fld_..., a folder of the library page that organizes artifacts; list scope \"folders\" gives each one's id). Not a folder on disk: that is folder. publish without url: the folder to file the new artifact in. move: where to file the artifact, or \"top\" for the top level. Only when the person asked for a folder; never guess an id or file artifacts on your own. A folder that is not there is refused (not_found) and nothing is made or moved. publish with url refuses it: use move."
+      "description": "A library folder (fld_..., a folder of the library page that organizes artifacts; list scope \"folders\" gives each one's id). Not a folder on disk: that is folder. publish without url: the folder to file the new artifact in. move: where to file the artifact, or \"top\" for the top level. Only when the person asked for a folder; never guess an id or file artifacts on your own. A folder that is not there is refused (not_found) and nothing is made or moved. publish with url refuses it: use move. list and quickstart: the folder the new artifact will be filed in, so the design system that folder names is marked default."
      },
      "from": {
       "type": "string",
@@ -121,7 +121,7 @@
      },
      "related": {
       "type": "boolean",
-      "description": "quickstart: list existing artifacts the recommended type can build on, such as design systems (default true)."
+      "description": "quickstart: list existing artifacts the recommended type can build on, such as design systems (default true); a default design system comes first, marked default."
      },
      "path": {
       "type": "string",

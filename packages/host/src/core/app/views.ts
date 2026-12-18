@@ -3,7 +3,7 @@
  * `HomeBoot`.
  */
 
-import { ARTIFACT_ID, shellPath, type ArtifactView, type CloudAgentView, type HomeBoot, type ShellBoot, type ShellCloud } from '@openartifactsai/protocol';
+import { ARTIFACT_ID, DESIGN_SYSTEM_TYPE, shellPath, type ArtifactDesignDefault, type ArtifactView, type CloudAgentView, type HomeBoot, type ShellBoot, type ShellCloud } from '@openartifactsai/protocol';
 import { principalRef, type CachedAccess } from '../authz/access.ts';
 import { folderRoles } from '../authz/folders.ts';
 import { authenticate, type Authentication } from '../auth/session.ts';
@@ -83,7 +83,8 @@ export function artifactUrl(ctx: AppCtx, id: string): string {
  * A Library list item of an artifact, as the viewer sees it. `folderId` is the library folder it is in when the viewer
  * may see that folder, else `null` (an artifact shared with them by itself is at their top level).
  */
-export function artifactView(ctx: AppCtx, row: ArtifactRow, role: ArtifactRole, extra: { pinned: boolean; shared: boolean; folderId?: string | null }): ArtifactView {
+export function artifactView(ctx: AppCtx, row: ArtifactRow, role: ArtifactRole, extra: { pinned: boolean; shared: boolean; folderId?: string | null; defaults?: DesignDefaults }): ArtifactView {
+  const designDefault = extra.defaults ? designDefaultOf(row, extra.defaults) : undefined;
   const type = ctx.typeInfo(row.type);
   const url = artifactUrl(ctx, row.id);
   return {
@@ -108,6 +109,7 @@ export function artifactView(ctx: AppCtx, row: ArtifactRow, role: ArtifactRole, 
     open: false,
     role,
     folderId: extra.folderId ?? null,
+    ...(designDefault ? { designDefault } : {}),
     // Only a trashed one says when it went (the trash list): a live artifact's view is unchanged.
     ...(row.trashedAt !== null ? { trashedAt: row.trashedAt } : {}),
   };
@@ -115,8 +117,32 @@ export function artifactView(ctx: AppCtx, row: ArtifactRow, role: ArtifactRole, 
 
 /** {@link artifactView} with the pin, shared flag and folder read for this person. */
 export async function artifactViewFor(ctx: AppCtx, row: ArtifactRow, role: ArtifactRole, person: UserPrincipal | null): Promise<ArtifactView> {
-  const [pinned, shared, folderId] = await Promise.all([person ? ctx.catalog.pinnedBy(person.id).then((pins) => pins.has(row.id)) : false, isShared(ctx, row), visibleFolderOf(ctx, row.id, person)]);
-  return artifactView(ctx, row, role, { pinned, shared, folderId });
+  const [pinned, shared, folderId, defaults] = await Promise.all([
+    person ? ctx.catalog.pinnedBy(person.id).then((pins) => pins.has(row.id)) : false,
+    isShared(ctx, row),
+    visibleFolderOf(ctx, row.id, person),
+    row.type === DESIGN_SYSTEM_TYPE ? designDefaultsOf(ctx, person) : undefined,
+  ]);
+  return artifactView(ctx, row, role, { pinned, shared, folderId, ...(defaults ? { defaults } : {}) });
+}
+
+/** The design systems a person and the site named as their defaults (ids, as named: whether each applies is not asked). */
+export interface DesignDefaults {
+  you: string | null;
+  site: string | null;
+}
+
+/** {@link DesignDefaults} of a person (none of their own for someone not signed in). */
+export async function designDefaultsOf(ctx: Pick<AppCtx, 'catalog'>, person: UserPrincipal | null): Promise<DesignDefaults> {
+  const [you, site] = await Promise.all([person ? ctx.catalog.personalDesignSystem(person.id) : null, ctx.catalog.siteDesignSystem()]);
+  return { you, site };
+}
+
+/** Which of the defaults a design system is, for its view; undefined for neither (or another type). */
+export function designDefaultOf(row: Pick<ArtifactRow, 'id' | 'type'>, defaults: DesignDefaults): ArtifactDesignDefault | undefined {
+  if (row.type !== DESIGN_SYSTEM_TYPE) return undefined;
+  const out: ArtifactDesignDefault = { ...(defaults.you === row.id ? { you: true } : {}), ...(defaults.site === row.id ? { site: true } : {}) };
+  return out.you || out.site ? out : undefined;
 }
 
 /** The library folder an artifact is in when the person has a role on that folder, else null (nobody but a person has one). */

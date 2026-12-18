@@ -19,6 +19,7 @@
 
 import type { ArtifactRole, CloudMember, ShareCloudView, ShareGuest, ShareRole, ShareView } from './type-server.ts';
 import type { SitePeopleKind } from './sites.ts';
+import type { FolderDesignSystem } from './design-systems.ts';
 import type {
   FolderFollow,
   FolderMovePreviewSite,
@@ -62,6 +63,11 @@ export interface FolderRecord {
   shares?: Record<string, FolderShare>;
   /** A share that ended without this computer stopping it, by site: kept until it is shared there again. */
   ended?: Record<string, FolderShareEnded>;
+  /**
+   * The design system new designs and decks made in it start from (an artifact id), for it and the folders in it that
+   * name none (`design-systems.ts`). Only one filed in it or a folder above it applies; absent: none of its own.
+   */
+  designSystem?: string;
 }
 
 /**
@@ -121,6 +127,11 @@ export interface FolderView {
   sharedBy?: FolderShareSite[];
   /** This computer's library: {@link FolderRecord.ended}. */
   ended?: Record<string, FolderShareEnded>;
+  /**
+   * The design system that applies in it, its own or inherited from a folder above it (`from` names the folder that
+   * set it); absent: none applies, or none the person can open.
+   */
+  designSystem?: FolderDesignSystem;
 }
 
 /**
@@ -458,6 +469,11 @@ export interface UpdateFolderRequest {
   home?: string | null;
   /** `auto` is the person's to set: refused inside an agent's session. */
   follow?: FolderFollow;
+  /**
+   * The design system the folder names (an artifact id or url), or `null` for none: a design system filed in the
+   * folder or a folder above it (`design_system_invalid` otherwise). On a site, the folder's owner and editors set it.
+   */
+  designSystem?: string | null;
 }
 
 /**

@@ -6,13 +6,18 @@
 
 import {
   ARCHIVE_CONTENT_TYPE,
+  DESIGN_SYSTEM_ERRORS,
+  DESIGN_SYSTEM_TYPE,
   FOLDER_ERRORS,
   FOLDER_ID,
+  LIBRARY_ROUTES,
   askRequestText,
   folderDescendants,
   type ArtifactDetail,
   type AskRequest,
   type CloudAskAnswer,
+  type DesignSystemDefaultRequest,
+  type DesignSystemDefaultResponse,
   type UpdateArtifactRequest,
   type WakeRequestItem,
 } from '@openartifactsai/protocol';
@@ -29,7 +34,8 @@ import type { GrantSubjectQuery } from '../catalog/catalog.ts';
 import { emitEvent, eventBase, guards } from '../plugins/hooks.ts';
 import { userInfo } from '../plugins/registry.ts';
 import { IMPORT_MAX_BYTES, type AppCtx } from './services.ts';
-import { artifactView, artifactViewFor, cloudAgent, noArtifact, personOf, reach, shellBoot, signedIn, visit } from './views.ts';
+import { openToEveryone } from '../design-defaults.ts';
+import { artifactView, artifactViewFor, cloudAgent, designDefaultsOf, noArtifact, personOf, reach, shellBoot, signedIn, visit } from './views.ts';
 
 /** Cap on a Library write's JSON body. */
 export const LIBRARY_BODY_BYTES = 64 * 1024;
@@ -132,7 +138,10 @@ export function libraryRoutes(router: Router<AppCtx>): void {
     }
     const trashed = params.get('trashed') === '1';
     const query = { id: person.id, email: person.email ?? null, emailVerified: person.emailVerified === true, ...(person.groups ? { groups: person.groups } : {}) };
-    const artifacts = (await artifactsWithRoles(ctx, principalRef(auth.principal), query, { trashed, folder })).map(({ row, role, pinned, shared, folderId }) => artifactView(ctx, row, role, { pinned, shared, folderId }));
+    const listed = await artifactsWithRoles(ctx, principalRef(auth.principal), query, { trashed, folder });
+    // Which design systems are defaults is read only for a list that holds one, so other lists cost what they did.
+    const defaults = listed.some(({ row }) => row.type === DESIGN_SYSTEM_TYPE) ? await designDefaultsOf(ctx, person) : undefined;
+    const artifacts = listed.map(({ row, role, pinned, shared, folderId }) => artifactView(ctx, row, role, { pinned, shared, folderId, ...(defaults ? { defaults } : {}) }));
     const headers = auth.setCookie ? { 'set-cookie': auth.setCookie } : undefined;
     return json({ artifacts }, headers ? { headers } : {});
   });
@@ -170,6 +179,51 @@ export function libraryRoutes(router: Router<AppCtx>): void {
     }
     const row = (await ctx.catalog.getArtifact(access.artifact.id)) ?? access.artifact;
     return json(await artifactViewFor(ctx, row, access.role, person));
+  });
+
+  router.get(`/api/open-artifacts.${LIBRARY_ROUTES.designSystemsDefault}`, async (request, ctx) => {
+    const { person } = await signedIn(request, ctx);
+    const { you, site } = await designDefaultsOf(ctx, person);
+    const answer: DesignSystemDefaultResponse = { you, site };
+    return json(answer, { headers: { 'cache-control': 'no-store' } });
+  });
+
+  // A person's own default (any design system they can open), or the site's (its admins', of one everyone can open).
+  router.post(`/api/open-artifacts.${LIBRARY_ROUTES.designSystemsDefault}`, async (request, ctx) => {
+    const body = await bodyWithId<DesignSystemDefaultRequest>(request);
+    if (body.level !== 'you' && body.level !== 'site') throw invalid("level is 'you' or 'site'.");
+    if (typeof body.on !== 'boolean') throw invalid('on is true or false.');
+    const { access, principal } = await reach(request, ctx, body.id);
+    if (principal.kind !== 'user') throw refused('Only a person signed in to the site chooses a default design system.');
+    const row = access.artifact;
+    if (row.type !== DESIGN_SYSTEM_TYPE) throw httpError(DESIGN_SYSTEM_ERRORS.invalid, 'Only a design system can be a default design system.', { status: 400 });
+    const before = await designDefaultsOf(ctx, principal);
+    let was: string | null;
+    if (body.level === 'you') {
+      was = before.you;
+      if (body.on) await ctx.catalog.setPersonalDesignSystem(principal.id, row.id);
+      else if (was === row.id) await ctx.catalog.setPersonalDesignSystem(principal.id, null);
+    } else {
+      if (principal.siteRole !== 'admin') throw refused("Only the site's admins choose its default design system.");
+      was = before.site;
+      if (body.on && !openToEveryone(row, ctx.config)) {
+        throw httpError(DESIGN_SYSTEM_ERRORS.notEveryone, 'The default design system must be one everyone on the site can open.', {
+          status: 409,
+          fix: 'Duplicate it, share the copy with everyone on the site, and make the copy the default.',
+        });
+      }
+      if (body.on) await ctx.catalog.setSiteDesignSystem(row.id);
+      else if (was === row.id) await ctx.catalog.setSiteDesignSystem(null);
+    }
+    const now = await designDefaultsOf(ctx, principal);
+    const changed = now[body.level] !== was;
+    if (changed) {
+      await ctx.catalog.appendAudit({ actorKind: 'user', actorId: principal.id, artifactId: row.id, action: 'design_system.default', detail: { level: body.level, on: body.on, was } });
+      // The lists that mark a default show the change.
+      for (const id of new Set([row.id, ...(was ? [was] : [])])) ctx.events.emit('artifact-changed', { id });
+    }
+    const answer: DesignSystemDefaultResponse = { you: now.you, site: now.site };
+    return json(answer);
   });
 
   router.post('/api/open-artifacts.artifacts.delete', async (request, ctx) => {

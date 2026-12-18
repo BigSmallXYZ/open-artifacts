@@ -37,6 +37,11 @@ export interface FolderRow {
   /** The key a computer put it under through the Link (`link.folders`); `null` for a folder made on the site. */
   linkKey: string | null;
   /**
+   * The design system it names for new designs and decks in it and in the folders inside it (an artifact id); `null`:
+   * none of its own. Whether it still applies is worked out when it is read (`design-defaults.ts`).
+   */
+  designSystem: string | null;
+  /**
    * One more on every write of this row (name, description, place, general access; not its shares and links, which
    * are rows of their own): what `etag` in a request is checked against.
    */
@@ -106,6 +111,7 @@ export interface FolderDbRow {
   description: string | null;
   home_artifact?: string | null;
   link_key?: string | null;
+  design_system?: string | null;
   etag: number;
   created_at: string;
   updated_at: string;
@@ -148,6 +154,7 @@ export const toFolder = (r: FolderDbRow): FolderRow => ({
   description: r.description,
   homeArtifact: r.home_artifact ?? null,
   linkKey: r.link_key ?? null,
+  designSystem: r.design_system ?? null,
   etag: Number(r.etag),
   createdAt: r.created_at,
   updatedAt: r.updated_at,

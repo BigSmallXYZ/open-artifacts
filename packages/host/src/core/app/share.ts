@@ -11,7 +11,8 @@
  */
 
 import type { CloudMember, GeneralAccess, ShareCloudView, ShareGuest, ShareRequest, ShareRole, ShareView } from '@openartifactsai/protocol';
-import { shellPath } from '@openartifactsai/protocol';
+import { DESIGN_SYSTEM_TYPE, shellPath } from '@openartifactsai/protocol';
+import { openToEveryone } from '../design-defaults.ts';
 import { parseGroupSubject } from '../auth/groups.ts';
 import { principalRef, refKey, type CachedAccess } from '../authz/access.ts';
 import { folderInviteOn, folderRoles } from '../authz/folders.ts';
@@ -290,6 +291,11 @@ export async function shareViewOf(ctx: ShareCtx, artifact: ArtifactRow, viewer: 
   const owner = users.get(artifact.ownerUser);
   // Link guests and public visitors do not get a roster of named collaborators.
   const members = personOf(viewer.principal) ? shareMembers(grants, users, manager, ctx, at) : [];
+  // A design system says whether it is the site's default, and whether this person (a site admin) may change that.
+  const system = artifact.type === DESIGN_SYSTEM_TYPE && artifact.trashedAt === null;
+  const siteDefault = system
+    ? { on: (await ctx.catalog.siteDesignSystem()) === artifact.id, canSet: viewer.principal.kind === 'user' && viewer.principal.siteRole === 'admin', everyone: openToEveryone(artifact, ctx.config) }
+    : null;
   const cloud: ShareCloudView = {
     url: ctx.config.appOrigin + shellPath(artifact.id),
     access: artifact.generalAccess,
@@ -306,6 +312,7 @@ export async function shareViewOf(ctx: ShareCtx, artifact: ArtifactRow, viewer: 
     ...shareGroups(ctx, viewer.principal, manager),
     canManage: manager,
     settings: { ...artifact.settings },
+    ...(siteDefault ? { siteDefault } : {}),
   };
   return { lan: false, links, guests, cloud };
 }

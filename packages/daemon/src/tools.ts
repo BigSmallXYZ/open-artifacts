@@ -17,10 +17,13 @@ import {
   ARTIFACTS_LOCATIONS,
   COMMENT_HEADER,
   DATA_ACTIONS,
+  DESIGN_SYSTEM_TYPE,
   FOLDER_ERRORS,
   HISTORY_ACTIONS,
   FOLDER_ID,
   LIBRARY_TOP,
+  withDefaultFirst,
+  type DesignSystemDefault,
   OpenArtifactsError,
   REQUEST_HEADER,
   SHELL_PARAMS,
@@ -105,6 +108,8 @@ const DATA_PAGE_MAX = 1000;
 const REPLY_MAX_BYTES = 4096;
 /** At most this many artifacts in quickstart's `related`. */
 const RELATED_MAX = 10;
+/** What quickstart says of a design system marked default. */
+const DEFAULT_NOTE = 'The design system marked default was chosen for this artifact (by its library folder or by the person): use it, without asking.';
 /** Actions that only read, whatever the type's list says (or when it is not known). */
 const READ_ACTIONS = new Set(['open-artifacts.db.read', 'open-artifacts.comments.read', 'context', HISTORY_ACTIONS.list, HISTORY_ACTIONS.read]);
 
@@ -396,6 +401,8 @@ export interface LibraryFolderEntry {
   parent: string | null;
   /** Shared beyond this person (to a site, from this computer). */
   shared: boolean;
+  /** The design system new designs and decks in it start from, and the folder (`from`) that chose it; absent: none. */
+  design_system?: { url: string; title: string; from: string };
 }
 
 /**
@@ -439,6 +446,11 @@ export interface ToolsOptions {
   folderPathOf?: (id: string) => { id: string; path: string } | null;
   /** The library's folders, as `Artifact list {scope: "folders"}` gives them. */
   libraryFolders?: () => LibraryFolderEntry[];
+  /**
+   * The default design system for a new artifact filed in a library folder (`null`: the top level), and where it
+   * comes from (`design-defaults.ts`), or `null` when none applies.
+   */
+  designDefault?: (folderId: string | null) => { record: ArtifactRecord; level: DesignSystemDefault } | null;
   /**
    * Files an artifact in a library folder (`null`: the top level) as an agent's move does (`folders.move` from an
    * agent's session: never previewed, never sent). With `from`, refused (`moved_elsewhere`) when it is elsewhere now.
@@ -834,7 +846,7 @@ export class Tools {
       if (!type) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`, { fix: 'Artifact {action: "list", scope: "types"} lists what is; or leave type out and quickstart recommends one.' });
       if (!type.enabled) throw new OpenArtifactsError('unsupported', `The type ${typeId} is turned off in settings.`);
       if (!type.runnable) throw new OpenArtifactsError('type_not_runnable', type.problems.join(' ') || `${typeId} cannot run.`);
-      const related = args.related !== false ? this.relatedTo(type, caller) : [];
+      const related = args.related !== false ? this.relatedTo(type, caller, args) : [];
       const harness = this.forHarness(type, args, caller);
       return {
         recommended: this.typeSummary(type),
@@ -842,7 +854,7 @@ export class Tools {
         create: { action: 'publish', type_url: typeUrl(type.id), title: '<name>', open: 'after_first_write' },
         ...(related.length ? { related } : {}),
         types: [this.typeSummary(type)],
-        next: this.quickstartNext(type, related.length > 0, harness),
+        next: this.quickstartNext(type, related, harness),
         note: TYPE_TEXT_NOTE,
         ...harness,
       };
@@ -869,7 +881,7 @@ export class Tools {
     const ranked = types.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s || a.t.id.localeCompare(b.t.id));
     const fit = ranked.filter(({ t, s }) => s > 0 && t.runnable);
     const top = fit[0]?.t;
-    const related = top && args.related !== false ? this.relatedTo(top, caller) : [];
+    const related = top && args.related !== false ? this.relatedTo(top, caller, args) : [];
     const harness = top ? this.forHarness(top, args, caller) : this.rulesOf(caller);
     return {
       recommended: top ? this.typeSummary(top) : null,
@@ -878,7 +890,7 @@ export class Tools {
       ...(related.length ? { related } : {}),
       types: ranked.map(({ t }) => this.typeSummary(t)),
       next: top
-        ? this.quickstartNext(top, related.length > 0, harness)
+        ? this.quickstartNext(top, related, harness)
         : want
           ? NO_TYPE_FITS
           : 'Pick a type and create it with Artifact {action: "publish", type_url, title, open: "after_first_write"}, then follow the instructions it returns.',
@@ -888,15 +900,16 @@ export class Tools {
   }
 
   /** quickstart's `next` once a type is chosen. */
-  private quickstartNext(top: TypeInfo, related: boolean, harness: { existing?: QuickstartArtifact[]; steps?: string; rules?: string }): string {
+  private quickstartNext(top: TypeInfo, related: ReadonlyArray<{ default?: unknown }>, harness: { existing?: QuickstartArtifact[]; steps?: string; rules?: string }): string {
     const parts = [
       harness.rules ? 'rules are your app\'s own: they win over everything else here.' : null,
       harness.existing?.length
         ? 'existing lists artifacts of this type with a similar title: if the person may mean one of them, ask whether to change it (find it again with Artifact {action: "list"}) instead of making another.'
         : null,
-      related
+      related.length
         ? `Create it with the create call above, then follow the instructions it returns. related lists the person's artifacts of the types ${top.id} builds on (${top.uses.join(', ')}): when one fits the request, read it with Artifact {action: "read", url} and use it.`
         : 'Create it with the create call above, then follow the instructions it returns.',
+      related.some((item) => item.default !== undefined) ? DEFAULT_NOTE : null,
       harness.steps ? 'steps says what to do from there, in this app.' : null,
     ];
     return parts.filter(Boolean).join(' ');
@@ -972,18 +985,33 @@ export class Tools {
   }
 
   /** The caller's artifacts (theirs, or under their workspace) of the types `type` builds on (`openArtifacts.uses`), newest first. */
-  private relatedTo(type: TypeInfo, caller: SessionRef): Array<Record<string, unknown>> {
+  private relatedTo(type: TypeInfo, caller: SessionRef, args: ArtifactArgs): Array<Record<string, unknown> & { url: string; default?: DesignSystemDefault }> {
     if (!type.uses.length) return [];
     const me = sessionKeyOf(caller);
     const workspace = caller.workspace ? resolve(caller.workspace) : null;
     const mine = (a: ArtifactRecord): boolean => !!a.owner && sessionKeyOf(a.owner) === me;
     const inProject = this.projectScope(workspace);
-    return this.o.store
+    const item = (a: ArtifactRecord) => ({ url: artifactUrl(a.id), title: a.title, type: a.type, root: a.root, mine: mine(a), updatedAt: a.updatedAt });
+    const items = this.o.store
       .list()
       .filter((a) => type.uses.includes(a.type) && this.reachable(a, workspace) && (mine(a) || inProject(a)))
       .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
-      .slice(0, RELATED_MAX)
-      .map((a) => ({ url: artifactUrl(a.id), title: a.title, type: a.type, root: a.root, mine: mine(a), updatedAt: a.updatedAt }));
+      .map(item);
+    // The default design system first, marked, even when it is not one of the caller's own.
+    const pick = type.uses.includes(DESIGN_SYSTEM_TYPE) ? this.designDefaultFor(args) : null;
+    return withDefaultFirst(items, pick ? { url: artifactUrl(pick.record.id), default: pick.level } : null, () => (pick && this.reachable(pick.record, workspace) ? item(pick.record) : null)).slice(0, RELATED_MAX);
+  }
+
+  /**
+   * The default design system for a new artifact (`design-defaults.ts`): filed in `library_folder` when the call names
+   * one (`top`: the top level; a folder the library does not have is `not_found`), else at the top level.
+   */
+  private designDefaultFor(args: ArtifactArgs): { record: ArtifactRecord; level: DesignSystemDefault } | null {
+    if (!this.o.designDefault) return null;
+    const named = args.library_folder !== undefined && args.library_folder !== null && args.library_folder !== '';
+    const folderId = named ? libraryPlaceOf(args.library_folder, 'library_folder') : null;
+    if (folderId !== null && !this.o.libraryFolder?.(folderId)) throw this.noLibraryFolder(folderId);
+    return this.o.designDefault(folderId);
   }
 
   private list(args: ArtifactArgs, caller: SessionRef): ToolCallResult {
@@ -1007,14 +1035,21 @@ export class Tools {
     const mine = (a: ArtifactRecord): boolean => !!a.owner && sessionKeyOf(a.owner) === me;
     const inProject = this.projectScope(workspace);
     const changed = (a: ArtifactRecord): boolean => !!a.lastUserEditAt && (!a.agentSeenAt || a.lastUserEditAt > a.agentSeenAt);
-    const shown = this.o.store
+    const matched = this.o.store
       .list()
       .filter((a) => this.reachable(a, workspace) && (scope === 'all' || mine(a) || inProject(a)))
       .filter((a) => (!typeId || a.type === typeId) && (!query || this.searchText(a).toLowerCase().includes(query)));
+    // Design systems: the default one that applies first, marked (added when the scope left it out).
+    const pick = typeId === DESIGN_SYSTEM_TYPE && !query ? this.designDefaultFor(args) : null;
+    const shown = withDefaultFirst(
+      matched.map((a) => ({ a, url: artifactUrl(a.id) })),
+      pick ? { url: artifactUrl(pick.record.id), default: pick.level } : null,
+      () => (pick && this.reachable(pick.record, workspace) ? { a: pick.record, url: artifactUrl(pick.record.id) } : null),
+    );
     const page = shown.slice(offset, offset + limit);
-    const anyChanged = page.some(changed);
+    const anyChanged = page.some(({ a }) => changed(a));
     return {
-      artifacts: page.map((a) => ({
+      artifacts: page.map(({ a, default: level }) => ({
         url: artifactUrl(a.id),
         title: a.title,
         ...(this.o.descriptionOf?.(a) ? { description: this.o.descriptionOf(a)! } : {}),
@@ -1026,6 +1061,7 @@ export class Tools {
         owner: a.owner ? sessionKeyOf(a.owner) : null,
         changed: changed(a),
         ...libraryFolderField(this.o.folderPathOf?.(a.id) ?? null),
+        ...(level ? { default: level } : {}),
       })),
       total: shown.length,
       ...(offset + limit < shown.length ? { next_cursor: String(offset + limit) } : {}),
