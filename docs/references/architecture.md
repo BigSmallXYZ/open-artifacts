@@ -1418,6 +1418,14 @@ when its controller is released, another replaces it or the page reloads.
   otherwise, with a quiet event stream (`hello` only, never the core's `connect()`: no peer, no reload). The shell
   marks `<html data-open-artifacts-shell="revealed|problem">`, which is what the camera waits for. Pictures go to
   `<root>/_agent/snapshots/`, which is never served, archived, duplicated, synced or counted as content.
+  The page's frame is another site than the inner shell, so Chrome runs it out of process: `src/snapshot-look.ts`
+  attaches to it (`Target.setAutoAttach`, each frame paused until watched) and reads, over CDP rather than in the page,
+  the page's failed loads (status 400 or more, or a network failure, the runtime's `/_runtime/` and `_files.json` left
+  out, another site not reached marked as such) and its console errors, by the origin of the document or script
+  context. It lists what can be clicked with a script run in that frame, and makes the `clicks` with
+  `Input.dispatchMouseEvent` on the top page at the element's place plus the frame's (`DOM.getFrameOwner`,
+  `DOM.getBoxModel`), a picture after each. The action writes out characters that show nothing in all page text it
+  returns and keeps that text within 20,000 characters.
 
 - **Enforcement in the frame core**: every call is checked on the server against the request's `FrameViewer` (its
   `level`, `view < interact < admin < owner`, and `canComment`), never against what the page or the inner shell

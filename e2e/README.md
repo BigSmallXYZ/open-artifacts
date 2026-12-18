@@ -1236,6 +1236,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - A daemon in the test's process creates a `page` declaring `db` and `network`: it shows its empty state until the agent writes `index.html` (`fixtures/page/`), then renders it, votes into `db/votes/` on disk, and the artifact takes the page's `<title>`.
 - Snapshots and their documents are frozen; `network.origins()` is `[]` for the built-in page; a module import of the database subscribes and writes.
 - `snapshot` draws a PNG at the size and scheme asked, by a read-only viewer: the page's write on load is refused, `db/` is unchanged and the open view does not reload. `_agent/` is not among the artifact's files.
+- `snapshot` of a second page, two tabs and a picture whose file is missing, with `clicks: ['role=tab[name="Yearly"]']`: `problems` names `images/missing-hero.png` with its 404, `clickable` lists the tab, and of the two `images` the first shows the first tab's panel and the second the panel the click chose.
 - `room` declared later: the open view reloads and says `connected()` true with itself as the one peer, without waiting for a change; a second view sees both, and the first view sees the second. (The shell opened its event stream before the page connected, and only the stream's hello carried this, so a view alone said `false` and `[]` for as long as it stayed open.)
 - With the declaration cleared (`{}`), the page reloads and `use('db')` is `null`.
 

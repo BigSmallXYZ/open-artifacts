@@ -210,7 +210,8 @@ no form of the site's own).
 ## 6. Compare it with the original
 
 Open the copy (its `view_url`) in your browser at the width of your screenshots and scroll through it section by
-section against them; `snapshot` shows only the first screen, so use it for that and for the problems it lists:
+section against them. `snapshot` shows the first screen and names every picture, font or script of the copy that
+did not load; with `clicks` it also shows what a tab, a step or a carousel's next slide shows. Use it for those:
 
 - every picture of the original is here and loads, none redrawn and none missing;
 - every SVG, chart and diagram is the original's own;

@@ -82,7 +82,7 @@ of claude.ai artifact is refused in the dialog, which says how to bring a Claude
 | Write the page | Your file tools into `root`, or `Artifact {action: "publish", url, files: {"index.html": "…"}}` |
 | Change the declaration | `Artifact {action: "publish", url, capabilities: {…}}` (files may be left out) |
 | Read or write its database | `ArtifactData {action: "list" \| "get" \| "set" \| "batch", url, …}` |
-| Look at it | `Artifact {action: "call", url, name: "snapshot", args: {width?, height?, scheme?}}` |
+| Look at it | `Artifact {action: "call", url, name: "snapshot", args: {width?, height?, scheme?, clicks?}}` |
 | Answer comments | `ArtifactComments` |
 
 There is no standalone type CLI: a page needs the daemon to be served.
@@ -144,14 +144,16 @@ Cloudflare host runs pages as the Node site does ([Page artifacts](../hosting-cl
 
 ### A picture of the page (`snapshot`)
 
-`Artifact {action: "call", url, name: "snapshot", args?}` draws the page in headless Chrome on this computer and answers `{image, width, height, scheme, bytes, outline, problems, note}`; `image` is the path of a PNG under `<root>/_agent/snapshots/` (the last 20 are kept). `outline` lists the page's landmarks in that view (headers, sections, headings, tables, forms, images, buttons), each with its place, size, type style and words; `problems` lists what a person would see is wrong: script errors, sideways scrolling and text cut off by the box it is in. A page whose shell did not answer gives neither. Every artifact of a page-kind type has it, your own types included.
+`Artifact {action: "call", url, name: "snapshot", args?}` draws the page in headless Chrome on this computer and answers `{image, images, width, height, scheme, bytes, outline, clickable, problems, note}`; `image` is the path of a PNG under `<root>/_agent/snapshots/` (the last 20 are kept), and `images` lists it with one more for each click that worked. `outline` lists the page's landmarks in that view (headers, sections, headings, tables, forms, images, buttons), each with its place, size, type style and words. `clickable` lists what can be clicked in the page (tabs, buttons, checkboxes, options, links within the page, and anything else drawn with a pointer cursor), one selector a line, with what it says or its state after ` — `. `problems` lists what a person would see is wrong: a file of the page that did not load (a picture, a font only a stylesheet names, a script; by its path and status), console errors, script errors, sideways scrolling and text cut off by the box it is in. The runtime's own requests are left out, and a file from another site this computer did not reach is marked so: offline, the page may be fine for the person. Every character in the page's text that shows nothing (zero-width, direction marks, tag characters) is written out as its escape (`\u200b`). A page whose shell did not answer gives no outline. Every artifact of a page-kind type has it, your own types included.
 
 | Argument | Values | Default |
 | --- | --- | --- |
 | `width` | 320 to 3840 | 1440 |
 | `height` | 240 to 2160 | 900 |
 | `scheme` | `light` or `dark` (the page's `prefers-color-scheme`) | `light` |
+| `clicks` | Up to 10 selectors clicked in turn inside the page, a PNG after each: a line of `clickable` (`role=tab[name="Pricing"]`, `role=button >> nth=1` for the second) or a CSS selector | none |
 
+- **Clicks, as a mouse would.** Each selector is clicked with a real mouse event in the middle of what it finds on screen, brought into view first; it waits up to 2.5 seconds for it to show, be enabled and not be covered, and the page has 0.7 seconds to answer before its picture. The first click that cannot be made is named in `problems` and ends the list. What the clicks brought (a script error in a handler, text cut off in the tab it opened) is listed as `after the clicks: …`.
 - **It only reads.** The snapshot is a visitor of its own with your view of the page: it can read the database, files and comments, and every write is refused. A page that writes as it loads (a visit counter, a seed) shows that write refused in the picture, where you would see it succeed.
 - **Nobody sees it.** It is no participant for other open views, reloads none of them, wakes no agent, and its pictures are not served, archived, duplicated or synced to a site.
 - **It does not wait forever.** The picture is taken once the page has drawn; an artifact with no `index.html` is pictured with its empty state, and a page that has not started within 8 seconds with its "did not start" card.

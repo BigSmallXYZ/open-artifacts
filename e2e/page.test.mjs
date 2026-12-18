@@ -37,6 +37,26 @@ function freePort() {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+/** Two tabs, the second's panel (magenta) shown only once it is clicked, and a picture whose file is missing. */
+const TABS_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Plans</title><style>
+  html, body { margin: 0; height: 100%; font: 16px/20px sans-serif }
+  [role=tablist] { display: flex; gap: 8px; padding: 8px; height: 40px }
+  .panel { position: absolute; top: 60px; left: 0; right: 0; bottom: 0 }
+  #monthly { background: rgb(10, 200, 30) } #yearly { background: rgb(200, 20, 160) }
+</style></head><body>
+  <div role="tablist"><button role="tab" aria-selected="true" aria-controls="monthly">Monthly</button><button role="tab" aria-selected="false" aria-controls="yearly">Yearly</button></div>
+  <div class="panel" id="monthly" role="tabpanel"><img src="images/missing-hero.png" alt="Hero"></div>
+  <div class="panel" id="yearly" role="tabpanel" hidden></div>
+  <script>
+    for (const tab of document.querySelectorAll('[role=tab]')) tab.addEventListener('click', () => {
+      for (const other of document.querySelectorAll('[role=tab]')) {
+        other.setAttribute('aria-selected', String(other === tab));
+        document.getElementById(other.getAttribute('aria-controls')).hidden = other !== tab;
+      }
+    });
+  </script>
+</body></html>`;
+
 describe('the page type', { skip: skip() }, () => {
   const ctx = {};
   const tool = async args => {
@@ -137,6 +157,20 @@ describe('the page type', { skip: skip() }, () => {
     const builtIn = await tool({ action: 'call', url: design.url, name: 'snapshot', args: { width: 640, height: 480 } });
     assert.ok(fs.existsSync(builtIn.image), JSON.stringify(builtIn));
     assert.deepEqual([readPng(fs.readFileSync(builtIn.image)).width, builtIn.height], [640, 480]);
+  });
+
+  it('snapshot: names a picture that did not load, lists the tabs, and a click on one shows it in the next picture', T, async () => {
+    const made = await tool({ action: 'publish', type_url: 'open-artifacts://type/page', title: 'Plans', open: 'never' });
+    await tool({ action: 'publish', url: made.url, files: { 'index.html': TABS_PAGE } });
+    const snap = await tool({ action: 'call', url: made.url, name: 'snapshot', args: { width: 600, height: 400, clicks: ['role=tab[name="Yearly"]'] } });
+    assert.ok(snap.problems.includes('failed to load: image images/missing-hero.png (404 Not Found)'), snap.problems.join('\n'));
+    assert.ok(snap.clickable.split('\n').includes('role=tab[name="Yearly"]'), snap.clickable);
+    assert.equal(snap.images.length, 2, JSON.stringify(snap.images));
+    assert.equal(snap.images[0], snap.image);
+    const before = readPng(fs.readFileSync(snap.images[0]));
+    const after = readPng(fs.readFileSync(snap.images[1]));
+    assert.deepEqual(before.pixel(300, 300), [10, 200, 30], 'the first picture shows the first tab');
+    assert.deepEqual(after.pixel(300, 300), [200, 20, 160], 'the second picture shows the tab the click chose');
   });
 
   // The frame's shell opens its event stream before the page connects, and a page that reloads starts from nothing:

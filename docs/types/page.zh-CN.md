@@ -72,7 +72,7 @@ open-artifacts import https://claude.ai/artifact/<id> --folder ./quiz      # 放
 | 写页面 | 用文件工具写入 `root`，或 `Artifact {action: "publish", url, files: {"index.html": "…"}}` |
 | 修改能力声明 | `Artifact {action: "publish", url, capabilities: {…}}`（可以不带 files） |
 | 读写数据库 | `ArtifactData {action: "list" \| "get" \| "set" \| "batch", url, …}` |
-| 看一眼页面 | `Artifact {action: "call", url, name: "snapshot", args: {width?, height?, scheme?}}` |
+| 看一眼页面 | `Artifact {action: "call", url, name: "snapshot", args: {width?, height?, scheme?, clicks?}}` |
 | 回复评论 | `ArtifactComments` |
 
 Page 没有独立的类型 CLI：页面需要守护进程来提供。
@@ -128,14 +128,16 @@ Page 没有独立的类型 CLI：页面需要守护进程来提供。
 
 ### 页面截图（`snapshot`）
 
-`Artifact {action: "call", url, name: "snapshot", args?}` 在本机用无头 Chrome 把页面画出来，返回 `{image, width, height, scheme, bytes, outline, problems, note}`；`image` 是 `<root>/_agent/snapshots/` 下一张 PNG 的路径（保留最近 20 张）。`outline` 列出这个视口里页面的主要部分（页眉、区块、标题、表格、表单、图片、按钮），每项带位置、大小、字体样式和文字；`problems` 列出人会看到的毛病：脚本错误、页面能横向滚动、文字被所在的框截掉。页面外壳没有回答时两项都不给。所有页面型类型的作品都有这个动作，包括你自己做的类型。
+`Artifact {action: "call", url, name: "snapshot", args?}` 在本机用无头 Chrome 把页面画出来，返回 `{image, images, width, height, scheme, bytes, outline, clickable, problems, note}`；`image` 是 `<root>/_agent/snapshots/` 下一张 PNG 的路径（保留最近 20 张），`images` 列出它，以及每次成功点击后多拍的一张。`outline` 列出这个视口里页面的主要部分（页眉、区块、标题、表格、表单、图片、按钮），每项带位置、大小、字体样式和文字。`clickable` 列出页面里能点的东西（标签页、按钮、复选框、选项、页内链接，以及其他显示成手形光标的元素），一行一个选择器，` — ` 后面是它上面的文字或状态。`problems` 列出人会看到的毛病：页面的文件没加载出来（图片、只在样式表里引用的字体、脚本，写明路径和状态码）、console 错误、脚本错误、页面能横向滚动、文字被所在的框截掉。运行时自己的请求不算在内；其他网站的文件因为本机连不上而失败时会注明，这时多半是本机离线，对看页面的人可能没问题。页面文字里看不见的字符（零宽字符、方向控制符、标签字符）都写成转义形式（`\u200b`）。页面外壳没有回答时不给 `outline`。所有页面型类型的作品都有这个动作，包括你自己做的类型。
 
 | 参数 | 取值 | 默认 |
 | --- | --- | --- |
 | `width` | 320 到 3840 | 1440 |
 | `height` | 240 到 2160 | 900 |
 | `scheme` | `light` 或 `dark`（页面的 `prefers-color-scheme`） | `light` |
+| `clicks` | 最多 10 个选择器，在页面里依次点击，每点一次多拍一张 PNG：`clickable` 里的一行（`role=tab[name="Pricing"]`，第二个匹配写 `role=button >> nth=1`），或 CSS 选择器 | 无 |
 
+- **像鼠标一样点。** 每个选择器找到的元素先滚到视口里，再在它的正中用真实的鼠标事件点击；最多等 2.5 秒让它出现、可用、不被遮挡，点完给页面 0.7 秒反应再拍。第一个点不了的点击会写进 `problems`，后面的不再点。点击带出来的毛病（点击处理函数里的脚本错误、点开的标签页里文字被截掉）写成 `after the clicks: …`。
 - **只读。** 截图是一个独立的访问者，看到的页面和你看到的一样：能读数据库、文件和评论，所有写入都会被拒绝。加载时就写数据的页面（访问计数、初始化数据），截图里显示的是写入被拒，而你自己打开时看到的是写入成功。
 - **别人看不到它。** 它不会出现在其他打开的视图的参与者里，不会让它们重新加载，不会唤醒智能体；截图文件不会被页面访问到，也不会进入归档、副本或同步到站点。
 - **不会一直等。** 页面画好后才拍；没有 `index.html` 的作品拍到的是空状态，8 秒内没启动的页面拍到的是“页面未启动”卡片。

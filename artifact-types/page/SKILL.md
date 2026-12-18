@@ -58,11 +58,16 @@ or folders.
    The answer's `image` is the path of a PNG. `width` (320 to 3840, default 1440), `height` (240 to 2160, default
    900) and `scheme` (`light`, the default, or `dark`) are all optional: one narrow picture and one in the other
    scheme catch most of what goes wrong (clipped text, a sideways scroll, a colour that vanishes). With the picture
-   come `outline`, the page's landmarks in that view (place, size, type style, words), and `problems`, what a person
-   would see is wrong: script errors, sideways scrolling, text cut off by its box. Fix every problem it lists. The snapshot only
-   reads: a page that writes when it loads shows that write refused in the picture, and nothing is stored. A page
-   that has not drawn within 8 seconds is pictured with its "did not start" card. It needs Chrome, Chromium or Edge
-   on this computer (`unsupported` otherwise: then ask the person to look).
+   come `outline`, the page's landmarks in that view (place, size, type style, words), `problems`, what a person
+   would see is wrong (a file of the page that did not load, console and script errors, sideways scrolling, text cut
+   off by its box), and `clickable`, what can be clicked, one selector a line. Fix every problem it lists; a file
+   from another site marked as not reached from this computer can be fine for the person. To see what a click shows
+   (another tab, a step of a form, a dialog, the next slide), ask again with `"clicks": ["role=tab[name=\"Pricing\"]"]`:
+   up to 10 selectors from `clickable` (or CSS selectors), clicked in turn, each adding a PNG to `images`; the first
+   that cannot be clicked is named in `problems` and ends the list. The snapshot only reads: a page that writes when
+   it loads shows that write refused in the picture, and nothing is stored. A page that has not drawn within 8 seconds
+   is pictured with its "did not start" card. It needs Chrome, Chromium or Edge on this computer (`unsupported`
+   otherwise: then ask the person to look).
 
    A page that stores things: read back once what it wrote (`ArtifactData` `list`).
    `Artifact {"action": "call", "url": "<url>", "name": "info"}` lists the files the page has and what it declares.

@@ -18,6 +18,7 @@ import { join, win32 } from 'node:path';
 import { OpenArtifactsError } from '@openartifactsai/protocol';
 import { stopChild } from './child.ts';
 import { activePortEndpoint, closeBrowserAt, removeProfile, waitForDevTools } from './chrome.ts';
+import { watchInnerPage, type DevTools, type InnerLook, type InnerPage } from './snapshot-look.ts';
 
 /** Chromium browsers on Windows, each as its folder under a Program Files root (or under LOCALAPPDATA) and its program. */
 const WINDOWS_BROWSERS = [
@@ -100,6 +101,11 @@ export interface SnapshotRequest {
    * none emulated, which headless Chrome draws as light.
    */
   scheme?: 'light' | 'dark';
+  /**
+   * The page inside a viewer ({@link watchInnerPage}): what went wrong in its own frames, what can be clicked there,
+   * and its clicks, a picture after each. {@link snapshotPageAndRead} answers it as `inner`.
+   */
+  page?: InnerPage;
 }
 
 const DEFAULT_READY =
@@ -140,10 +146,16 @@ export async function snapshotPage(chrome: string, request: SnapshotRequest): Pr
   return (await snapshotPageAndRead(chrome, request)).png;
 }
 
-/** {@link snapshotPage}, and the value of `request.read` after the picture (undefined without one, or when it failed). */
-export async function snapshotPageAndRead(chrome: string, request: SnapshotRequest): Promise<{ png: Buffer; read: unknown }> {
-  const { data, read } = await capturePage(chrome, request, 'png');
-  return { png: Buffer.from(data, 'base64'), read };
+/**
+ * {@link snapshotPage}, and the value of `request.read` after the picture (undefined without one, or when it failed);
+ * with `request.page`, what the camera saw of the page inside the viewer, its pictures as PNGs.
+ */
+export async function snapshotPageAndRead(
+  chrome: string, request: SnapshotRequest,
+): Promise<{ png: Buffer; read: unknown; inner?: Omit<InnerLook, 'pictures'> & { pictures: Buffer[] } }> {
+  const { data, read, inner } = await capturePage(chrome, request, 'png');
+  const png = Buffer.from(data, 'base64');
+  return inner ? { png, read, inner: { ...inner, pictures: inner.pictures.map((p) => Buffer.from(p, 'base64')) } } : { png, read };
 }
 
 /** A bounded preview for chat. Slides opt into the editor's single-page thumbnail surface before it starts. */
@@ -160,7 +172,7 @@ export async function snapshotPreview(request: SnapshotRequest, frameCapture = f
 /** Keep Chrome's base64 data intact for previews. Only PNG callers need the decoded bytes. */
 async function capturePage(
   chrome: string, request: SnapshotRequest, format: 'png' | 'jpeg', frameCapture = false,
-): Promise<{ data: string; read: unknown }> {
+): Promise<{ data: string; read: unknown; inner?: InnerLook }> {
   const profile = mkdtempSync(join(tmpdir(), 'open-artifacts-snapshot-'));
   const stderr = join(profile, 'chrome-stderr.log');
   const fd = openSync(stderr, 'a');
@@ -204,7 +216,7 @@ async function capturePage(
     await stopChild(child, { graceMs: 0, settleMs: 3000 });
     removeProfile(profile);
   };
-  const work = async (): Promise<{ data: string; read: unknown }> => {
+  const work = async (): Promise<{ data: string; read: unknown; inner?: InnerLook }> => {
     const readStderr = (): string => {
       try {
         return readFileSync(stderr, 'utf8');
@@ -255,6 +267,18 @@ async function capturePage(
     if (request.scheme) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: request.scheme }] }, sessionId);
     // A page that starts a download while it is photographed saves nothing on this computer.
     await send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => undefined);
+    // The page inside a viewer: watched from before it loads (./snapshot-look.ts).
+    const devtools: DevTools = {
+      send,
+      listen: (on) => {
+        const listener = (message: CdpMessage): void => {
+          if (message.method) on(message.method, message.params ?? {}, message.sessionId);
+        };
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    };
+    const inner = request.page ? await watchInnerPage(devtools, sessionId, request.page) : null;
     const loaded = new Promise<void>((done) => {
       const listener = (message: CdpMessage): void => {
         if (message.sessionId === sessionId && message.method === 'Page.loadEventFired') {
@@ -286,17 +310,22 @@ async function capturePage(
     }
     await sleep(request.settleMs ?? 1500);
     if (clip && request.area) clip = areaIn(await evaluate(request.area), request) ?? clip;
-    const { data } = (await send('Page.captureScreenshot', {
+    const capture = async (): Promise<string> => ((await send('Page.captureScreenshot', {
       format,
       ...(format === 'jpeg' ? { quality: 84 } : {}),
       ...(clip ? { clip: { ...clip, scale: 1 } } : {}),
-    }, sessionId)) as { data: string };
-    if (!request.read) return { data, read: undefined };
-    const read = (await Promise.race([
-      send('Runtime.evaluate', { expression: request.read, returnByValue: true, awaitPromise: true }, sessionId).catch(() => null),
-      sleep(10_000).then(() => null),
-    ])) as { result?: { value?: unknown } } | null;
-    return { data, read: read?.result?.value };
+    }, sessionId)) as { data: string }).data;
+    const readNow = async (): Promise<unknown> => {
+      if (!request.read) return undefined;
+      const out = (await Promise.race([
+        send('Runtime.evaluate', { expression: request.read, returnByValue: true, awaitPromise: true }, sessionId).catch(() => null),
+        sleep(10_000).then(() => null),
+      ])) as { result?: { value?: unknown } } | null;
+      return out?.result?.value;
+    };
+    const data = await capture();
+    const read = await readNow();
+    return inner ? { data, read, inner: await inner.finish(capture, request.read ? readNow : undefined) } : { data, read };
   };
   try {
     return await Promise.race([

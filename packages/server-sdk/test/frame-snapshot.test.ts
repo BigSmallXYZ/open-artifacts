@@ -33,6 +33,7 @@ const RESTRICTED = 'art_snaprestr1';
 const HOLDS = 'art_snapholds1';
 const STUCK = 'art_snapstuck1';
 const CUTS = 'art_snapcuts01';
+const TABS = 'art_snaptabs01';
 const CHROME = findChrome();
 const WITH_CHROME = { skip: CHROME ? false : 'no Chrome, Chromium or Edge on this computer' };
 
@@ -148,6 +149,25 @@ const CUTTING_PAGE =
   '.card{width:200px;height:20px;overflow:hidden;margin:20px}</style></head><body><main><h1>Plans</h1>' +
   '<p class="card">One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen.</p></main>' +
   '<script>throw new Error("late boom")</script></body></html>';
+/**
+ * Two tabs, the second hidden until it is clicked (its panel magenta, the first's green), named with a zero-width space
+ * and a right-to-left override; a missing picture, a font only its stylesheet names, a console error, and a script
+ * from a site nobody answers at (`closed`: a port of this computer just closed). That script blocks the page until it
+ * fails, so its failure is in before the picture wherever refusing a connection takes a while (Windows retries).
+ */
+const tabsPage = (closed: string): string =>
+  '<!doctype html><html><head><meta charset="utf-8"><title>Tabs</title><style>@font-face{font-family:Gone;src:url(fonts/gone.woff2)}' +
+  'html,body{margin:0;height:100%;font:16px/20px Gone,sans-serif}[role=tablist]{display:flex;gap:8px;padding:8px;height:40px}' +
+  '.panel{position:absolute;top:60px;left:0;right:0;bottom:0}#one{background:rgb(10,200,30)}#two{background:rgb(200,20,160)}</style>' +
+  `<script src="${closed}/lib.js"></script></head><body>` +
+  '<div role="tablist"><button role="tab" id="t1" aria-selected="true">First</button><button role="tab" id="t2" aria-selected="false">Second\u200b\u202e</button></div>' +
+  '<div class="panel" id="one"></div><div class="panel" id="two" hidden></div><img src="images/missing.png" alt="">' +
+  '<script>console.error("oops from the page");' +
+  'const show = (n) => { for (const [i, id] of ["one", "two"].entries()) document.getElementById(id).hidden = i !== n;' +
+  ' for (const [i, id] of ["t1", "t2"].entries()) document.getElementById(id).setAttribute("aria-selected", String(i === n)); };' +
+  // Only a real press opens a tab here, as in many tab widgets: a script's el.click() would not.
+  'document.getElementById("t1").addEventListener("mousedown", () => show(0)); document.getElementById("t2").addEventListener("mousedown", () => show(1));' +
+  '</script></body></html>';
 const THROWING_PAGE = '<!doctype html><html><head><title>Throws</title><script>throw new Error("boom on load")</script></head><body>never</body></html>';
 // It writes on load, then paints what came back: green when the write was refused, red when it went through.
 const WRITING_PAGE =
@@ -191,9 +211,15 @@ describe('frame-host snapshot', () => {
   const sites = new Map<string, FrameSite>();
   const pages = new Map<string, string>();
   const calls: { path: string; body: unknown }[] = [];
+  /** An address of this computer nobody answers at: a port that was just closed. */
+  let closed: string;
 
   before(async () => {
     if (CHROME) await startChromeOnce(CHROME);
+    const gone = createServer();
+    await new Promise<void>((r) => gone.listen(0, '127.0.0.1', r));
+    closed = `http://127.0.0.1:${(gone.address() as AddressInfo).port}`;
+    await new Promise((r) => gone.close(r));
     tmp = mkdtempSync(join(tmpdir(), 'open-artifacts-frame-snapshot-'));
     typeDir = join(tmp, 'page');
     mkdirSync(typeDir, { recursive: true });
@@ -219,6 +245,7 @@ describe('frame-host snapshot', () => {
     make(HOLDS, {}, HOLDING_PAGE);
     make(STUCK, {}, STUCK_PAGE);
     make(CUTS, {}, CUTTING_PAGE);
+    make(TABS, {}, tabsPage(closed));
 
     // The daemon records every call: a snapshot makes none that tell anyone (no touch, wake, view or read mark).
     daemon = createServer((req, res) => {
@@ -293,8 +320,10 @@ describe('frame-host snapshot', () => {
     const snap = listed.json.actions.find((a: { name: string }) => a.name === 'snapshot');
     assert.ok(snap, JSON.stringify(listed.json));
     assert.equal(snap.effect, 'read');
-    assert.deepEqual(Object.keys(snap.schema.properties).sort(), ['height', 'scheme', 'width']);
+    assert.deepEqual(Object.keys(snap.schema.properties).sort(), ['clicks', 'height', 'scheme', 'width']);
     assert.deepEqual(snap.schema.properties.scheme.enum, ['light', 'dark']);
+    assert.equal(snap.schema.properties.clicks.maxItems, 10);
+    assert.equal(snap.schema.additionalProperties, false);
     assert.equal(Object.hasOwn(frameActions, PREVIEW_ACTION), false);
     assert.equal(localFrameActions[PREVIEW_ACTION].effect, 'read');
     assert.equal(listed.json.actions.some((a: { name: string }) => a.name === PREVIEW_ACTION), false);
@@ -311,6 +340,12 @@ describe('frame-host snapshot', () => {
       const r = await action('snapshot', COLOR, { scheme });
       assert.equal(r.status, 400, String(scheme));
       assert.equal(r.json.code, 'invalid_argument');
+    }
+    for (const clicks of ['#a', [1], [''], ['  '], Array(11).fill('#a'), ['x'.repeat(501)]]) {
+      const r = await action('snapshot', COLOR, { clicks });
+      assert.equal(r.status, 400, JSON.stringify(clicks).slice(0, 80));
+      assert.equal(r.json.code, 'invalid_argument');
+      assert.equal(r.json.message, 'snapshot: clicks is a list of at most 10 selectors (strings), clicked in turn.');
     }
     assert.equal(site(COLOR).snapshotVisits, 0);
   });
@@ -564,6 +599,44 @@ describe('frame-host snapshot', () => {
     assert.equal(clean.status, 200, clean.text);
     assert.equal(typeof clean.json.outline, 'string');
     assert.deepEqual(clean.json.problems, []);
+  });
+
+  it('names the files the page asked for that did not load and its console errors, never the runtime\'s own', WITH_CHROME, async () => {
+    const r = await action('snapshot', TABS, { width: 600, height: 400 });
+    assert.equal(r.status, 200, r.text);
+    const problems: string[] = r.json.problems;
+    const all = problems.join('\n');
+    assert.ok(problems.includes('failed to load: image images/missing.png (404 Not Found)'), all);
+    // A file only the stylesheet names counts too.
+    assert.ok(problems.includes('failed to load: font fonts/gone.woff2 (404 Not Found)'), all);
+    assert.ok(problems.some((p) => /^console error: oops from the page \(at index\.html:\d+\)$/.test(p)), all);
+    // Another site this computer did not reach is named, and marked as not the page's doing.
+    const away = problems.find((p) => p.startsWith(`failed to load: script ${closed}/lib.js (net::ERR_CONNECTION_REFUSED: this computer did not reach that site`));
+    assert.ok(away, all);
+    assert.ok(!/_runtime|_files\.json/.test(all), all);
+    assert.deepEqual(r.json.images, [r.json.image]);
+    // A page with nothing wrong has no problems: nothing of the viewer around it, or of the runtime, is the page's.
+    const clean = await action('snapshot', COLOR, { width: 400, height: 300 });
+    assert.deepEqual(clean.json.problems, []);
+  });
+
+  it('lists what can be clicked, clicks in turn with a picture after each, and ends the list at the first click that fails', WITH_CHROME, async () => {
+    const r = await action('snapshot', TABS, { width: 600, height: 400, clicks: ['role=tab[name="Second"]', '#nothing-here', 'role=tab[name="First"]'] });
+    assert.equal(r.status, 200, r.text);
+    const lines = String(r.json.clickable).split('\n');
+    assert.ok(lines.includes('role=tab[name="First"] — selected'), r.json.clickable);
+    // The page's words are shown with what hides in them written out.
+    assert.ok(lines.includes('role=tab[name="Second\\u200b\\u202e"]'), r.json.clickable);
+    assert.ok(!/[\u200b\u202e]/.test(r.text), 'no character that shows nothing is left in the answer');
+    const images: string[] = r.json.images;
+    assert.equal(images.length, 2, JSON.stringify(images));
+    assert.equal(images[0], r.json.image);
+    assert.match(images[1]!, /snapshot-.*-1\.png$/);
+    assert.deepEqual(readPng(readFileSync(images[0]!)).pixel(300, 300), [10, 200, 30], 'the first tab before the clicks');
+    assert.deepEqual(readPng(readFileSync(images[1]!)).pixel(300, 300), [200, 20, 160], 'the second tab after its click');
+    assert.equal(r.json.problems[0], 'click 2 did not work, and the clicks after it were not made: #nothing-here (nothing on screen matches it)');
+    assert.match(r.json.note, /images holds every picture/);
+    assert.equal(site(TABS).snapshotVisits, 0, 'the visit ended');
   });
 
   it('an artifact with no index.html, a page that throws on load, and a restricted page answer before the snapshot deadline', WITH_CHROME, async () => {
