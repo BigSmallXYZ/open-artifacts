@@ -1,6 +1,7 @@
 import type {
   ArtifactView,
   DesktopSettings,
+  DesignSystemDefaultResponse,
   FolderResponse,
   FoldersResponse,
   HarnessesResponse,
@@ -59,6 +60,7 @@ export interface LibraryResponses {
   'types.restart': TypeServerRestartResult;
   remotes: RemotesResponse;
   'desktop.settings': DesktopSettings;
+  'design-systems.default': DesignSystemDefaultResponse;
   'remotes.add': { host?: string; user_code?: string; verification_uri_complete?: string; verification_uri?: string };
   'remotes.add.wait': { status: 'done'; user: { id: string; name: string; email?: string } } | { status: 'pending' };
   'remotes.add.cancel': { name: string; cancelled: boolean };
