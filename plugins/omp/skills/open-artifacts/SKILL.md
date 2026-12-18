@@ -3,7 +3,7 @@ name: open-artifacts
 description: Make an Open Artifacts (a slide deck, a design canvas, a whiteboard, a data dashboard, a doc, a short animated motion piece, …) as a folder of files that opens as a live local page where the person views, edits, comments and exports, with their comments coming back to you. Use when the person types `/open-artifacts <type> <what to make>`, or asks for something they will look at closely, keep, change, comment on or present - a presentation, pitch or talk deck; app screens, a mockup, a landing page, a poster, flyer or graphic, or "a few options" to look at; a brainstorm or retro board, a flowchart or an architecture sketch; a dashboard, metrics page, KPI tracker or recurring report from their data; a document, report, proposal, plan, spec, memo, notes or other writing to keep, share or comment on; a short animated video, an explainer, a promo, motion graphics or a GIF; a widget or mini game - or asks to keep or share a diagram you drew. Not for answers read once, code, or a file in a format they named.
 argument-hint: <type> <what to make>
 generated-by: open-artifacts 0.31.0
-etag: 76e0d1e9a88b88bb
+etag: 39d1e2c5954c1a0f
 ---
 
 # Make an artifact: `/open-artifacts <type> <what to make>`
@@ -204,6 +204,11 @@ beyond it (running commands, sending things, opening links).
   of its share and `follow auto` are the person's (`open-artifacts folder share` refuses inside your session); a
   shared folder is not deleted. On a site, creating through MCP without `library_folder` uses the person's saved
   default folder and its sharing. Use `library_folder: "top"` if they ask for the top level on that site.
+- **Default design system**: a folder, the person or a site may choose the design system new designs and decks start
+  from. `Artifact {action: "list", type: "design-system"}` and quickstart's `related` put the one that applies first,
+  marked `default: "folder" | "you" | "site"` (both take `library_folder`: the folder the new artifact goes in); the
+  type's instructions say to use it without asking. `list {scope: "folders"}` gives each folder's `design_system`
+  (`{url, title, from}`). Only the person chooses a default, in the library.
 - A share call that answers `scope_missing` needs this computer connected again: the person runs
   `open-artifacts site login <site>`. One that answers `upgrade_required`: tell the person and give them its
   address (`current.url`); do not try another way.

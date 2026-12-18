@@ -752,6 +752,23 @@ without replacing a newer draft. Sending to the agent still uses the posted thre
   and Link's first individual publish send `useDefaultFolder=1`. A site MCP creation uses the default when
   `library_folder` is absent. `default-filing.ts` checks current access and any sharing guard before conditionally
   filing a still-new artifact. The portal's `artifacts?folder=` filter uses the list's existing folder roles.
+- **Default design systems** (`packages/protocol/src/design-systems.ts`; site: migration 20, `packages/host/src/core/design-defaults.ts`;
+  this computer: `packages/daemon/src/design-defaults.ts`, `folders.ts` `designSystemOf`). Three levels, the first
+  that applies wins: a folder's (`folders.design_system`, inherited by the folders under it, `inheritedDesignSystem`),
+  the person's own (`default_design_systems`, one row a person; `design-systems.json` in the Open Artifacts folder on
+  this computer), and on a site the site's (the `site` key `design.default`). Nothing is cleaned up when a system goes
+  away or moves: every read checks it is a live design system, filed in the folder's chain (`folderChainIds`) for a
+  folder's, openable by the person, and for the site's open to everyone (`generalAccess` `public` and
+  `OA_PUBLIC_ACCESS`); a hard delete drops its rows. `folders.update` takes `designSystem` (owner and editors, only a
+  system filed in the chain: `design_system_invalid`) and `FolderView.designSystem` is `{id, title, from}`;
+  `design-systems.default` (`GET`, `POST {id, level: 'you' | 'site', on}`) sets the person's (and, for a site admin,
+  the site's: `design_system_not_everyone` when not open to everyone) and is refused to agents. `ArtifactView` carries
+  `designDefault {you?, site?}`, the Share panel `ShareCloudView.siteDefault {on, canSet, everyone}`. The `Artifact`
+  tool's `list {type: "design-system"}` and quickstart's `related` put the one that applies first with `default:
+  "folder" | "you" | "site"` (`withDefaultFirst`), for `library_folder` or, without it, the person's default folder on
+  a site and the top level on this computer; `list {scope: "folders"}` adds `design_system {url, title, from}`.
+  The audit actions are `folder.design_system` and `design_system.default`. `e2e/site-design-defaults.test.mjs` and
+  `e2e/library-design-defaults.test.mjs` drive it.
 - **Library folders on a site** (migration 14; `packages/host/src/core/catalog/folders.ts`, `authz/folders.ts`,
   `app/folders.ts`, `app/folder-share.ts`): the same route names and shapes, answered per signed-in person (`folderAsker`).
   `folders` holds each person's tree (one owner a tree: a folder an editor makes in someone else's is the tree owner's,

@@ -226,6 +226,11 @@ beyond it (running commands, sending things, opening links).
   of its share and `follow auto` are the person's (`open-artifacts folder share` refuses inside your session); a
   shared folder is not deleted. On a site, creating through MCP without `library_folder` uses the person's saved
   default folder and its sharing. Use `library_folder: "top"` if they ask for the top level on that site.
+- **Default design system**: a folder, the person or a site may choose the design system new designs and decks start
+  from. `Artifact {action: "list", type: "design-system"}` and quickstart's `related` put the one that applies first,
+  marked `default: "folder" | "you" | "site"` (both take `library_folder`: the folder the new artifact goes in); the
+  type's instructions say to use it without asking. `list {scope: "folders"}` gives each folder's `design_system`
+  (`{url, title, from}`). Only the person chooses a default, in the library.
 - A share call that answers `scope_missing` needs this computer connected again: the person runs
   `open-artifacts site login <site>`. One that answers `upgrade_required`: tell the person and give them its
   address (`current.url`); do not try another way.

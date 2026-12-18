@@ -96,6 +96,9 @@ delete` are an agent's when the person asks, and what it files in a shared folde
 move that changes who can open the artifact is refused and left to the person's **Move to**.
 On a site's MCP, creating without `library_folder` uses the [default folder](../docs/library.md#folders-on-a-site)
 the person saved on the site, including its sharing. An explicit `"top"` keeps a new artifact at the top level.
+`list {type: "design-system"}` and quickstart's `related` put the [default design system](../docs/library.md#a-default-design-system)
+first, marked `default` (`folder`, `you` or `site`), for the `library_folder` named; `list {scope: "folders"}` gives a
+folder's `design_system`. Choosing one is the person's, in the library.
 
 A page that asks a model (`use("sample")`) can be answered by an agent app with its own model and plan, once the
 person picks that app in the consent dialog. The daemon reaches each app by the best way it has
