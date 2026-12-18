@@ -73,9 +73,8 @@ const USAGE = `open-artifacts daemon run [--port <n>] | ensure | status | stop |
 open-artifacts mcp [--harness <name>] [--session-env <VAR>] [--channel] [--events] [--no-workspace]   stdio MCP server, bridged to the daemon
                                                      (--session-env: the variable that holds the session id; --channel: push comment notices, claude/channel;
                                                      --events: MCP 2026-07-28 and its Events extension, feedback as artifact.feedback events;
-                                                     --no-workspace: the folder it runs in is no workspace; calls go to the session the app's
-                                                     hooks registered, in that session's folder: for an app that starts one server for all its
-                                                     sessions in the home folder, such as MiniMax Code)
+                                                     --no-workspace: omit the bridge's folder when one server serves multiple sessions.
+                                                     Without a unique session, comments on new artifacts wait for handover.)
 open-artifacts types [list] [--workspace <dir>]   the types here (JSON): scope, source (builtin | local | installed), version, uid…
 open-artifacts types new <id> [--scope user|project] [--template page|data] [--name <name>]
                                                      make a starter type (default: in the user root, the page template)
@@ -460,10 +459,9 @@ async function watch(): Promise<void> {
  * until the client cancels it (`notifications/cancelled`) or closes stdin; a stream the daemon ends (it restarted or
  * went idle) is opened again, once a daemon runs, with the last cursor seen and the same request id.
  *
- * `--no-workspace` (or `OPEN_ARTIFACTS_NO_WORKSPACE=1`): the bridge names no workspace, so each call goes to the session
- * its app's hooks registered (by process ancestry, else the one of this harness seen last) and to that session's
- * folder. For an app that starts one bridge for all its sessions in a folder that is none of theirs (MiniMax Code: the
- * home folder): named as the workspace, that folder would match no session, and artifacts would land in it.
+ * `--no-workspace` (or `OPEN_ARTIFACTS_NO_WORKSPACE=1`) omits the bridge's folder when it runs outside the
+ * sessions' workspaces (MiniMax Code starts one server in the home folder). The daemon can use a session's
+ * folder when the request identifies it or exactly one session matches.
  */
 async function mcpBridge(): Promise<void> {
   const harness = flag('harness', process.env.OPEN_ARTIFACTS_HARNESS ?? 'mcp');

@@ -1308,7 +1308,7 @@ export class Tools {
       const known = this.o.store.byRoot(root);
       if (known) throw new OpenArtifactsError('conflict', `${root} is already the artifact ${artifactUrl(known.id)}.`, { fix: 'Use that url, or give another folder.' });
     }
-    const owner = caller.session || caller.workspace ? caller : null;
+    const owner = this.o.harnesses().ownerFor(caller);
     const workspace = this.workspaceDirectory(caller);
     const record = this.o.store.create({
       root, type: typeId, typeSource: type.scope, typeRelease: type.version, typeUid: type.uid, typeFrom: markerSourceOf(type), owner, title, capabilities,
@@ -1316,7 +1316,7 @@ export class Tools {
       ...(workspace ? { workspaceDirectory: workspace.identity } : {}),
       ...(folderId ? { folderId } : {}),
     });
-    this.o.log(`created ${record.id} (${typeId}) at ${root} for ${sessionKeyOf(caller) ?? 'nobody'}`);
+    this.o.log(`created ${record.id} (${typeId}) at ${root} for ${sessionKeyOf(owner) ?? 'nobody'}`);
     if (placed.ignore) this.keepOutOfGit(placed.ignore);
     // A folder outside the session's working folder: say so, since an app may not let its agent write there.
     const outside = !!caller.workspace && caller.harness !== HOME_HARNESS && !inFolder(root, caller.workspace);
@@ -1336,6 +1336,14 @@ export class Tools {
       opening = 'after_first_write';
     }
     const openEarly = type.openArtifacts?.openEarly === true;
+    const notes = [
+      ...(!owner && harnessProfile(caller.harness).hookDialect
+        ? ['No session could be identified. Check the returned root. Comments wait until a session takes over the artifact.']
+        : []),
+      ...(outside ? [outsideNote(root)] : []),
+      ...(auto ? [autoNote(this.o.link?.autoTarget?.() ?? null)] : []),
+      ...capabilityNotes(record.capabilities),
+    ];
     return {
       url: artifactUrl(record.id),
       root,
@@ -1365,9 +1373,7 @@ export class Tools {
                 ? AFTER_CREATE_CHECK
                 : AFTER_CREATE,
       ...(isPageType(type) ? { capabilities: record.capabilities ?? {} } : {}),
-      ...(auto || outside || capabilityNotes(record.capabilities).length
-        ? { notes: [...(outside ? [outsideNote(root)] : []), ...(auto ? [autoNote(this.o.link?.autoTarget?.() ?? null)] : []), ...capabilityNotes(record.capabilities)] }
-        : {}),
+      ...(notes.length ? { notes } : {}),
     };
   }
 

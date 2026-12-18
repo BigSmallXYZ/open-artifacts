@@ -24,18 +24,23 @@ import { History } from '../../type-server/src/history.ts';
 import { HarnessClient, api, readDaemon } from '../src/client.ts';
 import { BOOT_PLACEHOLDER, LIBRARY_PATH, startDaemon, type Daemon } from '../src/daemon.ts';
 import { harnessProfile } from '../src/harness.ts';
+import { handleMcp } from '../src/mcp.ts';
 import { networkPermission } from '../src/mcp-app.ts';
 import { files } from '../src/paths.ts';
 import { sessionKeyOf } from '../src/store.ts';
 
 let daemon: Daemon;
+const nudges = new Map<string, string | null>();
 let state: DaemonState;
 const shellDir = tempDir('open-artifacts-shell-');
 const workspace = tempDir('open-artifacts-ws-');
 
 before(async () => {
   writeFileSync(join(shellDir, 'index.html'), `<!doctype html><title>shell</title><script>window.__OPEN_ARTIFACTS_BOOT__ = ${BOOT_PLACEHOLDER};</script>`);
-  daemon = await startDaemon({ port: 0, quiet: true, shellDir, homeDir: join(shellDir, 'no-home') });
+  daemon = await startDaemon({
+    port: 0, quiet: true, shellDir, homeDir: join(shellDir, 'no-home'),
+    nudge: (ref, payload) => { if (payload.artifactId) nudges.set(payload.artifactId, sessionKeyOf(ref)); },
+  });
   state = (await readDaemon())!;
 });
 
@@ -284,45 +289,103 @@ test('MCP from a plugin folder: the session’s folder, from its hook or its Cod
   }
 });
 
-test('Antigravity: sessionEnv, recent-session fallback when MCP has no session/PID match, and inbox routing', async () => {
+test('direct MCP calls resolve a named conversation without inheriting the previous folder', async () => {
+  const seen: unknown[] = [];
+  await handleMcp({ id: 1, method: 'tools/call', params: { name: 'Artifact', arguments: {}, _meta: { conversationId: 'b' } } }, {
+    version: 'test',
+    caller: { harness: 'antigravity', session: 'a', workspace: '/a' },
+    workspaceOf: (ref) => ref.session === 'b' ? '/b' : null,
+    tools: {
+      instructions: () => '',
+      definitions: () => [],
+      call: async (_name, _args, caller) => { seen.push(caller); return {}; },
+    },
+  });
+  assert.deepEqual(seen, [{ harness: 'antigravity', session: 'b', workspace: '/b' }]);
+});
+
+test('Antigravity: MCP binds a design and its comments only to an identifiable conversation', async (t) => {
   assert.equal(harnessProfile('antigravity').sessionEnv, 'ANTIGRAVITY_CONVERSATION_ID');
 
   const wsA = tempDir('open-artifacts-ag-a-');
   const wsB = tempDir('open-artifacts-ag-b-');
   const wsUnseen = tempDir('open-artifacts-ag-c-');
 
-  const publish = async (title: string, headers: Record<string, string>) => {
-    const response = await mcp(
-      { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'Artifact', arguments: { action: 'publish', type_url: 'open-artifacts://type/design', title } } },
-      headers,
-    );
+  const publish = async (title: string, headers: Record<string, string>, meta = {}, folder?: string) => {
+    const args = { action: 'publish', type_url: 'open-artifacts://type/design', title, folder };
+    const response = await mcp({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'Artifact', arguments: args, _meta: meta } }, headers);
     const body = (await response.json()) as { result: { content: Array<{ text: string }>; isError: boolean } };
     assert.equal(body.result.isError, false, body.result.content[0]?.text);
     const made = JSON.parse(body.result.content[0]!.text) as ToolCallResult;
-    return daemon.store.require(artifactIdOf(String(made.url))!);
+    return { ...daemon.store.require(artifactIdOf(String(made.url))!), url: made.url, notes: made.notes };
   };
 
-  // Hooks register two Antigravity sessions on a shared language_server PID (99001), plus a Claude session on 99002.
-  await api(state, 'hook', { event: 'SessionStart', harness: 'antigravity', session: 'ag-conv-a', workspace: wsA, pids: [99001] });
-  await new Promise((done) => setTimeout(done, 15));
-  await api(state, 'hook', { event: 'UserPromptSubmit', harness: 'antigravity', session: 'ag-conv-b', workspace: wsB, pids: [99001] });
+  const a = { harness: 'antigravity', session: 'ag-conv-a', workspace: wsA };
+  const b = { harness: 'antigravity', session: 'ag-conv-b', workspace: wsB };
+  const shared = { 'X-Open-Artifacts-Harness': 'antigravity', 'X-Open-Artifacts-PPID': '99001' };
+  await api(state, 'hook', { event: 'SessionStart', ...b, pids: [99001] });
   await api(state, 'hook', { event: 'SessionStart', harness: 'claude-code', session: 'claude-other', workspace: wsA, pids: [99002] });
 
-  // 1. Plugin-folder MCP call (no session, no workspace, no matching PID, e.g. Windows / detached LS / daemon restart):
-  //    falls back to the most recently seen Antigravity session and places the artifact in its workspace.
+  // Without a matching PID, a single recent conversation still gets the artifact and the next request.
   const noPid = await publish('AG No PID', { 'X-Open-Artifacts-Harness': 'antigravity', 'X-Open-Artifacts-PPID': '88888' });
   assert.deepEqual(noPid.owner, { harness: 'antigravity', session: 'ag-conv-b', workspace: wsB });
   assert.ok(noPid.root.startsWith(join(wsB, 'artifacts')), noPid.root);
 
-  // 2. Ask from browser routes to antigravity:ag-conv-b (not unowned) and PreInvocation receives it.
   const ask = await api<{ via: string }>(state, LIBRARY_ROUTES.ask, { id: noPid.id, text: 'Change the hero title' });
   assert.equal(ask.via, 'inbox');
   assert.equal(daemon.inbox.count('unowned'), 0);
-  const delivered = await api<{ messages: string[] }>(state, 'hook', { event: 'UserPromptSubmit', harness: 'antigravity', session: 'ag-conv-b', workspace: wsB, pids: [99001] });
+  assert.equal(nudges.get(noPid.id), sessionKeyOf(b));
+  const delivered = await api<{ messages: string[] }>(state, 'hook', { event: 'UserPromptSubmit', ...b, pids: [99001] });
   assert.equal(delivered.messages.length, 1);
   assert.match(delivered.messages[0]!, /Change the hero title/);
 
-  // 3. Workspace-scoped MCP call matches wsA's session even when wsB was more recent on the shared PID.
+  // Both conversations now share a language server. Repeated hooks must not make it private to the last one.
+  await api(state, 'hook', { event: 'SessionStart', ...a, pids: [99003, 99001] });
+  await api(state, 'hook', { event: 'UserPromptSubmit', ...b, pids: [99004, 99001] });
+  for (const [label, ppid] of [['shared parent', '99001'], ['no matching parent', '88888']] as const) {
+    await t.test(label + ' leaves the artifact outside both projects and holds comments for handover', async () => {
+      const made = await publish('AG ' + label, { ...shared, 'X-Open-Artifacts-PPID': ppid });
+      assert.equal(made.owner, null);
+      assert.match(String(made.notes), /No session could be identified/);
+      assert.equal(made.project, undefined);
+      assert.equal(dirname(made.root), join(process.env.OPEN_ARTIFACTS_HOME_WORKSPACE!, 'artifacts'));
+      await daemon.wake.queue(made.id, { thread: { id: 't1', messages: [{ from: 'user', text: 'Change the hero' }] } });
+      assert.equal(nudges.has(made.id), false);
+      for (const ref of [a, b]) assert.equal(daemon.inbox.count(sessionKeyOf(ref)!), 0);
+      assert.ok(daemon.inbox.peek('unowned').some((item) => item.artifactId === made.id));
+    });
+  }
+
+  // An explicit destination can be outside either project. It does not identify the caller.
+  const folder = join(wsB, 'chosen');
+  const placed = await publish('AG Explicit Folder', shared, {}, folder);
+  assert.equal(placed.root, folder);
+  assert.equal(placed.owner, null);
+
+  await t.test('the wake watcher resolves the same conversation as a tool call', async () => {
+    const lookup = async (pids: number[], workspace?: string) =>
+      (await api<{ session: unknown }>(state, 'session.resolve', { harness: 'antigravity', pids, workspace })).session;
+    assert.equal(await lookup([99001]), null);
+    assert.equal(await lookup([99001, 99003]), null);
+    assert.equal(await lookup([]), null);
+    assert.deepEqual(await lookup([99001], wsA), a);
+    assert.deepEqual(await lookup([99004], wsA), a);
+    assert.equal(await lookup([99004], wsUnseen), null);
+  });
+
+  // A private child, an explicit conversation or a unique workspace still selects the right owner.
+  const byChild = await publish('AG Child', { ...shared, 'X-Open-Artifacts-PPID': '99003,99001' });
+  assert.deepEqual(byChild.owner, a);
+  const named = await publish('AG Named', shared, { conversationId: a.session });
+  assert.deepEqual(named.owner, a);
+  assert.equal(dirname(named.root), join(wsA, 'artifacts'));
+  await api(state, LIBRARY_ROUTES.ask, { id: named.id, text: 'Shorten the title' });
+  assert.equal(nudges.get(named.id), sessionKeyOf(a));
+  assert.equal(daemon.inbox.count(sessionKeyOf(b)!), 0);
+  const received = await api<{ messages: string[] }>(state, 'hook', { event: 'UserPromptSubmit', ...a, pids: [99001] });
+  assert.equal(received.messages.length, 1);
+  assert.match(received.messages[0]!, /Shorten the title/);
+  assert.deepEqual((await publish('AG Meta Workspace', shared, { workspace: wsB })).owner, b);
   const byWs = await publish('AG Workspace A', {
     'X-Open-Artifacts-Harness': 'antigravity',
     'X-Open-Artifacts-Workspace': encodeURIComponent(wsA),
@@ -331,7 +394,19 @@ test('Antigravity: sessionEnv, recent-session fallback when MCP has no session/P
   assert.deepEqual(byWs.owner, { harness: 'antigravity', session: 'ag-conv-a', workspace: wsA });
   assert.ok(byWs.root.startsWith(join(wsA, 'artifacts')), byWs.root);
 
-  // 4. An unseen workspace does NOT steal another workspace's session.
+  await t.test('a shared bridge cannot pair a conversation with another project', async () => {
+    const fromA = { ...shared, 'X-Open-Artifacts-Session': a.session, 'X-Open-Artifacts-Workspace': encodeURIComponent(wsA) };
+    for (const meta of [{ sessionId: b.session }, { conversationId: b.session }, { threadId: b.session }, { workspace: wsB }]) {
+      const made = await publish('AG Request B', fromA, meta);
+      assert.deepEqual(made.owner, b);
+      assert.equal(dirname(made.root), join(wsB, 'artifacts'));
+    }
+    const fromPlugin = { ...shared, 'X-Open-Artifacts-Session': a.session };
+    assert.deepEqual((await publish('AG Header A', fromPlugin)).owner, a);
+    assert.deepEqual((await publish('AG Workspace B', fromPlugin, { workspace: wsB })).owner, b);
+  });
+
+  // An unseen workspace does not take another workspace's session.
   const unseen = await publish('AG Unseen WS', {
     'X-Open-Artifacts-Harness': 'antigravity',
     'X-Open-Artifacts-Workspace': encodeURIComponent(wsUnseen),
@@ -339,7 +414,7 @@ test('Antigravity: sessionEnv, recent-session fallback when MCP has no session/P
   });
   assert.deepEqual(unseen.owner, { harness: 'antigravity', session: null, workspace: wsUnseen });
 
-  // 5. Shared PID from another harness (claude-code on 99002) is NOT hijacked by an antigravity MCP call.
+  // A PID from a different app does not identify this conversation.
   const isolated = await publish('AG PID Isolated', {
     'X-Open-Artifacts-Harness': 'antigravity',
     'X-Open-Artifacts-Workspace': encodeURIComponent(wsA),
@@ -347,15 +422,40 @@ test('Antigravity: sessionEnv, recent-session fallback when MCP has no session/P
   });
   assert.deepEqual(isolated.owner, { harness: 'antigravity', session: 'ag-conv-a', workspace: wsA });
 
-  // 6. Plain unnamed MCP client does NOT steal Antigravity's recent session.
+  // A plain unnamed client cannot use this app's recent sessions.
   const plain = await publish('Plain MCP', { 'X-Open-Artifacts-Workspace': encodeURIComponent(wsB) });
   assert.deepEqual(plain.owner, { harness: 'mcp', session: null, workspace: wsB });
 
-  // 7. Stale sessions outside the freshness window are not matched.
+  await t.test('two conversations in one workspace cannot be told apart by recency', async () => {
+    await api(state, 'hook', { event: 'SessionStart', ...a, session: 'ag-conv-c', pids: [99001] });
+    assert.equal(daemon.harnesses.recentSession('antigravity', wsA), null);
+    assert.deepEqual(daemon.harnesses.recentSession('antigravity', wsB), b);
+    const made = await publish('AG Shared workspace', shared, { workspace: wsA });
+    assert.equal(dirname(made.root), join(wsA, 'artifacts'));
+    assert.equal(made.owner, null);
+    await api(state, LIBRARY_ROUTES.ask, { id: made.id, text: 'Whose request?' });
+    const write = async (meta: Record<string, string>) => {
+      const args = { action: 'publish', url: made.url, files: { 'project/note.txt': 'Update' } };
+      const response = await mcp({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'Artifact', arguments: args, _meta: meta } }, shared);
+      const { result } = (await response.json()) as { result: { isError: boolean; content: Array<{ text: string }> } };
+      assert.equal(result.isError, false, result.content[0]?.text);
+      return result.content.slice(1).filter((part) => part.text.includes('Whose request?')).length;
+    };
+    assert.equal(await write({ workspace: wsA }), 0);
+    assert.equal(daemon.store.require(made.id).owner, null);
+    const wrong = await api<{ messages: string[] }>(state, 'hook', { event: 'UserPromptSubmit', ...a, pids: [99001] });
+    assert.deepEqual(wrong.messages, []);
+    assert.ok(daemon.inbox.peek('unowned').some((item) => item.artifactId === made.id));
+    assert.equal(await write({ sessionId: a.session }), 1);
+    assert.deepEqual(daemon.store.require(made.id).owner, a);
+    assert.equal(await write({ sessionId: a.session }), 0);
+  });
+
+  // Stale sessions outside the freshness window are not matched.
   process.env.OPEN_ARTIFACTS_RECENT_SESSION_MS = '1';
   try {
     await new Promise((done) => setTimeout(done, 10));
-    assert.equal(daemon.harnesses.recentSession('antigravity', wsA), null);
+    assert.equal(daemon.harnesses.recentSession('antigravity', wsB), null);
     assert.equal(daemon.harnesses.recentSession('antigravity', null), null);
   } finally {
     delete process.env.OPEN_ARTIFACTS_RECENT_SESSION_MS;

@@ -6,7 +6,7 @@
  * timeouts MiniMax takes. The build writes the whole plugin (the skill as it is, the light launcher bundled) and checks
  * it by MiniMax's rules. Then, run as MiniMax runs them: `open-artifacts hook … --harness minimax` with MiniMax's input
  * and only the variables it passes on, answered in the `claude-code` dialect; and the bridge with `--no-workspace`,
- * started in the home folder, whose calls go to the session the hooks registered and into its folder.
+ * started in the home folder, which uses a registered session's folder only when it can tell whose call it is.
  */
 
 import { TEST_HOME, tempDir } from './helpers.ts';
@@ -220,19 +220,19 @@ function bridge(args: string[], cwd: string, env: NodeJS.ProcessEnv = {}) {
   return { call, publish, close };
 }
 
-test('mcp --no-workspace: started in the home folder, its calls go to the session the hooks registered, in its folder', async () => {
+test('mcp --no-workspace: a single session gets its own folder, two sessions share no owner', async () => {
   const home = tempDir('open-artifacts-minimax-home-');
   const project = tempDir('open-artifacts-minimax-project-');
   const root = tempDir('open-artifacts-minimax-plugin-');
-  // The hook registers the session (with this process among its ancestors, as MiniMax's is among the bridge's).
-  const started = await hook('SessionStart', input('SessionStart', 'mm-s2', project, { source: 'startup' }), project, root);
+  // Use the same session as the hook test. Both hooks and the MCP bridge have this process as a parent.
+  const started = await hook('SessionStart', input('SessionStart', 'mm-s1', project, { source: 'startup' }), project, root);
   assert.equal(started.code, 0);
 
   const flagged = bridge(['--no-workspace'], home);
   try {
     assert.ok((await flagged.call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'mcode', version: '3.1.24' } })).result);
     const made = await flagged.publish('Made in MiniMax');
-    assert.deepEqual(made.owner, { harness: 'minimax', session: 'mm-s2', workspace: project });
+    assert.deepEqual(made.owner, { harness: 'minimax', session: 'mm-s1', workspace: project });
     assert.ok(made.root.startsWith(join(project, 'artifacts')), made.root);
   } finally {
     flagged.close();
@@ -242,7 +242,14 @@ test('mcp --no-workspace: started in the home folder, its calls go to the sessio
   const byVariable = bridge([], home, { OPEN_ARTIFACTS_NO_WORKSPACE: '1' });
   try {
     const made = await byVariable.publish('Made by the variable');
-    assert.deepEqual(made.owner, { harness: 'minimax', session: 'mm-s2', workspace: project });
+    assert.deepEqual(made.owner, { harness: 'minimax', session: 'mm-s1', workspace: project });
+
+    const second = tempDir('open-artifacts-minimax-second-');
+    const next = await hook('SessionStart', input('SessionStart', 'mm-s2', second, { source: 'startup' }), second, root);
+    assert.equal(next.code, 0);
+    const ambiguous = await byVariable.publish('Shared server');
+    assert.equal(ambiguous.owner, null);
+    assert.ok(ambiguous.root.startsWith(join(process.env.OPEN_ARTIFACTS_HOME_WORKSPACE!, 'artifacts')), ambiguous.root);
   } finally {
     byVariable.close();
   }

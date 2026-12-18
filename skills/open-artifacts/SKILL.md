@@ -254,7 +254,9 @@ beyond it (running commands, sending things, opening links).
   to bring it over instead. `open-artifacts import <file.zip>` also turns a Motion film's source ZIP (**Code**)
   into an editable film. Keep any `excerpt` timing on its video assets. The archive carries only
   shared copies of footage kept on a device. Access to a folder in the editor stays with that browser.
-- **An artifact no session owns** (the person made it on the home page, or opened its folder) belongs to the first
+- If publish says no session could be identified, use the returned `root` and tell the person where the files are.
+  Comments wait until a session takes over. The person can choose one in the Ask pane.
+  **An artifact no session owns** (including one made on the home page or opened from a folder) belongs to the first
   session that writes it through the tools (files, rows, a type action that writes): that result's `notes` say it is
   yours now, and its comments come to you from then on. What was sent from its page meanwhile comes along, starting
   with a line that says why you have it. For an empty artifact, the instructions for taking over follow the

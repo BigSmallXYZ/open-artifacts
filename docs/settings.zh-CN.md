@@ -28,7 +28,9 @@ agent 的调用没有指定文件夹时，Open Artifacts 自己选一个，并�
 写一个 `artifacts/.gitignore`（只有一行 `*`），这样作品不会出现在 `git status` 里。想让 Git 跟踪它们，删掉这个文件
 就行。文件夹原本就在，或者位置是你、项目或这次调用选的，就不写 `.gitignore`：那种情况下作品本来就是要给 Git 看的。
 
-在豆包工作里，会话的文件夹就是任务自己的文件夹 `~/DoubaoWork/chats/<日期>/<slug>`。MiniMax Code 给所有会话只启动一次插件的 MCP 服务器，在你的主目录里启动：它带着 `--no-workspace` 运行，不报自己的文件夹，每次调用都用 hook 登记的那个会话的文件夹。从插件或 skill 自己的文件夹（`OPEN_ARTIFACTS_PLUGIN_DIR`、`PLUGIN_ROOT`、`CLAUDE_PLUGIN_ROOT` 等变量指的文件夹）里运行的命令没有工作区：做出来的作品放到 `home`。
+在豆包工作里，会话的文件夹就是任务自己的文件夹 `~/DoubaoWork/chats/<日期>/<slug>`。MiniMax Code 的所有会话共用一个 MCP 服务器。它带着 `--no-workspace` 运行，不报自己的文件夹。hook 能唯一确定会话时就用它的文件夹。有多个匹配会话且工作区未知时，新作品默认放在 `~/OpenArtifacts/artifacts/<slug>`，评论等会话接手后再送达。
+
+从插件或 skill 自己的文件夹（由 `OPEN_ARTIFACTS_PLUGIN_DIR`、`PLUGIN_ROOT` 或应用的 `*_PLUGIN_ROOT` 指定）运行命令时，命令本身不提供工作区。找不到会话的工作区时，作品放到 `home`。
 
 你在主页上做的作品（没有会话）仍然放在 `~/OpenArtifacts/artifacts/<slug>`，和以前一样。
 

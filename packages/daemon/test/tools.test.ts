@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { createServer, type Server } from 'node:http';
 import { basename, dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { artifactIdOf, type DaemonState, type ToolCallResult } from '@openartifactsai/protocol';
+import { artifactIdOf, type DaemonState, type McpMeta, type ToolCallResult } from '@openartifactsai/protocol';
 import { api, readDaemon } from '../src/client.ts';
 import { startDaemon, type Daemon } from '../src/daemon.ts';
 import { parseActions } from '../src/servers.ts';
@@ -198,6 +198,34 @@ test('a confined listing: an artifact at the workspace top is the workspace\'s, 
     const other = await tool('Artifact', { action: 'list', scope, query: 'workspace top' });
     assert.deepEqual(other.artifacts, [], `scope ${scope}`);
   }
+});
+
+test('a confined MCP bridge cannot publish for a conversation in another workspace', async () => {
+  const pinned = tempDir('open-artifacts-pinned-');
+  const other = { harness: 'antigravity', session: 'outside', workspace: tempDir('open-artifacts-other-') };
+  await api(state, 'hook', { event: 'SessionStart', ...other });
+  const headers = {
+    'Content-Type': 'application/json', Authorization: `Bearer ${state.token}`,
+    'X-Open-Artifacts-Harness': other.harness, 'X-Open-Artifacts-Workspace': encodeURIComponent(pinned),
+  };
+  const publish = async (title: string, _meta: McpMeta) => {
+    const args = { action: 'publish', type_url: 'open-artifacts://type/greeter', title };
+    const response = await fetch(`${state.url}/mcp`, {
+      method: 'POST', headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'Artifact', arguments: args, _meta } }),
+    });
+    const { result } = (await response.json()) as { result: { content: Array<{ text: string }>; isError: boolean } };
+    return result;
+  };
+  for (const meta of [{ sessionId: other.session }, { workspace: other.workspace }]) {
+    const result = await publish('Wrong workspace', meta);
+    assert.equal(result.isError, true);
+    assert.match(result.content[0]!.text, /not_granted/);
+  }
+  assert.ok(!daemon.store.list().some((record) => record.title === 'Wrong workspace'));
+  const valid = await publish('Inside workspace', { sessionId: 'inside', workspace: pinned });
+  assert.equal(valid.isError, false, valid.content[0]?.text);
+  assert.equal(dirname(JSON.parse(valid.content[0]!.text).root), join(pinned, 'artifacts'));
 });
 
 test('MCP instructions are the agent prompt with the installed types', async () => {

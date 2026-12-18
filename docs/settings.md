@@ -30,11 +30,13 @@ writes `artifacts/.gitignore` (one line, `*`), so the artifacts stay out of `git
 them. A folder that was already there, or one that you, the project or the call chose, gets no `.gitignore`: there the
 artifacts are meant to be seen by git.
 
-In Doubao Work the session's folder is the task's own folder, `~/DoubaoWork/chats/<date>/<slug>`. MiniMax Code starts
-the plugin's MCP server once, in your home folder, for every session: run with `--no-workspace`, it names no folder of
-its own, and each call takes the folder of the session its hooks registered. A command run from a
-plugin's or a skill's own folder (the folder `OPEN_ARTIFACTS_PLUGIN_DIR`, `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT` and the
-like name) has no workspace: what it makes goes to `home`.
+In Doubao Work the session's folder is the task's own folder, `~/DoubaoWork/chats/<date>/<slug>`. MiniMax Code shares
+one MCP server across sessions. With `--no-workspace` it omits its own folder. If the hooks identify one session,
+the daemon uses its folder. When several sessions match and no workspace is known, new artifacts default to
+`~/OpenArtifacts/artifacts/<slug>` and comments wait until a session takes over.
+
+A command run from a plugin's or skill's own folder (given by `OPEN_ARTIFACTS_PLUGIN_DIR`, `PLUGIN_ROOT` or
+an app's `*_PLUGIN_ROOT`) supplies no workspace of its own. If no session supplies one, artifacts go to `home`.
 
 Artifacts you make on the home page (no session) go to `~/OpenArtifacts/artifacts/<slug>`, as before.
 
