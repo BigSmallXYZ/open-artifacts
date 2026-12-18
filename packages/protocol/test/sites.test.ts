@@ -340,3 +340,16 @@ test('siteNameFor: the host\'s first label, then numbered; never a reserved name
   assert.equal(siteNameFor('https://--weird--.example', []), 'weird--');
   assert.match(siteNameFor(`https://${'a'.repeat(60)}.example`, []), /^a{24}$/);
 });
+
+test('siteNameFor: the site\'s own name first, when it has letters or digits of its own', () => {
+  assert.equal(siteNameFor('https://app.open-artifacts.ai', [], 'Open Artifacts'), 'open-artifacts');
+  assert.equal(siteNameFor('https://app.open-artifacts.ai', ['open-artifacts'], 'Open Artifacts'), 'open-artifacts-2');
+  assert.equal(siteNameFor('https://share.example.com', [], 'Acme Team · Shares!'), 'acme-team-shares');
+  // No usable letters or digits, a single one, or none given: the host's first label.
+  assert.equal(siteNameFor('https://share.example.com', [], '团队站点'), 'share');
+  assert.equal(siteNameFor('https://share.example.com', [], 'X'), 'share');
+  assert.equal(siteNameFor('https://share.example.com', [], null), 'share');
+  // A reserved name is numbered, as from a host.
+  assert.equal(siteNameFor('https://share.example.com', [], 'Official'), 'official-2');
+  assert.match(siteNameFor('https://share.example.com', [], 'a'.repeat(60)), /^a{24}$/);
+});

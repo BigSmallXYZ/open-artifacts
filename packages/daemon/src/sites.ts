@@ -864,7 +864,7 @@ export class SiteRegistry {
       source: offer.source === 'discovery' ? 'discovery' : 'probe',
       ...(offer.terms_url ? { terms_url: offer.terms_url } : {}),
       ...(offer.privacy_url ? { privacy_url: offer.privacy_url } : {}),
-      suggestedName: siteNameFor(origin, entries.map((e) => e.id)),
+      suggestedName: siteNameFor(origin, entries.map((e) => e.id), offer.source === 'discovery' ? offer.name : null),
       ...(known ? { known: known.id } : {}),
       ...(insecureOrigin(origin) ? { insecure: true } : {}),
     };
@@ -889,9 +889,11 @@ export class SiteRegistry {
       if (!SITE_NAME.test(name)) throw new OpenArtifactsError('invalid_argument', 'A site name is letters, digits, - and _ (at most 32), like work.');
       if (RESERVED_SITE_NAMES.includes(name.toLowerCase())) throw new OpenArtifactsError('invalid_argument', `${name} is the name of a built-in site: choose another.`);
       if (taken.includes(name.toLowerCase())) throw new OpenArtifactsError('conflict', `This computer has a site named ${name} already.`, { status: 409, fix: 'Choose another name (--name).' });
-    } else name = siteNameFor(origin, entries.map((e) => e.id));
+    }
     const offer = await readSiteOffer(origin, this.fetchImpl);
     if (!offer.reachable) throw new OpenArtifactsError('connect_failed', offer.problem ?? `${origin} could not be reached.`, { status: 502 });
+    // No name given: one from the site's own name (its discovery document's), else its host.
+    if (!name) name = siteNameFor(origin, entries.map((e) => e.id), offer.source === 'discovery' ? offer.name : null);
     if (!offer.caps.live && !offer.caps.snapshot) throw new OpenArtifactsError('unsupported', offer.problem ?? `${origin} offers nothing Open Artifacts can share to.`, { status: 422 });
     this.loadOffers().set(origin, offer);
     this.saveOffers();

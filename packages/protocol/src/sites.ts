@@ -546,15 +546,27 @@ export function sharingOf(settings: Pick<OpenArtifactsSettings, 'share' | 'cloud
   };
 }
 
-/** A name for a site at `address` that none of `taken` has: its host's first label, then with a number. */
-export function siteNameFor(address: string, taken: readonly string[]): string {
+/** A site's own name as a site name's start: lower case, one `-` between words, at most 24 characters. */
+const nameSlugOf = (text: string): string =>
+  text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 24).replace(/-+$/, '');
+
+/**
+ * A name for a site at `address` that none of `taken` has: from the site's own name (`siteName`, its discovery
+ * document's: "Open Artifacts" is `open-artifacts`) when that has letters or digits of its own, else its host's first
+ * label; then with a number.
+ */
+export function siteNameFor(address: string, taken: readonly string[], siteName?: string | null): string {
   let base = 'site';
-  try {
-    const host = new URL(address).hostname;
-    const label = (host.split('.').find((part) => part && part !== 'www') ?? host).toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 24);
-    if (label) base = label;
-  } catch {
-    // Not an address: the fallback name.
+  const own = typeof siteName === 'string' ? nameSlugOf(siteName) : '';
+  if (own.length >= 2) base = own;
+  else {
+    try {
+      const host = new URL(address).hostname;
+      const label = (host.split('.').find((part) => part && part !== 'www') ?? host).toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 24);
+      if (label) base = label;
+    } catch {
+      // Not an address: the fallback name.
+    }
   }
   const used = new Set([...taken, ...RESERVED_SITE_NAMES].map((name) => name.toLowerCase()));
   if (!used.has(base)) return base;

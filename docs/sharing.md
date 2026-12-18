@@ -179,7 +179,8 @@ open-artifacts site logout <site>
 `site add` reads what the site offers, adds it and signs this computer in over the protocol it offers (live first when
 it offers both): it shows a code, opens the site's approval page in your browser (`--no-browser` prints the address
 instead) and waits until you approve. A name is letters, digits, `-` and `_` (at most 32); `local` and `official` are
-taken; without `--name` it is made from the address (`artifacts.example.com` gives `artifacts`). An address is `https`;
+taken; without `--name` it is made from the site's own name (a site called Open Artifacts gives `open-artifacts`), or
+from the address when the site gives no usable name (`artifacts.example.com` gives `artifacts`). An address is `https`;
 plain `http` only for this computer or a private network, and for another host with `--insecure-http` (`site status` then
 says it is plain http). A site that only takes snapshots is kept as `sharing.sites.<name>.url`; one connected through the
 Link keeps its address and sign-in in `remotes.json`. `site login` signs in to a site that is already in the list (`site
