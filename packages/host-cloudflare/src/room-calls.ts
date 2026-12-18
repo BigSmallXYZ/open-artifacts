@@ -2,7 +2,7 @@
  * The Worker's calls to an artifact's object, over the object's `fetch`: `https://room.internal/<call>?id=<artifact>`
  * with the {@link ROOM_CALL_HEADER} set. The Worker strips that header from every request it forwards from a browser,
  * so a page cannot make one (see `site.ts`). Fetch rather than RPC so a refusal keeps its code and HTTP status: an
- * error answers `{ code, message }` with its status, which {@link RoomClient} throws again as an `OpenArtifactsError`.
+ * error answers `{ code, message, fix? }` with its status, which {@link RoomClient} throws again as an `OpenArtifactsError`.
  *
  * | Call | What it does |
  * | --- | --- |
@@ -154,7 +154,8 @@ export async function handleRoomCall(room: ArtifactRoom, host: RoomCallHost, req
     }
   } catch (error) {
     const code = typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : 'server_failed';
-    return Response.json({ code, message: error instanceof Error ? error.message : String(error) }, { status: statusOfError(error), headers: { 'cache-control': 'no-store' } });
+    const fix = typeof (error as { fix?: unknown }).fix === 'string' ? (error as { fix: string }).fix : undefined;
+    return Response.json({ code, message: error instanceof Error ? error.message : String(error), ...(fix ? { fix } : {}) }, { status: statusOfError(error), headers: { 'cache-control': 'no-store' } });
   }
 }
 
@@ -181,10 +182,10 @@ export class RoomClient {
     }
     const response = await this.#stub.fetch(new Request(url, { method: init.method ?? (body !== undefined ? 'POST' : 'GET'), headers, ...(body !== undefined ? { body } : {}) }));
     if (response.ok) return response;
-    const error = (await response.json().catch(() => null)) as { code?: unknown; message?: unknown } | null;
+    const error = (await response.json().catch(() => null)) as { code?: unknown; message?: unknown; fix?: unknown } | null;
     const code = (typeof error?.code === 'string' ? error.code : 'server_failed') as OpenArtifactsErrorCode;
     const message = typeof error?.message === 'string' ? error.message : `The artifact's object answered HTTP ${response.status}.`;
-    throw new OpenArtifactsError(code, message, { status: response.status });
+    throw new OpenArtifactsError(code, message, { status: response.status, ...(typeof error?.fix === 'string' ? { fix: error.fix } : {}) });
   }
 
   async importArtifact(bytes: Uint8Array): Promise<{ type: string; title: string }> {

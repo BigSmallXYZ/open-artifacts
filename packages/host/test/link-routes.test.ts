@@ -69,6 +69,14 @@ test('every Link route wants a Link token, and reaches only the token user\'s ow
   assert.equal(host.actions.length, 0);
   assert.equal((await host.catalog.getArtifact(bobs.id))!.trashedAt, null);
 
+  // The site records its own writes in the version history (#190): a Link names no author of a version.
+  for (const action of ['open-artifacts.history.start', 'open-artifacts.history.record']) {
+    const refused = await host.fetch(url('call'), { method: 'POST', body: { id: mine.id, action, args: { paths: ['project/a.json'], author: { id: 'x', name: 'Someone else' } } }, token: token.access });
+    assert.equal(refused.status, 400, action);
+    assert.equal(((await refused.json()) as { code: string }).code, 'invalid_argument');
+  }
+  assert.equal(host.actions.length, 0);
+
   const hello = (await (await host.fetch(url('hello'), { token: token.access })).json()) as LinkHello;
   assert.equal(hello.openArtifacts, 1);
   assert.equal(hello.user.id, ada.id);

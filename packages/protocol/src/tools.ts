@@ -65,7 +65,19 @@ export interface ToolAnnotations {
 }
 
 /** `Artifact` actions. */
-export const ARTIFACT_ACTIONS = ['quickstart', 'list', 'publish', 'move', 'read', 'open', 'call', 'adopt', 'import', 'delete', 'share'] as const;
+export const ARTIFACT_ACTIONS = ['quickstart', 'list', 'publish', 'move', 'read', 'history', 'open', 'call', 'adopt', 'import', 'delete', 'share'] as const;
+
+/**
+ * The reserved actions a type server answers for the version history (`history`, `read` with `at`), and those a host
+ * runs around its own writes so each is a version: `start` (an empty history first records the files as they are),
+ * `record` (`{paths, author: {id, name}}`, after the write). Never an agent's `call`.
+ */
+export const HISTORY_ACTIONS = {
+  list: 'open-artifacts.history.list',
+  read: 'open-artifacts.history.read',
+  start: 'open-artifacts.history.start',
+  record: 'open-artifacts.history.record',
+} as const;
 
 /** `Artifact move`'s `library_folder` (and `from`) for the top level of the library, out of every folder. */
 export const LIBRARY_TOP = 'top';
@@ -154,6 +166,10 @@ export interface ArtifactArgs {
   path?: string;
   /** read: several files at once. */
   paths?: string[];
+  /** read: the files as this version (from `history`) left them. */
+  at?: number;
+  /** history: every kept version, not only the newest 30. */
+  all?: boolean;
   /** list: only artifacts of this type (id or type_url). quickstart: the type already chosen; no matching. */
   type?: string;
   /** list: only artifacts whose title (or a page's description) contains it. quickstart: same as intent. */
@@ -373,7 +389,7 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
     action: {
       type: 'string',
       enum: ARTIFACT_ACTIONS,
-      description: 'What to do: quickstart, list, publish, move, read, open, call, adopt, import, delete or share. Omitted: publish.',
+      description: 'What to do: quickstart, list, publish, move, read, history, open, call, adopt, import, delete or share. Omitted: publish.',
     },
     intent: {
       type: 'string',
@@ -447,6 +463,8 @@ const ARTIFACT_SCHEMA: ToolInputSchema = {
     related: { type: 'boolean', description: 'quickstart: list existing artifacts the recommended type can build on, such as design systems (default true).' },
     path: { type: 'string', description: "read: one file or folder under the root (omitted: the record and the file list). With type_url: one of the type's reference files (reference/<file>)." },
     paths: { type: 'array', items: { type: 'string' }, description: 'read: several files under the root at once.' },
+    at: { type: 'integer', description: 'read: the files (path, paths, or without either the file list) as this version left them: its n from history.' },
+    all: { type: 'boolean', description: 'history: every kept version, not only the newest 30.' },
     name: { type: 'string', description: "call: the action's name (check, upload, ...; read with url lists them)." },
     args: { type: 'object', additionalProperties: true, description: "call: the action's arguments. upload: {file: absolute path, name?, group?}." },
     panel: {
@@ -528,7 +546,8 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     '- list {scope: "mine" | "all" | "types" | "folders", type?, query?}: find existing artifacts (each with its library_folder when it is in one), the installed types, or the person\'s library folders.',
     "- publish {type_url, title, folder?, open?}: create an artifact; the result carries its root folder and the type's instructions. publish {url, files, if_match?, check?}: write files when you have no file tools of your own. A page artifact also takes capabilities (on create or write): the runtime capabilities its page may use.",
     '- move {url, library_folder, from?}: file an artifact in a library folder (fld_..., from list scope "folders"), or at the top level ("top"). Only when the person asks.',
-    "- read {url, path? | paths?, limit?, cursor?}: the artifact's record, files and actions, or some of its files with their sha256 (file listings page with limit and cursor). read {type_url}: a type's instructions, before creating; with path (reference/<file>), one of the reference files those instructions name.",
+    "- read {url, path? | paths?, limit?, cursor?}: the artifact's record, files and actions, or some of its files with their sha256 (file listings page with limit and cursor). With at: the files as that version left them. read {type_url}: a type's instructions, before creating; with path (reference/<file>), one of the reference files those instructions name.",
+    '- history {url, all?}: its versions, newest first, as the page\'s History panel numbers them: who changed which files when, notes, restores. open marks a newest version its author may still add to. A doc or a Sheet keeps its versions its own way.',
     '- open {url, panel?}: show it to the person in the computer\'s browser (or the app, when it shows pages), once its content is written. When your app has a built-in browser, open view_url there instead. panel "share" or "export" opens its Share panel or Export tab for them.',
     "- call {url, name, args?}: run one of the type's actions (check, upload, ...). A long one answers {task, pending: true}; its result comes later as a message.",
     '- adopt {url | folder}: take over an artifact, or add an existing folder. Only when the person asks.',
@@ -561,7 +580,7 @@ export const TOOL_ANNOTATIONS: Record<ToolName, ToolAnnotations> = {
  * their `effect` instead, wherever they are listed.
  */
 export const TOOL_ACTION_KINDS: Record<ToolName, Record<string, ActionKind>> = {
-  Artifact: { quickstart: 'read', list: 'read', read: 'read', publish: 'write', move: 'write', call: 'write', import: 'write', open: 'ui', delete: 'remove', adopt: 'remove', share: 'person' },
+  Artifact: { quickstart: 'read', list: 'read', read: 'read', history: 'read', publish: 'write', move: 'write', call: 'write', import: 'write', open: 'ui', delete: 'remove', adopt: 'remove', share: 'person' },
   // `delete` removes one document inside the artifact (an element of a board): an edit, not removing the artifact.
   ArtifactData: { get: 'read', list: 'read', query: 'read', set: 'write', update: 'write', str_replace: 'write', batch: 'write', delete: 'write' },
   ArtifactComments: { read: 'read', wait: 'read', reply: 'write', resolve: 'write', reopen: 'write' },

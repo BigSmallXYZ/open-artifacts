@@ -347,6 +347,23 @@ export class History {
     return this.index.versions.find((v) => v.n === n);
   }
 
+  /**
+   * Whether the newest version may still change: its author's next write joins it until they pause or it spans too
+   * long, unless it is a restore or someone wrote a note on it (the rules of {@link record}).
+   */
+  newestOpen(now = new Date()): boolean {
+    this.sync();
+    const last = this.index.versions.at(-1);
+    return (
+      !!last &&
+      last.author.kind !== 'system' &&
+      last.restoredFrom === undefined &&
+      last.note === undefined &&
+      now.getTime() - Date.parse(last.at) < this.idleMs &&
+      now.getTime() - Date.parse(last.first) < this.spanMs
+    );
+  }
+
   /** The files after the versions numbered up to `upto` (the base and every version at or below it). */
   private fold(upto: number): Map<string, string> {
     const state = new Map(Object.entries(this.index.base));

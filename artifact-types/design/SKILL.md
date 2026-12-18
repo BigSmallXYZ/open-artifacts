@@ -271,8 +271,8 @@ Sharing is the person's: `Artifact {action: "open", url, panel: "share"}` opens 
 `Artifact {action: "share", url}` tells you how it is shared. Never turn it on yourself.
 
 The server keeps the canvas's versions in `<root>/history/` (leave it): who changed which artboard, and when.
-Asked to undo or go back, who changed something, for an archive of the canvas, to share it on the local network
-from the command line, or to keep it in git: `reference/cli.md`.
+`Artifact {action: "history", url}` lists them; `read` with `at: <n>` reads a file as it was then.
+To undo, archive it, share it on the LAN or keep it in git: `reference/cli.md`.
 
 ## The references
 

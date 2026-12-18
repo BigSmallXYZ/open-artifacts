@@ -318,6 +318,42 @@ describe('MCP tools', () => {
     assert.equal((viewerWrite.error as { code: string }).code, 'not_granted');
   });
 
+  // The site's MCP had no way into an artifact's version history (#190).
+  it('lists the version history and reads a version to a viewer, and records each publish as the agent\'s', async () => {
+    const row = await host.artifact(ada);
+    const url = `open-artifacts://artifact/${row.id}`;
+    await host.catalog.upsertGrant({ artifactId: row.id, subjectKind: 'user', subject: bo.id, role: 'viewer', createdBy: ada.id });
+    const listed = await host.tool(boToken, 'Artifact', { action: 'history', url });
+    assert.ok(!listed.error, JSON.stringify(listed));
+    assert.equal((listed.versions as Array<{ n: number }>)[0]!.n, 2);
+    assert.match(String(listed.next), /at: <n>/);
+    const one = await host.tool(boToken, 'Artifact', { action: 'read', url, path: 'project/board.json', at: 2 });
+    assert.deepEqual([one.content, one.sha256, one.at], ['{"title":"Then"}\n', 'b'.repeat(64), 2]);
+    const gone = await host.tool(boToken, 'Artifact', { action: 'read', url, path: 'project/new.json', at: 2 });
+    assert.equal((gone.error as { code: string }).code, 'not_found');
+    const files = await host.tool(boToken, 'Artifact', { action: 'read', url, at: 2 });
+    assert.deepEqual(files.files, [{ path: 'project/board.json', bytes: 17, sha256: 'b'.repeat(64) }]);
+    for (const at of [0, 1.5, '2']) {
+      const bad = await host.tool(boToken, 'Artifact', { action: 'read', url, path: 'project/board.json', at });
+      assert.equal((bad.error as { code: string }).code, 'invalid_argument', String(at));
+    }
+    const all = await host.tool(boToken, 'Artifact', { action: 'history', url, all: 'yes' });
+    assert.equal((all.error as { code: string }).code, 'invalid_argument');
+
+    host.actions.length = 0;
+    assert.ok(!(await host.tool(adaToken, 'Artifact', { action: 'publish', url, files: { 'project/board.json': '{"title":"Now"}' } })).error);
+    assert.deepEqual(host.actions.map((a) => a.name), ['open-artifacts.history.start', 'open-artifacts.history.record']);
+    assert.deepEqual(host.actions[1]!.args.paths, ['project/board.json']);
+    assert.equal((host.actions[1]!.args.author as { name: string }).name.length > 0, true);
+    const unrecorded = await host.tool(adaToken, 'Artifact', { action: 'publish', url, files: { 'project/unrecorded.json': '{}' } });
+    assert.ok(!unrecorded.error, JSON.stringify(unrecorded));
+
+    const stranger = await host.person('Una');
+    const unaToken = (await host.connect(stranger.cookie)).access_token;
+    const refused = await host.tool(unaToken, 'Artifact', { action: 'history', url });
+    assert.ok(refused.error, JSON.stringify(refused));
+  });
+
   it('hands out a short-lived read-only page address for snapshot, as a viewer, audited', async () => {
     const row = await host.artifact(ada);
     const url = `open-artifacts://artifact/${row.id}`;

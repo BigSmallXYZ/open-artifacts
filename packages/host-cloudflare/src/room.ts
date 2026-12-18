@@ -219,8 +219,8 @@ const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
  * Runs `fn` with the error a caller can act on: an `HttpError`-like `{ status, code, message }` as an `Error` with
  * those fields, which survives RPC as its message.
  */
-function roomError(code: OpenArtifactsErrorCode | string, message: string, status = 400): Error & { code: string; status: number } {
-  return Object.assign(new Error(message), { code, status });
+function roomError(code: OpenArtifactsErrorCode | string, message: string, status = 400, fix?: string): Error & { code: string; status: number; fix?: string } {
+  return Object.assign(new Error(message), { code, status, ...(fix ? { fix } : {}) });
 }
 
 export class ArtifactRoom {
@@ -556,11 +556,11 @@ export class ArtifactRoom {
     const { req, res, response } = bridgeRequest(request);
     server.internal(req, res);
     const answer = await response;
-    const body = (await answer.json().catch(() => null)) as { code?: unknown; message?: unknown } | null;
+    const body = (await answer.json().catch(() => null)) as { code?: unknown; message?: unknown; fix?: unknown } | null;
     if (!answer.ok) {
       const code = typeof body?.code === 'string' ? body.code : 'server_failed';
       const message = typeof body?.message === 'string' ? body.message : `The request ${route} failed (HTTP ${answer.status}).`;
-      throw roomError(code, message, answer.status);
+      throw roomError(code, message, answer.status, typeof body?.fix === 'string' ? body.fix : undefined);
     }
     return body;
   }

@@ -44,6 +44,7 @@ import {
   publishFilesOfList,
   ANNOTATION_DIR,
   findCommentThread,
+  HISTORY_ACTIONS,
   requestBlock,
   RESERVED_ACTIONS,
   shellPath,
@@ -176,6 +177,8 @@ export const SNAPSHOT_LINK_ACTION: McpTypeAction = {
 
 const words = (text: string): string => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+/** The type the frame engine runs: a free page, with no version history. */
+const PAGE_TYPE_ID = 'page';
 const cleanPath = (rel: unknown): string => String(rel).replace(/\\/g, '/').replace(/^\/+/, '');
 
 /** Normalizes an artifact write path and rejects empty, quoted, or control-character paths. */
@@ -516,6 +519,8 @@ export class HostTools {
         return this.#move(args);
       case 'read':
         return this.#read(args);
+      case 'history':
+        return this.#history(args);
       case 'open': {
         const { artifact } = await this.#reach(args.url, 'viewer', 'artifacts.read', 'open it');
         const panel = args.panel;
@@ -960,6 +965,9 @@ export class HostTools {
       content: bytes === null ? null : toBase64(bytes),
       ...(expectations.has(clean) ? { if_match: expectations.get(clean) ?? null } : {}),
     }));
+    // Each publish is a version of the history (the files as they were come first, when it has none yet).
+    const versioned = this.#keepsHistory(artifact.type);
+    if (versioned) await this.#historyCall(artifact, HISTORY_ACTIONS.start, {}).catch(() => undefined);
     const results = await this.#s.files.write(id, writes, MCP_AUTHOR);
     const raced = results.filter((r) => 'conflict' in r).map((r) => r.path);
     const written: Array<{ path: string; bytes?: number; sha256?: string; deleted?: boolean }> = [];
@@ -968,6 +976,9 @@ export class HostTools {
       written.push(bytes === null ? { path: clean, deleted: true } : { path: clean, bytes: bytes.byteLength, sha256: await sha256Hex(bytes) });
     }
     const paths = written.map((w) => w.path);
+    if (paths.length && versioned) {
+      await this.#historyCall(artifact, HISTORY_ACTIONS.record, { paths, author: { id: this.#agent.id, name: this.#agent.label } }).catch(() => undefined);
+    }
     if (paths.length) {
       const title = await this.#ctx.catalog.touchContent(artifact, () => this.#s.contentTitle(id, artifact.type, artifact.titlePending ? undefined : paths).catch(() => undefined));
       this.#s.events.emit('artifact-touched', { id, author: MCP_AUTHOR, paths, ...(title ? { title } : {}) });
@@ -1050,6 +1061,7 @@ export class HostTools {
       throw invalid('read needs url (an artifact) or type_url (a type).');
     }
     const { artifact, role } = await this.#reach(args.url, 'viewer', 'artifacts.read', 'read it');
+    if (args.at !== undefined) return this.#readAt(artifact, args);
     const id = artifact.id;
     const manifest = await this.#s.files.manifest(id);
     const { etags, changed } = await this.#changes(id);
@@ -1159,6 +1171,72 @@ export class HostTools {
       ...(people ? { people } : {}),
       note: 'Only the person changes sharing, in the Share panel of the page: Artifact {action: "open", url, panel: "share"} returns its link.',
     };
+  }
+
+  /** Whether the artifact's type keeps its version history here: a page keeps none, a doc and a Sheet their own. */
+  #keepsHistory(type: string): boolean {
+    if (type === PAGE_TYPE_ID) return false;
+    const store = this.#s.types.get(type)?.store;
+    return store !== 'doc' && store !== 'workbook';
+  }
+
+  /** One of the history's reserved actions ({@link HISTORY_ACTIONS}); a type whose server keeps no history is `unsupported`. */
+  async #historyCall(artifact: ArtifactRow, name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (artifact.type === PAGE_TYPE_ID) throw httpError('unsupported', 'A page keeps no version history.');
+    try {
+      const out = await this.#s.action(artifact.id, name, args);
+      return isRecord(out) ? out : {};
+    } catch (error) {
+      if ((error as { code?: unknown })?.code === 'unknown_action') throw httpError('unsupported', `The ${artifact.type} type keeps no version history here.`);
+      throw error;
+    }
+  }
+
+  /** `history {url, all?}`: the versions, newest first, after catching up with the files. A viewer may list them. */
+  async #history(args: ArtifactArgs): Promise<ToolCallResult> {
+    const { artifact } = await this.#reach(args.url, 'viewer', 'artifacts.read', 'read its history');
+    if (args.all !== undefined && typeof args.all !== 'boolean') throw invalid('all: true lists every kept version.');
+    const out = await this.#historyCall(artifact, HISTORY_ACTIONS.list, args.all ? { all: true } : {});
+    const versions = Array.isArray(out.versions) ? out.versions : [];
+    return {
+      url: artifactUrl(artifact.id),
+      ...out,
+      ...(versions.length ? { next: 'Read a file as a version left it with Artifact {action: "read", url, path, at: <n>}.' } : {}),
+    };
+  }
+
+  /**
+   * `read {url, path | paths, at}`: files as version `at` left them, shaped as `read` answers them now (text cut at the
+   * same sizes); without a path, the files that version held.
+   */
+  async #readAt(artifact: ArtifactRow, args: ArtifactArgs): Promise<ToolCallResult> {
+    const n = args.at;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) throw invalid('at: a version number, as history lists them.', 'Artifact {action: "history", url} lists the versions.');
+    const url = artifactUrl(artifact.id);
+    if (args.paths !== undefined) {
+      if (!Array.isArray(args.paths) || !args.paths.length || args.paths.some((p) => typeof p !== 'string' || !p)) throw invalid('paths: a list of files of the artifact.');
+      if (args.paths.length > MAX_PATHS) throw invalid(`paths: at most ${MAX_PATHS} files at once.`);
+    }
+    const asked = args.paths ?? (args.path ? [args.path] : undefined);
+    const out = await this.#historyCall(artifact, HISTORY_ACTIONS.read, { n, ...(asked ? { paths: asked.map((p) => cleanPath(p).replace(/\/+$/, '')) } : {}) });
+    const files = (Array.isArray(out.files) ? out.files : []) as Array<{ path: string; sha256: string | null; size?: number; content?: string; binary?: boolean; note?: string }>;
+    if (!asked) {
+      const page = readPage(args);
+      return { url, at: n, ...pagedFiles(files.filter((f) => f.sha256).map((f) => [f.path, { etag: f.sha256!, size: f.size ?? 0 }]), page) };
+    }
+    let budget = args.paths !== undefined ? MAX_READ_TOTAL : MAX_READ;
+    const shaped = files.map((f) => {
+      if (!f.sha256) return { path: f.path, sha256: null, note: f.note ?? `It did not exist after version ${n}.` };
+      if (typeof f.content !== 'string') return { path: f.path, bytes: f.size ?? 0, sha256: f.sha256, ...(f.binary ? { binary: true, note: 'A binary file: its content is not shown here.' } : { note: f.note ?? 'Its content is no longer kept.' }) };
+      if (budget <= 0) return { path: f.path, bytes: f.size ?? 0, sha256: f.sha256, note: 'Not read: this result is full. Read it on its own.' };
+      const max = Math.min(MAX_READ, budget);
+      budget -= Math.min(f.content.length, max);
+      return { path: f.path, bytes: f.size ?? 0, sha256: f.sha256, content: f.content.length > max ? `${f.content.slice(0, max)}\n...(cut at ${max} characters)` : f.content };
+    });
+    if (args.paths !== undefined) return { url, at: n, files: shaped };
+    const one = shaped[0]!;
+    if (one.sha256 === null) throw httpError('not_found', `${one.path} did not exist after version ${n}.`, { fix: `Artifact {action: "read", url, at: ${n}} lists the files that version held.` });
+    return { ...one, at: n };
   }
 
   /** One of the type server's actions on this artifact, checked against the type's list (reserved ones are not listed). */

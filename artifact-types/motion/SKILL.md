@@ -218,6 +218,7 @@ Sharing is the person's: `Artifact {action: "open", url, panel: "share"}` opens 
 Use `open-artifacts import <file.zip>` for a compatible source ZIP. See that guide for the limits of import.
 
 **Version history** lets people preview and restore earlier saves where supported. Leave undo to them.
+`Artifact {action: "history", url}` lists the versions, here or on a site, and `read` with `at: <n>` gives a file as one left it.
 For undo, restore, archives, LAN sharing or git, read `reference/cli.md`. Never commit, push or open a PR unless asked.
 
 ## The references

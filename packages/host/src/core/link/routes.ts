@@ -26,7 +26,7 @@
  * same scope, and `hello` says `features.folders`.
  */
 
-import { ARCHIVE_CONTENT_TYPE, ARTIFACT_ID, LINK_API_PREFIX, LINK_ROUTES, REQUEST_STATES, currentActionName, shellPath, withLegacyMarker, type ArtifactRequest, type LinkArtifact, type RequestState, type LinkArtifactSummary, type LinkArtifactsResult, type LinkFile, type LinkHello, type LinkFilesResult, type LinkManifest, type LinkWrite } from '@openartifactsai/protocol';
+import { ARCHIVE_CONTENT_TYPE, ARTIFACT_ID, HISTORY_ACTIONS, LINK_API_PREFIX, LINK_ROUTES, REQUEST_STATES, currentActionName, shellPath, withLegacyMarker, type ArtifactRequest, type LinkArtifact, type RequestState, type LinkArtifactSummary, type LinkArtifactsResult, type LinkFile, type LinkHello, type LinkFilesResult, type LinkManifest, type LinkWrite } from '@openartifactsai/protocol';
 import { fileInDefaultFolder } from '../default-filing.ts';
 import { renameArtifact } from '../titles.ts';
 import { invalidBearer, authenticate } from '../auth/session.ts';
@@ -327,6 +327,8 @@ export function linkApiRoutes<C extends BaseCtx>(router: Router<C>, services: Li
       const action = typeof body.action === 'string' ? currentActionName(body.action) : body.action;
       if (typeof action !== 'string' || !ACTION_NAME.test(action)) throw invalid('action is the name of an action.');
       if (LINK_REFUSED_ACTIONS.has(action)) throw httpError('unsupported', `${action} is not available on a hosted server; run it on the working copy.`, { status: 400 });
+      // The site records its own writes in the version history; nobody else names their author.
+      if (action === HISTORY_ACTIONS.start || action === HISTORY_ACTIONS.record) throw invalid(`${action} is the site's own.`);
       if (body.args !== undefined && body.args !== null && !isRecord(body.args)) throw invalid('args is an object.');
       const args = isRecord(body.args) ? body.args : {};
       return json(await services.action(artifact.id, action, args));

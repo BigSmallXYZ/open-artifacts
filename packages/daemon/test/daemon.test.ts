@@ -20,6 +20,7 @@ import {
   TAKE_OVER_OTHER_HOME,
 } from '@openartifactsai/protocol';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
+import { History } from '../../type-server/src/history.ts';
 import { HarnessClient, api, readDaemon } from '../src/client.ts';
 import { BOOT_PLACEHOLDER, LIBRARY_PATH, startDaemon, type Daemon } from '../src/daemon.ts';
 import { harnessProfile } from '../src/harness.ts';
@@ -743,4 +744,38 @@ test('Library API: runtime.status returns running version and runtime.update ref
     headers: { Origin: 'http://evil.example' },
   });
   assert.equal(foreignChangelog.status, 403);
+});
+
+// The Artifact tool had no way into an artifact's version history, and read had no `at` (#190).
+test('MCP: history lists the versions and read at gives a file as a version left it', async () => {
+  const caller = { harness: 'dsh', session: 'history-1', workspace };
+  const call = (args: Record<string, unknown>): Promise<ToolCallResult> => api<ToolCallResult>(state, 'tools.call', { name: 'Artifact', arguments: args, caller });
+  const id = await createDesign('Versions', 'history-1');
+  const url = `open-artifacts://artifact/${id}`;
+  const root = String((await call({ action: 'read', url })).root);
+  const approved = '<!doctype html><p>Approved</p>\n';
+  mkdirSync(join(root, 'project'), { recursive: true });
+  writeFileSync(join(root, 'project', 'Board.html'), approved);
+
+  const first = await call({ action: 'history', url });
+  assert.equal(first.error, undefined, JSON.stringify(first.error));
+  const kept = (first.versions as Array<{ n: number; files: Array<{ path: string }> }>)[0]!;
+  assert.ok(kept.files.some((f) => f.path === 'project/Board.html'), JSON.stringify(first.versions));
+  new History(root).setNote(kept.n, 'Approved');
+
+  writeFileSync(join(root, 'project', 'Board.html'), '<!doctype html><p>Changed later</p>\n');
+  const listed = await call({ action: 'history', url });
+  const versions = listed.versions as Array<{ n: number; author: { kind: string } }>;
+  assert.ok(versions[0]!.n > kept.n, JSON.stringify(versions));
+  assert.equal(versions[0]!.author.kind, 'agent');
+
+  const then = await call({ action: 'read', url, path: 'project/Board.html', at: kept.n });
+  assert.equal(then.error, undefined, JSON.stringify(then.error));
+  assert.equal(then.content, approved);
+  assert.equal(then.at, kept.n);
+  const listing = await call({ action: 'read', url, at: kept.n });
+  assert.ok((listing.files as Array<{ path: string }>).some((f) => f.path === 'project/Board.html'));
+  const missing = await call({ action: 'read', url, path: 'project/Board.html', at: 9999 });
+  assert.equal((missing.error as { code: string }).code, 'not_found');
+  assert.match(String((missing.error as { fix?: string }).fix), /history/);
 });

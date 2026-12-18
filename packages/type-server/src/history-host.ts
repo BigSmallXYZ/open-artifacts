@@ -167,7 +167,7 @@ export async function restoreOnDisk(
 }
 
 /** A stored version as pages see it. */
-function versionView(version: StoredVersion, files: HistoryVersion['files'], current: boolean): HistoryVersion {
+export function versionView(version: StoredVersion, files: HistoryVersion['files'], current: boolean): HistoryVersion {
   return {
     n: version.n,
     first: version.first,
@@ -229,6 +229,16 @@ export class HistoryHost {
       }
     }
     if (changes.size) this.safely(() => this.recorded(this.history.record(changes, who)));
+  }
+
+  /** Records changes made elsewhere (a host's own write), as `who`'s; open pages hear of the version. */
+  recordChanges(changes: ReadonlyMap<string, Buffer | null>, who: HistoryAuthor): StoredVersion | null {
+    let version: StoredVersion | null = null;
+    this.safely(() => {
+      version = this.history.record(trackedOnly(new Map(changes), this.options.tracksDoc), who);
+      this.recorded(version);
+    });
+    return version;
   }
 
   /** Records db documents (paths without `db/`) as they are on disk now. */

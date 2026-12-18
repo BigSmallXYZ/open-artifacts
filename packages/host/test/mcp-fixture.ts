@@ -187,6 +187,16 @@ export async function makeMcpHost(
           thread.status = args.reopen ? 'open' : 'resolved';
           return { thread_id: thread.id, status: thread.status };
         }
+        case 'open-artifacts.history.list':
+          return { versions: [{ n: 2, first: clock.toISOString(), at: clock.toISOString(), author: { kind: 'agent', id: 'a', name: 'Agent' }, files: [{ path: 'project/board.json', op: 'edited' }], current: true }] };
+        case 'open-artifacts.history.read':
+          return { n: args.n, files: ((args.paths as string[] | undefined) ?? ['project/board.json']).map((path) => (path === 'project/board.json' ? { path, sha256: 'b'.repeat(64), size: 17, content: '{"title":"Then"}\n' } : { path, sha256: null })) };
+        case 'open-artifacts.history.start':
+          return { started: false };
+        case 'open-artifacts.history.record':
+          // A history that fails to record never fails the write.
+          if ((args.paths as string[]).includes('project/unrecorded.json')) throw new OpenArtifactsError('server_failed', 'The history is unwritable.', { status: 500 });
+          return { n: 3 };
         case 'open-artifacts.db.read': {
           const store = docs.get(id) ?? new Map();
           const path = String(args.path ?? '');

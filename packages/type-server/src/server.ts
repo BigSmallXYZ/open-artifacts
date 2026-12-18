@@ -91,6 +91,7 @@ import { TYPES, contentDirOf, historyTracksOf, isTypeName, type TypeName } from 
 import { motionUploadNext, motionUploadProblem } from './motion.ts';
 import { ARM_RESCAN_MS, DbHost, threadRequestText, toHttpError } from './db-host.ts';
 import { HISTORY_AGENT, HistoryHost, personOf } from './history-host.ts';
+import { isHistoryAction, runHistoryAction, type HistoryTarget } from './history-agent.ts';
 import { findChrome, snapshotPage, snapshotPreview, type SnapshotRequest } from './snapshot.ts';
 import { previewData } from './preview-data.ts';
 import { previewSlide } from './preview-slides.ts';
@@ -1973,6 +1974,16 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       return sendJson(res, 200, await preview(open, args));
     }
     const type = open?.type ?? (await detectType(root));
+    if (isHistoryAction(name)) {
+      if (!type || !hosted.has(type)) throw new HttpError(404, 'unknown_action', `No action ${name}: this server keeps no history of ${root}.`);
+      const target: HistoryTarget = { root, type, host: open?.history ?? null, ...(open ? { run: <T>(task: () => Promise<T>) => open.run(task) } : {}) };
+      try {
+        return sendJson(res, 200, await runHistoryAction(name, target, args));
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        throw toHttpError(error);
+      }
+    }
     if (!type || !hosted.has(type)) throw new HttpError(404, 'unknown_action', `No action ${name}: this type keeps no document store.`);
     if (name.startsWith('open-artifacts.comments.') && !TYPES[type].comments) throw new HttpError(404, 'unknown_action', `No action ${name}: this type has no comments.`);
     if (!name.startsWith('open-artifacts.comments.') && TYPES[type].store !== 'db') throw new HttpError(404, 'unknown_action', `No action ${name}: this type keeps no document store.`);

@@ -258,7 +258,8 @@ them, `Artifact {action: "share", url}` tells you how it is shared. Never turn i
 panel is the owner's (the deck's title and its thumbnail): leave the thumbnail as it is unless asked. The
 roles a link gives, and sharing on the local network from the command line: `reference/cli.md`, Sharing.
 
-The server keeps the deck's versions in `<root>/history/` (leave it): who changed which slide, and when. Asked to undo or go back, who
+The server keeps the deck's versions in `<root>/history/` (leave it): who changed which slide, and when.
+`Artifact {action: "history", url}` lists them, here or on a site, and `read` with `at: <n>` gives a file as one left it. Asked to undo or go back, who
 changed something, to archive the deck or to keep it in git: `reference/cli.md`.
 
 ## The references

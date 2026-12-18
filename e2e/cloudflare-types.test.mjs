@@ -433,6 +433,18 @@ describe('cloudflare: a person\'s own type on the product Worker under wrangler 
     await opened.close();
     const refused = await call('Artifact', { action: 'publish', type_url: 'open-artifacts://type/team-poll', title: 'Later' });
     assert.match(refused.text, /unpublished/, refused.text);
+    // An MCP publish is a version, listed by history and read back with at, on the Worker too (#190).
+    const design = JSON.parse((await call('Artifact', { action: 'publish', type_url: 'open-artifacts://type/design', title: 'Versions by MCP' })).text);
+    const board = '<!doctype html><p>Kept as a version</p>\n';
+    assert.equal((await call('Artifact', { action: 'publish', url: design.url, files: { 'project/Board.html': board } })).isError, false);
+    const history = JSON.parse((await call('Artifact', { action: 'history', url: design.url })).text);
+    const newest = history.versions?.[0];
+    assert.equal(newest?.author?.kind, 'agent', JSON.stringify(history));
+    assert.deepEqual(newest.files, [{ path: 'project/Board.html', op: 'added' }]);
+    const then = JSON.parse((await call('Artifact', { action: 'read', url: design.url, path: 'project/Board.html', at: newest.n })).text);
+    assert.equal(then.content, board, JSON.stringify(then));
+    const own = JSON.parse((await call('Artifact', { action: 'history', url: created.url })).text);
+    assert.equal(own.error?.code, 'unsupported', JSON.stringify(own));
 
     // 7. A second home with no remote: the type installs from the page's address, by the public package address.
     const home2 = tmpDir('cf-types-home2');
