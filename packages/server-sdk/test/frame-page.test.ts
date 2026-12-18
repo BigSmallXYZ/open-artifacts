@@ -225,6 +225,23 @@ describe('frame-host page mode', () => {
     assert.equal((await capCall(BARE, 'db', 'get', { path: 'a/b' })).error.code, 'not_granted');
   });
 
+  // 2026-12-18: a page that declared no `comments` had no comment mode at all, so it could not be commented on.
+  it("the shell's comment mode works on a page that declares no comments; the page's own calls still need it", async () => {
+    const s = await session(BARE);
+    assert.equal(s.grants.includes('comments'), false);
+    assert.equal(s.comments.available, true);
+    const shellCap = (method: string, arg: unknown) =>
+      shellApi(BARE, 'cap', { cap: 'comments', method, args: [arg], client: 'testclient01', brokerGen: s.brokerGen, shell: true });
+    const made = await shellCap('create', { anchor: { selector: 'body' }, label: 'Page', text: 'from comment mode' });
+    assert.equal(made.status, 200, made.text);
+    assert.ok(made.json.result?.threadId, made.text);
+    const listed = await shellCap('list', { all: true });
+    assert.deepEqual(listed.json.result.threads.map((t: { id: string }) => t.id), [made.json.result.threadId]);
+    assert.equal((await capCall(BARE, 'comments', 'create', { anchor: {}, text: 'from the page' })).error.code, 'not_granted');
+    assert.equal((await capCall(BARE, 'comments', 'list', {})).error.code, 'not_granted');
+    rmSync(join(bareRoot, 'comments.json'), { force: true });
+  });
+
   it('a changed marker rewires the site with the new set', async () => {
     const site = sites.get(bareRoot)!;
     const gen = (await session(BARE)).brokerGen;

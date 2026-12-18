@@ -672,7 +672,7 @@ type Any = any;
     }
     if (m.__frame_comments_request === true) return commentsRequest(m);
     if (m.__open_artifacts_comments_placed === true) {
-      if (session?.grants.includes('comments') && (m.registration === undefined || m.registration === comments.registration?.id)) onPlaced(m.map);
+      if (session?.comments?.available && (m.registration === undefined || m.registration === comments.registration?.id)) onPlaced(m.map);
       return;
     }
     if (m.__frame_escape === true) return onEscape();
@@ -793,7 +793,9 @@ type Any = any;
     }
     // Usage telemetry the type pages send on their own: nothing to report it to locally, so it is dropped quietly.
     if (capName === 'analytics') return reply({ result: null });
-    if (session && !session.grants.includes(capName) && !(capName in session.stubs)) {
+    // A click in comment mode on a page that declares no `comments` still opens the shell's composer.
+    const modeClick = capName === 'comments' && m.method === 'compose' && !!session?.comments?.available;
+    if (session && !modeClick && !session.grants.includes(capName) && !(capName in session.stubs)) {
       return reply({ error: { code: 'not_granted', message: `${capName}: ${UNDECLARED_MESSAGE}` } });
     }
     // A stubbed `sample` goes the usual way below, to its one error.

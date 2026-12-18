@@ -574,7 +574,9 @@ describe('page artifacts on the site', () => {
     const told = changed.length;
     await services.setCapabilities(page.id, { db: true }, LINK_AUTHOR);
     assert.equal(changed.length, told, 'the Link\'s own change is not sent back to it');
-    assert.equal((await sessionOf(page, user(ada), 'owner')).comments.available, false, 'the open core read the new declaration');
+    const after = await sessionOf(page, user(ada), 'owner');
+    assert.equal(after.grants.includes('comments'), false, 'the open core read the new declaration');
+    assert.equal(after.comments.available, true, "the shell's comment mode does not depend on the declaration");
   });
 
   it('limits the page roster to active named grants on visible ancestors and counts a different folder owner as editor', async () => {

@@ -332,6 +332,15 @@ export class FrameCore {
     });
   }
 
+  /**
+   * Whether a viewer gets the shell's own comment mode (click or Tab to an element, pins, the list): on a page, every
+   * viewer who may comment, whatever the page declares; on a type's page, where the type declares `comments`. The
+   * declaration still decides the page's own `comments` API ({@link grantsFor}).
+   */
+  commentsOpenTo(viewer: FrameViewer): boolean {
+    return viewer.canComment && (this.pageMode || this.grants.includes('comments'));
+  }
+
   /** Whether a viewer may read / write a db path (`segs`): the declared rules, else the defaults. */
   mayDb(viewer: FrameViewer, segs: readonly string[], action: 'read' | 'write'): boolean {
     return dbAllows(this.dbRules, viewer, segs, action);
@@ -869,7 +878,7 @@ export class FrameCore {
       ...(this.env.outsideLinks === false ? { outsideLinks: false as const } : {}),
       me: wireUser(viewer, this.scopes),
       canExport: viewer.level === 'owner' || viewer.canExport === true,
-      comments: { available: this.grantsFor(viewer).includes('comments'), count: viewer.canComment ? this.comments.openCount() : 0 },
+      comments: { available: this.commentsOpenTo(viewer), count: viewer.canComment ? this.comments.openCount() : 0 },
       agent: {
         available: FrameCore.reachesAgent(viewer) && !!this.env.daemon?.available,
         name: this.env.agentName ?? null,
@@ -1011,7 +1020,9 @@ export class FrameCore {
 
   async capability(cap: string, method: string, a: Args, client: string, viewer: FrameViewer, forShell = false): Promise<unknown> {
     if (this.stubs[cap]) throw new FrameError(this.stubs[cap]!, `${cap} is not available on this computer.`);
-    if (!this.grantsFor(viewer).includes(cap)) throw new FrameError('not_granted', `${cap}: ${UNDECLARED_MESSAGE}`);
+    // The shell's own comment UI works on every page; a page's own calls need the declaration.
+    const shellComments = forShell && cap === 'comments' && this.commentsOpenTo(viewer);
+    if (!shellComments && !this.grantsFor(viewer).includes(cap)) throw new FrameError('not_granted', `${cap}: ${UNDECLARED_MESSAGE}`);
     if (cap === 'sample') throw new FrameError('invalid_request', `sample calls are streamed: POST ${FRAME_SAMPLE_ROUTES.call}.`);
     if (cap === 'mcp') throw new FrameError('invalid_request', `mcp calls go through ${FRAME_MCP_ROUTES.call}.`);
     const path = (): string => String(a.path ?? '');

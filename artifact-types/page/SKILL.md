@@ -123,9 +123,10 @@ What each capability does here, and what does not work on this computer, is in
 
 - **Work here:** `db`, `artifact`, `assets`, `downloads`, `comments`, `user`, `room`, `permissions`, `network`,
   `sample` and `mcp`.
-- **Comments.** With `comments` declared, the viewer can click a target or reach page text with Tab and press Enter.
-  Keep ordinary page content accessible. For a canvas with its own coordinates, see `customAnchors` in
-  `artifact-type/reference/capabilities.md` for placing threads and drafts together.
+- **Comments.** Every page can be commented on, with or without a declaration: in comment mode the viewer clicks a
+  target, or reaches page text with Tab and presses Enter. Keep ordinary page content accessible. Declare `comments`
+  only when the page itself calls the comments API: its own comment buttons, sending to the agent from the page, or
+  a canvas with its own coordinates (`customAnchors` in `artifact-type/reference/capabilities.md`).
 - **Sharing** can change while a page is open. Handle a refused `downloads.save` and check
   `comments.canSendToAgent()` before offering to send. When the comment is already saved, retry with its thread ID alone.
 - **`sample`** asks one of the person's model sources to write (`await sample(prompt, { onText, signal })`,

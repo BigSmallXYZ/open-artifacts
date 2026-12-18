@@ -107,7 +107,8 @@ Messages are not stored; use `db` for anything that must last.
 ### `comments`: threads on the page
 
 Comment threads are kept in `<root>/comments.json`; the person writes them in the page, the agent answers with
-`ArtifactComments`.
+`ArtifactComments`. Comment mode, pins and the thread list work on every page without this capability. Declare it
+only for the page's own calls below.
 
 - `list()`, `create({ anchor, label, text })`, `reply(threadId, text)`, `resolve(threadId, resolved?)`,
   `delete(threadId, commentId?)`.

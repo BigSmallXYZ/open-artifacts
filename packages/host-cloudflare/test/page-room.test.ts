@@ -569,7 +569,9 @@ describe('page artifacts in an artifact\'s object', { skip: POSIX_ROOM }, () => 
     const saved = JSON.parse(Buffer.from(read!.bytes).toString('utf8')) as { type: string; capabilities: unknown };
     assert.equal(saved.type, 'page');
     assert.deepEqual(saved.capabilities, { db: true, identity: true });
-    assert.equal((await sessionOf(page, user(ada), 'owner')).comments.available, false, 'the open core read the new declaration');
+    const after = await sessionOf(page, user(ada), 'owner');
+    assert.equal(after.grants.includes('comments'), false, 'the open core read the new declaration');
+    assert.equal(after.comments.available, true, "the shell's comment mode does not depend on the declaration");
     await assert.rejects(room.setCapabilities({ big: 'x'.repeat(70 * 1024) }), (error: { code?: string }) => error.code === 'too_large');
     const boardRoom = (await objectOf(board, { '.artifact.json': JSON.stringify({ type: 'whiteboard', id: board.id }) })).room;
     assert.equal(await boardRoom.capabilities(), null);
