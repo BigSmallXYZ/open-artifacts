@@ -2,7 +2,7 @@
 
 [中文](page.zh-CN.md) · [All artifact types](../artifact-types.md)
 
-**Page** is a free HTML page: one complete document the agent writes itself, kept as `index.html` in the artifact's folder with any files it loads beside it. It opens as a live local page you use and comment on. Use it for small interactive things no other type fits: a widget or tool, a calculator, a mini game, an explainer page, a poll, checklist or sign-up sheet that remembers what people do on it.
+**Page** is a free HTML page: one complete document the agent writes itself, kept as `index.html` in the artifact's folder with any files it loads beside it. It opens as a live local page you use and comment on. Use it for small interactive things no other type fits: a widget or tool, a calculator, a mini game, an explainer page, a poll, checklist or sign-up sheet that remembers what people do on it. It also takes a web page you give by URL to translate, rebuild or keep a copy of.
 
 > **When NOT to use Page:** Don't use it for a slide deck ([Slides](slides.md)), a UI design or landing page to iterate on ([Design](design.md)), a dashboard from data ([Data](data.md)), a document ([Docs](docs.md)), a spreadsheet ([Sheets](sheets.md)) or an animated film ([Motion](motion.md)).
 
@@ -26,6 +26,22 @@
 ```
 
 Ask in plain words too ("make me a widget", "做个小游戏"): with no type word, the agent's quickstart picks `page` when nothing else fits.
+
+### Translate or rebuild a web page
+
+```text
+/open-artifacts page translate https://example.com/blog/post into Chinese, animations included
+/open-artifacts page keep a copy of https://example.com/pricing that works offline
+```
+
+The agent carries the page over rather than redrawing it: it opens the page in a browser, scrolls through it so every
+picture loads, and downloads the page's pictures, SVGs, fonts, stylesheets, video and scripts into the artifact's
+folder. Animations come over with the stylesheets; an interactive part keeps the original's markup and takes its
+numbers and timing from the original's scripts. Only what you asked for changes (the words, for a translation), and a
+line on the page names the original and links to it. When it has finished, the agent compares the copy with the
+original section by section and tells you what did not come over: words inside pictures, a part that needed the
+site's own server, or a file too big for a Cloudflare site (over 16 MB). The copy holds someone else's work: it is
+marked as a copy and never passes for the original site.
 
 ### Bring a page over from claude.ai
 
@@ -55,6 +71,7 @@ of claude.ai artifact is refused in the dialog, which says how to bring a Claude
 - **Type ID**: `page` (`type_url: "open-artifacts://type/page"`)
 - **Storage model**: the folder itself. `<root>/index.html` is the page; other files beside it are served by relative URL. `<root>/db/` holds the database (one JSON file per document), `<root>/_blobs/` uploads, `<root>/comments.json` comments. The declared capabilities are kept in the artifact's record and in `<root>/.artifact.json`.
 - **Runtime**: served by `frame-host` in page mode, on the artifact's own origin (`<id>.frame.localhost`). The type folder has no `index.html`; its manifest says `openArtifacts.style: "page"`.
+- **From a web page**: a URL to translate, rebuild or copy is carried over, never redrawn. The agent reads `artifact-type/reference/from-a-page.md` first: capture the rendered page and every file it loads, bring the pictures, SVGs, fonts, stylesheets and scripts into the folder, change only what was asked, name the source, compare with the original ([Translate or rebuild a web page](#translate-or-rebuild-a-web-page)).
 - **From claude.ai**: a link to a page shared publicly on claude.ai becomes a page artifact with `Artifact {action: "import", source: "https://claude.ai/artifact/<id>"}`, with no capabilities declared. When the result's `notes` say the page asks for capabilities, declare the ones it uses (`Artifact {action: "publish", url, capabilities: {…}}`); the notes also name any upload left out ([Bring a page over from claude.ai](#bring-a-page-over-from-claudeai)).
 
 ### Workflow & commands
@@ -142,13 +159,14 @@ Cloudflare host runs pages as the Node site does ([Page artifacts](../hosting-cl
 
 ### Design guidance
 
-The type ships three short guides in `artifact-type/reference/`, beside `capabilities.md`, that the agent reads when the page calls for them:
+The type ships four short guides in `artifact-type/reference/`, beside `capabilities.md`, that the agent reads when the page calls for them:
 
 | File | Covers |
 | --- | --- |
 | `design.md` | How much design a request wants (and checking the plan of a page with a point of view against generic looks), starting from the subject, tokens and both themes, type without remote fonts, layout down to phone width, the first frame and its loading, empty and cannot-save states, pages people operate (actions that need a click, `mailto:` and `tel:` links, forms, sideways carousels), motion, wording and the tics of generated prose, the looks a generated page falls into, library versions, changing an existing page. |
 | `diagrams.md` | When a figure is worth drawing, what to draw (the mechanism, the difference between options, labelled arrows), and how to hand-write it as inline SVG that follows the theme (Mermaid and DOT source is not rendered). |
 | `charts.md` | Whether it is a chart at all, the form for each job, one honest scale, marks, colour by job with a second signal beside colour, hover and accessibility, drawing without a remote library. |
+| `from-a-page.md` | A page made from an existing web page (a translation, a rebuild, a copy): capturing it as a browser renders it, listing every file it loads, bringing its pictures, SVGs, fonts, stylesheets and scripts into the folder, wiring a framework app's widgets with the original's own numbers, changing only what was asked, naming the source and comparing with the original. `design.md` does not apply to such a page. |
 
 You can ask for any of it by name ("make it less generic", "add a diagram of the flow", "chart the votes by day").
 

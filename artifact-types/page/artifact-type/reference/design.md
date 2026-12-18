@@ -2,7 +2,8 @@
 
 Read this before you write a page or restyle one. It covers what the person did not specify. Their own words come
 first, then a design system or existing styles in their project (a tokens or theme file, a component library, notes
-for agents), then what is below.
+for agents), then what is below. A page carried over from an existing web page (a translation, a rebuild, a copy)
+keeps the original's design: read `from-a-page.md` instead.
 
 A page here is a whole document you write, so nothing sets a look for you: no kit, no template, no default theme.
 Whatever you leave undecided shows as a browser default.

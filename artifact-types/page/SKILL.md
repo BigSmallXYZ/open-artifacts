@@ -6,7 +6,9 @@ description: >-
   keep a small shared database, store files people add, hand the viewer a file to save, know who is viewing and
   talk to other open views, through the runtime capabilities you declare with the capabilities argument of
   Artifact publish. Use for a small interactive thing no other type fits: a widget or tool, a calculator, a mini
-  game, an explainer page, a poll, checklist or sign-up sheet that remembers what people do on it. Not for a
+  game, an explainer page, a poll, checklist or sign-up sheet that remembers what people do on it. Use it too for a
+  web page the person gives by URL to translate, rebuild or keep a copy of, carried over with its own markup,
+  stylesheets, pictures, SVGs, fonts and scripts. Not for a
   slide deck, a design to iterate on, a dashboard from data, a document, a spreadsheet or a film: those have types
   of their own.
 ---
@@ -69,6 +71,23 @@ or folders.
    function, on a case you can check by hand. Then stop: no second picture, no scripts that poke at the page, no
    running again a check that passed. Tell the person in a line what you tried and what you could not; further
    polish is theirs to ask for.
+
+## From an existing web page
+
+When the person gives a URL (or a saved page) to translate, rebuild, keep a copy of or change in one part, the page
+is that page, carried over: read `artifact-type/reference/from-a-page.md` before you write anything. The short form:
+
+- Capture the page as a browser renders it (scrolled to the end, so lazy pictures load), and list every file it
+  loads.
+- Download its pictures, SVG files, fonts, stylesheets, media and scripts into the folder and point the page at the
+  copies. Inline SVG, `@keyframes` and the original's classes come over character for character.
+- Never redraw what the original shows: no CSS drawing for a photo, no hand-made chart for its SVG, no new palette,
+  no widget simulated from a screenshot. An interactive part keeps the original's markup and takes its numbers and
+  timing from the original's scripts.
+- Change only what was asked (the words, for a translation, `alt` and SVG text included), name the source in one
+  line, and compare the result with the original, section by section, before you hand it over.
+
+`Design it` below does not apply to such a page: the original's design is the design.
 
 ## Design it
 
@@ -251,4 +270,4 @@ must work without it. The board takes a change only right after the person click
   publishes it to (`open-artifacts publish`, the Share panel): there each viewer gets the level their role gives, and
   `db` rules decide who writes what. A site that does not run pages refuses it with `unsupported`: say so.
 - Never make a page that impersonates a real person or organization, or one that collects passwords or payment
-  details.
+  details. A copy of someone else's page stays marked as a copy, with its source named.

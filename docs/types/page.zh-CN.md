@@ -2,7 +2,7 @@
 
 [English](page.md) · [所有 Artifact 类型](../artifact-types.zh-CN.md)
 
-**Page** 是一张自由的 HTML 页面：Agent 自己写的一份完整文档，存成 Artifact 文件夹里的 `index.html`，它要加载的文件放在旁边。打开后是一张可以直接使用、也可以评论的本地实时页面。适合其他类型都不合适的小型交互内容：小部件或小工具、计算器、小游戏、解释页，以及能记住大家操作的投票、清单或报名表。
+**Page** 是一张自由的 HTML 页面：Agent 自己写的一份完整文档，存成 Artifact 文件夹里的 `index.html`，它要加载的文件放在旁边。打开后是一张可以直接使用、也可以评论的本地实时页面。适合其他类型都不合适的小型交互内容：小部件或小工具、计算器、小游戏、解释页，以及能记住大家操作的投票、清单或报名表。也可以把你给出网址的网页翻译、复刻或留一份副本。
 
 > **什么时候不用 Page：** 演示文稿用 [Slides](slides.zh-CN.md)，需要反复打磨的 UI 设计或落地页用 [Design](design.zh-CN.md)，基于数据的看板用 [Data](data.zh-CN.md)，文档用 [Docs](docs.zh-CN.md)，电子表格用 [Sheets](sheets.zh-CN.md)，动画短片用 [Motion](motion.zh-CN.md)。
 
@@ -26,6 +26,15 @@
 ```
 
 也可以直接用自然语言（"做个小工具""做个小游戏"）：不写类型词时，如果其他类型都不合适，Agent 的 quickstart 会推荐 `page`。
+
+### 翻译或复刻一张网页
+
+```text
+/open-artifacts page 把 https://example.com/blog/post 翻译成中文，动画也要
+/open-artifacts page 给 https://example.com/pricing 留一份离线也能看的副本
+```
+
+Agent 会把原网页搬过来，而不是照着截图重画：它在浏览器里打开网页，滚动到底让所有图片都加载出来，再把网页的图片、SVG、字体、样式表、视频和脚本下载到 Artifact 的文件夹里。动画随样式表一起过来；交互部件保留原网页的结构，数值和节奏取自原网页的脚本。只改你要求改的部分（翻译时就是文字），页面上会有一行注明原文并链接过去。做完后，Agent 会逐段对照原网页，告诉你哪些没能搬过来：图片里的文字、要靠原网站服务器才能运行的部分，或者超过 16 MB、Cloudflare 站点放不下的文件。副本里是别人的作品：它始终标明是副本，不会冒充原网站。
 
 ### 把 claude.ai 上的网页搬过来
 
@@ -52,6 +61,7 @@ open-artifacts import https://claude.ai/artifact/<id> --folder ./quiz      # 放
 - **类型 ID**：`page`（`type_url: "open-artifacts://type/page"`）
 - **存储方式**：文件夹本身。`<root>/index.html` 是页面，旁边的其他文件按相对地址提供。`<root>/db/` 是数据库（每个文档一个 JSON 文件），`<root>/_blobs/` 是上传的文件，`<root>/comments.json` 是评论。声明的能力保存在 Artifact 记录和 `<root>/.artifact.json` 里。
 - **运行方式**：由 `frame-host` 以页面模式提供，每个 Artifact 有自己的源（`<id>.frame.localhost`）。类型文件夹里没有 `index.html`，清单中写的是 `openArtifacts.style: "page"`。
+- **来自网页**：要翻译、复刻或保存副本的网址一律搬原物，不重画。Agent 先读 `artifact-type/reference/from-a-page.md`：抓取浏览器渲染后的页面和它加载的每个文件，把图片、SVG、字体、样式表和脚本放进文件夹，只改要求改的部分，注明来源，再和原网页对照（见[翻译或复刻一张网页](#翻译或复刻一张网页)）。
 - **来自 claude.ai**：claude.ai 上公开分享的网页，用 `Artifact {action: "import", source: "https://claude.ai/artifact/<id>"}` 就能变成一个 page 作品，不声明任何能力。结果的 `notes` 说网页要用能力时，声明它用到的那些（`Artifact {action: "publish", url, capabilities: {…}}`）；有素材没搬过来时，`notes` 也会写明（见[把 claude.ai 上的网页搬过来](#把-claudeai-上的网页搬过来)）。
 
 ### 工作流与命令
@@ -133,13 +143,14 @@ Page 没有独立的类型 CLI：页面需要守护进程来提供。
 
 ### 设计指引
 
-类型在 `artifact-type/reference/` 里（和 `capabilities.md` 放在一起）带了三份简短的指引，智能体在页面需要时读取：
+类型在 `artifact-type/reference/` 里（和 `capabilities.md` 放在一起）带了四份简短的指引，智能体在页面需要时读取：
 
 | 文件 | 内容 |
 | --- | --- |
 | `design.md` | 这个请求需要多少设计（有鲜明风格的页面先拿方案对照常见套路检查一遍）、从主题出发、token 和明暗两套主题、不依赖远程字体的字体方案、一直到手机宽度的布局、首屏以及加载中、空、无法保存三种状态、供人操作的页面（要点击才能调用的接口、`mailto:` 和 `tel:` 链接、表单、横向滑动的轮播）、动效、文案和生成文字的腔调、生成页面常见的几种套路、库的版本、修改已有页面。 |
 | `diagrams.md` | 什么时候值得画图、画什么（机制、方案之间的差别、带说明的箭头），以及怎样手写跟随主题的内联 SVG（Mermaid 和 DOT 源码不会被渲染）。 |
 | `charts.md` | 到底要不要用图表、每种目的对应的形式、统一且诚实的刻度、图形标记、按用途配色并在颜色之外再给一个信号、悬停与无障碍、不依赖远程库的画法。 |
+| `from-a-page.md` | 从已有网页做出的页面（翻译、复刻、副本）：按浏览器渲染后的样子抓取、列出它加载的每个文件、把图片、SVG、字体、样式表和脚本放进文件夹、用原网页自己的数值给框架应用的部件接上交互、只改要求改的部分、注明来源、和原网页对照。这类页面不用 `design.md`。 |
 
 这些都可以直接点名要求（“别那么模板化”“加一张流程图”“按天画出投票数”）。
 

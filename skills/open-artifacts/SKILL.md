@@ -57,6 +57,8 @@ Decide this before you make anything. When the person typed `/open-artifacts <ty
     requests to cut video, animate with keyframes or record narration for the film → `motion`
   - a small interactive page that is none of the above: a widget or tool, a calculator, a mini game, an explainer
     page, a poll or checklist that remembers what people do on it: one HTML page you write → `page`;
+  - a web page they give by URL to translate, rebuild or keep a copy of → `page`, carried over with its own
+    pictures, SVGs, fonts, stylesheets and scripts, never redrawn;
   - a brand or design system recorded for use in other artifacts (colors, type, spacing, components) →
     `design-system`. The person's existing design systems are artifacts of that type: when
     they say "use our brand" or name one, find it with `Artifact {action: "list", type: "design-system", scope: "all"}`
