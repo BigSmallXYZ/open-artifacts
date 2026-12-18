@@ -197,7 +197,7 @@ export class CameraFloor implements Floor {
   fit() {
     return this;
   }
-  ledge(a: number, b: number, h: number) {
+  ledge(a: number, b: number, h: number): { ground: CameraFloor; x0: number; x1: number; h: number } {
     return { ground: this, x0: units * Math.min(a, b), x1: units * Math.max(a, b), h: units * h };
   }
   // Placement tracks run in local pixels. The outer SVG group projects the entire track, including attachments.

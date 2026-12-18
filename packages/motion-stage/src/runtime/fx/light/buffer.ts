@@ -51,7 +51,7 @@ export function paintKey(tool: string, name: string, width: number, height: numb
   return [tool, name, `${size}x${aspect}`, ...params, brushColor].join('|');
 }
 
-interface Painting extends HTMLCanvasElement {
+export interface Painting extends HTMLCanvasElement {
   still?: boolean;
   box?: readonly [width: number, height: number, scale: number];
 }
