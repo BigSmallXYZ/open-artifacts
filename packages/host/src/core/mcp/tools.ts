@@ -156,7 +156,7 @@ export const REMOTE_NOTE = [
   '- You have no folder for an artifact. Write its files with Artifact {action: "publish", url, files: {"<path in root>": "<text>"}} and read them with Artifact {action: "read", url, path}; where the instructions say to write files into root, do that.',
   '- Artifact {action: "open"} cannot show the page here: it returns view_url. Once the artifact is filled and checked, give the person view_url; in an app that shows cards, ShowArtifact {url} shows it with an Open button.',
   '- People comment on the page. Their comments and requests reach you in the messages of your next call about that artifact, or from ArtifactComments {action: "wait"}; read them with ArtifactComments {action: "read", url}, handle them and reply.',
-  `- The server takes no pictures: Artifact {action: "call", url, name: "snapshot"} returns a read-only address of the page that works for ${SNAPSHOT_TOKEN_TTL_SECONDS / 60} minutes. To see your work, open it with your browser tool if you have one; if not, run check and read the files instead.`,
+  `- The server takes no pictures: Artifact {action: "call", url, name: "snapshot"} returns a read-only address of the page that works for ${SNAPSHOT_TOKEN_TTL_SECONDS / 60} minutes (with args: {at: n}, of the page as version n left it). To see your work, open it with your browser tool if you have one; if not, run check and read the files instead.`,
   '- Artifact {action: "import"} (a copy link, or a claude.ai link) is not available here: a copy is made with Open Artifacts on the computer of the person who wants it.',
   '- When creating an artifact, omit library_folder to use the default folder the person chose on this site, including its sharing. Use library_folder: "top" when they ask for the top level.',
   '- Library folders here are the site\'s. Artifact {action: "list", scope: "folders"} lists the person\'s, and Artifact {action: "move", url, library_folder} files one of their own artifacts in one (or "top"). A move into or out of a folder shared with others changes who can open the artifact: it is refused here, and the person does it with Move to on the site. You do not make, rename, delete or share folders here.',
@@ -168,13 +168,14 @@ export const REMOTE_NOTE = [
  */
 export const SNAPSHOT_LINK_ACTION: McpTypeAction = {
   name: 'snapshot',
-  title: 'A short-lived, read-only address of the page, to open with your own browser tool and look at your work (the server takes no pictures)',
+  title: 'A short-lived, read-only address of the page (or of the page as a version left it), to open with your own browser tool and look at your work (the server takes no pictures)',
   effect: 'read',
   schema: {
     type: 'object',
     properties: {
       width: { type: 'integer', description: 'Window width to open it at, 320 to 3840 pixels (default 1440).' },
       height: { type: 'integer', description: 'Window height to open it at, 240 to 2160 pixels (default 900).' },
+      at: { type: 'integer', description: 'A version number, as Artifact {action: "history"} lists them: the page as that version left it.' },
     },
     additionalProperties: false,
   },
@@ -1348,13 +1349,19 @@ export class HostTools {
     };
     const width = size(args.width, 320, 3840, 1440);
     const height = size(args.height, 240, 2160, 900);
+    const at = args.at;
+    if (at !== undefined) {
+      if (typeof at !== 'number' || !Number.isInteger(at) || at < 1) throw invalid('snapshot: at is a version number, as history lists them.', 'Artifact {action: "history", url} lists the versions.');
+      // The version is kept (else not_found, with the versions kept), and the type keeps its versions here.
+      await this.#historyCall(artifact, HISTORY_ACTIONS.read, { n: at });
+    }
     const { config, catalog } = this.#ctx;
     const ttl = Math.min(this.#config.snapshotTtlSeconds ?? SNAPSHOT_TOKEN_TTL_SECONDS, SNAPSHOT_TOKEN_TTL_SECONDS);
-    const claims = snapshotTokenClaims({ artifact: artifact.id, principal: this.#agent, grantsVersion: artifact.grantsVersion, epoch: await catalog.siteEpoch(), now: this.#ctx.now(), ttlSeconds: ttl });
+    const claims = snapshotTokenClaims({ artifact: artifact.id, principal: this.#agent, grantsVersion: artifact.grantsVersion, epoch: await catalog.siteEpoch(), now: this.#ctx.now(), ttlSeconds: ttl, ...(at !== undefined ? { at } : {}) });
     const token = await signPageToken(claims, config.signingKeys);
     const pageUrl = new URL(`${artifact.type}/${encodeURIComponent(token)}/`, `${contentOriginOf(config, artifact.id)}/`).href;
     const expiresAt = new Date(claims.exp * 1000).toISOString();
-    await catalog.appendAudit({ actorKind: 'agent', actorId: this.#agent.id, artifactId: artifact.id, action: 'mcp.snapshot_link', detail: { via: 'mcp', expiresAt } });
+    await catalog.appendAudit({ actorKind: 'agent', actorId: this.#agent.id, artifactId: artifact.id, action: 'mcp.snapshot_link', detail: { via: 'mcp', expiresAt, ...(at !== undefined ? { at } : {}) } });
     return {
       url: artifactUrl(artifact.id),
       page_url: pageUrl,
@@ -1362,8 +1369,9 @@ export class HostTools {
       expires_in: ttl,
       width,
       height,
+      ...(at !== undefined ? { version: at } : {}),
       read_only: true,
-      next: `Open page_url with your browser tool, in a window of ${width} × ${height}, to look at the artifact as a viewer sees it. If you have no browser tool, you cannot see it from here: run Artifact {action: "call", url, name: "check"} and read the files with Artifact {action: "read", url} instead.`,
+      next: `Open page_url with your browser tool, in a window of ${width} × ${height}, to look at the artifact as a viewer sees it${at !== undefined ? `, as version ${at} left it (later changes do not show)` : ''}. If you have no browser tool, you cannot see it from here: run Artifact {action: "call", url, name: "check"} and read the files with Artifact {action: "read", url} instead.`,
       note: `page_url is read-only (nothing you do on that page is saved, and nobody sees you there) and stops working at expires_at; call snapshot again for a new one. Do not give it to the person: give them view_url (${this.#viewUrl(artifact.id)}).`,
     };
   }

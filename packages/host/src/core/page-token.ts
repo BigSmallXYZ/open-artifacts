@@ -6,7 +6,7 @@
  * the viewer is and their role, and signs that for one artifact.
  *
  * Format: `v1.<base64url(JSON payload)>.<base64url(HMAC-SHA256 of "v1.<payload>")>`,
- * payload `{a, p, k, n, r, gv, ep, exp}` and, on a snapshot token, `s: 1` (see {@link PageTokenClaims}).
+ * payload `{a, p, k, n, r, gv, ep, exp}` and, on a snapshot token, `s: 1` and, of a version, `v` (see {@link PageTokenClaims}).
  *
  * A snapshot token is the read-only page address a remote agent gets from `Artifact {action: "call", name:
  * "snapshot"}` over MCP, to open with its own browser tool: role at most `viewer`, a short life
@@ -59,6 +59,8 @@ export interface PageTokenClaims {
   exp: number;
   /** `1` on a snapshot token (read-only, standalone page, no grace after `exp`); absent otherwise. */
   s?: 1;
+  /** On a snapshot token: the version its page shows (the artifact as that version left it); absent: as it is now. */
+  v?: number;
 }
 
 /** What a request with a page token is: the page document, the WebSocket handshake, or an `_api/*` / sub-resource call. */
@@ -67,7 +69,7 @@ export type PageTokenUse = 'document' | 'socket' | 'api';
 /** Signs claims into a token with the first key. */
 export async function signPageToken(claims: PageTokenClaims, keys: readonly string[]): Promise<string> {
   // A fixed key order keeps tokens stable for equal claims.
-  const ordered: PageTokenClaims = { a: claims.a, p: claims.p, k: claims.k, n: claims.n, r: claims.r, gv: claims.gv, ep: claims.ep, exp: claims.exp, ...(claims.s === 1 ? { s: 1 as const } : {}) };
+  const ordered: PageTokenClaims = { a: claims.a, p: claims.p, k: claims.k, n: claims.n, r: claims.r, gv: claims.gv, ep: claims.ep, exp: claims.exp, ...(claims.s === 1 ? { s: 1 as const } : {}), ...(claims.s === 1 && claims.v !== undefined ? { v: claims.v } : {}) };
   const head = `${VERSION}.${base64urlEncode(new TextEncoder().encode(JSON.stringify(ordered)))}`;
   return `${head}.${await hmacSign(head, keys)}`;
 }
@@ -96,9 +98,14 @@ function claimsOf(value: unknown): PageTokenClaims | null {
   if (typeof v.k !== 'string' || !KINDS.has(v.k) || typeof v.r !== 'string' || !ROLES.has(v.r)) return null;
   if (!Number.isInteger(v.gv) || !Number.isInteger(v.ep) || !Number.isInteger(v.exp)) return null;
   if (v.s !== undefined && v.s !== 1) return null;
-  // A snapshot token never carries more than `viewer`.
+  // A snapshot token never carries more than `viewer`; only a snapshot names a version.
   if (v.s === 1 && v.r !== 'viewer') return null;
-  return { a: v.a, p: v.p, k: v.k as PageTokenClaims['k'], n: v.n, r: v.r as ArtifactRole, gv: v.gv as number, ep: v.ep as number, exp: v.exp as number, ...(v.s === 1 ? { s: 1 as const } : {}) };
+  if (v.v !== undefined && (v.s !== 1 || !Number.isInteger(v.v) || (v.v as number) < 1)) return null;
+  return {
+    a: v.a, p: v.p, k: v.k as PageTokenClaims['k'], n: v.n, r: v.r as ArtifactRole, gv: v.gv as number, ep: v.ep as number, exp: v.exp as number,
+    ...(v.s === 1 ? { s: 1 as const } : {}),
+    ...(v.v !== undefined ? { v: v.v as number } : {}),
+  };
 }
 
 /** Why a verified token is refused for this request. */
@@ -151,11 +158,11 @@ export function pageTokenClaims(input: { artifact: string; principal: Principal;
 
 /**
  * Claims for a snapshot token: the principal's read-only page of an artifact (role `viewer` whatever theirs is),
- * expiring `ttlSeconds` (default {@link SNAPSHOT_TOKEN_TTL_SECONDS}) from `now`.
+ * expiring `ttlSeconds` (default {@link SNAPSHOT_TOKEN_TTL_SECONDS}) from `now`; `at`: of that version.
  */
-export function snapshotTokenClaims(input: { artifact: string; principal: Principal; grantsVersion: number; epoch: number; now: Date; ttlSeconds?: number }): PageTokenClaims {
+export function snapshotTokenClaims(input: { artifact: string; principal: Principal; grantsVersion: number; epoch: number; now: Date; ttlSeconds?: number; at?: number }): PageTokenClaims {
   const ttl = input.ttlSeconds ?? SNAPSHOT_TOKEN_TTL_SECONDS;
-  return { ...pageTokenClaims({ ...input, role: 'viewer' }), exp: Math.floor(input.now.getTime() / 1000) + ttl, s: 1 };
+  return { ...pageTokenClaims({ ...input, role: 'viewer' }), exp: Math.floor(input.now.getTime() / 1000) + ttl, s: 1, ...(input.at !== undefined ? { v: input.at } : {}) };
 }
 
 // ---------------------------------------------------------------------------

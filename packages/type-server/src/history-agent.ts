@@ -13,7 +13,8 @@
  * A doc and a Sheet keep their own versions, so these actions refuse them.
  */
 
-import { readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { HISTORY_ACTIONS } from '@openartifactsai/protocol';
 import type { HistoryAuthor, HistoryVersion } from '@openartifactsai/runtime/capabilities';
 import { DB_DIR, DbStore } from '@openartifactsai/server-sdk/db';
@@ -22,7 +23,6 @@ import { History, textOf } from './history.ts';
 import { catchUpHistory, docBytes, isTrackedPath, versionView, type DocFilter, type HistoryHost } from './history-host.ts';
 import { ArtifactStore, PROJECT_DIR } from './store.ts';
 import { TYPES, historyTracksOf, type TypeName } from './types.ts';
-
 
 /** Whether `name` is one of the history's reserved actions ({@link HISTORY_ACTIONS}). */
 export const isHistoryAction = (name: string): boolean => name.startsWith('open-artifacts.history.');
@@ -128,6 +128,55 @@ function authorOf(raw: unknown): HistoryAuthor {
   const id = typeof given.id === 'string' && given.id ? given.id.slice(0, 200) : 'agent';
   const name = typeof given.name === 'string' && given.name.trim() ? given.name.trim().slice(0, 200) : 'Agent';
   return { kind: 'agent', id, name };
+}
+
+/** Version `n` of the artifact at `root`, checked: refused for a type that keeps its own versions, `not_found` when not kept. */
+export function keptVersion(root: string, type: TypeName, n: unknown): number {
+  refuseOwnVersions(type);
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) {
+    throw new HttpError(400, 'invalid_argument', 'at: a version number, as the history lists them.', { fix: 'Artifact {action: "history", url} lists the versions.' });
+  }
+  const history = new History(root);
+  if (!history.version(n)) throw noSuchVersion(history, n);
+  return n;
+}
+
+/** Top-level entries of an artifact folder a copy at a version leaves out: the history, the agent's channel, uploads (read from the folder itself). */
+const NOT_COPIED = new Set(['history', '_agent', '_blobs']);
+
+/**
+ * Writes into the empty folder `dir` the artifact at `root` as version `n` left it, for a page to show read-only: what the
+ * history keeps (page files, documents) as that version holds it, and the rest of the folder as it is now (links are not
+ * followed). Assumes {@link keptVersion} passed. A file whose content the history no longer keeps is left out.
+ */
+export async function writeVersionCopy(root: string, type: TypeName, n: number, dir: string): Promise<void> {
+  const tracks = historyTracksOf(type);
+  const copy = async (from: string, to: string, top: boolean): Promise<void> => {
+    await mkdir(to, { recursive: true });
+    for (const entry of await readdir(from, { withFileTypes: true })) {
+      if (top && NOT_COPIED.has(entry.name)) continue;
+      if (entry.isDirectory()) await copy(join(from, entry.name), join(to, entry.name), false);
+      else if (entry.isFile()) await writeFile(join(to, entry.name), await readFile(join(from, entry.name)));
+    }
+  };
+  await copy(root, dir, true);
+  // What the history keeps comes from version n alone: today's page files and documents go first.
+  const store = new ArtifactStore(dir);
+  for (const path of Object.keys(await store.list())) await rm(join(dir, ...path.split('/')), { force: true });
+  const db = new DbStore(dir);
+  if (TYPES[type].store === 'db') for (const { path } of db.listAll()) if (isTrackedPath(`${DB_DIR}/${path}`, tracks)) db.delete(path);
+  const history = new History(root);
+  for (const [path, sha] of history.stateAt(n) ?? []) {
+    const bytes = history.read(sha);
+    if (!bytes) continue;
+    if (path.startsWith(`${DB_DIR}/`)) {
+      db.set(path.slice(DB_DIR.length + 1), JSON.parse(bytes.toString('utf8')));
+      continue;
+    }
+    const file = join(dir, ...path.split('/'));
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, bytes);
+  }
 }
 
 /** Answers one of {@link HISTORY_ACTIONS}. */

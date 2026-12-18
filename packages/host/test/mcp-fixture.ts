@@ -219,6 +219,7 @@ export async function makeMcpHost(
         case 'open-artifacts.history.list':
           return { versions: [{ n: 2, first: clock.toISOString(), at: clock.toISOString(), author: { kind: 'agent', id: 'a', name: 'Agent' }, files: [{ path: 'project/board.json', op: 'edited' }], current: true }] };
         case 'open-artifacts.history.read':
+          if (args.n === 999) throw new OpenArtifactsError('not_found', 'There is no version 999: the versions kept are 1 to 2.', { status: 404, fix: 'Artifact {action: "history", url} lists the versions kept.' });
           return { n: args.n, files: ((args.paths as string[] | undefined) ?? ['project/board.json']).map((path) => (path === 'project/board.json' ? { path, sha256: 'b'.repeat(64), size: 17, content: '{"title":"Then"}\n' } : { path, sha256: null })) };
         case 'open-artifacts.history.start':
           return { started: false };

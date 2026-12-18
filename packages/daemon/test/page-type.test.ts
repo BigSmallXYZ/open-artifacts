@@ -250,3 +250,13 @@ test('a library title survives a rewrite of the same HTML until its title actual
   await write(html);
   assert.equal(daemon.store.require(url).title, 'Old & new');
 });
+
+// A snapshot with `at` drew the page as it is now, as if it were that version (#191): a page keeps no versions.
+test('a page refuses a snapshot at a version, and any argument snapshot does not take', async () => {
+  const { url, root } = await createPage('No versions');
+  writeFileSync(join(root, 'index.html'), '<title>No versions</title><p>Now</p>');
+  for (const args of [{ at: 1 }, { tab: 'x' }]) {
+    const refused = await tool('Artifact', { action: 'call', url, name: 'snapshot', args });
+    assert.equal((refused.error as { code: string } | undefined)?.code, 'invalid_argument', JSON.stringify(refused));
+  }
+});

@@ -778,4 +778,7 @@ test('MCP: history lists the versions and read at gives a file as a version left
   const missing = await call({ action: 'read', url, path: 'project/Board.html', at: 9999 });
   assert.equal((missing.error as { code: string }).code, 'not_found');
   assert.match(String((missing.error as { fix?: string }).fix), /history/);
+  // A snapshot of a version not kept is refused before any picture (#191).
+  const snapshot = await call({ action: 'call', url, name: 'snapshot', args: { at: 9999 } });
+  assert.equal((snapshot.error as { code: string }).code, 'not_found', JSON.stringify(snapshot));
 });

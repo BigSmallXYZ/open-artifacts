@@ -427,7 +427,7 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
       if (artifact.trashedAt !== null) return null;
       rememberSettings(artifact);
       if (claims.s === 1) {
-        return { title: artifact.title, type: artifact.type, viewer: { id: claims.p, name: claims.n, role: 'viewer' }, snapshot: { until: claims.exp * 1000 } };
+        return { title: artifact.title, type: artifact.type, viewer: { id: claims.p, name: claims.n, role: 'viewer' }, snapshot: { until: claims.exp * 1000, ...(claims.v !== undefined ? { at: claims.v } : {}) } };
       }
       const person = principal.kind === 'agent' ? principal.user : principal;
       const viewer: Viewer =

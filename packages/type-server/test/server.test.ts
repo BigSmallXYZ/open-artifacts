@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import type { IncomingHttpHeaders } from 'node:http';
-import fs, { mkdtemp, mkdir, readFile, rename, stat, writeFile, rm } from 'node:fs/promises';
+import fs, { mkdtemp, mkdir, readFile, readdir, rename, stat, writeFile, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { createTypeServer, LOCAL_DESIGN_MAX_UPLOAD, pending, sha256, uploadLimitOf, type TypeServer } from '../src/index.ts';
 import { findChrome } from '../src/snapshot.ts';
+import { History } from '../src/history.ts';
+import { catchUpHistory } from '../src/history-host.ts';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
 
 /** Reads SSE frames from a stream until `predicate` matches one. */
@@ -515,6 +517,39 @@ describe('type server', () => {
     assert.equal(png.readUInt32BE(16), 800, 'as wide as asked');
     assert.match(shot.note, /Look at it/);
     assert.equal(await readFile(join(root, '_agent', 'view-context.json'), 'utf8'), context, "the snapshot page did not overwrite the person's view context");
+  });
+
+  // A snapshot showed the page as it is now, whatever was approved before (#191).
+  it('snapshot at a version: a copy as it left the files, taken and removed, the folder untouched', async () => {
+    const call = (args: Record<string, unknown>): Promise<Response> =>
+      fetch(new URL('/__open-artifacts/actions/snapshot', page), {
+        method: 'POST',
+        headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ id: 'x', root, args }),
+      });
+    const file = join(root, 'project', 'A.dc.html');
+    const history = new History(root);
+    await writeFile(file, '<x-dc>approved</x-dc>');
+    const n = (await catchUpHistory(history, root, false))!.n;
+    await writeFile(file, '<x-dc>changed later</x-dc>');
+    await catchUpHistory(history, root, false);
+    for (const [at, status, code] of [[n + 1000, 404, 'not_found'], [0, 400, 'invalid_argument'], ['1', 400, 'invalid_argument']] as const) {
+      const refused = await call({ at });
+      assert.equal(refused.status, status, String(at));
+      assert.equal(((await refused.json()) as { code: string }).code, code);
+    }
+
+    if (!findChrome()) return; // no browser here: the rest needs one
+    const copies = async (): Promise<string[]> => (await readdir(tmpdir())).filter((name) => name.startsWith('open-artifacts-version-'));
+    const before = await copies();
+    const res = await call({ at: n, width: 800, height: 600 });
+    const shot = (await res.json()) as { image: string; version: number; note: string };
+    assert.equal(res.status, 200, JSON.stringify(shot));
+    assert.equal(shot.version, n);
+    assert.match(shot.note, new RegExp(`as version ${n} left it`));
+    assert.deepEqual([...(await readFile(shot.image)).subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], 'a PNG');
+    assert.equal(await readFile(file, 'utf8'), '<x-dc>changed later</x-dc>', 'the folder is as it was');
+    assert.deepEqual((await copies()).filter((name) => !before.includes(name)), [], 'the copy is gone once the picture is taken');
   });
 
   it('sandboxes raw artifact HTML', async () => {

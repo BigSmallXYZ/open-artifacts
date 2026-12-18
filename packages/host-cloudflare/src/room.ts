@@ -105,7 +105,7 @@ export interface RoomHost {
     request: Request,
     /** `at`: a socket resumed after an eviction, let in at that time, ms (its token's expiry is read then). */
     options?: { at?: number },
-  ): Promise<{ title: string; type: string; viewer: Viewer; principal?: PrincipalRef; snapshot?: { until: number } } | null>;
+  ): Promise<{ title: string; type: string; viewer: Viewer; principal?: PrincipalRef; snapshot?: { until: number; at?: number } } | null>;
   /**
    * Whether the artifact may be opened without a page (a `/_blob/<id>` request with no page Referer): its title, or
    * null when it may not (unknown here, or in the trash). Without it the folder alone decides.

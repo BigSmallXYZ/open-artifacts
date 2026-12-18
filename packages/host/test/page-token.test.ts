@@ -105,6 +105,14 @@ test('a snapshot token is a viewer for five minutes, marked `s`, with no api gra
   };
   assert.equal(await verifyPageToken(await forge({ ...snap, r: 'editor' }), KEYS), null);
   assert.equal(await verifyPageToken(await forge({ ...snap, s: 2 }), KEYS), null);
+  // Of a version (#191): `v` last, kept through signing; only a snapshot names one, and only a version number.
+  const ofVersion = snapshotTokenClaims({ artifact: ID, principal: agent, grantsVersion: 3, epoch: 1, now: NOW, at: 4 });
+  const versioned = await signPageToken(ofVersion, KEYS);
+  assert.deepEqual(Object.keys(JSON.parse(new TextDecoder().decode(base64urlDecode(versioned.split('.')[1]!)!))), ['a', 'p', 'k', 'n', 'r', 'gv', 'ep', 'exp', 's', 'v']);
+  assert.equal((await verifyPageToken(versioned, KEYS))?.v, 4);
+  assert.equal((await verifyPageToken(await signPageToken({ ...claims, v: 4 }, KEYS), KEYS))?.v, undefined, 'a person\'s page is never of a version');
+  assert.equal(await verifyPageToken(await forge({ ...claims, v: 4 }), KEYS), null);
+  for (const v of [0, 1.5, '4']) assert.equal(await verifyPageToken(await forge({ ...snap, v }), KEYS), null, JSON.stringify(v));
   // No grace: an api call stops at exp like the page.
   const at = (seconds: number): Date => new Date(snap.exp * 1000 + seconds * 1000);
   for (const use of ['document', 'socket', 'api'] as const) {

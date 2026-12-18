@@ -27,7 +27,7 @@ writes a note on it. `Artifact {action: "read", url, path | paths, at: n}` answe
 the shape `read` answers them now, with their `sha256`; without a path, the files that version held. A version no
 longer kept is `not_found`. A viewer may do both. Docs and Sheets keep their versions their own way (a doc's
 `call read` with `payload.kind: "history"`), and a page keeps none: there both answer `unsupported`. On a site, each
-`publish` through the remote MCP is a version of its own, authored by the connected agent.
+`publish` through the remote MCP is a version of its own, authored by the connected agent. `Artifact {action: "call", url, name: "snapshot", args: {at: n}}` shows the page as version `n` left it: on this computer a PNG, on a site a short-lived read-only page address (`version` in the answer, and in the address's signed token). That page is a copy of the files of that version and of the rest of the folder as it is now, and later edits do not reach it. A page, a doc and a Sheet refuse `at`.
 
 The local daemon offers `ShowArtifact` to clients that declare MCP Apps (`io.modelcontextprotocol/ui`).
 If the client lists `mimeTypes`, include `text/html;profile=mcp-app`. A native-tools adapter

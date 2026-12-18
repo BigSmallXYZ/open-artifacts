@@ -49,6 +49,8 @@ export const snapshotAction: ServerAction = {
       height: { type: 'integer', description: 'Viewport height in pixels, 240 to 2160 (default 900).' },
       scheme: { type: 'string', enum: ['light', 'dark'], description: 'The colour scheme the page is drawn in (prefers-color-scheme), light (default) or dark.' },
     },
+    // A page keeps no versions: an `at` (or any other argument) is refused, not drawn as the page is now.
+    additionalProperties: false,
   },
   run: async (artifact, args) => {
     const size = (value: unknown, min: number, max: number, fallback: number): number => {

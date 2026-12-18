@@ -10,6 +10,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -210,6 +211,51 @@ describe('remote MCP on a Node host, end to end', () => {
     assert.equal((bad.error as { code: string }).code, 'invalid_argument');
   });
 
+  // A snapshot showed the page as it is now: edits made after an approval showed in the pictures of it (#191).
+  it('serves a snapshot address of a version as that version left the files, and the live page as it is', async () => {
+    const created = textOf(await client.callTool('Artifact', { action: 'publish', type_url: 'open-artifacts://type/design', title: 'Approved boards' }));
+    const url = String(created.url);
+    const root = host.rooms.rootOf(url.replace('open-artifacts://artifact/', ''));
+    const approved = '<!doctype html><p>Approved</p>\n';
+    const later = '<!doctype html><p>Changed after the approval</p>\n';
+    const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+    assert.ok(!textOf(await client.callTool('Artifact', { action: 'publish', url, files: { 'project/Board.html': approved } })).error);
+    const n = (textOf(await client.callTool('Artifact', { action: 'history', url })).versions as Array<{ n: number }>)[0]!.n;
+    new History(root).setNote(n, 'Approved');
+    assert.ok(!textOf(await client.callTool('Artifact', { action: 'publish', url, files: { 'project/Board.html': later, 'project/Extra.html': later } })).error);
+
+    /** A page's file listing, asked on its content host. */
+    const listing = (page: string): Promise<{ status: number; files: Record<string, { sha256: string }> }> =>
+      new Promise((done, fail) => {
+        const target = new URL('_api/files', page);
+        const req = request({ host: '127.0.0.1', port: Number(new URL(app).port), path: target.pathname, headers: { host: target.host } }, (res) => {
+          let body = '';
+          res.on('data', (chunk) => (body += chunk));
+          res.on('end', () => done({ status: res.statusCode ?? 0, files: res.statusCode === 200 ? (JSON.parse(body) as { files: Record<string, { sha256: string }> }).files : {} }));
+        });
+        req.on('error', fail);
+        req.end();
+      });
+
+    const then = textOf(await client.callTool('Artifact', { action: 'call', url, name: 'snapshot', args: { at: n } }));
+    assert.ok(!then.error, JSON.stringify(then));
+    assert.equal(then.version, n);
+    const atApproval = await listing(String(then.page_url));
+    assert.equal(atApproval.status, 200);
+    assert.equal(atApproval.files['project/Board.html']?.sha256, sha(approved));
+    assert.equal(atApproval.files['project/Extra.html'], undefined, 'a file added later is not there');
+    // The live artifact is untouched by the copy: a snapshot now shows the later files, and so does the folder.
+    const now = textOf(await client.callTool('Artifact', { action: 'call', url, name: 'snapshot' }));
+    const current = await listing(String(now.page_url));
+    assert.equal(current.files['project/Board.html']?.sha256, sha(later));
+    assert.ok(current.files['project/Extra.html']);
+    assert.equal(await readFile(join(root, 'project', 'Board.html'), 'utf8'), later);
+    // The version's address again, after the live page: still the version (the same copy).
+    assert.equal((await listing(String(then.page_url))).files['project/Board.html']?.sha256, sha(approved));
+    const gone = textOf(await client.callTool('Artifact', { action: 'call', url, name: 'snapshot', args: { at: 9999 } }));
+    assert.equal((gone.error as { code: string }).code, 'not_found');
+  });
+
   it('says a doc keeps its versions its own way', async () => {
     const created = textOf(await client.callTool('Artifact', { action: 'publish', type_url: 'open-artifacts://type/docs', title: 'Notes' }));
     const url = String(created.url);
@@ -218,5 +264,8 @@ describe('remote MCP on a Node host, end to end', () => {
     assert.match(String((listed.error as { fix?: string }).fix), /kind: "history"/);
     const read = textOf(await client.callTool('Artifact', { action: 'read', url, at: 1 }));
     assert.equal((read.error as { code: string }).code, 'unsupported');
+    const snapshot = textOf(await client.callTool('Artifact', { action: 'call', url, name: 'snapshot', args: { at: 1 } }));
+    assert.equal((snapshot.error as { code: string }).code, 'unsupported');
+    assert.match(String((snapshot.error as { fix?: string }).fix), /kind: "history"/);
   });
 });

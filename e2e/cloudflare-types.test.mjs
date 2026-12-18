@@ -23,6 +23,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch } from './lib/browser.mjs';
@@ -445,6 +446,27 @@ describe('cloudflare: a person\'s own type on the product Worker under wrangler 
     assert.equal(then.content, board, JSON.stringify(then));
     const own = JSON.parse((await call('Artifact', { action: 'history', url: created.url })).text);
     assert.equal(own.error?.code, 'unsupported', JSON.stringify(own));
+    // A snapshot of a version serves the files as it left them, on the Worker too (#191): the oldest version is the
+    // files as created, before the board (a newer one by the same agent stays open to its next writes).
+    assert.equal((await call('Artifact', { action: 'publish', url: design.url, files: { 'project/Board.html': '<!doctype html><p>Later</p>\n' } })).isError, false);
+    const filesOf = pageUrl => new Promise((done, fail) => {
+      const target = new URL('_api/files', pageUrl);
+      const req = httpRequest({ host: '127.0.0.1', port: ctx.port, path: target.pathname, headers: { host: target.host } }, res => {
+        let body = '';
+        res.on('data', chunk => (body += chunk));
+        res.on('end', () => done({ status: res.statusCode, body }));
+      });
+      req.on('error', fail);
+      req.end();
+    });
+    const oldest = history.versions.at(-1).n;
+    const shot = JSON.parse((await call('Artifact', { action: 'call', url: design.url, name: 'snapshot', args: { at: oldest } })).text);
+    assert.equal(shot.version, oldest, JSON.stringify(shot));
+    const asCreated = await filesOf(shot.page_url);
+    assert.equal(asCreated.status, 200, `${asCreated.body}\n${wrangler()}`);
+    assert.equal(JSON.parse(asCreated.body).files['project/Board.html'], undefined, asCreated.body);
+    const live = await filesOf(JSON.parse((await call('Artifact', { action: 'call', url: design.url, name: 'snapshot' })).text).page_url);
+    assert.equal(JSON.parse(live.body).files['project/Board.html']?.sha256, createHash('sha256').update('<!doctype html><p>Later</p>\n').digest('hex'));
 
     // 7. A second home with no remote: the type installs from the page's address, by the public package address.
     const home2 = tmpDir('cf-types-home2');

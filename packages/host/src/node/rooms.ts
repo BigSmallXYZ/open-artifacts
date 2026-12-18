@@ -264,7 +264,7 @@ export async function createRooms(options: RoomsOptions): Promise<HostRooms> {
         // A snapshot: read-only whatever the person may do, and nobody among the page's people (no principal tag, no
         // kind), so it is neither listed as connected nor kept across a sharing change (it reconnects and is checked).
         const until = claims.exp * 1000;
-        return { id, root, title: artifact.title, viewer: { id: claims.p, name: claims.n, role: 'viewer' }, snapshot: { until } };
+        return { id, root, title: artifact.title, viewer: { id: claims.p, name: claims.n, role: 'viewer' }, snapshot: { until, ...(claims.v !== undefined ? { at: claims.v } : {}) } };
       }
       const person = principal.kind === 'agent' ? principal.user : principal;
       const viewer: TaggedViewer =

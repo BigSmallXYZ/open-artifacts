@@ -407,6 +407,44 @@ describe('MCP tools', () => {
     assert.equal((scoped.error as { code: string }).code, 'not_granted', 'a token without artifacts.read gets no page');
   });
 
+  // A snapshot could only show the page as it is now: edits made after an approval showed in the pictures (#191).
+  it('hands out a snapshot address of a version, whose token names it and cannot be changed to another', async () => {
+    const row = await host.artifact(ada);
+    const url = `open-artifacts://artifact/${row.id}`;
+    const read = await host.tool(adaToken, 'Artifact', { action: 'read', url });
+    const schema = (read.actions as Array<{ name: string; schema?: { properties?: Record<string, unknown> } }>).find((a) => a.name === 'snapshot')?.schema;
+    assert.ok(schema?.properties?.at, 'snapshot lists at');
+    const before = host.actions.length;
+    const snap = await host.tool(adaToken, 'Artifact', { action: 'call', url, name: 'snapshot', args: { at: 2 } });
+    assert.ok(!snap.error, JSON.stringify(snap));
+    assert.equal(snap.version, 2);
+    assert.match(String(snap.next), /as version 2 left it/);
+    assert.deepEqual(host.actions.slice(before).map((a) => [a.name, a.args]), [['open-artifacts.history.read', { n: 2 }]], 'the version is checked before an address is made');
+    const [, , token] = new URL(String(snap.page_url)).pathname.split('/');
+    const claims = await verifyPageToken(token!, host.config.signingKeys);
+    assert.equal(claims?.v, 2);
+    assert.equal(claims?.s, 1);
+    const audit = (await host.catalog.listAudit({ artifactId: row.id })).filter((a) => a.action === 'mcp.snapshot_link').at(-1);
+    assert.equal((audit?.detail as { at?: number }).at, 2);
+    // Another version written into the token breaks its signature.
+    const [head, payload, signature] = token!.split('.');
+    const changed = JSON.parse(Buffer.from(payload!, 'base64url').toString('utf8'));
+    changed.v = 1;
+    assert.equal(await verifyPageToken(`${head}.${Buffer.from(JSON.stringify(changed)).toString('base64url')}.${signature}`, host.config.signingKeys), null);
+    // Without at, no version in the token.
+    const now = await host.tool(adaToken, 'Artifact', { action: 'call', url, name: 'snapshot' });
+    assert.equal(now.version, undefined);
+    assert.equal((await verifyPageToken(new URL(String(now.page_url)).pathname.split('/')[2]!, host.config.signingKeys))?.v, undefined);
+    // A version not kept, and an at that is no version number.
+    const gone = await host.tool(adaToken, 'Artifact', { action: 'call', url, name: 'snapshot', args: { at: 999 } });
+    assert.equal((gone.error as { code: string }).code, 'not_found');
+    assert.match(String((gone.error as { fix?: string }).fix), /history/);
+    for (const at of [0, 1.5, '2']) {
+      const bad = await host.tool(adaToken, 'Artifact', { action: 'call', url, name: 'snapshot', args: { at } });
+      assert.equal((bad.error as { code: string }).code, 'invalid_argument', JSON.stringify(at));
+    }
+  });
+
   it('opens as a view_url, shows a card, reports sharing read-only, and has no adopt', async () => {
     const row = await host.artifact(ada);
     const url = `open-artifacts://artifact/${row.id}`;

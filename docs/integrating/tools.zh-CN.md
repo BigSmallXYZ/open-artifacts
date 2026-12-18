@@ -23,7 +23,7 @@ daemon 有三个工具。用 `tools()`（`tools.list`）拿到它们的定义；
 30 秒、跨度到了五分钟，或有人在这一版上写了 note。`Artifact {action: "read", url, path | paths, at: n}` 返回第 `n`
 版留下的文件，形状和现在的 `read` 一样，带 `sha256`；不带路径时列出那一版的文件。不再保留的版本返回 `not_found`。
 viewer 两个都能用。Docs 和 Sheets 自己管版本（doc 用 `call read` 加 `payload.kind: "history"`），page 没有版本历史：
-这几类都返回 `unsupported`。在站点上，经远程 MCP 的每次 `publish` 都单独记一版，作者是连接的 agent。
+这几类都返回 `unsupported`。在站点上，经远程 MCP 的每次 `publish` 都单独记一版，作者是连接的 agent。`Artifact {action: "call", url, name: "snapshot", args: {at: n}}` 显示第 `n` 版留下的页面：本机给一张 PNG，站点上给一个短时有效的只读页面地址（回答里有 `version`，地址的签名令牌里也带着版本号）。这个页面用的是那一版的文件，加上文件夹里其余的东西（按现在的样子）的一份副本，之后的编辑不会出现在里面。page、doc 和 Sheet 不接受 `at`。
 
 本机 daemon 会向声明支持 MCP Apps（`io.modelcontextprotocol/ui`）的客户端提供 `ShowArtifact`。
 若客户端列出 `mimeTypes`，请包含 `text/html;profile=mcp-app`。原生工具适配器[自己显示页面](embedding.zh-CN.md)。
