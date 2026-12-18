@@ -59,6 +59,7 @@ export function pageView(a: Partial<ArtifactView>, harness: string): PageArtifac
     viewUrl: a.view_url ?? '',
     folderId: typeof a.folderId === 'string' && a.folderId ? a.folderId : null,
     ...(isRole(a.role) ? { role: a.role } : {}),
+    ...(a.designDefault && (a.designDefault.you || a.designDefault.site) ? { designDefault: { ...(a.designDefault.you ? { you: true } : {}), ...(a.designDefault.site ? { site: true } : {}) } } : {}),
   };
 }
 

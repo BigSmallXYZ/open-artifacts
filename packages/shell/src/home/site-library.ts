@@ -80,6 +80,7 @@ export function siteApi(options: SiteApiOptions): PageApi {
     // To the trash: Undo (and Trash) brings it back.
     remove: async (id) => deleteAnswer(await post<{ deleted?: string; folderKept?: string }>(LIBRARY_ROUTES.delete, { id }), id),
     restore: async (trash) => siteArtifact(await post<ArtifactView>(LIBRARY_ROUTES.restore, { id: trash })),
+    designDefault: async (id, on) => void (await post(LIBRARY_ROUTES.designSystemsDefault, { id, level: 'you', on })),
     saveThumbnail: async () => null,
     thumbnailUrl: (id, version, scheme) => routeUrl(LIBRARY_ROUTES.thumbnail, { id, v: version, ...(scheme ? { scheme } : {}) }),
     ...(options.folders

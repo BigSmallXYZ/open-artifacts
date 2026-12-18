@@ -30,6 +30,7 @@
  * A copy that left something out keeps the dialog open, saying what, until the person opens the copy.
  */
 import { type CSSProperties, Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { DESIGN_SYSTEM_TYPE, folderChainIds, folderDesignSystemChoices } from '@openartifactsai/protocol';
 import type { PageArtifact, PageFolder, TypeTile } from '../library/routes.ts';
 import { usePageEnv, useSessionTitle } from '../env.tsx';
 import { countByType, DATES, isFiltered, NO_FILTERS, NO_PROJECT, projectChoices, projectName, sharedOn, sharingSites, SHARINGS, siteLabel, SORTS, visibleArtifacts, type Filters, type ProjectChoice } from '../filters.ts';
@@ -264,6 +265,7 @@ function ActionsMenu({
   onExtra,
   move,
   inFolder,
+  designDefault,
 }: {
   anchor: HTMLElement;
   artifact: PageArtifact;
@@ -279,6 +281,8 @@ function ActionsMenu({
    * of the shares of its folder and those above (or putting it back).
    */
   inFolder?: { home: 'set' | 'unset' | null; onHome(): void; shares: Array<{ key: string; label: string; excluded: boolean; run(): void }> };
+  /** A design system, where the host keeps a default of the person's own: Make my default, or Remove as my default. */
+  designDefault?: { on: boolean; run(): void };
 }) {
   const [open, setOpen] = useState<string | null>(null);
   // What the person's role does not allow is left out, and so are its keys (a site's library; on this computer's own
@@ -332,6 +336,12 @@ function ActionsMenu({
           <span className="oa-menu-label">{share.label}</span>
         </button>
       ))}
+      {designDefault && (
+        <button type="button" className="oa-menu-item" role="menuitem" data-testid={designDefault.on ? 'design-default-remove' : 'design-default-make'} onMouseEnter={() => setOpen(null)} onClick={designDefault.run}>
+          <Icon d={ICON.pin} />
+          <span className="oa-menu-label">{t(designDefault.on ? 'designDefault.remove' : 'designDefault.make')}</span>
+        </button>
+      )}
       {extra.map((action) => (
         <button key={action.id} type="button" className="oa-menu-item" role="menuitem" data-action={action.id} onMouseEnter={() => setOpen(null)} onClick={() => onExtra?.(action)}>
           <Icon d={action.icon ?? ''} />
@@ -443,13 +453,28 @@ function RenameDialog({ artifact, t, onClose, onSave, returnFocus }: { artifact:
 }
 
 /** Asks before an artifact is deleted. Cancel has the keyboard (the dialog's first control), so a repeated Enter does not delete. */
-function DeleteDialog({ artifact, t, onClose, onDelete, returnFocus }: { artifact: PageArtifact; t: Translate; onClose(): void; onDelete(): void; returnFocus: HTMLElement | null }) {
+function DeleteDialog({ artifact, t, onClose, onDelete, returnFocus, systemOf = [] }: {
+  artifact: PageArtifact;
+  t: Translate;
+  onClose(): void;
+  onDelete(): void;
+  returnFocus: HTMLElement | null;
+  /** A design system: the folders (their names) that chose it as theirs. */
+  systemOf?: readonly string[];
+}) {
   const title = t('delete.title', { title: artifact.title });
+  // A design system that is a default says whose: the person's own, the site's, the folders'.
+  const defaults = [
+    artifact.designDefault?.you ? t('delete.defaultYou') : null,
+    artifact.designDefault?.site ? t('delete.defaultSite') : null,
+    systemOf.length ? t('delete.defaultFolders', { folders: systemOf.join(', ') }) : null,
+  ].filter((line): line is string => line !== null);
   return (
     <Dialog label={title} onClose={onClose} returnFocus={returnFocus}>
       <h2>{title}</h2>
       <p>{t('delete.moves')}</p>
       {artifact.webShare && <p data-webshare="">{t('delete.webShared', { url: artifact.webShare.url, manage: artifact.webShare.manage })}</p>}
+      {defaults.length > 0 && <p data-design-default="">{defaults.join(' ')}</p>}
       <div className="oa-dialog-actions">
         <button type="button" className="oa-btn" onClick={onClose}>
           {t('dialog.cancel')}
@@ -935,8 +960,10 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const {
     reload, watchEvents, watchThumbnails, setFilters, setQuery, setLayout, openDialog, closeDialog, open, create, pin, rename, copyLink, share, remove,
     openFolder, openFolderDialog, closeFolderDialog, createFolder, renameFolder, pinFolder, removeFolder, move, copyFolderLink, shareFolder, confirmMove, cancelMove,
-    describeFolder, setFolderHome, setFolderFollow, setExcluded, folderFromProject,
+    describeFolder, setFolderHome, setFolderFollow, setFolderDesignSystem, setDesignDefault, setExcluded, folderFromProject,
   } = usePage((s) => s);
+  /** The design systems a folder may name: those filed in it or a folder above it. */
+  const designSystemsFor = (folder: PageFolder): PageArtifact[] => folderDesignSystemChoices(artifacts, folderChainIds(index.byId, folder.id));
   // The card of the tile the pointer rests on, and the timer that shows or hides it.
   const [peek, setPeek] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -1588,6 +1615,17 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           onClose={closePopup}
           extra={cardActions}
           {...(inFolderActs(actionsFor) ? { inFolder: inFolderActs(actionsFor)! } : {})}
+          {...(api.designDefault && actionsFor.type === DESIGN_SYSTEM_TYPE
+            ? {
+                designDefault: {
+                  on: !!actionsFor.designDefault?.you,
+                  run: () => {
+                    setPopup(null);
+                    void setDesignDefault(actionsFor, !actionsFor.designDefault?.you);
+                  },
+                },
+              }
+            : {})}
           {...(hasFolders
             ? {
                 move: {
@@ -1648,6 +1686,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
       {dialog?.kind === 'delete' && dialogFor && (
         <DeleteDialog
           artifact={dialogFor}
+          systemOf={dialogFor.type === DESIGN_SYSTEM_TYPE ? folders.filter((f) => f.designSystem?.id === dialogFor.id && f.designSystem.from === f.id).map((f) => folderLabel(f, t)) : []}
           t={t}
           onClose={closeDialog}
           returnFocus={dialogAnchor.current}
@@ -1673,6 +1712,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           share={folderShare}
           local={localFolders}
           onFollow={(follow) => void setFolderFollow(folderFor, follow)}
+          designSystems={{ choices: designSystemsFor(folderFor), byId: index.byId, onPick: (system) => void setFolderDesignSystem(folderFor, system) }}
           onClose={closePopup}
           act={(what: FolderAct) => {
             setPopup(null);

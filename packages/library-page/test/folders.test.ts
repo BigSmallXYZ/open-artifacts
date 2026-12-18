@@ -185,7 +185,10 @@ function fakeStore(options: { folders?: Partial<FolderApi> | null; artifacts?: P
       folderRecords = [...folderRecords, made];
       return made;
     },
-    update: async (id, patch) => ({ ...folderRecords.find((f) => f.id === id)!, ...patch }),
+    update: async (id, { designSystem, ...patch }) => {
+      const { designSystem: _, ...folder } = { ...folderRecords.find((f) => f.id === id)!, ...patch };
+      return designSystem ? { ...folder, designSystem: { id: designSystem, title: designSystem, from: id } } : folder;
+    },
     remove: async () => {},
     move: async (...args) => {
       calls.push(args);
@@ -368,3 +371,73 @@ describe('a menu and the folder on screen', () => {
     assert.equal(popupOn(null, null), null);
   });
 });
+
+describe('the store and default design systems', () => {
+  it("a folder's design system goes to the folder route and the list is read again", async () => {
+    const top = fold('fld_a000000000', 'Product');
+    const system = art('art_ds', { type: 'design-system', title: 'Brand', folderId: top.id });
+    const sent: unknown[] = [];
+    const { store } = fakeStore({
+      list: [top],
+      artifacts: [system],
+      folders: {
+        update: async (id, patch) => {
+          sent.push(patch);
+          return { ...top, ...(patch.designSystem ? { designSystem: { id: patch.designSystem, title: 'Brand', from: id } } : {}) };
+        },
+      },
+    });
+    await store.getState().reload();
+    await store.getState().setFolderDesignSystem(store.getState().folders[0]!, system);
+    assert.deepEqual(sent, [{ designSystem: 'art_ds' }]);
+    assert.deepEqual(store.getState().folders[0]!.designSystem, { id: 'art_ds', title: 'Brand', from: top.id });
+    // The one it already has: nothing sent.
+    await store.getState().setFolderDesignSystem({ ...top, designSystem: { id: 'art_ds', title: 'Brand', from: top.id } }, system);
+    assert.equal(sent.length, 1);
+  });
+
+  it('Make my default marks one design system the person\u2019s own, and only one', async () => {
+    const one = art('art_one', { type: 'design-system', designDefault: { you: true, site: true } });
+    const two = art('art_two', { type: 'design-system' });
+    const { store } = fakeStore({ artifacts: [one, two] });
+    const calls: unknown[][] = [];
+    await store.getState().reload();
+    const api = { designDefault: async (...args: unknown[]) => void calls.push(args) };
+    const withApi = createPageStoreWith(api, [one, two]);
+    await withApi.getState().reload();
+    await withApi.getState().setDesignDefault(two, true);
+    assert.deepEqual(calls, [['art_two', true]]);
+    const byId = new Map(withApi.getState().artifacts.map((a) => [a.id, a.designDefault]));
+    assert.deepEqual(byId.get('art_one'), { site: true });
+    assert.deepEqual(byId.get('art_two'), { you: true });
+    // Without the route, nothing changes.
+    await store.getState().setDesignDefault(two, true);
+    assert.equal(store.getState().artifacts.find((a) => a.id === 'art_two')!.designDefault, undefined);
+  });
+});
+
+/** A store over routes that answer only the list and `designDefault`. */
+function createPageStoreWith(extra: Pick<PageApi, 'designDefault'>, artifacts: PageArtifact[]) {
+  const api: PageApi = {
+    list: async () => ({ artifacts, types: [] }),
+    open: async (id) => ({ url: `/a/${id}`, sessionId: '', title: '' }),
+    preview: async () => null,
+    update: async (id) => artifacts.find((a) => a.id === id)!,
+    remove: async () => ({ trash: '', path: '' }),
+    restore: async () => artifacts[0]!,
+    saveThumbnail: async () => null,
+    thumbnailUrl: () => '',
+    events: () => null,
+    ...extra,
+  };
+  const host: PageHost = {
+    canCreate: () => true,
+    create: () => {},
+    away: () => false,
+    pendingWindow: () => null,
+    show: async () => ({ sessionGone: false }),
+    copy: async () => {},
+    visible: () => true,
+  };
+  return createPageStore({ api, host, t, eventDelayMs: 0 });
+}

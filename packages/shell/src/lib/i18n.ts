@@ -493,6 +493,11 @@ const EN = {
   ownedBy: 'Owned by {name}',
   yourRole: 'Your role: {role}',
   onlyOwnerShares: 'Only the owner can change who has access.',
+  siteDesignDefault: 'Default design system',
+  siteDesignDefaultSwitch: 'The site\'s default design system',
+  siteDesignDefaultOn: 'This is the default design system on {site}.',
+  siteDesignDefaultAbout: 'New artifacts on {site} start from the default design system unless people pick another. Site admins choose it.',
+  siteDesignDefaultNotEveryone: 'Only a design system everyone on {site} can open can be the default. Duplicate it, share the copy with everyone on {site}, and make the copy the default.',
   emptyBodyCloud: 'Nothing of {type} has been written yet. An agent writes it: say what it should be, then send it this.',
   noArtifactsCloud: 'No artifacts yet. Publish one from an agent with the Artifact tool, or ask someone to share one with you.',
 
@@ -1532,6 +1537,11 @@ const ZH: Partial<Record<MessageKey, string>> = {
   ownedBy: '所有者：{name}',
   yourRole: '你的角色：{role}',
   onlyOwnerShares: '只有所有者能更改谁可以访问。',
+  siteDesignDefault: '默认设计系统',
+  siteDesignDefaultSwitch: '作为站点的默认设计系统',
+  siteDesignDefaultOn: '这是 {site} 的默认设计系统。',
+  siteDesignDefaultAbout: '{site} 上的新作品从默认设计系统开始，除非有人另选。默认设计系统由站点管理员选定。',
+  siteDesignDefaultNotEveryone: '只有 {site} 上每个人都能打开的设计系统才能作为默认。复制一份，把副本分享给 {site} 上的所有人，再把副本设为默认。',
   emptyBodyCloud: '还没有写入任何 {type} 内容。由 Agent 来写：先说说要做什么，再把下面这段发给它。',
   noArtifactsCloud: '还没有作品。让 Agent 用 Artifact 工具发布一个，或者请别人分享给你。',
 

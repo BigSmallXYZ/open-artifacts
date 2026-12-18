@@ -50,6 +50,8 @@ import {
   type TypesSettingResponse,
   type ThumbnailPickRequest,
   type ThumbnailViewRequest,
+  type DesignSystemDefaultRequest,
+  type DesignSystemDefaultResponse,
   type UpdateArtifactRequest,
   type UsageSummaryResponse,
   type WebShareAccountView,
@@ -157,6 +159,8 @@ export interface LibraryApi {
   share(id: string): Promise<ShareView>;
   /** `POST artifact.share`: changes sharing and answers the new state. */
   setShare(request: ShareRequest): Promise<ShareView>;
+  /** `POST design-systems.default`: makes a design system a default (the person's own, or a site admin's for the site). */
+  setDesignDefault(request: DesignSystemDefaultRequest): Promise<DesignSystemDefaultResponse>;
   /** `POST artifacts.create` (`blank: true`: it comes back with its type's starting files, not empty). */
   create(request: CreateArtifactRequest): Promise<ArtifactView>;
   /** `POST artifacts.blank`: an empty artifact's type server writes its starting files. */
@@ -421,6 +425,7 @@ export function createLibraryApi(options: LibraryApiOptions = {}): LibraryApi {
     typesSites: (remote) => call<unknown>(LIBRARY_ROUTES.typesSites, remote ? { query: { remote } } : {}),
     share: (id) => call<ShareView>(LIBRARY_ROUTES.share, { query: { id } }),
     setShare: (request) => call<ShareView>(LIBRARY_ROUTES.share, { body: request }),
+    setDesignDefault: (request) => call<DesignSystemDefaultResponse>(LIBRARY_ROUTES.designSystemsDefault, { body: request }),
     create: (request) => call<ArtifactView>(LIBRARY_ROUTES.create, { body: request }),
     blank: (id) => call<ArtifactView>(LIBRARY_ROUTES.blank, { body: { id } }),
     update: (request) => call<ArtifactView>(LIBRARY_ROUTES.update, { body: request }),

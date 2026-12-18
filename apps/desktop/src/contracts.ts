@@ -257,6 +257,8 @@ export interface DesktopBridge {
      * claude.ai, from its link, with the daemon's `notes` when it left something out; a failure carries the daemon's code.
      */
     importLink(url: string): Promise<Reply<ImportedArtifact>>;
+    /** Makes a design system the person's own default, or (`on: false`) stops it being theirs. */
+    designDefault(id: string, on: boolean): Promise<Reply<null>>;
     /** A new artifact of `type`, filed in the library folder `folderId` when given (the folder the page shows). */
     create(type: string, title?: string, folderId?: string | null): Promise<Reply<{ id: string; title: string }>>;
     /**
@@ -347,6 +349,7 @@ export interface DesktopIpc {
   'library:remove': DesktopBridge['library']['remove'];
   'library:restore': DesktopBridge['library']['restore'];
   'library:import-link': DesktopBridge['library']['importLink'];
+  'library:design-default': DesktopBridge['library']['designDefault'];
   'library:create': (request: { type: string; title?: string; folderId?: string }) => ReturnType<DesktopBridge['library']['create']>;
   'library:folders': DesktopBridge['library']['folders']['list'];
   'library:folders.create': DesktopBridge['library']['folders']['create'];

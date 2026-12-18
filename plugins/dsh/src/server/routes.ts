@@ -210,6 +210,12 @@ export function registerRoutes(routes: RouteRegistry, options: RouteOptions = {}
     return json(pageView(await api<ArtifactView>(LIBRARY_ROUTES.restore, { body: { id: param(request, 'trash') } })));
   });
 
+  route(PATHS.designDefault, ['POST'], async (request) => {
+    const input = (await request.json().catch(() => null)) as { on?: unknown } | null;
+    await api<object>(LIBRARY_ROUTES.designSystemsDefault, { body: { id: param(request, 'id'), level: 'you', on: input?.on === true } });
+    return json({ ok: true });
+  });
+
   // Import from link: the link alone goes on, and the daemon checks it. Its `notes` (what the copy left out) come back.
   route(PATHS.importLink, ['POST'], async (request) => {
     const input = (await request.json().catch(() => null)) as { url?: unknown } | null;
@@ -229,7 +235,7 @@ export function registerRoutes(routes: RouteRegistry, options: RouteOptions = {}
   );
 
   route(PATHS.foldersUpdate, ['POST'], async (request) =>
-    json(folderOf(await api<{ folder?: FolderView }>(LIBRARY_ROUTES.foldersUpdate, { body: pick(await body(request), ['id', 'name', 'pinned', 'description', 'home', 'follow', 'etag']) }))),
+    json(folderOf(await api<{ folder?: FolderView }>(LIBRARY_ROUTES.foldersUpdate, { body: pick(await body(request), ['id', 'name', 'pinned', 'description', 'home', 'follow', 'designSystem', 'etag']) }))),
   );
 
   route(PATHS.foldersDelete, ['POST'], async (request) => json(await api<object>(LIBRARY_ROUTES.foldersDelete, { body: pick(await body(request), ['id', 'etag', 'contents']) })));

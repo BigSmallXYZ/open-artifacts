@@ -40,6 +40,11 @@ export interface PageApi {
    * cards, no Folder in the New menu, no Move to, and every artifact listed as before.
    */
   folders?: FolderApi;
+  /**
+   * Makes a design system the person's own default (`on`) or stops it being theirs (the `design-systems.default`
+   * route, `level: 'you'`). Without it the page offers neither on a design system's menu.
+   */
+  designDefault?(id: string, on: boolean): Promise<void>;
 }
 
 /**
@@ -98,6 +103,8 @@ export interface FolderPatch {
   description?: string;
   home?: string | null;
   follow?: FolderFollow;
+  /** The design system new designs and decks in it (and in the folders inside it) start from; `null`: none of its own. */
+  designSystem?: string | null;
 }
 
 /** One settings call: its query (a GET's search parameters) and its JSON body (a POST's). */

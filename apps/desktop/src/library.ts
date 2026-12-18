@@ -242,16 +242,17 @@ export function folderSourceArg(value: unknown): FolderSource {
   throw new LibraryError('not a folder source');
 }
 
-/** The fields a folder's `update` may change (name, pinned, description, home page, follow), checked; a throw for anything else. */
+/** The fields a folder's `update` may change (name, pinned, description, home page, follow, design system), checked; a throw for anything else. */
 export function folderPatchArg(value: unknown) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new LibraryError('not a change');
-  const out: { name?: string; pinned?: boolean; description?: string; home?: string | null; follow?: FolderFollow } = {};
+  const out: { name?: string; pinned?: boolean; description?: string; home?: string | null; follow?: FolderFollow; designSystem?: string | null } = {};
   for (const [key, field] of Object.entries(objectOf(value))) {
     if (key === 'name') out.name = folderNameArg(field);
     else if (key === 'pinned' && typeof field === 'boolean') out.pinned = field;
     else if (key === 'description') out.description = folderDescriptionArg(field);
     else if (key === 'home') out.home = field === null ? null : idArg(field);
     else if (key === 'follow') out.follow = folderFollowArg(field);
+    else if (key === 'designSystem') out.designSystem = field === null ? null : idArg(field);
     else throw new LibraryError(`cannot change ${key}`);
   }
   if (!Object.keys(out).length) throw new LibraryError('nothing to change');
@@ -500,6 +501,11 @@ export function libraryClient({ state, fetchImpl = fetch }: { state: () => { url
      * or a page shared on claude.ai, from its link (checked by `linkArg` first), made where the daemon puts new ones (`artifacts.import` with its `url`); with
      * the daemon's `notes` when the copy left something out. A failure carries the daemon's code.
      */
+    /** Makes a design system the person's own default, or stops it being theirs (`design-systems.default`). */
+    async designDefault(id: string, on: boolean) {
+      await call(LIBRARY_ROUTES.designSystemsDefault, { body: { id, level: 'you', on } });
+      return null;
+    },
     async importLink(url: string) {
       const made = await call(LIBRARY_ROUTES.import, { body: { url } });
       if (typeof made?.id !== 'string' || !made.id) throw new LibraryError('the daemon imported no artifact');

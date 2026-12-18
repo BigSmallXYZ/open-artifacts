@@ -397,7 +397,7 @@ export type FolderAct = 'pin' | 'rename' | 'describe' | 'move' | 'share' | 'copy
  * artifacts (a folder of a project or a session, on this computer), delete. What the folder's `can` does not allow is
  * left out ({@link folderActs}); pinning is the person's own, always there.
  */
-export function FolderMenu({ anchor, folder, t, pinToSidebar, links, share, local = false, onClose, act, onFollow }: {
+export function FolderMenu({ anchor, folder, t, pinToSidebar, links, share, local = false, onClose, act, onFollow, designSystems }: {
   anchor: HTMLElement;
   folder: PageFolder;
   t: Translate;
@@ -410,8 +410,17 @@ export function FolderMenu({ anchor, folder, t, pinToSidebar, links, share, loca
   onClose(): void;
   act(what: FolderAct): void;
   onFollow?(follow: FolderFollow): void;
+  /**
+   * The design system new designs and decks in it start from: the ones it may name (filed in it or a folder above it),
+   * every folder (to name the one it comes from), and the choice. Offered to those who make things in it.
+   */
+  designSystems?: { choices: readonly PageArtifact[]; byId: ReadonlyMap<string, PageFolder>; onPick(system: PageArtifact | null): void };
 }) {
   const acts = folderActs(folder, { share, links });
+  const effective = folder.designSystem;
+  const own = effective && effective.from === folder.id ? effective.id : null;
+  const inherited = effective && effective.from !== folder.id ? effective : null;
+  const pickSystem = designSystems && folder.can.includes('add_artifact') && (designSystems.choices.length > 0 || own !== null) ? designSystems : null;
   const [open, setOpen] = useState<string | null>(null);
   const follow = folder.follow ?? 'suggest';
   const pin = folder.pinned ? (pinToSidebar ? 'folder.unpinSidebar' : 'action.unpin') : pinToSidebar ? 'folder.pinSidebar' : 'action.pin';
@@ -457,6 +466,59 @@ export function FolderMenu({ anchor, folder, t, pinToSidebar, links, share, loca
                 <span className="oa-fs-menu-about">{t(`fs.follow.${choice}About`)}</span>
               </span>
               {choice === follow && (
+                <span className="oa-tick">
+                  <Icon d={ICON.tick} />
+                </span>
+              )}
+            </button>
+          ))}
+        </SubMenu>
+      )}
+      {pickSystem && (
+        <SubMenu id="design-system" label={t('folder.designSystem')} value={effective?.title ?? t('folder.designSystemNone')} open={open} setOpen={setOpen} icon={<TypeIcon type="design-system" size={16} />} testId="folder-design-system" panelClass="oa-fs-follow-menu">
+          <button
+            type="button"
+            className="oa-menu-item"
+            role="menuitemradio"
+            aria-checked={own === null}
+            data-design-system=""
+            onClick={() => {
+              onClose();
+              pickSystem.onPick(null);
+            }}
+          >
+            <span className="oa-menu-label">
+              {t('folder.designSystemNone')}
+              {inherited && (
+                <span className="oa-fs-menu-about">
+                  {t('folder.designSystemInherited', { title: inherited.title, folder: folderLabel(pickSystem.byId.get(inherited.from) ?? folder, t) })}
+                </span>
+              )}
+            </span>
+            {own === null && (
+              <span className="oa-tick">
+                <Icon d={ICON.tick} />
+              </span>
+            )}
+          </button>
+          {pickSystem.choices.map((system) => (
+            <button
+              key={system.id}
+              type="button"
+              className="oa-menu-item"
+              role="menuitemradio"
+              aria-checked={own === system.id}
+              data-design-system={system.id}
+              onClick={() => {
+                onClose();
+                pickSystem.onPick(system);
+              }}
+            >
+              <span className="oa-menu-label">
+                {system.title}
+                {own === system.id && <span className="oa-fs-menu-about">{t('folder.designSystemAbout')}</span>}
+              </span>
+              {own === system.id && (
                 <span className="oa-tick">
                   <Icon d={ICON.tick} />
                 </span>

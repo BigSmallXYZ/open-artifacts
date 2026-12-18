@@ -1111,6 +1111,7 @@ async function start() {
   answer('library:restore', (trash) => library.restore(trash));
   // A copy of an artifact shared to the web, where the daemon puts new ones; the page opens it as a card opens one.
   answer('library:import-link', (url) => library.importLink(linkArg(url)));
+  answer('library:design-default', (id, on) => library.designDefault(idArg(id), on === true));
   answer('library:create', async (request) => {
     // `folderId`: the library folder the page shows, which the new artifact is filed in (its files go where they would).
     const asked = createArg(request);

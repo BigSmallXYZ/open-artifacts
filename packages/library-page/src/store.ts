@@ -214,6 +214,8 @@ export interface PageActions {
   /** A new session: empty, or one to make an artifact of a type (the host's {@link PageHost.create}). */
   create(typeId?: string): void;
   pin(artifact: PageArtifact, pinned: boolean): Promise<void>;
+  /** Makes a design system the person's own default, or (`on: false`) stops it being theirs ({@link PageApi.designDefault}). */
+  setDesignDefault(artifact: PageArtifact, on: boolean): Promise<void>;
   rename(artifact: PageArtifact, title: string): Promise<void>;
   copyLink(artifact: PageArtifact): Promise<void>;
   remove(artifact: PageArtifact): Promise<void>;
@@ -279,6 +281,8 @@ export interface PageActions {
   setFolderHome(folder: PageFolder, artifact: PageArtifact | null): Promise<void>;
   /** What the folder does with its source's new artifacts. */
   setFolderFollow(folder: PageFolder, follow: FolderFollow): Promise<void>;
+  /** The design system new designs and decks in the folder start from, or (null) none of its own. */
+  setFolderDesignSystem(folder: PageFolder, system: PageArtifact | null): Promise<void>;
   /** Leaves an artifact out of a folder's share on a site, or (`exclude: false`) puts it back, from the next send. */
   setExcluded(folder: PageFolder, site: string, artifact: PageArtifact, exclude: boolean): Promise<void>;
   /** Sends what waits of a folder's share on a site (`folders.share` with `update`). */
@@ -700,6 +704,29 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
         }
       },
 
+      async setDesignDefault(artifact, on) {
+        const designDefault = api.designDefault;
+        if (!designDefault) return;
+        const before = get().artifacts;
+        // One default a person: the one before stops being theirs.
+        set({
+          artifacts: before.map((a) => {
+            const mine = a.id === artifact.id ? on : on ? false : !!a.designDefault?.you;
+            if (mine === !!a.designDefault?.you) return a;
+            const { designDefault: _, ...rest } = a;
+            const next = { ...(mine ? { you: true } : {}), ...(a.designDefault?.site ? { site: true } : {}) };
+            return next.you || next.site ? { ...rest, designDefault: next } : rest;
+          }),
+        });
+        try {
+          await designDefault.call(api, artifact.id, on);
+          get().showToast(t(on ? 'designDefault.made' : 'designDefault.removed', { title: artifact.title }));
+        } catch (error) {
+          set({ artifacts: before });
+          failed(error);
+        }
+      },
+
       async rename(artifact, title) {
         const next = title.trim();
         if (!next || !artifactActs(artifact).rename || !openable(artifact)) return;
@@ -996,6 +1023,17 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
         const saved = await updateFolder(folder, { home: artifact ? artifact.id : null });
         if (!saved) return;
         get().showToast(artifact ? t('fs.homeSet', { title: artifact.title, folder: folderLabel(folder, t) }) : t('fs.homeUnset', { folder: folderLabel(folder, t) }));
+      },
+
+      async setFolderDesignSystem(folder, system) {
+        const own = folder.designSystem && folder.designSystem.from === folder.id ? folder.designSystem.id : null;
+        if ((system?.id ?? null) === own) return;
+        const saved = await updateFolder(folder, { designSystem: system?.id ?? null });
+        if (!saved) return;
+        const name = folderLabel(folder, t);
+        get().showToast(system ? t('folder.designSystemSet', { name, title: system.title }) : t('folder.designSystemCleared', { name }));
+        // The folders inside it may start from another one now.
+        void get().reload();
       },
 
       async setFolderFollow(folder, follow) {

@@ -506,6 +506,21 @@ export async function changeCloudShare(change: Omit<ShareRequest, 'id'>): Promis
 }
 
 /**
+ * Makes the artifact (a design system) the site's default design system, or stops it being that (a site admin's
+ * choice, `design-systems.default` with `level: 'site'`), then reads its sharing again so the panel shows how it stands.
+ */
+export async function setSiteDesignDefault(on: boolean): Promise<boolean> {
+  const store = useShell.getState();
+  try {
+    await api.setDesignDefault({ id: bootOf().id, level: 'site', on });
+  } catch (error) {
+    store.patchShare({ error: error instanceof Error ? error.message : String(error) });
+    return false;
+  }
+  return refreshShare();
+}
+
+/**
  * Check at the start of an export and again at delivery. The boot and panel are only display hints: the user might
  * have changed role while this tab was open, or missed the site's settings event while offline.
  */

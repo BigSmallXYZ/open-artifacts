@@ -2,7 +2,7 @@
  * The shapes the library page reads: what a host's routes answer with once they have asked the daemon's Library API
  * (shape.ts makes them). No Node or DOM code here, so both a host's server and the page can import it.
  */
-import type { ArtifactRole, FolderLimits, FolderMovePreview, FolderMovePreviewSite, FolderView, OwnerStatus } from '@openartifactsai/protocol';
+import type { ArtifactDesignDefault, ArtifactRole, FolderLimits, FolderMovePreview, FolderMovePreviewSite, FolderView, OwnerStatus } from '@openartifactsai/protocol';
 
 /** Whether version `a` is later than version `b` (`x.y.z`, a prerelease coming before its release). */
 export function isNewer(a: string, b: string): boolean {
@@ -98,6 +98,8 @@ export interface PageArtifact {
    * owns it, as on this computer's own library. Renaming takes `editor` or more; deleting and moving take `owner`.
    */
   role?: ArtifactRole;
+  /** A design system that is a default: the person's own (`you`), the site's (`site`). Left out: neither. */
+  designDefault?: ArtifactDesignDefault;
 }
 
 /** One library folder as the folders route answers with it: the daemon's `FolderView` as it is. */

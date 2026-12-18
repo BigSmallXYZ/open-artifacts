@@ -52,6 +52,8 @@ export const PATHS = Object.freeze({
    * daemon's `code`.
    */
   importLink: `${ROUTE_BASE}.import-link`,
+  /** POST `?id=` with `{ on }`: makes a design system the person's own default, or stops it being theirs. */
+  designDefault: `${ROUTE_BASE}.design-default`,
   /** GET: the library's folders and the limits (`FolderList`, `@openartifactsai/library-page/library`). */
   folders: `${ROUTE_BASE}.folders`,
   /**
