@@ -31,6 +31,7 @@ export function showScreen(ctx: Ctx, source: unknown, room: Rect, into?: HTMLEle
   const screen = document.createElement('div');
   screen.style.cssText = `position:absolute;left:${bezel}px;top:${bezel}px;width:${thing.w}px;height:${thing.h}px;overflow:hidden;border-radius:${phone ? bezel * 2.2 : thing.w * 0.01}px;background:#fff`;
   screen.appendChild(thing.el);
+  ctx.screen ??= thing.el;
   if (thing.el instanceof HTMLImageElement) {
     thing.el.style.width = '100%';
     thing.el.style.height = '100%';

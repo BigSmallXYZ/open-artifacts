@@ -1,6 +1,7 @@
 import { playSeconds } from '@openartifactsai/motion-core';
 import type { PlaySeconds, ScoreData } from '@openartifactsai/motion-core';
 import type { Footage } from './clips/footage.ts';
+import { GainCache, gainKey } from './gain-cache.ts';
 import { loudnessGain, measureIntegratedLoudness } from './loudness.ts';
 import type { LoudnessMeasurement } from './loudness.ts';
 import { createMasterBus, setNormalization } from './mixer.ts';
@@ -91,6 +92,8 @@ export type ScheduleHeard = (bus: VoiceBus, index: number) => boolean;
 
 /** What a chunked render tells as it goes, and what stops it. */
 export interface ChunkWatch {
+  /** Which send pair this sound uses in the session. */
+  readonly route?: (index: number) => VoiceBus;
   /** At each stop, and at the start: the context time the render has reached. */
   readonly onStop?: (contextTime: number) => void;
   /** Once aborted, the render gives up at its next stop (null), scheduling nothing more. */
@@ -114,9 +117,9 @@ interface StretchGains {
 }
 
 /** Every sound heard from play time 0 scheduled up front, then the whole render. */
-async function renderWhole(context: OfflineAudioContext, bus: VoiceBus, sounds: readonly HeardSpan[], schedule: ScheduleHeard): Promise<RenderedPass> {
+async function renderWhole(context: OfflineAudioContext, route: (index: number) => VoiceBus, sounds: readonly HeardSpan[], schedule: ScheduleHeard): Promise<RenderedPass> {
   let voices = 0;
-  for (const index of heardFrom(sounds, playSeconds(0))) if (schedule(bus, index)) voices++;
+  for (const index of heardFrom(sounds, playSeconds(0))) if (schedule(route(index), index)) voices++;
   return { rendered: await context.startRendering(), voices };
 }
 
@@ -138,11 +141,6 @@ export function renderInChunks(
 ): Promise<RenderedPass | null> {
   const heard = heardFrom(sounds, playSeconds(0));
   const length = context.length / context.sampleRate;
-  // The stretches' gains come and go: the sends stay stereo whatever is connected to them.
-  for (const send of [bus.dry, bus.reverb]) {
-    send.channelCount = 2;
-    send.channelCountMode = 'explicit';
-  }
   let stretches: StretchGains[] = [];
   let next = 0;
   let voices = 0;
@@ -170,24 +168,36 @@ export function renderInChunks(
     for (const stretch of stretches) stretch.quiet = stretch.sounding === 0;
     const until = from + 2 * OFFLINE_RENDER_CHUNK_SECONDS;
     const last = until >= length;
-    const stretch: StretchGains = { dry: context.createGain(), reverb: context.createGain(), sounding: 0, quiet: false };
-    stretch.dry.connect(bus.dry);
-    stretch.reverb.connect(bus.reverb);
-    stretches.push(stretch);
-    const stretchBus: VoiceBus = {
-      ...bus,
-      dry: stretch.dry,
-      reverb: stretch.reverb,
-      track(source) {
-        bus.track(source);
-        stretch.sounding++;
-        source.addEventListener('ended', () => stretch.sounding--);
-      },
+    // Music and effects can have different levels within the same stretch.
+    const routes = new Map<VoiceBus, VoiceBus>();
+    const sendTo = (target: VoiceBus): VoiceBus => {
+      const existing = routes.get(target);
+      if (existing) return existing;
+      const stretch: StretchGains = { dry: context.createGain(), reverb: context.createGain(), sounding: 0, quiet: false };
+      for (const name of ['dry', 'reverb'] as const) {
+        target[name].channelCount = 2;
+        target[name].channelCountMode = 'explicit';
+        stretch[name].connect(target[name]);
+      }
+      stretches.push(stretch);
+      const routed: VoiceBus = {
+        ...target,
+        dry: stretch.dry,
+        reverb: stretch.reverb,
+        track(source) {
+          target.track(source);
+          stretch.sounding++;
+          source.addEventListener('ended', () => stretch.sounding--);
+        },
+      };
+      routes.set(target, routed);
+      return routed;
     };
+    if (!watch.route) sendTo(bus);
     for (; next < heard.length; next++) {
       const index = heard[next];
       if (!last && contextTime(sounds[index].start) >= until) break;
-      if (schedule(stretchBus, index)) voices++;
+      if (schedule(sendTo(watch.route?.(index) ?? bus), index)) voices++;
     }
     if (last) return;
     const stop = from + OFFLINE_RENDER_CHUNK_SECONDS;
@@ -248,9 +258,10 @@ async function renderPass(
   // The narration's takes are few and start up front; the score's sounds are scheduled by stretch where they can be.
   if (withSpeech && hasVoices(sound)) session.speak(playSeconds(Math.max(0, from - before)));
   const { sounds } = sound.score;
+  const route = (index: number): VoiceBus => session.busFor(sounds[index]!.patch);
   const schedule: ScheduleHeard = (bus, index) => {
     const heard = sounds[index];
-    return scheduleSound(bus === session.bus ? session.busFor(heard.patch) : bus, heard.patch, heard.sound, session.contextTime(heard.at));
+    return scheduleSound(bus, heard.patch, heard.sound, session.contextTime(heard.at));
   };
   const origin = prerollFrames / sampleRate;
   const onStop = onProgress === undefined ? undefined : (at: number): void => onProgress(Math.min(1, Math.max(0, (at - origin) / renderSeconds)));
@@ -258,8 +269,8 @@ async function renderPass(
   try {
     pass =
       inChunks && sounds.length > 0 && typeof context.suspend === 'function'
-        ? await renderInChunks(context, session.bus, sounds, session.contextTime, schedule, { onStop, signal })
-        : await renderWhole(context, session.bus, sounds, schedule);
+        ? await renderInChunks(context, session.bus, sounds, session.contextTime, schedule, { onStop, signal, route })
+        : await renderWhole(context, route, sounds, schedule);
   } finally {
     signal?.removeEventListener('abort', silence);
   }
@@ -274,42 +285,15 @@ async function renderPass(
   return { buffer: output, voices: pass.voices };
 }
 
-/** A score's normalization gain is kept per score object, and by content for the newest few (a reload rebuilds the same score). */
-const scoreGains = new WeakMap<PlayedScore, number>();
-const contentGains = new Map<string, number>();
-const CONTENT_GAINS_KEPT = 4;
-const CONTENT_KEY_MAX_CHARS = 4_000_000;
+const gains = new GainCache();
 
-function contentKey(score: PlayedScore, sampleRate: number): string | undefined {
-  try {
-    const key = JSON.stringify([score.sounds, score.master, score.duration, sampleRate]);
-    return key.length <= CONTENT_KEY_MAX_CHARS ? key : undefined;
-  } catch {
-    return undefined;
-  }
+/** The level for playback, including a recent estimate when moving an effect in the editor. */
+export function knownScoreGain(score: PlayedScore, sampleRate = DEFAULT_SAMPLE_RATE): number | undefined {
+  return exactGain(score, sampleRate) ?? gains.preview(score, sampleRate);
 }
 
-function rememberGain(score: PlayedScore, key: string | undefined, gain: number | undefined): void {
-  if (gain === undefined) return;
-  scoreGains.set(score, gain);
-  if (key === undefined) return;
-  contentGains.delete(key);
-  contentGains.set(key, gain);
-  for (const oldest of contentGains.keys()) {
-    if (contentGains.size <= CONTENT_GAINS_KEPT) break;
-    contentGains.delete(oldest);
-  }
-}
-
-function keptGain(score: PlayedScore, key: string | undefined): number | undefined {
-  const gain = key === undefined ? undefined : contentGains.get(key);
-  if (gain !== undefined) rememberGain(score, key, gain);
-  return gain;
-}
-
-/** The normalization gain already known for a score, if any: 1 for a score with no sounds or no loudness target. */
-export function knownScoreGain(score: PlayedScore): number | undefined {
-  return scoreGains.get(score) ?? (score.sounds.length === 0 || score.master.loudness === null ? 1 : undefined);
+function exactGain(score: PlayedScore, sampleRate: number): number | undefined {
+  return score.sounds.length === 0 || score.master.loudness === null ? 1 : gains.known(score, sampleRate);
 }
 
 /**
@@ -337,6 +321,7 @@ interface Measuring {
   readonly done: Promise<MeasuredScore>;
   fraction: number;
   readonly watchers: Set<(fraction: number) => void>;
+  readonly clients: Set<PlayedScore>;
 }
 
 /**
@@ -351,7 +336,11 @@ const measuring = new Map<string, Measuring>();
  */
 function measureScore(score: PlayedScore, sampleRate: number, key: string | undefined): Measuring {
   const under = key === undefined ? undefined : measuring.get(key);
-  if (under !== undefined) return under;
+  if (under !== undefined) {
+    under.clients.add(score);
+    return under;
+  }
+  const clients = new Set([score]);
   const seconds = Math.max(0.1, score.duration);
   const watchers = new Set<(fraction: number) => void>();
   let entry: Measuring | null = null;
@@ -360,14 +349,16 @@ function measureScore(score: PlayedScore, sampleRate: number, key: string | unde
     for (const watcher of watchers) watcher(fraction);
   };
   // The whole score is measured, whatever its mix: turning the music down leaves the effects as loud as they were.
-  const { mix: _mix, ...whole } = score;
+  const { mix: _mix, ...whole } = score.gainBasis ?? score;
   const done = renderPass({ score: whole, speech: null }, seconds, sampleRate, 1, false, true, { onProgress: tell }).then((raw): MeasuredScore => {
     const measurement = measureIntegratedLoudness(raw.buffer);
     const gain = loudnessGain(measurement, score.master.loudness);
-    rememberGain(score, key, Number.isFinite(measurement.lufs) ? gain : undefined);
+    if (Number.isFinite(measurement.lufs)) {
+      for (const client of clients) gains.remember(client, sampleRate, key, gain);
+    }
     return { gain, raw: { ...raw, measurement }, seconds };
   });
-  entry = { done, fraction: 0, watchers };
+  entry = { done, fraction: 0, watchers, clients };
   if (key !== undefined) {
     measuring.set(key, entry);
     done
@@ -392,10 +383,10 @@ function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined):
 
 /** Renders the score alone, measures it, and gives the gain that brings it to its loudness target. */
 export async function measureScoreGain(score: PlayedScore, sampleRate = DEFAULT_SAMPLE_RATE): Promise<number> {
-  const known = knownScoreGain(score);
+  const known = exactGain(score, sampleRate);
   if (known !== undefined) return known;
-  const key = contentKey(score, sampleRate);
-  const kept = keptGain(score, key);
+  const key = gainKey(score, sampleRate);
+  const kept = gains.reuse(score, sampleRate, key);
   if (kept !== undefined) return kept;
   return (await measureScore(score, sampleRate, key).done).gain;
 }
@@ -411,9 +402,9 @@ export async function renderFilmAudio(sound: FilmSound, options: RenderOptions =
   const sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
   const renderSeconds = Math.max(0.1, sound.score.duration + (options.tail ?? 0));
   const startedAt = performance.now();
-  const known = knownScoreGain(sound.score);
-  const key = known === undefined ? contentKey(sound.score, sampleRate) : undefined;
-  const gainBefore = known ?? keptGain(sound.score, key);
+  const known = exactGain(sound.score, sampleRate);
+  const key = known === undefined ? gainKey(sound.score, sampleRate) : undefined;
+  const gainBefore = known ?? gains.reuse(sound.score, sampleRate, key);
   if (gainBefore !== undefined) {
     const pass = await renderPass(sound, renderSeconds, sampleRate, gainBefore, true, true, { signal, onProgress });
     const measurement = measureIntegratedLoudness(pass.buffer);
@@ -437,10 +428,9 @@ export async function renderFilmAudio(sound: FilmSound, options: RenderOptions =
     measure.watchers.delete(firstHalf);
   }
   const { gain, raw } = measured;
-  rememberGain(sound.score, key, Number.isFinite(raw.measurement.lufs) ? gain : undefined);
   // The score alone at unity is the film's sound when nothing is said over it and the gain is near enough to unity.
   const final =
-    !hasVoices(sound) && sound.score.mix === undefined && Math.abs(20 * Math.log10(gain)) < UNITY_TOLERANCE_DB && measured.seconds === renderSeconds
+    !hasVoices(sound) && !sound.score.gainBasis && sound.score.mix === undefined && Math.abs(20 * Math.log10(gain)) < UNITY_TOLERANCE_DB && measured.seconds === renderSeconds
       ? raw
       : await renderPass(sound, renderSeconds, sampleRate, gain, true, true, { signal, onProgress: (fraction) => onProgress?.(0.5 + fraction / 2) });
   onProgress?.(1);
@@ -455,6 +445,15 @@ export async function renderFilmAudio(sound: FilmSound, options: RenderOptions =
   };
 }
 
+/** Short ramps prevent clicks at a scene cut. Leave the middle of a short scene at full level. */
+export function taperExcerpt(samples: Float32Array, rate: number): void {
+  const attack = Math.min(samples.length, Math.round(0.02 * rate));
+  const release = Math.round(Math.min(samples.length / 3, 0.3 * rate));
+  for (let i = 0; i < attack; i++) samples[i] *= i / attack;
+  const end = samples.length - 1;
+  for (let i = 0; i < release; i++) samples[end - i] *= i / release;
+}
+
 /**
  * A scene shares the full mix's loudness and clock. Start early enough for reverb and
  * for each note already playing at the cut, then discard that lead-in sample accurately.
@@ -465,10 +464,11 @@ export async function mixExcerpt(sound: FilmSound, range: { from: number; to: nu
   if (!(from >= 0 && to > from && Number.isFinite(to))) throw new RangeError('Invalid sound interval');
   const { signal, onProgress } = options;
   signal?.throwIfAborted();
-  const selected = sound.score.sounds.filter((note) => note.start < to && note.end > from - 2);
-  const gain = selected.length ? await unlessAborted(measureScoreGain(sound.score, 16000), signal) : 1;
+  const leadIn = from - 4;
+  const selected = sound.score.sounds.filter((note) => note.start < to && note.end > leadIn);
+  const gain = selected.length ? await unlessAborted(measureScoreGain(sound.score, 12000), signal) : 1;
   signal?.throwIfAborted();
-  const earliest = selected.reduce((at, note) => Math.min(at, note.at, note.start), from - 2);
+  const earliest = selected.reduce((at, note) => Math.min(at, note.at, note.start), leadIn);
   const before = from - Math.max(0, Math.floor(earliest));
   const { buffer } = await renderPass(
     { ...sound, score: { ...sound.score, sounds: selected } },
@@ -479,6 +479,7 @@ export async function mixExcerpt(sound: FilmSound, range: { from: number; to: nu
     true,
     { signal, onProgress, excerpt: { from, before } },
   );
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) taperExcerpt(buffer.getChannelData(channel), buffer.sampleRate);
   onProgress?.(1);
   return buffer;
 }

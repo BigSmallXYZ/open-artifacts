@@ -27,6 +27,7 @@ import {
   modulePartOf,
 } from './names.ts';
 import { FILM_PROMPT } from './scenes-file.ts';
+import { readCardBook, usesCardBook } from './card-book.ts';
 import { FIRST_LOOKS_MODULE } from './first-looks.ts';
 import { USER_DATA_COLLECTION } from './writes.ts';
 import { VERSION_ID_PATTERN, VERSION_SCRIPT, splitVersionDocId } from './versions.ts';
@@ -226,6 +227,15 @@ function checkModules(docs: ReadonlyMap<string, JsonObject>, report: Reporter, c
 
 function checkScenes(texts: ReadonlyMap<string, string>, script: JsonObject | undefined, report: Reporter): void {
   const label = `${MODULES_COLLECTION}/${SCENES_MODULE}`;
+  const cards = typeof script?.code === 'string' && usesCardBook(script.code);
+  if (cards) {
+    const book = readCardBook(Array.from(texts, ([name, text]) => ({ name, text })));
+    if (!book) report.error('modules/look.json', 'Provide a film look with v: 1 and a frames array for these cards.');
+    else {
+      if (!book.frames.length) report.warn('modules/look.json', 'There are no card frames with a valid id and layout.');
+      if (book.missing) report.warn('modules/look.json', 'Check the style id and numbered styles modules for ' + book.missing + '.');
+    }
+  }
   const scenesText = texts.get(SCENES_MODULE);
   if (scenesText === undefined) {
     if (typeof script?.code === 'string' && /kit\.scenes\s*\(/.test(script.code)) report.error(FILM_SCRIPT_PATH, 'calls kit.scenes() but there is no modules/scenes.json.');
@@ -247,6 +257,7 @@ function checkScenes(texts: ReadonlyMap<string, string>, script: JsonObject | un
     if (value !== undefined && (typeof value !== 'number' || value <= 0)) report.error(label, `${key} is a positive number.`);
   }
   const list = Array.isArray(scenes.scenes) ? scenes.scenes : null;
+  if (cards && scenes.scenes === undefined && typeof script?.code === 'string' && !/\bkit\s*\.\s*scenes\s*\(/.test(script.code)) return;
   if (list === null || list.length === 0) {
     report.error(label, 'scenes is a list of {id, name, dur, desc}, at least one.');
     return;

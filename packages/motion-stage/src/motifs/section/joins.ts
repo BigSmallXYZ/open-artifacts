@@ -1,7 +1,7 @@
 import { clamp01, easeInOut, easeOut, isOneOf, mix, overshoot, readingSeconds, within, wordCount } from './basics.ts';
 
 /** The ways one chapter hands over to the next. */
-export const JOIN_NAMES = ['swipe', 'iris', 'shutter', 'circle', 'carry', 'split', 'fuse', 'tiles', 'calendar', 'halftone', 'poke', 'speak', 'dock', 'blockIn', 'minimise'] as const;
+export const JOIN_NAMES = ['swipe', 'iris', 'shutter', 'circle', 'carry', 'split', 'fuse', 'tiles', 'calendar', 'halftone', 'poke', 'speak', 'dock', 'blockIn', 'minimise', 'wheel'] as const;
 export type JoinName = (typeof JOIN_NAMES)[number];
 /** Picked first when a chapter names none. */
 export const FIRST_JOINS: readonly JoinName[] = ['swipe', 'iris', 'shutter', 'circle', 'carry'];
@@ -10,8 +10,16 @@ export const ACROSS: readonly JoinName[] = ['poke', 'circle'];
 /** Last a beat longer, so their section starts a beat late. */
 export const LONG: readonly JoinName[] = ['split', 'tiles', 'calendar', 'halftone'];
 
-const OTHER_NAMES: Record<string, JoinName> = { block: 'blockIn', blockin: 'blockIn', 'block-in': 'blockIn', minimize: 'minimise', speaks: 'speak', grid: 'tiles' };
-export const joinNamed = (name: string): JoinName | null => (isOneOf(JOIN_NAMES, name) ? name : OTHER_NAMES[name] ?? null);
+const OTHER_NAMES: Record<string, JoinName> = {
+  block: 'blockIn', blockin: 'blockIn', 'block-in': 'blockIn', minimize: 'minimise', speaks: 'speak', grid: 'tiles',
+  avatars: 'tiles', blockTransition: 'blockIn', calendarStrip: 'calendar', carryThrough: 'carry', chipWheel: 'wheel',
+  dockAndCaption: 'dock', halftoneMorph: 'halftone', pageSwipe: 'swipe', paperShutter: 'shutter',
+};
+
+export function joinNamed(name: string): JoinName | null {
+  if (isOneOf(JOIN_NAMES, name)) return name;
+  return Object.hasOwn(OTHER_NAMES, name) ? OTHER_NAMES[name] : null;
+}
 
 export interface JoinLook {
   W: number;
@@ -334,6 +342,46 @@ const MOVES: Record<JoinName, { lead: number; end: number | ((look: JoinLook) =>
       };
     },
   },
+  wheel: {
+    lead: 1,
+    end: (look) => joinBeats('wheel', look.beat, look.text, look.items),
+    make(look, el, lead, end) {
+      const { W, H, items, text, font, sweep, to, ink } = look;
+      const card = div('inset:0;display:grid;place-items:center', el);
+      card.style.backgroundColor = sweep;
+      card.style.fontFamily = font;
+      const diameter = Math.min(W, H) * 0.85;
+      const wheel = div(`width:${diameter}px;height:${diameter}px;border:1px solid;border-radius:50%`, card);
+      wheel.style.color = ink;
+      const wordWidth = Math.min(W * 0.28, diameter * 1.9 / items.length);
+      const chips = items.map((label, i) => {
+        const angle = Math.PI * 2 * (i + 1) / items.length;
+        const x = 50 + 50 * Math.sin(angle), y = 50 - 50 * Math.cos(angle);
+        const chip = div(`left:${x}%;top:${y}%;border-radius:999px;padding:.25em .65em;font-weight:750;white-space:nowrap`, wheel);
+        chip.style.fontSize = Math.min(diameter / 11, wordWidth * 1.5 / Math.max(2, label.length)) + 'px';
+        chip.style.backgroundColor = ink;
+        chip.style.color = sweep;
+        chip.textContent = label;
+        return chip;
+      });
+      const caption = div('width:56%;text-align:center;font-weight:850;white-space:pre-line', card);
+      caption.style.color = ink;
+      caption.style.fontSize = Math.min(W, H) * 0.1 + 'px';
+      caption.textContent = text.join('\n');
+      return (s) => {
+        const appear = within(s, -lead, 0), depart = within(s, end - look.beat, end);
+        const spin = 1 - easeOut(within(s, -lead, look.beat));
+        card.style.clipPath = `circle(${85 * (easeOut(appear) - easeInOut(depart))}% at 50% 50%)`;
+        wheel.style.transform = `rotate(${spin * 240}deg) scale(${0.8 + 0.2 * appear})`;
+        chips.forEach((chip, index) => {
+          const last = index === chips.length - 1;
+          chip.style.transform = `translate(-50%,-50%) rotate(${-spin * 240}deg) scale(${last ? 1.18 : 1})`;
+          if (last) chip.style.boxShadow = `0 0 0 4px ${to}`;
+        });
+        caption.style.opacity = String(within(s, 0, look.beat / 2));
+      };
+    },
+  },
   blockIn: {
     lead: 0.5,
     end: 0.75,
@@ -383,11 +431,24 @@ export function joinWords(name: JoinName, text: string[]): { name: JoinName; why
   return { name, why: null };
 }
 
+/** A manual join has one beat of lead. A card holds to a half-beat boundary after its words have settled. */
+export function joinBeats(name: JoinName, beat: number, text: string[], items: string[]): number {
+  if (name === 'wheel' || name === 'dock' || name === 'speak' || (name === 'shutter' && text.length > 0)) {
+    const line = name === 'wheel' ? [...text, items.at(-1) ?? ''] : text;
+    const hold = Math.max(1.5, readingSeconds(line.join(' ')));
+    const settle = 0.05;
+    const travel = name === 'wheel' ? 2 : name === 'dock' ? 1.5 : 1;
+    return travel + Math.ceil(2 * (hold + settle) / beat) / 2;
+  }
+  if (name === 'poke' || name === 'halftone') return 1.5;
+  return LONG.includes(name) ? 2 : 1;
+}
+
 /** The join `name` with `look`, its times in seconds. */
-export function makeJoin(name: JoinName, look: JoinLook): Join {
+export function makeJoin(name: JoinName, look: JoinLook, timing?: Pick<Join, 'lead' | 'end'>): Join {
   const move = MOVES[name];
-  const lead = move.lead * look.beat;
-  const end = (typeof move.end === 'function' ? move.end(look) : move.end) * look.beat;
+  const lead = timing?.lead ?? move.lead * look.beat;
+  const end = timing?.end ?? (typeof move.end === 'function' ? move.end(look) : move.end) * look.beat;
   return {
     name,
     lead,

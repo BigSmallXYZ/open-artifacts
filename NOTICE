@@ -9,3 +9,6 @@ https://github.com/tensorflow/models/tree/master/research/audioset/yamnet
 https://storage.googleapis.com/audioset/yamnet.h5
 Apache License 2.0. The Music output is retained, normalization is folded into
 the filters, and the convolution weights are quantized per output channel.
+
+Motion uses Natural Earth 1:110m land outlines, version 5.1.2, in the public domain.
+https://www.naturalearthdata.com/about/terms-of-use/

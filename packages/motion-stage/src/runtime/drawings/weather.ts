@@ -2,6 +2,7 @@ import { clamp, num, record, str, tau, type Values } from '../figures/space.ts';
 import { rng, vnoise } from '../kit/random.ts';
 import { svg, coord as f, ellipse, curve, path, type Point } from './paths.ts';
 import { Shape, Track } from './track.ts';
+import { inStyle } from './finishes.ts';
 
 const palettes = {
   flame: { outer: '#cf3f18', mid: '#ee7d1c', core: '#f8cf58', glow: '#ee7d1c' },
@@ -250,7 +251,11 @@ export class Weather extends Shape {
     super(svg('g'), kind, h, opts);
     const group = svg('g', this.el);
     const w = Math.max(1, num(opts.w, h));
-    const colors: Values = { ...palettes[kind], ...record(opts.colors) };
+    const backdrop = str(opts.bg);
+    const light = backdrop.match(/^#?([a-f0-9]{6})$/i);
+    const [r, g, b] = [0, 2, 4].map((i) => (light ? parseInt(light[1].slice(i, i + 2), 16) : 0));
+    const cloudBase = kind === 'cloud' && 0.3 * r + 0.59 * g + 0.11 * b > 255 * 0.72 ? { lit: '#dfe5ec', shade: '#8f9fb2' } : {};
+    const colors: Values = { ...palettes[kind], ...cloudBase, ...record(opts.colors) };
     this.rate = clamp(num(opts.fps, kind === 'rain' || kind === 'snow' ? 24 : 12), 0.01, 1000);
     this.effect = weather[kind]({
       group,
@@ -260,7 +265,15 @@ export class Weather extends Shape {
       poly: !!look.poly,
       next: rng(seed),
       noise: vnoise(seed),
-      layer: (key, alpha) => path(group, str(look.flat, str(colors[key], 'currentColor')), alpha),
+      layer: (key, alpha) => {
+        const item = path(group, inStyle(look, str(colors[key], 'currentColor')), alpha);
+        if (look.line) {
+          item.setAttribute('stroke', str(opts.ink, str(look.ink, '#262421')));
+          item.setAttribute('stroke-width', f(num(look.line) * num(opts.hh, 30)));
+          item.setAttribute('stroke-linejoin', 'round');
+        }
+        return item;
+      },
     });
     const surface = this.effect.surface;
     if (surface) this.surface = (x, t, i = 2) => this.y + surface((x - this.x) * this.direction, this.tick(t), i, this.strength(t));

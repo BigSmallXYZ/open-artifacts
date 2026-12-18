@@ -6,20 +6,44 @@ import { lamp, volume, type Lamp } from './solid.ts';
 import { optics } from './focus.ts';
 
 type Texture = 'stone' | 'plaster' | 'cloth' | 'metal' | 'wood';
+const PLANK_SIZE = 170;
+const grain = (x: number, y: number, u: number, v = u) => noise(x / u, y / v);
 const patterns: Record<Texture, (x: number, y: number) => number> = {
   stone(x, y) {
-    const ridge = 1 - Math.min(1, Math.abs(noise(x / 310, y / 240) + noise(x / 80, y / 70) * 0.44) * 5);
-    return noise(x / 37, y / 37) * 0.25 - 0.85 * ridge ** 3;
+    const vein = grain(x, y, 300, 220) + 0.4 * grain(x, y, 90, 70);
+    const ridge = Math.max(0, 1 - 5 * Math.abs(vein));
+    return 0.2 * grain(x, y, 40) - 0.9 * ridge ** 3;
   },
-  metal: (x, y) => noise(x / 660, y / 1.8) * 0.62 + noise(x / 430, y / 340) * 0.38,
-  plaster: (x, y) => noise(x / 255, y / 255) * 0.5 + noise(x / 53, y / 53) * 0.3 + noise(x / 8, y / 8) * 0.2,
-  cloth: (x, y) => Math.sin(x * 0.91) * Math.cos(y * 0.91) * 0.4 + noise(x / 128, y / 128) * 0.5,
+  metal: (x, y) => 0.6 * grain(x, y, 700, 1.6) + 0.4 * grain(x, y, 400, 300),
+  plaster: (x, y) => 0.55 * grain(x, y, 260) + 0.3 * grain(x, y, 50) + 0.15 * grain(x, y, 9),
+  cloth: (x, y) => 0.35 * Math.sin(x * 0.9) * Math.sin(y * 0.9) + 0.5 * grain(x, y, 120),
   wood(x, y) {
-    const plank = Math.floor(y / 170);
-    const bend = noise(x / 535 + plank * 5, y / 89) * 3 + plank;
-    return 0.35 * Math.sin(y / 11 + bend * 2.3) + 0.4 * noise(x / 68, y / 2.5 + plank) + 0.51 * noise(plank * 3, 4);
+    const board = Math.floor(y / PLANK_SIZE);
+    const warp = noise(7 * board + x / 520, y / 90);
+    const rings = Math.sin(2.4 * (y / 26 + 3.2 * warp + board * 3));
+    const streaks = noise(x / 60, y / 2.5 + board);
+    return 0.3 * rings + 0.45 * streaks + 0.5 * noise(3.1 * board, 1);
   },
 };
+
+// Intersecting the tile grid with the camera first keeps work bounded when the camera zooms into a wide surface.
+function tiles(start: number, end: number, size: number, shift: number) {
+  const spans: { at: number; source: number; length: number }[] = [];
+  if (!(end > start)) return spans;
+  const lo = Math.floor(start),
+    hi = Math.ceil(end);
+  for (let i = Math.floor((lo + shift) / size) * size - shift; i < hi; i += size) {
+    const at = Math.max(i, lo);
+    spans.push({ at, source: at - i, length: Math.min(hi, i + size) - at });
+  }
+  return spans;
+}
+
+function extent(offset: number, size: number, a: number, b: number, origin: number) {
+  const low = origin - offset + Math.min(0, a) + Math.min(0, b);
+  const high = origin - offset + Math.max(0, a) + Math.max(0, b);
+  return [Math.max(0, low), Math.min(size, high)] as const;
+}
 
 function texture(cache: Pictures) {
   return function surface(
@@ -32,7 +56,12 @@ function texture(cache: Pictures) {
     color?: string | CanvasGradient | CanvasPattern,
     seed = 1,
   ) {
-    if (c.canvas.width <= 1 || ![x, y, w, h].every(Number.isFinite)) return;
+    if (c.canvas.width <= 1) return;
+    x = clampTo(x, -1e5, 1e5, 0);
+    y = clampTo(y, -1e5, 1e5, 0);
+    w = clampTo(w, 1, 20000, 1);
+    h = clampTo(h, 1, 20000, 1);
+    seed = clampTo(seed, -1e6, 1e6, 1);
     const kind = Object.hasOwn(patterns, material) ? material : 'plaster';
     const m = c.getTransform(),
       scale = Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
@@ -59,31 +88,47 @@ function texture(cache: Pictures) {
         }
       return whole.canvas;
     });
-    const dx = hash(seed) * 2880;
-    const dy = kind === 'wood' ? (Math.abs(seed) % 12) * 170 : hash(seed + 0.5) * 2040;
+    const wood = kind === 'wood';
+    const dx = Math.floor(hash(seed) * 2880);
+    const dy = wood ? (Math.abs(seed) % 12) * PLANK_SIZE : Math.floor(hash(seed + 0.5) * 2040);
+    const inv = m.inverse();
+    const cols = tiles(...extent(x, w, inv.a * c.canvas.width, inv.c * c.canvas.height, inv.e), 2880, dx);
+    const rows = tiles(...extent(y, h, inv.b * c.canvas.width, inv.d * c.canvas.height, inv.f), 2040, dy);
     c.save();
-    if (color) {
-      c.fillStyle = typeof color === 'string' && color.includes('var(') ? toHex(rgb(color)) : color;
-      c.fillRect(x, y, w, h);
-    }
-    const pattern = c.createPattern(tile, 'repeat');
-    if (pattern) {
-      pattern.setTransform(new DOMMatrix([step, 0, 0, step, x - dx, y - dy]));
-      c.fillStyle = pattern;
+    try {
+      if (Math.max(w, h) < 4000) {
+        c.beginPath();
+        c.rect(x, y, w, h);
+        c.clip();
+      }
+      if (color) {
+        c.fillStyle = typeof color === 'string' && color.includes('var(') ? toHex(rgb(color)) : color;
+        c.fillRect(x, y, w, h);
+      }
+      if (!rows.length || !cols.length) return;
       c.globalCompositeOperation = 'soft-light';
-      c.fillRect(x, y, w, h);
-      if (kind === 'wood') c.fillRect(x, y, w, h);
+      for (const row of rows)
+        for (const col of cols) {
+          const part = [col.source / step, row.source / step, col.length / step, row.length / step] as const;
+          const dest = [x + col.at, y + row.at, col.length, row.length] as const;
+          c.drawImage(tile, ...part, ...dest);
+          if (wood) c.drawImage(tile, ...part, ...dest);
+        }
+      if (wood) {
+        c.globalCompositeOperation = 'source-over';
+        c.fillStyle = rgbaText(shadeRgb(rgb(typeof color === 'string' ? color : '#000'), -0.6), 0.5);
+        for (let y0 = PLANK_SIZE - (dy % PLANK_SIZE); y0 < h; y0 += PLANK_SIZE) c.fillRect(x, y + y0, w, 2.5);
+      }
+    } finally {
+      c.restore();
     }
-    if (kind === 'wood') {
-      c.globalCompositeOperation = 'source-over';
-      c.fillStyle = rgbaText(shadeRgb(rgb(typeof color === 'string' ? color : '#000'), -0.6), 0.5);
-      for (let y0 = 170 - (dy % 170); y0 < Math.min(h, 20000); y0 += 170) c.fillRect(x, y + y0, w, Math.min(h - y0, 2.5));
-    }
-    c.restore();
   };
 }
 
 function rest(c: Paintable, x: number, y: number, width: number, light?: Lamp, height?: number) {
+  if (Reflect.get(c.canvas, 'weighed')) return;
+  x = clampTo(x, -1e5, 1e5, 0);
+  y = clampTo(y, -1e5, 1e5, 0);
   const source = lamp(light);
   const w = clampTo(width, 1, 8000, 100);
   const shadow = shadeRgb(source.cool, -0.55);
@@ -91,12 +136,12 @@ function rest(c: Paintable, x: number, y: number, width: number, light?: Lamp, h
   const patch = (cx: number, cy: number, rx: number, ry: number, opacity: number) => {
     c.save();
     c.translate(cx, cy);
-    c.scale(rx, ry);
-    const gradient = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    c.scale(1, ry / rx);
+    const gradient = c.createRadialGradient(0, 0, 0, 0, 0, rx);
     for (const a of [0, 0.45, 1]) gradient.addColorStop(a, rgbaText(shadow, (1 - a) * opacity));
     c.globalCompositeOperation = 'multiply';
     c.fillStyle = gradient;
-    c.fillRect(-1, -1, 2, 2);
+    c.fillRect(-rx, -rx, 2 * rx, 2 * rx);
     c.restore();
   };
   for (let i = 0; i < 7; i++)
@@ -106,17 +151,29 @@ function rest(c: Paintable, x: number, y: number, width: number, light?: Lamp, h
 
 type Pool = [number, number, number, string, number?];
 function relight(c: Paintable, f: Frame, ambient: string, spots: Pool[] = []) {
-  const pools = spots.filter((p) => Array.isArray(p) && p.length >= 4).slice(0, 100);
-  const lamp = buffer(400, (400 * f.H) / f.W);
-  lamp.scale(400 / f.W, 400 / f.W);
+  const W = clampTo(f?.W, 1, 8000, 1920);
+  const H = clampTo(f?.H, 1, 8000, 1080);
+  const pools = (Array.isArray(spots) ? spots : [])
+    .filter((p) => Array.isArray(p))
+    .slice(0, 24)
+    .map(([x, y, r, color, intensity]) => ({
+      x: clampTo(x, -1e5, 1e5, 0),
+      y: clampTo(y, -1e5, 1e5, 0),
+      r: clampTo(r, 1, 1e5, 1),
+      color: rgb(color),
+      power: clampTo(intensity, 0, 1, 1),
+    }));
+  const lamp = buffer(W / 8, H / 8);
+  lamp.scale(lamp.canvas.width / W, lamp.canvas.height / H);
+  lamp.globalCompositeOperation = 'copy';
   lamp.fillStyle = toHex(rgb(ambient));
-  lamp.fillRect(0, 0, f.W, f.H);
-  for (const [x, y, r, color, power = 1] of pools) glowAt(lamp, x, y, Math.max(1, r), rgb(color), power, 'screen');
+  lamp.fillRect(0, 0, W, H);
+  for (const { x, y, r, color, power } of pools) glowAt(lamp, x, y, r, color, power, 'screen');
   c.save();
   try {
     c.globalCompositeOperation = 'multiply';
-    c.drawImage(lamp.canvas, 0, 0, f.W, f.H);
-    for (const [x, y, r, color, power = 1] of pools) glowAt(c, x, y, 0.7 * Math.max(1, r), rgb(color), 0.16 * power, 'screen');
+    c.drawImage(lamp.canvas, 0, 0, W, H);
+    for (const { x, y, r, color, power } of pools) glowAt(c, x, y, 0.7 * r, color, 0.16 * power, 'screen');
     // The contrast pass uses the canvas's native pixels, independent of the camera.
     c.resetTransform();
     Object.assign(c, { globalAlpha: 0.5, globalCompositeOperation: 'soft-light' });

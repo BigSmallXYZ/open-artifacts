@@ -1,5 +1,10 @@
 import { drawingKey } from '@openartifactsai/motion-core';
-import { ground } from '../drawings/floor.ts';
+import { mapFor, type MapFactory } from '../maps/index.ts';
+import { stageGround } from '../drawings/perspective.ts';
+import { light, depth } from '../drawings/illumination.ts';
+import { room } from '../drawings/interior.ts';
+import { air } from '../drawings/atmosphere.ts';
+import { follow, trail } from '../drawings/streamer.ts';
 import { drawingTools, type DrawingTools } from '../drawings/index.ts';
 import { assetStore, assetUrl, mediaOffset, needsOriginal } from '../assets.ts';
 import type { AssetStore } from '../assets.ts';
@@ -18,6 +23,7 @@ import { animal } from '../figures/animal.ts';
 import { people } from '../figures/person.ts';
 import { activeScene, parameters, type SceneParameters } from './controls.ts';
 import { moves } from '../moves/index.ts';
+import { look, stills } from '../cards/index.ts';
 import { Camera } from './camera.ts';
 import { chip, show, spotlight } from './chip.ts';
 import type { ChipOptions, ShowOptions, SpotlightOptions } from './chip.ts';
@@ -70,13 +76,22 @@ const typingTimes: number[] = [];
  */
 export interface Kit extends SceneParameters {
   version: number;
+  look: typeof look;
+  stills: typeof stills;
   readonly W: number;
   readonly start?: number;
   readonly dur?: number;
   move: ReturnType<typeof moves>;
   person: ReturnType<typeof people>;
   animal: typeof animal;
-  ground: typeof ground;
+  readonly map: MapFactory;
+  ground(options?: Parameters<typeof stageGround>[0]): ReturnType<typeof stageGround>;
+  light: typeof light;
+  depth: typeof depth;
+  room: typeof room;
+  air: typeof air;
+  follow: typeof follow;
+  trail: typeof trail;
   readonly thing: DrawingTools;
   readonly paint: DrawingTools['paint'];
   readonly weigh: DrawingTools['weigh'];
@@ -177,10 +192,23 @@ export function makeKit(): Kit {
   let drawings: DrawingTools | undefined;
   const kit: Kit = {
     version: KIT_VERSION,
+    look,
+    stills,
     move: moves(),
     person: people(() => activeScene(kit)),
     animal,
-    ground,
+    get map() {
+      return mapFor(this);
+    },
+    ground(options) {
+      return stageGround(options, stageSize.width, stageSize.height);
+    },
+    light,
+    depth,
+    room,
+    air,
+    follow,
+    trail,
     get thing() {
       if (!drawings) {
         const scenes = moduleNames()

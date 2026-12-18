@@ -1,12 +1,14 @@
 /**
- * A part of a video file the person picked, read and converted so it can be stored with a film: an H.264 MP4 with AAC
- * sound, small enough for the upload limit (`videoEncodePlan` sizes it; a file still too large is made again smaller).
+ * A part of a video file the person picked, read and converted so it can be stored with a film: an MP4 with sound,
+ * small enough for the upload limit (`videoEncodePlan` sizes it; a file still too large is made again smaller).
  * The page runs these in a worker (`./worker.ts`), so the file's demuxers stay out of the page.
  */
 
-import { ALL_FORMATS, BlobSource, Conversion, Input, canEncodeVideo, type ConversionAudioOptions } from 'mediabunny';
+import { ALL_FORMATS, BlobSource, Conversion, Input, type ConversionAudioOptions } from 'mediabunny';
 import { EncoderSilent, defaultTracks, firstAudioCodec, installCodecFixes, longestShownSize, releaseToneMappers, standardRangeStep, watchForSilence } from '@openartifactsai/editor-kit/video-codecs';
-import { MAX_PAGE_VIDEO_BYTES, looksLikeVideoFile, videoEncodePlan, type VideoEncodePlan } from '@openartifactsai/motion-core';
+import { looksLikeVideoFile, type VideoEncodePlan } from '@openartifactsai/motion-core';
+import { supportsEncoderAttempt } from '../video/attempts.ts';
+import { encodePart, prepareConversion, type PartEncoding } from './codec-fallback.ts';
 import { createMp4Output, withoutResizableArrayBuffers } from '../video/output.ts';
 import { VideoPartError, type VideoFileFacts, type VideoPart } from './problem.ts';
 
@@ -47,13 +49,14 @@ export async function readVideoFile(file: Blob, longest = false): Promise<VideoF
   }
 }
 
-/** Whether this browser can write the picture a part is converted to (without sound it is stored silent). */
-export async function canConvertVideo(plan: VideoEncodePlan): Promise<boolean> {
-  try {
-    return await canEncodeVideo('avc', { width: plan.width, height: plan.height, bitrate: plan.bitrate, frameRate: plan.fps });
-  } catch {
-    return false;
-  }
+/** Check the exact settings that the MP4 conversion will use, with a bounded wait for the encoder. */
+export function canConvertVideo(plan: VideoEncodePlan, codec: PartEncoding['codec'] = 'avc', signal?: AbortSignal): Promise<boolean> {
+  const options = { frameRate: plan.fps, bitrateMode: 'variable' as const };
+  return supportsEncoderAttempt(
+    { width: plan.width, height: plan.height, videoBitrate: plan.bitrate, format: { videoCodec: codec } },
+    options,
+    signal,
+  );
 }
 
 export interface VideoPartOptions {
@@ -74,29 +77,32 @@ interface Tries {
   writingSound: boolean;
 }
 
-/** How the sound goes into the part: written again (AAC, or Opus where AAC fails), copied when it is AAC already, or left out. */
-async function partSound(input: Input, plan: VideoEncodePlan): Promise<ConversionAudioOptions | null> {
+/** How the sound goes into the part: written again, copied from a compatible track, or left out. */
+async function partSound(input: Input, plan: PartEncoding): Promise<ConversionAudioOptions | null> {
   try {
     const track = await input.getPrimaryAudioTrack();
     if (!track) return null;
     if (typeof AudioEncoder !== 'undefined' && (await track.canDecode())) {
       const numberOfChannels = Math.max(1, Math.min(2, track.numberOfChannels));
-      const codec = await firstAudioCodec(['aac', 'opus'], { numberOfChannels, sampleRate: 48_000, bitrate: plan.audioBitrate }, 'settle');
+      const codec = await firstAudioCodec(plan.codec === 'avc' ? ['aac', 'opus'] : ['opus'], { numberOfChannels, sampleRate: 48_000, bitrate: plan.audioBitrate }, 'settle');
       if (codec) return { codec, numberOfChannels, sampleRate: 48_000, bitrate: plan.audioBitrate, forceTranscode: true };
     }
-    return track.codec === 'aac' ? {} : null;
+    return track.codec === 'aac' || (plan.codec === 'vp9' && track.codec === 'opus') ? {} : null;
   } catch {
     return null;
   }
 }
 
-async function convertOnce(file: Blob, options: VideoPartOptions, plan: VideoEncodePlan, report: (progress: number) => void, withSound: boolean, tries: Tries): Promise<VideoPart> {
+async function convertOnce(file: Blob, options: VideoPartOptions, plan: PartEncoding, report: (progress: number) => void, withSound: boolean, tries: Tries): Promise<VideoPart> {
   const encoders = installCodecFixes();
-  encoders.reset(tries.baseline);
+  const baseline = plan.codec === 'avc' && tries.baseline;
+  encoders.reset(baseline);
+  tries.writingSound = false;
   const { silent, stop } = watchForSilence(encoders, SILENT_MS);
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   const mp4 = createMp4Output();
   let conversion: Conversion | undefined;
+  let active = true;
   try {
     const sound = withSound && options.facts.hasSound ? await partSound(input, plan) : null;
     tries.writingSound = sound?.codec !== undefined;
@@ -106,30 +112,35 @@ async function convertOnce(file: Blob, options: VideoPartOptions, plan: VideoEnc
     const toStandard = video ? await standardRangeStep(video, file, plan.width, plan.height) : null;
     const sameSize = video !== null && video.displayWidth === plan.width && video.displayHeight === plan.height;
     defaultTracks(mp4.output);
-    const made = await withoutResizableArrayBuffers(() =>
+    const preparing = withoutResizableArrayBuffers(() =>
       Conversion.init({
         input,
         output: mp4.output,
         tracks: 'primary',
         trim: { start: options.start, end: options.end },
         video: {
-          codec: 'avc',
+          codec: plan.codec,
           width: plan.width,
           height: plan.height,
           fit: 'contain',
           bitrate: plan.bitrate,
           frameRate: plan.fps,
           forceTranscode: true,
-          ...(tries.baseline && sameSize ? { crop: { left: 0, top: 0, width: plan.width, height: plan.height } } : {}),
+          ...(baseline && sameSize ? { crop: { left: 0, top: 0, width: plan.width, height: plan.height } } : {}),
           ...(toStandard ? { process: toStandard } : {}),
         },
         audio: sound ?? { discard: true },
         showWarnings: false,
       }),
     );
+    const made = await prepareConversion(preparing, silent);
     conversion = made;
+    options.signal?.throwIfAborted();
     if (!made.isValid || !made.utilizedTracks.some((track) => track.isVideoTrack())) throw new VideoPartError('no-encoder');
-    made.onProgress = (progress) => report(progress);
+    // Cancellation is asynchronous. A late event from this pass must not move a subsequent pass's progress.
+    made.onProgress = (progress) => {
+      if (active) report(progress);
+    };
     const abort = (): void => void made.cancel();
     options.signal?.addEventListener('abort', abort, { once: true });
     try {
@@ -146,19 +157,20 @@ async function convertOnce(file: Blob, options: VideoPartOptions, plan: VideoEnc
     void conversion?.cancel().catch(() => undefined);
     throw error;
   } finally {
+    active = false;
     stop();
     input.dispose();
   }
 }
 
 /** One try at a size: again on Baseline when the encoder went silent, again without the sound when the sound failed. */
-async function convertTry(file: Blob, options: VideoPartOptions, plan: VideoEncodePlan, tries: Tries): Promise<VideoPart> {
-  const report = (progress: number): void => options.onProgress?.(progress);
+async function convertTry(file: Blob, options: VideoPartOptions, plan: PartEncoding, tries: Tries, report: (progress: number) => void): Promise<VideoPart> {
   const onProfile = async (withSound: boolean): Promise<VideoPart> => {
     try {
       return await convertOnce(file, options, plan, report, withSound, tries);
     } catch (error) {
-      if (tries.baseline || !(error instanceof EncoderSilent)) throw error;
+      options.signal?.throwIfAborted();
+      if (plan.codec !== 'avc' || tries.baseline || !(error instanceof EncoderSilent)) throw error;
       tries.baseline = true;
       return convertOnce(file, options, plan, report, withSound, tries);
     }
@@ -179,22 +191,14 @@ async function convertTry(file: Blob, options: VideoPartOptions, plan: VideoEnco
  * {@link VideoPartError}, or the abort reason once `signal` aborts.
  */
 export async function convertVideoPart(file: Blob, options: VideoPartOptions): Promise<VideoPart> {
-  const seconds = options.end - options.start;
+  options.signal?.throwIfAborted();
+  // The support query must also see the wrapper that recognises Baseline-only H.264 encoders.
+  installCodecFixes();
   const tries: Tries = { baseline: false, writingSound: false };
-  for (let attempt = 0; ; attempt++) {
-    const plan = videoEncodePlan(options.facts, seconds, attempt);
-    if (plan === null) throw new VideoPartError('too-large');
-    if (attempt === 0 && !(await canConvertVideo(plan))) throw new VideoPartError('no-encoder');
-    let part: VideoPart;
-    try {
-      part = await convertTry(file, options, plan, tries);
-    } catch (error) {
-      options.signal?.throwIfAborted();
-      throw error instanceof VideoPartError ? error : new VideoPartError('failed', error);
-    }
-    if (part.bytes.byteLength <= MAX_PAGE_VIDEO_BYTES) {
-      options.onProgress?.(1);
-      return part;
-    }
-  }
+  return encodePart(options.facts, options.end - options.start, {
+    supports: (plan) => canConvertVideo(plan, plan.codec, options.signal),
+    encode: (plan, report) => convertTry(file, options, plan, tries, report),
+    signal: options.signal,
+    onProgress: options.onProgress,
+  });
 }

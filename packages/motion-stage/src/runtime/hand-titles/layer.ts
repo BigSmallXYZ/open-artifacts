@@ -14,7 +14,8 @@ const KEEP_PLAIN =
   'margin:0;padding:0;border:0;background:none;outline:0;box-shadow:none;transform:none;translate:none;rotate:none;scale:none;filter:none;opacity:1;' +
   'visibility:visible;clip-path:none;mask:none;mix-blend-mode:normal;text-shadow:none;text-transform:none;letter-spacing:normal;' +
   'word-spacing:normal;font-style:normal;font-variant:normal;text-decoration:none;white-space:normal;writing-mode:horizontal-tb;' +
-  'animation:none;transition:none;min-width:0;min-height:0;max-height:none;float:none;display:block';
+  'animation:none;transition:none;min-width:0;min-height:0;max-height:none;float:none;display:block;' +
+  'box-sizing:border-box;text-indent:0;-webkit-text-stroke-width:0;-webkit-text-fill-color:currentColor';
 
 const important = (css: string): string =>
   css
@@ -95,7 +96,11 @@ export function titleLayer(text: string | null): TitleLayer {
       fitted.set(key, size);
     }
     node.style.setProperty('font-size', `${size}px`, 'important');
-    const place = titleBox(title.x, title.y, node.offsetWidth, node.offsetHeight, width, height);
+    // Title alignment uses the fractional border box even in a scaled preview.
+    const box = node.getBoundingClientRect();
+    const screen = layer.getBoundingClientRect();
+    const place = titleBox(title.x, title.y, screen.width ? box.width * width / screen.width : node.offsetWidth,
+      screen.height ? box.height * height / screen.height : node.offsetHeight, width, height);
     node.style.setProperty('left', `${place.left}px`, 'important');
     node.style.setProperty('top', `${place.top}px`, 'important');
   };

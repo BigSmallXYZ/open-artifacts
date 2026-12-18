@@ -2,7 +2,7 @@
   "slug": "motion",
   "name": "Motion",
   "title": "Motion (animated films)",
-  "description": "Make animated films from timed HTML, CSS and JavaScript scenes with sound, captions and narration. Adjust scene timing, leave comments on frames and export MP4 or GIF. Zoom the timeline or versions grid independently. Extra tools for footage, recording and alternate cuts are optional.",
+  "description": "Make animated films from timed HTML, CSS and JavaScript scenes with sound, captions and narration. Adjust scene timing, leave comments on frames and export MP4 or GIF. Zoom the timeline or versions grid independently. Show timed cards or animate a route on a globe. Tools for footage, recording, microphone cleanup and alternate cuts are optional.",
   "summary": "Make short animated films, adjust scenes and save the film as MP4 or GIF.",
   "artifactTitle": "Untitled motion",
   "category": "Media",

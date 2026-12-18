@@ -1,5 +1,7 @@
 import type { Kit } from '../../runtime/kit/index.ts';
 import type { Palette } from '../palette.ts';
+import { finite, mount } from '../stage.ts';
+import { joinItems } from '../join.ts';
 import { THING_ATTR } from '../draw/index.ts';
 import { beatsOf, easeOut, hashOf, isOneOf, isRecord, listOf, pickOne, plainText, readingSeconds, within, wordCount } from './basics.ts';
 import { movingGround, PATTERNS, SETS } from './grounds.ts';
@@ -27,6 +29,10 @@ export interface Section {
   /** A free chapter's picture. */
   picture: Element | null;
   join: JoinName | null;
+  end: number;
+  carry: HTMLElement | null;
+  hand: { x: number; y: number; size: number };
+  screen: HTMLElement | null;
   render(t: number): void;
 }
 
@@ -59,6 +65,7 @@ export interface Ctx {
   layers: { back: HTMLElement; pictures: HTMLElement; words: HTMLElement; top: HTMLElement };
   shots: HTMLElement[];
   picture: Element | null;
+  screen: HTMLElement | null;
   said(why: string): void;
   fail(why: string): never;
   thing: ThingMaker;
@@ -197,21 +204,7 @@ export function makeSection({ kit, palette, reel, name: asked, given, build }: S
     if ((picked === 'speak' || picked === 'dock') && text.length === 0) fail(`${picked} takes text: the words it shows, such as text: 'Paid tonight.'.`);
     if (text.length > 2) fail(`text is one or two lines; it got ${text.length}.`);
     if (words.why) console.error('kit.motifs.join: ' + words.why);
-    const items = listOf(joinOpts['items']).map((x) => String(x));
-    if (words.name === 'calendar') {
-      if (items.length > 8) fail(`calendar takes their days, as items: ['Fri 27', 'Sat 28', …] (4 to 8) or start: '2026-02-27' with days; it got ${items.length} items.`);
-      if (items.length < 4) {
-        const startDay = String(joinOpts['start'] ?? '');
-        const days = typeof joinOpts['days'] === 'number' ? joinOpts['days'] : 6;
-        const time = /^\d{4}(-\d\d){2}$/.test(startDay) ? Date.parse(startDay + 'T00:00:00Z') : NaN;
-        if (joinOpts['start'] != null && !Number.isFinite(time)) fail(`calendar takes their days, as items: ['Fri 27', 'Sat 28', …] (4 to 8) or start: '2026-02-27' with days; it got start ${startDay.slice(0, 30)}.`);
-        if (joinOpts['days'] != null && !(Number.isInteger(days) && days >= 4 && days <= 8)) fail(`calendar takes days as a whole number from 4 to 8; it got ${String(joinOpts['days']).slice(0, 30)}.`);
-        if (Number.isFinite(time)) {
-          const fmt = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
-          items.splice(0, items.length, ...Array.from({ length: days }, (_, i) => fmt.format(new Date(time + i * 86400000))));
-        }
-      }
-    }
+    const items = joinItems(words.name, joinOpts, true);
     if (words.name === 'halftone' && !(typeof o['carry'] === 'string' && /\.(png|jpe?g|webp|gif|avif)(@|$)/i.test(o['carry'].trim())))
       console.error('kit.motifs.join: halftone needs a picture in the chapter before: give its <img> data-carry or name it with carry, or pick another join.');
     reel.used.push(words.name);
@@ -279,7 +272,7 @@ export function makeSection({ kit, palette, reel, name: asked, given, build }: S
   const content = document.createElement('div');
   content.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;overflow:hidden;transform-origin:50% 50%`;
   root.appendChild(content);
-  kit.stage.appendChild(root);
+  mount(kit, o).appendChild(root);
   const tintInk = setName
     ? light(ground) > 0.6 ? 'color-mix(in srgb, var(--main) 12%, transparent)' : 'color-mix(in srgb, #fff 10%, transparent)'
     : light(ground) > 0.85 ? 'color-mix(in srgb, var(--main) 8%, transparent)' : light(ground) > 0.5 ? 'color-mix(in srgb, #000 6%, transparent)' : 'color-mix(in srgb, #fff 8%, transparent)';
@@ -316,12 +309,9 @@ export function makeSection({ kit, palette, reel, name: asked, given, build }: S
       return made;
     });
   };
-  const carry = (): Thing | null => {
-    if (o['carry'] == null) return null;
-    const carried = thing(o['carry']);
-    carried.el.setAttribute('data-motif-carry', '1');
-    return carried;
-  };
+  const carried = o['carry'] == null ? null : thing(o['carry']);
+  carried?.el.setAttribute('data-motif-carry', '1');
+  const carry = (): Thing | null => carried;
   if (o['carry'] == null) said('has no carry: give every section the one object the film carries.');
   makeCarry = (size) => (o['carry'] == null ? null : setInto(thing(o['carry']), { x: 0, y: 0, w: size, h: size }));
 
@@ -346,7 +336,7 @@ export function makeSection({ kit, palette, reel, name: asked, given, build }: S
     set.rows.forEach((row, i) => on((t) => setPose(row, combine(landing(t, at2 + i * beat * 0.25, beat * 0.4, landingHow, size)))));
     return set.el;
   };
-  const end = (dur ?? at + B * beat);
+  const end = at + B * beat;
   const ctx: Ctx = {
     kit, palette, name: sn, o, W, H, wide, U, beat, at, B,
     b: (n) => at + n * beat,
@@ -356,6 +346,7 @@ export function makeSection({ kit, palette, reel, name: asked, given, build }: S
     layers,
     shots: [],
     picture: null,
+    screen: null,
     said,
     fail,
     thing,
@@ -433,13 +424,22 @@ export function makeSection({ kit, palette, reel, name: asked, given, build }: S
   }
 
   build(sn, ctx);
+  const exit = listOf(o.handOut);
+  const hand = { x: finite(exit[0], W / 2), y: finite(exit[1], H / 2), size: finite(exit[2], U * 0.46) };
+  if (carried && !root.contains(carried.el)) {
+    const { x, y, size } = hand;
+    const waiting = ctx.put(carried, { x: x - size / 2, y: y - size / 2, w: size, h: size }, 'contain', layers.top);
+    waiting.style.visibility = 'hidden';
+  }
+  root.setAttribute('data-section', [sn, memory.layout, dir, setName ?? kind, style].join(' '));
   reel.last = memory;
 
   // Its own join comes on over its start; the next chapter's join, if that chapter is a section, goes over its end.
   const own: JoinDrawing | null = join ? join.make() : null;
   if (own) root.appendChild(own.el);
   let next: { join: Join; drawing: JoinDrawing } | null | undefined;
-  const nextAt = seamKey(start + end);
+  const span = dur ?? end;
+  const nextAt = seamKey(start + span);
   if (join) reel.seams.set(seamKey(start), join);
   const section: Section = {
     name: sn,
@@ -451,7 +451,17 @@ export function makeSection({ kit, palette, reel, name: asked, given, build }: S
       return ctx.picture;
     },
     join: join?.name ?? null,
+    screen: ctx.screen,
+    end,
+    hand,
+    carry: carried?.el ?? null,
     render(t) {
+      const expired = dur !== null && end < dur - beat / 2 && t >= end;
+      if ((at0 > 0 && t < at0) || expired) {
+        root.style.display = 'none';
+        return;
+      }
+      root.style.removeProperty('display');
       groundLayer.render(t);
       for (const draw of draws) draw(t);
       for (const turned of turns) {
@@ -479,8 +489,8 @@ export function makeSection({ kit, palette, reel, name: asked, given, build }: S
         if (next) root.appendChild(next.drawing.el);
       }
       if (next) {
-        next.drawing.draw(t - end, content);
-        next.drawing.el.setAttribute('data-motif-join', t - end >= -next.join.lead && t < end ? 'out' : 'done');
+        next.drawing.draw(t - span, content);
+        next.drawing.el.setAttribute('data-motif-join', t - span >= -next.join.lead && t < span ? 'out' : 'done');
       } else content.style.transform = '';
     },
   };

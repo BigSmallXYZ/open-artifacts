@@ -10,6 +10,8 @@ Load this reference when building packages/plugins/WASM, running tests, or prepa
 
 ## Build pipeline
 
+The build embeds Motion’s built-in card fonts and their license texts in `motion-tools.html`. After changing them, rebuild and run `npm run e2e -- --only motion` to check both an installed editor and offline stills.
+
 ```bash
 npm ci                         # Install workspace dependencies
 npm run build                  # Full build: cli, support, editors, types, shell, frame, dsh

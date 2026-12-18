@@ -244,7 +244,7 @@ For undo, restore, archives, LAN sharing or git, read `reference/cli.md`. Never 
 | `reference/animals.md` | building an animal cast and selecting its gaits |
 | `reference/controls.md` | adjustable fields, keyframes, a rig or a `tuned.json` record |
 | `reference/motion.md` | drawing a finished scene: the craft |
-| `reference/film-api.md` | assets, uploads, the kit, `render` |
+| `reference/film-api.md` | assets, uploads, the kit, `render`, a map or room, or editing a film that uses `kit.stills` or `kit.look` |
 | `reference/look.md` | looking at the film in stills (step 7) |
 | `reference/sound.md` | writing or changing the score; "Make music variations …" |
 | `reference/recreate-ui.md` | a film that shows their product |
@@ -260,7 +260,7 @@ For undo, restore, archives, LAN sharing or git, read `reference/cli.md`. Never 
 | `reference/clarity.md` | a film of 30 s or more that explains, teaches, reports or presents a product |
 | `reference/hype.md` | a hype video or sizzle reel; a `look` that names a hype card |
 | `reference/sizzle.md` | a sizzle reel (card 0 of `hype.md`), or code that calls `kit.motifs` |
-| `reference/sizzle-sections.md` | a sizzle reel's chapters: sections, drawings, sets, joins |
+| `reference/sizzle-sections.md` | a sizzle reel’s sections, drawings and joins, calendar strips, paper shutters or an animated ground |
 | `reference/hype-poster.md` | a gig poster (card 2 of `hype.md`), or code that calls `FX.poster` |
 | `reference/versions.md` | pages, versions or takes, requested or in the film |
 | `reference/ratios.md` | more than one aspect ratio, wanted or in the film |

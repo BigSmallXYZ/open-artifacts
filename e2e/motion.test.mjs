@@ -5519,3 +5519,81 @@ describe(`${TYPE} export estimate`, { skip: skip() || (browserSkip && 'no Chrome
     assert.ok(said[1] >= took / 2, `the estimate (${text.match(/under a minute|about \d+ minutes?/)?.[0]}) is too short for an export of ${took.toFixed(1)} s`);
   });
 });
+
+describe(`${TYPE} title cards`, { skip: skip() || (browserSkip && 'no Chrome') }, () => {
+  let browser, run, folder, toolsPage;
+  before(async () => {
+    const { dir } = install(typePath(TYPE), TYPE);
+    folder = path.join(tmpDir('motion-cards'), 'film');
+    fs.cpSync(path.join(repoRoot, 'test-artifacts', 'motion', 'night-trains', 'db'), path.join(folder, 'db'), { recursive: true });
+    toolsPage = pathToFileURL(path.join(dir, 'scripts', 'motion-tools.html')).href;
+    run = cli(dir, { HOME: tmpDir('cards-home'), OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('cards-state') });
+    browser = await launchBrowser({ width: 1120, height: 720 });
+  });
+  after(async () => {
+    await browser?.close();
+    await run?.run(['stop']).catch(() => {});
+    removeTmp();
+  });
+
+  it('checks a card film and plays the first title with its own fonts and logo', T, async () => {
+    const check = await run.run(['check', folder, '--json']);
+    assert.equal(check.code, 0, check.stdout + check.stderr);
+    assert.deepEqual(check.json.findings, []);
+    const { url } = await run.json(['open', folder, '--type', TYPE, '--json']);
+    const title = `document.querySelector('[data-cards] .fr-title [data-text="ticket.head"]')`;
+    const transport = 'document.querySelector(\'[data-video-transport] button[aria-label="Play"], [data-video-transport] button[aria-label="Pause"]\')';
+    const page = await browser.load(new URL('index.html', url).href, { ready: transport });
+    try {
+      // The player can replace its first frame as the fonts arrive. Inspect the words and the logo in one live frame.
+      const mounted = `${title}?.textContent === 'Night trains' && ${title}.getClientRects().length > 0
+        && document.querySelector('[data-cards] svg.fr-mark') && document.fonts.size > 0 && document.fonts.status === 'loaded'`;
+      assert.ok(await page.waitFor(mounted, 15_000), 'the opening title, its logo and fonts should be on the stage together');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('shows selected frames in stills and refits edited labels after a seek', T, async () => {
+    const documents = {};
+    for (const id of ['film/meta','film/script','modules/look.json','modules/board.html','modules/line.html']) documents[id] = readDoc(folder,id);
+    documents['modules/tweaks.json'] = { kind: 'json', text: JSON.stringify({
+      v: 1, text: { 'ticket.head': { was: 'Night *trains*', v: 'Evening *express*' } },
+    }) };
+    documents['modules/board.html'].text += '<img onerror="throw Error()" src="bad" />';
+    documents['film/script'].code += `
+      const cards = kit.look();
+      window.validateCards = () => {
+        const title = cards.frame('ticket');
+        const node = title.parts.head;
+        if (cards.frame('other') || cards.raw('ticket.head') !== 'Evening *express*') return false;
+        cards.setText('ticket.head','Travel *light*');
+        if (node.querySelector('em')?.textContent !== 'light') return false;
+        cards.setText('ticket.head', 'Evening *express*');
+        const span = document.createElement('span');
+        cards.bind(span,'gate.station');
+        return span.textContent==='North station' && !cards.setText('unknown', 'oops');
+      };`;
+    const page = await browser.load(toolsPage, { ready: '!!window.filmTools', settle: 100 });
+    try {
+      const result = await page.evaluate(`filmTools.load(${JSON.stringify({ documents })})`);
+      assert.ok(!result.error, JSON.stringify(result.error));
+      assert.equal(result.meta.duration, 14);
+      const frame = t => page.evaluate(`filmTools.frame(${t}, { scale: 0.25 })`);
+      const first = await frame(0);
+      const screen = await frame(8);
+      assert.ok(first.startsWith('data:image/png'));
+      assert.notEqual(screen, first);
+      const board = await page.evaluateAll(`document.querySelector('[data-text="gate.notice"]')?.textContent`);
+      assert.ok(board.includes('Boarding at gate 6'));
+      assert.ok(!(await page.evaluateAll(`!!document.querySelector('[data-cards] :is(iframe,[onerror],[src="bad"])')`)).includes(true));
+      assert.ok((await page.evaluateAll('window.validateCards?.()')).includes(true));
+      assert.equal(first === await frame(0), true, 'returning to the first card should restore the same pixels');
+      assert.deepEqual(await page.evaluate('filmTools.consoleLog().filter(row => row.level === "error")'), []);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+});

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ANIMATION_BUDGET, readAnimationFile, RefusedAnimation } from '../src/runtime/anim/prepare.ts';
 import type { AnimationData } from '../src/runtime/anim/prepare.ts';
+import { repaint } from '../src/runtime/anim/repaint.ts';
 import { namesAnimFile } from '../src/runtime/anim/names.ts';
 import { swapAnimationColors } from '../src/runtime/anim/swap.ts';
 import type { SwapTarget } from '../src/runtime/anim/swap.ts';
@@ -121,4 +122,19 @@ test('a see-through color that the shape cannot take is kept, and said', () => {
   const data: AnimationData = JSON.parse(file([shapeLayer([{ ty: 'fl', c: keyed, o: fading }])]));
   const outcome = swapAnimationColors(data, new Map([['#ff0000', target(0, 1, 0, 0.5)]]));
   assert.deepEqual([...outcome.kept], ['#ff0000']);
+});
+
+test('restoring the drawing surface invalidates cached styles before repainting the same frame', () => {
+  const contextData = { appliedFillStyle: '#647', appliedLineWidth: 4, appliedStrokeStyle: '#a30', currentOpacity: 0.6 };
+  const globalData = { blendMode: 7, _mdf: false };
+  let calls = 0;
+  repaint({
+    renderer: { contextData, globalData },
+    resize() {
+      calls++;
+      assert.deepEqual(contextData, { appliedFillStyle: '', appliedLineWidth: '', appliedStrokeStyle: '', currentOpacity: 1 });
+      assert.equal(globalData.blendMode, 'source-over');
+    },
+  });
+  assert.equal(calls, 1);
 });

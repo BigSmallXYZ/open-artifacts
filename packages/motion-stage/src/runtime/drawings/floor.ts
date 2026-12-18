@@ -1,6 +1,7 @@
 import { clamp, mix, num, record, str, type Values } from '../figures/space.ts';
 
 export interface Floor {
+  readonly camera?: boolean;
   gravity: number;
   metre: number;
   place(x: number, z: number, height: number, time?: number): { x: number; y: number; s: number; roll: number; ppm: number };
@@ -10,6 +11,7 @@ interface Rest {
   x: number;
   z: number;
   height: number;
+  ledge?: boolean;
   base?: Support;
   spot?: string;
 }
@@ -49,7 +51,7 @@ function rest(value: unknown, x: number, z: number, spot?: string): Rest {
   const [object, key] = Array.isArray(value) ? value : [value, spot];
   const support = record(object);
   if (typeof support.spotAt === 'function') return { x, z, height: 0, base: object as Support, spot: str(key, 'top') };
-  if (typeof support.x0 === 'number') return { x: clamp(x, support.x0, num(support.x1, x)), z, height: num(support.h) };
+  if (typeof support.x0 === 'number') return { x: clamp(x, support.x0, num(support.x1, x)), z, height: num(support.h), ledge: true };
   return { x, z, height: 0 };
 }
 export function standingOn(surface: unknown, x: number, key: string | undefined, self: Support) {
@@ -61,11 +63,26 @@ export function standingOn(surface: unknown, x: number, key: string | undefined,
   }
   const item = record(surface);
   const candidate = start.base?.groundOf?.() ?? item.ground ?? item;
-  const floor =
-    typeof record(candidate).place === 'function' ? (candidate as Floor) : start.base ? ground({ y: start.base.spotAt(start.spot, 0).y }) : null;
+  const floor: Floor | null =
+    typeof record(candidate).place === 'function'
+      ? (candidate as Floor)
+      : start.base
+        ? ground({ y: start.base.spotAt(start.spot, 0).y })
+        : null;
   return floor ? { start, floor } : null;
 }
-type Pose = { x: number; z: number; height: number; rot: number; impact: number; from?: Support; to?: Support; q: number; stands?: Support };
+type Pose = {
+  ledge?: boolean;
+  x: number;
+  z: number;
+  height: number;
+  rot: number;
+  impact: number;
+  from?: Support;
+  to?: Support;
+  q: number;
+  stands?: Support;
+};
 type Placement = NonNullable<ReturnType<typeof standingOn>>;
 
 /** A flight is a function of its launch and landing, including the position of a moving support.
@@ -137,15 +154,32 @@ export class PlacementTrack {
         support = end;
         rot = (m.spin % 1) * 360;
         let after = elapsed - duration;
-        let speed = ((acceleration * duration) / 2 - delta / duration) * m.bounce;
+        const arrival = Math.abs((acceleration * duration) / 2 - delta / duration);
+        const compression = (velocity: number, age: number) => clamp(velocity / (acceleration * 0.7)) * Math.exp(-16 * age);
+        const firstImpact = floor.camera ? compression(arrival, after) : 0;
+        // A projected prop keeps some sideways motion as it bounces. A flat drawing settles at its authored x.
+        let drift = floor.camera ? (0.3 * (b.x - a.x)) / duration : 0;
+        let last = arrival;
+        let speed = (floor.camera ? arrival : (acceleration * duration) / 2 - delta / duration) * m.bounce;
         if (!m.target)
           for (let i = 0; i < 6 && speed > Math.sqrt(6 * acceleration); i++) {
             const span = (2 * speed) / acceleration;
-            if (after < span) return { ...end, height: after * (speed - 0.5 * acceleration * after), rot, impact: 0, q: 1 };
+            if (after < span)
+              return {
+                ...end,
+                x: end.x + drift * after,
+                height: after * (speed - 0.5 * acceleration * after),
+                rot,
+                impact: firstImpact,
+                q: 1,
+              };
+            end.x += drift * span;
+            drift *= 0.5;
+            last = speed;
             after -= span;
             speed *= m.bounce;
           }
-        impact = Math.exp(-after * 17) * clamp(duration);
+        impact = floor.camera ? compression(last, after) : Math.exp(-after * 17) * clamp(duration);
       }
       return { ...this.on(support, t), q: 1, impact, rot, from: support.base, to: support.base, stands: support.base };
     } finally {

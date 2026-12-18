@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { accents, type Cues, type Trigger } from '../src/runtime/moves/cues.ts';
-import { camera, E, run, type Frame } from '../src/runtime/moves/rhythm.ts';
+import { between, camera, E, run, sweep, type Frame } from '../src/runtime/moves/rhythm.ts';
 import { lines, timeline } from '../src/runtime/moves/sheet.ts';
 
 test('a run accelerates geometrically, never places rapid flashes and is bounded', () => {
@@ -69,4 +69,13 @@ test('sound accents share the picture clock, suppress duplicates and honor muted
     notes.map((n) => n[5]),
     ['click', 'click', 'puff', 'thump', 'ping', 'ping', 'ping', 'typing', 'typing', 'whoosh'],
   );
+});
+
+test('a small zoom travels linearly, while a large zoom moves in perspective', () => {
+  const start = { x: 2, y: 12, z: 1 };
+  const end = { x: 22, y: 16, z: 1.01 };
+  assert.deepEqual(between(start, end, 0.5), { x: 12, y: 14, z: Math.sqrt(1.01) });
+  assert.ok(between(start, { ...end, z: 4 }, 0.5).x > 12);
+  assert.ok(Math.abs(sweep(0.5) - 0.7958214516710457) < 1e-12);
+  assert.deepEqual(run(0, 4, NaN), [0, 0.5, 1, 1.5]);
 });

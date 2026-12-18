@@ -63,6 +63,10 @@ timing works like a clip's (`start` counts from the scene's beginning inside a s
 second `s` (a painted set may then `drawImage` the canvas). Only shapes play: pictures, effects and expressions inside the
 file are skipped, and the console names whatever was dropped.
 
+Keep the same canvas when scrubbing a Lottie animation. A seek applies to one frame. For a custom timeline,
+call `kit.seek(canvas, s)` on each render before sampling the canvas. Otherwise a canvas on stage follows
+its own playback settings. If `.seconds` is zero, check the console and use a still image in its place.
+
 **A clip's options.** Create it in `init`; the options object takes `start`, `from`, `dur`, `loop`, `sound`, `speed`,
 `captions`, `lang`, `class` and `style`. At `start` (scene time in a scene) it begins at its own second `from` (0 when left out)
 and plays for `dur` film seconds, or on to its end. `speed`, 0.25 to 4, runs it faster or slower while `dur` still counts the film's seconds: `{from: 40,
@@ -108,6 +112,26 @@ For a path, use `kit.paint(kit.thing.ellipse(0, -24, 24), {fill: 'orange'})` and
 `kit.weigh(svgNode, {w, h})` wraps an existing shape in place. Put it on a surface with
 `.on(kit.ground({y: 480, metre: 140})).stand(100)`, queue `.do('throw', {from: 1, to: 2, x: 350, spin: 1})`
 and update it with `.play(t)`. The floor's `metre` is the number of pixels per metre.
+
+**Route on a map.** Locations are `[longitude, latitude]` in degrees. Build once in `init`, then pass film time to the map on each draw. For a world map on a flat page use `proj: 'earth'`. For a small region use `'mercator'` with `center` and a longitude span. A globe can turn. Letting it turn by the same amount at the same time makes a seek repeatable.
+
+```js
+// init
+this.trip = kit.map({proj: 'globe', center: [-34, 49], w: 920, h: 720});
+const start = [-73.8, 40.6], end = [-0.5, 51.5];
+this.trip.pin(start, {at: 0, label: 'New York'});
+this.trip.route([start, end], {from: 0.5, to: 3});
+this.trip.pin(end, {at: 3, label: 'London'});
+kit.svgLayer().append(this.trip.el);
+// render
+this.trip.spin(6 * t).play(t);
+```
+
+`trip.xy(point)` gives a position in map pixels. `trip.onLand(point)` uses a coarse shoreline for decoration. Small islands and inlets may be missing.
+
+**Depth and weather.** To stand a prop on a floor in perspective, build `const floor = kit.ground({view: {y: 3, z: -4}})`. Put the prop on it with `.on(floor).stand(x, z)`. Update `floor.look(t)` before playing props. `const light = kit.light({sun: 0.5})` sets the light strength. Use `kit.room({d: 5, windows: [{wall: 'back', at: [0, 2], y: [1, 2]}]}).on(floor, light)` to give a wall a window. Reattaching the room updates its light. For distance haze, `kit.depth({air: '#fff', half: 5}).tint('#000', 5)` gives a middle gray.
+
+A shared wind keeps separate layers in step. Make `const air = kit.air({wind: [-2, 1], gusts: [{at: 1, len: 2, power: 4}]})` once. Read `air.wind(t)` for the velocity now or `air.drift(0, t)` for the total offset. Compute from the same starting position each time.
 
 **A number that counts.** Write the end figure into the markup exactly as it should appear,
 `<b class="fans-n">12,400</b>`, and from `render` run `kit.count(el, t, t0, t1)`. Over the span t0 to t1 it rises from half
@@ -204,3 +228,24 @@ Use `kit.control` during rendering to read an authored field. `kit.controlSum` i
 the beginning of the scene. `reference/controls.md` covers both scopes, timed holds and the keys that a
 person can edit. For a copied scene keep its `kit.from` declaration first. Its local components and
 plan may live in a separate set of modules (`reference/later.md`).
+
+## Working on a timed deck
+
+If the film script calls `window.CUT = kit.stills({duration: 12})`, keep that script and edit the `look.json` module. The duration is for the whole deck, in seconds. Omitting it gives each frame three seconds. A minimal two-frame module looks like this.
+
+```json
+{
+  "v": 1,
+  "look": "midnight",
+  "frames": [
+    {"id": "crossing", "layout": "title", "text": {"head": "Over the *channel*"}},
+    {"id": "length", "layout": "stat", "text": {"value": "34 km", "label": "At its narrowest"}}
+  ]
+}
+```
+
+Keep frame ids stable so edits still refer to the right words. `title`, `statement` and `end` take a `head`. `points` uses numbered pairs such as `item1` and `note1`. `quote` takes `quote` and `name`. For `screen`, set `body` to an HTML module name. Give a node `data-text="station"` and supply `station` in the frame’s `text`. A pair of asterisks emphasizes a phrase. Leave hand edits in `tweaks.json` alone. They apply while the words they were made against still match.
+
+Choose `sketch`, `bold`, `bubbles`, `editorial`, `midnight` or `showcase`. A film can also name an `own-` style in a numbered `styles-1.json`, `styles-2.json` or similar file. Keep its fonts, palettes, scoped CSS and vector patterns with the film.
+
+For a scripted deck, `const deck = kit.look()` gives the same ordered `frames` array on every call. After the stage is ready, `deck.show('crossing')` mounts that card, `deck.frame('crossing').parts.head` finds the heading and `deck.setText('crossing.head', 'At sea')` refits it for this run. Use `deck.text(key)` to read a string and `deck.bind(element, key)` to display it in your own element. Change the module to make a permanent edit. Inspect a still from each card, including the last one.

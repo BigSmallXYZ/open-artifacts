@@ -20,6 +20,11 @@ The player chooses anything you leave out, and chooses it differently from the c
 the story's turns and on the `belt`, where it has to be one their logo reads on; leave the rest to the player unless a
 picture calls for a particular choice.
 
+When timing a section yourself, set `at` in scene seconds and `bars` in full bars. Read the
+finish time from `s.end` on the section you got back. The first screen and the travelling object
+are available as `s.screen` and `s.carry` when present. To plan a handoff, pass
+`handOut: [x, y, size]` in stage pixels and read those values from `s.hand` for your next move.
+
 ## Drawings
 
 `kit.motifs.draw(kind, options)` gives back a drawing that is finished and shaded, in the reel's own colors, with no
@@ -134,6 +139,80 @@ story means it: `split` when one thing becomes many, `fuse` when many become one
 for days going by, `halftone` only when `carry` is a picture. Apart from `fuse`, these run a beat longer, so the section
 after them starts a beat later and its line holds two fewer words. At the story's turn, `speak` (up to six words) or
 `dock` (`{ name, text }`) says one of the reel's lines as a short sentence; that chapter gets an extra bar and no `line`.
+
+To show a choice settling on a result, give the section
+`join: { name: 'wheel', items: ['Small', 'Medium', 'Large'] }`. Supply at least three short labels.
+The last one lands at the top of the wheel. Leave time to read it before the chapter's action.
+
+## Inside a scene
+
+You can also join two layers in a single scene. Build both in `init`, append them in order and give
+`kit.motifs.join` the two elements. Set `at` to the cut in **scene seconds**. The transition starts
+one beat earlier. Check `cut.start()` and `cut.end` against your scene length. Call `cut.render(t)`
+on every frame, including before and after the cut, so the right layer stays visible when scrubbing.
+
+Allow six seconds for this scene at 125 BPM. The background drifts throughout and one burst
+marks the landing.
+
+```js
+kit.scene('size', {
+  init(kit) {
+    const m = kit.motifs;
+    this.ground = m.movingGround({ kind: 'blobs', color: '#163643', ink: '#286070', speed: 0.8 });
+    const card = text => kit.el('div', {
+      text, style: 'position:absolute;inset:0;display:grid;place-items:center;font:700 84px system-ui;color:white'
+    });
+    const from = card('Pick a size'), to = card('Large');
+    kit.stage.append(from, to);
+    this.cut = m.join('wheel', { from, to, at: 1.5, items: ['Small', 'Medium', 'Large'] });
+    this.cut.ready();
+    this.pop = m.burst({ at: this.cut.end, from: [kit.W / 2, kit.H * 0.7], n: 14 });
+  },
+  render(t) {
+    this.ground.render(t);
+    this.cut.render(t);
+    this.pop.render(t);
+  }
+});
+```
+
+For a repeated accent, give `burst` a list of seconds in `at`. To throw your own shapes, return
+a fresh element from `make(i)`. For a mark you can position yourself, append the element returned
+by `kit.motifs.logo({ src: 'mark.svg', h: 80 })`. Use the asset's name or set a name in type
+with `{ src: 'Paper Box', h: 80, ink: '#163643' }`.
+
+### Three ways to reveal a change
+
+Each snippet below is a separate option for `init(kit)`. Keep the handle and call `this.move.render(t)`
+every frame. Use scene seconds throughout. Here `from` and `to` are elements you made in the scene.
+
+**Travel between dates.** Number the cards from zero. Supply stage-sized elements in `screens`.
+The strip moves them into their cards. It pulls back from the first, crosses the dates, then fills
+the frame with the last. `this.move.done(t)` becomes 1 when the camera settles.
+
+```js
+this.move = kit.motifs.calendarStrip({
+  start: '2027-01-30', days: 4, from: 0, to: 3, screens: { 0: from, 3: to }
+}).program({ t0: 0.5, zoomOut: 0.6, pan: 1.8, zoomIn: 0.6 });
+```
+
+**Move one detail.** Place both elements at their final coordinates. With `manage: true`, the
+block hides the source as it leaves and reveals the destination on arrival. To fan out, pass a list
+of destinations in `to` and a delay in `stagger`.
+
+```js
+this.move = kit.motifs.blockTransition({ manage: true, color: '#257064' })
+  .schedule([{ at: 1, from, to, tumble: 0.5, hold: 0.25 }]);
+```
+
+**Open a window.** Put the artwork behind the shutter. The sheets part, frame the detail at `to`,
+then close. Use `this.move.covers(t)` to pick a moment to swap the artwork under the closed sheets.
+
+```js
+this.move = kit.motifs.paperShutter({ color: '#163643' }).program([
+  { part: { at: 0.4 } }, { iris: { at: 1.6, to, pad: 20 } }, { close: { at: 3.2 } }
+]);
+```
 
 ## A free chapter
 

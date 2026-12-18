@@ -1,4 +1,4 @@
-import { features, patchSize } from './features.ts';
+import { features, patchSize, patchStep } from './features.ts';
 
 interface Plane {
   data: Float32Array;
@@ -56,7 +56,9 @@ function apply(source: Plane, block: Block, storage: Float32Array): Plane {
   const marginY = Math.floor(((height - 1) * step + size - rows) / 2);
   const marginX = Math.floor(((width - 1) * step + size - cols) / 2);
   const target = storage.subarray(0, height * width * outputs);
-  const sums = new Float64Array(outputs);
+  // Neighbouring samples add into a single-precision plane. The 1×1
+  // channel reductions use double precision until their activation.
+  const sums = size === 1 ? new Float64Array(outputs) : new Float32Array(outputs);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       sums.set(bias);
@@ -64,7 +66,7 @@ function apply(source: Plane, block: Block, storage: Float32Array): Plane {
         const begin = (y * cols + x) * inputs;
         for (let k = 0; k < inputs; k++) {
           const value = data[begin + k]!;
-          if (!value) continue;
+          if (value === 0) continue;
           const offset = k * outputs;
           for (let c = 0; c < outputs; c++) sums[c] = sums[c]! + value * weights[offset + c]!;
         }
@@ -87,26 +89,41 @@ function apply(source: Plane, block: Block, storage: Float32Array): Plane {
         }
       }
       const out = (y * width + x) * outputs;
-      for (let c = 0; c < outputs; c++) target[out + c] = Math.max(0, sums[c]!);
+      for (let c = 0; c < outputs; c++) {
+        const v = sums[c]!;
+        // A damaged input propagates to the channel reduction, where the
+        // comparison drops NaN just like a non-positive response.
+        target[out + c] = size === 1 ? (v > 0 ? v : 0) : Math.max(0, v);
+      }
     }
   }
   return { data: target, channels: outputs, rows: height, cols: width };
 }
 
-export function musicDetector(bytes: ArrayBuffer): (samples: Float32Array, windows: number) => number[] {
+export function musicDetector(bytes: ArrayBuffer): (samples: Float32Array, windows?: number) => number[] {
   const { blocks, head, bias } = readModel(bytes);
   const a = new Float32Array(48 * 32 * 64);
   const b = new Float32Array(a.length);
   function score(audio: Float32Array, start: number): number {
     let plane: Plane = { rows: 96, cols: 64, channels: 1, data: features(audio, start) };
     for (let n = 0; n < blocks.length; n++) plane = apply(plane, blocks[n]!, n % 2 === 0 ? a : b);
-    let sum = 0;
-    for (let i = 0; i < plane.data.length; i++) sum += head[i % plane.channels]! * plane.data[i]!;
-    return 1 / (1 + Math.exp(-bias - sum / (plane.cols * plane.rows)));
+    const area = plane.cols * plane.rows;
+    let logit = bias;
+    for (const [channel, factor] of head.entries()) {
+      let activation = 0;
+      for (let k = channel; k < plane.data.length; k += plane.channels) activation += plane.data[k]!;
+      logit += activation * factor / area;
+    }
+    return 1 / (1 + Math.exp(-logit));
   }
-  return (samples, windows) => {
-    const last = Math.max(0, samples.length - patchSize);
-    const n = Math.min(Math.max(1, Math.round(windows)), Math.ceil(last / 7680) + 1);
-    return Array.from({ length: n }, (_, i) => score(samples, n === 1 ? Math.round(last / 2) : Math.round((i * last) / (n - 1))));
+  return (samples, windows = 24) => {
+    const intervals = Math.ceil(Math.max(samples.length - patchSize, 0) / patchStep);
+    const slots = Math.min(intervals + 1, Math.max(1, Math.round(windows)));
+    // Subsample the grid, rather than rescaling sample offsets into an
+    // incomplete final interval. Out-of-range FFT input is zero-filled.
+    return Array.from({ length: slots }, (_, i) => {
+      const slot = slots === 1 ? 0 : Math.round(i * intervals / (slots - 1));
+      return score(samples, slot * patchStep);
+    });
   };
 }

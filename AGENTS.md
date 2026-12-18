@@ -24,6 +24,8 @@ plain folders on disk.
 
 ## Essential commands
 
+After changing Motion fonts or the stage, rebuild before checking both the player and the offline stills page. The `motion/night-trains` fixture exercises both.
+
 ```bash
 npm run build                  # Build CLI, support.js, all 8 editors, Shell, frame-host, DSH plugin, OpenCode GUI part
 npm run desktop                # Fresh local Desktop + Vite React/CSS hot updates; runtime edits restart only the daemon, main/preload wait for `r` (--shared-home: your real library)

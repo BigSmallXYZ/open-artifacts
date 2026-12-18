@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { extname, resolve } from 'node:path';
 import { build } from 'esbuild';
+import { BUILTIN_FONT_FILES, BUILTIN_FONT_FILES_DIR } from '@openartifactsai/motion-core';
 import { inScript } from './host.ts';
 import { ANIM_PLAYER_ID, MOTIFS_ID, OFFLINE_RUNTIME_ID } from './offline/data.ts';
 
@@ -110,6 +111,11 @@ export const TOOLS_CONTENT_SECURITY_POLICY =
  * sets `window.filmTools` (see `./tools`) for a headless browser to load a film into and take stills from.
  */
 export async function buildToolsPage(): Promise<string> {
+  const files = new Set([...BUILTIN_FONT_FILES.keys(), ...Array.from(BUILTIN_FONT_FILES.values(), face => face.licence)]);
+  const fontData = Object.fromEntries(await Promise.all([...files].map(async file => {
+    const bytes = await readFile(new URL(file, BUILTIN_FONT_FILES_DIR));
+    return [file, file.endsWith('.woff2') ? 'data:font/woff2;base64,' + bytes.toString('base64') : bytes.toString('utf8')];
+  })));
   const [runtime, tools, anim, drawn] = await Promise.all([buildStageRuntime(), buildToolsDriver(), buildAnimPlayer(), buildMotifs()]);
   return (
     '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">' +
@@ -118,6 +124,7 @@ export async function buildToolsPage(): Promise<string> {
     `<script type="text/plain" id="${OFFLINE_RUNTIME_ID}">${inScript(runtime)}</script>` +
     `<script type="text/plain" id="${ANIM_PLAYER_ID}">${inScript(anim)}</script>` +
     `<script type="text/plain" id="${MOTIFS_ID}">${inScript(drawn)}</script>` +
+    `<script type="application/json" id="card-fonts">${JSON.stringify(fontData).replaceAll('<', '\\u003c')}</script>` +
     `<script>${inScript(tools)}</script></body></html>`
   );
 }

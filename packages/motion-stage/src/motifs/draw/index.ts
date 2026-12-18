@@ -86,9 +86,9 @@ export function drawThings(palette: Palette, kind: unknown, given: unknown, say:
     const draw = DRAWN[name] ?? DRAWN['note'];
     const floor = tiled ? pen.fill(rect(-20, 204, 280, 60), `color-mix(in srgb, #000 ${dark ? 26 : 12}%, ${tile})`) + pen.fill(rect(-20, 204, 280, 4), '#fff', 'opacity:.25') : '';
     const inner = floor + (draw ? draw(pen) : '') + badge(was, 'was') + badge(mark, 'flip');
-    if (!tiled) return `<svg aria-hidden="true" ${THING_ATTR}="${name}" viewBox="0 0 240 240">${inner}</svg>`;
+    if (!tiled) return `<svg aria-hidden="true" ${THING_ATTR}="${name}" data-drawn-thing="${name}" viewBox="0 0 240 240">${inner}</svg>`;
     return (
-      `<div ${TILE_ATTR}="${name}" style="position:relative;width:240px;height:240px;border-radius:26px;overflow:hidden;` +
+      `<div ${TILE_ATTR}="${name}" data-drawn-tile="${name}" style="position:relative;width:240px;height:240px;border-radius:26px;overflow:hidden;` +
       `background:${tile};background-image:linear-gradient(165deg,rgba(255,255,255,.24),rgba(255,255,255,0) 50%,rgba(0,0,0,.1));box-shadow:0 6px 16px rgba(0,0,0,.2)">` +
       `<svg aria-hidden="true" viewBox="0 0 240 240" preserveAspectRatio="xMidYMax meet" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible">${inner}</svg></div>`
     );

@@ -8,6 +8,7 @@ import {
   FETCHED_FONTS_MODULE,
   FONT_SLOTS,
   buildFilmFaces,
+  cardFontModules,
   builtinFontsCoverText,
   filmLineTypefaces,
   isBuiltinFontRequest,
@@ -79,6 +80,7 @@ export function chooseFilmFaces(
   prepared: PreparedFilmFonts | null,
   urlOf: (file: string) => string,
 ): { faces: FilmFaces | null; lacks: boolean } {
+  modules = cardFontModules(script,modules);
   const requested = prepared?.faces ?? {};
   const picks = prepared?.picks ?? new Map();
   const faces = buildFilmFaces(modules, urlOf, requested, true, picks);

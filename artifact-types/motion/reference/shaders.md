@@ -255,6 +255,8 @@ red or brown accent, give the ground another color.
 - **Noise.** Open the GLSL with a single `FX.tnoise(seed)`, the seed a whole number of your choosing, nine digits at
   most. That gives you `tnoise(vec2 or vec3)`, which is smooth, and `thash`, one value per cell, both between 0 and 1 and
   identical on every machine. Build all noise from these, not from `fract(sin(…))`.
+  To line up painted details with a shader, use `const field = FX.tnoiseJS(seed)` in JavaScript. Pass the
+  same coordinates to `field.tnoise(x, y, z)` or `field.thash(x, y, z)`. Omit `z` for a 2D field.
 - **When the GLSL fails to compile,** the scene shows only its name card, and stills taken on a machine without WebGL
   won't reveal it (look.md), so proofread it before sending. Leave out `#version`, `gl_FragColor` and `texture2D`, and
   don't declare your own `uv`, `px`, `R` or `o`. Every float literal needs its point (`2.`). `smoothstep`'s first edge
@@ -271,6 +273,16 @@ red or brown accent, give the ground another color.
   backdrop's flat color, so make that the ground's first color.
 - **Sharing:** put a place's shader text on `W`, inside that place's shared module (finalize.md §2), and vary it between
   scenes through its uniforms alone: each distinct text is compiled while the film loads.
+
+### Reusing a shader result
+
+For a texture to draw with `drawImage`, create `this.renderTile = FX.shader(w, h, glsl)` in `init` when
+`!FX.flat`. Each call to `this.renderTile({time: t})` updates the same canvas. Omitted uniforms retain
+their values, so pass every changing input on each frame. For two independent pictures, create two renderers.
+
+For a lookup table, define `const lookup = FX.table([width, height], body)` once. The body writes `o`
+at each `uv`. Pass `lookup({gain: 0.6})` to a `sampler2D` uniform if the body declares `uniform float gain`.
+With `[width, height, depth]`, use `uvw` in the table body and read the result through a `sampler3D`.
 
 ## Limits
 

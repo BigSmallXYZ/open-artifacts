@@ -349,3 +349,7 @@ A clip is an upload, not its `assets` document: deleting the document deletes no
 back; a read that fails while the clip still plays is no reason to record it again. Standalone, `open-artifacts
 delete-asset <root> <url>` removes a clip that nothing names any more; otherwise the clips stay stored with the film.
 Never hand over the clips or put them into a video yourself: Export saves the video with the voice.
+
+### New microphone takes
+
+If the host enables both `recording` and `voiceCleanup`, the recorder filters steady background noise locally while preparing a new microphone take. A failed cleanup leaves the unfiltered sound in place. This setting is off by default. It does not change existing audio or clean up a video you import. Listen to the first and last words when checking a cut.

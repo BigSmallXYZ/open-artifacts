@@ -1,4 +1,5 @@
 import { VERTEX_SOURCE, shapeOf, uniformNumbers } from './glsl.ts';
+import { bindField, FIELD_TEXTURE } from './field.ts';
 import { sendUniform } from './uniform.ts';
 
 type GL = WebGL2RenderingContext;
@@ -15,6 +16,7 @@ export interface Sampler {
   table: Description;
   key: string;
   values: ReadonlyMap<string, number[] | Sampler>;
+  readonly u: Readonly<Record<string, number[] | Sampler>>;
 }
 export function sampler(value: unknown): value is Sampler {
   return !!value && typeof value === 'object' && definitions.has(value);
@@ -44,11 +46,24 @@ export function table(size: number[], body: string, options: { repeat?: boolean 
       if (!row.length || !row.every(Number.isFinite)) throw new Error('FX.table expects numbers for ' + key);
       values.set(key, row);
     }
-    const key = description.id + '/' + JSON.stringify([...values].map(([k, v]) => [k, sampler(v) ? v.key : v]));
-    const result = { table: description, key, values };
+    const fields: string[] = [];
+    for (const [name, value] of values) fields.push(name + '=' + (sampler(value) ? value.key : value.join(',')));
+    const result: Sampler = {
+      table: description,
+      key: String(description.id) + '(' + fields.join(';') + ')',
+      values,
+      get u() {
+        return Object.fromEntries([...values].map(([name, value]) => [name, Array.isArray(value) ? value.slice() : value]));
+      },
+    };
     definitions.add(result);
     return result;
   };
+  Object.defineProperty(sample, 'table', {
+    get() {
+      throw new Error('Call the table with its inputs before passing it to a shader.');
+    },
+  });
   return sample;
 }
 
@@ -113,7 +128,11 @@ function allocate(gl: GL, d: Description): Entry {
   if (!texture) throw new Error('FX.table could not allocate a texture');
   const target = depth ? gl.TEXTURE_3D : gl.TEXTURE_2D;
   gl.bindTexture(target, texture);
-  const format = gl.getExtension('EXT_color_buffer_float') ? (gl.getExtension('OES_texture_float_linear') ? gl.RGBA32F : gl.RGBA16F) : gl.RGBA8;
+  const format = gl.getExtension('EXT_color_buffer_float')
+    ? gl.getExtension('OES_texture_float_linear')
+      ? gl.RGBA32F
+      : gl.RGBA16F
+    : gl.RGBA8;
   if (depth) gl.texStorage3D(target, 1, format, w, h, depth);
   else gl.texStorage2D(target, 1, format, w, h);
   for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, ...(depth ? [gl.TEXTURE_WRAP_R] : [])])
@@ -163,7 +182,7 @@ function load(gl: GL, item: Sampler, pinned: Map<Description, string>, path: Set
     const info = gl.getActiveUniform(p, i);
     if (!info) continue;
     const name = info.name.replace(/\[0\]$/, '');
-    if (name === 'R' || name === 'depthLayer_' || nested.has(name)) continue;
+    if (name === FIELD_TEXTURE || name === 'R' || name === 'depthLayer_' || nested.has(name)) continue;
     const at = gl.getUniformLocation(p, info.name);
     if (!at) continue;
     const v = item.values.get(name),
@@ -180,7 +199,8 @@ function load(gl: GL, item: Sampler, pinned: Map<Description, string>, path: Set
     for (let i = 0; i < (depth ?? 1); i++) {
       if (depth) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, current.texture, 0, i);
       else gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, current.target, current.texture, 0);
-      if (!i && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('FX.table is too large for this device');
+      if (!i && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+        throw new Error('FX.table is too large for this device');
       gl.uniform1f(z, (i + 0.5) / (depth ?? 1));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
@@ -200,17 +220,29 @@ function link(gl: GL, p: WebGLProgram, entries: Map<string, Entry>) {
     gl.bindTexture(entry.target, entry.texture);
     gl.uniform1i(at, unit++);
   }
+  bindField(gl, p, unit);
 }
 
 export function tables(gl: GL, p: WebGLProgram, inputs: Record<string, unknown> = {}) {
   const items = Object.entries(inputs).filter((entry): entry is [string, Sampler] => sampler(entry[1]));
-  if (!items.length || gl.isContextLost()) return;
+  if (gl.isContextLost()) return;
+  if (items.length === 0) {
+    const previous: number = gl.getParameter(gl.ACTIVE_TEXTURE);
+    try {
+      bindField(gl, p, 8);
+    } finally {
+      gl.activeTexture(previous);
+    }
+    return;
+  }
   const viewport: Int32Array = gl.getParameter(gl.VIEWPORT);
   const read: WebGLFramebuffer | null = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
   const draw: WebGLFramebuffer | null = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
   const unit: number = gl.getParameter(gl.ACTIVE_TEXTURE);
   const mask: boolean[] = gl.getParameter(gl.COLOR_WRITEMASK);
-  const flags = [gl.BLEND, gl.CULL_FACE, gl.DEPTH_TEST, gl.RASTERIZER_DISCARD, gl.SCISSOR_TEST, gl.STENCIL_TEST].filter((f) => gl.isEnabled(f));
+  const flags = [gl.BLEND, gl.CULL_FACE, gl.DEPTH_TEST, gl.RASTERIZER_DISCARD, gl.SCISSOR_TEST, gl.STENCIL_TEST].filter((f) =>
+    gl.isEnabled(f),
+  );
   const pinned = new Map<Description, string>();
   const results = new Map<string, Entry>();
   try {
@@ -227,6 +259,9 @@ export function tables(gl: GL, p: WebGLProgram, inputs: Record<string, unknown> 
     for (const flag of flags) gl.enable(flag);
     gl.activeTexture(unit);
   }
-  link(gl, p, results);
-  gl.activeTexture(unit);
+  try {
+    link(gl, p, results);
+  } finally {
+    gl.activeTexture(unit);
+  }
 }

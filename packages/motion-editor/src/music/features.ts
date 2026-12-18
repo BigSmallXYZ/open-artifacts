@@ -5,7 +5,10 @@ const hop = 160;
 const count = 96;
 const bands = 64;
 export const modelRate = 16_000;
-export const patchSize = (count - 1) * hop + frame;
+// A full vote accounts for an extra hop of lookahead. The 96 transforms
+// themselves still read only through sample 15,599 of that interval.
+export const patchSize = count * hop + frame;
+export const patchStep = count * hop / 2;
 
 const sin = new Float64Array(fftSize / 2);
 const cos = new Float64Array(fftSize / 2);
@@ -44,7 +47,7 @@ const filters = Array.from({ length: bands }, (_, i) => {
   for (let bin = 1; bin <= fftSize / 2; bin++) {
     const position = (mel((bin * modelRate) / fftSize) - mel(125)) / span;
     const gain = 1 - Math.abs(position - (i + 1));
-    if (gain > 0) pairs.push({ bin, gain });
+    if (gain > 0) pairs.push({ bin, gain: Math.fround(gain) });
   }
   return pairs;
 });
@@ -60,10 +63,10 @@ export function features(audio: Float32Array, start: number): Float32Array {
     imag.fill(0);
     for (let k = 0; k < frame; k++) real[bins[k]!] = (audio[offset + k] ?? 0) * taper[k]!;
     spectrum(real, imag);
-    for (let i = 1; i < magnitude.length; i++) magnitude[i] = Math.sqrt(real[i]! ** 2 + imag[i]! ** 2);
+    for (let i = 1; i < magnitude.length; i++) magnitude[i] = Math.hypot(real[i]!, imag[i]!);
     for (let j = 0; j < bands; j++) {
       let energy = 0;
-      for (const { bin, gain } of filters[j]!) energy += gain * magnitude[bin]!;
+      for (const { bin, gain } of filters[j]!) energy = Math.fround(energy + gain * magnitude[bin]!);
       vector[row * bands + j] = Math.log(0.001 + energy);
     }
   }

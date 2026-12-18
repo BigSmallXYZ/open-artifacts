@@ -121,3 +121,14 @@ it('preserves the individual gain and pitch on a sound and skips deleted and fil
   assert.equal(heard.sounds[0]?.sound.level, 0.2);
   assert.equal(heard.sounds[0]?.sound.shift, 7);
 });
+
+it('measures loudness before a hand mix, retaining the original note under a lowered or hidden cue', () => {
+  const timeline = identityTimeline(film(3));
+  const note = event(0, 'fx', 'ding');
+  const hit = event(1, 'fx', 'pop');
+  const played = playScore({ ...score([{ ...note, level: 0.25 }, { ...hit, off: true }]), mix: { music: 1, effects: 0.3 } }, timeline);
+  assert.equal(played.sounds.length, 1);
+  assert.equal(played.sounds[0]?.sound.level, 0.25);
+  assert.deepEqual(played.gainBasis, playScore(score([note, hit]), timeline));
+  assert.equal(playScore(score([note]), timeline).gainBasis, undefined);
+});

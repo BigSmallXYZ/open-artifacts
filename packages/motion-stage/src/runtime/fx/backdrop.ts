@@ -13,6 +13,7 @@ import { mix32 } from './numbers.ts';
 import { firstLook, laidPointsOn, noteDrawn, paintedAwake, paintsPicture, paintThrough } from './painted.ts';
 import { pictureId, pictureSize } from './picture.ts';
 import { activeScene, adjustment, markEffect, tuneRevision } from '../kit/controls.ts';
+import { withBrushColor } from './light/buffer.ts';
 import { film } from '../film.ts';
 import { grainOver } from './paint.ts';
 import type { Frame } from './paint.ts';
@@ -177,7 +178,10 @@ export class Backdrop {
       : (c, data, f) => {
           const key = stepKey(data, { ...this.host.keys, frame: this.host.frame() });
           const name = 'backdrop/' + this.host.keys.idOf(paint) + '/' + key;
-          const plate = this.host.lighting.lens(name, f, this.W, this.H, blur, (brush) => paint(brush, data, f));
+          const plate = this.host.lighting.lens(name, f, this.W, this.H, blur, (brush) => {
+            const { width: pw, height: ph } = brush.canvas;
+            paint(brush, data, { ...f, pw, ph, px: pw / this.W });
+          });
           c.drawImage(plate, 0, 0, this.W, this.H);
         };
     return (data?: unknown) => this.record({ kind: 'paint', draw: drawLayer, data, still });
@@ -378,7 +382,7 @@ export class Backdrop {
     if (props.turn) c.rotate((props.turn * Math.PI) / 180);
     if (size !== 1) c.scale(size, size);
     const color = look?.fill ?? toHex(readColor(props.color));
-    draw(c, { ...props, color }, { ...f, px: f.px * size });
+    withBrushColor(color, () => draw(c, { ...props, color }, { ...f, px: f.px * size }));
   }
 
   private drawShader(c: CanvasRenderingContext2D, body: string, values: ReadonlyMap<string, UniformValue>, memo: ShaderMemo, mode: PaintMode, f: Frame): void {
@@ -401,7 +405,8 @@ export class Backdrop {
 
 export function uniforms(given: ReadonlyMap<string, unknown>, canvas?: HTMLCanvasElement): Map<string, UniformValue> {
   const out = new Map<string, UniformValue>();
-  for (const [name, value] of given) {
+  for (const [name, input] of given) {
+    const value = input && typeof input === 'object' && 'canvas' in input && pictureSize(input.canvas) ? input.canvas : input;
     if (sampler(value)) out.set(name, value);
     else if (typeof value === 'string') {
       const color = readColor(value, canvas);
@@ -413,7 +418,7 @@ export function uniforms(given: ReadonlyMap<string, unknown>, canvas?: HTMLCanva
       if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('uniform "' + name + '" is not a number');
       out.set(name, value);
     } else if (Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView))) {
-      const items: ArrayLike<unknown> = Array.isArray(value) ? value : (value as Float64Array);
+      const items: ArrayLike<unknown> = Array.isArray(value) ? value.flat() : (value as Float64Array);
       const list = Array.from(items, (v) => (typeof v === 'number' ? v : NaN));
       if (!list.every(Number.isFinite)) throw new Error('uniform "' + name + '" is not a number');
       out.set(name, list);

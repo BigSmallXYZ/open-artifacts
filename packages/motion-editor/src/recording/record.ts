@@ -78,6 +78,8 @@ export const useRecord = create<RecordState>()(() => ({ phase: { kind: 'idle' },
 /** What the flow holds between steps: the capture under way, its finished take, the files made from it, and which try is current. */
 const flow: { capture: Capture | null; take: CapturedTake | null; made: Made | null; turn: number } = { capture: null, take: null, made: null, turn: 0 };
 
+let encoding: AbortController | null = null;
+
 const set = (phase: RecordPhase): void => useRecord.setState({ phase });
 
 let asking: AbortController | null = null;
@@ -206,14 +208,21 @@ async function make(mine: number): Promise<void> {
   if (flow.made === null) {
     const files = [...recorded.parts.map((part) => part.file), ...(recorded.face === null ? [] : [recorded.face])];
     const out: MadeFile[] = [];
+    encoding?.abort();
+    const controller = new AbortController();
+    encoding = controller;
+    const { signal } = controller;
     set({ kind: 'making', progress: 0 });
     try {
       for (const [index, file] of files.entries()) {
-        const facts = await readVideoFile(file, { longest: true });
+        const facts = await readVideoFile(file, { longest: true, signal });
+        const microphone = recorded.voice === 'face' ? file === recorded.face : recorded.voice === 'part' && index === 0;
         const part = await convertVideoPart(file, {
           start: 0,
           end: facts.duration,
           facts,
+          signal,
+          voiceCleanup: microphone && videoFlags().voiceCleanup,
           onProgress: (progress) => {
             if (mine === flow.turn) set({ kind: 'making', progress: (index + progress) / files.length });
           },
@@ -226,6 +235,8 @@ async function make(mine: number): Promise<void> {
       const problem = partProblem(error);
       set({ kind: 'unmade', said: problem.said, retry: problem.retry });
       return;
+    } finally {
+      if (encoding === controller) encoding = null;
     }
     flow.made = {
       parts: recorded.parts.map((part, index) => ({ ...out[index]!, at: part.at })),
@@ -357,6 +368,7 @@ export function retryRecord(): void {
 export function closeRecord(): void {
   stopFocusBack();
   flow.turn++;
+  encoding?.abort();
   asking?.abort();
   asking = null;
   flow.capture?.stop();

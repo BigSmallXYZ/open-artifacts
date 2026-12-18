@@ -27,6 +27,8 @@ Turn on **Canvas FPS** in the zoom menu to check canvas redraws and the longest 
 In Design, use the floating toolbar to format text and **Properties → Tweaks** to preview effects on a selected element. You can zoom and pan while a prototype runs. In a [multi-screen prototype](types/design.md#multi-screen-prototypes), edit screens separately and play the whole flow from Main. Design also supports area comments that follow the reviewed part of a layout and tell your agent which elements were inside.
 
 In Design, Whiteboard, Slides, Sheets and Docs, pinching over the toolbar zooms the content by default, even in comment mode. The tools stay the same size.
+Motion can also play a set of timed title cards or trace a route on a turning globe. When enabled, microphone cleanup works locally on new recordings.
+
 In Motion, pinch over the timeline or the versions grid to zoom that view. The title bar in these editors ignores pinches.
 
 In Motion, use the scene cards below the picture to find a shot: press or drag on them to move the playhead. Dragging also selects a stretch to comment on or loop. Open comments stand over them as pins. The editing tools sit below the timeline.

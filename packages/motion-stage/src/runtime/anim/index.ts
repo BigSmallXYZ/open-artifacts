@@ -16,10 +16,10 @@ import type { PropertyFactory } from './masks.ts';
 import { ANIMATION_BUDGET, readAnimationFile, RefusedAnimation } from './prepare.ts';
 import type { AnimationFile } from './prepare.ts';
 import { ANIMATION_PLAYER_GLOBAL } from './names.ts';
+import { repaint, type CanvasAnimation } from './repaint.ts';
 import { forgetAnimationPicture } from './pictures.ts';
 import { swapAnimationColors } from './swap.ts';
 import type { SwapTarget } from './swap.ts';
-
 
 const ANIMATION_MIME = 'application/json';
 /** Pixels per CSS pixel, and the longest side a canvas gets. */
@@ -50,13 +50,11 @@ export interface AnimFileOptions {
 
 export type AnimationCanvas = HTMLCanvasElement & { seconds: number };
 
-interface PlayerAnimation {
+interface PlayerAnimation extends CanvasAnimation {
   isLoaded: boolean;
   goToAndStop(frame: number, isFrame: boolean): void;
-  resize(): void;
-  destroy(): void;
   addEventListener(name: string, listener: (event: unknown) => void): void;
-  renderer: { elements?: unknown[] };
+  renderer: CanvasAnimation['renderer'] & { elements?: unknown[] };
 }
 interface AnimationPlayer {
   loadAnimation(params: {
@@ -64,7 +62,7 @@ interface AnimationPlayer {
     autoplay: false;
     loop: false;
     animationData: unknown;
-    rendererSettings: { context: CanvasRenderingContext2D; dpr: number; preserveAspectRatio: string; clearCanvas: boolean };
+    rendererSettings: { context: CanvasRenderingContext2D; dpr: number; preserveAspectRatio: string; clearCanvas: boolean; runExpressions: false };
   }): PlayerAnimation;
   __getFactory?: (name: string) => unknown;
 }
@@ -163,7 +161,7 @@ function load(entry: Playing): void {
       autoplay: false,
       loop: false,
       animationData: JSON.parse(entry.data),
-      rendererSettings: { context: entry.canvas.getContext('2d')!, dpr: 1, preserveAspectRatio: 'none', clearCanvas: true },
+      rendererSettings: { context: entry.canvas.getContext('2d')!, dpr: 1, preserveAspectRatio: 'none', clearCanvas: true, runExpressions: false },
     });
     if (!animation.isLoaded) throw new Error('the player could not read it');
     entry.animation = animation;
@@ -171,7 +169,7 @@ function load(entry: Playing): void {
     replaceMaskDrawing(animation.renderer.elements ?? [], factory ?? null);
     animation.addEventListener('error', (event) => fail(entry, event));
     entry.frame = -1;
-    animation.resize();
+    repaint(animation);
   } catch (error) {
     fail(entry, error);
   }
@@ -184,9 +182,9 @@ function showSecond(entry: Playing, second: number): void {
   const frame = entry.loop ? raw % frames : Math.min(raw, frames - 1);
   if (entry.broken || !entry.animation || frame === entry.frame) return;
   entry.frame = frame;
-  forgetAnimationPicture(entry.canvas);
   try {
     entry.animation.goToAndStop(frame, true);
+    if (entry.animation.renderer.globalData?._mdf !== false) forgetAnimationPicture(entry.canvas);
   } catch (error) {
     fail(entry, error);
   }
@@ -249,11 +247,13 @@ export function makeAnimation(source: unknown, options: AnimFileOptions = {}): A
   forgetAnimationPicture(canvas);
   load(entry);
   canvas.addEventListener('contextrestored', () => {
-    entry.animation?.destroy();
-    entry.animation = null;
-    entry.broken = false;
-    load(entry);
-    showSecond(entry, entry.from);
+    if (entry.broken || !entry.animation) return;
+    forgetAnimationPicture(canvas);
+    try {
+      repaint(entry.animation);
+    } catch (error) {
+      fail(entry, error);
+    }
   });
   showSecond(entry, entry.from);
   playing.set(canvas, entry);

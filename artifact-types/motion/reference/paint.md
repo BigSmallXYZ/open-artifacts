@@ -343,6 +343,8 @@ Keep large enough margins for the travel of the camera.
 - `FX.lens(name, f, w, h, radius, draw, options)` returns a cached canvas. Paint it with `draw(g)` once and
   composite with `drawImage`. Try radii around 10 to 24 px, larger behind a product. `focus` gives the
   sharp row, `depth` the region around it, `hot` the strength of bright spots. Distinguish variants by name.
+  Measure `focus` from the top of the layer. Set `hot: 0` for plain blur. Draw the result at the requested
+  size with `c.drawImage(layer, x, y, w, h)` since the cached bitmap can have fewer pixels.
 - `FX.rest(c,x,y,width,L,height)` puts the shadow at the foot of the object. In that same local frame use
   `FX.form` for volume. Work from farthest to nearest around the origin. `shape` may be `flat`, `lying`,
   `turned` or `round`. Available materials are `matte`, `cloth`, `plastic`, `metal`, `glass` and `glaze`.
@@ -388,6 +390,10 @@ FX.form(c, f, 'brass-switch', 208, 156, lamp, part => {
 | `cover(c, picture, w, h)` | a picture covering w × h around the origin (translate first) |
 | `rng(seed)`, `hash(n)` | a seeded random function; a hash of a number |
 | `grain(c, f, a)`, `vignette(c, f, a, hex)`, `bloom(c, f, a)` | the finish |
+
+For a finish over several layers, create `this.finish = FX.finish(kit, {into: box, grain: .2, vignette: .15, moving: true})`
+in `init` and call `this.finish()` in `render` to advance the grain. Keep text outside that box and skip the
+individual grain and vignette passes underneath.
 
 Canvas can't resolve `var()`. A `fillStyle` set to `'var(--x)'` is silently dropped (the earlier fill remains), and a gradient stop written like that throws. `FX.hex` only sees variables defined on `#stage`, so keep the palette there (in `base.css`) and write `FX.hex('var(--grass)')` or `W.col('grass')`; add alpha through `FX.rgba`, since `hex` discards it.
 

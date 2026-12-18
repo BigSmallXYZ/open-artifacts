@@ -16,10 +16,11 @@ function speckle() {
   const random = rng(5);
   const c = buffer(128, 128);
   const image = c.createImageData(128, 128);
-  for (let i = 0; i < image.data.length; i += 4) {
-    const v = random() - random();
-    image.data[i] = image.data[i + 1] = image.data[i + 2] = v > 0 ? 255 : 0;
-    image.data[i + 3] = 17 * Math.round(Math.abs(v) * 15);
+  const dots = image.data;
+  for (let alpha = 3; alpha < dots.length; alpha += 4) {
+    const offset = random() + random() - 1;
+    if (offset > 0) dots.fill(255, alpha - 3, alpha);
+    dots[alpha] = 17 * Math.round(15 * Math.abs(offset));
   }
   c.putImageData(image, 0, 0);
   return (texture = c.canvas.toDataURL());

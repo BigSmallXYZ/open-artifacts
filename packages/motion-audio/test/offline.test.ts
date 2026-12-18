@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 import { playSeconds } from '@openartifactsai/motion-core';
-import { OFFLINE_CHUNK_STALL_MS, OFFLINE_RENDER_CHUNK_SECONDS, renderInChunks } from '../src/offline.ts';
+import { OFFLINE_CHUNK_STALL_MS, OFFLINE_RENDER_CHUNK_SECONDS, renderInChunks, taperExcerpt } from '../src/offline.ts';
 import type { ChunkWatch, ChunkedContext, ScheduleHeard } from '../src/offline.ts';
 import type { VoiceBus } from '../src/synth/nodes.ts';
 import type { HeardSpan } from '../src/window.ts';
@@ -177,6 +177,21 @@ describe('rendering a score in chunks', () => {
     assert.deepEqual(context.stops, [2, 4, 6, 8, 10]);
   });
 
+  it('routes a chunk through the same music and effects sends as a whole render', async () => {
+    const main = setUp(4, [span(0, 1), span(1, 2), span(2, 3)]);
+    const effects = setUp(4, []);
+    await main.run({ route: (i) => (i === 1 ? effects.bus : main.bus) });
+    const [note, noise, drum] = main.built;
+    assert.equal(note.dry, drum.dry);
+    assert.notEqual(noise.dry, note.dry);
+    assert.ok(noise.dry.to.has(effects.dry));
+    assert.ok(noise.reverb.to.has(effects.reverb));
+    assert.ok(!noise.dry.to.has(main.dry));
+    assert.equal(effects.tracked.length, 1);
+    assert.equal(main.tracked.length, 2);
+    assert.equal(effects.dry.channelCountMode, 'explicit');
+  });
+
   it('gives each stretch its own gains into the session’s sends, set to stereo', async () => {
     const spans = [span(0, 0.5), span(3, 3.5), span(4.5, 5)];
     const { dry, reverb, built, run } = setUp(ORIGIN + 10, spans);
@@ -306,4 +321,17 @@ describe('rendering a score in chunks', () => {
     );
     assert.deepEqual(context.stops, []);
   });
+});
+
+it('opens and closes a scene excerpt smoothly without losing the middle of a brief sound', () => {
+  for (const length of [300, 1500]) {
+    const samples = new Float32Array(length).fill(1);
+    taperExcerpt(samples, 1000);
+    assert.equal(samples[0], 0);
+    assert.equal(samples[10], 0.5);
+    assert.equal(samples[20], 1);
+    assert.equal(samples[length / 2], 1);
+    assert.equal(samples[length - 1 - Math.min(length / 6, 150)], 0.5);
+    assert.equal(samples.at(-1), 0);
+  }
 });

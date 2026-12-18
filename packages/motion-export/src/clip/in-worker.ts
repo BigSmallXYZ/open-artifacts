@@ -85,11 +85,16 @@ export function runVideoJob(job: VideoJob, unable: VideoPartError['problem'], op
     };
     options.signal?.addEventListener('abort', cancel, { once: true });
     awake();
-    worker.postMessage(job);
+    try {
+      worker.postMessage(job);
+    } catch (error) {
+      fail(new VideoPartError(unable, error));
+    }
   });
 }
 
 export interface ReadVideoOptions {
+  signal?: AbortSignal;
   /** Report the size the clip shows longest rather than its header's. */
   longest?: boolean;
   /** Starts the worker (tests give their own). */
@@ -99,15 +104,18 @@ export interface ReadVideoOptions {
 /** Reads a file's length and frame in a worker; throws a {@link VideoPartError} for one that is not a video this browser reads. */
 export async function readVideoFile(file: Blob, options: ReadVideoOptions = {}): Promise<VideoFileFacts> {
   const { start } = options;
+  options.signal?.throwIfAborted();
   const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
   if (!looksLikeVideoFile(head)) throw new VideoPartError('not-video');
   if (start === undefined && !videoWorkerAvailable()) throw new VideoPartError('unreadable');
-  const answer = await runVideoJob({ job: 'read', file, ...(options.longest ? { longest: true } : {}) }, 'unreadable', { quietMs: READ_QUIET_MS, ...(start ? { start } : {}) });
+  const answer = await runVideoJob({ job: 'read', file, ...(options.longest ? { longest: true } : {}) }, 'unreadable', { quietMs: READ_QUIET_MS, signal: options.signal, start });
   if (answer.kind !== 'read') throw new VideoPartError('failed');
   return answer.facts;
 }
 
 export interface VideoPartOptions {
+  /** Only for a new microphone recording. Imported video keeps its own soundtrack. */
+  voiceCleanup?: boolean;
   /** The part, in the file's seconds. */
   start: number;
   end: number;
@@ -119,18 +127,68 @@ export interface VideoPartOptions {
   startWorker?: StartVideoWorker;
 }
 
-/**
- * Converts the part `start`–`end` of `file` in a worker, smaller at each try while the result is over the upload
- * limit. Throws a {@link VideoPartError}, or the abort reason once `signal` aborts.
- */
-export async function convertVideoPart(file: Blob, options: VideoPartOptions): Promise<VideoPart> {
-  if (options.startWorker === undefined && !videoWorkerAvailable()) throw new VideoPartError('no-encoder');
-  const answer = await runVideoJob({ job: 'convert', file, start: options.start, end: options.end, facts: options.facts }, 'no-encoder', {
+type Report = (fraction: number) => void;
+
+async function encode(file: Blob, options: VideoPartOptions, progress?: Report, replacement?: Blob): Promise<VideoPart> {
+  const job: VideoJob = { job: 'convert', file, start: options.start, end: options.end, facts: options.facts };
+  if (replacement) job.replacement = replacement;
+  const answer = await runVideoJob(job, 'no-encoder', {
     quietMs: CONVERT_QUIET_MS,
-    ...(options.signal ? { signal: options.signal } : {}),
-    ...(options.onProgress ? { onProgress: options.onProgress } : {}),
-    ...(options.startWorker ? { start: options.startWorker } : {}),
+    signal: options.signal,
+    onProgress: progress,
+    start: options.startWorker,
   });
   if (answer.kind !== 'converted') throw new VideoPartError('failed');
   return { bytes: answer.bytes, width: answer.width, height: answer.height, sound: answer.sound };
+}
+
+export async function readRecordingWave(
+  file: Blob,
+  options: Pick<VideoPartOptions, 'start' | 'end' | 'startWorker' | 'signal'>,
+  progress?: Report,
+): Promise<Blob | null> {
+  const { start, end, startWorker, signal } = options;
+  const reply = await runVideoJob({ job: 'voice', file, start, end }, 'unreadable', {
+    quietMs: CONVERT_QUIET_MS, signal, onProgress: progress, start: startWorker,
+  });
+  if (reply.kind !== 'voice') throw new VideoPartError('failed');
+  return reply.wave;
+}
+
+/**
+ * A cleaned take is optional. A failed extraction, unsupported encoder or
+ * silent remux gets the same trim with the original microphone sound.
+ * An explicit cancellation never starts a retry.
+ */
+export async function convertVideoPart(file: Blob, options: VideoPartOptions): Promise<VideoPart> {
+  if (!options.startWorker && !videoWorkerAvailable()) throw new VideoPartError('no-encoder');
+  if (!options.voiceCleanup || !options.facts.hasSound) return encode(file, options, options.onProgress);
+  const { signal, onProgress } = options;
+  signal?.throwIfAborted();
+  let reached = 0;
+  const stage = (from: number, to: number): Report => (progress) => {
+    reached = Math.max(reached, from + (to - from) * progress);
+    onProgress?.(reached);
+  };
+  try {
+    const { canFilterVoice, cleanRecording } = await import('./voice-cleanup.ts');
+    const duration = options.end - options.start;
+    if (canFilterVoice(duration)) {
+      const wave = await readRecordingWave(file, options, stage(0, 0.1));
+      if (wave) {
+        const audio = await cleanRecording(wave, duration, stage(0.1, 0.85), signal);
+        if (audio) {
+          const part = await encode(file, options, stage(0.85, 0.98), audio);
+          if (part.sound) {
+            onProgress?.(1);
+            return part;
+          }
+        }
+      }
+    }
+  } catch {
+    // A failed enhancement must not cost the speaker the take.
+  }
+  signal?.throwIfAborted();
+  return encode(file, options, stage(reached, 1));
 }

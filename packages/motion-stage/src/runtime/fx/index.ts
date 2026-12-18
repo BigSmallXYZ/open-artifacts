@@ -9,10 +9,11 @@ import type { CurveTarget } from './curve.ts';
 import { table, tables } from './tables.ts';
 import { finish } from './finish.ts';
 import { flatWorld, project } from './projection.ts';
-import { Backdrop, uniforms } from './backdrop.ts';
+import { Backdrop } from './backdrop.ts';
+import { shader } from './shader.ts';
 import type { FxHost } from './backdrop.ts';
 import { GlPainter, probeGl } from './gl.ts';
-import { tnoiseSource, thashAt, tnoiseAt, noiseKey } from './glsl.ts';
+import { field, tnoiseSource } from './field.ts';
 import { makeNature } from './nature.ts';
 import { hash, kick, noise, rng, spring } from './numbers.ts';
 import { makePoster } from './poster/index.ts';
@@ -80,19 +81,9 @@ function makeFx(state: Installed, stage: FxStage, flat: boolean): Record<string,
     shader(w: number, h: number, body: string) {
       const painter = state.host.gl;
       if (!painter) return flatWorld().draw;
-      const width = Math.max(1, Math.min(8192, Math.round(w)));
-      const height = Math.max(1, Math.min(8192, Math.round(h)));
-      painter.compile(body);
-      return (params: Record<string, unknown> = {}) =>
-        painter.draw(body, width, height, width, height, uniforms(new Map(Object.entries(params))));
+      return shader(painter, w, h, body);
     },
-    tnoiseJS(seed: number) {
-      noiseKey(seed);
-      return {
-        thash: (x: number, y: number, z?: number) => thashAt(seed, x, y, z),
-        tnoise: (x: number, y: number, z?: number) => tnoiseAt(seed, x, y, z),
-      };
-    },
+    tnoiseJS: field,
     TAU: Math.PI * 2,
     flat,
     mk: (w: number, h: number) => makeLayer(w, h),
@@ -109,7 +100,7 @@ function makeFx(state: Installed, stage: FxStage, flat: boolean): Record<string,
     kick: (t: unknown, hz: unknown, damp: unknown) => kick(asNumber(t, 0), asNumber(hz, 4), asNumber(damp, 8)),
     curve: (c: CurveTarget, points: unknown, close: unknown) => curve(c, Array.isArray(points) ? points : [], close === true),
     cover: (c: Paintable, picture: CanvasImageSource, w: number, h: number) => coverBox(c, picture, w, h),
-    rng: (seed: unknown) => rng(seed),
+    rng,
     hash: (n: unknown) => hash(asNumber(n, 0)),
     grain: (c: Paintable, f: unknown, a: unknown = 0.08, blend?: unknown) =>
       grainOver(c, frameOf(f), asNumber(a, 0.08) * (1 + Math.min(0, film.kit ? adjustment(film.kit, '_grain') : 0)), blendOf(blend, 'overlay')),

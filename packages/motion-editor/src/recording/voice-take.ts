@@ -89,6 +89,7 @@ let recorder: { stop(): void } | null = null;
 let recorded: Recorded | null = null;
 let made: Made | null = null;
 let run = 0;
+let encoding: AbortController | null = null;
 
 const filmEnd = (parts: readonly LaidPart[]): number => {
   const last = parts.at(-1);
@@ -179,6 +180,7 @@ export async function recordVoiceTake(options: { camera?: boolean; item?: LaidIt
     return;
   }
   const mine = ++run;
+  encoding?.abort();
   recorded = null;
   made = null;
   set({ kind: 'starting' });
@@ -302,13 +304,19 @@ async function make(mine: number): Promise<void> {
   if (take === null) return;
   set({ kind: 'making', progress: 0 });
   if (made === null) {
+    encoding?.abort();
+    const controller = new AbortController();
+    encoding = controller;
+    const { signal } = controller;
     try {
-      const facts = await readVideoFile(take.file, { longest: true });
+      const facts = await readVideoFile(take.file, { longest: true, signal });
       const length = Math.min(take.seconds - take.late, take.span.to - take.span.from, facts.duration - take.late);
       const part = await convertVideoPart(take.file, {
         start: take.late,
         end: take.late + length,
         facts,
+        signal,
+        voiceCleanup: videoFlags().voiceCleanup,
         onProgress: (progress) => {
           if (mine === run) set({ kind: 'making', progress: progress * 0.8 });
         },
@@ -325,6 +333,8 @@ async function make(mine: number): Promise<void> {
       if (mine !== run) return;
       set(error instanceof VideoPartError && (error.problem === 'not-video' || error.problem === 'unreadable') ? { kind: 'refused', said: words.RECORDING_UNREADABLE } : { kind: 'unsaved', said: words.VOICEOVER_NOT_SAVED });
       return;
+    } finally {
+      if (encoding === controller) encoding = null;
     }
   }
   await lay(mine, take, made);
@@ -417,6 +427,7 @@ export function retryVoiceTake(): void {
 /** Drops the take being made, or closes what was said about it. */
 export function dropVoiceTake(): void {
   run += 1;
+  encoding?.abort();
   recorder?.stop();
   recorded = null;
   made = null;

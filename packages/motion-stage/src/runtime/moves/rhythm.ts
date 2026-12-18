@@ -8,17 +8,19 @@ export function sweep(t: number, c1 = 0.6, c2 = 0.08): number {
   if (t <= 0 || t >= 1) return fraction(t);
   let lo = 0,
     hi = 1;
+  let u = 0;
   for (let i = 0; i < 18; i++) {
-    const u = (lo + hi) / 2;
+    u = (lo + hi) / 2;
     if (u * (3 * (1 - u) * mix(c1, c2, u) + u * u) < t) lo = u;
     else hi = u;
   }
-  return hi * hi * (3 - 2 * hi);
+  return u ** 3 + 3 * u * u * (1 - u);
 }
-function rest(u: number, decay: number): number {
-  if (u <= 0) return 0;
-  const steps = u / decay;
-  return steps >= 9 ? 1 : 1 - Math.exp(-steps) * (1 - (steps / 9) ** 3);
+function rest(u: number, decay: number, start = 0): number {
+  if (u <= 0) return start;
+  const span = decay * 9;
+  const residual = (1 - start) * Math.exp(-u / decay);
+  return u >= span ? 1 : 1 - residual * (1 - (u / span) ** 3);
 }
 
 export const E = {
@@ -26,7 +28,7 @@ export const E = {
   quick: (u: number) => sweep((u + 0.24) / 0.72),
   slow: (u: number) => sweep((u + 0.8) / 2.3),
   glide: (u: number) => sweep((u + 0.42) / 1.25),
-  snap: (u: number) => (u >= 0 ? mix(0.76, 1, rest(u, 0.19)) : 0.18 * fraction(1 + u / 0.42) ** 3),
+  snap: (u: number) => (u >= 0 ? rest(u, 0.19, 0.76) : 0.18 * fraction((0.42 + u) / 0.42) ** 3),
   come: (u: number) => rest(u, 0.14),
   go: (u: number) => fraction(u / 0.26) ** 2.4,
   pop: (u: number) => (u <= 0 ? 0 : style().firm ? rest(u, 0.11) : 1 - Math.cos(11 * u) * Math.exp(-9 * u)),
@@ -34,10 +36,13 @@ export const E = {
 
 export function run(start: number, count: number, first = 0.5, last = first): number[] {
   const result = [Number(start) || 0];
-  const ratio = count <= 2 || first <= 0 ? 1 : Math.pow(Math.max(0, last) / first, 1 / (count - 2));
+  if (!Number.isFinite(first)) first = 0.5;
+  if (!Number.isFinite(last)) last = first;
+  const ratio = count > 2 && first > 0 ? last / first : 1;
   let at = result[0] ?? 0;
   for (let i = 1; i < count && i < 200; i++) {
-    at += Math.max(1 / 3, first * ratio ** (i - 1) || 0);
+    const interval = first * Math.pow(ratio, (i - 1) / Math.max(1, count - 2));
+    at += interval > 1 / 3 ? interval : 1 / 3;
     result.push(at);
   }
   return result;
@@ -55,7 +60,7 @@ export interface Frame extends View {
 /** Keep objects at a constant rate on screen even on a large change in zoom. */
 export function between(a: View, b: View, u: number): View {
   const z = a.z * (b.z / a.z) ** u;
-  const p = Math.abs(b.z - a.z) < 1e-5 ? u : (b.z * (z - a.z)) / ((b.z - a.z) * z);
+  const p = Math.abs(Math.log(b.z / a.z)) <= 0.02 ? u : (b.z * (z - a.z)) / ((b.z - a.z) * z);
   return { x: mix(a.x, b.x, p), y: mix(a.y, b.y, p), z };
 }
 

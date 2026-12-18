@@ -1,4 +1,4 @@
-import { BAND_TRACKS, bandMove, filmSeconds, isBandTrack, playSeconds } from '@openartifactsai/motion-core';
+import { BAND_TRACKS, bandMove, filmSeconds, isBandTrack, playSeconds, soundCueId } from '@openartifactsai/motion-core';
 import type { BandTrack, PlaySeconds, ScoreData, ScoreEvent, ScoreMaster, ScoreMix } from '@openartifactsai/motion-core';
 import { PUMP_DEPTH, applyStops, planSweeps, pumpHits } from './band-plan.ts';
 import type { BandMoveAt, BandPlan } from './band-plan.ts';
@@ -16,6 +16,8 @@ export const MAX_EVENT_SECONDS = 108_000;
 
 /** A score sound placed in play time: its onset, and the span it is heard over (its ring included). */
 export interface PlayedSound {
+  /** Unchanged when the editor moves, replaces or retunes this effect. */
+  readonly cueId?: string;
   readonly patch: ResolvedPatch;
   readonly sound: Sound;
   readonly at: PlaySeconds;
@@ -32,6 +34,8 @@ export interface PlayedScore {
   readonly band?: BandPlan | null;
   /** The levels the music and the effects play at, when either is set under 1 by hand. */
   readonly mix?: ScoreMix;
+  /** Only for a hand-edited cue: how loud the full score was before the cue changed level. */
+  readonly gainBasis?: PlayedScore;
 }
 
 /** What a film without a score plays: nothing, at the default master. */
@@ -72,13 +76,22 @@ function withinBudget(events: readonly ScoreEvent[]): Set<ScoreEvent> {
  * long air bed plays as pieces that overlap where one fades out and the next comes in.
  */
 export function playScore(score: ScoreData | null, timeline: FilmTimeline): PlayedScore {
+  const played = placeScore(score, timeline);
+  if (!score || !played.sounds.length || score.master.loudness === null) return played;
+  if (!score.events.some((event) => event.off || event.level !== undefined)) return played;
+  const { mix: _mix, ...source } = score;
+  const events = source.events.map(({ level: _level, off: _off, ...cue }) => cue);
+  return { ...played, gainBasis: placeScore({ ...source, events }, timeline) };
+}
+
+function placeScore(score: ScoreData | null, timeline: FilmTimeline): PlayedScore {
   const sounds: PlayedSound[] = [];
   const events = (score?.events ?? []).filter(
     (event) => Number.isFinite(event.t) && Number.isFinite(event.dur) && event.t >= 0 && event.t < MAX_EVENT_SECONDS,
   );
   const budget = withinBudget([...events].sort((a, b) => a.t - b.t));
   const moves: { stop: BandMoveAt[]; filter: BandMoveAt[] } = { stop: [], filter: [] };
-  const band: { patch: BandPatch; sound: Sound; at: PlaySeconds }[] = [];
+  const band: { cueId?: string; patch: BandPatch; sound: Sound; at: PlaySeconds }[] = [];
   const tracks = new Set<BandTrack>();
   const place = (t: number, dur: number): { at: PlaySeconds; dur: number } | null => {
     const at = timeline.toPlay(filmSeconds(t));
@@ -101,6 +114,7 @@ export function playScore(score: ScoreData | null, timeline: FilmTimeline): Play
     const voice = voiceOf(event);
     if (voice === null) continue;
     const { patch } = voice;
+    const identity = event.cue ? { cueId: soundCueId(event.cue) } : {};
     if (patch.kind === 'band') {
       const pieces = patch.instrument.sort === 'air' ? Math.max(1, Math.ceil(voice.sound.dur / AIR_PIECE_SECONDS - 1e-9)) : 1;
       const each = voice.sound.dur / pieces;
@@ -110,7 +124,7 @@ export function playScore(score: ScoreData | null, timeline: FilmTimeline): Play
         if (placed === null) continue;
         tracks.add(patch.track);
         const longest = patch.instrument.sort === 'air' ? AIR_PIECE_SECONDS : MAX_SOUND_SECONDS;
-        band.push({ patch: piece === 0 ? patch : { ...patch, t }, sound: { ...voice.sound, dur: Math.min(longest, placed.dur) }, at: placed.at });
+        band.push({ ...identity, patch: piece === 0 ? patch : { ...patch, t }, sound: { ...voice.sound, dur: Math.min(longest, placed.dur) }, at: placed.at });
       }
       continue;
     }
@@ -118,7 +132,7 @@ export function playScore(score: ScoreData | null, timeline: FilmTimeline): Play
     if (placed === null) continue;
     const dur = Math.min(MAX_SOUND_SECONDS, placed.dur);
     const [start, end] = soundExtent(patch, placed.at, dur);
-    sounds.push({ patch, sound: { ...voice.sound, dur }, at: placed.at, start: playSeconds(start), end: playSeconds(end) });
+    sounds.push({ ...identity, patch, sound: { ...voice.sound, dur }, at: placed.at, start: playSeconds(start), end: playSeconds(end) });
   }
   const played = applyStops(band, moves.stop);
   for (const heard of played) {

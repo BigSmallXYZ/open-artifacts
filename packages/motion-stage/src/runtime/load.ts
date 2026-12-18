@@ -36,6 +36,7 @@ import { setTitles } from './hand-titles/index.ts';
 import { holdEntrances } from './held.ts';
 import { laidParts, makeLaidLayer } from './laid/layer.ts';
 import { languageTag } from './clips.ts';
+import { attachCards, registerCards } from './cards/index.ts';
 import { makeKit } from './kit/index.ts';
 import type { Kit } from './kit/index.ts';
 import { addModules, findModule, injectScript, setScriptKit, tryScript } from './modules.ts';
@@ -239,6 +240,7 @@ export async function loadFilm(given: StageFilm, hold: HoldFirstDraw): Promise<v
     film.mode = given.mode;
     addAssets(given.assets, given.unlinked);
     addModules(given.modules);
+    registerCards(given.modules);
     fillStacks(given.faces, slotFamilies(given.modules, assetUrl, new Set(given.assets.filter((asset) => asset.upright === true).map((asset) => asset.name))));
     const texts = [given.script, ...given.modules.map((module) => module.text)];
     if (namesAnimFile(texts)) installAnimationPlayer(given.animPlayer ?? null);
@@ -301,6 +303,7 @@ export async function loadFilm(given: StageFilm, hold: HoldFirstDraw): Promise<v
     const { stage } = buildStage(cut.width, cut.height, cut.background);
     // Fonts are in before init() measures anything.
     await fontsIn();
+    attachCards(builtStage());
     if (cut.init) await cut.init(kit);
     try {
       await document.fonts.ready;

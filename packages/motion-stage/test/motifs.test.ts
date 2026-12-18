@@ -111,6 +111,10 @@ test('every join has a lead and an end, the long ones longer', () => {
   assert.ok((ends.get('tiles') ?? 0) > (ends.get('swipe') ?? 0));
   assert.equal(joinNamed('nope'), null);
   assert.equal(joinNamed('iris'), 'iris');
+  assert.ok(ends.has('wheel'));
+  assert.equal(joinNamed('chipWheel'), 'wheel');
+  assert.equal(joinNamed('calendarStrip'), 'calendar');
+  assert.equal(joinNamed('constructor'), null);
 });
 
 test('options are tidied: one picture where one is taken, nested lists flattened, a burst of the carried object', () => {
@@ -149,7 +153,7 @@ test('a mark turns on with the drawing, and was turns off', () => {
 });
 
 test('the motifs ride along only with a film that names them', () => {
-  assert.deepEqual([...MOTIF_NAMES], ['section', 'draw', 'join', 'logo']);
+  assert.deepEqual([...MOTIF_NAMES], ['section', 'draw', 'join', 'logo', 'movingGround', 'burst', 'calendarStrip', 'paperShutter', 'blockTransition']);
   assert.equal(namesMotifs(['kit.scene("a", { init(kit) { kit.motifs.section("place", {}) } })']), true);
   assert.equal(namesMotifs(['kit.scene("a", {})', 'W.x = 1']), false);
 });

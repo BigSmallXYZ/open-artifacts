@@ -1,4 +1,5 @@
 import type { Kit } from '../runtime/kit/index.ts';
+import { color, finite, settings } from './stage.ts';
 
 /** A brand's logo for the stage: their picture or SVG, still and whole, or their name in words. */
 export interface Logo {
@@ -68,4 +69,40 @@ export function makeLogo(kit: Kit, given: unknown, who: string): Logo {
   el.textContent = s;
   el.setAttribute('data-motif-words', 'logo');
   return { el, w: Math.max(200, s.length * 60), h: 140, words: s, picture: false };
+}
+
+/** An inline mark for the caller to place, at the requested height. */
+export function logoElement(kit: Kit, input: unknown): HTMLElement {
+  const options = settings(input);
+  const value = input instanceof Element || typeof input === 'string' ? input : options.logo ?? options.src;
+  const { el, words, w, h } = makeLogo(kit, value, 'motifs.logo');
+  if (options.src == null && options.h == null && options.ink == null) {
+    el.style.width = w + 'px';
+    el.style.height = h + 'px';
+    return el;
+  }
+  const height = finite(options.h, 0) > 0 ? Number(options.h) : 160;
+  el.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;vertical-align:middle';
+  el.style.height = height + 'px';
+  el.style.color = color(options.ink, 'currentColor');
+  if (words !== null) {
+    el.style.font = '800 ' + height * 0.8 + 'px/1 ' + (kit.fonts.display || kit.fonts.sans || 'system-ui');
+    return el;
+  }
+  const child = el.firstElementChild;
+  if (typeof value === 'string' && child?.localName === 'svg') {
+    // Standalone SVG images need an explicit namespace even when supplied as fragments.
+    child.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const image = document.createElement('img');
+    image.alt = '';
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(child.outerHTML);
+    image.style.height = '100%';
+    image.style.width = (w * height / h) + 'px';
+    el.replaceChildren(image);
+  } else if (child instanceof HTMLElement || child instanceof SVGElement) {
+    child.style.height = '100%';
+    child.style.width = 'auto';
+    if (child instanceof SVGElement) child.style.width = (w * height / h) + 'px';
+  }
+  return el;
 }

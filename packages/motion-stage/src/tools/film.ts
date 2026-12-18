@@ -1,5 +1,9 @@
 import {
   BLOB_URL_PATTERN,
+  buildFilmFaces,
+  cardFontModules,
+  parseJsonRecord,
+  usesCardBook,
   sharedCopy,
   mutedMedia,
   EXPORT_SETTINGS,
@@ -125,6 +129,12 @@ export function toolsFilm(files: ToolsFiles): ToolsFilm {
   const unlinked = decoded.assets.filter((file) => file.local && !assets.some((a) => a.name === file.name)).map((a) => a.name);
   const silentMedia = Array.from(mutedMedia(decoded));
   const code = applied(decoded, problems);
+  let faces: StageFilm['faces'] = null;
+  if (usesCardBook(code.script) && typeof document !== 'undefined') {
+    const fonts = parseJsonRecord(document.getElementById('card-fonts')?.textContent, 2_000_000);
+    const built = buildFilmFaces(cardFontModules(code.script,code.modules),file => typeof fonts?.[file] === 'string' ? fonts[file] : '');
+    if (built) faces = { slots:built.slots, fonts:built.fonts.map(({box,...face})=>({...face,...(box?{box:[box[0],box[1]] as [number,number]}:{})})) };
+  }
   const mode: RenderMode = files.mode ?? 'final';
   return {
     film: {
@@ -133,7 +143,7 @@ export function toolsFilm(files: ToolsFiles): ToolsFilm {
       script: code.script,
       modules: code.modules.map((module) => ({ name: module.name, kind: module.kind, text: module.text })),
       assets,
-      faces: null,
+      faces,
       narration: { maxLines: VOICE_SETTINGS.maxLines, maxLineSeconds: VOICE_SETTINGS.maxLineSeconds },
       clippedTextWaitMs: EXPORT_SETTINGS.clippedTextWaitMs,
       mode,

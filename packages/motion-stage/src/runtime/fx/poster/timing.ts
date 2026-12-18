@@ -11,7 +11,7 @@ export const quartInOut = (x: number): number => (x < 0.5 ? 8 * Math.pow(x, 4) :
 /** Out past the end and back: a stamp that lands. */
 export const overshoot = (x: number): number => {
   const d = x - 1;
-  return 1 + 2.6 * d * d * d + 1.6 * d * d;
+  return 1 + 2.6 * d ** 3 + 1.6 * d ** 2;
 };
 
 export type Keys = readonly (readonly [number, number])[];

@@ -9,13 +9,13 @@ export function sendUniform(gl: WebGL2RenderingContext, u: { at: WebGLUniformLoc
     else if (u.shape.count === 3) gl.uniform3fv(at, list);
     else gl.uniform4fv(at, list);
   } else if (u.shape.send === 'int') {
-    const list = new Int32Array(n.map(Math.round));
+    const list = new Int32Array(n);
     if (u.shape.count === 1) gl.uniform1iv(at, list);
     else if (u.shape.count === 2) gl.uniform2iv(at, list);
     else if (u.shape.count === 3) gl.uniform3iv(at, list);
     else gl.uniform4iv(at, list);
   } else if (u.shape.send === 'uint') {
-    const list = new Uint32Array(n.map((v) => Math.max(0, Math.round(v))));
+    const list = new Uint32Array(n);
     if (u.shape.count === 1) gl.uniform1uiv(at, list);
     else if (u.shape.count === 2) gl.uniform2uiv(at, list);
     else if (u.shape.count === 3) gl.uniform3uiv(at, list);

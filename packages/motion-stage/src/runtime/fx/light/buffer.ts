@@ -23,7 +23,7 @@ export function buffer(w: number, h: number): Brush {
   if (!c) throw new Error('Could not allocate a 2D layer');
   return c;
 }
-export function seeded<T>(name: string, draw: () => T): T {
+export function seeded<T>(name: string | number, draw: () => T): T {
   const before = Math.random;
   try {
     Math.random = rng(name);
@@ -33,8 +33,30 @@ export function seeded<T>(name: string, draw: () => T): T {
   }
 }
 
+let brushColor = '';
+export function withBrushColor(value: string, draw: () => void) {
+  const before = brushColor;
+  brushColor = value;
+  try {
+    draw();
+  } finally {
+    brushColor = before;
+  }
+}
+
+// A small change in display size should preserve both the cached art and its brush stream.
+export function paintKey(tool: string, name: string, width: number, height: number, ...params: (number | string)[]) {
+  const size = Math.round(4 * Math.log2(width));
+  const aspect = Math.round(50 * Math.log2(width / height));
+  return [tool, name, `${size}x${aspect}`, ...params, brushColor].join('|');
+}
+
+interface Painting extends HTMLCanvasElement {
+  still?: boolean;
+  box?: readonly [width: number, height: number, scale: number];
+}
 interface Tile {
-  bitmap: HTMLCanvasElement;
+  bitmap: Painting;
   bytes: number;
   frame?: number;
 }
@@ -48,7 +70,7 @@ export class Pictures {
   constructor(frame: () => number) {
     this.frame = frame;
   }
-  draw(id: string, name: string, make: (observe: (c: Brush) => void) => HTMLCanvasElement) {
+  draw(id: string, name: string, make: (observe: (c: Brush) => void) => Painting): Painting {
     const hit = this.tiles.get(id);
     if (hit) {
       this.tiles.delete(id);
@@ -82,10 +104,11 @@ export class Pictures {
       },
       () => seeded(name, () => make(watch)),
     );
+    bitmap.still = !volatile;
     const bytes = bitmap.width * bitmap.height * 4;
     this.tiles.set(id, { bitmap, bytes, frame: volatile ? this.frame() : undefined });
     this.bytes += bytes;
-    if (this.made.size < 120 && this.made.add(id).size === 120)
+    if (this.made.size < 120 && this.made.add(name).size === 120)
       console.error('FX.lens and FX.form created 120 different images. Keep their names, colors, sizes and blur radii stable.');
     for (const [key, tile] of this.tiles) {
       if (this.bytes <= 64 * 1024 * 1024 || this.tiles.size < 2) break;

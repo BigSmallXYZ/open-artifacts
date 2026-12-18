@@ -1,5 +1,9 @@
 /** What a chapter stands on: its ground color with a pattern that drifts, or a faint ready-made set. */
 
+import type { Kit } from '../../runtime/kit/index.ts';
+import { color, finite, mount, settings, type Animation } from '../stage.ts';
+import { isOneOf } from './basics.ts';
+
 export const PATTERNS = ['dots', 'bands', 'discs'] as const;
 export type Pattern = (typeof PATTERNS)[number];
 export const SETS = ['street', 'counter', 'room', 'hills', 'clouds', 'waves', 'lights'] as const;
@@ -64,7 +68,7 @@ export interface Ground {
 }
 
 /** The ground of a chapter: `color` with `kind` drifting over it in `ink`, `speed` sizes a second. */
-export function movingGround(W: number, H: number, color: string, kind: Pattern | SetName, ink: string, speed = 2): Ground {
+export function movingGround(W: number, H: number, color: string, kind: Pattern | SetName | 'blobs', ink: string, speed = 2): Ground {
   const el = document.createElement('div');
   el.setAttribute('data-motif-ground', kind);
   el.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;background:${color};overflow:hidden`;
@@ -84,10 +88,19 @@ export function movingGround(W: number, H: number, color: string, kind: Pattern 
       const r = U * (0.16 + (i % 3) * 0.09);
       return `<div style="position:absolute;left:${(((i * 0.43) % 1) * 100).toFixed(1)}%;top:${(((i * 0.61) % 1) * 100).toFixed(1)}%;width:${(r * 2).toFixed(1)}px;height:${(r * 2).toFixed(1)}px;margin:${(-r).toFixed(1)}px;border-radius:50%;background:${ink}"></div>`;
     });
+  } else if (kind === 'blobs') {
+    layer.style.filter = `blur(${U * 0.075}px)`;
+    for (let i = 0; i < 5; i++) {
+      const patch = document.createElement('div');
+      patch.style.cssText = `position:absolute;width:47%;height:66%;left:${(i * 37) % 83 - 12}%;top:${(i * 31) % 61 - 12}%;border-radius:64% 36% 47% 53%`;
+      patch.style.backgroundColor = ink;
+      layer.append(patch);
+    }
   } else {
     layer.style.inset = '0';
     layer.innerHTML = setSvg(kind, W, H, ink);
   }
+  const patches = kind === 'blobs' ? [...layer.querySelectorAll('div')] : [];
   const drifting = [...layer.querySelectorAll<SVGElement>('[data-drift]')];
   const twinkling = [...layer.querySelectorAll<SVGElement>('[data-twinkle]')];
   return {
@@ -95,14 +108,33 @@ export function movingGround(W: number, H: number, color: string, kind: Pattern 
     render(t) {
       const d = t * speed;
       if (kind === 'dots' || kind === 'bands') layer.style.transform = `translate(${(-(d * 6) % (U * 0.84)).toFixed(1)}px, ${(-(d * 3) % (U * 0.84)).toFixed(1)}px)`;
-      else if (kind === 'discs') layer.style.transform = `translate(${(Math.sin(t * 0.4) * U * 0.03).toFixed(1)}px, ${(Math.cos(t * 0.3) * U * 0.03).toFixed(1)}px)`;
+      else if (kind === 'discs') layer.style.transform = `translate(${(Math.sin(d * 0.2) * U * 0.03).toFixed(1)}px, ${(Math.cos(d * 0.15) * U * 0.03).toFixed(1)}px)`;
+      patches.forEach((patch, i) => {
+        const phase = d * 0.3 + i * 3;
+        patch.style.transform = `translate(${Math.sin(phase) * 25}%,${Math.cos(phase) * 31}%) rotate(${phase}rad)`;
+      });
       drifting.forEach((part) => {
         const k = Number(part.getAttribute('data-drift')) || 1;
         part.style.transform = `translateX(${((-d * 4 * k) % (W * 0.24)).toFixed(1)}px)`;
       });
       twinkling.forEach((part, i) => {
-        part.style.opacity = (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.2 + i * 1.7))).toFixed(3);
+        part.style.opacity = (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(d * 1.1 + i * 1.7))).toFixed(3);
       });
     },
   };
+}
+
+export function backdrop(kit: Kit, given: unknown): Animation {
+  const o = settings(given);
+  const kind = isOneOf(SETS, o.kind) || isOneOf(PATTERNS, o.kind) || o.kind === 'blobs' ? o.kind : 'dots';
+  const ink = color(o.ink, 'rgb(255 255 255 / 7%)');
+  const layer = movingGround(kit.W, kit.H, color(o.color, 'var(--ground, #16201C)'), kind, ink, finite(o.speed, 1));
+  if (o.ink2) {
+    const second = color(o.ink2, ink);
+    for (const node of layer.el.querySelectorAll<SVGElement>('svg > :last-child')) node.style.fill = second;
+    for (const patch of layer.el.querySelectorAll<HTMLElement>(':scope > div > div:nth-child(even)')) patch.style.backgroundColor = second;
+  }
+  const parent = mount(kit, o);
+  parent.prepend(layer.el);
+  return { ...layer, end: Infinity };
 }
