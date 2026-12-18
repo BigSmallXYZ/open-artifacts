@@ -40,7 +40,7 @@ import type { ArtifactRole, GrantSubjectKind, Principal, UserRecord } from '../t
 import { accessChanged, folderAsker, folderRoleOf, libraryPath, type FolderAsker, type FolderCtx } from './folders.ts';
 import { signInRedirect } from './pages.ts';
 import type { AppCtx } from './services.ts';
-import { cleanGuestName, goneLink, isShareRole, linkRoles, linkUrl, MAX_GUEST_NAME, MAX_MEMBER_CHANGES, peopleKindOff, SHARE_BODY_BYTES, shareGroups, shareMembers, subjectOf, type LinkMode } from './share.ts';
+import { cleanGuestName, goneLink, isShareRole, linkRoles, linkUrl, MAX_GUEST_NAME, MAX_MEMBER_CHANGES, peopleKindOff, SHARE_BODY_BYTES, shareGroups, shareMembers, signedInByEmail, subjectOf, emailGrantsOf, once, type LinkMode } from './share.ts';
 import { personOf, sitePeople } from './views.ts';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -151,13 +151,13 @@ export async function folderShareView(ctx: FolderCtx, asker: { principal: Princi
   const above = facts.folders.filter((row) => row.id !== folder.id && shared.has(row.id) && resolve(row.id).role);
   const grants = facts.grants.filter((grant) => grant.folderId === folder.id);
   const userIds = [folder.ownerUser, ...facts.grants.filter((grant) => grant.subjectKind === 'user').map((grant) => grant.subject)];
-  const users: Map<string, UserRecord> = await ctx.catalog.getUsers(userIds);
+  const [users, signedIn] = await Promise.all([ctx.catalog.getUsers(userIds), signedInByEmail(ctx, facts.grants, manager)]);
   const inherited: FolderShareInherited[] = above.map((row) => ({
     id: row.id,
     name: row.name,
     access: row.generalAccess,
     link: folderInviteOn(row, facts, ctx.config),
-    members: shareMembers(facts.grants.filter((grant) => grant.folderId === row.id), users, manager, ctx, at, true),
+    members: shareMembers(facts.grants.filter((grant) => grant.folderId === row.id), users, manager, ctx, at, true, signedIn),
   }));
   const owner = users.get(folder.ownerUser);
   return {
@@ -173,7 +173,7 @@ export async function folderShareView(ctx: FolderCtx, asker: { principal: Princi
         ...(manager && owner?.email ? { email: owner.email } : {}),
         ...(owner?.avatar ? { avatar: owner.avatar } : {}),
       },
-      members: shareMembers(grants, users, manager, ctx, at),
+      members: shareMembers(grants, users, manager, ctx, at, false, signedIn),
       ...shareGroups(ctx, asker.principal, manager),
       shared: shared.size > 0,
       canManage: manager,
@@ -208,9 +208,10 @@ async function checkChange(ctx: FolderCtx, folder: FolderRow, body: Record<strin
     if (!isRecord(body.members)) throw invalid('members is {<member id>: role or null}.');
     const entries = Object.entries(body.members);
     if (entries.length > MAX_MEMBER_CHANGES) throw invalid(`At most ${MAX_MEMBER_CHANGES} members per change.`);
+    const emailGrants = once(async () => emailGrantsOf(await ctx.catalog.listFolderGrants(folder.id)));
     for (const [id, role] of entries) {
       if (role !== null && !isShareRole(role)) throw invalid('A member role is editor, commenter or viewer (null removes them).');
-      const subject = await subjectOf(ctx, { ownerUser: folder.ownerUser }, id, role !== null);
+      const subject = await subjectOf(ctx, { ownerUser: folder.ownerUser }, id, role !== null, await emailGrants());
       // A kind of people the site has turned off (`OA_SHARE_PEOPLE`) cannot be added or given another role; it can be removed.
       if (role !== null && !peopleKindOn(ctx.config, subject.subjectKind)) throw peopleKindOff(peopleKindOf(subject.subjectKind), 'folders');
       steps.push(role === null ? { kind: 'ungrant', ...subject } : { kind: 'grant', ...subject, role });

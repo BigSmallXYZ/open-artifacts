@@ -178,6 +178,35 @@ describe('share view and changes', () => {
     assert.equal((await app.fetch(`/api/open-artifacts.artifact?id=${board.id}`, { cookie: vic.cookie })).status, 404);
   });
 
+  it('an address invited before someone proved it: the row names them, and a new role changes that grant, not a second one', async () => {
+    const invited = await change(ada.cookie, { members: { 'email:ann@example.com': 'commenter' } });
+    assert.equal(invited.status, 200);
+    // Ann signs in proving the address: she reaches the artifact through the address's grant.
+    const ann = await app.person('Ann', 'ann@example.com');
+    const read = async () => ((await (await app.fetch(`/api/open-artifacts.artifact?id=${board.id}`, { cookie: ann.cookie })).json()) as ArtifactView).role;
+    assert.equal(await read(), 'commenter');
+    const row = (await view(ada.cookie)).cloud!.members.find((m) => m.id === 'email:ann@example.com');
+    assert.equal(row?.label, 'Ann');
+    assert.equal(row?.email, 'ann@example.com');
+    assert.equal(row?.pending, undefined, 'not "has not signed in yet"');
+    // The owner makes her a viewer through that row: the same grant changes.
+    assert.equal((await change(ada.cookie, { members: { 'email:Ann@Example.com': 'viewer' } })).status, 200);
+    const grants = (await app.catalog.listGrants(board.id)).filter((g) => g.subject === 'ann@example.com' || g.subject === ann.user.id);
+    assert.deepEqual(grants.map((g) => [g.subjectKind, g.role]), [['email', 'viewer']]);
+    assert.equal(await read(), 'viewer');
+    // Someone else's list does not show the address at all.
+    assert.equal((await view(eve.cookie)).cloud!.members.some((m) => m.id === 'email:ann@example.com'), false);
+    // Removed through the row: she has no access.
+    assert.equal((await change(ada.cookie, { members: { 'email:ann@example.com': null } })).status, 200);
+    assert.equal((await app.fetch(`/api/open-artifacts.artifact?id=${board.id}`, { cookie: ann.cookie })).status, 404);
+  });
+
+  it('a person with a grant of their own, added again by address: that grant changes', async () => {
+    assert.equal((await change(ada.cookie, { members: { 'email:vic@example.com': 'commenter' } })).status, 200);
+    const grants = (await app.catalog.listGrants(board.id)).filter((g) => g.subject === 'vic@example.com' || g.subject === vic.user.id);
+    assert.deepEqual(grants.map((g) => [g.subjectKind, g.role]), [['user', 'commenter']]);
+  });
+
   it('OA_SHARE_PEOPLE: a kind that is off is refused with a sentence; a share of it made before is listed and removable but gives nothing', async () => {
     const site = await makeApp({ env: { OA_SHARE_PEOPLE: 'email' } });
     try {

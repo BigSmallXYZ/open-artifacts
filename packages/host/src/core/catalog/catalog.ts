@@ -614,6 +614,20 @@ export class Catalog {
     return new Map(rows.map((row) => [row.id, toUser(row)]));
   }
 
+  /**
+   * The enabled users who proved one of these addresses (verified), in one query however many: address (lower case) →
+   * user; an address nobody proved is left out.
+   */
+  async verifiedUsersByEmail(emails: readonly string[]): Promise<Map<string, UserRecord>> {
+    const unique = [...new Set(emails.map(normalizeEmail))];
+    if (unique.length === 0) return new Map();
+    const rows = await this.driver.all<UserRow>(
+      'SELECT * FROM users WHERE email IN (SELECT value FROM json_each(?)) AND email_verified = 1 AND disabled_at IS NULL',
+      [JSON.stringify(unique)],
+    );
+    return new Map(rows.map((row) => [normalizeEmail(row.email!), toUser(row)]));
+  }
+
   /** Includes disabled users and unverified addresses. A match alone does not prove address ownership. */
   async findUserByEmail(email: string): Promise<UserRecord | undefined> {
     const row = await this.driver.get<UserRow>('SELECT * FROM users WHERE email = ?', [normalizeEmail(email)]);

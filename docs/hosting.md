@@ -454,7 +454,9 @@ agent reads of a comment with marks is in [Connecting agents](connecting-agents.
   include slashes, colons and non-Latin text, as in `group:oidc:corp:/design` or `group:plugin:teams:role:设计`.
 - **Who can be named** (`OA_SHARE_PEOPLE`, default `email,domain,group`): the kinds of people an artifact may be shared
   with by name, a comma list of `email` (a person, by address or by their account here),
-  `domain` (everyone with a verified address at a domain) and `group` (a sign-in group). Empty or `none`: nobody is
+  `domain` (everyone with a verified address at a domain) and `group` (a sign-in group). An address shared with before
+  anyone proved it stays a share with that address: whoever proves it gets that role, and a change of that member
+  changes that share (an address someone has proved already is shared with their account). Empty or `none`: nobody is
   named, sharing is by link and public access only. A site whose accounts come from public sign-in providers (Google,
   GitHub) should set `OA_SHARE_PEOPLE=email`, so nobody shares with "everyone at gmail.com". A kind that is off is left
   out of the discovery document and of `link.hello`, and every way to share (the site's Share panel, a linked computer's

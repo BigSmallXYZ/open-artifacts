@@ -1034,6 +1034,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - The real Node host with `OA_SHARE_PEOPLE=email` and one imported doc; the owner signs in with the printed address. The Shell's boot says `cloud.people: ['email']`.
 - The Share panel's field says it takes email addresses only; `@example.com` is refused with no request but GETs sent; `bob@example.com` is added.
 - A library folder made through the Library API: `folder.share` answers `people: ['email']`; on the folder's page (`/f/<id>`) its Share dialog's field says the same, refuses `@example.com` with no request but GETs, and adds `cat@example.com`.
+- Added by address, then signed in: `pat@example.com` added as a commenter with the panel's field, its role menu and Add (the row says "Invited: has not signed in yet"); Pat, a verified user with a session written to the host's database (`PRAGMA busy_timeout`, as the host writes to it too), opens it as a commenter. The owner opens the artifact again, and the panel names "Pat Reviewer" with the address under it, one row; the row's menu set to Viewer changes that grant: still one row (`email:pat@example.com`, viewer, not pending) and Pat's role is viewer. Before the fix the change made a second grant to Pat's account and Pat kept commenting.
 - With `OA_E2E_SHOTS=<folder>`, a screenshot goes there.
 
 **Making a copy from a copy link** (`share-copy.test.mjs`; the last case in Chrome)

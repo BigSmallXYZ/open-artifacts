@@ -136,6 +136,32 @@ test("folder.share: every role reads it, only the owner changes it, a stranger f
   }
 });
 
+test('folder.share: an address invited before someone proved it keeps its grant; the row names them, also above an artifact', async () => {
+  const app = await makeApp();
+  try {
+    const ada = await app.person('Ada');
+    const team = await create(app, ada.cookie, 'Team');
+    const board = await app.artifact(ada.user, { title: 'Board' });
+    expect(await call(app, 'folders.move', ada.cookie, { kind: 'artifact', id: board.id, to: team.id }), 200);
+    await change(app, ada.cookie, team.id, { members: { 'email:ann@example.com': 'commenter' } });
+    const ann = await app.person('Ann', 'ann@example.com');
+    const listed = (expect(await share(app, ada.cookie, team.id), 200) as unknown as FolderShareView).cloud.members;
+    assert.deepEqual(listed.map((m) => [m.id, m.label, m.email, m.role, m.pending ?? false]), [['email:ann@example.com', 'Ann', 'ann@example.com', 'commenter', false]]);
+    const changed = await change(app, ada.cookie, team.id, { members: { 'email:ann@example.com': 'viewer' } });
+    assert.deepEqual(changed.cloud.members.map((m) => [m.id, m.role]), [['email:ann@example.com', 'viewer']]);
+    assert.deepEqual((await app.catalog.listFolderGrants(team.id)).map((g) => [g.subjectKind, g.subject, g.role]), [['email', 'ann@example.com', 'viewer']]);
+    expect(await share(app, ann.cookie, team.id), 200);
+
+    // An artifact filed in the folder lists the folder's row the same way.
+    const view = (await (await app.fetch(`/api/open-artifacts.artifact.share?id=${board.id}`, { cookie: ada.cookie })).json()) as { cloud: { inherited?: { members: { id: string; label: string; pending?: boolean }[] }[] } };
+    const above = view.cloud.inherited?.[0]?.members.find((m) => m.id === 'email:ann@example.com');
+    assert.equal(above?.label, 'Ann');
+    assert.equal(above?.pending, undefined);
+  } finally {
+    await app.close();
+  }
+});
+
 test('inherited: the shared folders above one, nearest first, only those the reader has a role on', async () => {
   const app = await makeApp();
   try {

@@ -149,8 +149,12 @@ export function shareGroups(ctx: ShareCtx, principal: Principal, manager: boolea
   return groups.length ? { groups } : {};
 }
 
-/** A grant (an artifact's or a folder's) as a Share panel member. */
-export function memberOf(grant: Pick<GrantRecord, 'subjectKind' | 'subject' | 'role'>, users: ReadonlyMap<string, UserRecord>, manager: boolean): CloudMember | null {
+/**
+ * A grant (an artifact's or a folder's) as a Share panel member. `signedIn` holds the people who proved an address that
+ * has a grant ({@link signedInByEmail}): that row names them and is not pending, while its id stays the address, so a
+ * change still reaches that grant.
+ */
+export function memberOf(grant: Pick<GrantRecord, 'subjectKind' | 'subject' | 'role'>, users: ReadonlyMap<string, UserRecord>, manager: boolean, signedIn: ReadonlyMap<string, UserRecord> = new Map()): CloudMember | null {
   // A pending address and a group's or domain's identity are in the member id itself.
   if (!manager && grant.subjectKind !== 'user') return null;
   switch (grant.subjectKind) {
@@ -166,8 +170,11 @@ export function memberOf(grant: Pick<GrantRecord, 'subjectKind' | 'subject' | 'r
         role: grant.role,
       };
     }
-    case 'email':
+    case 'email': {
+      const user = signedIn.get(grant.subject);
+      if (user) return { id: `email:${grant.subject}`, kind: 'email', label: user.name || grant.subject, email: grant.subject, ...(user.avatar ? { avatar: user.avatar } : {}), role: grant.role };
       return { id: `email:${grant.subject}`, kind: 'email', label: grant.subject, email: grant.subject, role: grant.role, pending: true };
+    }
     case 'domain':
       return { id: `domain:${grant.subject}`, kind: 'domain', label: `@${grant.subject}`, role: grant.role };
     case 'group': {
@@ -181,13 +188,22 @@ export function memberOf(grant: Pick<GrantRecord, 'subjectKind' | 'subject' | 'r
 
 type MemberGrant = Pick<GrantRecord, 'subjectKind' | 'subject' | 'role' | 'expiresAt'>;
 
+/**
+ * For a manager's list: the enabled people who proved the addresses these grants are given to, in one lookup (address →
+ * user). Empty for anyone else, who does not see address grants.
+ */
+export async function signedInByEmail(ctx: Pick<ShareCtx, 'catalog'>, grants: readonly Pick<GrantRecord, 'subjectKind' | 'subject'>[], manager: boolean): Promise<Map<string, UserRecord>> {
+  const emails = manager ? grants.filter((g) => g.subjectKind === 'email').map((g) => g.subject) : [];
+  return emails.length > 0 ? ctx.catalog.verifiedUsersByEmail(emails) : new Map();
+}
+
 /** Only a manager sees entries that give no access, so they can still remove them. */
-export function shareMembers(grants: readonly MemberGrant[], users: ReadonlyMap<string, UserRecord>, manager: boolean, ctx: ShareCtx, at: string, inherited = false): CloudMember[] {
+export function shareMembers(grants: readonly MemberGrant[], users: ReadonlyMap<string, UserRecord>, manager: boolean, ctx: ShareCtx, at: string, inherited = false, signedIn: ReadonlyMap<string, UserRecord> = new Map()): CloudMember[] {
   const members: CloudMember[] = [];
   for (const grant of grants) {
     const active = grantActive(grant, ctx.config, at) && (grant.subjectKind !== 'user' || users.get(grant.subject)?.disabledAt === null);
     if (!active && (!manager || inherited)) continue;
-    const member = memberOf(grant, users, manager);
+    const member = memberOf(grant, users, manager, signedIn);
     if (member) members.push(active ? member : { ...member, inactive: true });
   }
   return members;
@@ -201,9 +217,11 @@ async function inheritedAccess(ctx: ShareCtx, artifact: ArtifactRow, principal: 
   const at = now.toISOString();
   const person = personOf(principal);
   const roles = folderRoles(principal, facts, ctx.config, now);
-  const [shared, users] = await Promise.all([
+  const [shared, users, signedIn] = await Promise.all([
     ctx.catalog.sharedFolders(facts.folders.map((f) => f.id), { config: ctx.config, at }, artifact.id),
     ctx.catalog.getUsers([...facts.folders.map((f) => f.ownerUser), ...facts.grants.filter((g) => g.subjectKind === 'user').map((g) => g.subject)]),
+    // Address rows are shown only where this person manages the folder, which is worked out per folder below.
+    signedInByEmail(ctx, facts.grants, person !== null),
   ]);
   const inherited: NonNullable<ShareCloudView['inherited']> = [];
   let hidden = false;
@@ -219,7 +237,7 @@ async function inheritedAccess(ctx: ShareCtx, artifact: ArtifactRow, principal: 
     // Link can manage the token user's own folders only, even when their account is a site admin.
     const canManage = role === 'owner' && (principal.kind === 'user' || (manager && person?.id === f.ownerUser));
     const grants = facts.grants.filter((g) => g.folderId === f.id && !(g.subjectKind === 'user' && g.subject === artifact.ownerUser));
-    const members = person ? shareMembers(grants, users, canManage, ctx, at, true) : [];
+    const members = person ? shareMembers(grants, users, canManage, ctx, at, true, signedIn) : [];
     if (person && ownerEdits) {
       const owner = memberOf({ subjectKind: 'user', subject: f.ownerUser, role: 'editor' }, users, canManage);
       if (owner) members.unshift(owner);
@@ -266,9 +284,10 @@ export async function shareViewOf(ctx: ShareCtx, artifact: ArtifactRow, viewer: 
   ]);
   const userIds = [artifact.ownerUser, ...grants.filter((g) => g.subjectKind === 'user').map((g) => g.subject)];
   for (const guest of guestRows) if (guest.userId) userIds.push(guest.userId);
-  const [users, inherited] = await Promise.all([
+  const [users, inherited, signedIn] = await Promise.all([
     ctx.catalog.getUsers(userIds),
     shared ? inheritedAccess(ctx, artifact, viewer.principal, manager, now) : [],
+    signedInByEmail(ctx, grants, manager),
   ]);
   const online = new Set(connected.map(refKey));
   const linkById = new Map([...linkMap.values()].map((l) => [l.id, l]));
@@ -290,7 +309,7 @@ export async function shareViewOf(ctx: ShareCtx, artifact: ArtifactRow, viewer: 
 
   const owner = users.get(artifact.ownerUser);
   // Link guests and public visitors do not get a roster of named collaborators.
-  const members = personOf(viewer.principal) ? shareMembers(grants, users, manager, ctx, at) : [];
+  const members = personOf(viewer.principal) ? shareMembers(grants, users, manager, ctx, at, false, signedIn) : [];
   // A design system says whether it is the site's default, and whether this person (a site admin) may change that.
   const system = artifact.type === DESIGN_SYSTEM_TYPE && artifact.trashedAt === null;
   const siteDefault = system
@@ -331,9 +350,10 @@ type Step =
 
 /**
  * A member id (`user:`, `email:`, `domain:`, `group:<provider>:<name>`) as a grant subject, checked. `artifact` is what
- * is shared (an artifact, or a folder by its tree's owner): its owner is never a member.
+ * is shared (an artifact, or a folder by its tree's owner): its owner is never a member. `emailGrants` lists the
+ * addresses it already has a grant for: a change naming one of them changes that grant.
  */
-export async function subjectOf(ctx: ShareCtx, artifact: Pick<ArtifactRow, 'ownerUser'>, id: string, adding: boolean): Promise<{ subjectKind: GrantSubjectKind; subject: string }> {
+export async function subjectOf(ctx: ShareCtx, artifact: Pick<ArtifactRow, 'ownerUser'>, id: string, adding: boolean, emailGrants: ReadonlySet<string> = new Set()): Promise<{ subjectKind: GrantSubjectKind; subject: string }> {
   const at = id.indexOf(':');
   const kind = at > 0 ? id.slice(0, at) : '';
   const value = at > 0 ? id.slice(at + 1) : '';
@@ -347,7 +367,9 @@ export async function subjectOf(ctx: ShareCtx, artifact: Pick<ArtifactRow, 'owne
     case 'email': {
       const email = value.trim().toLowerCase();
       if (!EMAIL.test(email)) throw invalid(`Not an email address: ${value}.`);
-      if (adding) {
+      // An address already given a role keeps its grant: someone who later proved it reaches it through the address, and
+      // a change made to a grant of their own would leave that one as it was (two rows for one person, the old role).
+      if (adding && !emailGrants.has(email)) {
         // Someone who signed in with this address (verified): a grant to them, not to the address.
         const user = await ctx.catalog.findUserByEmail(email);
         if (user && user.emailVerified && user.disabledAt === null) {
@@ -369,6 +391,17 @@ export async function subjectOf(ctx: ShareCtx, artifact: Pick<ArtifactRow, 'owne
     default:
       throw invalid(`Not a member id: ${id} (user:, email:, domain: or group:).`);
   }
+}
+
+/** The addresses that grants (an artifact's or a folder's) are given to, for {@link subjectOf}. */
+export function emailGrantsOf(grants: readonly Pick<GrantRecord, 'subjectKind' | 'subject'>[]): Set<string> {
+  return new Set(grants.filter((g) => g.subjectKind === 'email').map((g) => g.subject));
+}
+
+/** `make` run once, when first asked, and its answer kept. */
+export function once<T>(make: () => Promise<T>): () => Promise<T> {
+  let made: Promise<T> | undefined;
+  return () => (made ??= make());
 }
 
 /**
@@ -397,9 +430,10 @@ async function checkChange(ctx: ShareCtx, artifact: ArtifactRow, body: Record<st
     if (!isRecord(body.members)) throw invalid('members is {<member id>: role or null}.');
     const entries = Object.entries(body.members);
     if (entries.length > MAX_MEMBER_CHANGES) throw invalid(`At most ${MAX_MEMBER_CHANGES} members per change.`);
+    const emailGrants = once(async () => emailGrantsOf(await ctx.catalog.listGrants(artifact.id)));
     for (const [id, role] of entries) {
       if (role !== null && !isShareRole(role)) throw invalid('A member role is editor, commenter or viewer (null removes them).');
-      const subject = await subjectOf(ctx, artifact, id, role !== null);
+      const subject = await subjectOf(ctx, artifact, id, role !== null, await emailGrants());
       // A kind of people the site has turned off (`OA_SHARE_PEOPLE`) cannot be added or given another role; it can be removed.
       if (role !== null && !peopleKindOn(ctx.config, subject.subjectKind)) throw peopleKindOff(peopleKindOf(subject.subjectKind));
       steps.push(role === null ? { kind: 'ungrant', ...subject } : { kind: 'grant', ...subject, role });
