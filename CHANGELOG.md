@@ -8,6 +8,30 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.31.2] - 2026-12-18
+
+Switch sites from Desktop, comment on any page and add timed titles, maps and effects to Motion scenes.
+
+### Added
+
+- Desktop lets you add, manage and switch sites from the title bar. It suggests a short name when you add a site.
+- Motion supports timed title cards, maps and scene effects.
+
+### Changed
+
+- Anyone with comment permission can use the Shell's comment button, keyboard shortcuts and pins on every page. Pages still declare `comments` to call the comments API themselves.
+
+### Fixed
+
+- Changing the role for a verified email address updates its existing artifact or folder grant without leaving the old role in place.
+- Site refreshes retain fresh results when requests overlap. Link sign-in uses the address offered to the signed-in account when the public site document omits it.
+- Fixed TypeScript declarations for Motion and Desktop's default design systems.
+
+### Integrators
+
+- Clients send `X-Open-Artifacts-Features: account-live` on `GET /api/v1/me`. Sites can use this signal to offer a Link endpoint per account. The public discovery address takes precedence.
+- Page integrations can omit `comments` when they only need the Shell's comment controls.
+
 ## [0.31.1] - 2026-12-18
 
 Capture a previously approved version, choose a default design system, and read docs more easily on a phone.
@@ -1493,6 +1517,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.31.2]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.1...v0.31.2
 [0.31.1]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.0...v0.31.1
 [0.31.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.29.0...v0.30.0
