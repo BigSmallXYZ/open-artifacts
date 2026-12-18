@@ -76,6 +76,10 @@ test("a folder names a design system for itself and the folders inside it; the p
     assert.equal(refused.status, 400, JSON.stringify(refused.body));
     assert.equal(refused.body.code, 'design_system_invalid');
   }
+  // Not from an agent's session.
+  const folderFromAgent = await post<{ code: string }>('folders.update', { id: productA.id, designSystem: systemA.url }, { 'x-open-artifacts-agent': 'myide' });
+  assert.equal(folderFromAgent.status, 403, JSON.stringify(folderFromAgent.body));
+  assert.equal((await folderNow(productA.id)).designSystem, undefined);
   const named = await post<FolderResponse>('folders.update', { id: productA.id, designSystem: systemA.url });
   assert.equal(named.status, 200, JSON.stringify(named.body));
   assert.deepEqual(named.body.folder.designSystem, { id: systemA.id, title: 'A system', from: productA.id });

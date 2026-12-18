@@ -4410,6 +4410,10 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const body = await readJsonBody<UpdateFolderRequest>(req);
         const caller = this.folderCaller(req);
         if (body.follow !== undefined) this.folderShares.checkFollow(body.follow, caller);
+        // A folder's design system is the person's choice, as their own default is: an agent's session reads it only.
+        if (body.designSystem !== undefined && req.headers['x-open-artifacts-agent']) {
+          throw new OpenArtifactsError('not_granted', "Choosing a folder's design system is for the person: they use the folder's menu in the library.", { status: 403 });
+        }
         const record = this.folders.update(
           String(body.id ?? ''),
           { name: body.name, pinned: body.pinned, description: body.description, home: body.home, follow: body.follow, designSystem: body.designSystem },
