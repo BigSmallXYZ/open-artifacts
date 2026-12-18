@@ -870,6 +870,14 @@ editorSuite({
 
     it('catches up after losing file events and keeps guest changes separate from agent activity', T, async () => {
       const { root, url } = await ctx.openNew('missed-change');
+      // Keep the generated usage block intact. Otherwise autosave can discover
+      // the second edit via a publish conflict before the stream sees it.
+      const generated = await ctx.cli.run(['generate', root]);
+      assert.equal(generated.code, 0, generated.stderr);
+      const edit = text => {
+        const file = path.join(root, README);
+        fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('one terracotta accent.', 'one terracotta accent. ' + text));
+      };
       const page = await (await ctx.browser()).load(url, { ready: textIn('Warm paper surfaces') });
       try {
         await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{
@@ -894,11 +902,11 @@ editorSuite({
         await page.cdp('Page.reload', { ignoreCache: true });
         assert.ok(await page.waitFor(`window.stream?.readyState === 1 && ${textIn('Warm paper surfaces')}`, 7000));
         await page.evaluate('window.guest=true');
-        fs.appendFileSync(path.join(root, README), '\nEdited by a guest.\n');
+        edit('Edited by a guest.');
         assert.ok(await page.waitFor(textIn('Edited by a guest.'), 7000));
         assert.equal(await page.evaluate("!!document.querySelector('[data-agent-change]')"), false);
         await page.evaluate('window.drop=true');
-        fs.appendFileSync(path.join(root, README), '\nThe stream missed this.\n');
+        edit('The stream missed this.');
         assert.ok(await page.waitFor('window.missed === true', 5000));
         assert.equal(await page.evaluate(textIn('The stream missed this.')), false);
         await page.evaluate('window.oldStream = window.stream; window.drop=false; window.stream.close()');
@@ -1460,6 +1468,15 @@ editorSuite({
         await page.evaluate('document.activeElement.blur()');
         assert.ok(await until(() => fs.readFileSync(path.join(root, README), 'utf8').includes('Second revision.'), 6000));
         fs.writeFileSync(file, 'Latest');
+        // Wait for the external revision before intercepting reads. Otherwise
+        // its notification can consume the simulated failure during preview.
+        assert.ok(await until(async () => {
+          const { versions } = await (await fetch(new URL('_api/history', url))).json();
+          if (!versions.length) return false;
+          const latest = Math.max(...versions.map(v => v.n));
+          const saved = await fetch(new URL(`_api/history/file?n=${latest}&path=project%2Fnotes.txt`, url));
+          return saved.ok && await saved.text() === 'Latest';
+        }), 'the latest file was not recorded');
         await page.evaluate(`(() => {
           const request = window.fetch;
           window.fetch = async (...args) => {

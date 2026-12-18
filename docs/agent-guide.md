@@ -139,6 +139,8 @@ Artifacts folder. Run the command from the folder you work in.
 
 ## 4. Revising existing artifacts & preventing overwrites
 
+While a local editor is open, the server periodically checks the project folder for edits the file watcher missed. Allow a few seconds for an external edit to appear.
+
 Users actively edit artifacts in the live browser page between turns. Always guard against overwriting their changes:
 
 - **Reuse the existing artifact**: Find it with `Artifact {action: "list"}` and modify it in place. Do not create duplicate artifacts for new versions.

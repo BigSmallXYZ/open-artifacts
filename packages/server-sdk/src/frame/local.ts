@@ -16,7 +16,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync, readdirSync, statSync, watch } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync, unwatchFile, watch, watchFile } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as nodeModule from 'node:module';
 import { userInfo } from 'node:os';
@@ -24,7 +24,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import type { Site, SiteContext, StreamResponse } from '../serve.ts';
-import { FrameCore, colorOf, pageDeclaration, storedFile } from './core.ts';
+import { FrameCore, MARKER_FILE, colorOf, pageDeclaration, storedFile } from './core.ts';
 import { readDeclaration, type Declaration } from './declaration.ts';
 import { FRAME_MCP_ROUTES, FRAME_SAMPLE_ROUTES } from '@openartifactsai/protocol';
 import type { FrameMcpService } from './mcp-relay.ts';
@@ -357,6 +357,14 @@ export function localFrameEnv(root: string, ctx: SiteContext, options: LocalFram
         watchers.push(w);
       } catch (error) {
         log(`watch: ${(error as Error)?.message ?? error}`);
+      }
+      // A directory watch can miss the rename that replaces a page's capability
+      // declaration. Recheck that file even when the page sends no new request.
+      if (page) {
+        const marker = join(root, MARKER_FILE);
+        const changed = () => on.artifact(MARKER_FILE);
+        watchFile(marker, { persistent: false, interval: 500 }, changed);
+        watchers.push({ close: () => unwatchFile(marker, changed) });
       }
       // The type folder: a page type serves neither index.html nor artifact-type/ (its pages are the artifacts' own).
       if (!page) {

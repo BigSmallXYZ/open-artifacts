@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import nativeFs from 'node:fs';
 import type { IncomingHttpHeaders } from 'node:http';
 import fs, { mkdtemp, mkdir, readFile, readdir, rename, stat, writeFile, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
+import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -179,6 +182,68 @@ describe('type server', () => {
     const agent = await nextEvent(reader, (name, data) => name === 'files' && (data as { author: string }).author === 'agent');
     assert.deepEqual((agent.data as { changes: Record<string, string> }).changes, { 'project/C.dc.html': sha256('c') });
     await reader.cancel();
+  });
+
+  it('recovers an outside edit without a watcher notification after startup', async ({ mock }) => {
+    const other = join(dir, 'Missed edit');
+    const url = (await server.open({ root: other, type: 'design', title: 'Missed edit' })).url;
+    const watch = mock.method(nativeFs, 'watch');
+    syncBuiltinESMExports();
+    try {
+      const response = await fetch(new URL('_api/events?client=missed', url));
+      const reader = response.body!.getReader();
+      try {
+        await nextEvent(reader, name => name === 'peers');
+        const call = watch.mock.calls.find(c => c.arguments[0] === join(other, 'project'));
+        if (process.platform === 'darwin') {
+          assert.equal(call, undefined, 'small local projects should not open an FSEvents stream');
+        } else {
+          assert.ok(call?.result);
+          call.result.removeAllListeners('change');
+        }
+        // Let the one-off scans that cover watcher startup finish first.
+        await new Promise(resolve => setTimeout(resolve, 2100));
+        await writeFile(join(other, 'project', 'missed.txt'), 'updated');
+        const event = await nextEvent(reader, name => name === 'files', 5500);
+        assert.deepEqual(event.data, { changes: { 'project/missed.txt': sha256('updated') }, author: 'agent' });
+      } finally {
+        await reader.cancel();
+      }
+    } finally {
+      watch.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+
+  it('stops even when an upgraded client leaves its half of the socket open', async () => {
+    const local = createTypeServer({ assetsDir: join(dir, 'assets'), secret, idleMs: 0 });
+    await local.listen();
+    const { url } = await local.open({ root: join(dir, 'Socket shutdown'), type: 'design', title: 'Socket shutdown' });
+    const target = new URL('_api/events?client=half-open', url);
+    const socket = createConnection({ host: target.hostname, port: Number(target.port), allowHalfOpen: true });
+    let timer: NodeJS.Timeout | undefined;
+    let stopping: Promise<void> | undefined;
+    try {
+      await once(socket, 'connect');
+      socket.write([
+        `GET ${target.pathname}${target.search} HTTP/1.1`, `Host: ${target.host}`,
+        'Connection: Upgrade', 'Upgrade: websocket', 'Sec-WebSocket-Version: 13',
+        'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==', '', '',
+      ].join('\r\n'));
+      const [reply] = await once(socket, 'data');
+      assert.match(String(reply), /^HTTP\/1.1 101/);
+      stopping = local.stop();
+      await Promise.race([
+        stopping,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('shutdown blocked by the client')), 3000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+      socket.destroy();
+      await (stopping ?? local.stop());
+    }
   });
 
   it('streams the same events over a WebSocket', async () => {

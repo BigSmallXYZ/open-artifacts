@@ -72,6 +72,8 @@ There is no standalone type CLI: a page needs the daemon to be served.
 
 ### The `capabilities` argument
 
+Open local pages reload when their capability declaration changes, even if no page files change.
+
 | Given | Means |
 | --- | --- |
 | left out | Keep the current declaration. |

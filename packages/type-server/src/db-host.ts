@@ -23,7 +23,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, mkdirSync, unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import type { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
@@ -346,6 +346,7 @@ export class DbHost {
   /** `comments.json` text as last seen or written. */
   private commentsText: string | null = null;
   private watchers: FSWatcher[] = [];
+  private stopCommentWatch?: () => void;
   private poll: NodeJS.Timeout | null = null;
   private arming: NodeJS.Timeout[] = [];
   private timer: NodeJS.Timeout | null = null;
@@ -385,6 +386,19 @@ export class DbHost {
         dbWatcher.on('error', () => undefined);
         this.watchers.push(dbWatcher);
       }
+      // A separate FSEvents stream per folder can take seconds to tear down
+      // when many projects have been opened. Only comments.json matters here.
+      if (!this.documents && process.platform === 'darwin' && this.options.watch !== 'events') {
+        const file = join(this.root, COMMENTS_FILE);
+        const changed = () => {
+          this.commentsDirty = true;
+          this.schedule();
+        };
+        watchFile(file, { persistent: false, interval: 500 }, changed);
+        this.stopCommentWatch = () => unwatchFile(file, changed);
+        changed();
+        return;
+      }
       const rootWatcher = watch(this.root, (_event, name) => {
         if (name === null || name === COMMENTS_FILE) {
           this.commentsDirty = true;
@@ -422,6 +436,8 @@ export class DbHost {
 
   /** Stops watching. */
   stop(): void {
+    this.stopCommentWatch?.();
+    this.stopCommentWatch = undefined;
     for (const watcher of this.watchers) watcher.close();
     this.watchers = [];
     if (this.poll) clearInterval(this.poll);

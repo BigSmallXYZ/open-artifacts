@@ -1178,27 +1178,42 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     await mkdir(project, { recursive: true });
     // Two pages connecting at once both get here: start once, and not after every page left.
     if (artifact.watcher || artifact.statusTimer || artifact.watching || artifact.clients.size === 0) return;
-    try {
-      const watcher = watch(project, { recursive: true }, () => scheduleRescan(artifact));
-      watcher.on('error', () => undefined);
-      artifact.watcher = watcher;
-      // A change made while the OS arms the watch is never reported: rescan once it surely is (`ARM_RESCAN_MS`). A
-      // single writer's watch is armed when `watch` returns.
-      if (!eventsMode) for (const ms of ARM_RESCAN_MS) setTimeout(() => artifact.watcher === watcher && scheduleRescan(artifact), ms).unref?.();
-    } catch (error) {
-      artifact.watcher = null;
-      if (eventsMode) log(`${artifact.id}: cannot watch ${PROJECT_DIR}/ (${error instanceof Error ? error.message : String(error)}); polling it`);
+    // Closing an FSEvents stream can stall the server for seconds on macOS.
+    // For small local projects use the cached listing while a page is connected.
+    const pollOnly = !eventsMode && process.platform === 'darwin' && Object.keys(artifact.listing).length <= 128;
+    if (!pollOnly) {
+      try {
+        const watcher = watch(project, { recursive: true }, () => scheduleRescan(artifact));
+        watcher.on('error', () => undefined);
+        artifact.watcher = watcher;
+        // A change made while the OS arms the watch is never reported: rescan once it surely is (`ARM_RESCAN_MS`). A
+        // single writer's watch is armed when `watch` returns.
+        if (!eventsMode) for (const ms of ARM_RESCAN_MS) setTimeout(() => artifact.watcher === watcher && scheduleRescan(artifact), ms).unref?.();
+      } catch (error) {
+        artifact.watcher = null;
+        if (eventsMode) log(`${artifact.id}: cannot watch ${PROJECT_DIR}/ (${error instanceof Error ? error.message : String(error)}); polling it`);
+      }
     }
     if (eventsMode && artifact.watcher) {
       artifact.watching = true;
       void artifact.run(async () => artifact.history?.catchUp());
       return;
     }
-    // A slow poll covers platforms without recursive watching and refreshes the agent status.
+    // A recursive watcher can silently drop events even after startup. Keep one
+    // fallback scan at most in the queue, without delaying a pending file event.
+    let polling = false;
+    let ticks = 0;
     artifact.statusTimer = setInterval(() => {
-      if (!artifact.watcher) scheduleRescan(artifact);
-      refreshStatus(artifact).catch(() => undefined);
-    }, artifact.watcher ? 3_000 : 1_500);
+      const statusDue = !pollOnly || ++ticks % 4 === 0;
+      if (!statusDue && Object.keys(artifact.listing).length > 128) return;
+      if (!polling && !artifact.rescanTimer) {
+        polling = true;
+        void rescan(artifact)
+          .catch(error => log(`rescan failed: ${String(error)}`))
+          .finally(() => { polling = false; });
+      }
+      if (statusDue) refreshStatus(artifact).catch(() => undefined);
+    }, pollOnly ? 750 : artifact.watcher ? 3_000 : 1_500);
     // What changed while no page watched goes into the history (the agent's, or the first version).
     void artifact.run(async () => artifact.history?.catchUp());
   };
@@ -3135,6 +3150,13 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
   }
 
   const server = makeServer();
+  // closeAllConnections excludes upgraded sockets. A peer can keep its
+  // half open after receiving our close frame and block server.close().
+  const upgraded = new Set<Duplex>();
+  server.prependListener('upgrade', (_request, socket) => {
+    upgraded.add(socket);
+    socket.once('close', () => upgraded.delete(socket));
+  });
 
   // Idle exit: no connected page and no request for `idleMs`.
   const idleMs = options.idleMs ?? 15 * 60 * 1000;
@@ -3198,6 +3220,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       await ownConnectors?.close();
       const closed = new Promise<void>((done) => server.close(() => done()));
       server.closeAllConnections();
+      for (const socket of upgraded) socket.destroy();
       await closed;
     },
   };
