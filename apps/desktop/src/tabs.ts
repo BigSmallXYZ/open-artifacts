@@ -69,14 +69,15 @@ export type TabSnapshot = TabsSnapshot['tabs'][number];
  * do about it. Its Shell is never loaded: the daemon would show it as an empty artifact to start again.
  *
  * A published artifact is edited on its site: the daemon answers its `/a/<id>` with a redirect to the site while the
- * site can be reached. Such a redirect of a tab's view (to one of the sites in `remotes`, `allowlist.serverOf`) is
+ * site can be reached. Such a redirect of a tab's view (to one of the sites site tabs may load, `allowlist.serverOf`) is
  * not followed in the local view: the tab gets a view of the servers' partition ({@link SERVER_PARTITION}: no preload,
  * no daemon channel, never the daemon's token; what the site's sign-in leaves stays there) loading that address
  * (`kind: 'server'`). The site's Shell does not take this app's host messages, so such a tab has no saved state and no
  * place, its title is the library's, and closing it asks nothing. When the site cannot be reached any more (the
  * page failed to load, or the servers' list says so: `serversChanged`), the same tab loads the artifact's local Shell
  * again (the working copy, editable); it stays there once the site is back, the daemon syncing what changed.
- * A site's own home page opens in a tab of that partition too (`openSite`, `kind: 'site'`, id `site:<name>`).
+ * A site's own page (its live address, "Open site") opens in a tab of that partition too (`openSite`, `kind: 'site'`,
+ * id `site:<the site's id>`).
  */
 import { session as electronSession, nativeTheme } from 'electron';
 import {
@@ -98,7 +99,7 @@ import { artifactIdOf } from './navigation.ts';
 
 export { artifactIdOf, PARTITION, SERVER_PARTITION, unsavedOf };
 
-/** A site's home page tab: `site:<remote name>`. */
+/** A site's page tab: `site:<the site's id>` (the id of `GET sites`, as `SITE_NAME` takes it). */
 export const SITE_TAB = /^site:([a-z0-9][a-z0-9_-]{0,31})$/i;
 /** The app's own first tab: the home page. */
 export const HOME_TAB = 'home';
@@ -412,8 +413,12 @@ export class Tabs {
     await tab.view.webContents.loadURL(url).catch((error: unknown) => this.log(`tab ${tab.id}: ${errorInfo(error).message ?? error}`));
   }
 
-  /** A site's home page in a tab (or its tab): `name` (the remote's), `origin` (its address). Returns the tab's id. */
-  async openSite(name: string, origin: string) {
+  /**
+   * A site's page in a tab (or its tab): `name`, the site's id (the tab is `site:<name>`); `origin`, its live address,
+   * which must be one of the sites a site tab may load (`allowlist.serverOf`); `title`, what the tab bar calls it (the
+   * site's own name; `name` when none). Returns the tab's id.
+   */
+  async openSite(name: string, origin: string, title?: string) {
     const id = `site:${name}`;
     if (!SITE_TAB.test(id)) throw new Error(`not a site: ${name}`);
     if (!this.allowlist.serverOf(origin)) throw new Error(`not a site this computer is connected to: ${origin}`);
@@ -426,7 +431,7 @@ export class Tabs {
       id,
       kind: 'site',
       server: new URL(origin).origin,
-      title: name,
+      title: typeof title === 'string' && title.trim() ? title.trim().slice(0, 120) : name,
       type: '',
       saved: null,
       status: 'opening',
@@ -521,8 +526,9 @@ export class Tabs {
   }
 
   /**
-   * The servers' list changed (`reachable` by origin): a tab on a site that cannot be reached shows the working copy;
-   * a site tab whose site is no longer in the list closes.
+   * The sites' lists changed (`reachable` by origin: the remotes' and the enabled sites' live addresses): a tab on a
+   * site that cannot be reached shows the working copy; a site tab whose site is no longer in the lists (removed, or
+   * turned off) closes.
    */
   serversChanged(reachable: ReadonlyMap<string, boolean>) {
     for (const tab of [...this.tabs.values()]) {

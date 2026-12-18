@@ -1,6 +1,7 @@
 import type { SettingsSectionEntry } from '@openartifactsai/library-page';
+import type { SitesView } from '@openartifactsai/protocol';
 import { updatesWithApp, type AppUpdateView } from '../../src/app-update.ts';
-import type { SettingsSnapshot } from '../../src/contracts.ts';
+import type { ServerArguments, ServerResults, SettingsSnapshot } from '../../src/contracts.ts';
 import { errorInfo } from '../../src/errors.ts';
 import type { RuntimeView } from '../../src/runtime.ts';
 import type { ServersView } from '../../src/servers.ts';
@@ -9,16 +10,35 @@ import type { SettingsValues } from '../../src/settings.ts';
 import type { WordsProps } from './types.ts';
 // This app's own sections of the home page's settings view, drawn with the page's building blocks, around the shared
 // ones: General (the look, at once; the language, when the app opens again), Artifacts (where new ones go, the default
-// server, whether agents' artifacts open in this app), Service & updates (the shared service and its panel, and the
+// site, whether agents' artifacts open in this app), Service & updates (the shared service and its panel, and the
 // updates: one group where this app updates itself and the runtime with it, else the runtime's and the app's) and Advanced (the profile folder, the
 // versions). The sites are the shared Settings → Sharing; the service panel and the update window stay dialogs:
 // buttons here open them.
 import { SettingsButton, SettingsGroup, SettingsNote, SettingsRow, SettingsSegmented, SettingsSelect, SettingsSwitch } from '@openartifactsai/library-page';
+import { siteHost } from '@openartifactsai/library-page/settings';
 import { useEffect, useState } from 'react';
 import { AppUpdateSettings } from './AppUpdate.tsx';
 import { AdvancedIcon, FolderIcon, GeneralIcon, ServiceIcon } from './icons.tsx';
-import { defaultOf, serversDo } from './ServerSwitcher.tsx';
-import { runtimeDo, runtimeLine, runtimeVersion } from './service.ts';
+import { runtimeDo, runtimeLine, runtimeVersion, unwrap } from './service.ts';
+import { defaultSiteOf } from './site-switcher.ts';
+
+/** "Open agents' artifacts in this app", the daemon's setting, through the main process. */
+const serversDo = <K extends keyof ServerResults>(act: K, arg?: ServerArguments[K]) => unwrap(window.desktop.servers.do(act, arg));
+
+/** The main process's view of the daemon's Desktop settings (`openInDesktop`), kept current. */
+export function useServers() {
+  const [view, setView] = useState<ServersView | null>(null);
+  useEffect(() => {
+    let live = true;
+    const stop = window.desktop.servers.onChange((next) => live && setView(next));
+    void window.desktop.servers.get(false).then((next) => live && setView((was) => was ?? next));
+    return () => {
+      live = false;
+      stop();
+    };
+  }, []);
+  return view;
+}
 
 /** The sections in the order the view lists them: this app's own, with the shared ones (by id) in between. */
 export const SETTINGS_SECTION_IDS = ['general', 'artifacts', 'sharing', 'models', 'access', 'usage', 'types', 'service', 'advanced'] as const;
@@ -31,6 +51,8 @@ export interface DesktopSettingsData extends WordsProps {
   runtime: RuntimeView | null;
   appUpdates: AppUpdateView | null;
   servers: ServersView | null;
+  /** The daemon's sites (`GET sites`), for the default site. */
+  sites: SitesView | null;
   /** The service panel. */
   onService(): void;
   /** Settings → Sharing (the sites: adding, removing, signing in, the default). */
@@ -118,12 +140,13 @@ function GeneralSection({ t, settings }: DesktopSettingsData) {
   );
 }
 
-function ArtifactsSection({ t, settings, servers, onSharing }: DesktopSettingsData) {
+function ArtifactsSection({ t, settings, servers, sites, onSharing }: DesktopSettingsData) {
   const { attempt, line } = useFailure(t);
   const folder = settings.artifactsFolder;
-  const target = defaultOf(servers);
+  // The default site, as Settings → Sharing and the site switcher name it; automatic sharing goes only to one with live.
+  const target = defaultSiteOf(sites);
   const serverLine = target
-    ? t(servers?.publish === 'auto' ? 'settings.serverAuto' : 'settings.serverManual', { name: target.name, host: target.host })
+    ? t(sites?.autoShare === 'auto' && target.caps.live ? 'settings.serverAuto' : 'settings.serverManual', { name: target.name, host: siteHost(target) })
     : t('settings.serverNone');
   // "Open agents' artifacts in this app": the daemon's setting (null: this daemon has none, not offered).
   const openInDesktop = servers?.openInDesktop ?? null;

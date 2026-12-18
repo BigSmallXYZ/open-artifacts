@@ -1,6 +1,6 @@
 import type { Harness, OpenRequest } from '@openartifactsai/harness-kit';
 import type { IpcMainInvokeEvent } from 'electron';
-import type { BlockedRequest, DesktopIpc, DesktopQuestion, DesktopState, LibraryChange, PageCommand, SettingsSnapshot } from './contracts.ts';
+import type { BlockedRequest, DesktopIpc, DesktopQuestion, DesktopState, LibraryChange, PageCommand, SettingsSnapshot, SiteOpenAnswer } from './contracts.ts';
 import { errorInfo, objectOf } from './errors.ts';
 import { ipcHandlers } from './ipc.ts';
 import type { MenuType } from './menu.ts';
@@ -89,6 +89,7 @@ import { blockOffline } from './offline.ts';
 import { bundleOfExecutable, daemonEnv, daemonOnDefaultPort, resolveProfile } from './profile.ts';
 import { newer, RuntimeUpdates, type RuntimeView } from './runtime.ts';
 import { Servers } from './servers.ts';
+import { siteOpening } from './sites.ts';
 import { Service } from './service.ts';
 import { squirrelCommand, squirrelEvent } from './squirrel.ts';
 import { CHOICES, chromiumLang, Settings, validSetting } from './settings.ts';
@@ -804,28 +805,51 @@ async function start() {
     progress = null;
   };
 
-  // ---- the servers (sites) this computer is connected to: the daemon's settings, read and changed here ----
+  // ---- the sites this computer is connected to: the daemon's lists (`remotes`, `sites`), read here ----
   const servers = new Servers({
     library,
     connected: () => harness.connected,
-    asked: () => settings.get('autoPublishAsked'),
-    setAsked: (on) => settings.set('autoPublishAsked', on === true),
     log,
     onChange: (view) => {
-      // Only those sites' origins are let into the servers' partition (none of them into the local one).
-      allowlist.setServers(view.remotes.map((remote) => remote.host));
-      tabs.serversChanged(servers.reachable());
       if (!window.isDestroyed()) window.webContents.send('desktop:servers', view);
+    },
+    onLists: ({ hosts, reachable }) => {
+      // Only those sites' origins are let into the servers' partition (none of them into the local one): the remotes'
+      // and the enabled sites' live addresses.
+      allowlist.setServers(hosts);
+      tabs.serversChanged(reachable);
     },
   });
   // A site's page did not load: the list is read again now (a site that cannot be reached shows the working copy).
   tabs.onServerFailed = () => void servers.refresh();
-  /** A server's home page in a tab of the servers' partition. */
-  const openServerHome = async (name: string) => {
-    const home = servers.homeOf(name);
-    if (!home.origin) throw new Error(`no address for ${name}`);
-    allowlist.setServers(servers.remotes.map((remote) => remote.host));
-    return tabs.openSite(home.name, home.origin);
+  /**
+   * "Open site" (`sites.open(id)`): the sites read again now, then the site named `id` opened as the list says
+   * (`siteOpening`): its live address in a site tab, else its page in the system browser. The page names a site, never
+   * an address.
+   */
+  const openSite = async (id: string): Promise<SiteOpenAnswer> => {
+    // Never from a list that could not be read now (not connected, the daemon refused): what it said is the answer.
+    const read = harness.connected ? await servers.readSites() : { ok: false as const, error: 'not connected to Open Artifacts' };
+    if (!read.ok) return { ok: false, error: read.error };
+    servers.changed();
+    const opening = siteOpening(servers.sites, id);
+    if (opening.action === 'refuse') {
+      log(`open site ${id.slice(0, 40)}: ${opening.error}`);
+      return { ok: false, error: opening.error };
+    }
+    if (opening.action === 'external') {
+      if (!openExternal(opening.url)) return { ok: false, error: `${id} has no address to open` };
+      return { ok: true };
+    }
+    // Its origin is in the list now (`onLists` above); said again, as the tab checks it.
+    allowlist.setServers(servers.hosts());
+    try {
+      await tabs.openSite(opening.id, opening.origin, opening.name);
+      return { ok: true };
+    } catch (error) {
+      log(`open site ${id}: ${errorInfo(error).message ?? error}`);
+      return { ok: false, error: String(errorInfo(error).message ?? error) };
+    }
   };
   // An agent's open the daemon handed to this app: a tab of it, the window in front.
   showOpen = async (request) => {
@@ -960,38 +984,22 @@ async function start() {
     return settingsView();
   });
   // Where new artifacts go, chosen with the system's folder dialog (never in test mode: no dialog is shown there).
-  // The servers switcher: the daemon's list (display data only), and the person's changes, each a daemon call here.
+  // The Link remotes (display data only) and the one daemon switch of the page's that this process makes.
   handle('desktop:servers', async (fresh) => (fresh === true ? servers.refresh() : servers.view()));
   answer('desktop:servers-do', async (what, arg) => {
     const a = objectOf(arg);
     switch (what) {
-      case 'add':
-        return servers.add({ host: String(a.host ?? ''), name: typeof a.name === 'string' ? a.name : '', insecure: a.insecure === true });
-      case 'cancel':
-        return servers.cancel();
-      case 'dismiss':
-        return servers.dismiss();
-      case 'default':
-        return servers.setDefault(String(a.name ?? ''));
-      case 'publish':
-        return servers.setPublish(a.on === true);
-      case 'answer-ask':
-        return servers.answerAsk(a.on === true);
-      case 'remove':
-        return servers.remove(String(a.name ?? ''), a.force === true);
-      case 'home':
-        return { id: await openServerHome(String(a.name ?? '')) };
-      case 'approve-page': {
-        // The site's approval page for the sign-in under way, in the system browser (test mode: only logged).
-        const link = servers.adding?.state === 'waiting' ? servers.adding.verificationUri : '';
-        if (!link || !openExternal(link)) throw new Error('no sign-in under way');
-        return true;
-      }
       case 'open-in-desktop':
         return servers.setOpenInDesktop(a.on === true);
       default:
-        throw new Error(`not a servers action: ${what}`);
+        throw new Error(`not a servers action: ${String(what).slice(0, 40)}`);
     }
+  });
+  // The sites, by id: "Open site", and the page's word that it changed them (the lists are read again now).
+  handle('desktop:sites.open', (id) => openSite(typeof id === 'string' ? id : ''));
+  handle('desktop:sites.changed', async () => {
+    await servers.refresh();
+    return true;
   });
   handle('desktop:choose-folder', async () => {
     if (profile.testMode) {
@@ -1306,6 +1314,8 @@ async function start() {
     'new-dialog': () => (toPage('new-dialog'), true),
     // "Import from Link…": the home page's own dialog, on the home tab.
     'import-link': () => (toPage('import-link'), true),
+    // "Add Site…": the home page's dialog that adds a site (Settings → Sharing's), on the home tab.
+    'add-site': () => (toPage('add-site'), true),
     'open-folder': async (arg: unknown) => {
       const folder = await pick(arg, { title: t('menu.openFolder') });
       if (!folder) return null;
@@ -1419,7 +1429,7 @@ async function start() {
   };
   /** Commands that need an artifact in front, and those that need the daemon. */
   const NEEDS_ARTIFACT = new Set(['reveal', 'move', 'close-tab', 'reload', 'install-app']);
-  const NEEDS_DAEMON = new Set(['new-dialog', 'import-link', 'open-folder', 'import', 'reveal', 'move', 'relocate', 'doctor']);
+  const NEEDS_DAEMON = new Set(['new-dialog', 'import-link', 'add-site', 'open-folder', 'import', 'reveal', 'move', 'relocate', 'doctor']);
   const enabled = (name: string) => {
     if (tabs.overlay && blockedWhileOverlay(name)) return false;
     if (NEEDS_ARTIFACT.has(name) && !currentArtifact()) return false;

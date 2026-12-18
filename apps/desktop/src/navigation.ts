@@ -18,10 +18,10 @@ export type NavigationDecision = { action: 'allow' | 'home' | 'block' } | { acti
  * - an http(s) address elsewhere: handed to the system browser;
  * - anything else: blocked.
  *
- * The sites this computer is connected to (`remotes`: Open Artifacts servers an artifact is published to) are a list of
- * their own (`setServers`, refreshed with the list), never part of the local allowlist: a local view (the daemon's
- * partition) never loads a site's page, and a site's page is shown only in a view of the servers' partition
- * (`tabs.ts`). In such a view (`decideServer`):
+ * The sites a site tab may load are a list of their own (`setServers`: the Link remotes an artifact is published to,
+ * and the live address of each enabled site of `GET sites`, `sites.ts`; refreshed with those lists), never part of
+ * the local allowlist: a local view (the daemon's partition) never loads a site's page, and a site's page is shown
+ * only in a view of the servers' partition (`tabs.ts`). In such a view (`decideServer`):
  * - an address on one of the sites (its pages, its sign-in): allowed; only those origins;
  * - a local artifact's Shell: opens a tab of it; the daemon's home page: the first tab; anything else local: blocked;
  * - any other http(s) address: the system browser; anything else: blocked.
@@ -92,7 +92,10 @@ export class OriginAllowlist {
     this.rebuild();
   }
 
-  /** The sites in `remotes` (each one's `host`): their origins, the only ones a server view loads. */
+  /**
+   * The sites a site tab may load (the remotes' `host`s and the enabled sites' live addresses): their origins, the only
+   * ones a server view loads.
+   */
   setServers(hosts: readonly string[]) {
     const origins: string[] = [];
     for (const host of hosts) {
@@ -155,7 +158,7 @@ export function decide(address: string, { allowlist, current }: { allowlist: Ori
 
 /**
  * What to do with a top-level navigation of a view showing a site's page (see the module comment): a site of
- * `remotes` stays; this computer's Shell of an artifact opens (or goes back to) its tab; the daemon's home is the home
+ * `setServers` stays; this computer's Shell of an artifact opens (or goes back to) its tab; the daemon's home is the home
  * tab; any other web address goes to the system browser.
  */
 export function decideServer(address: string, { allowlist }: { allowlist: OriginAllowlist }): NavigationDecision {
@@ -167,7 +170,7 @@ export function decideServer(address: string, { allowlist }: { allowlist: Origin
     if (url.pathname === '/' && allowlist.daemon && url.origin === allowlist.daemon) return { action: 'home' };
     return { action: 'block' };
   }
-  // Only the sites in `remotes`: anything else (another site's sign-in included) goes to the system browser.
+  // Only the sites of `setServers`: anything else (another site's sign-in included) goes to the system browser.
   if (allowlist.serverOf(address)) return { action: 'allow' };
   if (httpish(address)) return { action: 'external', url: url.href };
   return { action: 'block' };

@@ -87,11 +87,10 @@ const desktop: DesktopBridge = {
     onChange: listen<import('./app-update.ts').AppUpdateView>('desktop:updates'),
   },
   /**
-   * The servers (the sites this computer is connected to; the daemon's settings, shared with the command line):
-   * `get(refresh)` the list, the default, automatic publishing and a sign-in under way; `do(act, arg)` runs `add`
-   * (`{ host, name, insecure }`), `cancel`, `dismiss`, `default` (`{ name }`), `publish` (`{ on }`), `answer-ask`
-   * (`{ on }`), `remove` (`{ name, force }`), `home` (`{ name }`), `approve-page` or `open-in-desktop` (`{ on }`),
-   * answering `{ ok, value }` or `{ ok: false, error }`. Display data only: never a token.
+   * The servers (the Link remotes this computer is connected to; the daemon's settings, shared with the command line):
+   * `get(refresh)` the list (name, address, account, reachable) and "Open agents' artifacts in this app"; `do(act, arg)`
+   * runs `open-in-desktop` (`{ on }`), answering `{ ok, value }` or `{ ok: false, error }`. Display data only: never a
+   * token. Adding, signing in, the default and removing are the sites' (`library.settings` with the `sites.*` routes).
    */
   servers: {
     get: (refresh) => invoke('desktop:servers')(refresh === true),
@@ -99,9 +98,21 @@ const desktop: DesktopBridge = {
     onChange: listen<import('./servers.ts').ServersView>('desktop:servers'),
   },
   /**
+   * The sites of the daemon's `GET sites`, named by id, never by address: `open(id)` reads the list again and opens
+   * that site: its live address in a site tab (no preload, no daemon channel), else its account page (or its own
+   * address) in the system browser, https only; this network, a site turned off or an unknown id answers
+   * `{ ok: false, error }`. `changed()`: the page added, removed, signed in to a site or changed the default site, so
+   * the main process reads the sites again now (the origins site tabs may load follow).
+   */
+  sites: {
+    open: (id) => invoke('desktop:sites.open')(String(id)),
+    changed: () => void invoke('desktop:sites.changed')().catch(() => {}),
+  },
+  /**
    * What the menu bar asks of this page (`{ name, arg }`): `settings` (`{ section }`: the home tab's settings view),
    * `agents` (the home tab's Agent plugins page), `new-dialog`, `import-link` (the home page's Import from link dialog),
-   * `service` (the service panel), `servers`, `install-app` (`{ id }`) or `toast` (`{ message, kind }`).
+   * `service` (the service panel), `servers` (the sites switcher), `add-site` (the dialog that adds a site),
+   * `install-app` (`{ id }`) or `toast` (`{ message, kind }`).
    */
   onCommand: listen<import('./contracts.ts').PageCommand>('desktop:command'),
   /**

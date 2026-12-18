@@ -304,6 +304,8 @@ ${MOVE_DIALOG_CSS}
 .oa-news-upcoming{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:10px;padding-top:10px;border-top:.5px solid var(--oa-page-border)}
 .oa-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px;margin-top:40px;color:var(--oa-page-text-tertiary);font-size:12px;line-height:18px}
 .oa-dialog[data-wide=true]{width:min(640px,100%);display:flex;flex-direction:column;max-height:min(720px,calc(100vh - 48px))}
+.oa-dialog[data-wide=true]>.oa-set-dialog-body{flex:1 1 auto;min-height:0;overflow-y:auto;margin:0 -20px;padding:2px 20px}
+.oa-dialog[data-wide=true]>.oa-set-note,.oa-dialog[data-wide=true]>.oa-set-approval{flex:none;margin-top:12px}
 .oa-changelog{flex:1;min-height:0;overflow:auto;margin:0 -20px;padding:0 20px}
 .oa-changelog .oa-release+.oa-release{padding-top:12px;border-top:.5px solid var(--oa-page-border)}
 .oa-btn-link{display:inline-flex;align-items:center;text-decoration:none;margin-right:auto}

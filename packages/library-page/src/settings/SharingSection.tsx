@@ -1,22 +1,27 @@
 /**
  * Settings → Sharing: the sites artifacts can be shared to, in the daemon's fixed order (this network, the built-in
  * site, the added ones), each with what it offers, who this computer is signed in as there, how many artifacts are
- * shared there, its switch and a menu (sign in or out, make default, remove); adding a site by its address; and below
- * the list the default site, automatic sharing and sharing to the web as a whole. Every change is one of the daemon's
- * `sites.*` routes (`SITES_ROUTES`), which refuse a caller inside an agent's session: sharing stays the person's click.
+ * shared there, its switch and a menu (open it where the host opens sites, sign in or out, make default, remove);
+ * adding a site by its address (`AddSiteDialog`, which a host can show on its own too); and below the list the default
+ * site, automatic sharing and sharing to the web as a whole. Every change is one of the daemon's `sites.*` routes
+ * (`SITES_ROUTES`), which refuse a caller inside an agent's session: sharing stays the person's click. The host hears
+ * of each change through `PageEnv.sitesChanged`.
  */
-import { LOCAL_SITE, type SiteProbe, type SiteSignInResult, type SiteSignInStart, type SitesView, type SiteView, type SyncMode } from '@openartifactsai/protocol';
+import { LOCAL_SITE, OFFICIAL_SITE, type SiteProbe, type SiteSignInResult, type SiteSignInStart, type SitesView, type SiteView, type SyncMode } from '@openartifactsai/protocol';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import { Menu } from '../components/Menu.tsx';
 import type { Translate } from '../i18n.ts';
 import { errorCode } from '../library/routes.ts';
 import { Icon, ICON, SiteIcon } from '../look.tsx';
+import { usePageEnv } from '../env.tsx';
 import { usePage } from '../store.ts';
 import {
   accountLines,
+  addSiteCase,
   autoShareOf,
   defaultChoices,
+  defaultOnAdd,
   mayAskPlainHttp,
   offByPreset,
   offersNone,
@@ -204,9 +209,28 @@ function SiteRow({
   );
 }
 
-/** The `…` menu of a site. */
-function SiteMenu({ site, view, anchor, t, onClose, onPick }: { site: SiteView; view: SitesView; anchor: HTMLElement; t: Translate; onClose(): void; onPick(action: 'signin' | 'signout' | 'default' | 'remove'): void }) {
-  const item = (action: 'signin' | 'signout' | 'default' | 'remove', label: string, danger = false) => (
+/** What a site's `…` menu does. */
+type SiteAction = 'open' | 'signin' | 'signout' | 'default' | 'remove';
+
+/** The `…` menu of a site. `canOpen`: the host opens sites (`PageEnv.openSite`). */
+function SiteMenu({
+  site,
+  view,
+  anchor,
+  t,
+  canOpen,
+  onClose,
+  onPick,
+}: {
+  site: SiteView;
+  view: SitesView;
+  anchor: HTMLElement;
+  t: Translate;
+  canOpen: boolean;
+  onClose(): void;
+  onPick(action: SiteAction): void;
+}) {
+  const item = (action: SiteAction, label: string, danger = false) => (
     <button
       key={action}
       type="button"
@@ -225,6 +249,7 @@ function SiteMenu({ site, view, anchor, t, onClose, onPick }: { site: SiteView; 
   const canDefault = !site.isDefault && defaultChoices(view).some((s) => s.id === site.id) && site.enabled;
   return (
     <Menu anchor={anchor} label={t('sharingMore', { name: site.name })} onClose={onClose}>
+      {canOpen && site.enabled && site.id !== LOCAL_SITE && item('open', t('sharingOpenSite'))}
       {site.account ? item('signout', t('sharingSignOut')) : site.enabled && site.state !== 'unsupported' ? item('signin', t('sharingSignIn')) : null}
       {canDefault && item('default', t('sharingMakeDefault'))}
       {!site.builtin && (
@@ -330,13 +355,33 @@ function RemoveDialog({ site, autoOff, t, onClose, onRemove }: { site: SiteView;
   );
 }
 
-/** Adding a site: its address, what it offers (`sites.probe`), a name, then the approval in the browser. */
-function AddSiteDialog({ t, onClose, onAdded }: { t: Translate; onClose(): void; onAdded(name: string, code: string): void }) {
+/** How an add dialog ended: a site added, or the official site signed in to for live at its live address. */
+export interface AddSiteDone {
+  /** The site added, or signed in to. */
+  site: string;
+  kind: 'added' | 'signedIn';
+  /** The approval's code: a list read while it waited still names it. */
+  code: string;
+  /** It was made the default site, as the person asked. */
+  madeDefault: boolean;
+  /** Asked to be the default site and refused: the daemon's words. */
+  defaultError?: string;
+}
+
+/**
+ * Adding a site: its address, what it offers (`sites.probe`), a name, then the approval in the browser. The official
+ * site's live address is the official site's already: the dialog offers to sign in to it for live instead. A new site
+ * can be made the default site once it is approved. `onDone` gets how it ended; `onChanged` is called after each change
+ * it made to the sites, for a host that keeps its own copy of them.
+ */
+export function AddSiteDialog({ t, onClose, onDone, onChanged }: { t: Translate; onClose(): void; onDone(done: AddSiteDone): void; onChanged?(): void }) {
   const { api } = useSettings();
   const [address, setAddress] = useState('');
   const [insecureHttp, setInsecureHttp] = useState(false);
   const [probe, setProbe] = useState<SiteProbe | null>(null);
+  const [sites, setSites] = useState<SitesView | null>(null);
   const [name, setName] = useState('');
+  const [makeDefault, setMakeDefault] = useState(false);
   const [error, setError] = useState<{ text: string; askHttp: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [signIn, setSignIn] = useState<SignIn | null>(null);
@@ -354,15 +399,22 @@ function AddSiteDialog({ t, onClose, onAdded }: { t: Translate; onClose(): void;
     setBusy(true);
     setError(null);
     try {
-      const found = await api.call<SiteProbe>('sites.probe', { body: { url, ...(plainHttp ? { insecureHttp: true } : {}) } });
+      const [found, now] = await Promise.all([
+        api.call<SiteProbe>('sites.probe', { body: { url, ...(plainHttp ? { insecureHttp: true } : {}) } }),
+        // The sites as they are now: the official site's addresses, whether it is signed in for live, the default.
+        api.call<SitesView>('sites').catch(() => null),
+      ]);
+      if (!alive.current) return;
       setInsecureHttp(plainHttp);
       setProbe(found);
+      setSites(now);
       setName(found.suggestedName);
+      setMakeDefault(defaultOnAdd(now));
     } catch (failure) {
       // Plain http beyond this computer: the daemon refuses it unless the person says the network is theirs.
-      setError({ text: errorText(failure), askHttp: !plainHttp && errorCode(failure) === 'invalid_argument' && mayAskPlainHttp(url) });
+      if (alive.current) setError({ text: errorText(failure), askHttp: !plainHttp && errorCode(failure) === 'invalid_argument' && mayAskPlainHttp(url) });
     }
-    setBusy(false);
+    if (alive.current) setBusy(false);
   };
   const cancel = async () => {
     const site = flow.current;
@@ -373,18 +425,27 @@ function AddSiteDialog({ t, onClose, onAdded }: { t: Translate; onClose(): void;
     void cancel();
     onClose();
   };
-  const add = async () => {
-    if (!probe) return;
+  /** Starts an approval (`start`), waits for it, then makes the site the default when `asDefault`. */
+  const approve = async (kind: AddSiteDone['kind'], start: () => Promise<SiteSignInStart>, asDefault: boolean) => {
     setBusy(true);
     setError(null);
     try {
-      const started = await api.call<SiteSignInStart>('sites.add', { body: { url: probe.url, name: name.trim(), ...(insecureHttp ? { insecureHttp: true } : {}) } });
+      const started = await start();
       flow.current = started.site;
       setSignIn({ ...started });
       const out = await waitForApproval((route, body) => api.call(route, { body }), started.site, () => alive.current && flow.current === started.site);
       if (out === 'done') {
         flow.current = null;
-        onAdded(started.site, started.user_code);
+        let defaultError: string | undefined;
+        if (asDefault) {
+          try {
+            await api.call('sites.default', { body: { site: started.site } });
+          } catch (failure) {
+            defaultError = errorText(failure);
+          }
+        }
+        onChanged?.();
+        onDone({ site: started.site, kind, code: started.user_code, madeDefault: asDefault && defaultError === undefined, ...(defaultError !== undefined ? { defaultError } : {}) });
       }
     } catch (failure) {
       if (alive.current) {
@@ -397,12 +458,26 @@ function AddSiteDialog({ t, onClose, onAdded }: { t: Translate; onClose(): void;
   };
   const host = probe ? siteHost(probe) : '';
   const offers = probe ? siteOffers({ id: probe.suggestedName, caps: probe.caps }, t) : [];
-  return (
-    <Dialog label={t('sharingAddTitle')} onClose={close} wide testId="site-add-dialog">
-      <h2>{t('sharingAddTitle')}</h2>
-      {!probe ? (
+  const which = probe ? addSiteCase(probe, sites) : null;
+  // The site an approval here would be for, when it can be the default: a new one that offers a way to share, or the
+  // official site (signing in for live) while it is not the default already.
+  const canAdd = which?.kind === 'new' || which?.kind === 'officialHost';
+  const signsInLive = which?.kind === 'officialLive' && !which.signedIn;
+  const offersDefault = !!sites && ((canAdd && offers.length > 0) || (signsInLive && sites.defaultSite !== OFFICIAL_SITE));
+  const actions = (children: ReactNode) => <div className="oa-dialog-actions">{children}</div>;
+  const errorNote = error && (
+    <SettingsNote tone="danger" data-testid="site-add-error">
+      {error.text}
+    </SettingsNote>
+  );
+  // The dialog's body scrolls in a short window; its error, the approval and the buttons stay below it in sight.
+  if (!probe || !which) {
+    return (
+      <Dialog label={t('sharingAddTitle')} onClose={close} wide testId="site-add-dialog">
+        <h2>{t('sharingAddTitle')}</h2>
         <form
-          className="oa-set-form"
+          id="oa-set-site-add-form"
+          className="oa-set-form oa-set-dialog-body"
           onSubmit={(event) => {
             event.preventDefault();
             if (url && !busy) void read(false);
@@ -428,11 +503,7 @@ function AddSiteDialog({ t, onClose, onAdded }: { t: Translate; onClose(): void;
               }}
             />
           </div>
-          {error && (
-            <SettingsNote tone="danger" data-testid="site-add-error">
-              {error.text}
-            </SettingsNote>
-          )}
+          {errorNote}
           {error?.askHttp && (
             <div className="oa-set-well" data-testid="site-add-http">
               <span className="oa-set-hint">{t('sharingAddHttpAsk', { host: siteHost({ url }) })}</span>
@@ -443,53 +514,66 @@ function AddSiteDialog({ t, onClose, onAdded }: { t: Translate; onClose(): void;
               </div>
             </div>
           )}
-          <div className="oa-dialog-actions">
+        </form>
+        {actions(
+          <>
             <button type="button" className="oa-btn" onClick={close}>
               {t('dialog.cancel')}
             </button>
-            <button type="submit" className="oa-btn" data-primary="true" data-testid="site-probe" disabled={!url || busy}>
+            <button type="submit" form="oa-set-site-add-form" className="oa-btn" data-primary="true" data-testid="site-probe" disabled={!url || busy}>
               {busy ? t('sharingAddReading') : t('sharingAddContinue')}
             </button>
-          </div>
-        </form>
-      ) : (
-        <div className="oa-set-form" data-testid="site-add-review" data-source={probe.source}>
-          <div className="oa-set-site-head">
-            <SiteIcon site={probe} size={32} className="oa-set-site-icon" />
-            <span className="oa-set-site-title">
-              <span className="oa-set-form-title" data-testid="site-add-name-shown">
-                {probe.name}
-              </span>
-              <span className="oa-set-hint">{host}</span>
+          </>,
+        )}
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog label={t('sharingAddTitle')} onClose={close} wide testId="site-add-dialog">
+      <h2>{t('sharingAddTitle')}</h2>
+      <div className="oa-set-form oa-set-dialog-body" data-testid="site-add-review" data-source={probe.source} data-case={which.kind}>
+        <div className="oa-set-site-head">
+          <SiteIcon site={probe} size={32} className="oa-set-site-icon" />
+          <span className="oa-set-site-title">
+            <span className="oa-set-form-title" data-testid="site-add-name-shown">
+              {probe.name}
             </span>
-          </div>
-          <p className="oa-set-note" data-testid="site-add-offers">
-            {offers.length ? offers.join(' · ') : t('sharingOffersNothing')}
+            <span className="oa-set-hint">{host}</span>
+          </span>
+        </div>
+        <p className="oa-set-note" data-testid="site-add-offers">
+          {offers.length ? offers.join(' · ') : t('sharingOffersNothing')}
+        </p>
+        <SettingsNote data-testid="site-add-upload">{t('sharingAddUpload', { host })}</SettingsNote>
+        {probe.insecure && <SettingsNote tone="warning">{t('sharingAddInsecure', { host })}</SettingsNote>}
+        {(probe.terms_url || probe.privacy_url) && (
+          <p className="oa-set-note oa-set-links">
+            {probe.terms_url && (
+              <a className="oa-set-ext" href={probe.terms_url} target="_blank" rel="noopener noreferrer" data-testid="site-add-terms">
+                {t('sharingTerms')}
+                <Icon d={ICON.external} size={12} />
+              </a>
+            )}
+            {probe.privacy_url && (
+              <a className="oa-set-ext" href={probe.privacy_url} target="_blank" rel="noopener noreferrer" data-testid="site-add-privacy">
+                {t('sharingPrivacy')}
+                <Icon d={ICON.external} size={12} />
+              </a>
+            )}
           </p>
-          <SettingsNote data-testid="site-add-upload">{t('sharingAddUpload', { host })}</SettingsNote>
-          {probe.insecure && <SettingsNote tone="warning">{t('sharingAddInsecure', { host })}</SettingsNote>}
-          {(probe.terms_url || probe.privacy_url) && (
-            <p className="oa-set-note oa-set-links">
-              {probe.terms_url && (
-                <a className="oa-set-ext" href={probe.terms_url} target="_blank" rel="noopener noreferrer" data-testid="site-add-terms">
-                  {t('sharingTerms')}
-                  <Icon d={ICON.external} size={12} />
-                </a>
-              )}
-              {probe.privacy_url && (
-                <a className="oa-set-ext" href={probe.privacy_url} target="_blank" rel="noopener noreferrer" data-testid="site-add-privacy">
-                  {t('sharingPrivacy')}
-                  <Icon d={ICON.external} size={12} />
-                </a>
-              )}
-            </p>
-          )}
-          {probe.known ? (
-            <SettingsNote tone="warning" data-testid="site-add-known">
-              {t('sharingAddKnown', { name: probe.known })}
-            </SettingsNote>
-          ) : (
-            !signIn && (
+        )}
+        {which.kind === 'officialLive' ? (
+          <SettingsNote tone={which.signedIn ? 'success' : 'info'} data-testid="site-add-official-live" data-signed-in={String(which.signedIn)}>
+            {t(which.signedIn ? 'sharingAddOfficialLiveDone' : 'sharingAddOfficialLive', { name: which.official.name })}
+          </SettingsNote>
+        ) : which.kind === 'known' ? (
+          <SettingsNote tone="warning" data-testid="site-add-known">
+            {t('sharingAddKnown', { name: which.name })}
+          </SettingsNote>
+        ) : (
+          <>
+            {which.kind === 'officialHost' && <SettingsNote data-testid="site-add-official-host">{t('sharingAddOfficialHost', { host, name: which.official.name })}</SettingsNote>}
+            {!signIn && (
               <div className="oa-set-field">
                 <label className="oa-set-field-label" htmlFor="oa-set-site-name">
                   {t('sharingAddName')}
@@ -505,44 +589,80 @@ function AddSiteDialog({ t, onClose, onAdded }: { t: Translate; onClose(): void;
                 />
                 <span className="oa-set-hint">{t('sharingAddNameHint')}</span>
               </div>
-            )
-          )}
-          {signIn && (
-            <ApprovalBox
-              signIn={signIn}
-              host={host}
-              t={t}
-              onCancel={() => {
-                void cancel();
-                setSignIn(null);
+            )}
+          </>
+        )}
+        {offersDefault && !signIn && (
+          <label className="oa-set-check">
+            <input type="checkbox" data-testid="site-add-default" checked={makeDefault} onChange={(event) => setMakeDefault(event.target.checked)} />
+            <span>
+              <span className="oa-set-field-label">{t('sharingAddMakeDefault')}</span>
+              <span className="oa-set-hint">{t('sharingAddMakeDefaultHint')}</span>
+            </span>
+          </label>
+        )}
+      </div>
+      {errorNote}
+      {signIn ? (
+        <ApprovalBox
+          signIn={signIn}
+          host={host}
+          t={t}
+          onCancel={() => {
+            void cancel();
+            setSignIn(null);
+          }}
+        />
+      ) : (
+        actions(
+          <>
+            <button
+              type="button"
+              className="oa-btn"
+              onClick={() => {
+                setProbe(null);
+                setError(null);
               }}
-            />
-          )}
-          {error && (
-            <SettingsNote tone="danger" data-testid="site-add-error">
-              {error.text}
-            </SettingsNote>
-          )}
-          {!signIn && (
-            <div className="oa-dialog-actions">
+            >
+              {t('sharingAddBack')}
+            </button>
+            {canAdd && (
               <button
                 type="button"
                 className="oa-btn"
-                onClick={() => {
-                  setProbe(null);
-                  setError(null);
-                }}
+                data-primary="true"
+                data-testid="site-add-submit"
+                disabled={busy || !name.trim()}
+                onClick={() =>
+                  void approve(
+                    'added',
+                    () => api.call<SiteSignInStart>('sites.add', { body: { url: probe.url, name: name.trim(), ...(insecureHttp ? { insecureHttp: true } : {}) } }),
+                    offersDefault && makeDefault,
+                  )
+                }
               >
-                {t('sharingAddBack')}
+                {t('sharingAddApprove')}
               </button>
-              {!probe.known && (
-                <button type="button" className="oa-btn" data-primary="true" data-testid="site-add-submit" disabled={busy || !name.trim()} onClick={() => void add()}>
-                  {t('sharingAddApprove')}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+            )}
+            {signsInLive && (
+              <button
+                type="button"
+                className="oa-btn"
+                data-primary="true"
+                data-testid="site-add-signin-live"
+                disabled={busy}
+                onClick={() => void approve('signedIn', () => api.call<SiteSignInStart>('sites.signin', { body: { site: OFFICIAL_SITE, sync: 'live' } }), offersDefault && makeDefault)}
+              >
+                {t('sharingSignInLive')}
+              </button>
+            )}
+            {which.kind === 'officialLive' && which.signedIn && (
+              <button type="button" className="oa-btn" data-primary="true" data-testid="site-add-close" onClick={close}>
+                {t('dialog.close')}
+              </button>
+            )}
+          </>,
+        )
       )}
     </Dialog>
   );
@@ -603,6 +723,7 @@ function SharingSettings({ view, t, busy, change }: { view: SitesView; t: Transl
 /** The section. */
 export function SharingSection() {
   const { api, t } = useSettings();
+  const { openSite, sitesChanged } = usePageEnv();
   const changes = usePage((s) => s.changes);
   const [view, setView] = useState<SitesView | null>(null);
   const [loadError, setLoadError] = useState<{ text: string; code: string } | null>(null);
@@ -670,6 +791,7 @@ export function SharingSection() {
       latest.current++;
       if (isView(out)) setView(out);
       else void load();
+      sitesChanged?.();
       done?.(out);
       return true;
     } catch (failure) {
@@ -689,6 +811,7 @@ export function SharingSection() {
       const alive = () => mounted.current && waits.current.get(signIn.site) === token;
       try {
         const out = await waitForApproval((route, body) => api.call(route, { body }), signIn.site, alive);
+        if (out === 'done') sitesChanged?.();
         if (out === 'done' && alive() && own) setSaid(t('sharingSignedIn'));
       } catch (failure) {
         // A sign-in another window started (or one that ended meanwhile) is the list's to show, not an error here.
@@ -703,7 +826,7 @@ export function SharingSection() {
         }
       }
     },
-    [api, load, t],
+    [api, load, t, sitesChanged],
   );
 
   // A sign-in the daemon is waiting on that this page did not start (another window, a reload): shown and waited on.
@@ -760,6 +883,7 @@ export function SharingSection() {
       latest.current++;
       if (isView(out)) setView(out);
       else void load();
+      sitesChanged?.();
       setRemoving(null);
       setSaid(t(out?.autoShareOff ? 'sharingRemovedAutoOff' : 'sharingRemoved', { name: site.name }));
       return null;
@@ -767,8 +891,18 @@ export function SharingSection() {
       return { text: errorText(failure), code: errorCode(failure) };
     }
   };
-  const pick = (site: SiteView, action: 'signin' | 'signout' | 'default' | 'remove') => {
-    if (action === 'signin') void signIn(site);
+  const open = async (site: SiteView) => {
+    setError('');
+    setSaid('');
+    try {
+      await openSite?.(site.id);
+    } catch (failure) {
+      setError(t('sharingCouldNotOpen', { error: errorText(failure) }));
+    }
+  };
+  const pick = (site: SiteView, action: SiteAction) => {
+    if (action === 'open') void open(site);
+    else if (action === 'signin') void signIn(site);
     else if (action === 'signout') void run('sites.signout', { site: site.id });
     else if (action === 'default') void run('sites.default', { site: site.id });
     else setRemoving(site);
@@ -834,19 +968,24 @@ export function SharingSection() {
         )}
       </SettingsGroup>
       <SharingSettings view={view} t={t} busy={busy} change={(route, body) => void run(route, body)} />
-      {menu && menuSite && <SiteMenu site={menuSite} view={view} anchor={menu.anchor} t={t} onClose={() => setMenu(null)} onPick={(action) => pick(menuSite, action)} />}
+      {menu && menuSite && <SiteMenu site={menuSite} view={view} anchor={menu.anchor} t={t} canOpen={!!openSite} onClose={() => setMenu(null)} onPick={(action) => pick(menuSite, action)} />}
       {turningOff && <TurnOffDialog plan={turningOff} t={t} onClose={() => setTurningOff(null)} onConfirm={(stop, next) => void turnOff(turningOff, stop, next)} />}
       {removing && <RemoveDialog site={removing} autoOff={removeTurnsAutoOff(view, removing)} t={t} onClose={() => setRemoving(null)} onRemove={(force) => remove(removing, force)} />}
       {adding && (
         <AddSiteDialog
           t={t}
           onClose={() => setAdding(false)}
-          onAdded={(name, code) => {
+          onChanged={sitesChanged}
+          onDone={(done) => {
             // The list on screen may have been read while the approval waited: it still names this sign-in.
-            ended.current.add(code);
+            ended.current.add(done.code);
             setAdding(false);
             setError('');
-            setSaid(t('sharingAdded', { name }));
+            setSaid('');
+            const name = view.sites.find((site) => site.id === done.site)?.name ?? done.site;
+            if (done.defaultError !== undefined) setError(t(done.kind === 'added' ? 'sharingAddedNoDefault' : 'sharingSignedInNoDefault', { name, error: done.defaultError }));
+            else if (done.madeDefault) setSaid(t(done.kind === 'added' ? 'sharingAddedDefault' : 'sharingSignedInDefault', { name }));
+            else setSaid(done.kind === 'added' ? t('sharingAdded', { name }) : t('sharingSignedIn'));
             void load(true);
           }}
         />

@@ -9,7 +9,8 @@ import type { TestProfile } from './lib/env.ts';
  * folder really moves, the artifact still opens, the old folder is not made again), Close Tab, Reload, the sidebar,
  * zoom, previous and next tab, the Edit items on the editor in front (a contenteditable one and a text field), logs,
  * doctor, Settings (the home tab's settings view), Import from Link… (the home page's own dialog, and a code the daemon
- * answers said in the page's words) and the new-artifact dialog. Test mode shows no dialog: the folder or file is the
+ * answers said in the page's words), Add Site… (the page's command for its dialog that adds a site) and the
+ * new-artifact dialog. Test mode shows no dialog: the folder or file is the
  * test's.
  */
 import { BUILTIN_START } from '@openartifactsai/protocol';
@@ -81,7 +82,7 @@ describe('the menu bar', () => {
         ['Open Artifacts', 'File', 'Edit', 'View', 'Window', 'Help'],
       );
       assert.deepEqual(ids('Open Artifacts'), ['about', 'check-updates', 'settings', 'agents', 'services', 'hide', 'hideothers', 'unhide', 'quit']);
-      assert.deepEqual(ids('File'), ['new', 'new-dialog', 'open-folder', 'import', 'import-link', 'reveal', 'move', 'install-app', 'close-tab']);
+      assert.deepEqual(ids('File'), ['new', 'new-dialog', 'open-folder', 'import', 'import-link', 'add-site', 'reveal', 'move', 'install-app', 'close-tab']);
       assert.deepEqual(ids('Edit'), edits);
       assert.deepEqual(ids('View'), views);
       assert.deepEqual(ids('Window'), ['minimize', 'zoom', 'previous-tab', 'next-tab', 'front']);
@@ -96,7 +97,7 @@ describe('the menu bar', () => {
         present(menu).map((m) => m.label),
         ['&File', '&Edit', '&View', '&Window', '&Help'],
       );
-      assert.deepEqual(ids('&File'), ['new', 'new-dialog', 'open-folder', 'import', 'import-link', 'reveal', 'move', 'settings', 'agents', 'close-tab', 'quit']);
+      assert.deepEqual(ids('&File'), ['new', 'new-dialog', 'open-folder', 'import', 'import-link', 'add-site', 'reveal', 'move', 'settings', 'agents', 'close-tab', 'quit']);
       assert.deepEqual(ids('&Edit'), edits);
       assert.deepEqual(ids('&View'), views);
       assert.deepEqual(ids('&Window'), ['minimize', 'previous-tab', 'next-tab']);
@@ -442,5 +443,19 @@ describe('the menu bar', () => {
       app.lines.some((line) => line.includes(`overlay: focus tab ${doc}`)),
       app.lines.slice(-12).join('\n'),
     );
+  });
+
+  it("Add Site… sends the window's page its add-site command (the page's dialog that adds a site)", T, async () => {
+    await app.chrome.evaluate<boolean>(
+      'window.__menuCommands = [], window.__stopMenuCommands?.(), (window.__stopMenuCommands = desktop.onCommand((command) => window.__menuCommands.push(command))), true',
+    );
+    assert.equal(present(itemsOf(await app.menu()).find((item) => item.id === 'add-site')).enabled, true);
+    await run('add-site');
+    assert.ok(
+      await app.chrome.waitFor("window.__menuCommands.some((command) => command.name === 'add-site' && command.arg === undefined)", 5000),
+      JSON.stringify(await app.chrome.evaluate('window.__menuCommands')),
+    );
+    assert.ok(app.lines.some((line) => line.includes('command add-site')));
+    await app.chrome.evaluate<boolean>("window.__stopMenuCommands(), document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true");
   });
 });

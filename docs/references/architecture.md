@@ -246,7 +246,7 @@ remember goes to its SQLite or a socket's attachment, never only to a field.
 ### Desktop app
 
 `apps/desktop/` is Open Artifacts Desktop, an Electron app with no agent: a sidebar, a tab bar, the library page as
-its home tab (its settings view too), one view per artifact tab, a service panel, runtime updates and a servers switcher.
+its home tab (its settings view too), one view per artifact tab, a service panel, runtime updates and a site switcher.
 It is a Harness API host like the examples, built on `@openartifactsai/harness-kit`:
 
 - **Source development**: root `npm run desktop` (`scripts/dev-desktop.mjs`) builds the local runtime/skill and app
@@ -366,24 +366,27 @@ It is a Harness API host like the examples, built on `@openartifactsai/harness-k
   dialog (` (2)` when the name is taken), and cancels a download from anywhere the views may not show; an editor's
   export reaches the app as the Shell's `saved_file`. Both show a notice, a transparent `WebContentsView` of its own
   page above the tab's view, with Show in Finder.
-- **Servers** (`apps/desktop/src/servers.ts`, `renderer/src/ServerSwitcher.tsx`): the switcher in the home tab's
-  heading (and in Settings, Service and updates) shows the daemon's `remotes` (name, address, account, reachable) and
-  `cloud` settings; the app keeps no copy. Adding one is `remotes.add` with `browse: false`, then `remotes.add.wait`
-  in a loop (the code and the site's approval page shown in the app, Cancel as `remotes.add.cancel`); an `http://`
-  address is asked about first and sent with `insecureHttp`. Choosing one sets only `cloud.settings {default}`; the
-  automatic-publishing switch is `cloud.settings {publish: 'auto'|'manual'}`, asked about once when a server first
-  becomes the default (`autoPublishAsked` in the app's settings). "This Mac" is a state, not a choice: automatic publishing off, whatever the default (the button shows it then, the
-  default's name when publishing is automatic). Removing
-  is `remotes.remove` (asked first; `force` offered on a conflict). There is no daemon event for these, so the main
-  process reads `remotes` every 3 s while connected (and when the panel opens or a site's page fails): changes made on
-  the command line show within that. A published artifact's `/a/<id>` (the daemon's redirect to its site) and a
-  site's home page open in a view of a partition of their own (`persist:open-artifacts-servers`: no preload, no daemon
-  channel, never the token, only `remotes` origins at the top level). For a sign-in that redirects off site,
+- **Sites** (`apps/desktop/src/servers.ts`, `src/sites.ts`, `renderer/src/SiteSwitcher.tsx`, its logic
+  `renderer/src/site-switcher.ts`): the site switcher in the home tab's heading names the default site (`GET sites`,
+  the same answer as Settings → Sharing; "Only on this computer" when there is none). There is no current site: the
+  library is always this computer's, and switching is choosing the default (`sites.default`; this network's row clears
+  it). A site that is not signed in is signed in first (`sites.signin`, then `sites.add.wait`). Its "Add a site…" and
+  File → Add Site… (the page command `add-site`) show the library page's `AddSiteDialog`; "Manage sites…" opens
+  Settings → Sharing. Adding, signing in, the default site and removing are the `sites.*` routes, which the page calls
+  through `library.settings`; the page reads `sites` when the panel opens, after each change, on focus and every 5 s
+  while the window is on screen. The main process reads the daemon's `remotes` and `sites` every 3 s while connected,
+  and at once when the page calls `window.desktop.sites.changed()`. Site tabs (`persist:open-artifacts-servers`, no
+  preload, no daemon channel, never the token) may load only the remotes' addresses and the live address of each
+  enabled site (https, or http on this computer). `window.desktop.sites.open(id)` reads `sites` again and opens that
+  site's live address in a tab, or else its account page (or its address) in the system browser; this network, a
+  turned-off site and an unknown id are refused, and the page never passes an address. A published artifact's `/a/<id>`
+  (the daemon's redirect to its site) opens in such a tab too. For a sign-in that redirects off site,
   `guardSiteNavigation` sends the system browser to the site's sign-in page with the return path. The browser
   handles the entire sign-in, including the callback, in its own session. Other external links go straight to the
   browser. A site tab has no saved state or place and closes without asking. When the site cannot be reached, the same tab loads the
   local working copy (editable). An open local tab of an artifact that just got published (nothing unsaved) is loaded
-  again so it shows the site's page.
+  again so it shows the site's page. The library page's `PageEnv.openSite` (Desktop: `window.desktop.sites.open`) adds
+  **Open site** to each site's menu in Settings → Sharing, and `PageEnv.sitesChanged` hears of each change made there.
 - **Agents' artifacts in the app**: the settings switch "Open agents' artifacts in this app" is the daemon's
   `desktop.settings {openInDesktop}` (`settings.json`, off by default; refused from another origin or inside an
   agent's session). With it on, `HarnessHub.show`'s browser step (a harness whose profile says `open: "browser"`)

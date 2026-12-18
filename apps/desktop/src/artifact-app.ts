@@ -92,6 +92,7 @@ import { OriginAllowlist } from './navigation.ts';
 import { Notice } from './notice.ts';
 import { isPageAt, pageUrlOf } from './page-url.ts';
 import { ARTIFACT_APP_FILE, bundleOfExecutable, daemonEnv, daemonOnDefaultPort, desktopSettingsDir, resolveArtifactAppProfile } from './profile.ts';
+import { serverHosts } from './servers.ts';
 import { chromiumLang, Settings } from './settings.ts';
 
 /** The harness an artifact's app is to the daemon (not the desktop app's: agents' opens never come here). */
@@ -634,13 +635,8 @@ async function start({ manifest, profile, settings, startLocale, settingsDir, se
     } catch (error) {
       log(`embed.origins: ${errorInfo(error).message ?? error}`);
     }
-    // The sites this computer is connected to: a published artifact is shown on its site, as in the desktop app.
-    try {
-      const out = await library.call('remotes');
-      allowlist.setServers((Array.isArray(out?.remotes) ? out.remotes : []).map((remote) => remote?.host).filter((host) => typeof host === 'string'));
-    } catch (error) {
-      log(`remotes: ${errorInfo(error).message ?? error}`);
-    }
+    // The sites a site's page may be shown from, as in the desktop app: a published artifact is shown on its site.
+    allowlist.setServers(await serverHosts(library, log));
     return true;
   };
   /** Checks the artifact and opens it (at start, and the page's Try Again). */

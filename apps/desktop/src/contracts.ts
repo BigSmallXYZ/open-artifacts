@@ -11,7 +11,7 @@ import type { InstalledApps } from './installed-apps.ts';
 import type { MenuSnapshot } from './menu.ts';
 import type { moveArtifact } from './move.ts';
 import type { RuntimeUpdates, RuntimeView } from './runtime.ts';
-import type { Servers, ServersView } from './servers.ts';
+import type { ServersView } from './servers.ts';
 import type { Service, ServiceView } from './service.ts';
 import type { SettingsValues } from './settings.ts';
 import type { TabSnapshot, TabsSnapshot } from './tabs.ts';
@@ -56,6 +56,8 @@ export interface DesktopState extends TabsSnapshot {
 }
 export type PageCommand =
   | { name: 'new-dialog' | 'import-link' | 'service' | 'servers'; arg?: never }
+  /** File ▸ Add Site…: the home page's dialog that adds a site (as Settings → Sharing's). */
+  | { name: 'add-site'; arg?: never }
   /** The home tab's Agent plugins page. */
   | { name: 'agents'; arg?: never }
   /** The home tab's settings view, at `section` (General when none). */
@@ -89,29 +91,13 @@ export interface RuntimeResults {
   checking: Result<RuntimeUpdates['setChecking']>;
 }
 export interface ServerArguments {
-  add: { host: string; name?: string; insecure?: boolean };
-  cancel: undefined;
-  dismiss: undefined;
-  default: { name: string };
-  publish: { on: boolean };
-  'answer-ask': { on: boolean };
-  remove: { name: string; force?: boolean };
-  home: { name: string };
-  'approve-page': undefined;
   'open-in-desktop': { on: boolean };
 }
 export interface ServerResults {
-  add: Result<Servers['add']>;
-  cancel: boolean;
-  dismiss: void;
-  default: Result<Servers['setDefault']>;
-  publish: Result<Servers['setPublish']>;
-  'answer-ask': Result<Servers['answerAsk']>;
-  remove: Result<Servers['remove']>;
-  home: { id: string };
-  'approve-page': boolean;
   'open-in-desktop': ServersView;
 }
+/** "Open site": a site tab, or the site's page in the system browser; a refusal in one English sentence. */
+export type SiteOpenAnswer = { ok: true } | { ok: false; error: string };
 export interface TabInfo {
   kind: TabSnapshot['kind'];
   server: string | null;
@@ -208,6 +194,15 @@ export interface DesktopBridge {
     get(refresh?: boolean): Promise<ServersView>;
     do<K extends keyof ServerResults>(act: K, arg?: ServerArguments[K]): Promise<Reply<ServerResults[K]>>;
     onChange(listener: (view: ServersView) => void): Unsubscribe;
+  };
+  /**
+   * The sites of the daemon's `GET sites`, by id (never by address): `open(id)` opens one (a site tab of its live
+   * address, else its page in the system browser); `changed()` says the page changed them (added, removed, signed in,
+   * the default), so the main process reads them again now.
+   */
+  sites: {
+    open(id: string): Promise<SiteOpenAnswer>;
+    changed(): void;
   };
   onCommand(listener: (command: PageCommand) => void): Unsubscribe;
   apps: {
@@ -332,6 +327,8 @@ export interface DesktopIpc {
   'desktop:updates-do': DesktopBridge['updates']['do'];
   'desktop:servers': DesktopBridge['servers']['get'];
   'desktop:servers-do': DesktopBridge['servers']['do'];
+  'desktop:sites.open': DesktopBridge['sites']['open'];
+  'desktop:sites.changed': () => Promise<boolean>;
   'desktop:apps.state': DesktopBridge['apps']['state'];
   'desktop:apps.install': DesktopBridge['apps']['install'];
   'desktop:apps.open': DesktopBridge['apps']['open'];

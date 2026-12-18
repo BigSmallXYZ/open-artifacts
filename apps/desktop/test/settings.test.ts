@@ -149,7 +149,6 @@ describe('the look and the language in the artifact views', () => {
       theme: 'light',
       locale: 'en',
       artifactsFolder: '',
-      autoPublishAsked: false,
       appAutoCheck: true,
       appAutoDownload: false,
     });

@@ -11,6 +11,7 @@ import type {
   TypeView,
   DeleteFolderResult,
   FolderView,
+  SitesView,
 } from '@openartifactsai/protocol';
 import { objectOf } from './errors.ts';
 export interface RemoteRecord {
@@ -59,28 +60,10 @@ export interface LibraryResponses {
   'types.servers': TypeServersResponse;
   'types.restart': TypeServerRestartResult;
   remotes: RemotesResponse;
+  /** `GET sites`: every site, as Settings → Sharing lists them. */
+  sites: SitesView;
   'desktop.settings': DesktopSettings;
   'design-systems.default': DesignSystemDefaultResponse;
-  'remotes.add': { host?: string; user_code?: string; verification_uri_complete?: string; verification_uri?: string };
-  'remotes.add.wait': { status: 'done'; user: { id: string; name: string; email?: string } } | { status: 'pending' };
-  'remotes.add.cancel': { name: string; cancelled: boolean };
-  'cloud.settings': {
-    cloud: {
-      default: string | null;
-      publish: 'auto' | 'manual';
-      pending: {
-        id: string;
-        url: string;
-        title: string;
-        remote: string | null;
-        attempts: number;
-        lastError: string | null;
-        code: string | null;
-        nextAt: string | null;
-      }[];
-    };
-  };
-  'remotes.remove': { removed?: string; unlinked?: string[] };
   folders: FoldersResponse;
   'folders.create': FolderResponse;
   'folders.update': FolderResponse;

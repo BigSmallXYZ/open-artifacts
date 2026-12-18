@@ -5,14 +5,14 @@ import { errorInfo } from '../../src/errors.ts';
 // The window's page: the sidebar, the tab bar, and the home page (the shared `ArtifactsPage`). The home page stays
 // mounted while an artifact's tab is in front (its view covers this part of the window), so its list keeps following
 // the library and the sidebar keeps showing it. The home tab shows the Agent plugins page in its place while that is open.
-import { ArtifactsPage, EMPTY_SESSIONS, EnvProvider, StoreProvider, createPageStore } from '@openartifactsai/library-page';
+import { AddSiteDialog, ArtifactsPage, EMPTY_SESSIONS, EnvProvider, StoreProvider, createPageStore, type AddSiteDone } from '@openartifactsai/library-page';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgentAppsPage, agentsUpdates, useAgents } from './AgentApps.tsx';
 import { InstallAppDialog } from './InstallAppDialog.tsx';
 import { NewDialog } from './NewDialog.tsx';
-import { ServerButton, ServerPanel, useServers } from './ServerSwitcher.tsx';
 import { ServicePanel, ServiceStatus } from './ServicePanel.tsx';
-import { settingsSections } from './SettingsSections.tsx';
+import { settingsSections, useServers } from './SettingsSections.tsx';
+import { openSite, SiteButton, SitePanel, sitesChanged, useSites } from './SiteSwitcher.tsx';
 import { updatesWithApp } from '../../src/app-update.ts';
 import { AppUpdateDialog, useAppUpdates } from './AppUpdate.tsx';
 import { Sidebar } from './Sidebar.tsx';
@@ -39,13 +39,15 @@ export function App({ initial }: { initial: DesktopState }) {
   // The service panel (`{ ask }`: opened with a question asked).
   const [servicePanel, setServicePanel] = useState<{ ask: 'restart' | 'stop' | null } | null>(null);
   const [updatesOpen, setUpdatesOpen] = useState(false);
-  // The servers switcher (the sites this computer is connected to).
-  const [serversOpen, setServersOpen] = useState(false);
+  // The site switcher's panel (the default site), and the add-site dialog (from the panel or File ▸ Add Site…).
+  const [sitesOpen, setSitesOpen] = useState(false);
+  const [addingSite, setAddingSite] = useState(false);
   // "Install as app" of one artifact (`{ id, title }`), and a tab's right-click menu (`{ id, title, x, y }`).
   const [installFor, setInstallFor] = useState<{ id: string; title: string } | null>(null);
   /** A tab's menu, or the list of tabs that do not fit, is open. */
   const [tabPopup, setTabPopup] = useState(false);
   const servers = useServers();
+  const sites = useSites(settingsApi);
   const service = useService();
   const runtime = useRuntime();
   const appUpdates = useAppUpdates();
@@ -109,7 +111,16 @@ export function App({ initial }: { initial: DesktopState }) {
   const running = runtime?.running ?? null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const changelog = useMemo(() => (upcoming: boolean) => window.desktop.changelog(upcoming), [running]);
-  const env = useMemo(() => ({ t, api: pageApi, sessions: EMPTY_SESSIONS, updates, changelog, settings: settingsApi }), [t, updates, changelog]);
+  const env = useMemo(() => ({ t, api: pageApi, sessions: EMPTY_SESSIONS, updates, changelog, settings: settingsApi, openSite, sitesChanged }), [t, updates, changelog]);
+  // The sites again when the service comes back (or goes): the button names the default site.
+  const readSites = sites.read;
+  useEffect(() => {
+    void readSites();
+  }, [state.service, readSites]);
+  // And when the panel opens.
+  useEffect(() => {
+    if (sitesOpen) void readSites();
+  }, [sitesOpen, readSites]);
 
   useEffect(() => window.desktop.onState(setState), []);
   /** An artifact's title, from the page's store (the newest), else its tab's. */
@@ -216,7 +227,8 @@ export function App({ initial }: { initial: DesktopState }) {
         else if (name === 'new-dialog') setNewDialog({ into: null });
         else if (name === 'import-link') importLink();
         else if (name === 'service') setServicePanel({ ask: null });
-        else if (name === 'servers') setServersOpen(true);
+        else if (name === 'servers') setSitesOpen(true);
+        else if (name === 'add-site') setAddingSite(true);
         else if (name === 'install-app' && typeof arg?.id === 'string') setInstallFor({ id: arg.id, title: titleOfId(arg.id) });
         else if (name === 'toast' && typeof arg?.message === 'string') store.getState().showToast(arg.message, arg.kind === 'error' ? 'error' : 'info');
         else if (name === 'open-folder' && arg && (arg.id === null || typeof arg.id === 'string')) showFolder(arg.id);
@@ -277,7 +289,7 @@ export function App({ initial }: { initial: DesktopState }) {
   // about unsaved work too).
   // A tab's menu and the list of tabs that do not fit too: they drop below the tab bar, where the view is.
   // The settings view and the Agent plugins page are the home tab's pages, not dialogs: they need no overlay.
-  const overlay = dialogOpen || !!servicePanel || updatesOpen || serversOpen || !!state.ask || !!installFor || tabPopup || agentsDialog;
+  const overlay = dialogOpen || !!servicePanel || updatesOpen || sitesOpen || addingSite || !!state.ask || !!installFor || tabPopup || agentsDialog;
   useEffect(() => {
     void window.desktop.setOverlay(overlay);
   }, [overlay]);
@@ -314,8 +326,20 @@ export function App({ initial }: { initial: DesktopState }) {
   const onService = useCallback(() => setServicePanel({ ask: null }), []);
   const onSharing = useCallback(() => openSettings('sharing'), [openSettings]);
   const sections = useMemo(
-    () => settingsSections({ t, settings: state.settings, service, runtime, appUpdates, servers, onService, onSharing }),
-    [t, state.settings, service, runtime, appUpdates, servers, onService, onSharing],
+    () => settingsSections({ t, settings: state.settings, service, runtime, appUpdates, servers, sites: sites.view, onService, onSharing }),
+    [t, state.settings, service, runtime, appUpdates, servers, sites.view, onService, onSharing],
+  );
+  // The add dialog's end, said as Settings → Sharing says it.
+  const siteAdded = useCallback(
+    (done: AddSiteDone) => {
+      setAddingSite(false);
+      const name = sites.view?.sites.find((site) => site.id === done.site)?.name ?? done.site;
+      const page = store.getState();
+      if (done.defaultError !== undefined) page.showToast(t(done.kind === 'added' ? 'sharingAddedNoDefault' : 'sharingSignedInNoDefault', { name, error: done.defaultError }), 'error');
+      else if (done.madeDefault) page.showToast(t(done.kind === 'added' ? 'sharingAddedDefault' : 'sharingSignedInDefault', { name }));
+      else page.showToast(done.kind === 'added' ? t('sharingAdded', { name }) : t('sharingSignedIn'));
+    },
+    [sites.view, store, t],
   );
   const collapsed = !!state.sidebarCollapsed;
 
@@ -365,7 +389,7 @@ export function App({ initial }: { initial: DesktopState }) {
                 tileGroups={groups}
                 headingTools={
                   <>
-                    <ServerButton t={t} view={servers} onOpen={() => setServersOpen(true)} />
+                    <SiteButton t={t} view={sites.view} onOpen={() => setSitesOpen(true)} />
                     <ServiceStatus t={t} service={service} onOpen={onService} />
                   </>
                 }
@@ -396,7 +420,24 @@ export function App({ initial }: { initial: DesktopState }) {
         {newDialog && <NewDialog t={t} into={newDialog.into} onClose={() => setNewDialog(null)} />}
         {installFor && <InstallAppDialog key={installFor.id} t={t} artifact={installFor} onClose={() => setInstallFor(null)} />}
         {updatesOpen && <AppUpdateDialog t={t} view={appUpdates} onClose={() => setUpdatesOpen(false)} />}
-        {serversOpen && !servicePanel && <ServerPanel t={t} view={servers} onClose={() => setServersOpen(false)} onManage={onSharing} />}
+        {((sitesOpen && !servicePanel) || addingSite) && (
+          // The library page's look (its tokens, light or dark) for the approval box and the add dialog drawn here.
+          <div className="oa-page site-layer" data-theme={theme} data-platform={platform}>
+            {sitesOpen && !servicePanel && (
+              <SitePanel
+                t={t}
+                api={settingsApi}
+                view={sites.view}
+                readError={sites.error}
+                onClose={() => setSitesOpen(false)}
+                onAdd={() => setAddingSite(true)}
+                onManage={onSharing}
+                onChanged={sitesChanged}
+              />
+            )}
+            {addingSite && <AddSiteDialog t={t} onClose={() => setAddingSite(false)} onDone={siteAdded} onChanged={sitesChanged} />}
+          </div>
+        )}
         {servicePanel && (
           <ServicePanel t={t} service={service} runtime={runtime} withApp={withApp} ask={servicePanel.ask} unsaved={unsavedNames} onClose={() => setServicePanel(null)} />
         )}
