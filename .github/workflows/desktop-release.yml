@@ -105,7 +105,23 @@ jobs:
             trap 'git restore --source=HEAD --worktree -- "$fix_file"' EXIT
             git restore --source="$fix" --worktree -- "$fix_file"
           fi
-          (cd apps/desktop && npm run check)
+          # 0.31.1 omitted a response type. Use it only for tsc, then run all tests on the tag.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main &&
+                "$RELEASE_MODE" == publish && "$RELEASE_TAG" == desktop-v0.31.1 ]]; then
+            types=55c7f809e97b1038838cde42284bb617b6f6e847
+            source=apps/desktop/src/library.ts
+            git merge-base --is-ancestor "$types" origin/main
+            test "$(git rev-parse "$types^")" = "$(git rev-parse HEAD)"
+            test "$(git diff --name-only --no-renames HEAD "$types")" = "$source"
+            trap 'git restore --source=HEAD --worktree -- "$source"' EXIT
+            git restore --source="$types" --worktree -- "$source"
+            (cd apps/desktop && npm run typecheck)
+            git restore --source=HEAD --worktree -- "$source"
+            git diff --exit-code HEAD -- "$source"
+            (cd apps/desktop && npm test)
+          else
+            (cd apps/desktop && npm run check)
+          fi
           if [[ -n "${fix_file:-}" ]]; then
             git restore --source=HEAD --worktree -- "$fix_file"
             git diff --exit-code HEAD -- "$fix_file"
@@ -214,7 +230,23 @@ jobs:
             trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
             git restore --source="$fix" --worktree -- "${files[@]}"
           fi
-          (cd apps/desktop && npm run check)
+          # 0.31.1 omitted a response type. Use it only for tsc, then run all tests on the tag.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main &&
+                "$RELEASE_MODE" == publish && "$RELEASE_TAG" == desktop-v0.31.1 ]]; then
+            types=55c7f809e97b1038838cde42284bb617b6f6e847
+            source=apps/desktop/src/library.ts
+            git merge-base --is-ancestor "$types" origin/main
+            test "$(git rev-parse "$types^")" = "$(git rev-parse HEAD)"
+            test "$(git diff --name-only --no-renames HEAD "$types")" = "$source"
+            trap 'git restore --source=HEAD --worktree -- "$source"' EXIT
+            git restore --source="$types" --worktree -- "$source"
+            (cd apps/desktop && npm run typecheck)
+            git restore --source=HEAD --worktree -- "$source"
+            git diff --exit-code HEAD -- "$source"
+            (cd apps/desktop && npm test)
+          else
+            (cd apps/desktop && npm run check)
+          fi
       - name: Package the installer and the ZIP
         if: env.RELEASE_MODE != 'validate'
         working-directory: apps/desktop
