@@ -80,6 +80,17 @@ export async function startFakeShareServer(options = {}) {
   const accountLimits = { shares: 100, total_bytes: 1024 * 1024 * 1024, share_bytes: meta.limits.share_bytes, file_bytes: meta.limits.file_bytes, files: meta.limits.files, new_shares_per_day: 50, ...options.accountLimits };
   /** `capabilities` in `GET /api/v1/me`: changed with `setCapabilities` (a plan that changed). */
   let capabilities = options.capabilities;
+  /**
+   * The capabilities a `GET /api/v1/me` gets, given its `X-Open-Artifacts-Features`: with `accountLiveFeature`, `live`
+   * only when the request names `account-live` (an older client is answered as for an account without live artifacts).
+   */
+  const capabilitiesFor = (features) => {
+    if (!options.accountLiveFeature || !capabilities || typeof capabilities !== 'object') return capabilities;
+    const named = String(features ?? '').split(',').map((t) => t.trim()).includes('account-live');
+    if (named) return capabilities;
+    const { live: _live, ...rest } = capabilities;
+    return rest;
+  };
   /** Who a device sign-in approved from now on is: changed with `setUser` (another account on the same computer). */
   let user = options.user ?? { id: 'usr_1', name: 'Pat' };
   /** device_code → { user_code, state: 'pending'|'approved'|'denied'|'expired', name } */
@@ -415,7 +426,8 @@ export async function startFakeShareServer(options = {}) {
     const path = url.pathname;
     const method = req.method;
     const auth = String(req.headers.authorization ?? '');
-    requests.push({ method, path: path + url.search, auth: auth.startsWith('Bearer ') });
+    const features = typeof req.headers['x-open-artifacts-features'] === 'string' ? req.headers['x-open-artifacts-features'] : null;
+    requests.push({ method, path: path + url.search, auth: auth.startsWith('Bearer '), features });
     const injected = failures.find((f) => f.times > 0 && f.method === method && f.path.test(path));
     if (injected) {
       injected.times--;
@@ -500,7 +512,7 @@ export async function startFakeShareServer(options = {}) {
         user: who.user,
         device: who.device,
         limits: withFolders ? { ...accountLimits, folders: maxFolders } : accountLimits,
-        ...(capabilities !== undefined ? { capabilities } : {}),
+        ...(capabilities !== undefined ? { capabilities: capabilitiesFor(features) } : {}),
         usage: { shares: mine.length, bytes: mine.reduce((n, s) => n + (s.live?.files ?? []).reduce((m, f) => m + f.size, 0), 0), ...(withFolders ? { folders: liveFolders } : {}) },
       });
     }

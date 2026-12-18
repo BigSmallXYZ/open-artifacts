@@ -57,7 +57,9 @@ lists the requests made there (`contentRequests`). The daemon's unit tests, `she
 `share-copy.test.mjs`, `share-restore.test.mjs` and `library-import-link.test.mjs` use it. Nothing calls the real service.
 A test can give it a discovery document to serve (`discovery`, as a site that says what it offers) and the
 `capabilities` its `/api/v1/me` sends (`setCapabilities` changes them later: a plan that changed); by default it has
-neither, as the share service today. It keeps where a snapshot's page redirects (`live_url`, set with a `PATCH` when a
+neither, as the share service today. With `accountLiveFeature` it sends their `live` only to a `/api/v1/me` whose
+`X-Open-Artifacts-Features` names `account-live`, as a site that names the account's Link address does for clients
+that read it; `requests` records each request's header (`features`). It keeps where a snapshot's page redirects (`live_url`, set with a `PATCH` when a
 snapshot is turned into a live artifact); `liveUrl: false` makes it a service from before that field (a `PATCH` with it
 is 400 `invalid_request`).
 

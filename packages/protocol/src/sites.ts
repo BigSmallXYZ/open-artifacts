@@ -366,6 +366,22 @@ export function withAccountCaps(caps: SiteCaps, account: unknown, siteUrl: strin
 }
 
 /**
+ * The request header in which a client names the optional parts of the protocols it understands, as a comma-separated
+ * list of tokens. A server ignores tokens it does not know. It states what the client can read, nothing more: it
+ * authorizes nothing, and a server still decides from the signed-in account what that account has.
+ */
+export const CLIENT_FEATURES_HEADER = 'X-Open-Artifacts-Features';
+
+/**
+ * The token of {@link CLIENT_FEATURES_HEADER} that says the client reads the Link address in an account's
+ * `capabilities.live` ({@link accountLiveApi}). A client sends it with `GET /api/v1/me`. A site that offers live
+ * artifacts to some accounts only, and keeps `live` out of its discovery document, puts `live` in an account's
+ * capabilities only when the request names it: an older client, which would take `live` from there and look for Link at
+ * the site's own address, is answered as for an account without live artifacts.
+ */
+export const ACCOUNT_LIVE_FEATURE = 'account-live';
+
+/**
  * Where the signed-in account's live artifacts are, as its `capabilities` say ({@link SiteAccountCaps.live}): the
  * Link protocol's version and API prefix, checked as a discovery document's are (the API on the site's own origin or
  * a subdomain of its host; `https`, or `http` on this computer). `null` when the account has no live artifacts, or

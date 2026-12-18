@@ -9,6 +9,8 @@
  */
 
 import {
+  ACCOUNT_LIVE_FEATURE,
+  CLIENT_FEATURES_HEADER,
   OpenArtifactsError,
   WEB_SHARE_API_PREFIX,
   WEB_SHARE_SHA256_HEADER,
@@ -209,8 +211,9 @@ export class WebShareClient {
     return this.json<WebShareDeviceToken>('/device/token', { auth: false, json: { device_code: deviceCode }, timeoutMs: 15_000 });
   }
 
+  /** `GET /me`, saying that this client reads the Link address in the account's capabilities (`account-live`). */
   me(): Promise<WebShareMe> {
-    return this.json<WebShareMe>('/me');
+    return this.json<WebShareMe>('/me', { headers: { [CLIENT_FEATURES_HEADER]: ACCOUNT_LIVE_FEATURE } });
   }
 
   revoke(): Promise<void> {

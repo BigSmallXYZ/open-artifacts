@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, statSync, utimesSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { DEFAULT_SETTINGS, type LibraryEvent, type OpenArtifactsSettings, type ShareSettings } from '@openartifactsai/protocol';
+import { ACCOUNT_LIVE_FEATURE, CLIENT_FEATURES_HEADER, DEFAULT_SETTINGS, type LibraryEvent, type OpenArtifactsSettings, type ShareSettings } from '@openartifactsai/protocol';
 import { files, writeJson } from '../src/paths.ts';
 import { ArtifactStore } from '../src/store.ts';
 import { WebShareHub, type WebShareHubOptions } from '../src/web-share.ts';
@@ -105,6 +105,19 @@ test('device sign-in: waiting, approved; the token is kept in a file of its own 
   assert.ok(r.logs.some((l) => l === `share: signed in to ${r.fake.origin} as Pat`));
   // Every request with a token went to the endpoint itself (the fake records them all).
   assert.ok(r.fake.requests.filter((q) => q.auth).every((q) => q.path.startsWith('/api/v1/')));
+});
+
+test('GET /me says the client reads the Link address in the account\'s capabilities; no other request says it', async () => {
+  const r = await rig({ capabilities: { live: { access: ['link'], roles: ['viewer'], protocol: 1, api: 'http://127.0.0.1:9/link' } }, accountLiveFeature: true });
+  await signIn(r);
+  await r.hub.account(undefined, true);
+  const caps = (await r.hub.accountCapabilities(r.fake.origin)) as { live?: { api?: string } } | null;
+  assert.equal(caps?.live?.api, 'http://127.0.0.1:9/link', 'the service answered live to a request that named account-live');
+  const mes = r.fake.requests.filter((q) => q.method === 'GET' && q.path === '/api/v1/me');
+  assert.ok(mes.length >= 2, JSON.stringify(r.fake.requests));
+  for (const q of mes) assert.equal(q.features, ACCOUNT_LIVE_FEATURE);
+  assert.ok(r.fake.requests.filter((q) => q.path !== '/api/v1/me').every((q) => q.features === null), 'only GET /me names it');
+  assert.equal(CLIENT_FEATURES_HEADER.toLowerCase(), 'x-open-artifacts-features');
 });
 
 test('device sign-in refused in the browser, or run out: thrown as denied and expired', async () => {

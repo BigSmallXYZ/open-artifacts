@@ -3,7 +3,8 @@
  * signed-in account's `capabilities` (`GET /api/v1/me`) name its Link endpoint (`live.api`). The daemon uses it as the
  * site's `liveUrl` while that account is signed in: after a refresh, for the Link sign-in and for matching a known
  * site; never an address on another origin, never after signing out, never for another account. A discovery
- * document's own live address wins.
+ * document's own live address wins. The Link endpoint never receives the snapshot token. A site that names it only to a
+ * client asking for `account-live` (`X-Open-Artifacts-Features`) names it to this one, and gives an older one no `live`.
  */
 
 import { tempDir } from './helpers.ts';
@@ -11,6 +12,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import {
+  ACCOUNT_LIVE_FEATURE,
+  CLIENT_FEATURES_HEADER,
   SITES_ROUTES,
   WEB_SHARE_ROUTES,
   type DaemonState,
@@ -29,7 +32,9 @@ import { FakeHost } from './fake-host.ts';
 
 let share: FakeShareServer;
 let own: FakeShareServer;
+let gated: FakeShareServer;
 let host: FakeHost;
+let gatedHost: FakeHost;
 let daemon: Daemon;
 let state: DaemonState;
 
@@ -80,6 +85,9 @@ before(async () => {
     discovery: (origin: string) => ({ ...(discovery(origin) as object), live: { protocol: 1, api: `${origin}/link`, ...LIVE_CAPS } }),
     capabilities: capabilities(`${host.url}/api/open-artifacts.link.`),
   });
+  // A site that says where the account's live artifacts are only to a client that asks for it (`account-live`).
+  gatedHost = await new FakeHost().start();
+  gated = await startFakeShareServer({ discovery, capabilities: capabilities(`${gatedHost.url}/api/open-artifacts.link.`), accountLiveFeature: true });
   const shellDir = tempDir('open-artifacts-shell-');
   daemon = await startDaemon({ port: 0, quiet: true, shellDir, homeDir: `${shellDir}/no-home`, browse: () => true });
   state = (await readDaemon())!;
@@ -88,8 +96,10 @@ before(async () => {
 after(async () => {
   daemon?.close();
   host?.close();
+  gatedHost?.close();
   await share?.close();
   await own?.close();
+  await gated?.close();
 });
 
 test('an address on another origin in the account\'s capabilities is ignored; the capabilities still count', async () => {
@@ -200,4 +210,30 @@ test('a discovery document\'s own live address wins over the account\'s', async 
   assert.equal(liveUrl('y'), 'https://app.y.example.com');
   // Its document names another: that one.
   assert.equal(liveUrl('z'), 'https://live.z.example.com');
+});
+
+test('a site that names the account\'s Link endpoint only to a client asking for account-live: this client gets it, an older one gets no live', async () => {
+  const started = await call<SiteSignInStart>(SITES_ROUTES.add, { url: gated.origin, name: 'gated', browse: false });
+  assert.equal(started.sync, 'snapshot', JSON.stringify(started));
+  assert.ok(gated.approve());
+  await wait('gated');
+  const view = await site('gated', true);
+  assert.deepEqual(view.caps.live, LIVE_CAPS);
+  assert.equal(view.liveUrl, gatedHost.url);
+  const mes = gated.requests.filter((q) => q.method === 'GET' && q.path === '/api/v1/me');
+  assert.ok(mes.length > 0 && mes.every((q) => q.features === ACCOUNT_LIVE_FEATURE), JSON.stringify(mes));
+  // An older client: the same token, without the header. The account's capabilities come without live.
+  const token = [...gated.tokens.keys()][0]!;
+  const me = async (headers: Record<string, string>): Promise<{ capabilities?: { live?: { api?: string } } }> => {
+    const response = await fetch(`${gated.origin}/api/v1/me`, { headers: { Authorization: `Bearer ${token}`, ...headers } });
+    assert.equal(response.status, 200);
+    return (await response.json()) as { capabilities?: { live?: { api?: string } } };
+  };
+  const older = await me({});
+  assert.ok(older.capabilities, 'the rest of the capabilities still come');
+  assert.equal(older.capabilities?.live, undefined);
+  // Another client's list: tokens it does not know are ignored, the one it knows counts.
+  const listed = await me({ [CLIENT_FEATURES_HEADER]: `something-else, ${ACCOUNT_LIVE_FEATURE}` });
+  assert.equal(listed.capabilities?.live?.api, `${gatedHost.url}/api/open-artifacts.link.`);
+  assert.equal((await me({ [CLIENT_FEATURES_HEADER]: 'something-else' })).capabilities?.live, undefined);
 });
