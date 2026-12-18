@@ -8,6 +8,29 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.31.1] - 2026-12-18
+
+Capture a previously approved version, choose a default design system, and read docs more easily on a phone.
+
+### Added
+
+- Comment pins show participants and agent activity. Place page comments with Tab and Enter and group nearby drafts.
+- Agents can list version history and request a snapshot of a retained version on supported canvases. Each MCP publish on a site records a version.
+- Choose a default design system for new designs and slides by folder, person, or site. Viewers can see when a canvas uses an older copy.
+- Embed a YouTube video in a doc by pasting its link.
+
+### Changed
+
+- Docs adapt text and margins to small screens, give CJK text more line spacing, and group widget actions in a menu. Charts can use the full page width.
+
+### Fixed
+
+- Shared MCP bridges use the session and workspace of each call. When several conversations match, feedback stays available for handover instead of going to the wrong session ([#194](https://github.com/openartifactsai/open-artifacts/issues/194)).
+- Open pages reload when a capability declaration changes even if the folder watcher misses the update.
+- Local editors pick up external edits even when the file watcher misses a change. Stopping the local server no longer waits on unresponsive WebSocket clients.
+- Wide tables scroll independently in read-only docs, and charts keep their width on phones.
+- Hardened file serving so uploaded and stored files cannot run with the site's privileges.
+
 ## [0.31.0] - 2026-12-17
 
 Bring your own fonts to Design, start a whiteboard from a card and update Desktop and its runtime together.
@@ -1469,6 +1492,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.31.1]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.0...v0.31.1
 [0.31.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.28.6...v0.29.0
