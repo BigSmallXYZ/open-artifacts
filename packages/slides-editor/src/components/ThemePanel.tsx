@@ -10,6 +10,8 @@
  * - Recent: the deck remembers its last two looks, to switch straight back.
  * - Slides still wearing an earlier look (added in the old palette) are
  *   pointed out, with "Apply to all slides".
+ * - Design systems: each installed system, how its copy compares with the
+ *   system it came from, and Sync for who can change the deck.
  * - Fonts: the heading and body typefaces across the deck.
  * - Palette: the colour roles the deck's colours were read as.
  */
@@ -27,6 +29,33 @@ import { ROLE_LABELS } from '../services/theme/system.ts';
 import { applyCurrentLookToAll, applyLook, familyChoices, lookOptions, lookTitle, readThemeState, setDeckFamily, type LookOption } from '../services/theme/theme.ts';
 import { Button, Note, Row, Section, SelectInput } from './properties/kit.tsx';
 import { TextStyles } from './TextStyles.tsx';
+import { useSystemCopy } from '@openartifactsai/editor-kit/react';
+import { session } from '../services/session.ts';
+import { flush } from '../services/sync.ts';
+
+/** One installed system: its name (a link where the viewer can open it), how its copy compares, and Sync. */
+function SystemCopyRow({ namespace, title, readOnly }: { namespace: string; title: string; readOnly: boolean }): ReactNode {
+  const copy = useSystemCopy(session().artifact, namespace, undefined, flush);
+  const status = copy?.status ?? null;
+  const text = !copy ? '' : copy.failed === 'sync' ? uiText('Could not sync this copy.') : copy.failed ? uiText('Could not check the source.')
+    : status?.state === 'behind' ? [status.changed ? uiText('Behind source') : '', status.removed ? uiFormat`${status.removed} removed from source` : ''].filter(Boolean).join(' \u00b7 ')
+    : status?.state === 'current' ? uiText('Up to date') : status?.state === 'missing' ? uiText('Installed copy missing') : status ? uiText('Source not found') : uiText('Checking source\u2026');
+  return (
+    <div className="flex min-h-8 items-center gap-2 px-4 text-[12px]">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-chrome-fg">
+          {status?.open ? <a href={status.open} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">{title}</a> : title}
+        </span>
+        {text ? <span role="status" className="block truncate text-chrome-muted">{text}</span> : null}
+      </span>
+      {copy && status?.changed && !readOnly ? (
+        <Button variant="secondary" disabled={copy.busy} onClick={() => void copy.sync()}>
+          {copy.busy ? uiText('Syncing\u2026') : uiText('Sync')}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
 
 /** A strip of colour chips. */
 function Swatches({ colors, className }: { colors: readonly string[]; className?: string }): ReactNode {
@@ -200,6 +229,11 @@ export function ThemePanel(): ReactNode {
           </div>
         ) : null}
       </Section>
+      {systems.length ? (
+        <Section title={uiText('Design systems')}>
+          {systems.map((system) => <SystemCopyRow key={system.namespace} namespace={system.namespace} title={system.title} readOnly={readOnly} />)}
+        </Section>
+      ) : null}
       <Section title={uiText('Fonts')}>
         <Row label={uiText('Headings')} tip={uiText('The typeface of every heading in the deck')}>
           <SelectInput<string>

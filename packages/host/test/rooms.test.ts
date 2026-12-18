@@ -11,10 +11,13 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type Server } from 'node:http';
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, it, test } from 'node:test';
+import { artifactUrl, shellPath } from '@openartifactsai/protocol';
 import type { Viewer } from '@openartifactsai/runtime/capabilities';
+import { API } from '@openartifactsai/runtime/http-api';
+import { TYPES } from '@openartifactsai/type-server';
 import { Catalog } from '../src/core/catalog/catalog.ts';
 import { HostEvents, type HostEventMap } from '../src/core/events.ts';
 import { pageTokenClaims, signPageToken, snapshotTokenClaims, PAGE_TOKEN_TTL_SECONDS } from '../src/core/page-token.ts';
@@ -650,6 +653,42 @@ describe('rooms', () => {
     await mkdir(rooms.rootOf(own.id), { recursive: true });
     const foreign = await signPageToken(snapshotTokenClaims({ artifact: own.id, principal: agent, grantsVersion: own.grantsVersion, epoch, now: new Date() }), KEYS);
     assert.equal((await at(own.id, 'GET', `/whiteboard/${foreign}/_api/session`)).status, 403);
+  });
+
+  // A design system's copy (#193): everyone who can open the canvas sees how it compares, but only through a system
+  // they can open themselves; only the owner and editors sync.
+  it('compares a canvas\u2019s design system copy only for whoever may open the system', async () => {
+    const brand = await catalog.createArtifact({ type: 'design-system', title: 'Brand', ownerUser: bob.id });
+    const canvas = await catalog.createArtifact({ type: 'design', title: 'Flyer', ownerUser: bob.id });
+    const brandRoot = rooms.rootOf(brand.id);
+    await mkdir(join(brandRoot, 'project'), { recursive: true });
+    await writeFile(join(brandRoot, 'project', 'design-system.json'), '{"v":1,"title":"Brand"}');
+    await writeFile(join(brandRoot, 'project', 'tokens.json'), '{"color":"new"}');
+    const content = join(rooms.rootOf(canvas.id), 'project');
+    for (const [path, text] of Object.entries(TYPES.design.scaffold('Flyer', content))) {
+      await mkdir(dirname(join(content, path)), { recursive: true });
+      await writeFile(join(content, path), text);
+    }
+    const index = JSON.parse(TYPES.design.scaffold('Flyer', content)['canvas.json']!);
+    index.designSystems = [{ title: 'Brand', namespace: 'brand', artifact: artifactUrl(brand.id), version: null, copiedAt: '2026-01-01T00:00:00Z' }];
+    await writeFile(join(content, 'canvas.json'), JSON.stringify(index));
+    await mkdir(join(content, 'ds', 'brand'), { recursive: true });
+    await writeFile(join(content, 'ds', 'brand', 'tokens.json'), '{"color":"old"}');
+    await catalog.upsertGrant({ artifactId: canvas.id, subjectKind: 'user', subject: eve.id, role: 'viewer', createdBy: bob.id });
+
+    const ask = async (path: string, action: 'status' | 'sync'): Promise<Answer> => at(canvas.id, 'POST', `${path}${API.systemCopy}`, {}, { namespace: 'brand', action });
+    const eves = await pathFor(canvas, userOf(eve), 'viewer');
+    assert.deepEqual(json(await ask(eves, 'status')), { state: 'unavailable', changed: 0, removed: 0 });
+    await catalog.upsertGrant({ artifactId: brand.id, subjectKind: 'user', subject: eve.id, role: 'viewer', createdBy: bob.id });
+    await rooms.refresh(brand.id);
+    assert.deepEqual(json(await ask(eves, 'status')), { state: 'behind', changed: 1, removed: 0, open: `${config.appOrigin}${shellPath(brand.id)}` });
+    assert.equal((await ask(eves, 'sync')).status, 403);
+
+    const bobs = await pathFor(canvas, userOf(bob), 'owner');
+    const synced = await ask(bobs, 'sync');
+    assert.equal(synced.status, 200, synced.body);
+    assert.equal(json(synced).state, 'current');
+    assert.equal(json(await ask(eves, 'status')).state, 'current');
   });
 });
 

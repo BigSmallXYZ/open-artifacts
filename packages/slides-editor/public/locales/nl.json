@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, {2}% tot {3}% van links, {4}% tot {5}% van boven",
   "Comment: {1} (#{2}, {3})": "Opmerking, {1} (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "Opmerking, {1} (#{2}, {3}, opgelost)",
-  "Comment: {1} (#{2}, {3}, new activity)": "Opmerking, {1} (#{2}, {3}, nieuwe activiteit)"
+  "Comment: {1} (#{2}, {3}, new activity)": "Opmerking, {1} (#{2}, {3}, nieuwe activiteit)",
+  "Design systems": "Ontwerpsystemen",
+  "Behind source": "Bron is nieuwer",
+  "Sync": "Synchroniseren",
+  "Up to date": "Bijgewerkt",
+  "Installed copy missing": "Geïnstalleerde kopie ontbreekt",
+  "Source not found": "Bron niet gevonden",
+  "Checking source…": "Bron controleren…",
+  "{1} removed from source": "{1} uit de bron verwijderd",
+  "Could not sync this copy.": "Kan deze kopie niet synchroniseren.",
+  "Could not check the source.": "Kan de bron niet controleren."
 }

@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, {2} % – {3} % vaakasuunnassa, {4} % – {5} % pystysuunnassa",
   "Comment: {1} (#{2}, {3})": "Kommentti {1} (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "Kommentti {1} (#{2}, {3}, ratkaistu)",
-  "Comment: {1} (#{2}, {3}, new activity)": "Kommentti {1} (#{2}, {3}, uutta toimintaa)"
+  "Comment: {1} (#{2}, {3}, new activity)": "Kommentti {1} (#{2}, {3}, uutta toimintaa)",
+  "Design systems": "Suunnittelujärjestelmät",
+  "Behind source": "Lähde on uudempi",
+  "Sync": "Synkronoi",
+  "Up to date": "Ajan tasalla",
+  "Installed copy missing": "Asennettu kopio puuttuu",
+  "Source not found": "Lähdettä ei löytynyt",
+  "Checking source…": "Tarkistetaan lähdettä…",
+  "{1} removed from source": "{1} poistettu lähteestä",
+  "Could not sync this copy.": "Kopiota ei voitu synkronoida.",
+  "Could not check the source.": "Lähdettä ei voitu tarkistaa."
 }

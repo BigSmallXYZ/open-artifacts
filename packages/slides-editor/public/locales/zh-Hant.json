@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}，橫向 {2}% 至 {3}%，縱向 {4}% 至 {5}%",
   "Comment: {1} (#{2}, {3})": "留言：{1}（#{2}，{3}）",
   "Comment: {1} (#{2}, {3}, resolved)": "留言：{1}（#{2}，{3}，已解決）",
-  "Comment: {1} (#{2}, {3}, new activity)": "留言：{1}（#{2}，{3}，有新動態）"
+  "Comment: {1} (#{2}, {3}, new activity)": "留言：{1}（#{2}，{3}，有新動態）",
+  "Design systems": "設計系統",
+  "Behind source": "落後於源版本",
+  "Sync": "同步",
+  "Up to date": "已是最新",
+  "Installed copy missing": "找不到已安裝的副本",
+  "Source not found": "找不到原始檔",
+  "Checking source…": "正在檢查原始檔…",
+  "{1} removed from source": "源中已移除 {1} 項",
+  "Could not sync this copy.": "無法同步此副本。",
+  "Could not check the source.": "無法檢查來源。"
 }

@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}，横向 {2}% 至 {3}%，纵向 {4}% 至 {5}%",
   "Comment: {1} (#{2}, {3})": "评论：{1}（#{2}，{3}）",
   "Comment: {1} (#{2}, {3}, resolved)": "评论：{1}（#{2}，{3}，已解决）",
-  "Comment: {1} (#{2}, {3}, new activity)": "评论：{1}（#{2}，{3}，有新动态）"
+  "Comment: {1} (#{2}, {3}, new activity)": "评论：{1}（#{2}，{3}，有新动态）",
+  "Design systems": "设计系统",
+  "Behind source": "落后于源版本",
+  "Sync": "同步",
+  "Up to date": "已是最新",
+  "Installed copy missing": "找不到已安装的副本",
+  "Source not found": "找不到源文件",
+  "Checking source…": "正在检查源文件…",
+  "{1} removed from source": "源中已移除 {1} 项",
+  "Could not sync this copy.": "无法同步此副本。",
+  "Could not check the source.": "无法检查来源。"
 }

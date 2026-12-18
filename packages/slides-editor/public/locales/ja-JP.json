@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}、横{2}%～{3}%、縦{4}%～{5}%",
   "Comment: {1} (#{2}, {3})": "コメント：{1}（#{2}、{3}）",
   "Comment: {1} (#{2}, {3}, resolved)": "コメント：{1}（#{2}、{3}、解決済み）",
-  "Comment: {1} (#{2}, {3}, new activity)": "コメント：{1}（#{2}、{3}、新しいアクティビティ）"
+  "Comment: {1} (#{2}, {3}, new activity)": "コメント：{1}（#{2}、{3}、新しいアクティビティ）",
+  "Design systems": "デザインシステム",
+  "Behind source": "ソースより古いバージョン",
+  "Sync": "同期",
+  "Up to date": "最新",
+  "Installed copy missing": "インストールしたコピーがありません",
+  "Source not found": "ソースが見つかりません",
+  "Checking source…": "ソースを確認中…",
+  "{1} removed from source": "ソースから {1} 件削除済み",
+  "Could not sync this copy.": "コピーを同期できませんでした。",
+  "Could not check the source.": "ソースを確認できませんでした。"
 }

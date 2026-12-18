@@ -64,6 +64,7 @@ import {
   type ImportLimits,
   type TypeApiLike,
   type TypeServer,
+  type HostedSystemSource,
   type TypeServerHosting,
 } from '@openartifactsai/type-server';
 import { createArtifactFiles } from '@openartifactsai/host/files';
@@ -121,6 +122,11 @@ export interface RoomHost {
   mayAskAgent?(artifactId: string, viewer: Viewer): boolean;
   /** Whether this viewer may export on the type server's side (a doc's file). Synchronous: cache ahead. */
   mayExport?(artifactId: string, viewer: Viewer): boolean;
+  /**
+   * A design system a design or deck installed a copy of (`source`: the record's address), when the page's person
+   * (`principal`; null for the owner's agent) may open it (see `TypeServerHosting.systemSource`).
+   */
+  systemSource?(artifactId: string, viewer: Viewer, principal: PrincipalRef | null, source: string): Promise<HostedSystemSource | null>;
   /** A dashboard's page asked for its live data to be refreshed: queue it for the owner's Link (see `TypeServerHosting`). */
   dataRefresh?(artifactId: string, viewer: Viewer, request: { queries?: string[] }): Promise<{ online: boolean }>;
   /** The type server's daemon calls (wake, presence, touch) for this artifact. */
@@ -908,6 +914,7 @@ export class ArtifactRoom {
       ...(host.mayAskAgent ? { mayAskAgent: (_: string, viewer: Viewer) => host.mayAskAgent!(id, viewer) } : {}),
       ...(host.mayExport ? { mayExport: (_: string, viewer: Viewer) => host.mayExport!(id, viewer) } : {}),
       ...(host.dataRefresh ? { dataRefresh: (_: string, viewer: Viewer, request: { queries?: string[] }) => host.dataRefresh!(id, viewer, request) } : {}),
+      ...(host.systemSource ? { systemSource: (_: string, viewer: Viewer, source: string) => host.systemSource!(id, viewer, refOfViewer(viewer), source) } : {}),
       resolve: async (token, type, req, use) => {
         const request = this.requests.get(req);
         if (!request) return null;

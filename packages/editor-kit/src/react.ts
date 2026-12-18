@@ -29,3 +29,4 @@ export * from './PanelEdge.tsx';
 export { useWheelZooms, WheelZoomMenuItem } from './WheelZoomItem.tsx';
 /** Key labels for the chrome's shortcut chips (also in the pure entry). */
 export { ALT, MOD, SHIFT } from './keys.ts';
+export { useSystemCopy, type SystemCopy } from './use-system-copy.tsx';

@@ -12,7 +12,6 @@
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { boardsOnPage } from '@openartifactsai/design-core';
 import { BookOpen, Bot } from 'lucide-react';
-import type { SystemCopyStatus } from '@openartifactsai/runtime';
 import { flush } from '../services/sync.ts';
 import { useEffect, useState } from 'react';
 import { Button, Dialog, cn } from '@openartifactsai/ui';
@@ -28,7 +27,7 @@ import { PButton, PNote, PRow, PSection, PSegments } from './fields.tsx';
 import { ColorsSection, LookSection } from './ThemeLooks.tsx';
 import { pickThemeLook } from '../services/theme.ts';
 import { withRole } from '../lib/theme/look.ts';
-import { Tip } from '@openartifactsai/editor-kit/react';
+import { Tip, useSystemCopy, type SystemCopy } from '@openartifactsai/editor-kit/react';
 import { boardsReached, elementGroupsOf } from '../lib/selection.ts';
 
 type Target = 'fill' | 'text' | 'border';
@@ -70,40 +69,28 @@ function ReadmeDialog({ system, onClose }: { system: InstalledSystem | null; onC
   );
 }
 
-function CopyStatus({ system }: { system: InstalledSystem }) {
-  const copy = session().artifact.systemCopy;
-  const [status, setStatus] = useState<SystemCopyStatus | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+const NO_COPY = {};
+
+/** How the system's copy compares with the system it came from, and Sync for who can change the canvas. */
+function CopyStatus({ system, copy: given }: { system: InstalledSystem; copy?: SystemCopy | null }) {
+  // A card that asked already passes its answer: no second ask.
+  const own = useSystemCopy(given === undefined ? session().artifact : NO_COPY, system.namespace, system.copiedAt, flush);
+  const copy = given === undefined ? own : given;
   const readOnly = useDocument(s => s.readOnly);
-  useEffect(() => {
-    if (!copy) return;
-    let active = true;
-    const refresh = () => copy(system.namespace, 'status').then(value => {
-      if (active) { setStatus(value); setError(''); }
-    }, () => active && setError(uiText('Could not check the source.')));
-    void refresh();
-    window.addEventListener('focus', refresh);
-    return () => { active = false; window.removeEventListener('focus', refresh); };
-  }, [copy, system.namespace, system.copiedAt]);
   if (!copy) return null;
-  const sync = async () => {
-    setBusy(true);
-    try {
-      await flush();
-      setStatus(await copy(system.namespace, 'sync'));
-      setError('');
-    } catch { setError(uiText('Could not sync this copy.')); }
-    finally { setBusy(false); }
-  };
+  const { status, failed, busy } = copy;
+  const text = failed === 'sync' ? uiText('Could not sync this copy.') : failed ? uiText('Could not check the source.')
+    : status?.state === 'behind' ? [status.changed ? uiText('Behind source') : '', status.removed ? uiFormat`${status.removed} removed from source` : ''].filter(Boolean).join(' \u00b7 ')
+    : status?.state === 'current' ? uiText('Up to date') : status?.state === 'missing' ? uiText('Installed copy missing') : status ? uiText('Source not found') : uiText('Checking source\u2026');
   return <div className="flex items-center justify-between gap-2 px-3 py-1 text-[12px] text-chrome-secondary">
-    <span role="status">{error || (status?.state === 'behind' ? [status.changed ? uiText('Behind source') : '', status.removed ? uiFormat`${status.removed} removed from source` : ''].filter(Boolean).join(' \u00b7 ')
-      : status?.state === 'current' ? uiText('Up to date') : status?.state === 'missing' ? uiText('Installed copy missing') : status ? uiText('Source not found') : uiText('Checking source\u2026'))}</span>
-    {status?.changed && !readOnly ? <PButton disabled={busy} onClick={() => void sync()}>{busy ? uiText('Syncing\u2026') : uiText('Sync')}</PButton> : null}
+    <span role="status">{text}</span>
+    {status?.changed && !readOnly ? <PButton disabled={busy} onClick={() => void copy.sync()}>{busy ? uiText('Syncing\u2026') : uiText('Sync')}</PButton> : null}
   </div>;
 }
 
 function SystemCard({ system, target, onReadme }: { system: InstalledSystem; target: Target; onReadme(): void }) {
+  const copy = useSystemCopy(session().artifact, system.namespace, system.copiedAt, flush);
+  const open = copy?.status?.open;
   const readOnly = useDocument((s) => s.readOnly);
   const hasElements = useView((s) => elementGroupsOf(s.selection).length > 0);
   const selection = useView(s => s.selection);
@@ -114,7 +101,7 @@ function SystemCard({ system, target, onReadme }: { system: InstalledSystem; tar
   const can = hasElements && !readOnly;
   return (
     <PSection
-      title={system.title}
+      title={open ? <a href={open} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">{system.title}</a> : system.title}
       action={
         <Tip label={uiText("View this system (read-only)")}>
           <button type="button" aria-label={uiFormat`View ${system.title}`} onClick={onReadme} className="flex size-6 items-center justify-center rounded-[6px] text-chrome-secondary hover:bg-chrome-hover hover:text-chrome-fg">
@@ -124,7 +111,7 @@ function SystemCard({ system, target, onReadme }: { system: InstalledSystem; tar
       }
     >
       <PNote className="py-0.5 font-mono text-[11px]">ds/{system.namespace}/{system.version ? ` · v${system.version}` : ''}</PNote>
-      <CopyStatus system={system} />
+      <CopyStatus system={system} copy={copy} />
       {system.look?.style.themes.length ? <div className="px-3 py-1.5">
         <div className="mb-1 text-[12px] text-chrome-muted">{selected.length ? uiText('Apply look to selection') : uiText('Apply look to page')}</div>
         <div className="flex flex-wrap gap-1">{system.look.style.themes.map(theme => <PButton key={theme.id} disabled={readOnly || !paths.length}

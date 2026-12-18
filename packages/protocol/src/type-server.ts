@@ -333,6 +333,11 @@ export const TYPE_API_ROUTES = {
    * asking artifact point at (link cards show them).
    */
   artifactInfo: 'artifact.info',
+  /**
+   * `POST` `TypeApiSystemSourceRequest` → `TypeApiSystemSource`: the design system an installed copy's record names (by
+   * its address, or the folder an older record names), so the asking design or deck can compare its copy.
+   */
+  systemSource: 'system.source',
 } as const;
 
 /** The most links one `artifact.info` call looks up. */
@@ -355,6 +360,26 @@ export interface LinkedArtifactInfo {
 export interface TypeApiArtifactInfo {
   artifacts: Record<string, LinkedArtifactInfo>;
 }
+
+/** `POST /api/open-artifacts.type.system.source`: `id` is the asking design or deck, `source` a record's `artifact`. */
+export interface TypeApiSystemSourceRequest {
+  id: string;
+  source: string;
+}
+
+/** The design system a record names: `found: false` when it is no design system here. */
+export type TypeApiSystemSource =
+  | { found: false }
+  | {
+      found: true;
+      /** Its address (`open-artifacts://artifact/<id>`). */
+      url: string;
+      title: string;
+      /** Its folder (its files are under `project/`). */
+      root: string;
+      /** Its page on this computer, for the owner to open. */
+      view_url: string;
+    };
 
 /** `GET /api/open-artifacts.type.artifact?id=`. */
 export interface TypeApiArtifact {

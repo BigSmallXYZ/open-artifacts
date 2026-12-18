@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, dal {2}% al {3}% in orizzontale, dal {4}% al {5}% in verticale",
   "Comment: {1} (#{2}, {3})": "Commento: {1} (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "Commento: {1} (#{2}, {3}, risolto)",
-  "Comment: {1} (#{2}, {3}, new activity)": "Commento: {1} (#{2}, {3}, nuova attività)"
+  "Comment: {1} (#{2}, {3}, new activity)": "Commento: {1} (#{2}, {3}, nuova attività)",
+  "Design systems": "Sistemi di design",
+  "Behind source": "Origine più recente",
+  "Sync": "Sincronizza",
+  "Up to date": "Aggiornato",
+  "Installed copy missing": "Copia installata mancante",
+  "Source not found": "Origine non trovata",
+  "Checking source…": "Verifica origine…",
+  "{1} removed from source": "{1} rimosso dall’origine",
+  "Could not sync this copy.": "Impossibile sincronizzare questa copia.",
+  "Could not check the source.": "Impossibile verificare l’origine."
 }

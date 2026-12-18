@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}፣ ከ{2}% እስከ {3}% በወርድ፣ ከ{4}% እስከ {5}% በቁመት",
   "Comment: {1} (#{2}, {3})": "አስተያየት «{1}» (#{2}፣ {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "አስተያየት «{1}» (#{2}፣ {3}፣ ተፈትቷል)",
-  "Comment: {1} (#{2}, {3}, new activity)": "አስተያየት «{1}» (#{2}፣ {3}፣ አዲስ እንቅስቃሴ)"
+  "Comment: {1} (#{2}, {3}, new activity)": "አስተያየት «{1}» (#{2}፣ {3}፣ አዲስ እንቅስቃሴ)",
+  "Design systems": "የንድፍ ሥርዓቶች",
+  "Behind source": "ከምንጩ ጀርባ",
+  "Sync": "አመሳስል",
+  "Up to date": "ወቅታዊ ነው",
+  "Installed copy missing": "የተጫነው ቅጂ ጎድሏል",
+  "Source not found": "ምንጭ አልተገኘም",
+  "Checking source…": "ምንጩን በመፈተሽ ላይ…",
+  "{1} removed from source": "{1} ከምንጩ ተወግዷል",
+  "Could not sync this copy.": "ይህን ቅጂ ማመሳሰል አልተቻለም።",
+  "Could not check the source.": "ምንጩን መፈተሽ አልተቻለም።"
 }

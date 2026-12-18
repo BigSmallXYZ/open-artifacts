@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, {2}% sampai {3}% secara horizontal, {4}% sampai {5}% secara vertikal",
   "Comment: {1} (#{2}, {3})": "Komentar: {1} (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "Komentar: {1} (#{2}, {3}, terselesaikan)",
-  "Comment: {1} (#{2}, {3}, new activity)": "Komentar: {1} (#{2}, {3}, aktivitas baru)"
+  "Comment: {1} (#{2}, {3}, new activity)": "Komentar: {1} (#{2}, {3}, aktivitas baru)",
+  "Design systems": "Sistem desain",
+  "Behind source": "Tertinggal dari sumber",
+  "Sync": "Sinkronkan",
+  "Up to date": "Terbaru",
+  "Installed copy missing": "Salinan terpasang tidak ada",
+  "Source not found": "Sumber tidak ditemukan",
+  "Checking source…": "Memeriksa sumber…",
+  "{1} removed from source": "{1} dihapus dari sumber",
+  "Could not sync this copy.": "Salinan ini tidak dapat disinkronkan.",
+  "Could not check the source.": "Sumber tidak dapat diperiksa."
 }

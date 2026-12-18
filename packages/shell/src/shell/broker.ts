@@ -202,6 +202,8 @@ export async function want(message: Extract<CapToShell, { openArtifacts: 'cap_wa
   if (cap === 'artifact') config.id = ns.id;
   // Whether the page's server tells what the artifacts its links point at are called.
   if (cap === 'artifact' && typeof ns.info === 'function') config.info = true;
+  // Whether it compares an installed design system's copy with the system (Design, Slides).
+  if (cap === 'artifact' && typeof ns.systemCopy === 'function') config.systemCopy = true;
   // A Shell that saves in the browser (cloud-provider.ts) says so: the page then sends its files here for every role.
   if (cap === 'downloads' && ns.browser === true) {
     config.browser = true;

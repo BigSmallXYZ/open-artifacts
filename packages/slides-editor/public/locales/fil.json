@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, {2}% hanggang {3}% pahalang, {4}% hanggang {5}% pababa",
   "Comment: {1} (#{2}, {3})": "Komento: {1} (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "Komento: {1} (#{2}, {3}, nalutas na)",
-  "Comment: {1} (#{2}, {3}, new activity)": "Komento: {1} (#{2}, {3}, may bagong aktibidad)"
+  "Comment: {1} (#{2}, {3}, new activity)": "Komento: {1} (#{2}, {3}, may bagong aktibidad)",
+  "Design systems": "Mga design system",
+  "Behind source": "Sa likod ng source",
+  "Sync": "I-sync",
+  "Up to date": "Napapanahon na",
+  "Installed copy missing": "Nawawala ang naka-install na kopya",
+  "Source not found": "Hindi nahanap ang source",
+  "Checking source…": "Sinusuri ang source…",
+  "{1} removed from source": "Inalis ang {1} sa source",
+  "Could not sync this copy.": "Hindi ma-sync ang kopyang ito.",
+  "Could not check the source.": "Hindi masuri ang source."
 }

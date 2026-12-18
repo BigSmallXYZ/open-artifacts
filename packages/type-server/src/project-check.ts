@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { dashboardCheckSummary, type DashboardCheckSummary } from '@openartifactsai/data-core';
 import { connectorsFile, parseConnectors } from './connectors.ts';
 import { readDbFiles } from './db-host.ts';
-import { staleCopyFindings } from './ds-sync.ts';
+import { staleCopyFindings, type ResolveSource } from './ds-sync.ts';
 import { mimeOf } from './http.ts';
 import { ArtifactStore, blobFilenames } from './store.ts';
 import { EDITS_FILE, META_FILE, SHEET_DIR } from './sheets/store.ts';
@@ -139,10 +139,10 @@ function readSheetFiles(root: string): Map<string, string> {
 
 /**
  * Checks one artifact folder: the text files the check read, and the findings. `staleCopies: false` leaves out the
- * stale-copy notes, which read the source folder an installed design system records (a hosted server reads no
- * folder outside the artifact).
+ * stale-copy notes. They find each installed design system with `resolveSource` (by default its folder, as the record
+ * names it: a record naming an address is then skipped).
  */
-export async function runCheck(root: string, type: TypeName, { staleCopies = true }: { staleCopies?: boolean } = {}): Promise<{ files: Map<string, string>; findings: CheckFinding[]; pageCheck?: DashboardCheckSummary }> {
+export async function runCheck(root: string, type: TypeName, { staleCopies = true, resolveSource }: { staleCopies?: boolean; resolveSource?: ResolveSource } = {}): Promise<{ files: Map<string, string>; findings: CheckFinding[]; pageCheck?: DashboardCheckSummary }> {
   // A db-backed type is checked from its documents (paths already start with `db/` in findings).
   const store = TYPES[type].store;
   const files =
@@ -151,7 +151,7 @@ export async function runCheck(root: string, type: TypeName, { staleCopies = tru
   const findings = TYPES[type].check(files, context);
   const pageCheck = type === 'data' ? dashboardCheckSummary(files, context) : undefined;
   if (staleCopies) try {
-    findings.push(...staleCopyFindings(root, type));
+    findings.push(...(await staleCopyFindings(root, type, resolveSource)));
   } catch {
     // An index that cannot be read is reported by the type's own check.
   }

@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, {2}% til {3}% på tværs, {4}% til {5}% nedad",
   "Comment: {1} (#{2}, {3})": "Kommentar: {1} (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "Kommentar: {1} (#{2}, {3}, løst)",
-  "Comment: {1} (#{2}, {3}, new activity)": "Kommentar: {1} (#{2}, {3}, ny aktivitet)"
+  "Comment: {1} (#{2}, {3}, new activity)": "Kommentar: {1} (#{2}, {3}, ny aktivitet)",
+  "Design systems": "Designsystemer",
+  "Behind source": "Kilden er nyere",
+  "Sync": "Synkroniser",
+  "Up to date": "Opdateret",
+  "Installed copy missing": "Installeret kopi mangler",
+  "Source not found": "Kilden blev ikke fundet",
+  "Checking source…": "Kontrollerer kilde…",
+  "{1} removed from source": "{1} fjernet fra kilden",
+  "Could not sync this copy.": "Kunne ikke synkronisere kopien.",
+  "Could not check the source.": "Kunne ikke kontrollere kilden."
 }

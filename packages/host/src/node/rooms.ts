@@ -31,9 +31,9 @@ import { stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
-import { ARTIFACT_ID, SHELL_PARAMS, shellPath, type OpenArtifactsErrorCode, type TypeApiPresence, type TypeApiWakeResult } from '@openartifactsai/protocol';
+import { ARTIFACT_ID, SHELL_PARAMS, artifactIdOf, artifactUrl, shellPath, type OpenArtifactsErrorCode, type TypeApiPresence, type TypeApiWakeResult } from '@openartifactsai/protocol';
 import type { Viewer } from '@openartifactsai/runtime/capabilities';
-import { createTypeServer, isTypeName, readArtifactTitle, TITLE_FROM, type TypeApiLike, type TypeServer, type TypeServerHosting } from '@openartifactsai/type-server';
+import { createTypeServer, folderFiles, isTypeName, readArtifactTitle, TITLE_FROM, type TypeApiLike, type TypeServer, type TypeServerHosting } from '@openartifactsai/type-server';
 import { AccessCache, refKey, type AccessCacheOptions, type PrincipalRef } from '../core/authz/access.ts';
 import type { Catalog } from '../core/catalog/catalog.ts';
 import { MCP_HARNESS, MCP_PRESENT_MS } from '../core/mcp/oauth.ts';
@@ -281,6 +281,25 @@ export async function createRooms(options: RoomsOptions): Promise<HostRooms> {
       // The type server keeps this viewer (spread for the owner, which keeps symbol keys) on the page's connections.
       viewer[PRINCIPAL] = ref;
       return { id, root, title: artifact.title, viewer };
+    },
+
+    // A design system a design or deck installed a copy of: served when the page's person may open it (the canvas's
+    // owner for its agent's check, which has no person of its own).
+    async systemSource(id, viewer, source) {
+      const sourceId = artifactIdOf(source);
+      if (!sourceId) return null;
+      let ref = refOfViewer(viewer);
+      if (!ref) {
+        if (viewer.role !== 'owner') return null;
+        const canvas = await catalog.getArtifact(id);
+        if (!canvas) return null;
+        ref = { kind: 'user', id: canvas.ownerUser };
+      }
+      const access = await cache.role(sourceId, ref);
+      if (!access || access.artifact.trashedAt !== null || access.artifact.type !== 'design-system') return null;
+      const project = join(rootOf(sourceId), 'project');
+      if (!(await isDirectory(project))) return null;
+      return { title: access.artifact.title, url: artifactUrl(sourceId), open: appOrigin + shellPath(sourceId), files: folderFiles(project) };
     },
 
     async locate(id) {

@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, daga {2}% zuwa {3}% a fadi, daga {4}% zuwa {5}% a tsawo",
   "Comment: {1} (#{2}, {3})": "Sharhi “{1}” (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "Sharhi “{1}” (#{2}, {3}, an warware)",
-  "Comment: {1} (#{2}, {3}, new activity)": "Sharhi “{1}” (#{2}, {3}, sabon aiki)"
+  "Comment: {1} (#{2}, {3}, new activity)": "Sharhi “{1}” (#{2}, {3}, sabon aiki)",
+  "Design systems": "Tsare-tsaren ƙira",
+  "Behind source": "A bayan tushe",
+  "Sync": "Daidaita",
+  "Up to date": "Na zamani",
+  "Installed copy missing": "Kwafin da aka shigar ya ɓace",
+  "Source not found": "Ba a sami tushe ba",
+  "Checking source…": "Ana duba tushe…",
+  "{1} removed from source": "An cire {1} daga tushe",
+  "Could not sync this copy.": "Ba a iya daidaita wannan kwafin ba.",
+  "Could not check the source.": "Ba a iya duba tushe ba."
 }

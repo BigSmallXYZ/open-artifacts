@@ -18,6 +18,7 @@ import {
   type SampleLimits,
   type TypeApiArtifact,
   type TypeApiArtifactInfo,
+  type TypeApiSystemSource,
   type TypeApiEvent,
   type TypeApiPresence,
   type TypeApiSampleLimitsQuery,
@@ -165,6 +166,11 @@ export class TypeApi {
   /** The title and type of the artifacts that `links` on artifact `id` point at; a link that names none is left out. */
   artifactInfo(id: string, links: string[]): Promise<TypeApiArtifactInfo> {
     return this.call<TypeApiArtifactInfo>(TYPE_API_ROUTES.artifactInfo, { body: { id, links } });
+  }
+
+  /** The design system a record of design or deck `id` names (`source`: the record's `artifact`). */
+  systemSource(id: string, source: string): Promise<TypeApiSystemSource> {
+    return this.call<TypeApiSystemSource>(TYPE_API_ROUTES.systemSource, { body: { id, source } });
   }
 
   /** Hands comment threads and page requests to the owner's session. */

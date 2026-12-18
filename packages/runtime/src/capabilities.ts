@@ -165,6 +165,8 @@ export interface SystemCopyStatus {
   state: 'current' | 'behind' | 'missing' | 'unavailable';
   changed: number;
   removed: number;
+  /** Where the viewer can open the system the copy came from (its page in the Shell), when they may open it. */
+  open?: string;
 }
 
 /** What the host knows of an artifact a link points at. */
@@ -175,7 +177,10 @@ export interface LinkedArtifact {
 }
 
 export interface ArtifactCapability {
-  /** Compare or refresh an installed design system from its recorded source. */
+  /**
+   * Compare (`status`, anyone who can open the artifact) or refresh (`sync`, its owner and editors) an installed design
+   * system from the system its record names. Absent where the host cannot reach systems.
+   */
   systemCopy?(namespace: string, action: 'status' | 'sync'): Promise<SystemCopyStatus>;
   /**
    * The title and type of the artifacts these links point at (since 1.9.0), by each link as given; links that name

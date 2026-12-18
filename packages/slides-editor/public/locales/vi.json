@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, từ {2}% đến {3}% theo chiều ngang, từ {4}% đến {5}% theo chiều dọc",
   "Comment: {1} (#{2}, {3})": "Bình luận: {1} (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "Bình luận: {1} (#{2}, {3}, đã giải quyết)",
-  "Comment: {1} (#{2}, {3}, new activity)": "Bình luận: {1} (#{2}, {3}, có hoạt động mới)"
+  "Comment: {1} (#{2}, {3}, new activity)": "Bình luận: {1} (#{2}, {3}, có hoạt động mới)",
+  "Design systems": "Hệ thống thiết kế",
+  "Behind source": "Cũ hơn nguồn",
+  "Sync": "Đồng bộ",
+  "Up to date": "Đã cập nhật",
+  "Installed copy missing": "Thiếu bản đã cài",
+  "Source not found": "Không tìm thấy nguồn",
+  "Checking source…": "Đang kiểm tra nguồn…",
+  "{1} removed from source": "Đã xóa {1} khỏi nguồn",
+  "Could not sync this copy.": "Không đồng bộ được bản sao này.",
+  "Could not check the source.": "Không kiểm tra được nguồn."
 }

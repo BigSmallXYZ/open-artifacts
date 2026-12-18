@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, {2}% hadi {3}% kwa mlalo, {4}% hadi {5}% kwa wima",
   "Comment: {1} (#{2}, {3})": "Maoni “{1}” (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "Maoni “{1}” (#{2}, {3}, yametatuliwa)",
-  "Comment: {1} (#{2}, {3}, new activity)": "Maoni “{1}” (#{2}, {3}, shughuli mpya)"
+  "Comment: {1} (#{2}, {3}, new activity)": "Maoni “{1}” (#{2}, {3}, shughuli mpya)",
+  "Design systems": "Mifumo ya muundo",
+  "Behind source": "Nyuma ya chanzo",
+  "Sync": "Sawazisha",
+  "Up to date": "Imesasishwa",
+  "Installed copy missing": "Nakala iliyosakinishwa haipo",
+  "Source not found": "Chanzo hakijapatikana",
+  "Checking source…": "Inakagua chanzo…",
+  "{1} removed from source": "{1} imeondolewa kwenye chanzo",
+  "Could not sync this copy.": "Imeshindwa kusawazisha nakala hii.",
+  "Could not check the source.": "Imeshindwa kukagua chanzo."
 }

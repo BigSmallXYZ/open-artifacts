@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, soldan %{2} ile %{3} arası, yukarıdan %{4} ile %{5} arası",
   "Comment: {1} (#{2}, {3})": "Yorum, {1} (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "Yorum, {1} (#{2}, {3}, çözüldü)",
-  "Comment: {1} (#{2}, {3}, new activity)": "Yorum, {1} (#{2}, {3}, yeni etkinlik)"
+  "Comment: {1} (#{2}, {3}, new activity)": "Yorum, {1} (#{2}, {3}, yeni etkinlik)",
+  "Design systems": "Tasarım sistemleri",
+  "Behind source": "Kaynak daha yeni",
+  "Sync": "Eşitle",
+  "Up to date": "Güncel",
+  "Installed copy missing": "Yüklü kopya eksik",
+  "Source not found": "Kaynak bulunamadı",
+  "Checking source…": "Kaynak denetleniyor…",
+  "{1} removed from source": "{1} kaynaktan kaldırıldı",
+  "Could not sync this copy.": "Bu kopya eşitlenemedi.",
+  "Could not check the source.": "Kaynak denetlenemedi."
 }

@@ -65,6 +65,8 @@ import {
   type ArtifactRecord,
   type TypeApiArtifactInfo,
   type TypeApiArtifactInfoRequest,
+  type TypeApiSystemSource,
+  type TypeApiSystemSourceRequest,
   type ArtifactView,
   type AddArtifactRequest,
   type AssignArtifactRequest,
@@ -3142,6 +3144,15 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const answer: TypeApiArtifactInfo = { artifacts: links.length ? linkedArtifacts(links, this.store.list()) : {} };
         return sendJson(res, 200, answer);
       }
+      case TYPE_API_ROUTES.systemSource: {
+        const request = body as Partial<TypeApiSystemSourceRequest>;
+        const asker = theirs(request.id);
+        const record = systemSourceOf(this.store, asker.root, typeof request.source === 'string' ? request.source : '');
+        const answer: TypeApiSystemSource = record
+          ? { found: true, url: artifactUrl(record.id), title: record.title, root: record.root, view_url: this.viewUrl(record.id) }
+          : { found: false };
+        return sendJson(res, 200, answer);
+      }
       case TYPE_API_ROUTES.wake: {
         const request = body as Partial<TypeApiWakeRequest>;
         const record = theirs(request.id);
@@ -4990,3 +5001,25 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<Daemon> 
 
 /** Re-exported for callers that only import the daemon. */
 export type { TypeInfo };
+
+/** The design system an installed copy's record names (`source`: its address, or the folder an older record names), or null. */
+function systemSourceOf(store: Pick<ArtifactStore, 'get' | 'byRoot'>, askerRoot: string, source: string): ArtifactRecord | null {
+  const given = source.trim();
+  if (!given || given.length > 4096) return null;
+  const isSystem = (record: ArtifactRecord | null): ArtifactRecord | null => (record && record.type === 'design-system' ? record : null);
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(given)) {
+    const id = artifactIdOf(given);
+    return id ? isSystem(store.get(id)) : null;
+  }
+  // A folder, as the installing agent was given it: absolute, or relative to where it worked (the artifact's folder
+  // or the one above it are the likely places); `…/project` names the same system.
+  const candidates = isAbsolute(given) ? [given] : [resolve(askerRoot, given), resolve(askerRoot, '..', given), resolve(given)];
+  // Then each folder further up, as `ds-sync` looks.
+  if (!isAbsolute(given)) for (let dir = resolve(askerRoot, '..'), up = dirname(dir); up !== dir; dir = up, up = dirname(dir)) candidates.push(resolve(up, given));
+  for (const candidate of candidates) {
+    const found = isSystem(store.byRoot(candidate)) ?? (basename(candidate) === 'project' ? isSystem(store.byRoot(dirname(candidate))) : null);
+    if (found) return found;
+  }
+  return null;
+}
+

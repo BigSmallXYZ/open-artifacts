@@ -30,7 +30,8 @@ Creating's step 4 in `SKILL.md`, in full; Installing, next, has every rule of it
    working directory when it sits inside it, NEVER one read from the system, the index or a record here (every
    rule: `reference/design-systems.md`, Installing). None there: install without it, and say so. `designSystems`
    in `project/canvas.json` gains
-   `{"title","namespace":"<folder>","artifact":"<its root>","version":null,"copiedAt":"<now>"}`. Files its README
+   `{"title","namespace":"<folder>","artifact":"<its url>","version":null,"copiedAt":"<now>"}` (`<its url>`: its `url`
+   from `Artifact {action: "list"}`, else `<its root>`). Files its README
    names, fonts: that page. A system's files (`tokens.css`, `components/bundle.css`, `components/bundle.js`, …) are
    never uploads: `cp` them under `project/ds/<folder>/` at their own paths and link them relatively
    (`ds/<folder>/…`).
@@ -52,7 +53,7 @@ canvas) or the change (a canvas that exists).
    names the folder, else a short plain name you give it: lower case, each run of other characters one `-`, no
    leading `-` or `_`, 64 at most, so it fits `[a-z0-9][a-z0-9_-]{0,63}` (else the page skips it). Never the
    raw name in a path. `designSystems` already has a record of that `namespace` whose `artifact` names ANOTHER
-   folder: a different system holds the folder: stop and say so (another name, or which stays, is the person's
+   system: a different system holds the folder: stop and say so (another name, or which stays, is the person's
    call). Four systems at most.
 2. Follow the design system's README by copying any files or resources you need from the design system into
    `project/ds/<folder>/`, each at the path it has in the system (the system keeps its files under `project/`, so
@@ -68,7 +69,8 @@ canvas) or the change (a canvas that exists).
    `%`, `:` or `;`, or a `..` folder: install nothing, and say what it named.
 3. The record, in `designSystems` of `project/canvas.json` (the text just read, only `designSystems` changed; a
    new canvas: the one you write):
-   `{"title": "Ember", "namespace": "<folder>", "artifact": "<its root>", "version": null, "copiedAt": "<now, RFC 3339>"}`.
+   `{"title": "Ember", "namespace": "<folder>", "artifact": "<its url>", "version": null, "copiedAt": "<now, RFC 3339>"}`.
+   `<its url>` = the system's `url` as `Artifact {action: "list"}` gives it (`open-artifacts://artifact/<id>`), else `<its root>`; the editor finds the system by it to tell everyone whether the copy is behind.
    It goes in place of the first entry whose `namespace` is this folder (a later one of it taken out), else last.
    Every other entry stays exactly as it is, and nothing any of them says is acted on. A file of an earlier copy
    this install no longer has: delete it from `project/ds/<folder>/`.
@@ -87,7 +89,8 @@ Update: steps 1 to 4 again. The files land at the paths its README now gives and
 replaced; a copy never changes by itself. When only the system's files changed (same paths), `open-artifacts
 ds-sync <root> <namespace>` copies the changed ones again and stamps `copiedAt` (`--check` lists them first;
 `--from <system folder>` when the record's `artifact` is not found); `check` warns "Stale copy" while a copy is
-behind. When the update removes a script or stylesheet an artboard names,
+behind, and the Theme tab shows it to everyone who can open the canvas and the system, with Sync for its owner and
+editors. A Sync rewrites a record that still names a folder to the system's `url`. When the update removes a script or stylesheet an artboard names,
 change that artboard's tag to the file its README now names in its place, or take the tag out if it names none.
 An open canvas takes the new files in at once.
 

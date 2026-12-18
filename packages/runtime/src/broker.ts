@@ -37,6 +37,7 @@ import {
   type AgentCapability,
   type ArtifactCapability,
   type LinkedArtifact,
+  type SystemCopyStatus,
   type ArtifactErrorCode,
   type AssetsCapability,
   type CapabilityMap,
@@ -69,7 +70,7 @@ import { shellOrigin } from './shell.ts';
  * listen to `cap_ev`.
  */
 export const BROKERED_METHODS: { readonly [K in CapabilityName]: readonly string[] } = {
-  artifact: ['title', 'list', 'readText', 'readBytes', 'publish', 'info'],
+  artifact: ['title', 'list', 'readText', 'readBytes', 'publish', 'info', 'systemCopy'],
   assets: ['upload'],
   user: ['me'],
   agent: ['send', 'status'],
@@ -322,6 +323,7 @@ export function createShellProvider(options: ShellProviderOptions = {}): Capabil
           publish: (batch) => c('publish', [batch]),
           onChange: (listener) => listen('artifact', BROKERED_EVENTS.artifact.onChange, listener),
           ...(config.info === true ? { info: (links: readonly string[]) => c<Record<string, LinkedArtifact>>('info', [links]) } : {}),
+          ...(config.systemCopy === true ? { systemCopy: (namespace: string, action: 'status' | 'sync') => c<SystemCopyStatus>('systemCopy', [namespace, action]) } : {}),
         };
         return ns;
       }

@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, {2} % till {3} % från vänster, {4} % till {5} % från toppen",
   "Comment: {1} (#{2}, {3})": "Kommentar, {1} (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "Kommentar, {1} (#{2}, {3}, löst)",
-  "Comment: {1} (#{2}, {3}, new activity)": "Kommentar, {1} (#{2}, {3}, ny aktivitet)"
+  "Comment: {1} (#{2}, {3}, new activity)": "Kommentar, {1} (#{2}, {3}, ny aktivitet)",
+  "Design systems": "Designsystem",
+  "Behind source": "Källan är nyare",
+  "Sync": "Synkronisera",
+  "Up to date": "Uppdaterad",
+  "Installed copy missing": "Installerad kopia saknas",
+  "Source not found": "Källan hittades inte",
+  "Checking source…": "Kontrollerar källan…",
+  "{1} removed from source": "{1} borttagen från källan",
+  "Could not sync this copy.": "Kunde inte synkronisera kopian.",
+  "Could not check the source.": "Kunde inte kontrollera källan."
 }

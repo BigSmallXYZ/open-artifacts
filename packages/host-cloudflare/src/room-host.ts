@@ -70,8 +70,8 @@ import {
   type HostEventName,
   type PrincipalRef,
 } from '@openartifactsai/host';
-import { isTypeName, readArtifactTitle, TITLE_FROM, type TypeApiLike } from '@openartifactsai/type-server';
-import { shellPath } from '@openartifactsai/protocol';
+import { isTypeName, manifestFiles, readArtifactTitle, TITLE_FROM, type TypeApiLike } from '@openartifactsai/type-server';
+import { artifactIdOf, artifactUrl, shellPath } from '@openartifactsai/protocol';
 import type { RoomHost } from './room.ts';
 import { PAGE_TYPE, pageNetworkPolicy, pageTitleOf, type PageNetwork, type PlacedPage, type RoomFrameTypes, type RoomPages } from './frames.ts';
 import type { FrameViewer } from '@openartifactsai/server-sdk/frame/env';
@@ -135,6 +135,8 @@ export interface ProductRoomHostOptions {
   plugins?: Plugins;
   /** Page artifacts (the frame engine's types, `OA_PAGE_NETWORK`); absent: the site runs none. */
   pages?: { types: RoomFrameTypes; network: PageNetwork };
+  /** Another artifact's object, for its files (a design system a design or deck installed a copy of). Absent: none read. */
+  roomOf?(id: string): { manifest(): Promise<Record<string, { etag: string }>>; readFile(path: string): Promise<{ bytes: Uint8Array } | null> };
 }
 
 export interface ProductRoomHost {
@@ -462,6 +464,32 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
       await hub.emit('outbox', { userId: owner }).catch(() => undefined);
       return { online: await isOnline(owner, id) };
     },
+    // A design system a design or deck installed a copy of: served when the page's person may open it (the canvas's
+    // owner for its agent's check, which has no person of its own).
+    ...(options.roomOf
+      ? {
+          async systemSource(id: string, viewer: Viewer, principal: PrincipalRef | null, source: string) {
+            const sourceId = artifactIdOf(source);
+            if (!sourceId) return null;
+            let ref = principal;
+            if (!ref) {
+              if (viewer.role !== 'owner') return null;
+              const canvas = await catalog.getArtifact(id);
+              if (!canvas) return null;
+              ref = { kind: 'user', id: canvas.ownerUser };
+            }
+            const found = await lookUp(sourceId, ref);
+            if (!found || found.artifact.trashedAt !== null || found.artifact.type !== 'design-system') return null;
+            const room = options.roomOf!(sourceId);
+            return {
+              title: found.artifact.title,
+              url: artifactUrl(sourceId),
+              open: appOrigin + shellPath(sourceId),
+              files: manifestFiles(() => room.manifest(), async (path) => (await room.readFile(path))?.bytes ?? null),
+            };
+          },
+        }
+      : {}),
     typeApi,
     ...(options.pages ? { pages: pageHost(options.pages.types, options.pages.network) } : {}),
     // One artifact per object: what is kept here is that artifact's owner's.

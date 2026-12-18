@@ -104,6 +104,7 @@ export class ArtifactObject {
       catalog,
       hub,
       rootOf: (id) => room!.rootOf(id),
+      roomOf: (id) => new RoomClient(env.ROOMS.get(env.ROOMS.idFromName(id)), id),
       ...(plugins ? { plugins } : {}),
       ...(pages && frameTypes ? { pages: { types: frameTypes, network: pages.network } } : {}),
     });

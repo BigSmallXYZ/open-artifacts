@@ -157,6 +157,25 @@ test('artifact has info only when the Shell grants it with it, and carries it as
   });
 });
 
+// #193: a design or deck opened in the Shell never showed whether its design system's copy was behind.
+test('artifact compares a design system copy when the Shell grants it, as a call', async () => {
+  await withFakeWindow(async ({ posted, answer, provider }) => {
+    const pending = provider.get('artifact') as Promise<ArtifactCapability | null>;
+    answer({ openArtifacts: 'cap_grant', cap: 'artifact', ok: true, gen: 0, config: { id: 'art_canvas0001', systemCopy: true } });
+    const artifact = (await pending)!;
+    const asked = artifact.systemCopy!('acme', 'status');
+    const call = posted.find((m) => m.openArtifacts === 'cap' && m.method === 'systemCopy')!;
+    assert.deepEqual(call.args, ['acme', 'status']);
+    answer({ openArtifacts: 'cap_r', id: call.id, result: { state: 'behind', changed: 1, removed: 0 } });
+    assert.equal((await asked).state, 'behind');
+  });
+  await withFakeWindow(async ({ answer, provider }) => {
+    const pending = provider.get('artifact') as Promise<ArtifactCapability | null>;
+    answer({ openArtifacts: 'cap_grant', cap: 'artifact', ok: true, gen: 0, config: { id: 'art_canvas0001' } });
+    assert.equal((await pending)?.systemCopy, undefined);
+  });
+});
+
 test('validByteLimit takes positive whole numbers only', () => {
   assert.deepEqual([1, 200 * 1024 * 1024, 0, -5, 1.5, Number.NaN, '20', undefined].map(validByteLimit), [true, true, false, false, false, false, false, false]);
 });

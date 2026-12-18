@@ -1645,5 +1645,15 @@
   "{1}, {2}% to {3}% across, {4}% to {5}% down": "{1}, 가로 {2}%~{3}%, 세로 {4}%~{5}%",
   "Comment: {1} (#{2}, {3})": "댓글: {1} (#{2}, {3})",
   "Comment: {1} (#{2}, {3}, resolved)": "댓글: {1} (#{2}, {3}, 해결됨)",
-  "Comment: {1} (#{2}, {3}, new activity)": "댓글: {1} (#{2}, {3}, 새 활동)"
+  "Comment: {1} (#{2}, {3}, new activity)": "댓글: {1} (#{2}, {3}, 새 활동)",
+  "Design systems": "디자인 시스템",
+  "Behind source": "소스보다 오래됨",
+  "Sync": "동기화",
+  "Up to date": "최신 상태",
+  "Installed copy missing": "설치한 사본 없음",
+  "Source not found": "소스를 찾을 수 없음",
+  "Checking source…": "소스 확인 중…",
+  "{1} removed from source": "소스에서 {1} 제거됨",
+  "Could not sync this copy.": "이 사본을 동기화하지 못했습니다.",
+  "Could not check the source.": "소스를 확인하지 못했습니다."
 }
