@@ -43,6 +43,11 @@ original section by section and tells you what did not come over: words inside p
 site's own server, or a file too big for a Cloudflare site (over 16 MB). The copy holds someone else's work: it is
 marked as a copy and never passes for the original site.
 
+An agent with no browser of its own has Open Artifacts capture the page: headless Chrome on your computer loads it,
+with none of your cookies or sign-ins, scrolls through it, takes screenshots, and downloads its files into the
+artifact's folder ([Mirror a web page](#mirror-a-web-page-capture)). A page behind a sign-in captures as its sign-in
+page.
+
 ### Bring a page over from claude.ai
 
 A page Claude made on claude.ai without a type (an HTML artifact) is one self-contained document, so Open Artifacts can make a local copy of it as a page. On claude.ai, share the page with anyone who has the link and copy the link from its Share menu (`https://claude.ai/artifact/<id>`). Paste it to your agent ("import this: https://claude.ai/artifact/…"), or run:
@@ -71,7 +76,7 @@ of claude.ai artifact is refused in the dialog, which says how to bring a Claude
 - **Type ID**: `page` (`type_url: "open-artifacts://type/page"`)
 - **Storage model**: the folder itself. `<root>/index.html` is the page; other files beside it are served by relative URL. `<root>/db/` holds the database (one JSON file per document), `<root>/_blobs/` uploads, `<root>/comments.json` comments. The declared capabilities are kept in the artifact's record and in `<root>/.artifact.json`.
 - **Runtime**: served by `frame-host` in page mode, on the artifact's own origin (`<id>.frame.localhost`). The type folder has no `index.html`; its manifest says `openArtifacts.style: "page"`.
-- **From a web page**: a URL to translate, rebuild or copy is carried over, never redrawn. The agent reads `artifact-type/reference/from-a-page.md` first: capture the rendered page and every file it loads, bring the pictures, SVGs, fonts, stylesheets and scripts into the folder, change only what was asked, name the source, compare with the original ([Translate or rebuild a web page](#translate-or-rebuild-a-web-page)).
+- **From a web page**: a URL to translate, rebuild or copy is carried over, never redrawn. The agent reads `artifact-type/reference/from-a-page.md` first: capture the rendered page and every file it loads, bring the pictures, SVGs, fonts, stylesheets and scripts into the folder, change only what was asked, name the source, compare with the original ([Translate or rebuild a web page](#translate-or-rebuild-a-web-page)). An agent with no browser of its own runs the `capture` action, which does the capture and the downloads on this computer ([Mirror a web page](#mirror-a-web-page-capture)).
 - **From claude.ai**: a link to a page shared publicly on claude.ai becomes a page artifact with `Artifact {action: "import", source: "https://claude.ai/artifact/<id>"}`, with no capabilities declared. When the result's `notes` say the page asks for capabilities, declare the ones it uses (`Artifact {action: "publish", url, capabilities: {…}}`); the notes also name any upload left out ([Bring a page over from claude.ai](#bring-a-page-over-from-claudeai)).
 
 ### Workflow & commands
@@ -83,6 +88,7 @@ of claude.ai artifact is refused in the dialog, which says how to bring a Claude
 | Change the declaration | `Artifact {action: "publish", url, capabilities: {…}}` (files may be left out) |
 | Read or write its database | `ArtifactData {action: "list" \| "get" \| "set" \| "batch", url, …}` |
 | Look at it | `Artifact {action: "call", url, name: "snapshot", args: {width?, height?, scheme?}}` |
+| Mirror a web page into the folder | `Artifact {action: "call", url, name: "capture", args: {source, width?, index?}}` |
 | Answer comments | `ArtifactComments` |
 
 There is no standalone type CLI: a page needs the daemon to be served.
@@ -125,6 +131,7 @@ Cloudflare host runs pages as the Node site does ([Page artifacts](../hosting-cl
   origins scripts, stylesheets and fonts may also load from (unset by default). On this computer the built-in page
   type runs without this policy, so a page that loads from a CDN works here and may not on a site.
 - **Not on a site**: snapshots (pictures) are made on this computer from the working copy, as for other types.
+  `capture` runs on this computer only: a site answers `unsupported`, because it never fetches a page for an agent.
 
 ### Key rules for agents
 
@@ -156,6 +163,46 @@ Cloudflare host runs pages as the Node site does ([Page artifacts](../hosting-cl
 - **Nobody sees it.** It is no participant for other open views, reloads none of them, wakes no agent, and its pictures are not served, archived, duplicated or synced to a site.
 - **It does not wait forever.** The picture is taken once the page has drawn; an artifact with no `index.html` is pictured with its empty state, and a page that has not started within 8 seconds with its "did not start" card.
 - **This computer only.** It needs Chrome, Chromium or Edge (`OPEN_ARTIFACTS_CHROME` names another); without one the answer is `unsupported`. A page published to a site is drawn from its working copy here; a site makes no pictures.
+
+### Mirror a web page (`capture`)
+
+`Artifact {action: "call", url, name: "capture", args: {source, width?, index?}}` mirrors the web page at `source` (an
+`http` or `https` address) into the page artifact's folder, for an agent that has no browser of its own
+(`from-a-page.md`). Headless Chrome on this computer opens the page at `width` (320 to 3840, default 1440) × 900,
+waits for the network to be quiet, scrolls to the end so lazy pictures load, takes a screenshot of each screen from the
+top, and runs the collector of `from-a-page.md`. Then it downloads every file the page shows (its `inPage` list) and
+points the stylesheets and the rendered page at the copies.
+
+| Where | What |
+| --- | --- |
+| `assets/css/`, `js/`, `fonts/`, `img/`, `media/`, `files/` | The page's files, under their own names, by what they are. Each stylesheet's `url(…)` and `@import` point at the copies. |
+| `_agent/capture/source.html` | The rendered page: every `src`, `srcset`, `href`, `poster`, `data` and `url(…)` pointed at its copy (paths relative to the folder, as `index.html`'s), scripts off (`type="text/plain"`, the original in `data-captured-type`), no `<base>`, `<meta>` CSP, `integrity` or loading hints to the site; links to other pages keep the site's address. |
+| `_agent/capture/screens/01.png`, … | The original, one screen each from the top (at most 12). |
+| `_agent/capture/capture.json` | The collector's lists, every file written and every one left out. |
+| `index.html` | Written only with `index: true`; otherwise never touched. |
+
+It answers `{url, title, lang, source, index?, written, left_out, screenshots, manifest, counts, notes?, limits, note}`:
+`written` lists each file's path, address, kind and size, and `left_out` each file not kept with its `reason`:
+`css_only` (named only by stylesheet rules that match nothing on the page), `embedded_page` (an iframe, which keeps
+its address), `private_address`, `too_large`, `total_limit`, `file_limit`, `http_error`, `not_a_file` (an HTML or JSON answer where a
+file was named: an error or sign-in page is never kept as a picture), `wrong_type`, `failed`, `timeout` or
+`not_saved`. Each list holds at most 100 entries in the answer (`truncated: true`); `capture.json` has them all.
+
+- **Limits.** 16 MB a file (the most a Cloudflare site takes), 100 MB and 400 files in all, about a minute in all.
+  A page that answers an HTTP error, or that is no web page, is refused.
+- **Nothing of yours goes along.** Chrome starts with a fresh profile, and the downloads, made by this computer
+  outside it, carry no cookies or sign-in. An address with a user name or password is refused. A page on the
+  internet that names a file on this computer or its local network (a loopback or private address, directly or by a
+  redirect) gets nothing from there (`private_address`), as Chrome refuses it too; a page served here may.
+- **It writes over nothing you changed.** `_agent/capture/` is replaced by each capture and is never served,
+  archived, shared or synced. A file in `assets/` that an earlier capture wrote, unchanged since, is written again;
+  any other file at that name is kept, and the copy takes the name with a short hash added.
+- **This computer only.** It needs Chrome, Chromium or Edge (`OPEN_ARTIFACTS_CHROME` names another; `unsupported`
+  without one). A site answers `unsupported`.
+
+The agent then builds `index.html` from `source.html` as `from-a-page.md` says: the scripts it turns back on, the
+interactive parts it wires with the original's numbers, the change that was asked for, the source line, and a
+comparison with the screenshots.
 
 ### Design guidance
 

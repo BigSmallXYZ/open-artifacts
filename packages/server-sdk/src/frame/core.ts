@@ -1893,6 +1893,16 @@ export const frameActions: Record<string, ServerAction> = {
       };
     },
   },
+  // Mirroring a web page (frame/capture-action.ts) runs for a page artifact on the person's computer only: a site never
+  // fetches an address an agent gives it. Hidden, so only a call that names it gets this answer.
+  capture: {
+    hidden: true,
+    run: () => {
+      throw new FrameError('unsupported', 'capture runs only for a page artifact on the person\'s computer: a site never fetches a page for an agent.', 400, {
+        fix: 'Work on the page in its folder on this computer (the working copy) and capture there, or follow from-a-page.md with your own browser.',
+      });
+    },
+  },
   'open-artifacts.db.read': { hidden: true, run: (artifact, a) => frameOf(artifact).db.readDb(a.path || undefined, { query: a.query, limit: a.limit, cursor: a.cursor }) },
   'open-artifacts.db.write': {
     hidden: true,

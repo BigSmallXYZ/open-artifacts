@@ -25,7 +25,7 @@
 
 | 工具 | 支持的动作（action） | 用途 |
 | --- | --- | --- |
-| `Artifact` | `quickstart`、`list`、`publish`、`read`、`open`、`call`、`adopt`、`import`、`delete`、`share` | 发现类型和已有作品、创建/更新项目文件、调用类型专属动作（`check`、`upload`、`context`、`snapshot`、`read`、`update`、`export`、`import`、`asking` 等）、打开页面或面板、用复制链接在本机复制一份分享到网上的作品，或用链接复制一份 claude.ai 上分享的设计画布、幻灯片、设计系统或网页（`import`）。 |
+| `Artifact` | `quickstart`、`list`、`publish`、`read`、`open`、`call`、`adopt`、`import`、`delete`、`share` | 发现类型和已有作品、创建/更新项目文件、调用类型专属动作（`check`、`upload`、`context`、`snapshot`、`capture`、`read`、`update`、`export`、`import`、`asking` 等；page 的 `capture` 在本机把一张网页镜像到它的文件夹）、打开页面或面板、用复制链接在本机复制一份分享到网上的作品，或用链接复制一份 claude.ai 上分享的设计画布、幻灯片、设计系统或网页（`import`）。 |
 | `ArtifactData` | `get`、`list`、`query`、`set`、`update`、`delete`、`str_replace`、`batch` | 读写 `db` 文档库类型（`whiteboard`、`data`、`motion`）的 JSON 文档，支持原子批处理。 |
 | `ArtifactComments` | `read`、`reply`、`resolve`、`reopen`、`wait` | 读取评论线程、以 Agent 身份回复、标记已解决/重新打开，或阻塞等待页面发来的评论。 |
 | `ShowArtifact` | `{url?}` | 仅在声明支持 MCP Apps（`io.modelcontextprotocol/ui`）的应用中可用。传入作品的 `url` 在对话里展示作品，省略 `url` 则展示 Open Artifacts 作品库。 |
