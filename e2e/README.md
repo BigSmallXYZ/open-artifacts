@@ -1247,6 +1247,14 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - With Send to Agent ticked, the wake in the daemon's inbox has `Comment: #n (thread …)`, `Where: Spring sale (file index.html; heading "Spring sale" (hero))` and `Target box: … in page pixels`.
 - Seeded threads 7, 42 (by the agent), 128 (stacked with 7 on `#hero`), 1024 and a resolved 9: after a reload, pins 7, 42, 128 and 1024 show (none for the resolved one), their number badges wider for more digits, 7 and 128 apart; in light and dark.
 
+**The frame, for the person viewing a page** (`page-viewer.test.mjs`, a real daemon run from source on a temporary home, one `page` artifact the agent rewrites between the cases, Chrome only)
+
+- Translate is hidden for now: the bar offers nothing for a page in another language. Export > PDF lays the page out as on paper and puts it back after printing.
+- A file change reloads the page where the person was: the window's scroll and a scrolled box's, the focused draft and selection (never into a sensitive field), what they typed and pressed while it reloaded, a fragment with a bare `%`. Each version loads in a frame of its own and leaves no step in the tab's history.
+- A page hands its own state to the next view (`hot.snapshot`, `hot.ready`), or adopts a change of one file without reloading (`hot.accept`).
+- A sign-up form that ends with the field-keeping script, read as written from `artifact-types/page/SKILL.md`: a name and notes typed with the real keys, a size chosen, the checkbox clicked and a password typed, then a press on a button. After the agent rewrites the page, every field is back but the password, which stays empty. Without the script all of them were lost: only a focused draft came back.
+- A page's `#name` view follows into the Shell's address and back, and a link with it opens that view.
+
 **Kinds of page** (`page-kinds.test.mjs`, Chrome only)
 
 - A daemon in the test's process makes six pages the way an agent does (`Artifact` publish with the capabilities each declares, then the files from `fixtures/page-kinds/`), each opened in the Shell.

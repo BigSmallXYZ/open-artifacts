@@ -10,7 +10,8 @@
 //   draft and selection, and what they typed and pressed while it reloaded, with any fragment in the address.
 //   Each version loads in a frame of its own, under the one shown, and leaves no step in the tab's history.
 // - A page keeps its own state across that reload (`hot.snapshot`, `hot.ready`), or takes a change of one file without
-//   reloading (`hot.accept`, `adopt`).
+//   reloading (`hot.accept`, `adopt`). A form that ends with the script the page type's SKILL.md gives puts back every
+//   field the person filled in, a password field excepted.
 // - A page's `#name` view follows into the Shell's address and back, and opening the Shell with it opens that view.
 //
 import assert from 'node:assert/strict';
@@ -87,6 +88,22 @@ if (hot) hot.snapshot(function () { return state; });
 function start(saved) { state = Object.assign({ count: 0 }, saved); document.getElementById('count').textContent = String(state.count); }
 if (hot) hot.ready(start); else start({});
 </script></body></html>`;
+
+/** The script the page type's instructions tell an agent to end a form with, read from them as written. */
+const KEEP_FIELDS = (() => {
+  const skill = fs.readFileSync(path.join(repoRoot, 'artifact-types', 'page', 'SKILL.md'), 'utf8');
+  const found = skill.match(/<script type="module">const h=self\.openArtifacts\?\.hot[\s\S]*?<\/script>/);
+  assert.ok(found, 'artifact-types/page/SKILL.md gives no field-keeping script');
+  return found[0];
+})();
+
+const SIGN_UP = (word) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign-up</title></head><body><h1>${word}</h1>` +
+  '<style>label,button{display:block;margin:12px}input,textarea,select{width:200px;height:28px}</style>' +
+  '<label>Name <input id="who"></label><label>Notes <textarea id="notes"></textarea></label>' +
+  '<label>Size <select id="size"><option value="s">S</option><option value="m">M</option></select></label>' +
+  '<label><input id="agree" type="checkbox" style="width:auto"> Agree</label><label>Password <input id="pass" type="password"></label>' +
+  `<button id="elsewhere">Elsewhere</button>${KEEP_FIELDS}</body></html>`;
 
 const ADOPTS =
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Scores</title></head><body><h1 id="word">…</h1><script>
@@ -394,6 +411,28 @@ describe("the frame, for the person viewing a page", { skip: skip() }, () => {
     assert.ok(await until("document.getElementById('count').textContent === '7' ? true : undefined", 5000), `the count is ${await inPage("document.getElementById('count').textContent")}`);
     // gen counts every handover in this tab, the earlier cases' reloads too.
     assert.deepEqual(await inPage('({ handoff: hot.from?.handoff, counted: hot.gen > 0, data: hot.data })'), { handoff: 'ok', counted: true, data: { count: 7 } });
+    assert.deepEqual(ctx.page.problems, []);
+  });
+
+  it('a form ending with the field-keeping script puts back what was filled in, but not a password', T, async () => {
+    await write(SIGN_UP('One'));
+    assert.ok(await until("document.querySelector('h1')?.textContent === 'One' && !!document.getElementById('pass') ? true : undefined", 20000), 'the form did not load');
+    // As a person fills it in, with the real mouse and keys (the list's choice set as its change would), then a press
+    // on a button, so the reload has no focused draft of its own to keep.
+    await clickInPage('#who');
+    await ctx.page.type('Ada');
+    await clickInPage('#notes');
+    await ctx.page.type('Two lines');
+    await inPage("(() => { const el = document.getElementById('size'); el.value = 'm'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
+    await clickInPage('#agree');
+    await clickInPage('#pass');
+    await ctx.page.type('hunter2');
+    await clickInPage('#elsewhere');
+    assert.equal(await inPage("document.activeElement?.id"), 'elsewhere');
+    await write(SIGN_UP('Two'));
+    const fields = "({ who: document.getElementById('who').value, notes: document.getElementById('notes').value, size: document.getElementById('size').value, agree: document.getElementById('agree').checked, pass: document.getElementById('pass').value })";
+    assert.ok(await until(`document.querySelector('h1')?.textContent === 'Two' && document.getElementById('who')?.value === 'Ada' ? true : undefined`, 20000), `not put back: ${JSON.stringify(await inPage(fields))}`);
+    assert.deepEqual(await inPage(fields), { who: 'Ada', notes: 'Two lines', size: 'm', agree: true, pass: '' });
     assert.deepEqual(ctx.page.problems, []);
   });
 
