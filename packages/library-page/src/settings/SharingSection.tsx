@@ -632,11 +632,17 @@ export function SharingSection() {
   );
 
   const load = useCallback(
-    async (fresh = false) => {
+    async (fresh = false): Promise<void> => {
       const run = ++latest.current;
       try {
         const next = await api.call<SitesView>('sites', fresh ? { query: { fresh: '1' } } : undefined);
-        if (run !== latest.current || !mounted.current) return;
+        if (!mounted.current) return;
+        if (run !== latest.current) {
+          // A later read started while each site was being read afresh, and may have answered with what was known
+          // before: the list is read once more, now that the fresh reading is kept.
+          if (fresh) void load();
+          return;
+        }
         setView(next);
         setLoadError(null);
       } catch (failure) {
