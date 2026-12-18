@@ -597,8 +597,8 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
   readonly sessions = new Map<string, LiveSession>();
 
   private readonly options: HarnessHubOptions;
-  /** Process ids registered by hooks and attaches → their session, per harness. */
-  private readonly pids = new Map<number, Map<string, SessionRef>>();
+  /** A process can identify one session per harness. A shared ancestor stays ambiguous (null). */
+  private readonly pids = new Map<number, Map<string, SessionRef | null>>();
   private readonly known: Record<string, KnownSession>;
   /** Polling connections by session key. */
   private readonly polls = new Map<string, PollConnection>();
@@ -798,56 +798,57 @@ export class HarnessHub extends EventEmitter<{ changed: []; info: [] }> {
     return (key ? this.known[key]?.workspace : null) ?? sessionWorkspaceOf(ref.harness)?.(ref.session) ?? null;
   }
 
-  /** A session ref registered for one of these process ids (hooks, attaches). */
+  /** The nearest registered ancestor. A shared parent rules out guessing from a more distant ancestor too. */
   byPid(pids: number[], harness?: string): SessionRef | null {
     const want = harness && harness !== 'mcp' && harness !== 'unknown' ? harness : null;
     for (const pid of pids) {
       const byHarness = this.pids.get(Number(pid));
       if (!byHarness) continue;
-      if (want) {
-        const ref = byHarness.get(want);
-        if (ref) return ref;
-      } else {
-        let last: SessionRef | null = null;
-        for (const ref of byHarness.values()) last = ref;
-        if (last) return last;
-      }
+      if (!want) return byHarness.size === 1 ? byHarness.values().next().value ?? null : null;
+      const ref = byHarness.get(want);
+      if (ref !== undefined) return ref;
     }
     return null;
   }
 
-  /**
-   * The most recently seen session for `harness` in `sessions.json`, for MCP bridges that start before any session
-   * exists and share no ancestor PID with hooks (e.g. Antigravity on Windows, detached language servers, or after a
-   * daemon restart). When `workspace` is given, only sessions in that workspace match.
-   */
-  recentSession(harness: string, workspace?: string | null, maxAgeMs = recentSessionMaxAgeMs()): SessionRef | null {
+  /** Each session has one entry. A second match is enough to rule out a guess, regardless of hook order. */
+  private recentMatch(harness: string, workspace?: string | null, maxAgeMs = recentSessionMaxAgeMs()): SessionRef | 'ambiguous' | null {
     if (!harness || harness === 'mcp' || harness === 'unknown') return null;
     const cutoff = Date.now() - maxAgeMs;
-    const candidates = Object.values(this.known)
-      .filter((s) => {
-        if (s.harness !== harness || !s.session) return false;
-        const seen = Date.parse(s.seenAt);
-        return Number.isFinite(seen) && seen >= cutoff;
-      })
-      .sort((a, b) => Date.parse(b.seenAt) - Date.parse(a.seenAt));
-    if (!candidates.length) return null;
-    if (workspace) {
-      const match = candidates.find((s) => !!s.workspace && samePath(s.workspace, workspace));
-      return match ? { harness: match.harness, session: match.session, workspace: match.workspace || workspace } : null;
+    let match: SessionRef | null = null;
+    for (const s of Object.values(this.known)) {
+      if (s.harness !== harness || !s.session) continue;
+      const seen = Date.parse(s.seenAt);
+      if (!Number.isFinite(seen) || seen < cutoff) continue;
+      if (workspace && (!s.workspace || !samePath(s.workspace, workspace))) continue;
+      if (match) return 'ambiguous';
+      match = { harness, session: s.session, workspace: s.workspace || null };
     }
-    const latest = candidates[0]!;
-    return { harness: latest.harness, session: latest.session, workspace: latest.workspace || null };
+    return match;
   }
 
-  /** Maps a process id to a session, so MCP calls from its children map to it. */
+  /** Without a private process, only a single recent session of this app can identify the caller. */
+  recentSession(harness: string, workspace?: string | null, maxAgeMs?: number): SessionRef | null {
+    const match = this.recentMatch(harness, workspace, maxAgeMs);
+    return match === 'ambiguous' ? null : match;
+  }
+
+  /** Hooks also take the workspace inbox. It cannot own new work when several conversations could take it. */
+  ownerFor(caller: SessionRef): SessionRef | null {
+    if (caller.session) return caller;
+    if (!caller.workspace || this.recentMatch(caller.harness, caller.workspace) === 'ambiguous') return null;
+    return caller;
+  }
+
+  /** A second session sharing this process makes later hooks unreliable as evidence of who made a call. */
   registerPid(pid: number, ref: SessionRef): void {
     const num = Number(pid);
     if (num <= 1) return;
     let byHarness = this.pids.get(num);
     if (!byHarness) this.pids.set(num, (byHarness = new Map()));
-    byHarness.delete(ref.harness);
-    byHarness.set(ref.harness, ref);
+    const previous = byHarness.get(ref.harness);
+    if (previous === null) return;
+    byHarness.set(ref.harness, previous && sessionKeyOf(previous) !== sessionKeyOf(ref) ? null : ref);
   }
 
   /** What the harness calls its agent: the connected adapter's word, else the profile's. */

@@ -100,6 +100,7 @@ skill 版本的最新运行时；一个都没有时，第一次运行会下载�
    - **库文件夹**：只在用户或你的提示词给了库文件夹 id 时，才加 `library_folder: "fld_…"`（见下面的安全规则）。在站点上新建时省略它，会使用本人已保存的默认文件夹并继承共享权限。本人明确要求将新作品放在站点顶层时，用 `library_folder: "top"`。
    - **文件夹放在哪**：不要传 `folder`。daemon 会选好文件夹并按标题起名：`<workspace>/artifacts/<slug>` 或 `~/OpenArtifacts/<项目>/<slug>`，取决于所在的应用和用户的[设置](settings.zh-CN.md)。用户要求放在项目里时传 `location: "workspace"`，要放进他们的 Open Artifacts 文件夹时传 `location: "home"`，只有用户给出确切路径时才传 `folder`。
    - **`root` 在你的工作文件夹之外**：返回结果的 `notes` 会说明。告诉用户文件夹在哪；如果你的应用不让你往那里写，用 `Artifact {action: "publish", url, files}` 发送文件，不要用自己的文件工具。
+   - 如果 `notes` 提示无法确定会话，请使用返回的 `root`，并告诉用户文件放在哪里。多个会话共用 MCP 进程时，评论会等到有会话接手后再送达。用户可以在 Ask 面板里选择接手的会话。不要猜会话 ID，也不要为了接收评论而再建一份作品。
 4. **严格按类型说明写入内容**
    - **说明只写这个类型每个作品都要用到的部分。** 只有一部分作品用得上的内容（少用的元素、导入、类型自己的命令行、怎么改已有的作品）放在类型的 `reference/` 目录里，说明里写着哪个文件对应哪种工作。做到那一步再读，不要提前读：用文件工具从类型目录读（创建结果里有路径）；没有目录可读时（托管服务器）用 `Artifact {action: "read", type_url, path: "reference/<文件>"}`。这种读法只读 `reference/`。
    - **项目文件型（`slides`、`design`、`design-system`）**：用文件工具直接写入 `<root>/project/`（或调用 `Artifact publish`），图片/字体/媒体通过 `Artifact {action: "call", url, name: "upload", args: {file}}` 上传。

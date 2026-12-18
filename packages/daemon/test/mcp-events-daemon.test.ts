@@ -76,8 +76,9 @@ async function post(session: string, message: McpMessage, extra: Record<string, 
 }
 
 /** An open `events/stream`: the frames it was sent, as they come. */
-async function stream(session: string, params: Record<string, unknown>): Promise<{ frames: any[]; status: number; stop: AbortController }> {
+async function stream(session: string, params: Record<string, unknown>, meta: McpMeta = {}): Promise<{ frames: any[]; status: number; stop: AbortController }> {
   const message = modern('events/stream', { name: FEEDBACK_EVENT, arguments: {}, ...params });
+  Object.assign(message.params!._meta!, meta);
   const stop = new AbortController();
   stops.push(stop);
   const response = await fetch(`${state.url}/mcp`, { method: 'POST', headers: headersOf(session, message), body: JSON.stringify(message), signal: stop.signal });
@@ -201,6 +202,23 @@ test('an open stream takes a page request as it comes: via events, taken in the 
   await until(() => daemon.mcpEvents.open(key) === 0 || undefined);
   assert.equal((await askFromPage(id, 'Now nobody listens')).via, 'inbox');
   assert.equal(daemon.inbox.count(key), 1);
+});
+
+test('a stream in a different workspace waits for its own hook despite an old bridge session', async () => {
+  const next = { ...sessionOf('new-session'), workspace: tempDir('open-artifacts-events-next-') };
+  const open = await stream('old-session', { cursor: null }, { workspace: next.workspace });
+  try {
+    assert.equal(daemon.mcpEvents.open(sessionKeyOf(sessionOf('old-session'))!), 0);
+    assert.equal(daemon.mcpEvents.open(sessionKeyOf({ ...next, session: null })!), 1);
+    daemon.harnesses.remember(next);
+    await until(() => daemon.mcpEvents.open(sessionKeyOf(next)!) === 1);
+    const id = await owned(next);
+    assert.equal((await askFromPage(id, 'For the new session')).via, 'events');
+    const [event] = await until(() => eventsOf(open.frames).length ? eventsOf(open.frames) : undefined);
+    assert.equal(event.data.artifact.id, id);
+  } finally {
+    open.stop.abort();
+  }
 });
 
 test('a tool call that declares the extension leaves feedback out; one of the earlier era still has it', async () => {

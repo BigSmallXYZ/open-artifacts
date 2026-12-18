@@ -51,40 +51,74 @@ const header = (request: IncomingMessage, name: string): string | undefined => {
   return Array.isArray(value) ? value[0] : value;
 };
 
-/** Who calls: the headers the bridge sets, or `_meta` an MCP client passes. Plain clients are harness `mcp`. */
-export function callerFromRequest(request: IncomingMessage, pids: PidLookup, meta: McpMeta = {}): SessionRef {
-  const harness = String(header(request, MCP_HEADERS.harness) ?? meta.harness ?? 'mcp');
-  const sessionHeader = header(request, MCP_HEADERS.session);
-  const session = sessionHeader ? String(sessionHeader) : (meta.sessionId ?? meta.threadId ?? meta.conversationId ?? null);
-  const workspaceHeader = header(request, MCP_HEADERS.workspace);
-  let workspace: string | null = meta.workspace ?? null;
-  if (workspaceHeader) {
-    try {
-      workspace = decodeURIComponent(workspaceHeader);
-    } catch {
-      workspace = workspaceHeader;
+/** Match a session-less bridge the same way for its tool calls and its wake notifications. */
+export function bridgeSession(lookup: PidLookup, pids: number[], harness: string | undefined, workspace: string | null): SessionRef | null {
+  const ref = pids.length ? lookup.byPid(pids, harness) : null;
+  if (ref) {
+    const folder = ref.workspace || lookup.workspaceOf?.(ref);
+    if (!workspace || !folder || samePath(folder, workspace)) {
+      return { harness: ref.harness, session: ref.session, workspace: folder || workspace };
     }
   }
-  if (!session) {
-    const ppid = header(request, MCP_HEADERS.ppid);
-    if (ppid) {
-      const ref = pids.byPid(
-        ppid.split(',').map(Number).filter((n) => n > 1),
-        harness,
-      );
-      if (ref && (!workspace || !ref.workspace || samePath(ref.workspace, workspace))) {
-        return { harness: ref.harness, session: ref.session, workspace: ref.workspace || workspace };
-      }
-    }
-    const recent = pids.recentSession?.(harness, workspace) ?? null;
-    if (recent) return { harness: recent.harness, session: recent.session, workspace: recent.workspace || workspace };
-  }
-  return { harness, session, workspace };
+  const recent = harness ? lookup.recentSession?.(harness, workspace) : null;
+  if (!recent) return null;
+  return { ...recent, workspace: recent.workspace || lookup.workspaceOf?.(recent) || workspace };
 }
 
-/** Whether a request names its session itself: the bridge's session header, or a session id in `_meta`. */
-export function namesSession(request: IncomingMessage, meta: McpMeta = {}): boolean {
-  return !!header(request, MCP_HEADERS.session) || !!(meta.sessionId ?? meta.threadId ?? meta.conversationId);
+function namedSession(meta: McpMeta): string | null {
+  return [meta.sessionId, meta.threadId, meta.conversationId].find((id) => typeof id === 'string' && id.length > 0) ?? null;
+}
+
+function bridgeWorkspace(request: IncomingMessage): string | null {
+  const value = header(request, MCP_HEADERS.workspace);
+  if (!value) return null;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/** A shared bridge has one environment for many calls. Prefer the identity the client supplies for this call. */
+export function callerFromRequest(request: IncomingMessage, pids: PidLookup, meta: McpMeta = {}, confined = false): SessionRef {
+  const harness = String(header(request, MCP_HEADERS.harness) ?? meta.harness ?? 'mcp');
+  const bridge = { harness, session: header(request, MCP_HEADERS.session) || null, workspace: bridgeWorkspace(request) };
+  return resolveCaller(bridge, meta, pids, confined, (workspace) => {
+    const ancestors = (header(request, MCP_HEADERS.ppid) ?? '').split(',').map(Number).filter((n) => n > 1);
+    return bridgeSession(pids, ancestors, harness, workspace);
+  });
+}
+
+function resolveCaller(
+  bridge: SessionRef,
+  meta: McpMeta,
+  lookup: Pick<PidLookup, 'workspaceOf'>,
+  confined = false,
+  fallback?: (workspace: string | null) => SessionRef | null,
+): SessionRef {
+  const { harness, session: sessionHeader, workspace: folder } = bridge;
+  const hint = typeof meta.workspace === 'string' && meta.workspace ? meta.workspace : null;
+  const named = namedSession(meta);
+  const session = named || sessionHeader;
+  // A dedicated bridge already supplies both values. Avoid reading a thread record on every call.
+  const known = session && (named || hint || !folder || confined)
+    ? lookup.workspaceOf?.({ harness, session, workspace: null })
+    : null;
+  // A confined bridge must not create files in one workspace for a conversation in another.
+  if (confined && folder && ((hint && !samePath(folder, hint)) || (known && !samePath(folder, known)))) {
+    return { harness, session: null, workspace: null };
+  }
+  if (named) {
+    const sameSession = !sessionHeader || sessionHeader === named;
+    return { harness, session: named, workspace: hint || known || (sameSession ? folder : null) };
+  }
+  const workspace = hint || folder;
+  // A per-call workspace can rule out a fixed session header on a shared bridge.
+  const registered = known || folder;
+  if (sessionHeader && (!hint || !registered || samePath(registered, hint))) {
+    return { harness, session: sessionHeader, workspace: workspace || known || null };
+  }
+  return fallback?.(workspace) ?? { harness, session: null, workspace };
 }
 
 /** What {@link handleMcp} needs from the tools. */
@@ -142,9 +176,7 @@ export async function handleMcp(
   message: McpMessage,
   context: {
     tools: McpTools;
-    caller: SessionRef;
     version: string;
-    workspaceOf?: (ref: SessionRef) => string | null;
     /** The client shows MCP Apps ({@link MCP_HEADERS}`.ui`); `initialize` also reads it from the client's capabilities. */
     ui?: McpAppMode;
     preview?: (url: string, page: number) => Promise<ToolCallResult>;
@@ -152,21 +184,16 @@ export async function handleMcp(
     origin?: string;
     /** The event hub: revision 2026-07-28 is served, with the Events extension. */
     events?: McpEventsHub;
-  },
+  } & ({ caller: SessionRef; workspaceOf?: PidLookup['workspaceOf'] } | { resolvedCaller: SessionRef }),
 ): Promise<McpReply | null> {
-  const { tools, caller, version, origin, events } = context;
+  const { tools, version, origin, events } = context;
+  // HTTP already reconciled the request with the bridge, including any workspace restriction.
+  const caller = 'resolvedCaller' in context ? context.resolvedCaller : resolveCaller(context.caller, message?.params?._meta ?? {}, context);
   // Stdio remembers the mode between requests. A modern request negotiates for itself.
   const mode = message?.method === 'initialize'
     ? clientAppMode(message.params?.clientInfo, message.params?.capabilities)
     : events ? clientAppMode(metaOf(message)?.[MCP_META.clientInfo], clientCapabilitiesOf(message)) : context.ui;
   const preview = !!origin && mode === 'preview';
-  /** Who calls, as a tool call names it: a session id in `_meta` wins; a bridge in a plugin's folder gets the session's. */
-  const who = (meta: McpMeta): SessionRef => {
-    const metaSession = meta.sessionId ?? meta.threadId ?? meta.conversationId;
-    const ref: SessionRef = { ...caller, ...(metaSession ? { session: metaSession } : {}) };
-    if (!ref.workspace) ref.workspace = context.workspaceOf?.(ref) ?? null;
-    return ref;
-  };
   return serveMcp(message, {
     version,
     apps: () => !!origin && !!mode,
@@ -191,7 +218,7 @@ export async function handleMcp(
       }
       // A client that takes the Events extension gets feedback as events: its tool results leave it out.
       const asEvents = !!events && declaresExtension((meta as Record<string, unknown>)[MCP_META.clientCapabilities], MCP_EVENTS_EXTENSION);
-      const result = await (asEvents ? tools.call(name, args, who(meta), { feedback: false }) : tools.call(name, args, who(meta)));
+      const result = await (asEvents ? tools.call(name, args, caller, { feedback: false }) : tools.call(name, args, caller));
       if (preview && name === SHOW_TOOL.name && !result.error) {
         return { ...result, note: 'The card is read-only. Include view_url in your reply for full editing in the browser.' };
       }
@@ -209,6 +236,6 @@ export async function handleMcp(
         return origin && uri === VIEW_URI ? viewContents(origin, version) : null;
       },
     },
-    ...(events ? { modern: true, events: { list: () => events.types(), poll: (request, meta) => events.poll(who(meta), request) } } : {}),
+    ...(events ? { modern: true, events: { list: () => events.types(), poll: (request) => events.poll(caller, request) } } : {}),
   });
 }

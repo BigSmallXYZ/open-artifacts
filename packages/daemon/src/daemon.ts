@@ -156,7 +156,7 @@ import { LinkHub } from './link.ts';
 import { WebShareHub } from './web-share.ts';
 import { SiteRegistry } from './sites.ts';
 import { Shares } from './shares.ts';
-import { callerFromRequest, handleMcp, namesSession, uiFromRequest, type McpMessage, type McpReply } from './mcp.ts';
+import { bridgeSession, callerFromRequest, handleMcp, uiFromRequest, type McpMessage, type McpReply } from './mcp.ts';
 import { McpEventsHub } from './mcp-events.ts';
 import { nudgeableSession, nudgeReady, nudgeSession } from './nudge.ts';
 import { startOf } from './harness-profiles.ts';
@@ -685,6 +685,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
   readonly servers: TypeServers;
   readonly tools: Tools;
   readonly harnesses: HarnessHub;
+  private readonly workspaceFoldersOnly: boolean;
   /** Cloud remotes and the sync of what is published to them. */
   readonly link: LinkHub;
   private readonly titles: ArtifactTitles;
@@ -770,7 +771,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
     this.logFile = files.daemonLog();
     const log = (line: string): void => this.log(line);
     this.types = new TypeRegistry(() => this.settings, options.builtinTypesDir !== undefined ? { builtinDir: options.builtinTypesDir } : {});
-    this.store = new ArtifactStore(options.workspaceFoldersOnly === true);
+    this.workspaceFoldersOnly = options.workspaceFoldersOnly === true;
+    this.store = new ArtifactStore(this.workspaceFoldersOnly);
     this.folders = new FolderStore(this.store);
     this.designDefaults = new DesignDefaults(this.store, this.folders);
     this.harnessSources = new HarnessSources({
@@ -1023,7 +1025,7 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       inbox: this.inbox,
       harnesses: () => this.harnesses,
       settings: () => this.settings,
-      workspaceFoldersOnly: options.workspaceFoldersOnly === true,
+      workspaceFoldersOnly: this.workspaceFoldersOnly,
       viewUrl: (id) => this.viewUrl(id),
       libraryFolder: (id) => this.folders.get(id) !== null,
       folderPathOf: (id) => this.folders.pathOf(this.store.get(id)?.folderId),
@@ -4606,7 +4608,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const pids = (Array.isArray(body.pids) ? body.pids : []).map(Number).filter((n) => n > 1);
         const harness = typeof body.harness === 'string' ? body.harness : undefined;
         const workspace = typeof body.workspace === 'string' && body.workspace ? body.workspace : null;
-        const session = this.harnesses.byPid(pids, harness) ?? (harness ? this.harnesses.recentSession(harness, workspace) : null);
+        const session = bridgeSession(this.harnesses, pids, harness, workspace);
         return sendJson(res, 200, { session });
       }
       case 'remotes':
@@ -4864,9 +4866,9 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     if (!Array.isArray(body) && requestEra(body, MCP_PROTOCOL_VERSIONS).era === 'modern') return this.mcpModern(req, res, body, ui);
     let sampling: string | null = null;
     const one = (message: McpMessage): Promise<McpReply | null> => {
-      const caller = callerFromRequest(req, this.harnesses, message?.params?._meta);
+      const caller = callerFromRequest(req, this.harnesses, message?.params?._meta, this.workspaceFoldersOnly);
       if (message?.method === 'initialize') sampling = this.mcpSampling.initialize(message, caller.harness) ?? sampling;
-      return handleMcp(message, { tools: this.tools, caller, version: VERSION, workspaceOf: (ref) => this.harnesses.workspaceOf(ref), ui, preview: (url, page) => this.cardPreview(url, page), origin: this.origin });
+      return handleMcp(message, { tools: this.tools, resolvedCaller: caller, version: VERSION, ui, preview: (url, page) => this.cardPreview(url, page), origin: this.origin });
     };
     if (Array.isArray(body)) {
       const out = (await Promise.all(body.map(one))).filter((reply): reply is McpReply => reply !== null);
@@ -4897,8 +4899,8 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       const era = requestEra(message, MCP_PROTOCOL_VERSIONS);
       if (era.era === 'modern' && era.supported) return this.mcpEventStream(req, res, message);
     }
-    const caller = callerFromRequest(req, this.harnesses, message.params?._meta);
-    const out = await handleMcp(message, { tools: this.tools, caller, version: VERSION, workspaceOf: (ref) => this.harnesses.workspaceOf(ref), ui, preview: (url, page) => this.cardPreview(url, page), origin: this.origin, events: this.mcpEvents });
+    const caller = callerFromRequest(req, this.harnesses, message.params?._meta, this.workspaceFoldersOnly);
+    const out = await handleMcp(message, { tools: this.tools, resolvedCaller: caller, version: VERSION, ui, preview: (url, page) => this.cardPreview(url, page), origin: this.origin, events: this.mcpEvents });
     if (!out) {
       res.writeHead(202).end();
       return;
@@ -4913,11 +4915,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
    */
   private mcpEventStream(req: IncomingMessage, res: ServerResponse, message: McpMessage): void {
     const meta = message.params?._meta ?? {};
-    const find = (): SessionRef => {
-      const ref = callerFromRequest(req, this.harnesses, meta);
-      if (!ref.workspace) ref.workspace = this.harnesses.workspaceOf(ref) ?? null;
-      return ref;
-    };
+    const find = (): SessionRef => callerFromRequest(req, this.harnesses, meta, this.workspaceFoldersOnly);
     let started = false;
     const sink = {
       send: (frame: Record<string, unknown>): boolean => {
@@ -4936,7 +4934,8 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
     let close: (() => void) | null = null;
     try {
       const request = eventsRequest(message.params, this.mcpEvents.types(), 'push');
-      close = this.mcpEvents.stream({ ref: find(), ...(namesSession(req, meta) ? {} : { again: find }) }, message.id!, request, sink);
+      const ref = find();
+      close = this.mcpEvents.stream({ ref, ...(ref.session ? {} : { again: find }) }, message.id!, request, sink);
     } catch (error) {
       if (!(error instanceof McpEventsError)) throw error;
       const refused = mcpError(error.code, error.message, message.id ?? null, error.data);
