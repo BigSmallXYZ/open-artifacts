@@ -23,7 +23,7 @@ import { toast } from '@openartifactsai/ui';
 import { anchorLabel, parseAnchor, serializeAnchor, type SystemAnchor } from '../lib/comment-anchors.ts';
 import { focusTarget, useView } from '../state/view.ts';
 import { useAgent } from './agent.ts';
-import { forgetChoice, systemAnnotate, systemPlace, watchWaitingMarks } from './annotate.ts';
+import { forgetChoice, pinPointOf, systemAnnotate, systemPlace, watchWaitingMarks } from './annotate.ts';
 import { maybeSession, session } from './session.ts';
 
 export { anchorLabel, openCount, parseAnchor, serializeAnchor, threadsByAnchor, type SystemAnchor } from '../lib/comment-anchors.ts';
@@ -62,6 +62,10 @@ export const systemComments = createComments<CommentTarget>({
   // A row of the "All comments" panel: the item comes into view, and the card opens at its pin.
   reveal(target) {
     showItem(target.anchor);
+    // An item that no longer has a pin needs the fallback card, which is
+    // hidden while the list is open.
+    const comments = useComments.getState();
+    if (comments.listOpen && !pinPointOf(target.anchor)) comments.setListOpen(false);
   },
   canComment: () => maybeSession()?.viewer.role !== 'viewer',
   onModeChange(on) {

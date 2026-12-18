@@ -4208,15 +4208,14 @@ describe('design-system comment marks', { skip: skipFor('design-system') || (bro
     await closeCard();
     // The token taken out: its thread opens with the picture as it was posted, and says so.
     editTokens(tokens => ({ ...tokens, color: { ...tokens.color, tokens: tokens.color.tokens.filter(t => t.name !== 'accent') } }));
-    assert.ok(await p.waitFor(`!document.querySelector('#ds-token-accent')`, 10000), 'the token is still on the page');
+    // Wait for the overlay to catch up with the row removal. Preview frames
+    // never contain this row, and its old pin can outlive it by one frame.
+    assert.ok(await inEditor(p, `!!document.querySelector('#ds-token-bone') && !document.querySelector('#ds-token-accent') && !${pin(boxThread.n)}`, 10000), 'the token or its pin is still on the page');
     await setComments(true);
-    if (await p.evaluate(`!!${pin(boxThread.n)}`)) await click(pin(boxThread.n));
-    else {
-      await openList();
-      const row = `[...(${panel}?.querySelectorAll('article') ?? [])].find(el => el.textContent.includes('Round the accent'))`;
-      assert.ok(await p.waitFor(row, 6000), 'the thread is not in the list');
-      await p.evaluate(`${row}.click(); 1`);
-    }
+    await openList();
+    const row = `[...(${panel}?.querySelectorAll('article') ?? [])].find(el => el.textContent.includes('Round the accent'))`;
+    assert.ok(await p.waitFor(row, 6000), 'the thread is not in the list');
+    await p.evaluate(`${row}.click(); 1`);
     assert.ok(await p.waitFor(`${deep('[data-annotation-picture] img')}.length >= 1`, 6000), 'no picture for the thread whose token is gone');
     await shot('fallback-picture-light');
     await dark('fallback-picture-dark');

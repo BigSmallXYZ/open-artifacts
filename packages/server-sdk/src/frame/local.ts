@@ -358,13 +358,15 @@ export function localFrameEnv(root: string, ctx: SiteContext, options: LocalFram
       } catch (error) {
         log(`watch: ${(error as Error)?.message ?? error}`);
       }
-      // A directory watch can miss the rename that replaces a page's capability
-      // declaration. Recheck that file even when the page sends no new request.
+      // The directory watcher can miss a page's first write or a rename
+      // replacing its declaration. Neither needs another request from the page.
       if (page) {
-        const marker = join(root, MARKER_FILE);
-        const changed = () => on.artifact(MARKER_FILE);
-        watchFile(marker, { persistent: false, interval: 500 }, changed);
-        watchers.push({ close: () => unwatchFile(marker, changed) });
+        for (const name of [MARKER_FILE, 'index.html']) {
+          const file = join(root, name);
+          const changed = () => on.artifact(name);
+          watchFile(file, { persistent: false, interval: 500 }, changed);
+          watchers.push({ close: () => unwatchFile(file, changed) });
+        }
       }
       // The type folder: a page type serves neither index.html nor artifact-type/ (its pages are the artifacts' own).
       if (!page) {

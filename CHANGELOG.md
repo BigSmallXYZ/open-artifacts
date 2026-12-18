@@ -26,7 +26,8 @@ Capture a previously approved version, choose a default design system, and read 
 ### Fixed
 
 - Shared MCP bridges use the session and workspace of each call. When several conversations match, feedback stays available for handover instead of going to the wrong session ([#194](https://github.com/openartifactsai/open-artifacts/issues/194)).
-- Open pages reload when a capability declaration changes even if the folder watcher misses the update.
+- A design system comment still opens with its saved picture after the item it marked is removed.
+- Local pages pick up their first HTML file and changes to capability declarations even when the folder watcher misses the update.
 - Local editors pick up external edits even when the file watcher misses a change. Stopping the local server no longer waits on unresponsive WebSocket clients.
 - Wide tables scroll independently in read-only docs, and charts keep their width on phones.
 - Hardened file serving so uploaded and stored files cannot run with the site's privileges.
