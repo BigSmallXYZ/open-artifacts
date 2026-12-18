@@ -47,11 +47,29 @@ export interface PageCommentDecision {
 }
 export type PageCommentListener = (payload: PageCommentSend) => void | PageCommentDecision | Promise<void | PageCommentDecision>;
 
+export interface PageAnchorDraft {
+  id: string;
+  anchor: string;
+  /** False while the author has set this draft aside. */
+  open: boolean;
+}
+
+export interface PageAnchorGroup {
+  group: true;
+  /** The threads and drafts at this spot that the page knows about. */
+  ids: string[];
+  whole?: true;
+}
+
 export interface FrameAnchorCallbacks {
   pinsOutsideMode?: boolean;
   mode?(on: boolean): void;
   threads?(pins: PageThreadPin[]): void;
-  reveal?(threadId: string): void;
+  /** Current drafts at string anchors, without their text. */
+  drafts?(drafts: PageAnchorDraft[]): void;
+  /** Thread ids after a comment or reply is saved through this view. */
+  posted?(threadIds: string[]): void;
+  reveal?(id: string, group?: PageAnchorGroup): void;
   composing?(open: boolean | null): void;
   move?(threadId: string, documentPoint: PagePoint): PageAnchorMove | null | void | Promise<PageAnchorMove | null | void>;
 }
@@ -63,7 +81,8 @@ export interface PageAnchorMove {
 
 export interface PageAnchorController {
   compose(anchor: unknown, at?: PinPosition, options?: { label?: string; detail?: string; area?: boolean }): Promise<Opened>;
-  open(threadId: string, at?: PinPosition): Promise<Opened>;
+  /** Open a thread or resume one of the drafts reported to this controller. */
+  open(id: string, at?: PinPosition): Promise<Opened>;
   placed(positions: Readonly<Record<string, PinPosition>>): void;
   domAnchor(element: Element, event?: MouseEvent): PageElementAnchor;
   exitMode(): void;

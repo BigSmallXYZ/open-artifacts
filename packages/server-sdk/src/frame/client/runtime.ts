@@ -18,7 +18,7 @@
  */
 
 import type { CommentPlace } from '@openartifactsai/protocol';
-import type { FrameComments, FrameAnchorCallbacks, PageElementAnchor, PagePoint, PageThreadPin, PageCommentListener, PageCommentSend, PageCommentThread, PageAnchorController } from '../page-comments.ts';
+import type { FrameComments, FrameAnchorCallbacks, PageAnchorDraft, PageElementAnchor, PagePoint, PageThreadPin, PageCommentListener, PageCommentSend, PageCommentThread, PageAnchorController } from '../page-comments.ts';
 import type {
   FrameServices, PageArtifactInfo, PageFileWrite, PagePermissionState, PagePerson,
   PageRoom, PageRoomMessageListener, PageRoomPeer, PageRoomSender, PageSendStatus,
@@ -228,7 +228,8 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
   const connHandlers = new Set<(connected: boolean) => void>();
   const wants = new Map<string, (grant: Record<string, unknown>) => void>();
   const sampleRoutes = new Map<string, (message: Record<string, unknown>) => void>();
-  let anchors: { callbacks: FrameAnchorCallbacks } | null = null;
+  let anchorSerial = 0;
+  let anchors: { callbacks: FrameAnchorCallbacks; registration: number; draftIds: Set<string> } | null = null;
   let commentsMode = false;
 
   window.addEventListener('message', (ev: MessageEvent<unknown>) => {
@@ -871,9 +872,25 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     }
     return parts.join(' > ');
   }
-  function anchorFor(el: Element | null, ev?: MouseEvent): PageElementAnchor {
+  /** Use the same content box when recording a click and projecting it back into the viewport. */
+  function anchorBounds(el: Element) {
+    const box = el.getBoundingClientRect();
+    if (el !== document.body && el !== document.documentElement) return box;
+    const separate = document.scrollingElement !== el;
+    const padding = getComputedStyle(el).getPropertyValue('--open-artifacts-comment-tail').trim();
+    const tail = /^\d+(?:\.\d+)?px$/.test(padding) ? parseFloat(padding) : 0;
+    const across = el.scrollWidth - el.clientWidth > 1;
+    const down = el.scrollHeight - el.clientHeight > 1;
+    return {
+      left: separate ? box.left - el.scrollLeft : box.left,
+      top: separate ? box.top - el.scrollTop : box.top,
+      width: across ? Math.max(el.scrollWidth, box.width) : box.width,
+      height: Math.max(0, (down ? Math.max(el.scrollHeight, box.height) : box.height) - tail),
+    };
+  }
+  function anchorFor(el: Element | null, ev?: Pick<MouseEvent, 'clientX' | 'clientY'>): PageElementAnchor {
     if (!el || !el.getBoundingClientRect) return { path: '', x: 0.5, y: 0.5 };
-    const r = el.getBoundingClientRect();
+    const r = anchorBounds(el);
     const x = ev && r.width ? (ev.clientX - r.left) / r.width : 0.5;
     const y = ev && r.height ? (ev.clientY - r.top) / r.height : 0.5;
     return { path: cssPath(el), x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
@@ -1052,7 +1069,7 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
       el = null;
     }
     if (!el) return null;
-    const r = el.getBoundingClientRect();
+    const r = anchorBounds(el);
     if (!r.width && !r.height) return null;
     const fx = typeof anchor.x === 'number' && Number.isFinite(anchor.x) ? anchor.x : 0.5;
     const fy = typeof anchor.y === 'number' && Number.isFinite(anchor.y) ? anchor.y : 0.5;
@@ -1069,7 +1086,7 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
       for (const t of shellThreads) map[t.id] = fallbackPoint(t.anchor);
       if (fallbackDraft) map.composer = fallbackPoint(fallbackDraft);
     }
-    post({ __open_artifacts_comments_placed: true, map });
+    post({ __open_artifacts_comments_placed: true, map, registration: anchors?.registration });
   }
   /** A report soon: after the current task (a microtask), or on the next frame (scroll, resize, DOM changes). */
   function queuePlaced(frame = false): void {
@@ -1122,22 +1139,30 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     post({ __open_artifacts_comments_sent: true, ticket, handled: false, reply });
   }
   let fallbackOn = false;
-  /** The editor kit's comment cursor (COMMENT_CURSOR in editor-kit's CommentViews.tsx), spelled out: this script imports nothing. */
-  const COMMENT_CURSOR =
-    'url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2728%27%20height=%2728%27%20viewBox=%270%200%2028%2028%27%3E%3Cpath%20d=%27M%202%2026%20L%202%2014%20A%2012%2012%200%201%201%2014%2026%20Z%27%20fill=%27%23000%27%20stroke=%27%23fff%27%20stroke-width=%272%27/%3E%3C/svg%3E") 2 26, crosshair';
+  let commentColor: unknown;
+  let composing = false;
+  function cursorRules(): string {
+    let cursor = 'crosshair';
+    const rgb = typeof commentColor === 'string' && commentColor.startsWith('#') ? commentColor.slice(1) : '';
+    if (rgb.length === 6 && !/[^a-f0-9]/i.test(rgb)) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><path d="M3 25V13a11 11 0 1 1 11 11H8Z" stroke="white" stroke-width="2" fill="#${rgb}"/></svg>`;
+      cursor = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 3 25, crosshair`;
+    }
+    return `*, *::before, *::after { cursor: ${cursor} !important; }
+      iframe, object, embed, ::part(artifact-frame) { pointer-events: none !important; }`;
+  }
   let cursorStyle: HTMLStyleElement | null = null;
   /** The outline of the element under the pointer while commenting, as in the editors. */
   let hoverBox: HTMLDivElement | null = null;
   let hoverFrame = 0;
-  let hoverEvent: MouseEvent | null = null;
+  let hoverTarget: Element | null = null;
   function fallbackTarget(ev: Event): Element | null {
     const target = ev.target as Node | null;
     return target && target.nodeType === 1 ? (target as Element) : (target && target.parentElement) || null;
   }
   function paintHover(): void {
     hoverFrame = 0;
-    const ev = hoverEvent;
-    const el = ev ? fallbackTarget(ev) : null;
+    const el = hoverTarget;
     if (!el || el === document.documentElement || el === document.body || !el.getBoundingClientRect) {
       if (hoverBox) hoverBox.style.display = 'none';
       return;
@@ -1159,39 +1184,109 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     Object.assign(hoverBox.style, { display: 'block', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
   }
   function fallbackMove(ev: MouseEvent): void {
-    hoverEvent = ev;
+    const target = fallbackTarget(ev);
+    hoverTarget = target?.closest('[data-comment-pass]') ? null : target;
     if (!hoverFrame) hoverFrame = requestAnimationFrame(paintHover);
   }
   function fallbackLeave(): void {
-    hoverEvent = null;
+    hoverTarget = null;
     if (hoverBox) hoverBox.style.display = 'none';
   }
-  function fallbackClick(ev: MouseEvent): void {
-    if (!commentsMode || anchors) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    const el = fallbackTarget(ev);
+  function composeAt(el: Element | null, x: number, y: number): void {
     fallbackLeave();
-    const anchor = anchorFor(el, ev);
-    call<{ opened: boolean }>('comments', 'compose', { anchor, at: { x: ev.clientX, y: ev.clientY }, label: labelFor(el), click: true, ...withPlace(placeOf(el)) })
+    const anchor = anchorFor(el, { clientX: x, clientY: y });
+    call<{ opened: boolean }>('comments', 'compose', { anchor, at: { x, y }, label: labelFor(el), click: true, ...withPlace(placeOf(el)) })
       .then((r) => {
-        fallbackDraft = r && r.opened ? anchor : null;
+        if (!fallbackOn) return;
+        if (r.opened) fallbackDraft = anchor;
         queuePlaced();
       })
       .catch(() => {});
   }
+  function fallbackClick(ev: MouseEvent): void {
+    const el = fallbackTarget(ev);
+    if (!fallbackOn || el?.closest('[data-comment-pass]')) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    composeAt(el, ev.clientX, ev.clientY);
+  }
+
+  // A distinct spelling of zero lets a page take back a stop by setting its own tabIndex, even to zero.
+  const temporaryTab = '+0';
+  const commentStops = new Set<Element>();
+  const skipTab = [
+    '[aria-hidden="true"]', '[inert]', '[hidden]', '[data-uncommentable]', '[data-comment-pass]',
+    'button,input,select,textarea,summary,label,a[href],[contenteditable]:not([contenteditable="false" i])',
+    ...'button link switch application checkbox radio radiogroup textbox searchbox combobox grid listbox menu menubar slider spinbutton tab tablist toolbar tree treegrid'
+      .split(' ').map(role => `[role="${role}"]`),
+  ].join(',');
+  const blocks = 'h1,h2,h3,h4,h5,h6,p,pre';
+  function clearCommentStops(): void {
+    for (const el of commentStops) {
+      if (el.getAttribute('tabindex') === temporaryTab) el.removeAttribute('tabindex');
+    }
+    commentStops.clear();
+  }
+  function canTabTo(el: Element): boolean {
+    if (el.hasAttribute('tabindex') || el.closest(skipTab) || el.parentElement?.closest(`${blocks},svg`)) return false;
+    if (el.matches('img[alt=""]')) return false;
+    if (el.matches('svg') && !el.matches('[role="img"],[aria-label],[aria-labelledby]') && !el.querySelector('title,text')) return false;
+    const row = el.matches('tr') && !el.querySelector(`table,ul,ol,${blocks}`);
+    if (!row && !el.matches(`img,svg,canvas,${blocks}`) && !Array.from(el.childNodes).some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())) return false;
+    const box = el.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2) return false;
+    if (el.checkVisibility) return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+    const style = getComputedStyle(el);
+    return style.visibility === 'visible' && style.opacity !== '0';
+  }
+  function tabThroughContent(): void {
+    clearCommentStops();
+    const scope = document.querySelector('dialog:modal') ?? document.body;
+    if (!scope) return;
+    const targets = scope.querySelectorAll(`${blocks},blockquote,article,section,div,span,li,figcaption,td,th,tr,canvas,img,svg`);
+    const visible = Array.from(targets).filter(canTabTo);
+    for (const el of visible) {
+      el.setAttribute('tabindex', temporaryTab);
+      commentStops.add(el);
+    }
+  }
+  function commentKey(ev: KeyboardEvent): void {
+    if (composing || ev.isComposing || ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (ev.key === 'Tab') return tabThroughContent();
+    const el = document.activeElement;
+    if (ev.key !== 'Enter' || ev.shiftKey || !el || !commentStops.has(el) || el.getAttribute('tabindex') !== temporaryTab || el.closest(skipTab)) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    if (ev.repeat) return;
+    const r = el.getBoundingClientRect();
+    if (r.top >= innerHeight || r.left >= innerWidth || r.bottom <= 0 || r.right <= 0) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    const box = el.getBoundingClientRect();
+    const middle = (start: number, end: number, limit: number) => (Math.max(start, 0) + Math.min(end, limit)) / 2;
+    composeAt(el, middle(box.left, box.right, innerWidth), middle(box.top, box.bottom, innerHeight));
+  }
+  function commentFocus(ev: FocusEvent): void {
+    const el = fallbackTarget(ev);
+    if (!el || !commentStops.has(el)) return;
+    if (ev.type === 'focusout') return fallbackLeave();
+    hoverTarget = el;
+    if (!hoverFrame) hoverFrame = requestAnimationFrame(paintHover);
+  }
   function setFallback(on: boolean): void {
-    if (on === fallbackOn) return;
+    if (on === fallbackOn) {
+      if (cursorStyle) cursorStyle.textContent = cursorRules();
+      return;
+    }
     fallbackOn = on;
     if (on) {
       document.addEventListener('click', fallbackClick, true);
       document.addEventListener('mousemove', fallbackMove, true);
       document.addEventListener('mouseleave', fallbackLeave);
       document.addEventListener('scroll', fallbackLeave, true);
-      document.documentElement.style.cursor = COMMENT_CURSOR;
-      // Elements with a cursor of their own too (a page whose CSP refuses this sheet keeps theirs).
+      window.addEventListener('keydown', commentKey, true);
+      document.addEventListener('focusin', commentFocus);
+      document.addEventListener('focusout', commentFocus);
       cursorStyle = document.createElement('style');
-      cursorStyle.textContent = `*, *::before, *::after { cursor: ${COMMENT_CURSOR} !important; }`;
+      cursorStyle.textContent = cursorRules();
       document.head.append(cursorStyle);
       watchLayout(true);
       queuePlaced();
@@ -1200,7 +1295,10 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
       document.removeEventListener('mousemove', fallbackMove, true);
       document.removeEventListener('mouseleave', fallbackLeave);
       document.removeEventListener('scroll', fallbackLeave, true);
-      document.documentElement.style.cursor = '';
+      window.removeEventListener('keydown', commentKey, true);
+      document.removeEventListener('focusin', commentFocus);
+      document.removeEventListener('focusout', commentFocus);
+      clearCommentStops();
       cursorStyle?.remove();
       cursorStyle = null;
       fallbackLeave();
@@ -1210,23 +1308,56 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
   }
 
   function onCommentsEvent(d: Record<string, unknown>): void {
-    const cb = anchors && anchors.callbacks;
+    const current = anchors;
+    if (d.registration !== undefined && current?.registration !== d.registration) return;
+    const cb = current && current.callbacks;
     if (d.op === 'mode') {
       commentsMode = !!d.on;
+      commentColor = d.color;
+      if (!commentsMode) {
+        composing = false;
+        current?.draftIds.clear();
+      }
       if (cb && typeof cb.mode === 'function') safely(() => cb.mode?.(commentsMode));
       else if (!anchors) setFallback(commentsMode);
       if (commentsMode) queuePlaced();
     } else if (d.op === 'threads') {
       const rows: unknown[] = Array.isArray(d.threads) ? d.threads : [];
-      shellThreads = rows.filter(isRecord).map(t => ({ id: String(t.id), anchor: t.anchor, resolved: !!t.resolved, active: !!t.active }));
-      if (cb && typeof cb.threads === 'function') safely(() => cb.threads?.(shellThreads.map((t) => ({ ...t }))));
+      shellThreads = [];
+      for (const row of rows) {
+        if (!isRecord(row) || typeof row.id !== 'string' || !row.id || row.id.length > 256) continue;
+        shellThreads.push({ id: row.id, anchor: row.anchor, resolved: row.resolved === true, active: row.active === true });
+      }
+      if (cb?.threads) safely(() => cb.threads?.(clone(shellThreads)));
       queuePlaced();
+    } else if (d.op === 'drafts' && current && cb?.drafts && Array.isArray(d.drafts)) {
+      const next: PageAnchorDraft[] = [];
+      current.draftIds.clear();
+      for (const item of d.drafts) {
+        if (!isRecord(item) || typeof item.id !== 'string' || !item.id || typeof item.anchor !== 'string') continue;
+        current.draftIds.add(item.id);
+        next.push({ id: item.id, anchor: item.anchor, open: item.open === true });
+      }
+      safely(() => cb.drafts?.(next));
+    } else if (d.op === 'posted' && cb?.posted && Array.isArray(d.ids)) {
+      const saved = d.ids.filter((id): id is string => typeof id === 'string' && id.length > 0);
+      if (saved.length) safely(() => cb.posted?.(saved));
     } else if (d.op === 'reveal') {
+      if (!current) return revealFallback(d.id);
       const id = d.id;
-      if (cb && typeof cb.reveal === 'function' && typeof id === 'string') safely(() => cb.reveal?.(id));
-      else if (!anchors) revealFallback(d.id);
+      if (!cb?.reveal || typeof id !== 'string') return;
+      const known = new Set(current.draftIds);
+      for (const pin of shellThreads) known.add(pin.id);
+      if (!known.has(id)) return;
+      if (d.group !== true) return safely(() => cb.reveal?.(id));
+      const ids = Array.isArray(d.ids) ? d.ids.filter((key): key is string => typeof key === 'string' && known.has(key)) : [];
+      safely(() => cb.reveal?.(id, { group: true, ids: ids.length ? ids : [id], ...(d.whole === true ? { whole: true } : {}) }));
     } else if (d.op === 'composing') {
-      if (d.state === false) fallbackDraft = null;
+      composing = d.state === true;
+      if (composing) {
+        clearCommentStops();
+        fallbackLeave();
+      } else if (d.state === false) fallbackDraft = null;
       const state = typeof d.state === 'boolean' ? d.state : null;
       if (cb && typeof cb.composing === 'function') safely(() => cb.composing?.(state));
     } else if (d.op === 'move') {
@@ -1284,7 +1415,7 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
   const comments: FrameComments = {
     openComposer: (opts) => {
       const el: Element | null = (opts && opts.element) || null;
-      const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      const r = el ? anchorBounds(el) : null;
       return call<{ opened: boolean }>('comments', 'compose', {
         anchor: el ? anchorFor(el) : { path: '', x: 0.5, y: 0.5 },
         at: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null,
@@ -1308,19 +1439,34 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
       return () => sendListeners.delete(fn);
     },
     customAnchors: (callbacks) => {
-      const mine = { callbacks: callbacks || {} };
+      for (const prop of ['drafts', 'posted'] as const) {
+        if (callbacks?.[prop] !== undefined && typeof callbacks[prop] !== 'function') {
+          return Promise.reject(new TypeError(`customAnchors: ${prop} must be a function.`));
+        }
+      }
+      const mine = { callbacks: callbacks ?? {}, registration: ++anchorSerial, draftIds: new Set<string>() };
+      const detach = (): void => {
+        if (anchors !== mine) return;
+        anchors = null;
+        mine.draftIds.clear();
+        placedDoc = null;
+        setFallback(commentsMode);
+      };
       anchors = mine;
       placedDoc = null;
       setFallback(false);
       const ctl: PageAnchorController = {
         // While registered, compose is the viewer's click (the shell turns comment mode on, or closes what is open).
         compose: (anchor, at, opts) => {
+          if (anchors !== mine) return Promise.resolve({ opened: false });
           const o = opts || {};
           const point = viewportPoint(at);
           const el = typeof Element !== 'undefined' && at instanceof Element ? at : elementAt(point);
           return call<{ opened: boolean }>('comments', 'compose', { anchor: clone(anchor), at: point, label: o.label, detail: o.detail, area: !!o.area, click: true, ...withPlace(el ? placeOf(el) : undefined) });
         },
-        open: (id, at) => call('comments', 'open', { id, at: viewportPoint(at) }),
+        open: (id, at) => anchors === mine
+          ? call('comments', 'open', { id, at: viewportPoint(at), registration: mine.registration })
+          : Promise.resolve({ opened: false }),
         // Kept in document points: reported now, and again on every scroll and resize.
         placed: (map) => {
           if (anchors !== mine) return;
@@ -1333,19 +1479,27 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
           queuePlaced();
         },
         domAnchor: (el: Element, ev?: MouseEvent) => anchorFor(el, ev),
-        exitMode: () => void call('comments', 'mode', { on: false }).catch(() => {}),
+        exitMode: () => {
+          if (anchors === mine) void call('comments', 'mode', { on: false }).catch(() => {});
+        },
         release: () => {
-          if (anchors === mine) {
-            anchors = null;
-            placedDoc = null;
-            // Click-to-comment works again.
-            setFallback(commentsMode);
-          }
-          call('comments', 'custom', { on: false }).catch(() => {});
+          if (anchors !== mine) return;
+          detach();
+          void call('comments', 'custom', { on: false, registration: mine.registration }).catch(() => {});
         },
         areas: undefined,
       };
-      return call('comments', 'custom', { on: true, pins: callbacks && callbacks.pinsOutsideMode === true, move: !!callbacks && typeof callbacks.move === 'function' }).then(() => ctl);
+      return call('comments', 'custom', {
+        on: true,
+        registration: mine.registration,
+        pins: callbacks?.pinsOutsideMode === true,
+        move: typeof callbacks?.move === 'function',
+        drafts: typeof callbacks?.drafts === 'function',
+        posted: typeof callbacks?.posted === 'function',
+      }).then(() => ctl, (error: unknown) => {
+        detach();
+        throw error;
+      });
     },
   };
 

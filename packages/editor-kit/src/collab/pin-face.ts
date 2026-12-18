@@ -4,7 +4,7 @@
  * `CommentPins` draws them, and lays them out (stacks, edge tabs, cards) by these widths.
  */
 
-import type { CommentThread } from '@openartifactsai/runtime';
+import type { CommentAuthor, CommentThread } from '@openartifactsai/runtime';
 import { inkOnPeerColor, peerColorFromId } from './peer-colors.ts';
 
 /** A pin's height and width, its white rim included. */
@@ -51,6 +51,56 @@ export function pinWidth(n: number | undefined): number {
 
 /** The thread's number, when the host gave it one. */
 export const threadNumber = (thread: Pick<CommentThread, 'n'>): number | undefined => (typeof thread.n === 'number' && thread.n > 0 ? thread.n : undefined);
+
+export type CommentActivity = 'queued' | 'working';
+
+export function commentActivity(thread: CommentThread): CommentActivity | undefined {
+  if (thread.status !== 'open') return;
+  switch (thread.agent?.status) {
+    case 'pending': return 'queued';
+    case 'delivered': return 'working';
+  }
+}
+
+/** The drawing surface gets one author kind per message, without names or account identifiers. */
+export interface CommentSummary {
+  messageCount: number;
+  authors: { id: null; kind: CommentAuthor['kind'] }[];
+  unread: boolean;
+  agent?: { state: CommentActivity };
+}
+
+export function commentSummary(thread: CommentThread): CommentSummary {
+  const state = commentActivity(thread);
+  return {
+    messageCount: thread.messages.length,
+    authors: thread.messages.map(({ author }) => ({ id: null, kind: author.kind })),
+    unread: false,
+    ...(state ? { agent: { state } } : {}),
+  };
+}
+
+export interface PinLayout {
+  people: CommentAuthor[];
+  more: number;
+  body: number;
+  width: number;
+}
+
+/** Keep speakers in order of first appearance. The agent may change its display name between turns. */
+export function pinLayout(thread: CommentThread): PinLayout {
+  const names = new Set<string>();
+  const people: CommentAuthor[] = [];
+  for (const { author } of thread.messages) {
+    const key = author.kind === 'agent' ? 'agent' : `person:${author.name.trim().normalize()}`;
+    if (names.has(key)) continue;
+    names.add(key);
+    if (people.length < 3) people.push(author);
+  }
+  if (names.size > 3) people.pop();
+  const extra = Math.max(0, Math.min(names.size, 3) - 1) * 22;
+  return { people, more: names.size - people.length, body: PIN_SIZE + extra, width: pinWidth(threadNumber(thread)) + extra };
+}
 
 /** Who started a thread: its first message's author. */
 export function threadAuthor(thread: CommentThread): { name: string; agent: boolean } {

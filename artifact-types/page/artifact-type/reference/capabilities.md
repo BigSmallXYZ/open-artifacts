@@ -120,10 +120,27 @@ Comment threads are kept in `<root>/comments.json`; the person writes them in th
   If the answer is lost, retry the same call with that key to recover the saved comment. For a known failure,
   retry delivery with just `threadId`.
 - `onSendToAgent(listener)` returns an unsubscribe function. Return `{ handled: true, reply }` to finish the send locally, or `{ reply }` to let it continue to the agent. On an unhandled send, the first valid reply (500 UTF-8 bytes) is kept; the agent gets only the person's comment.
-- `openComposer(…)`, `anchorFor(element, event)`, `customAnchors(…)`: let the page place comments itself. A comment
-  on an `anchorFor` anchor (or the element the composer or a custom pin is on) is stored with that element as its
-  `target` (id or selector, kind, words, box in page pixels), which the agent reads; a page's own anchor object is kept
-  as it is.
+- `openComposer({ element })` opens a comment beside an element. Pass `anchorFor(element)` to `create` to anchor
+  a comment there. The thread records a selector, label and bounds for the agent. Use `data-comment-pass` on controls
+  that must keep handling clicks in comment mode.
+
+#### Placing pins on page content
+
+For a canvas or list with its own coordinates, use `const controller = await comments.customAnchors(callbacks)`.
+The page now handles placement. Keep the latest `threads(pins)` and `drafts(pins)` snapshots. Give
+`controller.placed({ [id]: element })` the **complete** map of positions for both sets whenever the layout changes.
+A position can also be a point in document pixels or `null` for a hidden pin.
+
+- Use `controller.compose(anchor, position, { label })` for a new comment. A nonempty string anchor lets the page
+  track the draft. Each draft has `{ id, anchor, open }`. The id stays the same when the person sets it aside.
+  The text stays in the composer. `controller.open(id)` opens a thread or resumes a draft.
+- `posted(threadIds)` reports saves in this view, including replies. A page that handles a send without saving
+  receives no save notification. Delivery to an agent has its own status.
+- `reveal(id)` asks the page to bring a pin into view. For several pins at the same spot the second argument holds
+  `{ group: true, ids, whole: true }`. Use `ids` to bring them into view together.
+- `controller.domAnchor(element, event)` records a point within an element. If a scroll root has temporary bottom
+  space for a card, set `--open-artifacts-comment-tail` on it to that size in pixels and remove it with the space.
+- Call `controller.release()` when the page no longer manages pins. This restores built-in placement.
 
 ### `sample`: ask a model to write
 

@@ -36,6 +36,7 @@ arguments and [the agent guide](../docs/agent-guide.md) for handling requests ac
 
 On a site, the **Share** setting lets editors send comments to the owner's agent. A Page keeps a saved comment
 if sending fails. An accepted request can still be waiting for the agent to pick it up.
+Numbered pins show a hollow dot while the agent request waits and a filled one once the agent receives it.
 Closing the card on a design canvas after sending leaves that request on its original thread.
 
 Whatever the app, comments also come back in the `messages` of any Open Artifacts tool result, and an agent can

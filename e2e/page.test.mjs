@@ -441,6 +441,8 @@ describe('page comment places', { skip: skip() }, () => {
     assert.match(body, new RegExp(`Comment: #${thread.n} \\(thread ${thread.id}\\)`));
     assert.match(body, /Where: Spring sale \(file index\.html; heading \\"Spring sale\\" \(hero\)\)/);
     assert.match(body, /Target box: x \d+(\.\d)?, y \d+(\.\d)?, w \d+(\.\d)?, h \d+(\.\d)?, in page pixels/);
+    // The inbox can receive the message before the page gets its reply and opens the card.
+    assert.ok(await until(() => inShell(`${deep('[data-comment-card]')}.some(c => c.textContent.includes('#${thread.n}') && c.textContent.includes('Send this one'))`)), 'the sent comment did not open');
     await shot('sent-light');
     await closeCard();
     await setComments(false);
@@ -463,6 +465,21 @@ describe('page comment places', { skip: skip() }, () => {
         thread(9, hero, 'Spring sale', { kind: 'user', name: 'Ana' }, { status: 'resolved', resolvedAt: at }),
       ],
     };
+    const add = (n, name, kind = 'user') => {
+      const row = seeded.threads.find(t => t.n === n);
+      row.messages.push({ id: `reply_${n}_${row.messages.length}`, author: { kind, name }, text: 'Thanks', at });
+    };
+    add(7, 'Bo');
+    add(7, 'Ana');
+    add(128, 'Helper', 'agent');
+    add(128, 'Ana');
+    add(1024, 'Chen');
+    add(1024, 'Bo');
+    add(1024, 'Ana');
+    add(1024, 'Lee');
+    seeded.threads[0].agent = { status: 'pending', sentAt: at };
+    seeded.threads[2].agent = { status: 'delivered', sentAt: at, deliveredAt: at };
+    seeded.threads[3].agent = { status: 'replied', sentAt: at, deliveredAt: at, repliedAt: at };
     await setComments(false);
     fs.writeFileSync(path.join(ctx.root, 'comments.json'), `${JSON.stringify(seeded, null, 2)}\n`);
     const before = await inPage('performance.timeOrigin');
@@ -481,14 +498,183 @@ describe('page comment places', { skip: skip() }, () => {
     // Stacked on one element, apart.
     const [a, b] = [shown.find(p => p.n === '7'), shown.find(p => p.n === '128')];
     assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 8, `stacked pins overlap: ${JSON.stringify([a, b])}`);
+    const faces = await inShell(`${deep('[data-comment-pin]')}.map(p => ({
+      id: p.dataset.commentNumber, width: p.getBoundingClientRect().width,
+      more: p.querySelector('[data-comment-more]')?.textContent,
+      label: p.getAttribute('aria-label'), activity: p.dataset.commentActivity
+    }))`);
+    const face = id => faces.find(f => f.id === id);
+    assert.equal(face('7').width, 58);
+    assert.equal(face('7').activity, 'queued');
+    assert.match(face('7').label, /queued for the agent/);
+    const ring = await inShell(`(() => {
+      const style = getComputedStyle(${deep('[data-comment-activity=queued] [data-comment-status]')}[0]);
+      return { stroke: style.borderTopWidth, color: style.borderTopColor, fill: style.backgroundColor };
+    })()`);
+    assert.equal(ring.stroke, '2px');
+    assert.notEqual(ring.color, ring.fill);
+    assert.equal(face('128').width, 80);
+    assert.equal(face('128').activity, 'working');
+    assert.match(face('128').label, /the agent is working/);
+    assert.equal(face('1024').more, '+2');
+    assert.equal(face('1024').activity, undefined);
+    assert.ok(b.x >= a.x + a.w, 'stacking takes the participants and badge into account');
     // What the inner shell shows is final (the reload's cover gone) before the picture.
     assert.ok(await until(() => inShell("document.documentElement.dataset.openArtifactsShell === 'revealed' && !document.querySelector('[aria-busy=true]')"), 8000), 'the inner shell did not settle');
     await sleep(400);
     await shot('seeded-pins-light');
+    await inShell(`(${deep('[data-comment-pin]')}.find(p => p.dataset.commentNumber === '128').click(), 1)`);
+    const card = `${deep('[data-comment-card]')}[0]`;
+    assert.ok(await until(() => inShell(`!!${card}`)));
+    near(await inShell(`${card}.getBoundingClientRect().left`), b.x + b.w + 8, 2, 'card beside the shifted pin');
+    await shot('participants-card');
+    await closeCard();
     await ctx.page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     await sleep(300);
     await shot('seeded-pins-dark');
     await ctx.page.cdp('Emulation.setEmulatedMedia', { features: [] });
+    await setComments(false);
+  });
+
+  it('lets Tab and Enter place a single comment, preserving controls, existing tab stops and page styles', T, async () => {
+    await setComments(false);
+    assert.equal(await inPage(`(() => {
+      scrollTo(0, 0);
+      const entry = document.createElement('div');
+      entry.id = 'entry';
+      entry.innerHTML = '<button>Start</button><p data-comment-pass><span>Pass</span></p><p tabindex="-1">Existing</p><span aria-hidden="true">Decoration</span><div role="toolbar"><p>Tool</p></div>';
+      entry.querySelector('[data-comment-pass]').addEventListener('click', () => { entry.dataset.clicked = 'yes'; });
+      document.querySelector('main').prepend(entry);
+      document.documentElement.style.cursor = 'help';
+      return true;
+    })()`), true);
+    await inShell("document.documentElement.style.setProperty('--accent', '#1364ab')");
+    await setComments(true);
+    assert.match(await inPage('getComputedStyle(document.documentElement).cursor'), /1364ab/i);
+    const pass = await boxOf('#entry [data-comment-pass] span');
+    await ctx.page.click(...await onTab([pass.x + pass.w / 2, pass.y + pass.h / 2]));
+    assert.equal(await inPage("document.getElementById('entry').dataset.clicked"), 'yes');
+    assert.equal(await inShell(`!!${composer}`), false);
+    await inPage("document.querySelector('#entry button').focus()");
+    await ctx.page.press('Tab');
+    assert.ok(await until(() => inPage("document.activeElement.id === 'hero'"), 3000), 'Tab should reach the heading');
+    assert.deepEqual(await inPage(`[...document.querySelectorAll('#entry [tabindex]')].map(el => el.tabIndex)`), [-1]);
+    await inPage("document.querySelector('main > p').tabIndex = 0");
+    await ctx.page.press('Enter', { shift: true });
+    assert.equal(await inShell(`!!${composer}`), false);
+    await ctx.page.press('Enter');
+    assert.ok(await until(() => inShell(`!!${composer} && ${composer} === ${composer}.getRootNode().activeElement`)), 'focus in composer');
+    assert.equal(await inPage("document.getElementById('hero').hasAttribute('tabindex')"), false);
+    await ctx.page.type('Keyboard placement');
+    await ctx.page.press('Enter');
+    const saved = await until(() => threadWith('Keyboard placement'));
+    assert.equal(saved?.location.target.id, 'hero');
+    assert.equal(threads().filter(t => t.messages.some(m => m.text === 'Keyboard placement')).length, 1);
+    assert.ok(await until(() => inShell(`${deep('[data-comment-card]')}.some(c => c.textContent.includes('Keyboard placement'))`)));
+    await closeCard();
+    await setComments(false);
+    assert.ok(await until(() => inPage("getComputedStyle(document.documentElement).cursor === 'help'")));
+    assert.equal(await inPage("document.querySelector('main > p').getAttribute('tabindex')"), '0');
+    await inShell("document.documentElement.style.setProperty('--accent', 'red')");
+    await ctx.page.evaluate("document.querySelector('[data-comments-button] button').click(); 1");
+    assert.ok(await until(() => inPage("getComputedStyle(document.documentElement).cursor === 'crosshair'")));
+    await setComments(false);
+    await inPage(`(document.documentElement.style.removeProperty('cursor'), document.getElementById('entry').remove(), document.querySelector('main > p').removeAttribute('tabindex'), 1)`);
+    await inShell("document.documentElement.style.removeProperty('--accent')");
+  });
+
+  it('reports saved comments, reopens a placed draft and reveals its group without sharing private text', T, async () => {
+    await setComments(true);
+    const start = await inPage(`(async () => {
+      const api = await window.openArtifacts.use('comments');
+      const events = { saved: [], drafts: [], reveals: [], pins: [] };
+      const ctl = await api.customAnchors({
+        drafts(rows) {
+          events.drafts.push(structuredClone(rows));
+          if (rows.length) rows[0].id = 'edited';
+        },
+        posted(ids) { events.saved.push(...ids); },
+        threads(pins) { events.pins = pins; },
+        reveal(...args) { events.reveals.push(args); },
+      });
+      const { threadId } = await api.create({ anchor: 'item-1', label: 'Product', text: 'Check the label' });
+      await api.reply(threadId, 'Check the price too');
+      window.testPins = { api, ctl, events, threadId };
+      return threadId;
+    })()`);
+    assert.equal(typeof start, 'string');
+    assert.ok(await until(() => inPage("testPins.events.pins.some(p => p.id === testPins.threadId) && testPins.events.saved.length === 2")));
+    assert.deepEqual(await inPage('testPins.events.saved'), [start, start]);
+    assert.equal(await inPage("testPins.ctl.compose('item-2', { x: 280, y: 200 }, { label: 'Price' }).then(r => r.opened)"), true);
+    const latest = 'testPins.events.drafts.at(-1)';
+    assert.ok(await until(() => inPage(`${latest}?.[0]?.open`)));
+    const [draft] = await inPage(latest);
+    assert.deepEqual(draft, { id: draft.id, anchor: 'item-2', open: true });
+    assert.ok(await until(() => inShell(`!!${composer} && ${composer} === ${composer}.getRootNode().activeElement`)));
+    await ctx.page.type('A private draft');
+    await inPage(`(() => {
+      const { ctl, events, threadId } = testPins;
+      const id = events.drafts.at(-1)[0].id;
+      ctl.placed({ [threadId]: { x: 180, y: 210 }, [id]: { x: 190, y: 212 } });
+    })()`);
+    const arranged = () => inShell(`(() => {
+      const pencil = ${deep('[data-comment-draft]')}[0]?.getBoundingClientRect();
+      const card = ${deep('[data-comment-card]')}[0]?.getBoundingClientRect();
+      const badge = ${deep('[data-comment-pin-badge]')}.find(el => el.closest('[data-comment-pin]')?.dataset.commentPin === ${JSON.stringify(start)})?.getBoundingClientRect();
+      return !!(pencil && card && badge && Math.abs(pencil.top - 172) < 2 && pencil.left > badge.right && Math.abs(card.left - pencil.right - 6) < 2);
+    })()`);
+    assert.ok(await until(arranged), 'the pencil clears the badge and the composer follows it');
+    assert.equal(await inPage('testPins.ctl.open(testPins.threadId).then(r => r.opened)'), true);
+    assert.ok(await until(() => inPage(`${latest}?.[0]?.open === false`)), 'draft was set aside');
+    assert.deepEqual(await inPage(latest), [{ ...draft, open: false }]);
+    assert.equal(await inPage(`testPins.ctl.open(${JSON.stringify(draft.id)}).then(r => r.opened)`), true);
+    assert.ok(await until(() => inPage('testPins.events.reveals.length > 0')));
+    assert.deepEqual(await inPage('testPins.events.reveals.at(-1)'), [draft.id, { group: true, ids: [draft.id, start], whole: true }]);
+    assert.ok(await until(() => inShell(`${composer}?.value === 'A private draft' && ${composer} === ${composer}.getRootNode().activeElement`)));
+    assert.equal(await inPage("JSON.stringify(testPins.events).includes('A private draft')"), false);
+    assert.ok(await until(arranged), 'resuming keeps the badge visible');
+    await shot('resumed-draft');
+    await ctx.page.press('Enter');
+    const saved = await until(() => threadWith('A private draft'));
+    assert.ok(saved);
+    assert.ok(await until(() => inPage(`${latest}.length === 0 && testPins.events.saved.length === 3`)));
+    assert.deepEqual(await inPage('testPins.events.saved'), [start, start, saved.id]);
+    assert.equal(await inPage(`testPins.ctl.open(${JSON.stringify(draft.id)}).then(r => r.opened)`), false);
+    await inPage('testPins.ctl.release()');
+    assert.ok(await until(() => inPage("getComputedStyle(document.documentElement).cursor.includes('svg')")));
+    await setComments(false);
+  });
+
+  it('keeps a pin on a scrolling body in place when the temporary space below it goes away', T, async () => {
+    await setComments(true);
+    const result = await inPage(`(async () => {
+      const root = document.documentElement;
+      const body = document.body;
+      window.scrollTo(0, 0);
+      root.style.overflow = 'hidden';
+      body.style.cssText = 'height:320px;overflow:auto;padding-bottom:96px;--open-artifacts-comment-tail:96px';
+      body.scrollTop = 180;
+      const api = await window.openArtifacts.use('comments');
+      const ctl = await api.customAnchors({});
+      const anchor = ctl.domAnchor(body, new MouseEvent('click', { clientX: 630, clientY: 215 }));
+      ctl.release();
+      const { threadId } = await api.create({ anchor, text: 'Follow the content' });
+      return { id: threadId, y: anchor.y, expected: (body.scrollTop + 215) / (body.scrollHeight - 96) };
+    })()`);
+    assert.ok(result);
+    near(result.y, result.expected, 0.001, 'body fraction');
+    const follows = y => until(async () => {
+      const point = await inShell(`(() => {
+        const pin = ${deep('[data-comment-pin]')}.find(b => b.dataset.commentPin === ${JSON.stringify(result.id)});
+        const box = pin?.getBoundingClientRect();
+        return box && [box.x, box.bottom + 4];
+      })()`);
+      return point && Math.abs(point[0] - 630) < 2 && Math.abs(point[1] - y) < 2;
+    });
+    assert.ok(await follows(215));
+    await inPage(`(document.body.style.removeProperty('--open-artifacts-comment-tail'), document.body.style.removeProperty('padding-bottom'), document.body.scrollTop += 70)`);
+    assert.ok(await follows(145), 'only scrolling should move the pin');
+    await inPage(`(document.body.removeAttribute('style'), document.documentElement.style.removeProperty('overflow'), 1)`);
     await setComments(false);
   });
 });

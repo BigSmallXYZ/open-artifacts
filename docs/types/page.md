@@ -169,6 +169,17 @@ sale" (hero))` and `Target box: x 24, y 120, w 166, h 42, in page pixels`, and `
 and `space` with the thread. A comment the page places itself with `anchorFor(element)` says the same; one on the page's
 own anchor (`customAnchors`) names the element under its pin. Moving a pin takes the new place with it.
 
+In comment mode, press **Tab** to reach text or an image and **Enter** to write a comment there. **Shift+Tab**
+moves back. Controls and fields keep their keyboard behavior. The page keeps any tab stops you set yourself.
+
+A pin shows the first people to join the discussion. With four or more participants, you see two avatars and the
+number of other participants, such as `+2`. The thread keeps its `#12` badge. A hollow dot means the comment is queued
+for the agent. A filled dot means the agent has received it. The status clears after a reply or resolution.
+
+If your page places its own pins with `customAnchors`, it can track drafts on string anchors by id without reading
+their text. Use `open(id)` to resume one. The `posted` callback reports saved thread ids and `reveal` can ask the
+page to show several overlapping pins together.
+
 A page offers no mark tools (pen, shapes, text): the Comment button stays "Comment". The page runs in a frame of its
 own, so marks drawn above it would trail the page while it scrolls, and only the page itself could take their picture.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { CommentThread } from '@openartifactsai/runtime';
-import { authorColors, pinBadgeColors, PIN_BADGE_INK, PIN_BADGE_RESOLVED, AGENT_PIN_COLOR, AGENT_PIN_INK, pinBadgeText, pinBadgeWidth, pinBox, pinColors, pinTooltip, pinWidth, PIN_BADGE_HEIGHT, PIN_BADGE_LEFT, PIN_SIZE, PIN_STACK_GAP, threadNumber } from '../src/collab/pin-face.ts';
+import { authorColors, commentActivity, commentSummary, pinLayout, pinBadgeColors, PIN_BADGE_INK, PIN_BADGE_RESOLVED, AGENT_PIN_COLOR, AGENT_PIN_INK, pinBadgeText, pinBadgeWidth, pinBox, pinColors, pinTooltip, pinWidth, PIN_BADGE_HEIGHT, PIN_BADGE_LEFT, PIN_SIZE, PIN_STACK_GAP, threadNumber } from '../src/collab/pin-face.ts';
 import { inkOnPeerColor, PEER_COLOR_PALETTE, peerColorFromId } from '../src/collab/peer-colors.ts';
 import { stackPins } from '../src/collab/pin-stack.ts';
 import { pinsUnderBars } from '../src/collab/pins.ts';
@@ -15,6 +15,39 @@ const thread = (n: number | undefined, author: { kind: 'person' | 'agent'; name:
     ...(n !== undefined ? { n } : {}),
     messages: [{ id: 'm1', author, text, at: '2026-12-01T00:00:00Z' }],
   }) as unknown as CommentThread;
+
+describe('speakers and delivery', () => {
+  const start = thread(12, { kind: 'person', name: 'Ada' });
+  const people = [start.messages[0]!.author, { kind: 'agent', name: 'Bot' }, { kind: 'person', name: 'Ada ' },
+    { kind: 'agent', name: 'Helper' }, { kind: 'person', name: 'Lin' }, { kind: 'person', name: 'Sue' }, { kind: 'person', name: 'Joe' }] as const;
+  const withMessages = (count: number): CommentThread => ({
+    ...start,
+    messages: people.slice(0, count).map((author, i) => ({ ...start.messages[0]!, id: String(i), author })),
+  });
+
+  it('sizes the bubble independently of the badge, counting each person and the agent once', () => {
+    assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(n => pinLayout(withMessages(n)).body), [36, 36, 58, 58, 58, 80, 80, 80]);
+    assert.deepEqual(pinLayout(withMessages(5)).people, [people[0], people[1], people[4]]);
+    assert.deepEqual(pinLayout(withMessages(7)), { people: [people[0], people[1]], more: 3, body: 80, width: pinWidth(12) + 44 });
+    const plain = withMessages(2);
+    delete plain.n;
+    assert.equal(pinLayout(plain).width, 58);
+  });
+
+  it('gives the surface counts and roles without identifying the writers', () => {
+    const current = withMessages(3);
+    current.agent = { status: 'pending' };
+    assert.deepEqual(commentSummary(current), {
+      authors: [{ id: null, kind: 'person' }, { id: null, kind: 'agent' }, { id: null, kind: 'person' }],
+      messageCount: 3, unread: false, agent: { state: 'queued' },
+    });
+    current.agent.status = 'delivered';
+    assert.equal(commentActivity(current), 'working');
+    assert.equal(commentActivity({ ...current, status: 'resolved' }), undefined);
+    current.agent.status = 'replied';
+    assert.equal('agent' in commentSummary(current), false);
+  });
+});
 
 describe('numbered pins', () => {
   it('hang the number badge off the bottom-right corner, growing right from where a one-digit badge starts', () => {

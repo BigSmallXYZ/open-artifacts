@@ -363,6 +363,69 @@ describe('window.claude', () => {
     assert.ok(asking.asked.at(-1)! < 10_000, 'a page waiting on a capability is not kept waiting longer');
   });
 
+  it('keeps draft and group ids local to a custom comment controller', async () => {
+    type Message = Record<string, unknown>;
+    let dispatch: (event: Message) => void;
+    const calls: Message[] = [];
+    const receive = (data: Message) => dispatch({ source: parent, origin: 'http://127.0.0.1:1', data });
+    const parent = { postMessage(data: Message) {
+      if (!data.__frame_cap) return;
+      if (Array.isArray(data.args)) calls.push(data.args[0]);
+      queueMicrotask(() => receive({ __frame_cap_r: true, id: data.id, result: {} }));
+    } };
+    const win = run(w => {
+      w.parent = parent;
+      w.addEventListener = (name: string, fn: typeof dispatch) => { if (name === 'message') dispatch = fn; };
+    });
+    receive({ __frame_init: { capabilities: { comments: {} } } });
+    const api: FramePageRuntime = win.openArtifacts;
+    const comments = await api.use('comments');
+    assert.ok(comments);
+    const heard: unknown[] = [];
+    const old = await comments.customAnchors({});
+    const controller = await comments.customAnchors({
+      drafts(rows) {
+        heard.push(structuredClone(rows));
+        if (rows[0]) rows[0].id = 'changed';
+      },
+      posted(ids) { heard.push(structuredClone(ids)); },
+      threads(pins) { if (pins[0]) pins[0].id = 'changed'; },
+      reveal(...args) { heard.push(structuredClone(args)); },
+    });
+    old.release();
+    assert.equal((await old.open('stale')).opened, false);
+    assert.equal(calls.length, 2);
+    const registration = calls[1]!.registration;
+    assert.equal(calls[1]!.drafts, true);
+    assert.equal(calls[1]!.posted, true);
+    const emit = (op: string, fields: Message) => receive({ __open_artifacts_comments: true, op, registration, ...fields });
+    emit('threads', { threads: [null, { id: 'pin', anchor: 'C1' }] });
+    emit('drafts', { drafts: [null, { id: 'bad', anchor: 3 }, { id: 'note', anchor: 'C2', open: true, text: 'private' }] });
+    emit('posted', { ids: ['saved', {}, null] });
+    emit('reveal', { id: 'note', ids: ['pin', 'bad', 'changed', 'note', 1], group: true, whole: true });
+    emit('reveal', { id: 'pin', group: true, ids: ['unknown'] });
+    emit('reveal', { id: 'pin' });
+    emit('reveal', { id: 'changed' });
+    emit('drafts', { drafts: [] });
+    emit('reveal', { id: 'note' });
+    assert.deepEqual(heard, [
+      [{ id: 'note', anchor: 'C2', open: true }], ['saved'],
+      ['note', { group: true, ids: ['pin', 'note'], whole: true }],
+      ['pin', { group: true, ids: ['pin'] }], ['pin'], [],
+    ]);
+    controller.release();
+    controller.release();
+    assert.equal(calls.length, 3);
+    assert.equal(calls[2]!.on, false);
+    let receivedLate = false;
+    const another = await comments.customAnchors({ posted() { receivedLate = true; } });
+    emit('posted', { ids: ['late'] });
+    assert.equal(receivedLate, false);
+    another.release();
+    const untyped = await win.openArtifacts.use('comments');
+    await assert.rejects(untyped.customAnchors({ posted: 1 }), /posted must be a function/);
+  });
+
   it('keeps the first page reply, passes nothing else the page returns, and lets a later listener handle the send', async () => {
     type Packet = Record<string, any>;
     const replies: Packet[] = [];

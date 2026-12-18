@@ -1,4 +1,4 @@
-import { canSendComment, createComments, markToScreen, marksBounds, openMessageCount, type RoleAbilities, type ShellBridge } from '@openartifactsai/editor-kit';
+import { canSendComment, commentSummary, createComments, markToScreen, marksBounds, openMessageCount, type CommentSummary, type RoleAbilities, type ShellBridge } from '@openartifactsai/editor-kit';
 import type { AgentBadge } from '@openartifactsai/editor-kit/react';
 import type { AgentStatus, CommentsCapability, CommentThread } from '@openartifactsai/runtime';
 import { create } from 'zustand';
@@ -27,13 +27,12 @@ export interface CardDisplay {
   expanded?: boolean;
 }
 
-export interface CommentUiEntry {
+export interface CommentUiEntry extends CommentSummary {
   anchor: string;
   resolved: boolean;
   display: CardDisplay | null;
   at?: PagePoint;
   hovered: boolean;
-  messageCount: number;
   size?: { height: number };
 }
 
@@ -227,13 +226,13 @@ export function commentsUiState(): CommentsUiState {
       display: isOpen ? { type: 'card', expanded: thread.id !== preview } : null,
       ...(at === undefined ? {} : { at: { ...at } }),
       hovered: isOpen && hovered,
-      messageCount: thread.messages.length,
+      ...commentSummary(thread),
       ...(isOpen && height !== null ? { size: { height } } : {}),
     };
   }
   if (parked !== null) {
     const at = places[PARKED_DRAFT];
-    comments[PARKED_DRAFT] = { anchor: parked.anchor.anchor, resolved: false, display: null, ...(at === undefined ? {} : { at: { ...at } }), hovered: false, messageCount: 0 };
+    comments[PARKED_DRAFT] = { anchor: parked.anchor.anchor, resolved: false, display: null, ...(at === undefined ? {} : { at: { ...at } }), hovered: false, messageCount: 0, authors: [], unread: false };
   }
   return {
     comments,

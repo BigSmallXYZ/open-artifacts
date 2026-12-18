@@ -467,6 +467,12 @@ The shared comment controller in `editor-kit` records a posted thread even if it
 changes to the draft and selected thread separately from incoming thread updates, so a late save can finish
 without replacing a newer draft. Sending to the agent still uses the posted thread ID.
 
+The shared pin layout measures the participants and the number badge before positioning a stack and its open card.
+Sheets uses a per-message list of author roles with empty identifiers, a message count and the same queued or working
+state as the card. A Page can subscribe to draft positions and save notifications through `customAnchors`. The inner
+shell keeps draft text in its comment store and sends only the id, string anchor and open state. A registration ends
+when its controller is released, another replaces it or the page reloads.
+
 - **Tools** (defined in `packages/protocol/src/tools.ts`, implemented in `packages/daemon/src/tools.ts`):
   - `Artifact`: `quickstart`, `list`, `publish`, `read`, `open`, `call`, `adopt`, `import`, `delete`, `share`. `import`
     (kind `write`, needs `create`) makes a local copy of an artifact shared to the web from its copy link

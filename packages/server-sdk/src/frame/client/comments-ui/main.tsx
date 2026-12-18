@@ -19,6 +19,7 @@
  */
 
 import './styles.css';
+import type { PageAnchorDraft } from '../../page-comments.ts';
 import { StrictMode, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { COMMENT_TEXT_BYTES, COMMENT_TOO_LONG, commentTextBytes, createComments, type CommentsController, type PinPlace } from '@openartifactsai/editor-kit';
@@ -59,6 +60,7 @@ export interface FrameCommentsBridge {
   modeChanged(on: boolean): void;
   /** The composer of a new comment opened or closed. */
   composingChanged(open: boolean): void;
+  draftsChanged(): void;
   /** Asks the page to bring a thread's anchor into view. */
   reveal(id: string): void;
   /** A pin was dragged to a viewport point: the page says what is there and the thread moves. */
@@ -81,6 +83,9 @@ export interface FrameCommentsUi {
   compose(anchor: unknown, at: Point, label?: string, detail?: string, place?: CommentPlace): void;
   /** Opens a thread's card; returns whether it exists. */
   openThread(id: string, at: Point): boolean;
+  /** Addressable drafts, each with a stable id until it is posted or dismissed. */
+  drafts(): PageAnchorDraft[];
+  openDraft(id: string, at: Point): boolean;
   /** Reveals a thread (list rows, `?comment=`): comment mode on, the page shows it, its card opens. */
   show(id: string): boolean;
   /** Closes the card or composer. */
@@ -283,7 +288,7 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
         bridge.toast(COMMENT_TOO_LONG);
         return false;
       }
-      const point = placed.composer ?? draftAt;
+      const point = draftPosition(anchor, draftAt);
       if (pending?.anchor !== anchor || pending.text !== body) {
         const operation = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
         pending = { anchor, text: body, operation };
@@ -326,6 +331,24 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
   let parkedAt: Point = null;
   const cardPoints = new Map<string, Point>();
   let placed: Record<string, Point> = {};
+  const draftKeys = new WeakMap<FrameAnchor, string>();
+  function drafts(): PageAnchorDraft[] {
+    const { draft, parked } = base.store.getState();
+    const anchor = parked?.anchor ?? draft;
+    if (!anchor || typeof anchor.value !== 'string' || !anchor.value) return [];
+    let id = draftKeys.get(anchor);
+    if (!id) {
+      id = `draft-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`;
+      draftKeys.set(anchor, id);
+    }
+    return [{ id, anchor: anchor.value, open: anchor === draft }];
+  }
+  function draftPosition(anchor: FrameAnchor | null, fallback: Point): Point {
+    const id = anchor && draftKeys.get(anchor);
+    if (id && Object.hasOwn(placed, id)) return placed[id];
+    if (anchor && anchor === base.store.getState().parked?.anchor) return fallback;
+    return Object.hasOwn(placed, 'composer') ? placed.composer : fallback;
+  }
   let pageButton = false;
   let movable = false;
   let version = 0;
@@ -337,9 +360,9 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
 
   let lastActive: string | null = null;
   base.store.subscribe((state, prev) => {
-    if (state.parked && !prev.parked) parkedAt = placed.composer ?? draftAt;
+    if (state.parked && !prev.parked) parkedAt = draftPosition(prev.draft, placed.composer ?? draftAt);
     // A thread just written opens its card where the composer was.
-    if (state.active && prev.draft && !state.draft && !cardPoints.has(state.active)) cardPoints.set(state.active, placed.composer ?? draftAt);
+    if (state.active && prev.draft && !state.draft && !cardPoints.has(state.active)) cardPoints.set(state.active, draftPosition(prev.draft, draftAt));
     if (state.active !== lastActive) {
       lastActive = state.active;
       bridge.activeChanged(state.active);
@@ -350,7 +373,11 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
     }
     if (prev.listOpen !== state.listOpen) bridge.listChanged(state.listOpen);
     // Taken up again: its composer opens where it was.
-    if (prev.parked && !state.parked && state.draft === prev.parked.anchor) draftAt = parkedAt;
+    const resumed = prev.parked && !state.parked && state.draft === prev.parked.anchor;
+    if (resumed) draftAt = parkedAt;
+    if (prev.draft !== state.draft || prev.parked !== state.parked) bridge.draftsChanged();
+    const key = resumed && state.draft && draftKeys.get(state.draft);
+    if (key) bridge.reveal(key);
   });
 
   function Views() {
@@ -371,13 +398,9 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
     const place = useCallback(
       (anchor: FrameAnchor): PinPlace | null => {
         // A thread's pin is where the page put it; the open one, until then, where its card was opened.
-        const at = anchor === store.getState().parked?.anchor
-          ? parkedAt
-          : anchor.id
+        const at = anchor.id
           ? (placed[anchor.id] ?? (anchor.id === active ? cardPoints.get(anchor.id) : null))
-          : 'composer' in placed
-            ? placed.composer
-            : (draftAt ?? { x: viewport.width / 2, y: 80 });
+          : draftPosition(anchor, anchor === store.getState().parked?.anchor ? parkedAt : (draftAt ?? { x: viewport.width / 2, y: 80 }));
         return finite(at) ? { world: at, state: 'ok' } : null;
       },
       // `version` changes whenever placed, draftAt or cardPoints do.
@@ -444,6 +467,17 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
       comments.store.getState().setDraft({ value: anchor, label: label || '', ...(detail ? { detail } : {}), ...(place ? { place } : {}) });
       bump();
     },
+    drafts,
+    openDraft(id, at) {
+      const state = comments.store.getState();
+      const anchor = state.parked?.anchor ?? state.draft;
+      if (!anchor || draftKeys.get(anchor) !== id) return false;
+      if (state.parked) state.setDraft(anchor);
+      if (comments.store.getState().draft !== anchor) return false;
+      if (finite(at)) draftAt = at;
+      bump();
+      return true;
+    },
     openThread(id, at) {
       if (!threads.some((t) => t.id === id)) return false;
       cardPoints.set(id, at);
@@ -494,7 +528,7 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
       const state = comments.store.getState();
       return state.draft === null ? null : state.draftText;
     },
-    draftPoint: () => placed.composer ?? draftAt,
+    draftPoint: () => draftPosition(comments.store.getState().draft, draftAt),
   };
 }
 

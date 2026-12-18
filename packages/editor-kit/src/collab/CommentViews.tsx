@@ -13,6 +13,7 @@
 
 
 import { uiFormat, uiText } from './language.ts';
+import { uiLocale } from '../language.ts';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type UIEvent, type WheelEvent } from 'react';
 import { isComposingKey, useControlLabels } from '@openartifactsai/ui';
 import type { AgentSessionInfo, CommentMessage, CommentThread } from '@openartifactsai/runtime';
@@ -30,7 +31,7 @@ import { ALL_COMMENTS_RIGHT } from './CommentList.tsx';
 import { agentSessionLine, draftedText } from '../agent.ts';
 import { AGENT_KEY, leadsWithAgent, mentionName, sentMentionNames } from './mentions.ts';
 import { pinsUnderBars, screenBox, toScreenPoint, toWorldPoint, type AnchorState, type Box, type Camera, type PinPlace, type Point } from './pins.ts';
-import { authorColors, pinBadgeColors, pinBadgeText, pinBadgeWidth, pinBox, pinColors, pinTooltip, pinWidth, PIN_BADGE_HEIGHT, PIN_BADGE_LEFT, PIN_STACK_GAP, threadNumber, type PinBox } from './pin-face.ts';
+import { authorColors, pinBadgeColors, pinBadgeText, pinBadgeWidth, pinBox, pinColors, pinTooltip, pinLayout, commentActivity, type CommentActivity, type PinLayout, PIN_SIZE as PIN, PIN_BADGE_HEIGHT, PIN_BADGE_LEFT, PIN_STACK_GAP, threadNumber, type PinBox } from './pin-face.ts';
 import { AnnotateLayer } from '../annotate/AnnotateLayer.tsx';
 import type { AnnotatePress } from '../annotate/controller.ts';
 import { cardBesideMarks, leastCovering, type CardBands, type CardBox } from './card-place.ts';
@@ -423,7 +424,6 @@ function AreaOutline({ area, start }: { area: Box; start: Point }): ReactNode {
 /* -------------------------------------------------------------------------- */
 
 
-const PIN = 36;
 const EDGE = 8;
 /** A thread's card and the composer: 330px wide, 6px from the pin. */
 const CARD_WIDTH = 330;
@@ -581,6 +581,8 @@ const PIN_OPEN_RING = 'aria-expanded:shadow-[0_0_0_2px_var(--cds-surface-1),0_0_
 function PinButton({
   pin,
   avatar,
+  body = PIN,
+  activity,
   face,
   draft = false,
   parked = false,
@@ -594,6 +596,8 @@ function PinButton({
   pin: PinBox;
   /** An avatar pin (a thread without a number). */
   avatar?: ReactNode;
+  body?: number;
+  activity?: CommentActivity;
   /** A numbered pin. */
   face?: PinFace;
   draft?: boolean;
@@ -616,11 +620,15 @@ function PinButton({
 }): ReactNode {
   const { pinId, ...events } = handlers;
   const pencil = draft || parked;
+  const multiple = body > PIN;
+  const notice = !activity ? '' : activity === 'queued'
+    ? (uiLocale().startsWith('en') ? 'queued for the agent' : uiText('Waiting for the agent'))
+    : (uiLocale().startsWith('en') ? 'the agent is working' : uiText('Working\u2026'));
   const style: CSSProperties = {
     ...(screenTransform
       ? { left: 0, top: 0, transform: `translate3d(${pin.left}px, ${pin.top}px, 0)` }
       : { left: pin.left, top: pin.top }),
-    width: PIN,
+    width: body,
     height: PIN,
     pointerEvents: draft ? 'none' : 'auto',
     touchAction: 'none',
@@ -629,7 +637,7 @@ function PinButton({
     ...(face && !pencil
       ? {
           border: FACE_RIM,
-          background: face.colors && !face.resolved ? face.colors.fill : FACE_NEUTRAL,
+          background: !multiple && face.colors && !face.resolved ? face.colors.fill : FACE_NEUTRAL,
           color: face.resolved ? 'var(--cds-text-secondary)' : (face.colors?.ink ?? 'var(--cds-text-primary)'),
         }
       : {}),
@@ -641,10 +649,12 @@ function PinButton({
     <button
       type="button"
       data-comment-pin={pinId}
+      data-comment-draft={draft ? '' : undefined}
       data-comment-parked={parked ? '' : undefined}
       data-comment-number={face ? face.n : undefined}
       data-comment-fresh={face?.fresh ? '' : undefined}
-      aria-label={label}
+      data-comment-activity={activity}
+      aria-label={notice ? `${label}, ${notice}` : label}
       title={title}
       aria-expanded={expanded}
       tabIndex={draft ? -1 : undefined}
@@ -656,7 +666,7 @@ function PinButton({
         <PenLine size={16} strokeWidth={2} aria-hidden="true" />
       ) : face ? (
         <>
-          {face.agent ? (
+          {multiple ? avatar : face.agent ? (
             <span aria-hidden="true" className="flex size-7 items-center justify-center">
               <RobotGlyph />
             </span>
@@ -670,17 +680,25 @@ function PinButton({
             aria-hidden="true"
             data-comment-pin-badge=""
             className="absolute flex items-center justify-center rounded-full font-sans font-semibold tabular-nums leading-none text-white"
-            style={{ left: PIN_BADGE_LEFT - FACE_RIM_WIDTH, top: PIN + 5 - PIN_BADGE_HEIGHT - FACE_RIM_WIDTH, width: pinBadgeWidth(face.n), height: PIN_BADGE_HEIGHT, fontSize: 11.5, background: pinBadgeColors(face.resolved).fill, color: pinBadgeColors(face.resolved).ink, boxShadow: BADGE_SHADOW }}
+            style={{ left: body - PIN + PIN_BADGE_LEFT - FACE_RIM_WIDTH, top: PIN + 5 - PIN_BADGE_HEIGHT - FACE_RIM_WIDTH, width: pinBadgeWidth(face.n), height: PIN_BADGE_HEIGHT, fontSize: 11.5, background: pinBadgeColors(face.resolved).fill, color: pinBadgeColors(face.resolved).ink, boxShadow: BADGE_SHADOW }}
           >
             {pinBadgeText(face.n)}
           </span>
-          {face.fresh ? (
+          {face.fresh && !activity ? (
             <span aria-hidden="true" data-comment-pin-dot="" className="absolute rounded-full bg-fill-accent" style={{ width: 9, height: 9, top: -2, right: -2, boxShadow: '0 0 0 1.5px #ffffff' }} />
           ) : null}
         </>
       ) : (
         /* A surface-colored backing makes the translucent avatar opaque. */
         <span className="flex rounded-full bg-surface-1">{avatar}</span>
+      )}
+      {activity && (
+        <span
+          aria-hidden="true"
+          data-comment-status=""
+          className={cn('absolute rounded-full', activity === 'queued' ? 'bg-surface-1 text-secondary' : 'bg-fill-accent')}
+          style={{ width: 10, height: 10, top: -2, right: -2, boxSizing: 'border-box', border: activity === 'queued' ? '2px solid currentColor' : 0, boxShadow: '0 0 0 1.5px #ffffff' }}
+        />
       )}
     </button>
   );
@@ -733,10 +751,23 @@ function messageText(message: CommentMessage, agent: AgentBadge, flat = false): 
   );
 }
 
-function threadAvatar(thread: CommentThread, agent: AgentBadge, present?: AuthorColor): ReactNode {
-  const first = thread.messages[0];
-  if (!first) return <Avatar name="?" size="sm" />;
-  return <Avatar name={authorName(first, agent)} variant={first.author.kind === 'agent' ? 'agent' : 'default'} size="sm" colors={authorColors(first.author.name, first.author.kind === 'agent', present)} />;
+function threadAvatar(layout: PinLayout, agent: AgentBadge, present?: AuthorColor): ReactNode {
+  return (
+    <span aria-hidden="true" className="flex items-center text-primary">
+      {layout.people.map((person, index) => {
+        const bot = person.kind === 'agent';
+        const name = person.name || (bot ? agent.name : uiText('Someone'));
+        return (
+          <span key={index} className="flex rounded-full bg-surface-1" style={{ marginLeft: index ? -6 : 0 }}>
+            <Avatar name={name} variant={bot ? 'agent' : 'default'} colors={authorColors(person.name, bot, present)} size={layout.body === PIN ? 'sm' : 'md'} />
+          </span>
+        );
+      })}
+      {layout.more > 0 && (
+        <span data-comment-more="" className="font-sans font-medium" style={{ width: 24, fontSize: 11, marginLeft: -2 }}>+{layout.more}</span>
+      )}
+    </span>
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -825,6 +856,7 @@ export function CommentPins<A>({ comments, hideIdle = false, camera, viewport, p
   // A dragged pin's offset from its place.
   const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null);
   const fresh = useFresh(comments, threads, active);
+  const layouts = useMemo(() => new Map(threads.map((thread) => [thread.id, pinLayout(thread)])), [threads]);
   const annotate = comments.annotate;
   const shownMarks = annotate ? annotate.store((s) => s.shown) : null;
   const draftHistory = annotate ? annotate.store((s) => s.history) : null;
@@ -862,12 +894,11 @@ export function CommentPins<A>({ comments, hideIdle = false, camera, viewport, p
 
   const placed = anchored.map((p) => ({ ...p, screen: toScreenPoint(camera, p.world) }));
   const focus = placed.find((p) => p.key === focusKey);
-  const waiting = placed.find((p) => p.key === 'parked');
   const lit = screenTransform ? cachedHighlight : focus && highlight ? highlight(focus.anchor) : null;
   const pinned = placed.filter((p) => p.thread);
 
   const bars = piles ? (avoid?.() ?? []) : [];
-  const widthOf = (thread: CommentThread | null): number => (thread ? pinWidth(threadNumber(thread)) : PIN);
+  const widthOf = (thread: CommentThread | null): number => (thread ? layouts.get(thread.id)!.width : PIN);
   const covered = bars.length === 0 ? undefined : pinsUnderBars(
     pinned.filter((p) => p.key !== active).map((p) => {
       const width = widthOf(p.thread);
@@ -889,7 +920,8 @@ export function CommentPins<A>({ comments, hideIdle = false, camera, viewport, p
         covered,
       })
     : null;
-  const shown = pinned.filter((p) => !pileSet?.piled.has(p.key)).map((p) => ({ ...p, box: pinBox(p.screen, viewport, widthOf(p.thread)) }));
+  // The pencil and set-aside draft stay clear of the same number badges as a saved comment.
+  const shown = placed.filter((p) => !p.thread || !pileSet?.piled.has(p.key)).map((p) => ({ ...p, box: pinBox(p.screen, viewport, widthOf(p.thread)) }));
   const numbered = shown.some((p) => p.thread && threadNumber(p.thread) !== undefined);
   const stacked = stackPins(
     shown.map((p) => ({ id: p.key, x: p.box.left, y: p.box.top, w: widthOf(p.thread) })),
@@ -897,6 +929,11 @@ export function CommentPins<A>({ comments, hideIdle = false, camera, viewport, p
     PIN,
     numbered ? PIN_STACK_GAP : undefined,
   );
+  const positioned = shown.map((p) => {
+    const move = drag?.id === p.key ? drag : null;
+    const left = p.box.left + (stacked.get(p.key) ?? 0) + (move?.x ?? 0);
+    return { ...p, box: { ...p.box, left, top: p.box.top + (move?.y ?? 0) } };
+  });
   // The marks of the open thread and of a hovered pin, drawn where their anchor is now.
   const marked = annotate
     ? [active, shownMarks]
@@ -906,7 +943,9 @@ export function CommentPins<A>({ comments, hideIdle = false, camera, viewport, p
         .filter((view) => view?.kind === 'marks')
     : [];
   const select = (id: string | null): void => comments.store.getState().setActive(id);
-  const open = focus?.thread ? focus : undefined;
+  const waiting = positioned.find((p) => p.key === 'parked');
+  const writing = positioned.find((p) => p.key === 'draft');
+  const open = focus?.thread ? positioned.find((p) => p.key === focus.key) : undefined;
   // The boxes of the marks the open card and the composer are about, as drawn now.
   const asCard = (box: AnnotationBox | null): CardBox | null => (box ? { left: box.x, top: box.y, width: box.w, height: box.h } : null);
   const openView = open?.thread && annotate ? annotate.view(open.thread) : null;
@@ -941,17 +980,16 @@ export function CommentPins<A>({ comments, hideIdle = false, camera, viewport, p
           return false;
         }}
       >
-        {shown.map((p) => {
-          const thread = p.thread!;
-          const dragging = drag?.id === thread.id ? drag : null;
-          const box = { ...p.box, left: p.box.left + (stacked.get(p.key) ?? 0) + (dragging?.x ?? 0), top: p.box.top + (dragging?.y ?? 0) };
+        {positioned.map((p) => {
+          const thread = p.thread;
+          if (!thread) return null;
           return (
             <ThreadPin
               key={p.key}
               comments={comments}
               thread={thread}
-              box={box}
-              avatar={threadAvatar(thread, agent, authorColor ?? present)}
+              box={p.box}
+              layout={layouts.get(p.key)!}
               agent={agent}
               fresh={fresh(thread)}
               authorColor={authorColor ?? present}
@@ -980,23 +1018,23 @@ export function CommentPins<A>({ comments, hideIdle = false, camera, viewport, p
           </div>
         ) : null}
         {open ? (
-          <CommentPopover key={open.key} pin={pinBox(open.screen, viewport, widthOf(open.thread))} viewport={viewport} marks={openMarks} bands={insets} avoid={avoid?.()} onEscape={() => select(null)}>
+          <CommentPopover key={open.key} pin={open.box} viewport={viewport} marks={openMarks} bands={insets} avoid={avoid?.()} onEscape={() => select(null)}>
             {(maxHeight) => <ThreadCard comments={comments} agent={agent} thread={open.thread!} state={open.state} maxHeight={maxHeight} />}
           </CommentPopover>
         ) : null}
         {waiting && parked ? (
           <PinButton
-            pin={pinBox(waiting.screen, viewport)}
+            pin={waiting.box}
             parked
             screenTransform={screenTransform}
             label={uiText('Your draft comment')}
             onClick={() => comments.store.getState().setDraft(parked.anchor)}
           />
         ) : null}
-        {focus && !focus.thread && draft !== null ? (
+        {writing && draft !== null ? (
           <>
-            <PinButton pin={pinBox(focus.screen, viewport)} draft screenTransform={screenTransform} label={uiText('New comment')} />
-            <CommentPopover pin={pinBox(focus.screen, viewport)} viewport={viewport} marks={draftMarks} bands={insets} avoid={avoid?.()} onEscape={() => comments.store.getState().setDraft(null)}>
+            <PinButton pin={writing.box} draft screenTransform={screenTransform} label={uiText('New comment')} />
+            <CommentPopover pin={writing.box} viewport={viewport} marks={draftMarks} bands={insets} avoid={avoid?.()} onEscape={() => comments.store.getState().setDraft(null)}>
               {() => <CommentComposer comments={comments} agent={agent} anchor={draft} />}
             </CommentPopover>
           </>
@@ -1011,7 +1049,7 @@ function ThreadPin<A>({
   comments,
   thread,
   box,
-  avatar,
+  layout,
   agent,
   fresh,
   authorColor,
@@ -1025,7 +1063,7 @@ function ThreadPin<A>({
   comments: CommentsController<A>;
   thread: CommentThread;
   box: PinBox;
-  avatar: ReactNode;
+  layout: PinLayout;
   agent: AgentBadge;
   fresh: boolean;
   authorColor?: (name: string) => string | undefined;
@@ -1061,7 +1099,9 @@ function ThreadPin<A>({
       pinId={thread.id}
       pin={box}
       screenTransform={screenTransform}
-      avatar={avatar}
+      avatar={face && layout.body === PIN ? undefined : threadAvatar(layout, agent, authorColor)}
+      body={layout.body}
+      activity={commentActivity(thread)}
       face={face}
       expanded={expanded}
       faded={detached}
@@ -1211,8 +1251,7 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
   const note = comments.stateNote(state ?? comments.stateOf(comments.anchorOf(thread)));
   const sendLabel = uiFormat`Send to ${agent.name}`;
   const deliveryNote = comments.deliveryNote?.(thread);
-  const status = thread.status === 'open' ? thread.agent?.status : undefined;
-  const working: WorkingState | undefined = status === 'pending' ? 'queued' : status === 'delivered' ? 'working' : undefined;
+  const working: WorkingState | undefined = commentActivity(thread);
   const setDraft = (next: { text: string; send: boolean }): void => comments.store.getState().setReply(thread.id, next);
   const editItem = (message: CommentMessage): MenuItemSpec[] =>
     comments.canEdit(message.author) ? [{ label: uiText('Edit'), icon: 'Edit', onSelect: () => setEditing({ id: message.id, send: false }) }] : [];

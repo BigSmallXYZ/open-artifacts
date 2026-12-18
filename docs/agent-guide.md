@@ -178,6 +178,9 @@ In a comment box (a new comment, a reply or an edit) the person can type `@` to 
 When a person hands you an empty artifact, the message includes instructions for taking it over after their brief.
 The Ask history shows the brief, so refer to the person’s words when replying.
 
+On a comment pin, `#12` identifies the thread and `+2` counts additional participants. A hollow dot indicates a
+queued request and a filled dot shows that the agent received it.
+
 Comment thumbnails make thin marks wider so they remain visible at a small size. The full-size picture and the saved mark coordinates keep the original widths.
 
 Standard loop:

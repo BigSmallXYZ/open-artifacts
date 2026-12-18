@@ -358,13 +358,39 @@ export interface CommentSendDecision {
   reply?: string;
 }
 
+export type CommentPosition = Element | { x: number; y: number } | null;
+
+export interface CommentAnchors {
+  pinsOutsideMode?: boolean;
+  mode?(on: boolean): void;
+  threads?(pins: { id: string; anchor: unknown; resolved: boolean; active: boolean }[]): void;
+  drafts?(pins: { id: string; anchor: string; open: boolean }[]): void;
+  posted?(threadIds: string[]): void;
+  reveal?(id: string, group?: { group: true; ids: string[]; whole?: true }): void;
+  composing?(open: boolean | null): void;
+  move?(id: string, at: { x: number; y: number }): MovedPin | Promise<MovedPin>;
+}
+
+type MovedPin = { anchor: string; label?: string; detail?: string } | null | void;
+
+export interface CommentController {
+  compose(anchor: unknown, at?: CommentPosition, options?: { label?: string; detail?: string; area?: boolean }): Promise<{ opened: boolean }>;
+  open(id: string, at?: CommentPosition): Promise<{ opened: boolean }>;
+  placed(positions: Readonly<Record<string, CommentPosition>>): void;
+  domAnchor(element: Element, event?: MouseEvent): { path: string; x: number; y: number };
+  exitMode(): void;
+  release(): void;
+  readonly areas: undefined;
+}
+
 export interface Comments {
   list(): Promise<unknown[]>;
   create(options: { anchor?: Json; label?: string; text: string }): Promise<{ threadId: string; commentId: string }>;
   reply(threadId: string, text: string): Promise<{ threadId: string; commentId: string }>;
   resolve(threadId: string, resolved?: boolean): Promise<void>;
   delete(threadId: string, commentId?: string): Promise<void>;
-  openComposer(options?: { element?: Element }): Promise<unknown>;
+  customAnchors(callbacks?: CommentAnchors): Promise<CommentController>;
+  openComposer(options?: { element?: Element }): Promise<{ opened: boolean }>;
   anchorFor(element: Element): { path: string; x: number; y: number };
   /** Unsubscribe with the returned function. A handled send ends on the page. */
   onSendToAgent(listener: (payload: { threadId?: string; text?: string; anchor?: Json; label?: string; detail?: string }) => void | CommentSendDecision | Promise<void | CommentSendDecision>): () => void;

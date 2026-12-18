@@ -94,6 +94,8 @@ Open Artifacts uses three storage styles, plus the free page—knowing which sty
 4. **A free page (`page`)**
    - The folder itself: `<root>/index.html` is the page, written whole by the agent, with files beside it. It has no editor of its own; it keeps data through the runtime capabilities it declares (`db/`, `_blobs/`, `comments.json`).
    - Agents write `index.html` with their file tools (or `Artifact {action: "publish", url, files}`) and declare capabilities with `publish`'s `capabilities` argument.
+   - Declare `comments` to let people place a comment by clicking or pressing Tab and Enter. A page that draws its
+     own content can place pins for [threads and drafts](types/page.md#where-a-comment-is).
    - Give text fields stable `id`s so a [live update](types/page.md#key-features) can keep the draft and selection in the focused field.
 
 All types share `<root>/_blobs/` (content-addressed uploads via `upload`), `<root>/comments.json`, and `<root>/history/`.

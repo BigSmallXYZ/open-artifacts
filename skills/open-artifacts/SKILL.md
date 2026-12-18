@@ -177,6 +177,7 @@ coordinates named there) and a `Picture:` line: the path of a PNG of the marked 
 is `annotation.picture` in `ArtifactComments read`). Open it with your file tools when the marks matter; do not change
 or remove `_comments/`, where the pictures are kept. Through a site's remote MCP alone the path is the site's, which
 `Artifact read` does not show: work from the marks in words.
+On pins with several avatars, `+2` counts other participants. Use the thread's `#` number to look it up.
 A reviewer can close the card and select something else before the comment reaches you.
 When a request points at the page ("this one", "make it bigger") and the thread's `anchor` does not settle what,
 `Artifact {action: "call", url, name: "context"}` tells you what the person has selected and where they are looking.

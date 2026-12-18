@@ -3,7 +3,7 @@ name: open-artifacts
 description: Make an Open Artifacts (a slide deck, a design canvas, a whiteboard, a data dashboard, a doc, a short animated motion piece, …) as a folder of files that opens as a live local page where the person views, edits, comments and exports, with their comments coming back to you. Use when the person types `/open-artifacts <type> <what to make>`, or asks for something they will look at closely, keep, change, comment on or present - a presentation, pitch or talk deck; app screens, a mockup, a landing page, a poster, flyer or graphic, or "a few options" to look at; a brainstorm or retro board, a flowchart or an architecture sketch; a dashboard, metrics page, KPI tracker or recurring report from their data; a document, report, proposal, plan, spec, memo, notes or other writing to keep, share or comment on; a short animated video, an explainer, a promo, motion graphics or a GIF; a widget or mini game - or asks to keep or share a diagram you drew. Not for answers read once, code, or a file in a format they named.
 argument-hint: <type> <what to make>
 generated-by: open-artifacts 0.31.0
-etag: 39d1e2c5954c1a0f
+etag: 1e5dae32d95de34c
 ---
 
 # Make an artifact: `/open-artifacts <type> <what to make>`
@@ -155,6 +155,7 @@ coordinates named there) and a `Picture:` line: the path of a PNG of the marked 
 is `annotation.picture` in `ArtifactComments read`). Open it with your file tools when the marks matter; do not change
 or remove `_comments/`, where the pictures are kept. Through a site's remote MCP alone the path is the site's, which
 `Artifact read` does not show: work from the marks in words.
+On pins with several avatars, `+2` counts other participants. Use the thread's `#` number to look it up.
 A reviewer can close the card and select something else before the comment reaches you.
 When a request points at the page ("this one", "make it bigger") and the thread's `anchor` does not settle what,
 `Artifact {action: "call", url, name: "context"}` tells you what the person has selected and where they are looking.
