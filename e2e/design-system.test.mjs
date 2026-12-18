@@ -1468,15 +1468,10 @@ editorSuite({
         await page.evaluate('document.activeElement.blur()');
         assert.ok(await until(() => fs.readFileSync(path.join(root, README), 'utf8').includes('Second revision.'), 6000));
         fs.writeFileSync(file, 'Latest');
-        // Wait for the external revision before intercepting reads. Otherwise
-        // its notification can consume the simulated failure during preview.
-        assert.ok(await until(async () => {
-          const { versions } = await (await fetch(new URL('_api/history', url))).json();
-          if (!versions.length) return false;
-          const latest = Math.max(...versions.map(v => v.n));
-          const saved = await fetch(new URL(`_api/history/file?n=${latest}&path=project%2Fnotes.txt`, url));
-          return saved.ok && await saved.text() === 'Latest';
-        }), 'the latest file was not recorded');
+        // History can capture the new bytes before the page hears about the
+        // edit. Wait for the page's outside-change notification so the refresh
+        // cannot consume the failure meant for the return from preview.
+        assert.ok(await page.waitFor("!!document.querySelector('[data-agent-status=working]')", 7000), 'the external edit did not reach the page');
         await page.evaluate(`(() => {
           const request = window.fetch;
           window.fetch = async (...args) => {
