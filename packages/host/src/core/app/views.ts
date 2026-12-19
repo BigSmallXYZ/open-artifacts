@@ -11,6 +11,7 @@ import { SIGN_IN_PATH, SIGN_OUT_PATH } from '../auth/routes.ts';
 import { httpError } from '../http.ts';
 import { MCP_HARNESS, MCP_PRESENT_MS } from '../mcp/oauth.ts';
 import { siteUi } from '../plugins/hooks.ts';
+import { pageSiteName } from '../site-identity.ts';
 import type { ArtifactRole, ArtifactRow, HostConfig, Principal, UserPrincipal } from '../types.ts';
 import { IMPORT_MAX_BYTES, type AppCtx } from './services.ts';
 
@@ -163,12 +164,14 @@ export async function isShared(ctx: AppCtx, row: ArtifactRow): Promise<boolean> 
 function cloudAccount(ctx: AppCtx, principal: Principal, returnTo: string): Omit<ShellCloud, 'role' | 'settings'> {
   const person = personOf(principal);
   const site = siteUi(ctx);
+  const siteName = pageSiteName(ctx);
   return {
     user: person ? { id: person.id, name: person.name, ...(person.email ? { email: person.email } : {}), ...(person.avatar ? { avatar: person.avatar } : {}) } : null,
     appOrigin: ctx.config.appOrigin,
     signInUrl: `${ctx.config.appOrigin}${SIGN_IN_PATH}?${new URLSearchParams({ return_to: returnTo })}`,
     signOutUrl: `${ctx.config.appOrigin}${SIGN_OUT_PATH}`,
     ...(site ? { site } : {}),
+    ...(siteName ? { siteName } : {}),
     ...(ctx.eventSocket ? { eventSocket: true } : {}),
     ...siteSample(ctx.config.sample),
   };

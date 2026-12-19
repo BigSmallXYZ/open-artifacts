@@ -39,10 +39,11 @@ import { clearFlow, openFlow, redirect, safeReturnTo, sealFlow } from './flow.ts
 import { randomToken } from '../crypto.ts';
 import { accessLogoutUrl, CLOUDFLARE_ACCESS_PROVIDER } from './cloudflare-access.ts';
 import { OWNER_KEY_PROVIDER } from './owner-key.ts';
-import { escapeHtml, htmlPage, pageLanguage, type PageLanguage } from './pages.ts';
+import { escapeHtml, htmlPage, pageLanguage, siteTitle, type PageLanguage } from './pages.ts';
 import { providerById, providersOf, type ExternalIdentity, type ProviderDeps } from './provider.ts';
 import { authenticate, clearSessionCookie, invalidBearer, startSession } from './session.ts';
 import { siteUi } from '../plugins/hooks.ts';
+import { pageSite } from '../site-identity.ts';
 import { useOnce } from '../plugins/kv.ts';
 import type { CloudSiteUi } from '@openartifactsai/protocol';
 
@@ -189,10 +190,11 @@ async function signInPage(request: Request, ctx: BaseCtx, deps: ProviderDeps, op
   const w = wordsOf(lang);
   const providers = providersOf(ctx.config, deps);
   const rt = encodeURIComponent(options.returnTo);
-  const brand = siteUi(ctx)?.brand ?? null;
+  const logoUrl = siteUi(ctx)?.brand?.logoUrl;
+  const site = pageSite(ctx);
   const parts: string[] = [];
-  if (brand?.logoUrl) parts.push(`<img class="brand" src="${escapeHtml(brand.logoUrl)}" alt="" height="32">`);
-  parts.push(`<h1>${escapeHtml(brand?.name ? `${w.title} · ${brand.name}` : w.title)}</h1>`);
+  if (logoUrl) parts.push(`<img class="brand" src="${escapeHtml(logoUrl)}" alt="" height="32">`);
+  parts.push(`<h1>${escapeHtml(siteTitle(w.title, site.name))}</h1>`);
   if (options.failure) {
     const failure = options.failure;
     const text = failure.reason === 'plugin_refused' && failure.plugin ? w.pluginRefused(failure.plugin.sentence) : w.failures[failure.reason];
@@ -231,7 +233,8 @@ async function signInPage(request: Request, ctx: BaseCtx, deps: ProviderDeps, op
   const headers = new Headers(options.headers);
   if (options.failure?.reason === 'rate_limited' && options.failure.retryAfter) headers.set('retry-after', String(options.failure.retryAfter));
   return htmlPage({
-    title: brand?.name ? `${w.title} · ${brand.name}` : w.title,
+    title: w.title,
+    site,
     body: parts.join(''),
     lang,
     status: options.failure ? statusOfFailure(options.failure.reason) : 200,
@@ -454,6 +457,7 @@ export function authRoutes<C extends BaseCtx>(router: Router<C>, deps: ProviderD
       const w = wordsOf(lang);
       return htmlPage({
         title: w.title,
+        site: pageSite(ctx),
         body: `<h1>${escapeHtml(w.title)}</h1><p>${escapeHtml(w.accessSignedOut)}</p><a class="button" href="${escapeHtml(logoutUrl)}">${escapeHtml(w.accessLogout)}</a>`,
         lang,
         headers,

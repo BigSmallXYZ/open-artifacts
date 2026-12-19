@@ -7,10 +7,11 @@
  */
 
 import { ARTIFACT_ID, SHELL_PARAMS, shellPath } from '@openartifactsai/protocol';
-import { escapeHtml, htmlPage, pageLanguage } from '../auth/pages.ts';
+import { escapeHtml, htmlPage, pageLanguage, type PageSite } from '../auth/pages.ts';
 import { redirect } from '../auth/flow.ts';
 import { SIGN_IN_PATH, SIGN_OUT_PATH } from '../auth/routes.ts';
 import type { Router } from '../http.ts';
+import { pageSite, pageSiteName, withTitle } from '../site-identity.ts';
 import type { Principal } from '../types.ts';
 import { builtPage, inlineBoot } from './security.ts';
 import type { AppCtx } from './services.ts';
@@ -59,7 +60,7 @@ export function signInRedirect(path: string): Response {
  * "No access" for a principal that cannot open the artifact. It names neither the artifact nor its owner. A
  * signed-in person may switch account (sign out, then sign in coming back here); anyone else may sign in.
  */
-export async function noAccessPage(request: Request, principal: Principal, path: string, options: { checkFailed?: boolean; folder?: boolean } = {}): Promise<Response> {
+export async function noAccessPage(request: Request, principal: Principal, path: string, options: { checkFailed?: boolean; folder?: boolean; site?: PageSite } = {}): Promise<Response> {
   const lang = pageLanguage(request);
   const w = WORDS[lang];
   const person = personOf(principal);
@@ -71,15 +72,16 @@ export async function noAccessPage(request: Request, principal: Principal, path:
     : `<p><a href="${escapeHtml(signInPath)}">${escapeHtml(w.signIn)}</a></p>`;
   // A permission plugin that failed: say so (the person may simply try again), rather than "not shared with you".
   const text = options.checkFailed && person ? w.checkFailed : options.folder ? w.noFolderAccess : w.noAccess;
-  return htmlPage({ title: w.noAccessTitle, lang, status: 403, body: `<h1>${escapeHtml(w.noAccessTitle)}</h1><p>${escapeHtml(text)}</p>${action}` });
+  return htmlPage({ title: w.noAccessTitle, ...(options.site ? { site: options.site } : {}), lang, status: 403, body: `<h1>${escapeHtml(w.noAccessTitle)}</h1><p>${escapeHtml(text)}</p>${action}` });
 }
 
 /** The page an artifact's owner sees at its address while it is in their trash: what happened and the way back. */
-export async function inTrashPage(request: Request, title: string): Promise<Response> {
+export async function inTrashPage(request: Request, title: string, site?: PageSite): Promise<Response> {
   const lang = pageLanguage(request);
   const w = WORDS[lang];
   return htmlPage({
     title: w.trashedTitle,
+    ...(site ? { site } : {}),
     lang,
     status: 404,
     body: `<h1>${escapeHtml(w.trashedTitle)}</h1><p>${escapeHtml(w.trashed(title))}</p><p><a href="/#trash">${escapeHtml(w.openTrash)}</a></p>`,
@@ -92,7 +94,9 @@ export function pageRoutes(router: Router<AppCtx>): void {
     const seen = await visit(request, ctx, '');
     if (!personOf(seen.principal)) return signInRedirect('/');
     const html = inlineBoot(await ctx.homeHtml(), HOME_BOOT_PLACEHOLDER, homeBoot(ctx, seen.principal));
-    return builtPage(html, ctx.config, undefined, { headers: seen.auth.setCookie ? { 'set-cookie': seen.auth.setCookie } : {} });
+    // Titled with the site's name from the start (its script sets the same).
+    const name = pageSiteName(ctx);
+    return builtPage(name ? withTitle(html, name) : html, ctx.config, undefined, { headers: seen.auth.setCookie ? { 'set-cookie': seen.auth.setCookie } : {} });
   });
 
   router.get('/a/:id', async (request, ctx) => {
@@ -106,8 +110,8 @@ export function pageRoutes(router: Router<AppCtx>): void {
       // The owner of an artifact in the trash: say so (only to them).
       const person = personOf(seen.principal);
       const row = person && ARTIFACT_ID.test(id) ? await ctx.catalog.getArtifact(id) : undefined;
-      if (person && row && row.trashedAt !== null && row.ownerUser === person.id) return inTrashPage(request, row.title);
-      return noAccessPage(request, seen.principal, path, { checkFailed: seen.checkFailed !== null });
+      if (person && row && row.trashedAt !== null && row.ownerUser === person.id) return inTrashPage(request, row.title, pageSite(ctx));
+      return noAccessPage(request, seen.principal, path, { checkFailed: seen.checkFailed !== null, site: pageSite(ctx) });
     }
     const boot = await shellBoot(ctx, access.artifact, access.principal, access.role);
     // Only this page may be framed, so only its boot names the portals.

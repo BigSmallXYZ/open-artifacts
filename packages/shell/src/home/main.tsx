@@ -10,7 +10,7 @@ import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster, TooltipProvider } from '@openartifactsai/ui';
 import { locale } from '../lib/i18n.ts';
-import { brandName, SiteHome, SITE_CSS, startSiteLibrary } from './components/SiteHome.tsx';
+import { siteName, SiteHome, SITE_CSS, startSiteLibrary } from './components/SiteHome.tsx';
 import { TypePage, TYPE_PAGE_CSS } from './components/TypePage.tsx';
 import { homeBoot, startHost } from './host.ts';
 import { TOKEN_CSS } from './library/tokens.ts';
@@ -18,8 +18,8 @@ import { TOKEN_CSS } from './library/tokens.ts';
 import '../styles.css';
 
 document.documentElement.lang = locale;
-// The site's own name (its plugins' brand) in the tab's title.
-if (brandName) document.title = brandName;
+// The site's own name (its plugins' brand, else `OA_SITE_NAME`) in the tab's title.
+if (siteName) document.title = siteName;
 
 // Before the first render: an address that names a settings section or a folder opens on it.
 if (!homeBoot.typePage) startSiteLibrary();

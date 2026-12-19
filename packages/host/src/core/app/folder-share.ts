@@ -31,6 +31,7 @@ import { capRole, peopleKindOf, peopleKindOn, roleAtLeast } from '../authz/roles
 import type { FolderFacts, FolderLinkRecord, FolderRow } from '../catalog/folders.ts';
 import { readForm } from '../auth/owner-key.ts';
 import { escapeHtml, htmlPage, type PageLanguage } from '../auth/pages.ts';
+import { pageSite } from '../site-identity.ts';
 import { redirect } from '../auth/flow.ts';
 import { SIGN_IN_PATH } from '../auth/routes.ts';
 import { authenticate, folderGuestCookie, guestsOn } from '../auth/session.ts';
@@ -397,7 +398,7 @@ const WORDS = {
  */
 export async function folderLinkVisit(request: Request, ctx: AppCtx, link: FolderLinkRecord, lang: PageLanguage): Promise<Response> {
   const folder = link.enabled && roleAtLeast(ctx.config.linkMaxRole, link.role) ? await ctx.catalog.getFolder(link.folderId) : undefined;
-  if (!folder || folder.generalAccess !== 'link') return goneLink(lang);
+  if (!folder || folder.generalAccess !== 'link') return goneLink(lang, pageSite(ctx));
   const auth = await authenticate(request, ctx, { folderId: folder.id });
   const person = personOf(auth.principal);
   const here = new URL(request.url);
@@ -416,6 +417,7 @@ export async function folderLinkVisit(request: Request, ctx: AppCtx, link: Folde
     const w = WORDS[lang];
     return htmlPage({
       title: folder.name,
+      site: pageSite(ctx),
       lang,
       body:
         `<h1>${escapeHtml(folder.name)}</h1><p>${escapeHtml(w.invited(w.roles[role]))}</p>` +
@@ -444,6 +446,7 @@ async function folderGuestVisit(
     const name = current.kind === 'guest' ? current.name : '';
     return htmlPage({
       title: folder.name,
+      site: pageSite(ctx),
       lang,
       body:
         `<h1>${escapeHtml(folder.name)}</h1><p>${escapeHtml(w.invited(w.roles[role]))}</p>` +

@@ -2,7 +2,7 @@
  * What the Shell page does before its bundle loads. `vite.config.ts` inlines {@link preboot} into `index.html` as a
  * classic script that runs right after the boot object (`window.__OPEN_ARTIFACTS_BOOT__`):
  *
- * - the tab gets the artifact's title at once;
+ * - the tab gets the artifact's title at once (an untitled one's, on a site with a name: the site's name);
  * - a `pending` boot (the daemon answered before the page was open) has its finished boot asked for now, not once the
  *   bundle has loaded and run: the request is {@link PREFETCH_GLOBAL}, which `actions.ts` takes;
  * - a watchdog shows the page's static error block when the bundle or its stylesheet fails to load, or the app has not
@@ -233,7 +233,9 @@ export function preboot(win: Window): void {
     mark(w, 'oa:preboot');
     installVitals(w);
     const boot = w[BOOT_GLOBAL] ?? null;
+    const siteName = typeof boot?.cloud?.siteName === 'string' ? boot.cloud.siteName.trim() : '';
     if (boot && typeof boot.title === 'string' && boot.title) w.document.title = boot.title;
+    else if (siteName) w.document.title = siteName;
     let embedded = false;
     try {
       embedded = w.parent !== w;

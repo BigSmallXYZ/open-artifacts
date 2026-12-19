@@ -28,6 +28,7 @@ import { escapeHtml, pageLanguage, type PageLanguage } from '../auth/pages.ts';
 import { SIGN_IN_PATH } from '../auth/routes.ts';
 import { authenticate, type Authentication } from '../auth/session.ts';
 import { httpError, type Router } from '../http.ts';
+import { pageSite, pageSiteName, withTitle } from '../site-identity.ts';
 import type { ArtifactRole, Principal } from '../types.ts';
 import { folderPagePath } from './folder-share.ts';
 import { folderRoleOf } from './folders.ts';
@@ -404,7 +405,7 @@ async function folderPage(request: Request, ctx: AppCtx, id: string, item: strin
     // As `/a/<id>` answers an artifact you cannot open: signing in may help someone not signed in; anyone else is told
     // the same whether or not it exists.
     if (principal.kind === 'anonymous') return signInRedirect(here);
-    return noAccessPage(request, principal, here, { folder: true });
+    return noAccessPage(request, principal, here, { folder: true, site: pageSite(ctx) });
   }
   if (item !== null) {
     if (!seen.artifacts.some((entry) => entry.id === item)) return backToFolder(seen.folder.id);
@@ -420,7 +421,10 @@ async function folderPage(request: Request, ctx: AppCtx, id: string, item: strin
     // A signed-in person: the library page opened in the folder.
     const path = folderPagePath(seen.folder.id);
     const boot: HomeBoot = { ...homeBoot(ctx, seen.principal, path), folderPage: { id: seen.folder.id } };
-    return builtPage(inlineBoot(await ctx.homeHtml(), HOME_BOOT_PLACEHOLDER, boot), ctx.config, undefined, headers);
+    const html = inlineBoot(await ctx.homeHtml(), HOME_BOOT_PLACEHOLDER, boot);
+    // The library page, titled as at `/`.
+    const name = pageSiteName(ctx);
+    return builtPage(name ? withTitle(html, name) : html, ctx.config, undefined, headers);
   }
   const lang = pageLanguage(request);
   const w = WORDS[lang];

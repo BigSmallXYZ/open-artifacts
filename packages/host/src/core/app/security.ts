@@ -8,6 +8,7 @@ import { flowCookie } from '../auth/flow.ts';
 import { cookieList, serializeCookie, sessionCookie, type BaseCtx, type Handler } from '../http.ts';
 import type { HostConfig } from '../types.ts';
 import { contentOriginOf } from '../page-token.ts';
+import { withSiteIcon } from '../site-identity.ts';
 
 /** The CSP of an answer that is not a page (JSON, files, redirects): nothing loads, nothing frames it. */
 export const PLAIN_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
@@ -246,6 +247,7 @@ export function sampleConnectSrc(config: Partial<Pick<HostConfig, 'appOrigin' | 
 
 /**
  * An HTML answer of a built page, never cached, under {@link pageCsp}, with {@link APP_OPENER_POLICY} where it works.
+ * Every built page is the app origin's, so it declares the site's icon (`OA_SITE_ICON`, {@link withSiteIcon}).
  *
  * Who may frame it: nobody, except an artifact's own Shell (`allowPortal`, a 200 answer), which the configured portals
  * (`OA_FRAME_ANCESTORS`) may frame, and which, asked for as an embed (`embed`: `open_artifacts_embed=1` on its address),
@@ -255,11 +257,12 @@ export function sampleConnectSrc(config: Partial<Pick<HostConfig, 'appOrigin' | 
  * ignores it, and one that does not frames nothing.
  */
 export async function builtPage(
-  html: string,
-  config: Pick<HostConfig, 'appOrigin' | 'contentOrigin' | 'sample' | 'frameAncestors'>,
+  page: string,
+  config: Pick<HostConfig, 'appOrigin' | 'contentOrigin' | 'sample' | 'frameAncestors' | 'siteIcon'>,
   artifactId?: string,
   init: { status?: number; headers?: HeadersInit; allowPortal?: boolean; embed?: boolean } = {},
 ): Promise<Response> {
+  const html = withSiteIcon(page, config.siteIcon);
   const headers = new Headers(init.headers);
   headers.set('content-type', 'text/html; charset=utf-8');
   headers.set('cache-control', 'no-store');

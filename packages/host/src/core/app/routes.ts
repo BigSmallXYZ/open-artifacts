@@ -14,8 +14,8 @@
  * - an answer, a plugin route's too, carries the session cookie when authenticating the request renewed the session or
  *   started one (`withSessionCookie`), unless the route set that cookie itself.
  *
- * `GET /.well-known/open-artifacts` (the site's discovery document, `discovery.ts`) is answered before all of this: public,
- * no cookie read or set.
+ * `GET /.well-known/open-artifacts` (the site's discovery document, `discovery.ts`) and `GET /favicon.ico` (the site's
+ * icon, `site-identity.ts`) are answered before all of this: public, no cookie read or set.
  *
  * A site's plugins answer `/plugins/<id>/…` ({@link answerPluginRoute}) before any of this: their routes take a
  * webhook's own `Authorization` header, and a route the plugin did not mark `public` refuses a write from another
@@ -30,6 +30,7 @@ import { explainAccess } from '../authz/explain.ts';
 import type { ProviderDeps } from '../auth/provider.ts';
 import { LINK_SCOPE, LINK_SHARE_SCOPE } from '../link/services.ts';
 import { assertSameOrigin, errorResponse, httpError, json, readBody, readJson, Router, sessionCookie, type BaseCtx, type Handler } from '../http.ts';
+import { answerFavicon, pageSite } from '../site-identity.ts';
 import type { UserRecord } from '../types.ts';
 import { ADMIN_AUDIT_PATH, auditPage, auditQueryOf } from './audit.ts';
 import { answerSiteDiscovery, isDiscoveryPath } from './discovery.ts';
@@ -248,7 +249,7 @@ export function createAppHandler(options: { providers?: ProviderDeps; router?: R
     const plugin = await answerPluginRoute(request, ctx);
     if (plugin) return plugin;
     try {
-      if (hasBearer(request) && !takesAgentToken(new URL(request.url).pathname)) return withAppHeaders(await asPageWhenNavigating(request, await agentTokenRefused(request, ctx)), ctx.config);
+      if (hasBearer(request) && !takesAgentToken(new URL(request.url).pathname)) return withAppHeaders(await asPageWhenNavigating(request, await agentTokenRefused(request, ctx), pageSite(ctx)), ctx.config);
       assertSameOrigin(request, ctx.config);
       if (ctx.plugins?.hasAuthenticate) {
         // A plugin named someone the site does not let in: say so (once per request: `authenticate` is remembered).
@@ -260,14 +261,17 @@ export function createAppHandler(options: { providers?: ProviderDeps; router?: R
     } catch (error) {
       response = errorResponse(error, ctx.log);
     }
-    return withSessionCookie(withAppHeaders(await asPageWhenNavigating(request, response), ctx.config), request, ctx);
+    return withSessionCookie(withAppHeaders(await asPageWhenNavigating(request, response, pageSite(ctx)), ctx.config), request, ctx);
   });
-  // The site's discovery document is public and cookie-free: answered ahead of the app's rules and its cookie guard.
+  // The site's discovery document and its icon are public and cookie-free: answered ahead of the app's rules and its
+  // cookie guard.
   return async (request, ctx) => {
     // `OA_AUTH=[]` and no plugin that signs anyone in: a site nobody could enter says so on every request (the Node
     // host refuses to start on it; this is where a Worker, which starts per request, reports it).
     const problem = signInMethodsProblem(ctx.config, ctx.plugins);
     if (problem) return new Response(`Open Artifacts is not configured: OA_AUTH: ${problem}\n`, { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
-    return isDiscoveryPath(new URL(request.url).pathname) ? answerSiteDiscovery(request, ctx.config) : guarded(request, ctx);
+    if (isDiscoveryPath(new URL(request.url).pathname)) return answerSiteDiscovery(request, ctx.config);
+    const favicon = answerFavicon(request, ctx.config);
+    return favicon ? withAppHeaders(favicon, ctx.config) : guarded(request, ctx);
   };
 }

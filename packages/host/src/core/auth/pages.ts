@@ -57,9 +57,19 @@ export function scriptHash(script: string): Promise<string> {
   return hash;
 }
 
+/** The site's name and icon as a page shows them in its tab (`site-identity.ts`'s `pageSite`). */
+export interface PageSite {
+  /** Follows the page's title: "Sign in · Acme". Absent: the title alone. */
+  name?: string;
+  /** An `https` address, the page's `<link rel="icon">`. Absent: none. */
+  icon?: string;
+}
+
 export interface PageOptions {
-  /** Plain text (escaped here). */
+  /** Plain text (escaped here); followed by the site's name when it has one. */
   title: string;
+  /** The site's name and icon in the tab. */
+  site?: PageSite;
   /** HTML inside `<main>`; the caller escapes what it puts in. */
   body: string;
   status?: number;
@@ -68,6 +78,11 @@ export interface PageOptions {
   scripts?: readonly string[];
   /** More headers (`Set-Cookie`, `Retry-After`…). */
   headers?: HeadersInit;
+}
+
+/** A page's title followed by the site's name ("Sign in · Acme"), or the title alone. */
+export function siteTitle(title: string, siteName: string | undefined): string {
+  return siteName ? `${title} · ${siteName}` : title;
 }
 
 /** A complete page with the host's security headers. */
@@ -85,7 +100,9 @@ export async function htmlPage(options: PageOptions): Promise<Response> {
   ].join('; ');
   const html =
     `<!doctype html><html lang="${options.lang === 'zh' ? 'zh' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<meta name="referrer" content="same-origin"><title>${escapeHtml(options.title)}</title><style>${PAGE_CSS}</style></head>` +
+    `<meta name="referrer" content="same-origin"><title>${escapeHtml(siteTitle(options.title, options.site?.name))}</title>` +
+    (options.site?.icon ? `<link rel="icon" href="${escapeHtml(options.site.icon)}">` : '') +
+    `<style>${PAGE_CSS}</style></head>` +
     `<body><main>${options.body}</main>${scripts.map((s) => `<script>${s}</script>`).join('')}</body></html>`;
   const headers = new Headers(options.headers);
   headers.set('content-type', 'text/html; charset=utf-8');

@@ -18,7 +18,7 @@ import { principalRef, refKey, type CachedAccess } from '../authz/access.ts';
 import { folderInviteOn, folderRoles } from '../authz/folders.ts';
 import { capRole, grantActive, peopleKindOf, peopleKindOn, roleAtLeast } from '../authz/roles.ts';
 import { readForm } from '../auth/owner-key.ts';
-import { escapeHtml, htmlPage, pageLanguage, type PageLanguage } from '../auth/pages.ts';
+import { escapeHtml, htmlPage, pageLanguage, type PageLanguage, type PageSite } from '../auth/pages.ts';
 import { redirect } from '../auth/flow.ts';
 import { authenticate, guestCookie, guestsOn } from '../auth/session.ts';
 import { SIGN_IN_PATH } from '../auth/routes.ts';
@@ -27,6 +27,7 @@ import type { AgentPrincipal, ArtifactRole, ArtifactRow, GrantRecord, GrantSubje
 import type { ShareChanges } from '@openartifactsai/host-plugin';
 import type { BaseCtx } from '../http.ts';
 import { emitEvent, eventBase, guards } from '../plugins/hooks.ts';
+import { pageSite } from '../site-identity.ts';
 import type { AppCtx, AppServices } from './services.ts';
 import { personOf, reach } from './views.ts';
 import { folderLinkVisit } from './folder-share.ts';
@@ -674,9 +675,9 @@ function signInFirst(request: Request): Response {
 }
 
 /** The link page for a link that does not let anyone in. */
-export async function goneLink(lang: PageLanguage): Promise<Response> {
+export async function goneLink(lang: PageLanguage, site: PageSite): Promise<Response> {
   const w = LINK_WORDS[lang];
-  return htmlPage({ title: w.goneTitle, lang, status: 404, body: `<h1>${escapeHtml(w.goneTitle)}</h1><p>${escapeHtml(w.gone)}</p>` });
+  return htmlPage({ title: w.goneTitle, site, lang, status: 404, body: `<h1>${escapeHtml(w.goneTitle)}</h1><p>${escapeHtml(w.gone)}</p>` });
 }
 
 /** The link and its artifact while the link lets people in (on, its artifact there and not restricted), else null. */
@@ -719,7 +720,7 @@ export function linkRoutes(router: Router<AppCtx>): void {
       if (folderLink) return folderLinkVisit(request, ctx, folderLink, lang);
     }
     const found = await workingLink(ctx, artifactLink);
-    if (!found) return goneLink(lang);
+    if (!found) return goneLink(lang, pageSite(ctx));
     const { link, artifact } = found;
     const to = destinationOf(request, artifact);
     const role = capRole(link.role, ctx.config.linkMaxRole);
@@ -736,6 +737,7 @@ export function linkRoutes(router: Router<AppCtx>): void {
           const w = LINK_WORDS[lang];
           return htmlPage({
             title: artifact.title,
+            site: pageSite(ctx),
             lang,
             body:
               `<h1>${escapeHtml(artifact.title)}</h1><p>${escapeHtml(w.invited(w.roles[role]))}</p>` +
@@ -760,6 +762,7 @@ export function linkRoutes(router: Router<AppCtx>): void {
       const name = current.kind === 'guest' ? current.name : '';
       return htmlPage({
         title: artifact.title,
+        site: pageSite(ctx),
         lang,
         body:
           `<h1>${escapeHtml(artifact.title)}</h1><p>${escapeHtml(w.invited(w.roles[role]))}</p>` +

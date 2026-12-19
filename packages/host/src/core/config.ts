@@ -15,8 +15,8 @@
  * | `OA_SIGNUP` | `invite` (`owners-only`, `invite`, `domain:<name>`, `open`) |
  * | `OA_LINK_MAX_ROLE` | `editor` |
  * | `OA_PUBLIC_ACCESS` | `true` |
- * | `OA_SITE_NAME` | the app origin's host: the name a client shows for the site (at most 80 characters) |
- * | `OA_SITE_ICON` | none: an https address of a picture for it |
+ * | `OA_SITE_NAME` | the app origin's host: the name a client shows for the site (at most 80 characters), also its pages' titles |
+ * | `OA_SITE_ICON` | none: an https address of a picture for it, also its pages' icon and `/favicon.ico` |
  * | `OA_OWNER_KEY` | none: the owner-key sign-in secret, at least 24 characters (without it the host generates one) |
  * | `OA_OWNER_NAME` | none: the name the owner-key user starts with (`Owner`) |
  * | `OA_ALLOW_HTTP` | `false`: `true` allows plain http for any host name, not only this computer and a private network |

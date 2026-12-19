@@ -131,10 +131,14 @@ export interface HostConfig {
   publicAccess: boolean;
   /**
    * `OA_SITE_NAME`: what the site is called in a client's list of sites and on its Share panel (its discovery
-   * document, `GET /.well-known/open-artifacts`). Absent: the app origin's host.
+   * document, `GET /.well-known/open-artifacts`; absent: the app origin's host), and in its own pages' titles when no
+   * plugin brand names it (`site-identity.ts`; absent: the pages keep their own titles).
    */
   siteName?: string;
-  /** `OA_SITE_ICON`: an `https` address of a picture for it. Absent: none. */
+  /**
+   * `OA_SITE_ICON`: an `https` address of a picture for it, in the discovery document and as the icon of the app
+   * origin's pages (and `/favicon.ico`). Absent: none.
+   */
   siteIcon?: string;
   /** The owner-key sign-in secret (`OA_OWNER_KEY`); without it the host generates one and keeps only its hash. */
   ownerKey?: string;

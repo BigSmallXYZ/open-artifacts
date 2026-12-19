@@ -243,6 +243,31 @@ test('the discovery document: on the app origin only, public, built from the sit
   }
 });
 
+test("the site's name and icon on the Worker's pages: titles, the tab icon, /favicon.ico on the app origin only", async () => {
+  const icon = 'https://example.com/icon.png';
+  const app = await makeApp({ env: { OA_APP_ORIGIN: 'https://oa.someone.workers.dev', OA_CONTENT_ORIGIN: 'https://{id}.example.com', OA_SITE_NAME: 'Acme', OA_SITE_ICON: icon } });
+  try {
+    const ada = await app.person('Ada');
+    const home = await (await app.fetch('/', { cookie: ada.cookie })).text();
+    assert.match(home, /<title>Acme<\/title>/);
+    assert.ok(home.includes(`<link rel="icon" href="${icon}">`));
+    assert.equal((bootOf(home, '__OPEN_ARTIFACTS_HOME__') as HomeBoot).cloud?.siteName, 'Acme');
+    const signIn = await (await app.fetch('/auth/sign-in')).text();
+    assert.match(signIn, /<title>Sign in · Acme<\/title>/);
+    assert.ok(signIn.includes(`<link rel="icon" href="${icon}">`));
+    for (const cookie of [undefined, ada.cookie]) {
+      const favicon = await app.fetch('/favicon.ico', cookie ? { cookie } : {});
+      assert.equal(favicon.status, 302);
+      assert.equal(favicon.headers.get('location'), icon);
+      assert.equal(favicon.headers.get('set-cookie'), null);
+    }
+    // An artifact's own page on its content host is not the site's.
+    assert.notEqual((await app.fetch('https://art-0000000000000000.example.com/favicon.ico')).status, 302);
+  } finally {
+    await app.close();
+  }
+});
+
 test('a daemon or page from before the rename is answered at the older paths', async () => {
   const app = await makeApp();
   try {

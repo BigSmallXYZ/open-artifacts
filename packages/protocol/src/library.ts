@@ -1116,6 +1116,12 @@ export interface ShellCloud {
   /** What the host's plugins add to its pages (links, the site's brand); absent when they add nothing. */
   site?: CloudSiteUi;
   /**
+   * The site's name in its pages' titles: its plugins' brand name, else `OA_SITE_NAME` (one line, at most 80
+   * characters). Only titles use it (the home page's and a type page's, and an untitled artifact's tab); the top bar
+   * shows the brand alone. Absent: the pages keep their own titles.
+   */
+  siteName?: string;
+  /**
    * The site also takes `open-artifacts.events` as a WebSocket (each message an event as JSON, `ping` answered `pong`;
    * see `link.ts`). Absent: only the stream.
    */

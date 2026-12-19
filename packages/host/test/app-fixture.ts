@@ -22,10 +22,10 @@ import { forgetPluginRoles, pluginServices, startSitePlugins, type Plugins } fro
 
 export const SIGNING_KEY = 's'.repeat(40);
 
-/** The fake Shell template: one inline script holding the boot placeholder. */
-export const SHELL_HTML = `<!doctype html><html><head><script>window.__OPEN_ARTIFACTS_BOOT__=${SHELL_BOOT_PLACEHOLDER};</script><script type="module" src="/_open-artifacts/shell/assets/index-Ab12.js"></script></head><body></body></html>`;
-/** The fake home template. */
-export const HOME_HTML = `<!doctype html><html><head><script>window.__OPEN_ARTIFACTS_HOME__=${HOME_BOOT_PLACEHOLDER};</script></head><body></body></html>`;
+/** The fake Shell template: the built one's blank icon and title, and one inline script holding the boot placeholder. */
+export const SHELL_HTML = `<!doctype html><html><head><link rel="icon" href="data:," /><title>Artifact</title><script>window.__OPEN_ARTIFACTS_BOOT__=${SHELL_BOOT_PLACEHOLDER};</script><script type="module" src="/_open-artifacts/shell/assets/index-Ab12.js"></script></head><body></body></html>`;
+/** The fake home template: the built one's title and its boot. */
+export const HOME_HTML = `<!doctype html><html><head><title>Open Artifacts</title><script>window.__OPEN_ARTIFACTS_HOME__=${HOME_BOOT_PLACEHOLDER};</script></head><body></body></html>`;
 
 /** The fake types this host has. */
 export const TYPES: Record<string, string> = { whiteboard: 'Whiteboard', design: 'Design', docs: 'Docs' };

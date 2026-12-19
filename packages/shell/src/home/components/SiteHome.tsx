@@ -21,7 +21,7 @@ import {
 import { ExternalLink, LogIn, TriangleAlert, Upload, X } from 'lucide-react';
 import { useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react';
 import { subscribeLibraryEvents } from '../../lib/api.ts';
-import { leavesSite, siteLinks, signInHref } from '../../lib/cloud.ts';
+import { leavesSite, pageSiteName, siteLinks, signInHref } from '../../lib/cloud.ts';
 import { copyText } from '../../lib/format.ts';
 import { locale, t } from '../../lib/i18n.ts';
 import { offerUndo } from '../../lib/trash-notice.ts';
@@ -39,11 +39,11 @@ import { PurgeDialog, siteSettingsSections } from './SiteSettings.tsx';
 
 const cloud = homeBoot.cloud;
 const signedIn = !!cloud?.user;
-/** The site's name (its plugins' brand), or the page's own title without one. */
-export const brandName = cloud?.site?.brand?.name ?? '';
+/** The site's name (its plugins' brand, else `OA_SITE_NAME`), or '' for the page's own title. */
+export const siteName = pageSiteName(cloud);
 
 /** The library page's words on this site. */
-export const pageT = siteWords(locale, t, brandName || undefined);
+export const pageT = siteWords(locale, t, siteName || undefined);
 
 let storage: Storage | null = null;
 try {

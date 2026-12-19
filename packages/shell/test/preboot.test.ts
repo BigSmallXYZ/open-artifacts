@@ -146,6 +146,20 @@ describe('preboot', () => {
     assert.equal(typeof none.watchdog().disarm, 'function');
   });
 
+  it("names an untitled artifact's tab after the site, on a site that has a name", () => {
+    // Only the name matters here; the rest of the cloud part is not read before the app starts.
+    const named = { siteName: 'Acme Artifacts' } as ShellBoot['cloud'];
+    const untitled = fakeWindow({ id: 'art_1', title: '', type: 'page', cloud: named });
+    preboot(untitled.win);
+    assert.equal(untitled.document.title, 'Acme Artifacts');
+    const titled = fakeWindow({ id: 'art_1', title: 'Report', type: 'page', cloud: named });
+    preboot(titled.win);
+    assert.equal(titled.document.title, 'Report', 'the artifact keeps its own title, no suffix');
+    const nameless = fakeWindow({ id: 'art_1', title: '', type: 'page', cloud: {} as ShellBoot['cloud'] });
+    preboot(nameless.win);
+    assert.equal(nameless.document.title, 'Artifact');
+  });
+
   it('never throws', () => {
     assert.doesNotThrow(() => preboot({} as Window));
     assert.doesNotThrow(() => takeOver({} as Window));

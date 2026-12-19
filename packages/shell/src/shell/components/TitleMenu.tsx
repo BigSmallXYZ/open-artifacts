@@ -51,7 +51,7 @@ import {
   saveDetails,
   togglePin,
 } from '../actions.ts';
-import { mayEdit, ownsOnSite } from '../../lib/cloud.ts';
+import { mayEdit, ownsOnSite, pageSiteName } from '../../lib/cloud.ts';
 import { useAgentName, useCanOpenSession, useCloud, useOwner, useRole, useTitle } from '../hooks.ts';
 import { actionLabel, whyText } from '../labels.ts';
 import { actionOf, hasExportTab, menuActions, offersBrowser, offersSwitch, switchPool } from '../model.ts';
@@ -203,9 +203,11 @@ export function TitleMenu() {
   const hasPage = !!boot.page && !boot.empty && !boot.problem;
   const store = useShell.getState();
 
+  // An untitled artifact's tab: the site's name, on a site that has one.
+  const siteName = pageSiteName(boot.cloud);
   useEffect(() => {
-    document.title = title;
-  }, [title]);
+    document.title = title || siteName;
+  }, [title, siteName]);
 
   const onOpenChange = (next: boolean): void => {
     store.setMenuOpen(next);

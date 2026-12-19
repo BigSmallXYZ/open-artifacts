@@ -80,6 +80,7 @@ export function homeBootOf(value: unknown): HomeBootRead {
   const importBytes = c.limits && typeof c.limits === 'object' ? c.limits.importBytes : undefined;
   const limits = typeof importBytes === 'number' && Number.isInteger(importBytes) && importBytes > 0 ? { importBytes } : undefined;
   const site = siteUiOf(c.site);
+  const siteName = plainText(c.siteName, 80);
   const sample = siteSampleOf(c.sample);
   const typePage = typePageOf(value);
   const siteAdmin = !!user && c.siteAdmin === true;
@@ -101,6 +102,7 @@ export function homeBootOf(value: unknown): HomeBootRead {
       ...(trashDays !== undefined ? { trashDays } : {}),
       ...(limits ? { limits } : {}),
       ...(site ? { site } : {}),
+      ...(siteName ? { siteName } : {}),
       ...(c.siteTypes === true ? { siteTypes: true } : {}),
       ...(siteAdmin ? { siteAdmin: true } : {}),
       ...(builtinTypes.length ? { builtinTypes } : {}),
@@ -149,6 +151,16 @@ export function siteUiOf(value: unknown): CloudSiteUi | undefined {
   }
   if (links.length === 0 && !brand) return undefined;
   return { ...(links.length > 0 ? { links } : {}), ...(brand ? { brand } : {}) };
+}
+
+/**
+ * The site's name in its pages' titles (`ShellCloud.siteName`: its brand's, else `OA_SITE_NAME`), else its
+ * brand's name; '' without either (a page keeps its own title).
+ */
+export function pageSiteName(cloud: unknown): string {
+  if (!cloud || typeof cloud !== 'object') return '';
+  const c = cloud as { siteName?: unknown; site?: unknown };
+  return plainText(c.siteName, 80) ?? siteUiOf(c.site)?.brand?.name ?? '';
 }
 
 /** The site's links for one place (`account-menu` or `home`). */
