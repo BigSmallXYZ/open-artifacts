@@ -75,9 +75,11 @@ npm run check
   release validation without Apple credentials. See [signing and GitHub Actions releases](RELEASING.md).
 
 The Sheets tests wait for the grid and an unobstructed formula bar, click the field inside the editor frame,
-and verify focus before typing. On Windows they temporarily emulate foreground focus so the loading layer can
-clear in an invisible window without waiting for a screenshot. The navigation
-fixtures close pending HTTP connections when the tab closes. Each offline scenario keeps one profile through its
+and verify focus before typing. On Windows the Sheets, agent acceptance and unsaved-tab tests
+temporarily emulate foreground focus while waiting for a hidden editor to draw and restore normal focus before
+editing. The two-tab test waits for each document to show its text in front, then checks both tabs with the second
+one selected. The unsaved-tab test waits for both the Shell and an editable Docs paragraph. Navigation fixtures close
+pending HTTP connections when the tab closes. Each offline scenario keeps one profile through its
 reopen, then stops the daemon and checks for leftover processes. If a Windows command reports
 `ERR_NO_BUFFER_SPACE`, the harness logs TCP state counts before teardown. CDP timeouts include the caller's stack.
 

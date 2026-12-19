@@ -15,6 +15,7 @@ import { chmodSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { launchApp, library } from './lib/app.ts';
+import { waitForEditorPaint } from './lib/editing.ts';
 import { alive, daemonState, freePort, leftovers, makeProfile, sleep, stopDaemon, until } from './lib/env.ts';
 
 const T = { timeout: 180_000 };
@@ -64,17 +65,31 @@ describe('a tab with unsaved work when the daemon comes back', () => {
 
   const tab = async () => (await app.state()).tabs.find((t) => t.id === doc.id);
 
+  const paragraph = `document.querySelector('.doc-text[contenteditable="true"] p')`;
+  const editor = async (timeoutMs: number) => {
+    const view = await app.view(doc.id);
+    if (!(await waitForEditorPaint(view, inDocs, `!!${paragraph}`, timeoutMs))) {
+      const state = await view.inFrame(inDocs, `({
+        ready: document.readyState, hidden: document.hidden, mounted: !!document.querySelector('.doc-editor'),
+        error: document.querySelector('.doc-failed')?.textContent?.slice(0, 160),
+        opening: document.body?.innerText.startsWith('Opening')
+      })`);
+      assert.fail(`the doc editor did not draw: ${js({ tab: (await tab())?.status, editor: state ?? 'no frame' })}`);
+    }
+    return view;
+  };
+
   it('is kept as it was, shows Reload, and Reload brings it back', T, async () => {
     assert.equal((await app.open(doc.id)).ok, true);
-    const view = await app.view(doc.id);
-    assert.ok(await view.waitInFrame(inDocs, "!!document.querySelector('.doc-text p')"), 'the doc editor did not draw');
-    assert.ok(await until(async () => (await tab())?.status === 'ready', 15_000));
+    // The Shell and the editable paragraph become ready independently, including after a restart.
+    assert.ok(await until(async () => (await tab())?.status === 'ready', 15_000), 'the Shell did not become ready');
+    const view = await editor(20_000);
 
     // The folder cannot be written: what is typed stays unsaved.
     chmodTree(folder, 0o444, 0o555);
     const placed = await view.inFrame<boolean>(
       inDocs,
-      `(() => { const p = document.querySelector('.doc-text p'); const root = p.closest('[contenteditable]'); root.focus(); const s = getSelection(); s.removeAllRanges(); const r = document.createRange(); r.selectNodeContents(p); r.collapse(false); s.addRange(r); return document.activeElement === root; })()`,
+      `(() => { const p = ${paragraph}; const root = p.closest('[contenteditable]'); root.focus(); const s = getSelection(); s.removeAllRanges(); const r = document.createRange(); r.selectNodeContents(p); r.collapse(false); s.addRange(r); return document.activeElement === root; })()`,
     );
     assert.equal(placed, true, 'the editor did not take focus');
     await view.type('Not saved yet.');
@@ -136,7 +151,6 @@ describe('a tab with unsaved work when the daemon comes back', () => {
     await app.line(new RegExp(`tab ${doc.id}: unsaved work let go for the reload asked for`));
     await app.line(new RegExp(`tab ${doc.id}: loaded again`));
     assert.equal(await page.evaluate<boolean>(`!!document.querySelector('[data-tab=${js(doc.id)}] .tab-reload')`), false);
-    const again = await app.view(doc.id);
-    assert.ok(await again.waitInFrame(inDocs, "!!document.querySelector('.doc-text p')", 30_000), 'the doc editor did not come back');
+    await editor(30_000);
   });
 });

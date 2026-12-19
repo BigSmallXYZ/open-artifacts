@@ -161,8 +161,10 @@ Check (`.github/workflows/ci.yml`) and Check (Windows) (`.github/workflows/ci-wi
 `node scripts/build-skill.mjs` and `node scripts/build-npm.mjs` to stage the packages locally. This exercises
 TypeScript declaration generation, which the workspace's `noEmit` type check skips. The Windows workflow has
 its own concurrency group so a slow run there never delays Check. A new push replaces its run in progress,
-and a run is stopped after 30 minutes. Its job checks out with LF line endings. Neither
-workflow runs the E2E suites, which need Chrome; run those yourself for the types a change touches. The Cloudflare
+and a run is stopped after 30 minutes. It checks out with LF line endings, then reuses the workspace build
+for the Desktop agent acceptance, downloads, HTTP teardown, menu, navigation, offline, settings, unsaved-tab
+recovery and release tests. These run serially in the same job. The full Desktop suites and packaged-app tests
+still run on release. Run the E2E suites for affected types locally with Chrome. The Cloudflare
 suites also need `cd deploy/cloudflare && npm ci`; without it they skip, and `npm run e2e` lists them after its totals
 with the reason.
 
@@ -189,8 +191,8 @@ The unit tests pass on Windows, and a new test has to as well. What usually brea
   another's child only when it started after it (an old browser or `winlogon.exe` may name a pid a test's daemon has
   now).
 - **The screen (desktop suite).** The app's window is 1280x820. On a smaller screen Windows makes it smaller, and a
-  narrow editor hides parts the tests look at (the Slides rail under 1024 px); the Desktop release's Windows job sets
-  the runner's screen to 1920x1080 (`Set-DisplayResolution`). The desktop suite is not part of Check (Windows).
+  narrow editor hides parts the tests look at (the Slides rail under 1024 px); Check (Windows) and both Windows release
+  jobs set the runner's screen to 1920x1080 (`Set-DisplayResolution`).
 - **The room in Node.** The room's SQLite file system uses POSIX paths, as in workerd. The product room host suite
   loads hosted code with POSIX path handling on every platform. The standalone room suite is skipped on Windows.
 

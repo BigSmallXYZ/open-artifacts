@@ -440,9 +440,10 @@ notarizes and staples the DMG. `macos-ci-keychain.ts` isolates signing/notary se
 real private-key signing probe and explicit cleanup. On Windows, `package.ts` packages x64 and `--release` makes a
 portable ZIP and a Squirrel.Windows installer (`windows-distribution.ts`, unsigned); the app answers the installer's
 `--squirrel-*` starts (shortcuts made or removed, then quit) before anything else (`src/squirrel.ts`). Desktop and
-runtime versions agree. In `desktop-release.yml`, `plan` checks the selected commit against `origin/main` and passes
-its SHA to each job. The macOS arm64 and Windows x64 development tests run in parallel with the native package
-builds and their packaged tests. The macOS launcher test rebuilds the runtime in a separate checkout. Only the
+runtime versions agree. `ci-windows.yml` checks selected Desktop release regressions on pull requests and main.
+In `desktop-release.yml`, `plan` checks the selected commit against `origin/main` and passes its SHA to each job.
+The macOS arm64 and Windows x64 development tests run in parallel with the native package builds and their
+packaged tests. The macOS launcher test rebuilds the runtime in a separate checkout. Only the
 macOS packaging job has access to the signing environment. Publication requires every test and both native builds.
 The 0.27.0 and 0.28.0 manual retries use pinned Windows and macOS test fixes during development checks only.
 The 0.31.1 retry uses the library response type from `55c7f809` for TypeScript checks on both platforms and restores the

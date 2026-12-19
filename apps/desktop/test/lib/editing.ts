@@ -39,27 +39,29 @@ export function treeText(dir: string) {
 const keyIn = (key: string) =>
   `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: '${key}', keyCode: ${key === 'Enter' ? 13 : 27}, bubbles: true, cancelable: true })), true`;
 
-// A hidden Windows view can leave Sheets' loading layer over the grid indefinitely. Emulate
-// foreground focus while the editor settles. Waiting for a screenshot can itself hang.
-export async function focusFormulaBar(view: Page, frame: FrameMatch) {
-  const field = `document.querySelector('textarea[aria-label="Formula bar"]')`;
-  const emulate = process.platform === 'win32';
-  if (emulate) {
-    assert.ok(await view.waitInFrame(frame, `!!${field}`), 'the formula bar did not draw');
-    await view.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  }
+/** Let an editor finish drawing in a hidden Windows view without waiting for a screenshot. */
+export async function waitForEditorPaint(view: Page, frame: FrameMatch, expression: string, timeoutMs?: number) {
+  if (process.platform !== 'win32') return view.waitInFrame<boolean>(frame, expression, timeoutMs);
+  await view.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   try {
-    const ready = await view.waitInFrame(frame, `(() => {
-      const bar = ${field};
-      if (!bar || bar.readOnly || !document.querySelector('[role=gridcell]')) return false;
-      const r = bar.getBoundingClientRect();
-      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === bar;
-    })()`);
-    assert.ok(ready, 'the formula bar never became editable and unobstructed');
+    return await view.waitInFrame<boolean>(frame, expression, timeoutMs);
   } finally {
     // Restoring normal focus can blur the editor. Do it before activating the field.
-    if (emulate) await view.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+    await view.send('Emulation.setFocusEmulationEnabled', { enabled: false });
   }
+}
+
+export async function focusFormulaBar(view: Page, frame: FrameMatch) {
+  const field = `document.querySelector('textarea[aria-label="Formula bar"]')`;
+  if (process.platform === 'win32') assert.ok(await view.waitInFrame(frame, `!!${field}`), 'the formula bar did not draw');
+  // The grid may already exist underneath Sheets' loading layer.
+  const ready = await waitForEditorPaint(view, frame, `(() => {
+    const bar = ${field};
+    if (!bar || bar.readOnly || !document.querySelector('[role=gridcell]')) return false;
+    const r = bar.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === bar;
+  })()`);
+  assert.ok(ready, 'the formula bar never became editable and unobstructed');
 
   const focused = await until(async () => {
     // Clicking starts an edit and may replace the field. Check focus again in a separate turn.

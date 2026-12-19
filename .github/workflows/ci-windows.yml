@@ -1,5 +1,5 @@
 # Windows runs `npm ci`, `npm run build`, then `npm run check` on Node 24 for every pull
-# request and every push to main.
+# request and every push to main. Reuse that build for the Desktop release regressions.
 #
 # A workflow of its own, so that a slow or stuck run here never keeps the Check workflow's next run waiting.
 name: Check (Windows)
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   check-windows:
     runs-on: windows-latest
-    # The steps take up to twenty minutes; a test that never ends is stopped here.
+    # The workspace check alone can take twenty minutes on Windows.
     timeout-minutes: 30
     name: Node 24 (Windows)
     steps:
@@ -36,9 +36,27 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/desktop/package-lock.json
 
       - run: npm ci
 
       - run: npm run build
 
       - run: npm run check
+
+      - name: Fit the Desktop window on the runner
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      - name: Check Desktop release regressions before tagging
+        shell: bash
+        run: |
+          node scripts/build-skill.mjs
+          cd apps/desktop
+          npm ci
+          npm exec -- install-electron
+          npm run build
+          node --test --test-concurrency=1 test/acceptance.test.ts test/downloads.test.ts test/http-fixture.test.ts \
+            test/menu.test.ts test/navigation.test.ts test/offline.test.ts test/release.test.ts \
+            test/settings.test.ts test/stale-tab.test.ts
