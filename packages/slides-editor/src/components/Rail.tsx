@@ -150,8 +150,15 @@ export function Rail({ bottom = false }: { bottom?: boolean }): ReactNode {
     if (!drag && current) scroller.current?.querySelector<HTMLElement>(`[data-slide-id="${CSS.escape(current)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [width, current, bottom, drag]);
 
-  const line = (gap: number): ReactNode =>
-    drag && dropGap === gap ? <div className={cn('shrink-0 rounded bg-chrome-accent', bottom ? '-ml-1 mr-0.5 w-0.5 self-stretch' : '-mt-0.5 mb-0.5 h-0.5 w-full')} aria-hidden /> : null;
+  // Beside the stage every slide keeps a 4px gap above it, lit while a drag
+  // would drop there; the gap after the last slide only exists during a drag.
+  // The strip at the bottom draws a line in its wide gaps instead.
+  const line = (gap: number): ReactNode => {
+    const lit = drag !== null && dropGap === gap;
+    if (bottom) return lit ? <div className="-ml-1 mr-0.5 w-0.5 shrink-0 self-stretch rounded bg-chrome-accent" aria-hidden /> : null;
+    if (gap === order.length && !drag) return null;
+    return <div data-drop-gap="" className={cn('h-1 w-full shrink-0 rounded-sm', gap === order.length && '-mb-1', lit && 'bg-chrome-accent')} aria-hidden />;
+  };
 
   return (
     <aside
@@ -179,7 +186,7 @@ export function Rail({ bottom = false }: { bottom?: boolean }): ReactNode {
           </div>
         ))}
         {line(order.length)}
-        <RailPlanned first={order.length} />
+        <RailPlanned first={order.length} column={!bottom} />
       </div>
       <div
         role="separator"

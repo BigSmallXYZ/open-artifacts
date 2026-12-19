@@ -74,13 +74,15 @@ export function PlannedCell({ n, next, stagger = 0, compact = false, className }
 }
 
 /** The planned cells of the rail, after the written slides. */
-export function RailPlanned({ first }: { first: number }): ReactNode {
+export function RailPlanned({ first, column = false }: { first: number; column?: boolean }): ReactNode {
   const planned = usePlanned();
   if (!planned.length) return null;
   return (
     <>
       {planned.map((id, i) => (
         <div key={id} className="mb-1 flex flex-col items-end">
+          {/* Beside the stage, the same 4px gap as above each written slide. */}
+          {column ? <div className="h-1 shrink-0" aria-hidden /> : null}
           <div className="relative p-1">
             <span className="absolute inset-y-0 right-full w-5 pr-2 pt-1 text-right text-[13px] leading-5 tabular-nums text-chrome-muted">{first + i + 1}</span>
             <PlannedCell n={first + i + 1} next={i === 0} stagger={i * CREATION_TIMING.cellStagger} compact className="w-[var(--slide-thumb-width,135px)]" />

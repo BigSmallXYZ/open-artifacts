@@ -266,7 +266,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 
 **Slides: where the controls sit** (`slides.test.mjs`, the two-slide inline-style deck, Chrome only)
 
-- The rail is a panel of its own (a background other than the stage's and a right edge), headed by a bare "+" Add slide at its start and View at its end; that Add slide opens the layout picker and is the only one on the page.
+- The rail is a panel of its own (a background other than the stage's and a right edge), headed by a bare "+" Add slide at its start and View at its end; that Add slide opens the layout picker and is the only one on the page. As upstream, the header is 60px over its divider, every slide has a 4px drop gap above it, the first slide starts 12px under the divider, and the slides are 8px apart. Before the fix, the drop line took no room, so the first slide's ring nearly touched the divider.
 - The top-right card (with a shadow, within 16px of the stage's top and right edges) holds Download, Present, Properties, the pager (Previous slide, "n / N", Next slide) and the zoom in that order; on the first slide the back arrow stays, greyed. The zoom menu opens downward.
 - Media has a menu: Image and Video from this computer, and Embed a video link…, which opens the video link dialog. On a deck without slides the waiting insert tools are Text, Media, Table and Shapes.
 

@@ -2954,6 +2954,14 @@ describe('slides', { skip: skipFor('slides') }, () => {
         const view = await tab.evaluate(box(`${aside}.querySelector('button[aria-label="View"]')`));
         assert.equal(await tab.evaluate(`${aside}.querySelector('button[aria-label="Add slide"]').textContent.trim()`), '');
         assert.ok(add.left < rail.left + 16 && view.right > rail.right - 16 && Math.abs(add.top - view.top) < 2 && add.top < rail.top + 24, `the rail header is off: ${JSON.stringify({ add, view, rail })}`);
+        // As upstream: a 60px header over its divider, then the list's 8px and a 4px drop gap above every slide,
+        // so the first slide starts 12px under the divider and the slides are 4px gap + slide + 4px apart.
+        const header = await tab.evaluate(box(`${aside}.firstElementChild`));
+        const options = await tab.evaluate(`[...${aside}.querySelectorAll('[role="option"]')].map(o => { const r = o.getBoundingClientRect(); return { top: r.top, height: r.height }; })`);
+        assert.equal(Math.round(header.bottom - header.top), 61, `the rail header is not 60px over its divider: ${JSON.stringify(header)}`);
+        assert.equal(Math.round(options[0].top - header.bottom), 12, `the first slide is not 12px under the rail header: ${JSON.stringify({ header, first: options[0] })}`);
+        assert.equal(await tab.evaluate(`${aside}.querySelectorAll('[data-drop-gap]').length`), options.length, 'not every slide has its drop gap above it');
+        assert.ok(options.length > 1 && Math.abs(options[1].top - options[0].top - options[0].height - 8) < 0.5, `the slides are not 8px apart: ${JSON.stringify(options.slice(0, 2))}`);
         assert.equal(await tab.evaluate(`[...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-label') === 'Add slide' || b.textContent.trim() === 'Add slide').length`), 1);
         await tab.click(...(await middle(tab, `${aside}.querySelector('button[aria-label="Add slide"]')`)));
         assert.ok(await tab.waitFor(`document.querySelector('[role="dialog"] [role="listbox"][aria-label="Layouts"]')`), 'Add slide in the rail did not open the layout picker');
