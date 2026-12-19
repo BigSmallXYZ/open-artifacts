@@ -1,7 +1,8 @@
 /**
- * The top-right card: Download, Present, the properties-panel toggle, the zoom readout
- * with its menu (which also holds undo and redo) while a slide is on stage,
- * and the sync dot.
+ * The top-right card: Download (only on a page opened on its own: in a Shell,
+ * Share → Export lists the same formats), Present, the properties-panel
+ * toggle, the zoom readout with its menu (which also holds undo and redo)
+ * while a slide is on stage, and the sync dot.
  */
 
 import { uiText } from '../i18n/locale.ts';
@@ -29,7 +30,7 @@ import { exportFormats, hasSlidesToExport, menuLabel, requestExport, useExportUi
 
 const ICON = { className: 'size-4', strokeWidth: 1.5 } as const;
 
-/** Choose a download format from the stage, including when opened on its own. */
+/** Choose a download format from the stage, on a page opened on its own (a Shell exports from Share → Export). */
 function DownloadMenu(): ReactNode {
   const hasSlides = useDeck(hasSlidesToExport);
   const hasCurrent = useView((s) => !!s.current);
@@ -323,7 +324,7 @@ export function EndCard({ onStage }: EndCardProps): ReactNode {
       {!session().shell && historyAvailable ? <Tip label={uiText('Version history')}>
         <ChromeButton square aria-label={uiText('Version history')} onClick={() => slideHistory.toggle(true)}><History {...ICON} /></ChromeButton>
       </Tip> : null}
-      <DownloadMenu />
+      {session().shell ? null : <DownloadMenu />}
       <PresentMenu />
       {!readOnly ? (
         <>

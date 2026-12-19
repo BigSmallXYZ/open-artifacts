@@ -3035,6 +3035,9 @@ describe('slides', { skip: skipFor('slides') }, () => {
         await size(1400);
         assert.ok(await shell.waitFor(`${doc}?.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="shapes"]') && ${rail} && ${comment}`, 8000), 'the deck did not open with the rail and Comment');
         assert.equal(await shell.evaluate(`!!${start}`), false, 'the top-left card shows beside the rail');
+        // In the Shell the top-right card has no Download: Share → Export lists the same formats.
+        const endRow = `${doc}.querySelector('[data-open-artifacts-end-row]')`;
+        assert.deepEqual(await shell.evaluate(`[...${endRow}.querySelectorAll('button')].map(b => b.getAttribute('aria-label')).filter(l => ['Download', 'Present', 'Properties', 'Zoom'].includes(l))`), ['Present', 'Properties', 'Zoom']);
         // Comment turns comment mode on and opens the All comments panel; the stage narrows beside it.
         await shell.evaluate(`${comment}.click()`);
         // The annotation toolbar takes the insert bar's place, its Comment tool pressed; its Close ends comment mode.
