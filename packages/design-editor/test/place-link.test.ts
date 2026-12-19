@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { artboardFragment, namesMissingArtboard, placeFromHash, placeSlug, type PlaceIndex } from '../src/lib/place-link.ts';
+import { artboardFragment, namesMissingArtboard, placeFromHash, placeSlug, shownAddress, type PlaceIndex } from '../src/lib/place-link.ts';
 
 const index: PlaceIndex = {
   pages: [{ id: 'flows', name: 'User Flows' }, { id: 'Home_2', name: 'Home' }],
@@ -68,6 +68,22 @@ describe('place links', () => {
     assert.equal(hash, '#artboard-Checkout%20v2.dc.html');
     assert.deepEqual(placeFromHash(hash, clash), { kind: 'artboard', path: 'Checkout v2.dc.html' });
     assert.equal(namesMissingArtboard(hash, clash), false);
+  });
+
+  it('addresses the artboard shown on its own as a play link, and the canvas as its page', () => {
+    assert.equal(shownAddress('#page=flows', 'flows', 'Checkout v2.dc.html', index), '#play-checkout-v2');
+    assert.equal(shownAddress('#play-checkout-v2', 'flows', 'screens/Sign In.dc.html', index), '#play-screens-sign-in');
+    assert.equal(shownAddress('#play-old-pricing', 'flows', 'old/Pricing.dc.html', index), '#play-old-pricing');
+    // A play link opens what it names: each step lands on a link back to it.
+    for (const path of Object.keys(index.boards)) {
+      assert.deepEqual(placeFromHash(shownAddress('', null, path, index), index), { kind: 'play', path });
+    }
+    assert.equal(shownAddress('#play-checkout-v2', 'flows', null, index), '#page=flows');
+    assert.equal(shownAddress('#artboard-main', 'Home_2', null, index), '#page=Home_2');
+    assert.equal(shownAddress('#page=flows&x=1', 'Home_2', null, index), '#page=Home_2&x=1');
+    assert.equal(shownAddress('#play-main', null, null, index), '');
+    // An artboard no longer on the canvas leaves the page in the address.
+    assert.equal(shownAddress('#play-gone', 'flows', 'gone.dc.html', index), '#page=flows');
   });
 
   it('leaves other addresses alone', () => {

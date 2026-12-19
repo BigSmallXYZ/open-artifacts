@@ -17,6 +17,7 @@ import { useComments, canComment } from './comments.ts';
 import { session } from './session.ts';
 import { collabChromeReport, handleCollabCommand, subscribeCollab } from './collab.ts';
 import { leadMember } from '../lib/selection.ts';
+import { watchAddress } from './page-link.ts';
 
 /** A page action the artifact menu lists. */
 type ChromeAction = NonNullable<ChromeReport['actions']>[number];
@@ -103,13 +104,13 @@ export function startShellBridge(): void {
     };
   });
   report();
-  shell.currentDesignPage(useView.getState().page);
+  // The Shell's address follows the editor's: the page, or the artboard shown on its own (`#play-<name>`).
+  watchAddress((page, hash) => shell.currentDesignPage(page, hash.startsWith('#play-') ? hash : undefined));
   useAgent.subscribe(report);
   useDocument.subscribe(report);
   subscribeCollab(report);
   // Not on every camera move: only what changes which artboards the tab exports.
   useView.subscribe((state, previous) => {
-    if (state.page !== previous.page) shell.currentDesignPage(state.page);
     if (state.selection !== previous.selection || state.page !== previous.page || state.mode !== previous.mode || state.focused !== previous.focused || state.focusedExportWidth !== previous.focusedExportWidth || state.toolbarTop !== previous.toolbarTop) report();
   });
   // The sync service merges remote changes live.

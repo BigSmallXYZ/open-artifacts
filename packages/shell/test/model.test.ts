@@ -34,6 +34,7 @@ import {
   ownerState,
   pageAddress,
   designPlaceFragment,
+  designShownFragment,
   pageOriginOf,
   panelOf,
   parseSent,
@@ -167,6 +168,16 @@ describe('shell model', () => {
     assert.equal(designPlaceFragment('#page=review&x=1'), '#page=review');
     assert.equal(designPlaceFragment('#artboard-a=b'), '');
     assert.equal(designPlaceFragment('#comment-1'), '');
+  });
+
+  it('puts in its address the artboard a design shows on its own, else the page it shows', () => {
+    assert.equal(designShownFragment('review', '#play-main'), '#play-main');
+    assert.equal(designShownFragment('review', '#play-screens%2FSign%20In.dc.html'), '#play-screens%2FSign%20In.dc.html');
+    assert.equal(designShownFragment('review', undefined), '#page=review');
+    assert.equal(designShownFragment('Page 1', undefined), '#page=Page+1');
+    assert.equal(designShownFragment(null, undefined), '');
+    // Anything else in `hash` is not a place: the page.
+    for (const hash of ['#play-a=b', '#comment-1', 'play-main', 42]) assert.equal(designShownFragment('review', hash), '#page=review');
   });
 
   it('hands a sheet the page of a sheet link, with the cells it points at', () => {

@@ -1009,7 +1009,7 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       } finally { await shell.close(); }
     });
 
-    it('readable links open an artboard on its page, or run it, and settle on the page link', T, async () => {
+    it('readable links open an artboard on its page, or play it full window, and settle on the address of what they opened', T, async () => {
       const { url } = await ctx.openNew('design-place-links', (_ctx, root) => {
         copyFixture('design', root);
         const index = canvasOf(root);
@@ -1026,9 +1026,21 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         assert.ok(await shell.waitFor(`document.querySelector('[data-board-title="Main.dc.html"] .text-accent')`), 'the artboard is selected');
         assert.deepEqual(shell.problems, []);
       } finally { await shell.close(); }
-      const playing = await browser.load(url + '#play-main-dc-html', { ready: onPage('Review page') });
+      const playing = await browser.load(url + '#play-main-dc-html', { ready: buttonNamed('Back to canvas') });
       try {
-        assert.ok(await playing.waitFor(playingShown('Main.dc.html')), 'the artboard runs on the canvas');
+        assert.ok(await playing.waitFor(`document.querySelector('header h1')?.textContent.trim() === 'Main'`), 'the artboard plays full window');
+        assert.ok(await playing.waitFor("window === top && location.hash === '#play-main'"), 'the address names it by its readable name');
+        const back = await playing.evaluate(`(() => {
+          const frame = document.querySelector('iframe[name="open-artifacts-shell"]');
+          const button = [...frame.contentDocument.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Back to canvas');
+          const bounds = button.getBoundingClientRect();
+          const offset = frame.getBoundingClientRect();
+          return [bounds.x + offset.x + bounds.width / 2, bounds.y + offset.y + bounds.height / 2];
+        })()`);
+        await playing.click(...back);
+        assert.ok(await playing.waitFor(onPage('Review page')), 'behind it, the canvas is on the artboard\'s page');
+        assert.ok(await playing.waitFor("window === top && location.hash === '#page=review'"));
+        assert.deepEqual(playing.problems, []);
       } finally { await playing.close(); }
       const unknown = await browser.load(url + '#artboard-nowhere', { ready: onPage('First page') });
       try {
@@ -1498,7 +1510,8 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
     }
 
     // 2026-12-03: a design with several pages opened fitted to every page at once (a small launch page at a few
-    // percent), and a `#play-` link fitted its artboard, then snapped back to that view.
+    // percent), and a `#play-` link fitted its artboard, then snapped back to that view. Since 2026-12-19 a `#play-`
+    // link to a still artboard plays it full window: the canvas behind it is fitted to the artboard all the same.
     it('opens fitted to the launch page, and a link fitted to its artboard stays there', T, async () => {
       const { url } = await ctx.openNew('launch-fit', (_ctx, root) => {
         copyFixture('design', root);
@@ -1534,13 +1547,24 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         assert.deepEqual(page.problems, []);
       } finally { await page.close(); }
 
-      const linked = await (await ctx.browser()).load(`${new URL('index.html', url).href}#play-main`, { ready });
+      const fitted = `(() => { const s = document.querySelector('[data-canvas-surface]'); return Math.min(2, (s.clientWidth - 160) / 880, (s.clientHeight - 160) / 560); })()`;
+      const linked = await (await ctx.browser()).load(`${new URL('index.html', url).href}#artboard-main`, { ready });
       try {
         const opened = await steady(linked);
-        const fitted = await linked.evaluate(`(() => { const s = document.querySelector('[data-canvas-surface]'); return Math.min(2, (s.clientWidth - 160) / 880, (s.clientHeight - 160) / 560); })()`);
-        assert.ok(Math.abs(opened - fitted) < 0.001, `the link opened at ${opened}, not fitted to its artboard (${fitted})`);
+        const fit = await linked.evaluate(fitted);
+        assert.ok(Math.abs(opened - fit) < 0.001, `the link opened at ${opened}, not fitted to its artboard (${fit})`);
         assert.deepEqual(linked.problems, []);
       } finally { await linked.close(); }
+
+      const played = await (await ctx.browser()).load(`${new URL('index.html', url).href}#play-main`, { ready: buttonNamed('Back to canvas') });
+      try {
+        await clickOn(played, buttonNamed('Back to canvas'));
+        assert.ok(await played.waitFor(ready));
+        const opened = await steady(played);
+        const fit = await played.evaluate(fitted);
+        assert.ok(Math.abs(opened - fit) < 0.001, `the canvas behind the full window was at ${opened}, not fitted to its artboard (${fit})`);
+        assert.deepEqual(played.problems, []);
+      } finally { await played.close(); }
     });
 
     it('keeps the WebGL artboard frame through zoom, then rests and reuses it in the overview', T, async () => {
@@ -2873,6 +2897,97 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         assert.equal(await page.evaluate(title), 'Main', 'a short move paged');
         assert.deepEqual(page.problems, []);
       } finally { await page.close(); }
+    });
+
+    // 2026-12-19: playing artboards one by one (left and right arrows), the address kept the page, so a reload or a
+    // copied address lost the artboard.
+    it('the address names the artboard shown on its own, follows each step, and names the page again on the canvas', T, async () => {
+      const { url } = await ctx.openNew('play-address', (_ctx, root) => {
+        copyFixture('design', root);
+        fs.copyFileSync(path.join(root, BOARD), path.join(root, 'project', 'Second.dc.html'));
+        fs.copyFileSync(path.join(root, BOARD), path.join(root, 'project', 'Flow.dc.html'));
+        const canvas = canvasOf(root);
+        canvas.pages = [{ id: 'review', name: 'Review' }, { id: 'other', name: 'Other' }];
+        const entry = { ...canvas.boards['Main.dc.html'], page: 'review' };
+        canvas.boards['Main.dc.html'] = entry;
+        canvas.boards['Second.dc.html'] = { ...entry, x: 1000 };
+        canvas.boards['Flow.dc.html'] = { ...entry, x: 2000, is_interactive: true };
+        canvas.order.push('Second.dc.html', 'Flow.dc.html');
+        fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(canvas));
+      });
+      const browser = await ctx.browser();
+      const title = `document.querySelector('header h1')?.textContent.trim()`;
+      const at = (hash, extra = 'true') => `location.hash === ${JSON.stringify(hash)} && ${extra}`;
+      const editor = new URL('index.html', url).href;
+      const page = await browser.load(editor + '#page=review', { ready: titleAction('Main.dc.html', 'expand'), settle: 800 });
+      try {
+        assert.ok(await page.waitFor(at('#page=review')));
+        await clickOn(page, titleAction('Main.dc.html', 'expand'), 'Open full window');
+        assert.ok(await page.waitFor(at('#play-main', `${title} === 'Main'`)), `the focused view names its artboard: ${await page.evaluate('location.hash')}`);
+        const entries = await page.evaluate('history.length');
+        await clickOn(page, "document.querySelector('header h1')");
+        await page.press('ArrowRight');
+        assert.ok(await page.waitFor(at('#play-second', `${title} === 'Second'`)), `→ did not name the next artboard: ${await page.evaluate('location.hash')}`);
+        await page.press('ArrowRight');
+        assert.ok(await page.waitFor(at('#play-flow', `${title} === 'Flow'`)), `→ did not name the third artboard: ${await page.evaluate('location.hash')}`);
+        await page.press('ArrowLeft');
+        assert.ok(await page.waitFor(at('#play-second', `${title} === 'Second'`)), `← did not name the artboard before: ${await page.evaluate('location.hash')}`);
+        assert.equal(await page.evaluate('history.length'), entries, 'a step replaces the history entry');
+        await clickOn(page, buttonNamed('Back to canvas'));
+        assert.ok(await page.waitFor(at('#page=review', titleAction('Main.dc.html', 'expand'))), 'on the canvas the address names the page again');
+
+        await playFromTitle(page, 'Flow.dc.html', 'Play full screen');
+        assert.ok(await page.waitFor(at('#play-flow', `!!document.querySelector('[data-play-control="picker"]')`)), `Prototype view names its screen: ${await page.evaluate('location.hash')}`);
+        await clickOn(page, buttonNamed('Back to canvas'));
+        assert.ok(await page.waitFor(at('#page=review', titleAction('Main.dc.html', 'expand'))), 'leaving Prototype view names the page again');
+
+        // Back to an earlier page leaves the artboard for that page.
+        const onPage = name => `document.querySelector('button[aria-description^="Pages:"]')?.innerText.includes(${JSON.stringify(name)})`;
+        await page.evaluate("location.hash = '#page=other'");
+        assert.ok(await page.waitFor(at('#page=other', onPage('Other'))), 'a page typed into the address opens');
+        await page.evaluate("location.hash = '#page=review'");
+        assert.ok(await page.waitFor(at('#page=review', titleAction('Main.dc.html', 'expand'))));
+        await clickOn(page, titleAction('Main.dc.html', 'expand'), 'Open full window');
+        assert.ok(await page.waitFor(at('#play-main', `${title} === 'Main'`)));
+        await page.evaluate('history.back()');
+        assert.ok(await page.waitFor(at('#page=other', `${onPage('Other')} && !document.querySelector('button[aria-label="Back to canvas"]')`)), `Back did not show the page before: ${await page.evaluate('location.hash')}`);
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+
+      // The address opens what it names: Second, full window, where → steps on as before.
+      const reopened = await browser.load(editor + '#play-second', { ready: buttonNamed('Back to canvas') });
+      try {
+        assert.ok(await reopened.waitFor(at('#play-second', `${title} === 'Second'`)), `the play link did not reopen Second full window: ${await reopened.evaluate('location.hash')}`);
+        await clickOn(reopened, "document.querySelector('header h1')");
+        await reopened.press('ArrowRight');
+        assert.ok(await reopened.waitFor(at('#play-flow', `${title} === 'Flow'`)), 'it steps on from there');
+        assert.deepEqual(reopened.problems, []);
+      } finally { await reopened.close(); }
+
+      // In the Shell, its own address follows the editor's.
+      const shell = await browser.load(url + '#page=review', { ready: `document.querySelector('iframe[name="open-artifacts-shell"]')?.contentDocument?.querySelector('[data-board-title="Main.dc.html"] [data-board-action="expand"]')` });
+      try {
+        const inEditor = code => `(() => { const doc = document.querySelector('iframe[name="open-artifacts-shell"]').contentDocument; return ${code}; })()`;
+        const clickInEditor = async expression => {
+          const point = await shell.evaluate(`(() => {
+            const frame = document.querySelector('iframe[name="open-artifacts-shell"]');
+            const doc = frame.contentDocument;
+            const bounds = (${expression}).getBoundingClientRect();
+            const offset = frame.getBoundingClientRect();
+            return [bounds.x + offset.x + bounds.width / 2, bounds.y + offset.y + bounds.height / 2];
+          })()`);
+          await shell.click(...point);
+        };
+        const shownTitle = inEditor(`doc.querySelector('header h1')?.textContent.trim()`);
+        await clickInEditor(`doc.querySelector('[data-board-title="Main.dc.html"] [data-board-action="expand"]')`);
+        assert.ok(await shell.waitFor(`window === top && ${at('#play-main', `${shownTitle} === 'Main'`)}`), `the Shell's address names the artboard: ${await shell.evaluate('location.hash')}`);
+        await clickInEditor(`doc.querySelector('header h1')`);
+        await shell.press('ArrowRight');
+        assert.ok(await shell.waitFor(`window === top && ${at('#play-second', `${shownTitle} === 'Second'`)}`), `the Shell's address did not follow the step: ${await shell.evaluate('location.hash')}`);
+        await clickInEditor(`[...doc.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Back to canvas')`);
+        assert.ok(await shell.waitFor(`window === top && ${at('#page=review')}`), `the Shell's address names the page again: ${await shell.evaluate('location.hash')}`);
+        assert.deepEqual(shell.problems, []);
+      } finally { await shell.close(); }
     });
 
     it('Pages: Move up and a dragged row reorder the pages, and what was on the first page stays there', T, async () => {

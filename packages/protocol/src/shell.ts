@@ -580,7 +580,8 @@ export type SamplePermissionState = 'granted' | 'prompt' | 'denied';
 /** Page → Shell. */
 export type PageToShell =
   | { openArtifacts: 'sheet_page' | 'copy_sheet_link'; page: string | null }
-  | { openArtifacts: 'design_page'; page: string | null }
+  /** The page a design canvas shows; `hash`, a {@link DESIGN_PLACE_FRAGMENT}, while an artboard is shown on its own. */
+  | { openArtifacts: 'design_page'; page: string | null; hash?: string }
   | { openArtifacts: 'doc_place'; hash: string }
   | { openArtifacts: 'current_slide'; hash: string }
   /** The view a page or dashboard shows, as its fragment ({@link PAGE_FRAGMENT}), or `''` for its start view. */

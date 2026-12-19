@@ -483,6 +483,12 @@ export function designPlaceFragment(fragment: string): string {
   return DESIGN_PLACE_FRAGMENT.test(fragment) ? fragment : designPageFragment(fragment);
 }
 
+/** The Shell's address for what a Design canvas says it shows (`design_page`): the place it names, else its page. */
+export function designShownFragment(page: string | null, hash: unknown): string {
+  if (typeof hash === 'string' && DESIGN_PLACE_FRAGMENT.test(hash)) return hash;
+  return page ? '#' + new URLSearchParams({ page }).toString() : '';
+}
+
 /** The page parameter is shared with Design. Old Sheet links used #sheet- followed by the sheet ID. */
 export function sheetPageFragment(fragment: string): string {
   if (fragment.startsWith('#sheet-') && !fragment.includes('=')) {

@@ -1267,6 +1267,10 @@ when its controller is released, another replaces it or the page reloads.
   `#version-short-watch-t4.5` via `goto_moment`. The film chooses the cut before seeking and reports its
   lasting version and watch mode with `film_place`. The Shell updates its own URL and the host's `place`.
   An empty fragment clears the host's saved place. `copy_moment_link` carries a requested fragment intact.
+  A design canvas keeps its own address on what is shown (`services/page-link.ts` in the editor): `#page=<id>`, or
+  `#play-<name>` while one artboard is shown on its own (the focused view, or Prototype view's screen), replaced at
+  each step; a page switch pushes a history entry. It reports both to the Shell as `design_page` (`page`, and `hash`
+  while an artboard is shown on its own), which the Shell writes to its own address (`designShownFragment`).
 - **Embeds in a page** (`use('embed')`, on this computer and on a site): the runtime (`frame/client/runtime.ts`) asks `embed.resolve`
   through the inner shell, which answers `snapshot`, `nested` (its own address has `open_artifacts_embed=1`) and
   `unsupported` (no outer Shell it speaks to) itself and hands the rest to the frame core: `FrameEnv.embeds` (on this

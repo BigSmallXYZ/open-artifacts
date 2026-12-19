@@ -82,7 +82,8 @@ export interface ShellConnection {
   report(report: ChromeReport): void;
   currentSheetPage(page: string | null): void;
   copySheetLink(page: string): void;
-  currentDesignPage(page: string | null): void;
+  /** The page a design canvas shows; with `hash` (`#play-<name>`), the artboard shown on its own, for the Shell's address. */
+  currentDesignPage(page: string | null, hash?: string): void;
   currentDocPlace(hash: string): void;
   currentAnchor?(hash: string): void;
   copyDashboardLink?(hash: string): void;
@@ -295,8 +296,8 @@ export function connectShell(): ShellConnection | null {
     },
     currentSheetPage(page) { post({ openArtifacts: 'sheet_page', page }); },
     copySheetLink(page) { post({ openArtifacts: 'copy_sheet_link', page }); },
-    currentDesignPage(page) {
-      post({ openArtifacts: 'design_page', page });
+    currentDesignPage(page, hash) {
+      post({ openArtifacts: 'design_page', page, ...(hash ? { hash } : {}) });
     },
     currentDocPlace(hash) { post({ openArtifacts: 'doc_place', hash }); },
     currentSlide(hash) {

@@ -80,7 +80,7 @@ import { createEmbedOverlays } from './embed-overlay.ts';
 import { createOverlayView } from './embed-overlay-view.ts';
 import { createEmbedRelay, embedChannelOpen, parentOnOwnOrigin, type EmbedRelay } from './embed-relay.ts';
 import {
-  FRAME_READY_FALLBACK_MS, RENAME_TIMEOUT_MS, actionOf, browserAddress, exportRequestId, frameDeniedReason,
+  FRAME_READY_FALLBACK_MS, RENAME_TIMEOUT_MS, actionOf, browserAddress, designShownFragment, exportRequestId, frameDeniedReason,
   hostOf, hostVerdict, inlineView, normalizeReport, readyOnLoad, renameAnswer, sheetPageFragment, showsComments,
   savedMessage, shownTitle, toHostMessage, unansweredRename, type ExportEntry, type HostInfo,
 } from './model.ts';
@@ -541,7 +541,7 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
       break;
     case 'design_page':
       if (store.boot?.type === 'design' && (message.page === null || typeof message.page === 'string')) {
-        const hash = message.page ? '#' + new URLSearchParams({ page: message.page }).toString() : '';
+        const hash = designShownFragment(message.page, message.hash);
         if (location.hash !== hash) history.replaceState(history.state, '', location.pathname + location.search + hash);
       }
       break;

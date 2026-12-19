@@ -6,6 +6,7 @@
  */
 
 import type { CanvasPage } from '@openartifactsai/design-core';
+import { hashForPage } from '@openartifactsai/editor-kit';
 
 /** Where a link points. */
 export type Place =
@@ -86,6 +87,16 @@ export function artboardFragment(path: string, index: PlaceIndex, kind: 'artboar
   const readable = `#${kind}-${placeSlug(path)}`;
   const opens = placeFromHash(readable, index);
   return opens && opens.kind !== 'page' && opens.path === path ? readable : `#${kind}-${encodeURIComponent(path)}`;
+}
+
+/**
+ * The address of what is shown: `#play-<name>` while artboard `played` is shown on its own (the focused view, or
+ * the screen of Prototype view), else `page` as `#page=<id>`, keeping the other parameters of `hash` unless it is a
+ * readable link.
+ */
+export function shownAddress(hash: string, page: string | null, played: string | null, index: PlaceIndex): string {
+  if (played !== null && Object.hasOwn(index.boards, played)) return artboardFragment(played, index, 'play');
+  return hashForPage(/^#(?:page|artboard|play)-/.test(hash) ? '' : hash, page);
 }
 
 /** Whether the hash is an artboard or play link that names no artboard on the canvas (deleted or misspelled). */

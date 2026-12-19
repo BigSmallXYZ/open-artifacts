@@ -1,19 +1,23 @@
 /**
- * Pages in the address bar for the Design editor: the store-free mechanics
- * are @openartifactsai/editor-kit's page-link.ts (`syncPageHistory`, `pageLink`); this wires them to
- * the view and document stores. Readable links (`#artboard-<name>` and the
- * like, lib/place-link.ts) are opened here and then shown as `#page=`.
+ * The address bar of the Design editor shows what is in view: the page as
+ * `#page=<id>`, or `#play-<name>` while an artboard is shown on its own (the
+ * focused view, or the screen of Prototype view), so a reload or a copied
+ * address opens it again. Switching pages adds a history entry that back and
+ * forward return to; stepping to another artboard replaces the entry.
+ * Readable links (`#artboard-<name>` and the like, lib/place-link.ts) are
+ * opened here, and the address then names what they opened.
  */
 
 import { uiText } from '../i18n/locale.ts';
 import { pageOf } from '@openartifactsai/design-core';
 import { useDocument } from '../state/document.ts';
 import { useView } from '../state/view.ts';
-import { hashForPage, pageFromHash, syncPageHistory, writeClipboardText } from '@openartifactsai/editor-kit';
+import { pageFromHash, writeClipboardText } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
-import { artboardFragment, namesMissingArtboard, placeFromHash } from '../lib/place-link.ts';
+import { artboardFragment, namesMissingArtboard, placeFromHash, shownAddress } from '../lib/place-link.ts';
 import { pendingFit, zoomToBoards } from './viewport.ts';
 import { openScreen } from './prototype.ts';
+import { playsInPrototype } from '../lib/board-actions.ts';
 import { maybeSession } from './session.ts';
 import { elementGroupsOf, selectedBoardsOf, selectedNotesOf } from '../lib/selection.ts';
 
@@ -27,8 +31,10 @@ export function pageInAddress(): string | null {
 
 /**
  * Opens the readable place link in the address, if there is one: its page,
- * and the artboard selected (or playing) and in view. Returns whether it did.
- * A link to an artboard that is not on the canvas says so.
+ * and the artboard selected and in view, or playing as its Play full screen
+ * plays it (an interactive one in Prototype view for an editor, any other
+ * full window). Returns whether it did. A link to an artboard that is not on
+ * the canvas says so.
  */
 export function openPlaceInAddress(): boolean {
   const { canvas } = useDocument.getState();
@@ -39,45 +45,97 @@ export function openPlaceInAddress(): boolean {
   }
   const view = useView.getState();
   const page = place.kind === 'page' ? place.page : pageOf(canvas, canvas.boards[place.path]!);
-  try {
-    history.replaceState(history.state, '', `${location.pathname}${location.search}${hashForPage('', page)}`);
-  } catch {
-    // Sandboxed frames may refuse history changes.
-  }
-  if (place.kind === 'play') {
-    const entry = canvas.boards[place.path]!;
-    // An interactive artboard plays as a screen of Prototype view.
-    if (entry.is_interactive === true && !entry.frameless) {
-      openScreen(place.path);
-      return true;
-    }
+  if (place.kind === 'play' && playsInPrototype(canvas.boards[place.path]!, !useDocument.getState().readOnly)) {
+    openScreen(place.path);
+    return true;
   }
   if (view.mode === 'focused') view.focus(null);
   view.setPage(page);
   if (place.kind === 'page') return true;
-  if (place.kind === 'play') view.play(place.path);
-  else view.select({ kind: 'objects', boards: [place.path], notes: [] });
+  if (place.kind === 'artboard') view.select({ kind: 'objects', boards: [place.path], notes: [] });
+  // The canvas frames the artboard, also behind the full window it plays in.
   if (pendingFit.current) pendingFit.boards = [place.path];
   else zoomToBoards([place.path]);
+  if (place.kind === 'play') useView.getState().focus(place.path);
   return true;
+}
+
+/** The artboard shown on its own: the focused one, or the screen of Prototype view. */
+function shownArtboard(): string | null {
+  const view = useView.getState();
+  return view.mode === 'focused' ? view.focused : (view.screen?.file ?? null);
+}
+
+/** The address of what is shown now (see the top of this file). */
+export function addressNow(): string {
+  return shownAddress(location.hash, useView.getState().page, shownArtboard(), useDocument.getState().canvas);
+}
+
+/** What the address was last set to, and for which page (undefined: not set yet). */
+let written: { hash: string; page: string | null } | undefined;
+/** A change of view waits for the end of the task, so a step that sets several things writes once. */
+let due = false;
+const watchers = new Set<(page: string | null, hash: string) => void>();
+
+/** Sets the address to what is shown: a new history entry when the page changed (`push`), else in place. */
+function writeAddress(push: boolean): void {
+  due = false;
+  const page = useView.getState().page;
+  const hash = addressNow();
+  const newPage = written !== undefined && written.page !== page;
+  written = { hash, page };
+  if (hash !== location.hash && (hash || location.hash)) {
+    const url = `${location.pathname}${location.search}${hash}`;
+    try {
+      if (push && newPage) history.pushState(history.state, '', url);
+      else history.replaceState(history.state, '', url);
+    } catch {
+      // Sandboxed frames may refuse history changes.
+    }
+  }
+  for (const watcher of watchers) watcher(page, hash);
+}
+
+/** Back, forward, or a place typed into the address: the view goes there, and the address then names it. */
+function followAddress(): void {
+  if (location.hash === written?.hash) return;
+  if (!openPlaceInAddress()) {
+    const named = pageFromHash(location.hash);
+    const page = named && exists(named) ? named : (useDocument.getState().canvas.pages[0]?.id ?? null);
+    // The address names a page of the canvas: an artboard shown on its own gives way to it.
+    if (useView.getState().mode === 'focused') useView.getState().focus(null);
+    if (page !== useView.getState().page) useView.getState().setPage(page);
+  }
+  writeAddress(false);
 }
 
 let started = false;
 
-/** Keeps the address in step with the page shown. Call after the launch page is set. */
+/** Keeps the address in step with what is shown. Call after the launch view is set. */
 export function startPageHistory(): void {
   if (started) return;
   started = true;
-  syncPageHistory({
-    current: () => useView.getState().page,
-    show: (page) => useView.getState().setPage(page),
-    exists,
-    fallback: () => useDocument.getState().canvas.pages[0]?.id ?? null,
-    subscribe: (listener) => useView.subscribe((state, prev) => state.page !== prev.page && listener(state.page)),
+  writeAddress(false);
+  useView.subscribe((state, prev) => {
+    if (state.page === prev.page && state.mode === prev.mode && state.focused === prev.focused && state.screen?.file === prev.screen?.file) return;
+    if (due) return;
+    due = true;
+    queueMicrotask(() => {
+      if (due) writeAddress(true);
+    });
   });
-  window.addEventListener('hashchange', () => {
-    openPlaceInAddress();
-  });
+  window.addEventListener('popstate', followAddress);
+  window.addEventListener('hashchange', followAddress);
+}
+
+/**
+ * Calls `watch` with the page shown and the address now, and again whenever the address is set. Returns a
+ * function that stops it.
+ */
+export function watchAddress(watch: (page: string | null, hash: string) => void): () => void {
+  watchers.add(watch);
+  watch(useView.getState().page, written?.hash ?? addressNow());
+  return () => watchers.delete(watch);
 }
 
 /** The page a link can point at: the one in view, when the canvas has pages. */
