@@ -218,7 +218,8 @@ function runTableCommand(view: EditorView, command: PMCommand, after?: (tr: Tran
   if (!ran || !done) return false;
   const tr = done as Transaction;
   after?.(tr);
-  return dispatchLanded(view, tr.scrollIntoView());
+  const landed = dispatchLanded(view, tr.scrollIntoView());
+  return landed;
 }
 
 /** Dispatches `tr`; false when it was turned away (a refusal said why), so no success line follows. */
@@ -329,7 +330,7 @@ export function deleteAction(kind: 'row' | 'col', ref: CellRef, count: number, s
       }
       const n = kind === 'row' ? rect.bottom - rect.top : rect.right - rect.left;
       if (runTableCommand(view, kind === 'row' ? deleteRow : deleteColumn))
-        say(kind === 'row' ? (n === 1 ? 'Row deleted' : 'Rows deleted') : n === 1 ? 'Column deleted' : 'Columns deleted');
+        say(kind === 'row' ? (n === 1 ? 'Row deleted' : `${n} rows deleted`) : n === 1 ? 'Column deleted' : `${n} columns deleted`);
     },
   };
 }
@@ -423,7 +424,12 @@ export function moveRowsTo(view: EditorView, target: CellTarget, span: RowSpan, 
     const start = target.tablePos + 1;
     tr.setSelection(CellSelection.rowSelection(tr.doc.resolve(start + map.map[first * map.width]!), tr.doc.resolve(start + map.map[last * map.width + map.width - 1]!)));
   }
-  return dispatchLanded(view, tr.scrollIntoView());
+  const landed = dispatchLanded(view, tr.scrollIntoView());
+  if (landed) {
+    const count = span[1] - span[0];
+    say(count === 1 ? 'Row moved' : `${count} rows moved`);
+  }
+  return landed;
 }
 
 export function sortAction(ref: CellRef, dir: SortDir, say: Say): TableAction {

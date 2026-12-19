@@ -1,5 +1,6 @@
 /** The mode menu in the page's top right card: Editing or Suggesting, and every open suggestion accepted or rejected at once. */
 import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu } from '@openartifactsai/editor-kit/react';
+import { SwitchInput } from '@openartifactsai/ui';
 import { Check, ChevronDown, Eye, Pencil, X } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { useDocs } from '../app/store.ts';
@@ -9,7 +10,7 @@ import { decide, decideAll } from './decide.ts';
 import { allLabel, type DecideChoice, decideChoices, WHOSE_WORDS } from './decide-choices.ts';
 import { suggestionsIn } from './positions.ts';
 import type { Verdict } from './store.ts';
-import { MODE_WORDS, setSuggesting, setViewing, useSuggestMode } from './mode.ts';
+import { MODE_WORDS, setFinalText, setSuggesting, setViewing, useSuggestMode } from './mode.ts';
 import { useOpenSuggestions } from './model.ts';
 import { setSuggest, useSuggest } from './store.ts';
 import { SuggestGlyph } from './SuggestGlyph.tsx';
@@ -24,6 +25,7 @@ export function SuggestModeControl(): ReactNode {
   const ready = useDocs(state => state.phase.kind === 'ready');
   const suggesting = useSuggestMode(state => state.suggesting);
   const viewing = useSuggestMode(state => state.viewing);
+  const finalText = useSuggestMode(state => state.finalText && !state.viewing);
   const cards = useOpenSuggestions(state => state.cards);
   const tab = useOpenSuggestions(state => state.tab);
   const count = cards.length;
@@ -37,8 +39,9 @@ export function SuggestModeControl(): ReactNode {
   // Someone who can't edit has nothing to switch: a commenter's page writes no suggestions.
   if (!writable || !ready) return null;
   const label = viewing ? MODE_WORDS.viewing : suggesting ? MODE_WORDS.suggesting : MODE_WORDS.editing;
+  const triggerLabel = finalText ? `${MODE_WORDS.tip}, ${label}, ${MODE_WORDS.finalTextTriggerOn}` : `${MODE_WORDS.tip}, ${label}`;
   const trigger = (
-    <ChromeButton aria-label={`${label}, ${MODE_WORDS.what}`} pressed={suggesting || viewing} className="gap-1 px-2 data-[popup-open]:bg-chrome-hover">
+    <ChromeButton data-testid="suggest-indoc-mode" aria-label={triggerLabel} pressed={suggesting || viewing || finalText} className="gap-1 px-2 data-[popup-open]:bg-chrome-hover">
       {viewing ? <Eye className={icon} strokeWidth={1.75} /> : suggesting ? <SuggestGlyph className={icon} /> : <Pencil className={icon} strokeWidth={1.75} />}
       <span>{label}</span>
       <ChevronDown className="size-3.5 opacity-60" strokeWidth={1.75} />
@@ -67,6 +70,23 @@ export function SuggestModeControl(): ReactNode {
           {MODE_WORDS.viewing}
         </ChromeMenuItem>
       </div>
+      {!viewing ? (
+        <>
+          <ChromeMenuSeparator />
+          <ChromeMenuItem
+            closeOnClick={false}
+            description={MODE_WORDS.previewFinalTextTip}
+            onSelect={() => setFinalText(!finalText)}
+          >
+            <span data-testid="final-text" data-checked={finalText ? 'true' : 'false'} className="flex w-full items-center justify-between gap-3">
+              <span>{MODE_WORDS.previewFinalText}</span>
+              <span aria-hidden="true" className="pointer-events-none flex">
+                <SwitchInput checked={finalText} onChange={() => undefined} />
+              </span>
+            </span>
+          </ChromeMenuItem>
+        </>
+      ) : null}
       {count > 1 && !viewing ? (
         <>
           <ChromeMenuSeparator />

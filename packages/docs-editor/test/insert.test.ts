@@ -349,7 +349,7 @@ describe('dropdown lists', () => {
   it('offers the templates the doc has no list for', () => {
     assert.deepEqual(
       unusedTemplates([status]).map(template => template.name),
-      ['Priority'],
+      ['Priority', 'Yes / No', 'Approval', 'Health', 'Size'],
     );
   });
 
@@ -376,7 +376,7 @@ describe('mentions', () => {
 
   it('lists people, the agent, dates and tabs for an empty query', () => {
     const all = mentionOptions('', world);
-    assert.deepEqual(labels(all), ['Mara Quinn', 'Dev Patel', 'Agent', 'Date', "Today's date", "Tomorrow's date", 'Plan', 'Notes']);
+    assert.deepEqual(labels(all), ['Mara Quinn', 'Dev Patel', 'Agent', 'Date', "Today's date", "Tomorrow's date", "Yesterday's date", 'Plan', 'Notes']);
     assert.deepEqual([...new Set(all.map(entry => entry.section))], ['People', 'Agent', 'Dates', 'Tabs']);
   });
 
@@ -389,6 +389,8 @@ describe('mentions', () => {
   it('matches any word of a name', () => {
     assert.deepEqual(labels(mentionOptions('qu', world)), ['Mara Quinn']);
     assert.deepEqual(labels(mentionOptions('ag', world)), ['Agent']);
+    assert.deepEqual(labels(mentionOptions('\u5c0f', { ...world, agentName: '\u5c0f\u5b9d' })), ['\u5c0f\u5b9d']);
+    assert.deepEqual(labels(mentionOptions('ag', { ...world, agentName: '\u5c0f\u5b9d', askAgent: () => {} })), ['Ask \u5c0f\u5b9d']);
     assert.deepEqual(labels(mentionOptions('ag', { ...world, askAgent: () => {} })), ['Ask Agent']);
     assert.deepEqual(labels(mentionOptions('no', world)), ['Notes']);
   });

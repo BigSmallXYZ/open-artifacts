@@ -53,9 +53,9 @@ export function docHeadings(doc: PMNode): DocHeading[] {
   return out.slice(0, 200);
 }
 
-/** What a typed `#…` or `/…` matches: headings by slug start or words, tabs by name. */
+/** What a typed query (with or without leading `#` or `/`) matches: headings by slug start or words, tabs by name. */
 export function matchTargets(query: string, headings: readonly DocHeading[], tabs: readonly DocTab[]): { headings: DocHeading[]; tabs: DocTab[] } {
-  const words = query.trim().slice(1).toLowerCase();
+  const words = query.trim().replace(/^[/#]/, '').toLowerCase();
   if (!words) return { headings: [...headings], tabs: [...tabs] };
   return {
     headings: headings.filter(heading => heading.slug.startsWith(words) || heading.text.toLowerCase().includes(words)),

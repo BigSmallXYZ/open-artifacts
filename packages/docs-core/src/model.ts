@@ -8,6 +8,9 @@
  */
 import { sha256Hex } from '@openartifactsai/live-store';
 
+import { validPictureCrop, validPictureSize } from './blobs.ts';
+import { THEME_FILLS, THEME_INKS } from './theme.ts';
+
 const utf8 = new TextEncoder();
 const sha256Of = (text: string) => sha256Hex(utf8.encode(text));
 
@@ -21,7 +24,7 @@ export interface Marks {
   highlight?: string;
   /** A link: its href. */
   link?: string;
-  /** A text colour: one of TEXT_COLORS, the ones the page's colour menu offers. */
+  /** A named text colour or theme role from the page's colour menu. */
   textColor?: string;
   /** A point size, as text ("11", "10.5"). */
   fontSize?: string;
@@ -60,18 +63,18 @@ export const HIGHLIGHT_COLORS: Record<string, string> = {
   teal: 'cff1e8',
 };
 /** Colours only the page's colour menu sets: an agent asking for one is refused like any colour the page lacks. */
-export const PAGE_ONLY_COLORS = { textColor: ['grey', 'orange', 'pink'], highlight: ['red', 'orange', 'teal'] } as const;
+export const PAGE_ONLY_COLORS = { textColor: ['grey', 'orange', 'pink', ...THEME_INKS], highlight: ['red', 'orange', 'teal', ...THEME_FILLS] } as const;
 /** `''` or a highlight colour's name as the page spells it (yellow is `''`); undefined for anything else. */
 export const highlightColorOf = (value: unknown): string | undefined => {
   const name = value === undefined || value === null ? '' : typeof value === 'string' ? value.trim().toLowerCase() : undefined;
   if (name === undefined) return undefined;
   if (name === '' || name === 'yellow') return '';
-  return Object.hasOwn(HIGHLIGHT_COLORS, name) ? name : undefined;
+  return Object.hasOwn(HIGHLIGHT_COLORS, name) || THEME_FILLS.some(key => key === name) ? name : undefined;
 };
 /** `red`, `Red`: the colour's name as the page spells it; undefined for anything else. */
 export const textColorOf = (value: unknown): string | undefined => {
   const name = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return Object.hasOwn(TEXT_COLORS, name) ? name : undefined;
+  return Object.hasOwn(TEXT_COLORS, name) || THEME_INKS.some(key => key === name) ? name : undefined;
 };
 
 /**
@@ -417,6 +420,14 @@ export function shapeProblems(blocks: Block[]): ShapeProblem[] {
       }
       default:
         break;
+    }
+    for (const item of block.inline ?? []) {
+      if (!isAtom(item) || item.atom !== 'media') continue;
+      const { crop, dims } = item.attrs ?? {};
+      if ((crop != null || dims != null) && !validPictureSize(dims))
+        misfit(item.id, 'positive pixel dimensions', 'missing or invalid size', 'Use whole numbers from 1 to 100000 for dims.w and dims.h. Remove the crop before clearing the size.');
+      if (crop != null && !validPictureCrop(crop))
+        misfit(item.id, 'rectangle inside picture', 'invalid crop', 'Keep the crop inside the image and include at least 1% of each dimension.');
     }
     children.forEach(visit);
   };

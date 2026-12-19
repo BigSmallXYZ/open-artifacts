@@ -1,5 +1,5 @@
 /** Which two versions a preview compares, and the words the bar and the change strip say about it. */
-import { FIRST_REV } from '@openartifactsai/docs-core';
+import { type DocState, FIRST_REV } from '@openartifactsai/docs-core';
 import type { DocVersion } from '@openartifactsai/runtime/doc-api';
 import { changeCountLabel } from './compare.ts';
 import type { CompareWith, Preview, RestoreBase } from './store.ts';
@@ -19,6 +19,11 @@ export interface CompareTarget {
   restoredFrom: number | null;
   /** The older side is the tab as first saved, which no listed version is (the oldest version's changes). */
   firstSaved: boolean;
+}
+
+/** Whether `doc` is an empty initial tab (no text, chips, tables, or other blocks), which has nothing earlier to compare against. */
+export function isBlankDoc(doc: DocState): boolean {
+  return doc.blocks.every(block => block.type === 'paragraph' && (!block.inline || block.inline.length === 0));
 }
 
 /** Whether `rev` is the tab as first saved rather than a version of the list: read only to compare the oldest with. */

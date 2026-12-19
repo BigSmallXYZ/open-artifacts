@@ -7,7 +7,7 @@
 import type { Proposal } from './model.ts';
 
 /** The attrs a setting suggestion may change, in the order the op spells them: a block's, then a picture's. */
-export const SETTING_KEYS = ['type', 'heading', 'kind', 'start', 'numbering', 'checked', 'toggle', 'language', 'header', 'align', 'background', 'colwidth', 'crop', 'dims', 'width'] as const;
+export const SETTING_KEYS = ['type', 'heading', 'numbered', 'kind', 'start', 'numbering', 'checked', 'toggle', 'language', 'header', 'align', 'background', 'colwidth', 'crop', 'dims', 'width'] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
 /** The settings a picture's suggestion may change. */
@@ -15,7 +15,7 @@ export const MEDIA_SETTING_KEYS: readonly SettingKey[] = ['align', 'crop', 'dims
 
 /** The settings a block's suggestion may change, by the block that holds them. */
 export const BLOCK_SETTING_KEYS: Readonly<Record<string, readonly SettingKey[]>> = {
-  paragraph: ['type', 'heading'],
+  paragraph: ['type', 'heading', 'numbered'],
   codeBlock: ['type', 'language'],
   list: ['kind', 'start', 'numbering'],
   listItem: ['checked', 'toggle'],

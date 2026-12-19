@@ -71,7 +71,14 @@ function Bar({ view, state, selection, onMenu }: { view: EditorView; state: Edit
   const removeLines = model.remove.filter(action => action.key !== 'deleteTable');
   const menuOpen = (open: boolean) => onMenu(open);
   return (
-    <Card ref={bar} role="toolbar" aria-label="Cell actions" className="absolute z-30 h-10 gap-0.5 px-1" style={{ left, top }} onMouseDown={keepSelection}>
+    <Card
+      ref={bar}
+      role="toolbar"
+      aria-label={`Cell actions, row ${model.target.row + 1}, column ${model.target.col + 1}`}
+      className="absolute z-30 h-10 gap-0.5 px-1"
+      style={{ left, top }}
+      onMouseDown={keepSelection}
+    >
       {offered.map(({ key, action }) => {
         const Icon = action.icon;
         return (

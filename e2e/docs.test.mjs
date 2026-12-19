@@ -167,10 +167,18 @@ describe(TYPE, { skip: skip() }, () => {
     try {
       const page = await browser.load(url, { ready: textIn('Intro words'), ignore: [/\/favicon\.ico$/] });
       await commentsList(page);
+      assert.ok(await page.waitFor(`document.querySelector('aside[aria-label="Comments"]')`, 5000), 'the comments list did not open');
       await clickInEditor(page, "document.querySelector('.doc-text h1')");
       await page.press('Home');
       await page.press('End', { shift: true });
-      await clickInEditor(page, buttonNamed('Comment'));
+      const comment = buttonNamed('Comment');
+      assert.ok(await page.waitFor(`(() => {
+        const button = ${comment};
+        if (!button?.closest('[data-selbar]') || getSelection()?.toString().trim() !== 'Plan') return false;
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      })()`, 5000), 'the selection toolbar did not offer Comment on the title');
+      await clickInEditor(page, comment);
       const field = 'aside[aria-label="Comments"] textarea[aria-label="Add a comment"]';
       assert.ok(await page.waitFor(`document.activeElement.matches('${field}')`, 5000), 'the list did not focus the new comment');
       await page.type('Ready for review');
@@ -654,7 +662,7 @@ describe(TYPE, { skip: skip() }, () => {
       const page = await browser.load(url + '#' + born.lids.f, { ready: textIn('Body paragraph'), ignore: [/\/favicon\.ico$/] });
       const size = width => page.cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       const aside = `document.querySelector('[data-tabs-aside]')`;
-      const trigger = `document.querySelector('[data-testid="tabs-trigger"]')`;
+      const trigger = `document.querySelector('[data-testid="tab-rail-trigger"]')`;
       const edge = `document.querySelector('[data-testid="edge-lines-door"]')`;
       const card = `document.querySelector('[data-testid="edge-lines-card"]')`;
       const panel = `document.querySelector('[aria-label="Tabs panel"]')`;
@@ -700,7 +708,7 @@ describe(TYPE, { skip: skip() }, () => {
     const browser = await launch({ width: 1280, height: 900 });
     try {
       const page = await browser.load(url, { ready: textIn('First tab.'), ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-testid="tabs-trigger"]')`);
+      await clickInEditor(page, `document.querySelector('[data-testid="tab-rail-trigger"]')`);
       await clickInEditor(page, `[...document.querySelectorAll('[aria-label="Tabs panel"] button')].find(button => button.textContent.trim() === 'New tab…')`);
       assert.ok(await page.waitFor(`document.activeElement?.getAttribute('aria-label') === 'Tab name'`));
       await page.cdp('Input.insertText', { text: 'Second' });
@@ -823,7 +831,7 @@ describe(TYPE, { skip: skip() }, () => {
       const page = await browser.load(url, { ready: textIn('The ferry leaves'), ignore: [/\/favicon\.ico$/] });
       assert.equal((await ctx.cli.run(['comment-add', root, 'Paper or phone?', '--tab', notes, '--on', 'tickets'])).code, 0);
       await ctx.cli.json(['update', root, JSON.stringify({ tab: notes, ops: [{ op: 'replace', target: { kind: 'find', text: 'tickets' }, source: { text: 'paper tickets' } }] })]);
-      assert.ok(await page.waitFor(`${trigger}?.getAttribute('aria-description') === 'A tab has changed'`, 10000), 'the tabs button does not say a tab has changed');
+      assert.ok(await page.waitFor(`${trigger}?.getAttribute('aria-description')?.endsWith(', changes elsewhere')`, 10000), 'the tabs button does not say a tab has changed');
       await clickInEditor(page, trigger);
       assert.ok(await page.waitFor(`${row}?.getAttribute('aria-label') === 'Notes, changed'`, 5000), 'the Notes row is not marked changed');
       assert.ok(await page.waitFor(`${row}?.querySelector('[data-testid="tab-comment-count"]')?.textContent === '1' && ${row}.textContent.includes('1 open comment')`, 5000), 'the Notes row does not count its open comment');
@@ -1116,7 +1124,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await check(guest, '.doc-text', 'a guest who may view');
 
       const page = await browser.load(url, { ready: textIn('Below the table.'), ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, `[...document.querySelectorAll('[role="menuitemradio"], [role="menuitemcheckbox"], [role="menuitem"]')].find(item => item.textContent.trim().startsWith('Viewing'))`);
       assert.ok(await page.waitFor(`document.querySelector('[data-testid="viewing-pane"] table')`, 5000), 'Viewing does not show the table');
       await phone(page);
@@ -1706,7 +1714,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     try {
       page = await browser.load(url, { ready: `document.querySelectorAll('[data-suggest-card]').length === 2`, ignore: [/\/favicon\.ico$/] });
       assert.deepEqual(await openIds(), ['sg_pat_one', 'sg_pat_two']);
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, item('Suggesting'));
       // Selected again until the selection holds: a busy page can still move the caret to a card just after.
       const selectLine = () => page.evaluateAll(`(() => {
@@ -1749,6 +1757,53 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
 
   // #158: words typed into a paragraph someone else deleted were only quoted in a notice, a letter at a time and cut
   // short, and then were gone.
+  it('keeps composed text and table edits across two pages and a reload', T, async () => {
+    const root = path.join(tmpDir('docs-ime'), 'plan');
+    const markdown = '# Trip\n\nPlan\n\n| Day | Who |\n| --- | --- |\n| Friday | Team |';
+    const tab = (await ctx.cli.json(['create', root, JSON.stringify({ name: 'Trip', doc: { markdown } })])).lids.f;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    const open = () => browser.load(url, { ready: textIn('Friday'), ignore: [/\/favicon\.ico$/] });
+    const plan = '\u5468\u672b\u5f52\u8fd8\u8f66\u8f86';
+    const updated = '\u5468\u672b\u9001\u8fd8\u8f66\u8f86';
+    const name = '\u5c0f\u660e';
+    const onDisk = async () => (await ctx.cli.run(['read', root, tab, '--markdown'])).stdout;
+    const insert = async (page, target, text) => {
+      await page.cdp('Page.bringToFront');
+      await clickInEditor(page, `document.querySelector('${target}')`);
+      await page.press('End');
+      await page.typeIme(text);
+    };
+    try {
+      const first = await open();
+      const second = await open();
+      await insert(first, '.doc-text p', plan);
+      assert.ok(await second.waitFor(textIn(plan), 8000), 'the second page missed composed text');
+      await insert(second, '.doc-text td:last-child p', name);
+      assert.ok(await first.waitFor(textIn(name), 8000), 'the first page missed the table edit');
+      await first.cdp('Page.bringToFront');
+      await first.press('f', process.platform === 'darwin' ? { meta: true } : { ctrl: true });
+      assert.ok(await first.waitFor(`document.querySelector('input[aria-label="Find in document"]')`, 5000));
+      await first.typeIme(plan.slice(2, 4));
+      await clickInEditor(first, `document.querySelector('[data-testid="find-in-doc-seat"] button[aria-label="Replace"]')`);
+      await clickInEditor(first, `document.querySelector('input[aria-label="Replace with"]')`);
+      await first.typeIme(updated.slice(2, 4));
+      await clickInEditor(first, `document.querySelector('[aria-label="Replace current match"]')`);
+      assert.ok(await second.waitFor(textIn(updated), 8000), 'replacement did not arrive');
+      assert.ok(await until(async () => (await onDisk()).includes(updated)));
+      const read = await onDisk();
+      for (const word of [updated, name]) assert.equal(read.split(word).length, 2, read);
+      assert.ok(!read.includes(plan), read);
+      const fresh = await open();
+      assert.ok(await fresh.waitFor(textIn(updated), 5000));
+      assert.ok(await fresh.waitFor(textIn(name), 5000));
+      assert.deepEqual([...first.problems, ...second.problems, ...fresh.problems], []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
   it('words typed into a paragraph another page deleted are kept whole at the top of the page, with Copy and Delete text', T, async () => {
     const root = path.join(tmpDir('docs-kept-words'), 'kept');
     const source = path.join(tmpDir('docs-kept-words-src'), 'kept.md');
@@ -1819,7 +1874,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const onDisk = async () => (await ctx.cli.run(['read', root, tab])).stdout;
     try {
       const page = await browser.load(url, { ready: textIn('The budget'), ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, item('Suggesting'));
       await clickInEditor(page, `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('The budget'))`);
       await page.press('End');
@@ -1857,7 +1912,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const { url } = await ctx.cli.json(['open', root, '--json']);
     const browser = await launch();
     const item = word => `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.trim().startsWith(${JSON.stringify(word)}))`;
-    const mode = `document.querySelector('[data-doc-page-card="view"] button[aria-label$=", mode"]')`;
+    const mode = `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, "]')`;
     const notice = `document.querySelector('[data-suggest-notice]')?.textContent ?? ''`;
     const saved = async () => (await ctx.cli.run(['export', root, '--tab', tab])).stdout;
     try {
@@ -1913,7 +1968,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     };
     try {
       const page = await browser.load(url, { ready: textIn('The budget'), ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, item('Suggesting'));
       await clickInEditor(page, `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('The budget'))`);
       await page.press('End');
@@ -1992,7 +2047,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     try {
       const page = await browser.load(url, { ready: textIn('One'), ignore: [/\/favicon\.ico$/] });
       const menu = word => `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.trim().startsWith('${word}'))`;
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label$=", mode"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, "]')`);
       await clickInEditor(page, menu('Suggesting'));
       await clickInEditor(page, `[...document.querySelectorAll('.doc-text li p')].find(item => item.textContent === 'One')`);
       await clickInEditor(page, `document.querySelector('[data-testid="doc-foot-list"]')`);
@@ -2135,6 +2190,61 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
+  it('saves the final chart drag, excludes its caption from height and retains both dimensions on reload', T, async () => {
+    const root = path.join(tmpDir('docs-chart-resize'), 'report');
+    const chart = {
+      definition: { kind: 'chart', source: 'rows', title: 'Hours', axes: { x: [{ type: 'band', column: 'team' }] }, marks: [{ type: 'bar', y: 'hours' }] },
+      sources: { rows: { kind: 'data', data: [{ team: 'East', hours: 12 }, { team: 'West', hours: 8 }] } },
+    };
+    const batch = [{ verb: 'create', object: 'node', engine: 'widget', $lid: 'hours', payload: { parent: { object: 'file', id: '$lid:f' }, visual: chart } }];
+    const doc = { markdown: '# Report\n\n<?oa block hours?>', blocks: { hours: { type: 'embed', ref: 'node/$lid:hours', caption: 'Hours logged' } } };
+    const { f: tab } = (await ctx.cli.json(['create', root, JSON.stringify({ name: 'Report', batch, doc })])).lids;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    const svg = `document.querySelector('.doc-embed svg')`;
+    const width = `document.querySelector('[data-testid="resize-embed-width"]')`;
+    const height = `document.querySelector('[data-testid="resize-embed-height"]')`;
+    const dimensions = `(() => {
+      const frame = document.querySelector('.doc-visual-frame');
+      return frame?.querySelector('svg') && [frame.offsetWidth, frame.offsetHeight];
+    })()`;
+    const open = () => browser.load(url, { ready: svg, settle: 350, ignore: [/\/favicon\.ico$/] });
+    try {
+      const page = await open();
+      await clickInEditor(page, svg);
+      const [x, y] = await pointInEditor(page, width);
+      const [start] = await inEditor(page, dimensions);
+      const move = (type, dx) => page.cdp('Input.dispatchMouseEvent', { type, x: x + dx, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+      await move('mousePressed', 0);
+      for (const dx of [-18, -36, -54, -72]) await move('mouseMoved', dx);
+      await move('mouseReleased', -72);
+      assert.ok(await until(async () => (await inEditor(page, dimensions))?.[0] === start - 72, 3000), 'The last pointer position should set the width');
+      const [, before] = await inEditor(page, dimensions);
+      await inEditor(page, `${height}.focus()`);
+      await page.press('ArrowDown');
+      await page.press('ArrowDown', { shift: true });
+      const want = [start - 72, before + 20];
+      const saved = () => JSON.parse(fs.readFileSync(path.join(root, 'doc/tabs', tab + '.json'), 'utf8')).blocks.find(block => block.type === 'embed')?.attrs;
+      assert.ok(await until(() => saved()?.height === want[1], 4000), JSON.stringify({ saved: saved(), want }));
+      assert.equal(saved()?.width, want[0]);
+      const reopened = await open();
+      assert.deepEqual(await inEditor(reopened, dimensions), want);
+      await clickInEditor(reopened, `document.querySelector('button[title="Document tabs"]')`);
+      await reopened.hover(...await pointInEditor(reopened, `document.querySelector('[data-tabs-list="menu"] [data-tab-row]')`));
+      await clickInEditor(reopened, `document.querySelector('[data-tabs-list="menu"] [data-tab-menu]')`);
+      await clickInEditor(reopened, `[...document.querySelectorAll('[role="menuitem"]')].find(el => el.textContent.trim() === 'Duplicate tab')`);
+      const original = saved().ref.slice(5);
+      assert.ok(await until(async () => {
+        const id = await inEditor(reopened, `document.querySelector('.doc-embed')?.dataset.visual`);
+        return id && id !== original && (await inEditor(reopened, dimensions))?.[1] === want[1];
+      }, 6000), 'The duplicate must have its own drawing and keep the resized height');
+      assert.equal(Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'doc/doc.json'), 'utf8')).visuals).length, 2);
+      assert.deepEqual([...page.problems, ...reopened.problems], []);
+    } finally {
+      await Promise.all([browser.close(), ctx.cli.run(['stop', root])]);
+    }
+  });
+
   it('a chart links its bars to rows, saves a title edit and reviews a proposed drawing before rendering it', T, async () => {
     const root = path.join(tmpDir('docs-drawing-page'), 'report');
     const widget = (id, tab, visual) => ({ verb: 'create', object: 'node', engine: 'widget', $lid: id, payload: { parent: { object: 'file', id: tab }, visual } });
@@ -2251,7 +2361,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const onDisk = async () => (await ctx.cli.run(['read', root, tab])).stdout;
     try {
       const page = await browser.load(url, { ready: textIn('The budget'), ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, item('Suggesting'));
       await clickInEditor(page, `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('The budget'))`);
       await page.press('End');
@@ -2307,7 +2417,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await pointer(page, 'mousePressed', grab.x, grab.y, 1);
       for (let i = 1; i <= 4; i++) await pointer(page, 'mouseMoved', grab.x - (frameWidth / 8) * i, grab.y, 1);
       await pointer(page, 'mouseReleased', grab.x - frameWidth / 2, grab.y, 0);
-      await page.press('Enter');
+      await page.press('Escape');
       let line = '';
       assert.ok(await until(async () => !(line = await mediaLine()).includes(`blob/${blob}`) && /blob='blob\/[0-9a-f]+'/.test(line), 15000), `the picture becomes a new file: ${line}`);
       assert.doesNotMatch(line, /crop=/, 'the new file is the cropped part, with no crop left on it');
@@ -2367,7 +2477,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await clickInEditor(page, `document.querySelector('.doc-media')`);
       await clickInEditor(page, `document.querySelector('[data-image-bar] button[aria-label="Crop image"]')`);
       assert.ok(await page.waitFor(`!!document.querySelector('iframe[name="open-artifacts-shell"]')?.contentDocument?.querySelector('.doc-crop')`, 5000), 'crop mode opens');
-      await page.press('Enter');
+      await page.press('Escape');
       let line = '';
       assert.ok(await until(async () => !(line = await mediaLine()).includes(`blob/${blob}`) && !/crop=/.test(line), 15000), `leaving crop mode cuts the framed picture: ${line}`);
       assert.match(line, /dims='\{&quot;w&quot;:200,&quot;h&quot;:200\}'/, 'the new file is the right half');
@@ -2393,7 +2503,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     let page;
     try {
       page = await browser.load(url, { ready: textIn('We meet on'), ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, `[...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === 'Accept all 2')`);
       assert.ok(await noticeSays('2 suggestions accepted'), 'the notice counts the accepted suggestions');
       await clickInEditor(page, `[...document.querySelectorAll('[data-suggest-notice] button')].find(button => button.textContent.trim() === 'Undo')`);
@@ -2724,7 +2834,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       const page = await browser.load(url, { ready: `document.querySelectorAll('[data-suggest-card]').length === 1`, ignore: [/\/favicon\.ico$/] });
       // A suggested format, made in Suggesting: an edit that takes it out isn't one its undo can bring back.
       const item = word => `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.trim().startsWith(${JSON.stringify(word)}))`;
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, item('Suggesting'));
       assert.ok((await page.evaluateAll(`(() => {
         const p = ${line('The budget')};
@@ -2737,7 +2847,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await new Promise(resolve => setTimeout(resolve, 300));
       await page.press('b', mod);
       assert.ok(await page.waitFor(`${cards} === 2`, 8000), 'the bold did not become a suggestion');
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Suggesting"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Suggesting"]')`);
       await clickInEditor(page, item('Editing'));
       await clickInEditor(page, line('We meet'));
       await page.press('End');
@@ -2833,7 +2943,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       // A line break suggested in Suggesting; back in Editing, a word cut from the new line and put back by undo
       // leaves the suggested break as it was.
       const item = word => `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.trim().startsWith(${JSON.stringify(word)}))`;
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, item('Suggesting'));
       assert.ok((await page.evaluateAll(`(() => {
         const p = [...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('The budget'));
@@ -2846,7 +2956,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await new Promise(resolve => setTimeout(resolve, 300));
       await page.press('Enter');
       assert.ok(await page.waitFor(`document.querySelectorAll('[data-suggest-card]').length === 2`, 8000), 'the break did not become a suggestion');
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Suggesting"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Suggesting"]')`);
       await clickInEditor(page, item('Editing'));
       assert.ok((await page.evaluateAll(`(() => {
         const p = [...document.querySelectorAll('.doc-text p')].find(p => p.textContent.includes('is firm'));
@@ -2890,7 +3000,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const item = word => `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.trim().startsWith(${JSON.stringify(word)}))`;
     try {
       const page = await browser.load(url, { ready: textIn('We meet on'), ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, item('Suggesting'));
       await clickInEditor(page, `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('The budget'))`);
       await page.press('End');
@@ -2922,14 +3032,14 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
         }, 8000),
         'could not select the typed words',
       );
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Suggesting"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Suggesting"]')`);
       assert.ok(await page.waitFor(item('Accept suggestions'), 5000), 'the menu does not ask whose');
       await clickInEditor(page, item('Accept suggestions'));
       assert.ok(await page.waitFor(`${item('In your selection')}?.textContent.includes('1')`, 5000), 'the selection is not offered');
       await page.press('Escape');
       await page.press('Escape');
       await clickInEditor(page, `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('We meet'))`);
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Suggesting"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Suggesting"]')`);
       assert.ok(await page.waitFor(item('Accept suggestions'), 5000), 'the menu does not ask whose');
       await clickInEditor(page, item('Accept suggestions'));
       assert.ok(await page.waitFor(`${item('Yours')}?.textContent.includes('1') && ${item('Everyone’s')}?.textContent.includes('2')`, 5000), 'the choices are not Yours 1 and Everyone’s 2');
@@ -2940,7 +3050,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await page.press('Escape');
       await page.press('Escape');
       assert.ok(await page.waitFor(`![...document.querySelectorAll('.doc-text .doc-suggest-focused')].some(node => node.textContent.includes('Firm'))`, 5000), 'closing the menu leaves your suggestion lit');
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Suggesting"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Suggesting"]')`);
       assert.ok(await page.waitFor(item('Accept suggestions'), 5000), 'the menu does not ask whose');
       await clickInEditor(page, item('Accept suggestions'));
       assert.ok(await page.waitFor(item('Yours'), 5000), 'the choices are not offered again');
@@ -2965,7 +3075,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const onDisk = async () => (await ctx.cli.run(['export', root, '--tab', tab])).stdout;
     try {
       const page = await browser.load(url, { ready: textIn('We meet on'), ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, item('Suggesting'));
       assert.ok((await page.evaluateAll(`(() => {
         const p = [...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('The budget'));
@@ -2991,7 +3101,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
-  it('in Suggesting, a picture chosen from Media goes in as your suggestion, with no upload box left behind', T, async () => {
+  for (const mode of ['Suggesting', 'Preview final text']) it(`in ${mode}, a picture chosen from Media goes in as your suggestion, with no upload box left behind`, T, async () => {
     const root = path.join(tmpDir('docs-upload-suggest'), 'upload');
     const source = path.join(tmpDir('docs-upload-suggest-src'), 'upload.md');
     fs.writeFileSync(source, '# Plan\n\nThe budget is firm.\n');
@@ -3003,8 +3113,12 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const bytes = png([30, 30, 200], { width: 40, height: 20 }).toString('base64');
     try {
       const page = await browser.load(url, { ready: textIn('The budget'), ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
-      await clickInEditor(page, item('Suggesting'));
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
+      if (mode === 'Suggesting') await clickInEditor(page, item(mode));
+      else {
+        await clickInEditor(page, `document.querySelector('[data-testid="final-text"]')`);
+        await page.press('Escape');
+      }
       assert.ok((await page.evaluateAll(`(() => {
         const p = [...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('The budget'));
         const text = p && document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode();
@@ -3028,6 +3142,13 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await clickInEditor(page, `document.querySelector('[data-testid="doc-foot-media"]')`);
       assert.ok(await page.waitFor(item('Image'), 5000), 'Media offers no Image row');
       await clickInEditor(page, item('Image'));
+      if (mode === 'Preview final text') {
+        assert.ok(await page.waitFor(`document.querySelector('.doc-text .doc-media') && !document.querySelector('.doc-image-pending')`, 15000));
+        assert.doesNotMatch(await onDisk(), /!\[/);
+        await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode,"]')`);
+        await clickInEditor(page, `document.querySelector('[data-testid="final-text"]')`);
+        await page.press('Escape');
+      }
       assert.ok(await page.waitFor(`document.querySelector('[data-suggest-card]')?.textContent.includes('Add an image')`, 15000), `the picture did not become a suggestion: ${await page.evaluateAll(`document.querySelector('[data-suggest-card]')?.textContent ?? document.querySelector('[role="status"]')?.textContent`)}`);
       assert.ok(await page.waitFor(`!document.querySelector('.doc-image-pending') && !!document.querySelector('.doc-text .doc-media')`, 5000), 'the upload box stays on the page');
       // Until it is accepted, the export has no picture.
@@ -3053,7 +3174,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const onDisk = async () => (await ctx.cli.run(['export', root, '--tab', tab])).stdout;
     try {
       const page = await browser.load(url, { ready: textIn('The budget'), ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, item('Suggesting'));
       assert.ok((await page.evaluateAll(`(() => {
         const p = [...document.querySelectorAll('.doc-text p')].find(p => p.textContent.startsWith('The budget'));
@@ -3103,7 +3224,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     const onDisk = async () => (await ctx.cli.run(['export', root, '--tab', tab])).stdout;
     try {
       const page = await browser.load(url, { ready: textIn('Above the table.'), settle: 1500, ignore: [/\/favicon\.ico$/] });
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, item('Suggesting'));
       await clickInEditor(page, cell('Pens'));
       await page.hover(...await page.evaluate(placeOf(cell('Pens'))));
@@ -3303,16 +3424,16 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
 
         // In Suggesting, rows don't move together.
         const mode = words => `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.trim().startsWith(${JSON.stringify(words)}))`;
-        await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+        await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
         await clickInEditor(page, mode('Suggesting'));
-        assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Suggesting, mode"]')`, 5000), 'Suggesting did not come on');
+        assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Mode, Suggesting"]')`, 5000), 'Suggesting did not come on');
         await selectRows('A', '2');
         await dragRowsFrom('A', await topOf('F'));
         assert.ok(await page.waitFor(`(${notice}).includes('That change can\u2019t be made to the table as it is now')`, 5000), `no sentence: ${await page.evaluateAll(notice)}`);
         assert.deepEqual(await order(), merged);
-        await clickInEditor(page, `document.querySelector('button[aria-label="Suggesting, mode"]')`);
+        await clickInEditor(page, `document.querySelector('button[aria-label="Mode, Suggesting"]')`);
         await clickInEditor(page, mode('Editing'));
-        assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Editing, mode"]')`, 5000), 'Editing did not come back');
+        assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Mode, Editing"]')`, 5000), 'Editing did not come back');
 
         // A row the agent suggested among them: they stay, and the sentence says why.
         const rows = await doc.ids('tableRow');
@@ -3388,7 +3509,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       const browser = await launch();
       try {
         const page = await browser.load(doc.url, { ready: textIn('Above the table.'), settle: 1500, ignore: [/\/favicon\.ico$/] });
-        await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+        await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
         await clickInEditor(page, item('Suggesting'));
         await clickInEditor(page, cell('Ink'));
         await page.rightClick(...await page.evaluate(placeOf(cell('Ink'))));
@@ -3464,11 +3585,11 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       assert.ok(await page.waitFor(`!document.querySelector('[data-suggest-card]') && document.querySelector('.doc-text')?.textContent.includes('Tuesday')`, 5000), 'the cards stay, or the suggested words went');
       await flip(true);
       assert.ok(await page.waitFor(`document.querySelector('[data-suggest-card]')`, 5000), 'the cards did not come back');
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, pick('Viewing'));
       assert.ok(await page.waitFor(`${pane}?.textContent.includes('We meet on Monday.')`, 5000), 'Viewing does not show the text');
       assert.ok((await page.evaluateAll(`${pane} ? !${pane}.textContent.includes('Tuesday') && !document.querySelector('[contenteditable="true"]') : null`)).includes(true), 'Viewing shows the suggestion, or the editor is still there');
-      assert.ok(await page.waitFor(`document.querySelector('[data-doc-page-card="view"] button[aria-label^="Viewing"]')`, 5000), 'the mode button does not say Viewing');
+      assert.ok(await page.waitFor(`document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Viewing"]')`, 5000), 'the mode button does not say Viewing');
       // The page's own controls and keys do nothing to a text that isn't there, and throw nothing.
       await page.press('b', mod);
       for (const label of await page.evaluateAll(`[...document.querySelectorAll('[data-doc-foot] button:not([disabled])')].map(button => button.getAttribute('aria-label')).filter(Boolean).slice(0, 3)`).then(all => all.find(Array.isArray) ?? [])) {
@@ -3479,7 +3600,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       // A write while Viewing shows at once.
       await ctx.cli.json(['update', root, JSON.stringify({ tab, ops: [{ op: 'replace', target: { kind: 'find', text: '$95k' }, source: { text: '$80k' } }] })]);
       assert.ok(await page.waitFor(`${pane}?.textContent.includes('$80k')`, 10000), 'Viewing does not follow a new write');
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Viewing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Viewing"]')`);
       await clickInEditor(page, pick('Editing'));
       assert.ok(await page.waitFor(`!${pane} && document.querySelector('.doc-text')?.textContent.includes('Tuesday')`, 5000), 'Editing does not bring the editor back');
       assert.deepEqual(page.problems, []);
@@ -3532,6 +3653,35 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
     }
   });
 
+  it('pastes an SVG as a PNG, keeping the server free of active images', T, async () => {
+    const root = path.join(tmpDir('docs-vector'), 'picture');
+    await ctx.cli.json(['create', root, JSON.stringify({ name: 'Diagram', doc: { markdown: 'Picture goes here.' } })]);
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    try {
+      const page = await browser.load(url, { ready: textIn('Picture goes here.'), ignore: [/\/favicon\.ico$/] });
+      await page.evaluateAll(`(() => {
+        const p = document.querySelector('.doc-text p');
+        if (!p) return;
+        p.closest('[contenteditable]').focus();
+        getSelection().collapse(p.firstChild, p.firstChild.length);
+        const data = new DataTransfer();
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="navy"/></svg>';
+        data.items.add(new File([svg], 'shape.svg', { type: 'image/svg+xml' }));
+        p.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      })()`);
+      assert.ok(await page.waitFor(`document.querySelector('.doc-media img')?.naturalWidth === 80`, 10000), 'the image did not render');
+      const stored = fs.readdirSync(path.join(root, '_blobs'));
+      assert.equal(stored.length, 1);
+      assert.match(stored[0], /\.png$/);
+      assert.equal(fs.readFileSync(path.join(root, '_blobs', stored[0])).subarray(1, 4).toString(), 'PNG');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
   it('a pasted MP4 plays in the page and stays a video after a reload; a QuickTime movie is refused by name', T, async () => {
     const root = path.join(tmpDir('docs-video'), 'video');
     const source = path.join(tmpDir('docs-video-src'), 'video.md');
@@ -3558,7 +3708,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       assert.ok(await page.waitFor(`[...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent.trim()).join('|') === 'Image…|Video…|Embed a video link'`, 5000), 'the Media menu does not offer its three rows');
       await page.press('Escape');
       assert.ok((await page.evaluateAll(paste([['talk.mov', 'video/quicktime', 'AAAA']]))).includes(true), 'could not paste');
-      assert.ok(await page.waitFor(`document.body.textContent.includes('“talk.mov” isn’t a supported file type. Use a PNG, JPEG, GIF, or WebP image, or an MP4 or WebM video.')`, 5000), 'the movie was not refused by name');
+      assert.ok(await page.waitFor(`document.body.textContent.includes('\u201ctalk.mov\u201d isn\u2019t a supported file type. Use a PNG, JPEG, GIF, WebP, or SVG image, or an MP4 or WebM video.')`, 5000), 'the movie was not refused by name');
       assert.ok((await page.evaluateAll(paste([['clip.mp4', 'video/mp4', video]]))).includes(true), 'could not paste');
       assert.ok(await page.waitFor(`document.querySelector('.doc-media[data-kind="video"] video')?.videoWidth === 320`, 15000), 'the video did not load in the page');
       // At rest a round Play shows over the first frame; it starts the video and gives the bar the keyboard.
@@ -4036,7 +4186,7 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await sleep(300);
       assert.equal(await inEditor(page, `document.querySelector('.doc-text .column-resize-handle') ? true : null`), null, 'the last edge has a handle');
       await openMenu();
-      assert.deepEqual(await inEditor(page, rows), ['Comment', 'Add a reaction', 'Full page width ✓', 'All borders', 'Row lines only ✓', 'No borders', 'Delete table']);
+      assert.deepEqual(await inEditor(page, rows), ['Comment', 'Add a reaction', 'Full page width \u2713', 'Fit to text', 'All borders', 'Row lines only \u2713', 'No borders', 'Delete table']);
       await clickInEditor(page, row('Full page width'));
       assert.ok(await until(async () => !/align='full'/.test(await saved()), 10000), `full page width was not taken off: ${await saved()}`);
       assert.ok(await said('Full page width removed'), 'taking full page width off was not said');
@@ -4047,17 +4197,18 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await page.press('Escape');
 
       // In Suggesting the rows show, but each says why it can't be used, and changes nothing.
-      await clickInEditor(page, `document.querySelector('button[aria-label="Editing, mode"]')`);
+      await clickInEditor(page, `document.querySelector('button[aria-label="Mode, Editing"]')`);
       await clickInEditor(page, `[...document.querySelectorAll('[role^=menuitem]')].find(item => item.textContent.includes('Suggesting'))`);
-      assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Suggesting, mode"]')`, 5000), 'Suggesting did not come on');
+      assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Mode, Suggesting"]')`, 5000), 'Suggesting did not come on');
       await openMenu();
       // Its columns now fill the text, so there is no alignment to choose.
       assert.deepEqual((await inEditor(page, rows)).slice(2), ['Full page width — Switch to Editing to change table width.',
+        'Fit to text \u2014 Switch to Editing to change table width.',
         'All borders — Switch to Editing to change table borders.', 'Row lines only ✓ — Switch to Editing to change table borders.', 'No borders — Switch to Editing to change table borders.', 'Delete table']);
       await page.press('Escape');
-      await clickInEditor(page, `document.querySelector('button[aria-label="Suggesting, mode"]')`);
+      await clickInEditor(page, `document.querySelector('button[aria-label="Mode, Suggesting"]')`);
       await clickInEditor(page, `[...document.querySelectorAll('[role^=menuitem]')].find(item => item.textContent.includes('Editing'))`);
-      assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Editing, mode"]')`, 5000), 'Editing did not come back');
+      assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Mode, Editing"]')`, 5000), 'Editing did not come back');
 
       // Dropped into the table: refused, nothing moves.
       await page.hover(...await page.evaluate(placeOf(cell('The prompt'))));
@@ -4216,9 +4367,9 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       // In Suggesting, Delete from a panel's menu suggests deleting it (the panel stays until the suggestion is
       // taken), and a drag by the dots moves nothing, as a drag by a table's handle doesn't.
       const item = word => `[...document.querySelectorAll('[role^="menuitem"]')].find(item => item.textContent.trim().startsWith(${JSON.stringify(word)}))`;
-      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-doc-page-card="view"] button[aria-label^="Mode, Editing"]')`);
       await clickInEditor(page, item('Suggesting'));
-      assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Suggesting, mode"]')`, 5000), 'Suggesting did not come on');
+      assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Mode, Suggesting"]')`, 5000), 'Suggesting did not come on');
       await dotsBeside(panel, 'panel');
       await page.click(...await page.evaluate(placeOf(dots)));
       assert.ok(await page.waitFor(`!!${menuWith('Delete')}`, 5000), 'the panel menu did not open in Suggesting');
@@ -4701,6 +4852,18 @@ describe(`${TYPE} in Chrome: Ask Agent as a comment on an agent chip`, { skip: s
       const [thread] = threads;
       assert.equal(thread.where, '@Agent');
       assert.equal(thread.detail, 'On “@Agent” in: The ferry leaves at nine. @Agent');
+      const copied = await page.evaluateAll(`(async () => {
+        const p = document.querySelector('${AGENT_CHIP}')?.closest('p');
+        if (!p) return null;
+        const editor = p.closest('[contenteditable]');
+        editor.focus();
+        getSelection().selectAllChildren(p);
+        await new Promise(resolve => setTimeout(resolve, 250));
+        const clipboardData = new DataTransfer();
+        editor.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }));
+        return clipboardData.getData('text/plain');
+      })()`);
+      assert.match(copied.find(Boolean) ?? '', /The ferry leaves at nine\. @Agent/);
       const view = await ctx.cli.run(['read', ctx.root, ctx.tab, '--parent', thread.location.block]);
       const chip = /<mention id='([^']+)' principal='agent'/.exec(view.stdout)?.[1];
       assert.ok(chip, `no agent chip in the block: ${view.stdout}`);
@@ -4951,7 +5114,7 @@ describe(`${TYPE} in Chrome: Ask Agent as a comment on an agent chip`, { skip: s
       assert.equal(got.code, 0, got.stderr);
       assert.match(got.stdout, /^Where: @Agent \(tab [^;]+; paragraph [\w.]+\)$/m);
       assert.match(got.stdout, /\n\nWrite a first draft of a doc about the winter timetable\n/);
-      assert.ok(await page.waitFor(`!${dock}`, 5000), 'the empty-doc prompt stayed');
+      assert.ok(await page.waitFor(`document.querySelector('.doc-text') && !${dock}`, 5000), 'the empty-doc prompt stayed');
       const outline = (await ctx.cli.run(['read', empty.root, empty.tab])).stdout;
       assert.match(outline, /heading='1'>Timetable<\/paragraph>\n<paragraph id='[^']+' h='[^']+'><mention user='agent' label='Agent'\/><\/paragraph>/);
       assert.deepEqual(page.problems, []);
@@ -5182,15 +5345,13 @@ describe(`${TYPE} in Chrome: the oldest version, copies of versions, a page relo
     removeTmp();
   });
 
-  it('the oldest version of a tab that started blank shows its changes against the tab as first saved', T, async () => {
+  it('the oldest version of a tab that started blank has nothing earlier to compare', T, async () => {
     const { url } = await blankThenWritten('blank');
     const { browser, page } = await opened(url, 'Second words');
     try {
       await pickOldest(page);
       const status = `document.querySelector('[data-testid="version-status"]')?.textContent ?? ''`;
-      assert.ok(await page.waitFor(`(${status}).includes('Compared with the tab as first saved')`, 10000), `status: ${await page.evaluateAll(status)}`);
-      assert.ok(await page.waitFor(`document.querySelector('[data-testid="version-compare-menu"]')?.textContent.includes('vs first saved version')`, 3000), 'the compare menu does not say first saved');
-      assert.ok(await page.waitFor(`/in this version/.test(document.querySelector('[data-testid="version-changes"]')?.textContent ?? '')`, 3000), 'no changes counted');
+      assert.ok(await page.waitFor(`(${status}).includes('Nothing earlier to compare')`, 10000), `status: ${await page.evaluateAll(status)}`);
       assert.ok(await page.waitFor(`document.querySelector('[data-testid="version-preview"]')?.textContent.includes('First words from the agent.')`, 3000));
       // Nothing is commented on in an earlier version: the comments button says so.
       assert.ok(await page.waitFor(`(b => b?.disabled && b.getAttribute('aria-description') === 'You can’t comment on an earlier version')(document.querySelector('[data-comments-button] button[aria-label="Comments"]'))`, 5000), 'the comments button does not say why it is off');
@@ -5590,9 +5751,9 @@ describe(`${TYPE} in Chrome: tables of contents`, { skip: skip() || chromeSkip()
       const page = await browser.load(url, { ready: textIn('Setup words.'), settle: 1000, ignore: [/\/favicon\.ico$/] });
       const said = async text => (await page.evaluateAll(`[...document.querySelectorAll('[aria-live]')].some(e => e.textContent.includes(${JSON.stringify(text)}))`)).includes(true);
       const selected = `document.querySelector('.doc-text .contents-block.ProseMirror-selectednode') !== null`;
-      await clickInEditor(page, `document.querySelector('button[aria-label="Editing, mode"]')`);
+      await clickInEditor(page, `document.querySelector('button[aria-label="Mode, Editing"]')`);
       await clickInEditor(page, `[...document.querySelectorAll('[role^=menuitem]')].find(item => item.textContent.includes('Suggesting'))`);
-      assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Suggesting, mode"] [data-suggest-glyph]')`, 5000), 'Suggesting did not come on with its own icon');
+      assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Mode, Suggesting"] [data-suggest-glyph]')`, 5000), 'Suggesting did not come on with its own icon');
 
       // A press beside its links selects it; Enter reaches them and Escape comes back.
       const blank = await page.evaluate(`(() => {
@@ -6218,7 +6379,7 @@ describe(`${TYPE} in Chrome: the cards over the page and the toolbar at its foot
       const zoom = `${doc}.querySelector('[data-testid="doc-zoom"]')`;
       await pinchOver(page, "document.querySelector('header')");
       assert.equal(await page.evaluate('visualViewport.scale'), 1);
-      for (const selector of ['[data-doc-scroll]', '[data-testid="tabs-trigger"]', '[data-testid="doc-zoom"]', '[data-doc-foot] button']) {
+      for (const selector of ['[data-doc-scroll]', '[data-testid="tab-rail-trigger"]', '[data-testid="doc-zoom"]', '[data-doc-foot] button']) {
         await checkCanvasPinch(page, `${doc}.querySelector('${selector}')`, camera);
       }
       await clickOn(page, COMMENTS_BUTTON);
@@ -6250,15 +6411,15 @@ describe(`${TYPE} in Chrome: the cards over the page and the toolbar at its foot
       const named = text => `[...document.querySelectorAll('[role^=menuitem]')].find(item => item.textContent.trim().startsWith(${JSON.stringify(text)}))`;
 
       // No bar under the top bar: the tabs card at the top left, the mode and the zoom at the top right.
-      assert.ok(await page.waitFor(`${FOOT} && document.querySelector('[data-doc-page-card="tabs"] button[aria-label$=", tabs"]') && document.querySelector('[data-doc-page-card="view"] [data-testid="doc-zoom"]')?.textContent === '100%'`, 10000), 'the cards or the foot toolbar did not show');
+      assert.ok(await page.waitFor(`${FOOT} && document.querySelector('[data-doc-page-card="tabs"] button[aria-label^="Tabs, "]') && document.querySelector('[data-doc-page-card="view"] [data-testid="doc-zoom"]')?.textContent === '100%'`, 10000), 'the cards or the foot toolbar did not show');
       // The top right card holds the mode and zoom. The Shell shows the viewer.
       const viewCard = (await page.evaluateAll(`[...(document.querySelector('[data-doc-page-card="view"]')?.querySelectorAll('button') ?? [])].map(b => b.getAttribute('aria-label'))`)).find(list => list?.length) ?? [];
-      assert.deepEqual(viewCard, ['Editing, mode', 'Zoom, 100%']);
+      assert.deepEqual(viewCard, ['Mode, Editing', 'Zoom, 100%']);
       assert.ok(await page.waitFor(`document.querySelector('[data-peers] [data-peer-self]')`, 10000), 'the Shell does not show the viewer');
       // A lone tab shows its name without a count badge.
-      assert.equal((await page.evaluateAll(`document.querySelector('[data-testid="tabs-trigger"]')?.textContent`)).find(Boolean), 'Tab 1');
+      assert.equal((await page.evaluateAll(`document.querySelector('[data-testid="tab-rail-trigger"]')?.textContent`)).find(Boolean), 'Tab 1');
       const tools = (await page.evaluateAll(`[...(${FOOT}?.querySelectorAll('button') ?? [])].map(b => b.getAttribute('aria-label') || b.textContent.trim())`)).find(list => list?.length) ?? [];
-      assert.deepEqual(tools.filter(name => name !== 'Media'), ['Table', 'List', 'Insert', 'More']);
+      assert.deepEqual(tools.filter(name => name !== 'Media'), ['Format', 'Table', 'List', 'Insert', 'More']);
 
       // List and Insert: the slash menu's blocks that fit at the caret, lists with their keys, a line between groups.
       const rows = async () => (await page.evaluateAll(`[...document.querySelectorAll('[role=menu] [role^=menuitem], [role=menu] [role=separator]')].map(row => row.getAttribute('role') === 'separator' ? '—' : row.textContent.trim())`)).find(list => list?.length) ?? [];
@@ -6274,11 +6435,11 @@ describe(`${TYPE} in Chrome: the cards over the page and the toolbar at its foot
       await page.press('Escape');
       assert.ok(await until(async () => (await items()).length === 0, 5000), 'Insert did not close');
 
-      // More: the count, the doc's fonts, the page's width and Print.
+      // More: the count, the doc's fonts, page width, theme, overview, spelling and Print.
       await clickInEditor(page, `document.querySelector('[data-testid="doc-foot-more"]')`);
       assert.ok(await until(async () => (await items()).length > 0, 5000), 'More did not open');
       assert.ok(await page.waitFor(`document.querySelector('[data-doc-word-count]')`, 3000), 'More has no word count');
-      assert.deepEqual(await rows(), ['—', 'Font stylesSerif, Sans', 'Make page wide', 'Print']);
+      assert.deepEqual(await rows(), ['\u2014', 'Font stylesSerif, Sans', 'Make page wide', 'ThemeOriginal', 'Overview', 'Check spelling and grammar', 'Print']);
       await clickInEditor(page, named('Make page wide'));
       assert.ok(await page.waitFor(`document.querySelector('.doc-page')?.dataset.width === 'wide'`, 5000), 'Make page wide did not widen the page');
       assert.ok(await until(async () => (await items()).length === 0, 5000), 'More did not close');
@@ -6326,6 +6487,347 @@ describe(`${TYPE} in Chrome: the cards over the page and the toolbar at its foot
       assert.deepEqual(page.problems, []);
     } finally {
       await Promise.all([browser.close(), ctx.cli.run(['stop', root])]);
+    }
+  });
+
+  it('keeps a narrow page in place while formatting a paragraph, including font, size and indent', T, async () => {
+    const root = path.join(tmpDir('docs-small-format'), 'example');
+    await ctx.cli.json(['create', root, JSON.stringify({ name: 'Trip', doc: { markdown: '# Trip\n\nRemember the tickets.' } })]);
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    const open = () => browser.load(url, { ready: textIn('Remember the tickets.'), settle: 400, ignore: [/\/favicon\.ico$/] });
+    const panel = '[data-testid="doc-format-panel"]';
+    const selected = `document.querySelector('.doc-text p [data-font="georgia"]') && document.querySelector('.doc-text p [data-font-size="18"]') && getComputedStyle(document.querySelector('.doc-text p')).paddingInlineStart === '48px'`;
+    try {
+      const page = await open();
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+      const width = async () => (await page.evaluateAll(`document.querySelector('.doc-text')?.getBoundingClientRect().width`)).find(Boolean);
+      assert.ok(await page.waitFor(`innerWidth === 390 && document.querySelector('.doc-text')`));
+      const before = await width();
+      await page.evaluateAll(`(() => {
+        const p = document.querySelector('.doc-text p');
+        if (!p) return;
+        p.closest('[contenteditable]').focus();
+        getSelection().selectAllChildren(p);
+      })()`);
+      await clickInEditor(page, `document.querySelector('[data-testid="pagebar-format"]')`);
+      assert.ok(await page.waitFor(`document.querySelector('${panel}')`));
+      assert.equal(await width(), before);
+      await clickInEditor(page, `document.querySelector('${panel} [aria-label="Increase indent"]')`);
+      assert.ok(await page.waitFor(`document.querySelector('.doc-text p') && getComputedStyle(document.querySelector('.doc-text p')).paddingInlineStart === '48px'`, 3000));
+      await page.evaluateAll(`(() => {
+        const field = document.querySelector('${panel} [aria-label="Font"]');
+        if (!field) return;
+        field.value = 'georgia';
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await clickInEditor(page, `document.querySelector('${panel} [aria-label="Font size"]')`);
+      await page.press('a', process.platform === 'darwin' ? { meta: true, commands: ['selectAll'] } : { ctrl: true });
+      await page.type('18');
+      await page.press('Enter');
+      assert.ok(await page.waitFor(selected, 3000), JSON.stringify(await page.evaluateAll(`document.querySelector('.doc-text p')?.outerHTML`)));
+      await clickInEditor(page, `document.querySelector('[data-testid="doc-right-panel"] button[aria-label="Close panel"]')`);
+      const again = await open();
+      assert.ok(await again.waitFor(selected, 5000), 'the paragraph lost its formatting after reopening');
+      assert.deepEqual([...page.problems, ...again.problems], []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
+  async function fillThemeField(page, label, value) {
+    const input = `document.querySelector('[data-testid="doc-theme-panel"] [aria-label="${label}"]')`;
+    assert.ok(await page.waitFor(input, 3000), label);
+    if (value.startsWith('#')) {
+      // The system color chooser is outside the page. Deliver its value through the native input.
+      await page.evaluateAll(`(() => {
+        const field = ${input};
+        if (field?.type !== 'color') return;
+        Reflect.set(HTMLInputElement.prototype, 'value', ${JSON.stringify(value)}, field);
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      return;
+    }
+    await page.evaluateAll(`(() => {
+      const field = ${input};
+      field?.focus();
+      field?.select();
+    })()`);
+    await page.cdp('Input.insertText', { text: value });
+    await page.press('Tab');
+  }
+
+  it('edits style spacing and color, reverts document edits, and updates the saved theme for the next doc', T, async () => {
+    const folder = tmpDir('docs-custom-theme');
+    const first = path.join(folder, 'first');
+    const second = path.join(folder, 'second');
+    const browser = await launch();
+    const open = async root => {
+      await ctx.cli.json(['create', root, JSON.stringify({ name: 'Report', doc: { markdown: '# Report\n\nNotes for today.' } })]);
+      const { url } = await ctx.cli.json(['open', root, '--json']);
+      return browser.load(url, { ready: textIn('Notes for today.'), settle: 450, ignore: [/\/favicon\.ico$/] });
+    };
+    const theme = root => JSON.parse(fs.readFileSync(path.join(root, 'doc/doc.json'), 'utf8')).display?.theme;
+    try {
+      const page = await open(first);
+      const panel = '[data-testid="doc-right-panel"]';
+      const button = label => clickInEditor(page, `[...document.querySelectorAll('${panel} button')].find(el => el.textContent.trim() === '${label}')`);
+      await clickInEditor(page, `document.querySelector('[data-testid="pagebar-format"]')`);
+      await button('Theme');
+      await clickInEditor(page, `document.querySelector('[data-testid="theme-card-warm"]')`);
+      await button('Typography');
+      for (const [label, key, value] of [['before', 'before', 0.25], ['after', 'after', 0.75], ['letter spacing', 'letterSpacing', 0.03], ['color', 'color', '#843c20']]) {
+        await fillThemeField(page, 'Heading 1 ' + label, String(value));
+        assert.ok(await until(() => theme(first)?.styles?.h1?.[key] === value, 3000), key);
+      }
+      await button('Themes');
+      await button('Save as new theme');
+      await fillThemeField(page, 'Theme name', 'Field notes');
+      await button('Save');
+      assert.ok(await until(() => theme(first)?.name === 'Field notes'), 'the saved theme should be selected');
+      const id = theme(first).id;
+      await page.evaluateAll(`document.querySelector('[data-testid="doc-theme-panel"] input[type=checkbox]')?.click()`);
+      const setSpace = async value => {
+        await button('Typography');
+        await fillThemeField(page, 'Heading 1 after', String(value));
+        assert.ok(await until(() => theme(first)?.styles?.h1?.after === value));
+        await button('Themes');
+      };
+      await setSpace(1.25);
+      await button('Undo this Doc\u2019s edits');
+      assert.ok(await until(() => theme(first)?.styles?.h1?.after === 0.75));
+      await setSpace(1.5);
+      await button('Update from this Doc');
+      await setSpace(2);
+      const next = await open(second);
+      assert.ok(await until(() => theme(second)?.styles?.h1?.after === 1.5), 'only saved edits should reach a new document');
+      assert.equal(theme(second).id, id);
+      assert.equal(theme(second).preset, 'warm');
+      assert.equal(theme(first).styles.h1.after, 2);
+      assert.ok(await next.waitFor(`(() => {
+        const heading = document.querySelector('.doc-text h1');
+        if (!heading) return false;
+        const style = getComputedStyle(heading);
+        return style.color === 'rgb(132, 60, 32)' && Math.abs(parseFloat(style.marginBottom) / parseFloat(style.fontSize) - 1.5) < .01;
+      })()`), 'the saved style should apply to the heading');
+      assert.deepEqual([...page.problems, ...next.problems], []);
+    } finally {
+      await browser.close();
+      for (const root of [first, second]) if (fs.existsSync(root)) await ctx.cli.run(['stop', root]);
+    }
+  });
+
+  it('keeps theme typography on disk, applies defaults to new docs and opens Overview on return', T, async () => {
+    const folder = tmpDir('docs-preferences');
+    const first = path.join(folder, 'first');
+    const next = path.join(folder, 'second');
+    const make = async root => {
+      await ctx.cli.json(['create', root, JSON.stringify({ name: 'Notes', doc: { markdown: '# Schedule\n\nShip today.' } })]);
+      return (await ctx.cli.json(['open', root, '--json'])).url;
+    };
+    const theme = root => JSON.parse(fs.readFileSync(path.join(root, 'doc/doc.json'), 'utf8')).display?.theme;
+    const browser = await launch();
+    const open = url => browser.load(url, { ready: textIn('Ship today.'), settle: 500, ignore: [/\/favicon\.ico$/] });
+    try {
+      const url = await make(first);
+      const page = await open(url);
+      const section = label => `[...document.querySelectorAll('[data-testid="doc-right-panel"] [role="tab"]')].find(el => el.textContent.trim() === '${label}')`;
+      await clickInEditor(page, `document.querySelector('[data-testid="pagebar-format"]')`);
+      await clickInEditor(page, section('Theme'));
+      await clickInEditor(page, `document.querySelector('[data-testid="theme-card-warm"]')`);
+      assert.ok(await until(() => theme(first)?.id === 'warm'), 'the preset did not save');
+      await page.evaluateAll(`document.querySelector('[data-testid="doc-theme-panel"] input[type=checkbox]')?.click()`);
+      await clickInEditor(page, section('Typography'));
+      await fillThemeField(page, 'Heading 1 size', '41');
+      assert.ok(await until(() => theme(first)?.styles?.h1?.size === 41), 'the custom size was dropped');
+      await clickInEditor(page, `document.querySelector('[aria-label="Close panel"]')`);
+      assert.ok(await page.waitFor(`!document.querySelector('[data-testid="doc-right-panel"]')`));
+      await clickInEditor(page, `document.querySelector('.doc-text p')`);
+      await clickInEditor(page, `document.querySelector('[data-testid="doc-foot-more"]')`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid="doc-theme-row"]')?.textContent.includes("Warm")`), JSON.stringify(page.problems));
+      await clickInEditor(page, `[...document.querySelectorAll('[role=menuitem]')].find(el => el.textContent.trim() === 'Overview')`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid="overview-panel"] input[type=checkbox]')`));
+      await page.evaluateAll(`document.querySelector('[data-testid="overview-panel"] input[type=checkbox]')?.click()`);
+      await page.close?.();
+      const again = await open(url);
+      assert.ok(await again.waitFor(`document.querySelector('[data-testid="overview-panel"]')`, 5000), 'Overview did not reopen');
+      assert.ok(await again.waitFor(`document.querySelector('.doc-text h1') && getComputedStyle(document.querySelector('.doc-text h1')).fontSize === '41px'`), 'reopened heading size');
+      const fresh = await open(await make(next));
+      assert.ok(await until(() => theme(next)?.id === 'warm'), 'default did not reach the next document');
+      assert.equal(theme(first).styles.h1.size, 41);
+      assert.deepEqual([...page.problems, ...again.problems, ...fresh.problems], []);
+    } finally {
+      await browser.close();
+      for (const root of [first, next]) if (fs.existsSync(root)) await ctx.cli.run(['stop', root]);
+    }
+  });
+
+  it('supports themes & format panel, Preview final text, compact Find/Replace, heading numbers, spelling fixes, Overview, and inline chart Edit data', T, async () => {
+    const root = path.join(tmpDir('docs-inspector'), 'suite');
+    const chartVisual = {
+      definition: {
+        kind: 'chart',
+        source: 'rows',
+        title: 'Quarterly Sales',
+        axes: { x: [{ type: 'band', column: 'quarter' }] },
+        marks: [{ type: 'bar', y: 'sales' }],
+      },
+      sources: {
+        rows: {
+          kind: 'data',
+          data: [
+            { quarter: 'Q1', sales: 100 },
+            { quarter: 'Q2', sales: 200 },
+          ],
+        },
+        forecast: { kind: 'data', data: [{ estimate: 350 }] },
+      },
+    };
+    const born = await ctx.cli.json([
+      'create',
+      root,
+      JSON.stringify({
+        name: 'Inspector suite',
+        batch: [{ $lid: 'c', verb: 'create', object: 'node', engine: 'widget', payload: { parent: { object: 'file', id: '$lid:f' }, visual: chartVisual } }],
+        doc: {
+          markdown: '# Launch Plan\n\n## Goals\n\nTeh team will ship soon.\n\n<?oa block chart?>',
+          blocks: { chart: { type: 'embed', ref: 'node/$lid:c', caption: 'Sales' } },
+        },
+      }),
+    ]);
+    const tab = born.lids.f;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const mod = process.platform === 'darwin' ? { meta: true } : { ctrl: true };
+    const browser = await launch();
+    try {
+      const page = await browser.load(url + '#' + tab, { ready: textIn('Teh team will ship soon.'), settle: 800, ignore: [/\/favicon\.ico$/] });
+
+      // 1. Format & Theme panel: switch theme to Editorial, verify data-doc-theme, undo theme change.
+      await clickInEditor(page, `document.querySelector('[data-testid="pagebar-format"]')`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid="doc-right-panel"]')`, 5000), 'Format panel did not open');
+      await clickInEditor(page, `[...document.querySelectorAll('[data-testid="doc-right-panel"] [role="tab"]')].find(el => el.textContent.trim() === 'Theme')`);
+      await clickInEditor(page, `document.querySelector('[data-testid="theme-card-editorial"]')`);
+      assert.ok(await page.waitFor(`document.querySelector('.doc-page')?.dataset.docTheme === 'editorial'`, 5000), 'Editorial theme did not apply');
+      await clickInEditor(page, `document.querySelector('[data-testid="doc-right-panel"] button[aria-label="Undo theme change"]')`);
+      assert.ok(await page.waitFor(`!document.querySelector('.doc-page')?.dataset.docTheme`, 5000), 'Undo theme did not revert');
+      await clickInEditor(page, `document.querySelector('[data-testid="doc-right-panel"] button[aria-label="Close panel"]')`);
+
+      // 2. Client-side spelling squiggle + popover quick fix.
+      assert.ok(await page.waitFor(`document.querySelector('.doc-spelling-error')`, 5000), 'Spelling squiggle did not render for "Teh"');
+      await clickInEditor(page, `document.querySelector('.doc-spelling-error')`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid="spelling-fix-card"]')`, 5000), 'Spelling fix card did not open');
+      await clickInEditor(page, `document.querySelector('[data-testid="spelling-suggestion"]')`);
+      assert.ok(await page.waitFor(`document.querySelector('.doc-text')?.textContent.includes('The team will ship soon.')`, 5000), 'Spelling fix did not replace Teh -> The');
+
+      // 3. Heading numbering via Format panel toggle.
+      await clickInEditor(page, `[...document.querySelectorAll('.doc-text h1')].find(h => h.textContent.includes('Launch Plan'))`);
+      await clickInEditor(page, `document.querySelector('[data-testid="pagebar-format"]')`);
+      await clickInEditor(page, `[...document.querySelectorAll('[data-testid="doc-right-panel"] label')].find(l => l.textContent.includes('Number heading'))`);
+      assert.ok(await page.waitFor(`document.querySelector('.doc-text h1[data-heading-no="1."]')`, 5000), 'Heading number 1. did not appear');
+      await clickInEditor(page, `document.querySelector('[data-testid="doc-right-panel"] button[aria-label="Close panel"]')`);
+
+      // 4. Compact Find bar: Mod+F opens search without Replace; Replace button expands replace row.
+      await page.press('f', mod);
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid="find-in-doc-seat"]') && !document.querySelector('#doc-find-replacement')`, 5000), 'Compact find bar should hide Replace initially');
+      await clickInEditor(page, `document.querySelector('[data-testid="find-in-doc-seat"] button[aria-label="Replace"]')`);
+      assert.ok(await page.waitFor(`document.querySelector('#doc-find-replacement')`, 5000), 'Replace row did not expand');
+      await page.press('Escape');
+
+      // 5. Preview final text mode toggle in Mode menu.
+      await clickInEditor(page, `document.querySelector('button[aria-label="Mode, Editing"]')`);
+      await clickInEditor(page, `document.querySelector('[data-testid="final-text"]')`);
+      assert.ok(await page.waitFor(`document.querySelector('.doc-page')?.hasAttribute('data-final-text')`, 5000), 'Preview final text did not activate');
+      await clickInEditor(page, `document.querySelector('[data-testid="final-text"]')`);
+      assert.ok(await page.waitFor(`!document.querySelector('.doc-page')?.hasAttribute('data-final-text')`, 5000), 'Preview final text did not turn off');
+      await page.press('Escape');
+
+      // 6. Overview / What's new panel via More menu.
+      await clickInEditor(page, `document.querySelector('[data-testid="doc-foot-more"]')`);
+      await clickInEditor(page, `[...document.querySelectorAll('[role=menuitem]')].find(el => el.textContent.trim() === 'Overview')`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid="overview-panel"]')`, 5000), 'Overview panel did not open');
+      await clickInEditor(page, `document.querySelector('[data-writing-panel="overview"] button[aria-label="Close"]')`);
+
+      // 7. Inline Chart Edit data dialog updates chart values cleanly.
+      assert.ok(await page.waitFor(`document.querySelector('.doc-embed[data-visual] svg')`, 8000), 'Chart SVG did not render');
+      await clickInEditor(page, `document.querySelector('.doc-embed[data-visual]')`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid="visual-edit-data"]')`, 5000), 'Edit data button did not show');
+      await clickInEditor(page, `document.querySelector('[data-testid="visual-edit-data"]')`);
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid="edit-chart-data-dialog"]')`, 5000), 'Edit data dialog did not open');
+      await clickInEditor(page, `document.querySelector('[data-testid="edit-chart-data-dialog"] input[aria-label="sales, row 1"]')`);
+      await page.press('a', { ...mod, commands: ['selectAll'] });
+      await page.type('175');
+      const sourceTab = name => `[...document.querySelectorAll('[data-testid="edit-chart-data-dialog"] [role="tab"]')].find(tab => tab.textContent === '${name}')`;
+      await clickInEditor(page, sourceTab('forecast'));
+      await clickInEditor(page, `document.querySelector('[aria-label="estimate, row 1"]')`);
+      await page.press('a', { ...mod, commands: ['selectAll'] });
+      await page.type('490');
+      await clickInEditor(page, sourceTab('rows'));
+      assert.ok(await page.waitFor(`document.querySelector('[aria-label="sales, row 1"]')?.value === '175'`), 'Switching sources lost the draft');
+      await clickInEditor(page, `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Save')`);
+      assert.ok(await page.waitFor(`!document.querySelector('[data-testid="edit-chart-data-dialog"]')`, 5000), 'Edit data dialog did not close after Save');
+
+      const publication = () => JSON.parse(fs.readFileSync(path.join(root, 'doc/doc.json'), 'utf8')).visuals[born.lids.c];
+      assert.ok(await until(() => publication().pub === 2), JSON.stringify(await page.evaluateAll(`document.querySelector('[role="dialog"]')?.innerText`)));
+      const published = publication();
+      assert.equal(published.visual.sources.rows.data[0].sales, 175);
+      assert.equal(published.visual.sources.forecast.data[0].estimate, 490);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await Promise.all([browser.close(), ctx.cli.run(['stop', root])]);
+    }
+  });
+
+  it('applies both theme swatches to the selection and follows the theme after reopening', T, async () => {
+    const root = path.join(tmpDir('docs-swatches'), 'plan');
+    await ctx.cli.json(['create', root, JSON.stringify({ name: 'Plan', doc: { markdown: '# Plan\n\nText to color' } })]);
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    const open = () => browser.load(url, { ready: textIn('Text to color'), settle: 400, ignore: [/\/favicon\.ico$/] });
+    try {
+      const page = await open();
+      for (const [tool, choice, mark, property] of [
+        ['Text color', 'Accent', '[data-text-color="theme-accent"]', 'color'],
+        ['Fill color', 'Table header', 'mark[data-color="theme-header"]', 'backgroundColor'],
+      ]) {
+        await page.evaluateAll(`(() => {
+          const p = document.querySelector('.doc-text p');
+          if (!p) return;
+          p.closest('[contenteditable]').focus();
+          getSelection().selectAllChildren(p);
+        })()`);
+        await clickInEditor(page, `document.querySelector('[data-selbar] button[aria-label="${tool}"]')`);
+        const swatch = `document.querySelector('[data-kit=color-selector] [aria-label="${choice}"]')`;
+        assert.ok(await page.waitFor(swatch, 3000));
+        const expected = (await page.evaluateAll(`${swatch} && getComputedStyle(${swatch}).backgroundColor`)).find(Boolean);
+        assert.ok(expected);
+        await clickInEditor(page, swatch);
+        const shown = `document.querySelector('.doc-text ${mark}')`;
+        assert.ok(await page.waitFor(`${shown} && getComputedStyle(${shown}).${property} === '${expected}'`, 3500), choice);
+        await page.press('Escape');
+      }
+      await clickInEditor(page, `document.querySelector('[data-testid="pagebar-format"]')`);
+      await clickInEditor(page, `[...document.querySelectorAll('[data-testid="doc-right-panel"] [role="tab"]')].find(el => el.textContent === 'Theme')`);
+      await clickInEditor(page, `document.querySelector('[data-testid="theme-card-warm"]')`);
+      const saved = () => JSON.parse(fs.readFileSync(path.join(root, 'doc/doc.json'), 'utf8'));
+      assert.ok(await until(() => saved().display?.theme?.id === 'warm'));
+      const fresh = await open();
+      const check = (selector, property, variable) => `(() => {
+        const span = document.querySelector('.doc-text ' + ${JSON.stringify(selector)});
+        if (!span) return false;
+        const sample = document.createElement('span');
+        span.closest('.doc-page').appendChild(sample);
+        sample.style.color = 'var(' + ${JSON.stringify(variable)} + ')';
+        const expected = getComputedStyle(sample).color;
+        sample.remove();
+        return getComputedStyle(span)[${JSON.stringify(property)}] === expected;
+      })()`;
+      assert.ok(await fresh.waitFor(check('[data-text-color="theme-accent"]', 'color', '--doc-accent'), 3000));
+      assert.ok(await fresh.waitFor(check('mark[data-color="theme-header"]', 'backgroundColor', '--doc-table-head'), 3000));
+      assert.deepEqual([...page.problems, ...fresh.problems], []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
     }
   });
 
@@ -6429,9 +6931,9 @@ describe(`${TYPE} in Chrome: the cards over the page and the toolbar at its foot
       await page.press('Escape');
 
       // In Suggesting a colour is proposed: the words show it, marked as a suggested format change.
-      await clickInEditor(page, `document.querySelector('button[aria-label="Editing, mode"]')`);
+      await clickInEditor(page, `document.querySelector('button[aria-label="Mode, Editing"]')`);
       await clickInEditor(page, `[...document.querySelectorAll('[role^=menuitem]')].find(item => item.textContent.includes('Suggesting'))`);
-      assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Suggesting, mode"]')`, 5000), 'Suggesting did not come on');
+      assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Mode, Suggesting"]')`, 5000), 'Suggesting did not come on');
       assert.ok(await until(() => select('.doc-text p', 'words'), 5000), 'could not select words to suggest a colour on');
       await clickInEditor(page, trigger('Fill color'));
       assert.ok(await page.waitFor(row('Highlight', 'Red'), 5000), 'the Highlight group has no red in Suggesting');
@@ -6498,7 +7000,7 @@ describe(`${TYPE} in Chrome: the cards over the page and the toolbar at its foot
       assert.deepEqual(
         (await page.evaluateAll(`${toolbar} && [...${toolbar}.querySelectorAll('button')].map(button => button.getAttribute('aria-label'))`)).find(Array.isArray),
         ['Heading 2, 15 point, text style', 'Bold', 'Italic', 'Underline', 'Strikethrough, superscript, and subscript', 'Code',
-          'Text color', 'Fill color', 'List', 'Line spacing', 'Align', 'Link', 'Link options', 'Comment', 'Add a reaction'],
+          'Text color', 'Fill color', 'List', 'Line spacing', 'Align', 'Link', 'Link options', 'Format', 'Comment', 'Add a reaction'],
       );
       assert.ok(await page.waitFor(`${toolbar}?.offsetHeight === 36 && ${toolbar}.scrollWidth === ${toolbar}.clientWidth`, 5000));
 

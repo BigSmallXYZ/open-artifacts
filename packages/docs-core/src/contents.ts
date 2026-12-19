@@ -61,3 +61,18 @@ export function contentsOf(blocks: Block[]): ContentsLine<ContentsHeading>[] {
   const first = blocks[0];
   return contentsLines(headings, !!first && headings[0]?.block === first);
 }
+
+/** Number only the selected headings. A title above the first numbered level takes no place in the label. */
+export function headingLabels(levels: readonly number[]): string[] {
+  if (!levels.length) return [];
+  const start = levels.reduce((shallowest, level) => Math.min(shallowest, level), 6);
+  const path: number[] = [];
+  return levels.map(level => {
+    const depth = level - start;
+    while (path.length < depth) path.push(1);
+    const next = (path[depth] ?? 0) + 1;
+    path.length = depth;
+    path.push(next);
+    return depth ? path.join('.') : `${next}.`;
+  });
+}

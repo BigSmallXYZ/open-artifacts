@@ -62,6 +62,7 @@ describe('files added to a doc', () => {
       [SCRIPT, 'text/html', 'page.html'],
       [SCRIPT, 'image/png', 'page.png'],
       [svg, 'image/svg+xml', 'drawing.svg'],
+      ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20"><rect width="40" height="20"/></svg>', 'image/svg+xml', 'static.svg'],
       [svg, 'image/jpeg', 'drawing.jpg'],
       ['alert(1)', 'text/javascript', 'run.js'],
       ['%PDF-1.7', 'application/pdf', 'paper.pdf'],

@@ -1,12 +1,13 @@
 import { announce } from '@openartifactsai/editor-kit';
 import { Card, ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, TipButton } from '@openartifactsai/editor-kit/react';
 import { Button, Dialog, isComposingKey, toast } from '@openartifactsai/ui';
-import { AlignCenter, AlignLeft, AlignRight, Code, Maximize2, MessageSquare, MoreHorizontal, Pencil } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Code, Maximize2, MessageSquare, MoreHorizontal, Pencil, Sparkles, Table2 } from 'lucide-react';
 import { NodeSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import { type ReactNode, useState } from 'react';
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { docClient } from '../app/doc-client.ts';
+import { maybeSession } from '../app/session.ts';
 import { useDocs } from '../app/store.ts';
 import { commentOnSelection } from '../comments/actions.ts';
 import { canComment } from '../comments/store.ts';
@@ -14,8 +15,12 @@ import { useEditor } from '../editor/format.ts';
 import { IMAGE_ALIGNS } from '../images/actions.ts';
 import { IMAGE_SIZES, sizeOf } from '../images/geometry.ts';
 import { type MediaBox, useMediaBox } from '../images/useMediaBox.ts';
-import { useSuggestMode } from '../suggest/mode.ts';
+import { useProposedEdits } from '../suggest/mode.ts';
 import { FROM_BLOCK_MENU } from '../suggest/whole-blocks.ts';
+import { ChangeVisualDialog } from './ChangeVisualDialog.tsx';
+import { EditDataDialog } from './EditDataDialog.tsx';
+import { publicationData } from './data-edit.ts';
+import { changeButtonLabel, visualKindOf } from './visual-change.ts';
 import { type Publication, WIDE_WIDGET, isWide } from './model.ts';
 import { Source } from './ReviewDialog.tsx';
 import { type VisualView, views } from './view.ts';
@@ -71,19 +76,102 @@ function EditLabel({ label, close, refresh, writable }: { label: Label; close: (
 
 const icons = { left: AlignLeft, center: AlignCenter, right: AlignRight };
 
+const MIN_EMBED_WIDTH = 160;
+const MAX_EMBED_WIDTH = WIDE_WIDGET;
+const MIN_EMBED_HEIGHT = 120;
+const MAX_EMBED_HEIGHT = 1200;
+
+type Dimension = 'width' | 'height';
+type HandleEvent = ReactPointerEvent<HTMLButtonElement>;
+
+function EmbedResizeHandles({ box, drawing, data, onResize }: {
+  box: MediaBox;
+  drawing: VisualView;
+  data: Record<string, unknown>;
+  onResize: (key: Dimension, value: number, words: string) => void;
+}): ReactNode {
+  const drag = useRef<{ pointer: number; origin: number; size: number } | null>(null);
+  useLayoutEffect(() => () => {
+    if (drag.current) drawing.renderSize();
+    drag.current = null;
+  }, [drawing, data]);
+
+  const handle = (axis: Dimension) => {
+    const horizontal = axis === 'width';
+    const position = (event: HandleEvent) => horizontal ? event.clientX : event.clientY;
+    const measured = () => horizontal ? box.width : drawing.frameHeight;
+    const limit = (value: number) => horizontal
+      ? Math.min(MAX_EMBED_WIDTH, Math.max(MIN_EMBED_WIDTH, Math.round(value)))
+      : Math.min(MAX_EMBED_HEIGHT, Math.max(MIN_EMBED_HEIGHT, Math.round(value)));
+    const commit = (value: number) => onResize(axis, value, `Embed ${axis} ${value} pixels`);
+    const finish = (event: HandleEvent) => {
+      const start = drag.current;
+      if (start?.pointer !== event.pointerId) return;
+      drag.current = null;
+      drawing.renderSize();
+      if (event.type === 'pointerup' && position(event) !== start.origin)
+        commit(limit(start.size + position(event) - start.origin));
+    };
+    const back = horizontal ? 'ArrowLeft' : 'ArrowUp';
+    const forward = horizontal ? 'ArrowRight' : 'ArrowDown';
+    return (
+      <button
+        type="button"
+        aria-label={`Resize embed ${axis}`}
+        data-testid={`resize-embed-${axis}`}
+        className={`doc-embed-resize doc-embed-resize-${axis}`}
+        style={horizontal
+          ? { left: box.left + box.width - 7, top: box.top + box.height / 2 - 20, height: 40 }
+          : { left: box.left + box.width / 2 - 20, top: box.top + box.height - 7, width: 40 }}
+        onPointerDown={event => {
+          if (event.button !== 0 || drag.current) return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = { pointer: event.pointerId, origin: position(event), size: measured() };
+        }}
+        onPointerMove={event => {
+          const start = drag.current;
+          if (start?.pointer === event.pointerId)
+            drawing.renderSize({ ...data, [axis]: limit(start.size + position(event) - start.origin) });
+        }}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        onLostPointerCapture={finish}
+        onKeyDown={event => {
+          if (isComposingKey(event.nativeEvent) || (event.key !== back && event.key !== forward)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const current = typeof data[axis] === 'number' ? data[axis] : measured();
+          commit(limit(current + (event.key === forward ? 1 : -1) * (event.shiftKey ? 4 : 16)));
+          event.currentTarget.focus({ preventScroll: true });
+        }}
+      />
+    );
+  };
+
+  return <>{handle('width')}{handle('height')}</>;
+}
+
 function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: EditorView; selected: NodeSelection; box: MediaBox }): ReactNode {
   const { item, part, label, title } = useStore(drawing.store);
   const writable = useDocs(state => state.writable) && view.editable && !selected.node.attrs.suggestId;
-  const editing = !useSuggestMode(state => state.suggesting) && writable;
+  const editing = !useProposedEdits() && writable;
   const [edit, setEdit] = useState<Label | null>(null);
+  const [editData, setEditData] = useState<Publication | null>(null);
+  const [change, setChange] = useState<Publication | null>(null);
+  const ownsSource = editing && maybeSession()?.viewer.role === 'owner';
   const [source, setSource] = useState(false);
+  const canSample = !!maybeSession()?.sample;
+  const changeLabel = changeButtonLabel(visualKindOf(item?.visual));
   const { data } = selected.node.attrs;
   const Align = data.align === 'center' ? icons.center : data.align === 'right' ? icons.right : icons.left;
   const wide = isWide(data.width);
   const size = wide ? null : (sizeOf(data.width) ?? 'full');
   const sourceLabel = part && 'row' in part ? label : null;
+  const hasInlineData = useMemo(() => item && publicationData(item).length > 0, [item]);
   const toggleWide = () => (wide ? update('width', 'full', 'Full page width removed') : update('width', WIDE_WIDGET, 'Widget set to full page width'));
-  const update = (key: 'width' | 'align', value: string | number, words: string) => {
+  const update = (key: 'width' | 'height' | 'align', value: string | number, words: string) => {
     const { selection, tr } = view.state;
     if (!editing || !(selection instanceof NodeSelection) || selection.node !== selected.node)
       return void toast.add({ title: 'The widget changed or was deleted.' });
@@ -118,6 +206,16 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
               <Pencil className="size-4" />
             </TipButton>
           )}
+          {ownsSource && item != null && hasInlineData && (
+            <TipButton square tip="Edit data" aria-label="Edit data" data-testid="visual-edit-data" onClick={() => setEditData(item)}>
+              <Table2 className="size-4" />
+            </TipButton>
+          )}
+          {ownsSource && item?.code && item.visual != null && canSample && (
+            <TipButton square tip={changeLabel} aria-label={changeLabel} data-testid="visual-change" onClick={() => setChange(item)}>
+              <Sparkles className="size-4 text-chrome-accent" />
+            </TipButton>
+          )}
           {editing && <>
             <ChromeMenu mark="data-visual-bar" tip={{ label: 'Align' }} trigger={<ChromeButton square aria-label="Align"><Align className="size-4" /></ChromeButton>}>
               {IMAGE_ALIGNS.map(row => <ChromeMenuItem key={row.value} checked={(data.align ?? 'left') === row.value} onSelect={() => update('align', row.value, row.label)}>{row.label}</ChromeMenuItem>)}
@@ -140,8 +238,11 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
           </ChromeMenu>
         </div>
       </Card>
+      {editing && <EmbedResizeHandles box={box} drawing={drawing} data={data} onResize={update} />}
       {source && item?.code && <Dialog open title="View code" description={title} onOpenChange={setSource}><Source item={item} /></Dialog>}
       {edit && <EditLabel label={edit} refresh={() => void drawing.load()} close={() => setEdit(null)} writable={editing} />}
+      {editData && <EditDataDialog item={editData} title={title} writable={ownsSource} refresh={() => void drawing.load()} close={() => setEditData(null)} />}
+      {change && <ChangeVisualDialog item={change} title={title} writable={ownsSource} refresh={() => void drawing.load()} close={() => setChange(null)} />}
     </>
   );
 }

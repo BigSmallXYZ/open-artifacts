@@ -11,6 +11,7 @@ import { type BlockStyle, type ListKind, inTable, insertBlocks, insertRule, inse
 import { canInsertFootnote, footnoteCommand } from '../editor/footnotes.ts';
 import { schema } from '../editor/schema.ts';
 import { TOGGLE_WORDS, toggleToggleList } from '../editor/toggles.ts';
+import { toggleBlockNumbered } from '../editor/text-styles.ts';
 import { clearRange, insertDate, insertDropdownChip } from './chips.ts';
 import { isoDate, today } from './dates.ts';
 import { dropdownFromTemplate } from './dropdown-calls.ts';
@@ -29,6 +30,9 @@ export interface SlashPlace {
   canPickImage: boolean;
   /** A footnote fits at the caret (not in a note, nor in code). */
   canFootnote: boolean;
+  /** The caret is inside a heading; `headingNumbered` says whether it already has a section number. */
+  heading?: boolean;
+  headingNumbered?: boolean;
 }
 
 export interface SlashItem extends MenuOption {
@@ -285,12 +289,56 @@ function languageItems(query: string): SlashItem[] {
 
 const MAX_ITEMS = 10;
 
+function headingNumberItems(place: SlashPlace): SlashItem[] {
+  if (!place.heading) return [];
+  if (place.headingNumbered) {
+    return [
+      {
+        id: 'remove-heading-number',
+        label: 'Remove heading number',
+        icon: 'ordered',
+        keywords: 'remove heading number unnumber section heading',
+        run: after(toggleBlockNumbered, 'Heading number removed'),
+      },
+    ];
+  }
+  return [
+    {
+      id: 'number-heading',
+      label: 'Number heading',
+      icon: 'ordered',
+      keywords: 'number heading section numbered 1.1',
+      run: after(toggleBlockNumbered, 'Heading numbered'),
+    },
+  ];
+}
+
+function blankItems(query: string): SlashItem[] {
+  if (query.length < 2) return [];
+  if (!('blank'.startsWith(query) || 'placeholder'.startsWith(query))) return [];
+  return [
+    {
+      id: 'blank',
+      label: 'Blank',
+      icon: 'dropdown',
+      keywords: 'blank placeholder fill',
+      run(view: EditorView, range: Range) {
+        clearRange(view, range);
+        const pos = view.state.selection.from;
+        view.dispatch(view.state.tr.insertText('[blank]', pos, pos));
+        announce(insertedWords('Blank'));
+        view.focus();
+      },
+    },
+  ];
+}
+
 /** The items a query finds, where the caret is. `/code py` finds the language after "code" too. */
 export function slashItems(rawQuery: string, place: SlashPlace): SlashItem[] {
   const query = rawQuery.toLowerCase();
-  const fitting = ORDERED_ITEMS.filter(item => fitsPlace(item, place));
+  const fitting = [...ORDERED_ITEMS.filter(item => fitsPlace(item, place)), ...headingNumberItems(place)];
   const named = (item: SlashItem) => !query || item.label.toLowerCase().startsWith(query) || ` ${item.keywords}`.includes(` ${query}`);
-  const direct = [...templateItems(query).filter(item => fitsPlace(item, place)), ...fitting.filter(named)];
+  const direct = [...templateItems(query).filter(item => fitsPlace(item, place)), ...blankItems(query), ...fitting.filter(named)];
   const codeQuery = /^code\s+(\S+)$/.exec(query)?.[1];
   const languages = languageItems(codeQuery ?? query).filter(item => fitsPlace(item, place) && !direct.some(other => other.id === item.id));
   return [...direct, ...languages].slice(0, Math.max(MAX_ITEMS, direct.length));
@@ -303,7 +351,14 @@ export function slashPlace(state: EditorState): SlashPlace {
     const type = $from.node(depth).type;
     if (type === nodes.blockquote || type === nodes.listItem) inQuoteOrItem = true;
   }
-  return { inTable: inTable(state), inQuoteOrItem, canPickImage: canPickImage(), canFootnote: canInsertFootnote(state) };
+  const heading = $from.parent.type === nodes.paragraph && typeof $from.parent.attrs.heading === 'number' && $from.parent.attrs.heading > 0;
+  return {
+    inTable: inTable(state),
+    inQuoteOrItem,
+    canPickImage: canPickImage(),
+    canFootnote: canInsertFootnote(state),
+    ...(heading ? { heading: true, headingNumbered: $from.parent.attrs.numbered === 1 } : {}),
+  };
 }
 
 export const slashSource = (query: string, state: EditorState): MenuOption[] => slashItems(query, slashPlace(state));

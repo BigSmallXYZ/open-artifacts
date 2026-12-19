@@ -77,6 +77,8 @@ export interface DocFile {
 export interface DocProject {
   id: string;
   name: string;
+  /** When the document was first created, independent of later edits. */
+  created?: string;
   /** Raised on every write anywhere in the doc. */
   head: number;
   updated: string;

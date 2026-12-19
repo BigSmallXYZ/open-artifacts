@@ -28,7 +28,7 @@ import { diffPage } from '../src/sync/diff.ts';
 import { type PageNode, canonical, docToPage } from '../src/sync/page.ts';
 
 describe('picture files', () => {
-  it('takes pictures and MP4 or WebM videos up to 20 MB and says why others are left out', () => {
+  it('takes pictures and MP4 or WebM videos up to 25 MB and says why others are left out', () => {
     assert.equal(judgeImageFile({ type: 'image/png', size: 10 }), 'ok');
     assert.equal(judgeImageFile({ type: 'IMAGE/JPEG', size: MAX_IMAGE_BYTES }), 'ok');
     assert.equal(judgeImageFile({ type: 'video/mp4', size: 10 }), 'ok');
@@ -37,16 +37,16 @@ describe('picture files', () => {
     assert.equal(judgeImageFile({ type: 'video/mp4', size: MAX_IMAGE_BYTES + 1 }), 'largeVideo');
     assert.equal(judgeImageFile({ type: 'application/pdf', size: 10, name: 'Report.pdf' }), 'document');
     assert.equal(judgeImageFile({ type: 'video/quicktime', size: 10, name: 'clip.mov' }), 'type');
-    assert.equal(judgeImageFile({ type: 'image/svg+xml', size: 10 }), 'type');
+    assert.equal(judgeImageFile({ type: 'image/svg+xml', size: 10 }), 'ok');
     assert.equal(judgeImageFile({ type: 'image/png', size: 0 }), 'damaged');
-    assert.equal(MAX_IMAGE_BYTES, 20 * 1024 * 1024);
+    assert.equal(MAX_IMAGE_BYTES, 25 * 1024 * 1024);
     assert.ok(isVideoType('video/webm') && isVideoType('VIDEO/MP4; codecs=avc1') && !isVideoType('image/png') && !isVideoType(null));
   });
 
   it('says each kind of refusal once: by name for one file, by count for several', () => {
     assert.deepEqual(refusalMessages([]), []);
-    assert.deepEqual(refusalMessages([{ kind: 'type', name: 'clip.mov' }]), ['“clip.mov” isn’t a supported file type. Use a PNG, JPEG, GIF, or WebP image, or an MP4 or WebM video.']);
-    assert.deepEqual(refusalMessages([{ kind: 'largeVideo', name: 'talk.mp4' }]), ['“talk.mp4” is too large to add (20 MB max). Trim or compress it first.']);
+    assert.deepEqual(refusalMessages([{ kind: 'type', name: 'clip.mov' }]), ['\u201cclip.mov\u201d isn\u2019t a supported file type. Use a PNG, JPEG, GIF, WebP, or SVG image, or an MP4 or WebM video.']);
+    assert.deepEqual(refusalMessages([{ kind: 'largeVideo', name: 'talk.mp4' }]), ['\u201ctalk.mp4\u201d is too large to add (25 MB max). Trim or compress it first.']);
     assert.deepEqual(refusalMessages([{ kind: 'document', name: 'Report.pdf' }]), ['This document can’t hold Report.pdf, only images and videos.']);
     assert.deepEqual(
       refusalMessages([
@@ -56,7 +56,7 @@ describe('picture files', () => {
         { kind: 'document', name: 'd.csv' },
         { kind: 'document', name: 'e.txt' },
       ]),
-      ['2 files are too large to add (20 MB max each).', '“c.png” is damaged or isn’t an image.', 'This document can’t hold these 2 files, only images and videos.'],
+      ['2 files are too large to add (25 MB max each).', '\u201cc.png\u201d is damaged or isn\u2019t an image.', 'This document can\u2019t hold these 2 files, only images and videos.'],
     );
     assert.deepEqual(refusalMessages([{ kind: 'failed', name: 'a.png' }, { kind: 'failed', name: 'b.png' }]), ['Couldn’t add 2 files. Try again.']);
     assert.equal(firstOfMessage(23), 'Adding the first 20 of 23 files.');

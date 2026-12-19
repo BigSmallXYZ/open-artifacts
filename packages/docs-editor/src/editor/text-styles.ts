@@ -201,3 +201,17 @@ export const stepParagraphIndent =
       return next === 0 ? null : next;
     });
   };
+
+/** Toggles hierarchical heading numbering (`numbered: 1` vs `null`) on selected headings. */
+export const toggleBlockNumbered: Command = (state, dispatch) => {
+  const headings = selectedParagraphs(state).filter(({ node }) => isHeading(node));
+  if (!headings.length) return false;
+  const allOn = headings.every(({ node }) => node.attrs.numbered === 1);
+  if (!dispatch) return true;
+  const tr = state.tr;
+  for (const { node, pos } of headings) {
+    tr.setNodeMarkup(pos, undefined, { ...node.attrs, numbered: allOn ? null : 1 });
+  }
+  dispatch(tr.scrollIntoView());
+  return true;
+};

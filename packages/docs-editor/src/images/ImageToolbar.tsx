@@ -15,7 +15,9 @@ import { AnchoredMenu } from '../tables/AnchoredMenu.tsx';
 import { session } from '../app/session.ts';
 import { getDocs } from '../app/store.ts';
 import { mayExportDoc } from '../topbar/export.ts';
-import { type ImageAlign, IMAGE_ALIGNS, canViewLarger, copyImage, deleteImage, downloadImage, findTarget, imageAlignOf, onPicture, openAltText, setImageAlign, setImageSize, startCrop, viewLarger } from './actions.ts';
+import { cropOf } from '../editor/node-views.ts';
+import { useProposedEdits } from '../suggest/mode.ts';
+import { type ImageAlign, IMAGE_ALIGNS, canViewLarger, copyImage, deleteImage, downloadImage, findTarget, imageAlignOf, onPicture, openAltText, removeHiddenCropPart, setImageAlign, setImageSize, startCrop, viewLarger } from './actions.ts';
 import { CAPTION_WORDS, addCaption, captionAction, editCaption, removeCaption } from './captions.ts';
 import { IMAGE_SIZES, showsVideo, sizeOf } from './geometry.ts';
 import { type ImageTarget, getImages, setImages, useImages } from './store.ts';
@@ -203,6 +205,7 @@ export function ImageToolbar({ target, box, writable, onMenu }: { target: ImageT
 /** What a picture's menu holds, from the bar's More button or a right-click on the picture. */
 function PictureMenuItems({ target, writable }: { target: ImageTarget; writable: boolean }): ReactNode {
   const allowed = useExportAllowed(session().downloads);
+  const suggesting = useProposedEdits();
   useEditor(each => each.state);
   const found = findTarget(target);
   const node = found?.node ?? null;
@@ -211,6 +214,7 @@ function PictureMenuItems({ target, writable }: { target: ImageTarget; writable:
   // A video has no picture to copy, crop or describe: its menu sizes, places and removes it.
   const video = showsVideo(node?.attrs);
   const hosted = hostedVideoOf(node?.attrs);
+  const hasHiddenCrop = !video && !suggesting && !!cropOf(node?.attrs.crop);
   return (
     <>
       {canViewLarger(node) ? (
@@ -248,6 +252,11 @@ function PictureMenuItems({ target, writable }: { target: ImageTarget; writable:
               Edit alt text
             </ChromeMenuItem>
           )}
+          {hasHiddenCrop ? (
+            <ChromeMenuItem icon={<Crop className="size-4" />} onSelect={() => void removeHiddenCropPart(target)}>
+              Remove hidden part
+            </ChromeMenuItem>
+          ) : null}
           {caption === 'edit' ? (
             <ChromeMenuItem icon={<Captions className="size-4" />} onSelect={() => onPicture(target, removeCaption) && announce(CAPTION_WORDS.removed)}>
               {CAPTION_WORDS.remove}

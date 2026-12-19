@@ -1,14 +1,27 @@
-/** "Font styles" in the More menu at the foot of the page: which part of the doc a font is for, the fonts, and, when long, a search. */
+/** "Font styles" in the More menu at the foot of the page: which part of the doc a font is for, system & web fonts by category, and search. */
 import { ChromeMenuItem, ChromeMenuLabel, ChromeMenuSegments, ChromeMenuSeparator, ChromeSubmenu } from '@openartifactsai/editor-kit/react';
 import type { DocFont } from '@openartifactsai/docs-core';
 import { Search, Type } from 'lucide-react';
 import { Fragment, type KeyboardEvent, type ReactNode, useState } from 'react';
 import { type DocDisplay, useDisplay, useDocs } from '../app/store.ts';
 import { writeDisplay } from './display.ts';
-import { type FontChoice, fontLists, fontName, isSearchable, matchFonts } from './font-lists.ts';
+import {
+  CATEGORY_LABELS,
+  CATEGORY_SEARCH_PLACEHOLDER,
+  type FontChoice,
+  WEB_FONT_CATEGORIES,
+  type WebFontCategory,
+  fontLists,
+  fontName,
+  isSearchable,
+  matchFonts,
+  webFontChoices,
+} from './font-lists.ts';
+import { ensureWebFontLoaded } from './web-fonts.ts';
 
 type FontKey = 'headingFont' | 'textFont';
 type FontTab = 'all' | 'headings' | 'body';
+type CategoryTab = 'all' | WebFontCategory;
 
 /** Which fonts a tab sets: All sets both, so headings and body match. */
 const TABS: ReadonlyArray<{ tab: FontTab; label: string; keys: readonly FontKey[] }> = [
@@ -17,7 +30,7 @@ const TABS: ReadonlyArray<{ tab: FontTab; label: string; keys: readonly FontKey[
   { tab: 'body', label: 'Body', keys: ['textFont'] },
 ];
 
-const KIND_CLASS: Partial<Record<DocFont, string>> = {
+const KIND_CLASS: Partial<Record<string, string>> = {
   sans: 'font-[family-name:var(--doc-sans)]',
   serif: 'font-[family-name:var(--doc-serif)]',
   mono: 'font-[family-name:var(--doc-mono)]',
@@ -60,6 +73,7 @@ export function FontStylesSubmenu(): ReactNode {
       chosen={mixed ? null : display[keys[0]!]}
       hint={hint}
       onPick={font => {
+        ensureWebFontLoaded(font);
         for (const key of keys) void writeDisplay(key, font);
       }}
       testid="doc-font-row"
@@ -92,9 +106,20 @@ interface FontSubmenuProps {
 
 function FontSubmenu({ label, says, listName, header, lists, chosen, hint, onPick, testid }: FontSubmenuProps): ReactNode {
   const [query, setQuery] = useState('');
-  const searchable = isSearchable(lists);
+  const [category, setCategory] = useState<CategoryTab>('all');
+  const webChoices = webFontChoices(category);
+  const combinedLists = category === 'all' ? [...lists, webChoices] : [webChoices];
+  const searchable = isSearchable(combinedLists);
   const item = (font: FontChoice) => (
-    <ChromeMenuItem key={font.font} checked={font.font === chosen} closeOnClick={false} onSelect={() => onPick(font.font)}>
+    <ChromeMenuItem
+      key={font.font}
+      checked={font.font === chosen}
+      closeOnClick={false}
+      onHighlight={on => {
+        if (on) ensureWebFontLoaded(font.font);
+      }}
+      onSelect={() => onPick(font.font)}
+    >
       <span className="flex min-w-0 flex-1 items-center gap-3">
         <span className="min-w-0 flex-1 truncate">
           <FontLabel font={font} />
@@ -103,7 +128,8 @@ function FontSubmenu({ label, says, listName, header, lists, chosen, hint, onPic
       </span>
     </ChromeMenuItem>
   );
-  const matched = query.trim() ? matchFonts(lists, query) : null;
+  const matched = query.trim() ? matchFonts(combinedLists, query) : null;
+  const placeholder = CATEGORY_SEARCH_PLACEHOLDER[category];
   return (
     <ChromeSubmenu
       icon={<Type className="size-4" strokeWidth={1.75} />}
@@ -113,10 +139,24 @@ function FontSubmenu({ label, says, listName, header, lists, chosen, hint, onPic
           <span className="max-w-30 truncate text-[12px] text-chrome-muted">{says}</span>
         </span>
       }
-      className="max-h-[min(420px,var(--available-height))] min-w-[220px] overflow-y-auto"
+      className="max-h-[min(460px,var(--available-height))] min-w-[260px] overflow-y-auto"
     >
       {header}
-      {searchable ? <FontSearch query={query} onQuery={setQuery} /> : null}
+      <div className="mb-1 flex flex-wrap gap-1 px-1" role="tablist" aria-label="Font categories">
+        {(['all', ...WEB_FONT_CATEGORIES] as const).map(cat => (
+          <button
+            key={cat}
+            type="button"
+            role="tab"
+            aria-selected={category === cat}
+            onClick={() => setCategory(cat)}
+            className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${category === cat ? 'bg-chrome-pressed text-chrome-pressed-fg' : 'text-chrome-muted hover:bg-chrome-hover hover:text-chrome-fg'}`}
+          >
+            {cat === 'all' ? 'All' : CATEGORY_LABELS[cat]}
+          </button>
+        ))}
+      </div>
+      {searchable ? <FontSearch query={query} onQuery={setQuery} placeholder={placeholder} /> : null}
       {matched ? (
         matched.length ? (
           <div role="group">{matched.map(item)}</div>
@@ -127,11 +167,12 @@ function FontSubmenu({ label, says, listName, header, lists, chosen, hint, onPic
         )
       ) : (
         <div role="group" aria-label={listName}>
-          {lists
+          {combinedLists
             .filter(list => list.length > 0)
             .map((list, index) => (
               <Fragment key={list[0]!.font}>
                 {index > 0 ? <ChromeMenuSeparator /> : null}
+                {category === 'all' && index === lists.length ? <ChromeMenuLabel>Web fonts</ChromeMenuLabel> : null}
                 {list.map(item)}
               </Fragment>
             ))}
@@ -142,7 +183,7 @@ function FontSubmenu({ label, says, listName, header, lists, chosen, hint, onPic
 }
 
 /** Typing filters the list; the arrow keys, Tab and Escape still move through and close the menu. */
-function FontSearch({ query, onQuery }: { query: string; onQuery(query: string): void }): ReactNode {
+function FontSearch({ query, onQuery, placeholder }: { query: string; onQuery(query: string): void; placeholder: string }): ReactNode {
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (['ArrowDown', 'ArrowUp', 'Escape', 'Tab'].includes(event.key)) return;
     event.stopPropagation();
@@ -153,8 +194,8 @@ function FontSearch({ query, onQuery }: { query: string; onQuery(query: string):
       <input
         type="text"
         value={query}
-        placeholder="Search fonts"
-        aria-label="Search fonts"
+        placeholder={placeholder}
+        aria-label={placeholder}
         className="min-w-0 flex-1 bg-transparent text-[14px] text-chrome-fg outline-none placeholder:text-chrome-muted"
         onChange={event => onQuery(event.target.value)}
         onKeyDown={onKeyDown}

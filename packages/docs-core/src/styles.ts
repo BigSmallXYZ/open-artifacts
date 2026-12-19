@@ -1,7 +1,4 @@
-/**
- * Character and block styling a write can ask for: font size, font, raised or lowered text, and the spacing,
- * indentation and alignment of paragraphs and tables. Every value is checked here; a bad one is a StyleError.
- */
+import { WEB_FONT_SLUGS, isWebFont, webFontBySlug } from './web-fonts.ts';
 
 /** Fonts installed on most computers, by the key a doc stores, with the name Word and CSS know them by. */
 export const DEVICE_FONTS = {
@@ -15,17 +12,23 @@ export const DEVICE_FONTS = {
 
 export type FontFamilyKind = 'serif' | 'sans' | 'mono';
 export type DeviceFont = keyof typeof DEVICE_FONTS;
-export type DocFont = FontFamilyKind | DeviceFont;
+export type DocFont = FontFamilyKind | DeviceFont | (string & {});
 
 export const FONT_KINDS: readonly FontFamilyKind[] = ['serif', 'sans', 'mono'];
 export const DEVICE_FONT_KEYS = Object.keys(DEVICE_FONTS) as DeviceFont[];
-export const DOC_FONTS: readonly DocFont[] = [...FONT_KINDS, ...DEVICE_FONT_KEYS];
+export const DOC_FONTS: readonly DocFont[] = [...FONT_KINDS, ...DEVICE_FONT_KEYS, ...WEB_FONT_SLUGS];
 
 export const isDeviceFont = (value: unknown): value is DeviceFont => typeof value === 'string' && Object.hasOwn(DEVICE_FONTS, value);
-export const isDocFont = (value: unknown): value is DocFont => isDeviceFont(value) || (FONT_KINDS as readonly unknown[]).includes(value);
+export const isDocFont = (value: unknown): value is DocFont =>
+  isDeviceFont(value) || isWebFont(value) || (FONT_KINDS as readonly unknown[]).includes(value);
 
 /** The broad kind a font belongs to: what stands in for it where only serif, sans and mono exist. */
-export const fontKindOf = (font: DocFont): FontFamilyKind => (isDeviceFont(font) ? DEVICE_FONTS[font].family : font);
+export const fontKindOf = (font: DocFont): FontFamilyKind => {
+  if (isDeviceFont(font)) return DEVICE_FONTS[font].family;
+  const web = webFontBySlug(font);
+  if (web) return web.family;
+  return (FONT_KINDS as readonly string[]).includes(font) ? (font as FontFamilyKind) : 'sans';
+};
 
 /** A value outside what a style takes; `attr` names the attribute as the write spelled it. */
 export class StyleError extends Error {

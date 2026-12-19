@@ -8,7 +8,7 @@ import { ChevronDown, ChevronUp, Eye, History, Loader2 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useDocs } from '../app/store.ts';
 import { type Comparison, compareVersions, stepChange } from './compare.ts';
-import { type CompareState, type CompareTarget, againstLabel, changesLabel, compareStatus, compareTarget } from './compare-target.ts';
+import { type CompareState, type CompareTarget, againstLabel, changesLabel, compareStatus, compareTarget, isBlankDoc } from './compare-target.ts';
 import { canRestoreVersions, clearPreview, loadVersion, setCompare, setCompareBase } from './data.ts';
 import { fullTime, whenLabel, whoOf } from './groups.ts';
 import { type Preview, setHistory, useVersionHistory, versionKey } from './store.ts';
@@ -66,8 +66,8 @@ function PreviewPane({ preview }: { preview: Preview }): ReactNode {
   const result = useMemo((): { state: CompareState; comparison: Comparison | null } => {
     if (!compare) return { state: { kind: 'off' }, comparison: null };
     if (target.before === null) return { state: { kind: 'none' }, comparison: null };
-    // The tab as first saved isn't kept by every doc: then the oldest version has nothing earlier to compare.
-    if (older.error && target.firstSaved) return { state: { kind: 'none' }, comparison: null };
+    // The tab as first saved isn't kept by every doc, or started blank: then the oldest version has nothing earlier to compare.
+    if (target.firstSaved && (older.error || (older.doc && isBlankDoc(older.doc)))) return { state: { kind: 'none' }, comparison: null };
     if (older.error || newer.error) return { state: { kind: 'failed' }, comparison: null };
     if (!older.doc || !newer.doc) return { state: { kind: 'loading' }, comparison: null };
     try {
@@ -78,8 +78,11 @@ function PreviewPane({ preview }: { preview: Preview }): ReactNode {
     }
   }, [compare, target.before, target.firstSaved, older.doc, older.error, newer.doc, newer.error]);
   const { comparison } = result;
-  // The tab as first saved couldn't be read: the bar then speaks of the previous version, as for any oldest version.
-  const shown = useMemo(() => (target.firstSaved && older.error ? { ...target, firstSaved: false } : target), [target, older.error]);
+  // The tab as first saved couldn't be read or started blank: the bar then speaks of the previous version, as for any oldest version.
+  const shown = useMemo(
+    () => (target.firstSaved && (older.error || (older.doc && isBlankDoc(older.doc))) ? { ...target, firstSaved: false } : target),
+    [target, older.error, older.doc],
+  );
 
   const [active, setActive] = useState(-1);
   useEffect(() => setActive(-1), [comparison]);
@@ -149,7 +152,7 @@ function PreviewBar({ preview, target, status }: { preview: Preview; target: Com
         </div>
       </div>
       {compare ? <CompareMenu preview={preview} target={target} /> : null}
-      <TipButton tip={compare ? 'Hide changes' : 'Show changes'} square pressed={compare} aria-label="Show changes" onClick={() => setCompare(!compare)} data-testid="version-compare">
+      <TipButton tip={compare ? 'Hide changes' : 'Show changes'} square pressed={compare} aria-label="Show changes" onClick={() => setCompare(!compare)} data-testid="versionbar-changes">
         <Eye className="size-4" />
       </TipButton>
       {restorable ? (

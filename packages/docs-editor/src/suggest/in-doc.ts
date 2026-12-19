@@ -24,7 +24,7 @@ import { FOOTNOTE_WORDS, freshFootnoteKey, notePlace, setFootnoteSuggester } fro
 import { useEditor } from '../editor/format.ts';
 import { schema } from '../editor/schema.ts';
 import { decide, redoDecisionByKeys, undoDecisionByKeys, undoLastDecision } from './decide.ts';
-import { mineIn, newSuggestionId, suggestingNow } from './mode.ts';
+import { MODE_WORDS, mineIn, newSuggestionId, suggestingNow, useSuggestMode } from './mode.ts';
 import { markDecidedHere } from './focused-card.ts';
 import { getSuggest, setSuggest, showNotice } from './store.ts';
 import { closeTalks } from './talks.ts';
@@ -187,7 +187,10 @@ function placeCaret(view: EditorView, open: OpenTab, caret: Caret): void {
 export function runPlan(view: EditorView, open: OpenTab, plan: Plan | null): boolean {
   if (!plan) return false;
   if (plan.kind === 'refuse') {
-    said(plan.why);
+    const finalText = useSuggestMode.getState().finalText && !useSuggestMode.getState().viewing;
+    if (finalText && plan.why === REFUSALS.peer) said(MODE_WORDS.finalTextPeerNotice);
+    else if (finalText && plan.why === REFUSALS.typedInDeletion) said(MODE_WORDS.finalTextDeletedNotice);
+    else said(plan.why);
     return false;
   }
   if (plan.kind === 'move') {

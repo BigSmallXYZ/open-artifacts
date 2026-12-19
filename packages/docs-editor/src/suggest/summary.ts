@@ -53,6 +53,9 @@ const LINE_SIGN = '↵';
 /** How a part's text spells the edges inside it: between blocks, and a hard line break. */
 const BLOCK_EDGE = '\n';
 const LINE_EDGE = '\u2028';
+/** Zero-width, directional, or control characters that carry no visible ink on screen. */
+// eslint-disable-next-line no-control-regex
+const HIDDEN_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/;
 
 /**
  * The doc's words as a card quotes them: one line, at most 80 code points, a paragraph break shown as ¶ and a line
@@ -64,13 +67,15 @@ export function quote(text: string): string {
     .replace(/\r\n?|\n/g, ` ${PARAGRAPH_SIGN} `)
     .replace(/[\u2028\u2029]/g, ` ${LINE_SIGN} `)
     // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g, '')
+    .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   if (!spelled.replace(/[¶↵\s]/g, '')) return '';
   const points = [...spelled];
-  return points.length > QUOTE_LIMIT ? points.slice(0, QUOTE_LIMIT - 1).join('').trimEnd() + '…' : spelled;
+  return points.length > QUOTE_LIMIT ? points.slice(0, QUOTE_LIMIT - 1).join('').trimEnd() + '\u2026' : spelled;
 }
+
+export const hasOnlyHiddenChars = (text: string): boolean => !quote(text) && HIDDEN_CHARS.test(text);
 
 // ---- the parts of a suggestion ---------------------------------------------------------------------------------
 
@@ -444,9 +449,11 @@ function editSentence(runs: InlineRun[]): Sentence {
     }
     const old = quote(struckText);
     const next = quote(addedText);
-    if (!old && !next) return words('Replace text');
-    if (!next) return [{ text: 'Replace' }, { text: old, quote: true }, { text: 'with new text' }];
-    if (!old) return [{ text: 'Replace with' }, { text: next, quote: true }];
+    const oldHidden = !old && hasOnlyHiddenChars(struckText);
+    const nextHidden = !next && hasOnlyHiddenChars(addedText);
+    if (!old && !next) return words(oldHidden || nextHidden ? 'Replace (hidden characters)' : 'Replace text');
+    if (!next) return [{ text: 'Replace' }, { text: old, quote: true }, { text: nextHidden ? 'with (hidden characters)' : 'with new text' }];
+    if (!old) return [{ text: oldHidden ? 'Replace (hidden characters) with' : 'Replace with' }, { text: next, quote: true }];
     return [{ text: 'Replace' }, { text: old, quote: true }, { text: 'with' }, { text: next, quote: true }];
   }
   const op = added.length ? 'Add' : 'Delete';
@@ -460,7 +467,8 @@ function editSentence(runs: InlineRun[]): Sentence {
     if (breaks) return words(breaks > 1 ? `${op} ${breaks} line breaks` : `${op} line break`);
   }
   const shown = quote(text);
-  return shown ? [{ text: op }, { text: shown, quote: true }] : words(`${op} text`);
+  if (shown) return [{ text: op }, { text: shown, quote: true }];
+  return words(hasOnlyHiddenChars(text) ? `${op} (hidden characters)` : `${op} text`);
 }
 
 // ---- blocks ----------------------------------------------------------------------------------------------------
@@ -596,8 +604,13 @@ export function describeSuggestion(doc: DocState, id: string): Sentence {
       : [],
   );
   if (inside.length) return andThen(said, withQuote('Reject keeps', inside.map(itemText).join('')));
+  const written = [...walk(doc.blocks)]
+    .map(place => place.block)
+    .filter(block => block.suggest?.id === id && block.suggest.op === 'del' && block.suggest.written);
+  const kept = written.length ? written.map(textOf).filter(Boolean).join(BLOCK_EDGE) : '';
+  const afterWritten = kept ? andThen(said, withQuote('Accepting would keep', kept)) : written.length ? andThen(said, words('Accepting would keep changed content')) : said;
   const captions = captionsKept(doc, id);
-  return captions ? andThen(said, words(captions > 1 ? `${captions} captions stay as text` : 'Caption stays as text')) : said;
+  return captions ? andThen(afterWritten, words(captions > 1 ? `${captions} captions stay as text` : 'Caption stays as text')) : afterWritten;
 }
 
 /**
@@ -664,6 +677,8 @@ function settingItems(values: Record<string, unknown>, type: string): SettingIte
     const from = start !== undefined && start !== null && start !== 1 ? ` from ${String(start)}` : '';
     const style = numbering !== undefined && numbering !== null ? ` (${String(numbering)})` : '';
     items.push({ words: `${LIST_WORDS[String(kind)] ?? 'List'}${from}${style}` });
+  } else if (values.toggle === true && start !== undefined && start !== null && start !== 1) {
+    items.push({ words: `Toggle list from ${String(start)}` });
   } else {
     if (start === null || numbering === null) return undefined;
     if (start !== undefined) items.push({ words: `Number from ${String(start)}` });

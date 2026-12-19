@@ -45,6 +45,7 @@ export const DROPDOWN_TEMPLATES: readonly DropdownTemplate[] = [
     options: [
       { name: 'Not started', color: 'gray' },
       { name: 'In progress', color: 'pencil' },
+      { name: 'Blocked', color: 'poppy' },
       { name: 'Done', color: 'olive' },
     ],
   },
@@ -54,6 +55,38 @@ export const DROPDOWN_TEMPLATES: readonly DropdownTemplate[] = [
       { name: 'Low', color: 'sky' },
       { name: 'Medium', color: 'pencil' },
       { name: 'High', color: 'poppy' },
+    ],
+  },
+  {
+    name: 'Yes / No',
+    options: [
+      { name: 'Yes', color: 'olive' },
+      { name: 'No', color: 'poppy' },
+    ],
+  },
+  {
+    name: 'Approval',
+    options: [
+      { name: 'Pending', color: 'pencil' },
+      { name: 'Approved', color: 'olive' },
+      { name: 'Rejected', color: 'poppy' },
+    ],
+  },
+  {
+    name: 'Health',
+    options: [
+      { name: 'On track', color: 'olive' },
+      { name: 'At risk', color: 'pencil' },
+      { name: 'Off track', color: 'poppy' },
+    ],
+  },
+  {
+    name: 'Size',
+    options: [
+      { name: 'S', color: 'sky' },
+      { name: 'M', color: 'mineral' },
+      { name: 'L', color: 'pencil' },
+      { name: 'XL', color: 'plum' },
     ],
   },
 ];

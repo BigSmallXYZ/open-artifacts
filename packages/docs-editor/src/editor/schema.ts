@@ -4,9 +4,10 @@
  * `suggestIns` / `suggestDel` / `suggestFormat` mark.
  */
 import { type DOMOutputSpec, type Mark, type Node as PMNode, type NodeSpec, type MarkSpec, Schema } from 'prosemirror-model';
-import { DEVICE_FONTS, type DocFont, footnoteKeyOf, hostedVideoAttrs, hostedVideoOf, isDeviceFont, isDocFont, isFontSize, PARAGRAPH_STYLES, type ParagraphStyle, readFormatChanges, storedBlockStyle, TABLE_STYLES, videoStills } from '@openartifactsai/docs-core';
+import { type ThemeFill, type ThemeInk, textColorOf, DEVICE_FONTS, type DocFont, footnoteKeyOf, hostedVideoAttrs, hostedVideoOf, isDeviceFont, isDocFont, isFontSize, PARAGRAPH_STYLES, type ParagraphStyle, readFormatChanges, storedBlockStyle, TABLE_STYLES, videoStills, webFontBySlug } from '@openartifactsai/docs-core';
 import { isAllowedHref, normalizeHref } from '../selbar/link-url.ts';
 import type { EditorView } from 'prosemirror-view';
+import { ensureWebFontLoaded } from '../page/web-fonts.ts';
 import { MEDIA_ATTRS } from '../sync/page.ts';
 
 const blockAttrs = { bid: { default: null }, suggestId: { default: null }, suggestOp: { default: null } };
@@ -67,29 +68,40 @@ function paragraphFromDom(dom: HTMLElement): Record<string, unknown> {
 
 /** A font as the page draws it: a named one by its name, else the page's own face for that kind. */
 export function fontCss(font: DocFont): string {
-  return isDeviceFont(font) ? DEVICE_FONTS[font].stack : `var(--doc-${font})`;
+  if (isDeviceFont(font)) return DEVICE_FONTS[font].stack;
+  const web = webFontBySlug(font);
+  if (web) return web.stack;
+  return `var(--doc-${font})`;
 }
 
 export const TEXT_COLORS = ['grey', 'red', 'orange', 'yellow', 'green', 'teal', 'purple', 'pink'] as const;
 /** Highlight colours the menu offers, in its order; yellow is the mark with no colour of its own. */
 export const HIGHLIGHT_COLORS = ['grey', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const;
-export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
-export type TextColor = (typeof TEXT_COLORS)[number];
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number] | ThemeFill;
+export type TextColor = (typeof TEXT_COLORS)[number] | ThemeInk;
 
 const nodes: Record<string, NodeSpec> = {
   doc: { content: 'block+' },
   paragraph: {
     group: 'block',
     content: 'inline*',
-    attrs: { ...blockAttrs, heading: { default: null }, footnote: { default: null }, ...nullAttrs(PARAGRAPH_STYLES) },
+    attrs: { ...blockAttrs, heading: { default: null }, numbered: { default: null }, footnote: { default: null }, ...nullAttrs(PARAGRAPH_STYLES) },
     parseDOM: [
       { tag: 'p', getAttrs: paragraphFromDom },
-      ...HEADINGS.map(level => ({ tag: `h${level}`, getAttrs: (dom: HTMLElement) => ({ ...paragraphFromDom(dom), heading: level }) })),
+      ...HEADINGS.map(level => ({
+        tag: `h${level}`,
+        getAttrs: (dom: HTMLElement) => ({
+          ...paragraphFromDom(dom),
+          heading: level,
+          numbered: dom.getAttribute('data-numbered') === '1' ? 1 : null,
+        }),
+      })),
     ],
     toDOM: (node): DOMOutputSpec => {
       const level = node.attrs.heading as number | null;
       const note = node.attrs.footnote === null ? null : String(node.attrs.footnote);
-      return [level ? `h${level}` : 'p', blockDom(node, { style: paragraphCss(node.attrs), 'data-footnote': note }), 0];
+      const numbered = level && node.attrs.numbered === 1 ? '1' : null;
+      return [level ? `h${level}` : 'p', blockDom(node, { style: paragraphCss(node.attrs), 'data-footnote': note, 'data-numbered': numbered }), 0];
     },
   },
   codeBlock: {
@@ -386,8 +398,8 @@ const marks: Record<string, MarkSpec> = {
       {
         tag: 'span[data-text-color]',
         getAttrs: dom => {
-          const color = dom.getAttribute('data-text-color');
-          return color && (TEXT_COLORS as readonly string[]).includes(color) ? { color } : false;
+          const color = textColorOf(dom.getAttribute('data-text-color'));
+          return color ? { color } : false;
         },
       },
     ],
@@ -401,7 +413,12 @@ const marks: Record<string, MarkSpec> = {
   fontFamily: {
     attrs: { font: {} },
     parseDOM: [{ tag: 'span[data-font]', getAttrs: dom => (isDocFont(dom.getAttribute('data-font')) ? { font: dom.getAttribute('data-font') } : false) }],
-    toDOM: (mark: Mark) => ['span', { 'data-font': mark.attrs.font, style: isDocFont(mark.attrs.font) ? `font-family:${fontCss(mark.attrs.font)}` : '' }, 0],
+    toDOM(mark: Mark): DOMOutputSpec {
+      const font = mark.attrs.font;
+      if (!isDocFont(font)) return ['span', 0];
+      ensureWebFontLoaded(font);
+      return ['span', { 'data-font': font, style: `font-family:${fontCss(font)}` }, 0];
+    },
   },
   baseline: {
     attrs: { shift: {} },

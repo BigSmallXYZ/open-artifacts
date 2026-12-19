@@ -2,6 +2,7 @@ import { closeHistory } from 'prosemirror-history';
 import { Mark, type Node as PMNode } from 'prosemirror-model';
 import { type EditorState, TextSelection, type Transaction } from 'prosemirror-state';
 import { isSuggestionMark, schema } from '../editor/schema.ts';
+import type { StructuralTask } from './requests.ts';
 
 interface Line {
   from: number;
@@ -66,6 +67,76 @@ export function applyWording(state: EditorState, passage: Passage, replacements:
   if (!tr.docChanged) return null;
   const end = tr.mapping.map(passage.lines.at(-1)!.to, 1);
   return tr.setSelection(TextSelection.create(tr.doc, end)).scrollIntoView();
+}
+
+function cleanListItemText(raw: string): string {
+  return raw.replace(/^\s*(?:[-*\u2022]\s*(?:\[[ xX]\]\s*)?|\d+[.)]\s*)/, '').trim() || raw.trim();
+}
+
+function buildStructuredNodes(tool: StructuralTask, lines: readonly string[]): PMNode[] {
+  const { nodes } = schema;
+  const para = (text: string) => nodes.paragraph!.create(null, text ? schema.text(text) : undefined);
+
+  if (tool === 'paragraph') {
+    const joined = lines.map(l => l.trim()).filter(Boolean).join(' ');
+    return joined ? [para(joined)] : [];
+  }
+
+  if (tool === 'tasks' || tool === 'bullets') {
+    const kind = tool === 'tasks' ? 'check' : 'bullet';
+    const items = lines
+      .map(cleanListItemText)
+      .filter(Boolean)
+      .map(text => nodes.listItem!.create(tool === 'tasks' ? { checked: false } : null, [para(text)]));
+    return items.length ? [nodes.list!.create({ kind }, items)] : [];
+  }
+
+  if (tool === 'table') {
+    const parsedRows = lines
+      .map(line => line.replace(/^\|\s*/, '').replace(/\s*\|$/, '').split('|').map(cell => cell.trim()))
+      .filter(cells => cells.some(Boolean) && !cells.every(c => /^:?-{2,}:?$/.test(c)));
+    if (!parsedRows.length) return [];
+    const colCount = Math.max(1, ...parsedRows.map(r => r.length));
+    const tableRows = parsedRows.map((cells, rowIdx) => {
+      const padded = Array.from({ length: colCount }, (_, i) => cells[i] ?? '');
+      return nodes.tableRow!.create(
+        null,
+        padded.map(text => nodes.cell!.create(rowIdx === 0 ? { header: true } : null, [para(text)])),
+      );
+    });
+    return [nodes.table!.create(null, tableRows)];
+  }
+
+  // plan / brainstorm: render as a tidy bulleted list if > 1 line, else a paragraph
+  const cleaned = lines.map(cleanListItemText).filter(Boolean);
+  if (cleaned.length <= 1) return cleaned.length ? [para(cleaned[0]!)] : [];
+  const listKind = tool === 'plan' ? 'ordered' : 'bullet';
+  return [nodes.list!.create({ kind: listKind }, cleaned.map(text => nodes.listItem!.create(null, [para(text)])))];
+}
+
+/** Replaces the selected paragraph range (or empty paragraph at caret) with a structured block (checklist, bullets, table, plan, brainstorm). */
+export function applyStructured(state: EditorState, passage: Passage, tool: StructuralTask, lines: readonly string[]): Transaction | null {
+  if (state.doc !== passage.doc || !lines.length) return null;
+  const built = buildStructuredNodes(tool, lines);
+  if (!built.length) return null;
+
+  const firstFrom = passage.lines[0]!.from;
+  const lastTo = passage.lines.at(-1)!.to;
+  const $start = state.doc.resolve(firstFrom);
+  const $end = state.doc.resolve(lastTo);
+
+  // Replace the enclosing top-level paragraph block(s) when at depth 1; otherwise insert after the block.
+  const tr = closeHistory(state.tr);
+  if ($start.depth === 1 && $end.depth === 1) {
+    const blockStart = $start.before(1);
+    const blockEnd = $end.after(1);
+    tr.replaceWith(blockStart, blockEnd, built);
+    const endPos = Math.min(tr.doc.content.size, blockStart + built.reduce((sum, n) => sum + n.nodeSize, 0) - 1);
+    return tr.setSelection(TextSelection.near(tr.doc.resolve(Math.max(1, endPos)), -1)).scrollIntoView();
+  }
+  const textFallback = lines.map(cleanListItemText).join('; ');
+  tr.replaceWith(firstFrom, lastTo, schema.text(textFallback));
+  return tr.scrollIntoView();
 }
 
 /** Only jump to a review note's exact words when they point to a single place. */

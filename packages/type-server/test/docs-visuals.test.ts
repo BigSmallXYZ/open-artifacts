@@ -34,10 +34,10 @@ const insert = (tab: string, suggest = false) => ({
 });
 const node = (id: string) => ({ engine: 'widget', ref: { object: 'node' as const, id } });
 
-function made() {
+function made(visual: unknown = { svg }) {
   const root = mkdtempSync(join(tmpdir(), 'docs-drawing-'));
   roots.push(root);
-  const outcome = birth(docDirOf(root), { name: 'Report', batch: [drawing('$lid:f', { svg })], doc: { ...embedded, markdown: '# Report\n\n' + embedded.markdown } }, owner);
+  const outcome = birth(docDirOf(root), { name: 'Report', batch: [drawing('$lid:f', visual)], doc: { ...embedded, markdown: '# Report\n\n' + embedded.markdown } }, owner);
   assert.equal(outcome.status, 200, JSON.stringify(outcome.body));
   const store = DocStore.open(docDirOf(root));
   const { f: tab, w: id } = outcome.body.lids as { f: string; w: string };
@@ -57,6 +57,79 @@ test('a drawing is born before its embed, and a rejected batch leaves no publica
   assert.deepEqual(Object.keys(DocStore.open(store.root).manifest.visuals!), [id]);
   assert.equal(call({ tool: 'batch', batch: [{ verb: 'read', ...node(id), payload: { kind: 'screenshot' } }] }).code, 'batch-shape');
   assert.equal(call({ tool: 'read', ...node('__proto__') }).code, 'absent');
+});
+
+test('duplicating a tab copies each publication once, never its draft, and reports any charts left linked', () => {
+  const { root, tab, id, update } = made();
+  assert.equal(update({ kind: 'draft', basePub: 1, code: 'private' }).outcome, 'staged-with-errors');
+  const host = new DocHost({ root, owner, emit() {}, log() {} });
+  const duplicate = (viewer: Viewer) => {
+    const { sess } = host.session(viewer.id, viewer);
+    const embed = { type: 'embed', attrs: { ref: 'node/' + id, caption: 'Overview', height: 234 } };
+    const batch: DocMember[] = [
+      { verb: 'create', object: 'file', $lid: 'copy', payload: { birthName: 'Report copy' } },
+      { verb: 'create', object: 'node', payload: { parent: { object: 'file', id: '$lid:copy' }, copyDrawingsFrom: tab, doc: { type: 'doc', content: [embed, embed] } } },
+    ];
+    const answer = host.call({ sess: sess!, batch }, viewer.id, viewer);
+    assert.equal(answer.verdict, 'allow', JSON.stringify(answer));
+    const acks = answer.acks as { minted: string; linkedDrawings?: number }[];
+    const store = DocStore.open(docDirOf(root));
+    const target = acks[0]!.minted;
+    const blocks = store.doc(target).blocks;
+    const ref = String(blocks[0]!.attrs?.ref);
+    assert.equal(blocks[1]!.attrs?.ref, ref);
+    assert.equal(blocks[1]!.attrs?.height, 234);
+    return { store, target, copyId: ref.slice(5), linked: acks[1]!.linkedDrawings };
+  };
+  const owned = duplicate({ ...owner, role: 'owner' });
+  assert.notEqual(owned.copyId, id);
+  assert.equal(owned.linked, undefined);
+  const item = owned.store.manifest.visuals![owned.copyId]!;
+  assert.equal(item.tab, owned.target);
+  assert.equal(item.draft, undefined);
+  assert.equal(item.pub, 1);
+  assert.deepEqual(item.visual, { svg });
+  const shared = duplicate(editor);
+  assert.equal(shared.linked, 1);
+  assert.equal(shared.copyId, id);
+  assert.equal(Object.keys(shared.store.manifest.visuals!).length, 2);
+  assert.equal(shared.store.manifest.visuals![id]!.draft!.code, 'private');
+  const changed = runCall(shared.store, {
+    tool: 'update', ...node(owned.copyId), payload: { kind: 'text', id: 'title', value: 'New label' },
+  }, owner);
+  assert.equal(changed.body.pub, 2);
+  const saved = DocStore.open(docDirOf(root)).manifest.visuals!;
+  assert.match(saved[owned.copyId]!.code, />New label</);
+  assert.match(saved[id]!.code, />Overview</);
+  assert.equal(saved[id]!.pub, 1);
+});
+
+test('a tab copy takes up to 32 drawings and 64 placements, leaving each remaining drawing linked as a whole', () => {
+  const { store, tab, id, call } = made();
+  const batch = Array.from({ length: 32 }, (_, i) => ({ ...drawing(tab, { svg }), $lid: 'art' + i }));
+  const created = call({ tool: 'batch', batch });
+  assert.equal(created.ok, true, JSON.stringify(created));
+  const refs = [id, ...(created.acks as { minted: string }[]).map(a => a.minted)].map(key => 'node/' + key);
+  const duplicate = (drawings: string[]) => {
+    const content = drawings.map(ref => ({ type: 'embed', attrs: { ref } }));
+    const result = call({ tool: 'batch', batch: [
+      { verb: 'create', object: 'file', $lid: 'dest', payload: { birthName: 'Charts' } },
+      { verb: 'create', object: 'node', payload: { parent: { object: 'file', id: '$lid:dest' }, copyDrawingsFrom: tab, doc: { type: 'doc', content } } },
+    ] });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const [file, body] = result.acks as [{ minted: string }, { linkedDrawings?: number }];
+    assert.equal(body.linkedDrawings, 1);
+    return store.doc(file.minted).blocks.map(block => block.attrs?.ref);
+  };
+  const distinct = duplicate(refs);
+  assert.equal(new Set(distinct).size, 33);
+  assert.deepEqual(distinct.filter((ref, index) => ref === refs[index]), [refs[32]]);
+  const repeated = duplicate([...Array<string>(63).fill(refs[0]!), refs[1]!, refs[2]!, refs[1]!]);
+  assert.equal(new Set(repeated.slice(0, 63)).size, 1);
+  assert.notEqual(repeated[0], refs[0]);
+  assert.equal(repeated[63], refs[1]);
+  assert.notEqual(repeated[64], refs[2]);
+  assert.equal(repeated[65], refs[1]);
 });
 
 test('a draft is separate until published and a refused edit leaves its source untouched', () => {
@@ -130,9 +203,18 @@ test('a chart reads CSV from one uploaded blob, keeps track of its file and vali
   assert.equal(update({ kind: 'text', id: 'title', value: 'Effort' }).pub, 5);
   assert.match(String(read().code), /Effort/);
   assert.ok(String(read().code).includes(ref));
-  input.sources.rows.ref = 'blob/../../outside';
-  assert.equal(update({ kind: 'draft', basePub: 5, visual: input }).outcome, 'staged-with-errors');
+  // A preview must never publish the rows loaded for display in place of the CSV.
+  const previous = read();
+  const keep = (basePub: number, visual: unknown) => update({ kind: 'draft', publishOnly: true, basePub, visual });
+  assert.equal(keep(5, previous.visual).code, 'source');
   assert.equal(read().pub, 5);
+  assert.equal(keep(5, input).pub, 6);
+  assert.equal(keep(5, JSON.parse(String(previous.code))).code, 'widget-stale');
+  assert.equal(keep(6, JSON.parse(String(previous.code))).pub, 7);
+  assert.equal(read().code, previous.code);
+  input.sources.rows.ref = 'blob/../../outside';
+  assert.equal(update({ kind: 'draft', basePub: 7, visual: input }).outcome, 'staged-with-errors');
+  assert.equal(read().pub, 7);
 });
 
 test('a proposed diagram waits for acceptance and a decision undo withdraws its publication', () => {
@@ -193,4 +275,58 @@ test('check validates the drawings the doc embeds and names a broken reference',
   delete drawings[id];
   store.touch();
   assert.match(checkDoc(readDocFiles(root))[0]!.message, /missing or unreadable drawing/);
+});
+
+test('inline chart data edits update rows, check basePub, and refuse while a draft is open', () => {
+  const chart = {
+    definition: {
+      kind: 'chart',
+      source: 'rows',
+      title: 'Revenue',
+      axes: { x: [{ type: 'band', column: 'quarter' }] },
+      marks: [{ type: 'bar', y: 'amount' }],
+    },
+    sources: {
+      forecast: { kind: 'data', data: [{ estimate: 120 }] },
+      rows: {
+        kind: 'data',
+        data: [
+          { quarter: 'Q1', amount: 100 },
+          { quarter: 'Q2', amount: 200 },
+        ],
+      },
+    },
+  };
+  const grouped = made(chart);
+  const change = { source: 'rows', rows: [{ quarter: 'Q1', amount: 123 }] };
+  const batch = (next: unknown) => grouped.update({ kind: 'data', basePub: 1, changes: [change, next] });
+  assert.equal(batch({ source: 'forecast', rows: [{ estimate: {} }] }).code, 'shape');
+  assert.equal(grouped.read().pub, 1);
+  assert.equal(batch({ source: 'forecast', rows: [{ estimate: 990 }] }).pub, 2);
+  const revised = grouped.read().visual as typeof chart;
+  assert.deepEqual(revised.sources.rows.data, change.rows);
+  assert.equal(revised.sources.forecast.data[0]!.estimate, 990);
+  const { read, update } = made(chart);
+  assert.equal(read().pub, 1);
+  const ok = update({
+    kind: 'data',
+    source: 'rows',
+    rows: [
+      { quarter: 'Q1', amount: 125.5 },
+      { quarter: 'Q2', amount: 250 },
+    ],
+    basePub: 1,
+  });
+  assert.equal(ok.pub, 2, JSON.stringify(ok));
+  assert.equal((read().visual as { sources: { rows: { data: { amount: number }[] } } }).sources.rows.data[0]!.amount, 125.5);
+  // Stale basePub is rejected.
+  const stale = update({ kind: 'data', source: 'rows', rows: [{ quarter: 'Q1', amount: 300 }], basePub: 1 });
+  assert.equal(stale.code, 'widget-stale');
+  // Stage a draft and verify inline data edits are refused until finished.
+  const staged = update({ kind: 'draft-edit', edits: [{ quote: { exact: '"Revenue"' }, replacement: '"Draft Revenue"' }] });
+  assert.equal(staged.outcome, 'staged');
+  assert.equal(update({ kind: 'draft', code: JSON.stringify(chart), basePub: 2, publishOnly: true }).code, 'widget-draft-busy');
+  assert.equal(read().pub, 2);
+  const busy = update({ kind: 'data', source: 'rows', rows: [{ quarter: 'Q1', amount: 300 }], basePub: 2 });
+  assert.equal(busy.code, 'widget-draft-busy');
 });

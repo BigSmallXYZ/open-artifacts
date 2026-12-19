@@ -5,11 +5,13 @@
  * The notes are `{code, what, count}`, which the page's export flow turns into its "Exported without 1 image" and "1 item was simplified" messages.
  */
 import { DocAnchors, githubSlug, type LinkTarget, uniqueSlugs } from './anchors.ts';
-import { imageInfo, isVideoMime } from './blobs.ts';
+import { imageInfo, isVideoMime, type PictureCrop, validPictureCrop, validPictureSize } from './blobs.ts';
 import { hostedVideoLine, hostedVideoOf, type HostedVideo } from './hosted-video.ts';
-import { CONTENTS_PER_FILE, contentsGrouped, contentsOf, isContents } from './contents.ts';
-import { type Atom, type Block, HIGHLIGHT_COLORS, type Inline, isAtom, type Marks, sameMarks, walk } from './model.ts';
+import { mediaLabel } from './chip-text.ts';
+import { CONTENTS_PER_FILE, contentsGrouped, contentsOf, headingLabels, isContents } from './contents.ts';
+import { type Atom, type Block, HIGHLIGHT_COLORS, type Inline, isAtom, type Marks, sameMarks, TEXT_COLORS, textColorOf, walk } from './model.ts';
 import type { DocFont } from './styles.ts';
+import { type DocTheme, resolveDocTheme, THEME_FILLS, THEME_INKS, themeSwatches } from './theme.ts';
 import type { RenderedVisual } from './visual-svg.ts';
 
 export type Paper = 'a4' | 'letter';
@@ -44,6 +46,8 @@ export interface ExportSource {
   refs: Record<string, string>;
   /** The doc's fonts (`display` in doc.json), as the page reads them: serif headings and sans text unless it says. */
   fonts: { headings: DocFont; text: DocFont };
+  /** Optional document theme (`display.theme` in doc.json). */
+  theme?: DocTheme | null;
   language: DocLanguage;
 }
 
@@ -183,12 +187,13 @@ export class ExportNotes {
 
 /** A chart or drawing and its source line. Captions belong to the placement, even when the drawing is unavailable. */
 export function embedOf(block: Block, source: Pick<ExportSource, 'visual'>) {
-  const { ref, caption, width, align } = block.attrs ?? {};
+  const { ref, caption, width, height, align } = block.attrs ?? {};
   const drawing = typeof ref === 'string' ? source.visual?.(ref) ?? null : null;
   const words = typeof caption === 'string' ? caption.trim() : '';
   const ratio = width === 'small' ? 1 / 3 : width === 'medium' ? 0.5 : width === 'large' ? 0.75 : 1;
   const pixels = typeof width === 'number' && Number.isFinite(width) && width >= 1 ? width : null;
-  return { drawing, caption: words, ratio, pixels, align: imageAlignOf(align) ?? 'left' };
+  const frameHeight = typeof height === 'number' && Number.isFinite(height) && height >= 1 ? Math.round(height) : null;
+  return { drawing, caption: words, ratio, pixels, frameHeight, align: imageAlignOf(align) ?? 'left' };
 }
 
 export function embedText(block: Block, source: Pick<ExportSource, 'visual'>): string {
@@ -208,6 +213,9 @@ export const notePending = (notes: ExportNotes) => notes.add('dropped', 'pending
 
 /** A picture among the runs, with what the file needs to show it. */
 export interface SegmentImage {
+  crop?: PictureCrop;
+  /** A named width occupies a fraction of the available column. */
+  share?: number;
   bytes: Uint8Array;
   mime: string;
   alt: string;
@@ -250,6 +258,7 @@ export function dateText(ts: unknown): string {
 
 function atomText(item: Atom, source: ExportSource): string {
   const attrs = item.attrs ?? {};
+  if (item.atom === 'media') return mediaLabel(attrs);
   switch (item.atom) {
     case 'hardBreak':
       return '\n';
@@ -262,10 +271,6 @@ function atomText(item: Atom, source: ExportSource): string {
       const index = attrs.index === null || attrs.index === undefined ? -1 : Number(attrs.index);
       return index >= 0 ? (source.enums[String(attrs.enum)]?.[index] ?? '') : '';
     }
-    case 'media':
-      // A file can't play a video: it says one stood here, by its name.
-      if (isVideoMime(attrs.mime)) return typeof attrs.name === 'string' && attrs.name ? `[video: ${attrs.name}]` : '[video]';
-      return String(attrs.alt ?? attrs.caption ?? '');
     case 'footnote':
       return '';
   }
@@ -276,15 +281,27 @@ function imageOf(item: Atom, source: ExportSource): SegmentImage | null {
   const bytes = typeof attrs.blob === 'string' ? source.blob?.(attrs.blob) : null;
   const info = bytes ? imageInfo(bytes) : null;
   if (!bytes || !info) return null;
-  const dims = attrs.dims as { w?: unknown; h?: unknown } | undefined;
-  const width = Number(dims?.w ?? info.width);
-  const height = Number(dims?.h ?? info.height);
+  const { crop, dims } = attrs;
+  if (crop != null && (!validPictureCrop(crop) || !validPictureSize(dims))) return null;
+  const size = validPictureSize(dims) ? dims : { w: info.width ?? 0, h: info.height ?? 0 };
+  const share = typeof attrs.width === 'string' && Object.hasOwn(SIZE_SHARE, attrs.width) ? SIZE_SHARE[attrs.width] : undefined;
+  const visible = size.w * (crop?.w ?? 1);
+  const width = typeof attrs.width === 'number' && attrs.width > 0 && Number.isFinite(attrs.width) ? attrs.width : visible;
+  const height = visible ? size.h * (crop?.h ?? 1) * width / visible : 0;
   const align = imageAlignOf(attrs.align);
-  return { bytes, mime: info.mime, alt: String(attrs.alt ?? attrs.name ?? ''), ...(width > 0 && height > 0 ? { width, height } : {}), ...(align ? { align } : {}) };
+  return {
+    bytes,
+    mime: info.mime,
+    alt: String(attrs.alt ?? attrs.name ?? ''),
+    ...(crop && { crop }),
+    ...(share && { share }),
+    ...(width > 0 && height > 0 && { width, height }),
+    ...(align && { align }),
+  };
 }
 
 /** The share of the column each size takes. */
-const SIZE_SHARE: Readonly<Record<string, number>> = { small: 1 / 3, medium: 0.5, large: 0.75 };
+const SIZE_SHARE: Readonly<Record<string, number>> = { small: 1 / 3, medium: 0.5, large: 0.75, full: 1 };
 /** How wide a video's picture is in a file when it has the whole column, in CSS pixels. */
 const STILL_WIDTH = 640;
 
@@ -319,7 +336,8 @@ export function segmentsOf(inline: Inline[], source: ExportSource, notes: Export
           out.push({ text: '', image, ...(item.marks ? { marks: item.marks } : {}) });
           continue;
         }
-        if (!isVideoMime(item.attrs?.mime)) noteImage(notes);
+        if (isVideoMime(item.attrs?.mime)) notes.add('kept_as_text', 'video (description only)');
+        else noteImage(notes);
       }
       const text = atomText(item, source);
       if (!text) continue;
@@ -334,7 +352,7 @@ export function segmentsOf(inline: Inline[], source: ExportSource, notes: Export
 
 function appendText(out: Segment[], text: string, marks: Marks | undefined): void {
   const last = out[out.length - 1];
-  if (last && !last.chip && sameMarks(last.marks, marks)) last.text += text;
+  if (last && !last.image && !last.chip && sameMarks(last.marks, marks)) last.text += text;
   else out.push({ text, ...(marks ? { marks } : {}) });
 }
 
@@ -361,6 +379,19 @@ export function hexColor(value: unknown): string | undefined {
 
 /** A highlight with no colour of its own. */
 export const DEFAULT_HIGHLIGHT = 'fff2a8';
+
+/** Word and print use the light palette. A link keeps the colour of a link. */
+export function exportMarkColors(marks: Marks, linked: boolean, theme?: DocTheme | null) {
+  const ink = linked ? undefined : textColorOf(marks.textColor);
+  const fill = marks.highlight;
+  const themedInk = THEME_INKS.find(key => key === ink);
+  const themedFill = THEME_FILLS.find(key => key === fill);
+  const palette = themedInk || themedFill ? themeSwatches(resolveDocTheme(theme, false).colors) : undefined;
+  return {
+    color: themedInk ? palette![themedInk].slice(1) : ink ? TEXT_COLORS[ink] : undefined,
+    highlight: themedFill ? palette![themedFill].slice(1) : fill === undefined ? undefined : hexColor(fill) ?? DEFAULT_HIGHLIGHT,
+  };
+}
 
 /** What the doc is written in, from its characters: kana, then hangul, then Han. */
 export function languageOf(tabs: { blocks: Block[] }[]): DocLanguage {
@@ -404,6 +435,15 @@ export const headingOf = (block: Block) => {
   const level = Number(block.attrs?.heading);
   return Number.isInteger(level) && level >= 1 && level <= 6 ? level : 0;
 };
+
+export function headingNumbersOf(blocks: Block[]): Map<string, string> {
+  const headings: Block[] = [];
+  for (const { block } of walk(blocks)) {
+    if (block.type === 'paragraph' && block.attrs?.numbered === 1 && headingOf(block)) headings.push(block);
+  }
+  const labels = headingLabels(headings.map(headingOf));
+  return new Map(headings.map((block, index) => [block.id, labels[index]!]));
+}
 
 /** The plain words of a text block, as a tab's first heading is compared with its name. */
 export const plainText = (block: Block) => (block.inline ?? []).map(item => (isAtom(item) ? '' : item.ch)).join('').trim();

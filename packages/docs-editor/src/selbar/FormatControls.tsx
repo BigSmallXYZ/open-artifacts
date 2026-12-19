@@ -2,6 +2,7 @@
 import { ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuLabel, ChromeMenuSeparator, type ChromeSide, ToolButton } from '@openartifactsai/editor-kit/react';
 import { Braces, Link, Link2, List, ListOrdered, ListTodo } from 'lucide-react';
 import type { Command } from 'prosemirror-state';
+import { themeSwatches } from '@openartifactsai/docs-core';
 import { announce } from '@openartifactsai/editor-kit';
 import { type ReactElement, type ReactNode, useRef } from 'react';
 import {
@@ -27,6 +28,7 @@ import { startLinkEdit } from './links.ts';
 import { copyPlaceLink } from './place-link.ts';
 import { AlignMenu, Chevron, SpacingMenu, StyleMenu, UnderlineControls } from './StyleControls.tsx';
 import { ToolbarIcon } from './ToolbarIcon.tsx';
+import { useResolvedDocTheme } from '../theme/store.ts';
 
 const ICON = { className: 'size-[18px]', strokeWidth: 1.5 } as const;
 
@@ -130,6 +132,8 @@ function CellColors(): ReactNode {
 
 function TextColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }): ReactNode {
   const label = 'Text color';
+  const theme = useResolvedDocTheme();
+  const swatches = themeSwatches(theme.colors);
   return (
     <ChromeMenu
       tip={{ label, side: hold.side }}
@@ -140,19 +144,45 @@ function TextColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }
         </ChromeButton>
       }
     >
-      <ChromeMenuLabel>Text</ChromeMenuLabel>
-      <ChromeMenuItem
-        icon={<ColorSwatch color={null} />}
-        checked={format.textColor === null}
-        onSelect={choose(setTextColor(null), DEFAULT_TEXT_ROW.said, format.textColor === null)}
-      >
-        {DEFAULT_TEXT_ROW.label}
-      </ChromeMenuItem>
-      {TEXT_COLOR_ROWS.map(row => (
-        <ChromeMenuItem key={row.key} icon={<ColorSwatch color={row.key} />} checked={format.textColor === row.key} onSelect={choose(setTextColor(row.key), row.said, format.textColor === row.key)}>
-          {row.label}
+      <div data-kit="color-selector">
+        <ChromeMenuLabel>Theme</ChromeMenuLabel>
+        <div className="mb-1 flex items-center gap-1 px-2 py-1" role="group" aria-label="Theme text colors">
+          {(
+            [
+              { label: 'Text', key: null },
+              { label: 'Muted text', key: 'theme-muted' },
+              { label: 'Accent (Light)', key: 'theme-accent-light' },
+              { label: 'Accent', key: 'theme-accent' },
+              { label: 'Accent (Dark)', key: 'theme-accent-dark' },
+            ] as const
+          ).map(swatch => (
+            <button
+              key={swatch.label}
+              type="button"
+              title={swatch.label}
+              aria-label={swatch.label}
+              aria-pressed={format.textColor === swatch.key}
+              onClick={choose(setTextColor(swatch.key), `Text color ${swatch.label.toLowerCase()}`, format.textColor === swatch.key)}
+              className="size-5 rounded-full border border-chrome-line transition-transform hover:scale-110"
+              style={{ background: swatch.key ? swatches[swatch.key] : theme.colors.text }}
+            />
+          ))}
+        </div>
+        <ChromeMenuSeparator />
+        <ChromeMenuLabel>Text</ChromeMenuLabel>
+        <ChromeMenuItem
+          icon={<ColorSwatch color={null} />}
+          checked={format.textColor === null}
+          onSelect={choose(setTextColor(null), DEFAULT_TEXT_ROW.said, format.textColor === null)}
+        >
+          {DEFAULT_TEXT_ROW.label}
         </ChromeMenuItem>
-      ))}
+        {TEXT_COLOR_ROWS.map(row => (
+          <ChromeMenuItem key={row.key} icon={<ColorSwatch color={row.key} />} checked={format.textColor === row.key} onSelect={choose(setTextColor(row.key), row.said, format.textColor === row.key)}>
+            {row.label}
+          </ChromeMenuItem>
+        ))}
+      </div>
     </ChromeMenu>
   );
 }
@@ -160,6 +190,7 @@ function TextColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }
 function FillColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }): ReactNode {
   const label = 'Fill color';
   const off = format.highlightColor === null;
+  const swatches = themeSwatches(useResolvedDocTheme().colors);
   return (
     <ChromeMenu
       tip={{ label, side: hold.side }}
@@ -170,21 +201,45 @@ function FillColorMenu({ format, hold }: { format: FormatState; hold: MenuHold }
         </ChromeButton>
       }
     >
-      {format.inTable ? <CellColors /> : null}
-      <ChromeMenuLabel>Highlight</ChromeMenuLabel>
-      <ChromeMenuItem icon={<HighlightSwatch color={null} />} checked={off} onSelect={choose(setHighlight(null), HIGHLIGHT_OFF, off)}>
-        No highlight
-      </ChromeMenuItem>
-      {HIGHLIGHT_ROWS.map(row => (
-        <ChromeMenuItem
-          key={row.key}
-          icon={<HighlightSwatch color={row.key} />}
-          checked={format.highlightColor === row.key}
-          onSelect={choose(setHighlight(row.key), row.said, format.highlightColor === row.key)}
-        >
-          {row.label}
+      <div data-kit="color-selector">
+        {format.inTable ? <CellColors /> : null}
+        <ChromeMenuLabel>Theme</ChromeMenuLabel>
+        <div className="mb-1 flex items-center gap-1 px-2 py-1" role="group" aria-label="Theme fill colors">
+          {(
+            [
+              { label: 'Surface', key: 'theme-surface' },
+              { label: 'Table header', key: 'theme-header' },
+              { label: 'Accent tint', key: 'theme-accent-tint' },
+            ] as const
+          ).map(swatch => (
+            <button
+              key={swatch.label}
+              type="button"
+              title={swatch.label}
+              aria-label={swatch.label}
+              aria-pressed={format.highlightColor === swatch.key}
+              onClick={choose(setHighlight(swatch.key), `Highlight ${swatch.label.toLowerCase()}`, format.highlightColor === swatch.key)}
+              className="size-5 rounded-[4px] border border-chrome-line transition-transform hover:scale-110"
+              style={{ background: swatches[swatch.key] }}
+            />
+          ))}
+        </div>
+        <ChromeMenuSeparator />
+        <ChromeMenuLabel>Highlight</ChromeMenuLabel>
+        <ChromeMenuItem icon={<HighlightSwatch color={null} />} checked={off} onSelect={choose(setHighlight(null), HIGHLIGHT_OFF, off)}>
+          No highlight
         </ChromeMenuItem>
-      ))}
+        {HIGHLIGHT_ROWS.map(row => (
+          <ChromeMenuItem
+            key={row.key}
+            icon={<HighlightSwatch color={row.key} />}
+            checked={format.highlightColor === row.key}
+            onSelect={choose(setHighlight(row.key), row.said, format.highlightColor === row.key)}
+          >
+            {row.label}
+          </ChromeMenuItem>
+        ))}
+      </div>
     </ChromeMenu>
   );
 }

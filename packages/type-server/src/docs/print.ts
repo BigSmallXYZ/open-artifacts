@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import {
   type Block,
   columnWidths,
-  DEFAULT_HIGHLIGHT,
+  exportMarkColors,
   DEVICE_FONTS,
   type DocFont,
   type DocLanguage,
@@ -26,6 +26,7 @@ import {
   type ExportSource,
   type FileContentsLine,
   type FontFamilyKind,
+  headingNumbersOf,
   headingOf,
   hexColor,
   type Inline,
@@ -44,8 +45,8 @@ import {
   segmentsOf,
   spanOf,
   storedBlockStyle,
-  TEXT_COLORS,
-  textColorOf,
+  themePrintCss,
+  webFontBySlug,
 } from '@openartifactsai/docs-core';
 import { findChrome, launchChrome } from './chrome.ts';
 
@@ -63,7 +64,12 @@ const KIND_FACES: Record<FontFamilyKind, string> = {
   mono: 'ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "Courier New", "PingFang SC", "Microsoft YaHei", monospace',
 };
 /** A named font is asked for by name, with its own fallbacks. */
-const faceOf = (font: DocFont): string => (isDeviceFont(font) ? DEVICE_FONTS[font].stack : KIND_FACES[font]);
+const faceOf = (font: DocFont): string => {
+  if (isDeviceFont(font)) return DEVICE_FONTS[font].stack;
+  const web = webFontBySlug(font);
+  if (web) return web.stack;
+  return KIND_FACES[(font in KIND_FACES ? font : 'sans') as FontFamilyKind];
+};
 
 function styleOf(source: ExportSource): string {
   return `
@@ -119,19 +125,27 @@ a { color: #1a5fb4; }
 mark { color: inherit; }
 img { max-width: 100%; height: auto; }
 figure { margin: 0 0 8pt; break-inside: avoid; }
-figure.visual img { width: 100%; max-height: 225mm; object-fit: contain; vertical-align: top; }
+figure.visual img { width: 100%; height: var(--visual-height, auto); max-height: 225mm; object-fit: contain; vertical-align: top; }
 figure.visual figcaption { margin-top: 4pt; color: #565654; font-size: 10pt; }
 .chip { padding: .1em .45em; background: #f0efea; border-radius: 3pt; font-size: .84em; }
+.heading-number { margin-inline-end: .45em; font-variant-numeric: tabular-nums; opacity: .7; }
 section + section { break-before: page; }
+${themePrintCss(source.theme, faceOf)}
 `;
 }
 
 /** A picture travels inside the page, as everything does: the page loads nothing. */
 function imageHtml(image: SegmentImage): string {
   // A picture set to the middle or the right stands on a line of its own there, as on the page.
-  const css = [image.width ? `width:${image.width}px` : '', image.align ? 'display:block' : '', image.align === 'center' ? 'margin-inline:auto' : image.align === 'right' ? 'margin-inline-start:auto' : ''].filter(Boolean);
-  const style = css.length ? ` style="${css.join(';')}"` : '';
-  return `<img src="data:${image.mime};base64,${Buffer.from(image.bytes).toString('base64')}" alt="${escapeAttr(image.alt)}"${style}>`;
+  const width = image.share ? `width:${image.share * 100}%` : image.width ? `width:${image.width}px` : '';
+  const css = [width, image.align ? 'display:block' : '', image.align === 'center' ? 'margin-inline:auto' : image.align === 'right' ? 'margin-inline-start:auto' : ''].filter(Boolean);
+  const picture = `<img src="data:${image.mime};base64,${Buffer.from(image.bytes).toString('base64')}" alt="${escapeAttr(image.alt)}"`;
+  if (!image.crop) return css.length ? `${picture} style="${css.join(';')}">` : picture + '>';
+  if (!image.align) css.push('display:inline-block');
+  css.push('position:relative', 'max-width:100%', 'overflow:hidden', `aspect-ratio:${image.width} / ${image.height}`);
+  const { x, y, w, h } = image.crop;
+  const frame = `position:absolute;max-width:none;left:${-x * 100 / w}%;top:${-y * 100 / h}%;width:${100 / w}%;height:${100 / h}%`;
+  return `<span style="${css.join(';')}">${picture} style="${frame}"></span>`;
 }
 
 function inlineHtml(inline: Inline[], source: ExportSource, notes: ExportNotes): string {
@@ -141,15 +155,14 @@ function inlineHtml(inline: Inline[], source: ExportSource, notes: ExportNotes):
       let html = segment.image ? imageHtml(segment.image) : escapeXml(segment.text).replaceAll('\n', '<br>');
       if (segment.chip) html = `<span class="chip">${html}</span>`;
       if (marks.code) html = `<code>${html}</code>`;
-      if (marks.highlight !== undefined) html = `<mark style="background:#${hexColor(marks.highlight) ?? DEFAULT_HIGHLIGHT}">${html}</mark>`;
+      const to = linkOf(marks.link, source);
+      const { color, highlight } = exportMarkColors(marks, !!to, source.theme);
+      if (highlight) html = `<mark style="background:#${highlight}">${html}</mark>`;
       if (marks.underline) html = `<u>${html}</u>`;
       if (marks.strike) html = `<s>${html}</s>`;
       if (marks.italic) html = `<em>${html}</em>`;
       if (marks.bold) html = `<strong>${html}</strong>`;
-      const to = linkOf(marks.link, source);
       const href = to ? ('href' in to ? to.href : `#${to.anchor.id}`) : undefined;
-      // A link keeps the link's colour, as on the page.
-      const color = href ? undefined : TEXT_COLORS[textColorOf(marks.textColor) ?? ''];
       if (color) html = `<span style="color:#${color}">${html}</span>`;
       html = styledRun(html, marks);
       return href ? `<a href="${escapeAttr(href)}">${html}</a>` : html;
@@ -191,14 +204,16 @@ const idOf = (block: Block, source: ExportSource) => {
   return anchor ? ` id="${escapeAttr(anchor.id)}"` : '';
 };
 
-function blockHtml(block: Block, source: ExportSource, notes: ExportNotes): string {
-  const children = () => blocksHtml(block.children ?? [], source, notes);
+function blockHtml(block: Block, source: ExportSource, notes: ExportNotes, numbers?: Map<string, string>): string {
+  const children = () => blocksHtml(block.children ?? [], source, notes, numbers);
   const id = idOf(block, source);
   switch (block.type) {
     case 'paragraph': {
       const html = inlineHtml(block.inline ?? [], source, notes);
       const tag = headingOf(block) ? `h${headingOf(block)}` : 'p';
-      return `<${tag}${id}${paragraphStyle(block)}>${html || '<br>'}</${tag}>`;
+      const num = numbers?.get(block.id);
+      const prefix = num ? `<span class="heading-number">${escapeXml(num)}</span>` : '';
+      return `<${tag}${id}${paragraphStyle(block)}>${prefix}${html || '<br>'}</${tag}>`;
     }
     case 'codeBlock': {
       if (isContents(block)) return contentsHtml(source.anchors?.contents?.get(block.id), idOf(block, source));
@@ -211,15 +226,16 @@ function blockHtml(block: Block, source: ExportSource, notes: ExportNotes): stri
       notePending(notes);
       return '';
     case 'embed': {
-      const { drawing, caption, align, pixels, ratio } = embedOf(block, source);
+      const { drawing, caption, align, pixels, ratio, frameHeight } = embedOf(block, source);
       if (!drawing) {
         noteEmbed(notes);
         return caption || id ? `<p${id}>${escapeXml(caption)}</p>` : '';
       }
       const width = pixels ? `${pixels}px` : `${ratio * 100}%`;
+      const height = frameHeight ? `;--visual-height:${frameHeight}px` : '';
       const picture = imageHtml({ mime: 'image/svg+xml', bytes: Buffer.from(drawing.svg), alt: drawing.title });
       const label = caption ? `<figcaption>${escapeXml(caption)}</figcaption>` : '';
-      return `<figure${id} class="visual" style="text-align:${align}"><div style="display:inline-block;width:${width};max-width:100%">${picture}</div>${label}</figure>`;
+      return `<figure${id} class="visual" style="text-align:${align}"><div style="display:inline-block;width:${width};max-width:100%${height}">${picture}</div>${label}</figure>`;
     }
     case 'blockquote':
       return `<blockquote${id}>${children()}</blockquote>`;
@@ -245,7 +261,8 @@ function contentsHtml(lines: FileContentsLine[] | undefined, id: string): string
   return `<nav${id} class="contents" aria-label="Table of contents">${items.join('')}</nav>`;
 }
 
-const blocksHtml = (blocks: Block[], source: ExportSource, notes: ExportNotes) => blocks.map(block => blockHtml(block, source, notes)).join('');
+const blocksHtml = (blocks: Block[], source: ExportSource, notes: ExportNotes, numbers?: Map<string, string>) =>
+  blocks.map(block => blockHtml(block, source, notes, numbers)).join('');
 
 function listHtml(block: Block, source: ExportSource, notes: ExportNotes): string {
   const kind = block.attrs?.kind;
@@ -304,7 +321,8 @@ export function printHtml(source: ExportSource, notes: ExportNotes): string {
   const body = source.tabs
     .map((tab, index) => {
       const anchor = source.anchors?.tabs[index];
-      return `<section${anchor ? ` id="${escapeAttr(anchor.id)}"` : ''}>${several && !opensWithName(tab) ? `<h1>${escapeXml(tab.name)}</h1>` : ''}${blocksHtml(tab.blocks, source, notes)}</section>`;
+      const numbers = headingNumbersOf(tab.blocks);
+      return `<section${anchor ? ` id="${escapeAttr(anchor.id)}"` : ''}>${several && !opensWithName(tab) ? `<h1>${escapeXml(tab.name)}</h1>` : ''}${blocksHtml(tab.blocks, source, notes, numbers)}</section>`;
     })
     .join('');
   return `<!doctype html>

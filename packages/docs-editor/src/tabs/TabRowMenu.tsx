@@ -43,7 +43,7 @@ export function TabRowMenu({ tree, id, name, writable, onlyTab, onOpenChange }: 
             Rename
           </ChromeMenuItem>
           <ChromeMenuItem disabled={busy} onSelect={() => void duplicateTab(id)}>
-            Duplicate
+            Duplicate tab
           </ChromeMenuItem>
         </>
       ) : null}

@@ -1,7 +1,7 @@
 /** Typing over a selection that crosses a pending block suggestion, in Editing. */
 import { announce } from '@openartifactsai/editor-kit';
 import { Plugin } from 'prosemirror-state';
-import { useSuggestMode } from './mode.ts';
+import { suggestingNow } from './mode.ts';
 import { showNotice } from './store.ts';
 import { TYPED_OVER_WORDS, typedOver } from './typed-over.ts';
 
@@ -14,8 +14,7 @@ export function typedOverPlugin(): Plugin {
   return new Plugin({
     props: {
       handleTextInput(view, from, to, text) {
-        if (useSuggestMode.getState().suggesting) return false;
-        const plan = typedOver(view.state, from, to, text);
+        const plan = suggestingNow() ? null : typedOver(view.state, from, to, text);
         if (!plan) return false;
         const before = view.state.doc;
         if (plan.over) {

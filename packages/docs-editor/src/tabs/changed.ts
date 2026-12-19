@@ -5,6 +5,7 @@ import { getDocs, useDocs } from '../app/store.ts';
 export const TAB_CHANGED_WORDS = {
   row: (name: string) => `${name}, changed`,
   some: 'A tab has changed',
+  elsewhere: (name: string) => `${name}, changes elsewhere`,
 } as const;
 
 export const useChangedTabs = create<{ tabs: ReadonlySet<string> }>(() => ({ tabs: new Set<string>() }));

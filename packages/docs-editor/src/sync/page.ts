@@ -80,6 +80,7 @@ function blockAttrsOf(block: Block): PageAttrs {
   switch (block.type) {
     case 'paragraph':
       if (typeof a.heading === 'number') out.heading = a.heading;
+      if (a.numbered === 1) out.numbered = 1;
       if (footnoteKeyOf(a.footnote) !== null) out.footnote = footnoteKeyOf(a.footnote);
       pick(...PARAGRAPH_STYLES);
       break;

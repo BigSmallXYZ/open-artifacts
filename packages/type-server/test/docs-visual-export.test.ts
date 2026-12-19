@@ -12,7 +12,7 @@ const tab = '01cf13d2-7791';
 const id = 'a25700b1-c49a-451a-a37a-62f9fd2f351a';
 const diagram = { svg: '<svg viewBox="0 0 400 100" aria-label="North &amp; South"><text x="10" y="50" data-text-id="a">South</text></svg>' };
 
-function example(t: TestContext): DocStore {
+function example(t: TestContext, detailSize: { width: number; height?: number } = { width: 148 }): DocStore {
   const root = mkdtempSync(join(tmpdir(), 'open-artifacts-docs-drawing-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   DocStore.create(docDirOf(root), 'Map', store => {
@@ -23,7 +23,7 @@ function example(t: TestContext): DocStore {
       id: tab, name: 'Map',
       blocks: [
         { id: 'm.1', type: 'embed', attrs: { ref: `node/${id}`, caption: 'Source <A>', align: 'right', width: 'medium' } },
-        { id: 'm.2', type: 'embed', attrs: { ref: `node/${id}`, caption: 'Detail', width: 148 } },
+        { id: 'm.2', type: 'embed', attrs: { ref: `node/${id}`, caption: 'Detail', ...detailSize } },
       ],
     }];
   });
@@ -60,6 +60,15 @@ test('Word holds a shared SVG even without a local browser, with the size and al
   assert.equal([...zip.keys()].filter(name => name.startsWith('word/media/')).length, 1);
   assert.match(xml, /<w:jc w:val="right".*cx="2971800".*descr="North &amp; South".*Source &lt;A&gt;.*cx="1409700".*Detail/);
   assert.deepEqual(result.notes, []);
+});
+
+test('a resized chart fits both the saved height and width without stretching its drawing', async t => {
+  const store = example(t, { width: 560, height: 120 });
+  const html = (await exportFile(store, owner, { format: 'html' })).bytes.toString();
+  assert.match(html, /width:560px;[^"]*--visual-height:120px/);
+  const word = await exportFile(store, owner, { format: 'docx', paper: 'letter' }, false);
+  const xml = readZip(word.bytes, 4 * 1024 * 1024).get('word/document.xml')!().toString();
+  assert.match(xml, /<wp:extent cx="4572000" cy="1143000"/);
 });
 
 test('a hosted Word export keeps the SVG without starting a browser to make a bitmap', async t => {

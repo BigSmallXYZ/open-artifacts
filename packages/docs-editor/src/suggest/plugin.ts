@@ -19,7 +19,7 @@ import { isBreakNode, schema } from '../editor/schema.ts';
 import { refreshOpenSuggestions } from './model.ts';
 import { rangesOf, suggestionAt } from './positions.ts';
 import { getSuggest, setSuggest, showNotice } from './store.ts';
-import { useSuggestMode } from './mode.ts';
+import { suggestingNow } from './mode.ts';
 import { announce } from '@openartifactsai/editor-kit';
 
 /** What the page tells the plugin to draw. */
@@ -276,7 +276,7 @@ export function suggestPlugins(options: SuggestPluginOptions): Plugin[] {
       apply,
     },
     filterTransaction(tr) {
-      if (!tr.docChanged || useSuggestMode.getState().suggesting || isSyncedTransaction(tr) || isHistory(tr)) return true;
+      if (!tr.docChanged || suggestingNow() || isSyncedTransaction(tr) || isHistory(tr)) return true;
       const why = editingMoveWaits(tr.before, tr.doc);
       if (!why) return true;
       queueMicrotask(() => {
@@ -286,7 +286,7 @@ export function suggestPlugins(options: SuggestPluginOptions): Plugin[] {
       return false;
     },
     appendTransaction(transactions, before, state) {
-      if (useSuggestMode.getState().suggesting) return null;
+      if (suggestingNow()) return null;
       const own = transactions.filter(tr => tr.docChanged && !isSyncedTransaction(tr));
       const sync = openSync();
       if (own.length && sync) {

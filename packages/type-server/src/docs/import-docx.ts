@@ -6,7 +6,7 @@
  *
  * Tracked changes are read as if accepted: what was inserted stays, what was deleted goes.
  */
-import { type Block, blockHref, blocksFromJson, CELL_FILLS, type IdSource, imageInfo, TEXT_COLORS, walk } from '@openartifactsai/docs-core';
+import { type Block, blockHref, blocksFromJson, CELL_FILLS, type IdSource, imageInfo, validPictureCrop, TEXT_COLORS, walk } from '@openartifactsai/docs-core';
 import { readZip as readSharedZip, ZipError } from '../unzip.ts';
 import { ImportRefusal, type ImportedTab, type ImportImages, type ImportNotes, type Json } from './import.ts';
 
@@ -420,7 +420,23 @@ class DocxReader {
     const cx = Number(extent?.attrs.cx);
     const cy = Number(extent?.attrs.cy);
     const dims = cx > 0 && cy > 0 ? { w: Math.round(cx / EMU_PER_PIXEL), h: Math.round(cy / EMU_PER_PIXEL) } : undefined;
-    const media = bytes && imageInfo(bytes) ? this.images.node(bytes, { alt, name: docPr?.attrs.name, dims }) : null;
+    const insets = descendant(node, 'a:srcRect')?.attrs;
+    const edge = (key: string) => {
+      const raw = insets?.[key] ?? '0';
+      return raw.endsWith('%') ? Number(raw.slice(0, -1)) / 100 : Number(raw) / 100_000;
+    };
+    const x = edge('l'), y = edge('t');
+    const rect = { x, y, w: 1 - x - edge('r'), h: 1 - y - edge('b') };
+    const clipped = x !== 0 || y !== 0 || rect.w !== 1 || rect.h !== 1;
+    if (clipped && (!validPictureCrop(rect) || !dims?.w || !dims.h)) {
+      this.notes.add('picture with an unsupported crop, left out');
+      if (alt) out.nodes.push({ type: 'text', text: alt });
+      return;
+    }
+    const options = clipped && dims
+      ? { crop: rect, dims: { w: Math.round(dims.w / rect.w), h: Math.round(dims.h / rect.h) } }
+      : { dims };
+    const media = bytes && imageInfo(bytes) ? this.images.node(bytes, { alt, name: docPr?.attrs.name, ...options }) : null;
     if (media) {
       out.nodes.push(media);
       out.hasImage = true;

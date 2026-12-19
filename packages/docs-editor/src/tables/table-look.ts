@@ -3,6 +3,8 @@
  * Each row says whether it is on and why it is unavailable; its `run` sets the table's attribute and says so only when
  * the change landed.
  */
+import { TableMap } from 'prosemirror-tables';
+import { setColumnWidths } from './table-ops.ts';
 import type { Node as PMNode } from 'prosemirror-model';
 import type { EditorView } from 'prosemirror-view';
 
@@ -35,6 +37,10 @@ export interface LookContext {
   fillsText: boolean;
   /** The table's text runs right to left, so it starts on the right. */
   startsRight: boolean;
+  /** The table has explicit column widths or overflows the text width, so "Fit to text" is offered. */
+  canFitToText?: boolean;
+  /** True when the table's minimum content width exceeds the text width and cannot fit. */
+  tooWideToFit?: boolean;
 }
 
 export const LOOK_WORDS = {
@@ -42,6 +48,9 @@ export const LOOK_WORDS = {
   fullOn: 'Table set to full page width',
   fullOff: 'Full page width removed',
   fullRefused: 'Switch to Editing to change table width.',
+  fit: 'Fit to text',
+  fitDone: 'Table fitted to the text',
+  fitTooWide: 'This table is too wide to fit the text.',
   alignGroup: 'Table alignment',
   alignRefused: 'Switch to Editing to change table alignment.',
   bordersGroup: 'Table borders',
@@ -95,6 +104,34 @@ export function tableLookRows(node: PMNode, find: FindTable, context: LookContex
             if (!now) return;
             // Already changed by someone else: say what it is now.
             if ((now.node.attrs.align === 'full') !== full || layTable(view, find, 'align', full ? null : 'full')) say(full ? LOOK_WORDS.fullOff : LOOK_WORDS.fullOn);
+          },
+        },
+        LOOK_WORDS.fullRefused,
+      ),
+    );
+  }
+  if (context.canFitToText) {
+    rows.push(
+      refused(
+        {
+          key: 'fit-to-text',
+          label: LOOK_WORDS.fit,
+          checked: false,
+          run: view => {
+            const now = find(view);
+            if (!now) return;
+            if (context.tooWideToFit) {
+              say(LOOK_WORDS.fitTooWide);
+              return;
+            }
+            const width = TableMap.get(now.node).width;
+            const cols = Array.from({ length: width }, (_, index) => index);
+            const tr = view.state.tr;
+            if (now.node.attrs.align === 'full') tr.setNodeAttribute(now.pos, 'align', null);
+            setColumnWidths(tr, now.pos, cols, null);
+            const before = view.state.doc;
+            if (tr.docChanged) view.dispatch(tr);
+            if (view.state.doc !== before || !tr.docChanged) say(LOOK_WORDS.fitDone);
           },
         },
         LOOK_WORDS.fullRefused,

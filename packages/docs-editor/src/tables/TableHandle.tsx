@@ -50,6 +50,7 @@ function selectTable(view: EditorView, table: { node: PMNode; pos: number }): vo
   const start = table.pos + 1;
   view.dispatch(view.state.tr.setSelection(CellSelection.create(view.state.doc, start + map.map[0]!, start + map.map[map.map.length - 1]!)));
   view.focus();
+  announce('Whole table selected');
 }
 
 /** A table dropped into a table is refused (the schema keeps the drop cursor out of tables too). */
@@ -73,11 +74,23 @@ function lookContext(view: EditorView, table: { node: PMNode; pos: number }): Lo
   const holder = element?.parentElement?.parentElement;
   const width = element?.getBoundingClientRect().width ?? 0;
   const text = holder?.getBoundingClientRect().width ?? 0;
+  let hasExplicitWidths = false;
+  table.node.descendants(node => {
+    if (hasExplicitWidths) return false;
+    if (node.type.spec.tableRole === 'cell' && Array.isArray(node.attrs.colwidth) && node.attrs.colwidth.some((w: unknown) => typeof w === 'number' && w > 0)) {
+      hasExplicitWidths = true;
+      return false;
+    }
+    return !node.isTextblock;
+  });
+  const cols = TableMap.get(table.node).width;
   return {
     suggesting: suggestingNow(),
     topLevel: view.state.doc.resolve(table.pos).depth === 0,
     fillsText: text > 0 && width >= text - 2,
     startsRight: !!element && getComputedStyle(element).direction === 'rtl',
+    canFitToText: hasExplicitWidths || table.node.attrs.align === 'full' || (text > 0 && width > text + 2),
+    tooWideToFit: text > 0 && cols * 52 > text,
   };
 }
 

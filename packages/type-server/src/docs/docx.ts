@@ -14,11 +14,14 @@ import {
   type Anchor,
   type Block,
   columnWidths,
-  DEFAULT_HIGHLIGHT,
+  exportMarkColors,
   DEVICE_FONTS,
   type DocFont,
+  type ThemeStyleSpec,
+  resolveDocTheme,
   fontKindOf,
   isDocFont,
+  webFontBySlug,
   isFontSize,
   embedOf,
   pictureOnlyAlign,
@@ -29,6 +32,7 @@ import {
   type ExportNote,
   ExportNotes,
   type ExportSource,
+  headingNumbersOf,
   headingOf,
   hexColor,
   type Inline,
@@ -44,8 +48,6 @@ import {
   type SegmentImage,
   segmentsOf,
   spanOf,
-  TEXT_COLORS,
-  textColorOf,
   walk,
 } from '@openartifactsai/docs-core';
 import { writeZip } from '../archive.ts';
@@ -72,7 +74,7 @@ const HANGING = 360;
 const CELL_PADDING = 216;
 const MAX_LEVEL = 8;
 
-const LATIN: Record<DocFont, string> = {
+const LATIN: Record<string, string> = {
   sans: 'Calibri',
   serif: 'Cambria',
   mono: 'Consolas',
@@ -90,8 +92,9 @@ const halfPoints = (half: number) => `<w:sz w:val="${half}"/><w:szCs w:val="${ha
 
 /** A doc font in Word: its own Latin face, and for Chinese, Japanese or Korean the serif or sans face nearest to it. */
 function wordFont(font: DocFont, language: DocLanguage): string {
-  if (language === 'en') return fontsXml(LATIN[font], LATIN[font]);
-  return fontsXml(LATIN[font], EAST_ASIAN[language][fontKindOf(font) === 'serif' ? 'serif' : 'sans']);
+  const latin = webFontBySlug(font)?.name ?? LATIN[font] ?? LATIN[fontKindOf(font)]!;
+  if (language === 'en') return fontsXml(latin, latin);
+  return fontsXml(latin, EAST_ASIAN[language][fontKindOf(font) === 'serif' ? 'serif' : 'sans']);
 }
 
 /** A paragraph's spacing in twips: its own, or a cell's tighter default; line spacing in 240ths of a line. */
@@ -157,11 +160,9 @@ function textXml(text: string): string {
     .join('');
 }
 
-function runXml(segment: Segment, linked: boolean, language: DocLanguage): string {
+function runXml(segment: Segment, linked: boolean, language: DocLanguage, theme?: ExportSource['theme']): string {
   const marks = segment.marks ?? {};
-  const highlight = marks.highlight === undefined ? undefined : (hexColor(marks.highlight) ?? DEFAULT_HIGHLIGHT);
-  // A link keeps the link's colour, as on the page.
-  const color = linked ? undefined : TEXT_COLORS[textColorOf(marks.textColor) ?? ''];
+  const { color, highlight } = exportMarkColors(marks, linked, theme);
   const props = [
     marks.code ? '<w:rStyle w:val="CodeChar"/>' : linked ? '<w:rStyle w:val="Hyperlink"/>' : '',
     isDocFont(marks.fontFamily) ? wordFont(marks.fontFamily, language) : '',
@@ -182,6 +183,7 @@ class DocumentWriter {
   /** External links, in order: rId4 and on (the first three are the styles, the numbering and the settings). */
   private links = new Map<string, string>();
   private images: { id: string; path: string; bytes: Uint8Array }[] = [];
+  private headings = new Map<string, string>();
   private pictureCount = 0;
   private drawings = new Map<RenderedVisual, { svg: string; png?: string }>();
   private previews: ReadonlyMap<RenderedVisual, Buffer>;
@@ -209,6 +211,7 @@ class DocumentWriter {
     const several = this.source.tabs.length > 1;
     return this.source.tabs
       .map((tab, index) => {
+        this.headings = headingNumbersOf(tab.blocks);
         this.mark(this.source.anchors?.tabs[index]);
         const title = several && !opensWithName(tab) ? `<w:p>${paragraphProps({ style: 'Title', pageBreak: index > 0 })}${this.bookmarks()}${runXml({ text: tab.name }, false, this.source.language)}</w:p>` : '';
         if (several && !title && index > 0) this.breakNext = true;
@@ -298,6 +301,8 @@ class DocumentWriter {
     const jc = typeof aligned === 'string' ? WORD_JC[aligned] : undefined;
     const spacing = spacingOf(attrs, place.cell);
     const heading = headingOf(block);
+    const label = this.headings.get(block.id);
+    const prefix = label ? runXml({ text: label + ' ' }, false, this.source.language) : '';
     // Only a quote's own paragraphs carry its line: a hanging indent would draw it away from theirs, even off the page.
     const style = heading ? `Heading${heading}` : num ? 'ListParagraph' : place.quote > 0 ? 'Quote' : place.level >= 0 ? 'ListParagraph' : undefined;
     const styled = style === 'Quote' ? INDENT : style === 'ListParagraph' ? INDENT : 0;
@@ -312,7 +317,7 @@ class DocumentWriter {
       ...(spacing ? { spacing } : {}),
       ...(ind ? { ind } : {}),
       ...(jc ? { jc } : {}),
-    })}${this.bookmarks()}${this.runs(block.inline ?? [])}</w:p>`;
+    })}${this.bookmarks()}${prefix}${this.runs(block.inline ?? [])}</w:p>`;
   }
 
   /**
@@ -322,7 +327,7 @@ class DocumentWriter {
   private runs(inline: Inline[]): string {
     const segments = segmentsOf(inline, this.source, this.notes);
     let out = '';
-    const run = (segment: Segment, linked: boolean) => (segment.image ? this.imageRun(segment.image) : runXml(segment, linked, this.source.language));
+    const run = (segment: Segment, linked: boolean) => (segment.image ? this.imageRun(segment.image) : runXml(segment, linked, this.source.language, this.source.theme));
     const keyOf = (to: LinkTo | undefined) => (to ? ('href' in to ? `href ${to.href}` : `anchor ${to.anchor.bookmark}`) : '');
     for (let index = 0; index < segments.length; ) {
       const to = linkOf(segments[index]!.marks?.link, this.source);
@@ -353,7 +358,7 @@ class DocumentWriter {
 
   /** An SVG for Word, and a bitmap for readers that only know the main picture. */
   private visual(block: Block, place: Place): string {
-    const { drawing, caption, pixels, ratio, align } = embedOf(block, this.source);
+    const { drawing, caption, pixels, ratio, frameHeight, align } = embedOf(block, this.source);
     const line = (body: string) => `<w:p>${paragraphProps({ ...this.takeBreak(), ind: this.plainIndent(place), jc: align })}${this.bookmarks()}${body}</w:p>`;
     let out = '';
     if (drawing) {
@@ -366,7 +371,8 @@ class DocumentWriter {
       }
       const available = Math.max(1, place.width - contentLeft(place)) * EMU_PER_TWIP / EMU_PER_PIXEL;
       const vertical = (PAGE[this.source.paper].h - 2 * MARGIN - 720) * EMU_PER_TWIP / EMU_PER_PIXEL;
-      const width = Math.min(pixels ?? available * ratio, available, vertical * drawing.width / drawing.height);
+      const heightLimit = Math.min(frameHeight ?? vertical, vertical);
+      const width = Math.min(pixels ?? available * ratio, available, heightLimit * drawing.width / drawing.height);
       out = line(this.picture(ids.png ?? ids.svg, { width, height: width * drawing.height / drawing.width, alt: drawing.title }, ids.svg));
     } else noteEmbed(this.notes);
     if (caption) out += line(runXml({ text: caption }, false, this.source.language));
@@ -380,19 +386,22 @@ class DocumentWriter {
     return id;
   }
 
-  private picture(id: string, image: Pick<SegmentImage, 'width' | 'height' | 'alt'>, svg?: string): string {
+  private picture(id: string, image: Pick<SegmentImage, 'width' | 'height' | 'alt' | 'crop' | 'share'>, svg?: string): string {
     const index = ++this.pictureCount;
     const vector = svg ? `<a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="${SVG}" r:embed="${svg}"/></a:ext></a:extLst>` : '';
     const blip = vector ? `<a:blip r:embed="${id}">${vector}</a:blip>` : `<a:blip r:embed="${id}"/>`;
     const room = (PAGE[this.source.paper].w - 2 * MARGIN) * EMU_PER_TWIP;
-    const width = image.width ? image.width * EMU_PER_PIXEL : room;
-    const height = image.width && image.height ? image.height * EMU_PER_PIXEL : Math.round(room * 0.6);
-    const scale = Math.min(1, room / width);
-    const cx = Math.round(width * scale);
-    const cy = Math.round(height * scale);
+    const cx = Math.round(image.share ? room * image.share : Math.min(room, (image.width ?? Infinity) * EMU_PER_PIXEL));
+    const ratio = image.width && image.height ? image.height / image.width : 0.6;
+    const cy = Math.round(cx * ratio);
+    const edges = image.crop;
+    const units = (fraction: number) => Math.max(0, Math.round(100_000 * fraction));
+    const clip = edges
+      ? `<a:srcRect l="${units(edges.x)}" t="${units(edges.y)}" r="${units(1 - edges.x - edges.w)}" b="${units(1 - edges.y - edges.h)}"/>`
+      : '';
     const name = `image${index}`;
     const alt = escapeAttr(image.alt);
-    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${index}" name="${name}" descr="${alt}"/><a:graphic xmlns:a="${A}"><a:graphicData uri="${PIC}"><pic:pic xmlns:pic="${PIC}"><pic:nvPicPr><pic:cNvPr id="${index}" name="${name}" descr="${alt}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>${blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${index}" name="${name}" descr="${alt}"/><a:graphic xmlns:a="${A}"><a:graphicData uri="${PIC}"><pic:pic xmlns:pic="${PIC}"><pic:nvPicPr><pic:cNvPr id="${index}" name="${name}" descr="${alt}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>${blip}${clip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
 
   /** The pictures the body named, for the package. */
@@ -639,19 +648,47 @@ function abstractNums(): string {
 /** The styles, named and sized as Word's own, with the doc's fonts. */
 function stylesXml(source: ExportSource): string {
   const { fonts, language } = source;
-  const body = wordFont(fonts.text, language);
+  const theme = source.theme ? resolveDocTheme(source.theme, false) : null;
+  const styledRun = (spec: ThemeStyleSpec | undefined, fallback: string, half: number, emphasis = '') => {
+    const face = spec?.font ? wordFont(spec.font, language) : fallback;
+    const color = spec?.color ?? theme?.colors.text;
+    return [
+      face,
+      spec?.weight === undefined ? emphasis : spec.weight >= 600 ? '<w:b/><w:bCs/>' : '',
+      spec?.italic ? '<w:i/><w:iCs/>' : '',
+      spec?.caps ? '<w:caps/>' : '',
+      color ? `<w:color w:val="${color.slice(1)}"/>` : '',
+      spec?.letterSpacing ? `<w:spacing w:val="${Math.round(spec.letterSpacing * (spec.size ?? half / 1.5) * 15)}"/>` : '',
+      halfPoints(spec?.size ? Math.round(spec.size * 1.5) : half),
+    ].join('');
+  };
+  const body = styledRun(theme?.styles.body, wordFont(fonts.text, language), 22);
   // The page's default is serif headings over sans text; in Word those headings are drawn in the text's face. Headings
   // 4 to 6 are always in the text's face, as on the page.
   const headingFonts = fonts.headings === 'serif' && fonts.text === 'sans' ? '' : wordFont(fonts.headings, language);
   const code = wordFont('mono', language);
   const lang = language === 'en' ? '<w:lang w:val="en-US"/>' : `<w:lang w:val="en-US" w:eastAsia="${LANG_TAG[language]}"/>`;
   const size = halfPoints;
-  const heading = (level: number, before: number, after: number, half: number, italic = false) =>
-    `<w:style w:type="paragraph" w:styleId="Heading${level}"><w:name w:val="heading ${level}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${before ? `<w:spacing w:before="${before}" w:after="${after}"/>` : ''}<w:outlineLvl w:val="${level - 1}"/></w:pPr><w:rPr>${level > 3 ? '' : headingFonts}${italic ? '<w:i/><w:iCs/>' : '<w:b/><w:bCs/>'}${size(half)}</w:rPr></w:style>`;
+  const themeSpacing = (style: ThemeStyleSpec | undefined, half: number, before?: number, after?: number, line?: number) => {
+    const em = style?.size !== undefined ? style.size * 15 : half * 10;
+    const top = style?.before === undefined ? before : Math.round(style.before * em);
+    const bottom = style?.after === undefined ? after : Math.round(style.after * em);
+    const leading = style?.line === undefined ? line : Math.round(style.line * 240);
+    const parts = [
+      top === undefined ? '' : ` w:before="${top}"`,
+      bottom === undefined ? '' : ` w:after="${bottom}"`,
+      leading === undefined ? '' : ` w:line="${leading}" w:lineRule="auto"`,
+    ].join('');
+    return parts ? `<w:spacing${parts}/>` : '';
+  };
+  const heading = (level: 1 | 2 | 3 | 4 | 5 | 6, before: number, after: number, half: number, italic = false) => {
+    const spec = theme?.styles[`h${level}`];
+    return `<w:style w:type="paragraph" w:styleId="Heading${level}"><w:name w:val="heading ${level}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${themeSpacing(spec, half, before || undefined, after || undefined)}<w:outlineLvl w:val="${level - 1}"/></w:pPr><w:rPr>${styledRun(spec, level > 3 ? '' : headingFonts, half, italic ? '<w:i/><w:iCs/>' : '<w:b/><w:bCs/>')}</w:rPr></w:style>`;
+  };
   const border = (side: string) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>`;
   const quoteLine = '<w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="A0A0A0"/></w:pBdr>';
   return (
-    `${XML}<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>${body}${size(22)}${lang}</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
+    `${XML}<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>${body}${lang}</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>${themeSpacing(theme?.styles.body, 22, undefined, 160, 259)}</w:pPr></w:pPrDefault></w:docDefaults>` +
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
     heading(1, 360, 120, 32) +
     heading(2, 280, 100, 26) +

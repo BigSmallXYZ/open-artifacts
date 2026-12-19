@@ -111,7 +111,13 @@ export function TableGrips({ view, target, frame, hold }: TableControlProps): Re
         const now = resolveRef(view.state, ref);
         if (!now) return;
         const selected = rows ? null : selectLine(view.state, kind, now.cellPos);
-        if (selected) view.dispatch(selected);
+        if (selected) {
+          view.dispatch(selected);
+          announce(kind === 'row' ? '1 row selected' : '1 column selected');
+        } else if (rows) {
+          const count = rows[1] - rows[0];
+          announce(count === 1 ? '1 row selected' : `${count} rows selected`);
+        }
         view.focus();
         hold('grip');
         setMenu({ kind, ref });

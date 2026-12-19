@@ -15,6 +15,7 @@ import { stackCards } from '../margin/stack.ts';
 import { type FoldedGroup, foldedGroupId, shownWords } from './folded.ts';
 import { FoldedSuggestionsCard } from './FoldedSuggestionsCard.tsx';
 import { CARD_OFFSET, CARD_WIDTH, marginFits } from './layout.ts';
+import { useFinalText } from './mode.ts';
 import { useOpenSuggestions } from './model.ts';
 import { setSuggest, useSuggest } from './store.ts';
 import { SuggestionCardView } from './SuggestionCard.tsx';
@@ -51,7 +52,8 @@ export function useStackFocus(): string | null {
 export function SuggestionMargin(): ReactNode {
   const column = useMarginColumn(state => state.mode !== 'off');
   const shown = useSuggest(state => state.cardsShown);
-  return column || !shown ? null : <BesideText />;
+  const finalText = useFinalText();
+  return column || !shown || finalText ? null : <BesideText />;
 }
 
 function BesideText(): ReactNode {

@@ -20,17 +20,29 @@ const panel = "document.querySelector('[data-writing-panel]')";
 const read = async (page, expression) => (await page.evaluateAll(`document.querySelector('.doc-text') ? (${expression}) : null`)).find(value => value != null);
 
 async function click(page, selector) {
+  // A result can arrive before the permission dialog has stopped taking pointer events.
+  const hit = `(() => {
+    const control = ${selector};
+    const at = ${centerOf('control')};
+    return at && control.contains(document.elementFromPoint(...at)) ? at : null;
+  })()`;
   let point;
   assert.ok(
     await until(async () => {
+      const local = await read(page, hit);
       const last = point;
-      point = await read(page, centerOf(selector));
+      point = local && await page.evaluate(`(() => {
+        const frame = document.querySelector('iframe[name="open-artifacts-shell"]');
+        const rect = frame?.getBoundingClientRect();
+        if (!rect) return null;
+        const x = rect.x + ${local[0]}, y = rect.y + ${local[1]};
+        return document.elementFromPoint(x, y) === frame ? [x, y] : null;
+      })()`);
       return point && last && point.every((x, i) => x === last[i]);
     }, 8000),
     `No control: ${selector} on ${await read(page, 'document.body.innerText')}`,
   );
-  const [x, y] = await page.evaluate("(() => { const r = document.querySelector('iframe').getBoundingClientRect(); return [r.x, r.y] })()");
-  await page.click(x + point[0], y + point[1]);
+  await page.click(...point);
 }
 
 async function availablePort() {
@@ -78,7 +90,22 @@ it('Docs reviews the tab, shows variants only to the owner and keeps a chosen ed
   });
   const call = args => daemon.tools.call('Artifact', args, { harness: 'dsh', session: 'docs-writing', workspace });
   const { url } = await call({ action: 'publish', type_url: 'open-artifacts://type/docs', title: 'Plan', open: 'never' });
-  const created = await call({ action: 'call', url, name: 'create', args: { call: { name: 'Plan', doc: { markdown: '# Plan\n\nSend a report.' } } } });
+  const chart = {
+    definition: {
+      kind: 'chart', source: 'rows', title: 'Delivery',
+      axes: { x: [{ type: 'band', column: 'day' }] },
+      marks: [{ type: 'bar', y: 'count' }],
+    },
+    sources: { rows: { kind: 'data', data: [{ day: 'Monday', count: 1 }, { day: 'Friday', count: 5 }] } },
+  };
+  const created = await call({
+    action: 'call', url, name: 'create',
+    args: { call: {
+      name: 'Plan',
+      batch: [{ $lid: 'chart', verb: 'create', object: 'node', engine: 'widget', payload: { parent: { object: 'file', id: '$lid:f' }, visual: chart } }],
+      doc: { markdown: '# Plan\n\nSend a report.\n\nDue on [blank: day].\n\n<?oa block chart?>', blocks: { chart: { type: 'embed', ref: 'node/$lid:chart' } } },
+    } },
+  });
   assert.equal(created.ok, true, JSON.stringify(created));
   const id = daemon.store.require(url).id;
   const response = {
@@ -99,11 +126,20 @@ it('Docs reviews the tab, shows variants only to the owner and keeps a chosen ed
     await click(page, `document.querySelector('[data-testid="doc-foot-more"]')`);
     await click(page, `[...document.querySelectorAll('[role=menuitem][aria-haspopup=menu]')].find(item => item.textContent.trim() === 'Review')`);
     // The submenu and its first whole-tab command are both called Review.
-    await click(page, `[...document.querySelectorAll('[role=menuitem]:not([aria-haspopup=menu])')].find(item => item.textContent.trim() === ${JSON.stringify(label)})`);
+    await click(page, `[...document.querySelectorAll('[role^=menuitem]:not([aria-haspopup=menu])')].find(item => item.textContent.trim() === ${JSON.stringify(label)})`);
   };
   const button = label => click(page, byText(label));
   const run = () => click(page, "document.querySelector('[data-writing-panel] button[type=submit]')");
   const says = text => page.waitFor(`(${panel})?.innerText.includes(${JSON.stringify(text)})`, 10000);
+  const visual = "document.querySelector('.doc-embed[data-visual]')";
+  const quick = "document.querySelector('[data-testid=change-visual-dialog]')";
+  // Opening the chart controls before a grant must leave the model alone.
+  await click(page, visual);
+  await click(page, "document.querySelector('[data-testid=visual-change]')");
+  assert.ok(await page.waitFor(`${quick}?.innerText.includes('Bar chart')`, 6000));
+  assert.equal(await page.evaluate("!!document.querySelector('[data-grant-ask]')"), false);
+  await button('Cancel');
+  assert.equal(fake.requests.filter(request => request.protocol === 'openai').length, 0);
   assert.equal(await selection(), 'Send a report.');
   assert.ok(await page.waitFor("document.querySelector('[data-selbar]')", 5000));
   assert.equal(await read(page, "!!document.querySelector('[data-selbar] [aria-label=\"Ask Agent about the selection\"]')"), false);
@@ -162,5 +198,56 @@ it('Docs reviews the tab, shows variants only to the owner and keeps a chosen ed
   assert.ok(await says('This is the next sentence.'));
   await button('Keep as text');
   assert.ok(await page.waitFor("document.querySelector('.doc-text')?.textContent.includes('This is the next sentence.')", 5000));
+  fake.handle(() => ({ text: JSON.stringify({ values: ['Friday', 'Monday'] }) }));
+  await click(page, "document.querySelector('[data-blank-id]')");
+  await click(page, "document.querySelector('[data-testid=blank-value-option]')");
+  assert.ok(await page.waitFor("document.querySelector('.doc-text')?.textContent.includes('Due on Friday.')", 5000));
+
+  // Ghost text must wait for Tab, remain dismissible, and keep the writer's text on undo.
+  fake.handle(() => ({ text: JSON.stringify({ ending: ' on Friday.' }) }));
+  await review('Suggest sentence endings');
+  await page.press('Escape');
+  await page.press('Escape');
+  await click(page, paragraph);
+  await page.press('End');
+  await page.cdp('Input.insertText', { text: ' Send the final copy' });
+  assert.ok(await page.waitFor("document.querySelector('[data-ending-ghost]')", 8000), await read(page, 'document.body.innerText'));
+  await page.press('Tab');
+  assert.ok(await page.waitFor(`${paragraph}?.textContent.endsWith('Send the final copy on Friday.')`, 5000));
+  await page.press('z', process.platform === 'darwin' ? { meta: true } : { ctrl: true });
+  assert.ok(await page.waitFor(`${paragraph}?.textContent.includes('Send the final copy') && !${paragraph}.textContent.endsWith('Friday.')`, 5000));
+  await page.press('Escape');
+
+  const proposal = { ...chart, definition: { ...chart.definition, title: 'Shipments' } };
+  const wideIdea = '\u6536\u5165'.repeat(20);
+  const ideas = { changes: ['Rename to Shipments', wideIdea], current: 'Bar chart', types: ['Line chart'] };
+  fake.handle(() => ({ text: JSON.stringify(ideas) }));
+  await click(page, visual);
+  await click(page, "document.querySelector('[data-testid=visual-change]')");
+  assert.ok(await page.waitFor(`${quick}?.innerText.includes('Rename to Shipments')`, 8000), await read(page, 'document.body.innerText'));
+  assert.equal(await read(page, `${quick}.querySelector('[aria-label="Quick types"] button')?.textContent`), 'Line chart');
+  fake.handle(() => ({ text: JSON.stringify(proposal) }));
+  // A 40-character suggestion must fit the phone, including languages without spaces between words.
+  await page.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.ok(await page.waitFor("innerWidth === 390 && document.querySelector('[data-testid=change-visual-dialog]')", 5000));
+  const size = await read(page, `(() => {
+    const button = [...document.querySelectorAll('[data-testid=change-visual-dialog] button')].find(el => el.textContent === ${JSON.stringify(wideIdea)});
+    const dialog = button?.closest('[role=dialog]');
+    return dialog && [dialog.scrollWidth - dialog.clientWidth, button.scrollWidth - button.clientWidth, button.scrollHeight - button.clientHeight];
+  })()`);
+  assert.deepEqual(size, [0, 0, 0]);
+  await page.cdp('Emulation.clearDeviceMetricsOverride');
+  await button('Rename to Shipments');
+  const preview = `${quick}?.querySelector('img')?.naturalWidth > 0`;
+  assert.ok(await page.waitFor(preview, 8000), await read(page, 'document.body.innerText'));
+  assert.ok(await read(page, `${visual}.textContent.includes('Delivery')`));
+  await button('Discard preview');
+  assert.ok(await read(page, `${visual}.textContent.includes('Delivery')`));
+  await button('Line chart');
+  assert.ok(await page.waitFor(preview, 8000), await read(page, 'document.body.innerText'));
+  await button('Keep');
+  assert.ok(await page.waitFor(`${visual}?.textContent.includes('Shipments')`, 8000), await read(page, 'document.body.innerText'));
+  await click(page, "[...document.querySelectorAll('[data-toast] button')].find(b => b.textContent.trim() === 'Undo')");
+  assert.ok(await page.waitFor(`${visual}?.textContent.includes('Delivery')`, 8000), await read(page, 'document.body.innerText'));
   assert.deepEqual(page.problems, []);
 });

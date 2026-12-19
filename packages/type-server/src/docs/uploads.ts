@@ -110,7 +110,7 @@ export function assertRoomForGuest(files: Pick<WorkspaceDirectory, 'resolve'>, m
  */
 export function uploadTypeOf(bytes: Uint8Array): string {
   const type = mediaType(bytes);
-  if (!type) throw new HttpError(415, 'invalid', 'This document holds only images and videos: PNG, JPEG, GIF, WebP, MP4 or WebM.');
+  if (!type || type === 'image/svg+xml') throw new HttpError(415, 'invalid', 'This document holds only images and videos: PNG, JPEG, GIF, WebP, MP4 or WebM.');
   return type;
 }
 

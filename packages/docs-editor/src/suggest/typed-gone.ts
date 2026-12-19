@@ -6,7 +6,7 @@ import { getDocs } from '../app/store.ts';
 import { isSyncedTransaction } from '../editor/binding.ts';
 import { useEditor } from '../editor/format.ts';
 import { wasDecidedHere } from './focused-card.ts';
-import { mineIn, useSuggestMode } from './mode.ts';
+import { mineIn, suggestingNow } from './mode.ts';
 import { showNotice } from './store.ts';
 import { TYPED_GONE_WORDS, TypedNearOthers, typedInTheirs } from './typed-near.ts';
 
@@ -41,7 +41,7 @@ export function typedGonePlugin(): Plugin<TypedNearOthers> {
           return kept;
         }
         kept.follow(tr.mapping);
-        if (!tr.getMeta('history$') && !useSuggestMode.getState().suggesting) kept.typed(typedInTheirs(tr, theirsNow()));
+        if (!tr.getMeta('history$') && !suggestingNow()) kept.typed(typedInTheirs(tr, theirsNow()));
         return kept;
       },
     },

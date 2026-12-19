@@ -7,7 +7,7 @@ import { CallDenied, docClient } from '../app/doc-client.ts';
 import { session } from '../app/session.ts';
 import { docLinkBase } from '../selbar/navigate.ts';
 import { showTab } from '../app/start.ts';
-import { getDocs } from '../app/store.ts';
+import { getDocs, orderedTabs } from '../app/store.ts';
 import { closeCommentList } from '../comments/list-view.ts';
 import { deleteMembers, duplicateMembers, mintedTab, moveMember, newTabMembers, renameMember } from './members.ts';
 import { expandRow, getTabsUi, setTabsUi } from './state.ts';
@@ -74,8 +74,11 @@ export async function duplicateTab(id: string): Promise<void> {
     const before = files();
     const made = duplicateMembers(before, id, read.doc as unknown as DiskDoc);
     if (!made) throw new Error('This tab no longer exists.');
-    const copy = mintedTab(await send(made.members));
+    const answer = await send(made.members);
+    const copy = mintedTab(answer);
     if (copy) {
+      if (Array.isArray(answer.acks) && answer.acks.some(ack => ack?.linkedDrawings))
+        toast.add({ title: 'Some charts are still linked. Editing them changes the originals.', type: 'warning' });
       if (before.length === 1) setTabsUi({ secondTab: copy });
       showTab(copy);
     }
@@ -162,4 +165,17 @@ export function openTab(id: string): void {
   setTabsUi({ error: null });
   if (id !== getDocs().activeTab) closeCommentList();
   showTab(id);
+}
+
+/** Moves to the next (`1`) or previous (`-1`) tab in list order, wrapping around. */
+export function stepOpenTab(delta: 1 | -1): boolean {
+  const ordered = orderedTabs(files());
+  if (ordered.length < 2) return false;
+  const active = getDocs().activeTab;
+  const at = ordered.findIndex(tab => tab.id === active);
+  const next = ordered[(at < 0 ? 0 : at + delta + ordered.length) % ordered.length];
+  if (!next || next.id === active) return false;
+  openTab(next.id);
+  announce(next.name);
+  return true;
 }

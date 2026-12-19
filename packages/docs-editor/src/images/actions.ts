@@ -159,7 +159,10 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** Said when a crop stays a frame over the whole picture, whose cut-out part can still be fetched. */
-export const CROP_KEPT_WHOLE = 'People who can view this document can still get the part you cropped out. To keep it private, crop the image before you add it.';
+export const CROP_KEPT_WHOLE = 'People who can\u2019t edit this document might not see this image until you remove the part the crop hides.';
+
+/** Said once the hidden part of a cropped image has been stripped into a new file. */
+export const HIDDEN_PART_REMOVED = 'Hidden part removed. Editors can still see it in Crop.';
 
 /** Said when the cut file came back for a picture that had changed meanwhile. */
 export const CROP_NOT_APPLIED = 'Your crop wasn’t applied. Try again.';
@@ -445,7 +448,7 @@ export function startCrop(target: ImageTarget): boolean {
       ...(whole ? { from: whole.blob } : {}),
     },
   });
-  announce('Crop mode: drag an edge of the image to crop it. Enter keeps the crop, Escape cancels it.');
+  announce('Crop mode. Arrows move the image, plus and minus zoom, Tab picks an edge. Enter or Escape saves. Undo cancels.');
   return true;
 }
 
@@ -456,10 +459,42 @@ function endCrop(): void {
   found?.view.focus();
 }
 
+/** Explicitly strips the cropped-out bytes from a cropped image on the page. */
+export async function removeHiddenCropPart(target: ImageTarget): Promise<boolean> {
+  const found = findTarget(target);
+  if (!found) return false;
+  const { node } = found;
+  const crop = cropOf(node.attrs.crop);
+  const blob = typeof node.attrs.blob === 'string' ? node.attrs.blob : null;
+  if (!crop || !blob || suggestingNow()) return false;
+  const img = mediaElement(found.view, found.pos)?.querySelector('img') ?? null;
+  let natural = naturalOf(node, img);
+  const src = mediaSrc(node.attrs);
+  if (!natural && src) {
+    try {
+      const decoded = await loadImage(src);
+      natural = pixelDims(decoded.naturalWidth, decoded.naturalHeight);
+    } catch {
+      // Handled below.
+    }
+  }
+  if (!natural) return false;
+  const whole: WholePicture = {
+    blob,
+    natural,
+    mime: typeof node.attrs.mime === 'string' ? node.attrs.mime : null,
+    name: typeof node.attrs.name === 'string' ? node.attrs.name : null,
+  };
+  await cutToCrop(target.tab, whole, crop, true);
+  announce(HIDDEN_PART_REMOVED);
+  toast.add({ title: HIDDEN_PART_REMOVED, type: 'success' });
+  return true;
+}
+
 export function cancelCrop(): void {
   if (!getImages().crop) return;
   endCrop();
-  announce('Crop cancelled');
+  announce('Cropping cancelled.');
 }
 
 /** Keeps the crop set in crop mode. */
@@ -496,7 +531,8 @@ export function applyCrop(): void {
   const dims = whole ? whole.natural : naturalOf(node, null) ? node.attrs.dims : session.natural;
   update(found.view, found.pos, { crop, dims, width, ...(whole ? { blob: whole.blob, mime: whole.mime } : {}) });
   endCrop();
-  announce(crop ? 'Image cropped' : 'Crop removed');
+  const smaller = !!crop && crop.w < session.entry.w;
+  announce(crop ? (smaller ? 'Image cropped, now smaller on the page' : 'Image cropped') : 'Crop removed');
   // In Suggesting mode the crop is refused, so there is nothing to cut.
   const kept = found.view.state.doc.nodeAt(found.pos);
   if (crop && own && kept?.attrs.blob === own.blob && sameCrop(cropOf(kept.attrs.crop), crop)) void cutToCrop(session.tab, own, crop, false);

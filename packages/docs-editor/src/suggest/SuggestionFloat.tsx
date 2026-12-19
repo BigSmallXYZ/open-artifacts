@@ -11,7 +11,7 @@ import { stepSuggestion } from './decide.ts';
 import { useOpenSuggestions } from './model.ts';
 import { useSuggest } from './store.ts';
 import { focusCard, SuggestionCardView } from './SuggestionCard.tsx';
-import { useViewing } from './mode.ts';
+import { useFinalText, useViewing } from './mode.ts';
 
 export function SuggestionFloat(): ReactNode {
   const tab = useOpenSuggestions(state => state.tab);
@@ -22,7 +22,8 @@ export function SuggestionFloat(): ReactNode {
   const column = useMarginColumn(state => state.mode !== 'off');
   const shown = useSuggest(state => state.cardsShown);
   const viewing = useViewing();
-  if (margin || column || !shown || viewing || !tab || !cards.length) return null;
+  const finalText = useFinalText();
+  if (margin || column || !shown || viewing || finalText || !tab || !cards.length) return null;
   const active = hoveredText ?? focused;
   const index = active ? cards.findIndex(card => card.id === active) : -1;
   const card = index >= 0 ? cards[index]! : null;

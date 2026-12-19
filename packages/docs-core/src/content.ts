@@ -199,6 +199,7 @@ function blockAttrs(type: BlockType, name: string, attrs: Json): Record<string, 
     case 'paragraph': {
       const heading = name === 'heading' ? (int(attrs.level) ?? 1) : int(attrs.heading);
       if (heading) out.heading = heading;
+      if (heading && (attrs.numbered === 1 || attrs.numbered === '1' || attrs.numbered === true)) out.numbered = 1;
       const note = footnoteKeyOf(attrs.footnote);
       if (note !== null) out.footnote = note;
       break;
@@ -304,6 +305,7 @@ function blockToJson(block: Block): Json {
   switch (block.type) {
     case 'paragraph':
       attrs.heading = typeof a.heading === 'number' ? a.heading : null;
+      if (a.numbered === 1) attrs.numbered = 1;
       if (typeof a.footnote === 'number') attrs.footnote = a.footnote;
       break;
     case 'list':
@@ -324,7 +326,7 @@ function blockToJson(block: Block): Json {
       attrs.intent = String(a.intent ?? '');
       break;
     case 'embed':
-      pick('ref', 'width', 'align', 'caption');
+      pick('ref', 'width', 'height', 'align', 'caption');
       break;
     default:
       break;

@@ -6,9 +6,9 @@ import { getToolbarKeyTarget } from '@openartifactsai/editor-kit';
 import { copyText } from '../selbar/links.ts';
 import { docLinkUrl } from '../selbar/navigate.ts';
 import { ChromeMenu, ChromeMenuItem, TipButton, TipGroup, timeAgo } from '@openartifactsai/editor-kit/react';
-import { cn } from '@openartifactsai/ui';
-import { Bot, Check, ChevronDown, ChevronUp, Link2, MessageSquareReply, MoreHorizontal, Undo2, User, X } from 'lucide-react';
-import { type CSSProperties, forwardRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { ConfirmDialog, cn } from '@openartifactsai/ui';
+import { Bot, Check, ChevronDown, ChevronUp, Link2, MessageSquareReply, MoreHorizontal, Trash2, Undo2, User, X } from 'lucide-react';
+import { type CSSProperties, forwardRef, type KeyboardEvent, type MouseEvent, type ReactNode, useState } from 'react';
 import { useDocs } from '../app/store.ts';
 import { currentView } from '../editor/format.ts';
 import { decide, decideAll, revealSuggestion, stepSuggestion } from './decide.ts';
@@ -195,7 +195,7 @@ export const SuggestionCardView = forwardRef<HTMLDivElement, SuggestionCardProps
                   <X {...ICON} />
                 </TipButton>
               )}
-              <AllMenu total={total} tab={tab} id={card.id} />
+              <AllMenu total={total} tab={tab} id={card.id} own={withdraws} />
             </div>
           </TipGroup>
         ) : null}
@@ -228,7 +228,7 @@ export const SuggestionCardView = forwardRef<HTMLDivElement, SuggestionCardProps
           ) : null}
           {reply && commentable ? (
             <TipButton
-              tip="Reply"
+              tip={writable ? 'Reply' : 'Comment without editing'}
               className="ml-auto text-[13px]"
               onClick={event => {
                 event.stopPropagation();
@@ -245,35 +245,54 @@ export const SuggestionCardView = forwardRef<HTMLDivElement, SuggestionCardProps
   );
 });
 
-function AllMenu({ total, tab, id }: { total: number; tab: string; id: string }): ReactNode {
+function AllMenu({ total, tab, id, own }: { total: number; tab: string; id: string; own: boolean }): ReactNode {
+  const [confirmDelete, setConfirmDelete] = useState(false);
   return (
-    <ChromeMenu
-      align="end"
-      tip={{ label: 'More' }}
-      trigger={
-        <button
-          type="button"
-          aria-label="More suggestion actions"
-          className="inline-flex size-7 items-center justify-center rounded-[8px] text-chrome-fg outline-none hover:bg-chrome-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-chrome-focus"
-          onClick={event => event.stopPropagation()}
-        >
-          <MoreHorizontal {...ICON} />
-        </button>
-      }
-    >
-      <ChromeMenuItem icon={<Link2 {...ICON} />} onSelect={() => void copyText(docLinkUrl(`#${tab}.suggestion~${id}`))}>
-        Copy link
-      </ChromeMenuItem>
-      {total > 1 ? (
-        <>
-          <ChromeMenuItem icon={<Check {...ICON} />} onSelect={() => void decideAll('accept')}>
-            Accept all {total}
+    <>
+      <ChromeMenu
+        align="end"
+        tip={{ label: 'More' }}
+        trigger={
+          <button
+            type="button"
+            aria-label="More suggestion actions"
+            className="inline-flex size-7 items-center justify-center rounded-[8px] text-chrome-fg outline-none hover:bg-chrome-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-chrome-focus"
+            onClick={event => event.stopPropagation()}
+          >
+            <MoreHorizontal {...ICON} />
+          </button>
+        }
+      >
+        <ChromeMenuItem icon={<Link2 {...ICON} />} onSelect={() => void copyText(docLinkUrl(`#${tab}.suggestion~${id}`))}>
+          Copy link
+        </ChromeMenuItem>
+        {own ? (
+          <ChromeMenuItem danger icon={<Trash2 {...ICON} />} onSelect={() => setConfirmDelete(true)}>
+            Delete suggestion
           </ChromeMenuItem>
-          <ChromeMenuItem icon={<X {...ICON} />} onSelect={() => void decideAll('reject')}>
-            Reject all {total}
-          </ChromeMenuItem>
-        </>
+        ) : null}
+        {total > 1 ? (
+          <>
+            <ChromeMenuItem icon={<Check {...ICON} />} onSelect={() => void decideAll('accept')}>
+              Accept all {total}
+            </ChromeMenuItem>
+            <ChromeMenuItem icon={<X {...ICON} />} onSelect={() => void decideAll('reject')}>
+              Reject all {total}
+            </ChromeMenuItem>
+          </>
+        ) : null}
+      </ChromeMenu>
+      {confirmDelete ? (
+        <ConfirmDialog
+          open
+          onOpenChange={setConfirmDelete}
+          title="Delete this suggestion?"
+          description="Your proposed change will be withdrawn from this document."
+          confirmLabel="Delete suggestion"
+          danger
+          onConfirm={() => void decide(tab, [id], 'withdraw')}
+        />
       ) : null}
-    </ChromeMenu>
+    </>
   );
 }

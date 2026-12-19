@@ -186,6 +186,31 @@
   background: var(--doc-mark-teal);
 }
 
+.doc-text [data-text-color="theme-muted"] {
+  color: var(--doc-text-theme-muted);
+}
+.doc-text [data-text-color="theme-accent"] {
+  color: var(--doc-text-theme-accent);
+}
+.doc-text [data-text-color="theme-accent-light"] {
+  color: var(--doc-text-theme-accent-light);
+}
+.doc-text [data-text-color="theme-accent-dark"] {
+  color: var(--doc-text-theme-accent-dark);
+}
+.doc-text mark[data-color="theme-surface"],
+.doc-text .doc-suggest-fmt[data-fmt-highlight="theme-surface"] {
+  background: var(--doc-mark-theme-surface);
+}
+.doc-text mark[data-color="theme-header"],
+.doc-text .doc-suggest-fmt[data-fmt-highlight="theme-header"] {
+  background: var(--doc-mark-theme-header);
+}
+.doc-text mark[data-color="theme-accent-tint"],
+.doc-text .doc-suggest-fmt[data-fmt-highlight="theme-accent-tint"] {
+  background: var(--doc-mark-theme-accent-tint);
+}
+
 .doc-text [data-text-color="red"] {
   color: var(--doc-text-red);
 }
@@ -1468,4 +1493,12 @@ img.ProseMirror-separator {
 
 .doc-page[data-device-headings] .doc-text :is(h1, h2, h3) {
   font-weight: 600;
+}
+
+/* Hierarchical heading numbering (when heading has numbered=1). */
+.doc-text :is(h1, h2, h3, h4, h5, h6)[data-heading-no]::before {
+  content: var(--heading-no) " ";
+  color: var(--doc-muted);
+  font-variant-numeric: tabular-nums;
+  margin-inline-end: 0.25em;
 }

@@ -5,9 +5,9 @@ import { nameOfPerson } from '../app/people.ts';
 
 /** Said when the version restored could not be read to tell. */
 export const RESTORE_SUGGESTIONS_FALLBACK =
-  'Suggestions that were pending in this version come back as pending, even if they were accepted or rejected since. Suggestions made after this version are discarded.';
+  'Suggestions made after this version are discarded. Suggestions that were open in this version are open again, even if someone accepted or rejected them since.';
 
-const COME_BACK = 'Suggestions that were pending in this version come back as pending, even if they were accepted or rejected since.';
+const COME_BACK = 'Suggestions that were open in this version are open again, even if someone accepted or rejected them since.';
 
 /** Who laid a suggestion, as the note names them: "you", "Agent", the person; `undefined` when unknown. */
 export function suggesterOf(suggestion: DocSuggestion): string | undefined {

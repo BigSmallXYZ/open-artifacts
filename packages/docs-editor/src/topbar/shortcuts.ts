@@ -29,6 +29,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { label: 'Undo', keys: ['Mod-z'] },
       { label: 'Redo', keys: ['Mod-Shift-z', 'Mod-y'] },
       { label: 'Move between the title and the body', keys: ['Tab', 'Shift-Tab'] },
+      { label: 'Next tab', keys: ['Ctrl-Shift-PageDown'] },
+      { label: 'Previous tab', keys: ['Ctrl-Shift-PageUp'] },
       { label: 'Resize a panel', where: 'with focus on its edge', keys: ['ArrowLeft', 'ArrowRight'] },
     ],
   },
@@ -155,7 +157,19 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   },
 ];
 
-const SHARED_KEYS: Record<string, string> = { Escape: 'Esc', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'Space', Home: 'Home', End: 'End' };
+const SHARED_KEYS: Record<string, string> = {
+  Escape: 'Esc',
+  Tab: 'Tab',
+  ArrowUp: '\u2191',
+  ArrowDown: '\u2193',
+  ArrowLeft: '\u2190',
+  ArrowRight: '\u2192',
+  Space: 'Space',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PgUp',
+  PageDown: 'PgDn',
+};
 const APPLE_KEYS: Record<string, string> = { ...SHARED_KEYS, Mod: '⌘', Alt: '⌥', Shift: '⇧', Ctrl: '⌃', Enter: '↵', Backspace: '⌫' };
 const OTHER_KEYS: Record<string, string> = { ...SHARED_KEYS, Mod: 'Ctrl', Alt: 'Alt', Shift: 'Shift', Ctrl: 'Ctrl', Enter: 'Enter', Backspace: 'Backspace' };
 

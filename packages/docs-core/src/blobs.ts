@@ -1,7 +1,28 @@
+import { staticSvgSize } from './visual-svg.ts';
+
 export const BLOB_REF = /^blob\/[A-Za-z0-9_-]{1,64}$/;
 export const BLOB_ID = /^[0-9a-f]{32}$/;
 
 export const blobRef = (id: string) => `blob/${id}`;
+
+export interface PictureCrop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export function validPictureCrop(value: unknown): value is PictureCrop {
+  if (!value || typeof value !== 'object') return false;
+  const { x, y, w, h } = value as PictureCrop;
+  return [x, y, w, h].every(Number.isFinite) && x >= 0 && y >= 0 && w >= 0.01 && h >= 0.01 && x + w <= 1.0000001 && y + h <= 1.0000001;
+}
+
+export function validPictureSize(value: unknown): value is { w: number; h: number } {
+  if (!value || typeof value !== 'object') return false;
+  const { w, h } = value as { w: number; h: number };
+  return [w, h].every(side => Number.isSafeInteger(side) && side > 0 && side <= 100_000);
+}
 
 export interface ImageInfo {
   mime: string;
@@ -11,7 +32,7 @@ export interface ImageInfo {
 
 const latin1 = (bytes: Uint8Array, from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
 
-/** The picture's kind and size in pixels, read from its own header; null when it is not a PNG, GIF, JPEG or WebP. */
+/** The picture's kind and size in pixels, read from its own header; null when it is not a supported image. */
 export function imageInfo(bytes: Uint8Array): ImageInfo | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length >= 24 && latin1(bytes, 0, 8) === '\x89PNG\r\n\x1a\n') return { mime: 'image/png', width: view.getUint32(16), height: view.getUint32(20) };
@@ -19,6 +40,10 @@ export function imageInfo(bytes: Uint8Array): ImageInfo | null {
   if (gif === 'GIF87a' || gif === 'GIF89a') return { mime: 'image/gif', width: view.getUint16(6, true), height: view.getUint16(8, true) };
   if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) return { mime: 'image/jpeg', ...jpegSize(bytes, view) };
   if (bytes.length >= 16 && latin1(bytes, 0, 4) === 'RIFF' && latin1(bytes, 8, 12) === 'WEBP') return { mime: 'image/webp', ...webpSize(bytes, view) };
+  if (bytes.length <= 262144 && bytes.subarray(0, 256).includes(60)) {
+    const size = staticSvgSize(new TextDecoder().decode(bytes));
+    if (size) return { mime: 'image/svg+xml', ...size };
+  }
   return null;
 }
 

@@ -80,10 +80,13 @@ Use the same engine and ref with `open-artifacts update <root> <call>` or the ho
 | Revise a diagram label by id or a chart title | `{"kind":"text","id":"title","value":"East leads by four hours","basePub":1}` |
 | Change a display string on the definition | `{"kind":"definition","path":["axes","y",0,"title"],"value":"Review time (hours)","basePub":1}` |
 | Change the current definition or replace an entire named source | `{"kind":"spec-patch","patches":[{"op":"set","path":"definition.marks.0.type","value":"point"}]}` |
+| Update an inline source at a known publication | `{"kind":"data","basePub":1,"source":"teams","rows":[{"team":"East","hours":12}]}` |
 | Stage a precise change to the stored text | `{"kind":"draft-edit","edits":[{"quote":{"exact":"\"hours\":12"},"replacement":"\"hours\":14"}]}` |
 | Publish a staged edit or abandon it | `{"kind":"publish"}` or `{"kind":"discard"}` |
 | Redraw the whole visual | `{"kind":"draft","basePub":1,"visual":{…}}` |
 
+- A `data` edit replaces all rows of the named inline source. Include every row and column you want to keep. For several sources, pass `"changes":[{"source":"teams","rows":[…]},{"source":"plan","rows":[…]}]` in place of `source` and `rows`. The owner can apply the changes together when there is no draft. A stale `basePub` or one invalid change leaves all sources intact.
+- For CSV charts, `visual` contains rows loaded for drawing. Use `code` to preserve the `ref` and its adapter. To change the CSV itself, upload a replacement and revise the source.
 - A definition path may address the title, note or an axis or mark title. A null value removes the field. A spec patch uses one to 32 ordered changes with `set` or `remove`. Omit `basePub` for this operation. Replace rows by setting `sources.teams` to the complete source. Validation covers the entire result.
 - `draft-edit` starts from the current draft, falling back to the published text. Give up to 64 replacements. Each quote must match once. Use adjacent `prefix` and `suffix` in the quote to distinguish repeated text. The result stays staged until `publish`. A broken draft leaves the live drawing intact. If someone edits a label meanwhile, reconcile that edit with your draft before redrawing.
 - A redraw or creation can take `code` as JSON text in place of `visual`, up to 512 KiB. A valid redraw publishes at once. An invalid one becomes a draft whose errors you can inspect.

@@ -42,7 +42,7 @@ export function duplicateMembers(files: readonly DocFile[], id: string, source: 
     name,
     members: [
       ...birth(name, placement),
-      { verb: 'create', object: 'node', payload: { parent: { object: 'file', id: `$lid:${NEW_TAB}` }, doc } },
+      { verb: 'create', object: 'node', payload: { parent: { object: 'file', id: `$lid:${NEW_TAB}` }, doc, copyDrawingsFrom: id } },
     ],
   };
 }

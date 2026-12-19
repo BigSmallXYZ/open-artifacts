@@ -19,7 +19,16 @@ export const MODE_WORDS = {
   viewingHint: 'Hide suggestions and comments',
   viewingOn: 'Viewing on',
   viewingOff: 'Viewing off',
-  viewingFailed: 'Can’t show Viewing right now.',
+  viewingFailed: 'Can\u2019t show Viewing right now.',
+  previewFinalText: 'Preview final text',
+  previewFinalTextTip: 'Shows the text with changes applied.',
+  previewFinalTextHint: 'Preview with changes applied. Your edits become suggestions.',
+  finalTextOn: 'Final text on. Your edits become suggestions.',
+  finalTextOffEditing: 'Final text off. Showing suggestions, in Editing mode.',
+  finalTextOffSuggesting: 'Final text off. Showing suggestions, in Suggesting mode.',
+  finalTextTriggerOn: 'Preview final text is on',
+  finalTextDeletedNotice: 'That text is already marked for deletion. Turn off Preview final text to edit here.',
+  finalTextPeerNotice: 'That change crosses someone else\u2019s suggestion. Turn off Preview final text to edit here.',
   what: 'mode',
   tip: 'Mode',
   saidOn: 'Suggesting on',
@@ -32,9 +41,11 @@ interface ModeState {
   suggesting: boolean;
   /** Viewing: the tab is read as its text stands, without suggestions or comments, and nothing is edited. */
   viewing: boolean;
+  /** Preview final text: hides deletions and suggestion styling; edits become suggestions. */
+  finalText: boolean;
 }
 
-export const useSuggestMode = create<ModeState>(() => ({ doc: null, suggesting: false, viewing: false }));
+export const useSuggestMode = create<ModeState>(() => ({ doc: null, suggesting: false, viewing: false, finalText: false }));
 
 const keyOf = (doc: string) => `open-artifacts.docs.suggesting.${doc}`;
 
@@ -55,8 +66,10 @@ function remember(doc: string, on: boolean): void {
   }
 }
 
-/** Whether the person's edits become suggestions now: Suggesting is on and they may write. */
-export const suggestingNow = (): boolean => useSuggestMode.getState().suggesting && !useSuggestMode.getState().viewing && getDocs().writable;
+/** Whether the person's edits become suggestions now: Suggesting or Preview final text is on and they may write. */
+const proposesEdits = (state: ModeState) => !state.viewing && (state.suggesting || state.finalText);
+export const useProposedEdits = (): boolean => useSuggestMode(proposesEdits);
+export const suggestingNow = (): boolean => proposesEdits(useSuggestMode.getState()) && getDocs().writable;
 
 /** Switches the mode (and says so); remembered for the doc. Picking the mode Viewing sat over just leaves Viewing. */
 export function setSuggesting(on: boolean): void {
@@ -76,17 +89,26 @@ export function setSuggesting(on: boolean): void {
 /** Turns Viewing on (and says so); it lasts while the page is open. */
 export function setViewing(on: boolean): void {
   if (useSuggestMode.getState().viewing === on) return;
-  useSuggestMode.setState({ viewing: on });
+  useSuggestMode.setState({ viewing: on, ...(on ? { finalText: false } : {}) });
   announce(on ? MODE_WORDS.viewingOn : MODE_WORDS.viewingOff);
 }
 
+/** Toggles Preview final text (and says so); it lasts while the page is open. */
+export function setFinalText(on: boolean): void {
+  const { finalText, suggesting } = useSuggestMode.getState();
+  if (finalText === on) return;
+  useSuggestMode.setState({ finalText: on, ...(on ? { viewing: false } : {}) });
+  announce(on ? MODE_WORDS.finalTextOn : suggesting ? MODE_WORDS.finalTextOffSuggesting : MODE_WORDS.finalTextOffEditing);
+}
+
 export const useViewing = (): boolean => useSuggestMode(state => state.viewing);
+export const useFinalText = (): boolean => useSuggestMode(state => state.finalText && !state.viewing);
 
 // The mode follows the doc the page shows.
 function follow(): void {
   const doc = getDocs().project?.id ?? null;
   if (doc === useSuggestMode.getState().doc) return;
-  useSuggestMode.setState({ doc, suggesting: doc ? remembered(doc) : false, viewing: false });
+  useSuggestMode.setState({ doc, suggesting: doc ? remembered(doc) : false, viewing: false, finalText: false });
 }
 follow();
 useDocs.subscribe(follow);

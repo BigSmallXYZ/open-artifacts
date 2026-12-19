@@ -20,8 +20,8 @@ export function RestoreDialog(): ReactNode {
   const when = fullTime(preview.at);
   const what =
     preview.count > 1
-      ? `The tab will be set to the newest of the ${preview.count} versions in this group, saved ${when}.`
-      : `The tab will be set to its state from ${when}.`;
+      ? `This tab goes back to the newest of the ${preview.count} versions in this group, saved ${when}.`
+      : `This tab goes back to how it was on ${when}.`;
   const note = restoreNote(pending ?? [], version);
   const suggestions = note ? ` ${note}` : '';
   // Said while the preview shows this version's changes against the tab as first saved.

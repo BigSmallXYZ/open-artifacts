@@ -58,8 +58,10 @@ describe('videos outside the page', () => {
     assert.deepEqual(videos, ['video/mp4', 'video/mp4']);
 
     const text = (await exportDocFile(store, person, new URLSearchParams({ format: 'text' }))).bytes.toString('utf8');
-    assert.match(text, /^\[video\]$/m);
-    const page = (await exportDocFile(store, person, new URLSearchParams({ format: 'html' }))).bytes.toString('utf8');
-    assert.ok(page.includes('[video]') && !/<img/.test(page), 'the print page does not say a video stood there');
+    assert.match(text, /^Launch clip$/m);
+    const page = await exportDocFile(store, person, new URLSearchParams({ format: 'html' }));
+    assert.match(page.bytes.toString(), /Launch clip, again/);
+    assert.doesNotMatch(page.bytes.toString(), /<img/);
+    assert.ok(page.notes.some(note => note.what.includes('video') && note.count === 2));
   });
 });

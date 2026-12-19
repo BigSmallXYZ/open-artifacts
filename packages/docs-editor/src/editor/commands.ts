@@ -6,7 +6,7 @@ import { type Attrs, Fragment, type MarkType, type Node as PMNode, type NodeType
 import { liftListItem, sinkListItem, wrapInList } from 'prosemirror-schema-list';
 import { type Command, type EditorState, NodeSelection, Selection, TextSelection, type Transaction } from 'prosemirror-state';
 import { CellSelection, selectedRect } from 'prosemirror-tables';
-import { type HighlightColor, schema, type TextColor } from './schema.ts';
+import { type HighlightColor, isSuggestionMark, schema, type TextColor } from './schema.ts';
 
 const { nodes, marks } = schema;
 
@@ -31,25 +31,43 @@ export const clearFormatting: Command = (state, dispatch) => {
 
 /**
  * Enter: the new line after a paragraph's end keeps the paragraph's indent, line spacing and alignment (and, after
- * plain text, its spacing too); a heading's next line is plain text. The marks at the cursor carry on, as they do in
- * the middle of a line.
+ * plain text, its spacing too); a heading's next line is plain text. At the end of the last paragraph of an insertion
+ * suggestion, Enter exits the suggestion into a normal paragraph; before another paragraph of the same suggestion,
+ * it stays inside the suggestion. The marks at the cursor carry on, as they do in the middle of a line.
  */
-export const splitKeepingStyles: Command = (state, dispatch) =>
-  splitBlockAs((node, atEnd) => {
+export const splitKeepingStyles: Command = (state, dispatch) => {
+  const { $from, $to } = state.selection;
+  const atBlockEnd = $to.parentOffset === $to.parent.content.size;
+  const parentSuggestId = $from.parent.attrs.suggestOp === 'ins' && typeof $from.parent.attrs.suggestId === 'string' ? ($from.parent.attrs.suggestId as string) : null;
+  let continuesSuggestion = false;
+  if (atBlockEnd && parentSuggestId && $from.depth >= 1) {
+    const container = $from.node($from.depth - 1);
+    const nextIndex = $from.index($from.depth - 1) + 1;
+    const nextSibling = nextIndex < container.childCount ? container.child(nextIndex) : null;
+    continuesSuggestion = nextSibling?.attrs.suggestId === parentSuggestId && nextSibling?.attrs.suggestOp === 'ins';
+  }
+  return splitBlockAs((node, atEnd) => {
     if (!atEnd || node.type !== nodes.paragraph) return null;
     const heading = Boolean(node.attrs.heading);
     const attrs = Object.fromEntries(PARAGRAPH_STYLES.filter(key => !(heading && (key === 'spaceBefore' || key === 'spaceAfter'))).map(key => [key, node.attrs[key]]));
+    const suggestion = continuesSuggestion && parentSuggestId ? { suggestId: parentSuggestId, suggestOp: 'ins' } : { suggestId: null, suggestOp: null };
     // A new line in a footnote's note is more of that note.
-    return { type: nodes.paragraph, attrs: heading ? attrs : { ...attrs, footnote: node.attrs.footnote } };
+    return { type: nodes.paragraph, attrs: heading ? { ...attrs, ...suggestion } : { ...attrs, ...suggestion, footnote: node.attrs.footnote } };
   })(
     state,
     dispatch &&
       (tr => {
         const kept = state.storedMarks ?? (state.selection.$to.parentOffset ? state.selection.$from.marks() : null);
-        if (kept) tr.ensureMarks(kept);
+        if (kept) {
+          const exiting = atBlockEnd && !continuesSuggestion;
+          const nextMarks = exiting ? kept.filter(mark => !isSuggestionMark(mark)) : kept;
+          if (exiting && nextMarks.length !== kept.length) tr.setStoredMarks(nextMarks);
+          else tr.ensureMarks(nextMarks);
+        }
         dispatch(tr);
       }),
   );
+};
 
 /** What the text block at the cursor is. */
 export type BlockStyle = 'paragraph' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'code';

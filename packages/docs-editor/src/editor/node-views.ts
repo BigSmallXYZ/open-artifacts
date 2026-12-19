@@ -1,7 +1,7 @@
 /** How the editor draws what plain DOM can't: check boxes, chips, pictures and blocks still being written. */
-import { type ChipLookup, chipText, hostedVideoOf, shownDate, tabOfRef } from '@openartifactsai/docs-core';
+import { type ChipLookup, chipText, inlineLabel, hostedVideoOf, shownDate, tabOfRef } from '@openartifactsai/docs-core';
 import { toast } from '@openartifactsai/ui';
-import type { Node as PMNode } from 'prosemirror-model';
+import type { Node as PMNode, Slice } from 'prosemirror-model';
 import { NodeSelection } from 'prosemirror-state';
 import type { EditorView, NodeView, NodeViewConstructor } from 'prosemirror-view';
 import { nameOfPerson, usePeopleNames } from '../app/people.ts';
@@ -37,6 +37,10 @@ export const pageChips: ChipLookup = {
   tab: id => getDocs().project?.files.find(file => file.id === id)?.name ?? null,
   person: id => nameOfPerson(id) ?? null,
 };
+
+export const leafLabel = (node: PMNode): string => inlineLabel(node.type.name, node.attrs, pageChips);
+
+export const clipboardWords = ({ content }: Slice): string => content.textBetween(0, content.size, '\n\n', leafLabel);
 
 /** Swaps a view's own classes, leaving the ones the editor put on it (a find highlight, a selection). */
 export function setOwnClasses(dom: HTMLElement, before: readonly string[], after: readonly string[]): void {

@@ -31,10 +31,10 @@ export function TabPicker(): ReactNode {
 
   const trigger = (
     <ChromeButton
-      aria-label={name ? `${name}, tabs` : 'Tabs'}
-      aria-description={changed ? TAB_CHANGED_WORDS.some : undefined}
+      aria-label={name ? `Tabs, ${name}` : 'Tabs'}
+      aria-description={changed ? (name ? TAB_CHANGED_WORDS.elsewhere(name) : TAB_CHANGED_WORDS.some) : undefined}
       title="Document tabs"
-      data-testid="tabs-trigger"
+      data-testid="tab-rail-trigger"
       className="min-w-0 max-w-64 shrink gap-1.5 px-2 data-[popup-open]:bg-[color-mix(in_srgb,var(--doc-fg)_10%,transparent)]"
     >
       <span className="relative flex shrink-0">

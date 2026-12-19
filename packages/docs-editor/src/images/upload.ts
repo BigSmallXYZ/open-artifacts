@@ -13,7 +13,7 @@ import { schema } from '../editor/schema.ts';
 import { addedMessage, firstOfMessage, isVideoType, judgeImageFile, MAX_IMAGE_FILES, type MediaRefusal, PICK_TYPES, pixelDims, placeholderBox, refusalMessages, VIDEO_TYPES } from './geometry.ts';
 import { addPending, liveUploads, markReplacing, pendingPos, removePending } from './pending.ts';
 import { dropPlace } from './place.ts';
-import { useSuggestMode } from '../suggest/mode.ts';
+import { suggestingNow } from '../suggest/mode.ts';
 import { showNotice } from '../suggest/store.ts';
 import { REFUSALS, UPLOADED } from '../suggest/typing.ts';
 
@@ -73,10 +73,33 @@ function sayRefusals(refused: readonly { kind: MediaRefusal; name: string }[]): 
   for (const title of refusalMessages(refused)) toast.add({ title, type: 'error' });
 }
 
+async function rasterizeSvg(file: File): Promise<File> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const { naturalWidth: width, naturalHeight: height } = image;
+    if (!width || !height || width * height > 16_000_000) throw new Error('Invalid image size');
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Image conversion is unavailable');
+    context.drawImage(image, 0, 0);
+    const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!png) throw new Error('Image conversion failed');
+    return new File([png], file.name.replace(/\.svg$/i, '') + '.png', { type: 'image/png' });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function upload(file: File): Promise<AssetRecord> {
   const assets = maybeSession()?.assets;
   if (!assets) throw new Error('This doc can’t take uploads.');
-  return assets.upload(file, file.name ? { name: file.name } : undefined);
+  const picture = file.type.toLowerCase() === 'image/svg+xml' ? await rasterizeSvg(file) : file;
+  return assets.upload(picture, picture.name ? { name: picture.name } : undefined);
 }
 
 /** The attrs of a picture just uploaded. */
@@ -144,7 +167,7 @@ export function addImageFiles(view: EditorView, files: readonly File[], at?: num
   }
   // In Suggesting, only what the person uploads with the file picker goes in, as a suggestion of theirs, where the
   // caret is in a line; pasted or dropped files are refused.
-  const suggesting = useSuggestMode.getState().suggesting;
+  const suggesting = suggestingNow();
   if (suggesting && (!picked || !view.state.selection.$to.parent.inlineContent || view.state.selection.$to.parent.type === nodes.codeBlock)) {
     showNotice(picked ? REFUSALS.notYet : REFUSALS.uploads);
     return true;
@@ -191,6 +214,11 @@ export function addImageFiles(view: EditorView, files: readonly File[], at?: num
           continue;
         }
         if (!live || place === null) continue;
+        if (!live.editable || suggesting !== suggestingNow()) {
+          live.dispatch(removePending(live.state.tr, [id]));
+          later.push({ kind: 'failed', name });
+          continue;
+        }
         const picture = nodes.media!.create(mediaAttrs(record, file, dims));
         // In Suggesting the picture is written as the person's suggestion apart from this transaction: the box goes first.
         if (suggesting) live.dispatch(removePending(live.state.tr, [id]));

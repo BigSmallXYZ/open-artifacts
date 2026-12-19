@@ -3,6 +3,7 @@ import type { DocState } from '@openartifactsai/docs-core';
 import { EditorState } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { clipboardWords } from '../editor/node-views.ts';
 import { editorNodeViews } from '../editor/DocEditor.tsx';
 import { readTablesPlugin } from '../tables/plugin.ts';
 import { type Comparison, compareVersions } from './compare.ts';
@@ -39,6 +40,7 @@ export function VersionText({ doc, base = null, active = null, missWords = VERSI
     const editor = new EditorView(host.current, {
       state: stateOf(),
       nodeViews: editorNodeViews(),
+      clipboardTextSerializer: clipboardWords,
       editable: () => false,
       attributes: state => ({ class: 'doc-text doc-version-text', 'aria-readonly': 'true', 'aria-label': 'Version preview', ...scriptAttributes(state.doc) }),
       dispatchTransaction: () => undefined,

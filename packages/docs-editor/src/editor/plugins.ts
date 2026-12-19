@@ -37,6 +37,7 @@ import { maybeSession } from '../app/session.ts';
 import { suggestingNow } from '../suggest/mode.ts';
 import { leaveText } from './focus-keys.ts';
 import { foldPlugin, toggleFoldHere } from './fold.ts';
+import { headingNumbersPlugin } from './heading-numbers.ts';
 import { FOOTNOTE_CHORD, footnoteCommand, footnotesPlugin } from './footnotes.ts';
 import { backspaceEmptyCaption, captionsPlugin } from '../images/captions.ts';
 import { flipToggleHere, keepInToggleBody, outdentInToggle, toggleEnter, togglesPlugin } from './toggles.ts';
@@ -184,6 +185,7 @@ export function docPlugins(actions: EditorActions, options: { writable: boolean 
     dropCursor({ color: 'color-mix(in srgb, var(--doc-accent) 50%, transparent)', width: 4 }),
     gapCursor(),
     foldPlugin(),
+    headingNumbersPlugin(),
     togglesPlugin(),
     checkBoxes(),
     checkSaidPlugin(),

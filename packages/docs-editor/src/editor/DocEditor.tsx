@@ -9,7 +9,7 @@ import { isSyncedTransaction } from './binding.ts';
 import { stripIds } from './commands.ts';
 import { focusKeys } from './focus-keys.ts';
 import { useEditor } from './format.ts';
-import { baseNodeViews } from './node-views.ts';
+import { baseNodeViews, clipboardWords } from './node-views.ts';
 import { type EditorActions, docPlugins } from './plugins.ts';
 import { isSuggestionMark } from './schema.ts';
 import { scriptAttributes } from './script.ts';
@@ -92,6 +92,7 @@ export function DocEditor({ tabId, actions }: { tabId: string; actions: EditorAc
         const editor = new EditorView(host.current, {
           state,
           nodeViews,
+          clipboardTextSerializer: clipboardWords,
           editable: () => useDocs.getState().writable && savingGoes(tabId),
           attributes: state => ({ class: 'doc-text', spellcheck: 'true', 'data-tab': tabId, ...scriptAttributes(state.doc) }),
           transformPasted: slice => freshSlice(slice),

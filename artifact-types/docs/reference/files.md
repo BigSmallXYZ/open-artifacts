@@ -16,13 +16,34 @@ its blank tab replaced. Files up to 64 MB.
 
 The file's pictures come along and are kept in the folder, under `_blobs/`. In the outline one is `<media
 blob='blob/<id>' …/>`, and in markdown `![description](blob/<id>)`, which you can move with the text or write again
-elsewhere in the doc. A video the person added in the page (an MP4 or WebM up to 20 MB) is the same `media` with
+elsewhere in the doc. A video the person added in the page (an MP4 or WebM up to 25 MiB) is the same `media` with
 `mime='video/mp4'` or `'video/webm'`; `![description](blob/<id>)` of an MP4 or WebM file you uploaded puts in a video
 that plays in the page. A YouTube video has no file: it is `<media src='https://www.youtube.com/watch?v=…' alt='its
 title'/>`, and in markdown `![its title](https://www.youtube.com/watch?v=…)` (any link to one video is read:
 `youtu.be/…`, `/shorts/…`; `&t=90s` starts it there). `[words](<link>)` stays a link, as does a video on another
-site. People add one with **Media → Embed a video link**, or by pasting its link on an empty line. From the page only
-PNG, JPEG, GIF and WebP images and MP4 and WebM videos are taken, by what the file holds rather than its name.
+site. People add one with **Media → Embed a video link**, or by pasting its link on an empty line. The page accepts PNG, JPEG, GIF, WebP, static SVG, MP4 and WebM up to 25 MiB per file.
+The browser converts SVG to PNG before upload (up to 16 megapixels). If you place an SVG from the CLI
+directly, use the static diagram subset, within 256 KiB and 262,144 characters. Use PNG for complex drawings.
+
+### Picture size and crop
+
+Use the exact file ID from `upload`. A missing file leaves no picture to display. On the page, use **Media**
+to insert a file, then select a picture to crop, replace or align it. The context menu also offers size and
+alternative text. Remove confidential areas before uploading.
+
+When setting a picture's `crop`, include `dims` for the whole image in positive integer pixels. The visible
+box starts at `x` and `y` from the upper left and spans `w` and `h`, all as fractions. Keep it inside the image
+with at least 1% on each axis. Set `width` to a pixel width or `small`, `medium`, `large` or `full`. Set `align` to `left`,
+`center` or `right`. Remove the frame with `"crop": null` before clearing `dims`. Move the block to keep
+these settings. A markdown round trip retains only the description and the file reference.
+A framed image in HTML or Word still contains the full file. The crop determines which part is displayed.
+
+To crop an image with `update`, target the individual media character from the outline. For example, on an
+800 × 500 picture this shows the middle 400 × 400 pixels:
+
+```json
+{"op":"set","target":{"kind":"chars","range":["<media-id>","<media-id>"]},"attrs":{"dims":{"w":800,"h":500},"crop":{"x":0.25,"y":0.1,"w":0.5,"h":0.8},"align":"center"}}
+```
 
 | Format | Comes across | Stays behind |
 |---|---|---|
@@ -57,7 +78,8 @@ that toolbar, **Zoom → Print** is available when the owner allows printing.
   bytes, pages?, notes?}`. `--out`'s extension also says which; with no `--out` the file goes into the folder's
   `exports/`, named after the doc. Several tabs are one file, each tab on its own page; `--tab` takes one. The
   paper defaults to this computer's region. Pictures go in; links inside the doc jump to their heading or tab. A
-  video can't play in a file: Word, PDF, the print page and plain text show `[video: its file name]` where it stood. A
+  video is represented by its description or file name in these formats and plain text. For a Word picture,
+  choose PNG, GIF or JPEG. HTML and PDF can also show WebP and static SVG. Check the export notes. A
   YouTube video shows its picture, fetched from YouTube for the export, over `▶ its title (youtube.com/watch?v=…)`, both
   linked to it; with no network, and in plain text, that line alone. Markdown links the picture to the video.
 - Published charts and diagrams appear in HTML, PDF and Word. Word uses SVG and also supplies a PNG for older

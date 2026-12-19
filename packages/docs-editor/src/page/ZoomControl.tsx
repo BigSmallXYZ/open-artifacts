@@ -15,7 +15,7 @@ import { useFootShown } from '../chrome/FootBar.tsx';
 import { Slot } from '../chrome/Slot.tsx';
 import { runOnEditor, useEditor } from '../editor/format.ts';
 import { suggestionHistory } from '../suggest/in-doc.ts';
-import { useSuggestMode } from '../suggest/mode.ts';
+import { useProposedEdits } from '../suggest/mode.ts';
 import { useSuggest } from '../suggest/store.ts';
 import { openFind } from '../find/controller.ts';
 import { writeDisplay } from './display.ts';
@@ -115,7 +115,7 @@ function PageWidthRow(): ReactNode {
 /** Undo and Redo, said why when there is nothing to take back. */
 function UndoRows(): ReactNode {
   const state = useEditor(hold => hold.state);
-  const suggesting = useSuggestMode(value => value.suggesting);
+  const suggesting = useProposedEdits();
   const busy = useSuggest(value => value.busy);
   useSuggest(value => value.last);
   const canUndo = !!state && !busy && (suggestionHistory(state, false, true) || (!suggesting && undoDepth(state) > 0));

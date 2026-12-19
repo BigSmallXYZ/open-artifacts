@@ -4,7 +4,7 @@
  * composed or a selection is being drawn, and while the link box is open.
  */
 import { Card, ChromeDivider, ChromePopover, ToolButton } from '@openartifactsai/editor-kit/react';
-import { Ellipsis } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Ellipsis } from 'lucide-react';
 import type { EditorState } from 'prosemirror-state';
 import { TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -18,6 +18,7 @@ import { PhoneWritingMenu } from '../writing/Tools.tsx';
 import { schema } from '../editor/schema.ts';
 import { formatChord } from './chords.ts';
 import { formatControls, type MenuHold } from './FormatControls.tsx';
+import { openRightPanel, useThemeUi } from '../theme/store.ts';
 import { useLinkPop } from './links.ts';
 import { ToolbarIcon } from './ToolbarIcon.tsx';
 import { useLayerPlacement } from './use-placement.ts';
@@ -141,7 +142,9 @@ function row(items: Array<ReactElement | null>): ReactNode {
 function SelectionBar({ view, state, offered, formatting, menuOpen, onMenu, onFocusChange, tick }: SelectionBarProps): ReactNode {
   const bar = useRef<HTMLDivElement>(null);
   const touch = useMedia('(pointer: coarse)');
+  const formatPanelOpen = useThemeUi(s => s.panel === 'format');
   const [overflow, setOverflow] = useState<{ key: string; limit: number } | null>(null);
+  const [scrollState, setScrollState] = useState<{ left: boolean; right: boolean }>({ left: false, right: false });
   const { from, to } = state.selection;
   const range = useMemo(() => ({ from, to }), [from, to]);
   const placement = useLayerPlacement(view, range, bar, `${state.doc.content.size}:${tick}:${formatting}:${offered.length}:${overflow?.limit}`, 'toolbar');
@@ -150,12 +153,34 @@ function SelectionBar({ view, state, offered, formatting, menuOpen, onMenu, onFo
   const format = readFormat(state);
   const inList = formatting && touchesListItem(state);
 
+  const syncScroll = useCallback(() => {
+    const node = bar.current;
+    if (!node) return;
+    const left = node.scrollLeft > 2;
+    const right = node.scrollLeft + node.clientWidth < node.scrollWidth - 2;
+    setScrollState(prev => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
+
   // Keep the selection: a press on the bar must not move the cursor out of the text.
   const keepSelection = (event: MouseEvent) => {
     if (!(event.target as Element).closest('input, textarea')) event.preventDefault();
   };
 
   const controls = formatting ? formatControls({ format, hold, inList, canIndent: indent(state), canOutdent: outdent(state) }) : [];
+  if (formatting) {
+    controls.push(
+      <ToolButton
+        key="format-panel"
+        size="md"
+        tipSide={side}
+        label="Format"
+        pressed={formatPanelOpen}
+        data-testid="selbar-format"
+        icon={<span className="text-[12px] font-semibold leading-none tracking-tight">Aa</span>}
+        onClick={() => openRightPanel('format')}
+      />,
+    );
+  }
   if (formatting && offered.length) controls.push(null);
   for (const { key, action } of offered) {
     const Icon = action.icon;
@@ -180,7 +205,12 @@ function SelectionBar({ view, state, offered, formatting, menuOpen, onMenu, onFo
   useLayoutEffect(() => {
     const node = bar.current;
     if (!node || menuOpen || limit !== Infinity) return;
-    if (touch || node.scrollWidth <= node.clientWidth) {
+    if (touch) {
+      syncScroll();
+      if (overflow) setOverflow(null);
+      return;
+    }
+    if (node.scrollWidth <= node.clientWidth) {
       if (overflow) setOverflow(null);
       return;
     }
@@ -189,6 +219,10 @@ function SelectionBar({ view, state, offered, formatting, menuOpen, onMenu, onFo
     const cut = [...node.children].findIndex(child => child instanceof HTMLElement && child.offsetLeft + child.offsetWidth > end);
     if (cut > 0) setOverflow({ key: rowKey, limit: cut });
   });
+
+  const scrollBy = (delta: number) => {
+    bar.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   return (
     <Card
@@ -199,13 +233,20 @@ function SelectionBar({ view, state, offered, formatting, menuOpen, onMenu, onFo
       className="absolute z-30 w-max !gap-0.5 overflow-x-auto p-1 [scrollbar-width:none]"
       style={{ left: placement?.left ?? 0, top: placement?.top ?? 0, maxWidth: placement?.maxWidth, visibility: placement ? 'visible' : 'hidden' }}
       onMouseDown={keepSelection}
+      onScroll={touch ? syncScroll : undefined}
       onFocus={() => onFocusChange(true)}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onFocusChange(false);
       }}
     >
+      {touch && scrollState.left ? (
+        <ToolButton size="md" tipSide={side} label="Scroll toolbar left" icon={<ChevronLeft className="size-4" />} onClick={() => scrollBy(-160)} />
+      ) : null}
       {formatting && <PhoneWritingMenu hold={hold} />}
       {row(controls.slice(0, limit))}
+      {touch && scrollState.right ? (
+        <ToolButton size="md" tipSide={side} label="Scroll toolbar right" icon={<ChevronRight className="size-4" />} onClick={() => scrollBy(160)} />
+      ) : null}
       {limit < controls.length && (
         <ChromePopover
           trigger={<ToolButton size="md" label="More formatting" icon={<Ellipsis />} tipSide={side} />}

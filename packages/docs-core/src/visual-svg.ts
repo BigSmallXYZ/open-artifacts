@@ -203,6 +203,18 @@ function parse(svg: string): Element {
   return root ?? bad('Use an SVG drawing.');
 }
 
+export function staticSvgSize(source: string): { width: number; height: number } | null {
+  try {
+    const { attrs } = parse(source.trimStart().replace(/^<\?xml\s+[^>]*\?>/, ''));
+    if (attrs.get('xmlns') !== SVG_NS) return null;
+    const box = attrs.get('viewBox');
+    const [, , width, height] = viewBox(box ?? `0 0 ${attrs.get('width')} ${attrs.get('height')}`);
+    return { width: width!, height: height! };
+  } catch {
+    return null;
+  }
+}
+
 function print(node: Element): string {
   const { children, attrs, tag } = node;
   if (tag === 'text' || tag === 'tspan') {

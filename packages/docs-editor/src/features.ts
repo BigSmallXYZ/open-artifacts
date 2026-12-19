@@ -20,3 +20,5 @@ import './paste/index.ts';
 import './saving/index.ts';
 import './ask/index.ts';
 import './writing/index.ts';
+import './theme/index.ts';
+import './spelling/index.ts';

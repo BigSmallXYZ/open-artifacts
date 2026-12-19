@@ -32,7 +32,11 @@ export function DeleteTabDialog(): ReactNode {
   // The doc's only top-level tab keeps its subtabs: a doc needs a tab.
   const mustKeep = hasSubtabs && tree.length === 1 && tree[0]!.id === id;
   const keeping = keep || mustKeep;
-  const words = !hasSubtabs ? WORDS.one : keeping ? WORDS.keep : WORDS.all;
+  const words = !hasSubtabs
+    ? WORDS.one
+    : keeping
+      ? WORDS.keep
+      : { title: `Delete \u201c${node.file.name}\u201d and all subtabs?`, description: WORDS.all.description };
   const going = new Set(deletePlan(files ?? [], id, hasSubtabs && keeping).deleteIds);
   const comments = threads.filter(thread => thread.status !== 'resolved' && going.has(parseAnchor(thread.anchor).tab ?? '')).length;
   const where = going.size > 1 ? 'this tab and its subtabs' : 'this tab';

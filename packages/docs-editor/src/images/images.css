@@ -133,6 +133,44 @@
   height: 32px;
 }
 
+.doc-crop-handle-nw,
+.doc-crop-handle-ne,
+.doc-crop-handle-sw,
+.doc-crop-handle-se {
+  width: 16px;
+  height: 16px;
+  z-index: 2;
+}
+
+.doc-crop-handle-nw { top: -8px; left: -8px; cursor: nwse-resize; }
+.doc-crop-handle-ne { top: -8px; right: -8px; cursor: nesw-resize; }
+.doc-crop-handle-sw { bottom: -8px; left: -8px; cursor: nesw-resize; }
+.doc-crop-handle-se { bottom: -8px; right: -8px; cursor: nwse-resize; }
+
+.doc-crop-handle-nw::after,
+.doc-crop-handle-ne::after,
+.doc-crop-handle-sw::after,
+.doc-crop-handle-se::after {
+  width: 10px;
+  height: 10px;
+}
+
+.doc-crop-zoom-handle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--doc-page);
+  border: 2px solid var(--doc-accent);
+  z-index: 3;
+  touch-action: none;
+}
+
+.doc-crop-zoom-nw { top: -18px; left: -18px; cursor: nwse-resize; }
+.doc-crop-zoom-ne { top: -18px; right: -18px; cursor: nesw-resize; }
+.doc-crop-zoom-sw { bottom: -18px; left: -18px; cursor: nesw-resize; }
+.doc-crop-zoom-se { bottom: -18px; right: -18px; cursor: nwse-resize; }
+
 /* A video's own controls: Play over the first frame, then a bar that fades while it plays. */
 .doc-video {
   position: relative;

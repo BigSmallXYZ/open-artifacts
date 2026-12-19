@@ -12,6 +12,7 @@ export interface Person {
 }
 
 export interface MentionWorld {
+  agentName?: string;
   people: readonly Person[];
   files: readonly DocFile[];
   enums: readonly DocEnum[];
@@ -21,7 +22,7 @@ export interface MentionWorld {
   askAgent?: (view: EditorView, at: number) => void;
 }
 
-const DATE_WORDS = 'date calendar due day when pick specific today tomorrow';
+const DATE_WORDS = 'date calendar due day when pick specific today tomorrow yesterday';
 
 const wordsStart = (text: string, query: string) =>
   text
@@ -37,13 +38,14 @@ export function mentionOptions(rawQuery: string, world: MentionWorld): MenuOptio
   const day = world.today ?? today();
   const found = (name: string) => !query || name.toLowerCase().startsWith(query) || wordsStart(name, query);
   const out: MenuOption[] = [];
-  const agentFound = !query || 'agent'.startsWith(query) || wordsStart('ask agent', query);
+  const agent = world.agentName || 'Agent';
+  const agentFound = found(agent) || 'agent'.startsWith(query) || wordsStart('ask agent', query);
   const askAgent = world.askAgent;
 
   if (agentFound && askAgent)
     out.push({
       id: 'ask-agent',
-      label: 'Ask Agent',
+      label: `Ask ${agent}`,
       detail: 'Write or edit here',
       section: 'Agent',
       icon: 'agent',
@@ -65,10 +67,10 @@ export function mentionOptions(rawQuery: string, world: MentionWorld): MenuOptio
   if (agentFound && !askAgent)
     out.push({
       id: 'agent',
-      label: 'Agent',
+      label: agent,
       section: 'Agent',
       icon: 'agent',
-      run: (view, range) => insertMention(view, { principal: 'agent', name: 'Agent' }, range),
+      run: (view, range) => insertMention(view, { principal: 'agent', name: agent }, range),
     });
 
   const named = dateFromWords(query, day);
@@ -76,8 +78,9 @@ export function mentionOptions(rawQuery: string, world: MentionWorld): MenuOptio
     { id: 'date', label: 'Date', section: 'Dates', icon: 'date', run: (view, range) => insertDate(view, isoDate(day), { range, open: true }) },
     { id: 'date-today', label: "Today's date", section: 'Dates', icon: 'date', run: (view, range) => insertDate(view, isoDate(day), { range }) },
     { id: 'date-tomorrow', label: "Tomorrow's date", section: 'Dates', icon: 'date', run: (view, range) => insertDate(view, isoDate(addDays(day, 1)), { range }) },
+    { id: 'date-yesterday', label: "Yesterday's date", section: 'Dates', icon: 'date', run: (view, range) => insertDate(view, isoDate(addDays(day, -1)), { range }) },
   ];
-  if (named && query !== 'today' && query !== 'tomorrow') {
+  if (named && query !== 'today' && query !== 'tomorrow' && query !== 'yesterday') {
     const date = parseIsoDate(named)!;
     out.push({
       id: `date-${named}`,
@@ -112,6 +115,17 @@ export function mentionOptions(rawQuery: string, world: MentionWorld): MenuOptio
           insertDropdownChip(view, list.id, { range, open: true });
         },
       });
+
+  if (!out.length && rawQuery.trim()) {
+    const literal = `@${rawQuery.trim()}`;
+    out.push({
+      id: 'keep-text',
+      label: `Keep \u201c${literal}\u201d as text`,
+      run: view => {
+        view.focus();
+      },
+    });
+  }
 
   return out;
 }

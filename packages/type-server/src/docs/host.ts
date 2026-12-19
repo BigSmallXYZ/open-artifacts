@@ -269,6 +269,7 @@ export class DocHost {
     return {
       id: this.store.id,
       name: manifest.name,
+      created: manifest.created,
       head: manifest.head,
       updated: manifest.updated,
       files: this.store.tabIds().map((id) => this.file(id)),

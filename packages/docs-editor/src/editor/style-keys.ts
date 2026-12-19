@@ -4,7 +4,7 @@
  */
 import { announce } from '@openartifactsai/editor-kit';
 import type { Command, EditorState } from 'prosemirror-state';
-import { useSuggestMode } from '../suggest/mode.ts';
+import { suggestingNow } from '../suggest/mode.ts';
 import {
   type Align,
   type Shift,
@@ -60,7 +60,7 @@ export const ALIGN_WORDS: Record<Align, { row: string; chord: string }> = {
   justify: { row: 'Justify', chord: 'Mod-Shift-j' },
 };
 
-export const suggesting = (): boolean => useSuggestMode.getState().suggesting;
+export const suggesting = (): boolean => suggestingNow();
 
 /** Runs `command` when editing and says `said` once done; while suggesting it does nothing but say why. */
 function guarded(refusal: string, command: Command, said: (before: EditorState) => string | null): Command {

@@ -181,13 +181,30 @@ export class VisualView implements NodeView {
     const data = node.attrs.data ?? {};
     this.caption.textContent = typeof data.caption === 'string' ? data.caption : '';
     this.dom.dataset.align = data.align === 'center' || data.align === 'right' ? data.align : 'left';
+    this.renderSize();
+    return true;
+  }
+
+  get frameHeight(): number {
+    return this.frame.getBoundingClientRect().height;
+  }
+
+  /** Preview a resize without writing intermediate positions into the document. */
+  renderSize(data: Record<string, unknown> = this.node.attrs.data ?? {}): void {
     const wide = isWide(data.width);
     const pixels = !wide && typeof data.width === 'number' && data.width > 0 && Number.isFinite(data.width) ? data.width : null;
+    const height = typeof data.height === 'number' && data.height > 0 && Number.isFinite(data.height) ? Math.round(data.height) : null;
     this.dom.dataset.size = wide ? 'wide' : (sizeOf(data.width) ?? (pixels ? 'pixels' : 'full'));
     this.dom.style.width = pixels ? `${pixels}px` : '';
     if (pixels) this.dom.style.setProperty('--visual-share', `${pixels}px`);
     else this.dom.style.removeProperty('--visual-share');
-    return true;
+    if (height) {
+      this.dom.dataset.sizedHeight = '';
+      this.frame.style.height = `${height}px`;
+    } else {
+      delete this.dom.dataset.sizedHeight;
+      this.frame.style.height = '';
+    }
   }
 
   ignoreMutation(): boolean { return true; }

@@ -1,14 +1,14 @@
 /** The arithmetic of pictures and videos: which files are taken, size names, alt text, crops and widths. */
-import { hostedVideoOf } from '@openartifactsai/docs-core';
+import { hostedVideoOf, validPictureSize } from '@openartifactsai/docs-core';
 
 /** Pictures and videos larger than this are not taken. */
-export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 
 /** The most files one paste, drop or pick adds. */
 export const MAX_IMAGE_FILES = 20;
 
 /** Picture types the doc can read the size of, and so keeps. */
-export const IMAGE_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+export const IMAGE_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml']);
 
 /** Video types the page plays, and so keeps. */
 export const VIDEO_TYPES: ReadonlySet<string> = new Set(['video/mp4', 'video/webm']);
@@ -30,7 +30,7 @@ const DOCUMENT_FILES: ReadonlySet<string> = new Set(['doc', 'docx', 'rtf', 'odt'
 
 const extensionOf = (name: string): string => /\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1]?.toLowerCase() ?? '';
 
-/** Why a file stayed out: a type the doc can't show, a document, over 20 MB, unreadable, or its upload failed. */
+/** Why a file stayed out: a type the doc can't show, a document, over 25 MB, unreadable, or its upload failed. */
 export type MediaRefusal = 'type' | 'document' | 'large' | 'largeVideo' | 'damaged' | 'failed';
 
 export type FileVerdict = 'ok' | MediaRefusal;
@@ -49,19 +49,19 @@ const quoted = (name: string) => `“${name}”`;
 
 /** What one file of each kind is told, by its name. */
 const ONE: Record<MediaRefusal, (name: string) => string> = {
-  type: name => `${quoted(name)} isn’t a supported file type. Use a PNG, JPEG, GIF, or WebP image, or an MP4 or WebM video.`,
+  type: name => `${quoted(name)} isn\u2019t a supported file type. Use a PNG, JPEG, GIF, WebP, or SVG image, or an MP4 or WebM video.`,
   document: name => `This document can’t hold ${name}, only images and videos.`,
-  large: name => `${quoted(name)} is too large to add (20 MB max).`,
-  largeVideo: name => `${quoted(name)} is too large to add (20 MB max). Trim or compress it first.`,
+  large: name => `${quoted(name)} is too large to add (25 MB max).`,
+  largeVideo: name => `${quoted(name)} is too large to add (25 MB max). Trim or compress it first.`,
   damaged: name => `${quoted(name)} is damaged or isn’t an image.`,
   failed: name => `Couldn't add "${name}" — try again.`,
 };
 
 /** What several files of a kind are told, by how many. */
 const MANY: Record<Exclude<MediaRefusal, 'largeVideo'>, (n: number) => string> = {
-  type: n => `${n} files aren’t a supported type. Use PNG, JPEG, GIF, or WebP images, or MP4 or WebM videos.`,
+  type: n => `${n} files aren\u2019t a supported type. Use PNG, JPEG, GIF, WebP, or SVG images, or MP4 or WebM videos.`,
   document: n => `This document can’t hold these ${n} files, only images and videos.`,
-  large: n => `${n} files are too large to add (20 MB max each).`,
+  large: n => `${n} files are too large to add (25 MB max each).`,
   damaged: n => `${n} files are damaged or aren’t images.`,
   failed: n => `Couldn’t add ${n} files. Try again.`,
 };
@@ -127,6 +127,8 @@ export interface CropRect {
 export const FULL_CROP: CropRect = { x: 0, y: 0, w: 1, h: 1 };
 
 export type CropEdge = 'n' | 's' | 'e' | 'w';
+export type CropCorner = 'nw' | 'ne' | 'sw' | 'se';
+export type CropHandle = CropEdge | CropCorner;
 
 /** Narrowest crop, as a fraction of the picture. */
 const MIN_SIDE = 0.02;
@@ -161,6 +163,77 @@ export function dragCropEdge(rect: CropRect, edge: CropEdge, fx: number, fy: num
     next.h = bottom - rect.y;
   }
   return next;
+}
+
+/** Dragging any of the 8 crop handles (4 edges + 4 corners). */
+export function dragCropHandle(rect: CropRect, handle: CropHandle, fx: number, fy: number, entry: CropRect): CropRect {
+  let next = rect;
+  if (handle.includes('n')) next = dragCropEdge(next, 'n', fx, fy, entry);
+  if (handle.includes('s')) next = dragCropEdge(next, 's', fx, fy, entry);
+  if (handle.includes('w')) next = dragCropEdge(next, 'w', fx, fy, entry);
+  if (handle.includes('e')) next = dragCropEdge(next, 'e', fx, fy, entry);
+  return next;
+}
+
+/** Nudges a crop handle by fractional delta `(dx, dy)` via keyboard arrows. */
+export function nudgeCropHandle(rect: CropRect, handle: CropHandle, dx: number, dy: number): CropRect {
+  let next = { ...rect };
+  if (handle.includes('w')) {
+    const left = clamp01(Math.min(next.x + dx, next.x + next.w - MIN_SIDE));
+    next.w = next.x + next.w - left;
+    next.x = left;
+  }
+  if (handle.includes('e')) {
+    const right = clamp01(Math.max(next.x + next.w + dx, next.x + MIN_SIDE));
+    next.w = right - next.x;
+  }
+  if (handle.includes('n')) {
+    const top = clamp01(Math.min(next.y + dy, next.y + next.h - MIN_SIDE));
+    next.h = next.y + next.h - top;
+    next.y = top;
+  }
+  if (handle.includes('s')) {
+    const bottom = clamp01(Math.max(next.y + next.h + dy, next.y + MIN_SIDE));
+    next.h = bottom - next.y;
+  }
+  return next;
+}
+
+/** Pans the crop window within the picture bounds without changing its size. */
+export function panCropRect(rect: CropRect, dx: number, dy: number): CropRect {
+  const x = Math.min(1 - rect.w, Math.max(0, rect.x + dx));
+  const y = Math.min(1 - rect.h, Math.max(0, rect.y + dy));
+  return { ...rect, x: round4(x), y: round4(y) };
+}
+
+/**
+ * Zooms the image inside the crop window (`factor > 1` zooms in -> smaller crop rect; `factor < 1` zooms out -> larger rect).
+ * Returns the clamped rect, resulting zoom percent (100 = full width), and whether a zoom limit was hit.
+ */
+export function zoomCropRect(rect: CropRect, factor: number): { rect: CropRect; percent: number; limit: 'in' | 'out' | null } {
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  const rawW = rect.w / factor;
+  const rawH = rect.h / factor;
+  let w = rawW;
+  let h = rawH;
+  let limit: 'in' | 'out' | null = null;
+  if (w > 1 || h > 1) {
+    const scale = Math.min(1 / w, 1 / h);
+    w = Math.min(1, w * scale);
+    h = Math.min(1, h * scale);
+    limit = 'out';
+  } else if (w < MIN_SIDE || h < MIN_SIDE) {
+    const scale = Math.max(MIN_SIDE / w, MIN_SIDE / h);
+    w = Math.max(MIN_SIDE, Math.min(1, w * scale));
+    h = Math.max(MIN_SIDE, Math.min(1, h * scale));
+    limit = 'in';
+  }
+  const x = Math.min(1 - w, Math.max(0, cx - w / 2));
+  const y = Math.min(1 - h, Math.max(0, cy - h / 2));
+  const next = { x: round4(x), y: round4(y), w: round4(w), h: round4(h) };
+  const percent = Math.round(100 / Math.min(next.w, next.h));
+  return { rect: next, percent, limit };
 }
 
 /** The crop as the doc keeps it: rounded and inside the picture; null when it keeps the whole picture. */
@@ -244,9 +317,8 @@ export function widthAfterCrop(width: unknown, fullWidth: number, crop: CropRect
 
 /** A picture's pixel size, read from what the browser decoded: null when it has none. */
 export function pixelDims(width: number, height: number): { w: number; h: number } | null {
-  const w = Math.round(width);
-  const h = Math.round(height);
-  return w > 0 && h > 0 && w <= 100000 && h <= 100000 ? { w, h } : null;
+  const size = { w: Math.round(width), h: Math.round(height) };
+  return validPictureSize(size) ? size : null;
 }
 
 /** A saved picture can predate the recording of its pixel size. */

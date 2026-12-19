@@ -14,6 +14,8 @@ export * from './export-source.ts';
 export * from './chip-text.ts';
 export * from './contents.ts';
 export * from './styles.ts';
+export * from './web-fonts.ts';
+export * from './theme.ts';
 export * from './footnotes.ts';
 export * from './visual.ts';
 export * from './csv.ts';

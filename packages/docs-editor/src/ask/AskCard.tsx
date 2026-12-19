@@ -8,7 +8,7 @@ import { useRefused } from '../comments/refused.ts';
 import { useCommentUi } from '../comments/store.ts';
 import { useEditor } from '../editor/format.ts';
 import { bodyIsEmpty } from '../layouts/layouts.ts';
-import { useSuggestMode } from '../suggest/mode.ts';
+import { useProposedEdits } from '../suggest/mode.ts';
 import { ASK_PLACEHOLDER, ASK_STARTERS, type AskEntry } from './ask.ts';
 import { canAskInText, closeAsk, sendAsk } from './actions.ts';
 import { askSpotOf } from './spot.ts';
@@ -17,7 +17,7 @@ import { setDraft, useAsk } from './store.ts';
 export function useAskOffered(): boolean {
   useCommentUi(state => state.agent);
   useDocs(state => state.writable);
-  useSuggestMode(state => state.suggesting);
+  useProposedEdits();
   return canAskInText();
 }
 

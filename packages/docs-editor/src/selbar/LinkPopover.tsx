@@ -1,10 +1,12 @@
 /** The link box over a link or a selection: a card with the link's address and actions, or the fields to edit it. */
+import { announce } from '@openartifactsai/editor-kit';
 import { Card, ChromeDivider, ToolButton, TipGroup } from '@openartifactsai/editor-kit/react';
-import { ArrowRight, Copy, ExternalLink, Hash, Pencil, Unlink } from 'lucide-react';
+import { ArrowRight, Copy, ExternalLink, Hash, Pencil, Tag, Unlink } from 'lucide-react';
 import type { EditorView } from 'prosemirror-view';
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { useDocs } from '../app/store.ts';
 import { useEditor } from '../editor/format.ts';
+import { schema } from '../editor/schema.ts';
 import { docHeadings, findPlace, parseDocHref } from './fragments.ts';
 import { LinkForm } from './LinkForm.tsx';
 import { closeLink, copyText, editLink, cardStillFits, openHref, shareableHref, unlink, useLinkPop, type LinkPop } from './links.ts';
@@ -31,6 +33,8 @@ function useDocTargetName(view: EditorView, href: string): string | null {
 function LinkCard({ view, pop }: { view: EditorView; pop: LinkPop }): ReactNode {
   const root = useRef<HTMLDivElement>(null);
   const docName = useDocTargetName(view, pop.href);
+  const place = useMemo(() => parseDocHref(pop.href), [pop.href]);
+  const tabChipId = place?.tab && !place.block && !place.slug ? place.tab : null;
   const shareable = shareableHref(pop.href);
   const canEdit = view.editable;
 
@@ -41,6 +45,15 @@ function LinkCard({ view, pop }: { view: EditorView; pop: LinkPop }): ReactNode 
   const follow = () => {
     openHref(pop.href);
     closeLink();
+  };
+  const showAsChip = () => {
+    const range = linkRange(view);
+    if (!range || !tabChipId) return;
+    const chip = schema.nodes.mention?.create({ principal: null, ref: tabChipId, label: null });
+    if (!chip) return;
+    view.dispatch(view.state.tr.replaceWith(range.from, range.to, chip).scrollIntoView());
+    announce('Shown as chip');
+    closeLink({ refocus: true });
   };
   return (
     <div ref={root} className="flex items-center gap-0.5" onKeyDown={event => moveAlongRow(event, root.current)}>
@@ -66,10 +79,11 @@ function LinkCard({ view, pop }: { view: EditorView; pop: LinkPop }): ReactNode 
             if (shareable) void copyText(shareable).finally(() => closeLink({ refocus: true }));
           }}
         />
+        {canEdit && tabChipId ? <ToolButton size="md" tipSide="top" label="Show as chip" icon={<Tag {...ICON} />} onClick={showAsChip} /> : null}
         {canEdit ? (
           <>
             <ToolButton size="md" tipSide="top" label="Edit link" icon={<Pencil {...ICON} />} onClick={editLink} />
-            <ToolButton size="md" tipSide="top" label="Remove link" icon={<Unlink {...ICON} />} onClick={unlink} />
+            <ToolButton size="md" tipSide="top" label="Remove link" aria-description="Remove the link" icon={<Unlink {...ICON} />} onClick={unlink} />
           </>
         ) : null}
       </TipGroup>

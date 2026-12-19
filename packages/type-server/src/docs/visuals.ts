@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { type Block, type OpResult, parseCsv, renderVisual, setVisualText, walk } from '@openartifactsai/docs-core';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
 import { blobFilenames } from '../store.ts';
@@ -129,11 +130,15 @@ function resolveVisual(root: string, code: string): Json {
   return visual;
 }
 
+function linkedSources(code: string): Record<string, Json> {
+  const sources = code && source(code).sources;
+  if (!record(sources)) return {};
+  return Object.fromEntries(Object.entries(sources).filter((pair): pair is [string, Json] =>
+    record(pair[1]) && pair[1].kind === 'ref'));
+}
+
 function filesIn(code: string): string[] {
-  if (!code) return [];
-  const { sources } = source(code);
-  if (!record(sources)) return [];
-  return Object.values(sources).flatMap(entry => record(entry) && entry.kind === 'ref' && typeof entry.ref === 'string' ? [entry.ref] : []);
+  return Object.values(linkedSources(code)).flatMap(entry => typeof entry.ref === 'string' ? [entry.ref] : []);
 }
 
 export function visualOf(store: DocStore, id: string): DocVisual {
@@ -266,10 +271,17 @@ export function updateVisual(store: DocStore, id: string, payload: Json, owner: 
   if (item.proposal && !item.pub) fail('widget-pending', 'Decide the suggestion before changing the drawing.');
   if (!owner && (payload.kind !== 'text' || !item.pub || filesIn(item.code).length))
     fail('not_writer', 'Only the document owner can change the drawing source.');
-  if ((payload.kind === 'draft' || payload.kind === 'definition' || payload.basePub !== undefined) && payload.kind !== 'spec-patch' && payload.basePub !== item.pub)
+  if ((payload.kind === 'draft' || payload.kind === 'definition' || payload.kind === 'data' || payload.basePub !== undefined) && payload.kind !== 'spec-patch' && payload.basePub !== item.pub)
     fail(payload.kind === 'definition' ? 'definition-stale' : 'widget-stale', 'Read the current publication and try again.');
   switch (payload.kind) {
     case 'draft':
+      if (payload.publishOnly === true) {
+        if (item.draft) fail('widget-draft-busy', 'Finish the earlier change before applying this preview.');
+        const code = codeOf(payload);
+        if (!isDeepStrictEqual(linkedSources(item.code), linkedSources(code)))
+          fail('source', 'A preview cannot replace a linked data source.');
+        return commitVisual(store, item, code, 'publish');
+      }
       return commitVisual(store, item, codeOf(payload), 'automatic');
     case 'draft-edit':
       if (item.draft && item.draft.basePub !== item.pub) fail('widget-stale', 'The publication changed. Read it and redraw with its current pub.');
@@ -296,8 +308,38 @@ export function updateVisual(store: DocStore, id: string, payload: Json, owner: 
     case 'definition':
     case 'spec-patch':
       return commitVisual(store, item, patched(item.code, payload), 'patch');
+    case 'data': {
+      if (item.draft) fail('widget-draft-busy', 'Finish the earlier change before editing the chart data.');
+      const input = source(item.code);
+      const changes = payload.changes === undefined ? [payload] : payload.changes;
+      if (!Array.isArray(changes) || !changes.length || !record(input.sources)) fail('shape', 'Provide at least one inline data source.');
+      const edited = new Set<string>();
+      let cells = 0;
+      for (const change of changes) {
+        if (!record(change) || typeof change.source !== 'string' || !partOfPath(change.source) || edited.has(change.source))
+          fail('shape', 'Provide each source name once.');
+        const name = change.source;
+        edited.add(name);
+        const existing = Object.hasOwn(input.sources, name) ? input.sources[name] : null;
+        if (!record(existing) || existing.kind !== 'data' || !Array.isArray(existing.data))
+          fail('source', 'Only inline chart data sources can be edited directly.');
+        if (!Array.isArray(change.rows) || !change.rows.length || change.rows.length > 5000)
+          fail('shape', 'Provide between 1 and 5,000 data rows.');
+        for (const [index, row] of change.rows.entries()) {
+          if (!record(row)) fail('shape', `Data row ${index + 1} must be an object.`);
+          for (const [key, value] of Object.entries(row)) {
+            if (['__proto__', 'constructor', 'prototype'].includes(key) ||
+              !(value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)))
+              fail('shape', `Invalid cell in row ${index + 1}, column ${key}.`);
+            if (++cells > 100000) fail('source', 'Too many cells in data source.');
+          }
+        }
+        input.sources[name] = { ...existing, data: change.rows };
+      }
+      return commitVisual(store, item, codeOf({ visual: input }), 'patch');
+    }
     default:
-      fail('shape', 'Choose text, definition, spec-patch, draft, draft-edit, publish or discard.');
+      fail('shape', 'Choose text, definition, spec-patch, data, draft, draft-edit, publish or discard.');
   }
 }
 
@@ -358,6 +400,42 @@ export function decideVisuals(visuals: Record<string, DocVisual> | undefined, ta
     }
   }
   return changed;
+}
+
+/**
+ * Give a copied tab its own publications. Two placements of one chart still edit the same drawing in the copy.
+ * Drafts and pending suggestions belong to the original tab.
+ */
+export function copyTabDrawings(store: DocStore, from: string, tab: string, blocks: Block[], owner: boolean) {
+  const items = store.manifest.visuals;
+  if (!items) return { copied: 0, linked: 0 };
+  const placements = new Map<string, Block[]>();
+  for (const { block } of walk(blocks)) {
+    const ref = block.attrs?.ref;
+    if (block.type !== 'embed' || typeof ref !== 'string' || !ref.startsWith('node/')) continue;
+    const sourceId = ref.slice(5);
+    if (!Object.hasOwn(items, sourceId)) continue;
+    const group = placements.get(sourceId);
+    if (group) group.push(block);
+    else placements.set(sourceId, [block]);
+  }
+  // Bound both the new publications and the rewritten blocks. Never split a drawing's placements.
+  let checked = 0, copied = 0, rewritten = 0;
+  for (const [sourceId, group] of placements) {
+    const item = items[sourceId]!;
+    if (++checked > 32 || rewritten + group.length > 64) continue;
+    if (!owner || item.tab !== from || !item.pub || !item.visual) continue;
+    const id = randomUUID();
+    items[id] = {
+      id, tab, pub: 1, code: item.code, visual: structuredClone(item.visual),
+      ...(item.description !== undefined ? { description: item.description } : {}),
+    };
+    for (const block of group) block.attrs = { ...block.attrs, ref: 'node/' + id };
+    copied++;
+    rewritten += group.length;
+  }
+  if (copied) store.touch();
+  return { copied, linked: placements.size - copied };
 }
 
 export function drawingIds(blocks: Block[]): Set<string> {

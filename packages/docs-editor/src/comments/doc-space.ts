@@ -19,6 +19,7 @@ import { useEditor } from '../editor/format.ts';
 import { useVersionHistory } from '../history/store.ts';
 import { useSuggestMode } from '../suggest/mode.ts';
 import { commentCells } from '../tables/comment-cells.ts';
+import { leafLabel } from '../editor/node-views.ts';
 import { views as visuals } from '../visuals/view.ts';
 import { type DocAnchor, quoteLabel } from './anchor.ts';
 import { idsOfRange, rangeOfBlock, rangeOfIds } from './anchor-map.ts';
@@ -162,7 +163,7 @@ function labelOf(node: PMNode, element: HTMLElement): string {
     if (!alt && child.type.name === 'media') alt = String(child.attrs.alt ?? child.attrs.name ?? '');
     return !alt;
   });
-  const words = node.textBetween(0, node.content.size, ' ', ' ').replace(/\s+/g, ' ').trim() || alt;
+  const words = node.textBetween(0, node.content.size, ' ', leafLabel).replace(/\s+/g, ' ').trim() || alt;
   if (words.length <= LABEL_MAX) return words;
   const cut = words.slice(0, LABEL_MAX - 1);
   const space = cut.lastIndexOf(' ');
@@ -297,7 +298,8 @@ export function docPlace(anchor: DocAnchor, words?: string): CommentPlace {
   if (!id) return { space };
   const block = here ? docBlocks(here).find(each => each.id === id) : undefined;
   const box = here ? anchorBox(anchor, here) : null;
-  const label = anchor.kind === 'words' && words ? quoteLabel(words).slice(0, LABEL_MAX) : block?.label;
+  // An empty line around an Ask chip has no words to quote. The chip already labels the thread.
+  const label = anchor.kind === 'words' && words !== undefined ? quoteLabel(words).slice(0, LABEL_MAX) : block?.label;
   const kind = anchor.kind === 'cells' ? (anchor.table ? 'table' : 'table cell') : block?.kind;
   return {
     target: { id, ...(kind ? { kind } : {}), ...(label ? { label } : {}), ...(box ? { bounds: asBounds(box) } : {}) },

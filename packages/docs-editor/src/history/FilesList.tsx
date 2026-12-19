@@ -202,9 +202,10 @@ export function FilesList(): ReactNode {
     );
   } else if (shown.files.length === 0) {
     body = (
-      <p data-testid="files-empty" className="px-2 py-1.5 text-xs text-chrome-muted">
-        {FILES_WORDS.empty}
-      </p>
+      <div data-testid="files-empty" className="px-2 py-1.5">
+        <p className="text-[13px] font-medium text-chrome-fg">No files</p>
+        <p className="mt-1 text-xs text-chrome-muted">{FILES_WORDS.empty}</p>
+      </div>
     );
   } else {
     const { notIn, inDoc } = fileSections(shown.files);

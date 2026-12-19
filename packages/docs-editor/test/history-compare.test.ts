@@ -365,9 +365,9 @@ describe('restoring a version', () => {
   });
 
   it('says when suggestions decided since come back', () => {
-    assert.equal(restoreNote([], holding('old')), 'Suggestions that were pending in this version come back as pending, even if they were accepted or rejected since.');
+    assert.equal(restoreNote([], holding('old')), 'Suggestions that were open in this version are open again, even if someone accepted or rejected them since.');
     assert.equal(restoreNote([], holding()), null);
-    assert.match(restoreNote([suggestion('a', 'ana')], null)!, /come back as pending/);
+    assert.match(restoreNote([suggestion('a', 'ana')], null)!, /are open again/);
   });
 });
 

@@ -2,7 +2,7 @@
 import { HIGHLIGHT_COLORS, type HighlightColor, TEXT_COLORS, type TextColor } from '../editor/schema.ts';
 
 /** How each colour reads in the menu; grey is spelled the American way on the page. */
-const COLOR_WORDS: Record<TextColor | HighlightColor, string> = {
+const COLOR_WORDS: Record<(typeof TEXT_COLORS)[number] | (typeof HIGHLIGHT_COLORS)[number], string> = {
   grey: 'Gray',
   red: 'Red',
   orange: 'Orange',

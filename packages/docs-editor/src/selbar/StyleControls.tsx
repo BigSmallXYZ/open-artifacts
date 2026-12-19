@@ -66,7 +66,7 @@ import {
 } from '../editor/text-styles.ts';
 import { useDisplay } from '../app/store.ts';
 import { fontName } from '../page/font-lists.ts';
-import { useSuggestMode } from '../suggest/mode.ts';
+import { useProposedEdits } from '../suggest/mode.ts';
 import { formatChord } from './chords.ts';
 import type { MenuHold } from './FormatControls.tsx';
 import { ToolbarIcon } from './ToolbarIcon.tsx';
@@ -88,7 +88,7 @@ export const Chevron = () => <ChevronDown className="size-2.5 shrink-0 text-chro
 
 export function StyleMenu({ format, hold }: { format: FormatState; hold: MenuHold }): ReactNode {
   const view = useEditor(state => state.view);
-  const suggesting = useSuggestMode(state => state.suggesting);
+  const suggesting = useProposedEdits();
   const [tab, setTab] = useState<'styles' | 'custom'>('styles');
   const [open, setOpen] = useState(false);
   const current = STYLES.find(item => item.style === format.block);
@@ -252,7 +252,7 @@ const SHIFT_CHORDS: Record<Shift, string> = { super: 'Mod-.', sub: 'Mod-,' };
 
 export function UnderlineControls({ format, hold }: { format: FormatState; hold: MenuHold }): ReactNode {
   const state = useEditor(hold => hold.state);
-  const suggesting = useSuggestMode(each => each.suggesting);
+  const suggesting = useProposedEdits();
   const shift = state ? shiftAt(state) : null;
   const shiftReason = suggesting ? WHILE_SUGGESTING.shift : state && shiftRefused(state) ? SHIFT_IN_CODE : undefined;
   const label = 'Strikethrough, superscript, and subscript';
@@ -311,7 +311,7 @@ export function UnderlineControls({ format, hold }: { format: FormatState; hold:
 
 export function SpacingMenu({ hold }: { hold: MenuHold }): ReactNode {
   const state = useEditor(each => each.state);
-  const suggesting = useSuggestMode(each => each.suggesting);
+  const suggesting = useProposedEdits();
   const reason = suggesting ? WHILE_SUGGESTING.spacing : undefined;
   const spacing = state ? lineSpacingAt(state) : null;
   return (
@@ -367,7 +367,7 @@ export function AlignMenu({
   listOutdent: Command;
 }): ReactNode {
   const state = useEditor(each => each.state);
-  const suggesting = useSuggestMode(each => each.suggesting);
+  const suggesting = useProposedEdits();
   const reason = suggesting ? WHILE_SUGGESTING.alignOrIndent : undefined;
   const align = state ? alignAt(state) : 'left';
   const Icon = ALIGN_ICONS[align];

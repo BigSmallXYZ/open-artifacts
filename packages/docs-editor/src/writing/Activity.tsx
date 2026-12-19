@@ -17,11 +17,22 @@ import { closeWork } from './store.ts';
 
 const visits = new Map<string, Visit | null>();
 
+export const lastVisit = (tab: string): Visit | null => visits.get(tab) ?? null;
+
+export async function changesSinceVisit(tab: string, since: Visit): Promise<string[]> {
+  const sync = docClient().openTabOf(tab)?.sync;
+  if (!sync || sync.serverRev <= since.rev) return [];
+  await loadVersion(tab, since.rev);
+  const before = getHistory().docs[versionKey(tab, since.rev)];
+  if (!before) throw new Error('Couldn\u2019t load what changed.');
+  return compareVersions(before, committed(sync.shadow)).changes.map(change => change.summary);
+}
+
 /** Keep a revision and time per visit. No tab text is stored in the browser. */
 export function rememberTab(tab: string): () => void {
   const session = maybeSession();
   const sync = docClient().openTabOf(tab)?.sync;
-  if (!session?.sample || !sync) return () => {};
+  if (!session || !sync) return () => {};
   const key = `oa-docs.visit.${session.viewer.id}.${getDocs().project?.id}.${tab}`;
   const save = () => {
     try {
@@ -105,14 +116,7 @@ function Changes({ tab, threads }: { tab: string; threads: CommentThread[] }): R
   useEffect(() => {
     if (!since) return;
     let gone = false;
-    const read = async () => {
-      const sync = docClient().openTabOf(tab)?.sync;
-      if (!sync || sync.serverRev <= since.rev) return [];
-      await loadVersion(tab, since.rev);
-      const before = getHistory().docs[versionKey(tab, since.rev)];
-      return before ? compareVersions(before, committed(sync.shadow)).changes.map(change => change.summary) : ['Couldn’t load what changed.'];
-    };
-    void read().then(
+    void changesSinceVisit(tab, since).then(
       items => {
         if (!gone) setChanges(items);
       },

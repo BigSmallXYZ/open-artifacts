@@ -254,6 +254,8 @@ export interface ReplaceOutcome {
   more: boolean;
   /** The edit was refused: nothing changed. */
   refused: boolean;
+  /** The replacements were written as suggestions (Suggesting or Preview final text mode). */
+  suggested?: boolean;
 }
 
 const matchesWord = (n: number) => (n === 1 ? 'match' : 'matches');
@@ -268,17 +270,32 @@ const chipsKept = (n: number) => (n === 1 ? 'left 1 chip as it is' : `left ${n} 
 /** What the bar says after a press, or null when the count says enough. */
 export function outcomeWords(outcome: ReplaceOutcome | null): string | null {
   if (!outcome) return null;
-  const { replaced: n, left, more, frozen, chips, already } = outcome;
-  if (outcome.refused) return 'Couldn’t replace that text, so nothing changed';
+  const { replaced: n, left, more, frozen, chips, already, suggested } = outcome;
+  if (outcome.refused) return 'Couldn\u2019t replace that text, so nothing changed';
+  if (suggested) {
+    if (n === 0) {
+      if (frozen > 0)
+        return outcome.all
+          ? frozen === 1
+            ? '1 match can\u2019t be replaced as a suggestion and was skipped.'
+            : `${frozen} matches can\u2019t be replaced as suggestions and were skipped.`
+          : 'This match can\u2019t be replaced as a suggestion.';
+      if (chips > 0) return outcome.all ? ONLY_CHIPS_WORDS : CHIP_MATCH_WORDS;
+      return already > 0 ? (outcome.all ? 'Nothing left to replace' : 'Already matches the replacement') : null;
+    }
+    const made = `Made ${n} ${n === 1 ? 'suggestion' : 'suggestions'}`;
+    if (frozen > 0) return `${made}. Skipped ${frozen} that couldn\u2019t be replaced.`;
+    return outcome.all ? `${made}.` : null;
+  }
   if (left > 0) return more ? `Replaced ${n}. More than ${left} left: press Replace all again.` : `Replaced ${n}. ${left} left: press Replace all again.`;
   if (more) return `Replaced ${n}. There may be more: press Replace all again.`;
   if (outcome.all) {
     if (n === 0) {
-      if (frozen > 0) return frozen === 1 ? '1 match can’t be replaced yet and was skipped' : `${frozen} matches can’t be replaced yet and were skipped`;
+      if (frozen > 0) return frozen === 1 ? '1 match can\u2019t be replaced yet and was skipped' : `${frozen} matches can\u2019t be replaced yet and were skipped`;
       if (chips > 0) return ONLY_CHIPS_WORDS;
       return already > 0 ? 'Nothing left to replace' : null;
     }
-    const kept = [frozen > 0 ? `skipped ${frozen} that can’t be replaced yet` : '', chips > 0 ? chipsKept(chips) : ''].filter(Boolean);
+    const kept = [frozen > 0 ? `skipped ${frozen} that can\u2019t be replaced yet` : '', chips > 0 ? chipsKept(chips) : ''].filter(Boolean);
     return [`Replaced ${n} ${matchesWord(n)}`, ...kept].join('; ');
   }
   return n === 0 && already > 0 ? 'Already matches the replacement' : null;

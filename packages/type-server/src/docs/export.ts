@@ -3,7 +3,7 @@
  * `export` both end up here.
  */
 import path from 'node:path';
-import { committed, type DocFont, type ExportNote, isDocFont, ExportNotes, ExportRefusal, type ExportSource, footnotesForPrint, languageOf, linkAnchors, type Paper } from '@openartifactsai/docs-core';
+import { committed, type DocFont, type ExportNote, isDocFont, ExportNotes, ExportRefusal, type ExportSource, footnotesForPrint, languageOf, linkAnchors, type Paper, sanitizeDocTheme } from '@openartifactsai/docs-core';
 import { readDocBlob } from './blobs.ts';
 import { publishedVisuals } from './export-visuals.ts';
 import { type DocPerson, exportMarkdown } from './calls.ts';
@@ -78,6 +78,7 @@ function sourceOf(store: DocStore, person: DocPerson, tabId: string | undefined,
     blob: ref => readDocBlob(path.dirname(store.root), ref),
     refs: Object.fromEntries(store.tabIds().map(id => [`file/${id}`, store.tab(id).name])),
     fonts: { headings: fontOf(display.headingFont, 'serif'), text: fontOf(display.textFont, 'sans') },
+    theme: sanitizeDocTheme(display.theme),
     language: languageOf(tabs),
   };
 }

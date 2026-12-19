@@ -1,4 +1,5 @@
 /** The link box's fields: the text, and the address, where `#` or `/` lists the open tab's headings and the doc's tabs. */
+import { announce } from '@openartifactsai/editor-kit';
 import { Button, TextInput, isComposingKey } from '@openartifactsai/ui';
 import { cn } from '@openartifactsai/ui';
 import type { EditorView } from 'prosemirror-view';
@@ -14,6 +15,7 @@ import { placeExists } from './navigate.ts';
 type Target = { kind: 'heading'; heading: DocHeading } | { kind: 'tab'; tab: DocTab };
 
 const LISTING = /^[/#]/;
+const LOOKS_LIKE_URL = /^(?:https?:\/\/|mailto:|tel:|www\.|[^\s/]+\.[a-z]{2,}(?:[/:?#]|$))/i;
 
 /** The address in a paste: an `<a href>` of pasted HTML first, else the plain text. */
 function pastedHref(data: DataTransfer): string | null {
@@ -76,13 +78,15 @@ export function LinkForm({ view, pop, shown }: { view: EditorView; pop: LinkPop;
 
   const typed = url.trim();
   const offersTargets = all.headings.length + all.tabs.length > 0;
-  const listing = offersTargets && !dismissed && LISTING.test(typed) && typed !== stripInvisible(pop.href).trim();
+  const searchActive = LISTING.test(typed) || (typed.length > 0 && !LOOKS_LIKE_URL.test(typed));
+  const listing = offersTargets && !dismissed && searchActive && typed !== stripInvisible(pop.href).trim();
   const matches = useMemo(() => (listing ? matchTargets(typed, all.headings, all.tabs) : { headings: [], tabs: [] }), [listing, typed, all]);
   const targets: Target[] = useMemo(
     () => [...matches.headings.map(heading => ({ kind: 'heading' as const, heading })), ...matches.tabs.map(tab => ({ kind: 'tab' as const, tab }))],
     [matches],
   );
-  const exact = matches.headings.findIndex(heading => heading.slug === typed.slice(1).toLowerCase());
+  const queryStem = typed.replace(/^[/#]/, '').toLowerCase();
+  const exact = matches.headings.findIndex(heading => heading.slug === queryStem);
   const highlighted = hovered >= 0 && hovered < targets.length ? hovered : keyed >= 0 && keyed < targets.length ? keyed : exact >= 0 ? exact : targets.length ? 0 : -1;
 
   useEffect(() => {
@@ -108,7 +112,8 @@ export function LinkForm({ view, pop, shown }: { view: EditorView; pop: LinkPop;
     const suggesting = suggestingNow();
     const checked = checkHref(typed, suggesting);
     if (!('href' in checked) || (checked.href.startsWith('#') && !placeExists(checked.href, view))) {
-      setInvalid('href' in checked ? hrefProblem({ problem: 'not_link' }, suggesting) : hrefProblem(checked, suggesting));
+      const msg = 'href' in checked ? 'Enter a web address like https://example.com' : hrefProblem(checked, suggesting);
+      setInvalid(msg);
       urlRef.current?.focus();
       return;
     }
@@ -153,7 +158,7 @@ export function LinkForm({ view, pop, shown }: { view: EditorView; pop: LinkPop;
     setDismissed(true);
   };
 
-  const placeholder = offersTargets ? (all.tabs.length ? 'Paste a link, or type / for a heading or tab' : 'Paste a link, or type / for a heading') : 'Paste a link';
+  const placeholder = offersTargets ? (all.tabs.length ? 'Paste a link, or search headings and tabs' : 'Paste a link, or search headings') : 'Paste a link';
   const headingsLabel = all.tabs.length ? 'Headings in this tab' : 'Headings';
   const canSave = typed !== '' || pop.href !== '';
 
@@ -210,7 +215,7 @@ export function LinkForm({ view, pop, shown }: { view: EditorView; pop: LinkPop;
         ) : null}
         {listing && targets.length === 0 ? (
           <span role="status" className="text-[12px] text-chrome-muted">
-            {all.tabs.length ? 'No heading or tab matches' : 'No heading matches'}
+            No matches. Try a full web address.
           </span>
         ) : null}
         {listing && targets.length > 0 ? (
@@ -244,7 +249,14 @@ export function LinkForm({ view, pop, shown }: { view: EditorView; pop: LinkPop;
         ) : null}
       </div>
       <div className="flex justify-end gap-2">
-        <Button onClick={() => closeLink({ refocus: true })}>Cancel</Button>
+        <Button
+          onClick={() => {
+            announce('Address field closed. The address was not saved');
+            closeLink({ refocus: true });
+          }}
+        >
+          Cancel
+        </Button>
         <Button variant="primary" disabled={!canSave} onClick={save}>
           Save
         </Button>

@@ -7,6 +7,7 @@ import type { CommentAnnotationInput, CommentReplyOptions, CommentThread, JsonRe
 import { COMMENT_TEXT_BYTES, COMMENT_TOO_LONG, announce, commentTextBytes } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { type EditorState, NodeSelection } from 'prosemirror-state';
+import { leafLabel } from '../editor/node-views.ts';
 import { views as visuals } from '../visuals/view.ts';
 import { CellSelection } from 'prosemirror-tables';
 import type { EditorView } from 'prosemirror-view';
@@ -123,7 +124,7 @@ function aroundText(state: EditorState, from: number, to: number): string {
   const $from = state.doc.resolve(from);
   const $to = state.doc.resolve(to);
   if ($from.parent !== $to.parent || !$from.parent.isTextblock) return '';
-  return $from.parent.textContent;
+  return $from.parent.textBetween(0, $from.parent.content.size, ' ', leafLabel);
 }
 
 /** The most characters a thread hangs on; a longer selection keeps its beginning. */
@@ -149,7 +150,7 @@ function wordsComposer(view: EditorView, tab: string, from: number, until: numbe
   const to = cut ?? until;
   const range = idsOfRange(view.state.doc, open.binding.shadow, from, to);
   if (!range) return null;
-  const words = view.state.doc.textBetween(from, to, '\n', ' ');
+  const words = view.state.doc.textBetween(from, to, '\n', leafLabel);
   const anchor: DocAnchor = { kind: 'words', tab, range, places: [] };
   return {
     anchor,
@@ -280,13 +281,13 @@ export function composerForAnchor(anchor: DocAnchor): Composer {
     }
     case 'cell': {
       const at = rangeOfBlock(doc, anchor.cell);
-      const words = at ? at.node.textBetween(0, at.node.content.size, ' ', ' ').trim() : '';
+      const words = at ? at.node.textBetween(0, at.node.content.size, ' ', leafLabel).trim() : '';
       return { anchor, label: words ? quoteLabel(words) : 'Table cell', detail: words ? quoteDetail(words, '') : 'An empty table cell', location: anchorLocation(anchor, null), text: '', ...(words ? { quote: words } : {}) };
     }
     case 'cells': {
       const words = anchor.cells
         .map(cell => rangeOfBlock(doc, cell))
-        .map(at => (at ? at.node.textBetween(0, at.node.content.size, ' ', ' ').trim() : ''))
+        .map(at => (at ? at.node.textBetween(0, at.node.content.size, ' ', leafLabel).trim() : ''))
         .filter(Boolean)
         .join(' | ');
       const shape = { kind: 'cells' as const, n: anchor.cells.length };
@@ -300,7 +301,7 @@ export function composerForAnchor(anchor: DocAnchor): Composer {
         if (!alt && child.type.name === 'media') alt = String(child.attrs.alt ?? '');
         return !alt;
       });
-      const words = node ? node.textBetween(0, node.content.size, ' ', ' ').trim() : '';
+      const words = node ? node.textBetween(0, node.content.size, ' ', leafLabel).trim() : '';
       const kind = node?.type.name === 'table' ? 'Table' : node?.type.name === 'figure' ? 'Picture' : node?.type.name === 'embed' ? 'Chart' : node?.type.name === 'horizontalRule' ? 'Divider' : node?.type.name === 'codeBlock' ? 'Code' : 'Block';
       const label = words ? quoteLabel(words) : alt ? quoteLabel(alt) : node?.isTextblock ? 'Empty paragraph' : kind;
       return { anchor, label, ...(words ? { detail: quoteDetail(words, '') } : {}), location: anchorLocation(anchor, anchor.block), text: '' };

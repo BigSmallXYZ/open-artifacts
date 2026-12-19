@@ -52,7 +52,7 @@ import {
   walk,
 } from '@openartifactsai/docs-core';
 import { CommentStore } from '@openartifactsai/server-sdk/comments';
-import { VisualError, createVisual, decideVisuals, drawingIds, proposeVisuals, readVisual, updateVisual, visualOf } from './visuals.ts';
+import { VisualError, copyTabDrawings, createVisual, decideVisuals, drawingIds, proposeVisuals, readVisual, updateVisual, visualOf } from './visuals.ts';
 import { docBlobType } from './blobs.ts';
 import { publishedVisuals } from './export-visuals.ts';
 import { type DeletedTabInfo, DocStore, type EnumDef, FIRST_TAB_NAME, LOCKED_WORDS, MANIFEST_FILE, RESTORED_TAB_NAME, SESSIONS_FILE, StoreError, TABS_DIR, type UndeleteResult } from './store.ts';
@@ -602,7 +602,8 @@ class Runner {
       (pmDoc ? { as: 'blocks', from: { kind: 'inline', content: pmDoc } } : undefined) ??
       (typeof payload.markdown === 'string' ? { as: 'markdown', from: { kind: 'inline', content: payload.markdown }, ...(isRecord(payload.blocks) ? { blocks: payload.blocks } : {}) } : undefined);
     const replace = { op: 'replace', target: { kind: 'blocks', ids: [only.id] }, force: true, with: source, ...(payload.ids !== undefined ? { ids: payload.ids } : {}) };
-    const ack = isRecord(source) ? this.write(tabId, [replace], undefined) : { rev: doc.rev };
+    const from = pmDoc && typeof payload.copyDrawingsFrom === 'string' ? this.tabId(payload.copyDrawingsFrom) : undefined;
+    const ack = isRecord(source) ? this.write(tabId, [replace], undefined, from ? { copyFrom: from } : undefined) : { rev: doc.rev };
     return { minted: this.store.tab(tabId).node, ...ack };
   }
 
@@ -847,7 +848,8 @@ class Runner {
   }
 
   /** Applies ops to a tab as an agent write; the ack shows what each op wrote. */
-  write(tabId: string, ops: unknown[], ifRev: unknown, suggest?: { id: string; info: SuggestionInfo }): Json {
+  write(tabId: string, ops: unknown[], ifRev: unknown, mode?: { id: string; info: SuggestionInfo } | { copyFrom: string }): Json {
+    const suggest = mode && 'id' in mode ? mode : undefined;
     const doc = this.store.doc(tabId);
     const keys: Record<string, string> = {};
     let result;
@@ -865,9 +867,17 @@ class Runner {
       if (error instanceof MarkdownError) throw new CallRefusal(error.code, error.message);
       throw error;
     }
-    let proposed: string[] = [];
+    const visualChanges: Json = {};
     if (result.changed) {
-      if (suggest && this.drawings.size) proposed = proposeVisuals(this.store, tabId, result.doc.blocks, suggest.id, this.drawings);
+      if (mode && 'copyFrom' in mode) {
+        const copy = copyTabDrawings(this.store, mode.copyFrom, tabId, result.doc.blocks, this.mayLock);
+        if (copy.copied) this.changedProject = true;
+        if (copy.linked) visualChanges.linkedDrawings = copy.linked;
+      }
+      if (suggest && this.drawings.size) {
+        const proposed = proposeVisuals(this.store, tabId, result.doc.blocks, suggest.id, this.drawings);
+        if (proposed.length) visualChanges.widgets = proposed.map(id => ({ id, renderChecked: false, renderWhy: 'proposal' }));
+      }
       if (decideVisuals(this.store.manifest.visuals, tabId, result.results, result.doc.blocks)) this.changedProject = true;
       this.store.putDoc(tabId, result.doc, this.writer);
       this.changedTabs.add(tabId);
@@ -878,7 +888,7 @@ class Runner {
       session: this.session.sess,
       xml: result.results.map((op, index) => writtenXml(result.doc, op.minted, index)).join('\n'),
       ...(Object.keys(keys).length ? { keys } : {}),
-      ...(proposed.length ? { widgets: proposed.map(id => ({ id, renderChecked: false, renderWhy: 'proposal' })) } : {}),
+      ...visualChanges,
       ...(result.notices.length ? { notices: result.notices } : {}),
       ...(decided ? { decided } : {}),
       ...(result.changed ? {} : { noop: true }),

@@ -6,14 +6,14 @@ import { Plugin, TextSelection } from 'prosemirror-state';
 import { isSyncedTransaction } from '../editor/binding.ts';
 import { MADE_HERE } from '../editor/outside-changes.ts';
 import { schema } from '../editor/schema.ts';
-import { useSuggestMode } from './mode.ts';
+import { suggestingNow } from './mode.ts';
 import { lettersPut } from './typed-near.ts';
 
 export function struckTypingPlugin(): Plugin {
   return new Plugin({
     props: {
       handleTextInput(view, from, to, text) {
-        if (useSuggestMode.getState().suggesting) return false;
+        if (suggestingNow()) return false;
         const struck = schema.marks.suggestDel;
         const marks = view.state.storedMarks ?? view.state.doc.resolve(from).marks();
         if (!struck.isInSet(marks)) return false;
@@ -23,7 +23,7 @@ export function struckTypingPlugin(): Plugin {
       },
     },
     appendTransaction(transactions, _before, state) {
-      if (useSuggestMode.getState().suggesting) return null;
+      if (suggestingNow()) return null;
       const struck = schema.marks.suggestDel;
       const runs: Array<{ start: number; end: number }> = [];
       transactions.forEach((tr, index) => {

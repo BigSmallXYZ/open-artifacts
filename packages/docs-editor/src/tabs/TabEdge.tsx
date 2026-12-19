@@ -91,7 +91,7 @@ export function TabEdge({ rows, held, open, setOpen, children }: Props): ReactNo
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (card.current?.contains(document.activeElement)) {
         event.preventDefault();
-        document.querySelector<HTMLElement>('[data-testid="tabs-trigger"]')?.focus({ preventScroll: true });
+        document.querySelector<HTMLElement>('[data-testid="tab-rail-trigger"]')?.focus({ preventScroll: true });
       }
       setOpen(false);
     };
