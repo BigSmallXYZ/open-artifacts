@@ -34,7 +34,12 @@
  *   (`shell_hello`, to that origin only), and hears nothing from it;
  * - **embed**, with a page artifact that shows this Shell inside one of its elements (`open_artifacts_embed=1`, framed,
  *   no view ticket): its `embed_input` goes on to the page frame, and the page frame's `embed_size` and `embed_emit`
- *   back to its origin (`embed-relay.ts`). The page's offer of a board port goes nowhere then.
+ *   back to its origin (`embed-relay.ts`). The page's offer of a board port goes nowhere then. A site's Shell opens it
+ *   only to a parent on its own origin (the site's Shell that draws it over a page), greets it there, and takes from
+ *   its `host_hello` the theme alone;
+ * - **embed overlays**, on a site: the page frame's inner shell names the artifacts its page shows in its elements
+ *   (`embed_frame`, `embed_place`, `embed_drop`), and the Shell frames their Shells over the page itself, speaking the
+ *   embed protocol with each on its own origin and passing what they say back as `embed_event` (`embed-overlay.ts`).
  *
  * The page and the host may be older than the rename (a type server on an older SDK, a host page on an older
  * `harness-kit`): what goes to them carries the envelope under both keys, and what comes with `openArtifact` only is
@@ -58,11 +63,12 @@ import type {
   ChromeExportItem,
   ChromeExportState,
   ChromeRenameState,
+  HostTheme,
   PageToShell,
   ShellToHost,
   ShellToPage,
 } from '@openartifactsai/protocol';
-import { CHROME_DRAWS, CHROME_READY_TIMEOUT_MS, adoptLegacyEnvelope, isShellMessage, withLegacyEnvelope } from '@openartifactsai/protocol';
+import { CHROME_DRAWS, CHROME_READY_TIMEOUT_MS, adoptLegacyEnvelope, hostToShellOf, isShellMessage, withLegacyEnvelope } from '@openartifactsai/protocol';
 import { toast } from '@openartifactsai/ui';
 import { mayComment, roleOf } from '../lib/cloud.ts';
 import { hostsForHellos } from '../lib/host-origins.ts';
@@ -70,12 +76,15 @@ import { t } from '../lib/i18n.ts';
 import { portalTargets } from '../lib/portal.ts';
 import { call as brokerCall, setSavedFileListener, want as brokerWant, type PagePost } from './broker.ts';
 import { browserClipboard, createClipboardRelay } from './clipboard.ts';
-import { createEmbedRelay, embedChannelOpen, type EmbedRelay } from './embed-relay.ts';
+import { createEmbedOverlays } from './embed-overlay.ts';
+import { createOverlayView } from './embed-overlay-view.ts';
+import { createEmbedRelay, embedChannelOpen, parentOnOwnOrigin, type EmbedRelay } from './embed-relay.ts';
 import {
   FRAME_READY_FALLBACK_MS, RENAME_TIMEOUT_MS, actionOf, browserAddress, exportRequestId, frameDeniedReason,
   hostOf, hostVerdict, inlineView, normalizeReport, readyOnLoad, renameAnswer, sheetPageFragment, showsComments,
   savedMessage, shownTitle, toHostMessage, unansweredRename, type ExportEntry, type HostInfo,
 } from './model.ts';
+import { pageBehindDialog } from './page-inert.ts';
 import { acceptsAnchor, gotoCommand, placeOf } from './place.ts';
 import { onSamplePermission } from './sample-permission.ts';
 import { onSampleCall } from './site-sample.ts';
@@ -136,6 +145,25 @@ export const embedded = window.parent !== window;
 let viaView = false;
 /** The embed channel, while it is open (`embed-relay.ts`). */
 let embedRelay: EmbedRelay | null = null;
+/**
+ * A site's Shell shown as an embed: the theme of the Shell that draws it (its `host_hello`). That Shell is no host: it
+ * gives a look and the input, nothing more.
+ */
+let embedTheme: HostTheme | null = null;
+/** The layer the embeds are drawn in, while mounted (on a site). */
+let embedLayer: HTMLElement | null = null;
+
+/** On a site: the artifacts the page shows in its elements, drawn over the page frame (`embed-overlay.ts`). */
+const overlays = createEmbedOverlays({
+  origin: location.origin,
+  ownId: () => useShell.getState().boot?.id ?? null,
+  nested: () => embedRelay !== null,
+  toPage: (message) => toPage(message),
+  active: () => {
+    const state = useShell.getState();
+    return state.pageReady && !pageBehindDialog(state);
+  },
+});
 
 function clearReadyTimers(): void {
   clearTimeout(readyTimer);
@@ -147,6 +175,8 @@ function clearReadyTimers(): void {
 function beginNavigation(cover = true): void {
   clearReadyTimers();
   resetTranslation();
+  // The embeds were the old document's.
+  overlays.dropAll();
   hasReport = loaded = shown = leaving = false;
   if (cover) useShell.getState().setFrameLoading();
   else useShell.getState().setReport({});
@@ -173,7 +203,27 @@ export function attachFrame(element: HTMLIFrameElement | null, origin: string): 
   frame = element;
   pageOrigin = origin;
   if (element) beginNavigation();
-  else resetTranslation();
+  else {
+    resetTranslation();
+    overlays.dropAll();
+  }
+}
+
+/**
+ * Registers the layer over the page frame that a site's Shell draws embeds in (`Stage.tsx`), or `null` when it
+ * unmounts: every embed goes with it.
+ */
+export function attachEmbedLayer(element: HTMLElement | null): void {
+  if (element === embedLayer) return;
+  embedLayer = element;
+  overlays.setView(element
+    ? createOverlayView({
+        layer: element,
+        contentFrame: () => frame,
+        onScroll: (key, dx, dy) => overlays.scrolled(key, dx, dy),
+        onResize: () => overlays.relayout(),
+      })
+    : null);
 }
 
 /**
@@ -209,7 +259,7 @@ function sendChromeHello(): void {
   const boot = useShell.getState().boot;
   const standaloneDesign = boot?.type === 'design' && boot.typeServer;
   const host = useShell.getState().host;
-  const theme = host?.theme;
+  const theme = host?.theme ?? embedTheme;
   const sidebar = host?.sidebar ?? null;
   toPage({
     openArtifacts: 'chrome_hello',
@@ -585,6 +635,13 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
       // An embedded page's height and messages, for the page that embeds it (nothing outside an embed).
       embedRelay?.fromPage(message);
       break;
+    case 'embed_frame':
+    case 'embed_place':
+    case 'embed_drop':
+      // On a site, an artifact the page shows in one of its elements, which the Shell draws over it; never what a
+      // document the Shell is reloading away from says as it goes (its embeds went with it).
+      if (store.boot?.cloud && !leaving) overlays.fromPage(message);
+      break;
     case 'chrome_exports': {
       const done = exportsWaiting.get(message.id);
       exportsWaiting.delete(message.id);
@@ -624,6 +681,24 @@ function relayBoardPort(event: MessageEvent): boolean {
   return true;
 }
 
+/**
+ * A site's Shell shown as an embed hears the site's Shell that draws it: the page's input (`embed_input`, on to the
+ * page frame) and that Shell's theme (`host_hello`: the root and the page follow it, as a host's). It is no host: no
+ * `shell_ready`, nothing of the host protocol.
+ */
+function fromEmbeddingShell(message: { openArtifacts: string }, origin: string): void {
+  if (message.openArtifacts === 'embed_input') {
+    embedRelay?.input(message, origin);
+    return;
+  }
+  const hello = hostToShellOf(message);
+  if (hello?.openArtifacts !== 'host_hello' || !hello.theme) return;
+  const changed = hello.theme.scheme !== embedTheme?.scheme || hello.theme.accent !== embedTheme?.accent;
+  embedTheme = hello.theme;
+  pinHostTheme(document.documentElement, hello.theme);
+  if (changed) sendChromeHello();
+}
+
 function onMessage(event: MessageEvent): void {
   if (relayBoardPort(event)) return;
   const message: unknown = adoptLegacyEnvelope(event.data);
@@ -632,8 +707,15 @@ function onMessage(event: MessageEvent): void {
     if (event.origin === pageOrigin) onPageMessage(message as PageToShell, event);
     return;
   }
-  // A trusted portal can display a site artifact and hears which one (`tellPortal`). It is never a host adapter.
-  if (event.source !== window.parent || !embedded || viaView || useShell.getState().boot?.cloud) return;
+  // The Shell of an artifact the page shows, drawn over it (on a site): heard only on this origin.
+  if (overlays.fromOverlay(event.source, event.origin, message)) return;
+  if (event.source !== window.parent || !embedded || viaView) return;
+  if (useShell.getState().boot?.cloud) {
+    // A trusted portal can display a site artifact and hears which one (`tellPortal`). It is never a host adapter.
+    // Only the site's own Shell that shows this one as an embed is heard, and only for the input and its theme.
+    if (embedRelay && event.origin === location.origin) fromEmbeddingShell(message, event.origin);
+    return;
+  }
   if (message.openArtifacts === 'embed_input') {
     embedRelay?.input(message, event.origin);
     return;
@@ -678,7 +760,9 @@ function onViewCommand(message: unknown): void {
  */
 function onBlur(): void {
   setTimeout(() => {
-    if (frame && document.activeElement === frame) useShell.getState().closePopups();
+    const active = document.activeElement;
+    // Also a press in an embed drawn over the page (on a site).
+    if ((frame && active === frame) || (active instanceof HTMLIFrameElement && embedLayer?.contains(active))) useShell.getState().closePopups();
   });
 }
 
@@ -735,14 +819,21 @@ export function startBridge(): () => void {
   // daemon. A local Shell without a view channel greets its parent when framed. Site artifacts use neither channel.
   const stopView = boot && hello ? startViewChannel(boot.id, { onCommand: onViewCommand, onOpen: () => viewSend(hello) }) : null;
   viaView = stopView !== null;
-  // Open before the hello goes: the embedding page answers it with its input.
-  embedRelay = embedChannelOpen(location.href, embedded, viaView, !!boot?.cloud)
+  // Open before the hello goes: the embedding page answers it with its input. A site's Shell opens it only to the
+  // site's own Shell (the parent on this origin) that draws it over a page.
+  const cloud = !!boot?.cloud;
+  embedRelay = embedChannelOpen(location.href, embedded, viaView, cloud, cloud && embedded && parentOnOwnOrigin(window))
     ? createEmbedRelay({
         toParent: (message, origin) => window.parent.postMessage(withLegacyEnvelope(message), origin),
         toPage,
       })
     : null;
   if (embedded && hello && !viaView) window.parent.postMessage(withLegacyEnvelope(hello), '*');
+  // A site's embed greets that Shell, on this origin only (never `*`): it answers with the theme and the input.
+  if (boot?.cloud && embedRelay) {
+    const greeting: ShellToHost = { openArtifacts: 'shell_hello', version: boot.version, protocol: HOST_PROTOCOL, artifact: boot.url, id: boot.id, title: boot.title, type: boot.type };
+    window.parent.postMessage(withLegacyEnvelope(greeting), location.origin);
+  }
   const stopPortal = tellPortal();
   // Exports the page's server saved: the declared host hears where.
   setSavedFileListener((path) => void toHost({ openArtifacts: 'saved_file', path }));
@@ -753,13 +844,20 @@ export function startBridge(): () => void {
   const stopSaved = useShell.subscribe((state, previous) => {
     if (state.report.saved !== previous.report.saved || state.report.leaveLosesWork !== previous.report.leaveLosesWork) tellSaved();
   });
+  // An embed drawn over the page settles anew once the page shows, and once a dialog of the Shell's leaves it.
+  const stopActive = useShell.subscribe((state, previous) => {
+    if (state.pageReady !== previous.pageReady || pageBehindDialog(state) !== pageBehindDialog(previous)) overlays.relayout();
+  });
   return () => {
     stopSaved();
+    stopActive();
     stopProbing();
     stopPortal();
     stopView?.();
     viaView = false;
     embedRelay = null;
+    embedTheme = null;
+    overlays.dropAll();
     setSavedFileListener(null);
     window.removeEventListener('hashchange', followPage);
     window.removeEventListener('message', onMessage);

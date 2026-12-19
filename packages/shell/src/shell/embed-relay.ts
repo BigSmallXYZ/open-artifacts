@@ -3,6 +3,8 @@
  * `open_artifacts_embed=1` (`SHELL_PARAMS.embed`). The page that embeds it gives the artifact its input
  * (`embed_input`), which goes on to the page frame now and after each of its loads; the page frame's height
  * (`embed_size`) and messages (`embed_emit`) go back to that page's origin, held until an `embed_input` named it.
+ * On a site the page cannot frame the Shell: the site's own Shell frames it over the page instead, and is the parent
+ * this channel speaks to (on the Shell's own origin only, see {@link embedChannelOpen}).
  * Pure (the windows are `send`).
  */
 
@@ -12,12 +14,36 @@ import { SHELL_PARAMS, hostToShellOf, pageEmbedOf, type ShellToHost, type ShellT
 export const MAX_HELD_EMITS = 32;
 
 /**
- * Whether the embed channel is open: the Shell is framed, its address has `open_artifacts_embed=1`, it holds no view
- * ticket (its host is then the adapter, not the parent frame), and it shows an artifact of this computer (a site's
- * artifact speaks to no parent).
+ * Whether the embed channel is open: the Shell is framed, its address has `open_artifacts_embed=1`, and it holds no
+ * view ticket (its host is then the adapter, not the parent frame). A Shell of this computer speaks to the page that
+ * frames it. A site's Shell speaks only to a parent on its own origin (`parentOwnOrigin`): the site's Shell that draws
+ * it over a page (`embed-overlay.ts`); any other parent hears nothing.
  */
-export function embedChannelOpen(shellHref: string, framed: boolean, viaView: boolean, cloud: boolean): boolean {
-  return framed && !viaView && !cloud && new URL(shellHref).searchParams.get(SHELL_PARAMS.embed) === '1';
+export function embedChannelOpen(shellHref: string, framed: boolean, viaView: boolean, cloud: boolean, parentOwnOrigin = false): boolean {
+  if (!framed || viaView || new URL(shellHref).searchParams.get(SHELL_PARAMS.embed) !== '1') return false;
+  return !cloud || parentOwnOrigin;
+}
+
+/** The parts of a window {@link parentOnOwnOrigin} reads. */
+export interface ParentCheckWindow {
+  location: { origin: string; ancestorOrigins?: { readonly [index: number]: string } };
+  parent: unknown;
+}
+
+/**
+ * Whether this window's parent is a document of its own origin. The browser's `ancestorOrigins` says so when it names
+ * the parent; where it is missing, or names `null` (a frame with `referrerpolicy="no-referrer"` hides its parent's
+ * origin there), only a same-origin parent's address can be read, and reading any other throws.
+ */
+export function parentOnOwnOrigin(win: ParentCheckWindow): boolean {
+  if (win.parent === win || !win.parent) return false;
+  const origin = win.location.origin;
+  if (win.location.ancestorOrigins?.[0] === origin) return true;
+  try {
+    return new URL((win.parent as { location: { href: string } }).location.href).origin === origin;
+  } catch {
+    return false;
+  }
 }
 
 /** Where the relay sends. */

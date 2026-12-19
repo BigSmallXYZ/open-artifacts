@@ -47,17 +47,26 @@ test('a portal can frame just the artifact the visitor may open, with their exis
     }
   }
 
+  // Asked for as an embed (another artifact's Shell draws it over its page): the site's own pages too, and the portals,
+  // since the Shell that draws it may itself be in one. Any other value of the parameter changes nothing.
+  const embed = `${path}?toolbar=0&ask=0&open_artifacts_embed=1`;
+  policy(await app.fetch(embed, { cookie: owner.cookie, headers }), 200, `'self' ${portal} ${second}`);
+  policy(await app.fetch(`${path}?open_artifacts_embed=true`, { cookie: owner.cookie, headers }), 200, `${portal} ${second}`);
+
   const { cookie } = await app.person('Invited');
   const { token } = await app.catalog.createLink(board.id, 'viewer');
   policy(await app.fetch(`/s/${token}`, { cookie, headers }), 200);
   policy(await app.fetch(path, { cookie, headers }), 403);
+  policy(await app.fetch(embed, { cookie, headers }), 403);
   policy(await app.fetch(path, { headers }), 303);
+  policy(await app.fetch(embed, { headers }), 303);
   policy(await app.fetch('/auth/sign-in', { headers }), 200);
   policy(await app.fetch('/', { cookie: owner.cookie, headers }), 200);
   policy(await app.fetch('/api/open-artifacts.artifacts.update', { cookie: owner.cookie, origin: portal, body: { id: board.id, title: 'Other' } }), 403);
   await app.catalog.trashArtifact(board.id);
   app.events.emit('access-changed', { id: board.id });
   policy(await app.fetch(path, { cookie: owner.cookie, headers }), 404);
+  policy(await app.fetch(embed, { cookie: owner.cookie, headers }), 404);
 });
 
 describe('app origin rules', () => {
@@ -151,7 +160,8 @@ describe('app origin rules', () => {
     assert.ok(!csp.includes('unsafe-eval'));
     assert.ok(!/script-src[^;]*unsafe-inline/.test(csp));
     const content = `http://${board.id.replace('_', '-')}.content.localhost:4900`;
-    assert.ok(csp.includes(`frame-src ${content};`), csp);
+    // Its own origin too: an artifact its page embeds shows as that artifact's Shell, drawn over the page.
+    assert.ok(csp.includes(`frame-src ${content} 'self';`), csp);
     assert.ok(csp.includes(`connect-src 'self' ${content} ws://${board.id.replace('_', '-')}.content.localhost:4900 https: http:;`), csp);
     assert.ok(csp.includes("base-uri 'none'"));
     assert.ok(csp.includes("object-src 'none'"));
@@ -159,6 +169,28 @@ describe('app origin rules', () => {
     const home = await app.fetch('/', { cookie: ada.cookie });
     assert.match(home.headers.get('content-security-policy') ?? '', /frame-src 'none'/);
     assert.equal(home.headers.get('cache-control'), 'no-store');
+  });
+
+  it("an artifact's own Shell asked for as an embed may be framed by the site's own pages; no other answer may", async () => {
+    const ancestors = (response: Response): string[] => (response.headers.get('content-security-policy') ?? '').split('; ').filter((s) => s.startsWith('frame-ancestors '));
+    const embed = `/a/${board.id}?toolbar=0&ask=0&open_artifacts_embed=1&open_artifacts_card=read`;
+    for (const who of [ada, eve]) {
+      const shell = await app.fetch(embed, { cookie: who.cookie });
+      assert.equal(shell.status, 200);
+      assert.deepEqual(ancestors(shell), ["frame-ancestors 'self'"]);
+      assert.equal(shell.headers.get('x-frame-options'), 'DENY', 'kept for a browser without frame-ancestors');
+    }
+    assert.deepEqual(ancestors(await app.fetch(`/a/${board.id}`, { cookie: ada.cookie })), ["frame-ancestors 'none'"]);
+    // No access, not signed in, the home page: the same as without the parameter.
+    const refused = await app.fetch(embed, { cookie: sam.cookie });
+    assert.equal(refused.status, 403);
+    assert.deepEqual(ancestors(refused), ["frame-ancestors 'none'"]);
+    const anonymous = await app.fetch(embed);
+    assert.equal(anonymous.status, 303);
+    assert.equal(anonymous.headers.get('content-security-policy'), PLAIN_CSP);
+    const home = await app.fetch('/?open_artifacts_embed=1', { cookie: ada.cookie });
+    assert.deepEqual(ancestors(home), ["frame-ancestors 'none'"]);
+    assert.match(home.headers.get('content-security-policy') ?? '', /frame-src 'none'/);
   });
 
   it('a boot value cannot end its script', () => {

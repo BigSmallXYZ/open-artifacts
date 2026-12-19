@@ -7,6 +7,7 @@
  * - `page-token.ts`: signed page tokens and content host names.
  * - `page-host.ts`: a page artifact's page hosts (`<idlabel>--<opaque>`), for both sites' frame engines.
  * - `frame-people.ts`: a page's named members and the recovery of a missing page host index entry.
+ * - `page-embeds.ts`: the artifact a page's `embed` link names, as its viewer may open it (both sites' frame engines).
  * - `config.ts`: the configuration from environment variables.
  * - `catalog/`: the schema, its migrations and the `Catalog` over a `SqlDriver`.
  * - `authz/`: a principal's role on an artifact (`roles.ts`) and its live lookup (`access.ts`).
@@ -27,6 +28,7 @@ export * from './crypto.ts';
 export * from './page-token.ts';
 export * from './page-host.ts';
 export * from './frame-people.ts';
+export * from './page-embeds.ts';
 export * from './config.ts';
 export * from './catalog/schema.ts';
 export * from './catalog/catalog.ts';

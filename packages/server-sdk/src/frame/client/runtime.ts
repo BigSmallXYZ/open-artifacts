@@ -28,7 +28,7 @@ import type {
   FrameCollectionRef, FrameDatabase, FrameDbError, FrameDbValue, FrameDocument, FrameDocumentChange,
   FrameDocRef, FrameDocSnapshot, FrameLease, FrameQuery, FrameQuerySnapshot, FrameSnapshotListener, FrameWhereOp,
 } from '../page-db.ts';
-import type { FrameBoot, Peer } from '../wire.ts';
+import type { FrameBoot, FrameEmbedToShell, Peer } from '../wire.ts';
 import type {
   FramePageRuntime, PageCapabilities, PageEmbed, PageEmbedState, PageEmbedStatus, PageEmbedView, PageHot, PageHotHandoff,
   PageHotOrigin, PageHotRestart, PageHotUpdate, PageNamespace,
@@ -286,6 +286,7 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     }
     if (d.__frame_room_ev === true) return onRoomEvent(d);
     if (d.__frame_embed_input === true) return onEmbedInput(d.input);
+    if (d.__frame_embed_event === true) return onOverlayEvent(d);
     if (d.__frame_hot_capture === true) return onHotCapture(d);
     if (d.__frame_hot_update === true) return onHotUpdate(d);
     if (d.__open_artifacts_comments === true) onCommentsEvent(d);
@@ -1717,12 +1718,15 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
   });
 
   // ---- embed: another artifact live in an element, and this page live in another's ------------------------------------
-  // The embedding side: the inner shell turns a link into the outer Shell's address for the artifact, and this script
-  // frames that address in a closed shadow root on the page's element, with a footer, and speaks the host protocol with
-  // the framed Shell (`shell_hello` in; `host_hello` and `embed_input` out; `embed_size` and `embed_emit` in). The
-  // embedded side: the inner shell gives the input (`__frame_init.embed`, then `__frame_embed_input`), and this script
-  // reports the page's height and passes on what it emits. Nothing starts until a page renders an embed or init says
-  // this page is embedded.
+  // The embedding side, on this computer: the inner shell turns a link into the outer Shell's address for the artifact,
+  // and this script frames that address in a closed shadow root on the page's element, with a footer, and speaks the
+  // host protocol with the framed Shell (`shell_hello` in; `host_hello` and `embed_input` out; `embed_size` and
+  // `embed_emit` in). On a site the page cannot frame the site's Shell: the inner shell answers a key, this script draws
+  // an empty placeholder of the same size in the shadow root, and the outer Shell draws the artifact over it. This
+  // script tells the inner shell what to draw (`__frame_embed_show`) and where the placeholder is, every frame it moves
+  // (`__frame_embed_place`), and hears the Shell's news of it (`__frame_embed_event`). The embedded side: the inner shell
+  // gives the input (`__frame_init.embed`, then `__frame_embed_input`), and this script reports the page's height and
+  // passes on what it emits. Nothing starts until a page renders an embed or init says this page is embedded.
 
   /** The protocol's MAX_EMBED_INPUT_BYTES, MAX_EMBED_EMIT_BYTES and MAX_EMBED_HEIGHT (a test holds them equal). */
   const EMBED_INPUT_MAX = 262_144;
@@ -1735,13 +1739,16 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
   const EMBED_HEIGHT = 480;
   const EMBED_HEIGHT_MIN = 40;
   const EMBED_HEIGHT_MAX = 20_000;
+  /** The protocol's EMBED_KEY (a site's key for an embed the Shell draws) and MAX_EMBED_RECT (px). */
+  const EMBED_KEY = /^[A-Za-z0-9_-]{8,64}$/;
+  const EMBED_RECT_MAX = 1_000_000;
   const EMBED_KINDS: Record<string, string> = {
     page: 'Page', data: 'Dashboard', docs: 'Doc', sheets: 'Sheet', slides: 'Deck', design: 'Design',
     'design-system': 'Design system', whiteboard: 'Board', motion: 'Film',
   };
   /** The line above the element's own children when an embed is blocked. */
   const EMBED_NOTICES: Record<string, string> = {
-    not_found: 'The artifact to show here was not found on this computer.',
+    not_found: 'The artifact to show here was not found.',
     self: 'A page cannot show itself here.',
     nested: 'A page shown inside another cannot show an artifact itself.',
     too_many: `This page already shows ${EMBED_MAX} artifacts, the most it can.`,
@@ -1778,6 +1785,9 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
 .open:hover { background: var(--hover); }
 .open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .notice { margin: 0 0 8px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.box[data-overlay] { border-color: transparent; background: transparent; min-width: 160px; min-height: 120px; }
+.spacer { display: block; flex: 1 1 auto; min-height: 0; width: 100%; }
+.foot-space { flex: none; height: 44px; }
 `;
 
   const embedFail = (message: string): Error & { code: string } => frameError('invalid_argument', message, null, 'EmbedError');
@@ -1914,7 +1924,14 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
     shown: EmbedCall | null;
     target: EmbedTarget | null;
     frame: HTMLIFrameElement | null;
+    /** The frame's box with its footer; on a site, the placeholder the Shell draws the artifact over. */
     box: HTMLElement | null;
+    /** On a site: the inner shell's key for the embed the Shell draws, and the placeholder's stand-in for the frame. */
+    key: string | null;
+    spacer: HTMLElement | null;
+    /** On a site: the show (scheme and input) and the place last sent for the key, as text, so only a change goes. */
+    sentShow: string;
+    sentPlace: string;
     scheme: 'light' | 'dark';
     /** The height the embedded page reported, px; null: none. */
     height: number | null;
@@ -1931,6 +1948,10 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
   /** The embeds that show a frame: the only windows this page hears embed messages from. */
   const embedFrames = new Set<Embed>();
   let embedListening = false;
+  /** On a site, the embeds the Shell draws over this page, by key: the only ones its events reach. */
+  const overlayEmbeds = new Map<string, Embed>();
+  /** The animation frame that places them next (0: none asked). */
+  let placing = 0;
 
   const isPlain = (value: unknown): value is Record<string, unknown> => isRecord(value) && !Array.isArray(value);
 
@@ -1985,6 +2006,10 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
       open,
     };
   }
+
+  /** On a site, the inner shell's answer: the key of an embed the Shell draws over the page; null when it is not one. */
+  const overlayKeyOf = (answer: unknown): string | null =>
+    isPlain(answer) && typeof answer.overlay === 'string' && EMBED_KEY.test(answer.overlay) ? answer.overlay : null;
 
   const kindOf = (type: string): string => (Object.hasOwn(EMBED_KINDS, type) ? EMBED_KINDS[type]! : 'Artifact');
 
@@ -2106,6 +2131,180 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
     }
   }
 
+  /**
+   * On a site: an empty box the size the framed one would have (its border, the frame's height, the footer's), at
+   * least 160 by 120 px, for the Shell to draw the artifact over; and the first show for the key.
+   */
+  function drawPlaceholder(e: Embed, key: string): void {
+    const box = embedNode('div', 'box');
+    box.setAttribute('data-overlay', '');
+    box.setAttribute('data-scheme', e.scheme);
+    const spacer = embedNode('div', 'spacer');
+    spacer.style.height = `${frameHeight(e.height)}px`;
+    box.append(spacer, embedNode('div', 'foot-space'));
+    e.root!.replaceChildren(embedNode('style', undefined, EMBED_CSS), box);
+    e.box = box;
+    e.spacer = spacer;
+    e.key = key;
+    overlayEmbeds.set(key, e);
+    showOverlay(e);
+    if (!placing) placing = requestAnimationFrame(placeOverlays);
+  }
+
+  const toInner = (message: FrameEmbedToShell): void => post(message);
+
+  /** What the Shell draws the key with: the scheme and the input, sent when either changed. */
+  function showOverlay(e: Embed): void {
+    if (!e.key || !e.shown) return;
+    const text = `${e.scheme}\n${e.shown.inputText}`;
+    if (text === e.sentShow) return;
+    e.sentShow = text;
+    toInner({ __frame_embed_show: true, key: e.key, scheme: e.scheme, input: e.shown.input });
+  }
+
+  /** On a site: the Shell stops drawing the embed, and its key is forgotten. Its placeholder stays until redrawn. */
+  function dropOverlay(e: Embed): void {
+    if (!e.key) return;
+    stopHelloWait(e);
+    if (overlayEmbeds.get(e.key) === e) overlayEmbeds.delete(e.key);
+    toInner({ __frame_embed_drop: true, key: e.key });
+    e.key = null;
+    e.sentShow = '';
+    e.sentPlace = '';
+  }
+
+  /** A length as sent: to a quarter pixel (so a change below that is none), within what the protocol carries. */
+  const quarter = (v: number): number => Math.max(-EMBED_RECT_MAX, Math.min(EMBED_RECT_MAX, Math.round(v * 4) / 4));
+
+  /** The flat tree's parent: a slot an element is shown in, else its parent, else the host of its shadow root. */
+  function flatParent(node: Element): Element | null {
+    if (node.assignedSlot) return node.assignedSlot;
+    if (node.parentElement) return node.parentElement;
+    const root = node.parentNode as (ParentNode & { host?: Element }) | null;
+    return root && root.host ? root.host : null;
+  }
+
+  /**
+   * Whether an element's own overflow can clip what is in it: not the root's (that is the viewport's), nor the body's
+   * when it went to the viewport (the root's overflow is `visible`).
+   */
+  function boxesOwnOverflow(node: Element): boolean {
+    if (node === document.documentElement) return false;
+    return node !== document.body || getComputedStyle(document.documentElement).overflow !== 'visible';
+  }
+
+  /** The viewport, less its scroll bars (a page in quirks mode measures its root otherwise). */
+  function viewportSize(): [number, number] {
+    const root = document.documentElement;
+    return document.compatMode === 'CSS1Compat' && root ? [root.clientWidth, root.clientHeight] : [innerWidth, innerHeight];
+  }
+
+  /**
+   * The part of the placeholder that shows: its box within every ancestor that clips its overflow (their padding boxes,
+   * up through shadow roots, until a fixed box, which they do not clip) and within the viewport; null when none does.
+   */
+  function shownPart(box: HTMLElement, r: DOMRect): { x: number; y: number; width: number; height: number } | null {
+    if (typeof box.checkVisibility === 'function' && !box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return null;
+    let left = r.left;
+    let top = r.top;
+    let right = r.right;
+    let bottom = r.bottom;
+    for (let node = flatParent(box); node && node !== document.documentElement; node = flatParent(node)) {
+      const style = getComputedStyle(node);
+      const clipsX = style.overflowX !== 'visible';
+      const clipsY = style.overflowY !== 'visible';
+      if ((clipsX || clipsY) && boxesOwnOverflow(node)) {
+        const at = node.getBoundingClientRect();
+        const x = at.left + node.clientLeft;
+        const y = at.top + node.clientTop;
+        if (clipsX) {
+          left = Math.max(left, x);
+          right = Math.min(right, x + node.clientWidth);
+        }
+        if (clipsY) {
+          top = Math.max(top, y);
+          bottom = Math.min(bottom, y + node.clientHeight);
+        }
+      }
+      if (style.position === 'fixed') break;
+    }
+    const [width, height] = viewportSize();
+    left = Math.max(left, 0);
+    top = Math.max(top, 0);
+    right = Math.min(right, width);
+    bottom = Math.min(bottom, height);
+    if (right - left <= 0 || bottom - top <= 0) return null;
+    return { x: quarter(left), y: quarter(top), width: quarter(right - left), height: quarter(bottom - top) };
+  }
+
+  /**
+   * Each frame while the Shell draws embeds over this page: where each placeholder is, the part of it that shows, and
+   * whether the page is in comment mode (the embed then takes no pointer), sent when any of it changed.
+   */
+  function placeOverlays(): void {
+    placing = 0;
+    if (!overlayEmbeds.size) return;
+    for (const e of overlayEmbeds.values()) {
+      if (!e.box || !e.key) continue;
+      const r = e.box.getBoundingClientRect();
+      const rect = { x: quarter(r.left), y: quarter(r.top), width: quarter(r.width), height: quarter(r.height) };
+      const clip = shownPart(e.box, r);
+      const inert = commentsMode;
+      const text = JSON.stringify([rect, clip, inert]);
+      if (text === e.sentPlace) continue;
+      e.sentPlace = text;
+      toInner({ __frame_embed_place: true, key: e.key, rect, clip, inert });
+    }
+    placing = requestAnimationFrame(placeOverlays);
+  }
+
+  /** Whether `node` can scroll further by `d` along one axis. */
+  const scrollsOn = (overflow: string, size: number, client: number, at: number, d: number): boolean =>
+    d !== 0 && /^(auto|scroll|overlay)$/.test(overflow) && size > client && (d > 0 ? at + client < size - 0.5 : at > 0);
+
+  /**
+   * A wheel or touch scroll over an embed the Shell draws goes to the Shell, not to this page: the page scrolls by it
+   * here, in the element's nearest ancestor that can scroll that way, else the document.
+   */
+  function scrollFor(e: Embed, dx: number, dy: number): void {
+    let target: Element | null = null;
+    for (let node = e.el; node && node !== document.documentElement; node = flatParent(node)) {
+      if (!boxesOwnOverflow(node)) continue;
+      const style = getComputedStyle(node);
+      if (scrollsOn(style.overflowY, node.scrollHeight, node.clientHeight, node.scrollTop, dy) || scrollsOn(style.overflowX, node.scrollWidth, node.clientWidth, node.scrollLeft, dx)) {
+        target = node;
+        break;
+      }
+    }
+    target ??= document.scrollingElement;
+    const by: ScrollToOptions = { left: dx, top: dy, behavior: 'instant' };
+    if (target && typeof target.scrollBy === 'function') target.scrollBy(by);
+    else window.scrollBy(by);
+  }
+
+  /** The Shell's news of an embed it draws over this page, through the inner shell. */
+  function onOverlayEvent(d: Record<string, unknown>): void {
+    const e = typeof d.key === 'string' ? overlayEmbeds.get(d.key) : undefined;
+    if (!e) return;
+    if (d.event === 'hello') {
+      // Each load of the embedded Shell says hello; the Shell gives it the theme and the input itself.
+      stopHelloWait(e);
+      setStatus(e, 'live');
+    } else if (d.event === 'size') {
+      if (d.height !== null && (typeof d.height !== 'number' || !Number.isFinite(d.height))) return;
+      e.height = d.height;
+      if (e.spacer) e.spacer.style.height = `${frameHeight(e.height)}px`;
+    } else if (d.event === 'emit') {
+      const text = jsonText(d.data, Infinity);
+      if (text === null) return;
+      for (const fn of [...e.messageFns]) if (e.messageFns.has(fn)) hear('onMessage', fn, JSON.parse(text) as Json);
+    } else if (d.event === 'refused') {
+      settle(e, 'blocked', typeof d.reason === 'string' && d.reason ? d.reason : 'upstream_error');
+    } else if (d.event === 'scroll') {
+      if (typeof d.dx === 'number' && typeof d.dy === 'number' && Number.isFinite(d.dx) && Number.isFinite(d.dy)) scrollFor(e, d.dx, d.dy);
+    }
+  }
+
   function stopHelloWait(e: Embed): void {
     if (e.timer) clearTimeout(e.timer);
     e.timer = null;
@@ -2113,7 +2312,10 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
     e.watch = null;
   }
 
-  /** The frame's Shell has 20 seconds to say hello, counted from when the frame comes into view (it loads lazily). */
+  /**
+   * The frame's Shell has 20 seconds to say hello, counted from when the frame (or on a site the placeholder) comes into
+   * view: it loads only then.
+   */
   function awaitHello(e: Embed): void {
     stopHelloWait(e);
     const gen = e.gen;
@@ -2123,7 +2325,8 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
         if (e.gen === gen && e.status === 'loading') settle(e, 'blocked', 'timeout');
       }, EMBED_HELLO_MS);
     };
-    if (typeof IntersectionObserver !== 'function' || !e.frame) return start();
+    const watched = e.frame ?? e.box;
+    if (typeof IntersectionObserver !== 'function' || !watched) return start();
     const watch = new IntersectionObserver((entries) => {
       if (e.watch !== watch || !entries.some((entry) => entry.isIntersecting)) return;
       watch.disconnect();
@@ -2131,13 +2334,14 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
       start();
     });
     e.watch = watch;
-    watch.observe(e.frame);
+    watch.observe(watched);
   }
 
   function dropFrame(e: Embed): void {
     stopHelloWait(e);
     e.frame = null;
     e.box = null;
+    e.spacer = null;
     embedFrames.delete(e);
     if (!embedFrames.size && embedListening) {
       embedListening = false;
@@ -2145,9 +2349,10 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
     }
   }
 
-  /** The embed does not run: its frame goes, its slot is free, and the element's children show. */
+  /** The embed does not run: its frame (or the Shell's drawing) goes, its slot is free, and the element's children show. */
   function settle(e: Embed, status: 'blocked' | 'fallback', reason: string): void {
     dropFrame(e);
+    dropOverlay(e);
     embedSlots.delete(e);
     e.target = null;
     e.shown = null;
@@ -2207,7 +2412,7 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
     }
     const shown = e.shown;
     e.call = next;
-    if (e.target && shown && shown.link === next.link && shown.editable === next.editable) {
+    if ((e.target || e.key) && shown && shown.link === next.link && shown.editable === next.editable) {
       // The artifact the frame shows (a lookup for another one, if any, is dropped). A Shell still loading hears the
       // theme and the input with its hello.
       e.shown = next;
@@ -2215,9 +2420,11 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
       if (scheme !== e.scheme) {
         e.scheme = scheme;
         e.box?.setAttribute('data-scheme', scheme);
-        if (e.status === 'live') sayHello(e);
+        if (e.status === 'live' && e.target) sayHello(e);
       }
-      if (shown.inputText !== next.inputText && e.status === 'live') sendInput(e);
+      // On a site the Shell keeps the newest and gives it to the embedded Shell with each hello.
+      if (e.key) showOverlay(e);
+      else if (shown.inputText !== next.inputText && e.status === 'live') sendInput(e);
       return;
     }
     await whenInit();
@@ -2227,25 +2434,34 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
       if (embedSlots.size >= EMBED_MAX) return settle(e, 'blocked', 'too_many');
       embedSlots.add(e);
     }
+    // On a site the Shell stops drawing the artifact shown now; its empty placeholder keeps the place meanwhile.
+    dropOverlay(e);
     // Nothing shows while the link is looked up (an artifact already shown stays until the next one is found).
-    if (!e.frame) e.root.replaceChildren();
-    let target: EmbedTarget | null;
+    if (!e.box) e.root.replaceChildren();
+    let answer: unknown;
     try {
-      target = embedTargetOf(await call<unknown>('embed', 'resolve', { link: next.link, editable: next.editable }, 'EmbedError'));
+      answer = await call<unknown>('embed', 'resolve', { link: next.link, editable: next.editable }, 'EmbedError');
     } catch (error) {
       if (gen !== e.gen) return;
       const code = isRecord(error) && typeof error.code === 'string' && error.code ? error.code : 'upstream_error';
       if (code === 'unsupported' || code === 'snapshot') return settle(e, 'fallback', code);
       return settle(e, 'blocked', code === 'invalid_argument' ? 'bad_call' : code);
     }
-    if (gen !== e.gen) return;
-    if (!target) return settle(e, 'blocked', 'upstream_error');
+    const key = overlayKeyOf(answer);
+    if (gen !== e.gen) {
+      // Looked up for a call that is no longer the page's: the inner shell lets the key go.
+      if (key) toInner({ __frame_embed_drop: true, key });
+      return;
+    }
+    const target = key ? null : embedTargetOf(answer);
+    if (!key && !target) return settle(e, 'blocked', 'upstream_error');
     dropFrame(e);
     e.target = target;
     e.shown = next;
     e.scheme = schemeOf(e);
     e.height = null;
-    drawFrame(e, target);
+    if (key) drawPlaceholder(e, key);
+    else drawFrame(e, target!);
     setStatus(e, 'loading');
     awaitHello(e);
   }
@@ -2255,6 +2471,7 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
     e.removed = true;
     e.gen++;
     dropFrame(e);
+    dropOverlay(e);
     embedSlots.delete(e);
     e.target = null;
     e.shown = null;
@@ -2293,7 +2510,8 @@ iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; 
   async function renderEmbed(el: unknown, raw: unknown): Promise<PageEmbedView> {
     const e: Embed = {
       el: null, root: null, status: 'loading', reason: undefined, gen: 0, removed: false, call: null, shown: null, target: null,
-      frame: null, box: null, scheme: 'light', height: null, timer: null, watch: null, statusFns: new Set(), messageFns: new Set(),
+      frame: null, box: null, key: null, spacer: null, sentShow: '', sentPlace: '', scheme: 'light', height: null, timer: null,
+      watch: null, statusFns: new Set(), messageFns: new Set(),
     };
     const view = viewOf(e);
     if (typeof Element !== 'function' || !(el instanceof Element)) {

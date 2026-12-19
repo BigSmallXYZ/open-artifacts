@@ -20,6 +20,9 @@
  *
  * What the core writes reaches the daemon the way a built-in type's page writes do: `touch` (the core's db, asset and
  * publish writes; comments here, which the core does not touch) → `artifact-touched` → the owner's Link `files` row.
+ *
+ * `embed`: a page names another artifact of the site by a link; it is looked up for the viewer of the call, with their
+ * current access (`core/page-embeds.ts`), and the viewer's Shell shows it over the page.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -39,6 +42,7 @@ import { mayAsk, mayExport } from '../core/app/library.ts';
 import { LINK_AUTHOR } from '../core/link/outbox.ts';
 import type { PageServices } from '../core/link/services.ts';
 import { frameColorOf, frameLevelOf, framePeople, recoverPageReader } from '../core/frame-people.ts';
+import { pageEmbedTarget } from '../core/page-embeds.ts';
 import { ConfigError } from '../core/config.ts';
 import { httpError } from '../core/http.ts';
 import { pageHostFits, pageHostMatches, pageHostOf, pageHostOpaque, pageHostSource, pageOriginOf } from '../core/page-host.ts';
@@ -161,6 +165,11 @@ function viewerOf(access: CachedAccess, ref: PrincipalRef): SiteViewer {
   viewer[REF] = ref;
   viewer[ACCESS] = access;
   return viewer;
+}
+
+/** The principal a placed request is (its viewer's), or undefined when it was not placed. */
+function refOf(req: FrameRequest | undefined): PrincipalRef | undefined {
+  return ((req?.peer as Placed | null | undefined)?.viewer as SiteViewer | undefined)?.[REF];
 }
 
 /** A frame core of the site: comments reach the daemon too (the core does not touch them; here the Link needs to). */
@@ -420,6 +429,8 @@ export function createFrameEngine(options: FrameEngineOptions): FrameEngine {
       agentWakesIdle: false,
       // `OA_SAMPLE=viewer-key`: the viewer's Shell answers `sample` in the browser with their own key; never this server.
       ...(config.sample?.mode !== 'off' ? { sampleBy: 'shell' as const } : {}),
+      // `embed`: the artifact a link names, as the viewer who asks may open it now (the access cache their page uses).
+      embeds: { resolve: (link, req) => pageEmbedTarget(link, refOf(req), appOrigin, (target, ref) => cache.role(target, ref)) },
     };
   };
 

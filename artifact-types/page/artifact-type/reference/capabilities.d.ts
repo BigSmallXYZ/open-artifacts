@@ -414,7 +414,7 @@ export type EmbedReason =
   | 'not_found' | 'self' | 'nested' | 'too_many' | 'element' | 'bad_call' | 'timeout' | 'unsupported' | 'snapshot'
   | 'removed';
 
-/** What `render` shows: an artifact of this computer by its id or link, `#part` included. */
+/** What `render` shows: an artifact of the same computer or site, by its id or link, `#part` included. */
 export interface EmbedCall {
   slug: string;
   /** `false`: view-only; saves, votes and forms are refused. */
@@ -461,7 +461,7 @@ export interface Embed {
 }
 
 export interface Capabilities {
-  /** Never declared; null where embeds do not run (a site, a shared copy). */
+  /** Never declared; null where embeds do not run (a shared copy). */
   embed: Embed;
   network: Network;
   db: Db;

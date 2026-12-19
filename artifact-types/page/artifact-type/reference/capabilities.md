@@ -9,7 +9,8 @@ or to `null` when it is not declared or not available here. A declared capabilit
 name before the rename. Write `window.openArtifacts` in a new page.
 
 Declare capabilities with `Artifact` `publish`'s `capabilities` argument (see `SKILL.md`). `artifact`,
-`permissions` and `hot` are always there, and so is `embed` on this computer; every other one needs declaring.
+`permissions` and `hot` are always there, and so is `embed` on this computer and on a site; every other one needs
+declaring.
 
 Every call returns a promise. A failed call rejects with an `Error` whose `code` says why (`not_granted`,
 `invalid_argument`, `conflict`, `too_large`, `unavailable`, …) and whose `message` is for people.
@@ -347,11 +348,11 @@ hot?.accept(async (update) => {
 
 ### `embed`: another artifact, live in the page
 
-Never declared. On this computer `use('embed')` gives it to every page; on a site, in a shared copy and anywhere else
-embeds do not run, it is `null`, so write `embed?.render?.(…)` and give the element words of its own.
+Never declared. On this computer and on an Open Artifacts site `use('embed')` gives it to every page; in a shared copy
+and anywhere else embeds do not run, it is `null`, so write `embed?.render?.(…)` and give the element words of its own.
 
-A page can show another artifact of this computer (a page, a dashboard, a doc, a sheet, a deck, a design, a board, a
-film), or one part of one, running live inside one of its elements. When the person wants one of their artifacts in the
+A page can show another artifact of the same place (this computer, or the site the page is on: a page, a dashboard, a
+doc, a sheet, a deck, a design, a board, a film), or one part of one, running live inside one of its elements. When the person wants one of their artifacts in the
 page, embed it: never rebuild it, and never write an `iframe` for it. To quote a figure or keep a snapshot, copy it
 instead.
 
@@ -364,12 +365,13 @@ instead.
 ```
 
 - `slug` is the artifact's id (`art_…`), its `open-artifacts://artifact/<id>` address or its `/a/<id>` page on this
-  computer. For one part, end it with `#` and the part's id: a page's `#name`, a deck's `#slide-2`, a dashboard card's
+  computer or on the site. For one part, end it with `#` and the part's id: a page's `#name`, a deck's `#slide-2`, a dashboard card's
   `#<id>`, a doc's heading. The whole artifact still loads, so a part hides nothing from the viewer. The form
   `{tool: 'render_artifact', input: {slug, input}}` (the tool-call form a page made elsewhere may use) works too.
 - The element is a `div` or a `section`. The embed draws its own frame, so give the element no border, padding,
   background or shadow. Its children show where the embed does not (blocked, or embeds not running here): a link or a
-  line that stands on its own. A link to an artifact of this computer leads nowhere on a site.
+  line that stands on its own. A link to an artifact of this computer leads nowhere on a site: on a site, link to the
+  artifact's address there.
 - Height: leave it unset for a page that scrolls and for a part of a page: the element follows its content. Set one
   (`70vh`, `480px`) for an artifact made from a type (doc, sheet, deck, board, dashboard, design, film), for a page
   that fills its window (`height: 100vh`), and when you pass `input` to a page that does not call `embed.fit(true)`.
@@ -382,7 +384,7 @@ instead.
 - `render(element, call)` never rejects: it resolves `{ status, reason, update(call), remove(), onStatus(fn),
   onMessage(fn) }`. `status` is `loading`, `live`, `blocked` or `fallback`, `reason` says why for the last two, and
   `onStatus` hears each later `{ status, reason }`. `blocked` reasons: `not_found`
-  (no artifact of this computer by that link), `self`, `nested` (this page is itself embedded), `too_many` (12 at
+  (no artifact by that link that the viewer may open), `self`, `nested` (this page is itself embedded), `too_many` (12 at
   once), `element` (not an element that can hold one), `bad_call`, `timeout` (it did not start within 20 seconds).
   `fallback` (`unsupported`, `snapshot`): embeds do not run in this view.
 - `update(call)` takes a whole call, as `render` does. Render once for each element, keep the element when the page
@@ -390,6 +392,11 @@ instead.
   (status `fallback`, reason `removed`).
 - To pass data, add `input: {…}` (JSON) in the form the artifact documents, and change it with `update`. Its author's
   code reads it, so send nothing private. `onMessage(fn)` hears what the embedded page emits: untrusted.
+- On a site each viewer sees only what they may open themselves: an artifact not shared with them is `blocked`
+  (`not_found`), and the element's words show. There the site's Shell draws the embed over the page, where the
+  element is: the page's own menus, popovers and fixed headers do not cover it, so leave it room. The element is at
+  least 160 × 120 px, and the embed takes clicks only while that much of it shows and once it has stayed in place for
+  half a second; a wheel over it scrolls the page. While comments are open on the page, the embeds are hidden.
 
 A page made to be embedded gives its parts stable ids (its `#name` views). There `use('embed')` gives, beside `render`:
 

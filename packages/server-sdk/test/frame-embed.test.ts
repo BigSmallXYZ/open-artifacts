@@ -1,9 +1,10 @@
 /**
  * A page's `embed`: `embed.resolve({link})` names the artifact a link on the page points at (its id, type and title,
- * and the place in it after `#`), or says why not (`invalid_argument`, `not_found`, `self`); the grant reaches every
- * page whose environment looks artifacts up, declared or not, and no type's page; a request with `card=read` (an
- * inner shell shown view-only) is a viewer at `view` who may not comment, on every route. Then the same on this
- * computer: frame-host asks the daemon's `artifact.info`, and a snapshot's visit is answered `snapshot`.
+ * and the place in it after `#`), or says why not (`invalid_argument`, `not_found`, `self`, `unsupported`), the lookup
+ * being handed the call's request (a site looks the link up for its viewer); the grant reaches every page whose
+ * environment looks artifacts up, declared or not, and no type's page; a request with `card=read` (an inner shell shown
+ * view-only) is a viewer at `view` who may not comment, on every route. Then the same on this computer: frame-host asks
+ * the daemon's `artifact.info`, and a snapshot's visit is answered `snapshot`.
  */
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -147,6 +148,62 @@ describe('embed.resolve', () => {
 
   it('is no method but resolve', async () => {
     assert.equal((await cap(core, 'embed', 'render', { link: DECK.id })).error.code, 'invalid_request');
+  });
+});
+
+describe("embed.resolve with the call's request (a site looks the link up for the viewer who asks)", () => {
+  const PEER = { placed: 'the viewer of this call' };
+  const seen: Array<{ link: string; req: FrameRequest | undefined }> = [];
+  // A site's lookups: nothing for a request it did not place.
+  const embeds: FrameEmbeds = {
+    resolve: async (link, req) => {
+      seen.push({ link, req });
+      if (req?.peer !== PEER) return null;
+      if (link === `open-artifacts://artifact/${DECK.id}`) return DECK;
+      return link === `open-artifacts://artifact/${SELF}` ? { id: SELF, type: 'page', title: 'Embedder' } : null;
+    },
+  };
+  const env = envFor({ embeds });
+  const core = mountFrameCore(pageRoot({}), env);
+  after(() => core.close());
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const placed = (link: string): Promise<any> =>
+    answer(core, { ...ask('/api/frame/cap', 'POST', { cap: 'embed', method: 'resolve', args: [{ link }], client: 'embedclient01', brokerGen: core.brokerGen }), peer: PEER });
+
+  it('hands the lookup the request of the call, never the part', async () => {
+    seen.length = 0;
+    assert.deepEqual((await placed(`${DECK.id}#totals`)).result, { ...DECK, part: '#totals' });
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0]!.link, `open-artifacts://artifact/${DECK.id}`);
+    assert.equal(seen[0]!.req?.peer, PEER);
+    assert.equal(new URL(seen[0]!.req!.url, 'http://local').pathname, '/api/frame/cap');
+  });
+
+  it('still answers self, not_found and invalid_argument', async () => {
+    assert.equal((await placed(SELF)).error.code, 'self');
+    assert.equal((await placed('art_nowhere0001')).error.code, 'not_found');
+    assert.equal((await placed(`${DECK.id}#a b`)).error.code, 'invalid_argument');
+    // A request the site did not place as this viewer (here: none on it) names nothing.
+    assert.equal((await cap(core, 'embed', 'resolve', { link: DECK.id })).error.code, 'not_found');
+  });
+
+  it("a call the host makes itself has no request: the lookup is told so, and a site's names nothing", async () => {
+    seen.length = 0;
+    const reply = (await core.call({ cap: 'embed', method: 'resolve', args: [{ link: DECK.id }], client: 'embedclient01' }, OWNER)) as { error?: { code: string } };
+    assert.equal(reply.error?.code, 'not_found');
+    assert.deepEqual(seen, [{ link: `open-artifacts://artifact/${DECK.id}`, req: undefined }]);
+  });
+
+  it('answers unsupported once the environment no longer looks artifacts up', async () => {
+    const gone = envFor({ embeds });
+    const without = mountFrameCore(pageRoot({}), gone);
+    try {
+      assert.ok((await session(without)).grants.includes('embed'));
+      delete gone.embeds;
+      assert.equal((await cap(without, 'embed', 'resolve', { link: DECK.id })).error.code, 'unsupported');
+    } finally {
+      without.close();
+    }
   });
 });
 

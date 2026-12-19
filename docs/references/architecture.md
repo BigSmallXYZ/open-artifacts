@@ -1263,10 +1263,10 @@ when its controller is released, another replaces it or the page reloads.
   `#version-short-watch-t4.5` via `goto_moment`. The film chooses the cut before seeking and reports its
   lasting version and watch mode with `film_place`. The Shell updates its own URL and the host's `place`.
   An empty fragment clears the host's saved place. `copy_moment_link` carries a requested fragment intact.
-- **Embeds in a page** (`use('embed')`, local only): the runtime (`frame/client/runtime.ts`) asks `embed.resolve`
+- **Embeds in a page** (`use('embed')`, on this computer and on a site): the runtime (`frame/client/runtime.ts`) asks `embed.resolve`
   through the inner shell, which answers `snapshot`, `nested` (its own address has `open_artifacts_embed=1`) and
-  `unsupported` (no loopback outer Shell) itself and hands the rest to the frame core: `FrameEnv.embeds` (local only,
-  from the daemon's Type API `artifactInfo`, which now gives the target's `id`) turns the link into `{id, type, title,
+  `unsupported` (no outer Shell it speaks to) itself and hands the rest to the frame core: `FrameEnv.embeds` (on this
+  computer from the daemon's Type API `artifactInfo`, which now gives the target's `id`) turns the link into `{id, type, title,
   part}`, refusing an unknown artifact (`not_found`) and the page itself (`self`). The inner shell builds the outer
   Shell's `/a/<id>?toolbar=0&ask=0&open_artifacts_embed=1` (plus `open_artifacts_card=read` for `editable: false`)
   and the runtime frames it in a closed shadow root of the element, with a footer. The framed Shell
@@ -1274,7 +1274,19 @@ when its controller is released, another replaces it or the page reloads.
   `embed_emit` back to that origin (`docs/spec/embed.md`); it hands its page no board port. A page artifact's inner
   shell under `open_artifacts_card=read` adds `card=read` to every `/api/frame/*` request, and `viewerOf` serves it as
   a `view` viewer that cannot comment, so view-only holds on the server (also for a page in a board's or design's card).
-  The site grants no `embed` (its page CSP frames only `'self'`, and `/a/<id>` is `frame-ancestors 'none'`).
+  On a site the page cannot frame the app origin (the page's frame is on a content domain, and the session cookie is
+  SameSite=Lax), so the outer Shell draws the embedded Shell as an overlay. `FrameEnv.embeds.resolve(link, req)` on the
+  Node host (`node/frames.ts`, the access cache with the placed viewer's ref) and on Cloudflare (`RoomPages` over D1)
+  turns the site's `/a/<id>` or a bare id into the catalog row the viewer may open (else `not_found`;
+  `core/page-embeds.ts`). The inner shell keeps it under a random key (at most 12) and answers the page
+  `{overlay: key}` only; the runtime then reports the element's box, the part that shows and comment mode
+  (`__frame_embed_show/place/drop`), which the inner shell moves into its viewport and sends up as `embed_frame`,
+  `embed_place` and `embed_drop`. The Shell (`shell/embed-overlay.ts`) builds `/a/<id>?toolbar=0&ask=0&open_artifacts_embed=1`
+  itself, draws it in a layer over its content frame with a footer, lets it take the pointer only at 160 × 120 px or
+  more after 500 ms in place, and sends the embedded Shell's hello, size and emit, and wheel scrolls over it, back as
+  `embed_event`. The embedded Shell opens its channel only to a parent on its own origin. `/a/<id>` with
+  `open_artifacts_embed=1` answers with `frame-ancestors 'self'` (plus the portals), every other answer stays `'none'`,
+  and a Shell of an artifact allows `frame-src 'self'`.
 
 - **Page artifacts on the Node site** (`packages/host/src/node/frames.ts`, `core/page-host.ts`): the rooms send
   `/page/…` on an artifact's content host (the inner shell and its API, under the viewer's page token) and every page

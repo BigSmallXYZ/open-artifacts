@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, cn } from '@openartifactsai/ui';
 import { copyText } from '../../lib/format.ts';
 import { t } from '../../lib/i18n.ts';
-import { attachFrame, embedded, frameLoaded } from '../bridge.ts';
+import { attachEmbedLayer, attachFrame, embedded, frameLoaded } from '../bridge.ts';
 import { ask, checkWritten, frameShown, markPhase, newSession, retryBoot, startBlank } from '../actions.ts';
 import { placeToastsOver } from '../frame-toasts.ts';
 import { useAgentName, useCloud, useMayAsk, useRole } from '../hooks.ts';
@@ -102,6 +102,17 @@ export function PageFrame() {
         inert={!ready || behind}
         className="absolute inset-0 size-full border-0 bg-surface"
       />
+      {boot.cloud ? (
+        // On a site, the artifacts the page shows in its elements, drawn over it by the Shell (`embed-overlay.ts`): the
+        // page frame's box, taking no pointer itself, and hidden (under the cover) until the page shows.
+        <div
+          ref={attachEmbedLayer}
+          data-embed-layer=""
+          inert={!ready || behind}
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+          style={ready ? undefined : { visibility: 'hidden' }}
+        />
+      ) : null}
       {(!ready || covered) && <PageLoading hiding={ready} />}
     </>
   );

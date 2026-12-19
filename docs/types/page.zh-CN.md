@@ -11,7 +11,7 @@
 - **整张页面由你决定**：没有模板、框架或构建步骤。初始标题来自页面的 `<title>`。从[作品库改名](../library.zh-CN.md#给作品改名)会保留 HTML 原文，直到页面的标题确实变了才重新取名。
 - **按声明开放运行时能力**：页面通过 `window.openArtifacts.use("db")`（`window.claude` 是同一个对象，为 claude.ai 写的页面可以照常运行）取得小型共享数据库、文件上传、给访问者保存的文件、当前访问者、打开页面之间的实时消息、评论、你的某个模型来源（`sample`）和你的连接器里的工具（`mcp`）。只开放 Agent 声明过的能力，模型和连接器还要你亲自允许。
 - **实时更新**。`index.html` 或能力声明变化时，所有打开的视图都会保留滚动位置。正在输入的文本框只要有稳定的 `id`，即使标签页切到后台也能保留草稿和选区。如果新页面修改了默认值或主动填入了其他内容，则以新页面为准。敏感字段不保留草稿。Agent 做的表单会把你填过的每个字段放回去，但不包括密码、卡号和密钥。数据库写入会立即出现在每个视图里。页面可以把自己的状态交给下一个视图（`window.openArtifacts.hot`），也可以直接接收改动，省去重新加载。
-- **实时显示你的其他作品**：在这台电脑上，页面可以在自己的某个元素里显示你的另一件作品（看板、文档、幻灯片、另一张页面）或它的一部分，显示的是正在运行的原作品（`embed`），不是 Agent 照着重画的副本；也可以设成只读。
+- **实时显示你的其他作品**：页面可以在自己的某个元素里显示你的另一件作品（看板、文档、幻灯片、另一张页面）或它的一部分，显示的是正在运行的原作品（`embed`），不是 Agent 照着重画的副本；也可以设成只读。在这台电脑上和站点上都能用，嵌入的是同一处的作品。
 - **可以链接到某个视图**：页面用 `#名字`（如 `#q3-costs`）区分视图时，切换视图会把这个名字写进 Shell 的地址，刷新或复制链接后打开的还是同一个视图。
 - **按用途搜得到**：资料库的搜索和 Agent 的 `Artifact list` 除了标题，也会匹配页面的 `<meta name="description">`。
 - **自带缩略图**：页面可以指定资料库和分享用的缩略图，深色模式可以另给一张（`<link rel="artifact-thumbnail" href="thumb.png">`）；你在编辑详情里选的图仍然优先。
@@ -93,7 +93,7 @@ Page 没有独立的类型 CLI：页面需要守护进程来提供。
 
 `capabilities` 只适用于 page 类型的 Artifact，其他类型会返回 `invalid_argument`。值为 `true` 或一个选项对象（`false` 表示不声明）。`publish` 的结果会在 `capabilities` 中回显声明，并在 `notes` 中指出在本机只会返回错误的能力（`tts`、`paste`，以及只写了 `true` 的 `mcp`）、本机没有配置的已声明连接器，或不存在的能力。
 
-本机提供的能力：`db`、`artifact`、`assets`、`downloads`、`comments`、`user`、`room`、`permissions`、`network`、`sample`、`mcp`。声明 `sample` 后，`await sample(prompt)` 请用户的某个模型来源写一段内容；用户要先在第一次调用弹出的对话框里允许这个页面，在此之前调用会以 `not_granted` 拒绝。`{"sample": {"images": true}}` 还允许调用带上图片，页面这一侧会先把图片缩小再发出。`permissions.state('sample')` 告诉页面能否不经询问直接调用，`permissions.request('sample')` 在调用前先询问，`permissions.manage()` 打开用户的 AI 模型面板；面板里同一分钟、同一错误码的拒绝合成一行，显示 ×N。写的时候仍能读文件的 Agent 应用命令行（Codex、Cursor）一次只能允许给一个页面，也从不默认选它。在站点上，`sample` 用的是看的人自己的 key：在同一个对话框里添加，存在他的浏览器里；设了 `OA_SAMPLE=off` 的站点返回 `tools_unavailable`（见[放到站点上](../hosting.zh-CN.md#调用模型的页面和编辑器)）。按工具逐个声明 `mcp` 后（`{"mcp": {"servers": [{"server": "github", "tools": ["search_issues"]}]}}`，Agent 应用借出的连接器写成 `host:<name>`），`mcp.callTool(server, tool, input)` 调用你配置的连接器里的工具；还有 `listTools`、`describeTool`、`watchTool`（定时轮询，从不询问）和 `invalidate`，只读工具的结果可以在当前视图里缓存。每个连接器在第一次调用时由你允许，只对这个作品有效；对话框会列出页面声明的工具。连接器没有标成只读的工具，每次调用都要你看过完整参数和它的大小后确认（只这一次、总是允许这个工具，或允许所有声明的工具）；参数超过 64 KB 的调用不弹对话框，直接以 `bad_request` 拒绝。一个作品同时只开一个确认框。焦点默认在“不允许”上，拒绝时调用以 `not_granted` 失败；点了“不允许”后的 30 秒内，同一个工具再调用会直接拒绝，不再询问。一个作品同时最多跑 4 个连接器调用，另有 16 个排队，每小时最多 3600 次；超出时以 `rate_limited` 拒绝。这时面板改名为 **AI 模型和连接器**：列出页面可以用的连接器和调用次数（从不记录参数或结果），并提供 **停止允许**。`permissions.state('mcp:<server>')` 不询问就能告诉页面结果。站点上不提供连接器，每次调用都以 `server_not_connected` 失败。声明 `network` 后，`await network.origins()` 返回宿主允许该类型访问的外部源，内置 page 类型返回空数组。数据库快照只读，同一监听器连续收到的快照会复用内容未变的文档对象。`embed` 不用声明：在这台电脑上，`embed.render(element, {slug: 'art_…#part'})` 在页面的一个 `div` 或 `section` 里实时显示本机的另一件作品或它的一部分（最多 12 个；`editable: false` 设为只读，被嵌页面的写入一律拒绝；`input` 把 JSON 传给专门做来被嵌入的页面，它用 `embed.input()` 读取，用 `embed.emit()` 回话）；嵌入跑不起来的地方显示元素自己的子节点。每个能力的用法见 `artifact-types/page/artifact-type/reference/capabilities.md`，旁边附有 TypeScript 声明。
+本机提供的能力：`db`、`artifact`、`assets`、`downloads`、`comments`、`user`、`room`、`permissions`、`network`、`sample`、`mcp`。声明 `sample` 后，`await sample(prompt)` 请用户的某个模型来源写一段内容；用户要先在第一次调用弹出的对话框里允许这个页面，在此之前调用会以 `not_granted` 拒绝。`{"sample": {"images": true}}` 还允许调用带上图片，页面这一侧会先把图片缩小再发出。`permissions.state('sample')` 告诉页面能否不经询问直接调用，`permissions.request('sample')` 在调用前先询问，`permissions.manage()` 打开用户的 AI 模型面板；面板里同一分钟、同一错误码的拒绝合成一行，显示 ×N。写的时候仍能读文件的 Agent 应用命令行（Codex、Cursor）一次只能允许给一个页面，也从不默认选它。在站点上，`sample` 用的是看的人自己的 key：在同一个对话框里添加，存在他的浏览器里；设了 `OA_SAMPLE=off` 的站点返回 `tools_unavailable`（见[放到站点上](../hosting.zh-CN.md#调用模型的页面和编辑器)）。按工具逐个声明 `mcp` 后（`{"mcp": {"servers": [{"server": "github", "tools": ["search_issues"]}]}}`，Agent 应用借出的连接器写成 `host:<name>`），`mcp.callTool(server, tool, input)` 调用你配置的连接器里的工具；还有 `listTools`、`describeTool`、`watchTool`（定时轮询，从不询问）和 `invalidate`，只读工具的结果可以在当前视图里缓存。每个连接器在第一次调用时由你允许，只对这个作品有效；对话框会列出页面声明的工具。连接器没有标成只读的工具，每次调用都要你看过完整参数和它的大小后确认（只这一次、总是允许这个工具，或允许所有声明的工具）；参数超过 64 KB 的调用不弹对话框，直接以 `bad_request` 拒绝。一个作品同时只开一个确认框。焦点默认在“不允许”上，拒绝时调用以 `not_granted` 失败；点了“不允许”后的 30 秒内，同一个工具再调用会直接拒绝，不再询问。一个作品同时最多跑 4 个连接器调用，另有 16 个排队，每小时最多 3600 次；超出时以 `rate_limited` 拒绝。这时面板改名为 **AI 模型和连接器**：列出页面可以用的连接器和调用次数（从不记录参数或结果），并提供 **停止允许**。`permissions.state('mcp:<server>')` 不询问就能告诉页面结果。站点上不提供连接器，每次调用都以 `server_not_connected` 失败。声明 `network` 后，`await network.origins()` 返回宿主允许该类型访问的外部源，内置 page 类型返回空数组。数据库快照只读，同一监听器连续收到的快照会复用内容未变的文档对象。`embed` 不用声明：`embed.render(element, {slug: 'art_…#part'})` 在页面的一个 `div` 或 `section` 里实时显示同一台电脑或同一个站点上的另一件作品或它的一部分（最多 12 个；`editable: false` 设为只读，被嵌页面的写入一律拒绝；`input` 把 JSON 传给专门做来被嵌入的页面，它用 `embed.input()` 读取，用 `embed.emit()` 回话）；嵌入跑不起来的地方显示元素自己的子节点。每个能力的用法见 `artifact-types/page/artifact-type/reference/capabilities.md`，旁边附有 TypeScript 声明。
 
 ### 在站点上
 
@@ -113,8 +113,11 @@ Page 没有独立的类型 CLI：页面需要守护进程来提供。
   `network.origins()` 返回 `["https:"]`。`OA_PAGE_CDN_ORIGINS` 列出还可以加载脚本、样式表和字体的 CDN 源（默认不设）。
   在这台电脑上，内置 page 类型不按这套策略运行，所以从 CDN 加载的页面在本机能用，到站点上不一定能用。
 - **站点上没有的**：快照（图片）和其他类型一样，在这台电脑上从工作副本生成。`capture` 只在这台电脑上运行：站点回答
-  `unsupported`，因为站点从不替 Agent 去抓取网页。站点上不运行嵌入：`use('embed')` 为 `null`，
-  每个元素显示它自己的文字。
+  `unsupported`，因为站点从不替 Agent 去抓取网页。
+- **站点上的嵌入**：页面可以显示同一站点的另一件作品，每个访问者只看得到自己有权打开的那些；其余的被拒绝（`not_found`），
+  元素显示它自己的文字。站点上的页面框不住站点本身，所以由 Shell 在页面上方、元素所在的位置画出被嵌入的作品：页面自己的
+  菜单、弹层和固定的页头盖不住它。元素至少 160 × 120 px；嵌入要露出这么大、并且在原地停留半秒后才接受点击；在它上面
+  滚动滚轮会滚动页面。页面上打开评论时，嵌入的作品会暂时隐藏。站点只在嵌入时才允许自己的应用框住作品（见[放到站点上](../hosting.zh-CN.md#嵌入其他作品的页面)）。
 
 ### Agent 须知
 

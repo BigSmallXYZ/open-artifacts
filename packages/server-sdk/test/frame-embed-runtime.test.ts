@@ -4,7 +4,8 @@
  * listeners, the height it reports (and when it stops), and what it emits. The embedding side: the call checked, the
  * `resolve` it asks, the frame and footer it draws in a closed shadow root, the statuses the answers give, the host
  * messages it trades with the framed Shell (from that window and origin only), the 20-second wait for its hello, the
- * limit of 12, `update` and `remove`.
+ * limit of 12, `update` and `remove`. On a site, where the inner shell answers a key: the placeholder it draws instead,
+ * what it tells the inner shell (show, place, drop), and what the Shell's events through it do.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -32,14 +33,22 @@ interface FrameWindow { postMessage(message: unknown, target: string): void; sen
 class FakeShadow {
   children: FakeElement[] = [];
   readonly mode: string;
-  constructor(mode: string) {
+  readonly host: FakeElement;
+  constructor(mode: string, host: FakeElement) {
     this.mode = mode;
+    this.host = host;
   }
   append(...nodes: FakeElement[]): void {
+    for (const node of nodes) this.adopt(node);
     this.children.push(...nodes);
   }
   replaceChildren(...nodes: FakeElement[]): void {
+    for (const node of nodes) this.adopt(node);
     this.children = [...nodes];
+  }
+  private adopt(node: FakeElement): void {
+    node.parentElement = null;
+    node.parentNode = this;
   }
 }
 
@@ -58,7 +67,26 @@ class FakeElement {
   shadows = 0;
   canHoldShadow = true;
   background = 'rgba(0, 0, 0, 0)';
+  /** Its border box in the viewport, and what `getComputedStyle` and the scrolling properties give. */
+  left = 0;
+  top = 0;
+  width = 0;
   height = 0;
+  clientLeft = 0;
+  clientTop = 0;
+  clientWidth = 0;
+  clientHeight = 0;
+  scrollTop = 0;
+  scrollLeft = 0;
+  scrollWidth = 0;
+  scrollHeight = 0;
+  overflowX = 'visible';
+  overflowY = 'visible';
+  position = 'static';
+  visible = true;
+  parentNode: FakeElement | FakeShadow | null = null;
+  /** What `scrollBy` was asked. */
+  scrolled: Any[] = [];
   contentWindow: FrameWindow | null = null;
   constructor(tag: string) {
     this.tagName = tag.toUpperCase();
@@ -76,6 +104,7 @@ class FakeElement {
   append(...nodes: FakeElement[]): void {
     for (const node of nodes) {
       node.parentElement = this;
+      node.parentNode = this;
       this.children.push(node);
     }
   }
@@ -88,11 +117,33 @@ class FakeElement {
   attachShadow(init: { mode: string }): FakeShadow {
     if (!this.canHoldShadow || this.shadow) throw new Error('NotSupportedError: this element cannot hold a shadow root.');
     this.shadows++;
-    this.shadow = new FakeShadow(init.mode);
+    this.shadow = new FakeShadow(init.mode, this);
     return this.shadow;
   }
-  getBoundingClientRect(): { height: number } {
-    return { height: this.height };
+  getBoundingClientRect(): Any {
+    const { left, top, width, height } = this;
+    return { x: left, y: top, left, top, width, height, right: left + width, bottom: top + height };
+  }
+  checkVisibility(): boolean {
+    return this.visible;
+  }
+  scrollBy(options: unknown): void {
+    this.scrolled.push(plain(options));
+  }
+  remove(): void {
+    if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((n) => n !== this);
+    this.parentNode = null;
+    this.parentElement = null;
+  }
+  /** Places its border box. */
+  at(left: number, top: number, width: number, height: number): this {
+    Object.assign(this, { left, top, width, height });
+    return this;
+  }
+  /** Clips its overflow, with its padding box (no border here) where its border box is. */
+  clips(overflow = 'hidden'): this {
+    Object.assign(this, { overflowX: overflow, overflowY: overflow, clientWidth: this.width, clientHeight: this.height });
+    return this;
   }
 }
 
@@ -137,6 +188,8 @@ interface Page {
   shell(data: Record<string, unknown>): void;
   /** Runs the animation frames asked for so far. */
   frames(): void;
+  /** How many animation frames are asked for now. */
+  pendingFrames(): number;
   /** The `embed.resolve` calls posted, as plain data. */
   resolves(): Any[];
   /** Answers the last `embed.resolve` call. */
@@ -155,18 +208,29 @@ function page(opts: { grants?: string[]; capabilities?: Record<string, unknown>;
   const html = new FakeElement('html');
   const body = new FakeElement('body');
   html.append(body);
+  // The viewport, less its scroll bars.
+  html.clientWidth = 1000;
+  html.clientHeight = 700;
   const noop = (): void => undefined;
   const grants = opts.grants ?? ['artifact', 'embed'];
   const win: Record<string, Any> = {
     __OPEN_ARTIFACTS_FRAME: { shellOrigin: SHELL, id: 'art_a', grants, stubs: [], contract: '0.2.92' },
     parent,
     location: { pathname: '/_f/abc/' },
-    document: { readyState: 'complete', documentElement: html, body, head: new FakeElement('head'), createElement: (tag: string) => new FakeElement(tag), addEventListener: noop, removeEventListener: noop, querySelectorAll: () => [] },
+    document: {
+      readyState: 'complete', compatMode: 'CSS1Compat', documentElement: html, body, scrollingElement: html, head: new FakeElement('head'),
+      createElement: (tag: string) => new FakeElement(tag), addEventListener: noop, removeEventListener: noop, querySelectorAll: () => [],
+    },
+    innerWidth: 1015,
+    innerHeight: 715,
     addEventListener: (name: string, fn: Listener) => void (listeners.get(name) ?? listeners.set(name, new Set()).get(name)!).add(fn),
     removeEventListener: (name: string, fn: Listener) => void listeners.get(name)?.delete(fn),
     Element: FakeElement,
     ResizeObserver: FakeResizeObserver,
-    getComputedStyle: (el: FakeElement) => ({ backgroundColor: el.background, getPropertyValue: () => '' }),
+    getComputedStyle: (el: FakeElement) => ({
+      backgroundColor: el.background, overflowX: el.overflowX, overflowY: el.overflowY,
+      overflow: el.overflowX === el.overflowY ? el.overflowX : `${el.overflowX} ${el.overflowY}`, position: el.position, getPropertyValue: () => '',
+    }),
     matchMedia: (query: string) => ({ matches: query === '(prefers-color-scheme: dark)' && opts.dark === true }),
     requestAnimationFrame: (fn: () => void) => animation.push(fn),
     navigator: {},
@@ -192,11 +256,14 @@ function page(opts: { grants?: string[]; capabilities?: Record<string, unknown>;
     win.IntersectionObserver = class {
       static last: Any;
       readonly callback: (entries: { isIntersecting: boolean }[]) => void;
+      target: unknown = null;
       constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
         this.callback = callback;
         win.IntersectionObserver.last = this;
       }
-      observe(): void {}
+      observe(target: unknown): void {
+        this.target = target;
+      }
       disconnect(): void {}
     };
   }
@@ -219,6 +286,7 @@ function page(opts: { grants?: string[]; capabilities?: Record<string, unknown>;
     frames: () => {
       for (const fn of animation.splice(0)) fn();
     },
+    pendingFrames: () => animation.length,
     resolves,
     answer: (reply) => {
       const last = resolves().at(-1);
@@ -593,7 +661,7 @@ describe('embed.render', () => {
       assert.deepEqual([view.status, view.reason], [status, reason], JSON.stringify(reply));
       assert.deepEqual(shape(el), shown, JSON.stringify(reply));
     }
-    assert.match(byClass(shownFor[0]!.shadow, 'notice')!.textContent, /not found on this computer/);
+    assert.equal(byClass(shownFor[0]!.shadow, 'notice')!.textContent, 'The artifact to show here was not found.');
     assert.equal(byClass(shownFor[4]!.shadow, 'notice')!.textContent, 'The artifact cannot be shown here.');
     // A blocked embed is looked up again on update.
     const el = element(p);
@@ -696,5 +764,267 @@ describe('embed.render', () => {
     assert.equal(await schemeFor(p, 'rgb(20 20 20 / 0)'), 'light', 'transparent: the viewer’s, light here');
     const dark = page({ dark: true });
     assert.equal(await schemeFor(dark, undefined), 'dark');
+  });
+});
+
+describe('embed.render on a site', () => {
+  const KEY = 'k3y_0123456789ab';
+  const SITE_ANSWER = { result: { overlay: KEY } };
+  /** What the page posted to its inner shell under one flag. */
+  const posted = (p: Page, flag: string): Any[] => p.sent.map((s) => s.message).filter((m) => m && m[flag] === true);
+  const placeholder = (el: FakeElement): FakeElement => byClass(el.shadow, 'box')!;
+  const spacer = (el: FakeElement): FakeElement => byClass(el.shadow, 'spacer')!;
+  /** The Shell's news of an embed, through the inner shell. */
+  const event = (p: Page, data: Record<string, unknown>): void => p.shell({ __frame_embed_event: true, ...data });
+  /** The last place sent, without its flag. */
+  const lastPlace = (p: Page): Any => {
+    const m = posted(p, '__frame_embed_place').at(-1);
+    return m && { rect: m.rect, clip: m.clip, inert: m.inert };
+  };
+
+  it('draws an empty placeholder of the frame’s size, and has the inner shell show the artifact over it', async () => {
+    const p = page();
+    const el = element(p);
+    const view = await rendered(p, el, { slug: 'art_b#totals', editable: false, input: { region: 'EU' }, theme: 'dark' }, SITE_ANSWER);
+    assert.deepEqual(p.resolves()[0].args, [{ link: 'art_b#totals', editable: false }]);
+    assert.equal(view.status, 'loading');
+    assert.equal(el.shadow?.mode, 'closed');
+    assert.deepEqual(shape(el), ['style', 'div.box']);
+    const box = placeholder(el);
+    assert.equal(box.getAttribute('data-overlay'), '');
+    assert.equal(box.getAttribute('data-scheme'), 'dark');
+    assert.deepEqual(box.children.map((n) => n.className), ['spacer', 'foot-space'], 'a stand-in for the frame and one for the footer');
+    assert.equal(spacer(el).style.height, '480px');
+    assert.equal(frameOf(el), undefined, 'no frame');
+    assert.equal(byClass(el.shadow, 'open'), undefined, 'no Open button: the Shell draws the footer');
+    const css = el.shadow!.children[0]!.textContent;
+    assert.match(css, /\.box\[data-overlay\] \{[^}]*transparent[^}]*min-width: 160px; min-height: 120px;/);
+    assert.match(css, /\.spacer \{[^}]*flex: 1 1 auto; min-height: 0; width: 100%;/);
+    assert.match(css, /\.foot-space \{[^}]*height: 44px;/);
+    assert.deepEqual(posted(p, '__frame_embed_show'), [{ __frame_embed_show: true, key: KEY, scheme: 'dark', input: { region: 'EU' } }]);
+    assert.equal(p.listeners.get('message')?.size, 1, 'no listener of its own: its events come from the inner shell');
+
+    for (const result of [{ overlay: 'short' }, { overlay: 'k3y with spaces!' }, { overlay: 5 }]) {
+      const bad = await rendered(p, element(p), { slug: 'art_b' }, { result });
+      assert.deepEqual([bad.status, bad.reason], ['blocked', 'upstream_error'], JSON.stringify(result));
+    }
+    const full = await rendered(p, element(p), { slug: 'art_b' }, { error: { code: 'too_many', message: 'x' } });
+    assert.deepEqual([full.status, full.reason], ['blocked', 'too_many']);
+    assert.equal(posted(p, '__frame_embed_drop').length, 0, 'no key: nothing to drop');
+  });
+
+  it('reports each frame where the placeholder is and the part of it that shows, when either changed', async () => {
+    const p = page();
+    const scroller = element(p).at(0, 100, 600, 300).clips('auto');
+    const el = new FakeElement('div');
+    scroller.append(el);
+    await rendered(p, el, { slug: 'art_b' }, SITE_ANSWER);
+    const box = placeholder(el).at(20, 150, 400, 526);
+    assert.equal(posted(p, '__frame_embed_place').length, 0, 'not before the next frame');
+    p.frames();
+    assert.deepEqual(posted(p, '__frame_embed_place'), [{
+      __frame_embed_place: true, key: KEY, rect: { x: 20, y: 150, width: 400, height: 526 }, clip: { x: 20, y: 150, width: 400, height: 250 }, inert: false,
+    }], 'the part within the scrolling box');
+    p.frames();
+    box.left = 20.1;
+    p.frames();
+    assert.equal(posted(p, '__frame_embed_place').length, 1, 'no change, or less than a quarter pixel');
+    box.at(20.3, 50, 400.2, 526);
+    p.frames();
+    assert.deepEqual(lastPlace(p), { rect: { x: 20.25, y: 50, width: 400.25, height: 526 }, clip: { x: 20.25, y: 100, width: 400.25, height: 300 }, inert: false });
+    box.at(700, 150, 400, 526);
+    p.frames();
+    assert.equal(lastPlace(p).clip, null, 'outside the scrolling box');
+    box.at(20, 150, 400, 526);
+    box.visible = false;
+    p.frames();
+    assert.deepEqual(lastPlace(p), { rect: { x: 20, y: 150, width: 400, height: 526 }, clip: null, inert: false }, 'not rendered');
+    box.visible = true;
+
+    // Comment mode: the embed takes no pointer.
+    p.shell({ __open_artifacts_comments: true, op: 'mode', on: true });
+    p.frames();
+    assert.equal(lastPlace(p).inert, true);
+    p.shell({ __open_artifacts_comments: true, op: 'mode', on: false });
+    p.frames();
+    assert.equal(lastPlace(p).inert, false);
+    assert.ok(posted(p, '__frame_embed_place').every((m) => m.key === KEY));
+  });
+
+  it('clips to the viewport less its scroll bars, through shadow roots, but not by the body’s overflow that went to the viewport, nor above a fixed box', async () => {
+    const p = page();
+    const at = async (holder: FakeElement): Promise<FakeElement> => {
+      const el = new FakeElement('div');
+      holder.append(el);
+      await rendered(p, el, { slug: 'art_b' }, { result: { overlay: `key_${p.resolves().length}_padding` } });
+      return placeholder(el);
+    };
+    const free = await at(p.body);
+    free.at(800, 600, 400, 526);
+    p.frames();
+    assert.deepEqual(lastPlace(p).clip, { x: 800, y: 600, width: 200, height: 100 }, 'the viewport is 1000 × 700 without its scroll bars');
+
+    // The body is shorter than the page and its overflow went to the viewport: it clips nothing.
+    p.body.at(0, 0, 1000, 300).clips('hidden');
+    free.at(10, 400, 400, 200);
+    p.frames();
+    assert.deepEqual(lastPlace(p).clip, { x: 10, y: 400, width: 400, height: 200 });
+    // With the root's own overflow set, the body's is its own.
+    p.html.overflowX = p.html.overflowY = 'hidden';
+    free.at(10, 200, 400, 200);
+    p.frames();
+    assert.deepEqual(lastPlace(p).clip, { x: 10, y: 200, width: 400, height: 100 });
+    p.html.overflowX = p.html.overflowY = 'visible';
+    p.body.overflowX = p.body.overflowY = 'visible';
+
+    // A clipping host of a shadow root the element is in.
+    const host = element(p).at(0, 0, 300, 700).clips();
+    const inner = new FakeElement('div');
+    host.attachShadow({ mode: 'open' }).append(inner);
+    const shadowed = await at(inner);
+    shadowed.at(100, 10, 400, 526);
+    p.frames();
+    assert.deepEqual(lastPlace(p).clip, { x: 100, y: 10, width: 200, height: 526 });
+
+    // Only one axis clips.
+    const strip = element(p).at(0, 0, 200, 50);
+    strip.overflowX = 'clip';
+    strip.clientWidth = 200;
+    const striped = await at(strip);
+    striped.at(100, 10, 400, 526);
+    p.frames();
+    assert.deepEqual(lastPlace(p).clip, { x: 100, y: 10, width: 100, height: 526 });
+
+    // A fixed box is not clipped by what is around it.
+    const clipper = element(p).at(0, 0, 100, 100).clips();
+    const fixed = new FakeElement('div');
+    fixed.position = 'fixed';
+    clipper.append(fixed);
+    const pinned = await at(fixed);
+    pinned.at(500, 10, 400, 526);
+    p.frames();
+    assert.deepEqual(lastPlace(p).clip, { x: 500, y: 10, width: 400, height: 526 });
+  });
+
+  it('hears the Shell’s events for its key only: live, the height, messages, a scroll, a refusal', async () => {
+    const p = page();
+    const scroller = element(p).at(0, 0, 600, 300).clips('auto');
+    scroller.scrollHeight = 1000;
+    const el = new FakeElement('div');
+    scroller.append(el);
+    const view = await rendered(p, el, { slug: 'art_b' }, SITE_ANSWER);
+    const states: unknown[] = [];
+    view.onStatus((state: unknown) => states.push(plain(state)));
+
+    event(p, { key: 'other_key_000', event: 'hello' });
+    p.receive({ __frame_embed_event: true, key: KEY, event: 'hello' }, { source: {}, origin: SHELL });
+    p.receive({ __frame_embed_event: true, key: KEY, event: 'hello' }, { source: p.win.parent, origin: OUTER });
+    assert.equal(view.status, 'loading', 'not its key, or not from the inner shell');
+    event(p, { key: KEY, event: 'hello' });
+    event(p, { key: KEY, event: 'hello' });
+    assert.equal(view.status, 'live');
+    assert.deepEqual(states, [{ status: 'live' }]);
+
+    for (const [height, shown] of [[900, '900px'], [5, '40px'], [50_000, '20000px'], ['tall', '20000px'], [null, '480px']] as const) {
+      event(p, { key: KEY, event: 'size', height });
+      assert.equal(spacer(el).style.height, shown, String(height));
+    }
+
+    const messages: unknown[] = [];
+    view.onMessage((data: unknown) => messages.push(plain(data)));
+    event(p, { key: KEY, event: 'emit', data: { total: 42 } });
+    event(p, { key: 'other_key_000', event: 'emit', data: { total: 1 } });
+    assert.deepEqual(messages, [{ total: 42 }]);
+
+    // Down: the scrolling box around the element can; up: it is at its top, so the document scrolls.
+    event(p, { key: KEY, event: 'scroll', dx: 0, dy: 120 });
+    event(p, { key: KEY, event: 'scroll', dx: 0, dy: -40 });
+    event(p, { key: KEY, event: 'scroll', dx: 0, dy: Number.NaN });
+    assert.deepEqual(scroller.scrolled, [{ left: 0, top: 120, behavior: 'instant' }]);
+    assert.deepEqual(p.html.scrolled, [{ left: 0, top: -40, behavior: 'instant' }]);
+
+    event(p, { key: KEY, event: 'refused', reason: 'self' });
+    assert.deepEqual([view.status, view.reason], ['blocked', 'self']);
+    assert.deepEqual(shape(el), ['style', 'div.notice', 'slot']);
+    assert.equal(byClass(el.shadow, 'notice')!.textContent, 'A page cannot show itself here.');
+    assert.deepEqual(posted(p, '__frame_embed_drop'), [{ __frame_embed_drop: true, key: KEY }]);
+    event(p, { key: KEY, event: 'hello' });
+    assert.equal(view.status, 'blocked', 'a key let go is not heard');
+  });
+
+  it('waits 20 seconds for the hello from when the placeholder comes into view', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const p = page({ observeIntersections: true });
+      const el = element(p);
+      const view = await rendered(p, el, { slug: 'art_b' }, SITE_ANSWER);
+      assert.equal(p.win.IntersectionObserver.last.target, placeholder(el));
+      t.mock.timers.tick(60_000);
+      assert.equal(view.status, 'loading', 'out of view: the Shell has not loaded it');
+      p.win.IntersectionObserver.last.callback([{ isIntersecting: true }]);
+      t.mock.timers.tick(19_999);
+      assert.equal(view.status, 'loading');
+      t.mock.timers.tick(1);
+      assert.deepEqual([view.status, view.reason], ['blocked', 'timeout']);
+      assert.deepEqual(posted(p, '__frame_embed_drop'), [{ __frame_embed_drop: true, key: KEY }]);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  it('update shows another theme or input again; another artifact or editable lets the key go and looks it up again', async () => {
+    const p = page();
+    const el = element(p);
+    const view = await rendered(p, el, { slug: 'art_b', input: { n: 1 }, theme: 'light' }, SITE_ANSWER);
+    event(p, { key: KEY, event: 'hello' });
+    const shows = (): Any[] => posted(p, '__frame_embed_show');
+    await view.update({ slug: 'art_b', input: { n: 1 }, theme: 'light' });
+    assert.equal(shows().length, 1, 'the same theme and input: nothing to show again');
+    await view.update({ slug: 'art_b', input: { n: 2 }, theme: 'light' });
+    await view.update({ slug: 'art_b', input: { n: 2 }, theme: 'dark' });
+    assert.deepEqual(shows().slice(1), [
+      { __frame_embed_show: true, key: KEY, scheme: 'light', input: { n: 2 } },
+      { __frame_embed_show: true, key: KEY, scheme: 'dark', input: { n: 2 } },
+    ]);
+    assert.equal(placeholder(el).getAttribute('data-scheme'), 'dark');
+    assert.equal(p.resolves().length, 1, 'the same artifact is not looked up again');
+    assert.equal(view.status, 'live');
+
+    const next = view.update({ slug: 'art_b', editable: false, input: { n: 2 }, theme: 'dark' });
+    await turns();
+    assert.deepEqual(posted(p, '__frame_embed_drop'), [{ __frame_embed_drop: true, key: KEY }]);
+    assert.deepEqual(p.resolves().at(-1).args, [{ link: 'art_b', editable: false }]);
+    assert.deepEqual(shape(el), ['style', 'div.box'], 'the placeholder keeps the place meanwhile');
+    event(p, { key: KEY, event: 'size', height: 900 });
+    assert.equal(spacer(el).style.height, '480px', 'the key let go is not heard');
+    const KEY2 = 'second-key-00000';
+    p.answer({ result: { overlay: KEY2 } });
+    await next;
+    assert.equal(view.status, 'loading');
+    assert.deepEqual(shows().at(-1), { __frame_embed_show: true, key: KEY2, scheme: 'dark', input: { n: 2 } });
+
+    // A lookup answered after a newer call: its key goes back at once.
+    const stale = view.update({ slug: 'art_c' });
+    await turns();
+    const newer = view.update({ slug: 'art_d' });
+    await turns();
+    const [older, latest] = p.resolves().slice(-2);
+    p.shell({ __frame_cap_r: true, id: older.id, result: { overlay: 'stale-key-00000' } });
+    await stale;
+    p.shell({ __frame_cap_r: true, id: latest.id, result: { overlay: 'third-key-000000' } });
+    await newer;
+    assert.deepEqual(posted(p, '__frame_embed_drop').map((m) => m.key), [KEY, KEY2, 'stale-key-00000']);
+    assert.equal(shows().at(-1).key, 'third-key-000000');
+
+    p.frames();
+    assert.equal(p.pendingFrames(), 1, 'placed each frame while the Shell draws an embed');
+    view.remove();
+    assert.deepEqual(posted(p, '__frame_embed_drop').at(-1), { __frame_embed_drop: true, key: 'third-key-000000' });
+    assert.deepEqual(shape(el), ['slot']);
+    assert.deepEqual([view.status, view.reason], ['fallback', 'removed']);
+    const placed = posted(p, '__frame_embed_place').length;
+    p.frames();
+    assert.equal(p.pendingFrames(), 0, 'no embed left: no more frames');
+    assert.equal(posted(p, '__frame_embed_place').length, placed);
   });
 });

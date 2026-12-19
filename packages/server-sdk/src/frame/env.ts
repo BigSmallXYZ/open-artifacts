@@ -182,14 +182,18 @@ export interface FrameEmbedTarget {
 
 /**
  * The `embed` capability's lookups: which artifact a link on this page names, so the page can show it live in one of
- * its elements. Local: the daemon's Type API (`artifact.info`), over every artifact on this computer.
+ * its elements. Local: the daemon's Type API (`artifact.info`), over every artifact on this computer. A site: its
+ * catalog, as the viewer may open the artifact now (one they have no access to names nothing, as one that is not
+ * there).
  */
 export interface FrameEmbeds {
   /**
-   * The artifact `link` names (its `open-artifacts://artifact/` address, its page on this computer, its address on a
-   * remote host or its folder; never with a `#…` part), or null when it names none here.
+   * The artifact `link` names (its `open-artifacts://artifact/` address, its page on this computer or its Shell on the
+   * site, its address on a remote host or its folder; never with a `#…` part), or null when it names none here. `req`
+   * is the capability call's request, whose viewer a site looks the artifact up for (placed on `peer`); this computer,
+   * where one person is every viewer, does not read it. Absent (a call made some other way), a site names nothing.
    */
-  resolve(link: string): Promise<FrameEmbedTarget | null>;
+  resolve(link: string, req?: FrameRequest): Promise<FrameEmbedTarget | null>;
 }
 
 /**
@@ -304,8 +308,9 @@ export interface FrameEnv {
   mcp?: FrameMcpService | undefined;
   /**
    * What a page's `embed` shows: other artifacts, looked up by the links the page names them by. Page mode only, and
-   * granted to every page without a declaration where it is present (this computer, with its daemon). A site has
-   * none: its pages are not granted `embed`, and `use("embed")` gives them null.
+   * granted to every page without a declaration where it is present: this computer (with its daemon), and a site,
+   * which looks each link up for the viewer who asks. Absent: the page is not granted `embed`, and `use("embed")` gives
+   * it null.
    */
   embeds?: FrameEmbeds | undefined;
   /** Wakes the owner's session. */

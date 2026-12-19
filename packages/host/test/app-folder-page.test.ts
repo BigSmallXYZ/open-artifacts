@@ -120,7 +120,8 @@ test('allowing a portal to frame one artifact never exposes a folder or its read
   const app = await makeApp({ env: { OA_FRAME_ANCESTORS: 'https://portal.example.com' } });
   t.after(() => app.close());
   const { ada, box, alpha } = await setUp(app);
-  for (const path of [`/f/${box.id}`, `/f/${box.id}/${alpha.id}`]) {
+  // Asked for as an embed too: only an artifact's own Shell (`/a/<id>`) is ever shown inside another's page.
+  for (const path of [`/f/${box.id}`, `/f/${box.id}/${alpha.id}`, `/f/${box.id}/${alpha.id}?open_artifacts_embed=1`]) {
     const res = await app.fetch(path, { cookie: ada.cookie });
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);

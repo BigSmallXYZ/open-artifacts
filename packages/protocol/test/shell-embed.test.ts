@@ -6,12 +6,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  EMBED_KEY,
+  EMBED_PART,
+  MAX_EMBEDS,
   MAX_EMBED_EMIT_BYTES,
   MAX_EMBED_HEIGHT,
   MAX_EMBED_INPUT_BYTES,
+  MAX_EMBED_RECT,
   SHELL_PARAMS,
+  embedEventOf,
   embedHeightOf,
   embedJsonOf,
+  embedOverlayOf,
+  embedRectOf,
   hostToShellOf,
   pageEmbedOf,
   shellToHostOf,
@@ -67,5 +74,69 @@ describe('embed messages', () => {
     assert.equal(embedJsonOf(wide.slice(1), MAX_EMBED_EMIT_BYTES), wide.slice(1));
     assert.deepEqual(embedJsonOf({ at: new Date(0), map: new Map([[1, 2]]), gone: undefined }, 1000), { at: '1970-01-01T00:00:00.000Z', map: {} });
     assert.equal(embedJsonOf(undefined, 1000), undefined);
+  });
+});
+
+describe('embed overlay messages (a site)', () => {
+  const key = 'k3y_abc-DEF0';
+  const rect = { x: -10.5, y: 20, width: 300, height: 524 };
+  const frame = { openArtifacts: 'embed_frame', key, id: 'art_abcdefghij', type: 'data', title: 'Q3', part: '#totals', editable: false, scheme: 'dark', input: { region: 'EU' } };
+
+  it('names the limits', () => {
+    assert.equal(MAX_EMBEDS, 12);
+    assert.ok(EMBED_KEY.test('abcdefgh') && !EMBED_KEY.test('abcdefg') && !EMBED_KEY.test('a b c d e f'));
+    assert.ok(EMBED_PART.test('#slide-2') && !EMBED_PART.test('#a b') && !EMBED_PART.test('#a#b') && !EMBED_PART.test('#'));
+  });
+
+  it('embed_frame: a key, an artifact id, a part, editable and a scheme; input as embed_input has it', () => {
+    assert.deepEqual(embedOverlayOf({ ...frame, extra: 1 }), frame);
+    assert.deepEqual(embedOverlayOf({ ...frame, part: undefined, input: undefined }), { ...frame, part: '', input: null });
+    assert.deepEqual(embedOverlayOf({ ...frame, openArtifacts: undefined, openArtifact: 'embed_frame' }), frame, 'the envelope before the rename');
+    for (const bad of [
+      { key: 'short' },
+      { id: 'art_ABC' },
+      { id: '../a' },
+      { part: 'totals' },
+      { part: '#a b' },
+      { editable: 'no' },
+      { scheme: 'blue' },
+      { input: textOf(MAX_EMBED_INPUT_BYTES + 1) },
+    ]) {
+      assert.equal(embedOverlayOf({ ...frame, ...bad }), null, JSON.stringify(bad));
+    }
+    assert.equal((embedOverlayOf({ ...frame, title: 'x'.repeat(600) }) as { title: string }).title.length, 500);
+  });
+
+  it('embed_place: a finite rect, a clip or null, inert only when true', () => {
+    assert.deepEqual(embedOverlayOf({ openArtifacts: 'embed_place', key, rect, clip: null, inert: 'yes' }), { openArtifacts: 'embed_place', key, rect, clip: null, inert: false });
+    assert.deepEqual(embedOverlayOf({ openArtifacts: 'embed_place', key, rect, clip: rect, inert: true }), { openArtifacts: 'embed_place', key, rect, clip: rect, inert: true });
+    assert.equal(embedRectOf({ ...rect, extra: 1 })?.width, 300);
+    for (const bad of [{ ...rect, width: -1 }, { ...rect, x: Number.NaN }, { ...rect, y: Infinity }, { ...rect, height: MAX_EMBED_RECT + 1 }, { x: 1, y: 2 }, null]) {
+      assert.equal(embedRectOf(bad), null, JSON.stringify(bad));
+      assert.equal(embedOverlayOf({ openArtifacts: 'embed_place', key, rect: bad, clip: null }), null);
+      if (bad) assert.equal(embedOverlayOf({ openArtifacts: 'embed_place', key, rect, clip: bad }), null);
+    }
+    assert.equal(embedOverlayOf({ openArtifacts: 'embed_place', key, rect }), null, 'a clip that is missing is not null');
+  });
+
+  it('embed_drop: one key, or null for every embed', () => {
+    assert.deepEqual(embedOverlayOf({ openArtifacts: 'embed_drop', key }), { openArtifacts: 'embed_drop', key });
+    assert.deepEqual(embedOverlayOf({ openArtifacts: 'embed_drop', key: null }), { openArtifacts: 'embed_drop', key: null });
+    assert.equal(embedOverlayOf({ openArtifacts: 'embed_drop' }), null);
+    assert.equal(embedOverlayOf({ openArtifacts: 'embed_size', height: 1 }), null, 'another message');
+  });
+
+  it('embed_event: hello, size, emit, refused and scroll, each checked', () => {
+    assert.deepEqual(embedEventOf({ openArtifacts: 'embed_event', key, event: 'hello', extra: 1 }), { openArtifacts: 'embed_event', key, event: 'hello' });
+    assert.deepEqual(embedEventOf({ openArtifacts: 'embed_event', key, event: 'size', height: null }), { openArtifacts: 'embed_event', key, event: 'size', height: null });
+    assert.equal(embedEventOf({ openArtifacts: 'embed_event', key, event: 'size', height: -1 }), null);
+    assert.deepEqual(embedEventOf({ openArtifact: 'embed_event', key, event: 'emit', data: [1] }), { openArtifacts: 'embed_event', key, event: 'emit', data: [1] });
+    assert.equal(embedEventOf({ openArtifacts: 'embed_event', key, event: 'emit', data: textOf(MAX_EMBED_EMIT_BYTES + 1) }), null);
+    assert.deepEqual(embedEventOf({ openArtifacts: 'embed_event', key, event: 'refused', reason: 'too_many' }), { openArtifacts: 'embed_event', key, event: 'refused', reason: 'too_many' });
+    assert.equal(embedEventOf({ openArtifacts: 'embed_event', key, event: 'refused', reason: '' }), null);
+    assert.deepEqual(embedEventOf({ openArtifacts: 'embed_event', key, event: 'scroll', dx: 0, dy: -120 }), { openArtifacts: 'embed_event', key, event: 'scroll', dx: 0, dy: -120 });
+    assert.equal(embedEventOf({ openArtifacts: 'embed_event', key, event: 'scroll', dx: 0 }), null);
+    assert.equal(embedEventOf({ openArtifacts: 'embed_event', key: 'x', event: 'hello' }), null);
+    assert.equal(embedEventOf({ openArtifacts: 'embed_event', key, event: 'other' }), null);
   });
 });

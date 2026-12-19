@@ -6,7 +6,7 @@
  * the Trash. Nobody else learns that it exists.
  */
 
-import { ARTIFACT_ID, shellPath } from '@openartifactsai/protocol';
+import { ARTIFACT_ID, SHELL_PARAMS, shellPath } from '@openartifactsai/protocol';
 import { escapeHtml, htmlPage, pageLanguage } from '../auth/pages.ts';
 import { redirect } from '../auth/flow.ts';
 import { SIGN_IN_PATH, SIGN_OUT_PATH } from '../auth/routes.ts';
@@ -115,6 +115,8 @@ export function pageRoutes(router: Router<AppCtx>): void {
     const html = inlineBoot(await ctx.shellHtml(), SHELL_BOOT_PLACEHOLDER, boot);
     return builtPage(html, ctx.config, id, {
       allowPortal: true,
+      // Shown inside another artifact's page: that artifact's Shell, on this origin, frames this one over the page.
+      embed: new URL(request.url).searchParams.get(SHELL_PARAMS.embed) === '1',
       headers: seen.auth.setCookie ? { 'set-cookie': seen.auth.setCookie } : {},
     });
   });

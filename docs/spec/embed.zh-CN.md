@@ -95,6 +95,24 @@ Motion 可接收 `#page-<id>`、`#version-<id>`、`#watch` 和 `#t2.5` 这样的
 - 嵌入中的 Shell 不给页面白板端口，它的页面也不能再嵌入（`nested`）。
 - 有 `open_artifacts_card=read` 时，页面作品的内层 Shell 给自己的请求加上 `card=read`：服务端把它当作只能查看的访问者，保存、数据写入和评论都会被拒绝。
 
+### 在站点上
+
+在 Open Artifacts 站点上，页面框不住另一件作品的 Shell：页面的框架在内容域名上，而应用的 `/a/<id>` 只允许应用自己框住。所以由页面自己的 Shell 把被嵌的 Shell 画在页面上方、元素所在的位置，页面的内层 Shell 告诉它画在哪里。页面只拿到一个键（`{overlay: key}`），拿不到另一件作品的 id、标题或地址。校验函数：`embedOverlayOf`、`embedEventOf`、`embedRectOf`。
+
+| 消息 | 方向 | 字段 | |
+| --- | --- | --- | --- |
+| `embed_frame` | 内层 Shell → Shell | `key`（`EMBED_KEY`）、`id`、`type`、`title`、`part`（`''` 或一个片段）、`editable`、`scheme`（`light` \| `dark`）、`input` | 页面显示一个嵌入时，以及它的明暗或输入改变时 |
+| `embed_place` | 内层 Shell → Shell | `key`、`rect`（元素在内层 Shell 视口里的框，像素）、`clip`（其中露出来的部分，或 `null`）、`inert`（页面处于评论模式） | 其中任何一项改变时；页面框移动或改变大小时，每个键都再发一次 |
+| `embed_drop` | 内层 Shell → Shell | `key`，或 `null` 表示全部 | 页面移除一个嵌入时；页面框载入另一个文档时发 `null` |
+| `embed_event` | Shell → 内层 Shell | `key`、`event`：`hello`、`size`（`height`）、`emit`（`data`）、`refused`（`reason`）、`scroll`（`dx`、`dy`） | 键是页面持有的，就转给页面 |
+
+- 只有站点的 Shell 画叠加框，而且只听自己内容框发来的消息。最多 `MAX_EMBEDS`（12）个，再多的拒绝（`too_many`），嵌入自己所在的作品拒绝（`self`），自己就是嵌入时一概拒绝（`nested`），收不下的 `embed_frame` 也拒绝（`bad_call`）。
+- 叠加框的地址由 Shell 自己拼：自己源上的 `/a/<id>?toolbar=0&ask=0&open_artifacts_embed=1`，`editable` 为 false 时加 `open_artifacts_card=read`，`part` 作为片段。站点对这个请求回 `frame-ancestors 'self'`（以及门户），并像任何 `/a/<id>` 一样检查访问者的权限。
+- 两个 Shell 同源，它们之间走本机那套消息：`shell_hello`、`embed_size`、`embed_emit` 向上，`host_hello`（只带主题）和 `embed_input` 向下。被嵌的 Shell 只在父窗口与自己同源时打开这条通道，并发往 `location.origin`。外层 Shell 只收那个叠加框的窗口和源发来的消息。
+- 叠加框有自己的页脚（类型、标题、Open）。只有露出的部分至少 160 × 120 像素、且 500 毫秒内没有移动时，它才接收指针；在此之前，上面有一层挡板吞掉点击。评论模式（`inert`）下，所有按压都穿过它落到页面上。内层 Shell 自己的界面盖在页面上时（评论模式、评论列表、卡片或输入框、问题卡片），它把每个位置都以 `clip: null` 发出，叠加框就不会挡住这些界面。
+- 在叠加框上滚动滚轮或触摸滚动，会以 `scroll`（`dx`、`dy`）回到页面，页面的运行时把元素最近的可滚动祖先（或整个文档）滚动同样的距离。
+- 框架核心用访问者自己的权限解析链接：访问者打不开的作品是 `not_found`，页面的分享链接不会把被嵌的作品也给访客（访客本来就打得开的除外）。
+
 ## 谁是已声明宿主
 
 Shell 读取 `GET /api/open-artifacts.embed`（`hosts`：已连接适配器在 `caps.open.origins` 里声明的源），并判断发送 `host_hello` 的源：

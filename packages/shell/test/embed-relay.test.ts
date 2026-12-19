@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MAX_EMBED_EMIT_BYTES } from '@openartifactsai/protocol';
-import { MAX_HELD_EMITS, createEmbedRelay, embedChannelOpen } from '../src/shell/embed-relay.ts';
+import { MAX_HELD_EMITS, createEmbedRelay, embedChannelOpen, parentOnOwnOrigin } from '../src/shell/embed-relay.ts';
 
 const EMBEDDER = 'http://art-a.frame.localhost:4801';
 
@@ -30,6 +30,39 @@ describe('the embed channel', () => {
     assert.equal(embedChannelOpen(address, true, false, true), false, 'a site’s artifact');
     assert.equal(embedChannelOpen('http://127.0.0.1:4801/a/art_b?toolbar=0', true, false, false), false);
     assert.equal(embedChannelOpen('http://127.0.0.1:4801/a/art_b?open_artifacts_embed=true', true, false, false), false, 'only 1');
+  });
+
+  it('opens in a site’s Shell only when its parent is on its own origin (the site’s Shell that draws it)', () => {
+    const address = 'https://app.example.test/a/art_b?toolbar=0&ask=0&open_artifacts_embed=1#totals';
+    assert.equal(embedChannelOpen(address, true, false, true, true), true);
+    assert.equal(embedChannelOpen(address, true, false, true, false), false, 'another origin frames it');
+    assert.equal(embedChannelOpen(address, false, false, true, true), false, 'not framed');
+    assert.equal(embedChannelOpen('https://app.example.test/a/art_b?toolbar=0', true, false, true, true), false, 'not an embed');
+  });
+
+  it('tells a parent on the Shell’s own origin from any other', () => {
+    const ORIGIN = 'https://app.example.test';
+    const readable = (href: string) => ({ location: { href } });
+    const unreadable = {
+      get location(): never {
+        throw new Error('SecurityError: a cross-origin frame');
+      },
+    };
+    const framed = (parent: unknown, ancestorOrigins?: string[]) => ({ location: { origin: ORIGIN, ...(ancestorOrigins ? { ancestorOrigins } : {}) }, parent });
+    assert.equal(parentOnOwnOrigin(framed(unreadable, [ORIGIN])), true, 'the browser names it');
+    assert.equal(parentOnOwnOrigin(framed(readable(`${ORIGIN}/a/art_a`))), true, 'no ancestorOrigins: its address can be read');
+    assert.equal(
+      parentOnOwnOrigin(framed(readable(`${ORIGIN}/a/art_a`), ['null'])),
+      true,
+      'a frame with referrerpolicy="no-referrer" hides the parent’s origin there',
+    );
+    assert.equal(parentOnOwnOrigin(framed(unreadable, ['null'])), false);
+    assert.equal(parentOnOwnOrigin(framed(unreadable, ['https://portal.example'])), false, 'a portal');
+    assert.equal(parentOnOwnOrigin(framed(unreadable)), false);
+    assert.equal(parentOnOwnOrigin(framed(readable('about:blank'))), false);
+    const top: { location: { origin: string }; parent: unknown } = { location: { origin: ORIGIN }, parent: null };
+    top.parent = top;
+    assert.equal(parentOnOwnOrigin(top), false, 'not framed');
   });
 
   it('passes the input to the page frame now and after each load, and only an embed_input', () => {

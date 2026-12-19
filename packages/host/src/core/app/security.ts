@@ -201,6 +201,8 @@ export function inlineScripts(html: string): string[] {
 /**
  * The CSP of the Shell (with `artifactId`: it frames that artifact's content origin and its broker talks to it over
  * HTTP and WebSocket) or of the home page (without). Scripts: the page's own files and its inline scripts by hash.
+ * The Shell also frames its own origin: an artifact a page embeds shows as that artifact's Shell, drawn by this one
+ * over the page (`open_artifacts_embed=1`, the only Shell answer that lets `'self'` frame it: {@link builtPage}).
  */
 export async function pageCsp(
   html: string,
@@ -219,7 +221,7 @@ export async function pageCsp(
     `img-src 'self' data: blob: https:${content ? ` ${content}` : ''}`,
     "font-src 'self' data:",
     `connect-src 'self'${content ? ` ${content} ${socket}` : ''}${models ? ` ${models}` : ''}`,
-    `frame-src ${content ?? "'none'"}`,
+    `frame-src ${content ? `${content} 'self'` : "'none'"}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     `frame-ancestors ${frameAncestors?.length ? frameAncestors.join(' ') : "'none'"}`,
@@ -242,18 +244,28 @@ export function sampleConnectSrc(config: Partial<Pick<HostConfig, 'appOrigin' | 
   return httpSite ? 'https: http:' : 'https: http://localhost:* http://127.0.0.1:* http://[::1]:*';
 }
 
-/** An HTML answer of a built page, never cached, under {@link pageCsp}, with {@link APP_OPENER_POLICY} where it works. */
+/**
+ * An HTML answer of a built page, never cached, under {@link pageCsp}, with {@link APP_OPENER_POLICY} where it works.
+ *
+ * Who may frame it: nobody, except an artifact's own Shell (`allowPortal`, a 200 answer), which the configured portals
+ * (`OA_FRAME_ANCESTORS`) may frame, and which, asked for as an embed (`embed`: `open_artifacts_embed=1` on its address),
+ * the site's own pages may frame too: another artifact's Shell draws it over a page that embeds it. `'self'` then comes
+ * with the portals, as `frame-ancestors` checks every ancestor and that Shell may itself be in a portal.
+ * `X-Frame-Options: DENY` stays on every answer ({@link withAppHeaders}): a browser that enforces `frame-ancestors`
+ * ignores it, and one that does not frames nothing.
+ */
 export async function builtPage(
   html: string,
   config: Pick<HostConfig, 'appOrigin' | 'contentOrigin' | 'sample' | 'frameAncestors'>,
   artifactId?: string,
-  init: { status?: number; headers?: HeadersInit; allowPortal?: boolean } = {},
+  init: { status?: number; headers?: HeadersInit; allowPortal?: boolean; embed?: boolean } = {},
 ): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set('content-type', 'text/html; charset=utf-8');
   headers.set('cache-control', 'no-store');
   // A folder's reading view also has an artifact id. Only the artifact's own page opts in.
-  const ancestors = init.allowPortal && artifactId && (init.status ?? 200) === 200 ? config.frameAncestors : undefined;
+  const own = init.allowPortal && artifactId && (init.status ?? 200) === 200;
+  const ancestors = own ? (init.embed ? ["'self'", ...(config.frameAncestors ?? [])] : config.frameAncestors) : undefined;
   headers.set('content-security-policy', await pageCsp(html, config, artifactId, ancestors));
   if (isPotentiallyTrustworthyOrigin(config.appOrigin)) headers.set('cross-origin-opener-policy', APP_OPENER_POLICY);
   return new Response(html, { status: init.status ?? 200, headers });

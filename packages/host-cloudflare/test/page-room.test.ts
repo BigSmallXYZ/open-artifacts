@@ -9,6 +9,7 @@
  * - each role's level; one page host per principal (a share link's guest too), kept in the object's index;
  * - what a page host's holder cannot do: call the API, read another artifact, keep reading after access went or the
  *   epoch moved; a snapshot token and the opaque part as a token open nothing;
+ * - `embed`: another artifact of the site, of any type, as the principal of the call may open it now;
  * - the Worker's calls: actions, capabilities, writes handed to the open core, connections and refresh, stats, idle
  *   close, import by the marker, create, title, destroy (the index with it);
  * - no pages: nothing of the above (a page host is not routed here, the import refuses a page).
@@ -518,6 +519,50 @@ describe('page artifacts in an artifact\'s object', { skip: POSIX_ROOM }, () => 
       assert.equal(profiles[id].isMe, true);
     }
     assert.deepEqual(await read(byLink, 'commenter', 'search', { q: bob.name }), []);
+  });
+
+  it('embed names an artifact of the site of any type, as the principal of the call may open it now (RoomPages.embed)', async () => {
+    const embedder = await catalog.createArtifact({ type: 'page', title: 'Embedder', ownerUser: ada.id, generalAccess: 'link' });
+    await catalog.upsertGrant({ artifactId: embedder.id, subjectKind: 'user', subject: bob.id, role: 'viewer', createdBy: ada.id });
+    const deck = await catalog.createArtifact({ type: 'slides', title: 'Deck', ownerUser: ada.id });
+    const open = await catalog.createArtifact({ type: 'whiteboard', title: 'Open board', ownerUser: eve.id, generalAccess: 'public' });
+    const gone = await catalog.createArtifact({ type: 'docs', title: 'Gone', ownerUser: ada.id });
+    await catalog.trashArtifact(gone.id);
+    const { link } = await catalog.createLink(embedder.id, 'viewer');
+    const joined = (await catalog.joinGuest(link.id, 'Gil')).guest;
+    const gil: Principal = { kind: 'guest', id: joined.id, name: joined.name, link: joined.linkId, artifact: embedder.id };
+    const current = (await catalog.getArtifact(embedder.id))!;
+    const { host } = await objectOf(current, pageFiles(current, 'embedder'));
+    const named = { id: deck.id, type: 'slides', title: 'Deck' };
+
+    // The room host's own lookup, by principal.
+    const pages = host.host.pages!;
+    const adaRef = { kind: 'user' as const, id: ada.id };
+    const bobRef = { kind: 'user' as const, id: bob.id };
+    assert.deepEqual(await pages.embed(`open-artifacts://artifact/${deck.id}`, adaRef), named);
+    assert.deepEqual(await pages.embed(`${config.appOrigin}/a/${deck.id}?toolbar=0`, adaRef), named);
+    assert.equal(await pages.embed(`https://elsewhere.example/a/${deck.id}`, adaRef), null);
+    assert.equal(await pages.embed(`open-artifacts://artifact/${gone.id}`, adaRef), null, 'in the trash, for its owner too');
+    assert.equal(await pages.embed(`open-artifacts://artifact/${deck.id}`, bobRef), null);
+    assert.deepEqual(await pages.embed(`open-artifacts://artifact/${open.id}`, { kind: 'guest', id: joined.id }), { id: open.id, type: 'whiteboard', title: 'Open board' });
+
+    // Through the page's capability call: the principal its page token was placed as.
+    const resolve = async (who: Principal, role: ArtifactRole, address: string): Promise<Record<string, any>> => {
+      const path = `${await shellPath(current, who, role)}api/frame/cap`;
+      const body = JSON.stringify({ cap: 'embed', method: 'resolve', args: [{ link: address }] });
+      const answer = await at(current, contentHost(current.id), path, { 'content-type': 'application/json' }, { method: 'POST', body });
+      assert.equal(answer.status, 200, answer.body);
+      return JSON.parse(answer.body) as Record<string, any>;
+    };
+    assert.ok((await sessionOf(current, user(ada), 'owner')).grants.includes('embed'), 'every page on the site, undeclared');
+    assert.deepEqual((await resolve(user(ada), 'owner', `${deck.id}#slide-2`)).result, { ...named, part: '#slide-2' });
+    assert.equal((await resolve(user(ada), 'owner', current.id)).error.code, 'self');
+    assert.equal((await resolve(user(ada), 'owner', gone.id)).error.code, 'not_found');
+    assert.equal((await resolve(user(bob), 'viewer', deck.id)).error.code, 'not_found');
+    await catalog.upsertGrant({ artifactId: deck.id, subjectKind: 'user', subject: bob.id, role: 'viewer', createdBy: ada.id });
+    assert.deepEqual((await resolve(user(bob), 'viewer', deck.id)).result, { ...named, part: '' }, 'at once, with no refresh');
+    assert.equal((await resolve(gil, 'viewer', deck.id)).error.code, 'not_found');
+    assert.deepEqual((await resolve(gil, 'viewer', open.id)).result, { id: open.id, type: 'whiteboard', title: 'Open board', part: '' });
   });
 
   it('recovers an unindexed page host for a named folder member only while access lasts', async () => {

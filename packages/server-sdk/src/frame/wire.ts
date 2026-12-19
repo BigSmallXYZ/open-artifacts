@@ -175,6 +175,47 @@ export interface FrameInit {
   embed?: { embedded: boolean; input: unknown };
 }
 
+/** A box in a window's viewport, px (the protocol's `EmbedRect`). */
+export interface FrameEmbedRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * On a site, the inner shell's answer to `embed.resolve`: a key for the embed, and nothing else. The page cannot frame
+ * the site's Shell, so the outer Shell draws the artifact over the page where the page's placeholder is; the page
+ * learns nothing of the artifact it did not pass in (not its id, not its title).
+ */
+export interface FrameEmbedOverlay {
+  overlay: string;
+}
+
+/**
+ * Page → inner shell, about an embed the outer Shell draws over the page (by the key of {@link FrameEmbedOverlay}):
+ * what to draw it with (`__frame_embed_show`: the colour scheme and the input), where its placeholder is
+ * (`__frame_embed_place`: its border box and the part of it that shows, `null` for none, in the page's viewport;
+ * `inert` while the page is in comment mode), and that it is gone (`__frame_embed_drop`).
+ */
+export type FrameEmbedToShell =
+  | { __frame_embed_show: true; key: string; scheme: 'light' | 'dark'; input: unknown }
+  | { __frame_embed_place: true; key: string; rect: FrameEmbedRect; clip: FrameEmbedRect | null; inert: boolean }
+  | { __frame_embed_drop: true; key: string };
+
+/**
+ * Inner shell → page: what the outer Shell said of an embed it draws over the page (the protocol's `EmbedEvent`, under
+ * the page's key): its Shell said hello, the embedded page's height and message, a refusal to draw it, and a wheel or
+ * touch scroll over it for the page to scroll by.
+ */
+export type FrameEmbedEvent = { __frame_embed_event: true; key: string } & (
+  | { event: 'hello' }
+  | { event: 'size'; height: number | null }
+  | { event: 'emit'; data: unknown }
+  | { event: 'refused'; reason: string }
+  | { event: 'scroll'; dx: number; dy: number }
+);
+
 
 export const DEFAULT_CAP_BUDGETS: Record<string, Record<string, number>> = {
   mcp: { callTool: 130_000 },

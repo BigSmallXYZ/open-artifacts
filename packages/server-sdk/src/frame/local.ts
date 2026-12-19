@@ -305,7 +305,8 @@ function daemonSample(daemon: TypeApi | null | undefined): FrameSampleService | 
 
 /**
  * `embed`'s lookups through the daemon's Type API (`artifact.info`, asked as artifact `id`), when there is a daemon to
- * ask: an answer without an id (a daemon from before embeds) names nothing.
+ * ask: an answer without an id (a daemon from before embeds) names nothing. The request is not read: on this computer
+ * one person is every viewer, and every artifact here is theirs.
  */
 function daemonEmbeds(daemon: TypeApi | null | undefined, id: string): FrameEmbeds | undefined {
   if (!daemon?.available) return undefined;
@@ -552,11 +553,11 @@ export class FrameSite extends FrameCore implements Site {
   }
 
   /** A snapshot's viewer reads only: every other call is refused before the core runs it. */
-  override async capability(cap: string, method: string, a: Record<string, unknown>, client: string, viewer: FrameViewer, forShell = false): Promise<unknown> {
+  override async capability(cap: string, method: string, a: Record<string, unknown>, client: string, viewer: FrameViewer, forShell = false, req?: FrameRequest): Promise<unknown> {
     if (isSnapshotViewer(viewer) && !SNAPSHOT_READS.has(`${cap}.${method}`) && !this.stubs[cap] && this.grantsFor(viewer).includes(cap)) {
       throw snapshotRefusal(cap);
     }
-    return super.capability(cap, method, a, client, viewer, forShell);
+    return super.capability(cap, method, a, client, viewer, forShell, req);
   }
 
   /** A snapshot's visit draws the page as it is: it asks no model. */

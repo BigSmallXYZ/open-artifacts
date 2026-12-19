@@ -670,7 +670,7 @@ export class FrameCore {
         return json(200, await this.mcp.answer(p, isObject(body) ? body : {}, url.searchParams, viewer));
       }
       const body = JSON.parse(bufferOf(await req.body(BODY_MAX)).toString('utf8') || '{}') as Args;
-      if (name === 'cap') return json(200, await this.call(body, viewer));
+      if (name === 'cap') return json(200, await this.call(body, viewer, req));
       if (p === FRAME_SAMPLE_ROUTES.tool) return json(200, await this.sampleTool(isObject(body) ? body : {}, viewer));
       if (name === 'title') return json(200, await this.proposeTitle(body, viewer));
       if (name === 'agent') return json(200, await this.askAgent(body, viewer));
@@ -985,8 +985,12 @@ export class FrameCore {
     return null;
   }
 
-  /** `POST /api/frame/cap`: one call of `viewer`'s, answered as `{result}` or `{error}`. */
-  async call(body: Args, viewer: FrameViewer): Promise<CapReply> {
+  /**
+   * `POST /api/frame/cap`: one call of `viewer`'s, answered as `{result}` or `{error}`. `req` is the call's request,
+   * for what the environment looks up for its viewer ({@link FrameEnv.embeds}); absent when the host makes a call
+   * itself.
+   */
+  async call(body: Args, viewer: FrameViewer, req?: FrameRequest): Promise<CapReply> {
     const cap = String(body.cap ?? '') === 'self' ? 'artifact' : String(body.cap ?? '');
     const method = String(body.method ?? '');
     const gen = typeof body.brokerGen === 'number' ? body.brokerGen : undefined;
@@ -996,7 +1000,7 @@ export class FrameCore {
     try {
       // `shell: true`: the inner shell's own comments UI (its envelope, which a page's relayed call never sets).
       const forShell = body.shell === true;
-      return { result: await this.capability(cap, method, isObject(args[0]) ? args[0] : {}, String(body.client ?? ''), viewer, forShell) };
+      return { result: await this.capability(cap, method, isObject(args[0]) ? args[0] : {}, String(body.client ?? ''), viewer, forShell, req) };
     } catch (error) {
       this.log(`${cap}.${method}: ${(error as FrameError)?.code ?? 'error'} ${(error as Error)?.message ?? error}`);
       return { error: errorOf(error) };
@@ -1037,7 +1041,7 @@ export class FrameCore {
     };
   }
 
-  async capability(cap: string, method: string, a: Args, client: string, viewer: FrameViewer, forShell = false): Promise<unknown> {
+  async capability(cap: string, method: string, a: Args, client: string, viewer: FrameViewer, forShell = false, req?: FrameRequest): Promise<unknown> {
     if (this.stubs[cap]) throw new FrameError(this.stubs[cap]!, `${cap} is not available on this computer.`);
     // The shell's own comment UI works on every page; a page's own calls need the declaration.
     const shellComments = forShell && cap === 'comments' && this.commentsOpenTo(viewer);
@@ -1282,7 +1286,7 @@ export class FrameCore {
       case 'room.canSendToAgentSession':
         return FrameCore.reachesAgent(viewer) && this.canSendSession();
       case 'embed.resolve':
-        return this.resolveEmbed(a);
+        return this.resolveEmbed(a, req);
       default:
         throw new FrameError('invalid_request', `${cap}.${method} is not supported here.`);
     }
@@ -1292,9 +1296,10 @@ export class FrameCore {
    * `embed.resolve({link})`: the artifact a page's link names, for the inner shell to show it in the page. The link is
    * any address of it (or its bare id), with an optional place in it after `#` (`part`, handed back as given). The
    * errors: `invalid_argument` (no link, or a part that is not one), `unsupported` (nothing here looks artifacts up),
-   * `not_found` (it names none) and `self` (it names this artifact).
+   * `not_found` (it names none, or none the viewer of `req` may open: a site looks it up for them) and `self` (it names
+   * this artifact).
    */
-  private async resolveEmbed(a: Args): Promise<{ id: string; type: string; title: string; part: string }> {
+  private async resolveEmbed(a: Args, req: FrameRequest | undefined): Promise<{ id: string; type: string; title: string; part: string }> {
     const link = a.link;
     if (typeof link !== 'string' || !link.length || link.length > EMBED_LINK_MAX) {
       throw new FrameError('invalid_argument', `embed: a link of 1 to ${EMBED_LINK_MAX} characters.`);
@@ -1306,7 +1311,7 @@ export class FrameCore {
     if (!address) throw new FrameError('invalid_argument', 'embed: the link has no address.');
     const embeds = this.env.embeds;
     if (!embeds) throw new FrameError('unsupported', 'Artifacts are not embedded here.');
-    const found = await embeds.resolve(ARTIFACT_ID.test(address) ? artifactUrl(address) : address);
+    const found = await embeds.resolve(ARTIFACT_ID.test(address) ? artifactUrl(address) : address, req);
     if (!found) throw new FrameError('not_found', 'The link names no artifact here.');
     if (found.id === this.id) throw new FrameError('self', 'A page does not embed itself.');
     return { id: found.id, type: found.type, title: found.title, part };

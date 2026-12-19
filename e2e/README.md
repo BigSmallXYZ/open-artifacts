@@ -1431,6 +1431,21 @@ suite becomes a source and the first dialog has none.
 - With a `Host` header: the page host answers no API, a page host made up for the other artifact is refused, and the page cannot reach the shell's API.
 - Shared by link as viewer, then commenter, then editor: each role can do what it may and no more, on the same page host while it keeps access. Once the guest is removed, their page host is refused and the owner's still answers.
 
+**A page that embeds other artifacts on a site** (`host-page-embed.test.mjs`, Chrome only)
+
+- A Node host started from source (no daemon) with three artifacts imported: "Q3 totals" (a page declaring `db` and `user`: a tall page whose `#totals` view is short, a vote button, `embed.onInput` that shows the input and emits it back), `test-artifacts/sheets/sales`, and "Q3 report", a page that calls `embed.render` on six elements. The owner signs in with the printed link.
+- Headers: `/a/<totals>` is `frame-ancestors 'none'`, the same with `open_artifacts_embed=1` is `'self'` (still `X-Frame-Options: DENY`), and a missing artifact is never framed; the report's Shell has `'self'` in `frame-src`.
+- The totals page whole, its `#totals` part (with input), a view-only copy and the sheet all go `live`. Their Shells are overlays in the report's own Shell document (`/a/<id>?…open_artifacts_embed=1`, two with `open_artifacts_card=read`), not frames of the page; the sheet's editor shows. The whole one grows past 1,000 px, the part keeps about 480 px plus the footer.
+- Each overlay sits where its element is, and follows it after a real mouse wheel over the part scrolls the report.
+- The part's input reaches the embedded page, whose `emit` reaches the report's `onMessage`; `update` does it again. The vote saves in the editable embed and is refused in the view-only one.
+- **Open** in an overlay's footer opens the totals page's Shell in a new tab. The report itself and a missing id are `blocked` (`self`, `not_found`), and an embed cannot embed again; `remove()` takes the overlay away.
+- A guest who opens the report by its viewer share link sees every embed `blocked` (`not_found`), the elements' own words, and no overlay.
+
+**Cloudflare: a page artifact on the product Worker** (`cloudflare-page.test.mjs`, Chrome; `wrangler dev`)
+
+- A daemon linked to the Worker publishes the synthetic poll page; owner and a guest by share link use it on their own page hosts, as in `host-page.test.mjs`. Run it outside an agent session: inside one (`CLAUDECODE` or another app's marker set) the daemon refuses `remote add`, and the first case fails at once.
+- A report page and a totals page uploaded as zips: the report's Shell has `frame-src 'self'`, `/a/<totals>?open_artifacts_embed=1` is `frame-ancestors 'self'`. The editable and the view-only embed go live as overlays of the report's Shell, input and emit travel, the view-only one refuses a vote, a missing id is `not_found`, and the page reports no problems. A guest who joins by the report's viewer link sees the embeds `blocked` (`not_found`) and no overlay.
+
 **A content origin with a label suffix** (`host-content-suffix.test.mjs`, Chrome only)
 
 - A Node host started from source with `OA_CONTENT_ORIGIN=http://{id}-oa.content.localhost:<port>` (no daemon): its start says pages are on, on `<id>--<opaque>-oa.content.localhost` hosts.

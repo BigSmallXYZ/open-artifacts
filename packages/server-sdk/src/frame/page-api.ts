@@ -12,7 +12,10 @@ export interface PageCapabilities extends FrameServices {
   sample: SampleFunction;
   /** What the page keeps across a reload after its files change, and how it takes a change in place. */
   hot: PageHot;
-  /** Another artifact of this computer, live in one of the page's elements; and this page, when another shows it. */
+  /**
+   * Another artifact, live in one of the page's elements (on this computer, or on a site, where the Shell draws it over
+   * the element); and this page, when another shows it.
+   */
   embed: PageEmbed;
 }
 
@@ -23,9 +26,10 @@ export interface PageCapabilities extends FrameServices {
 export type PageEmbedStatus = 'loading' | 'live' | 'blocked' | 'fallback';
 
 /**
- * Why an embed is `blocked` or `fallback`. `blocked`: `not_found`, `self`, `nested` (this page is itself embedded),
- * `too_many` (12 at once), `element`, `bad_call`, `timeout` (no answer within 20 seconds), `unsupported` (a call for
- * another tool), or another error's code. `fallback`: `unsupported`, `snapshot`, or `removed` after `remove()`.
+ * Why an embed is `blocked` or `fallback`. `blocked`: `not_found` (no such artifact, or none this viewer may open),
+ * `self`, `nested` (this page is itself embedded), `too_many` (12 at once), `element`, `bad_call`, `timeout` (no answer
+ * within 20 seconds), `unsupported` (a call for another tool), or another error's code. `fallback`: `unsupported` (no
+ * Open Artifacts Shell around this view), `snapshot`, or `removed` after `remove()`.
  */
 export type PageEmbedReason =
   | 'not_found' | 'self' | 'nested' | 'too_many' | 'element' | 'bad_call' | 'timeout' | 'unsupported' | 'snapshot' | 'removed'
@@ -37,7 +41,7 @@ export interface PageEmbedState {
   readonly reason?: PageEmbedReason;
 }
 
-/** What `render` shows: an artifact of this computer by its id or link, a `#part` included. */
+/** What `render` shows: an artifact by its id or link (on a site, its address there too), a `#part` included. */
 export interface PageEmbedArtifactCall {
   slug: string;
   /** `false`: view-only. Default `true`. */
@@ -75,7 +79,10 @@ export interface PageEmbedView {
 }
 
 export interface PageEmbed {
-  /** Shows the artifact inside `element`, in a closed shadow root; resolves once the artifact is looked up. */
+  /**
+   * Shows the artifact inside `element`, in a closed shadow root (on a site the Shell draws it over an empty box of the
+   * same size there); resolves once the artifact is looked up.
+   */
   render(element: Element, call: PageEmbedCall): Promise<PageEmbedView>;
   /** Whether a page shows this one in an embed. */
   readonly embedded: boolean;

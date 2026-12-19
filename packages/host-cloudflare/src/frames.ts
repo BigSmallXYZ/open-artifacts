@@ -34,6 +34,8 @@
  *   RoomFrames.typeChanged}), on a request after the room's short memo of the row ran out, and every `ROOM_CHECK_MS`
  *   while pages are connected; its open pages reload (`FrameCore.typeChanged`), with the new version's CSP. A type
  *   gone from the site closes the core (its connections end); a delisted one keeps running.
+ * - `embed`: the artifact a page's link names is looked up in the catalog for the principal of the call
+ *   ({@link RoomPages.embed}), with their current access, as on Node; the viewer's Shell shows it over the page.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -43,7 +45,7 @@ import { join, resolve, sep } from 'node:path';
 import { ConfigError, type ArtifactRole, type CurrentAccess, type HostConfig, type PrincipalRef } from '@openartifactsai/host';
 import { installedTypeCsp, titleInHtml } from '@openartifactsai/protocol';
 import { FrameCore, frameActions, pageDeclaration, replyBytes } from '@openartifactsai/server-sdk/frame/core';
-import type { FrameClientFiles, FrameEnv, FrameFile, FramePerson, FrameReply, FrameRequest, FrameTypeSource, FrameViewer } from '@openartifactsai/server-sdk/frame/env';
+import type { FrameClientFiles, FrameEmbedTarget, FrameEnv, FrameFile, FramePerson, FrameReply, FrameRequest, FrameTypeSource, FrameViewer } from '@openartifactsai/server-sdk/frame/env';
 import type { TypeApiLike } from '@openartifactsai/type-server';
 import type { HostedSocket, WebSocketPairFactory } from './bridge/ws.ts';
 import { ATTACHMENT_VERSION, urlFits, RESUME_FAILED_CODE, type RoomSocket, type RoomSockets, type SocketAttachment } from './sockets.ts';
@@ -274,6 +276,11 @@ export interface RoomPages {
   placeReader(artifactId: string, host: string | null, index: PageHostIndex): Promise<PlacedPage | null>;
   /** The people the viewer may see on this artifact. */
   people(access: CurrentAccess): Promise<FramePerson[]>;
+  /**
+   * `embed`: the artifact a page's link names, as `viewer` may open it now (`@openartifactsai/host`'s
+   * `pageEmbedTarget`), or null: the link names none here, the viewer has no access to it, or it is in the trash.
+   */
+  embed(link: string, viewer: PrincipalRef): Promise<FrameEmbedTarget | null>;
   /** A core of a published type opened: the hub is to tell this room when the type changes. */
   watchType?(artifactId: string, type: string): void;
   /** `OA_SAMPLE=viewer-key`: the viewer's Shell answers `sample` in the browser with their own key (`FrameEnv.sampleBy`). */
@@ -856,6 +863,13 @@ export class RoomFrames {
       agentName,
       agentWakesIdle: false,
       ...(pages.sampleByShell ? { sampleBy: 'shell' as const } : {}),
+      // `embed`: looked up for the principal the call's request was placed as (a call with no request names nothing).
+      embeds: {
+        resolve: async (link, req) => {
+          const placed = req?.peer as PlacedPage | null | undefined;
+          return placed ? pages.embed(link, placed.ref) : null;
+        },
+      },
     };
   }
 

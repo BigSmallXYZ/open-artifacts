@@ -37,6 +37,7 @@
 
 import type { SampleStreamEvent } from './sample.ts';
 import { adoptLegacyEnvelope } from './legacy-wire.ts';
+import { ARTIFACT_ID } from './refs.ts';
 
 /** Path of the daemon's Shell page for an artifact: `/a/<id>`. */
 export function shellPath(id: string): string {
@@ -503,7 +504,62 @@ export type ShellToPage =
    * shell reads it.
    */
   | { openArtifacts: 'embed_input'; input: unknown }
+  /**
+   * On a site, about an embed the Shell draws over the page ({@link EmbedOverlayMessage}), for the inner shell to pass
+   * on to the page: the framed Shell said hello (`hello`), the embedded page's height (`size`) and message (`emit`), the
+   * Shell will not draw it (`refused`, with a reason: `too_many`, `self`, `bad_call`), or a wheel or touch scroll over
+   * it, for the page to scroll by (`scroll`, px).
+   */
+  | EmbedEvent
   | CapToPage;
+
+/**
+ * A box in a window's viewport, px: an embed's element on a site (`embed_place`), in the inner shell's viewport when
+ * the inner shell sends it.
+ */
+export interface EmbedRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * What the Shell tells a site's inner shell about an embed it draws over the page (`key`: the inner shell's name for
+ * it). See {@link ShellToPage}.
+ */
+export type EmbedEvent =
+  | { openArtifacts: 'embed_event'; key: string; event: 'hello' }
+  | { openArtifacts: 'embed_event'; key: string; event: 'size'; height: number | null }
+  | { openArtifacts: 'embed_event'; key: string; event: 'emit'; data: unknown }
+  | { openArtifacts: 'embed_event'; key: string; event: 'refused'; reason: string }
+  | { openArtifacts: 'embed_event'; key: string; event: 'scroll'; dx: number; dy: number };
+
+/**
+ * A site's inner shell, for a page that shows another artifact of the site in one of its elements: on a site the page
+ * cannot frame the app origin, so the Shell draws that artifact's Shell itself, over the page, where the element is.
+ *
+ * - `embed_frame`: draw artifact `id` (of `type`, called `title`) at `part` (`''` or a `#…` fragment), view-only
+ *   unless `editable`, in the colour scheme `scheme`, with the page's `input`. Sent again when the scheme or input
+ *   changes; another id, part or editable replaces the frame.
+ * - `embed_place`: where the element is (`rect`) and the part of it that shows (`clip`, `null`: none), in the inner
+ *   shell's viewport; `inert`: the page is in comment mode, and the embed takes no pointer.
+ * - `embed_drop`: the embed is gone (`key: null`: every one, as when the page frame loads another document).
+ */
+export type EmbedOverlayMessage =
+  | {
+      openArtifacts: 'embed_frame';
+      key: string;
+      id: string;
+      type: string;
+      title: string;
+      part: string;
+      editable: boolean;
+      scheme: 'light' | 'dark';
+      input: unknown;
+    }
+  | { openArtifacts: 'embed_place'; key: string; rect: EmbedRect; clip: EmbedRect | null; inert: boolean }
+  | { openArtifacts: 'embed_drop'; key: string | null };
 
 /** Where a page's translation is, as the page tells the Shell. */
 export interface TranslateStatus {
@@ -595,6 +651,8 @@ export type PageToShell =
   | { openArtifacts: 'embed_size'; height: number | null }
   /** An embedded page's message (JSON of at most {@link MAX_EMBED_EMIT_BYTES}) for the page that embeds it. */
   | { openArtifacts: 'embed_emit'; data: unknown }
+  /** On a site: an embed for the Shell to draw over the page ({@link EmbedOverlayMessage}). */
+  | EmbedOverlayMessage
   | CapToShell;
 
 // ---- host: Shell ⇄ embedding host --------------------------------------------------------------------------------
@@ -716,6 +774,18 @@ export const MAX_EMBED_EMIT_BYTES = 65_536;
 
 /** The tallest `height` of an `embed_size`, px. */
 export const MAX_EMBED_HEIGHT = 100_000;
+
+/** Most embeds one page shows at once (each is a whole Shell and editor). */
+export const MAX_EMBEDS = 12;
+
+/** An embed's key on a site ({@link EmbedOverlayMessage}): the inner shell's name for it. */
+export const EMBED_KEY = /^[A-Za-z0-9_-]{8,64}$/;
+
+/** The part of an artifact an embed shows: a fragment of its address, `#` included. */
+export const EMBED_PART = /^#[^\s#]{1,512}$/;
+
+/** The largest coordinate or size of an {@link EmbedRect}, px. */
+export const MAX_EMBED_RECT = 1_000_000;
 
 /** Host → Shell. */
 export type HostToShell =
@@ -879,6 +949,87 @@ export function pageEmbedOf(received: unknown): Extract<PageToShell, { openArtif
     return data === undefined ? null : { openArtifacts: 'embed_emit', data };
   }
   return null;
+}
+
+const embedNumber = (value: unknown, min: number): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= MAX_EMBED_RECT ? value : undefined;
+
+/** An {@link EmbedRect}: finite coordinates and sizes of at most {@link MAX_EMBED_RECT} px, sizes not negative. */
+export function embedRectOf(value: unknown): EmbedRect | null {
+  if (!isRecord(value)) return null;
+  const x = embedNumber(value.x, -MAX_EMBED_RECT);
+  const y = embedNumber(value.y, -MAX_EMBED_RECT);
+  const width = embedNumber(value.width, 0);
+  const height = embedNumber(value.height, 0);
+  return x === undefined || y === undefined || width === undefined || height === undefined ? null : { x, y, width, height };
+}
+
+/** A site inner shell's `embed_frame`, `embed_place` or `embed_drop`, reduced to its checked fields; `null` when it is none. */
+export function embedOverlayOf(received: unknown): EmbedOverlayMessage | null {
+  const value = adoptLegacyEnvelope(received);
+  if (!isRecord(value)) return null;
+  const key = typeof value.key === 'string' && EMBED_KEY.test(value.key) ? value.key : null;
+  switch (value.openArtifacts) {
+    case 'embed_frame': {
+      if (!key || typeof value.id !== 'string' || !ARTIFACT_ID.test(value.id)) return null;
+      const part = value.part === undefined || value.part === '' ? '' : typeof value.part === 'string' && EMBED_PART.test(value.part) ? value.part : null;
+      if (part === null || typeof value.editable !== 'boolean' || (value.scheme !== 'light' && value.scheme !== 'dark')) return null;
+      const input = value.input === undefined ? null : embedJsonOf(value.input, MAX_EMBED_INPUT_BYTES);
+      if (input === undefined) return null;
+      return {
+        openArtifacts: 'embed_frame',
+        key,
+        id: value.id,
+        type: hostText(value.type, 100),
+        title: hostText(value.title, 500),
+        part,
+        editable: value.editable,
+        scheme: value.scheme,
+        input,
+      };
+    }
+    case 'embed_place': {
+      const rect = embedRectOf(value.rect);
+      const clip = value.clip === null ? null : embedRectOf(value.clip);
+      if (!key || !rect || (value.clip !== null && !clip)) return null;
+      return { openArtifacts: 'embed_place', key, rect, clip, inert: value.inert === true };
+    }
+    case 'embed_drop':
+      return value.key === null ? { openArtifacts: 'embed_drop', key: null } : key ? { openArtifacts: 'embed_drop', key } : null;
+    default:
+      return null;
+  }
+}
+
+/** The Shell's `embed_event` for a site's inner shell, reduced to its checked fields; `null` when it is none. */
+export function embedEventOf(received: unknown): EmbedEvent | null {
+  const value = adoptLegacyEnvelope(received);
+  if (!isRecord(value) || value.openArtifacts !== 'embed_event') return null;
+  const key = typeof value.key === 'string' && EMBED_KEY.test(value.key) ? value.key : null;
+  if (!key) return null;
+  switch (value.event) {
+    case 'hello':
+      return { openArtifacts: 'embed_event', key, event: 'hello' };
+    case 'size': {
+      const height = embedHeightOf(value.height);
+      return height === undefined ? null : { openArtifacts: 'embed_event', key, event: 'size', height };
+    }
+    case 'emit': {
+      const data = embedJsonOf(value.data, MAX_EMBED_EMIT_BYTES);
+      return data === undefined ? null : { openArtifacts: 'embed_event', key, event: 'emit', data };
+    }
+    case 'refused': {
+      const reason = hostText(value.reason, 64);
+      return reason ? { openArtifacts: 'embed_event', key, event: 'refused', reason } : null;
+    }
+    case 'scroll': {
+      const dx = embedNumber(value.dx, -MAX_EMBED_RECT);
+      const dy = embedNumber(value.dy, -MAX_EMBED_RECT);
+      return dx === undefined || dy === undefined ? null : { openArtifacts: 'embed_event', key, event: 'scroll', dx, dy };
+    }
+    default:
+      return null;
+  }
 }
 
 /** A Shell's message to its host, reduced to its fields; `null` when it is none. */

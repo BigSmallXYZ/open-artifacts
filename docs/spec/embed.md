@@ -149,6 +149,40 @@ root of the element. That Shell talks with the page that frames it over three me
 - With `open_artifacts_card=read`, a page artifact's inner shell adds `card=read` to its requests: the server serves it
   as a viewer that may only view, so saves, data writes and comments are refused.
 
+### On a site
+
+On an Open Artifacts site the page cannot frame the other artifact's Shell: the page's frame is on a content domain,
+and the app's `/a/<id>` may only be framed by the app itself. So the page's own Shell draws the embedded Shell over the
+page, at the element's place, and the page's inner shell tells it where. The page gets only a key (`{overlay: key}`),
+never the other artifact's id, title or address. Validators: `embedOverlayOf`, `embedEventOf`, `embedRectOf`.
+
+| Message | Direction | Fields | |
+| --- | --- | --- | --- |
+| `embed_frame` | inner shell → Shell | `key` (`EMBED_KEY`), `id`, `type`, `title`, `part` (`''` or a fragment), `editable`, `scheme` (`light` \| `dark`), `input` | when the page shows an embed, and again when its scheme or input changes |
+| `embed_place` | inner shell → Shell | `key`, `rect` (the element's box in the inner shell's viewport, px), `clip` (the part of it that shows, or `null`), `inert` (the page is in comment mode) | when any of them changes, and for every key when the page's frame moves or resizes |
+| `embed_drop` | inner shell → Shell | `key`, or `null` for every key | when the page removes an embed, and with `null` when the page's frame loads another document |
+| `embed_event` | Shell → inner shell | `key`, `event`: `hello`, `size` (`height`), `emit` (`data`), `refused` (`reason`), `scroll` (`dx`, `dy`) | passed to the page for a key it holds |
+
+- Only a site's Shell draws overlays, and only from its own content frame. It holds at most `MAX_EMBEDS` (12) and
+  refuses another (`too_many`), its own artifact (`self`), any while it is itself an embed (`nested`), and an
+  `embed_frame` it cannot take (`bad_call`).
+- The Shell builds the overlay's address itself: `/a/<id>?toolbar=0&ask=0&open_artifacts_embed=1` on its own origin,
+  plus `open_artifacts_card=read` when `editable` is false, and `part` as the fragment. The site answers that request
+  with `frame-ancestors 'self'` (and the portals) and checks the viewer's access as for any `/a/<id>`.
+- Between the two Shells, on the same origin, the messages of this computer travel: `shell_hello`, `embed_size` and
+  `embed_emit` up, `host_hello` (theme only) and `embed_input` down. The embedded Shell opens that channel only when
+  its parent is on its own origin, and posts to `location.origin`. The outer Shell takes a message only from that
+  overlay's window and origin.
+- The overlay has its own footer (kind, title, Open). It takes the pointer only while the part that shows is at least
+  160 × 120 px and has not moved for 500 ms; until then a shield over it swallows clicks. In comment mode (`inert`)
+  it lets every press through to the page. While the inner shell's own views cover the page (comment mode, the
+  comments list, a card or composer, the problem card), it sends every place with `clip: null`, so no overlay hides
+  them.
+- A wheel or touch scroll over the overlay comes back to the page as `scroll` (`dx`, `dy`), and the page's runtime
+  scrolls the element's scrollable ancestor (or the document) by that much.
+- The frame core resolves a link with the viewer's own access: an artifact the viewer may not open is `not_found`, and
+  a share link to the page gives its guest none of the artifacts it embeds (only those they may open anyway).
+
 ## Who is a declared host
 
 The Shell reads `GET /api/open-artifacts.embed` (`hosts`: the origins connected adapters declared in

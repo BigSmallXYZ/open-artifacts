@@ -1,6 +1,6 @@
 /**
  * The inner shell (client/shell.ts) in a vm with a stand-in DOM, a fake frame-host (`routes`), the page's window and,
- * when asked, a loopback outer Shell: what it sends each of them, and what it fetched.
+ * when asked, an outer Shell (a loopback one, or a site's): what it sends each of them, and what it fetched.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -70,6 +70,14 @@ export interface Shell {
   page(data: Record<string, unknown>): void;
   /** The outer Shell says something. */
   outer(data: Record<string, unknown>): void;
+  /** The page frame's box in the shell's viewport, as `getBoundingClientRect` gives it (left, top, width, height). */
+  frameBox: { left: number; top: number; width: number; height: number };
+  /** The page frame loads a document (its `load` event). */
+  loadFrame(): void;
+  /** The shell's window resizes. */
+  resize(): void;
+  /** The ResizeObservers the shell made: what each watches, and its callback. */
+  observers: { targets: unknown[]; callback: () => void }[];
   /** The link the shell shows, if any. */
   link(): Any | null;
   /** The answers to page call `id`, as plain data. */
@@ -86,8 +94,11 @@ export async function turns(n = 8): Promise<void> {
 }
 
 export interface InnerShellOptions {
-  /** Framed by a loopback Shell (`open_artifacts_shell` names it). */
-  outer?: boolean;
+  /**
+   * Framed by an outer Shell (`open_artifacts_shell` names it): `true`, a loopback one; an origin, a site's (which the
+   * shell speaks to only when the session lists it in `outerOrigins`).
+   */
+  outer?: boolean | string;
   /** More parameters of the shell's own address. */
   query?: Record<string, string>;
   /** Fields of the session frame-host answers, over the default one (which grants `sample`). */
@@ -101,12 +112,15 @@ export async function innerShell(routes: Record<string, Route>, opts: InnerShell
   const fetched: Fetched[] = [];
   const sockets: string[] = [];
   const listeners = new Map<string, ((event: unknown) => void)[]>();
+  const outerOrigin = typeof opts.outer === 'string' ? opts.outer : OUTER;
   const pageWin = { postMessage: (m: unknown, origin: string) => void (origin === CONTENT && toPage.push(JSON.parse(JSON.stringify(m)))) };
-  const outerWin = { postMessage: (m: unknown) => void toOuter.push(JSON.parse(JSON.stringify(m))) };
+  const outerWin = { postMessage: (m: unknown, origin: string) => void (origin === outerOrigin && toOuter.push(JSON.parse(JSON.stringify(m)))) };
   const made: Any[] = [];
   const byId = new Map<string, Any>();
+  const frameBox = { left: 0, top: 0, width: 1280, height: 800 };
+  const observers: { targets: unknown[]; callback: () => void }[] = [];
   const query = new URLSearchParams(opts.query);
-  if (opts.outer) query.set('open_artifacts_shell', OUTER);
+  if (opts.outer) query.set('open_artifacts_shell', outerOrigin);
   const search = query.toString();
   const location = new URL(`${HERE}/f/art_x/${search ? `?${search}` : ''}`);
   const document = stub('document');
@@ -122,7 +136,10 @@ export async function innerShell(routes: Record<string, Route>, opts: InnerShell
     getElementById: (id: string) => (byId.get(id)?.removed === false ? byId.get(id) : id === 'sampleAsk' ? null : byId.set(id, element(id)).get(id)),
     createElement: (tag: string) => {
       const el = element(tag);
-      if (tag === 'iframe') el.contentWindow = pageWin;
+      if (tag === 'iframe') {
+        el.contentWindow = pageWin;
+        el.getBoundingClientRect = () => ({ ...frameBox, x: frameBox.left, y: frameBox.top, right: frameBox.left + frameBox.width, bottom: frameBox.top + frameBox.height });
+      }
       made.push(el);
       return el;
     },
@@ -168,6 +185,20 @@ export async function innerShell(routes: Record<string, Route>, opts: InnerShell
     setInterval: () => 0,
     clearInterval: () => undefined,
     requestAnimationFrame: () => 0,
+    ResizeObserver: class {
+      readonly targets: unknown[] = [];
+      readonly callback: () => void;
+      constructor(callback: () => void) {
+        this.callback = callback;
+        observers.push(this);
+      }
+      observe(target: unknown): void {
+        this.targets.push(target);
+      }
+      disconnect(): void {
+        this.targets.length = 0;
+      }
+    },
     URL,
     URLSearchParams,
     TextEncoder,
@@ -218,7 +249,11 @@ export async function innerShell(routes: Record<string, Route>, opts: InnerShell
     fetched,
     sockets,
     page: (data) => emit(data, pageWin, CONTENT),
-    outer: (data) => emit(data, outerWin, OUTER),
+    outer: (data) => emit(data, outerWin, outerOrigin),
+    frameBox,
+    loadFrame: () => frame.fire('load'),
+    resize: () => listeners.get('resize')?.forEach((fn) => fn({ type: 'resize' })),
+    observers,
     link: () => {
       const el = byId.get('sampleAsk');
       return el && !el.removed ? el : null;

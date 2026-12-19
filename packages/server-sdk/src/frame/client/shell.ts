@@ -24,7 +24,7 @@
 
 
 import type { ChromeAction, ChromeCommand, ChromeExportItem, ChromeFormat, ChromeReport, ChromeWhy, PageToShell, ShellToPage, TranslateStatus } from '@openartifactsai/protocol';
-import type { CapErrorBody, FrameEvent, FrameInit, FrameSession } from '../wire.ts';
+import type { CapErrorBody, FrameEmbedEvent, FrameEmbedOverlay, FrameEmbedRect, FrameEvent, FrameInit, FrameSession } from '../wire.ts';
 import type { FrameCommentsUi, PageThread } from './comments-ui/main.tsx';
 import type { McpShellHost, McpShellModule } from './mcp-shell.ts';
 
@@ -60,11 +60,14 @@ type Any = any;
   const outerEarly: unknown[] = [];
   /** A Shell of this computer frames this one: the Shell an embed's frame loads another artifact from. */
   const loopbackOuter = (): boolean => !!outer && !!outerOrigin && LOCAL_ORIGIN.test(outerOrigin);
+  const embedAsked = params.get('open_artifacts_embed') === '1';
   /**
-   * Another page artifact shows this one inside one of its elements (`open_artifacts_embed=1`, passed on by a Shell of
-   * this computer): the page hears the input it is given, and its height and messages go up to the page that embeds it.
+   * Another page artifact shows this one inside one of its elements (`open_artifacts_embed=1`, passed on by the Shell
+   * around this one): the page hears the input it is given, and its height and messages go up to the page that embeds
+   * it. A Shell of this computer is known at once; a site's Shell only once the session names its origin, so this is
+   * set again then (before the page loads, and before the Shell's early messages are read).
    */
-  const embedded = params.get('open_artifacts_embed') === '1' && loopbackOuter();
+  let embedded = embedAsked && loopbackOuter();
   /**
    * The Shell shows the artifact view-only (`open_artifacts_card=read`: a card, or an embed that may not edit): every
    * request to frame-host says so (`card=read`), and the viewer gets no more than viewing there.
@@ -100,6 +103,11 @@ type Any = any;
   const MAX_EMBED_INPUT_BYTES = 262_144;
   const MAX_EMBED_EMIT_BYTES = 65_536;
   const MAX_EMBED_HEIGHT = 100_000;
+  /** On a site, the protocol's MAX_EMBEDS (keys held at once) and MAX_EMBED_RECT (the largest coordinate or size, px). */
+  const MAX_EMBEDS = 12;
+  const MAX_EMBED_RECT = 1_000_000;
+  /** The protocol's ARTIFACT_ID: the Shell draws no embed of an id it would not take. */
+  const ARTIFACT_ID = /^art_[0-9a-z]{10,40}$/;
 
   let session: FrameSession | null = null;
   let frame: HTMLIFrameElement | null = null;
@@ -375,6 +383,9 @@ type Any = any;
     f.addEventListener('load', () => {
       // A frame put in this one's place loads the page now.
       if (f !== frame) return;
+      // A document that loaded without connecting (no runtime in it): the embeds the one before it showed go.
+      if (!pageSpoke) forgetOverlays();
+      pageSpoke = false;
       // A page that never spoke (it failed to load) takes the place of the one still shown too.
       takeOver();
       // A new document in the frame: the old one's model calls have no one to answer.
@@ -499,6 +510,7 @@ type Any = any;
     const last = frame;
     frame = pageFrame(nextVer);
     pageWin = null;
+    pageSpoke = false;
     // A frame of a reload that did not get to show its page goes; the page shown stays.
     if (leaving) last.remove();
     else leaving = last;
@@ -609,6 +621,10 @@ type Any = any;
 
   async function fromPage(m: Any): Promise<void> {
     if (m.__frame_connect === true) {
+      // Each document's runtime connects before it can show an embed: one that connects is a new document (or the
+      // same one before its init came), and the embeds of the one before it go.
+      forgetOverlays();
+      pageSpoke = true;
       toPage(initMessage());
       toPage(viewportMessage());
       toPage({ __frame_host_visible: { visible: hostVisible() } });
@@ -724,6 +740,9 @@ type Any = any;
     }
     if (m.__frame_embed_size === true) return embedSize(m.height);
     if (m.__frame_embed_emit === true) return embedEmit(m.data);
+    if (m.__frame_embed_show === true) return showOverlay(m);
+    if (m.__frame_embed_place === true) return placeOverlay(m);
+    if (m.__frame_embed_drop === true) return dropOverlay(m.key);
     // Others (__frame_size, __frame_layout, __frame_idle, analytics) need nothing here.
   }
 
@@ -770,16 +789,19 @@ type Any = any;
   const EMBED_PART = /^#[^\s#]{1,512}$/;
 
   /**
-   * `embed.resolve({link, editable})`: where the page's embed frame loads the artifact a link names. A snapshot's view
-   * (`snapshot`), a page that is itself embedded (`nested`) and a page with no Shell of this computer around it
-   * (`unsupported`) show none; otherwise frame-host names the artifact (`{id, type, title, part}`), and the answer is the
-   * Shell's address for it without its bar (`url`: view-only unless `editable`, at the part the link named) and the
-   * address the embed's Open button opens (`open`).
+   * `embed.resolve({link, editable})`: the artifact a link names, for the page to show in an element. A snapshot's view
+   * (`snapshot`), a page that is itself embedded (`nested`) and a page with no Shell around it (`unsupported`) show
+   * none. Otherwise frame-host names the artifact (`{id, type, title, part}`). With a Shell of this computer the answer
+   * is that Shell's address for it without its bar (`url`: view-only unless `editable`, at the part the link named) and
+   * the address the embed's Open button opens (`open`), for the page to frame. With a site's Shell it is a key
+   * ({@link overlayEmbed}).
    */
-  async function resolveEmbed(a: Any): Promise<{ id: string; type: string; title: string; url: string; open: string }> {
+  async function resolveEmbed(a: Any): Promise<{ id: string; type: string; title: string; url: string; open: string } | FrameEmbedOverlay> {
     if (session?.snapshot) throw { code: 'snapshot', message: 'A snapshot shows no embedded artifacts.' };
     if (embedded) throw { code: 'nested', message: 'An embedded page cannot embed another artifact.' };
-    if (!loopbackOuter()) throw { code: 'unsupported', message: 'Embedded artifacts show only in Open Artifacts on this computer.' };
+    if (!outer) throw { code: 'unsupported', message: 'Embedded artifacts show only inside an Open Artifacts Shell.' };
+    // A site's Shell (the session names its origin, even one on a loopback address) draws the embed over the page.
+    if (!loopbackOuter() || session?.outerOrigins?.includes(outerOrigin!)) return overlayEmbed(a);
     const found = await cap('embed', 'resolve', { link: a.link });
     const part = typeof found?.part === 'string' ? found.part : '';
     if (typeof found?.id !== 'string' || !found.id || (part && !EMBED_PART.test(part))) {
@@ -790,6 +812,212 @@ type Any = any;
     url.search = `toolbar=0&ask=0&open_artifacts_embed=1${a.editable === false ? '&open_artifacts_card=read' : ''}`;
     url.hash = part;
     return { id: found.id, type: String(found.type ?? ''), title: String(found.title ?? ''), url: url.href, open: `${outerOrigin}${path}${part}` };
+  }
+
+  // ---- embed on a site: the Shell draws the artifact over the page --------------------------------------------------
+  // A page on a site cannot frame the site's Shell (its own policy frames only its content hosts, and the Shell's
+  // session cookie is not sent to a frame with a content host above it). So the Shell around this one draws the
+  // artifact's Shell itself, over the page frame, where the page's placeholder is. This shell keeps what each key
+  // stands for, so the page never learns more than it passed in, and moves the page's boxes into its own viewport.
+
+  /** What an overlay key stands for, and where the page last put its placeholder (in the page's viewport). */
+  interface Overlay {
+    id: string;
+    type: string;
+    title: string;
+    part: string;
+    editable: boolean;
+    /** The page's last show of it (scheme and input), sent again with its place when the Shell greets this shell. */
+    shown: { scheme: 'light' | 'dark'; input: unknown } | null;
+    place: { rect: FrameEmbedRect; clip: FrameEmbedRect | null; inert: boolean } | null;
+  }
+  const overlays = new Map<string, Overlay>();
+  /** Counts the page frame's documents: an answer looked up for one that is gone makes no key. */
+  let pageDoc = 0;
+  /** A document of the page frame connected since the frame last loaded. */
+  let pageSpoke = false;
+  /** The page frame's box the places were last moved by, as text: when it moves or resizes, every place goes again. */
+  let overlayBox = '';
+  let boxWatch: ResizeObserver | null = null;
+  let boxWatched: HTMLIFrameElement | null = null;
+
+  /** 16 random characters of `[A-Za-z0-9_-]` (the protocol's EMBED_KEY). */
+  function overlayKey(): string {
+    const a = new Uint8Array(16);
+    crypto.getRandomValues(a);
+    return Array.from(a, (b) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b & 63]).join('');
+  }
+
+  /**
+   * On a site: frame-host looks the link up for this viewer, and the answer is a new key that stands for what it found
+   * (`{overlay}`, nothing else). At most {@link MAX_EMBEDS} keys at once (`too_many`).
+   */
+  async function overlayEmbed(a: Any): Promise<FrameEmbedOverlay> {
+    const full = { code: 'too_many', message: `This page already shows ${MAX_EMBEDS} artifacts, the most it can.` };
+    if (overlays.size >= MAX_EMBEDS) throw full;
+    const doc = pageDoc;
+    const found = await cap('embed', 'resolve', { link: a.link });
+    const part = typeof found?.part === 'string' ? found.part : '';
+    if (typeof found?.id !== 'string' || !ARTIFACT_ID.test(found.id) || (part && !EMBED_PART.test(part))) {
+      throw { code: 'upstream_error', message: 'The artifact could not be found.' };
+    }
+    if (doc !== pageDoc) throw { code: 'upstream_error', message: 'The page that asked is gone.' };
+    // Another lookup may have taken the last place meanwhile.
+    if (overlays.size >= MAX_EMBEDS) throw full;
+    const key = overlayKey();
+    overlays.set(key, {
+      id: found.id,
+      type: typeof found.type === 'string' ? found.type : '',
+      title: typeof found.title === 'string' ? found.title : '',
+      part,
+      editable: a.editable !== false,
+      shown: null,
+      place: null,
+    });
+    return { overlay: key };
+  }
+
+  const coordinate = (v: unknown, min: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= MAX_EMBED_RECT;
+  /** A box the page sent: finite numbers of at most {@link MAX_EMBED_RECT} px, sizes not negative; else null. */
+  function rectOf(v: Any): FrameEmbedRect | null {
+    if (!v || typeof v !== 'object') return null;
+    const { x, y, width, height } = v;
+    return coordinate(x, -MAX_EMBED_RECT) && coordinate(y, -MAX_EMBED_RECT) && coordinate(width, 0) && coordinate(height, 0) ? { x, y, width, height } : null;
+  }
+
+  /** `__frame_embed_show`: the Shell draws what the key stands for, in the page's scheme, with its input. */
+  function showOverlay(m: Any): void {
+    const o = typeof m.key === 'string' ? overlays.get(m.key) : undefined;
+    const input = jsonOf(m.input === undefined ? null : m.input, MAX_EMBED_INPUT_BYTES);
+    if (!o || (m.scheme !== 'light' && m.scheme !== 'dark') || !input) return;
+    o.shown = { scheme: m.scheme, input: input.value };
+    sendFrame(m.key, o);
+  }
+
+  function sendFrame(key: string, o: Overlay): void {
+    if (!o.shown) return;
+    toOuter({ openArtifacts: 'embed_frame', key, id: o.id, type: o.type, title: o.title, part: o.part, editable: o.editable, scheme: o.shown.scheme, input: o.shown.input });
+  }
+
+  /**
+   * The Shell greeted this shell (`chrome_hello`): it may have dropped what it drew while its frame was reloading, and
+   * not taken what was sent meanwhile. Every embed goes again, with its place; the Shell keeps one it already draws.
+   */
+  function resendOverlays(): void {
+    overlayBox = '';
+    for (const [key, o] of overlays) {
+      sendFrame(key, o);
+      if (o.shown && o.place) sendPlace(key, o.place);
+    }
+  }
+
+  /** `__frame_embed_place`: where the placeholder is, kept to send again when the page frame moves. */
+  function placeOverlay(m: Any): void {
+    const key = typeof m.key === 'string' ? m.key : '';
+    const o = overlays.get(key);
+    const rect = rectOf(m.rect);
+    const clip = m.clip === null ? null : rectOf(m.clip);
+    if (!o || !rect || (m.clip !== null && !clip) || typeof m.inert !== 'boolean') return;
+    o.place = { rect, clip, inert: m.inert };
+    watchPageBox();
+    sendPlace(key, o.place);
+  }
+
+  /** The page frame's border box in this shell's viewport; null with no frame. */
+  function pageBox(): FrameEmbedRect | null {
+    const r = frame?.getBoundingClientRect();
+    return r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null;
+  }
+
+  /** A place moved from the page's viewport into this one: by the page frame's offset, the part that shows within it. */
+  function sendPlace(key: string, place: NonNullable<Overlay['place']>): void {
+    const box = pageBox();
+    if (!box) return;
+    overlayBox = JSON.stringify(box);
+    // Held to the range the Shell takes: a box that far away shows nothing anyway (its clip is null).
+    const at = (v: number): number => Math.max(-MAX_EMBED_RECT, Math.min(MAX_EMBED_RECT, v));
+    const rect = { x: at(place.rect.x + box.x), y: at(place.rect.y + box.y), width: place.rect.width, height: place.rect.height };
+    let clip: FrameEmbedRect | null = null;
+    if (place.clip && !covering) {
+      const left = Math.max(place.clip.x + box.x, box.x);
+      const top = Math.max(place.clip.y + box.y, box.y);
+      const right = Math.min(place.clip.x + place.clip.width + box.x, box.x + box.width);
+      const bottom = Math.min(place.clip.y + place.clip.height + box.y, box.y + box.height);
+      if (right > left && bottom > top) clip = { x: at(left), y: at(top), width: right - left, height: bottom - top };
+    }
+    toOuter({ openArtifacts: 'embed_place', key, rect, clip, inert: place.inert });
+  }
+
+  /**
+   * This shell's own views over the page: comment mode (its pins), the comments list, a card or composer, the problem
+   * card. The Shell draws its embeds above this whole frame, so they would hide those views: while one shows, every
+   * embed is sent with no part showing (`clip: null`), and the page's placeholders keep their places.
+   */
+  let covering = false;
+  function shellCovers(): boolean {
+    return comments.on || comments.listOpen || !!views?.open() || !$('problem').hidden;
+  }
+  /** One of those views opened or closed: when that changes whether they cover the page, every place goes again. */
+  function coverChanged(): void {
+    const now = shellCovers();
+    if (now === covering) return;
+    covering = now;
+    for (const [key, o] of overlays) if (o.place) sendPlace(key, o.place);
+  }
+
+  /** The page frame moved or resized (this window's size, the frame's): every place goes again, moved by its new box. */
+  function replaceOverlays(): void {
+    const box = pageBox();
+    if (!box || JSON.stringify(box) === overlayBox) return;
+    for (const [key, o] of overlays) if (o.place) sendPlace(key, o.place);
+  }
+
+  function watchPageBox(): void {
+    if (typeof ResizeObserver !== 'function' || !frame || boxWatched === frame) return;
+    boxWatch ??= new ResizeObserver(replaceOverlays);
+    boxWatch.disconnect();
+    boxWatch.observe(frame);
+    boxWatched = frame;
+  }
+
+  /** `__frame_embed_drop`: the page took the embed away. */
+  function dropOverlay(key: unknown): void {
+    if (typeof key !== 'string' || !overlays.delete(key)) return;
+    toOuter({ openArtifacts: 'embed_drop', key });
+  }
+
+  /** The page frame shows another document: the Shell drops every embed of the one before it at once. */
+  function forgetOverlays(): void {
+    pageDoc++;
+    if (!overlays.size) return;
+    overlays.clear();
+    overlayBox = '';
+    boxWatch?.disconnect();
+    boxWatched = null;
+    toOuter({ openArtifacts: 'embed_drop', key: null });
+  }
+
+  /** The Shell's `embed_event` about a key this page holds, to the page with its fields checked. */
+  function overlayEvent(m: Any): void {
+    if (typeof m.key !== 'string' || !overlays.has(m.key)) return;
+    const base = { __frame_embed_event: true as const, key: m.key };
+    let out: FrameEmbedEvent;
+    if (m.event === 'hello') out = { ...base, event: 'hello' };
+    else if (m.event === 'size') {
+      if (m.height !== null && (typeof m.height !== 'number' || !Number.isFinite(m.height) || m.height < 0 || m.height > MAX_EMBED_HEIGHT)) return;
+      out = { ...base, event: 'size', height: m.height };
+    } else if (m.event === 'emit') {
+      const json = jsonOf(m.data, MAX_EMBED_EMIT_BYTES);
+      if (!json) return;
+      out = { ...base, event: 'emit', data: json.value };
+    } else if (m.event === 'refused') {
+      if (typeof m.reason !== 'string' || !m.reason) return;
+      out = { ...base, event: 'refused', reason: m.reason.slice(0, 64) };
+    } else if (m.event === 'scroll') {
+      if (!coordinate(m.dx, -MAX_EMBED_RECT) || !coordinate(m.dy, -MAX_EMBED_RECT)) return;
+      out = { ...base, event: 'scroll', dx: m.dx, dy: m.dy };
+    } else return;
+    toPage(out);
   }
 
   const BLOCKED_TEXT: Record<string, string> = {
@@ -1812,6 +2040,7 @@ type Any = any;
       const draws = new Set(Array.isArray(m.draws) ? m.draws.filter((d): d is NonNullable<typeof d> => typeof d === 'string') : []);
       const before = hostDrawsSave();
       chrome.outerDraws = draws;
+      resendOverlays();
       // The outer Shell started (or stopped) drawing the save state: tell the page, so it hides (or shows) its badge.
       if (hostDrawsSave() !== before && chrome.snapshot) {
         chrome.sent = Math.min(chrome.sent, 7);
@@ -1829,6 +2058,7 @@ type Any = any;
     if (m.openArtifacts === 'translate') return toPage({ __ft_cmd: { action: m.action, target: m.target, engineHost: m.engineHost === true } });
     if (m.openArtifacts === 'translate_text_r') return toPage({ __ft_xlr: { id: m.id, texts: m.texts, error: m.error } });
     if (m.openArtifacts === 'embed_input') return takeEmbedInput(m.input);
+    if (m.openArtifacts === 'embed_event') return overlayEvent(m);
     if (m.openArtifacts !== 'chrome_cmd') return;
     const c = m as ChromeCommand;
     if (c.cmd === 'comments_mode') setMode(c.on ?? !comments.on);
@@ -1946,10 +2176,16 @@ type Any = any;
         sendToAgent: (a) => sendToAgent(a, true),
         refresh: refreshThreads,
         agent: () => ({ available: !!session?.agent?.available, name: agentName(), ...(session?.agent?.wakesIdle === false ? { wakesIdle: false } : {}) }),
-        activeChanged: () => pushThreads(),
+        activeChanged: () => {
+          pushThreads();
+          coverChanged();
+        },
         listChanged: (open) => setList(open),
         modeChanged: (on) => setMode(on),
-        composingChanged: (open) => toPage({ __open_artifacts_comments: true, op: 'composing', state: open }),
+        composingChanged: (open) => {
+          toPage({ __open_artifacts_comments: true, op: 'composing', state: open });
+          coverChanged();
+        },
         draftsChanged: pushDrafts,
         reveal: revealPin,
         move: (id, at) => movePin(id, at),
@@ -2003,6 +2239,7 @@ type Any = any;
     pushDrafts();
     sendCommentsState();
     sendReport();
+    coverChanged();
   }
 
   function setList(open: boolean): void {
@@ -2013,6 +2250,7 @@ type Any = any;
     views?.setList(comments.listOpen);
     sendCommentsState();
     sendReport();
+    coverChanged();
   }
 
   /** `__frame_comments_request`: `{drawn}` the page draws its own comments button; `{show}` opens or closes the list. */
@@ -2307,10 +2545,12 @@ type Any = any;
     $('problemNote').textContent = '';
     $('problem').hidden = false;
     shows('problem');
+    coverChanged();
   }
   const hideProblem = (): void => {
     $('problem').hidden = true;
     if (document.documentElement.dataset.openArtifactsShell === 'problem') shows(null);
+    coverChanged();
   };
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   function toast(text: string): void {
@@ -2343,7 +2583,10 @@ type Any = any;
   });
   document.addEventListener('visibilitychange', () => toPage({ __frame_host_visible: { visible: hostVisible() } }));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => toPage({ __frame_theme: { theme: theme() } }));
-  window.addEventListener('resize', () => toPage(viewportMessage()));
+  window.addEventListener('resize', () => {
+    toPage(viewportMessage());
+    replaceOverlays();
+  });
   window.addEventListener('pageshow', () => {
     chrome.sent = Math.min(chrome.sent, 7);
     if (chrome.snapshot) sendChromeAnswer();
@@ -2368,6 +2611,7 @@ type Any = any;
       outerOrigin = askedOuter;
       outer = window.parent;
     }
+    embedded = embedAsked && !!outer;
     const early = outer ? outerEarly.splice(0) : [];
     outerEarly.length = 0;
     contentOrigin = session.contentOrigin;

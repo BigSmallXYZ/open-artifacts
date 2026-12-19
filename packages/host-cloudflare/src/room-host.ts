@@ -29,7 +29,8 @@
  * - `pages` (when the site runs page artifacts): who a page artifact's request is, as the Node site's frame engine
  *   decides it (`node/frames.ts`): a page token on the content host (`placeShell`, the live role, the epoch, never a
  *   snapshot), or a page host's opaque part (`placeReader`: the principal it was made for, from the object's index or
- *   worked out for the owner and the user grants, with their live role and the live epoch).
+ *   worked out for the owner and the user grants, with their live role and the live epoch); and the artifact a page's
+ *   `embed` link names, as that principal may open it now (`embed`).
  */
 
 import type { TypeApiPresence, TypeApiWakeResult } from '@openartifactsai/protocol';
@@ -48,6 +49,7 @@ import {
   pageHostOpaque,
   pageHostSource,
   pageOriginOf,
+  pageEmbedTarget,
   httpError,
   MCP_HARNESS,
   MCP_PRESENT_MS,
@@ -356,6 +358,8 @@ export function createProductRoomHost(options: ProductRoomHostOptions): ProductR
         return placed(found, ref, named.opaque);
       },
       people: (access) => framePeople(catalog, config, access, now()),
+      // The access cache itself, not this object's 2 s memo: a sharing change of another artifact never clears the memo.
+      embed: (link, ref) => pageEmbedTarget(link, ref, appOrigin, (target, viewer) => access.role(target, viewer)),
     };
   }
 

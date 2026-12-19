@@ -7,6 +7,7 @@
  * - the dispatch: `/page/<token>/` on the content host is the inner shell, a page host is the page, anything else the
  *   type server; the inner shell names the viewer's page host and no token, the page host serves files only;
  * - what the page host's holder cannot do: call the API, read another artifact, keep reading after access went;
+ * - `embed`: another artifact of the site named by its address or its Shell, as the viewer who asks may open it now;
  * - TLS ask for page hosts, capabilities set on the site (told to the Link unless the Link set them), and the import
  *   that takes a page by its `.artifact.json`;
  * - single-origin mode: no pages.
@@ -706,6 +707,51 @@ describe('page artifacts on the site', () => {
       await catalog.removeGuest(guest.id);
       await catalog.setGeneralAccess(page.id, 'restricted');
     }
+  });
+
+  it('embed names an artifact of the site of any type, as the viewer who asks may open it now; else not_found', async () => {
+    const embedder = await catalog.createArtifact({ type: 'page', title: 'Embedder', ownerUser: ada.id, generalAccess: 'link' });
+    const root = rooms.rootOf(embedder.id);
+    await mkdir(root, { recursive: true });
+    await writeFile(join(root, '.artifact.json'), JSON.stringify({ type: 'page', id: embedder.id, capabilities: {} }));
+    await writeFile(join(root, 'index.html'), '<!doctype html><title>Embedder</title>');
+    await catalog.upsertGrant({ artifactId: embedder.id, subjectKind: 'user', subject: bob.id, role: 'viewer', createdBy: ada.id });
+    const deck = await catalog.createArtifact({ type: 'slides', title: 'Deck', ownerUser: ada.id });
+    const open = await catalog.createArtifact({ type: 'whiteboard', title: 'Open board', ownerUser: eve.id, generalAccess: 'public' });
+    const gone = await catalog.createArtifact({ type: 'docs', title: 'Gone', ownerUser: ada.id });
+    await catalog.trashArtifact(gone.id);
+    const { link } = await catalog.createLink(embedder.id, 'viewer');
+    const { guest } = await catalog.joinGuest(link.id, 'Gil');
+    const gil: Principal = { kind: 'guest', id: guest.id, name: 'Gil', link: link.id, artifact: embedder.id };
+    const current = (await catalog.getArtifact(embedder.id))!;
+    const resolve = async (who: Principal, role: ArtifactRole, address: string): Promise<Record<string, any>> => {
+      const path = `${await shellPath(current, who, role)}api/frame/cap`;
+      const answer = await call(port, path, { host: contentHost(embedder.id), 'content-type': 'application/json' }, JSON.stringify({ cap: 'embed', method: 'resolve', args: [{ link: address }] }));
+      assert.equal(answer.status, 200, answer.body);
+      return JSON.parse(answer.body) as Record<string, any>;
+    };
+    assert.ok((await sessionOf(current, user(ada), 'owner')).grants.includes('embed'), 'every page on the site, undeclared');
+    // The owner: another artifact of theirs (not a page) by its id, its address and its Shell on this site.
+    const named = { id: deck.id, type: 'slides', title: 'Deck' };
+    assert.deepEqual((await resolve(user(ada), 'owner', deck.id)).result, { ...named, part: '' });
+    assert.deepEqual((await resolve(user(ada), 'owner', `open-artifacts://artifact/${deck.id}#slide-2`)).result, { ...named, part: '#slide-2' });
+    assert.deepEqual((await resolve(user(ada), 'owner', `${config.appOrigin}/a/${deck.id}/?toolbar=0#totals`)).result, { ...named, part: '#totals' });
+    // Its address on another site or on a computer names nothing here; nor does the page itself, or the trash.
+    for (const address of [`https://elsewhere.example/a/${deck.id}`, `http://127.0.0.1:4319/a/${deck.id}`]) {
+      assert.equal((await resolve(user(ada), 'owner', address)).error.code, 'not_found', address);
+    }
+    assert.equal((await resolve(user(ada), 'owner', embedder.id)).error.code, 'self');
+    assert.equal((await resolve(user(ada), 'owner', gone.id)).error.code, 'not_found', 'in the trash, for its owner too');
+    // Bob may view the embedder, not the deck: the same answer as for an artifact that is not there, until it is shared.
+    assert.equal((await resolve(user(bob), 'viewer', deck.id)).error.code, 'not_found');
+    assert.equal((await resolve(user(bob), 'viewer', 'art_0000000000nothere0000')).error.code, 'not_found');
+    await catalog.upsertGrant({ artifactId: deck.id, subjectKind: 'user', subject: bob.id, role: 'viewer', createdBy: ada.id });
+    assert.deepEqual((await resolve(user(bob), 'viewer', deck.id)).result, { ...named, part: '' });
+    // The embedder's share-link guest: only what anyone may open.
+    assert.equal((await resolve(gil, 'viewer', deck.id)).error.code, 'not_found');
+    assert.deepEqual((await resolve(gil, 'viewer', open.id)).result, { id: open.id, type: 'whiteboard', title: 'Open board', part: '' });
+    await catalog.setGeneralAccess(open.id, 'restricted');
+    assert.equal((await resolve(gil, 'viewer', open.id)).error.code, 'not_found', 'at once, with no refresh');
   });
 
   it('keeps the page hosts it made on disk; deleting the artifact for good drops them and the page host', async () => {
