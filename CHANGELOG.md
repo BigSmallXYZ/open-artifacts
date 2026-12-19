@@ -8,6 +8,39 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.32.0] - 2026-12-19
+
+Major Slides upgrade with charts, code frames, animation timing, rulers, PDF/PPTX import, and edge-to-edge presentation, plus stale daemon lock recovery and Desktop release stability improvements.
+
+### Added
+
+- Slides: native data charts with inline editing and native PPTX chart export.
+- Slides: diagram editing, connector routing, layer controls, and object hyperlinks.
+- Slides: sandboxed code-frame embeds with live stage rendering and PPTX still export.
+- Slides: slide transitions, element animation timing, playback order, and PPTX animation export.
+- Slides: stage rulers, custom snap guides, and 8-handle multi-selection resize.
+- Slides: PDF and PPTX deck import, empty-deck import entry, and PDF export page-range selection.
+- Slides: rich speaker notes display, superscript/subscript, line spacing/markers/tabs, math OMML export, picture reflection/contact-shadow export, Yoruba locale, and HTTP range serving for slide media.
+- Slides: when the rail is hidden, slides appear as lines along the stage's edge; hovering, focusing, or tapping morphs them into a thumbnail card.
+
+### Changed
+
+- Slides: in Presentation mode (and exported HTML), slides whose aspect ratio is close to the window's fill the spare bands with their own edges instead of black bars.
+- Slides: the Download button is omitted from the top-right card inside the Shell, since Share → Export already lists every format.
+- Slides: Lock ratio is shown only where it applies, and ellipses lock by default only when they are true circles (or 256px-radius boxes).
+- Slides: the rail header matches the properties panel header height (40px), and every rail thumbnail keeps a 4px drop gap above it.
+- Desktop release workflow: native Desktop tests run in parallel with packaging, verify immutable assets before uploading missing files, and check public downloads in fresh directories. Windows Desktop release regressions also run in regular CI.
+
+### Fixed
+
+- Daemon startup takes over a stale `daemon.lock` when another process has reused the old PID, instead of blocking MCP startup until removed manually (refs #197).
+- Stabilized hidden editor focus and Desktop test socket teardown between scenarios.
+- Made the CLI streaming test wait on reader acknowledgement instead of elapsed time.
+
+### Integrators
+
+- Runtime docs updated to describe the new `daemon.lock` takeover behavior when another process reuses a dead daemon's PID. None of the Harness API, Shell messages, wake, or kit interfaces changed.
+
 ## [0.31.4] - 2026-12-19
 
 A site's own name and icon on its pages, update controls on the home page, and a Design artboard that can be linked, shown alone and opened on a phone.
@@ -1564,6 +1597,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.32.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.4...v0.32.0
 [0.31.4]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.3...v0.31.4
 [0.31.3]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.2...v0.31.3
 [0.31.2]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.1...v0.31.2
