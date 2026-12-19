@@ -18,6 +18,19 @@ describe('artifact cards', () => {
     assert.deepEqual(readCard(ref, 'anything', '2 3'), { href: ref });
     assert.deepEqual(readCard(ref, 'read', '-2 3'), { href: ref, live: 'read' });
   });
+  it('opens a bare data-live read-only and keeps cards without a mode closed', () => {
+    for (const attribute of ['data-live', 'data-live=""']) {
+      const html = `<section id="a"><div data-artifact="${ref}" ${attribute} data-call="Budget" style="position:absolute;inset:0"><p>Text cover</p></div></section>`;
+      const saved = serializeSlide(compileSlide(html).slide);
+      assert.match(saved, /data-live="read" data-call="Budget"/);
+      assert.match(saved, /Text cover/);
+      const card = compileSlide(saved).slide.children[0];
+      assert.deepEqual(card?.kind === 'box' && card.artifact, { href: ref, live: 'read', call: 'Budget' });
+    }
+    assert.deepEqual(readCard(ref), { href: ref });
+    assert.deepEqual(readCard(ref, 'off'), { href: ref });
+  });
+
   it('round trips the display mode and the ordinary content used when a frame is unavailable', () => {
     const input = `<section id="a"><div data-artifact="${ref}" data-live="edit" data-card-size="640 112"><p>Read the notes</p></div></section>`;
     const { slide } = compileSlide(input, { id: 'a' });

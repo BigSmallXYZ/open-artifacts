@@ -2,11 +2,13 @@
  * PresentationML `<p:transition>` and `<p:timing>` writers for PowerPoint export.
  */
 
-import type { SlideAdvance, Transition, TransitionDetails } from '@openartifactsai/slides-core';
+import type { Slide, SlideAdvance, Transition, TransitionDetails } from '@openartifactsai/slides-core';
+import { buildSteps } from '../present.ts';
 
 export interface PptxAnimationStep {
   shapeId: number;
   clickGroup: number;
+  auto?: boolean;
   exit?: boolean;
   durationMs: number;
   delayMs: number;
@@ -22,6 +24,12 @@ export function buildTransitionXml(
   const speed = style?.ms && style.ms >= 900 ? 'slow' : style?.ms && style.ms <= 350 ? 'fast' : 'med';
   const dir = style?.from === 'left' ? 'l' : style?.from === 'top' ? 'u' : style?.from === 'bottom' ? 'd' : 'r';
 
+  // Older readers use the speed bucket. Readers with precise durations can
+  // round-trip the original time through the ignorable extension attribute.
+  const duration = style?.ms && Number.isFinite(style.ms)
+    ? ` xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="p14" p14:dur="${Math.round(style.ms)}"`
+    : '';
+  const wrap = (inner: string) => `<p:transition spd="${speed}"${advAttr}${duration}>${inner}</p:transition>`;
   if (style?.as) {
     let inner = '<p:fade/>';
     switch (style.as) {
@@ -62,13 +70,34 @@ export function buildTransitionXml(
         inner = '<p:fade thruBlk="1"/>';
         break;
     }
-    return `<p:transition spd="${speed}"${advAttr}>${inner}</p:transition>`;
+    return wrap(inner);
   }
 
-  if (transition === 'fade') return `<p:transition spd="med"${advAttr}><p:fade/></p:transition>`;
-  if (transition === 'push') return `<p:transition spd="med"${advAttr}><p:push dir="l"/></p:transition>`;
+  if (transition === 'fade') return wrap('<p:fade/>');
+  if (transition === 'push') return wrap(`<p:push dir="${style?.from ? dir : 'l'}"/>`);
   if (advAttr) return `<p:transition${advAttr}/>`;
   return '';
+}
+
+/** Use the same step sequence for the show and the PowerPoint file. A
+ * single object can emit several shapes and have both an entry and an exit. */
+export function shapeAnimations(slide: Slide, shapes: ReadonlyMap<number, number[]>): PptxAnimationStep[] {
+  const events: PptxAnimationStep[] = [];
+  for (const [index, step] of buildSteps(slide, { flow: false }).entries()) {
+    const record = (child: number, exit: boolean): void => {
+      const timing = slide.children[child]?.timing;
+      const spec = timing === 'none' ? undefined : timing;
+      for (const shapeId of shapes.get(child) ?? []) {
+        events.push({
+          shapeId, clickGroup: index + 1, exit, auto: step.auto,
+          durationMs: spec?.duration ?? 500, delayMs: spec?.delay ?? 0,
+        });
+      }
+    };
+    step.enter.forEach(child => record(child, false));
+    step.exit.forEach(child => record(child, true));
+  }
+  return events;
 }
 
 /** Writes PresentationML `<p:timing>` for click-ordered entrance/exit animations. */
@@ -88,9 +117,11 @@ export function buildTimingXml(steps: readonly PptxAnimationStep[]): string {
   const clickNodes: string[] = [];
 
   for (const [, groupSteps] of orderedGroups) {
+    const automatic = groupSteps.some(step => step.auto);
     const childPars = groupSteps.map((step, idx) => {
       const presetClass = step.exit ? 'exit' : 'entr';
-      const nodeType = idx === 0 ? 'clickEffect' : 'withEffect';
+      const nodeType = idx > 0 ? 'withEffect' : automatic ? 'afterEffect' : 'clickEffect';
+      const duration = Math.max(1, Math.round(step.durationMs));
       const parId = nextId();
       const setId = nextId();
       const animId = nextId();
@@ -99,17 +130,17 @@ export function buildTimingXml(steps: readonly PptxAnimationStep[]): string {
         `<p:par><p:cTn id="${parId}" presetID="10" presetClass="${presetClass}" presetSubtype="0" fill="hold" nodeType="${nodeType}">` +
         `<p:stCondLst><p:cond delay="${Math.max(0, Math.round(step.delayMs))}"/></p:stCondLst>` +
         `<p:childTnLst>` +
-        `<p:set><p:cBhvr><p:cTn id="${setId}" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>${target}` +
+        `<p:set><p:cBhvr><p:cTn id="${setId}" dur="1" fill="hold"><p:stCondLst><p:cond delay="${step.exit ? duration : 0}"/></p:stCondLst></p:cTn>${target}` +
         `<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr>` +
         `<p:to><p:strVal val="${step.exit ? 'hidden' : 'visible'}"/></p:to></p:set>` +
         `<p:animEffect transition="${step.exit ? 'out' : 'in'}" filter="fade"><p:cBhvr>` +
-        `<p:cTn id="${animId}" dur="${Math.max(200, Math.round(step.durationMs))}"/>${target}</p:cBhvr></p:animEffect>` +
+        `<p:cTn id="${animId}" dur="${duration}"/>${target}</p:cBhvr></p:animEffect>` +
         `</p:childTnLst></p:cTn></p:par>`
       );
     });
     const groupParId = nextId();
     clickNodes.push(
-      `<p:par><p:cTn id="${groupParId}" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst>${childPars.join('')}</p:childTnLst></p:cTn></p:par>`,
+      `<p:par><p:cTn id="${groupParId}" fill="hold"><p:stCondLst><p:cond delay="${automatic ? 0 : 'indefinite'}"/></p:stCondLst><p:childTnLst>${childPars.join('')}</p:childTnLst></p:cTn></p:par>`,
     );
   }
 

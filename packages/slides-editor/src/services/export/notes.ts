@@ -14,6 +14,8 @@ export const NOTE_MESSAGES = {
   held: uiText('Slides with errors were left out'),
   embed: uiText('Embedded pages became still pictures'),
   embedPdf: uiText('Some embedded pages could not be captured and show as placeholders'),
+  sound: uiText('Sound isn\u2019t included'),
+  animation: uiText('Some animations aren\u2019t included'),
   video: uiText('Videos became their poster pictures'),
   videoMissing: uiText('Videos without a poster picture became placeholders'),
   videoOnline: uiText('Videos too large to include play from the deck online'),

@@ -61,9 +61,9 @@ export interface SlidesViewContext {
   /** `edit`: the picked rows or columns of the selected table, 0-based, row 0 the header row. */
   rows?: string[];
   cols?: string[];
-  /** True when the deck contains one or more `<x-embed>` elements. */
+  /** True when this view can resolve and display other artifacts. */
   embeds?: true;
-  /** True when the deck uses code frames (`project/scene.js` / `frame(...)`). */
+  /** True when this viewer can play code frames. */
   codeFrames?: true;
   /** Ids of skipped (`hidden`) slides in the deck (up to `LIMITS.contextSelected`). */
   skippedSlides?: string[];

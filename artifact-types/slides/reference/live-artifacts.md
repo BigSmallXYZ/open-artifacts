@@ -18,7 +18,8 @@ A slide can display another local or hosted Open Artifacts item live inside a pi
 - Elements pinned after the `<div data-artifact>` layer above it.
 - Keep the child elements inside the `<div>` as a readable fallback cover using block or flex flow (avoid CSS grid, pinned children, or `::before` inside the cover). That cover renders wherever a live frame is unavailable—such as PDF/PPTX/PNG downloads, slides that also hold an `<x-embed>`, or pop-out presenter windows.
 - Anyone who can open the deck can read the fallback cover text, and it remains as written until edited.
-- When the editor re-saves a live embed, `data-live` is persisted as `data-call`. If you switch the link target to a different artifact, update the URL and set `data-live` again.
+- Use the canonical `open-artifacts://artifact/...` address for `LINK`. Bare `data-live` opens a read-only preview, the same as `data-live="read"`. The editor can store that explicit mode when saving. Use `data-live="edit"` only for an editable frame in an editor that allows it. Presentations always open previews read-only.
+- Use `data-call` for an optional short, plain-text frame label. To change the target, update `data-artifact` and the link in the cover.
 
 ## Showing charts from a Data dashboard
 

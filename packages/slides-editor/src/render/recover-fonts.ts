@@ -9,11 +9,10 @@ export interface FontRequest {
   url: string;
   family: string;
   sheet: boolean;
-}
-
-interface Resource extends FontRequest {
   descriptors?: FontFaceDescriptors;
 }
+
+type Resource = FontRequest;
 
 export function fontResources(css: string, request: FontRequest): Resource[] {
   const files: Resource[] = [];
@@ -46,10 +45,16 @@ interface Task {
   sheetReadyBy: number;
   running?: AbortController;
   temporary: Set<FontFace>;
+  download?: { url: string; data: Promise<Blob> };
 }
 
 const active = new WeakMap<Document, FontWatch>();
 const WAIT = 15_000;
+
+/** A simultaneous thumbnail capture can reuse a reconnect request. */
+export function recoveringFont(doc: Document, url: string): Promise<Blob> | undefined {
+  return active.get(doc)?.pending(url);
+}
 
 export function watchFonts(doc: Document, requests: Map<string, FontRequest>): void {
   if (!doc.fonts || !doc.defaultView?.FontFace) return;
@@ -99,6 +104,13 @@ class FontWatch {
     this.schedule(200);
   }
 
+  pending(url: string): Promise<Blob> | undefined {
+    for (const task of this.tasks.values()) {
+      if (task.download?.url === url) return task.download.data;
+    }
+    return undefined;
+  }
+
   stop(): void {
     this.update(new Map());
     this.win.clearTimeout(this.timer);
@@ -145,7 +157,10 @@ class FontWatch {
       if (task.running || this.win.navigator.onLine === false || task.count >= this.tries) continue;
       const family = familyName(task.request.family);
       const original = native.filter(face => familyName(face.family) === family);
-      const broken = [...original, ...task.temporary].filter(face => face.status === 'error' && !good.has(faceKey(face)));
+      const key = task.request.sheet ? null : faceKey({ family, ...task.request.descriptors });
+      const broken = [...original, ...task.temporary].filter(face =>
+        face.status === 'error' && !good.has(faceKey(face)) && (!key || key === faceKey(face)),
+      );
       const missing = task.request.sheet && !original.length && !task.temporary.size;
       if (!missing && !broken.length) continue;
       if (missing && task.sheetReadyBy > Date.now()) { this.schedule(task.sheetReadyBy - Date.now()); continue; }
@@ -172,6 +187,7 @@ class FontWatch {
       this.win.clearTimeout(timeout);
       task.retryAt = Date.now() + WAIT * task.count;
       task.running = undefined;
+      task.download = undefined;
       this.schedule(100);
     });
   }
@@ -195,7 +211,12 @@ class FontWatch {
       if (needs.size && !needs.has(key)) continue;
       // If a whole stylesheet went missing, keep its Unicode ranges lazy. A failed
       // individual font is reloaded explicitly to bypass the cached network error.
-      const source = needs.size ? await (await fetch(file.url)).arrayBuffer() : `url("${file.url}")`;
+      let source: ArrayBuffer | string = `url("${file.url}")`;
+      if (needs.size) {
+        const data = fetch(file.url).then(response => response.blob());
+        task.download = { url: file.url, data };
+        source = await (await data).arrayBuffer();
+      }
       if (signal.aborted) return;
       const face = new this.win.FontFace(file.family, source, file.descriptors);
       if (needs.size) await face.load();

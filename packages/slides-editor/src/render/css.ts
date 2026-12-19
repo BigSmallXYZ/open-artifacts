@@ -9,7 +9,7 @@
  */
 
 import type { CSSProperties } from 'react';
-import { DEFAULT_FONT_STACK, SLIDE_HEIGHT, SLIDE_WIDTH, type ItemMargin, type StyleMap } from '@openartifactsai/slides-core';
+import { DEFAULT_FONT_STACK, SLIDE_HEIGHT, SLIDE_WIDTH, type ItemMargin, type NodeTiming, type StyleMap } from '@openartifactsai/slides-core';
 
 /** Section declarations that lay out its flow children (they go on the flow root). */
 export const SECTION_LAYOUT = new Set<string>([
@@ -64,7 +64,7 @@ export function toReactStyle(style: StyleMap, options: StyleOptions = {}): CSSPr
     else if ((property === 'background' || property === 'background-image') && options.resolveUrl && value.includes('url(')) {
       value = value.replace(/url\((['"]?)([^'")]+)\1\)/g, (_, q: string, url: string) => `url(${q}${options.resolveUrl!(url)}${q})`);
     }
-    out[camel(property)] = value;
+    out[property.startsWith('--') ? property : camel(property)] = value;
   }
   return out as CSSProperties;
 }
@@ -81,18 +81,30 @@ const BUILD_FROM: Record<string, string> = {
   right: 'translateX(96px)',
   scale: 'scale(0.85)',
   pop: 'scale(0.6)',
+  move: 'translate(var(--oa-move-x,0px),var(--oa-move-y,0px))',
+  scroll: 'translateY(100%)',
 };
 
 /** Duration of one build step in ms. */
 export const BUILD_MS = 450;
+
+export function buildVariables(timing: NodeTiming): Record<string, string> {
+  return {
+    '--oa-build-length': `${timing.duration ?? 500}ms`,
+    '--oa-build-delay': `${timing.delay ?? 0}ms`,
+    '--oa-build-easing': timing.easing ?? 'ease-out',
+    '--oa-move-x': `${timing.x ?? 0}px`,
+    '--oa-move-y': `${timing.y ?? 0}px`,
+  };
+}
 
 const buildRules = Object.entries(BUILD_FROM)
   .map(
     ([effect, from]) =>
       `@keyframes open-artifacts-in-${effect}{from{opacity:0;translate:none;transform:${from}}}` +
       `@keyframes open-artifacts-out-${effect}{to{opacity:0;transform:${from}}}` +
-      `.${SLIDE_CLASS} .open-artifacts-build-in.open-artifacts-fx-${effect}{animation:open-artifacts-in-${effect} ${BUILD_MS}ms cubic-bezier(.2,.7,.2,1) both}` +
-      `.${SLIDE_CLASS} .open-artifacts-build-out.open-artifacts-fx-${effect}{animation:open-artifacts-out-${effect} ${BUILD_MS}ms ease-in both}`,
+      `.${SLIDE_CLASS} .open-artifacts-build-in.open-artifacts-fx-${effect}{animation:open-artifacts-in-${effect} var(--oa-build-length,${BUILD_MS}ms) var(--oa-build-easing,cubic-bezier(.2,.7,.2,1)) var(--oa-build-delay,0ms) both}` +
+      `.${SLIDE_CLASS} .open-artifacts-build-out.open-artifacts-fx-${effect}{animation:open-artifacts-out-${effect} var(--oa-build-length,${BUILD_MS}ms) var(--oa-build-easing,ease-in) var(--oa-build-delay,0ms) both}`,
   )
   .join('\n');
 
@@ -186,7 +198,7 @@ ${EXTRA_COUNTERS}
 .${SLIDE_CLASS} [data-open-artifacts-clip]{overflow:hidden}
 .${SLIDE_CLASS} .open-artifacts-build-hidden{visibility:hidden}
 ${buildRules}
-@media (prefers-reduced-motion: reduce){.${SLIDE_CLASS} .open-artifacts-build-in,.${SLIDE_CLASS} .open-artifacts-build-out{animation-duration:1ms}}
+@media (prefers-reduced-motion: reduce){.${SLIDE_CLASS} .open-artifacts-build-in,.${SLIDE_CLASS} .open-artifacts-build-out{animation-duration:1ms!important;animation-delay:0ms!important}}
 `;
 
 /** Installs the slide stylesheet into a document, or brings it to the current slide size. */

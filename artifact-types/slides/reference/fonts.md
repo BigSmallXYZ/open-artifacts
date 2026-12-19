@@ -38,7 +38,9 @@ Each face is one family, keyed by the family name lowercased with spaces as `-`:
 - A family with multiple weights, italics, or widths stays under one `faces` entry: `src` points to the
   regular file, and `files` (up to 24 items) lists each variant as `{"src": "...", "weight": 400, "style": "italic", "stretch": 75}`
   (variable fonts accept ranges like `"weight": "300 800"`). If no file covers weight 600+, the browser synthesizes bold.
-  Declare fonts in `deck.json` only, never inside individual slides.
+  Declare fonts in `deck.json` only, never inside individual slides. The editor retries failed files independently.
+  For offline HTML, keep the family's combined size within the export budget. Editable PowerPoint can
+  embed one permitted static TrueType cut per style. Review the download notes for missing cuts.
 
 Linked Google Fonts load from the network on the page, when presenting and in exports; offline, the
 text falls back to the next face in its stack.

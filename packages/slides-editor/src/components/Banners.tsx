@@ -26,7 +26,7 @@ import { SlideThumb } from './SlideThumb.tsx';
 import { landAfterDismissPress } from '../lib/focus-landing.ts';
 import { offerWords } from '../lib/recovery-offer.ts';
 import { fixPromptOwner } from '../lib/fix-prompt.ts';
-import { ImportPanel, ImportSummaryDialog } from '../import/ImportPanel.tsx';
+import { ImportPanel, ImportSummaryDialog, useImportUi } from '../import/ImportPanel.tsx';
 
 /** "Compare": this tab's overwritten version beside the slide as it is now. */
 function CompareDialog({ position, onClose }: { position: number; onClose: () => void }): ReactNode {
@@ -279,6 +279,7 @@ export function Banners(): ReactNode {
   const entry = useDeck((s) => (current ? s.slides[current] : undefined));
   const conflicts = useDeck((s) => s.slides);
   const importing = useDeck((s) => s.index.importing);
+  const importingNow = useImportUi(s => s.stage !== null);
   const offer = useRecoveryOffer((s) => s.offer);
   const agent = useAgent((s) => s.status);
   const order = useOrder();
@@ -475,7 +476,7 @@ export function Banners(): ReactNode {
         icon={<Info className="size-3.5" />}
         actions={<ImportPanel resume />}
       >
-        {uiText('This import didn\u2019t finish. Choose the same file to import the rest.')}
+        {importingNow ? uiText('Adding slides\u2026') : uiText('This import didn\u2019t finish. Choose the same file to import the rest.')}
       </Banner>,
     );
   }

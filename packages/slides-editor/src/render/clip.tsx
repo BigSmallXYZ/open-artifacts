@@ -50,6 +50,12 @@ export function ClipPlayButton({ label = uiText('Play video'), onPlay, waiting }
   );
 }
 
+/** Name the track as well as the action when multiple sounds are on stage. */
+export function soundButtonLabel(paused: boolean, alt?: string): string {
+  const action = paused ? uiText('Play sound') : uiText('Pause sound');
+  return alt?.trim() ? `${action}: ${alt.trim()}` : action;
+}
+
 /** Props of {@link ClipPlayer}. */
 export interface ClipPlayerProps {
   src: string;
@@ -59,6 +65,7 @@ export interface ClipPlayerProps {
   loop: boolean;
   /** Audio-only clip (`project/sound/*.mp3|wav`). */
   audio?: boolean;
+  alt?: string;
   /** Hide audio badge during presentation (`data-video-hidden`). */
   hidden?: boolean;
   /** Playback start/end trim in seconds (`data-video-trim`). */
@@ -67,7 +74,7 @@ export interface ClipPlayerProps {
 }
 
 /** An uploaded clip or audio track while presenting, with trim support and controls. */
-export function ClipPlayer({ src, poster, sound, loop, audio, hidden, trim, style }: ClipPlayerProps): ReactNode {
+export function ClipPlayer({ src, poster, sound, loop, audio, alt, hidden, trim, style }: ClipPlayerProps): ReactNode {
   const mediaRef = useRef<HTMLMediaElement>(null);
   const [paused, setPaused] = useState(true);
   const [muted, setMuted] = useState(!sound && !audio);
@@ -136,7 +143,7 @@ export function ClipPlayer({ src, poster, sound, loop, audio, hidden, trim, styl
           <button
             type="button"
             className="open-artifacts-clip-button"
-            aria-label={paused ? uiText('Play') : uiText('Pause')}
+            aria-label={soundButtonLabel(paused, alt)}
             onClick={(event) => {
               event.stopPropagation();
               toggle();

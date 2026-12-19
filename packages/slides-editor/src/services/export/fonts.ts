@@ -10,7 +10,7 @@
 
 import { blockUnicodeRange, cssUrls, fontFaceBlocks, parseUnicodeRange, rangeCovers } from '@openartifactsai/export-kit';
 import { nodeText, type DeckFace, type Slide, type SlideNode } from '@openartifactsai/slides-core';
-import { fontFaceRule } from '../../render/fonts.ts';
+import { fontFaceRule, localFonts } from '../../render/fonts.ts';
 import { dataUrlBytes, fetchRetrying, type AssetCache } from './assets.ts';
 
 /** Inlined font CSS and what could not be inlined. */
@@ -85,15 +85,22 @@ export async function deckFontCss(
         bundle.links.push(face.href);
         bundle.missing.push(face.family);
       }
-    } else if (face.src) {
-      const data = await options.assets.dataUrl(face.src);
-      const size = data ? dataUrlBytes(data) : 0;
-      if (!data || bundle.bytes + size > options.maxBytes) {
-        bundle.missing.push(face.family);
-        continue;
+    } else {
+      const family: string[] = [];
+      let bytes = 0;
+      for (const file of localFonts(face)) {
+        const data = await options.assets.dataUrl(file.src);
+        if (data) bytes += dataUrlBytes(data);
+        if (!data || bundle.bytes + bytes > options.maxBytes) {
+          bundle.missing.push(face.family);
+          break;
+        }
+        family.push(fontFaceRule(face, data, file));
       }
-      bundle.bytes += size;
-      rules.push(fontFaceRule(face, data));
+      if (!bundle.missing.includes(face.family)) {
+        bundle.bytes += bytes;
+        rules.push(...family);
+      }
     }
   }
   bundle.css = rules.join('\n');

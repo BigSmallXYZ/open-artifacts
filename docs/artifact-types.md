@@ -21,6 +21,8 @@ rename leaves the HTML intact. Editing the page's `<title>` gives it a new name.
 | `motion` | [Motion](types/motion.md) | Animated stories, screen demos, launch clips, explainers, title cards and GIFs | Live doc store (`db/film/meta.json`) | Images, fonts, audio, video, film source ZIP, optional screen and camera recording | MP4 and GIF, optionally MOV, standalone HTML and source ZIP with SRT | Yes |
 | `page` | [Page](types/page.md) | Small interactive pages no other type fits: widgets, tools, calculators, mini games, explainer pages, polls and checklists; a web page translated, rebuilt or copied from its URL | The folder itself (`index.html`, capabilities in `.artifact.json`) | Any files the page loads; a page shared on claude.ai, from its link; a web page mirrored from its URL on this computer (`capture`) | — (publishes to a Node or Cloudflare site) | No |
 
+To start from a PowerPoint file or a PDF, drop it into an empty [Slides deck](types/slides.md). PowerPoint layouts can be reused. Each PDF page becomes an image. Choose **Import the rest** with the same file to finish a partially saved import. Editable PowerPoint can retain timed builds, and offline HTML plays styled transitions.
+
 On a Design page with many artboards, click a preview to load that artboard first.
 Turn on **Canvas FPS** in the zoom menu to check canvas redraws and the longest frame gap while panning or zooming.
 

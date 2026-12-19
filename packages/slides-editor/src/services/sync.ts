@@ -14,7 +14,7 @@
  */
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
-import { createProjectSync, readProject, type KeptReads, type RemoteFile } from '@openartifactsai/editor-kit';
+import { createProjectSync, readProject, type KeptReads, type RemoteFile, type RemoteOptions } from '@openartifactsai/editor-kit';
 import { DECK_PATH, DECK_STYLESHEET_PATH, parseDeckIndex, SCENE_PATH, slideIdFromPath, slidePath } from '@openartifactsai/slides-core';
 import { toast } from '@openartifactsai/ui';
 import { configureDeck, deckOrder, hasUnsavedWork, isDirty, saveBatch, useDeck, type SentBatch } from '../state/deck.ts';
@@ -177,7 +177,7 @@ export function retryNow(): void {
  * Applies changes made elsewhere. `changes` maps artifact paths to their new
  * hash (`null`: deleted). Changes we already have are skipped.
  */
-export function applyRemote(changes: Record<string, string | null>, options: { force?: boolean } = {}): Promise<void> {
+export function applyRemote(changes: Record<string, string | null>, options: RemoteOptions = {}): Promise<void> {
   return sync.applyRemote(changes, options);
 }
 

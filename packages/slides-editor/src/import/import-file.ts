@@ -10,20 +10,20 @@ import {
   SOUND_DIR,
   serializeDeckIndex,
   serializeSlide,
-  setSlideSize,
-  slidePath,
-  type DeckIndex,
-  type Slide,
+  slideIdFromPath,
   type SlideNode,
 } from '@openartifactsai/slides-core';
-import type { PublishBatch } from '@openartifactsai/runtime';
+import { isArtifactError, type PublishBatch } from '@openartifactsai/runtime';
 import { uiFormat, uiText } from '../i18n/locale.ts';
-import { installSlideStyles } from '../render/css.ts';
-import { session } from '../services/session.ts';
-import { useDeck } from '../state/deck.ts';
+import { applyRemote, flush } from '../services/sync.ts';
+import { importMessages } from './import-messages.ts';
+import { fileMark, importBatches, planImport } from './import-plan.ts';
+import { session, type Session } from '../services/session.ts';
+import { isDirty, useDeck } from '../state/deck.ts';
 import { useView } from '../state/view.ts';
 import { parsePdfFile } from './pdf-import.ts';
-import { PptxImportError, parsePptxFile, type ImportedAsset, type ImportedDeck, type ImportSummaryNote } from './pptx-import.ts';
+import { parsePptxFile } from './pptx-import.ts';
+import { DeckImportError, type ImportedAsset, type ImportSummaryNote } from './import-model.ts';
 
 export type ImportStage =
   | { phase: 'reading' }
@@ -35,16 +35,14 @@ export interface ImportOutcome {
   notes: string[];
 }
 
-export function fileFingerprint(file: File): string {
-  return `${file.name}:${file.size}:${file.lastModified}`;
-}
-
 export function isKeynoteFile(file: File): boolean {
   return /\.key$/i.test(file.name);
 }
 
-export function importErrorWords(why: PptxImportError['why']): string {
+export function importErrorWords(why: DeckImportError['why']): string {
   switch (why) {
+    case 'other-file':
+      return uiText('That isn\u2019t the file these slides came from. Choose the same file.');
     case 'locked':
       return uiText('That file has a password. Remove it and try again.');
     case 'old':
@@ -77,24 +75,53 @@ function safeSoundName(name: string, idx: number): string {
   return `${base || `sound-${idx}`}.${ext}`;
 }
 
-function replaceAssetTokensInNode(node: SlideNode, urls: ReadonlyMap<string, string>): SlideNode {
+async function storeAsset(
+  host: Session, asset: ImportedAsset, mark: string, existing: ReadonlySet<string>,
+): Promise<string | null> {
+  if (asset.kind === 'sound') {
+    const number = Number(asset.token.replace(/\D/g, ''));
+    const path = `${SOUND_DIR}${mark.slice(0, 12)}-${number}-${safeSoundName(asset.name, number)}`;
+    if (!existing.has(path)) {
+      await host.artifact.publish({ [path]: { content: toBase64(asset.bytes), encoding: 'base64', ifMatch: null } });
+    }
+    return path;
+  }
+  if (!host.assets) return null;
+  const blob = new Blob([Uint8Array.from(asset.bytes)], { type: asset.mime });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return (await host.assets.upload(blob, { name: asset.name })).url;
+    } catch (error) {
+      if (!isArtifactError(error, 'unavailable') || attempt === 2) break;
+      await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+    }
+  }
+  return null;
+}
+
+function resolveMedia(node: SlideNode, urls: ReadonlyMap<string, string>): SlideNode[] {
   if (node.kind === 'image') {
-    const src = node.src && urls.has(node.src) ? urls.get(node.src)! : node.src;
-    const videoSrc = node.video?.src && urls.has(node.video.src) ? urls.get(node.video.src)! : node.video?.src;
-    return {
-      ...node,
-      ...(src !== undefined ? { src } : {}),
-      ...(node.video ? { video: { ...node.video, ...(videoSrc !== undefined ? { src: videoSrc } : {}) } } : {}),
-    };
+    const { video, ...picture } = node;
+    const src = node.src && urls.get(node.src);
+    if (!src) return [];
+    const media = video?.src && urls.get(video.src);
+    return [{ ...picture, src, ...(media ? { video: { ...video, src: media } } : {}) }];
   }
   if (node.kind === 'box') {
-    return { ...node, children: node.children.map((c) => replaceAssetTokensInNode(c, urls)) };
+    return [{ ...node, children: node.children.flatMap(c => resolveMedia(c, urls)) }];
   }
-  return node;
+  return [node];
 }
 
 function formatSummaryNote(note: ImportSummaryNote): string {
-  const what = uiText(note.key);
+  if (note.key === 'comment') {
+    const slide = uiFormat`Slide ${note.slide}`;
+    const label = note.author ? `${slide}, ${note.author}` : slide;
+    return `${label}: \u201c${note.text}\u201d`;
+  }
+  const what = note.key === 'substitution'
+    ? uiFormat`The font \u201c${note.from}\u201d is replaced by ${note.to}`
+    : importMessages[note.key]();
   if (note.slides.length === 0) return what;
   if (note.slides.length <= 4) {
     const slides = note.slides.join(', ');
@@ -108,126 +135,99 @@ function formatSummaryNote(note: ImportSummaryNote): string {
 export async function runDeckImport(
   file: File,
   onProgress: (stage: ImportStage) => void,
-  options: { resumeFrom?: number } = {},
+  options: { resume?: boolean } = {},
 ): Promise<ImportOutcome> {
   const lower = file.name.toLowerCase();
-  if (lower.endsWith('.ppt')) throw new PptxImportError('old');
+  if (lower.endsWith('.ppt')) throw new DeckImportError('old');
   if (!lower.endsWith('.pptx') && !lower.endsWith('.pdf')) {
-    throw new PptxImportError('damaged');
+    throw new DeckImportError('damaged');
   }
 
   onProgress({ phase: 'reading' });
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const parsed: ImportedDeck = lower.endsWith('.pdf')
-    ? await parsePdfFile(bytes, file.name)
-    : await parsePptxFile(bytes, file.name);
-
-  const startIndex = Math.max(0, Math.min(options.resumeFrom ?? 0, parsed.slides.length));
-  const pendingSlides = parsed.slides.slice(startIndex);
+  const buffer = await file.arrayBuffer();
+  const mark = await fileMark(buffer);
+  const resume = options.resume === true;
+  if (resume && useDeck.getState().index.importing?.mark !== mark) throw new DeckImportError('other-file');
+  const kind = lower.endsWith('.pdf') ? 'pdf' : 'pptx';
+  const parse = kind === 'pdf' ? parsePdfFile : parsePptxFile;
+  const parsed = await parse(new Uint8Array(buffer), file.name, mark);
   const host = session();
-
-  const tokenUrls = new Map<string, string>();
-  const soundFiles = new Map<string, Uint8Array>();
+  await flush();
+  const listing = await host.artifact.list();
+  const existing = new Set(Object.keys(listing));
+  if (!resume && [...existing].some(path => slideIdFromPath(path))) throw new Error('This deck already contains slides.');
+  const state = useDeck.getState();
+  const plan = planImport(state.index, parsed, mark, existing, resume);
+  // Schedule each asset with the first unsaved page that uses it. Later
+  // uploads may fail, but completed batches can already be reopened.
+  const pending = new Map(parsed.assets.map(asset => [asset.token, asset]));
+  const encoder = new TextEncoder();
+  let total = 0;
+  const files = plan.pages.map(page => {
+    const uploads: ImportedAsset[] = [];
+    const take = (token?: string): void => {
+      const asset = token && pending.get(token);
+      if (!asset) return;
+      uploads.push(asset);
+      pending.delete(asset.token);
+      total++;
+    };
+    const collect = (node: SlideNode): void => {
+      if (node.kind === 'box') node.children.forEach(collect);
+      if (node.kind === 'image') {
+        take(node.src);
+        take(node.video?.src);
+      }
+    };
+    page.slide.children.forEach(collect);
+    return { ...page, uploads, bytes: encoder.encode(serializeSlide(page.slide)).length };
+  });
+  const batches = importBatches(files);
+  if (!batches.length) batches.push([]);
+  const urls = new Map<string, string>();
+  let done = 0;
   let uploadFailures = 0;
-
-  const uploadList: ImportedAsset[] = parsed.assets;
-  for (let i = 0; i < uploadList.length; i++) {
-    const asset = uploadList[i]!;
-    onProgress({ phase: 'uploading', done: i + 1, total: uploadList.length });
-    if (asset.kind === 'sound') {
-      const soundPath = `${SOUND_DIR}${safeSoundName(asset.name, i + 1)}`;
-      soundFiles.set(soundPath, asset.bytes);
-      tokenUrls.set(asset.token, soundPath);
-      continue;
+  let remaining = plan.count;
+  let expectedHash = state.indexHash;
+  const started = state.index.importing?.at ?? new Date().toISOString();
+  for (const [i, group] of batches.entries()) {
+    for (const asset of group.flatMap(entry => entry.uploads)) {
+      onProgress({ phase: 'uploading', done: ++done, total });
+      const url = await storeAsset(host, asset, mark, existing);
+      if (url) urls.set(asset.token, url);
+      else if (kind === 'pdf') throw new Error('Failed to store a PDF page.');
+      else uploadFailures++;
     }
-    if (!host.assets) {
-      uploadFailures++;
-      continue;
+    onProgress({ phase: 'saving' });
+    const current = useDeck.getState();
+    if (current.readOnly || isDirty(current) || current.indexHash !== expectedHash) {
+      throw new Error('The deck changed during import.');
     }
-    try {
-      const copy = new Uint8Array(asset.bytes.byteLength);
-      copy.set(asset.bytes);
-      const blob = new Blob([copy], { type: asset.mime });
-      const record = await host.assets.upload(blob, { name: asset.name });
-      tokenUrls.set(asset.token, record.url);
-    } catch {
-      uploadFailures++;
+    remaining -= group.filter(entry => !entry.layout).length;
+    const index = { ...plan.index };
+    if (i === batches.length - 1) delete index.importing;
+    else {
+      index.importing = {
+        mark, last: state.index.importing?.last ?? index.order.at(-1), kind, total: parsed.slides.length,
+        done: parsed.slides.length - remaining, at: started,
+      };
     }
-  }
-
-  onProgress({ phase: 'saving' });
-
-  const resolvedSlides: Slide[] = pendingSlides.map((slide) => ({
-    ...slide,
-    children: slide.children.map((node) => replaceAssetTokensInNode(node, tokenUrls)),
-  }));
-
-  const currentDeck = useDeck.getState();
-  const baseIndex = currentDeck.index;
-  const nextOrder =
-    startIndex > 0
-      ? [...baseIndex.order, ...resolvedSlides.map((s) => s.id)]
-      : resolvedSlides.map((s) => s.id);
-
-  const nextIndex: DeckIndex = {
-    ...baseIndex,
-    title: baseIndex.title && baseIndex.title !== 'Untitled presentation' ? baseIndex.title : parsed.title,
-    order: nextOrder,
-    ...(parsed.size !== '16:9' ? { size: parsed.size } : {}),
-  };
-  delete nextIndex.importing;
-  if (parsed.size === '16:9') delete nextIndex.size;
-
-  const batch: PublishBatch = {};
-  for (const [path, data] of soundFiles) {
-    batch[path] = { content: toBase64(data), encoding: 'base64' };
-  }
-  const slideFiles: Record<string, { slide: Slide; hash: string; text: string }> = {};
-  for (const slide of resolvedSlides) {
-    const markup = serializeSlide(slide);
-    batch[slidePath(slide.id)] = { content: markup };
-    slideFiles[slide.id] = { slide, hash: '', text: markup };
-  }
-  batch[DECK_PATH] = { content: serializeDeckIndex(nextIndex) };
-
-  const published = await host.artifact.publish(batch);
-
-  for (const slide of resolvedSlides) {
-    const path = slidePath(slide.id);
-    slideFiles[slide.id]!.hash = published.hashes[path] ?? '';
-  }
-
-  setSlideSize(nextIndex.size);
-  installSlideStyles();
-
-  useDeck.setState((state) => ({
-    ...state,
-    index: nextIndex,
-    indexHash: published.hashes[DECK_PATH] ?? state.indexHash,
-    slides: {
-      ...(startIndex > 0 ? state.slides : {}),
-      ...Object.fromEntries(
-        Object.entries(slideFiles).map(([id, entry]) => [
-          id,
-          {
-            slide: entry.slide,
-            saved: entry.slide,
-            savedText: entry.text,
-            hash: entry.hash,
-            dirty: false,
-            diagnostics: [],
-          },
-        ]),
-      ),
-    },
-    revision: state.revision + 1,
-  }));
-
-  if (nextOrder[0]) {
-    useView.getState().showSlide(nextOrder[0]);
+    const batch: PublishBatch = {
+      [DECK_PATH]: { content: serializeDeckIndex(index), ifMatch: expectedHash },
+    };
+    for (const { path, slide } of group) {
+      const children = slide.children.flatMap(node => resolveMedia(node, urls));
+      batch[path] = { content: serializeSlide({ ...slide, children }), ifMatch: null };
+    }
+    const contents = new Map(Object.entries(batch).map(([path, file]) => [path, file!.content]));
+    const { hashes } = await host.artifact.publish(batch);
+    expectedHash = hashes[DECK_PATH] ?? null;
+    await applyRemote(hashes, { contents });
+    if (!resume && !i && index.order[0]) useView.getState().showSlide(index.order[0]);
   }
 
   const formattedNotes = parsed.notes.map(formatSummaryNote);
+  if (plan.layoutsOmitted && !parsed.notes.some(note => note.key === 'layouts')) formattedNotes.push(importMessages.layouts());
   if (uploadFailures > 0) {
     formattedNotes.push(
       uploadFailures === 1
@@ -236,5 +236,5 @@ export async function runDeckImport(
     );
   }
 
-  return { slideCount: resolvedSlides.length, notes: formattedNotes };
+  return { slideCount: plan.count, notes: formattedNotes };
 }

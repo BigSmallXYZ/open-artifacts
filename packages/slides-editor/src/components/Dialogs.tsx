@@ -9,10 +9,11 @@
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { LAYOUT_IDS, LAYOUT_NAMES, LIMITS, makeLayout, parseVideoUrl, VIDEO_PROVIDER_LABELS, type LayoutId, type VideoProvider } from '@openartifactsai/slides-core';
+import { LAYOUT_IDS, LAYOUT_NAMES, LIMITS, makeLayout, layoutPath, parseVideoUrl, VIDEO_PROVIDER_LABELS, type LayoutId, type Slide, type VideoProvider } from '@openartifactsai/slides-core';
 import { LayoutDialog } from './LayoutDialog.tsx';
 import { Button, Dialog, NumberInput, Segmented, SwitchInput, cn, isComposingKey } from '@openartifactsai/ui';
-import { useDeck } from '../state/deck.ts';
+import { deckFaces, readSlide, useDeck } from '../state/deck.ts';
+import { session } from '../services/session.ts';
 import { useOrder } from '../state/outline.ts';
 import { useSelectedNodes } from '../state/selection.ts';
 import { useUi } from '../state/ui.ts';
@@ -69,13 +70,53 @@ export function LayoutPreview({ layout }: { layout: LayoutId }): ReactNode {
  * ring whether the picker opened by click or key: Enter picks it.
  */
 function NewSlideDialog({ onClose }: { onClose: () => void }): ReactNode {
-  const pick = (layout: LayoutId): void => {
+  const layouts = useDeck(s => s.index.layouts);
+  const [saved, setSaved] = useState<Array<{ name: string; slide: Slide }>>([]);
+  useEffect(() => {
+    if (!layouts?.length) {
+      setSaved([]);
+      return;
+    }
+    let active = true;
+    const { artifact } = session();
+    const faces = deckFaces(useDeck.getState().index);
+    void Promise.all(layouts.map(async ({ id, name, file }) => {
+      try {
+        const path = file && /^project\/layouts\/[\w-]+\.html$/.test(file) ? file : layoutPath(id);
+        const result = readSlide(id, await artifact.readText(path), faces);
+        return result.held ? null : { name: name ?? id, slide: result.slide };
+      } catch {
+        // A layout can still be arriving while the first slides are editable.
+        return null;
+      }
+    })).then(choices => {
+      if (active) setSaved(choices.filter(choice => choice !== null));
+    });
+    return () => { active = false; };
+  }, [layouts]);
+  const pick = (layout: LayoutId | Slide): void => {
     onClose();
     addSlide(layout);
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={uiText('New slide')} className="w-[min(34rem,calc(100vw-2rem))]">
       <div role="listbox" aria-label={uiText('Layouts')} className="mt-3 grid max-h-[60vh] grid-cols-2 gap-3 overflow-y-auto p-1">
+        {saved.map(({ name, slide }) => (
+          <button
+            key={slide.id}
+            type="button"
+            role="option"
+            aria-label={name}
+            aria-selected={false}
+            className="group flex min-w-0 flex-col gap-1.5 rounded-[8px] p-1 text-left outline-none hover:bg-hover focus:ring-2 focus:ring-accent"
+            onClick={() => pick(slide)}
+          >
+            <span className="block overflow-hidden rounded-[4px] ring-1 ring-line group-hover:ring-line-strong">
+              <SlideThumb slide={slide} />
+            </span>
+            <span className="truncate px-0.5 text-[13px] text-fg-muted group-hover:text-fg group-focus:text-fg">{name}</span>
+          </button>
+        ))}
         {LAYOUT_IDS.map((layout, i) => (
           <button
             key={layout}
@@ -265,7 +306,7 @@ interface DownloadWarning {
  * opened is read out from the dialog itself (a modal dialog hides the
  * page's own live region); what it opens with is its description.
  */
-function useDownloadWarning(open: boolean): DownloadWarning {
+function useDownloadWarning(open: boolean, range?: SlideRange): DownloadWarning {
   // Closed, the dialog does not follow the deck.
   const slides = useDeck((s) => (open ? s.slides : null));
   const order = useDeck((s) => (open ? s.index.order : null));
@@ -273,11 +314,13 @@ function useDownloadWarning(open: boolean): DownloadWarning {
   const busy = useAgent((s) => open && s.status.busy);
   const writing = useCreation((s) => open && s.writing);
   const parts = useMemo(
-    () => (open ? exportWarning({ writing: writingShortfall(), held: status === 'ready' ? heldSlideNumbers(useDeck.getState()) : [] }) : []),
-    [open, slides, order, status, busy, writing],
+    () => (open ? exportWarning({ range, writing: writingShortfall(), held: status === 'ready' ? heldSlideNumbers(useDeck.getState()) : [] }) : []),
+    [open, slides, order, status, busy, writing, range],
   );
   const key = parts.map((part) => `${part.kind}:${part.say}:${part.line}`).join('\n');
   const seen = useRef<WarningPart[] | null>(null);
+  const selection = range ? `${range.from}-${range.to}` : '';
+  const previousRange = useRef(selection);
   const [cleared, setCleared] = useState<string | null>(null);
   const [speech, setSpeech] = useState({ text: '', serial: 0 });
   useEffect(() => {
@@ -289,6 +332,14 @@ function useDownloadWarning(open: boolean): DownloadWarning {
     }
     const before = seen.current;
     seen.current = parts;
+    const changedRange = selection !== previousRange.current;
+    previousRange.current = selection;
+    if (changedRange) {
+      // An excluded page did not get repaired. The range control announces the new selection.
+      setCleared(null);
+      setSpeech(last => last.text ? { ...last, text: '' } : last);
+      return;
+    }
     if (before === null) return;
     const text = warningSpeech(before, parts);
     if (text) setSpeech((last) => ({ text, serial: last.serial + 1 }));
@@ -299,7 +350,7 @@ function useDownloadWarning(open: boolean): DownloadWarning {
     }
     // `key` stands for `parts`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, key]);
+  }, [open, key, selection]);
   const line = parts.length ? parts.map((part) => part.line).join(' ') : cleared;
   return { parts, line, cleared: parts.length === 0 && cleared !== null, speech };
 }
@@ -478,7 +529,7 @@ function PdfDialog(): ReactNode {
   }, [pdf, totalSlides]);
   const rangeCheck = useRangeValidation(pdf !== null, onlySome, fromText, toText);
   const available = useNotesAvailable(pdf !== null, rangeCheck.range);
-  const warning = useDownloadWarning(pdf !== null);
+  const warning = useDownloadWarning(pdf !== null, rangeCheck.range);
   const cancel = useRef<HTMLButtonElement>(null);
   const close = (): void => {
     pdf?.report?.('declined');
@@ -563,7 +614,7 @@ function HtmlDialog(): ReactNode {
   }, [html, totalSlides]);
   const rangeCheck = useRangeValidation(html !== null, onlySome, fromText, toText);
   const available = useNotesAvailable(html !== null, rangeCheck.range);
-  const warning = useDownloadWarning(html !== null);
+  const warning = useDownloadWarning(html !== null, rangeCheck.range);
   const cancel = useRef<HTMLButtonElement>(null);
   const close = (): void => {
     html?.report?.('declined');

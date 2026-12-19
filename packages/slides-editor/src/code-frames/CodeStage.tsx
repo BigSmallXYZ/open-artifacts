@@ -6,63 +6,86 @@
  * for thumbnails, exports, and reduced-motion viewers.
  */
 
-import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import { readPx, type EmbedNode } from '@openartifactsai/slides-core';
+import { mountFrameStill } from '../render/embed-still.ts';
 import { uiText } from '../i18n/locale.ts';
-import { drawCodeFrameStill, startCodeFrame } from './host.ts';
-import { applyWordPoses, measureSlideWordBoxes } from './words.ts';
+import { drawCodeFrameStill, startCodeFrame, type CodeFrameHandle } from './host.ts';
+import { displayedScenes, type SceneArrival } from './arrival.ts';
+import { poseController, measureSlideWordBoxes } from './words.ts';
 
 interface CodeStageProps {
   node: EmbedNode;
   slideId: string;
   sceneJs: string;
+  arrival?: SceneArrival;
+  paused?: boolean;
+  notes?: string;
   mode: 'edit' | 'thumb' | 'present' | 'export';
   style: CSSProperties;
   frameProps: HTMLAttributes<HTMLDivElement>;
 }
 
-export function CodeStage({ node, slideId, sceneJs, mode, style, frameProps }: CodeStageProps): ReactNode {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+export function CodeStage({ node, slideId, sceneJs, mode, style, frameProps, notes, arrival, paused = false }: CodeStageProps): ReactNode {
+  const running = useRef<CodeFrameHandle | null>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const [flashed, setFlashed] = useState(false);
-  const [stillUrl, setStillUrl] = useState<string | null>(null);
   const width = readPx(node.style.width) ?? 960;
   const height = readPx(node.style.height) ?? 540;
   const reducedMotion =
     typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stillOnly = mode === 'thumb' || mode === 'export' || reducedMotion;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setFlashed(false);
-    if (!stillOnly) return;
-    let active = true;
-    void drawCodeFrameStill({ width, height, sceneJs, html: node.html, slideId, time: 0 }).then((url) => {
-      if (active) setStillUrl(url);
+    const holder = hostRef.current;
+    if (!stillOnly || !holder) return;
+    const slideRoot = holder.closest<HTMLElement>('.open-artifacts-slide');
+    const capture = drawCodeFrameStill({
+      width, height, sceneJs, html: node.html, slideId, time: 0, boxes: measureSlideWordBoxes(slideRoot), notes,
     });
-    return () => {
-      active = false;
-    };
-  }, [stillOnly, width, height, sceneJs, node.html, slideId]);
+    return mountFrameStill(holder, capture, node.ariaLabel ?? '');
+  }, [stillOnly, width, height, sceneJs, node.html, node.ariaLabel, slideId, notes]);
 
   useEffect(() => {
-    if (stillOnly || flashed || !canvasRef.current) return;
+    const surface = surfaceRef.current;
+    if (stillOnly || flashed || !surface) return;
+    // A transferred canvas belongs to one worker for its entire lifetime.
+    const canvas = surface.ownerDocument.createElement('canvas');
+    canvas.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none';
+    surface.append(canvas);
     const slideRoot = hostRef.current?.closest<HTMLElement>('.open-artifacts-slide') ?? null;
+    const boxes = measureSlideWordBoxes(slideRoot);
+    const apply = poseController(slideRoot, boxes);
+    const displayed = { boxes, t: 0 };
+    if (slideRoot) displayedScenes.set(slideRoot, displayed);
     const handle = startCodeFrame({
-      canvas: canvasRef.current,
+      arrival, notes, foreground: slideRoot,
+      onFrame: time => { displayed.t = time; },
+      canvas,
       width,
       height,
       sceneJs,
       html: node.html,
       slideId,
       playing: mode === 'present' || mode === 'edit',
-      getBoxes: () => measureSlideWordBoxes(slideRoot),
-      onPoses: (poses) => {
-        if (mode === 'present') applyWordPoses(slideRoot, poses);
-      },
+      getBoxes: () => boxes,
+      onPoses: mode === 'present' ? apply : undefined,
       onFlash: () => setFlashed(true),
     });
-    return () => handle.dispose();
-  }, [stillOnly, flashed, width, height, sceneJs, node.html, slideId, mode]);
+    running.current = handle;
+    return () => {
+      running.current = null;
+      handle.dispose();
+      if (slideRoot) displayedScenes.delete(slideRoot);
+      if (mode === 'present') apply({});
+      canvas.remove();
+    };
+  }, [stillOnly, flashed, width, height, sceneJs, node.html, slideId, mode, notes, arrival]);
+
+  // Pause the active clock without remounting the canvas or its worker.
+  useEffect(() => { running.current?.setPaused(paused); });
 
   return (
     <div
@@ -94,15 +117,8 @@ export function CodeStage({ node, slideId, sceneJs, mode, style, frameProps }: C
             {uiText('Ask the agent to slow it down or soften the contrast.')}
           </span>
         </div>
-      ) : stillOnly ? (
-        stillUrl ? (
-          <img src={stillUrl} alt={node.ariaLabel ?? ''} style={{ width: '100%', height: '100%', display: 'block', objectFit: 'fill' }} />
-        ) : null
-      ) : (
-        <canvas
-          ref={canvasRef}
-          style={{ width: '100%', height: '100%', display: 'block', pointerEvents: 'none' }}
-        />
+      ) : stillOnly ? null : (
+        <div ref={surfaceRef} style={{ width: '100%', height: '100%' }} />
       )}
     </div>
   );

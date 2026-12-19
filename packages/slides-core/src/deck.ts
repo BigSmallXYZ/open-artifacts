@@ -40,6 +40,11 @@ export function slidePath(id: string): string {
   return `${SLIDES_DIR}${id}.html`;
 }
 
+/** Saved layout files share the slide syntax and live outside the slide order. */
+export function layoutPath(id: string): string {
+  return `${LAYOUTS_DIR}${id}.html`;
+}
+
 /** The slide id of a slide file path, or undefined. */
 export function slideIdFromPath(path: string): string | undefined {
   if (!path.startsWith(SLIDES_DIR) || !path.endsWith('.html')) return undefined;
@@ -83,12 +88,15 @@ export interface DeckLayoutEntry {
 
 /** Code-frame transition timing between slides (`moves` map in `deck.json`). */
 export interface DeckMoveEntry {
+  seconds?: number;
   duration?: number;
   easing?: string;
 }
 
 /** Checkpoint kept while a large PowerPoint or PDF import finishes writing slides. */
 export interface DeckImporting {
+  mark?: string;
+  last?: string;
   name?: string;
   kind?: 'pptx' | 'pdf';
   total?: number;
@@ -292,11 +300,14 @@ export function normalizeDeckIndex(raw: unknown): DeckIndex {
       if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 30) moves[k] = Math.round(v * 1000) / 1000;
       else if (isObject(v)) {
         const entry: DeckMoveEntry = {};
-        if (typeof v.duration === 'number' && Number.isFinite(v.duration) && v.duration >= 0 && v.duration <= 30) {
-          entry.duration = Math.round(v.duration * 1000) / 1000;
+        for (const unit of ['seconds', 'duration'] as const) {
+          const value = v[unit];
+          if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 30) {
+            entry[unit] = Math.round(value * 1000) / 1000;
+          }
         }
         if (typeof v.easing === 'string' && v.easing.trim()) entry.easing = v.easing.trim().slice(0, 40);
-        if (entry.duration !== undefined || entry.easing !== undefined) moves[k] = entry;
+        if (Object.keys(entry).length) moves[k] = entry;
       }
     }
     if (Object.keys(moves).length) index.moves = moves;
@@ -307,6 +318,8 @@ export function normalizeDeckIndex(raw: unknown): DeckIndex {
   else delete index.layouts;
   if (isObject(value.importing)) {
     const imp: DeckImporting = {};
+    if (typeof value.importing.mark === 'string' && /^[a-f0-9]{64}$/.test(value.importing.mark)) imp.mark = value.importing.mark;
+    if (typeof value.importing.last === 'string' && ID_PATTERN.test(value.importing.last)) imp.last = value.importing.last;
     if (typeof value.importing.name === 'string') imp.name = value.importing.name.slice(0, 200);
     if (value.importing.kind === 'pptx' || value.importing.kind === 'pdf') imp.kind = value.importing.kind;
     if (typeof value.importing.total === 'number' && Number.isInteger(value.importing.total) && value.importing.total >= 0) imp.total = value.importing.total;

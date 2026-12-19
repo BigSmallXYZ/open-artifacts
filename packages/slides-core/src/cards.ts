@@ -31,8 +31,9 @@ export function readCard(href: string, live?: string | null, size?: string | nul
   const address = cardLink(href);
   if (!address) return;
   const card: ArtifactCard = { href: address.href };
-  if (live === 'read' || live === 'edit') {
-    card.live = live;
+  // The HTML reader distinguishes a bare attribute (null) from an absent one (undefined).
+  if (live === null || live === '' || live === 'read' || live === 'edit') {
+    card.live = live === 'edit' ? 'edit' : 'read';
     const [width, height, extra] = (size ?? '').trim().split(/\s+/).map(Number);
     if (width && height && extra === undefined && width > 0 && width <= 100_000 && height > 0 && height <= 100_000) card.size = [width, height];
   }

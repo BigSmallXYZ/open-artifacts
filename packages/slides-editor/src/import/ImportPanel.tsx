@@ -13,15 +13,15 @@ import { create } from 'zustand';
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { useDeck } from '../state/deck.ts';
 import {
-  fileFingerprint,
   importErrorWords,
   isKeynoteFile,
   runDeckImport,
   type ImportStage,
 } from './import-file.ts';
-import { PptxImportError } from './pptx-import.ts';
+import { DeckImportError } from './import-model.ts';
 
 interface ImportUiState {
+  stage: ImportStage | null;
   summaryNotes: string[] | null;
   summaryOpen: boolean;
   setSummary(notes: string[] | null, open?: boolean): void;
@@ -29,6 +29,7 @@ interface ImportUiState {
 }
 
 export const useImportUi = create<ImportUiState>()((set) => ({
+  stage: null,
   summaryNotes: null,
   summaryOpen: false,
   setSummary(summaryNotes, open = false) {
@@ -48,24 +49,19 @@ function stageWords(stage: ImportStage): string {
 export function ImportPanel({ resume = false }: { resume?: boolean }): ReactNode {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [stage, setStage] = useState<ImportStage | null>(null);
+  const stage = useImportUi(s => s.stage);
+  const setStage = (next: ImportStage | null): void => useImportUi.setState({ stage: next });
   const [keynoteOpen, setKeynoteOpen] = useState(false);
-  const importing = useDeck((s) => s.index.importing);
 
   const handleFile = async (file: File): Promise<void> => {
+    if (useImportUi.getState().stage || useDeck.getState().readOnly) return;
     if (isKeynoteFile(file)) {
       setKeynoteOpen(true);
       return;
     }
-    if (resume && importing?.name && importing.name !== file.name && importing.name !== fileFingerprint(file)) {
-      errorToast({ title: uiText('That isn\u2019t the file these slides came from. Choose the same file.') });
-      return;
-    }
     setStage({ phase: 'reading' });
     try {
-      const outcome = await runDeckImport(file, setStage, {
-        resumeFrom: resume ? (importing?.done ?? 0) : 0,
-      });
+      const outcome = await runDeckImport(file, setStage, { resume });
       if (outcome.notes.length > 0) {
         useImportUi.getState().setSummary(outcome.notes, false);
         const first = outcome.notes[0]!;
@@ -77,15 +73,13 @@ export function ImportPanel({ resume = false }: { resume?: boolean }): ReactNode
         toast.add({
           title: summaryMsg,
           actionProps: {
-            children: uiText('Import summary'),
+            children: uiText('Details'),
             onClick: () => useImportUi.getState().setSummaryOpen(true),
           },
         });
-      } else {
-        toast.add({ title: uiText('All the slides have arrived.') });
       }
     } catch (err) {
-      if (err instanceof PptxImportError) {
+      if (err instanceof DeckImportError) {
         errorToast({ title: importErrorWords(err.why) });
       } else {
         errorToast({ title: uiText('Couldn\u2019t import that file.') });
@@ -193,7 +187,7 @@ export function ImportSummaryDialog(): ReactNode {
         </Button>
       }
     >
-      <ul className="flex list-disc flex-col gap-1.5 pl-5 text-xs text-fg">
+      <ul className="flex max-h-[55vh] list-disc flex-col gap-1.5 overflow-y-auto pl-5 text-xs break-words text-fg">
         {notes.map((note, idx) => (
           <li key={idx}>{note}</li>
         ))}

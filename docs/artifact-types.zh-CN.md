@@ -20,6 +20,8 @@ Open Artifacts 内置了 **9 种 Artifact 类型**。每种类型都包含一套
 | `motion` | [Motion 短动画](types/motion.zh-CN.md) | 动画故事、录屏演示、发布短片、科普动画、片头片尾和 GIF | 实时文档库（`db/film/meta.json`） | 图片、字体、音频、视频、影片源码 ZIP，可选录屏和相机录制 | MP4、GIF，可选 MOV、独立 HTML 和含 SRT 字幕的源码 ZIP | 支持 |
 | `page` | [Page 自由页面](types/page.zh-CN.md) | 其他类型都不合适的小型交互页面：小部件、小工具、计算器、小游戏、解释页、投票和清单；按网址翻译、复刻或保存副本的网页 | 文件夹本身（`index.html`，能力声明在 `.artifact.json`） | 页面要加载的任意文件；claude.ai 上分享的网页（用它的链接）；在本机按网址镜像的网页（`capture`） | —（可发布到 Node 或 Cloudflare 站点） | 否 |
 
+将 PowerPoint 或 PDF 文件拖入空白的 [Slides 演示文稿](types/slides.zh-CN.md) 即可导入。PowerPoint 版式可复用，PDF 的每页会转为图片。如果只保存了部分页面，点击 **导入剩余部分** 并重新选择原文件即可继续。可编辑的 PowerPoint 可保留分步动画的时序，离线 HTML 可播放自定义转场。
+
 Design 页面上的画板较多时，点击预览即可优先加载对应的画板。
 在缩放菜单里打开**画布帧率**（Canvas FPS），可查看平移或缩放时的画布帧率和最大帧间隔。
 

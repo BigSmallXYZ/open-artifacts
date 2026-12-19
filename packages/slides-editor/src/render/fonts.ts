@@ -15,6 +15,10 @@ function quote(text: string): string {
   return `"${text.replace(/["\\]/g, '\\$&')}"`;
 }
 
+export function localFonts(face: DeckFace): readonly DeckFaceFile[] {
+  return face.files?.length ? face.files : face.src ? [{ src: face.src }] : [];
+}
+
 /** The `@font-face` rule of a face backed by a file (optional weight/style/stretch descriptors). */
 export function fontFaceRule(face: DeckFace, url: string, variant?: Pick<DeckFaceFile, 'weight' | 'style' | 'stretch'>): string {
   const extra: string[] = [];
@@ -39,30 +43,22 @@ export function syncDeckFonts(faces: Readonly<Record<string, DeckFace>>, resolve
         link.href = href;
         return link;
       });
-    } else if (face.files && face.files.length > 0) {
-      const rules: string[] = [];
-      const urls: string[] = [];
-      for (const file of face.files) {
+    } else {
+      for (const file of localFonts(face)) {
         const url = resolveSrc(file.src);
-        urls.push(url);
-        rules.push(fontFaceRule(face, url, file));
+        const id = JSON.stringify([key, face.family, url, file.weight, file.style, file.stretch]);
+        const descriptors: FontFaceDescriptors = {
+          ...(file.weight !== undefined ? { weight: String(file.weight) } : {}),
+          ...(file.style ? { style: file.style } : {}),
+          ...(file.stretch ? { stretch: file.stretch } : {}),
+        };
+        requests.set(id, { family: face.family, url, sheet: false, descriptors });
+        wanted.set(id, () => {
+          const style = doc.createElement('style');
+          style.textContent = fontFaceRule(face, url, file);
+          return style;
+        });
       }
-      const id = JSON.stringify([key, face.family, urls, face.files.map((f) => [f.weight, f.style, f.stretch])]);
-      if (urls[0]) requests.set(id, { family: face.family, url: urls[0], sheet: false });
-      wanted.set(id, () => {
-        const style = doc.createElement('style');
-        style.textContent = rules.join('\n');
-        return style;
-      });
-    } else if (face.src) {
-      const url = resolveSrc(face.src);
-      const id = JSON.stringify([key, face.family, url]);
-      requests.set(id, { family: face.family, url, sheet: false });
-      wanted.set(id, () => {
-        const style = doc.createElement('style');
-        style.textContent = fontFaceRule(face, url);
-        return style;
-      });
     }
   }
   for (const el of Array.from(doc.head.querySelectorAll<HTMLElement>(`[${MARK}]`))) {

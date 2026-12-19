@@ -13,10 +13,10 @@
  */
 
 import { uiFormat, uiText } from '../../i18n/locale.ts';
-import { nodeAt, parsePathKey, SLIDE_HEIGHT, SLIDE_WIDTH, videoEmbedUrl, type ImageNode } from '@openartifactsai/slides-core';
+import { nodeAt, parsePathKey, SLIDE_HEIGHT, SLIDE_WIDTH, videoEmbedUrl, type ImageNode, type TransitionDetails } from '@openartifactsai/slides-core';
 import type { HtmlQuality } from '../exports.ts';
-import { BUILD_MS, slideStylesheet } from '../../render/css.ts';
-import { fontFaceRule } from '../../render/fonts.ts';
+import { BUILD_MS, buildVariables, slideStylesheet } from '../../render/css.ts';
+import { fontFaceRule, localFonts } from '../../render/fonts.ts';
 import { embedDocument } from '../../render/embed-still.ts';
 import { mountSlide, PAGE_RESET } from '../capture.ts';
 import { localSlide } from '../location.ts';
@@ -226,6 +226,7 @@ async function videoFrame(frame: HTMLElement, node: ImageNode, entry: ExportSlid
 interface SlidePlan {
   id: string;
   transition?: string;
+  transitionStyle?: TransitionDetails;
   advance?: number;
   loop?: true;
   builds: { child: number; enters: boolean }[];
@@ -308,6 +309,10 @@ async function slideMarkup(entry: ExportSlide, job: ExportJob, inliner: Inliner,
       if (node.id) el.setAttribute('data-open-artifacts-id', node.id);
       if (node.timing && node.timing !== 'none') {
         const eff = node.timing.effect ?? 'fade';
+        if (node.timing.leaves) el.setAttribute('data-open-artifacts-out', eff);
+        if (el instanceof HTMLElement || el instanceof SVGElement) {
+          for (const [name, value] of Object.entries(buildVariables(node.timing))) el.style.setProperty(name, value);
+        }
         el.setAttribute(node.timing.exit ? 'data-open-artifacts-out' : 'data-open-artifacts-in', eff);
       } else {
         if (node.buildIn) el.setAttribute('data-open-artifacts-in', node.buildIn.effect);
@@ -351,6 +356,7 @@ async function slideMarkup(entry: ExportSlide, job: ExportJob, inliner: Inliner,
     const plan: SlidePlan = {
       id: slide.id,
       transition: slide.transitionStyle?.as ?? slide.transition,
+      transitionStyle: slide.transitionStyle,
       ...(slide.advance ? { advance: slide.advance } : {}),
       ...(slide.loop ? { loop: true } : {}),
       builds,
@@ -375,8 +381,9 @@ async function pageFonts(job: ExportJob): Promise<string> {
   if (bundle.links.length) job.notes.add('fontsLinked');
   const rules = [bundle.css];
   for (const face of Object.values(faces)) {
-    if (!face.src || !bundle.missing.includes(face.family)) continue;
-    rules.push(fontFaceRule(face, job.capture.assets.url(face.src)));
+    const files = localFonts(face);
+    if (!files.length || !bundle.missing.includes(face.family)) continue;
+    for (const file of files) rules.push(fontFaceRule(face, job.capture.assets.url(file.src), file));
     job.notes.text(uiText('Some uploaded fonts load from the deck online.'));
   }
   parts.push(`<style>${rules.join('\n').replace(/<\/style/gi, '<\\/style')}</style>`);

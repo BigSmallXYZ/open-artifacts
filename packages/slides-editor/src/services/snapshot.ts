@@ -38,7 +38,8 @@ import { SlideView, type RenderOptions } from '../render/SlideView.tsx';
 import { installSlideStyles, slideStylesheet } from '../render/css.ts';
 import { embedStillsReady } from '../render/embed-still.ts';
 import { fitElement } from '../render/fit.ts';
-import { fontFaceRule, fontsReady, syncDeckFonts } from '../render/fonts.ts';
+import { recoveringFont } from '../render/recover-fonts.ts';
+import { fontFaceRule, fontsReady, localFonts, syncDeckFonts } from '../render/fonts.ts';
 import { PAGE_RESET } from './capture.ts';
 import { snapshotSize } from './live-plan.ts';
 
@@ -111,7 +112,8 @@ function fileData(url: string): Promise<string | null> {
   if (url.startsWith('data:')) return Promise.resolve(url);
   const href = absolute(url);
   return files.get(href, async () => {
-    const blob = await fetchBlob(href);
+    const pending = recoveringFont(document, href);
+    const blob = await (pending ? pending.catch(() => null) : fetchBlob(href));
     return blob ? blobToDataUrl(blob).catch(() => null) : null;
   });
 }
@@ -206,11 +208,13 @@ async function fontCss(faces: Readonly<Record<string, DeckFace>>, resolveSrc: (s
         const inlined = await inlineBlock(block, budget);
         if (inlined) rules.push(inlined);
       }
-    } else if (face.src) {
-      const data = await fileData(resolveSrc(face.src));
-      if (data && data.length <= budget.bytes) {
-        budget.bytes -= data.length;
-        rules.push(fontFaceRule(face, data));
+    } else {
+      for (const file of localFonts(face)) {
+        const data = await fileData(resolveSrc(file.src));
+        if (data && data.length <= budget.bytes) {
+          budget.bytes -= data.length;
+          rules.push(fontFaceRule(face, data, file));
+        }
       }
     }
   }

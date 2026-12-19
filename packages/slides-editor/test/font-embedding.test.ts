@@ -410,6 +410,16 @@ describe('font embedding: fetching and the budget', () => {
     assert.deepEqual(result.stylesMissing, ['Serif']);
   });
 
+  it('carries every usable local cut and reports the one missing from a multi-file family', async () => {
+    const faces = [{ family: 'Brand', files: [{ src: 'regular' }, { src: 'bold' }, { src: 'missing' }] }];
+    const result = await embedDeckFonts(new Map([use('Brand', 'Brand text')]), faces, {
+      ...fetchers({}, () => { throw new Error('Unexpected network request'); }),
+      readFile: async src => src === 'missing' ? null : makeFont({ family: 'Brand', weight: src === 'bold' ? 700 : 400 }),
+    });
+    assert.deepEqual(result.fonts.map(font => font.style), ['regular', 'bold']);
+    assert.deepEqual(result.stylesMissing, ['Brand']);
+  });
+
   it('carries an uploaded TrueType file by its own weight and style', async () => {
     const uses = new Map([use('Brand', 'Brand text')]);
     const result = await embedDeckFonts(uses, [{ family: 'Brand', src: '/_blob/abc' }], {

@@ -26,6 +26,7 @@ export interface WarningFacts {
   writing: { written: number; planned: number; adding?: boolean } | null;
   /** Numbers (in the deck) of the slides with errors. */
   held: readonly number[];
+  range?: { from: number; to: number };
 }
 
 /** The parts of the warning; empty when nothing will be missing. */
@@ -36,12 +37,13 @@ export function exportWarning(facts: WarningFacts): WarningPart[] {
     const lead = adding ? uiText('The agent is still adding slides.') : uiText('Some slides haven\u2019t been added.');
     parts.push({
       kind: 'writing',
-      line: `${lead} ${partialDownloadWords(written, planned, adding).message}`,
+      line: facts.range ? lead : `${lead} ${partialDownloadWords(written, planned, adding).message}`,
       say: lead,
-      cleared: ALL_SLIDES_ARRIVED,
+      cleared: facts.range ? uiText('All the slides have arrived.') : ALL_SLIDES_ARRIVED,
     });
   }
-  const held = [...new Set(facts.held)].sort((a, b) => a - b);
+  const { range } = facts;
+  const held = [...new Set(facts.held)].filter(n => !range || (n >= range.from && n <= range.to)).sort((a, b) => a - b);
   if (held.length > 0) {
     const one = held.length === 1;
     parts.push({

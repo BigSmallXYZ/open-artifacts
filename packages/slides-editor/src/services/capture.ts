@@ -145,9 +145,7 @@ export async function mountSlide(slide: Slide, context: Pick<CaptureContext, 're
     dispose();
     throw new Error(uiText('The slide could not be drawn.'));
   }
-  if (captureEmbeds) {
-    if ((await embedStillsReady(root)).includes(false)) context.onMissingEmbed?.();
-  }
+  if ((await embedStillsReady(root, captureEmbeds)).includes(false)) context.onMissingEmbed?.();
   // The browser can serialize the clip into the background shorthand.
   await Promise.all(Array.from(root.querySelectorAll<HTMLElement>('[style*="url("]'), async (element) => {
     const css = element.style;

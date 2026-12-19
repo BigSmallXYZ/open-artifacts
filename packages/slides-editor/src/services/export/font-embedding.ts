@@ -85,11 +85,7 @@ export interface FontUse {
 }
 
 /** A face the deck declares (from `deck.json` `faces`). */
-export interface DeclaredFace {
-  family: string;
-  href?: string;
-  src?: string;
-}
+export type DeclaredFace = import('@openartifactsai/slides-core').DeckFace;
 
 export interface EmbeddingOptions {
   fetchJson(url: string, signal: AbortSignal): Promise<unknown>;
@@ -368,14 +364,26 @@ export async function embedDeckFonts(uses: ReadonlyMap<string, FontUse>, faces: 
 
   const gather = async (use: FontUse): Promise<{ use: FontUse; attempts: Attempt[]; licence?: string; catalogFailed?: FontOutcome }> => {
     const face = declared.get(use.family.toLowerCase())!;
-    if (!face.href && face.src) {
-      // An uploaded file: one cut, carried as it is when it may be.
-      const bytes = options.readFile ? await options.readFile(face.src).catch(() => null) : null;
-      if (!bytes) return { use, attempts: [], catalogFailed: 'fetch' };
-      const vetted = await vetFace(bytes, unpack, budget);
-      if ('failed' in vetted) return { use, attempts: [], catalogFailed: vetted.failed };
-      const style = styleOf(vetted.info.os2!.weightClass, vetted.info.os2!.italic);
-      return { use, attempts: [{ style, data: vetted.data, info: vetted.info, partial: false }] };
+    if (!face.href && (face.files?.length || face.src)) {
+      const files = face.files?.length ? face.files : [{ src: face.src! }];
+      const attempts: Attempt[] = [];
+      for (const file of files) {
+        if (overall.signal.aborted) break;
+        const requested = styleOf(parseInt(String(file.weight ?? 400), 10), file.style === 'italic');
+        const bytes = options.readFile ? await options.readFile(file.src).catch(() => null) : null;
+        if (!bytes) {
+          attempts.push({ style: requested, failed: 'fetch' });
+          continue;
+        }
+        const vetted = await vetFace(bytes, unpack, budget);
+        if ('failed' in vetted) {
+          attempts.push({ style: requested, failed: vetted.failed });
+          continue;
+        }
+        const style = styleOf(vetted.info.os2!.weightClass, vetted.info.os2!.italic);
+        attempts.push({ style, data: vetted.data, info: vetted.info, partial: false });
+      }
+      return { use, attempts };
     }
     const id = fontsourceId(googleFamily(face));
     let family: CatalogFamily | null = null;

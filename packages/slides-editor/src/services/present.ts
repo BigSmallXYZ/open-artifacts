@@ -24,6 +24,8 @@ export interface BuildStep {
   exit: number[];
   /** Runs without waiting for a click. */
   auto: boolean;
+  /** How long to wait before the next automatic step, including delays. */
+  ms?: number;
   /** In-flow fragments revealed (element origins, see `Slide.motion`). */
   reveal?: number[];
 }
@@ -37,6 +39,17 @@ export function playableSlides(state = useDeck.getState()): string[] {
     const entry = state.slides[id];
     return entry && !entry.slide.hidden;
   });
+}
+
+/** A loop mark anywhere in the show makes the last slide lead back to the first. */
+export function playbackOptions(slides: readonly Slide[]) {
+  return {
+    repeat: slides.length > 1 && slides.some(slide => slide.loop),
+    timed: slides.some(slide => slide.advance),
+    motion: slides.some(slide => slide.children.some(child => child.kind === 'embed' && child.scene)
+      || Object.values(slide.motion?.elements ?? {}).some(style =>
+        Object.entries(style).some(([key, value]) => key.startsWith('animation') && /\binfinite\b/i.test(value)))),
+  };
 }
 
 /**
@@ -53,6 +66,8 @@ export function buildSteps(slide: Slide, options: { flow?: boolean } = {}): Buil
     order?: number;
     auto: boolean;
     origin?: number;
+    together?: boolean;
+    ms?: number;
   }
   const events: Event[] = [];
   const add = (event: Event, spec: BuildSpec): void => {
@@ -67,12 +82,14 @@ export function buildSteps(slide: Slide, options: { flow?: boolean } = {}): Buil
         child: i,
         place,
         kind: t.exit ? 'out' : 'in',
-        auto: Boolean(t.auto || t.with),
+        auto: Boolean(t.auto || t.step === 0),
+        together: t.with,
+        ms: (t.delay ?? 0) + (t.duration ?? 500),
       };
-      if (t.step !== undefined && t.step > 0) ev.order = t.step;
+      if (t.step !== undefined) ev.order = t.step;
       events.push(ev);
       if (t.leaves !== undefined && t.leaves > 0) {
-        events.push({ child: i, place: place + 0.5, kind: 'out', auto: false, order: t.leaves });
+        events.push({ child: i, place: place + 0.5, kind: 'out', auto: false, order: t.leaves, ms: ev.ms });
       }
       return;
     }
@@ -93,23 +110,21 @@ export function buildSteps(slide: Slide, options: { flow?: boolean } = {}): Buil
   const rest = events.filter((e) => e.order === undefined).sort((a, b) => a.place - b.place);
   const steps: BuildStep[] = [];
   const put = (step: BuildStep, event: Event): void => {
+    if (event.ms) step.ms = Math.max(step.ms ?? 0, event.ms);
     if (event.kind === 'reveal') (step.reveal ??= []).push(event.origin!);
     else (event.kind === 'in' ? step.enter : step.exit).push(event.child);
   };
-  let lastOrder: number | undefined;
-  for (const event of numbered) {
-    if (event.order !== lastOrder || steps.length === 0) {
-      steps.push({ enter: [], exit: [], auto: event.auto });
-      lastOrder = event.order;
-    }
-    const step = steps[steps.length - 1]!;
-    put(step, event);
-    if (event.auto) step.auto = true;
+  const groups: Event[][] = [];
+  for (const event of [...numbered, ...rest]) {
+    const last = groups.at(-1);
+    if (last && event.order !== undefined && last[0]!.order === event.order) last.push(event);
+    else groups.push([event]);
   }
-  for (const event of rest) {
-    const step: BuildStep = { enter: [], exit: [], auto: event.auto };
-    put(step, event);
-    steps.push(step);
+  for (const group of groups) {
+    // A simultaneous effect follows its group's trigger, even when drawn below the triggering object.
+    const follows = group.every(event => event.together);
+    if (!follows || !steps.length) steps.push({ enter: [], exit: [], auto: follows || group.some(event => event.auto) });
+    for (const event of group) put(steps.at(-1)!, event);
   }
   return steps;
 }

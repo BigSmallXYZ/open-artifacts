@@ -3,7 +3,7 @@ name: slides
 description: >-
   Make and revise presentation decks in the Slides format as local files: project/deck.json holds the
   title, slide order, outline and typefaces, and each slide is one HTML file (project/slides/<id>.html)
-  on a fixed 1920×1080 canvas (1440×1080 at 4:3), written as HTML with classes sharing project/deck.css
+  on a 1920×1080 canvas by default, with portrait, print and custom sizes. Use classes sharing project/deck.css
   or, in older decks, a closed subset of HTML and inline CSS. A local page shows the deck
   with a slide rail and an overview, lets people retype, move and restyle things, write speaker notes,
   add builds and transitions, present full screen, export PDF, HTML or PowerPoint and send requests back
@@ -69,7 +69,8 @@ PowerPoint (.pptx) files the person can import there.
   - `faces` = up to 32 typeface entries named by the deck, using `href` (Google Fonts) or `src`/`files`
     (`reference/fonts.md`). Undeclared non-basic faces drop from `font-family`; basic/generic faces need no entry.
   - `size`: optional ratio (`"4:3"`, `"9:16"`, `"1:1"`, `"a4"`, `"letter"`, or `"W:H"` up to 3:1; omitted = 16:9;
-    `reference/deck-files.md`). `guides`, `moves`, `layouts` and `importing` are also stored here when present.
+    `reference/deck-files.md`). Keep `guides`, `moves` and `layouts`. When `importing` is present, leave missing
+    pages and layouts for **Import the rest**. Pick the same file again to preserve completed pages and edits.
   - `designSystems` and `project/ds/<folder>/`: written only by the install (step 3).
   - `attachments`, `style` and any other key: keep as they are. On an existing index, keep every key you don't change;
     never add `lists` or `format` to a deck with slides unless **Ask agent to fix** requests `format`; fill empty or
@@ -246,6 +247,7 @@ request marked staged needs the person's confirmation first.
 While another person has the deck open, click their avatar beside **Download** to follow them or choose **Follow me**.
 Use **Download** beside **Present** to save a PDF, PowerPoint, HTML or current-slide PNG. The global frame’s **Share** panel also offers these formats in its **Export** tab alongside invite links.
 Choose PowerPoint for editing, HTML for offline playback, PDF for fixed pages or PNG for one image.
+Editable PowerPoint keeps supported entrance and exit steps. Offline HTML plays styled transitions. Code frames export as stills.
 Check conversion details for fonts and effects. Copy links from the live deck for the latest edits.
 
 Sharing is the person's: `Artifact {action: "open", url, panel: "share"}` opens the Share panel for
@@ -272,7 +274,7 @@ changed something, to archive the deck or to keep it in git: `reference/cli.md`.
 | `reference/diagrams.md` | FIRST, boxes joined by lines: flowcharts, org charts, trees, timelines, swimlanes |
 | `reference/code-frames.md` | code slides (`project/scene.js` + `<x-embed>` `frame(...)`) and animated film decks |
 | `reference/live-artifacts.md` | showing another Open Artifacts item (such as a live dashboard chart) inside a slide |
-| `reference/import.md` | working with browser-imported PowerPoint (`.pptx`) or PDF decks |
+| `reference/import.md` | importing PowerPoint layouts, builds and notes or PDF page images, resuming, reviewing the summary |
 | `reference/what-people-can-do.md` | telling the viewer what the editor itself already offers (Animate, Layers, rulers, import) |
 | `reference/craft.md` | long-form design rules, keynotes, training decks, speaker notes |
 | `reference/revising.md` | changing an existing deck; requests or comments from the page |

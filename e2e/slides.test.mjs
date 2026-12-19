@@ -1365,6 +1365,22 @@ describe('slides', { skip: skipFor('slides') }, () => {
       assert.ok(await until(() => !saved().includes('data-live=') && !saved().includes('data-card-size=')));
       assert.match(saved(), /width:\s*640px/);
       assert.match(saved(), /height:\s*112px/);
+
+      // A hand-authored live card opens read-only, with the supplied label and fallback cover.
+      const capabilities = () => shell.evaluateAll(`(async () => {
+        if (!${stage('end')}) return false;
+        const room = await window.openartifacts.use('room');
+        return (await room.peers()).some(p => p.state.viewContext?.embeds && p.state.viewContext?.codeFrames);
+      })()`);
+      assert.ok(await until(async () => (await capabilities()).includes(true)), 'live cards and code frames should be available before use');
+      const endFile = path.join(daemon.store.require(id).root, 'project/slides/end.html');
+      const live = `<div data-live data-call="Plan preview" data-artifact="${linked.url}#slide-~plan" style="position:absolute;inset:0">
+        <p>Readable cover</p></div>`;
+      fs.writeFileSync(endFile, `<section id="end">${live}</section>`);
+      assert.ok(await shell.waitFor(`${frame('read')}?.title === 'Plan preview'`, 6500), 'bare data-live did not open read-only');
+      assert.ok(await shell.waitFor(inlineSlide('plan'), 9000));
+      fs.writeFileSync(endFile, `<section id="end">${live}<x-embed style="position:absolute;left:0;top:0;width:80px;height:60px"><p>Other embed</p></x-embed></section>`);
+      assert.ok(await shell.waitFor(`${stage('end')}?.textContent.includes('Readable cover') && !${frame('read')}`, 6500), 'the static cover did not return');
       assert.deepEqual(shell.problems, []);
     } finally {
       await shell?.close();
@@ -6490,13 +6506,14 @@ describe('slides rich features', { skip: skipFor('slides') || browserSkip }, () 
         <h1 id="code-head" style="position:absolute;left:96px;top:160px;width:888px;color:#ffffff">Code Frame</h1>
       </section>`,
     );
+    // Leave space for the floating formatting bar below the first paragraph on a portrait slide.
     fs.writeFileSync(
       path.join(project, 'slides', 'table-slide.html'),
       `<section id="table-slide" data-not-shown="x-legacy">
         <h2 style="font-size:56px">Merged Matrix</h2>
         <p id="spaced-lines" data-space="24" data-lines="align:left|align:right" style="position:absolute;left:96px;top:180px;width:888px;font-size:28px">First line<br>Second line</p>
-        <p id="pinned-b" style="position:absolute;left:96px;top:360px;width:400px;height:120px;font-size:28px">Box B</p>
-        <table id="merged" data-cells style="position:absolute;left:96px;top:520px;width:888px;font-size:28px">
+        <p id="pinned-b" style="position:absolute;left:96px;top:600px;width:400px;height:120px;font-size:28px">Box B</p>
+        <table id="merged" data-cells style="position:absolute;left:96px;top:780px;width:888px;font-size:28px">
           <tr><th colspan="2" style="border:1px solid #cbd5e1;padding:16px">Combined</th></tr>
           <tr><td style="border:1px solid #cbd5e1;padding:16px">Alpha</td><td style="border:1px solid #cbd5e1;padding:16px">Beta</td></tr>
         </table>
@@ -6630,17 +6647,18 @@ describe('slides rich features', { skip: skipFor('slides') || browserSkip }, () 
       if (btn && document.querySelector('[data-open-artifacts-properties]')) btn.click();
     })()`);
     assert.ok(await page.waitFor(`!document.querySelector('[data-open-artifacts-properties]')`, 3000));
-    const [p1, p2] = await page.evaluate(`(() => {
-      const a = document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-path="1"]').getBoundingClientRect();
-      const b = document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-path="2"]').getBoundingClientRect();
-      return [[a.x + a.width / 2, a.y + a.height / 2], [b.x + b.width / 2, b.y + b.height / 2]];
+    // Selecting the first paragraph can refit the stage. Measure each target immediately before clicking it.
+    const paragraphCenter = index => page.evaluate(`(() => {
+      const box = document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-path="${index}"]').getBoundingClientRect();
+      return [box.x + box.width / 2, box.y + box.height / 2];
     })()`);
-    await page.click(...p1);
+    await page.click(...await paragraphCenter(1));
     assert.ok(await page.waitFor(`!!document.querySelector('button[aria-label="More formatting"]')`, 4000), 'More formatting button missing');
     await page.evaluate(`document.querySelector('button[aria-label="More formatting"]').click()`);
     assert.ok(await page.waitFor(`document.body.textContent.includes('Superscript') && document.body.textContent.includes('Subscript')`, 3000), 'Superscript/Subscript menu items missing');
     await chord(page, 'Escape', 'Escape', 27);
-    await page.click(...p2, { shift: true });
+    assert.ok(await page.waitFor(`document.querySelector('[data-open-artifacts-slide="table-slide"]') && !document.querySelector('[data-base-ui-inert], [role="menu"]')`), 'More formatting stayed open');
+    await page.click(...await paragraphCenter(2), { shift: true });
     assert.ok(await page.waitFor(`document.querySelectorAll('[data-multi-resize-handle]').length === 8`, 4000), 'multi-resize handles did not appear');
 
     // Return to chart-slide and verify formatted speaker notes view renders <strong> and list markers

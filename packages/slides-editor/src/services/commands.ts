@@ -99,7 +99,7 @@ import {
   type ZMove,
 } from '@openartifactsai/slides-core';
 import { announce } from '@openartifactsai/editor-kit';
-import { objectName, selectedObjectsWords, type ObjectPlace } from '../lib/object-names.ts';
+import { deletedObjectsWords, objectName, selectedObjectsWords, type ObjectPlace } from '../lib/object-names.ts';
 import { sparedSlidesWords } from '../lib/history-words.ts';
 import { isComposingKey, toast } from '@openartifactsai/ui';
 import { targetTable, type TableTarget } from '../lib/table-target.ts';
@@ -219,7 +219,7 @@ export function targetSlides(): string[] {
 }
 
 /** Adds a slide of `layout` after `after` (default: the current slide) and shows it. */
-export function addSlide(layout: LayoutId = 'blank', after: string | null = useView.getState().current): string | null {
+export function addSlide(layout: LayoutId | Slide = 'blank', after: string | null = useView.getState().current): string | null {
   if (!canChange()) return null;
   const state = useDeck.getState();
   const ids = deckOrder(state);
@@ -229,7 +229,7 @@ export function addSlide(layout: LayoutId = 'blank', after: string | null = useV
   }
   const taken = new Set([...Object.keys(state.slides), ...Object.keys(state.trash)]);
   const id = newSlideId(taken);
-  const slide = makeLayout(layout, id);
+  const slide = typeof layout === 'string' ? makeLayout(layout, id) : duplicateSlide(layout, id);
   const at = after ? ids.indexOf(after) + 1 : ids.length;
   const nextOrder = [...ids.slice(0, at), id, ...ids.slice(at)];
   state.apply(uiText('Add slide'), { slides: { [id]: slide }, index: { ...state.index, order: nextOrder } }, { focus: id });
@@ -680,8 +680,11 @@ export function toggleSelectionLock(): void {
 export function deleteSelection(): void {
   const paths = unlockedFor(topmost(selectedPaths()));
   if (!paths?.length) return;
+  const before = currentSlide();
+  const node = before && paths.length === 1 ? nodeAt(before, paths[0]!) : undefined;
   if (changeCurrent(paths.length === 1 ? uiText('Delete') : uiFormat`Delete ${paths.length} elements`, (slide) => removeNodes(slide, paths))) {
     useView.getState().select([]);
+    announce(deletedObjectsWords(paths.length, node ?? undefined));
   }
 }
 

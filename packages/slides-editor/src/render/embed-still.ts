@@ -137,7 +137,28 @@ export function mountEmbedStill(holder: HTMLElement, node: EmbedNode): () => voi
   };
 }
 
-export async function embedStillsReady(root: HTMLElement): Promise<boolean[]> {
+/** Let the same print and export barrier wait for the code frame's actual pixels. */
+export function mountFrameStill(holder: HTMLElement, capture: Promise<string | null>, alt: string): () => void {
+  const image = holder.ownerDocument.createElement('img');
+  image.alt = alt;
+  image.style.cssText = 'width:100%;height:100%;display:block;object-fit:fill';
+  let active = true;
+  pending.set(holder, capture.then(async url => {
+    if (!active || !url) return false;
+    image.src = url;
+    await image.decode();
+    if (active) holder.append(image);
+    return active;
+  }).catch(() => false));
+  return () => {
+    active = false;
+    image.remove();
+    pending.delete(holder);
+  };
+}
+
+/** HTML keeps regular embeds live. Code frames still need their captured image. */
+export async function embedStillsReady(root: HTMLElement, requireAll = true): Promise<boolean[]> {
   const holders = root.querySelectorAll<HTMLElement>('[data-open-artifacts-kind="embed"]');
-  return Promise.all(Array.from(holders, holder => pending.get(holder) ?? false));
+  return Promise.all(Array.from(holders, holder => pending.get(holder) ?? !requireAll));
 }

@@ -19,6 +19,7 @@
  * `{ buildMs, durations, slides: [{ transition, builds, steps }] }`.
  */
 
+import { slideEffect } from '../slide-effect.ts';
 import { createCountPlayer } from '../count-player.ts';
 import { createPageTools } from './page-tools.ts';
 import { createPageMedia } from './page-media.ts';
@@ -79,8 +80,10 @@ export const PLAYER_SCRIPT = String.raw`
   var countPlayer = (${createCountPlayer.toString()})();
   var plan = JSON.parse(document.getElementById('open-artifacts-plan').textContent);
   var W = 1920, H = 1080;
+  var animateSlide = (${slideEffect.toString()});
   var deck = document.querySelector('.open-artifacts-deck');
   var frames = Array.prototype.slice.call(document.querySelectorAll('.open-artifacts-frame'));
+  var repeat = frames.length > 1 && plan.slides.some(function (slide) { return slide.loop; });
   var hud = document.querySelector('.open-artifacts-hud');
   var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   var index = 0, done = 0, running = null, autoTimer = 0, advanceTimer = 0, autoPaused = false, scale = 1;
@@ -152,13 +155,13 @@ export const PLAYER_SCRIPT = String.raw`
     clearTimeout(advanceTimer);
     var slide = plan.slides[index];
     var steps = slide.steps;
-    if (done < steps.length && steps[done].auto) {
+    if (!autoPaused && done < steps.length && steps[done].auto) {
       autoTimer = setTimeout(function () {
         if (running) return;
         done++;
         applySteps(index, done, true);
         scheduleAuto();
-      }, done === 0 ? 0 : plan.buildMs);
+      }, done === 0 ? 0 : (steps[done - 1].ms || plan.buildMs));
       return;
     }
     if (!autoPaused && slide.advance && done >= steps.length && !portrait.matches) {
@@ -212,8 +215,21 @@ export const PLAYER_SCRIPT = String.raw`
   function show(frame) { frame.classList.add('open-artifacts-on'); }
   function hide(frame) { frame.classList.remove('open-artifacts-on'); frame.style.zIndex = ''; }
 
+  var heldAnimations = [];
+  function pauseMotion() {
+    if (!autoPaused) {
+      heldAnimations.forEach(function (a) { if (a.playState === 'paused') a.play(); });
+      heldAnimations = [];
+    } else if (frames[index].getAnimations) {
+      heldAnimations = frames[index].getAnimations({ subtree: true }).filter(function (a) {
+        return a.playState === 'running' && a.effect && a.effect.getTiming().iterations === Infinity;
+      });
+      heldAnimations.forEach(function (a) { a.pause(); });
+    }
+  }
   var stopMotion = [];
   function clearMotion() {
+    heldAnimations = [];
     stopMotion.forEach(function (stop) { stop(); });
     stopMotion = [];
   }
@@ -225,6 +241,7 @@ export const PLAYER_SCRIPT = String.raw`
       stopMotion.push(function () { el.style.animation = ''; if (stop) stop(); });
     });
     media.enter(frames[index]);
+    pauseMotion();
     scheduleAuto();
   }
 
@@ -233,7 +250,8 @@ export const PLAYER_SCRIPT = String.raw`
     finish();
     clearTimeout(autoTimer);
     var from = frames[index], to = frames[k];
-    var kind = instant ? null : (dir > 0 ? plan.slides[index].transition : plan.slides[k].transition);
+    var outgoing = plan.slides[dir > 0 ? index : k];
+    var kind = instant ? null : outgoing.transition;
     clearMotion();
     media.leave(from);
     index = k;
@@ -244,7 +262,7 @@ export const PLAYER_SCRIPT = String.raw`
     if (from.contains(document.activeElement)) to.focus({preventScroll:true});
     updateHud(true);
     try { history.replaceState(null, '', '#' + (k + 1)); } catch (e) {}
-    var ms = kind && (plan.durations[kind] || 480);
+    var ms = kind && ((outgoing.transitionStyle && outgoing.transitionStyle.ms) || plan.durations[kind] || 520);
     if (!ms || reduced || portrait.matches || !to.animate) {
       hide(from);
       entered();
@@ -253,14 +271,8 @@ export const PLAYER_SCRIPT = String.raw`
     from.style.zIndex = '1';
     to.style.zIndex = '2';
     var anims = [];
-    if (kind === 'push') {
-      anims.push(from.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(' + (-dir * W) + 'px)' }], { duration: ms, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }));
-      anims.push(to.animate([{ transform: 'translateX(' + (dir * W) + 'px)' }, { transform: 'translateX(0)' }], { duration: ms, easing: 'cubic-bezier(.4,0,.2,1)' }));
-    } else if (kind === 'magic') {
-      magic(from, to, ms, anims);
-    } else {
-      anims.push(to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease' }));
-    }
+    if (kind === 'magic') magic(from, to, ms, anims);
+    else anims = animateSlide(kind, outgoing.transitionStyle, from, to, dir, W, H, ms);
     var state = {
       anims: anims,
       end: function () {
@@ -290,7 +302,7 @@ export const PLAYER_SCRIPT = String.raw`
       return;
     }
     if (index < frames.length - 1) go(index + 1, 1);
-    else if (plan.slides[index].loop && frames.length > 1) go(0, 1);
+    else if (repeat) go(0, 1);
   }
 
   function prev() {
@@ -338,7 +350,7 @@ export const PLAYER_SCRIPT = String.raw`
     else if (/^[1-9]$/.test(key) && Number(key) <= frames.length) go(Number(key) - 1, 1, true);
     else if ((letter === 'k' || letter === 'm') && !event.repeat && media.shortcut(frames[index], letter)) event.preventDefault();
     else if (letter === 'f' && !event.repeat) toggleFullscreen();
-    else if (letter === 's' && !event.repeat) { autoPaused = !autoPaused; scheduleAuto(); }
+    else if (letter === 's' && !event.repeat) { autoPaused = !autoPaused; pauseMotion(); scheduleAuto(); }
     else if (letter === 'n' && plan.notes && !event.repeat) tools.toggleNotes();
     else return;
     event.preventDefault();

@@ -154,6 +154,12 @@ export function objectName(node: SlideNode, place: ObjectPlace | null, locked: b
   return locked ? uiFormat`${name}, locked` : name;
 }
 
+/** Announce the kind that was removed, without repeating the object's contents. */
+export function deletedObjectsWords(count: number, node?: SlideNode): string {
+  const what = node && count === 1 ? KIND_NAMES[objectKind(node)] : uiFormat`${count} elements`;
+  return uiFormat`${what} deleted`;
+}
+
 /** Said when several objects are selected: how many, then the one just reached. */
 export function selectedObjectsWords(count: number, name: string): string {
   return count > 1 ? uiFormat`${count} objects selected; ${name}` : name;

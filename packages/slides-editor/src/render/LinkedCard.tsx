@@ -28,7 +28,7 @@ export function LinkedCard({ path, card, presenting, allowFrame, children }: Pro
   if (frame && missing !== frame) {
     return (
       <iframe
-        data-open-artifacts-card={target.editable ? 'edit' : 'read'} title={info.title}
+        data-open-artifacts-card={target.editable ? 'edit' : 'read'} title={card.call || info.title}
         src={frame} referrerPolicy="no-referrer" tabIndex={usable ? 0 : -1}
         onError={() => failed(frame)}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0,
@@ -36,9 +36,10 @@ export function LinkedCard({ path, card, presenting, allowFrame, children }: Pro
       />
     );
   }
+  if (card.live) return children;
   return (
     <a href={target.href} target="_blank" rel="noopener noreferrer" tabIndex={usable ? 0 : -1}
-      data-open-artifacts-card="link"
+      data-open-artifacts-card="link" aria-label={card.call}
       onClick={event => { if (!presenting && !readOnly && !event.metaKey && !event.ctrlKey) event.preventDefault(); event.stopPropagation(); }}
       style={{ display: 'flex', alignItems: 'center', gap: 20, overflow: 'hidden', textDecoration: 'none', color: 'inherit' }}>
       <span style={{ flexShrink: 0 }}>{presenting ? <File size={38} /> : <Link size={38} />}</span>

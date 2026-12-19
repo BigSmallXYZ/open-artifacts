@@ -35,9 +35,10 @@ import { openAddress } from '../../services/location.ts';
 import { Button, IconButton, cn, isComposingKey, shortcutLetter, toast } from '@openartifactsai/ui';
 import { useDeck } from '../../state/deck.ts';
 import { useView } from '../../state/view.ts';
-import { buildPhases, buildSteps, hiddenFragments, playableSlides } from '../../services/present.ts';
+import { buildPhases, buildSteps, hiddenFragments, playableSlides, playbackOptions } from '../../services/present.ts';
 import { resolveSrc } from '../../services/session.ts';
 import { BUILD_MS } from '../../render/css.ts';
+import { sceneArrival, type SceneArrival } from '../../code-frames/arrival.ts';
 import { SlideView, type RenderOptions } from '../../render/SlideView.tsx';
 import { NotesEditor } from '../NotesPane.tsx';
 import { NotesSizeControl, useNotesSize } from './NotesSize.tsx';
@@ -73,6 +74,7 @@ export interface ShowPosition {
   id: string;
   /** Build steps played on it. */
   done: number;
+  arrival?: SceneArrival;
   /** The last step was just played (draw it entering / exiting). */
   animate: boolean;
 }
@@ -92,11 +94,13 @@ function ShowSlide({
   animate,
   scale,
   rootRef,
+  arrival,
   startedClips,
   onStartClip,
   onNavigateLink,
   className,
   motion = false,
+  paused = false,
   showWindow = false,
 }: {
   slide: Slide;
@@ -104,12 +108,14 @@ function ShowSlide({
   animate: boolean;
   scale: number;
   rootRef?: React.RefObject<HTMLDivElement | null>;
+  arrival?: SceneArrival;
   startedClips?: ReadonlySet<string>;
   onStartClip?: (key: string) => void;
   onNavigateLink?: (href: string) => void;
   className?: string;
   /** Play the slide's motion as it appears (the slide shown, not the one leaving). */
   motion?: boolean;
+  paused?: boolean;
   /** Drawn in a show window of its own (links inert, embeds still). */
   showWindow?: boolean;
 }): ReactNode {
@@ -121,16 +127,27 @@ function ShowSlide({
       mode: 'present',
       resolveSrc,
       slideId: slide.id,
+      sceneArrival: arrival,
+      scenePaused: paused,
       builds,
       startedClips,
       onStartClip,
       onNavigateLink,
       showWindow,
     }),
-    [slide.id, builds, startedClips, onStartClip, onNavigateLink, showWindow],
+    [slide.id, builds, startedClips, onStartClip, onNavigateLink, showWindow, arrival, paused],
   );
   const box = useRef<HTMLDivElement>(null);
   useSlideMotion(box, slide, hidden, motion);
+  useLayoutEffect(() => {
+    if (!motion || !paused || !box.current) return;
+    const loops = box.current.getAnimations({ subtree: true }).filter(a =>
+      a.playState === 'running' && a.effect?.getTiming().iterations === Infinity);
+    for (const animation of loops) animation.pause();
+    return () => {
+      for (const animation of loops) if (animation.playState === 'paused') animation.play();
+    };
+  }, [slide, motion, paused]);
   return (
     <div ref={box} className={cn('absolute left-1/2 top-1/2', className)} style={{ width: SLIDE_WIDTH * scale, height: SLIDE_HEIGHT * scale, translate: '-50% -50%' }}>
       <div className="origin-top-left overflow-hidden" style={{ width: SLIDE_WIDTH, height: SLIDE_HEIGHT, transform: `scale(${scale})` }}>
@@ -176,7 +193,11 @@ function backdrop(slide: Slide): string | undefined {
 }
 
 function Show({ start, speaker, only, mode }: { start: string; speaker: boolean; only: boolean; mode: PresentMode }): ReactNode {
-  const playable = useDeck(useShallow(() => playableSlides()));
+  const slides = useDeck(useShallow(state => playableSlides(state).map(id => state.slides[id]!.slide)));
+  const playable = useMemo(() => slides.map(item => item.id), [slides]);
+  const options = useMemo(() => playbackOptions(slides), [slides]);
+  const hasTimedAdvance = options.timed;
+  const hasLooping = options.motion && !prefersReducedMotion();
   const [position, setPosition] = useState<ShowPosition>(() => ({ id: start, done: only ? stepCount(start) : 0, animate: false }));
   const index = Math.max(0, playable.indexOf(position.id));
   const slide = useDeck((s) => s.slides[position.id]?.slide);
@@ -254,10 +275,12 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
       const to = deck.slides[id]?.slide;
       if (!to) return;
       const done = options.allDone ? buildSteps(to).length : 0;
-      const kind = !options.cut && from && !prefersReducedMotion() ? transitionBetween(from, to, direction) : null;
+      const animate = !options.cut && !prefersReducedMotion();
+      const arrival = animate && from ? sceneArrival(currentRoot.current, from, to, deck.index) : undefined;
+      const kind = animate && from && !arrival ? transitionBetween(from, to, direction) : null;
       setLeaving(kind && from ? { slide: from, done: position.done, direction, kind } : null);
       setStartedClips(new Set());
-      setPosition({ id, done, animate: false });
+      setPosition({ id, done, animate: false, arrival });
     },
     [position],
   );
@@ -284,9 +307,9 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
       return;
     }
     if (index < playable.length - 1) go(index + 1, 1);
-    else if (slide?.loop && playable.length > 1) go(0, 1);
+    else if (options.repeat) go(0, 1);
     else showBlank('end');
-  }, [leaving, blank, only, position.done, steps.length, index, playable.length, go, slide?.loop, showBlank]);
+  }, [leaving, blank, only, position.done, steps.length, index, playable.length, go, options.repeat, showBlank]);
 
   const navigateObjectLink = useCallback(
     (href: string) => {
@@ -346,16 +369,14 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
 
   // Auto steps: the first plays as the slide settles, the rest right after the step before.
   useEffect(() => {
-    if (leaving) return;
+    if (leaving || autoPaused || blank) return;
     const step = steps[position.done];
     if (!step?.auto) return;
-    const timer = setTimeout(() => setPosition((p) => (p.id === position.id ? { ...p, done: p.done + 1, animate: true } : p)), position.done === 0 ? 0 : BUILD_MS);
+    const timer = setTimeout(() => setPosition((p) => (p.id === position.id ? { ...p, done: p.done + 1, animate: true } : p)), position.done === 0 ? 0 : steps[position.done - 1]?.ms ?? BUILD_MS);
     return () => clearTimeout(timer);
-  }, [leaving, steps, position.id, position.done]);
+  }, [leaving, autoPaused, blank, steps, position.id, position.done]);
 
   // Timed auto-advance (`data-advance`) when all builds on the slide have played.
-  const hasTimedAdvance = Boolean(slide?.advance && slide.advance > 0);
-  const hasLooping = Boolean(slide?.loop);
   useEffect(() => {
     if (only || leaving || blank || autoPaused || !slide?.advance) return;
     if (position.done < steps.length) return;
@@ -480,7 +501,7 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
           toggleFullscreen();
           return;
         case 's':
-          if (!hasTimedAdvance && !hasLooping) return;
+          if (event.repeat || (!hasTimedAdvance && !hasLooping)) return;
           event.preventDefault();
           setAutoPaused((p) => !p);
           return;
@@ -628,7 +649,7 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
 
   const stage = (
     <div className="absolute inset-x-0 top-0 isolate" style={{ height: stageH }}>
-      {leaving ? <ShowSlide slide={leaving.slide} done={leaving.done} animate={false} scale={scale} rootRef={leavingRoot} className="z-[1]" showWindow={showWindow !== null} /> : null}
+      {leaving ? <ShowSlide slide={leaving.slide} done={leaving.done} animate={false} scale={scale} rootRef={leavingRoot} className={leaving.kind.kind === 'uncover' ? 'z-[3]' : 'z-[1]'} showWindow={showWindow !== null} /> : null}
       <ShowSlide
         key={position.id}
         slide={slide}
@@ -636,6 +657,8 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
         animate={position.animate}
         scale={scale}
         rootRef={currentRoot}
+        arrival={position.arrival}
+        paused={autoPaused}
         startedClips={startedClips}
         onStartClip={onStartClip}
         onNavigateLink={navigateObjectLink}
@@ -785,7 +808,7 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
           shortcut="→"
           icon={<ChevronRight className="size-4" />}
           className="text-white hover:bg-white/15 hover:text-white"
-          disabled={index === playable.length - 1 && position.done >= steps.length}
+          disabled={!options.repeat && index === playable.length - 1 && position.done >= steps.length}
           onClick={next}
         />
         <span className="mx-1 h-4 w-px bg-white/20" />

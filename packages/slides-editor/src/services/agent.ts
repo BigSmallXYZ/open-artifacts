@@ -26,7 +26,6 @@ import {
   sectionsOf,
   slideTitle,
   validateViewContext,
-  walkNodes,
   type SlidesViewContext,
 } from '@openartifactsai/slides-core';
 import { fenceUntrusted, type AgentSendResult, type AgentStatus, type Peer } from '@openartifactsai/runtime';
@@ -35,7 +34,9 @@ import { toast } from '@openartifactsai/ui';
 import { create } from 'zustand';
 import { deckOrder, isDirty, useDeck } from '../state/deck.ts';
 import { useView } from '../state/view.ts';
-import { session } from './session.ts';
+import { maybeSession, session } from './session.ts';
+import { editorInCard } from '../lib/inline-view.ts';
+import { supportsCodeFrames } from '../code-frames/host.ts';
 import { followOnPeers, followPeer, followPresence, setLead } from './follow.ts';
 import { slidesSelectionSnapshot } from '../lib/selection-snapshot.ts';
 import { usePickedLines, useStarted } from '../state/started.ts';
@@ -171,22 +172,10 @@ export function currentViewContext(): SlidesViewContext {
   const typing = mode === 'edit' ? highlighted() : { inNotes: false };
   const picked = usePickedLines.getState().picked;
   const lines = mode === 'edit' && picked && view.selection.length === 1 && view.selection[0]!.join('.') === picked.path ? { axis: picked.axis, indexes: picked.lines } : undefined;
-  let embeds = false;
-  let codeFrames = Boolean(deck.sceneJs.trim());
-  const skippedSlides: string[] = [];
-  for (const id of order) {
-    const s = deck.slides[id]?.slide;
-    if (!s) continue;
-    if (s.hidden) skippedSlides.push(id);
-    if (!embeds || !codeFrames) {
-      walkNodes(s, (n) => {
-        if (n.kind === 'embed') {
-          if (n.scene) codeFrames = true;
-          else embeds = true;
-        }
-      });
-    }
-  }
+  const host = maybeSession();
+  const embeds = Boolean(host?.shell && host.artifact.info && !editorInCard());
+  const codeFrames = supportsCodeFrames();
+  const skippedSlides = order.filter(id => deck.slides[id]?.slide.hidden);
   return buildViewContext({
     typedFirst: typedFirst(order),
     inNotes: typing.inNotes,

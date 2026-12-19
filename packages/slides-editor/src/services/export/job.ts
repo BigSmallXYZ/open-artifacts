@@ -3,7 +3,7 @@
  * the capture context, the notes collector and progress reporting.
  */
 
-import { videoThumbnailUrl, type ImageNode, type Slide, type SlideNode } from '@openartifactsai/slides-core';
+import { isSoundFile, videoThumbnailUrl, type ImageNode, type Slide, type SlideNode } from '@openartifactsai/slides-core';
 import type { CaptureContext } from '../capture.ts';
 import type { ExportNotes } from './notes.ts';
 
@@ -39,7 +39,7 @@ export function forEachNode(slide: Slide, visit: (node: SlideNode) => void): voi
 
 /** In-flow reveals and build effects on pinned objects become static. */
 export function hasBuilds(slide: Slide): boolean {
-  return !!slide.motion?.fragments.length || slide.children.some((child) => child.buildIn || child.buildOut);
+  return !!slide.motion?.fragments.length || slide.children.some(child => child.buildIn || child.buildOut || (child.timing && child.timing !== 'none'));
 }
 
 /** The video frames of a slide. */
@@ -51,11 +51,16 @@ export function videoFrames(slide: Slide): ImageNode[] {
   return out;
 }
 
+/** A soundtrack has no playable content in a still picture or a PowerPoint poster. */
+export function noteStill(notes: ExportNotes, number: number, frame: ImageNode, poster: boolean): void {
+  notes.add(isSoundFile(frame.video?.src) ? 'sound' : poster ? 'video' : 'videoMissing', number);
+}
+
 /** Pictures of a clip use its poster. */
 export function noteStills(job: ExportJob, entry: ExportSlide): void {
   for (const frame of videoFrames(entry.slide)) {
     const poster = frame.src || (frame.video?.link ? videoThumbnailUrl(frame.video.link) : null);
-    job.notes.add(poster ? 'video' : 'videoMissing', entry.number);
+    noteStill(job.notes, entry.number, frame, Boolean(poster));
   }
 }
 

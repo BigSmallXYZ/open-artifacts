@@ -42,7 +42,6 @@ import {
   videoEmbedUrl,
   videoThumbnailUrl,
   WORDS_LOOK_PROPERTIES,
-  type BuildSpec,
   type ChartLabelHit,
   type ChartNode,
   type ConnectorNode,
@@ -66,10 +65,11 @@ import {
   type WordsLook,
 } from '@openartifactsai/slides-core';
 import { Video, Volume2 } from 'lucide-react';
+import type { SceneArrival } from '../code-frames/arrival.ts';
 import { CodeStage } from '../code-frames/CodeStage.tsx';
 import { useDeck } from '../state/deck.ts';
-import { ClipPlayButton, ClipPlayer, ClipSign } from './clip.tsx';
-import { SECTION_LAYOUT, SLIDE_CLASS, toReactStyle, installSlideStyles, withItemMargin } from './css.ts';
+import { ClipPlayButton, ClipPlayer, ClipSign, soundButtonLabel } from './clip.tsx';
+import { SECTION_LAYOUT, SLIDE_CLASS, buildVariables, toReactStyle, installSlideStyles, withItemMargin } from './css.ts';
 import { embedDocument, mountEmbedStill } from './embed-still.ts';
 import { useDrawnConnector } from './anchors.ts';
 import { useTextFit } from './fit.ts';
@@ -130,6 +130,9 @@ export interface RenderOptions {
   slideId?: string;
   /** Optional `project/scene.js` override (used in exports/thumbnails). */
   sceneJs?: string;
+  sceneArrival?: SceneArrival;
+  scenePaused?: boolean;
+  sceneNotes?: string;
 }
 
 const identity = (src: string): string => src;
@@ -267,15 +270,16 @@ function dropShadows(boxShadow: string | undefined): string {
 }
 
 /** Class name of a pinned child's build state. */
-function buildClass(phase: BuildPhase | undefined, buildIn?: BuildSpec, buildOut?: BuildSpec): string | undefined {
+function buildClass(phase: BuildPhase | undefined, node: SlideNode): string | undefined {
+  const effect = node.timing && node.timing !== 'none' ? node.timing.effect : undefined;
   switch (phase) {
     case 'before':
     case 'gone':
       return 'open-artifacts-build-hidden';
     case 'entering':
-      return `open-artifacts-build-in open-artifacts-fx-${buildIn?.effect ?? 'fade'}`;
+      return `open-artifacts-build-in open-artifacts-fx-${effect ?? node.buildIn?.effect ?? 'fade'}`;
     case 'exiting':
-      return `open-artifacts-build-out open-artifacts-fx-${buildOut?.effect ?? 'fade'}`;
+      return `open-artifacts-build-out open-artifacts-fx-${effect ?? node.buildOut?.effect ?? 'fade'}`;
     default:
       return undefined;
   }
@@ -290,7 +294,7 @@ interface NodeFrame {
 }
 
 function frameOf(node: SlideNode, path: NodePath, className: string | undefined, phase?: BuildPhase): NodeFrame {
-  const build = path.length === 1 ? buildClass(phase, node.buildIn, node.buildOut) : undefined;
+  const build = path.length === 1 ? buildClass(phase, node) : undefined;
   const classes = [className, build].filter(Boolean).join(' ');
   return { className: classes || undefined, 'data-open-artifacts-path': pathKey(path), 'data-open-artifacts-kind': node.kind, 'data-slide-anchor': node.kind === 'connector' ? undefined : node.id };
 }
@@ -697,7 +701,7 @@ function ImageView({ node, path }: NodeProps<ImageNode>): ReactNode {
   }
   if (!sized && !style.height && !src) style.height = isAudio ? 64 : 240;
   return (
-    <div {...frame} style={style} role={node.alt ? 'img' : undefined} aria-label={node.alt || undefined} onClick={clickLink}>
+    <div {...frame} style={style} role={node.alt ? (node.video && options.mode === 'present' ? 'group' : 'img') : undefined} aria-label={node.alt || undefined} onClick={clickLink}>
       {media}
       {/* A video reads as one in the editor and in thumbnails: a play sign over its poster. */}
       {node.video && !isAudio && (options.mode === 'edit' || options.mode === 'thumb') ? <ClipSign small={options.mode === 'thumb'} /> : null}
@@ -736,6 +740,7 @@ function ClipView({ node, clipKey, poster }: { node: ImageNode; clipKey: string;
         {still ? <img src={still} alt="" style={pictureStyle(node)} /> : null}
         {waiting ? (
           <ClipPlayButton
+            label={isSoundFile(video.src) ? soundButtonLabel(true, node.alt) : undefined}
             waiting
             onPlay={() => {
               setClicked(true);
@@ -754,6 +759,7 @@ function ClipView({ node, clipKey, poster }: { node: ImageNode; clipKey: string;
         sound={Boolean(video.sound)}
         loop={video.loop !== false}
         audio={isSoundFile(video.src)}
+        alt={node.alt}
         hidden={Boolean(video.hidden)}
         trim={video.trim}
         style={pictureStyle(node)}
@@ -1086,6 +1092,9 @@ function EmbedView({ node, path }: NodeProps<EmbedNode>): ReactNode {
         node={node}
         slideId={options.slideId ?? ''}
         sceneJs={options.sceneJs ?? storeSceneJs}
+        arrival={options.sceneArrival}
+        paused={options.scenePaused}
+        notes={options.sceneNotes}
         mode={options.showWindow ? 'thumb' : options.mode}
         style={style}
         frameProps={frame}
@@ -1178,8 +1187,12 @@ export const SlideView = memo(function SlideView({ slide, options = DEFAULT_OPTI
   });
   const layers: ReactNode[] = [];
   slide.children.forEach((child, i) => {
-    if (isPinned(child)) layers.push(<NodeView key={i} node={child} path={[i]} />);
-    else if (i === firstFlow) {
+    if (isPinned(child)) {
+      const node = options.builds && child.timing && child.timing !== 'none'
+        ? { ...child, style: { ...child.style, ...buildVariables(child.timing) } }
+        : child;
+      layers.push(<NodeView key={i} node={node} path={[i]} />);
+    } else if (i === firstFlow) {
       layers.push(
         <div key={FLOW_ROOT_KEY} className="open-artifacts-flow" data-open-artifacts-path={FLOW_ROOT_KEY} style={flowStyle}>
           {flowChildren}
@@ -1188,14 +1201,14 @@ export const SlideView = memo(function SlideView({ slide, options = DEFAULT_OPTI
     }
   });
   const slideOptions = useMemo<RenderOptions>(
-    () => (options.slideId === slide.id ? options : { ...options, slideId: slide.id }),
-    [options, slide.id],
+    () => ({ ...options, slideId: slide.id, sceneNotes: slide.notes }),
+    [options, slide.id, slide.notes],
   );
   return (
     <OptionsContext.Provider value={slideOptions}>
       <ClipCapacityContext.Provider value={capacity}>
         <div ref={rootRef} className={[SLIDE_CLASS, className].filter(Boolean).join(' ')} data-open-artifacts-slide={slide.id} data-open-artifacts-mode={options.mode} lang={slide.lang} dir={slide.dir} style={{ ...sectionStyle, ...style }}>
-          <LiveCards.Provider value={previewAllowed(slide)}>
+          <LiveCards.Provider value={!options.showWindow && previewAllowed(slide)}>
             <Backdrop.Provider value={slide.style.background}>{layers}</Backdrop.Provider>
           </LiveCards.Provider>
         </div>

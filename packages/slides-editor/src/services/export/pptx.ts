@@ -17,14 +17,12 @@
  */
 
 import { uiText } from '../../i18n/locale.ts';
-import { clipPathPoints, isSafeHref, nodeAt, parseClipPath, parsePathKey, SLIDE_HEIGHT, SLIDE_WIDTH, type ConnectorNode, type HeadKind, type ImageNode, type ShapeNode, type SlideNode } from '@openartifactsai/slides-core';
+import { clipPathPoints, isSafeHref, isSoundFile, nodeAt, parseClipPath, parsePathKey, SLIDE_HEIGHT, SLIDE_WIDTH, type ConnectorNode, type HeadKind, type ImageNode, type ShapeNode, type SlideNode } from '@openartifactsai/slides-core';
 import { localSlide } from '../location.ts';
 import { drawnConnector } from '../../render/anchors.ts';
 import { connectorGeometry, connectorStroke, parseStroke, SHAPE_POLYGONS, type Point } from '../../render/geometry.ts';
 import { mountSlide, slidePicture, type MountedSlide } from '../capture.ts';
-import { drawCodeFrameStill } from '../../code-frames/host.ts';
-import { useDeck } from '../../state/deck.ts';
-import type { PptxAnimationStep } from './pptx-playback.ts';
+import { shapeAnimations } from './pptx-playback.ts';
 import {
   cornerRadii,
   cornerRadius,
@@ -46,7 +44,8 @@ import {
   type Rect,
 } from './css.ts';
 import { setEastAsianFonts, collectFontUses, embedDeckFonts, fontNoticeText, networkFetchers, noteFontEmbedding, type EmbeddedFont } from './font-embedding.ts';
-import { breathe, hasBuilds, type ExportJob, type ExportSlide } from './job.ts';
+import { breathe, noteStill, type ExportJob, type ExportSlide } from './job.ts';
+import { parseAnimations } from '../motion.ts';
 import {
   centerSingleLine,
   collapseGaps,
@@ -348,7 +347,7 @@ interface Frame {
 /** Reads one mounted slide into PPTX elements. */
 class SlideReader {
   readonly elements: SlideElement[] = [];
-  readonly animations: PptxAnimationStep[] = [];
+  readonly shapesByChild = new Map<number, number[]>();
   private readonly root: HTMLElement;
   private readonly origin: DOMRect;
   private readonly styles = new Map<Element, CSSStyleDeclaration>();
@@ -461,7 +460,8 @@ class SlideReader {
     for (const el of Array.from(this.root.querySelectorAll('[data-open-artifacts-kind]'))) {
       if (clipRoot?.contains(el)) continue;
       const kind = el.getAttribute('data-open-artifacts-kind') as SlideNode['kind'];
-      const node = nodeAt(slide, parsePathKey(el.getAttribute('data-open-artifacts-path') ?? ''));
+      const path = parsePathKey(el.getAttribute('data-open-artifacts-path') ?? '');
+      const node = nodeAt(slide, path);
       if (el.getClientRects().length === 0 || this.style(el).visibility !== 'visible') continue;
       const alpha = this.opacity(el);
       if (alpha <= 0.001) continue;
@@ -473,7 +473,7 @@ class SlideReader {
         const clip = parseClipPath(clipPath);
         if (clip.ok && clip.value) {
           await this.clippedElement(el, node, frame, alpha, clipPathPoints(clip.value, frame.w, frame.h));
-          this.recordAnimation(node, emitStart);
+          this.recordShapes(path[0], emitStart);
           clipRoot = el;
           continue;
         }
@@ -514,14 +514,7 @@ class SlideReader {
           break;
         case 'embed':
           if (node?.kind === 'embed' && node.scene) {
-            const stillUrl = await drawCodeFrameStill({
-              width: frame.w,
-              height: frame.h,
-              sceneJs: useDeck.getState().sceneJs ?? '',
-              html: node.html,
-              slideId: this.entry.slide.id,
-              time: 0,
-            });
+            const stillUrl = el.querySelector('img')?.src;
             const bytes = stillUrl ? decodePngDataUrl(stillUrl) : null;
             if (bytes) {
               const key = this.media.add(bytes, 'png');
@@ -555,51 +548,16 @@ class SlideReader {
           }
           break;
       }
-      if (node) this.recordAnimation(node, emitStart);
+      if (node) this.recordShapes(path[0], emitStart);
     }
   }
 
-  /** Records PowerPoint click/entrance/exit steps for any shapes emitted for `node`. */
-  private recordAnimation(node: SlideNode, emitStart: number): void {
-    if (this.elements.length <= emitStart) return;
-    const timing = node.timing;
-    if (timing === 'none') return;
-    if (timing && typeof timing === 'object') {
-      const clickGroup = timing.step ?? timing.leaves ?? 1;
-      const durationMs = timing.duration ?? 500;
-      const delayMs = timing.delay ?? 0;
-      for (let i = emitStart; i < this.elements.length; i++) {
-        this.animations.push({
-          shapeId: i + 2,
-          clickGroup,
-          exit: timing.exit || undefined,
-          durationMs,
-          delayMs,
-        });
-      }
-      return;
-    }
-    if (node.buildIn) {
-      for (let i = emitStart; i < this.elements.length; i++) {
-        this.animations.push({
-          shapeId: i + 2,
-          clickGroup: node.buildIn.order ?? 1,
-          durationMs: 500,
-          delayMs: 0,
-        });
-      }
-    }
-    if (node.buildOut) {
-      for (let i = emitStart; i < this.elements.length; i++) {
-        this.animations.push({
-          shapeId: i + 2,
-          clickGroup: node.buildOut.order ?? 1,
-          exit: true,
-          durationMs: 500,
-          delayMs: 0,
-        });
-      }
-    }
+  /** PresentationML reserves shape 1 for the root group. */
+  private recordShapes(child: number | undefined, from: number): void {
+    if (child === undefined || from === this.elements.length) return;
+    const ids = this.shapesByChild.get(child) ?? [];
+    for (let i = from; i < this.elements.length; i++) ids.push(i + 2);
+    this.shapesByChild.set(child, ids);
   }
 
   /**
@@ -632,7 +590,7 @@ class SlideReader {
     const x = Math.min(...xs);
     const y = Math.min(...ys);
     this.job.notes.add('polygonPicture', this.entry.number);
-    if (node.kind === 'image' && node.video) this.job.notes.add(node.src ? 'video' : 'videoMissing', this.entry.number);
+    if (node.kind === 'image' && node.video) noteStill(this.job.notes, this.entry.number, node, Boolean(node.src));
     await this.raster(el, this.name('Clipped element'), {
       bounds: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y },
       description: node.kind === 'image' || node.kind === 'svg' ? node.alt : undefined,
@@ -1091,7 +1049,7 @@ class SlideReader {
         });
       }
       placed = true;
-      if (node?.video) this.job.notes.add('video', this.entry.number);
+      if (node?.video) noteStill(this.job.notes, this.entry.number, node, true);
     } else if (mask && node?.video) {
       await this.clippedPicture(el, node, frame, mask);
       return;
@@ -1100,8 +1058,8 @@ class SlideReader {
     }
     if (placed) return;
     if (node?.video) {
-      this.job.notes.add('videoMissing', this.entry.number);
-      this.videoPlaceholder(frame, alpha);
+      noteStill(this.job.notes, this.entry.number, node, false);
+      if (!isSoundFile(node.video.src)) this.videoPlaceholder(frame, alpha);
     } else if (src) {
       this.job.notes.add('picture', this.entry.number);
     }
@@ -1276,7 +1234,12 @@ export async function exportPptx(job: ExportJob, options: PptxOptions): Promise<
   const choice: FontChoice = options.fonts === 'basic' ? 'basic' : 'current';
   for (const [index, entry] of job.slides.entries()) {
     job.begin(entry.number);
-    if (hasBuilds(entry.slide)) job.notes.add('builds', entry.number);
+    const { motion, children } = entry.slide;
+    if (motion?.fragments.length) job.notes.add('builds', entry.number);
+    const cssMotion = motion && (Object.keys(motion.starting).length > 0 ||
+      Object.values(motion.elements).some(style => parseAnimations(style).some(effect => effect.name !== 'none')));
+    const simplified = children.some(({ timing }) => timing && timing !== 'none' && timing.effect && timing.effect !== 'fade');
+    if (cssMotion || simplified) job.notes.add('animation', entry.number);
     const mounted = await mountSlide(entry.slide, job.capture);
     try {
       const reader = new SlideReader(mounted, job, entry, media, choice);
@@ -1290,7 +1253,7 @@ export async function exportPptx(job: ExportJob, options: PptxOptions): Promise<
         transition,
         transitionStyle,
         advance: entry.slide.advance,
-        animations: reader.animations.length ? reader.animations : undefined,
+        animations: shapeAnimations(entry.slide, reader.shapesByChild),
       });
     } finally {
       mounted.dispose();
