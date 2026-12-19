@@ -8,6 +8,32 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.31.4] - 2026-12-19
+
+A site's own name and icon on its pages, update controls on the home page, and a Design artboard that can be linked, shown alone and opened on a phone.
+
+### Added
+
+- A site with `OA_SITE_NAME` and `OA_SITE_ICON` set now shows them on its pages: the browser tab title and icon of the home, sign-in, linking, sharing and error pages and a type's page, and `/favicon.ico`.
+- The home page checks for a runtime update when you open it, and the version dialog and Settings -> About gain Check for updates, an update mode (auto, prompt or bundled) and Restart now.
+- On a network share, each invitation link has a QR code button, so a phone on the same network can open a design by scanning it.
+- A page or app that frames a Design canvas at `#artboard-<name>` or `#play-<name>` now shows that artboard alone, view-only and fitted to the frame; an interactive one plays and its links move between screens.
+
+### Changed
+
+- While one Design artboard is shown on its own, the address follows it as `#play-<name>` and tracks each step to another artboard, so a reload or a copied address keeps the artboard. A `#play-<name>` link plays the artboard as Play full screen does.
+- A host hears a Design's place and can send one with `goto`, which takes `#page=`, `#page-`, `#artboard-` and `#play-` places.
+- `check` warns when a Design of several artboards launches one full window (`{"view":"focused"}`), and the Design guide says to use `{"view":"canvas"}` unless that is wanted.
+- The Design guide notes that a place link also works after an invitation link (`/s/...#play-<name>`).
+
+### Fixed
+
+- A snapshot at an earlier version now removes its temporary copy of the project before it answers.
+
+### Integrators
+
+- Shell and host: `design_page` carries `hash` while an artboard is shown on its own, and a Shell that ignores it keeps the page; a host also hears `place` and may send `goto`. None of the Harness API, wake or kit interfaces changed beyond what the Shell messages above describe.
+
 ## [0.31.3] - 2026-12-18
 
 Embed other artifacts live inside pages, mirror existing web pages with `capture`, and catch failed loads in page snapshots.
@@ -1538,6 +1564,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.31.4]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.3...v0.31.4
 [0.31.3]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.2...v0.31.3
 [0.31.2]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.1...v0.31.2
 [0.31.1]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.0...v0.31.1
