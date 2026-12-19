@@ -1,28 +1,32 @@
 import { announce } from '@openartifactsai/editor-kit';
-import { Card, ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, TipButton } from '@openartifactsai/editor-kit/react';
+import { Card, ChromeButton, ChromeMenu, ChromeMenuItem, ChromeMenuSeparator, ChromeSubmenu, TipButton, useExportAllowed } from '@openartifactsai/editor-kit/react';
 import { Button, Dialog, isComposingKey, toast } from '@openartifactsai/ui';
-import { AlignCenter, AlignLeft, AlignRight, Code, Maximize2, MessageSquare, MoreHorizontal, Pencil, Sparkles, Table2 } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Copy, Download, Maximize2, MessageSquare, MoreHorizontal, Pencil, Sparkles, Table2, Trash2 } from 'lucide-react';
 import { NodeSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type PointerEvent as ReactPointerEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { docClient } from '../app/doc-client.ts';
-import { maybeSession } from '../app/session.ts';
-import { useDocs } from '../app/store.ts';
+import { type SelectionActionKey, useSelectionActions } from '../app/selection-actions.ts';
+import { maybeSession, session } from '../app/session.ts';
+import { getDocs, useDocs } from '../app/store.ts';
 import { commentOnSelection } from '../comments/actions.ts';
 import { canComment } from '../comments/store.ts';
 import { useEditor } from '../editor/format.ts';
 import { IMAGE_ALIGNS } from '../images/actions.ts';
-import { IMAGE_SIZES, sizeOf } from '../images/geometry.ts';
+import { IMAGE_SIZES, type ImageSize, sizeOf } from '../images/geometry.ts';
 import { type MediaBox, useMediaBox } from '../images/useMediaBox.ts';
 import { useProposedEdits } from '../suggest/mode.ts';
 import { FROM_BLOCK_MENU } from '../suggest/whole-blocks.ts';
+import { AnchoredMenu } from '../tables/AnchoredMenu.tsx';
+import { mayExportDoc } from '../topbar/export.ts';
 import { ChangeVisualDialog } from './ChangeVisualDialog.tsx';
 import { EditDataDialog } from './EditDataDialog.tsx';
 import { publicationData } from './data-edit.ts';
 import { changeButtonLabel, visualKindOf } from './visual-change.ts';
 import { type Publication, WIDE_WIDGET, isWide } from './model.ts';
-import { Source } from './ReviewDialog.tsx';
+import { type WidgetNoun, widgetNoun } from './noun.ts';
+import { canCopyImages, copyWidgetPicture, downloadWidgetPicture } from './picture.ts';
 import { type VisualView, views } from './view.ts';
 
 interface Label {
@@ -153,17 +157,89 @@ function EmbedResizeHandles({ box, drawing, data, onResize }: {
   return <>{handle('width')}{handle('height')}</>;
 }
 
+/** Comment and React, as the selection toolbar offers them, for the whole widget. */
+const WIDGET_ACTIONS: readonly SelectionActionKey[] = ['comment', 'react'];
+
+interface WidgetMenuProps {
+  drawing: VisualView;
+  noun: WidgetNoun;
+  /** What a reaction picker opens beside. */
+  anchor: () => HTMLElement;
+  /** Opens Edit data, for an owner of a widget with data of its own. */
+  editData: (() => void) | null;
+  /** Sizes, for someone editing the text. */
+  size: { at: ImageSize | null; wide: boolean; set: (width: ImageSize) => void; toggleWide: () => void } | null;
+  /** Deletes the widget, for someone who may change the text. */
+  remove: (() => void) | null;
+}
+
+/**
+ * The widget's menu, from its More actions button or its dots: Comment and React; Edit data and the picture of it;
+ * its size; Delete.
+ */
+function WidgetMenuItems({ drawing, noun, anchor, editData, size, remove }: WidgetMenuProps): ReactNode {
+  const actions = useSelectionActions(each => each.actions);
+  const allowed = useExportAllowed(session().downloads);
+  useStore(drawing.store);
+  const drawn = drawing.drawn;
+  const tabName = () => {
+    const { project, activeTab } = getDocs();
+    return project?.files.find(file => file.id === activeTab)?.name;
+  };
+  const groups: ReactNode[][] = [
+    WIDGET_ACTIONS.flatMap(key => {
+      const action = actions[key];
+      if (!action?.available()) return [];
+      const Icon = action.icon;
+      return [<ChromeMenuItem key={key} icon={<Icon className="size-4" />} onSelect={() => action.run(anchor())}>{action.label}</ChromeMenuItem>];
+    }),
+    [
+      editData && <ChromeMenuItem key="data" icon={<Table2 className="size-4" />} onSelect={editData}>Edit data</ChromeMenuItem>,
+      canCopyImages() && (
+        <ChromeMenuItem key="copy" icon={<Copy className="size-4" />} disabled={!drawn} onSelect={() => copyWidgetPicture(drawing.picture(), noun)}>
+          Copy as image
+        </ChromeMenuItem>
+      ),
+      allowed && mayExportDoc() && (
+        <ChromeMenuItem key="download" icon={<Download className="size-4" />} disabled={!drawn} onSelect={() => downloadWidgetPicture(drawing.picture(), noun, tabName())}>
+          Download as PNG
+        </ChromeMenuItem>
+      ),
+    ].filter(Boolean),
+    size
+      ? [
+          <ChromeSubmenu key="size" label={`Set ${noun} size`} icon={<Maximize2 className="size-4" />} mark="data-visual-bar">
+            {IMAGE_SIZES.map(row => (
+              <ChromeMenuItem key={row.width} checked={size.at === row.width} onSelect={() => size.set(row.width)}>
+                {row.label}
+              </ChromeMenuItem>
+            ))}
+          </ChromeSubmenu>,
+          <ChromeMenuItem key="wide" checked={size.wide} onSelect={size.toggleWide}>Full page width</ChromeMenuItem>,
+        ]
+      : [],
+    remove ? [<ChromeMenuItem key="delete" danger icon={<Trash2 className="size-4" />} onSelect={remove}>Delete {noun}</ChromeMenuItem>] : [],
+  ];
+  return groups.filter(group => group.length).map((group, index) => (
+    <Fragment key={index}>
+      {index ? <ChromeMenuSeparator /> : null}
+      {group}
+    </Fragment>
+  ));
+}
+
 function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: EditorView; selected: NodeSelection; box: MediaBox }): ReactNode {
-  const { item, part, label, title } = useStore(drawing.store);
+  const { item, part, label, title, menuAt } = useStore(drawing.store);
   const writable = useDocs(state => state.writable) && view.editable && !selected.node.attrs.suggestId;
   const editing = !useProposedEdits() && writable;
   const [edit, setEdit] = useState<Label | null>(null);
   const [editData, setEditData] = useState<Publication | null>(null);
   const [change, setChange] = useState<Publication | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
   const ownsSource = editing && maybeSession()?.viewer.role === 'owner';
-  const [source, setSource] = useState(false);
   const canSample = !!maybeSession()?.sample;
   const changeLabel = changeButtonLabel(visualKindOf(item?.visual));
+  const noun = widgetNoun(item?.visual);
   const { data } = selected.node.attrs;
   const Align = data.align === 'center' ? icons.center : data.align === 'right' ? icons.right : icons.left;
   const wide = isWide(data.width);
@@ -191,10 +267,21 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
     else tr.deleteSelection();
     view.dispatch(tr.setMeta(FROM_BLOCK_MENU, true).scrollIntoView());
     view.focus();
+    announce(noun === 'chart' ? 'Chart deleted' : 'Widget deleted');
   };
+  const menu = (anchor: () => HTMLElement) => (
+    <WidgetMenuItems
+      drawing={drawing}
+      noun={noun}
+      anchor={anchor}
+      editData={ownsSource && item != null && hasInlineData ? () => setEditData(item) : null}
+      size={editing ? { at: size, wide, set: width => update('width', width, `Size set to ${IMAGE_SIZES.find(row => row.width === width)!.label}`), toggleWide } : null}
+      remove={writable ? remove : null}
+    />
+  );
   return (
     <>
-      <Card role="toolbar" aria-label="Widget actions" data-visual-bar=""
+      <Card ref={bar} role="toolbar" aria-label="Widget actions" data-visual-bar=""
         className="absolute z-30 flex max-w-[calc(100%-12px)] flex-col items-center gap-1 p-1"
         style={{ left: `clamp(min(50%, 136px), ${box.left + box.width / 2}px, max(50%, 100% - 136px))`, top: box.top - 8, transform: 'translate(-50%, -100%)' }}
         onMouseDown={event => event.preventDefault()}
@@ -216,30 +303,29 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
               <Sparkles className="size-4 text-chrome-accent" />
             </TipButton>
           )}
-          {editing && <>
+          {editing && (
             <ChromeMenu mark="data-visual-bar" tip={{ label: 'Align' }} trigger={<ChromeButton square aria-label="Align"><Align className="size-4" /></ChromeButton>}>
               {IMAGE_ALIGNS.map(row => <ChromeMenuItem key={row.value} checked={(data.align ?? 'left') === row.value} onSelect={() => update('align', row.value, row.label)}>{row.label}</ChromeMenuItem>)}
             </ChromeMenu>
-            <ChromeMenu mark="data-visual-bar" tip={{ label: 'Set widget size' }} trigger={<ChromeButton square aria-label="Set size"><Maximize2 className="size-4" /></ChromeButton>}>
-              {IMAGE_SIZES.map(row => <ChromeMenuItem key={row.width} checked={size === row.width} onSelect={() => update('width', row.width, `Size set to ${row.label}`)}>{row.label}</ChromeMenuItem>)}
-              <ChromeMenuSeparator />
-              <ChromeMenuItem checked={wide} onSelect={toggleWide}>Full page width</ChromeMenuItem>
-            </ChromeMenu>
-          </>}
+          )}
           {canComment() && <TipButton square tip="Comment" aria-label="Comment" onClick={() => void commentOnSelection()}><MessageSquare className="size-4" /></TipButton>}
-          {item?.code && <TipButton square tip="View code" aria-label="View code" onClick={() => setSource(true)}><Code className="size-4" /></TipButton>}
           <ChromeMenu mark="data-visual-bar" align="end" tip={{ label: 'More actions' }} trigger={<ChromeButton square aria-label="More actions"><MoreHorizontal className="size-4" /></ChromeButton>}>
-            <ChromeMenuItem onSelect={() => void drawing.load()}>Refresh</ChromeMenuItem>
-            {editing && <ChromeMenuItem checked={wide} onSelect={toggleWide}>Full page width</ChromeMenuItem>}
-            {writable && <>
-              <ChromeMenuSeparator />
-              <ChromeMenuItem danger onSelect={remove}>Delete widget</ChromeMenuItem>
-            </>}
+            {menu(() => bar.current ?? drawing.dom)}
           </ChromeMenu>
         </div>
       </Card>
+      {menuAt && (
+        <AnchoredMenu left={menuAt.left} top={menuAt.top} open mark="data-visual-bar" label="More actions"
+          onClose={() => {
+            drawing.store.setState({ menuAt: undefined });
+            requestAnimationFrame(() => {
+              if (!view.isDestroyed && view.editable && !view.dom.ownerDocument.querySelector('[role="dialog"]')) view.focus();
+            });
+          }}>
+          {menu(() => view.dom.ownerDocument.querySelector<HTMLElement>('[data-block-dots] button') ?? drawing.dom)}
+        </AnchoredMenu>
+      )}
       {editing && <EmbedResizeHandles box={box} drawing={drawing} data={data} onResize={update} />}
-      {source && item?.code && <Dialog open title="View code" description={title} onOpenChange={setSource}><Source item={item} /></Dialog>}
       {edit && <EditLabel label={edit} refresh={() => void drawing.load()} close={() => setEdit(null)} writable={editing} />}
       {editData && <EditDataDialog item={editData} title={title} writable={ownsSource} refresh={() => void drawing.load()} close={() => setEditData(null)} />}
       {change && <ChangeVisualDialog item={change} title={title} writable={ownsSource} refresh={() => void drawing.load()} close={() => setChange(null)} />}

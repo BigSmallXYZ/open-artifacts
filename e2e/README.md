@@ -485,7 +485,13 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 **Docs: a chart's width** (`docs.test.mjs`, the "a chart keeps its width…" case in the "wide tables and folded sections" group, Chrome only)
 
 - A bar chart (760 units wide) at 375 px with touch: it is drawn 672 px wide, the text's own width, and scrolls sideways in its frame; the page has nothing to scroll sideways. Before, it was shrunk to the phone's width, so its labels were too small to read.
-- In an 1800 px window it fits the text. **Set size** → **Full page width** saves `width: 1200` and lays it 1200 px wide, centred on the text; back at 375 px it is as wide as the text again and scrolls. The widget's **More actions** menu lists Refresh, Full page width (checked) and Delete widget; choosing Full page width there saves `width: "full"` and it fits the text, and Delete widget takes the chart out of the tab's file. Before, a chart had no full page width and no More actions menu.
+- In an 1800 px window it fits the text. The bar over the selected chart is Edit data, Align, Comment and More actions, with no View code and no Set size button. **More actions** → **Full page width** saves `width: 1200` and lays it 1200 px wide, centred on the text; back at 375 px it is as wide as the text again and scrolls. The menu lists, in groups, Comment and Add a reaction; Edit data, Copy as image and Download as PNG; Set chart size and Full page width (checked); Delete chart. Choosing Full page width there again saves `width: "full"` and it fits the text, and Delete chart takes the chart out of the tab's file and says "Chart deleted". Before, a chart had no full page width and no More actions menu. Then the menu offered Refresh and the bar a View code button that showed the SVG, and the size was a Set size button of its own.
+
+**Docs: the dots beside a chart** (`docs.test.mjs`, the "dots beside a chart…" case in the "wide tables and folded sections" group, Chrome only)
+
+- The real mouse over a chart shows "More actions" dots 6 px left of it, level with its top, inside the pane. A click selects the chart and opens, below the dots, the same menu as the bar's More actions.
+- **Copy as image** puts a PNG twice the chart's drawn size (its `viewBox`) on the clipboard. **Download as PNG** shows "Image ready", and its Download saves one `<tab> chart.png` of the same size in the computer's Downloads. **Set chart size** → Small saves `width: "small"`.
+- Dragged by its dots (`page.dragDrop`, a real HTML5 drag) past the end of the last line, the chart moves there, once, and the tab's file saves the new order. **Delete chart** from the dots' menu takes it out and says "Chart deleted". Before, a chart had no dots, and it could not be copied or downloaded as a picture.
 
 **Docs: the heading gutter and check items** (`docs.test.mjs`, a case in the "wide tables and folded sections" group, Chrome only)
 

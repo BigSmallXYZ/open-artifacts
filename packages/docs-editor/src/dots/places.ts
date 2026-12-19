@@ -1,4 +1,4 @@
-/** Which pictures get the dots beside them. */
+/** Which pictures and widgets get the dots beside them. */
 import type { Node as PMNode, NodeType } from 'prosemirror-model';
 import { schema } from '../editor/schema.ts';
 
@@ -18,4 +18,16 @@ export function pictureHasDots(doc: PMNode, pos: number): boolean {
   const item = holders[holders.length - 2];
   if (item?.type !== schema.nodes.listItem) return true;
   return !(item.firstChild === line && $at.parentOffset === 0);
+}
+
+/**
+ * Where the dots beside the widget (chart, diagram) at `pos` move it from: the widget itself when it is a block of the
+ * page's own, its figure when it opens one; null when it sits deeper (in a list, a quote, a table), where it has none.
+ */
+export function widgetDotsFrom(doc: PMNode, pos: number): number | null {
+  if (doc.nodeAt(pos)?.type !== schema.nodes.embed) return null;
+  const $at = doc.resolve(pos);
+  if ($at.depth === 0) return pos;
+  if ($at.depth === 1 && $at.parent.type === schema.nodes.figure) return $at.before(1);
+  return null;
 }

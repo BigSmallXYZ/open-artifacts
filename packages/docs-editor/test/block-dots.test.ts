@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Node as PMNode } from 'prosemirror-model';
-import { pictureHasDots } from '../src/dots/places.ts';
+import { pictureHasDots, widgetDotsFrom } from '../src/dots/places.ts';
 import { schema } from '../src/editor/schema.ts';
 
 const picture = { type: 'media', attrs: { blob: 'blob/abc' } };
@@ -44,5 +44,35 @@ describe('the dots beside a picture', () => {
   it('are not for anything but a picture', () => {
     const doc = schema.nodeFromJSON({ type: 'doc', content: [line(text('Words'))] });
     assert.equal(pictureHasDots(doc, 1), false);
+  });
+});
+
+describe('the dots beside a widget', () => {
+  const widget = { type: 'embed', attrs: { data: { ref: 'node/hours' } } };
+  const embedIn = (...blocks: unknown[]) => {
+    const doc = schema.nodeFromJSON({ type: 'doc', content: blocks });
+    let pos = -1;
+    doc.descendants((node, at) => {
+      if (pos < 0 && node.type === schema.nodes.embed) pos = at;
+    });
+    return { doc, pos };
+  };
+
+  it('move a widget of the page on its own', () => {
+    const { doc, pos } = embedIn(line(text('Above')), widget, line(text('Below')));
+    assert.equal(widgetDotsFrom(doc, pos), pos);
+  });
+
+  it('move the figure a widget opens, caption and all', () => {
+    const { doc, pos } = embedIn(line(text('Above')), { type: 'figure', content: [widget, line(text('Hours logged'))] });
+    assert.equal(widgetDotsFrom(doc, pos), pos - 1);
+    assert.equal(doc.nodeAt(pos - 1)?.type, schema.nodes.figure);
+  });
+
+  it('do not show for a widget deeper in, or for anything but a widget', () => {
+    const quoted = embedIn({ type: 'blockquote', content: [widget] });
+    assert.equal(widgetDotsFrom(quoted.doc, quoted.pos), null);
+    const { doc } = embedIn(line(text('Words')));
+    assert.equal(widgetDotsFrom(doc, 0), null);
   });
 });

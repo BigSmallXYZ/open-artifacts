@@ -16,6 +16,15 @@ interface Drawing {
   item: Publication | null;
   part?: VisualPart;
   label?: string;
+  /** Where the widget's menu is asked to open, a point of the page (its dots were clicked). */
+  menuAt?: { left: number; top: number };
+}
+
+/** A drawing as an SVG of its own and the size it is drawn at, for a picture of it. */
+export interface DrawnPicture {
+  svg: string;
+  width: number;
+  height: number;
 }
 
 let serial = 0;
@@ -189,6 +198,31 @@ export class VisualView implements NodeView {
     return this.frame.getBoundingClientRect().height;
   }
 
+  /** Whether a drawing shows: not while it loads, waits for review or could not be drawn. */
+  get drawn(): boolean {
+    const { item } = this.store.getState();
+    const content = this.frame.firstElementChild;
+    return !!item && !item.pending && (content instanceof SVGSVGElement || content instanceof HTMLImageElement);
+  }
+
+  /** The drawing as it shows now, at its own size; null while it loads, waits for review or could not be drawn. */
+  picture(): DrawnPicture | null {
+    const { item } = this.store.getState();
+    const content = this.frame.firstElementChild;
+    if (!item || item.pending || !content) return null;
+    if (content instanceof HTMLImageElement && item.drawing) {
+      const { naturalWidth: width, naturalHeight: height } = content;
+      return width > 0 && height > 0 ? { svg: item.drawing.svg, width, height } : null;
+    }
+    if (!(content instanceof SVGSVGElement) || item.visual == null) return null;
+    try {
+      const { svg, width, height } = renderVisual(item.visual);
+      return width > 0 && height > 0 ? { svg, width, height } : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Preview a resize without writing intermediate positions into the document. */
   renderSize(data: Record<string, unknown> = this.node.attrs.data ?? {}): void {
     const wide = isWide(data.width);
@@ -216,6 +250,7 @@ export class VisualView implements NodeView {
   selectNode(): void { this.dom.classList.add('doc-selected'); }
   deselectNode(): void {
     this.dom.classList.remove('doc-selected');
+    this.store.setState({ menuAt: undefined });
     this.choose(null);
   }
   destroy(): void {

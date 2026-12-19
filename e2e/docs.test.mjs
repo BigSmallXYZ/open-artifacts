@@ -1009,7 +1009,8 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
 
   before(() => {
     const { dir } = install(typePath(TYPE), TYPE);
-    ctx.cli = cli(dir, { OPEN_ARTIFACTS_TYPE_SERVER_HOME: path.join(tmpDir('docs-dock-state'), 'state'), HOME: tmpDir('docs-dock-home'), OPEN_ARTIFACTS_USER: 'E2E' });
+    ctx.home = tmpDir('docs-dock-home');
+    ctx.cli = cli(dir, { OPEN_ARTIFACTS_TYPE_SERVER_HOME: path.join(tmpDir('docs-dock-state'), 'state'), HOME: ctx.home, OPEN_ARTIFACTS_USER: 'E2E' });
   });
 
   after(async () => {
@@ -2152,14 +2153,19 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       assert.equal(phone.drawing, 672, JSON.stringify(phone));
       assert.ok(phone.scrolls > 300 && phone.over === 0 && phone.embed === phone.text, JSON.stringify(phone));
       await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
-      // In a wide window it fits the text, and Full page width (the Size menu) lays it across the page, centred on the text.
+      // In a wide window it fits the text, and Full page width (the widget's More actions) lays it across the page,
+      // centred on the text.
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1800, height: 1000, mobile: false, deviceScaleFactor: 1 });
       let wide = null;
       assert.ok(await until(async () => (wide = await inEditor(page, sizes))?.text > 600 && wide.embed === wide.text && wide.scrolls === 0, 5000), `the chart does not fit the text: ${JSON.stringify(wide)}`);
       await clickInEditor(page, svg);
-      await clickInEditor(page, `document.querySelector('[data-visual-bar] button[aria-label="Set size"]')`);
+      // The bar over the chart has no View code and no Set size button: the size is in its More actions.
+      const bar = `[...document.querySelectorAll('[data-visual-bar] button')].map(button => button.getAttribute('aria-label'))`;
+      assert.ok(await page.waitFor(`${bar}.includes('More actions')`, 5000), 'no bar over the chart');
+      assert.deepEqual((await page.evaluateAll(bar)).find(list => list?.length), ['Edit data', 'Align', 'Comment', 'More actions']);
+      await clickInEditor(page, `document.querySelector('[data-visual-bar] button[aria-label="More actions"]')`);
       const item = `[...document.querySelectorAll('[role="menuitemcheckbox"], [role="menuitemradio"], [role="menuitem"]')].find(row => row.textContent.trim() === 'Full page width')`;
-      assert.ok(await page.waitFor(`${item} && !${item}.querySelector('.text-chrome-accent')`, 5000), 'the Size menu has no Full page width');
+      assert.ok(await page.waitFor(`${item} && !${item}.querySelector('.text-chrome-accent')`, 5000), 'More actions has no Full page width');
       await clickInEditor(page, item);
       assert.ok(await until(async () => (await width()) === 1200, 8000), 'Full page width was not saved');
       assert.ok(await until(async () => (wide = await inEditor(page, sizes))?.size === 'wide' && wide.embed === 1200, 5000), `not across the page: ${JSON.stringify(wide)}`);
@@ -2168,21 +2174,24 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, mobile: true, deviceScaleFactor: 1 });
       assert.ok(await until(async () => (phone = await inEditor(page, sizes))?.text < 360 && phone.embed === phone.text && phone.left === 0 && phone.scrolls > 300 && phone.over === 0, 5000), JSON.stringify(phone));
       await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1800, height: 1000, mobile: false, deviceScaleFactor: 1 });
-      // The widget's More actions menu has it too, checked, with Refresh and Delete widget.
+      // The widget's More actions menu, in groups: Comment and React; Edit data and its picture; its size, Full page
+      // width checked; Delete. No Refresh.
       await clickInEditor(page, svg);
       await clickInEditor(page, `document.querySelector('[data-visual-bar] button[aria-label="More actions"]')`);
-      const rows = `[...document.querySelectorAll('[role="menuitem"]')].map(row => row.textContent.trim())`;
-      assert.ok(await page.waitFor(`JSON.stringify(${rows}) === '["Refresh","Full page width","Delete widget"]'`, 5000), `the More actions menu: ${JSON.stringify(await page.evaluateAll(rows))}`);
+      const rows = `[...document.querySelector('[role="menu"]')?.querySelectorAll('[role="menuitem"], [role="separator"]') ?? []].map(row => row.getAttribute('role') === 'separator' ? '—' : row.textContent.trim())`;
+      const expected = ['Comment', 'Add a reaction', '—', 'Edit data', 'Copy as image', 'Download as PNG', '—', 'Set chart size', 'Full page width', '—', 'Delete chart'];
+      assert.ok(await page.waitFor(`JSON.stringify(${rows}) === ${JSON.stringify(JSON.stringify(expected))}`, 5000), `the More actions menu: ${JSON.stringify(await page.evaluateAll(rows))}`);
       assert.ok(await page.waitFor(`!!${item}?.querySelector('.text-chrome-accent')`, 5000), 'Full page width is not checked');
       await clickInEditor(page, item);
       assert.ok(await until(async () => (await width()) === 'full', 8000), 'Full page width was not taken off');
       assert.ok(await until(async () => (wide = await inEditor(page, sizes))?.embed === wide?.text, 5000), JSON.stringify(wide));
-      const remove = `[...document.querySelectorAll('[role="menuitem"]')].find(row => row.textContent.trim() === 'Delete widget')`;
+      const remove = `[...document.querySelectorAll('[role="menuitem"]')].find(row => row.textContent.trim() === 'Delete chart')`;
       await clickInEditor(page, svg);
       await clickInEditor(page, `document.querySelector('[data-visual-bar] button[aria-label="More actions"]')`);
-      assert.ok(await page.waitFor(`!!${remove}`, 5000), 'no Delete widget');
+      assert.ok(await page.waitFor(`!!${remove}`, 5000), 'no Delete chart');
       await clickInEditor(page, remove);
       assert.ok(await until(async () => !fs.readFileSync(path.join(root, 'doc/tabs', `${tab}.json`), 'utf8').includes('"embed"'), 8000), 'the widget was not deleted');
+      assert.ok(await until(async () => (await page.evaluateAll(`[...document.querySelectorAll('[aria-live]')].some(e => e.textContent.includes('Chart deleted'))`)).includes(true), 5000), 'the deletion was not said');
       assert.deepEqual(page.problems, []);
     } finally {
       await browser.close();
@@ -4383,6 +4392,136 @@ describe(`${TYPE} in Chrome: wide tables and folded sections`, { skip: skip() ||
       await sleep(1000);
       assert.ok(/The last line\.\s*\n\s*```js/.test(await markdown()), `a drag in Suggesting moved the code block: ${await markdown()}`);
       assert.equal((await open()).length, 1);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await browser.close();
+      await ctx.cli.run(['stop', root]);
+    }
+  });
+
+  it('dots beside a chart open its menu, copy and download it as a PNG, and move it when dragged', T, async () => {
+    const root = path.join(tmpDir('docs-widget-dots'), 'widgets');
+    const chart = {
+      definition: { kind: 'chart', source: 'rows', title: 'Review hours', axes: { x: [{ type: 'band', column: 'team' }] }, marks: [{ type: 'bar', y: 'hours' }] },
+      sources: { rows: { kind: 'data', data: [{ team: 'East', hours: 12 }, { team: 'West', hours: 8 }] } },
+    };
+    const birth = {
+      name: 'Widgets',
+      batch: [{ verb: 'create', object: 'node', engine: 'widget', $lid: 'hours', payload: { parent: { object: 'file', id: '$lid:f' }, visual: chart } }],
+      doc: { markdown: '# Widgets\n\nThe first line.\n\n<?oa block hours?>\n\nThe last line.', blocks: { hours: { type: 'embed', ref: 'node/$lid:hours' } } },
+    };
+    const { f: tab } = (await ctx.cli.json(['create', root, JSON.stringify(birth)])).lids;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    const dots = "document.querySelector('[data-block-dots] button')";
+    const svg = "document.querySelector('.doc-text .doc-embed svg')";
+    const paragraph = text => `[...document.querySelectorAll('.doc-text p')].find(p => p.textContent === ${JSON.stringify(text)})`;
+    const menu = `[...document.querySelectorAll('[role="menu"]')].find(menu => menu.getAttribute('aria-label') === 'More actions')`;
+    const rows = `(list => list.length ? list : null)([...(${menu})?.querySelectorAll('[role="menuitem"], [role="separator"]') ?? []].map(row => row.getAttribute('role') === 'separator' ? '—' : row.textContent.trim()))`;
+    const row = words => `[...(${menu})?.querySelectorAll('[role="menuitem"]') ?? []].find(row => row.textContent.trim() === ${JSON.stringify(words)})`;
+    const order = `(blocks => blocks.length ? blocks.map(block => block.matches('.doc-embed') ? 'chart' : block.textContent) : null)([...document.querySelectorAll('.doc-text > *')].filter(block => block.offsetHeight))`;
+    /** The tab's blocks in the order they are saved: a paragraph by its words, the chart as `chart`. */
+    const saved = () => {
+      const blocks = [];
+      JSON.parse(fs.readFileSync(path.join(root, 'doc/tabs', `${tab}.json`), 'utf8'), (key, value) => {
+        if (value && typeof value === 'object' && value.type === 'embed') blocks.push('chart');
+        else if (value && typeof value === 'object' && value.type === 'paragraph' && value.attrs?.heading == null) blocks.push((value.inline ?? []).map(each => each.text ?? each.ch ?? '').join(''));
+        return value;
+      });
+      return blocks;
+    };
+    /** Width and height of a PNG's bytes, or null when they are not a PNG. */
+    const sizeOfPng = bytes => (bytes.length >= 24 && bytes.subarray(1, 4).toString('latin1') === 'PNG' ? [bytes.readUInt32BE(16), bytes.readUInt32BE(20)] : null);
+    const downloads = path.join(ctx.home, 'Downloads');
+    const pngs = () => (fs.existsSync(downloads) ? fs.readdirSync(downloads) : []).filter(file => file.endsWith('.png'));
+    let page;
+    const openByDots = async () => {
+      await page.hover(...await page.evaluate(placeOf(svg)));
+      assert.ok(await page.waitFor(`${dots}?.dataset.kind === 'widget'`, 5000), 'no dots beside the chart');
+      await page.click(...await page.evaluate(placeOf(dots)));
+      assert.ok(await page.waitFor(`!!(${menu})`, 5000), 'the dots did not open the chart menu');
+    };
+    try {
+      page = await browser.load(url, { ready: svg, settle: 1500, ignore: [/\/favicon\.ico$/] });
+      assert.deepEqual(await inEditor(page, order), ['Widgets', 'The first line.', 'chart', 'The last line.']);
+
+      // Over the chart: dots 6 px left of it, level with its top, inside the pane, saying More actions.
+      await page.hover(...await page.evaluate(placeOf(svg)));
+      assert.ok(await page.waitFor(`${dots}?.dataset.kind === 'widget'`, 5000), 'no dots beside the chart');
+      const placed = await inEditor(page, `(() => {
+        const box = ${dots}?.getBoundingClientRect();
+        const chart = document.querySelector('.doc-text .doc-embed').getBoundingClientRect();
+        const pane = document.querySelector('[data-doc-scroll]').getBoundingClientRect();
+        return box ? { label: ${dots}.getAttribute('aria-label'), gap: Math.round(chart.left - box.right), top: Math.round(box.top - chart.top), inPane: box.left >= pane.left } : null;
+      })()`);
+      assert.deepEqual(placed, { label: 'More actions', gap: 6, top: 0, inPane: true });
+
+      // Clicked: the chart is selected and its menu opens below the dots, the same as its More actions.
+      await openByDots();
+      assert.deepEqual(await inEditor(page, rows), ['Comment', 'Add a reaction', '—', 'Edit data', 'Copy as image', 'Download as PNG', '—', 'Set chart size', 'Full page width', '—', 'Delete chart']);
+      assert.ok(await page.waitFor("document.querySelector('.doc-text .doc-embed.doc-selected')", 5000), 'the chart is not selected');
+      const below = await inEditor(page, `(() => {
+        const box = ${dots}.getBoundingClientRect(), popup = (${menu}).getBoundingClientRect();
+        return Math.abs(popup.left - box.left) < 2 && popup.top >= box.bottom ? true : { box: [box.left, box.bottom], popup: [popup.left, popup.top] };
+      })()`);
+      assert.equal(below, true, JSON.stringify(below));
+
+      // Copy as image puts a PNG of the chart, twice its drawn size, on the clipboard.
+      const width = await inEditor(page, `${svg}?.viewBox.baseVal.width || null`);
+      const height = await inEditor(page, `${svg}?.viewBox.baseVal.height || null`);
+      await page.evaluateAll(`navigator.clipboard && (navigator.clipboard.write = async items => {
+        const blob = await items[0].getType('image/png');
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        window.copiedPng = { type: blob.type, bytes: [...bytes.subarray(0, 24)] };
+      })`);
+      await clickInEditor(page, row('Copy as image'));
+      let copied = null;
+      assert.ok(await until(async () => (copied = await inEditor(page, 'window.copiedPng ?? null')) !== null, 8000), 'nothing was copied');
+      assert.equal(copied.type, 'image/png');
+      assert.deepEqual(sizeOfPng(Buffer.from(copied.bytes)), [width * 2, height * 2]);
+
+      // Download as PNG offers the file, and its Download saves "<tab> chart.png" in the computer's Downloads.
+      await openByDots();
+      await clickInEditor(page, row('Download as PNG'));
+      const download = `[...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Download')`;
+      assert.ok(await page.waitFor(`!!${download}`, 8000), 'no Image ready notice');
+      await clickInEditor(page, download);
+      assert.ok(await until(() => pngs().length === 1, 10000), `no PNG in ${downloads}: ${pngs()}`);
+      assert.match(pngs()[0], / chart\.png$/);
+      assert.deepEqual(sizeOfPng(fs.readFileSync(path.join(downloads, pngs()[0]))), [width * 2, height * 2]);
+
+      // Set chart size › Small, from the dots' menu, saves the size.
+      await openByDots();
+      await page.hover(...await page.evaluate(placeOf(row('Set chart size'))));
+      const small = `[...document.querySelectorAll('[role="menuitem"]')].find(row => row.textContent.trim() === 'Small' && !row.closest('[aria-label="More actions"]'))`;
+      assert.ok(await page.waitFor(`!!${small}`, 5000), 'Set chart size opened no sizes');
+      await clickInEditor(page, small);
+      const savedWidth = () => {
+        let found = null;
+        JSON.parse(fs.readFileSync(path.join(root, 'doc/tabs', `${tab}.json`), 'utf8'), (key, value) => {
+          if (value && typeof value === 'object' && value.type === 'embed') found = value.attrs?.width ?? null;
+          return value;
+        });
+        return found;
+      };
+      assert.ok(await until(() => savedWidth() === 'small', 8000), `the size was not saved: ${savedWidth()}`);
+
+      // Dragged by its dots past the end of the last line, the chart moves there, once, and is saved so.
+      await page.press('Escape');
+      await page.hover(...await page.evaluate(placeOf(svg)));
+      assert.ok(await page.waitFor(`${dots}?.dataset.kind === 'widget'`, 5000), 'no dots beside the chart');
+      const end = await page.evaluate(placeOf(paragraph('The last line.')));
+      await page.dragDrop(await page.evaluate(placeOf(dots)), [end[0] + 150, end[1] + 4]);
+      const moved = ['Widgets', 'The first line.', 'The last line.', 'chart'];
+      assert.ok(await until(async () => JSON.stringify(await inEditor(page, order)) === JSON.stringify(moved), 5000), `the chart did not move: ${JSON.stringify(await inEditor(page, order))}`);
+      assert.ok(await until(() => JSON.stringify(saved()) === JSON.stringify(['The first line.', 'The last line.', 'chart']), 10000), `the move was not saved: ${JSON.stringify(saved())}`);
+      assert.ok(await page.waitFor(svg, 5000), 'the moved chart is not drawn');
+
+      // Delete chart from the dots' menu takes it out, and says so.
+      await openByDots();
+      await clickInEditor(page, row('Delete chart'));
+      assert.ok(await until(() => !saved().includes('chart'), 8000), 'the chart was not deleted');
+      assert.ok(await until(async () => (await page.evaluateAll(`[...document.querySelectorAll('[aria-live]')].some(e => e.textContent.includes('Chart deleted'))`)).includes(true), 5000), 'the deletion was not said');
       assert.deepEqual(page.problems, []);
     } finally {
       await browser.close();

@@ -1,7 +1,8 @@
 /**
- * The dots beside a picture, a code block or a panel, while the pointer is over it or it is selected: dragged, they
- * move it to where it is dropped; clicked, they open its menu (the picture's menu, the code block's More actions, the
- * panel's actions). Only for writers, and only where the page has room for them left of the block.
+ * The dots beside a picture, a code block, a panel or a widget (a chart or a diagram), while the pointer is over it or
+ * it is selected: dragged, they move it to where it is dropped; clicked, they open its menu (the picture's menu, the
+ * code block's More actions, the panel's actions, the widget's More actions). Only for writers, and only where the page
+ * has room for them left of the block.
  */
 import { announce } from '@openartifactsai/editor-kit';
 import { ChromeMenuItem, ChromeMenuSeparator, Tip } from '@openartifactsai/editor-kit/react';
@@ -17,7 +18,8 @@ import { followBlockDrag, startBlockDrag } from '../editor/block-drag.ts';
 import { useEditor } from '../editor/format.ts';
 import { schema } from '../editor/schema.ts';
 import { FROM_BLOCK_MENU } from '../suggest/whole-blocks.ts';
-import { pictureHasDots } from './places.ts';
+import { views } from '../visuals/view.ts';
+import { pictureHasDots, widgetDotsFrom } from './places.ts';
 
 /** The dots' side, and the room kept between them and the block (more for a finger). */
 const DOTS = 26;
@@ -32,12 +34,15 @@ const PANEL_TOP = 10;
 /** How long the dots stay once the pointer has left the block (on its way to them). */
 const LINGER = 250;
 
-type DotsKind = 'picture' | 'code' | 'panel';
-const TARGETS = '.doc-media, .code-block, blockquote.doc-callout';
+type DotsKind = 'picture' | 'code' | 'panel' | 'widget';
+const TARGETS = '.doc-media, .code-block, blockquote.doc-callout, .doc-embed[data-visual]';
 
 interface Spot {
   kind: DotsKind;
+  /** The block the dots select and open the menu of. */
   pos: number;
+  /** Where a drag by the dots moves from, when not `pos`: a widget's figure. */
+  from?: number;
   element: HTMLElement;
   /** Against the page. */
   left: number;
@@ -53,11 +58,19 @@ function spotOf(view: EditorView, tab: string | null, element: HTMLElement): Spo
   if (!page || !view.dom.contains(element)) return null;
   let kind: DotsKind;
   let pos: number;
+  let from: number | undefined;
   if (element.matches('.doc-media')) {
     const target = tab ? pictureTarget(view, tab, element) : null;
     if (!target || !pictureHasDots(view.state.doc, target.pos)) return null;
     kind = 'picture';
     pos = target.pos;
+  } else if (element.matches('.doc-embed')) {
+    const at = widgetAt(view, element);
+    const start = at === null ? null : widgetDotsFrom(view.state.doc, at);
+    if (at === null || start === null) return null;
+    kind = 'widget';
+    pos = at;
+    if (start !== at) from = start;
   } else {
     let at: number;
     try {
@@ -85,7 +98,19 @@ function spotOf(view: EditorView, tab: string | null, element: HTMLElement): Spo
     if (bar && bar.height) top = bar.top + (bar.height - DOTS) / 2;
   }
   const pageBox = page.getBoundingClientRect();
-  return { kind, pos, element, left: left - pageBox.left, top: top - pageBox.top };
+  return { kind, pos, ...(from === undefined ? {} : { from }), element, left: left - pageBox.left, top: top - pageBox.top };
+}
+
+/** Where the widget a drawn `.doc-embed` element shows starts, when it is still in the text. */
+function widgetAt(view: EditorView, element: HTMLElement): number | null {
+  let pos: number;
+  try {
+    pos = view.posAtDOM(element, 0);
+  } catch {
+    return null;
+  }
+  for (const at of [pos, pos - 1]) if (at >= 0 && view.nodeDOM(at) === element && view.state.doc.nodeAt(at)?.type === schema.nodes.embed) return at;
+  return null;
 }
 
 /** The block the selection holds whole, when it is one with dots. */
@@ -244,6 +269,7 @@ export function BlockDots(): ReactNode {
     }
     selectBlock(view, now.pos);
     if (now.kind === 'code') now.element.querySelector(':scope > .code-block-bar')?.dispatchEvent(new CustomEvent(CODE_MENU_EVENT));
+    else if (now.kind === 'widget') views.get(now.element)?.store.setState({ menuAt: below });
     else setMenu({ pos: now.pos, ...below });
   };
 
@@ -274,7 +300,7 @@ export function BlockDots(): ReactNode {
               }
               dragging.current = true;
               setHeld(true);
-              startBlockDrag(view, now.pos, now.element, event);
+              startBlockDrag(view, now.from ?? now.pos, now.element, event, now.kind === 'widget');
               stopPassing.current?.();
               stopPassing.current = followBlockDrag(view, () => {
                 stopPassing.current = null;

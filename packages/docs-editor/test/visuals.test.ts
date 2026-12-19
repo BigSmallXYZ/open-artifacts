@@ -8,6 +8,7 @@ import { pmDocOf } from '../src/editor/binding.ts';
 import { diffPage } from '../src/sync/diff.ts';
 import type { PageNode } from '../src/sync/page.ts';
 import { proposedVisuals, publication, visibleSource, visualId, visualPart, visualPartName } from '../src/visuals/model.ts';
+import { widgetNoun, widgetPictureName } from '../src/visuals/noun.ts';
 
 const picture = (): Block => ({ id: 'x.1', type: 'embed', attrs: { ref: 'node/week', caption: 'New signups' } });
 
@@ -72,5 +73,20 @@ describe('drawings in a doc', () => {
     const updated = result.doc.blocks[0]!.children![0]!.children![0]!;
     assert.equal(updated.attrs?.align, undefined);
     assert.equal(updated.children![0]!.attrs?.align, 'right');
+  });
+});
+
+describe('a picture of a widget', () => {
+  it('is named for a chart as a chart, and for anything else as a widget', () => {
+    assert.equal(widgetNoun({ definition: { kind: 'chart' } }), 'chart');
+    assert.equal(widgetNoun({ svg: '<svg><text>a</text><text>b</text><text>c</text></svg>' }), 'widget');
+    assert.equal(widgetNoun(undefined), 'widget');
+  });
+
+  it('is saved as the tab and the noun, without characters a file name cannot hold', () => {
+    assert.equal(widgetPictureName('Q3 plan', 'chart'), 'Q3 plan chart.png');
+    assert.equal(widgetPictureName(' Plans / "draft": v2 ', 'widget'), 'Plans draft v2 widget.png');
+    assert.equal(widgetPictureName(undefined, 'chart'), 'chart.png');
+    assert.equal(widgetPictureName('  ', 'widget'), 'widget.png');
   });
 });

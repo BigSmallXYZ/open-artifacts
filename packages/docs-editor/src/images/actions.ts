@@ -376,23 +376,36 @@ async function imageFile(src: string, crop: CropRect | null): Promise<{ blob: Bl
   return { blob, ext: 'jpg' };
 }
 
-/**
- * Makes the picture into a file at its crop, then offers it in an "Image ready" toast: the file is saved only when its
- * Download button is pressed. `save` keeps the file (the host's downloads, else the browser's).
- */
+/** Offers the picture as a file at its crop, as {@link offerImageDownload} does. */
 export async function downloadImage(target: ImageTarget, tabName: string | undefined, save: (name: string, data: Blob) => Promise<void>): Promise<void> {
   const found = findTarget(target);
   const src = found ? mediaSrc(found.node.attrs) : null;
-  if (!found || !src || preparing) {
+  if (!found || !src) {
+    showDownloadToast({ title: DOWNLOAD_FAILED, type: 'error' });
+    return;
+  }
+  const crop = cropOf(found.node.attrs.crop);
+  await offerImageDownload(async () => {
+    const file = await imageFile(src, crop);
+    return { name: imageFileName(tabName, file.ext), blob: file.blob };
+  }, save);
+}
+
+/**
+ * Makes a picture into a file with `make`, then offers it in an "Image ready" toast: the file is saved only when its
+ * Download button is pressed. `save` keeps the file (the host's downloads, else the browser's).
+ */
+export async function offerImageDownload(make: () => Promise<{ name: string; blob: Blob }>, save: (name: string, data: Blob) => Promise<void>): Promise<void> {
+  if (preparing) {
     showDownloadToast({ title: DOWNLOAD_FAILED, type: 'error' });
     return;
   }
   preparing = true;
   const waiting = setTimeout(() => showDownloadToast({ title: 'Preparing your image…', timeout: 0 }), PREPARING_AFTER_MS);
   try {
-    const file = await imageFile(src, cropOf(found.node.attrs.crop));
+    const file = await make();
     clearTimeout(waiting);
-    const name = imageFileName(tabName, file.ext);
+    const { name } = file;
     let taken = false;
     const take = () => {
       if (taken) return;

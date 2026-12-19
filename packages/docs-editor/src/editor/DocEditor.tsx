@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type OpenTab, docClient } from '../app/doc-client.ts';
 import { useDocs } from '../app/store.ts';
 import { isSyncedTransaction } from './binding.ts';
+import { keepsIds } from './block-drag.ts';
 import { stripIds } from './commands.ts';
 import { focusKeys } from './focus-keys.ts';
 import { useEditor } from './format.ts';
@@ -95,7 +96,8 @@ export function DocEditor({ tabId, actions }: { tabId: string; actions: EditorAc
           clipboardTextSerializer: clipboardWords,
           editable: () => useDocs.getState().writable && savingGoes(tabId),
           attributes: state => ({ class: 'doc-text', spellcheck: 'true', 'data-tab': tabId, ...scriptAttributes(state.doc) }),
-          transformPasted: slice => freshSlice(slice),
+          // A block moved by its handle stays itself; anything else pasted or dropped is new.
+          transformPasted: slice => (keepsIds(slice) ? slice : freshSlice(slice)),
           dispatchTransaction(tr) {
             if (tr.docChanged && !editor.editable && !isSyncedTransaction(tr)) return;
             const { state: next, transactions } = editor.state.applyTransaction(tr);
