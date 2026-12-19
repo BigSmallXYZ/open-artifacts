@@ -468,15 +468,18 @@ async function readShare(change?: Omit<ShareRequest, 'id'>): Promise<boolean> {
 
 let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** The address a copied invitation carries: the link and, but for the artifact's own address (`page`), the place in view. */
+export function invitationAddress(which: string, url: string): string {
+  return which === 'page' ? url : url + sharedPlace(useShell.getState().boot?.type, location.hash);
+}
+
 /**
  * Copy the address or invitation the person picked. Only a button explicitly offering to start LAN
  * sharing may do that, after the clipboard succeeds.
  */
 export async function copyShareLink(which: string, url: string, openNetwork = false): Promise<void> {
-  const fragment = location.hash;
   const store = useShell.getState();
-  const page = which === 'page' ? '' : sharedPlace(store.boot?.type, fragment);
-  if (!(await copyText(url + page))) {
+  if (!(await copyText(invitationAddress(which, url)))) {
     errorToast(t('linkNotCopied'));
     return;
   }

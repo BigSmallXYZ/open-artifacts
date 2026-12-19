@@ -201,7 +201,7 @@ function SharingBlocks({ card, sync }: { card: ShareSiteView; sync: SyncMode | n
         </AccessBlock>
         <LinksBlock>
           {(['editor', 'commenter', 'viewer'] as const).map((role) => (
-            <LinkRow key={role} role={role} view={editable} change={change} copy={(r, url) => void copyNetworkLink(r, url, !editable.lan)} />
+            <LinkRow key={role} role={role} view={editable} change={change} copy={(r, url) => void copyNetworkLink(r, url, !editable.lan)} qr />
           ))}
         </LinksBlock>
       </>

@@ -30,7 +30,8 @@ same daemon routes, so what you set in one shows in the other.
   artifact's active viewer link (`/s/…`). On your computer the same action is available on the live site
   card, open or closed. A site may require sign-in. To give comment or edit access, choose that
   role's link explicitly. If the viewer link is off, the shortcut disappears. On this network, **Share on LAN and
-  copy** explicitly starts sharing when the network is off.
+  copy** explicitly starts sharing when the network is off. Once it is on, each link has a QR code button: a phone
+  on the same network scans it and opens the same invitation, place included (the slide, page or screen in view).
 - Access from a folder is listed separately. Restricting this artifact or removing a direct grant leaves folder
   access in place. A folder invitation covers the whole folder, including subfolders. Other collaborators see
   the details and links they may use, without controls to change them.

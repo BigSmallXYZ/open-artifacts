@@ -865,7 +865,7 @@ export function LanSharing({ view, unsupported }: { view: ShareView | null; unsu
       </AccessBlock>
       <LinksBlock>
         {ROLES.map((role) => (
-          <LinkRow key={role} role={role} view={view} change={change} />
+          <LinkRow key={role} role={role} view={view} change={change} qr />
         ))}
       </LinksBlock>
       {view.lan ? (

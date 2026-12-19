@@ -16,7 +16,8 @@
     "@openartifactsai/model-gateway": "0.31.3",
     "@openartifactsai/protocol": "0.31.3",
     "@openartifactsai/runtime": "0.31.3",
-    "@openartifactsai/ui": "0.31.3"
+    "@openartifactsai/ui": "0.31.3",
+    "uqr": "0.1.3"
   },
   "license": "Apache-2.0"
 }
