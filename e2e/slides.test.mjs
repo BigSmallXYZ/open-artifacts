@@ -2954,7 +2954,7 @@ describe('slides', { skip: skipFor('slides') }, () => {
         const view = await tab.evaluate(box(`${aside}.querySelector('button[aria-label="View"]')`));
         assert.equal(await tab.evaluate(`${aside}.querySelector('button[aria-label="Add slide"]').textContent.trim()`), '');
         assert.ok(add.left < rail.left + 16 && view.right > rail.right - 16 && Math.abs(add.top - view.top) < 2 && add.top < rail.top + 24, `the rail header is off: ${JSON.stringify({ add, view, rail })}`);
-        // A 40px header over its divider, as tall as the properties panel's, then the list's 8px and (as upstream) a 4px
+        // A 40px header over its divider, as tall as the properties panel's, then the list's 8px and a 4px
         // drop gap above every slide, so the first slide starts 12px under the divider and the slides are 8px apart.
         const header = await tab.evaluate(box(`${aside}.firstElementChild`));
         const options = await tab.evaluate(`[...${aside}.querySelectorAll('[role="option"]')].map(o => { const r = o.getBoundingClientRect(); return { top: r.top, height: r.height }; })`);
