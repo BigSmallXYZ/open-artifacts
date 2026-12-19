@@ -10,7 +10,7 @@ import { isComposingKey } from '@openartifactsai/ui/keys';
 const PAGE_BARS = ['[role="toolbar"][aria-label="Page"]', '[data-doc-page-card]'];
 /** Bars over the text that keep Escape for themselves. */
 const COVERING_BARS = ['[data-selbar]', '[data-image-bar]', '[data-visual-bar]', '[role="toolbar"][aria-label="Cell actions"]'];
-/** A block's own bar sits beside it: F6 reaches it, Escape still goes to the page's bar. */
+/** A block's own bar sits beside it (a selected table of contents' dots): F6 reaches it, Escape still goes to the page's bar. */
 const CURSOR_BARS = [...COVERING_BARS, '[role="toolbar"][data-contents-bar]'];
 const CONTROL = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -53,6 +53,20 @@ export function leaveText(view: EditorView): boolean {
   const doc = view.dom.ownerDocument;
   if ([...doc.querySelectorAll<HTMLElement>(OVER_TEXT)].some(shown)) return false;
   return focusPageBar(doc);
+}
+
+/**
+ * After a menu of the text closes: the text takes the keyboard back on the next frame, unless something already has it
+ * (the menu gave it back, or a key since moved it to a bar or a link) or a dialog the menu opened is up. A frame can
+ * come late, after keys.
+ */
+export function focusTextIfLost(view: EditorView): void {
+  requestAnimationFrame(() => {
+    const doc = view.dom.ownerDocument;
+    const active = doc.activeElement;
+    if (view.isDestroyed || !view.editable || (active && active !== doc.body) || doc.querySelector('[role="dialog"]')) return;
+    view.focus();
+  });
 }
 
 /** Listens for the bar keys while `view` is drawn; the returned function stops it. */

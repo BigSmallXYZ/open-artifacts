@@ -493,6 +493,14 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - **Copy as image** puts a PNG twice the chart's drawn size (its `viewBox`) on the clipboard. **Download as PNG** shows "Image ready", and its Download saves one `<tab> chart.png` of the same size in the computer's Downloads. **Set chart size** → Small saves `width: "small"`.
 - Dragged by its dots (`page.dragDrop`, a real HTML5 drag) past the end of the last line, the chart moves there, once, and the tab's file saves the new order. **Delete chart** from the dots' menu takes it out and says "Chart deleted". Before, a chart had no dots, and it could not be copied or downloaded as a picture.
 
+**Docs: a table of contents** (`docs.test.mjs`, the "tables of contents" and "a table of contents' bar…" groups, Chrome only)
+
+- A tab titled Handbook whose sections open with an h3 (Overview) before the h2s: Overview lines up with the h2 rows (indent 0), and Install under Getting started steps in once. The top rows are group names: weight 500, the ink colour, 14 px, 6 px in from the row's edge; Install is 400, the secondary grey, 20 px in. Over a link the pointer is the hand. Before, the h3 before the h2s stood a step in on its own, a hover only underlined the words and the pointer was the text caret, and the list was blue links with a left border and no groups.
+- The real mouse far right of the Install row lights the whole row (5% black) with its words in ink and no underline, and the group row above stays clear; a click there puts the caret in the Install heading. Before, only the words were a link.
+- Over the table of contents, dots sit 6 px left of it, level with its top. Clicked, they select it and open, below the dots, Comment, Add a reaction, a separator, and Delete table of contents. Dragged by its dots past the end of the last line (`page.dragDrop`), it moves there, once, and the tab's file ends with the `toc` block. Delete table of contents takes it out and says "Table of contents deleted". Before, the dots opened no menu, a lone Delete sat at its top right, and it could not be dragged whole.
+- Selected through its dots, a table of contents says how to reach its links and its dots. F6 reaches the dots of that one (level with it), even when the menu closed a frame before; Enter opens the same menu. Before, a closing menu gave the text the keyboard back a frame later, taking it from the dots F6 had just reached.
+- In Suggesting mode a key does not take it out, and Enter still reaches its links.
+
 **Docs: the heading gutter and check items** (`docs.test.mjs`, a case in the "wide tables and folded sections" group, Chrome only)
 
 - A check list under a heading: each item's box is in the middle of its first line, and the item's text starts at the item's top. Before, the item's paragraph kept its `0.6em` margin inside the check body, so the text sat about 10 px below the box.

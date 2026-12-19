@@ -20,18 +20,25 @@ export const isContents = (block: Block): boolean => block.type === 'codeBlock' 
 
 export interface ContentsLine<H> {
   heading: H;
-  /** Steps in from the shallowest heading listed: 0, 1 or 2. */
+  /** How many listed headings it sits under: 0, 1 or 2. */
   indent: number;
 }
 
 /**
  * The lines of a table of contents, from the headings of its tab in order. `opensWithTitle`: the first of them is the
- * tab's first block, its title.
+ * tab's first block, its title. A line steps in once for each heading it sits under: a shallower one listed before it
+ * with no heading as shallow as itself in between. So a deeper heading with nothing above it (one a tab opens its
+ * sections with) lines up with the lines after it, and a skipped level is one step, not two.
  */
 export function contentsLines<H extends { level: number }>(headings: readonly H[], opensWithTitle: boolean): ContentsLine<H>[] {
   const listed = headings.filter((heading, index) => heading.level <= CONTENTS_DEPTH && !(opensWithTitle && index === 0));
-  const top = Math.min(...listed.map(heading => heading.level));
-  return listed.map(heading => ({ heading, indent: heading.level - top }));
+  const above: number[] = [];
+  return listed.map(heading => {
+    while (above.length && above.at(-1)! >= heading.level) above.pop();
+    const indent = above.length;
+    above.push(heading.level);
+    return { heading, indent };
+  });
 }
 
 /** The top lines stand out as group names when some lines sit under them. */

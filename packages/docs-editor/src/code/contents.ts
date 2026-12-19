@@ -12,7 +12,7 @@ import { headingHref, headingWords } from '../selbar/fragments.ts';
 export const CONTENTS_NAME = 'Table of contents';
 export const CONTENTS_EMPTY = 'No headings to list yet';
 export const CONTENTS_DELETED = `${CONTENTS_NAME} deleted`;
-/** The bar a selected table of contents has, and its one action. */
+/** The menu of the dots beside a table of contents (the bar keys reach them when it is selected), and its last row. */
 export const CONTENTS_ACTIONS = `${CONTENTS_NAME} actions`;
 export const CONTENTS_DELETE = 'Delete table of contents';
 

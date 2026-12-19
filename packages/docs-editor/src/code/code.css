@@ -129,77 +129,126 @@
   white-space: pre-wrap;
 }
 
-/* Tables of contents: links to the tab's headings, with no source to show */
+/*
+ * Tables of contents: a row for each heading, with no source to show. A row is its link from edge to edge and lights
+ * up under the pointer; when rows sit under others, the top rows name groups, darker and a little apart.
+ */
 .doc-text .contents-block {
   background: transparent;
-  border-left: 2px solid var(--doc-line);
   border-radius: 0;
-  margin: 0.5em 0;
+  margin: 0.7em 0;
 }
 
 .doc-text .contents-block pre {
   display: none;
 }
 
+/* Selected, a ring a little outside its rows, which reach past the text on both sides. */
 .doc-text .contents-block.ProseMirror-selectednode {
-  outline: 2px solid var(--doc-accent);
-  outline-offset: 2px;
-  border-radius: 4px;
+  outline: none;
 }
 
-/* The bar of a selected table of contents, at its top right corner */
-.doc-text .contents-actions {
+.doc-text .contents-block.ProseMirror-selectednode::after {
+  content: "";
   position: absolute;
-  top: 2px;
-  right: 2px;
-  z-index: 2;
+  inset: -2px -4px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--doc-accent);
+  pointer-events: none;
 }
 
 .doc-text .contents-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0.25em 0 0.25em 1em;
-  font-family: var(--doc-sans);
+  font-size: 0.875em;
+  line-height: 1.4286;
+  color: var(--doc-secondary);
   user-select: none;
+  cursor: default;
 }
 
-.doc-text .contents-line {
-  align-self: flex-start;
-  color: var(--doc-link);
+.doc-text .contents-row {
+  overflow-wrap: anywhere;
+  margin-inline: -0.4286em;
+  padding-block: 0.1429em;
+  padding-inline: 0.4286em;
+  border-radius: 0.375rem;
+}
+
+.doc-text .contents-row[data-indent="1"] {
+  padding-inline-start: 1.4286em;
+}
+
+.doc-text .contents-row[data-indent="2"] {
+  padding-inline-start: 2.4286em;
+}
+
+.doc-text .contents-list[data-grouped] > .contents-row:not([data-indent]) {
+  font-weight: 500;
+  color: var(--doc-text);
+  margin-top: 0.7143em;
+}
+
+.doc-text .contents-list[data-grouped] > .contents-row:first-child {
+  margin-top: 0;
+}
+
+.doc-text a.contents-line {
+  color: inherit;
   text-decoration: none;
+  cursor: pointer;
+}
+
+.doc-text a.contents-line:is(:hover, :focus-visible) {
+  color: var(--doc-text);
+  text-decoration: none;
+}
+
+.doc-text a.contents-line:focus-visible {
+  outline: 2px solid var(--doc-accent);
+  outline-offset: 1px;
   border-radius: 3px;
 }
 
-.doc-text a.contents-line:hover {
-  text-decoration: underline;
+@media screen and (hover: hover) {
+  .doc-text .contents-row {
+    position: relative;
+  }
+
+  /* The link covers its row, so the whole row takes the click and shows the keyboard's ring. */
+  .doc-text a.contents-line::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 0.375rem;
+  }
+
+  .doc-text a.contents-line:focus-visible {
+    outline: none;
+  }
+
+  .doc-text a.contents-line:focus-visible::after {
+    box-shadow: 0 0 0 2px var(--doc-accent);
+  }
+
+  .doc-text .contents-row:hover {
+    background: var(--doc-hover);
+  }
 }
 
-.doc-text .contents-line:focus-visible {
-  outline: 2px solid var(--doc-accent);
-  outline-offset: 1px;
+@media (pointer: coarse) {
+  .doc-text .contents-row {
+    padding-block: 0.6em;
+  }
 }
 
-.doc-text span.contents-line {
-  color: var(--doc-muted);
-}
-
-.doc-text .contents-line[data-step="1"] {
-  margin-left: 1.25em;
-}
-
-.doc-text .contents-line[data-step="2"] {
-  margin-left: 2.5em;
-}
-
-.doc-text .contents-line[data-group] {
-  font-weight: 600;
+@media print {
+  .doc-text .contents-block.ProseMirror-selectednode::after {
+    content: none;
+  }
 }
 
 .doc-text .contents-empty {
-  margin: 0;
   color: var(--doc-muted);
-  font-size: 14px;
+  font-size: 12px;
 }
 
 /* Highlight tokens */

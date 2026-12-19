@@ -12,6 +12,7 @@ import { maybeSession, session } from '../app/session.ts';
 import { getDocs, useDocs } from '../app/store.ts';
 import { commentOnSelection } from '../comments/actions.ts';
 import { canComment } from '../comments/store.ts';
+import { focusTextIfLost } from '../editor/focus-keys.ts';
 import { useEditor } from '../editor/format.ts';
 import { IMAGE_ALIGNS } from '../images/actions.ts';
 import { IMAGE_SIZES, type ImageSize, sizeOf } from '../images/geometry.ts';
@@ -318,9 +319,7 @@ function Toolbar({ drawing, view, selected, box }: { drawing: VisualView; view: 
         <AnchoredMenu left={menuAt.left} top={menuAt.top} open mark="data-visual-bar" label="More actions"
           onClose={() => {
             drawing.store.setState({ menuAt: undefined });
-            requestAnimationFrame(() => {
-              if (!view.isDestroyed && view.editable && !view.dom.ownerDocument.querySelector('[role="dialog"]')) view.focus();
-            });
+            focusTextIfLost(view);
           }}>
           {menu(() => view.dom.ownerDocument.querySelector<HTMLElement>('[data-block-dots] button') ?? drawing.dom)}
         </AnchoredMenu>

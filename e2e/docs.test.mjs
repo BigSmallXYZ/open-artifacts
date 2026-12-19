@@ -5784,9 +5784,27 @@ describe(`${TYPE} in Chrome: the oldest version, copies of versions, a page relo
   });
 });
 
+/** The middle of an element in the Shell's frame, for the real mouse; `dx` from its left edge instead. */
+const contentsPlace = (element, dx = null) => `(() => {
+  const frame = document.querySelector('iframe[name="open-artifacts-shell"]');
+  const rect = (document => (${element})?.getBoundingClientRect())(frame.contentDocument);
+  const outer = frame.getBoundingClientRect();
+  return rect ? [outer.x + rect.x + (${dx} ?? rect.width / 2), outer.y + rect.y + rect.height / 2] : null;
+})()`;
+/** Selects the `nth` table of contents with its dots: the real mouse over it, a click on them, Escape on the menu. */
+const contentsByDots = async (page, nth = 0) => {
+  await page.hover(...await page.evaluate(contentsPlace(`document.querySelectorAll('.doc-text .contents-block')[${nth}]?.querySelector('.contents-row, .contents-empty')`)));
+  assert.ok(await page.waitFor(`document.querySelector('[data-block-dots] button')?.dataset.kind === 'contents'`, 5000), 'no dots beside the table of contents');
+  await page.click(...await page.evaluate(contentsPlace(`document.querySelector('[data-block-dots] button')`)));
+  assert.ok(await page.waitFor(`document.querySelector('[role="menu"][aria-label="Table of contents actions"]')`, 5000), 'the dots opened no menu');
+  await page.press('Escape');
+  assert.ok(await page.waitFor(`!document.querySelector('[role="menu"]')`, 5000), 'Escape did not close the menu');
+  assert.ok(await page.waitFor(`document.activeElement?.classList.contains('ProseMirror')`, 5000), 'the text did not get the keyboard back');
+};
+
 describe(`${TYPE} in Chrome: tables of contents`, { skip: skip() || chromeSkip() }, () => {
   const ctx = {};
-  const LINES = `[...document.querySelectorAll('.doc-text .contents-block .contents-line')].map(line => [line.textContent, line.dataset.step, 'group' in line.dataset])`;
+  const LINES = `[...document.querySelectorAll('.doc-text .contents-block .contents-row')].map(row => [row.textContent, row.dataset.indent ?? '0', !row.dataset.indent && row.parentElement.hasAttribute('data-grouped')])`;
   const linesOf = async page => (await page.evaluateAll(LINES)).find(list => list?.length) ?? [];
 
   before(() => {
@@ -5879,6 +5897,98 @@ describe(`${TYPE} in Chrome: tables of contents`, { skip: skip() || chromeSkip()
     }
   });
 
+  it('top rows name groups, a row lights up under the pointer and is its link, and the dots open its menu and move it', T, async () => {
+    const root = path.join(tmpDir('docs-toc-rows'), 'handbook');
+    const source = path.join(tmpDir('docs-toc-rows-src'), 'handbook.md');
+    fs.writeFileSync(source, ['# Handbook', '', 'Intro words.', '', '```toc', '```', '', '### Overview', '', 'Overview words.', '', '## Getting started', '', 'Start words.', '', '### Install', '', 'Install words.', '', '## Daily work', '', 'Daily words.', '', 'The last line.', ''].join('\n'));
+    const created = await ctx.cli.json(['create', root, '--markdown', source, '--name', 'Handbook']);
+    const tab = created.lids.f;
+    const { url } = await ctx.cli.json(['open', root, '--json']);
+    const browser = await launch();
+    const row = text => `[...document.querySelectorAll('.doc-text .contents-row')].find(row => row.textContent === ${JSON.stringify(text)})`;
+    const look = text => `(() => {
+      const row = ${row(text)}, link = row?.querySelector('a');
+      if (!link) return null;
+      const box = getComputedStyle(row), words = getComputedStyle(link);
+      return { background: box.backgroundColor, weight: words.fontWeight, color: words.color, line: words.textDecorationLine, size: box.fontSize, indent: Math.round(parseFloat(box.paddingLeft)), cursor: words.cursor, left: Math.round(link.getBoundingClientRect().left) };
+    })()`;
+    const dots = `document.querySelector('[data-block-dots] button')`;
+    const block = `document.querySelector('.doc-text .contents-block')`;
+    const menuRows = `[...document.querySelector('[role="menu"][aria-label="Table of contents actions"]')?.querySelectorAll('[role="menuitem"], [role="separator"]') ?? []].map(row => row.getAttribute('role') === 'separator' ? '—' : row.textContent.trim())`;
+    const markdown = async () => (await ctx.cli.run(['read', root, tab, '--markdown'])).stdout;
+    try {
+      const page = await browser.load(url, { ready: `document.querySelector('.doc-text .contents-row a')`, settle: 1000, ignore: [/\/favicon\.ico$/] });
+      const inEditor = async expression => (await page.evaluateAll(expression)).find(value => value !== null && value !== undefined) ?? null;
+      const said = async text => (await page.evaluateAll(`[...document.querySelectorAll('[aria-live]')].some(e => e.textContent.includes(${JSON.stringify(text)}))`)).includes(true);
+
+      // A group's name is darker and heavier than the row under it, which sits a step in; the text is 14 px, and a link
+      // shows the hand.
+      const group = await inEditor(look('Getting started'));
+      const under = await inEditor(look('Install'));
+      assert.deepEqual([group.weight, group.color, group.size, group.indent, group.cursor], ['500', 'rgb(31, 30, 29)', '14px', 6, 'pointer'], JSON.stringify(group));
+      assert.deepEqual([under.weight, under.color, under.indent, under.background, under.cursor], ['400', 'rgb(82, 81, 78)', 20, 'rgba(0, 0, 0, 0)', 'pointer'], JSON.stringify(under));
+      // A deeper heading the tab opens its sections with has nothing above it: it lines up with the groups after it.
+      assert.deepEqual(await linesOf(page), [['Overview', '0', true], ['Getting started', '0', true], ['Install', '1', false], ['Daily work', '0', true]]);
+      assert.equal((await inEditor(look('Overview'))).left, group.left);
+
+      // The real mouse over a row, away from its words: the row lights up and its words darken, not underlined.
+      const farRight = contentsPlace(row('Install'), 'rect.width - 40');
+      await page.hover(...await page.evaluate(farRight));
+      let lit = null;
+      assert.ok(await until(async () => (lit = await inEditor(look('Install')))?.background === 'rgba(0, 0, 0, 0.05)', 5000), `the row did not light up: ${JSON.stringify(lit)}`);
+      assert.deepEqual([lit.color, lit.line], ['rgb(31, 30, 29)', 'none']);
+      assert.equal((await inEditor(look('Getting started'))).background, 'rgba(0, 0, 0, 0)');
+      // A click there follows the link: the caret goes to the heading.
+      await page.click(...await page.evaluate(farRight));
+      assert.ok(await until(async () => (await page.evaluateAll(`getSelection().anchorNode?.parentElement?.closest('h3')?.textContent ?? null`)).includes('Install'), 5000), 'a click on the row did not follow its link');
+
+      // Dots 6 px left of it, level with its top; a click selects it and opens its menu below them. (The link scrolled
+      // it out of sight.)
+      await page.evaluateAll(`${block}?.scrollIntoView({ block: 'center' })`);
+      await page.hover(...await page.evaluate(contentsPlace(row('Getting started'))));
+      assert.ok(await page.waitFor(`${dots}?.dataset.kind === 'contents'`, 5000), 'no dots beside the table of contents');
+      const placed = await inEditor(`(() => {
+        const box = ${dots}?.getBoundingClientRect(), toc = ${block}.getBoundingClientRect();
+        return box ? { gap: Math.round(toc.left - box.right), top: Math.round(box.top - toc.top) } : null;
+      })()`);
+      assert.deepEqual(placed, { gap: 6, top: 0 });
+      await page.click(...await page.evaluate(contentsPlace(dots)));
+      assert.ok(await page.waitFor(`JSON.stringify(${menuRows}) === ${JSON.stringify(JSON.stringify(['Comment', 'Add a reaction', '—', 'Delete table of contents']))}`, 5000), `the menu: ${JSON.stringify(await page.evaluateAll(menuRows))}`);
+      assert.ok(await page.waitFor(`${block}?.classList.contains('ProseMirror-selectednode')`, 5000), 'the dots did not select it');
+      const below = await inEditor(`(() => {
+        const box = ${dots}.getBoundingClientRect(), menu = document.querySelector('[role="menu"][aria-label="Table of contents actions"]').getBoundingClientRect();
+        return Math.abs(menu.left - box.left) < 2 && menu.top >= box.bottom ? true : { box: [box.left, box.bottom], menu: [menu.left, menu.top] };
+      })()`);
+      assert.equal(below, true, JSON.stringify(below));
+      await page.press('Escape');
+      assert.ok(await page.waitFor(`!document.querySelector('[role="menu"]')`, 5000), 'Escape did not close the menu');
+
+      // Dragged by its dots past the end of the last line, it moves there, once, and is saved so.
+      await page.hover(...await page.evaluate(contentsPlace(row('Getting started'))));
+      assert.ok(await page.waitFor(`${dots}?.dataset.kind === 'contents'`, 5000), 'no dots beside the table of contents');
+      const end = await page.evaluate(contentsPlace(`[...document.querySelectorAll('.doc-text p')].find(p => p.textContent === 'The last line.')`));
+      await page.dragDrop(await page.evaluate(contentsPlace(dots)), [end[0] + 150, end[1] + 4]);
+      const lastTwo = `(blocks => blocks.length ? blocks.slice(-2).map(block => block.matches('.contents-block') ? 'contents' : block.textContent) : null)([...document.querySelectorAll('.doc-text > *')].filter(block => block.offsetHeight))`;
+      assert.ok(await until(async () => JSON.stringify(await inEditor(lastTwo)) === JSON.stringify(['The last line.', 'contents']), 5000), `it did not move: ${JSON.stringify(await inEditor(lastTwo))}`);
+      assert.equal(await inEditor(`document.querySelectorAll('.doc-text .contents-block').length || null`), 1);
+      assert.ok(await until(async () => /The last line\.\n+```toc\n+```\s*$/.test(await markdown()), 10000), `the move was not saved: ${await markdown()}`);
+      assert.equal((await markdown()).match(/```toc/g)?.length, 1);
+
+      // Delete table of contents, from its dots, takes it out and says so.
+      await page.hover(...await page.evaluate(contentsPlace(row('Getting started'))));
+      assert.ok(await page.waitFor(`${dots}?.dataset.kind === 'contents'`, 5000), 'no dots beside the moved table of contents');
+      await page.click(...await page.evaluate(contentsPlace(dots)));
+      const remove = `[...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === 'Delete table of contents')`;
+      assert.ok(await page.waitFor(`!!${remove}`, 5000), 'no Delete table of contents');
+      await clickInEditor(page, remove);
+      assert.ok(await until(async () => !(await markdown()).includes('```toc'), 10000), 'it was not taken out');
+      assert.ok(await until(() => said('Table of contents deleted'), 5000), 'taking it out was not announced');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await Promise.all([browser.close(), ctx.cli.run(['stop', root])]);
+    }
+  });
+
   it('in Suggesting mode a table of contents is not taken out by a key, and the text around it still takes suggestions', T, async () => {
     const root = path.join(tmpDir('docs-toc-suggest'), 'notes');
     const source = path.join(tmpDir('docs-toc-suggest-src'), 'notes.md');
@@ -5894,17 +6004,11 @@ describe(`${TYPE} in Chrome: tables of contents`, { skip: skip() || chromeSkip()
       await clickInEditor(page, `[...document.querySelectorAll('[role^=menuitem]')].find(item => item.textContent.includes('Suggesting'))`);
       assert.ok(await page.waitFor(`document.querySelector('button[aria-label="Mode, Suggesting"] [data-suggest-glyph]')`, 5000), 'Suggesting did not come on with its own icon');
 
-      // A press beside its links selects it; Enter reaches them and Escape comes back.
-      const blank = await page.evaluate(`(() => {
-        const frame = document.querySelector('iframe[name="open-artifacts-shell"]');
-        const rect = frame.contentDocument.querySelector('.doc-text .contents-list').getBoundingClientRect();
-        const outer = frame.getBoundingClientRect();
-        return [outer.x + rect.right - 24, outer.y + rect.y + rect.height / 2];
-      })()`);
-      await page.click(...blank);
-      assert.ok(await page.waitFor(selected, 5000), 'a press did not select the table of contents');
+      // Its dots select it; Enter reaches its links and Escape comes back.
+      await contentsByDots(page);
+      assert.ok(await page.waitFor(selected, 5000), 'the dots did not select the table of contents');
       await page.press('Enter');
-      assert.ok(await page.waitFor(`document.activeElement?.matches('.contents-line')`, 5000), 'Enter did not reach the links');
+      assert.ok(await page.waitFor(`document.activeElement?.matches('.contents-line')`, 5000), `Enter did not reach the links: ${JSON.stringify(await page.evaluateAll(`({ active: document.activeElement?.outerHTML.slice(0, 120), focus: document.hasFocus(), menu: !!document.querySelector('[role=menu]') })`))}`);
       await page.press('Escape');
       assert.ok(await page.waitFor(selected, 5000), 'Escape did not go back to the block');
 
@@ -5963,7 +6067,7 @@ describe(`${TYPE} in Chrome: a table of contents' bar, and what inserting says`,
     removeTmp();
   });
 
-  it('a selected table of contents says how to reach its links and its bar, F6 reaches the bar, and its menu takes it out', T, async () => {
+  it('a selected table of contents says how to reach its links and its dots, F6 reaches the dots, and their menu takes it out', T, async () => {
     const root = path.join(tmpDir('docs-toc-bar'), 'handbook');
     const source = path.join(tmpDir('docs-toc-bar-src'), 'handbook.md');
     fs.writeFileSync(source, ['# Handbook', '', 'Opening words.', '', '```toc', '```', '', '## Arrival', '', 'Arrival words.', '', '```toc', '```', '', '## Leaving', '', 'Leaving words.', ''].join('\n'));
@@ -5976,43 +6080,37 @@ describe(`${TYPE} in Chrome: a table of contents' bar, and what inserting says`,
       const count = async expression => (await page.evaluateAll(expression)).find(n => n > 0) ?? 0;
       const second = `document.querySelectorAll('.doc-text .contents-block')[1]`;
       assert.equal(await count(`document.querySelectorAll('.doc-text .contents-block').length`), 2);
-      // No bar until one is selected.
+      // No bar until one is selected: a table of contents has none over it, and its dots are its bar.
       assert.equal(await count(`document.querySelectorAll('[data-contents-bar]').length`), 0);
+      assert.equal(await count(`document.querySelectorAll('.doc-text .contents-block [role="toolbar"]').length`), 0);
 
-      // A press beside the second one's links selects it: its bar shows, and the selection says both ways on.
-      const blank = await page.evaluate(`(() => {
-        const frame = document.querySelector('iframe[name="open-artifacts-shell"]');
-        const rect = frame.contentDocument.querySelectorAll('.doc-text .contents-list')[1].getBoundingClientRect();
-        const outer = frame.getBoundingClientRect();
-        return [outer.x + rect.right - 24, outer.y + rect.y + rect.height - 6];
-      })()`);
-      await page.click(...blank);
-      assert.ok(await page.waitFor(`${second}?.classList.contains('ProseMirror-selectednode')`, 5000), 'a press did not select the second table of contents');
-      assert.ok(await page.waitFor(`${second}?.querySelector('[role="toolbar"][aria-label="Table of contents actions"]')`, 5000), 'its bar did not show');
-      assert.ok(await until(() => said('Table of contents selected, press Enter to reach its links, or '), 5000), 'the selection did not say how to reach the links and the bar');
-      assert.ok(await said('F6 to reach its actions'), 'the selection did not name the key to the bar');
+      // The second one's dots select it: they are its bar now, and the selection says both ways on.
+      await contentsByDots(page, 1);
+      assert.ok(await page.waitFor(`${second}?.classList.contains('ProseMirror-selectednode')`, 5000), 'the dots did not select the second table of contents');
+      const bar = `document.querySelector('[data-block-dots][role="toolbar"][aria-label="Table of contents actions"][data-contents-bar]')`;
+      const besideSecond = `Math.abs(${bar}?.getBoundingClientRect().top - ${second}?.getBoundingClientRect().top) < 2`;
+      assert.ok(await page.waitFor(besideSecond, 5000), 'its dots are not its bar');
+      assert.ok(await until(() => said('Table of contents selected, press Enter to reach its links, or '), 5000), 'the selection did not say how to reach the links and the dots');
+      assert.ok(await said('F6 to reach its actions'), 'the selection did not name the key to the dots');
 
-      // F6 reaches this one's bar; its menu takes it out, says so, and gives the text its keyboard back.
+      // F6 reaches this one's dots, which stay while they have the keyboard; Enter opens their menu, which takes it
+      // out, says so, and gives the text its keyboard back.
       await page.press('F6');
-      assert.ok(await page.waitFor(`document.activeElement?.closest('[data-contents-bar]') && ${second}?.contains(document.activeElement)`, 5000), 'F6 did not reach the bar of the selected table of contents');
+      assert.ok(await page.waitFor(`document.activeElement === ${bar}?.querySelector('button') && ${besideSecond}`, 5000), `F6 did not reach the dots of the selected table of contents: ${JSON.stringify(await page.evaluateAll(`({ active: document.activeElement?.outerHTML.slice(0, 160), bars: [...document.querySelectorAll('[data-block-dots]')].map(d => d.outerHTML.slice(0, 200)), second: ${second}?.getBoundingClientRect().top, selected: ${second}?.classList.contains('ProseMirror-selectednode') })`))}`);
       await page.press('Enter');
+      const rows = `[...document.querySelector('[role="menu"][aria-label="Table of contents actions"]')?.querySelectorAll('[role="menuitem"], [role="separator"]') ?? []].map(row => row.getAttribute('role') === 'separator' ? '—' : row.textContent.trim())`;
+      assert.ok(await page.waitFor(`JSON.stringify(${rows}) === ${JSON.stringify(JSON.stringify(['Comment', 'Add a reaction', '—', 'Delete table of contents']))}`, 5000), `the menu: ${JSON.stringify(await page.evaluateAll(rows))}`);
       assert.ok(await page.waitFor(`[...document.querySelectorAll('[role^=menuitem]')].some(item => item.textContent.includes('Delete table of contents'))`, 5000), 'the menu did not offer to delete it');
       await clickInEditor(page, `[...document.querySelectorAll('[role^=menuitem]')].find(item => item.textContent.includes('Delete table of contents'))`);
       assert.ok(await until(async () => (await count(`document.querySelectorAll('.doc-text .contents-block').length`)) === 1, 5000), 'the menu did not take it out');
       assert.ok(await until(() => said('Table of contents deleted'), 5000), 'taking it out was not announced');
       assert.ok(await page.waitFor(`document.activeElement?.classList.contains('ProseMirror')`, 5000), 'the text did not get the keyboard back');
 
-      // The bar has been reached, and the links were named a moment ago: selecting the other one names neither again.
+      // The dots have been reached, and the links were named a moment ago: selecting the other one names neither again.
       const firstContents = `document.querySelector('.doc-text .contents-block')`;
       const selectFirst = async () => {
-        const at = await page.evaluate(`(() => {
-          const frame = document.querySelector('iframe[name="open-artifacts-shell"]');
-          const rect = frame.contentDocument.querySelectorAll('.doc-text .contents-list')[0].getBoundingClientRect();
-          const outer = frame.getBoundingClientRect();
-          return [outer.x + rect.right - 24, outer.y + rect.y + rect.height - 6];
-        })()`);
-        await page.click(...at);
-        assert.ok(await page.waitFor(`${firstContents}?.classList.contains('ProseMirror-selectednode')`, 5000), 'a press did not select the other table of contents');
+        await contentsByDots(page, 0);
+        assert.ok(await page.waitFor(`${firstContents}?.classList.contains('ProseMirror-selectednode')`, 5000), 'the dots did not select the other table of contents');
       };
       const saidExactly = async text => (await page.evaluateAll(`[...document.querySelectorAll('[aria-live]')].some(e => e.textContent.trim() === ${JSON.stringify(text)})`)).includes(true);
       const awhile = () => page.evaluateAll(`(() => { const was = Date.now; Date.now = () => was() + 3 * 60 * 1000; return true; })()`);
@@ -6022,7 +6120,7 @@ describe(`${TYPE} in Chrome: a table of contents' bar, and what inserting says`,
       };
       await selectFirst();
       assert.ok(await until(() => saidExactly('Table of contents selected'), 5000), 'a way on the reader has used or just heard was named again');
-      // Three minutes later the links, not yet used, are named again; the bar, reached by F6, isn't.
+      // Three minutes later the links, not yet used, are named again; the dots, reached by F6, aren't.
       await leave();
       await awhile();
       await selectFirst();
@@ -6035,7 +6133,7 @@ describe(`${TYPE} in Chrome: a table of contents' bar, and what inserting says`,
       await awhile();
       await selectFirst();
       assert.ok(await until(() => saidExactly('Table of contents selected'), 5000), 'a way on the reader has used was named again');
-      // Its bar sits beside it, not over the text: Escape still goes to the page's bar.
+      // Its dots sit beside it, not over the text: Escape still goes to the page's bar.
       await page.press('Escape');
       assert.ok(await page.waitFor(`document.activeElement?.closest('[role="toolbar"][aria-label="Page"]')`, 5000), 'Escape on a selected table of contents did not reach the page bar');
 
