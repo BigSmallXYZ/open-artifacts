@@ -91,6 +91,10 @@ website's download on the previous Desktop. A release is done when both the Publ
 workflows have passed for `x.y.z`. The website (open-artifacts.ai) is maintained outside this repository and is deployed
 separately after a release.
 
+Desktop release pins one trusted commit. Development tests, the macOS launcher test and the two native packages
+run in separate checkouts in parallel. Publication requires all of them. Retry failed jobs in the same run to reuse
+verified candidates, especially if the publisher has already uploaded assets.
+
 Keep Copilot's Agent Plugins 1.0.0 paths in sync with `scripts/publish-plugin-repo.mjs` when changing its
 [package layout](plugins/copilot/README.md#what-it-adds).
 

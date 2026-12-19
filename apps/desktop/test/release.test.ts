@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { notarize, signingConfig, signingPreflight, verifySignedApp } from '../scripts/macos-distribution.ts';
 import { ICO_SIZES, icoBytes } from '../scripts/placeholder-icon.ts';
-import { sha256, validateCandidate, validateVersion, validateWindowsCandidate, WINDOWS_REPORT, windowsAssets, writeUpdateFeed } from '../scripts/release.ts';
+import { publishAssets, sha256, validateCandidate, validateVersion, validateWindowsCandidate, WINDOWS_REPORT, windowsAssets, writeUpdateFeed } from '../scripts/release.ts';
 import { UPDATE_FEED } from '../src/app-update-feed.ts';
 import { LEGACY_UPDATE_FEED, legacyUpdateFeed, legacyUpdateZipOf } from '../src/legacy.ts';
 import { squirrelCommand, squirrelEvent } from '../src/squirrel.ts';
@@ -86,6 +86,77 @@ async function fixture() {
   return { directory, report };
 }
 const expected = { tag: 'desktop-v0.16.0', source, identity, team };
+
+test('batch publication checks existing bytes before upload, then the complete draft and anonymous downloads', async (t) => {
+  const work = mkdtempSync(join(tmpdir(), 'oa-batch-'));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const options = { repo: 'example/desktop', tag: expected.tag, work };
+  const assets = ['app.zip', 'app.dmg', 'setup.exe'].map(name => {
+    const path = join(work, name);
+    writeFileSync(path, name);
+    return { name, path };
+  });
+  const draft = { isDraft: true, targetCommitish: source, assets: [{ name: 'app.dmg' }] };
+  const steps: string[] = [];
+  let corrupt = '';
+  const transfer = (program: string, args: string[]) => {
+    if (program === 'curl') {
+      steps.push('public');
+      for (const { name } of assets) {
+        const index = args.indexOf(`https://github.com/${options.repo}/releases/download/${options.tag}/${name}`);
+        assert.ok(index > 0 && args[index + 1] === '--output');
+        if (corrupt !== 'missing') writeFileSync(args[index + 2], corrupt === 'public' ? 'wrong' : name);
+      }
+      return '';
+    }
+    assert.equal(program, 'gh');
+    assert.equal(args[2], options.tag);
+    assert.deepEqual(args.slice(-2), ['--repo', options.repo]);
+    const action = args[1];
+    if (action === 'download') {
+      const names = args.flatMap((flag, i) => flag === '--pattern' ? [args[i + 1]] : []);
+      const phase = names.length === 1 ? 'existing' : 'uploaded';
+      steps.push(phase);
+      assert.deepEqual(names, phase === 'existing' ? ['app.dmg'] : assets.map(a => a.name));
+      for (const name of names) writeFileSync(join(args[args.indexOf('--dir') + 1], name), phase === corrupt ? 'wrong' : name);
+    } else if (action === 'upload') {
+      steps.push(action);
+      assert.deepEqual(args.slice(3, -2), [assets[0].path, assets[2].path]);
+    } else {
+      assert.equal(action, 'edit');
+      assert.deepEqual(args.slice(3, -2), ['--draft=false', '--latest=false']);
+      steps.push(action);
+    }
+    return '';
+  };
+  await publishAssets(assets, draft, options, transfer);
+  assert.deepEqual(steps, ['existing', 'upload', 'uploaded', 'edit', 'public']);
+  steps.length = 0;
+  await assert.rejects(publishAssets(assets, { ...draft, isDraft: false }, options, transfer), /cannot be appended/);
+  assert.deepEqual(steps, []);
+  corrupt = 'existing';
+  await assert.rejects(publishAssets(assets, draft, options, transfer), /immutable release asset differs/);
+  assert.deepEqual(steps, ['existing']);
+  steps.length = 0;
+  corrupt = 'uploaded';
+  await assert.rejects(publishAssets(assets, draft, options, transfer), /Uploaded asset differs/);
+  assert.deepEqual(steps, ['existing', 'upload', 'uploaded']);
+  corrupt = 'public';
+  await assert.rejects(publishAssets(assets, draft, options, transfer), /Public asset differs/);
+  corrupt = 'missing';
+  await assert.rejects(publishAssets(assets, draft, options, transfer), /ENOENT/);
+
+  // A retry after publication verifies the immutable assets once and never writes to GitHub.
+  const published = { ...draft, isDraft: false, assets };
+  steps.length = 0;
+  corrupt = '';
+  await publishAssets(assets, published, options, transfer);
+  assert.deepEqual(steps, ['uploaded', 'public']);
+  steps.length = 0;
+  corrupt = 'uploaded';
+  await assert.rejects(publishAssets(assets, published, options, transfer), /immutable release asset differs/);
+  assert.deepEqual(steps, ['uploaded']);
+});
 
 test('publication detects corrupted archives and checksum files before upload', async () => {
   const { directory, report } = await fixture();

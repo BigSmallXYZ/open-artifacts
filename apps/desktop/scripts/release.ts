@@ -140,6 +140,45 @@ export async function validateWindowsCandidate(directory: string, expected: { ta
   return { report, names: [...names, ...names.map(name => `${name}.sha256`), WINDOWS_REPORT] };
 }
 
+interface Asset { name: string; path: string }
+interface Release { isDraft: boolean; targetCommitish: string; assets: { name: string }[] }
+
+/** Batch transfers, but verify each file in a fresh directory before moving to the next phase. */
+export async function publishAssets(
+  assets: Asset[], release: Release, { repo, tag, work }: { repo: string; tag: string; work: string }, run = command,
+) {
+  const gh = (action: string, ...args: string[]) => run('gh', ['release', action, tag, ...args, '--repo', repo]);
+  const verify = async (files: Asset[], directory: string, label: string) => {
+    for (const { name, path } of files) {
+      ensure(await sha256(join(directory, name)) === await sha256(path), `${label} differs: ${name}`);
+    }
+  };
+  const download = async (files: Asset[], label: string) => {
+    const directory = mkdtempSync(join(work, 'download-'));
+    gh('download', '--dir', directory, ...files.flatMap(({ name }) => ['--pattern', name]));
+    await verify(files, directory, label);
+  };
+
+  const present = new Set(release.assets.map(asset => asset.name));
+  const existing = assets.filter(asset => present.has(asset.name));
+  const missing = assets.filter(asset => !present.has(asset.name));
+  ensure(release.isDraft || !missing.length, 'Published releases are immutable; missing asset cannot be appended');
+  if (missing.length) {
+    if (existing.length) await download(existing, 'Existing immutable release asset');
+    gh('upload', ...missing.map(asset => asset.path));
+  }
+
+  // With nothing to upload this also checks all existing assets, in one pass.
+  await download(assets, missing.length ? 'Uploaded asset' : 'Existing immutable release asset');
+  if (release.isDraft) gh('edit', '--draft=false', '--latest=false');
+
+  const directory = mkdtempSync(join(work, 'public-'));
+  run('curl', ['--disable', '--fail-early', '--parallel', '--parallel-max', '4', '--fail', '--location',
+    '--silent', '--show-error', '--retry', '3', '--max-time', '300',
+    ...assets.flatMap(({ name }) => [`https://github.com/${repo}/releases/download/${tag}/${name}`, '--output', join(directory, name)])]);
+  await verify(assets, directory, 'Public asset');
+}
+
 async function publish(directory: string, windowsDirectory?: string) {
   const repo = process.env.GITHUB_REPOSITORY ?? '';
   ensure(/^[\w.-]+\/[\w.-]+$/.test(repo), 'GITHUB_REPOSITORY is required');
@@ -160,9 +199,7 @@ async function publish(directory: string, windowsDirectory?: string) {
   }
   const work = mkdtempSync(join(tmpdir(), 'open-artifacts-publish-'));
   const gh = (...args: string[]) => command('gh', [...args, '--repo', repo]);
-  const view = () => JSON.parse(gh('release', 'view', tag, '--json', 'isDraft,targetCommitish,assets')) as {
-    isDraft: boolean; targetCommitish: string; assets: { name: string }[];
-  };
+  const view = () => JSON.parse(gh('release', 'view', tag, '--json', 'isDraft,targetCommitish,assets')) as Release;
   try {
     let release;
     try { release = view(); } catch {
@@ -180,27 +217,7 @@ async function publish(directory: string, windowsDirectory?: string) {
       release = view();
     }
     ensure(release.targetCommitish === source, 'Existing release source differs; refusing to change it');
-    for (const { name, path } of assets) {
-      if (release.assets.some(asset => asset.name === name)) {
-        gh('release', 'download', tag, '--pattern', name, '--dir', work);
-        ensure(await sha256(join(work, name)) === await sha256(path), `Existing immutable release asset differs: ${name}`);
-      } else {
-        ensure(release.isDraft, 'Published releases are immutable; missing asset cannot be appended');
-        gh('release', 'upload', tag, path);
-      }
-    }
-    // Independently download every uploaded byte before making a draft public.
-    for (const { name, path } of assets) {
-      gh('release', 'download', tag, '--pattern', name, '--dir', work, '--clobber');
-      ensure(await sha256(join(work, name)) === await sha256(path), `Uploaded asset differs: ${name}`);
-    }
-    if (release.isDraft) gh('release', 'edit', tag, '--draft=false', '--latest=false');
-    // Anonymous public read-back also catches accidentally private/unavailable release downloads.
-    for (const { name, path } of assets) {
-      command('curl', ['--disable', '--fail', '--location', '--silent', '--show-error', '--retry', '3', '--max-time', '300',
-        `https://github.com/${repo}/releases/download/${tag}/${name}`, '--output', join(work, name)]);
-      ensure(await sha256(join(work, name)) === await sha256(path), `Public asset differs: ${name}`);
-    }
+    await publishAssets(assets, release, { repo, tag, work });
     console.log(`Published and verified: https://github.com/${repo}/releases/tag/${tag}`);
   } finally { rmSync(work, { recursive: true, force: true }); }
 }

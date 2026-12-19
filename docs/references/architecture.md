@@ -440,14 +440,18 @@ notarizes and staples the DMG. `macos-ci-keychain.ts` isolates signing/notary se
 real private-key signing probe and explicit cleanup. On Windows, `package.ts` packages x64 and `--release` makes a
 portable ZIP and a Squirrel.Windows installer (`windows-distribution.ts`, unsigned); the app answers the installer's
 `--squirrel-*` starts (shortcuts made or removed, then quit) before anything else (`src/squirrel.ts`). Desktop and
-runtime versions agree. `desktop-release.yml` builds on native macOS arm64 and on Windows x64 and tests each package.
+runtime versions agree. In `desktop-release.yml`, `plan` checks the selected commit against `origin/main` and passes
+its SHA to each job. The macOS arm64 and Windows x64 development tests run in parallel with the native package
+builds and their packaged tests. The macOS launcher test rebuilds the runtime in a separate checkout. Only the
+macOS packaging job has access to the signing environment. Publication requires every test and both native builds.
 The 0.27.0 and 0.28.0 manual retries use pinned Windows and macOS test fixes during development checks only.
 The 0.31.1 retry uses the library response type from `55c7f809` for TypeScript checks on both platforms and restores the
-tag before running Desktop tests. The release build
+tag before packaging. The development tests have their own unmodified copy of that tag. The release build
 requires a clean checkout of the tag. Its publisher (`scripts/release.ts`) validates tag/source/signer and hashes and uploads only public
 ZIP/DMG/checksums/report/update feed (plus the 0.19.x apps' ZIP and feed) and the Windows installer/ZIP/checksums/report
 to an independent `desktop-v*` GitHub Release,
-preserving existing assets and npm's Latest release. `src/app-update.ts` owns desktop update state and scheduling;
+preserving existing assets and npm's Latest release. It checks existing bytes before a batch upload, verifies
+the complete draft, and verifies anonymous downloads in a fresh directory after publication. `src/app-update.ts` owns desktop update state and scheduling;
 `app-update-feed.ts` validates stable desktop releases and the static Squirrel JSON feed shared with the publisher.
 `app-update-electron.ts` uses Chromium networking for GitHub discovery; `app-update-download.ts` streams the ZIP with
 real byte progress, verifies size/SHA-256, and hands it through a capability-protected loopback server to Electron's
