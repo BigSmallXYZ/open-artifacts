@@ -16,6 +16,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { userInfo } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
 import { WorkspaceDirectory, readSharingState } from '@openartifactsai/protocol/workspace-files';
+import { staleLockReason } from './daemon-lock.ts';
 import { Readable, type Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
@@ -1324,15 +1325,11 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       closeSync(fd);
     } catch {
       const other = Number(readFileSync(lock, 'utf8'));
-      let alive = false;
-      try {
-        process.kill(other, 0);
-        alive = other !== process.pid;
-      } catch {
-        alive = false;
-      }
-      if (alive) throw new OpenArtifactsError('conflict', `Another open-artifacts daemon (pid ${other}) runs for ${openArtifactsHome()}.`);
+      // A live process with that id is not enough: the id may now belong to another program (see `daemon-lock.ts`).
+      const stale = await staleLockReason(other, lock, files.daemon());
+      if (stale === null) throw new OpenArtifactsError('conflict', `Another open-artifacts daemon (pid ${other}) runs for ${openArtifactsHome()}.`);
       writeFileSync(lock, String(process.pid), { mode: 0o600 });
+      if (other !== process.pid) this.log(`took over the lock left by pid ${other}: ${stale}`);
     }
     let port = this.wantPort;
     for (let i = 0; ; i++) {

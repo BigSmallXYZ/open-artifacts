@@ -145,9 +145,9 @@ On `SIGTERM` the daemon stops its type servers through their own handlers, waits
 `daemon.lock`, and writes `daemon <version> stopped (SIGTERM)` to `<home>/logs/daemon.log`; it usually ends within
 milliseconds, and takes up to 6 s when a type server is slow to finish. Stop only a daemon your app forked: when
 another app's daemon already ran, `spawn` was never called and there is nothing to stop. On Windows `kill()` ends the
-process at once, as quitting does. Files left behind are replaced by the next daemon that starts, unless the process
-id written in `daemon.lock` now belongs to another running process: then that daemon refuses to start until the lock
-is removed. [`examples/harness-electron`](../../examples/harness-electron/src/daemon-spawn.mjs) does this
+process at once, as quitting does. Files left behind are replaced by the next daemon that starts, also when the
+process id written in `daemon.lock` now belongs to another program: the lock counts as held only while that process
+listens where `daemon.json` says, or, with no `daemon.json` of its own yet, for a minute while it starts. [`examples/harness-electron`](../../examples/harness-electron/src/daemon-spawn.mjs) does this
 (`stopDaemonUtilityProcess`; checked with Electron 42 on macOS, with and without the stop).
 
 **Type servers.** The daemon starts the built-in types' servers as child processes of its own executable. When the
