@@ -224,7 +224,10 @@ async function videoFrame(frame: HTMLElement, node: ImageNode, entry: ExportSlid
 
 /** The plan of one slide for the player. */
 interface SlidePlan {
+  id: string;
   transition?: string;
+  advance?: number;
+  loop?: true;
   builds: { child: number; enters: boolean }[];
   steps: { enter: number[]; exit: number[]; auto: boolean }[];
 }
@@ -273,10 +276,10 @@ async function slideMarkup(entry: ExportSlide, job: ExportJob, inliner: Inliner,
       link.setAttribute('target', '_blank');
       link.setAttribute('rel', 'noopener noreferrer');
     }
-    // Embedded pages run again.
+    // Embedded pages run again (code frames stay as captured stills offline).
     for (const still of Array.from(copy.querySelectorAll<HTMLElement>('.open-artifacts-embed-still'))) {
       const node = nodeAt(slide, parsePathKey(still.getAttribute('data-open-artifacts-path') ?? ''));
-      if (node?.kind !== 'embed') continue;
+      if (node?.kind !== 'embed' || node.scene) continue;
       const frame = copy.ownerDocument.createElement('iframe');
       for (const name of ['data-open-artifacts-path', 'data-open-artifacts-kind', 'style']) {
         const value = still.getAttribute(name);
@@ -296,15 +299,30 @@ async function slideMarkup(entry: ExportSlide, job: ExportJob, inliner: Inliner,
       const node = nodeAt(slide, parsePathKey(frame.getAttribute('data-open-artifacts-path') ?? ''));
       if (node?.kind === 'image' && node.video) await videoFrame(frame, node, entry, inliner, job);
     }
-    // Pinned children: ids for magic move, effects for builds.
+    // Pinned children: ids for magic move, effects for builds/timing, object-level data-href jumps.
     for (const el of Array.from(copy.children)) {
       const key = el.getAttribute('data-open-artifacts-path') ?? '';
       if (!/^\d+$/.test(key)) continue;
       const node = slide.children[Number(key)];
       if (!node) continue;
       if (node.id) el.setAttribute('data-open-artifacts-id', node.id);
-      if (node.buildIn) el.setAttribute('data-open-artifacts-in', node.buildIn.effect);
-      if (node.buildOut) el.setAttribute('data-open-artifacts-out', node.buildOut.effect);
+      if (node.timing && node.timing !== 'none') {
+        const eff = node.timing.effect ?? 'fade';
+        el.setAttribute(node.timing.exit ? 'data-open-artifacts-out' : 'data-open-artifacts-in', eff);
+      } else {
+        if (node.buildIn) el.setAttribute('data-open-artifacts-in', node.buildIn.effect);
+        if (node.buildOut) el.setAttribute('data-open-artifacts-out', node.buildOut.effect);
+      }
+      if (node.link) {
+        if (node.link.startsWith('#')) {
+          const dest = job.slides.findIndex((item) => item.slide.id === node.link!.slice(1));
+          if (dest >= 0) el.setAttribute('data-slide-jump', String(dest));
+        } else if (node.link === 'next' || node.link === 'previous' || node.link === 'first' || node.link === 'last') {
+          el.setAttribute('data-slide-jump', node.link);
+        } else {
+          el.setAttribute('data-object-href', node.link);
+        }
+      }
     }
     let keyframes = '';
     if (slide.motion) {
@@ -324,9 +342,20 @@ async function slideMarkup(entry: ExportSlide, job: ExportJob, inliner: Inliner,
     }
     const builds: SlidePlan['builds'] = [];
     slide.children.forEach((child, i) => {
-      if (child.buildIn || child.buildOut) builds.push({ child: i, enters: Boolean(child.buildIn) });
+      if (child.timing && child.timing !== 'none') {
+        builds.push({ child: i, enters: !child.timing.exit });
+      } else if (child.buildIn || child.buildOut) {
+        builds.push({ child: i, enters: Boolean(child.buildIn) });
+      }
     });
-    const plan: SlidePlan = { transition: slide.transition, builds, steps: buildSteps(slide) };
+    const plan: SlidePlan = {
+      id: slide.id,
+      transition: slide.transitionStyle?.as ?? slide.transition,
+      ...(slide.advance ? { advance: slide.advance } : {}),
+      ...(slide.loop ? { loop: true } : {}),
+      builds,
+      steps: buildSteps(slide),
+    };
     return { html: copy.outerHTML, plan, keyframes };
   } finally {
     mounted.dispose();
@@ -420,14 +449,14 @@ ${READER_CSS}`;
     `<script>${TEXT_SCALE_SCRIPT}</script>\n` +
     `<title>${escapeHtml(job.title)}</title>\n` +
     `${fonts}\n` +
-    `<style>${PAGE_RESET}\n${slideStylesheet()}\n${PLAYER_CSS.replaceAll('1920px', `${SLIDE_WIDTH}px`)}\n${readerStyle}\n${motionCss.join('\n').replace(/<\/style/gi, '<\\/style')}</style>\n` +
+    `<style>${PAGE_RESET}\n${slideStylesheet()}\n${PLAYER_CSS.replaceAll('1920px', `${SLIDE_WIDTH}px`).replaceAll('1080px', `${SLIDE_HEIGHT}px`)}\n${readerStyle}\n${motionCss.join('\n').replace(/<\/style/gi, '<\\/style')}</style>\n` +
     `<noscript><style>${readerStyle.replaceAll('html.open-artifacts-reader', 'html').replaceAll('.open-artifacts-reader ', '')}</style></noscript>\n` +
     '</head>\n<body>\n' +
     `<main class="open-artifacts-deck" aria-roledescription="${escapeHtml(uiText('slide deck'))}" aria-label="${escapeHtml(job.title)}">\n${frames.join('\n')}\n</main>\n` +
     '<div class="open-artifacts-hud" aria-hidden="true"></div>\n' +
     clips +
     `<script type="application/json" id="open-artifacts-plan">${plan}</script>\n` +
-    `<script>${PLAYER_SCRIPT.replace('var W = 1920', `var W = ${SLIDE_WIDTH}`)}</script>\n` +
+    `<script>${PLAYER_SCRIPT.replace('var W = 1920, H = 1080', `var W = ${SLIDE_WIDTH}, H = ${SLIDE_HEIGHT}`)}</script>\n` +
     '</body>\n</html>\n';
   // Text and marks alternate; the page is put together from parts, so it never needs one string as large as the file.
   const parts = page.split(new RegExp(inliner.prefix + '(\\d+)', 'g'));

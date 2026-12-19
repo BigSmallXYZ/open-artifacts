@@ -63,6 +63,7 @@ export const CSS_PROPERTIES = [
   'flex-wrap',
   'gap',
   'align-items',
+  'align-content',
   'justify-content',
   'justify-items',
   'align-self',
@@ -75,6 +76,8 @@ export const CSS_PROPERTIES = [
   'grid-template-rows',
   'grid-column',
   'grid-row',
+  'column-count',
+  'column-gap',
   'padding',
   'margin',
   'overflow',
@@ -89,10 +92,15 @@ export const CSS_PROPERTIES = [
   'line-height',
   'letter-spacing',
   'text-align',
+  'text-indent',
   'text-transform',
+  'text-wrap',
+  'writing-mode',
+  'vertical-align',
   'white-space',
   'text-decoration',
   'font-variant-numeric',
+  'font-variant-caps',
   'list-style-type',
   'list-style-position',
   '-webkit-text-stroke',
@@ -153,6 +161,7 @@ export type ElementKind =
   | 'shape'
   | 'icon'
   | 'connector'
+  | 'chart'
   | 'embed'
   | 'hr';
 
@@ -161,6 +170,8 @@ export interface StyleContext {
   element: ElementKind;
   /** The cell is a `<th>`. */
   header?: boolean;
+  /** True when the cell belongs to a `<table data-cells>` rich table. */
+  ownCells?: boolean;
   /** `<x-shape kind>`. */
   shape?: ShapeKind;
   /** The element is `position:absolute`. */
@@ -225,6 +236,8 @@ function tagName(ctx: StyleContext): string {
       return '<x-icon>';
     case 'connector':
       return '<x-connector>';
+    case 'chart':
+      return '<x-chart>';
     case 'embed':
       return '<x-embed>';
     case 'list':
@@ -325,7 +338,7 @@ function parseFontShorthand(raw: string, ctx: StyleContext): DeclResult {
     else if (lower === 'bold') set.push(['font-weight', '700']);
     else if (/^[1-9]00$/.test(lower)) set.push(['font-weight', lower]);
   }
-  const size = parseLength(m[2]!, { min: 8, max: 400, clamp: true });
+  const size = parseLength(m[2]!, { min: 8, max: 1000, clamp: true });
   if (!size.ok) return fail(size.reason);
   set.push(['font-size', px(size.value)]);
   if (m[3]) {
@@ -564,6 +577,18 @@ export function parseDeclaration(name: string, raw: string, ctx: StyleContext): 
     case 'align-items':
       if (!(ctx.element === 'section' || isDiv(ctx))) return notHere();
       return keyword(property, value, ALIGN, ALIGN_ALIASES);
+    case 'align-content':
+      if (!(ctx.element === 'section' || isDiv(ctx) || text)) return notHere();
+      return keyword(property, value, ['start', 'center', 'end'], ALIGN_ALIASES);
+    case 'column-count': {
+      if (!text) return notHere();
+      const num = parseNumber(value, 1, 6);
+      if (!num.ok || !Number.isInteger(num.value)) return fail('column-count takes an integer 1\u20136');
+      return done(property, String(num.value));
+    }
+    case 'column-gap':
+      if (!text) return notHere();
+      return from(property, mapLen(parseLength(value, { min: 0, max: 200, clamp: true })));
     case 'justify-content':
       if (!(ctx.element === 'section' || isDiv(ctx)) || ctx.display === 'grid') return notHere();
       return keyword(property, value, ['start', 'center', 'end', 'space-between', 'space-around', 'space-evenly'], { 'flex-start': 'start', 'flex-end': 'end', normal: 'start', left: 'start', right: 'end' });
@@ -598,7 +623,7 @@ export function parseDeclaration(name: string, raw: string, ctx: StyleContext): 
       if (!ctx.gridChild) return fail(`${property} applies to grid children only`);
       return parseSpan(property, value);
     case 'padding': {
-      if (ctx.element === 'cell') return from(property, parsePadding(value, 64));
+      if (ctx.element === 'cell') return from(property, parsePadding(value, ctx.ownCells ? 256 : 64));
       if (!(container || text || ctx.element === 'table')) return notHere();
       return from(property, parsePadding(value, 1920));
     }
@@ -623,13 +648,13 @@ export function parseDeclaration(name: string, raw: string, ctx: StyleContext): 
       if (!(text || container || ['span', 'cell', 'icon', 'connector', 'hr', 'table'].includes(ctx.element))) return notHere();
       return from(property, parseColorValue(value));
     case 'font-family': {
-      if (!(text || container || ctx.element === 'table')) return notHere();
+      if (!(text || container || ctx.element === 'table' || ctx.element === 'chart' || (ctx.element === 'cell' && ctx.ownCells))) return notHere();
       return from(property, parseFontFamily(value, ctx.faces));
     }
     case 'font-size': {
-      if (!(text || container || ctx.element === 'table')) return notHere();
-      const len = parseLength(value, { min: 8, max: 400, clamp: true });
-      if (!len.ok) return fail(`font-size:${value} — use Npx 8–400 (no em, rem, %)`);
+      if (!(text || container || ctx.element === 'table' || ctx.element === 'chart' || (ctx.element === 'cell' && ctx.ownCells))) return notHere();
+      const len = parseLength(value, { min: 8, max: 1000, clamp: true });
+      if (!len.ok) return fail(`font-size:${value} \u2014 use Npx 8\u20131000 (no em, rem, %)`);
       return done(property, px(len.value), { note: len.note, warning: len.warning });
     }
     case 'font-weight':
@@ -639,27 +664,48 @@ export function parseDeclaration(name: string, raw: string, ctx: StyleContext): 
       if (!(text || container || ['span', 'cell', 'table'].includes(ctx.element))) return notHere();
       return keyword(property, value, ['normal', 'italic'], { oblique: 'italic' });
     case 'line-height':
-      if (!(text || container || ctx.element === 'table')) return notHere();
+      if (!(text || container || ctx.element === 'table' || (ctx.element === 'cell' && ctx.ownCells))) return notHere();
       return parseLineHeight(value);
     case 'letter-spacing':
-      if (!(text || container || ctx.element === 'table')) return notHere();
+      if (!(text || container || ctx.element === 'table' || (ctx.element === 'cell' && ctx.ownCells))) return notHere();
       return parseLetterSpacing(value);
     case 'text-align':
       if (!(text || container || ctx.element === 'cell')) return notHere();
-      if (ctx.element === 'cell' && value.toLowerCase() === 'justify') return fail('a cell aligns left, center or right');
+      if (ctx.element === 'cell' && !ctx.ownCells && value.toLowerCase() === 'justify') return fail('a cell aligns left, center or right');
       return keyword(property, value, ['left', 'center', 'right', 'justify'], { start: 'left', end: 'right' });
+    case 'text-indent': {
+      if (!(text || (ctx.element === 'cell' && ctx.ownCells))) return notHere();
+      const parts = splitTopLevel(value.toLowerCase(), 'space');
+      const eachLine = parts.includes('each-line');
+      const lenPart = parts.find((p) => p !== 'each-line') ?? '';
+      const len = parseLength(lenPart, { min: -500, max: 500, clamp: true });
+      if (!len.ok) return fail(`text-indent:${value} \u2014 use Npx [each-line]`);
+      return done(property, eachLine ? `${px(len.value)} each-line` : px(len.value), { note: len.note, warning: len.warning });
+    }
     case 'text-transform':
-      if (!(text || container)) return notHere();
+      if (!(text || container || (ctx.element === 'cell' && ctx.ownCells))) return notHere();
       return keyword(property, value, ['none', 'uppercase', 'lowercase', 'capitalize']);
+    case 'text-wrap':
+      if (!text) return notHere();
+      return keyword(property, value, ['wrap', 'pretty', 'balance', 'nowrap']);
+    case 'writing-mode':
+      if (!text) return notHere();
+      return keyword(property, value, ['horizontal-tb', 'vertical-rl', 'vertical-lr']);
+    case 'vertical-align':
+      if (ctx.element !== 'cell') return notHere();
+      return keyword(property, value, ['top', 'middle', 'bottom'], { baseline: 'top' });
     case 'white-space':
       if (!(text || ctx.element === 'cell')) return notHere();
       return keyword(property, value, ['normal', 'nowrap'], { pre: 'nowrap', 'pre-line': 'normal', 'pre-wrap': 'normal' });
     case 'text-decoration':
-      if (!(text || ctx.element === 'span')) return notHere();
+      if (!(text || ctx.element === 'span' || (ctx.element === 'cell' && ctx.ownCells))) return notHere();
       return parseTextDecoration(value, ctx);
     case 'font-variant-numeric':
-      if (!(text || ctx.element === 'table')) return notHere();
+      if (!(text || ctx.element === 'table' || (ctx.element === 'cell' && ctx.ownCells))) return notHere();
       return keyword(property, value, ['normal', 'tabular-nums']);
+    case 'font-variant-caps':
+      if (!text) return notHere();
+      return keyword(property, value, ['normal', 'small-caps', 'all-small-caps']);
     case '-webkit-text-stroke':
       if (!text) return notHere();
       return parseTextStroke(value);
@@ -670,8 +716,10 @@ export function parseDeclaration(name: string, raw: string, ctx: StyleContext): 
     }
     case 'border': {
       const strokeOnly = ctx.element === 'shape' || ctx.element === 'hr' || ctx.element === 'connector';
-      if (!(isDiv(ctx) || text || strokeOnly || ['img', 'table', 'icon'].includes(ctx.element))) return notHere();
-      const b = parseBorder(value, strokeOnly ? 32 : 16);
+      const cellBorder = ctx.element === 'cell' && ctx.ownCells;
+      if (!(isDiv(ctx) || text || strokeOnly || cellBorder || ['img', 'table', 'icon', 'chart'].includes(ctx.element))) return notHere();
+      const maxBorder = strokeOnly || ctx.element === 'img' ? LIMITS.imageBorder : 16;
+      const b = parseBorder(value, maxBorder);
       if (b.ok && ctx.element === 'connector') {
         // A connector paints an SVG path. A CSS border would outline its host rectangle.
         const { width, style, color } = b.value;
@@ -692,8 +740,10 @@ export function parseDeclaration(name: string, raw: string, ctx: StyleContext): 
         const b = parseBorder(value, 32);
         return b.ok ? done('border', formatBorder(b.value), { note: `${property} on <hr> → border` }) : fail(b.reason);
       }
-      if (!(isDiv(ctx) || text || ['img', 'table', 'icon'].includes(ctx.element))) return notHere();
-      const b = parseBorder(value, 16);
+      const cellBorder = ctx.element === 'cell' && ctx.ownCells;
+      if (!(isDiv(ctx) || text || cellBorder || ['img', 'table', 'icon', 'chart'].includes(ctx.element))) return notHere();
+      const maxBorder = ctx.element === 'img' ? LIMITS.imageBorder : 16;
+      const b = parseBorder(value, maxBorder);
       return b.ok ? done(property, formatBorder(b.value), { note: b.note, warning: b.warning }) : fail(b.reason);
     }
     case 'border-width': {
@@ -750,19 +800,39 @@ export function parseDeclaration(name: string, raw: string, ctx: StyleContext): 
       if (!(isDiv(ctx) || text || ['img', 'shape'].includes(ctx.element))) return notHere();
       return keyword(property, value, ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten']);
     case 'list-style-type':
-      if (ctx.element !== 'list') return notHere();
+      if (ctx.element !== 'list' && !(ctx.element === 'cell' && ctx.ownCells)) return notHere();
       return parseListMarker(value);
     case 'list-style-position':
-      if (ctx.element !== 'list') return notHere();
+      if (ctx.element !== 'list' && !(ctx.element === 'cell' && ctx.ownCells)) return notHere();
       return keyword(property, value, ['outside', 'inside']);
     case 'object-fit':
       if (ctx.element !== 'img') return notHere();
-      return keyword(property, value, ['cover', 'contain'], { fill: 'cover', 'scale-down': 'contain' });
+      return keyword(property, value, ['cover', 'contain', 'fill'], { 'scale-down': 'contain' });
   }
   return fail(`${property} is not in the subset`);
 }
 
-const LIST_MARKERS = ['none', 'disc', 'circle', 'square', 'decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman'];
+const LIST_MARKERS = [
+  'none',
+  'disc',
+  'circle',
+  'square',
+  'decimal',
+  'decimal-paren',
+  'lower-alpha',
+  'lower-alpha-paren',
+  'lower-alpha-parens',
+  'upper-alpha',
+  'upper-alpha-paren',
+  'upper-alpha-parens',
+  'lower-roman',
+  'lower-roman-paren',
+  'lower-roman-parens',
+  'upper-roman',
+  'upper-roman-paren',
+  'upper-roman-parens',
+  'circled-decimal',
+];
 const LIST_MARKER_TEXT = 8;
 
 /** `list-style-type`: a marker keyword, or a quoted marker of up to eight characters. */
@@ -1013,6 +1083,10 @@ export function foldAliases(declarations: ReadonlyArray<readonly [string, string
       case 'column-gap':
       case 'grid-column-gap':
       case 'grid-gap': {
+        if (name === 'column-gap' && (element === 'text' || element === 'list' || element === 'textbox')) {
+          out.push(['column-gap', v]);
+          continue;
+        }
         if (name === 'grid-gap') {
           const [row = '0', col = row] = splitTopLevel(v, 'space');
           gap = [row, col];

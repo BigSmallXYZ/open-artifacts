@@ -1,9 +1,11 @@
 /** Search and edit at the same UTF-16 offsets in the source model and on stage. */
+import { chartTextStrings, mapChartStrings } from './charts/model.ts';
 import { mapRuns, runGroups, updateNodeAt } from './edit.ts';
 import { nodeAt, pathKey, walkNodes, type NodePath } from './ids.ts';
 import { LIMITS } from './limits.ts';
 import { isLocked } from './locks.ts';
 import { runsText, type Run, type Slide } from './model.ts';
+import { displayedNotes, replaceNoteWords } from './notes.ts';
 import { countMarks, normalizeRuns, runsLength } from './text.ts';
 
 export interface SearchOptions {
@@ -89,9 +91,13 @@ export function searchSlide(slide: Slide, query: string, options: SearchOptions 
     });
   };
   walkNodes(slide, (node, path) => {
-    if (node.kind !== 'box') inspect(path, runGroups(node));
+    if (node.kind === 'chart') {
+      inspect(path, chartTextStrings(node.chart).map((text) => [{ text }]));
+    } else if (node.kind !== 'box') {
+      inspect(path, runGroups(node));
+    }
   });
-  if (options.notes && slide.notes) inspect([], [[{ text: slide.notes }]]);
+  if (options.notes && slide.notes) inspect([], [[{ text: displayedNotes(slide.notes).text }]]);
   return result;
 }
 
@@ -147,18 +153,43 @@ export function replaceOnSlide(slide: Slide, query: string, value: string, optio
   for (const hits of byElement.values()) {
     const path = hits[0]!.path;
     if (path.length === 0) {
-      const next = rewrite([{ text: slide.notes }], hits, value, LIMITS.notes);
-      if (!next) tooLong += hits.length;
+      const onlySet = only ? new Set([only.occurrence]) : undefined;
+      const replacedNotes = replaceNoteWords(slide.notes, query, value, {
+        matchCase: options.matchCase,
+        ...(onlySet ? { only: onlySet } : {}),
+      });
+      if (replacedNotes.text.length > LIMITS.notes) tooLong += hits.length;
       else {
-        const notes = runsText(next);
-        if (notes !== slide.notes) slide = { ...slide, notes };
-        changed += hits.length;
+        if (replacedNotes.text !== slide.notes) slide = { ...slide, notes: replacedNotes.text };
+        changed += replacedNotes.replaced || hits.length;
       }
       continue;
     }
     const node = nodeAt(slide, path)!;
     if (isLocked(slide, path)) {
       locked += hits.length;
+      continue;
+    }
+    if (node.kind === 'chart') {
+      const slots = new Map<number, SlideMatch[]>();
+      for (const match of hits) {
+        const list = slots.get(match.group);
+        if (list) list.push(match);
+        else slots.set(match.group, [match]);
+      }
+      let idx = 0;
+      let differs = false;
+      const chart = mapChartStrings(node.chart, (text) => {
+        const selection = slots.get(idx++);
+        if (!selection) return text;
+        const result = rewrite([{ text }], selection, value, LIMITS.textChars);
+        if (!result) return text;
+        const nextText = runsText(result);
+        if (nextText !== text) differs = true;
+        return nextText;
+      });
+      if (differs) slide = updateNodeAt(slide, path, () => ({ ...node, chart }));
+      changed += hits.length;
       continue;
     }
     const slots = new Map<number, SlideMatch[]>();

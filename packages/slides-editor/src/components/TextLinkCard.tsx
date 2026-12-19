@@ -147,7 +147,7 @@ export function TextLinkCard(): ReactNode {
         target={target}
         href={link.href}
         normalize={typedLink}
-        invalidMessage={uiText('Links must start with http:// or https://')}
+        invalidMessage={uiText('Enter a web or email address')}
         className="z-[1000]"
         editOnOpen={editNow}
         onOpen={openAddress}

@@ -19,7 +19,8 @@ import { deckOrder, useDeck } from '../state/deck.ts';
 import type { CaptureContext } from './capture.ts';
 import { AssetCache } from './export/assets.ts';
 import { fitWithinLimit, type QualityStep, type StepTry } from './export/budget.ts';
-import { exportFileName, saveExport, slideFileName } from './export/files.ts';
+import { exportFileName, hostExportTitle, saveExport, slideFileName } from './export/files.ts';
+export { hostExportTitle };
 import { deckFontCss, deckText } from './export/fonts.ts';
 import { exportHtml } from './export/html.ts';
 import type { ExportJob, ExportSlide } from './export/job.ts';
@@ -35,12 +36,18 @@ export type PdfQuality = 'good' | 'better' | 'best';
 /** HTML picture quality: best keeps files as they are; better and good shrink large pictures. */
 export type HtmlQuality = 'good' | 'better' | 'best';
 
+/** 1-based inclusive slide range filter for PDF / HTML exports. */
+export interface SlideRange {
+  from: number;
+  to: number;
+}
+
 /** What to export. */
 export type ExportRequest =
-  | { format: 'pdf'; quality: PdfQuality; notes: boolean }
+  | { format: 'pdf'; quality: PdfQuality; notes: boolean; range?: SlideRange }
   /** `pictures`: every slide as one picture (fonts then do not matter). */
   | { format: 'pptx'; fonts: PptxFonts; pictures?: boolean }
-  | { format: 'html'; quality: HtmlQuality; notes?: boolean }
+  | { format: 'html'; quality: HtmlQuality; notes?: boolean; range?: SlideRange }
   | { format: 'png'; slideId: string };
 
 /** A finished export. */
@@ -72,8 +79,7 @@ export function writingNote(written: number, planned: number): string {
 
 /** The deck's title for file names and documents. */
 function deckTitle(state: ReturnType<typeof useDeck.getState>): string {
-  if (state.index.title.trim()) return displayTitle(state.index);
-  return state.title.trim() || displayTitle(state.index);
+  return hostExportTitle(state.index.title, state.title, displayTitle(state.index));
 }
 
 /** Numbers (in the deck) of the slides an export leaves out because their files have errors. */
@@ -95,13 +101,16 @@ function selectSlides(request: ExportRequest, notes: ExportNotes, state: ReturnT
     if (entry.held) throw new Error(uiText('This slide has errors, so it cannot be exported. Fix the file first.'));
     return [{ slide: entry.slide, number: at + 1 }];
   }
+  const range = 'range' in request ? request.range : undefined;
   const out: ExportSlide[] = [];
   order.forEach((id, i) => {
+    const num = i + 1;
+    if (range && (num < range.from || num > range.to)) return;
     const entry = state.slides[id];
     if (!entry) return;
-    if (entry.held) notes.add('held', i + 1);
-    else if (entry.slide.hidden) notes.add('hidden', i + 1);
-    else out.push({ slide: entry.slide, number: i + 1 });
+    if (entry.held) notes.add('held', num);
+    else if (entry.slide.hidden) notes.add('hidden', num);
+    else out.push({ slide: entry.slide, number: num });
   });
   return out;
 }

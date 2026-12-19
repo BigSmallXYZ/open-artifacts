@@ -23,7 +23,7 @@ import {
   Type,
   Ungroup,
 } from 'lucide-react';
-import { hasHeaderRow, isTextual, nodeAt, samePath, TABLE_MOVES, tableLineMove, type NodePath, type TableNode } from '@openartifactsai/slides-core';
+import { hasHeaderRow, isMergedCell, isTextual, nodeAt, samePath, TABLE_MOVES, tableLineMove, type NodePath, type TableNode } from '@openartifactsai/slides-core';
 import { MenuCheckboxItem, MenuItem, MenuSeparator, MenuSubmenu, toast } from '@openartifactsai/ui';
 import { useView } from '../../state/view.ts';
 import { cropRefusal } from './crop.ts';
@@ -35,6 +35,8 @@ import type { MenuCloseReason } from '../ContextMenu.tsx';
 import { activeEditor, cellMenuFromKeyboard, focusEditorAtEnd } from '../TextEditor.tsx';
 import { lockMenuRow } from '../../lib/locks.ts';
 import { hasMemory, pasteFromMemory } from '../../services/clipboard.ts';
+import { canPasteToReplace, pasteToReplace } from '../../services/paste-replace.ts';
+import { countOtherSlideMatches, updateOnOtherSlides } from '../../services/template-updates.ts';
 import { chooseReplacement } from '../../services/assets.ts';
 import { canComment, elementAnchor, requestAnchoredComment } from '../../services/comments.ts';
 import {
@@ -60,6 +62,7 @@ import {
   setTableHeader,
   tableAddRefusal,
   tableRemoveRefusal,
+  unmergeTableCells,
 } from '../../services/commands.ts';
 import { lineWords } from '../../lib/table-lines.ts';
 import { announce } from '@openartifactsai/editor-kit';
@@ -160,6 +163,19 @@ export function StageMenuItems(): ReactNode {
           <MenuItem icon={<ClipboardPaste className="size-4" />} keys={{ mod: true, key: 'V' }} disabled={!hasMemory()} onSelect={() => pasteFromMemory()}>
             {uiText('Paste')}
           </MenuItem>
+          <MenuItem
+            icon={<ClipboardPaste className="size-4" />}
+            keys={{ mod: true, shift: true, key: 'R' }}
+            disabled={!canPasteToReplace()}
+            onSelect={() => pasteToReplace()}
+          >
+            {uiText('Paste to replace')}
+          </MenuItem>
+          {single && node && countOtherSlideMatches(slide.id, node) > 0 ? (
+            <MenuItem onSelect={() => updateOnOtherSlides(single)}>
+              {uiText('Update on other slides')}
+            </MenuItem>
+          ) : null}
           <MenuItem keys={{ mod: true, key: 'D' }} hintOnly={typingAtOpen} {...why(lockedCopy)} onSelect={duplicateSelection}>
             {uiText('Duplicate')}
           </MenuItem>
@@ -334,6 +350,16 @@ function TableMenuItems({ table, path }: { table: TableNode; path: NodePath }): 
                 {lineWords.header}
               </MenuCheckboxItem>
             </>
+          ) : null}
+          {isMergedCell(table.rows[cell[0]]?.cells[cell[1]]) ? (
+            <MenuItem
+              onSelect={() => {
+                if (keyboardCellMenu?.target === opened) keyboardCellMenu.rowChosen = true;
+                unmergeTableCells(opened.path, cell[0], cell[1]);
+              }}
+            >
+              {uiText('Unmerge cells')}
+            </MenuItem>
           ) : null}
         </>
       ) : (

@@ -114,6 +114,14 @@ export function TextSection({ target }: { target: Target }): ReactNode {
   const transform = sharedStyle(target, 'text-transform');
   const decoration = sharedStyle(target, 'text-decoration');
   const align = sharedStyle(target, 'text-align');
+  const vAlign = sharedStyle(target, 'align-content');
+  const vAlignValue = vAlign.mixed
+    ? null
+    : vAlign.value === 'center'
+      ? 'center'
+      : vAlign.value === 'end' || vAlign.value === 'flex-end'
+        ? 'end'
+        : 'start';
   const line = decoration.mixed ? null : /line-through/.test(decoration.value ?? '') ? 'line-through' : /underline/.test(decoration.value ?? '') ? 'underline' : null;
   const canList = !isSlide && target.nodes.every((n) => n.kind === 'text' || n.kind === 'list');
   const listKind = canList ? (target.nodes.every((n) => n.kind === 'list' && n.tag === 'ul') ? 'ul' : target.nodes.every((n) => n.kind === 'list' && n.tag === 'ol') ? 'ol' : target.nodes.every((n) => n.kind === 'text') ? 'none' : null) : null;
@@ -180,7 +188,7 @@ export function TextSection({ target }: { target: Target }): ReactNode {
           value={size.mixed ? null : pxOf(size.value)}
           unit="px"
           min={8}
-          max={400}
+          max={1000}
           placeholder={size.mixed ? uiText('Mixed') : resolved ? String(resolved.size) : uiText('Auto')}
           inherited={!size.mixed}
           onCommit={(v) => commitCss(target, 'font-size', v === null ? '' : `${v}px`, uiText('Font size'))}
@@ -193,7 +201,7 @@ export function TextSection({ target }: { target: Target }): ReactNode {
             </button>
           }
         >
-          {sizeChoices([shownSize ?? undefined], 8, 400).map((n) => (
+          {sizeChoices([shownSize ?? undefined], 8, 1000).map((n) => (
             <ChromeMenuItem key={n} checked={n === shownSize} onSelect={() => n !== shownSize && commitCss(target, 'font-size', `${n}px`, uiText('Font size'))}>
               <span className="tabular-nums">{new Intl.NumberFormat().format(n)}</span>
             </ChromeMenuItem>
@@ -265,6 +273,20 @@ export function TextSection({ target }: { target: Target }): ReactNode {
           onChange={(value) => commitCss(target, 'text-align', value, uiText('Align'))}
         />
       </Row>
+      {!isSlide ? (
+        <Row label={uiText('Vertical alignment')} onReset={vAlign.value && !vAlign.mixed ? () => commitCss(target, 'align-content', '', uiText('Vertical alignment')) : undefined}>
+          <Segmented<'start' | 'center' | 'end'>
+            aria-label={uiText('Vertical alignment')}
+            value={vAlignValue}
+            options={[
+              { value: 'start', label: uiText('Top') },
+              { value: 'center', label: uiText('Middle') },
+              { value: 'end', label: uiText('Bottom') },
+            ]}
+            onChange={(value) => commitCss(target, 'align-content', value === 'start' ? '' : value, uiText('Vertical alignment'))}
+          />
+        </Row>
+      ) : null}
       {showCase ? (
         <Row label={uiText('Case')} onReset={transform.value && !transform.mixed ? () => commitCss(target, 'text-transform', '', uiText('Text case')) : undefined}>
           <SelectInput

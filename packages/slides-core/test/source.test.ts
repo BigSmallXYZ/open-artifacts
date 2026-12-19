@@ -44,8 +44,11 @@ describe('deck.json format and size', () => {
     assert.deepEqual(Object.keys(JSON.parse(text)).slice(0, 6), ['v', 'createdOnFiles', 'lists', 'format', 'title', 'size']);
   });
 
-  it('drops a size it does not know and tells formats apart', () => {
-    assert.equal(normalizeDeckIndex({ size: '21:9' }).size, undefined);
+  it('accepts valid aspect ratios up to 3:1, drops invalid sizes, and tells formats apart', () => {
+    assert.equal(normalizeDeckIndex({ size: '21:9' }).size, '21:9');
+    assert.equal(normalizeDeckIndex({ size: '9:16' }).size, '9:16');
+    assert.equal(normalizeDeckIndex({ size: '4:1' }).size, undefined);
+    assert.equal(normalizeDeckIndex({ size: 'wide' }).size, undefined);
     assert.equal(deckFormatKind(normalizeDeckIndex({})), 'none');
     assert.equal(deckFormatKind(normalizeDeckIndex({ format: { v: 2, shared: [] } })), 'unknown');
   });
@@ -210,9 +213,12 @@ describe('reading a source slide', () => {
     assert.equal(second.style.color, '#00ff00');
   });
 
-  it('holds a slide with a <style> of its own', () => {
-    const result = readSourceSlide('<section id="a"><style>p{color:red}</style><p>t</p></section>', deck, { id: 'a', lints: false });
-    assert.equal(result.held, true);
+  it('reads per-slide <style> rules up to 64 KB and holds oversized styles', () => {
+    const result = readSourceSlide('<section id="a"><style>p{color:#cc0000}</style><p>t</p></section>', deck, { id: 'a', lints: false });
+    assert.equal(result.held, false);
+    assert.equal((result.slide.children[0] as TextNode).style.color, '#cc0000');
+    const huge = readSourceSlide(`<section id="a"><style>p{color:red}/*${'x'.repeat(66 * 1024)}*/</style><p>t</p></section>`, deck, { id: 'a', lints: false });
+    assert.equal(huge.held, true);
   });
 
   it('maps other tags to boxes and lines, and a list without markers to lines', () => {

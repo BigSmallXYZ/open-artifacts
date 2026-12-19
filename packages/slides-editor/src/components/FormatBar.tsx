@@ -55,7 +55,7 @@ import {
 import { LIMITS, isTextual, nodeAt, nodeHasMark, nodeUniformLink, resizeTable, changeList, textSubject, setNodeMark, tableColumns, toggleNodeMark, type NodePath, type SlideNode, type TableNode } from '@openartifactsai/slides-core';
 import { Popover, cn, isComposingKey, toast } from '@openartifactsai/ui';
 import { alignTableColumns, cellStyle, fillTableCells, formatTableCells, tableMarkActive, toggleTableMark, type TableMark, type TableScope } from '@openartifactsai/slides-core';
-import { Crop, PaintBucket } from 'lucide-react';
+import { Crop, Eraser, Highlighter, PaintBucket, Subscript, Superscript } from 'lucide-react';
 import { cropRefusal } from './stage/crop.ts';
 import { beginCrop } from './stage/crop-session.ts';
 import { usePickedLines } from '../state/started.ts';
@@ -544,6 +544,7 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
         </ChromeMenuItem>
       </ChromeMenu>
       <LinkButton node={single} />
+      <MoreFormattingMenu editing={editing} />
       </FoldGroup>
       <FoldDivider />
       <FoldGroup>
@@ -570,7 +571,7 @@ function Strip({ nodes, fold }: { nodes: SlideNode[]; fold: StripFold }): ReactN
           </ChromeMenuItem>
         ))}
       </ChromeMenu>
-      {nodes.length > 1 ? <AlignItems nodes={nodes} /> : null}
+      <AlignItems nodes={nodes} />
       {single && (single.kind === 'text' || single.kind === 'list') ? (
         <ChromeMenu
           tip={{ label: uiText('List') }}
@@ -709,13 +710,83 @@ function TableStrip({ table, path, fold }: { table: TableNode; path: NodePath; f
   );
 }
 
-/** Aligning the selected elements to each other (⌥A/H/D/W/V/S). */
+/** Extra inline formatting commands: Highlight, Superscript, Subscript, and Clear formatting. */
+function MoreFormattingMenu({ editing }: { editing: boolean }): ReactNode {
+  const applyHighlight = (): void => {
+    if (!editing || !onSelectedText()) {
+      toast.add({ title: uiText('Select some text first.') });
+      return;
+    }
+    formatEditor('hiliteColor', '#fff3a3');
+    refocusEditor();
+  };
+  const applyScript = (kind: 'sup' | 'sub'): void => {
+    if (editing && activeEditor()) {
+      if (editorSelectionCollapsed()) {
+        toast.add({ title: uiText('Select some text first.') });
+        return;
+      }
+      formatEditor(kind === 'sup' ? 'superscript' : 'subscript');
+      refocusEditor();
+      return;
+    }
+    updateSelection(kind === 'sup' ? uiText('Superscript') : uiText('Subscript'), (node) =>
+      toggleNodeMark(node, kind),
+    );
+  };
+  const clearFormatting = (): void => {
+    if (editing && activeEditor()) {
+      if (editorSelectionCollapsed()) {
+        toast.add({ title: uiText('Select some text first.') });
+        return;
+      }
+      formatEditor('removeFormat');
+      refocusEditor();
+      return;
+    }
+    patchSelectionStyle(uiText('Clear formatting'), {
+      'font-weight': undefined,
+      'font-style': undefined,
+      'text-decoration': undefined,
+      'text-transform': undefined,
+      background: undefined,
+    });
+  };
+  return (
+    <ChromeMenu
+      tip={{ label: uiText('More formatting') }}
+      trigger={
+        <ChromeButton square aria-label={uiText('More formatting')}>
+          <Highlighter {...ICON} />
+        </ChromeButton>
+      }
+    >
+      <ChromeMenuItem icon={<Highlighter className="size-4" />} onSelect={applyHighlight}>
+        {uiText('Highlight')}
+      </ChromeMenuItem>
+      <ChromeMenuItem icon={<Superscript className="size-4" />} onSelect={() => applyScript('sup')}>
+        {uiText('Superscript')}
+      </ChromeMenuItem>
+      <ChromeMenuItem icon={<Subscript className="size-4" />} onSelect={() => applyScript('sub')}>
+        {uiText('Subscript')}
+      </ChromeMenuItem>
+      <ChromeMenuSeparator />
+      <ChromeMenuItem icon={<Eraser className="size-4" />} onSelect={clearFormatting}>
+        {uiText('Clear formatting')}
+      </ChromeMenuItem>
+    </ChromeMenu>
+  );
+}
+
+/** Aligning selected element(s) to the slide (single) or to each other (multiple). */
 function AlignItems({ nodes }: { nodes: SlideNode[] }): ReactNode {
+  const toSlide = nodes.length === 1;
+  const label = toSlide ? uiText('Align to slide') : uiText('Align items');
   const refused = alignRefusal(nodes) ?? selectionLockRefusal();
   if (refused) {
     return (
-      <Tip label={uiFormat`Align items. ${refused}`}>
-        <ChromeButton square aria-label={uiText('Align items')} disabled>
+      <Tip label={toSlide ? uiFormat`Align to slide. ${refused}` : uiFormat`Align items. ${refused}`}>
+        <ChromeButton square aria-label={label} disabled>
           <AlignStartVertical {...ICON} />
         </ChromeButton>
       </Tip>
@@ -723,9 +794,9 @@ function AlignItems({ nodes }: { nodes: SlideNode[] }): ReactNode {
   }
   return (
     <ChromeMenu
-      tip={{ label: uiText('Align items') }}
+      tip={{ label }}
       trigger={
-        <ChromeButton aria-label={uiText('Align items')} className="gap-0 pl-1.5 pr-0.5">
+        <ChromeButton aria-label={label} className="gap-0 pl-1.5 pr-0.5">
           <AlignStartVertical {...ICON} />
           <ChevronDown className="size-3.5 text-chrome-muted" strokeWidth={1.5} />
         </ChromeButton>

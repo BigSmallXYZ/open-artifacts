@@ -18,6 +18,7 @@ import {
   copySlideLink,
   deleteSlides,
   duplicateSlides,
+  moveSlidesToEdge,
   nudgeSlides,
   setCoverSlide,
   setSlidesHidden,
@@ -88,6 +89,12 @@ export function SlideMenuItems({ ids }: { ids: readonly string[] }): ReactNode {
           </MenuItem>
           <MenuItem icon={<ArrowDown className="size-4" />} onSelect={() => nudgeSlides(1, ids)}>
             {uiText('Move down')}
+          </MenuItem>
+          <MenuItem onSelect={() => moveSlidesToEdge('start', ids)}>
+            {uiText('Move to beginning')}
+          </MenuItem>
+          <MenuItem onSelect={() => moveSlidesToEdge('end', ids)}>
+            {uiText('Move to end')}
           </MenuItem>
         </>
       ) : null}

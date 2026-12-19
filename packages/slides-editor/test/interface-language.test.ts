@@ -3,7 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'node:test';
 import * as ts from 'typescript';
-import { dictionaryFor, formatLabel, languages, matchLanguage } from '@openartifactsai/ui/language';
+import { dictionaryFor, formatLabel, matchLanguage } from '@openartifactsai/ui/language';
+import { SLIDES_LANGUAGES } from '../src/i18n/locale.ts';
 import { SHRINK_WORDS } from '@openartifactsai/editor-kit/video-shrink';
 import { ANNOTATE_WORDS } from '@openartifactsai/editor-kit';
 import { LAYOUT_NAMES, SHAPE_LABELS, TEXT_STYLE_NAMES } from '@openartifactsai/slides-core';
@@ -55,9 +56,9 @@ export function interfaceLabels(): Set<string> {
 it('ships each interface label and every numbered field in all supported languages', () => {
   const expected = [...interfaceLabels()].sort();
   const folder = join(here, 'public/locales');
-  assert.deepEqual(readdirSync(folder).sort(), languages.map(lang => lang + '.json').sort());
+  assert.deepEqual(readdirSync(folder).sort(), SLIDES_LANGUAGES.map(lang => lang + '.json').sort());
   const fields = (s: string) => (s.match(/\{(?:\d+|agent)\}/g) ?? []).sort();
-  for (const lang of languages) {
+  for (const lang of SLIDES_LANGUAGES) {
     const labels: Record<string, string> = JSON.parse(readFileSync(join(folder, lang + '.json'), 'utf8'));
     assert.deepEqual(Object.keys(labels).sort(), expected, lang);
     for (const key of expected) {
@@ -78,9 +79,9 @@ it('keeps user text literal in localized labels and falls back for missing messa
 it('loads local slides dictionaries by script, never by arbitrary path', () => {
   for (const [requested, local] of [
     ['zh-CN', 'zh-Hans'], ['zh-HK', 'zh-Hant'], ['zh-TW', 'zh-Hant'], ['fr-CA', 'fr-FR'],
-    ['pt', 'pt-BR'], ['es-MX', 'es-419'], ['es-ES', 'es-ES'], ['ko', 'ko-KR'],
+    ['pt', 'pt-BR'], ['es-MX', 'es-419'], ['es-ES', 'es-ES'], ['ko', 'ko-KR'], ['yo-NG', 'yo'],
     ['en-US', undefined], ['zh-Latn', undefined], ['../fr-FR', undefined],
-  ] as const) assert.equal(matchLanguage(requested), local, requested);
+  ] as const) assert.equal(matchLanguage(requested, SLIDES_LANGUAGES), local, requested);
 });
 
 it('chooses the host, query, or frame in order and recovers from a stalled host', async () => {

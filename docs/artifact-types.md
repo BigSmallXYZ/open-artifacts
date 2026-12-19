@@ -11,7 +11,7 @@ rename leaves the HTML intact. Editing the page's `<title>` gives it a new name.
 
 | Type ID | Guide | Best for | Storage & folder marker | Imports | Exports | Uses Design System |
 | --- | --- | --- | --- | --- | --- | --- |
-| `slides` | [Slides](types/slides.md) | Presentations, pitch decks, talks, review decks | Project files (`project/deck.json`) | Images, video, fonts; a slide deck shared on claude.ai, from its link | PDF, PPTX, HTML, PNG from **Download** | Yes |
+| `slides` | [Slides](types/slides.md) | Presentations, pitch decks, talks, review decks | Project files (`project/deck.json`) | PowerPoint (`.pptx`), PDF, images, video, audio, fonts; a slide deck shared on claude.ai, from its link | PDF, PPTX, HTML (with slide range), PNG from **Download** | Yes |
 | `design` | [Design](types/design.md) | UI screens, landing pages, app mockups, clickable prototypes, posters, print pieces | Project files (`project/canvas.json`) | Images, video, fonts, CSS/JS; a design canvas shared on claude.ai, from its link | PNG, JPEG, PDF, HTML (+ Figma capture, Entire project (.zip), split into numbered zips when large) | Yes |
 | `design-system` | [Design System](types/design-system.md) | Searchable brand books, theme tokens, typography, static and live component previews, grouped assets | Project files (`project/design-system.json`) | Codebases, design files, brand assets, supported public design-system links | Install in other types (`tokens.css`, `manifest.json`, `api/`) or download the folder as ZIP | — (is the source) |
 | `whiteboard` | [Whiteboard](types/whiteboard.md) | Brainstorms, retros, flowcharts, architecture diagrams, mind maps, workshops | Live doc store (`db/board/meta.json`) | Images, SVGs, embeds | PNG, animated GIF and MP4 video of flowing arrows (+ `.zip` archive) | No |
@@ -171,7 +171,7 @@ An export an agent makes (`export`, a snapshot) is not a page's: it goes where t
 
 ## Detailed guides by type
 
-- [Slides](types/slides.md) — 16:9 / 4:3 decks, speaker notes, builds, presenter mode, following other viewers, polygon clips on panels and photos, PDF/PPTX export
+- [Slides](types/slides.md) — Flexible-ratio decks, native editable charts, structured diagrams, Animate & Layers tabs, rulers/guides, rich speaker notes, PowerPoint/PDF import, presenter mode, polygon clips, PDF/PPTX/HTML export
 - [Design](types/design.md) — Group live artboards, find and replace names and text across pages, preview videos, search prototype screens and export for screen or print.
 - [Design System](types/design-system.md) — Brand book, multi-theme tokens with contrast checks, live component previews, asset groups
 - [Whiteboard](types/whiteboard.md) — Shared infinite board with stickies, shapes, arrows, ink, tables, live embeds and cursors. Use **List** on the floating toolbar to add or remove bullets and numbering. Draw with a crayon, chisel marker or watercolor brush using pressure and tilt, mark up a single layer, change fills and hide or clear edits. Each tab remembers its open page and view on reload.

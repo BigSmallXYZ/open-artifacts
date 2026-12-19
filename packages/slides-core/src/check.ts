@@ -84,6 +84,19 @@ export function checkSlidesProject(files: ReadonlyMap<string, string>, options: 
     }
     for (const face of Object.values(index.faces)) {
       if (face.src !== undefined && options.exists && !options.exists(face.src)) add(DECK_FILE, 'warning', `face "${face.family}" src ${face.src} does not exist`);
+      if (face.files && options.exists) {
+        for (const file of face.files) {
+          if (!options.exists(file.src)) add(DECK_FILE, 'warning', `face "${face.family}" file ${file.src} does not exist`);
+        }
+      }
+    }
+    if (index.layouts && options.exists) {
+      for (const layout of index.layouts) {
+        const ref = layout.file ?? `project/layouts/${layout.id}.html`;
+        if (!files.has(ref.replace(/^project\//, '')) && !options.exists(ref)) {
+          add(DECK_FILE, 'warning', `layout "${layout.id}" file ${ref} does not exist`);
+        }
+      }
     }
   }
 

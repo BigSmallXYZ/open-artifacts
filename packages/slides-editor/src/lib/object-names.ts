@@ -8,7 +8,7 @@ import { uiFormat, uiText } from '../i18n/locale.ts';
 import { contextKind, isDecorative, isUndescribed, nodeText, SHAPE_LABELS, truncate, VIDEO_PROVIDER_LABELS, type SlideNode } from '@openartifactsai/slides-core';
 
 /** The kinds an object is named by. */
-export type ObjectKind = 'heading' | 'text' | 'video' | 'image' | 'icon' | 'shape' | 'web embed' | 'table' | 'group' | 'layered group' | 'spacer';
+export type ObjectKind = 'heading' | 'text' | 'video' | 'image' | 'icon' | 'shape' | 'chart' | 'web embed' | 'table' | 'group' | 'layered group' | 'spacer';
 
 const KIND_NAMES: Record<ObjectKind, string> = {
   heading: uiText('Heading'),
@@ -17,6 +17,7 @@ const KIND_NAMES: Record<ObjectKind, string> = {
   image: uiText('Image'),
   icon: 'Icon',
   shape: uiText('Shape'),
+  chart: uiText('Chart'),
   'web embed': uiText('Web embed'),
   table: uiText('Table'),
   group: uiText('Group'),
@@ -48,6 +49,8 @@ export function objectKind(node: SlideNode): ObjectKind {
     case 'connector':
     case 'rule':
       return 'shape';
+    case 'chart':
+      return 'chart';
     case 'embed':
       return 'web embed';
     case 'table':
@@ -112,8 +115,10 @@ export function objectContent(node: SlideNode): string {
       return uiText('Connector');
     case 'rule':
       return uiText('Line');
+    case 'chart':
+      return node.chart.title ? quote(squash(node.chart.title)) : uiText('Chart');
     case 'embed':
-      return uiText('Interactive content');
+      return node.scene ? uiText('Code frame') : uiText('Interactive content');
     case 'table': {
       const columns = Math.max(0, ...node.rows.map((row) => row.cells.length));
       const rows = node.rows.length === 1 ? uiText('1 row') : uiFormat`${node.rows.length} rows`;

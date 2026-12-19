@@ -16,6 +16,7 @@ import { startDeckHeading, startDeckLine } from '../lib/empty-deck.ts';
 import { START_LAYOUTS } from '../lib/start-layouts.ts';
 import { useStarted } from '../state/started.ts';
 import { LayoutPreview } from './Dialogs.tsx';
+import { ImportPanel } from '../import/ImportPanel.tsx';
 
 interface StartCard {
   key: string;
@@ -122,6 +123,7 @@ export function StartDeck({ agent }: { agent: string | null }): ReactNode {
             </button>
           ))}
         </div>
+        <ImportPanel />
       </div>
     </div>
   );

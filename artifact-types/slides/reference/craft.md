@@ -93,7 +93,9 @@ fits at 20px, there is too much text.
 ## Speaker notes (`<aside>`)
 
 Add speaker notes only when asked. Then the deck becomes visual-first and the notes carry the script:
-write them as what the presenter will actually say, in full, conversationally, not as bullets. One
+write them as what the presenter will actually say, in full, conversationally, not as bullets. Facilitator
+or cue-sheet notes meant to be scanned at a glance are the exception—short bold cues and concise bullets work well
+there (`**bold**`, `*italic*`, and bulleted/numbered lists all render in the notes pane). One
 `<aside>` per slide, always the section's last child.
 
 Because the notes carry the story, take text off the slides: large figures, quotes, full-bleed

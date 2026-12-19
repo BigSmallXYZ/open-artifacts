@@ -14,10 +14,12 @@ import {
   LIMITS,
   VIDEO_PROVIDER_LABELS,
   canBeDecorative,
+  canFlipPicture,
   connectorBend,
   formatBorder,
   hasHeaderRow,
   isDecorative,
+  isSoundFile,
   isUndescribed,
   parseBorder,
   resizeTable,
@@ -31,11 +33,13 @@ import {
   updateNodeAt,
   videoKeepsStart,
   withDecorative,
+  withImageFlip,
   withTypedAlt,
   type ConnectorNode,
   type Corner,
   type HeadKind,
   type IconName,
+  type ImageFlip,
   type ImageNode,
   type SvgNode,
   type NodePath,
@@ -159,6 +163,7 @@ function mediaName(node: ImageNode): string {
 /* -------------------------------------------------------------------------- */
 
 const SVG_FIT_REASON = uiText("A selected SVG image can't be cropped to fill its frame.");
+const SVG_STRETCH_REASON = uiText('A selected SVG image can\u2019t be stretched.');
 
 /** An image or video frame: its source, cover, fit, playback and alt text. */
 export function ImageSection({ target }: { target: Target }): ReactNode {
@@ -177,11 +182,20 @@ export function ImageSection({ target }: { target: Target }): ReactNode {
   const node = images[0]!;
   const path = target.paths[0]!;
   const video = single ? node.video : undefined;
+  const isSound = Boolean(video?.src && isSoundFile(video.src));
   const empty = !images.some(hasMedia);
   const isSvg = images.some((n) => /\.svg($|\?)/i.test(n.src ?? ''));
   const noCrop = single ? cropRefusal(target.slide, path) : null;
-  const fits = images.map((n) => (n.style['object-fit'] === 'contain' ? 'contain' : 'cover'));
+  const fits = images.map((n) => {
+    const f = n.style['object-fit'];
+    return f === 'contain' ? 'contain' : f === 'fill' ? 'fill' : 'cover';
+  });
   const fit = fits.every((f) => f === fits[0]) ? fits[0]! : null;
+  const canFlip = images.every(canFlipPicture);
+  const flips = images.map((n) => n.flip ?? 'none');
+  const flipValue: 'none' | ImageFlip | null = flips.every((f) => f === flips[0]) ? flips[0]! : null;
+  const hasShadow = single && !video && node.contactShadow !== undefined;
+  const hasReflection = single && !video && node.reflection !== undefined;
 
   const onPress = (): void => {
     if (video?.link) useUi.getState().open('videoLink');
@@ -192,11 +206,11 @@ export function ImageSection({ target }: { target: Target }): ReactNode {
 
   return (
     <Section
-      title={video ? uiText('Video') : uiText('Image')}
+      title={isSound ? uiText('Sound') : video ? uiText('Video') : uiText('Image')}
       actions={download ? <IconButton data-download label={downloadWords(download.kind)} icon={<Download />} onClick={() => void downloadMedia(download)} /> : undefined}
     >
       <MediaSourceRow
-        label={video ? uiText('Video') : uiText('Image')}
+        label={isSound ? uiText('Sound') : video ? uiText('Video') : uiText('Image')}
         text={!single ? uiText('Mixed') : empty ? uiText('Add image') : mediaName(node)}
         thumb={video || !node.src ? undefined : resolveSrc(node.src)}
         empty={empty}
@@ -206,26 +220,81 @@ export function ImageSection({ target }: { target: Target }): ReactNode {
         removeLabel={video ? uiText('Remove video') : uiText('Remove image')}
         onRemove={() => updateImages(video ? uiText('Remove video') : uiText('Remove image'), clearMedia)}
       />
-      {video ? <CoverRow node={node} path={path} video={video} /> : null}
-      {(video?.link && !node.src) || targetLocked(target) ? null : (
+      {video && !isSound ? <CoverRow node={node} path={path} video={video} /> : null}
+      {(video?.link && !node.src) || isSound || targetLocked(target) ? null : (
         <Row label={uiText('Fit')}>
-          <Segmented<'cover' | 'contain'>
+          <Segmented<'cover' | 'contain' | 'fill'>
             aria-label={uiText('Image fit')}
             value={fit}
             options={[
               { value: 'cover', label: uiText('Cover'), ...(isSvg ? { disabled: true, reason: SVG_FIT_REASON } : {}) },
               { value: 'contain', label: uiText('Contain') },
+              { value: 'fill', label: uiText('Stretch'), ...(isSvg ? { disabled: true, reason: SVG_STRETCH_REASON } : {}) },
             ]}
-            onChange={(value) => updateImages(uiText('Image fit'), (n) => (value === 'cover' && /\.svg($|\?)/i.test(n.src ?? '') ? n : setImageFit(value === 'contain' ? setImageCrop(n, undefined) : n, value)))}
+            onChange={(value) =>
+              updateImages(uiText('Image fit'), (n) => {
+                if ((value === 'cover' || value === 'fill') && /\.svg($|\?)/i.test(n.src ?? '')) return n;
+                return setImageFit(value === 'contain' ? setImageCrop(n, undefined) : n, value);
+              })
+            }
           />
         </Row>
       )}
-      {single && !targetLocked(target) ? (
+      {canFlip && !targetLocked(target) ? (
+        <Row label={uiText('Flip')}>
+          <Segmented<'none' | ImageFlip>
+            aria-label={uiText('Flip')}
+            value={flipValue}
+            options={[
+              { value: 'none', label: uiText('None') },
+              { value: 'x', label: uiText('Horizontal') },
+              { value: 'y', label: uiText('Vertical') },
+              { value: 'xy', label: uiText('Both') },
+            ]}
+            onChange={(next) =>
+              updateImages(uiText('Flip'), (n) => withImageFlip(n, next === 'none' ? undefined : next))
+            }
+          />
+        </Row>
+      ) : null}
+      {single && !isSound && !targetLocked(target) ? (
         <Row label={uiText('Crop')}>
           <IconButton label={uiText('Crop picture')} icon={<Crop />} disabled={!!noCrop} reason={noCrop ?? undefined} onClick={() => beginCrop(path)} />
         </Row>
       ) : null}
-      {video ? <PlaybackRows path={path} video={video} /> : null}
+      {single && !video && !empty && !targetLocked(target) ? (
+        <>
+          <Row label={uiText('Contact shadow')}>
+            <SwitchInput
+              aria-label={hasShadow ? uiText('Remove contact shadow') : uiText('Contact shadow')}
+              checked={hasShadow}
+              onChange={(on) =>
+                updateImage(path, on ? uiText('Contact shadow') : uiText('Remove contact shadow'), (n) => {
+                  const copy = { ...n };
+                  if (on) copy.contactShadow = 45;
+                  else delete copy.contactShadow;
+                  return copy;
+                })
+              }
+            />
+          </Row>
+          <Row label={uiText('Reflection')}>
+            <SwitchInput
+              aria-label={hasReflection ? uiText('Remove reflection') : uiText('Reflection')}
+              checked={hasReflection}
+              onChange={(on) =>
+                updateImage(path, on ? uiText('Reflection') : uiText('Remove reflection'), (n) => {
+                  const copy = { ...n };
+                  if (on) copy.reflection = 35;
+                  else delete copy.reflection;
+                  return copy;
+                })
+              }
+            />
+          </Row>
+        </>
+      ) : null}
+      {video ? <PlaybackRows path={path} video={video} isSound={isSound} /> : null}
       <AltTextRows node={node} path={path} single={single} />
     </Section>
   );
@@ -304,12 +373,20 @@ function CoverRow({ node, path, video }: { node: ImageNode; path: NodePath; vide
 }
 
 /** How a clip plays while presenting. */
-function PlaybackRows({ path, video }: { path: NodePath; video: VideoSpec }): ReactNode {
+function PlaybackRows({ path, video, isSound }: { path: NodePath; video: VideoSpec; isSound: boolean }): ReactNode {
   const set = (label: string, patch: Partial<VideoSpec>, coalesce?: string): void => updateImage(path, label, (n) => setVideo(n, patch), coalesce);
   const onClick = Boolean(video.startOnClick);
+  const trimmed = Boolean(video.trim);
   return (
     <>
-      <Row label={uiText('Autoplay')} tip={uiText('Automatically starts the video when it appears in a presentation.')}>
+      <Row
+        label={uiText('Autoplay')}
+        tip={
+          isSound
+            ? uiText('Automatically starts the sound when its slide appears in a presentation.')
+            : uiText('Automatically starts the video when it appears in a presentation.')
+        }
+      >
         <SwitchInput aria-label={uiText('Autoplay')} checked={!onClick} onChange={(on) => set(uiText('Video autoplay'), on ? { startOnClick: undefined } : { startOnClick: true, delay: undefined })} />
       </Row>
       <Row label={uiText('Delay')}>
@@ -330,9 +407,53 @@ function PlaybackRows({ path, video }: { path: NodePath; video: VideoSpec }): Re
           <Row label={uiText('Loop')}>
             <SwitchInput aria-label={uiText('Loop')} checked={video.loop !== false} onChange={(on) => set(uiText('Video loop'), { loop: on ? undefined : false })} />
           </Row>
-          <Row label={uiText('Sound')}>
-            <SwitchInput aria-label={uiText('Sound')} checked={Boolean(video.sound)} onChange={(on) => set(uiText('Video sound'), { sound: on || undefined })} />
+          {!isSound ? (
+            <Row label={uiText('Sound')}>
+              <SwitchInput aria-label={uiText('Sound')} checked={Boolean(video.sound)} onChange={(on) => set(uiText('Video sound'), { sound: on || undefined })} />
+            </Row>
+          ) : (
+            <Row label={uiText('Hide icon')}>
+              <SwitchInput aria-label={uiText('Hide icon')} checked={Boolean(video.hidden)} onChange={(on) => set(uiText('Hide icon'), { hidden: on ? true : undefined })} />
+            </Row>
+          )}
+          <Row label={uiText('Trim')}>
+            <SelectInput<'full' | 'trimmed'>
+              aria-label={uiText('Trim')}
+              value={trimmed ? 'trimmed' : 'full'}
+              options={[
+                { value: 'full', label: isSound ? uiText('Whole sound') : uiText('Whole video') },
+                { value: 'trimmed', label: uiText('Trimmed') },
+              ]}
+              onChange={(mode) =>
+                set(uiText('Trim'), mode === 'full' ? { trim: undefined } : { trim: video.trim ?? { from: 0, to: 10 } })
+              }
+            />
           </Row>
+          {trimmed && video.trim ? (
+            <Row label={uiText('Start')}>
+              <NumberInput
+                aria-label={uiText('From')}
+                label={uiText('From')}
+                value={video.trim.from}
+                min={0}
+                max={86400}
+                step={0.5}
+                unit="s"
+                onCommit={(v) => set(uiText('Trim'), { trim: { ...video.trim!, from: v ?? 0 } })}
+              />
+              <NumberInput
+                aria-label={uiText('To')}
+                label={uiText('To')}
+                value={video.trim.to ?? null}
+                placeholder={uiText('End')}
+                min={0}
+                max={86400}
+                step={0.5}
+                unit="s"
+                onCommit={(v) => set(uiText('Trim'), { trim: { from: video.trim!.from, ...(v !== null ? { to: v } : {}) } })}
+              />
+            </Row>
+          ) : null}
         </>
       ) : null}
       {video.link && videoKeepsStart(video.link.provider) ? (
@@ -459,6 +580,8 @@ const HEAD_OPTIONS: { value: HeadKind; label: string }[] = [
   { value: 'none', label: uiText('None') },
   { value: 'open', label: uiText('Open') },
   { value: 'filled', label: uiText('Filled') },
+  { value: 'dot', label: uiText('Dot') },
+  { value: 'diamond', label: uiText('Diamond') },
 ];
 
 const ROUTE_OPTIONS: { value: Route; label: string }[] = [
@@ -529,10 +652,10 @@ export function ConnectorSection({ target }: { target: Target }): ReactNode {
           </Row>
         ) : null}
         <Row label={uiText('Start')}>
-          <Segmented<HeadKind> aria-label={uiText('Start')} value={sharedField(nodes, 'headStart', 'none')} options={HEAD_OPTIONS} onChange={(head) => setConnector(uiText('Arrowhead'), { headStart: head })} />
+          <SelectInput<HeadKind> aria-label={uiText('Start')} value={sharedField(nodes, 'headStart', 'none')} placeholder={uiText('Mixed')} options={HEAD_OPTIONS} onChange={(head) => setConnector(uiText('Arrowhead'), { headStart: head })} />
         </Row>
         <Row label={uiText('End')}>
-          <Segmented<HeadKind> aria-label={uiText('End')} value={sharedField(nodes, 'headEnd', 'none')} options={HEAD_OPTIONS} onChange={(head) => setConnector(uiText('Arrowhead'), { headEnd: head })} />
+          <SelectInput<HeadKind> aria-label={uiText('End')} value={sharedField(nodes, 'headEnd', 'none')} placeholder={uiText('Mixed')} options={HEAD_OPTIONS} onChange={(head) => setConnector(uiText('Arrowhead'), { headEnd: head })} />
         </Row>
         <Row label={uiText('Route')}>
           <SelectInput<Route> aria-label={uiText('Route')} value={sharedField(nodes, 'route', 'straight')} placeholder={uiText('Mixed')} options={ROUTE_OPTIONS} onChange={(route) => setConnector(uiText('Connector route'), { route })} />

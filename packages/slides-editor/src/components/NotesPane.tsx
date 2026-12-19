@@ -7,11 +7,12 @@
 
 import { uiText } from '../i18n/locale.ts';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { LIMITS, setNotes } from '@openartifactsai/slides-core';
+import { Bold, Italic, List, ListOrdered } from 'lucide-react';
+import { LIMITS, parseNoteLines, setNotes, slideTitle } from '@openartifactsai/slides-core';
 import { isComposingKey, toast } from '@openartifactsai/ui';
-import { slideTitle } from '@openartifactsai/slides-core';
 import { notesCutWords, notesFieldName } from '../lib/notes-size.ts';
 import { useDeck } from '../state/deck.ts';
+import { useView } from '../state/view.ts';
 import { changeSlide, editableEntry } from '../services/commands.ts';
 import { useFind } from '../services/find.ts';
 
@@ -39,6 +40,43 @@ function NoteHighlights({ id, text, className }: { id: string; text: string; cla
   return (
     <div aria-hidden="true" className={className} style={{ position: 'absolute', inset: 0, color: 'transparent', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', pointerEvents: 'none' }}>
       {parts}{text.slice(last)}
+    </div>
+  );
+}
+
+/** Renders formatted speaker notes (bold, italic, nested lists) from `<aside>` text. */
+export function RichNotesView({ notes, className }: { notes: string; className?: string }): ReactNode {
+  const lines = parseNoteLines(notes);
+  if (!notes.trim()) {
+    return (
+      <p className={className ?? 'px-4 py-2 text-[13px] leading-relaxed text-fg-subtle'}>
+        {uiText('No speaker notes on this slide.')}
+      </p>
+    );
+  }
+  return (
+    <div data-rich-notes="" className={className ?? 'h-full w-full overflow-y-auto px-4 py-2 text-[13px] leading-relaxed text-fg'}>
+      {lines.map((line, i) => {
+        const content = line.runs.map((run, j) => {
+          let el: ReactNode = run.text;
+          if (run.italic) el = <em>{el}</em>;
+          if (run.bold) el = <strong>{el}</strong>;
+          return <span key={j}>{el}</span>;
+        });
+        if (line.list) {
+          return (
+            <div key={i} className="flex items-baseline gap-1.5" style={{ paddingLeft: `${line.level * 16}px` }}>
+              <span className="shrink-0 select-none text-fg-muted">{line.mark}</span>
+              <span className="min-w-0 flex-1">{content.length ? content : '\u00a0'}</span>
+            </div>
+          );
+        }
+        return (
+          <p key={i} className="m-0 min-h-[1.2em]">
+            {content.length ? content : '\u00a0'}
+          </p>
+        );
+      })}
     </div>
   );
 }
@@ -100,6 +138,10 @@ export function NotesEditor({ slideId, className, autoFocus, autoGrow = false, l
     return () => observer.disconnect();
   }, [autoGrow, draft]);
 
+  const findOpen = useView((s) => s.findOpen);
+  const [focused, setFocused] = useState(false);
+  const hasFormatting = /(\*\*[^*]+\*\*|\*[^*]+\*|<b>|<i>|^\s*(?:[-\u2022*]|\d{1,3}\.) )/m.test(draft);
+
   const input = (
     <textarea
       ref={ref}
@@ -112,9 +154,11 @@ export function NotesEditor({ slideId, className, autoFocus, autoGrow = false, l
       placeholder={editable ? uiText('Speaker notes. Never shown on the slide.') : uiText('No speaker notes on this slide.')}
       className={className ?? 'h-full w-full resize-none bg-transparent px-4 py-2 text-[13px] leading-relaxed text-fg outline-none placeholder:text-fg-subtle'}
       onFocus={() => {
+        setFocused(true);
         session.current = performance.now();
       }}
       onBlur={(event) => {
+        setFocused(false);
         if (composing.current) save(event.currentTarget.value);
         composing.current = false;
         setDraft(useDeck.getState().slides[slideId]?.slide.notes ?? '');
@@ -139,11 +183,119 @@ export function NotesEditor({ slideId, className, autoFocus, autoGrow = false, l
       }}
     />
   );
-  if (!autoGrow) return input;
+  const wrapSelection = (marker: '**' | '*'): void => {
+    const el = ref.current;
+    if (!el || !editable) return;
+    const start = el.selectionStart ?? draft.length;
+    const end = el.selectionEnd ?? start;
+    const selected = draft.slice(start, end);
+    const wrapped = `${marker}${selected}${marker}`;
+    const next = draft.slice(0, start) + wrapped + draft.slice(end);
+    save(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + marker.length, end + marker.length);
+    });
+  };
+
+  const toggleLinePrefix = (kind: 'bullet' | 'number'): void => {
+    const el = ref.current;
+    if (!el || !editable) return;
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? start;
+    const lineStart = draft.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+    const lineEndIdx = draft.indexOf('\n', end);
+    const lineEnd = lineEndIdx === -1 ? draft.length : lineEndIdx;
+    const lines = draft.slice(lineStart, lineEnd).split('\n');
+    const transformed = lines.map((line, i) => {
+      const stripped = line.replace(/^( *)(?:[-\u2022*]|\d{1,3}\.) /, '$1');
+      if (kind === 'bullet') {
+        return /^ *[-\u2022*] /.test(line) ? stripped : `- ${stripped}`;
+      }
+      return /^ *\d{1,3}\. /.test(line) ? stripped : `${i + 1}. ${stripped}`;
+    });
+    const next = draft.slice(0, lineStart) + transformed.join('\n') + draft.slice(lineEnd);
+    save(next);
+    requestAnimationFrame(() => el.focus());
+  };
+
+  const toolbar = editable ? (
+    <div
+      role="toolbar"
+      aria-label={uiText('Speaker notes formatting')}
+      className="flex items-center gap-0.5 px-3 pt-1 text-fg-muted"
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <button
+        type="button"
+        aria-label={uiText('Bold')}
+        title={uiText('Bold')}
+        onClick={() => wrapSelection('**')}
+        className="flex size-6 items-center justify-center rounded hover:bg-chrome-hover hover:text-fg"
+      >
+        <Bold className="size-3.5" />
+      </button>
+      <button
+        type="button"
+        aria-label={uiText('Italic')}
+        title={uiText('Italic')}
+        onClick={() => wrapSelection('*')}
+        className="flex size-6 items-center justify-center rounded hover:bg-chrome-hover hover:text-fg"
+      >
+        <Italic className="size-3.5" />
+      </button>
+      <button
+        type="button"
+        aria-label={uiText('Bulleted list')}
+        title={uiText('Bulleted list')}
+        onClick={() => toggleLinePrefix('bullet')}
+        className="flex size-6 items-center justify-center rounded hover:bg-chrome-hover hover:text-fg"
+      >
+        <List className="size-3.5" />
+      </button>
+      <button
+        type="button"
+        aria-label={uiText('Numbered list')}
+        title={uiText('Numbered list')}
+        onClick={() => toggleLinePrefix('number')}
+        className="flex size-6 items-center justify-center rounded hover:bg-chrome-hover hover:text-fg"
+      >
+        <ListOrdered className="size-3.5" />
+      </button>
+    </div>
+  ) : null;
+
+  const formattedOverlay =
+    hasFormatting && !focused && !findOpen ? (
+      <div
+        onClick={() => {
+          if (editable) ref.current?.focus();
+        }}
+        className={editable ? 'absolute inset-0 z-10 cursor-text bg-surface' : 'absolute inset-0 z-10 bg-surface'}
+      >
+        <RichNotesView notes={draft} className={className ?? 'h-full w-full overflow-y-auto px-4 py-2 text-[13px] leading-relaxed text-fg'} />
+      </div>
+    ) : null;
+
+  if (!autoGrow) {
+    return (
+      <div className="flex h-full flex-col">
+        {toolbar}
+        <div className="relative min-h-0 flex-1">
+          {input}
+          {formattedOverlay}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="relative">
-      <NoteHighlights id={slideId} text={draft} className={className} />
-      {input}
+    <div className="flex flex-col">
+      {toolbar}
+      <div className="relative">
+        <NoteHighlights id={slideId} text={draft} className={className} />
+        {input}
+        {formattedOverlay}
+      </div>
     </div>
   );
 }

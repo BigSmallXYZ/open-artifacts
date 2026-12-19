@@ -16,6 +16,7 @@
  */
 
 import { readCard } from './cards.ts';
+import { CHART_OPTION_PARSERS, readChartElement } from './charts/model.ts';
 import { parseHtml, VOID_ELEMENTS, type HtmlElement, type HtmlNode } from '@openartifactsai/dc/html';
 import {
   isCssProperty,
@@ -31,8 +32,14 @@ import {
 } from './css/properties.ts';
 import { composite, contrastRatio, parseColor, toRgba, type Rgba } from './css/color.ts';
 import { parseBackground } from './css/values.ts';
+import { isDiagramKind } from './diagram/diagram.ts';
 import { isIconName } from './icons.ts';
+import { safeKeptMarkup } from './kept-markup.ts';
+import { parseLineLooks, parseLineSpaces, parseTextColumns, parseTextTabs } from './line-looks.ts';
+import { isSoundFile, parseClipTrim, parsePictureStrength, parseVideoAfter } from './media-options.ts';
+import { normalizeShapeOutline, parseConnectorTurn, parseHeadSize, parseShapeShades, parseStrokeDash, parseTextInset } from './shape-geometry.ts';
 import { svgMarkupProblem } from './svg-guard.ts';
+import { isSafeObjectHref, parseSlideAdvance, parseStyledTransition, parseTiming } from './timing.ts';
 import { BLOB_PATTERN, ID_PATTERN, LIMITS, LIST_LEVELS, SLIDE_HEIGHT, SLIDE_WIDTH, SOURCE_MARK, TEXT_DEFAULTS } from './limits.ts';
 import {
   BUILD_EFFECTS,
@@ -50,6 +57,7 @@ import {
   type BoxNode,
   type BuildEffect,
   type BuildSpec,
+  type ChartNode,
   type ConnectorNode,
   type Coord,
   type Corner,
@@ -57,6 +65,7 @@ import {
   type EmbedNode,
   type HeadKind,
   type IconNode,
+  type ImageFlip,
   type ImageNode,
   type ItemMargin,
   type ListNode,
@@ -134,14 +143,14 @@ export interface CompileResult {
 /** Tags allowed as flow / pinned elements. */
 const BLOCK_TAGS = new Set([
   'h1', 'h2', 'h3', 'p', 'ul', 'ol', 'div', 'img', 'video', 'table', 'svg', 'hr',
-  'x-shape', 'x-icon', 'x-connector', 'x-embed',
+  'x-shape', 'x-icon', 'x-connector', 'x-chart', 'x-embed',
 ]);
 
 /** Inline tags inside text. */
-const INLINE_TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 'a', 'span', 'br']);
+const INLINE_TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 'sup', 'sub', 'a', 'span', 'br']);
 
 /** Inline tags healed away (text kept). */
-const SOFT_INLINE_TAGS = new Set(['code', 's', 'del', 'ins', 'mark', 'small', 'sup', 'sub', 'abbr', 'cite', 'q', 'kbd', 'time']);
+const SOFT_INLINE_TAGS = new Set(['code', 's', 'del', 'ins', 'mark', 'small', 'abbr', 'cite', 'q', 'kbd', 'time']);
 
 /** Where a node sits, for the property table and the limits. */
 interface Place {
@@ -278,7 +287,14 @@ class SlideCompiler {
   compile(): Slide {
     const bytes = new TextEncoder().encode(this.source).length;
     if (bytes > LIMITS.slideFileBytes) {
-      this.error(`the file is ${Math.round(bytes / 1024)} KB, over the 1 MB limit for one slide — shorten it or split it into two slides`);
+      this.error(`the file is ${Math.round(bytes / 1024)} KB, over the ${Math.round(LIMITS.slideFileBytes / 1024)} KB limit for one slide \u2014 shorten it or split it into two slides`);
+    }
+    const stripped = this.source
+      .replace(/<svg\b[\s\S]*?<\/svg>/gi, '')
+      .replace(/<x-embed\b[\s\S]*?<\/x-embed>/gi, '');
+    const bodyBytes = new TextEncoder().encode(stripped).length;
+    if (bodyBytes > LIMITS.slideBodyBytes) {
+      this.error(`the slide markup is ${Math.round(bodyBytes / 1024)} KB, over the ${Math.round(LIMITS.slideBodyBytes / 1024)} KB body limit \u2014 shorten it or split it into two slides`);
     }
     const roots = parseHtml(this.source);
     this.checkClosed(roots);
@@ -382,6 +398,26 @@ class SlideCompiler {
           else if (t && t !== 'none') this.warn(`data-transition="${t}" — one of fade, push, magic; dropped`, el);
           break;
         }
+        case 'data-transition-style': {
+          const styled = parseStyledTransition(value ?? undefined);
+          if (styled) slide.transitionStyle = styled;
+          else if ((value ?? '').trim()) this.warn(`data-transition-style="${(value ?? '').slice(0, 40)}" \u2014 unrecognized transition style; dropped`, el);
+          break;
+        }
+        case 'data-advance': {
+          const adv = parseSlideAdvance(value ?? undefined);
+          if (adv) slide.advance = adv;
+          else if ((value ?? '').trim()) this.warn(`data-advance="${(value ?? '').slice(0, 24)}" \u2014 use seconds 0\u20133600; dropped`, el);
+          break;
+        }
+        case 'data-loop':
+          slide.loop = true;
+          break;
+        case 'data-not-shown': {
+          const safe = safeKeptMarkup(value ?? undefined);
+          if (safe) slide.notShown = safe;
+          break;
+        }
         case 'data-locked':
           if (!this.options.source) this.note('<section> data-locked= is ignored: lock the elements on the slide', el);
           break;
@@ -439,8 +475,6 @@ class SlideCompiler {
       this.warn(`speaker notes are over ${LIMITS.notes} characters; cut`);
       slide.notes = slide.notes.slice(0, LIMITS.notes);
     }
-    const pinned = slide.children.filter(isPinned).length;
-    if (pinned > LIMITS.pinnedPerHost) this.error(`${pinned} positioned children in <section> — at most ${LIMITS.pinnedPerHost} per host; split them across position:relative <div>s`, el);
     if (this.elements > LIMITS.elementsHard) this.error(`${this.elements} elements — at most ${LIMITS.elementsHard} on one slide (split it)`, el);
     else if (this.elements > LIMITS.elements) this.warn(`${this.elements} elements — keep a slide to ${LIMITS.elements} (split it)`, el);
     if (this.cells > LIMITS.slideCells) this.error(`${this.cells} table cells — at most ${LIMITS.slideCells} on one slide`, el);
@@ -449,31 +483,79 @@ class SlideCompiler {
     return slide;
   }
 
-  /** Speaker notes: the plain text of `<aside>`, line breaks kept. */
+  /** Speaker notes: `<aside>` supports bold, italic, and nested lists (stored as normalized markdown text). */
   private notes(el: HtmlElement): string {
     const parts: string[] = [];
+    let droppedOther = false;
+    const inlineNotes = (nodes: HtmlNode[]): string => {
+      let out = '';
+      for (const node of nodes) {
+        if (node.type === 'text') out += node.value;
+        else if (node.type === 'element') {
+          if (node.tag === 'br') out += '\n';
+          else if (node.tag === 'b' || node.tag === 'strong') out += `**${inlineNotes(node.children)}**`;
+          else if (node.tag === 'i' || node.tag === 'em') out += `*${inlineNotes(node.children)}*`;
+          else {
+            droppedOther = true;
+            out += inlineNotes(node.children);
+          }
+        }
+      }
+      return out;
+    };
+    const walkList = (listEl: HtmlElement, ordered: boolean, depth: number): void => {
+      let idx = 1;
+      const indent = '  '.repeat(Math.min(depth, 3));
+      for (const child of listEl.children) {
+        if (child.type !== 'element' || child.tag !== 'li') continue;
+        const ownInline = child.children.filter((c) => !(c.type === 'element' && (c.tag === 'ul' || c.tag === 'ol')));
+        const text = inlineNotes(ownInline).replace(/[ \t\r\f]+/g, ' ').trim();
+        if (text) {
+          if (parts.length && !parts[parts.length - 1]!.endsWith('\n')) parts.push('\n');
+          parts.push(`${indent}${ordered ? `${idx++}.` : '-'} ${text}\n`);
+        }
+        for (const sub of child.children) {
+          if (sub.type === 'element' && (sub.tag === 'ul' || sub.tag === 'ol')) {
+            walkList(sub, sub.tag === 'ol', depth + 1);
+          }
+        }
+      }
+    };
     const walk = (nodes: HtmlNode[]): void => {
       for (const node of nodes) {
         if (node.type === 'text') parts.push(node.value);
         else if (node.type === 'element') {
           if (node.tag === 'br') parts.push('\n');
-          else {
-            if (node.tag === 'p' && parts.length) parts.push('\n');
+          else if (node.tag === 'b' || node.tag === 'strong') parts.push(`**${inlineNotes(node.children)}**`);
+          else if (node.tag === 'i' || node.tag === 'em') parts.push(`*${inlineNotes(node.children)}*`);
+          else if (node.tag === 'ul' || node.tag === 'ol') walkList(node, node.tag === 'ol', 0);
+          else if (node.tag === 'p') {
+            if (parts.length) parts.push('\n');
+            parts.push(inlineNotes(node.children));
+          } else {
+            droppedOther = true;
             walk(node.children);
           }
         }
       }
     };
     walk(el.children);
-    const hasMarkup = el.children.some((n) => n.type === 'element' && n.tag !== 'br' && n.tag !== 'p');
-    if (hasMarkup) this.note('<aside> holds plain text; markup inside it was dropped', el);
-    return parts
-      .join('')
-      .split('\n')
-      .map((line) => line.replace(/[ \t\r\f]+/g, ' ').trim())
+    if (droppedOther) this.note('<aside> holds plain text, bold, italic, and lists; other markup inside it was dropped', el);
+    const rawLines = parts.join('').split('\n');
+    while (rawLines.length > 0 && rawLines[0]!.trim() === '') rawLines.shift();
+    while (rawLines.length > 0 && rawLines[rawLines.length - 1]!.trim() === '') rawLines.pop();
+    const indents = rawLines.filter((l) => l.trim() !== '').map((l) => /^ */.exec(l)![0].length);
+    const commonIndent = indents.length > 0 ? Math.min(...indents) : 0;
+    return rawLines
+      .map((line) => {
+        const dedented = line.slice(Math.min(commonIndent, /^ */.exec(line)![0].length));
+        const lead = /^(\s*)/.exec(dedented)?.[1] ?? '';
+        const body = dedented.slice(lead.length).replace(/[ \t\r\f]+/g, ' ').trimEnd();
+        return /^[-*\u2022]|^\d+\./.test(body) ? `${lead}${body}` : body;
+      })
       .join('\n')
       .replace(/\n{3,}/g, '\n\n')
-      .trim();
+      .trimEnd();
   }
 
   /** An attribute the element does not take. */
@@ -676,6 +758,8 @@ class SlideCompiler {
         return this.icon(el, attrs, place);
       case 'x-connector':
         return this.connector(el, attrs, place);
+      case 'x-chart':
+        return this.chart(el, attrs, place);
       case 'x-embed':
         return this.embed(el, attrs, place);
     }
@@ -724,6 +808,37 @@ class SlideCompiler {
             if (name === 'data-build-in') node.buildIn = build;
             else node.buildOut = build;
           }
+          break;
+        }
+        case 'data-timing': {
+          const parsed = parseTiming(value ?? undefined);
+          if (parsed !== undefined) {
+            node.timing = parsed;
+            if (parsed !== 'none') this.builds++;
+          } else if ((value ?? '').trim()) {
+            this.warn(`${tag} data-timing="${(value ?? '').slice(0, 40)}" \u2014 unrecognized timing specification; dropped`, el);
+          }
+          break;
+        }
+        case 'data-href': {
+          const href = (value ?? '').trim();
+          if (href && isSafeObjectHref(href)) node.link = href;
+          else if (href) this.warn(`${tag} data-href="${String(href).slice(0, 60)}" \u2014 link must be http(s), mailto:, #slide-id, or next/previous/first/last; dropped`, el);
+          break;
+        }
+        case 'data-keep-ratio': {
+          const v = (value ?? '').trim().toLowerCase();
+          node.keepRatio = v !== 'false' && v !== '0' && v !== 'off';
+          break;
+        }
+        case 'data-not-shown': {
+          const safe = safeKeptMarkup(value ?? undefined);
+          if (safe) node.notShown = safe;
+          break;
+        }
+        case 'data-diagram-level': {
+          const lvl = Number((value ?? '').trim());
+          if (Number.isInteger(lvl) && lvl >= 0 && lvl <= 6) node.diagramLevel = lvl;
           break;
         }
         case 'data-locked':
@@ -799,8 +914,17 @@ class SlideCompiler {
       for (const name of attrs.keys()) if (name !== 'style') this.attribute(name, el, describe(el));
     } else {
       node.style = this.style(el, attrs.get('style') ?? '', { element: 'text', pinned, ...this.placeContext(place, pinned) });
-      this.common(node, el, attrs, place, ['lang', 'dir'], pinned);
+      this.common(node, el, attrs, place, ['lang', 'dir', 'data-space', 'data-lines', 'data-columns', 'data-tabs', 'data-starter'], pinned);
       this.language(node, el, attrs, place, true);
+      const spaces = parseLineSpaces(attrs.get('data-space') ?? undefined);
+      if (spaces) node.lineSpaces = spaces;
+      const looks = parseLineLooks(attrs.get('data-lines') ?? undefined);
+      if (looks) node.lineLooks = looks;
+      const cols = parseTextColumns(attrs.get('data-columns') ?? undefined);
+      if (cols) node.columns = cols;
+      const tabs = parseTextTabs(attrs.get('data-tabs') ?? undefined);
+      if (tabs) node.tabs = tabs;
+      if (attrs.has('data-starter')) node.starter = true;
     }
     node.runs = trimRuns(this.inline(el.children, {}, el));
     this.textLimits(node.runs, el);
@@ -826,8 +950,16 @@ class SlideCompiler {
     } else {
       node.style = this.style(el, attrs.get('style') ?? '', { element: 'list', pinned, ...this.placeContext(place, pinned) });
       this.numbering(node, el, attrs);
-      this.common(node, el, attrs, place, ['start', 'reversed', 'lang', 'data-marker-color'], pinned);
+      this.common(node, el, attrs, place, ['start', 'reversed', 'lang', 'data-marker-color', 'data-space', 'data-lines', 'data-columns', 'data-tabs'], pinned);
       this.language(node, el, attrs, place, false);
+      const spaces = parseLineSpaces(attrs.get('data-space') ?? undefined);
+      if (spaces) node.lineSpaces = spaces;
+      const looks = parseLineLooks(attrs.get('data-lines') ?? undefined);
+      if (looks) node.lineLooks = looks;
+      const cols = parseTextColumns(attrs.get('data-columns') ?? undefined);
+      if (cols) node.columns = cols;
+      const tabs = parseTextTabs(attrs.get('data-tabs') ?? undefined);
+      if (tabs) node.tabs = tabs;
     }
     this.markerColor(attrs, node, 0);
     const looks = new Map<number, Set<string>>();
@@ -968,8 +1100,16 @@ class SlideCompiler {
     const pinned = this.rawPinned(attrs);
     const node: TextBoxNode = { kind: 'textbox', style: {}, blocks: [] };
     node.style = this.style(el, attrs.get('style') ?? '', { element: 'textbox', pinned, ...this.placeContext(place, pinned) });
-    this.common(node, el, attrs, place, ['data-text', 'lang', 'dir'], pinned);
+    this.common(node, el, attrs, place, ['data-text', 'lang', 'dir', 'data-space', 'data-lines', 'data-columns', 'data-tabs'], pinned);
     this.language(node, el, attrs, place, true);
+    const spaces = parseLineSpaces(attrs.get('data-space') ?? undefined);
+    if (spaces) node.lineSpaces = spaces;
+    const looks = parseLineLooks(attrs.get('data-lines') ?? undefined);
+    if (looks) node.lineLooks = looks;
+    const cols = parseTextColumns(attrs.get('data-columns') ?? undefined);
+    if (cols) node.columns = cols;
+    const tabs = parseTextTabs(attrs.get('data-tabs') ?? undefined);
+    if (tabs) node.tabs = tabs;
     const indent = (attrs.get('data-text') ?? '').trim();
     if (indent) {
       if (/^\d+$/.test(indent) && Number(indent) <= 256) node.indent = Number(indent);
@@ -1032,15 +1172,25 @@ class SlideCompiler {
         case 'u':
           next.u = true;
           break;
+        case 'sup':
+          next.sup = true;
+          delete next.sub;
+          break;
+        case 'sub':
+          next.sub = true;
+          delete next.sup;
+          break;
         case 'a': {
           const href = (attrs.get('href') ?? '').trim();
           if (isSafeHref(href)) next.href = href;
-          else this.warn(`<a href="${href.slice(0, 60)}"> — links are http(s) only; the link was dropped, the text kept`, node);
+          else this.warn(`<a href="${href.slice(0, 60)}"> \u2014 links must be http(s), mailto:, or a slide jump; the link was dropped, the text kept`, node);
           break;
         }
         case 'span':
-          if (attrs.has('data-words')) this.wordsMarks(node, attrs.get('style') ?? '', next);
-          else this.spanMarks(node, attrs.get('style') ?? '', next);
+          if (attrs.has('data-words')) {
+            if ((attrs.get('data-words') ?? '').trim().toLowerCase() === 'math') next.math = true;
+            this.wordsMarks(node, attrs.get('style') ?? '', next);
+          } else this.spanMarks(node, attrs.get('style') ?? '', next);
           break;
         default:
           if (SOFT_INLINE_TAGS.has(tag)) {
@@ -1126,8 +1276,12 @@ class SlideCompiler {
         else if (property === 'text-decoration') {
           if (v.startsWith('underline')) marks.u = true;
           else if (v.startsWith('line-through')) look['text-decoration-line'] = 'line-through';
+        } else if (property === 'background') {
+          const bg = parseBackground(v);
+          if (bg.ok && bg.value.color && !bg.value.gradient && !bg.value.image) look.background = bg.value.color;
+          else this.unsupported('<span data-words> background \u2014 only a flat highlight color is kept; dropped', el);
         } else if ((WORDS_LOOK_PROPERTIES as readonly string[]).includes(property)) look[property as keyof WordsLook] = v;
-        else this.unsupported(`<span data-words> ${property} — the words keep their face, size, weight, slant, spacing and case only; dropped`, el);
+        else this.unsupported(`<span data-words> ${property} \u2014 the words keep their face, size, weight, slant, spacing, highlight and case only; dropped`, el);
       }
     }
     if (Object.keys(look).length) marks.look = look;
@@ -1180,14 +1334,19 @@ class SlideCompiler {
     const pinned = this.rawPinned(attrs);
     const node: BoxNode = { kind: 'box', style: {}, children: [] };
     node.style = this.style(el, attrs.get('style') ?? '', { element: 'div', pinned, ...this.placeContext(place, pinned) });
-    this.common(node, el, attrs, place, ['data-group', 'data-artifact', 'data-live', 'data-card-size', 'lang', 'dir'], pinned);
+    this.common(node, el, attrs, place, ['data-group', 'data-diagram', 'data-artifact', 'data-live', 'data-call', 'data-card-size', 'lang', 'dir'], pinned);
     if (attrs.has('data-group')) node.group = true;
+    const diagram = attrs.get('data-diagram')?.trim().toLowerCase();
+    if (diagram) {
+      if (isDiagramKind(diagram)) {
+        node.diagram = diagram;
+        node.group = true;
+      } else {
+        this.warn(`data-diagram="${diagram.slice(0, 32)}" \u2014 unknown diagram kind; dropped`, el);
+      }
+    }
     const language = this.inheritLanguage(el, attrs, place);
     const depth = place.depth + 1;
-    if (depth > LIMITS.divDepth) {
-      this.error(`<div> nested ${depth} deep — at most ${LIMITS.divDepth} levels`, el);
-      return node;
-    }
     const inner: Place = {
       section: false,
       parentDisplay: displayOf(node.style),
@@ -1205,7 +1364,7 @@ class SlideCompiler {
     };
     node.children = this.children(el.children, inner);
     if (attrs.has('data-artifact')) {
-      const card = readCard(attrs.get('data-artifact') ?? '', attrs.get('data-live'), attrs.get('data-card-size'));
+      const card = readCard(attrs.get('data-artifact') ?? '', attrs.get('data-live'), attrs.get('data-card-size'), attrs.get('data-call'));
       if (card && node.children.length) node.artifact = card;
       else this.warn('A link card needs an artifact address and visible content. Kept the box alone.', el);
       if (card && attrs.has('data-live') && !card.live) this.warn('Use read or edit for data-live. Kept the card closed.', el);
@@ -1214,7 +1373,6 @@ class SlideCompiler {
     if (pinnedChildren > 0 && node.style.position !== 'relative' && !pinned) {
       this.note('position:absolute inside a <div> without position:relative pins to the slide', el);
     }
-    if (pinnedChildren > LIMITS.pinnedPerHost) this.error(`${pinnedChildren} positioned children in one <div> — at most ${LIMITS.pinnedPerHost}`, el);
     if (node.group && node.children.length > LIMITS.group) this.warn(`a group of ${node.children.length} — at most ${LIMITS.group} in one group`, el);
     return node;
   }
@@ -1250,7 +1408,14 @@ class SlideCompiler {
     const isVideo = el.tag === 'video';
     const node: ImageNode = { kind: 'image', style: {} };
     node.style = this.style(el, attrs.get('style') ?? '', { element: 'img', pinned, ...this.placeContext(place, pinned) });
-    const handled = ['src', 'alt', 'data-alt', 'data-alt-kept', 'data-crop', 'poster', 'aria-label', 'data-video', 'data-video-at', 'data-video-start', 'data-video-delay', 'data-video-sound', 'data-video-loop', 'data-video-still', 'autoplay', 'loop', 'muted', 'playsinline', 'controls', 'width', 'height', ...VIDEO_PROVIDERS.map((p) => `data-video-${p}`)];
+    const handled = [
+      'src', 'alt', 'data-alt', 'data-alt-kept', 'data-crop', 'data-flip', 'data-outline',
+      'data-reflection', 'data-contact-shadow', 'data-unloaded',
+      'poster', 'aria-label', 'data-video', 'data-video-at', 'data-video-start', 'data-video-delay',
+      'data-video-sound', 'data-video-loop', 'data-video-still', 'data-video-hidden', 'data-video-after', 'data-video-trim',
+      'autoplay', 'loop', 'muted', 'playsinline', 'controls', 'width', 'height',
+      ...VIDEO_PROVIDERS.map((p) => `data-video-${p}`),
+    ];
     this.common(node, el, attrs, place, handled, pinned);
     if (isVideo) this.note('<video> is saved as <img data-video>', el);
     const still = isVideo ? attrs.get('poster') : attrs.get('src');
@@ -1267,8 +1432,25 @@ class SlideCompiler {
     if (crop) {
       const parsed = parseCrop(crop);
       if (parsed) node.crop = parsed;
-      else this.warn(`data-crop="${crop}" — "ZOOM X% Y%" with zoom 1–50; dropped`, el);
+      else this.warn(`data-crop="${crop}" \u2014 "ZOOM [ZOOM_Y] X% Y%" with zoom 1\u201350; dropped`, el);
     }
+    const flip = attrs.get('data-flip')?.trim().toLowerCase();
+    if (flip) {
+      if (flip === 'x' || flip === 'y' || flip === 'xy') node.flip = flip as ImageFlip;
+      else this.warn(`data-flip="${flip}" \u2014 use x, y, or xy; dropped`, el);
+    }
+    const outline = attrs.get('data-outline');
+    if (outline) {
+      const normalized = normalizeShapeOutline(outline);
+      if (normalized) node.outline = normalized;
+      else this.warn('data-outline must be a valid percentage-space SVG path (M, L, Q, C, Z); dropped', el);
+    }
+    const reflection = parsePictureStrength(attrs.get('data-reflection') ?? undefined);
+    if (reflection !== undefined) node.reflection = reflection;
+    const contactShadow = parsePictureStrength(attrs.get('data-contact-shadow') ?? undefined);
+    if (contactShadow !== undefined) node.contactShadow = contactShadow;
+    const unloaded = attrs.get('data-unloaded')?.trim();
+    if (unloaded) node.unloaded = unloaded.slice(0, 120);
     const video = this.video(el, attrs, isVideo);
     if (video) node.video = video;
     else if (node.src && node.alt === '') this.decoration(node, attrs);
@@ -1284,11 +1466,11 @@ class SlideCompiler {
     const spec: VideoSpec = {};
     const clip = (isVideo ? attrs.get('src') : attrs.get('data-video'))?.trim();
     if (clip) {
-      if (BLOB_PATTERN.test(clip)) {
+      if (BLOB_PATTERN.test(clip) || isSoundFile(clip)) {
         spec.src = clip;
         this.assets.add(clip);
       } else {
-        this.unsupported(`${isVideo ? '<video src>' : 'data-video'}="${clip.slice(0, 60)}" — a clip is an uploaded /_blob/<id>; dropped, the picture stays`, el);
+        this.unsupported(`${isVideo ? '<video src>' : 'data-video'}="${clip.slice(0, 60)}" \u2014 a clip is an uploaded /_blob/<id> or project/sound/<name>.mp3|wav; dropped, the picture stays`, el);
       }
     }
     for (const provider of VIDEO_PROVIDERS) {
@@ -1326,6 +1508,14 @@ class SlideCompiler {
       }
       const still = attrs.get('data-video-still')?.trim();
       if (still === 'clip') spec.still = still;
+      if (attrs.has('data-video-hidden')) {
+        const hv = (attrs.get('data-video-hidden') ?? '').trim().toLowerCase();
+        if (hv !== 'false' && hv !== 'off' && hv !== '0') spec.hidden = true;
+      }
+      const after = parseVideoAfter(attrs.get('data-video-after') ?? undefined);
+      if (after !== undefined) spec.after = after;
+      const trim = parseClipTrim(attrs.get('data-video-trim') ?? undefined);
+      if (trim) spec.trim = trim;
     } else {
       const still = attrs.get('data-video-still')?.trim();
       if (still && /^(?:auto|custom|\d{1,7})$/.test(still)) spec.still = still;
@@ -1335,9 +1525,19 @@ class SlideCompiler {
 
   private table(el: HtmlElement, attrs: Map<string, string | null>, place: Place): TableNode {
     const pinned = this.rawPinned(attrs);
-    const node: TableNode = { kind: 'table', style: {}, rows: [] };
+    const ownCells = attrs.has('data-cells');
+    const node: TableNode = { kind: 'table', style: {}, rows: [], ...(ownCells ? { ownCells: true } : {}) };
     node.style = this.style(el, attrs.get('style') ?? '', { element: 'table', pinned, ...this.placeContext(place, pinned) });
-    this.common(node, el, attrs, place, [], pinned);
+    this.common(node, el, attrs, place, ['data-cells'], pinned);
+    const colWidths: string[] = [];
+    const readCol = (colEl: HtmlElement): void => {
+      const colAttrs = attrMap(colEl);
+      const rawStyle = colAttrs.get('style') ?? '';
+      const widthMatch = /width\s*:\s*([\d.]+(?:px|%))/i.exec(rawStyle);
+      const widthAttr = colAttrs.get('width')?.trim();
+      const val = widthMatch?.[1] ?? (widthAttr && /^[\d.]+(?:px|%)?$/.test(widthAttr) ? (/px|%$/.test(widthAttr) ? widthAttr : `${widthAttr}px`) : undefined);
+      if (val) colWidths.push(val);
+    };
     const rowEls: { rowEl: HtmlElement; band?: string }[] = [];
     const collect = (nodes: HtmlNode[], band?: string): void => {
       for (const child of nodes) {
@@ -1352,12 +1552,17 @@ class SlideCompiler {
           const group = attrMap(child).get('style');
           const fill = group ? this.style(child, group, { element: 'tr', pinned: false, flowChild: false, gridChild: false }).background : undefined;
           collect(child.children, fill ?? band);
-        } else if (child.tag === 'caption' || child.tag === 'colgroup' || child.tag === 'col') {
-          this.unsupported(`<${child.tag}> is not in the subset; dropped`, child);
+        } else if (child.tag === 'colgroup') {
+          for (const col of child.children) if (col.type === 'element' && col.tag === 'col') readCol(col);
+        } else if (child.tag === 'col') {
+          readCol(child);
+        } else if (child.tag === 'caption') {
+          this.unsupported('<caption> is not in the subset; dropped', child);
         } else this.error(`<${child.tag}> in <table> — a table holds <tr> rows of <th>/<td> cells`, child);
       }
     };
     collect(el.children);
+    if (colWidths.length) node.colWidths = colWidths;
     let padding: string | undefined;
     let columns = 0;
     // A row span reserves its columns on subsequent rows. Bound expansion
@@ -1369,9 +1574,15 @@ class SlideCompiler {
       if (this.options.clipboardTable && node.rows.length > LIMITS.tableRows) break;
       const rowAttrs = attrMap(rowEl);
       const row: TableRow = { style: {}, cells: [] };
-      row.style = this.style(rowEl, rowAttrs.get('style') ?? '', { element: 'tr', pinned: false, flowChild: false, gridChild: false });
+      const rawRowStyle = rowAttrs.get('style') ?? '';
+      row.style = this.style(rowEl, rawRowStyle, { element: 'tr', pinned: false, flowChild: false, gridChild: false });
       if (band) row.style.background ??= band;
-      for (const name of rowAttrs.keys()) if (name !== 'style') this.attribute(name, rowEl, '<tr>');
+      const rowHeightAttr = rowAttrs.get('height')?.trim();
+      const rowHeightStyle = /(?:^|;)\s*(?:min-)?height\s*:\s*([\d.]+)px/i.exec(rawRowStyle)?.[1];
+      const rh = Number(rowHeightAttr ?? rowHeightStyle ?? '');
+      if (Number.isFinite(rh) && rh > 0 && rh <= 2000) row.height = Math.round(rh * 100) / 100;
+      for (const name of rowAttrs.keys()) if (name !== 'style' && name !== 'height') this.attribute(name, rowEl, '<tr>');
+      let rowVisualCols = 0;
       for (const cellEl of rowEl.children) {
         if (cellEl.type === 'comment') continue;
         if (cellEl.type === 'text') {
@@ -1391,18 +1602,28 @@ class SlideCompiler {
         cell.style = this.style(cellEl, cellAttrs.get('style') ?? '', {
           element: 'cell',
           header: cellEl.tag === 'th',
+          ownCells,
           pinned: false,
           flowChild: false,
           gridChild: false,
         });
+        const looks = parseLineLooks(cellAttrs.get('data-lines') ?? undefined);
+        if (looks) cell.lineLooks = looks;
         for (const name of cellAttrs.keys()) {
-          if (name === 'style') continue;
+          if (name === 'style' || name === 'data-lines') continue;
           if (name === 'colspan' || name === 'rowspan') {
-            if (!this.options.clipboardTable) this.unsupported(`<${cellEl.tag} ${name}> \u2014 no merged cells; dropped`, cellEl);
-          }
-          else this.attribute(name, cellEl, `<${cellEl.tag}>`);
+            if (ownCells) {
+              const span = extent(cellAttrs.get(name));
+              if (span > 1) {
+                if (name === 'colspan') cell.colspan = Math.min(LIMITS.tableColumns, span);
+                else cell.rowspan = Math.min(LIMITS.tableRows, span);
+              }
+            } else if (!this.options.clipboardTable) {
+              this.unsupported(`<${cellEl.tag} ${name}> \u2014 no merged cells without data-cells; dropped`, cellEl);
+            }
+          } else this.attribute(name, cellEl, `<${cellEl.tag}>`);
         }
-        if (cell.style.padding !== undefined) {
+        if (!ownCells && cell.style.padding !== undefined) {
           if (padding === undefined) padding = cell.style.padding;
           else if (padding !== cell.style.padding) {
             this.warn(`cell padding "${cell.style.padding}" differs — one padding per table; using "${padding}"`, cellEl);
@@ -1415,6 +1636,7 @@ class SlideCompiler {
         cell.runs = trimRuns(this.inline(cellEl.children, {}, cellEl));
         this.textLimits(cell.runs, cellEl);
         row.cells.push(cell);
+        rowVisualCols += cell.colspan ?? 1;
         if (this.options.clipboardTable) {
           const start = row.cells.length - 1;
           const stop = Math.min(LIMITS.tableColumns + 1, start + extent(cellAttrs.get('colspan')));
@@ -1425,7 +1647,7 @@ class SlideCompiler {
           }
         }
       }
-      columns = Math.max(columns, row.cells.length);
+      columns = Math.max(columns, ownCells ? rowVisualCols : row.cells.length);
       node.rows.push(row);
     }
     if (node.rows.length > LIMITS.tableRows || columns > LIMITS.tableColumns) {
@@ -1433,11 +1655,13 @@ class SlideCompiler {
       return node;
     }
     this.cells += node.rows.length * columns;
-    // Uneven rows heal to the widest row.
-    for (const row of node.rows) {
-      if (row.cells.length < columns) {
-        this.warn(`a row of ${row.cells.length} cells in a ${columns}-column table — filled with empty cells`, el);
-        while (row.cells.length < columns) row.cells.push({ tag: 'td', runs: [], style: {} });
+    const hasMerges = ownCells && node.rows.some((r) => r.cells.some((c) => (c.colspan ?? 1) > 1 || (c.rowspan ?? 1) > 1));
+    if (!hasMerges) {
+      for (const row of node.rows) {
+        if (row.cells.length < columns) {
+          this.warn(`a row of ${row.cells.length} cells in a ${columns}-column table \u2014 filled with empty cells`, el);
+          while (row.cells.length < columns) row.cells.push({ tag: 'td', runs: [], style: {} });
+        }
       }
     }
     if (node.rows.length === 0) this.warn('an empty <table>', el);
@@ -1536,7 +1760,23 @@ class SlideCompiler {
     const pinned = this.rawPinned(attrs);
     const node: ShapeNode = { kind: 'shape', shape: kind as ShapeKind, style: {} };
     node.style = this.style(el, attrs.get('style') ?? '', { element: 'shape', shape: kind as ShapeKind, pinned, ...this.placeContext(place, pinned) });
-    this.common(node, el, attrs, place, ['kind'], pinned);
+    this.common(node, el, attrs, place, ['kind', 'outline', 'lines', 'shades', 'dash', 'text-inset', 'aria-label'], pinned);
+    const outline = normalizeShapeOutline(attrs.get('outline') ?? undefined);
+    if (outline) node.outline = outline;
+    else if (attrs.has('outline')) this.warn('<x-shape outline> must be a valid SVG path (M, L, Q, C, Z); dropped', el);
+    const linesAttr = attrs.get('lines');
+    if (linesAttr) {
+      const paths = linesAttr.split('|').map((s) => normalizeShapeOutline(s)).filter((s): s is string => Boolean(s));
+      if (paths.length) node.lines = paths;
+    }
+    const shades = parseShapeShades(attrs.get('shades') ?? undefined);
+    if (shades) node.shades = shades;
+    const dash = parseStrokeDash(attrs.get('dash') ?? undefined);
+    if (dash) node.dash = dash;
+    const textInset = parseTextInset(attrs.get('text-inset') ?? undefined);
+    if (textInset) node.textInset = textInset;
+    const ariaLabel = attrs.get('aria-label')?.trim().replace(/\s+/g, ' ');
+    if (ariaLabel) node.ariaLabel = ariaLabel.slice(0, LIMITS.alt);
     if (node.shape === 'line') this.contentless(el);
     else {
       // The renderer picks black or white for an unstyled label. Only explicit ink
@@ -1611,7 +1851,7 @@ class SlideCompiler {
         delete node.style[property];
       }
     }
-    this.common(node, el, attrs, place, [...coordNames, 'head', 'head-start', 'head-end', 'route', 'from', 'to', 'bend', 'was'], pinned);
+    this.common(node, el, attrs, place, [...coordNames, 'head', 'head-start', 'head-end', 'head-size', 'dash', 'turn', 'route', 'from', 'to', 'bend', 'was'], pinned);
     const head = (attrs.get('head') ?? 'end').trim().toLowerCase();
     if (head === 'end') [node.headStart, node.headEnd] = ['none', 'filled'];
     else if (head === 'both') [node.headStart, node.headEnd] = ['filled', 'filled'];
@@ -1621,8 +1861,14 @@ class SlideCompiler {
       const value = attrs.get(name)?.trim().toLowerCase();
       if (value === undefined) continue;
       if ((HEAD_KINDS as readonly string[]).includes(value)) node[key] = value as HeadKind;
-      else this.warn(`${name}="${value}" — none, open or filled; ignored`, el);
+      else this.warn(`${name}="${value}" \u2014 ${HEAD_KINDS.join(', ')}; ignored`, el);
     }
+    const headSize = parseHeadSize(attrs.get('head-size') ?? undefined);
+    if (headSize) node.headSize = headSize;
+    const dash = parseStrokeDash(attrs.get('dash') ?? undefined);
+    if (dash) node.dash = dash;
+    const turn = parseConnectorTurn(attrs.get('turn') ?? undefined);
+    if (turn) node.turn = turn;
     const route = (attrs.get('route') ?? 'straight').trim().toLowerCase();
     if ((ROUTES as readonly string[]).includes(route)) node.route = route as Route;
     else this.warn(`route="${route}" — straight, elbow, hv or vh (using straight)`, el);
@@ -1655,6 +1901,23 @@ class SlideCompiler {
     return node;
   }
 
+  private chart(el: HtmlElement, attrs: Map<string, string | null>, place: Place): ChartNode | null {
+    const pinned = this.rawPinned(attrs);
+    const parsed = readChartElement(el, attrs);
+    if (!parsed.ok) {
+      this.error(`<x-chart>: ${parsed.error}`, el);
+      return null;
+    }
+    const node: ChartNode = { kind: 'chart', style: {}, chart: parsed.chart };
+    node.style = this.style(el, attrs.get('style') ?? '', { element: 'chart', pinned, ...this.placeContext(place, pinned) });
+    const knownChartOptions = new Set(Object.keys(CHART_OPTION_PARSERS).map((k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)));
+    const chartAttrs = [...attrs.keys()].filter(
+      (k) => k === 'kind' || k === 'alt' || k === 'title' || k === 'data-rows' || knownChartOptions.has(k),
+    );
+    this.common(node, el, attrs, place, chartAttrs, pinned);
+    return node;
+  }
+
   private embed(el: HtmlElement, attrs: Map<string, string | null>, place: Place): EmbedNode | null {
     const pinned = this.rawPinned(attrs);
     if (!place.section) {
@@ -1670,9 +1933,17 @@ class SlideCompiler {
     const html = el.closeStart >= 0 ? this.source.slice(el.openEnd, el.closeStart) : '';
     const bytes = new TextEncoder().encode(html).length;
     if (bytes > LIMITS.embedBytes) this.error(`an <x-embed> of ${Math.round(bytes / 1024)} KB — at most ${LIMITS.embedBytes / 1024} KB`, el);
-    const node: EmbedNode = { kind: 'embed', style: {}, html };
+    const ariaLabel = attrs.get('aria-label')?.trim().replace(/\s+/g, ' ');
+    const isScene = attrs.has('data-scene') || /\bframe\s*\(\s*\{/.test(html);
+    const node: EmbedNode = {
+      kind: 'embed',
+      style: {},
+      html,
+      ...(ariaLabel ? { ariaLabel: ariaLabel.slice(0, LIMITS.alt) } : {}),
+      ...(isScene ? { scene: true } : {}),
+    };
     node.style = this.style(el, attrs.get('style') ?? '', { element: 'embed', pinned: true, flowChild: false, gridChild: false });
-    this.common(node, el, attrs, place, [], true);
+    this.common(node, el, attrs, place, ['aria-label', 'data-scene'], true);
     if (node.style.width === undefined || node.style.height === undefined) this.warn('<x-embed> needs a width and a height', el);
     return node;
   }
@@ -1736,6 +2007,14 @@ function pinnedRect(style: StyleMap): [number, number, number, number] | null {
 }
 
 function parseCrop(value: string): Crop | null {
+  const four = /^\s*([\d.]+)\s+([\d.]+)\s+(-?[\d.]+)%\s+(-?[\d.]+)%\s*$/.exec(value);
+  if (four) {
+    const zoom = Number(four[1]);
+    const down = Number(four[2]);
+    if (!(zoom >= 1 && zoom <= 50) || !(down >= 1 && down <= 50)) return null;
+    const clamp = (n: number): number => Math.min(100, Math.max(0, n));
+    return { zoom, down, x: clamp(Number(four[3])), y: clamp(Number(four[4])) };
+  }
   const m = /^\s*([\d.]+)\s+(-?[\d.]+)%\s+(-?[\d.]+)%\s*$/.exec(value);
   if (!m) return null;
   const zoom = Number(m[1]);

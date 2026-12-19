@@ -13,7 +13,7 @@
 import { uiText } from '../i18n/locale.ts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { EyeOff } from 'lucide-react';
-import { acceptsLabel, shapeText, isAncestorPath, isLocked, isTextual, nodeAt, pathKey, samePath, SLIDE_HEIGHT, SLIDE_WIDTH, type NodePath, type SlideNode } from '@openartifactsai/slides-core';
+import { acceptsLabel, shapeText, isAncestorPath, isLocked, isTextual, nodeAt, parsePathKey, pathKey, samePath, SLIDE_HEIGHT, SLIDE_WIDTH, type ChartLabelHit, type NodePath, type SlideNode } from '@openartifactsai/slides-core';
 import { installRightDragPan, isApplePlatform } from '@openartifactsai/editor-kit';
 import { COMMENT_CURSOR } from '@openartifactsai/editor-kit/react';
 import { SlideView, useElementSize, type RenderOptions } from '../render/SlideView.tsx';
@@ -34,6 +34,8 @@ import { clearHighlights, highlightMatches, useFind } from '../services/find.ts'
 import { resolveSrc } from '../services/session.ts';
 import { ContextMenu } from './ContextMenu.tsx';
 import { NotesEditor } from './NotesPane.tsx';
+import { SlideGuidesOverlay } from './Rulers.tsx';
+import { ChartDirectEdit, type ActiveChartEdit } from '../charts/ChartDirectEdit.tsx';
 import { CHROME_BOTTOM, CHROME_TOP } from './StageChrome.tsx';
 import { sendCursor } from '../services/cursors.ts';
 import { StageCursors } from './Presence.tsx';
@@ -85,6 +87,9 @@ export function Stage(): ReactNode {
   const tool = useView((s) => s.tool);
   const commentsOn = useComments((s) => s.on);
   const showNotes = useView((s) => s.showNotes);
+  const showRulers = useView((s) => s.showRulers);
+  const hoveredLayer = useView((s) => s.hoveredLayer);
+  const [chartEdit, setChartEdit] = useState<ActiveChartEdit | null>(null);
   const layoutStrip = useChangeLayoutShown(useView((s) => s.current));
   const pan = useStageGesture((s) => (s.panning ? 'drag' : s.spaceHeld ? 'ready' : undefined));
   const scroller = useRef<HTMLDivElement>(null);
@@ -113,7 +118,16 @@ export function Stage(): ReactNode {
   });
 
   // A gesture never outlives the slide it started on.
-  useEffect(() => () => useStageGesture.getState().set({ draft: null, move: null, guides: null, marquee: null, draw: null, hover: null }), [current]);
+  useEffect(() => {
+    setChartEdit(null);
+    return () => useStageGesture.getState().set({ draft: null, move: null, guides: null, marquee: null, draw: null, hover: null });
+  }, [current]);
+
+  // Sync hovered layer from the Layers tab into stage hover highlight.
+  useEffect(() => {
+    if (hoveredLayer) useStageGesture.getState().set({ hover: parsePathKey(hoveredLayer) });
+    else if (useStageGesture.getState().hover) useStageGesture.getState().set({ hover: null });
+  }, [hoveredLayer]);
 
   // ⌘/Ctrl + wheel (and trackpad pinch) zooms.
   useEffect(() => {
@@ -171,6 +185,11 @@ export function Stage(): ReactNode {
     return {
       mode: 'edit',
       resolveSrc,
+      slideId: current ?? undefined,
+      onChartLabelEdit: (path: NodePath, hit: ChartLabelHit, rect: DOMRect, w: number, h: number) => {
+        if (!current || !editableEntry(current)) return;
+        setChartEdit({ path, hit, rect, chartWidth: w, chartHeight: h });
+      },
       override: editing
         ? (node, path) =>
             samePath(path, editing.path) && editsInPlace(node) ? (
@@ -375,6 +394,7 @@ export function Stage(): ReactNode {
           style={{ paddingTop: headRoom, paddingBottom: BOTTOM + (showNotes ? NOTES_ROOM : layoutStrip ? CHANGE_LAYOUT_ROOM : 0), paddingLeft: SIDE, paddingRight: SIDE, width: 'max-content', height: 'max-content' }}
         >
           <div
+            data-slide-frame=""
             className="relative shrink-0 shadow-slide"
             style={{ width, height, borderRadius: corner }}
             onPointerMove={(event) => {
@@ -384,6 +404,9 @@ export function Stage(): ReactNode {
             }}
             onPointerLeave={() => sendCursor(null)}
           >
+            {showRulers ? (
+              <SlideGuidesOverlay scale={scale} width={width} height={height} editable={editableEntry(slide.id) !== null} />
+            ) : null}
             <div className="absolute left-0 top-0 origin-top-left" style={{ width: SLIDE_WIDTH, height: SLIDE_HEIGHT, transform: `scale(${scale})` }}>
               <SlideView slide={slide} options={options} rootRef={rootRef} style={{ borderRadius: corner / scale }} />
             </div>
@@ -424,6 +447,7 @@ export function Stage(): ReactNode {
         </div>
       </div>
       {!commentsOn && !textEdit && tool === 'select' && <StageLinkPreview key={current} stage={stageElement} />}
+      <ChartDirectEdit edit={chartEdit} onDone={() => setChartEdit(null)} />
     </ContextMenu>
   );
 }

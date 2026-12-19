@@ -1,7 +1,8 @@
 # Slide HTML: the whole subset
 
 A slide file, `project/slides/<id>.html`, holds exactly one `<section id="<id>">` on a fixed
-1920×1080 px canvas (1440×1080 in a deck whose index has `"size":"4:3"`). Every style is inline in
+1920×1080 px canvas (or the dimensions set by `"size"` in `project/deck.json`, such as `1440×1080`
+for `"4:3"` or `1080×1920` for `"9:16"`). Every style is inline in
 `style="…"`. This page is the inline format, for a deck whose `project/deck.json` has no `format` key; a
 deck with one shares `project/deck.css` and is written as ordinary HTML with classes
 (`source-decks.md`). The page reads the file, lets people edit
@@ -100,33 +101,37 @@ background: COLOR | [repeating-]linear-gradient(ANGLE | to SIDE, COLOR [PCT [PCT
 background-clip: text (+ -webkit-text-fill-color:transparent): the glyphs show the gradient; url(IMG) center / cover|contain is allowed only here · text
 color: COLOR · text, box, span, td/th, table, x-icon, x-connector, hr
 font-family: FAMILY · text, box, table (inherits)
-font-size: LEN 8–400 (clamped) · text, box, table; inherits into p and li, not h1–h3
+font-size: LEN 8–1000 (clamped) · text, box, table; inherits into p and li, not h1–h3
 font-weight: 100–900 (rounded to hundreds) | normal | bold · text, box, table, tr, th, td; span: ≥600 = bold, 400 or normal = regular, nothing else
 font-style: normal | italic · text, box, span, td, th
 font: [italic] [weight] SIZE[/LINE] FAMILY · expands to the longhands
 line-height: N | PCT | LEN | normal (0.5–4× the size) · text, box, table
 letter-spacing: LEN (−24–32) | Nem (−0.5–1) | normal · text, box, table
+align-content: start | center | end · text (vertical alignment inside a fixed-height text box)
 text-align: left | center | right | justify · text, box; td/th: no justify
+text-indent: LEN [hanging] [each-line] · text, td/th (with data-cells)
+writing-mode: horizontal-tb | vertical-rl | vertical-lr · text
+text-wrap: wrap | pretty · text
 text-transform: none | uppercase | lowercase | capitalize · text, box
 white-space: normal | nowrap · text; td/th: nowrap, while the table has room
 text-decoration: none | underline | line-through [solid|double|dotted|dashed|wavy] [COLOR] · text; span: underline only
 font-variant-numeric: normal | tabular-nums · text, table
-list-style-type: none | disc | circle | square | decimal | lower-alpha | upper-alpha | lower-roman | upper-roman | "TEXT" (up to 8 characters) · ul, ol (lower-latin, upper-latin heal)
+list-style-type: none | disc | circle | square | decimal | decimal-paren | lower-alpha | upper-alpha | lower-alpha-paren | lower-alpha-parens | upper-alpha-paren | upper-alpha-parens | lower-roman | upper-roman | lower-roman-paren | lower-roman-parens | upper-roman-paren | upper-roman-parens | circled-decimal | "TEXT" (up to 8 characters) · ul, ol, td/th (in data-cells tables)
 list-style-position: outside | inside · ul, ol
 list-style: [TYPE] [POSITION] (no image) · expands to the two, disc and outside when left out
 -webkit-text-stroke: LEN 0–8 COLOR · text
 text-shadow: LEN LEN [LEN] COLOR, … ≤8 (x y ±64, blur ≤64) · text, table
-border: [LEN 0–16, else 1] solid | dashed | dotted | double | none [COLOR] — the style word is required · div, text, img, table, x-icon; the stroke of x-shape, hr, x-connector (≤32)
-border-top -right -bottom -left: as border · div, text, img, table, x-icon; hr: border-top = its stroke
+border: [LEN 0–16, img 0–32, else 1] solid | dashed | dotted | double | none [COLOR] — the style word is required · div, text, img, table, x-icon; the stroke of x-shape, hr, x-connector (≤32)
+border-top -right -bottom -left: as border · div, text, img, table, x-icon, td/th (in data-cells tables); hr: border-top = its stroke
 border-width, border-style: alone on x-connector only (elsewhere write border)
-border-radius: LEN | PCT (≤50%) ×1–4 (TL TR BR BL; no / form) · div, text, img, table; x-shape rect/rounded
+border-radius: LEN (≤2048 uniform, ≤256 per-corner) | PCT (≤50%) ×1–4 (TL TR BR BL; no / form) · div, text, img, table; x-shape rect/rounded
 clip-path: none | polygon([nonzero|evenodd,] X Y, …) · div, img, x-shape; 3–128 points in px, %, or calc(N% ± Npx), relative to the border box
 box-shadow: [inset] LEN LEN [LEN [LEN]] COLOR, … ≤8 (x y ±64, blur ≤160, spread ±32) · div, text, img, table, x-icon, x-shape
 opacity: N 0–1 | PCT · any but span, cells, tr
 transform: translate(LEN[, LEN]) | translateX|Y(LEN | -50%), rotate(ANGLE), scale(N 0.5–2), skew[X|Y](ANGLE ±60) — any subset, in that order, each once · any but section, span, cells, tr, x-connector; x-shape: rotate only
 filter backdrop-filter: blur(LEN ≤20) brightness|contrast(N 0–2) saturate(N 0–3) grayscale|sepia|invert(N 0–1) hue-rotate(ANGLE) — any subset, each once · div, text, img, x-shape
 mix-blend-mode: normal | multiply | screen | overlay | darken | lighten · div, text, img, x-shape
-object-fit: cover | contain · img
+object-fit: cover | contain | fill · img
 accepted as no-ops: margin:0, box-sizing:border-box, grid-template:none, position:static, display:block
 ```
 
@@ -162,8 +167,12 @@ hold until set on them).
 - `<aside>`: the speaker notes, plain text (`<p>` and `<br>` keep line breaks; other markup is
   dropped), the section's last child, at most 4,000 characters. It takes no space on the slide. A second
   `<aside>` is joined to the first (a warning).
-- `hidden`: the slide is skipped when presenting. `data-transition`: how this slide arrives (`magic`:
-  see Motion).
+- `hidden`: the slide is skipped when presenting. `data-transition`: how this slide leaves (`fade`, `push`,
+  or `magic`); optional `data-transition-style="<look> <dir> <ms>"` selects a variant (`cover`, `uncover`, `wipe`, `cube`
+  for push; `black`, `blinds`, `box`, `circle`, `clock`, `diamond`, `split`, `zoom` for fade; add `in` to close inward).
+  `data-advance="<seconds>"` auto-advances during presentation, and `data-loop` restarts after the final slide.
+- `data-not-shown`: preserves harmless unrenderable markup on round-trip without executing or displaying it.
+- In a deck with `format`, a slide may include one inline `<style>` block (up to 64 KB; `<script>` is still rejected).
 - Comments are `<!-- text -->`. A browser ends `<!-->`, `<!--->` and `--!>` at once, so the text after
   them shows on the slide, and a comment inside an `<iframe>` is text to it: both are warnings.
 - Nothing outside the section: no `<!doctype>`, `<html>`, `<head>`, `<body>`, `<title>`, `<meta>`,
@@ -203,17 +212,22 @@ hold until set on them).
 - `<div data-text>` (`data-text="N"`: the list indent in px, 0–256) of unstyled `<p>`, `<h1>`–`<h3>`,
   `<ul>`, `<ol>` = ONE text box: style the div; styles on its children are dropped, except a list's
   `list-style-type` and `list-style-position`.
-- Inline, inside text only: `<b>` `<i>` `<u>` `<a href="https://…">` `<span style="color:…">` and
-  `<br>`. `<strong>` → `<b>`, `<em>` → `<i>` (notes); `<code>`, `<s>`, `<mark>`, `<sup>`, `<sub>` and
+- Inline, inside text only: `<a href="https://…|mailto:…">`, `<span style="color:…">`, `<b>`, `<i>`, `<u>`, `<sup>`, `<sub>`, and
+  `<br>`. `<strong>` → `<b>`, `<em>` → `<i>` (notes); `<code>`, `<s>`, `<mark>` and
   the like keep their text and lose the tag. A `<span>` takes `color`, `font-weight` (600 and up → `<b>`; `400` or
   `normal` is a regular phrase, a lighter word in a bold heading; other weights are dropped),
   `font-style:italic` (→ `<i>`), `text-decoration:underline` (→ `<u>`) and nothing else: no sizes or
-  fonts on spans (use two blocks). Give links an absolute HTTP or HTTPS address. The words remain
-  if an address is rejected. For a jump within this deck, copy the slide link from the page, including
-  the URL before `#slide-~`. A fragment on its own has no host or deck to identify the destination.
+  fonts on spans (use two blocks). Give links an absolute HTTP(S) or `mailto:` address. The words remain
+  if an address is rejected. Whole-object links use `data-href` (an HTTP(S)/`mailto:` address, `#<slideId>`, or
+  `next`/`previous`/`first`/`last`). For a jump within this deck inside text, copy the slide link from the page, including
+  the URL before `#slide-~`.
 - `<span data-words style="…">` holds type a person chose for some words on the page (face, size,
-  weight, slant, line height, spacing, case, strikethrough). Keep it, style and all, when you edit the
-  surrounding text. Reuse that markup only to match type the person has already set elsewhere.
+  weight, slant, line height, spacing, case, small caps, strikethrough, text-shadow, or highlight `background`). Keep it, style and all, when you edit the
+  surrounding text. `<span data-words="math">` renders UnicodeMath expressions (such as `a^2+b^2=c^2` or `∫_0^∞ e^(-x) dx`)
+  as MathML in the editor and native OMML equations in PowerPoint export.
+- Multi-paragraph and structured text attributes: `data-space="24"` sets spacing after `<br>` lines, `data-columns="2 48"`
+  splits a text block into columns with a gap, `data-tabs="300 r1200"` aligns `&#9;` tab stops (`l`/`r`/`c`/`d`),
+  and `data-lines="..."` preserves per-line alignment, indents, line height, build step, or custom markers on imported slides.
 - Text written straight into a `div` or the section is wrapped in a `<p>` (a warning).
 - At most 20,000 characters and 100 inline marks in one text element.
 - A pill is a `<p>` with `background` + `padding` + `border-radius`.
@@ -231,22 +245,22 @@ hold until set on them).
 
 ## Containers
 
-- `<div>`: a flex row or column, or a grid; no `display` = a column; at most 15 nested. An empty
+- `<div>`: a flex row or column, or a grid; no `display` = a column. An empty
   `<div style="flex:1">` is a spacer. A `<div>` is invisible unless it has a `background`, `border` or
-  `box-shadow`.
+  `box-shadow`. Keep nesting shallow (under 3–4 levels for readability).
 - `position:relative` on a `<div>` makes it the host of its `position:absolute` children (offsets are
   then relative to it). Without `relative`, an absolute child of a flow `<div>` pins to the slide (a
   note). A pinned `<div>` is itself the containing block of its pinned children.
 - When a host sizes itself, pinned children can still use percentages for their offsets. Pinned
   boxes and text can also use them for width or height. Give other layers a size in px on any
   automatic axis. For instance, with no definite host width, a pinned image's `width:60%` becomes 60px.
-- At most 24 pinned children in one host, **the section included** (an error past that). With more,
-  group them into pinned or `position:relative` layer `<div>`s, or split the slide.
-- `data-group` on a `<div>` marks a group people made on the page (at most 24 members): keep it.
+- `data-group` on a `<div>` marks a group people made on the page; `data-group data-diagram="<kind>"`
+  marks a structured editable diagram (`list`, `row`, `steps`, `grid`, `cycle`, `hub`, `tree`, `pyramid`,
+  `venn`) whose steps can be rearranged in Properties. Keep both attributes intact.
+- `data-keep-ratio` locks an element's aspect ratio during resizing.
 - `data-locked` on an element (not on the `<section>`) is a lock a person set on the page: keep it, and
   don't move, resize or delete that element. Whatever sits inside a locked element is locked with it.
-- At most about 200 elements per slide (a warning past that; 800 is an error), 4,000 table cells and
-  100 builds.
+- Keep slides concise (slide file ≤ 1 MB, non-SVG/embed body ≤ 240 KB, ≤ 4,000 table cells, ≤ 5,000 elements).
 
 ## Pictures and video
 
@@ -295,18 +309,30 @@ hold until set on them).
   24–28px or split the table.
 - Make each column at least as wide as its longest word (0.6 × font size per character). Five or more columns at 32px in a half-width table do not fit: 24–26px, or
   abbreviate.
-- Merged group headers: a painted flex row above the table whose parts use the columns' `width:N%`,
-  summing to 100. Rotated headers: `diagrams.md`.
+- Standard tables ignore `rowspan` and `colspan`. Add `data-cells` (`<table data-cells>`) when you need
+  merged cells (`colspan`, `rowspan`), `<col>` column widths, `<tr height>` minimum row heights, per-cell
+  borders (`border`, `border-top|right|bottom|left`), per-cell `vertical-align`, `padding`, `font-size`,
+  `line-height`, hanging `text-indent`, or per-cell `list-style-type` (where `<br>` separates list items).
+  Tables with `data-cells` omit default hairlines and header shading so each cell's own borders govern.
+- Merged group headers on a standard table can also use a painted flex row above it. Rotated headers: `diagrams.md`.
 
 ## Drawings and live embeds
 
-Give the drawing a meaningful `aria-label`. On an existing drawing, `data-alt="none"` flags a missing
+### Native charts
+
+`<x-chart kind="column|bar|line|area|combo|pie|doughnut|scatter|radar|waterfall|funnel|bubble" data-rows="…">`:
+native data-driven charts rendered crisply in SVG, editable via the Chart inspector and spreadsheet data dialog,
+and exported as native editable PowerPoint charts with embedded `.xlsx` workbooks (up to 190 KB of chart data).
+Supports `stacked="on|percent"`, `smooth="on"`, `markers="on"`, `legend`, `labels`, `grid`, `table`, `colors`,
+`axis-x`, `axis-y`, `axis-y2`, `right-series`, `line-series`, `hole`, `totals`, and `title`.
+
+Give an `<svg>` drawing a meaningful `aria-label`. On an existing drawing, `data-alt="none"` flags a missing
 description. Mention that once. The decorative mark and its saved text work like a picture's. Restore
 or replace the words in `aria-label` here. Clear both `data-alt` and `data-alt-kept` when assigning a
 description or redrawing the graphic.
 
-`<svg aria-label="…" viewBox …>…</svg>`: charts, illustrations and custom paths. One
-opaque graphic: paths, shapes, gradients, filters, local `#id` references only. At most 52 KB. These
+`<svg aria-label="…" viewBox …>…</svg>`: custom illustrations and curved paths. One
+opaque graphic: paths, shapes, gradients, filters, local `#id` references only. At most 500 KB. These
 are errors, and a drawing with one is not shown (its markup is dropped, never placed on the page): a
 `<script>`, `<foreignObject>`, `<iframe>`, `<object>`, `<embed>`, `<video>` or `<audio>`; an HTML tag
 inside it (`<p>`, `<div>`, `<img>`, `<span>` …, which would end the svg); an `on*=` handler; an
@@ -329,8 +355,10 @@ reach it: use a system font stack. Its background is transparent until painted; 
 type into it. A DIRECT child of `<section>`, pinned, with a width and a height (inside a `<div>`, or in
 the flow, is an error); at most 16 KB each and 8 per slide. Thumbnails, the overview and exports show a
 placeholder, not the page. The check does not read its contents, so keep its text 24px and up. In an
-embed, animate with CSS `@keyframes`, not SMIL (SMIL can stand still until its first loop ends), and
-keep it light: one canvas, not a heavy page, or presenting on a phone can stall.
+embed, animate with CSS `@keyframes`, not SMIL (SMIL can stand still until its first loop ends), obey
+`@media (prefers-reduced-motion: reduce)` by settling directly at the end state (and listening to `matchMedia`
+changes in script), and keep it light. For full-slide animated canvas scenes, see `reference/code-frames.md`.
+To embed another Open Artifacts item live on a slide (`<div data-artifact="LINK" data-live>`), see `reference/live-artifacts.md`.
 
 ## Shapes, icons and connectors
 
@@ -343,19 +371,23 @@ the color to the editor for automatic contrast, or choose a color that reads on 
   thickness, else `color`; `width` as usual.
 - `<x-shape kind="rect|rounded|ellipse|diamond|arrow-right|arrow-left|arrow-up|arrow-down|line"
   style="background; border; box-shadow; opacity; width; height; transform:rotate(…)">`: each kind
-  fills its box (`background` is a flat fill, `border` its stroke). A block arrow's head is the last
+  fills its box (`background` accepts a color or gradient; `border` is its stroke). Freeform silhouettes pair
+  `kind="rect"` with a percentage `outline` path using absolute `M`/`L`/`Q`/`C`/`Z` commands (for example
+  `outline="M0 15 L80 15 L100 50 L80 85 L0 85 Z"`);
+  imported shapes may also carry `lines`, `shades`, `dash`, `text-inset`, and `aria-label`. A block arrow's head is the last
   40% of its length: keep it near 2:1 (a lint past 3:1). `border-radius` only on `rect`/`rounded`.
 - `<x-icon name="…" style="color; width; height">`, one of these names, exactly:
   `Activity Book Chart Chat Check CheckCircle Clock Cloud Code Database Globe GraduationCap Home Key
   Lightbulb Lightning Link Lock PaperPlane Play Search Settings Star ThumbsUp Tool Trust Users
-  Verified Warning Wrench`. Any other name is an error. The glyph draws at about half the box: give it
+  Verified Warning Wrench`. Any other name is an error. The glyph draws at about 70% of the box: give it
   at least 32px (a lint below).
-- `<x-connector x1 y1 x2 y2 head="end|both|none" head-start="none|open|filled"
-  head-end="none|open|filled" route="straight|hv|vh|elbow" style="color; border-width;
-  border-style:solid|dashed|dotted; opacity">`: a line with constant-size heads (`hv` = across then
-  down, `vh` = down then across, `elbow` = three segments). Coordinates are px or `%` of its host, the
+- `<x-connector x1 y1 x2 y2 head="end|both|none" route="straight|hv|vh|elbow" head-start="…" head-end="…"
+  style="color; border-width; border-style:solid|dashed|dotted; opacity">` (per-end heads accept `filled`, `open`, `dot`,
+  `diamond`, or `none`): a line with constant-size heads (`hv` = across then
+  down, `vh` = down then across, `elbow` = three segments; optional `turn="h|v N [curved]"` sets the
+  bend position or S-curve, `head-size="W L"` scales arrowheads, `dash="8 3"` sets custom dash lengths). Coordinates are px or `%` of its host, the
   section or a `position:relative` `<div>`; all four are required once any is given. A connector with
-  coordinates is a pinned layer (it counts toward the host's 24) and takes no `left`, `top`, `width`,
+  coordinates is a pinned layer and takes no `left`, `top`, `width`,
   `height` or fill. Without coordinates it is a flow child whose line runs corner to corner of its box
   from `from="tl|tr|bl|br"` (default `tl`); in a row it is a 96px straight arrow. `width` and `height`
   on a flow connector are dropped today: size it with `flex`, or see `diagrams.md`.
@@ -365,6 +397,10 @@ the color to the editor for automatic contrast, or choose a color that reads on 
 
 ## Motion (when presenting)
 
+- `data-timing`: per-element animation configured in the Animate tab (effects `fade`, `rise`, `drop`, `left`,
+  `right`, `scale`, `pop`, `move`, `scroll`, or `none` to disable CSS motion; plus `step`, `leaves`, `auto`,
+  `with`, `duration`, `delay`, `easing`, `x`, `y`, and click-trigger `on:<id>`). Overrides CSS animations and
+  `data-build-in`/`-out`.
 - `data-build-in` / `data-build-out="fade|rise|drop|left|right|scale|pop [order 1–50] [auto]"` on the
   section's direct `position:absolute` children only (elsewhere dropped, a warning). Numbered builds
   play first, by number (one number = one step, played together); the rest follow in source order,
@@ -389,12 +425,11 @@ cells; hover states; keyframes (a source deck plays them, `source-decks.md`); `c
 ## Errors, in one list
 
 Malformed or unclosed markup; anything outside the one `<section>`; a section id that differs from the
-file name; an unknown or misplaced tag (`<style>`, `<link>`, `<script>`, `<iframe>` included), `x-shape`
-kind or `x-icon` name; `<h4>`–`<h6>`;
-more than 15 nested `<div>`s; more than 24 pinned children in one host (the section included); an image
+file name; an unknown or misplaced tag (`<link>`, `<script>`, `<iframe>` included; `<style>` in an inline
+deck or over 64 KB in a source deck), `x-shape` kind or `x-icon` name; `<h4>`–`<h6>`; an image
 `src` that is not `/_blob/<id>` or `project/ds/…`; an `<x-embed>` that is not a pinned direct child of the
-section, over 16 KB or over 8 on a slide; an `<svg>` over 52 KB, or holding a script, handler,
+section, over 16 KB or over 8 on a slide; an `<svg>` over 500 KB, or holding a script, handler,
 foreignObject, HTML tag, external reference, `javascript:`, an unknown named entity, or SMIL that
-animates a handler or `href` (that drawing is not shown); a text element over 20,000 characters or 100 inline marks; a table
-over 100 × 64; more than 4,000 table cells, 800 elements or 100 builds on a slide; an `<x-connector>`
-missing a coordinate; a slide file over 1 MB.
+animates a handler or `href` (that drawing is not shown); a table over 100 × 64; more than 4,000 table
+cells or 5,000 elements on a slide; an `<x-connector>` missing a coordinate; chart data over 190 KB;
+a slide file over 1 MB (or over 240 KB outside its `<svg>` and `<x-embed>` blocks).

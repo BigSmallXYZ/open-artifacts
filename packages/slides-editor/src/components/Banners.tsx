@@ -11,8 +11,8 @@ import { uiFormat, uiText } from '../i18n/locale.ts';
 import { focusStage } from '../lib/focus-landing.ts';
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { create } from 'zustand';
-import { AlertTriangle, Bot, Columns2, History, Lock, RotateCcw, Undo2, X } from 'lucide-react';
-import { newSlideId, serializeDeckIndex } from '@openartifactsai/slides-core';
+import { AlertTriangle, Bot, Columns2, History, Info, Lock, RotateCcw, Undo2, X } from 'lucide-react';
+import { newSlideId, serializeDeckIndex, slideNotShownParts } from '@openartifactsai/slides-core';
 import { Button, Dialog, FieldTextArea, IconButton, cn, isComposingKey } from '@openartifactsai/ui';
 import { deckOrder, isDirty, useDeck } from '../state/deck.ts';
 import { useOrder } from '../state/outline.ts';
@@ -26,6 +26,7 @@ import { SlideThumb } from './SlideThumb.tsx';
 import { landAfterDismissPress } from '../lib/focus-landing.ts';
 import { offerWords } from '../lib/recovery-offer.ts';
 import { fixPromptOwner } from '../lib/fix-prompt.ts';
+import { ImportPanel, ImportSummaryDialog } from '../import/ImportPanel.tsx';
 
 /** "Compare": this tab's overwritten version beside the slide as it is now. */
 function CompareDialog({ position, onClose }: { position: number; onClose: () => void }): ReactNode {
@@ -277,6 +278,7 @@ export function Banners(): ReactNode {
   const current = useView((s) => s.current);
   const entry = useDeck((s) => (current ? s.slides[current] : undefined));
   const conflicts = useDeck((s) => s.slides);
+  const importing = useDeck((s) => s.index.importing);
   const offer = useRecoveryOffer((s) => s.offer);
   const agent = useAgent((s) => s.status);
   const order = useOrder();
@@ -457,11 +459,33 @@ export function Banners(): ReactNode {
     out.push(<HeldBanner key={`held-${fixPromptOwner(current, entry)}`} slideId={current} held={entry.held} agentName={agent.available && !readOnly ? agent.name : null} />);
   }
 
-  if (!out.length) return null;
+  if (entry && !entry.held && slideNotShownParts(entry.slide).length > 0) {
+    out.push(
+      <Banner key={`not-shown-${current}`} tone="info" icon={<Info className="size-3.5" />}>
+        {uiText('Part of this slide can\u2019t be shown, but it\u2019s still saved.')}
+      </Banner>,
+    );
+  }
+
+  if (importing && !readOnly) {
+    out.push(
+      <Banner
+        key="importing"
+        tone="info"
+        icon={<Info className="size-3.5" />}
+        actions={<ImportPanel resume />}
+      >
+        {uiText('This import didn\u2019t finish. Choose the same file to import the rest.')}
+      </Banner>,
+    );
+  }
+
+  if (!out.length) return <ImportSummaryDialog />;
   return (
     <div className="flex shrink-0 flex-col">
       {out}
       {comparing !== null ? <CompareDialog position={comparing} onClose={() => setComparing(null)} /> : null}
+      <ImportSummaryDialog />
     </div>
   );
 }

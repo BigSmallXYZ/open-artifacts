@@ -98,17 +98,37 @@ const buildRules = Object.entries(BUILD_FROM)
 
 /**
  * The subset's defaults, scoped to rendered slides, at the deck's current
- * slide size (`SLIDE_WIDTH` follows deck.json `size`).
+ * slide size (`SLIDE_WIDTH` × `SLIDE_HEIGHT` follow deck.json `size`).
  */
 export function slideStylesheet(): string {
-  if (cachedSheet?.width !== SLIDE_WIDTH) cachedSheet = { width: SLIDE_WIDTH, css: SLIDE_STYLESHEET_BASE.replace('width:1920px', `width:${SLIDE_WIDTH}px`) };
+  if (cachedSheet?.width !== SLIDE_WIDTH || cachedSheet?.height !== SLIDE_HEIGHT) {
+    cachedSheet = {
+      width: SLIDE_WIDTH,
+      height: SLIDE_HEIGHT,
+      css: SLIDE_STYLESHEET_BASE.replace('width:1920px;height:1080px', `width:${SLIDE_WIDTH}px;height:${SLIDE_HEIGHT}px`),
+    };
+  }
   return cachedSheet.css;
 }
-let cachedSheet: { width: number; css: string } | undefined;
+let cachedSheet: { width: number; height: number; css: string } | undefined;
+
+const EXTRA_COUNTERS = `
+@counter-style decimal-paren{system:extends decimal;suffix:") "}
+@counter-style lower-alpha-paren{system:extends lower-alpha;suffix:") "}
+@counter-style lower-alpha-parens{system:extends lower-alpha;prefix:"(";suffix:") "}
+@counter-style upper-alpha-paren{system:extends upper-alpha;suffix:") "}
+@counter-style upper-alpha-parens{system:extends upper-alpha;prefix:"(";suffix:") "}
+@counter-style lower-roman-paren{system:extends lower-roman;suffix:") "}
+@counter-style lower-roman-parens{system:extends lower-roman;prefix:"(";suffix:") "}
+@counter-style upper-roman-paren{system:extends upper-roman;suffix:") "}
+@counter-style upper-roman-parens{system:extends upper-roman;prefix:"(";suffix:") "}
+@counter-style circled-decimal{system:fixed;symbols:"\\2460" "\\2461" "\\2462" "\\2463" "\\2464" "\\2465" "\\2466" "\\2467" "\\2468" "\\2469" "\\246A" "\\246B" "\\246C" "\\246D" "\\246E" "\\246F" "\\2470" "\\2471" "\\2472" "\\2473";suffix:" "}
+`;
 
 /** The stylesheet at 16:9 (see {@link slideStylesheet}). */
 const SLIDE_STYLESHEET_BASE = `
-.${SLIDE_CLASS}{position:relative;width:1920px;height:${SLIDE_HEIGHT}px;overflow:hidden;box-sizing:border-box;
+${EXTRA_COUNTERS}
+.${SLIDE_CLASS}{position:relative;width:1920px;height:1080px;overflow:hidden;box-sizing:border-box;
   font-family:${DEFAULT_FONT_STACK};font-size:calc(32px * var(--open-artifacts-fit, 1));line-height:1.2;font-weight:400;color:#000;background:#fff;
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;contain:layout paint;isolation:isolate;text-align:left;flex:none}
 .${SLIDE_CLASS} *,.${SLIDE_CLASS} *::before,.${SLIDE_CLASS} *::after{box-sizing:border-box}
@@ -157,6 +177,9 @@ const SLIDE_STYLESHEET_BASE = `
 .${SLIDE_CLASS} .open-artifacts-icon>svg{display:block;width:100%;height:100%}
 .${SLIDE_CLASS} .open-artifacts-shape{flex:none;display:block}
 .${SLIDE_CLASS} .open-artifacts-connector{flex:none}
+.${SLIDE_CLASS} .open-artifacts-chart{flex:none;display:block;overflow:visible}
+.${SLIDE_CLASS} .open-artifacts-chart>svg{display:block;width:100%;height:100%}
+.${SLIDE_CLASS} math{font-family:Cambria Math,STIX Two Math,Latin Modern Math,serif}
 .${SLIDE_CLASS} .open-artifacts-embed{border:0;background:transparent;display:block}
 .${SLIDE_CLASS} .open-artifacts-embed-still{background:repeating-linear-gradient(45deg,#0000000a 0 16px,#00000005 16px 32px)}
 .${SLIDE_CLASS} .open-artifacts-rule{flex:none;align-self:stretch;height:0;margin:0;border:0;border-top:2px solid currentColor}

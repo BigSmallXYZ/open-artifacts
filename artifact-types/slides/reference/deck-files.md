@@ -19,9 +19,11 @@ the other pages.
   - `format`: only in a source deck, `{"v":1,"shared":["project/deck.css"]}`: its slides are HTML
     with classes that share `project/deck.css` (`source-decks.md`). Never add it to a deck that has
     slides without it, and never write it without `project/deck.css`.
-  - `size`: `"4:3"` makes every slide 1440×1080 instead of 1920×1080 (left out: 16:9). The page, its
-    present mode, PDF (720 pt wide pages) and PowerPoint downloads follow it. Choose it only when the
-    person asks for 4:3; changing it on a deck with slides means re-laying out every slide.
+  - `size`: optional slide ratio such as `"4:3"` (1440×1080), `"9:16"` (1080×1920), `"1:1"` (1080×1080), `"a4"` / `"a4-portrait"`, `"letter"` / `"letter-portrait"`, or any `"W:H"` ratio up to 3:1 (shorter edge 1080 px; omitted = 16:9, 1920×1080). The editor, Present mode, PDF, PowerPoint, HTML and PNG downloads all match it. Changing `size` on an existing deck does not auto-reflow slides.
+  - `guides`: optional deck-wide snap guides `{"x": [...], "y": [...]}` (up to 50 positions per axis in slide pixels).
+  - `moves`: optional code-frame transition durations keyed as `"<from>><to>": {"seconds": 2.4}` (`code-frames.md`).
+  - `layouts`: optional list of reusable layout files under `project/layouts/*.html` (up to 40).
+  - `importing`: transient marker kept while a PowerPoint or PDF browser import is unfinished (`import.md`).
   - `title`: the deck's name. Empty or "Untitled": give it one.
   - `cover`: the id of the slide that stands for the deck (a warning if no such slide).
   - `order`: the slide ids in deck order. A slide file that `order` leaves out still shows, after the
@@ -32,13 +34,12 @@ the other pages.
     a description is 400 characters at most. A section people add before it has slides carries
     `"before": "<id>"` (and maybe `"seq"`) instead of `start`: keep it. Two sections starting on one
     slide is a warning.
-  - `faces` = one entry per typeface the slides name (at most 4), keyed by the family lowercased, spaces
-    as `-`: `family` (a letter first, then letters, digits, spaces, `_`, `-`; 40 at most) plus EITHER
-    `href` (only a `https://fonts.googleapis.com/css2?…` link, 1024 characters at most) OR `src`:
-    `"/_blob/<id>"` (an uploaded woff2/woff/ttf/otf, Creating's step 2) or
-    `"project/ds/<folder>/<path>"` (below); a rule broken: the entry is ignored, and a family that is
-    not here, not a basic face and not generic is dropped from every `font-family`
-    (`reference/fonts.md`). Basic/generic faces need no entry.
+  - `faces` = up to 32 font family declarations used by the deck, indexed by slug (lowercase family name, spaces replaced
+    by `-`): `family` (starts with a letter; letters, digits, spaces, `_`, `-`; max 40 chars) plus EITHER
+    `href` (only a `https://fonts.googleapis.com/css2?…` link, 1024 characters at most) OR `src` /
+    `files` (up to 24 weight/style/stretch entries per family; `"/_blob/<id>"` or
+    `"project/ds/<folder>/<path>"`; `reference/fonts.md`). A family that is not here, not a basic face
+    and not generic is dropped from every `font-family`. Basic/generic faces need no entry.
   - `designSystems`: installed design systems, at most 4 (below).
   - `attachments`, `style` and any other key: the page's; keep them as they are.
   - Keys are written in a fixed order (`v`, `createdOnFiles`, `lists`, `format`, `title`, `size`,
@@ -49,6 +50,9 @@ the other pages.
   exists. At most 500 slides; a file of 1 MB at most.
 - **`project/deck.css`**, only in a deck with `format`: the shared rules and `--variables` its
   slides use (`source-decks.md`). A slide saved `<section data-flat …>` no longer follows it.
+- **`project/scene.js`**, optional shared canvas program for code-frame slides (`code-frames.md`).
+- **`project/layouts/*.html`**, optional reusable slide layouts (up to 40, often created on import).
+- **`project/sound/*.mp3` / `*.wav`**, optional embedded audio clips played during presentation (`images.md`).
 - **`project/ds/<folder>/…`**: the deck's copy of an installed design system (below).
 - Any other file under `project/` is the page's own: leave it as it is.
 - **Uploads**: `open-artifacts upload <root> <file>…` stores pictures, clips and font files in `<root>/_blobs/` and
@@ -57,18 +61,13 @@ the other pages.
 
 ## 4:3 slides
 
-Decks are 16:9. When the person asks for 4:3, put `"size":"4:3"` in `project/deck.json`. The slide is
-then 1440×1080, 1184×824 inside the margins. Widths in `SKILL.md` and the reference pages are for 16:9,
-so fit content to 1184. To resize a deck that has slides, set the key and rewrite every slide in the
-same message of writes, `project/deck.json` last: a box pinned by `left` keeps its px and can be cut
-off.
+Decks default to 16:9 (`1920×1080`). For 4:3, set `"size":"4:3"` in `project/deck.json` (`1440×1080`, `1184×824` inside 128 px margins). Other aspect ratios also work—portrait `"9:16"` (`1080×1920`), square `"1:1"` (`1080×1080`), `"a4"`, `"letter"`, or any `"W:H"` ratio up to 3:1 (shorter edge 1080 px). Width guidelines in `SKILL.md` and the references assume 16:9, so scale columns and pinned positions to the active canvas dimensions. When resizing an existing deck, update every slide's layout alongside `project/deck.json` so pinned elements are not clipped.
 
 ## Speaker notes
 
-A slide's speaker notes are plain text in one `<aside>`, the LAST child of its `<section>`, at most
-4,000 characters: `<section id="plan" …>…<aside>Open with the onboarding numbers.</aside></section>`.
-Line breaks are kept (`<br>` or `<p>`s inside it); other markup is dropped. Everyone who can open the
-deck can read them. To clear them, take the `<aside>` out.
+A slide's speaker notes live in one `<aside>`, the LAST child of its `<section>`, at most 4,000 characters:
+`<section id="plan" …>…<aside>Open with the onboarding numbers.</aside></section>`.
+Notes support plain paragraphs plus `**bold**` / `*italic*` (or `<b>`/`<i>`) and up to four levels of bulleted or numbered lists; line breaks are kept and other markup is dropped. Anyone who can open the deck can read them. Remove the `<aside>` to clear notes.
 
 ## Installing a design system
 
@@ -148,7 +147,8 @@ People edit live, even while you work: start from what you just read, never an o
 only what was asked. A person's edit stays in what you wrote; a `data-flat` slide has plain inline
 styles and follows no shared rules. Keep `data-` attributes you didn't write (an element the person locked carries
 `data-locked`: on the slide it can't be moved, resized or deleted until they unlock it, so don't do any of
-that to it yourself). No `format` key: write
+that to it yourself; `data-timing` holds a person's animation settings from the Animate tab and overrides CSS motion
+unless you edit or remove its keys—preserve timing fields (`step`, `leaves`, `was`, `auto`, `with`) when not reordering steps). No `format` key: write
 inline styles, by `format.md`. Only when you change how the deck looks, or the person asks for a design system:
 read `project/deck.json`, and if it has no `designSystems` record for that system, install it (above)
 along with the change. A change of words alone installs nothing.

@@ -4,8 +4,19 @@
  */
 
 export { bendHandle, bendAt } from '@openartifactsai/slides-core';
-import { bendHandle, type ConnectorBend } from '@openartifactsai/slides-core';
-import type { ConnectorNode, Coord, Corner, HeadKind, Route, ShapeKind } from '@openartifactsai/slides-core';
+import {
+  bendHandle,
+  routeTurnPoints,
+  type ConnectorBend,
+  type ConnectorHeadSize,
+  type ConnectorNode,
+  type ConnectorTurn,
+  type Coord,
+  type Corner,
+  type HeadKind,
+  type Route,
+  type ShapeKind,
+} from '@openartifactsai/slides-core';
 
 /** A point in px. */
 export type Point = readonly [number, number];
@@ -68,7 +79,15 @@ export interface ConnectorPath {
 }
 
 /** Routes a line between two points and places its heads. */
-export function routeConnector(start: Point, end: Point, route: Route, headStart: HeadKind, headEnd: HeadKind, bend?: ConnectorBend): ConnectorPath {
+export function routeConnector(
+  start: Point,
+  end: Point,
+  route: Route,
+  headStart: HeadKind,
+  headEnd: HeadKind,
+  bend?: ConnectorBend,
+  turn?: ConnectorTurn,
+): ConnectorPath {
   const midX = (start[0] + end[0]) / 2;
   const midY = (start[1] + end[1]) / 2;
   const vertical = Math.abs(end[0] - start[0]) < 1;
@@ -76,8 +95,10 @@ export function routeConnector(start: Point, end: Point, route: Route, headStart
   const a: Point = [vertical ? midX : start[0], horizontal ? midY : start[1]];
   const b: Point = [vertical ? midX : end[0], horizontal ? midY : end[1]];
   let points: Point[] = [a, b];
-  const curve = route === 'straight' && bend?.across && (a[0] !== b[0] || a[1] !== b[1]);
-  if (curve) {
+  const curve = route === 'straight' && !turn && bend?.across && (a[0] !== b[0] || a[1] !== b[1]);
+  if (turn) {
+    points = routeTurnPoints(start[0], start[1], end[0], end[1], turn);
+  } else if (curve) {
     const [x, y] = bendHandle(a, b, bend);
     points = [a, [2 * x - midX, 2 * y - midY], b];
   } else if (!vertical && !horizontal) {
@@ -124,18 +145,34 @@ export function shaftPoints(path: ConnectorPath, stroke: number): Point[] {
   return points;
 }
 
-/** The two back corners of an arrowhead. */
-export function headWings(head: ArrowHead, stroke: number): [Point, Point] {
+/** The two back corners of an arrowhead (respecting optional `headSize` multipliers). */
+export function headWings(head: ArrowHead, stroke: number, size?: ConnectorHeadSize): [Point, Point] {
   const [tx, ty] = head.tip;
   const [dx, dy] = head.dir;
-  const length = HEAD_LENGTH * stroke;
-  const half = (head.kind === 'open' ? OPEN_HEAD_WIDTH : FILLED_HEAD_WIDTH) * stroke;
+  const scaleL = size ? size.length : 1;
+  const scaleW = size ? size.width : 1;
+  const length = HEAD_LENGTH * stroke * scaleL;
+  const half = (head.kind === 'open' ? OPEN_HEAD_WIDTH : FILLED_HEAD_WIDTH) * stroke * scaleW;
   const bx = tx - dx * length;
   const by = ty - dy * length;
   return [
     [bx - dy * half, by + dx * half],
     [bx + dy * half, by - dx * half],
   ];
+}
+
+/** SVG path data for a `diamond` arrowhead centered behind the tip. */
+export function diamondHeadPath(head: ArrowHead, stroke: number, size?: ConnectorHeadSize): string {
+  const [tx, ty] = head.tip;
+  const [dx, dy] = head.dir;
+  const halfL = (HEAD_LENGTH * 0.65) * stroke * (size?.length ?? 1);
+  const halfW = (FILLED_HEAD_WIDTH * 1.1) * stroke * (size?.width ?? 1);
+  const cx = tx - dx * halfL;
+  const cy = ty - dy * halfL;
+  const tail: Point = [tx - dx * halfL * 2, ty - dy * halfL * 2];
+  const left: Point = [cx - dy * halfW, cy + dx * halfW];
+  const right: Point = [cx + dy * halfW, cy - dx * halfW];
+  return `${polylineData([head.tip, left, tail, right])} Z`;
 }
 
 /** SVG path data of a polyline. */
@@ -189,7 +226,7 @@ export function connectorGeometry(node: ConnectorNode, width: number, height: nu
   } else {
     [start, end] = flowEndpoints(width, height, node.from, stroke);
   }
-  return routeConnector(start, end, node.route, node.headStart, node.headEnd, node.bend);
+  return routeConnector(start, end, node.route, node.headStart, node.headEnd, node.bend, node.turn);
 }
 
 /** Outlines of the polygon shapes in a 100×100 box. */
@@ -237,8 +274,9 @@ export function parseStroke(border: string | undefined): ShapeStroke | undefined
   return width > 0 ? { width, line, color } : undefined;
 }
 
-/** The SVG dash array of a line style. */
-export function dashArray(line: ShapeStroke['line'] | string | undefined, width: number): string | undefined {
+/** The SVG dash array of a line style (or explicit custom dash lengths in stroke widths). */
+export function dashArray(line: ShapeStroke['line'] | string | undefined, width: number, custom?: readonly number[]): string | undefined {
+  if (custom && custom.length > 0) return custom.map((n) => (n * width).toFixed(2)).join(' ');
   if (line === 'dashed') return `${width * 3} ${width * 2}`;
   if (line === 'dotted') return `0 ${width * 2}`;
   return undefined;

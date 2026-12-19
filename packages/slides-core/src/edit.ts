@@ -584,7 +584,7 @@ export function allRuns(node: SlideNode): Run[] {
 }
 
 /** True when every non-empty run of the node has the mark. */
-export function nodeHasMark(node: SlideNode, key: 'b' | 'i' | 'u'): boolean {
+export function nodeHasMark(node: SlideNode, key: 'b' | 'i' | 'u' | 'sup' | 'sub'): boolean {
   const runs = allRuns(node).filter((run) => run.text.trim() !== '');
   return runs.length > 0 && runs.every((run) => run.marks?.[key] === true);
 }
@@ -599,9 +599,13 @@ export function setNodeMark<K extends keyof Marks>(node: SlideNode, key: K, valu
   );
 }
 
-/** Toggles bold, italic or underline on all of a node's text. */
-export function toggleNodeMark(node: SlideNode, key: 'b' | 'i' | 'u'): SlideNode {
-  return setNodeMark(node, key, nodeHasMark(node, key) ? undefined : true);
+/** Toggles bold, italic, underline, superscript, or subscript on all of a node's text. */
+export function toggleNodeMark(node: SlideNode, key: 'b' | 'i' | 'u' | 'sup' | 'sub'): SlideNode {
+  const active = nodeHasMark(node, key);
+  let next = setNodeMark(node, key, active ? undefined : true);
+  if (!active && key === 'sup') next = setNodeMark(next, 'sub', undefined);
+  else if (!active && key === 'sub') next = setNodeMark(next, 'sup', undefined);
+  return next;
 }
 
 /** The link every run of the node shares, if any. */

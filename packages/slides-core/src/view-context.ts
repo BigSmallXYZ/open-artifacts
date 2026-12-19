@@ -61,6 +61,14 @@ export interface SlidesViewContext {
   /** `edit`: the picked rows or columns of the selected table, 0-based, row 0 the header row. */
   rows?: string[];
   cols?: string[];
+  /** True when the deck contains one or more `<x-embed>` elements. */
+  embeds?: true;
+  /** True when the deck uses code frames (`project/scene.js` / `frame(...)`). */
+  codeFrames?: true;
+  /** Ids of skipped (`hidden`) slides in the deck (up to `LIMITS.contextSelected`). */
+  skippedSlides?: string[];
+  /** Total number of skipped slides when more than `skippedSlides.length` or whenever skipped slides exist. */
+  skippedCount?: number;
 }
 
 /** Editor state the record is built from. */
@@ -81,6 +89,8 @@ export interface ViewContextInput {
   gridSelectedCount?: number;
   /** `grid`: selected section keys. */
   sections?: readonly string[];
+  /** `grid`: optional labelled section entries when sections are selected in grid view. */
+  sectionEntries?: readonly { id: string; label?: string }[];
   /** `grid`: the section key of each selected slide. */
   slideSections?: readonly string[];
   editingSection?: string | null;
@@ -90,6 +100,9 @@ export interface ViewContextInput {
   words?: { text: string; at: number };
   /** `edit`: picked table lines. */
   lines?: { axis: 'row' | 'col'; indexes: readonly number[] };
+  embeds?: boolean;
+  codeFrames?: boolean;
+  skippedSlides?: readonly string[];
 }
 
 /** Zero-width joiners and variation selectors: they change how a character looks, not what it says. */
@@ -156,6 +169,23 @@ export function buildViewContext(input: ViewContextInput): SlidesViewContext {
     if (record.slideSections.length !== record.selected.length) record.slideSections = [];
     record.selectedCount = input.gridSelectedCount ?? record.selected.length;
     record.editingSection = input.editingSection !== undefined && input.editingSection !== null && SECTION_KEY.test(input.editingSection) ? input.editingSection : null;
+    if (!record.selection && record.sections.length > 0) {
+      const labels = new Map((input.sectionEntries ?? []).map((e) => [e.id, e.label]));
+      record.selection = record.sections.slice(-LIMITS.contextSelection).map((id) => {
+        const raw = labels.get(id);
+        const text = raw ? truncate(raw.replace(/\s+/g, ' ').trim(), 60) : '';
+        return text ? { id, kind: 'section' as const, label: text } : { id, kind: 'section' as const };
+      });
+    }
+  }
+  if (input.embeds) record.embeds = true;
+  if (input.codeFrames) record.codeFrames = true;
+  if (input.skippedSlides && input.skippedSlides.length > 0) {
+    const validSkipped = input.skippedSlides.filter((id) => ID_PATTERN.test(id));
+    if (validSkipped.length > 0) {
+      record.skippedSlides = validSkipped.slice(0, LIMITS.contextSelected);
+      record.skippedCount = validSkipped.length;
+    }
   }
   return shrink(record);
 }
@@ -177,7 +207,7 @@ function shrink(record: SlidesViewContext): SlidesViewContext {
   return record;
 }
 
-const KINDS = new Set<ContextKind>(['text', 'img', 'icon', 'shape', 'table', 'html', 'spacer', 'stack', 'grid', 'overlay', 'slide', 'section', 'cell']);
+const KINDS = new Set<ContextKind>(['text', 'img', 'icon', 'shape', 'table', 'chart', 'html', 'spacer', 'stack', 'grid', 'overlay', 'slide', 'section', 'cell']);
 const isList = (value: unknown, max: number, pattern: RegExp): value is string[] =>
   Array.isArray(value) && value.length <= max && value.every((item) => typeof item === 'string' && pattern.test(item));
 const isShortText = (value: unknown): boolean => typeof value === 'string' && value.length <= 80;
@@ -220,7 +250,9 @@ export function validateViewContext(value: unknown): SlidesViewContext | null {
   if (r.sections !== undefined && !isList(r.sections, LIMITS.contextSelected, ID_PATTERN)) return null;
   if (r.slideSections !== undefined && !isList(r.slideSections, LIMITS.contextSelected, SECTION_KEY)) return null;
   if (r.editingSection !== undefined && r.editingSection !== null && !(typeof r.editingSection === 'string' && SECTION_KEY.test(r.editingSection))) return null;
-  for (const key of ['typedFirst', 'inNotes'] as const) if (r[key] !== undefined && r[key] !== true) return null;
+  for (const key of ['typedFirst', 'inNotes', 'embeds', 'codeFrames'] as const) if (r[key] !== undefined && r[key] !== true) return null;
+  if (r.skippedSlides !== undefined && !isList(r.skippedSlides, LIMITS.contextSelected, ID_PATTERN)) return null;
+  if (r.skippedCount !== undefined && !(typeof r.skippedCount === 'number' && Number.isInteger(r.skippedCount) && r.skippedCount >= 0)) return null;
   if (r.words !== undefined && !isShortText(r.words)) return null;
   if (r.wordsAt !== undefined && !(typeof r.wordsAt === 'number' && Number.isInteger(r.wordsAt) && r.wordsAt >= 0)) return null;
   for (const key of ['rows', 'cols'] as const) if (r[key] !== undefined && !isList(r[key], LIMITS.contextSelected, /^\d{1,3}$/)) return null;

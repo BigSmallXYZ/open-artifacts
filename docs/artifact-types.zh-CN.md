@@ -10,7 +10,7 @@ Open Artifacts 内置了 **9 种 Artifact 类型**。每种类型都包含一套
 
 | 类型 ID | 详细指南 | 适用场景 | 存储方式与标识文件 | 支持导入 | 支持导出 | 支持设计系统 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `slides` | [Slides 幻灯片](types/slides.zh-CN.md) | 演示文稿、融资推介、分享讲稿、汇报 PPT | 项目文件（`project/deck.json`） | 图片、视频、字体；claude.ai 上分享的幻灯片（用它的链接） | 通过 **Download** 下载 PDF、PPTX、HTML、PNG | 支持 |
+| `slides` | [Slides 幻灯片](types/slides.zh-CN.md) | 演示文稿、融资推介、分享讲稿、汇报 PPT | 项目文件（`project/deck.json`） | PowerPoint（`.pptx`）、PDF、图片、视频、音频、字体；claude.ai 上分享的幻灯片（用它的链接） | 通过 **Download** 下载 PDF、PPTX、HTML（支持页码范围）、PNG | 支持 |
 | `design` | [Design 设计画布](types/design.zh-CN.md) | UI 界面、落地页、App 原型、可点击交互原型、海报、印刷品 | 项目文件（`project/canvas.json`） | 图片、视频、字体、CSS/JS；claude.ai 上分享的设计画布（用它的链接） | PNG、JPEG、PDF、HTML（含 Figma 采集页、Entire project (.zip)，项目太大时分成几个编号的 zip） | 支持 |
 | `design-system` | [Design System 设计系统](types/design-system.zh-CN.md) | 可搜索的品牌手册、主题令牌、字体规范、静态与交互组件预览、分组素材 | 项目文件（`project/design-system.json`） | 代码仓库、设计稿文件、品牌素材、受支持的设计系统公开分享链接 | 安装到其他作品（`tokens.css`、`manifest.json`、`api/`），或下载整个文件夹的 ZIP 包 | —（作为来源） |
 | `whiteboard` | [Whiteboard 白板](types/whiteboard.zh-CN.md) | 头脑风暴、复盘、流程图、架构图、思维导图、工作坊 | 实时文档库（`db/board/meta.json`） | 图片、SVG、交互网页嵌入 | PNG、流动箭头的 GIF 动图和 MP4 视频（及 `.zip` 归档） | 否 |
@@ -111,7 +111,7 @@ Open Artifacts 只凭确定的迹象判断「另一台设备」：运行它的�
 
 ## 各类型详细指南
 
-- [Slides（幻灯片）](types/slides.zh-CN.md) — 16:9 / 4:3 演示文稿、演讲者备注、逐项动画、全屏演示、跟随协作者翻页、面板和照片的多边形裁剪、导出 PDF/PPTX
+- [Slides（幻灯片）](types/slides.zh-CN.md) — 多画幅比例演示文稿、原生可编辑图表、结构化图示、Animate 与 Layers 面板、标尺参考线、富文本备注、PowerPoint/PDF 导入、全屏演示、多边形裁剪、导出 PDF/PPTX/HTML
 - [Design（设计画布）](types/design.zh-CN.md) — 用分区整理画板，跨页查找替换名称和文字，预览视频，在原型中搜索屏幕，导出屏幕预览或印刷稿。
 - [Design System（设计系统）](types/design-system.zh-CN.md) — 品牌手册、多主题令牌与对比度检查、实时组件预览、素材分组
 - [Whiteboard（白板）](types/whiteboard.zh-CN.md) — 多人共享无限白板、便利贴、图形、智能箭头、手绘、表格、交互网页嵌入。浮动工具栏的「列表」菜单可添加或去掉项目符号和编号。蜡笔、斜头马克笔和水彩笔支持压感和倾角。可以在整幅画或单个图层上涂改、换色，也能隐藏或清除涂改。刷新标签页后会恢复原来的页面和视图。

@@ -24,7 +24,7 @@ describe('pictures in letters', () => {
       assert.equal(result.slide.children[0]!.style['-webkit-text-fill-color'], undefined);
     }
     assert.equal(isTextPicture('data:image/png;base64,AQID'), true);
-    assert.equal(isTextPicture('data:image/svg+xml;base64,' + 'a'.repeat(54000)), false);
+    assert.equal(isTextPicture('data:image/svg+xml;base64,' + 'a'.repeat(520000)), false);
   });
 
   it('keeps the color of the shape behind a filled label', () => {

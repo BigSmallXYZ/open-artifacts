@@ -58,6 +58,7 @@ import {
   newTextBox,
   nodeAt,
   nodeText,
+  operationSplitsMerge,
   patchNodeStyle,
   pinNode,
   pinnedRectOf,
@@ -80,6 +81,7 @@ import {
   slideElementIds,
   slideMoveDestination,
   ungroupNode,
+  unmergeTableCell,
   updateNodeAt,
   walkNodes,
   insertNodes,
@@ -371,6 +373,16 @@ export function nudgeSlides(delta: -1 | 1, ids: readonly string[] = targetSlides
   if (delta < 0 && first === 0) return;
   if (delta > 0 && last === all.length - 1) return;
   moveSlidesToGap(ids, delta < 0 ? first - 1 : last + 2);
+}
+
+/** Moves the selected slides to the beginning or end of the deck. */
+export function moveSlidesToEdge(edge: 'start' | 'end', ids: readonly string[] = targetSlides()): void {
+  if (ids.length === 0) return;
+  const all = order();
+  const positions = ids.map((id) => all.indexOf(id)).sort((a, b) => a - b);
+  if (edge === 'start' && positions[0] === 0 && positions[positions.length - 1] === ids.length - 1) return;
+  if (edge === 'end' && positions[0] === all.length - ids.length && positions[positions.length - 1] === all.length - 1) return;
+  moveSlidesToGap(ids, edge === 'start' ? 0 : all.length);
 }
 
 /** Moves slides into a new section of their own. */
@@ -1151,6 +1163,14 @@ function changeTable(path: NodePath, change: TableChange, at?: number, opened?: 
   }
   const rows = node.rows.length;
   const cols = tableColumns(node);
+  const targetIndex = at ?? (adding ? (what === 'row' ? rows : cols) : what === 'row' ? rows - 1 : cols - 1);
+  if (operationSplitsMerge(node, what === 'row' ? 'row' : 'col', adding ? 'insert-before' : 'delete', targetIndex)) {
+    toast.add({
+      title: uiText('Unmerge cells first'),
+      description: uiText('This would split a merged cell. Unmerge it first.'),
+    });
+    return false;
+  }
   const label = adding ? (what === 'row' ? uiText('Add row') : uiText('Add column')) : what === 'row' ? uiText('Remove row') : uiText('Remove column');
   return changeCurrent(label, (s) =>
     updateNodeAt(s, path, (n) => {
@@ -1167,6 +1187,18 @@ function changeTable(path: NodePath, change: TableChange, at?: number, opened?: 
       }
     }),
   );
+}
+
+/** Splits a merged cell back into individual cells. */
+export function unmergeTableCells(path: NodePath, row: number, col: number): boolean {
+  const done = changeCurrent(uiText('Unmerge cells'), (s) =>
+    updateNodeAt(s, path, (n) => (n.kind === 'table' ? unmergeTableCell(n, row, col) : n)),
+  );
+  if (done) {
+    toast.add({ title: uiText('Cells unmerged') });
+    announce(uiText('Cells unmerged'));
+  }
+  return done;
 }
 
 /** Runs `fn` on the table at `path` once typing in one of its cells has ended (the editor saves first). */

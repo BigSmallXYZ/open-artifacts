@@ -20,6 +20,7 @@ import {
   type Rect,
   type Slide,
 } from '@openartifactsai/slides-core';
+import { useDeck } from '../../state/deck.ts';
 
 /** The element drawn for a path, inside a slide root. */
 export function elementOf(root: HTMLElement, path: NodePath | string): HTMLElement | null {
@@ -76,11 +77,12 @@ export interface Guides {
   y: number[];
 }
 
-/** The slide's own guides: edges, the 128px margins and the center lines. */
+/** The slide's own guides: edges, the 128px margins, center lines, and any deck guides. */
 export function slideGuides(): Guides {
+  const custom = useDeck.getState().index.guides;
   return {
-    x: [0, SLIDE_MARGIN, SLIDE_WIDTH / 2, SLIDE_WIDTH - SLIDE_MARGIN, SLIDE_WIDTH],
-    y: [0, SLIDE_MARGIN, SLIDE_HEIGHT / 2, SLIDE_HEIGHT - SLIDE_MARGIN, SLIDE_HEIGHT],
+    x: [0, SLIDE_MARGIN, SLIDE_WIDTH / 2, SLIDE_WIDTH - SLIDE_MARGIN, SLIDE_WIDTH, ...(custom?.x ?? [])],
+    y: [0, SLIDE_MARGIN, SLIDE_HEIGHT / 2, SLIDE_HEIGHT - SLIDE_MARGIN, SLIDE_HEIGHT, ...(custom?.y ?? [])],
   };
 }
 

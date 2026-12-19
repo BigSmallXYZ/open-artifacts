@@ -61,6 +61,21 @@ export function buildSteps(slide: Slide, options: { flow?: boolean } = {}): Buil
   slide.children.forEach((child, i) => {
     if (!isPinned(child)) return;
     const place = child.origin ?? i;
+    if (child.timing && child.timing !== 'none') {
+      const t = child.timing;
+      const ev: Event = {
+        child: i,
+        place,
+        kind: t.exit ? 'out' : 'in',
+        auto: Boolean(t.auto || t.with),
+      };
+      if (t.step !== undefined && t.step > 0) ev.order = t.step;
+      events.push(ev);
+      if (t.leaves !== undefined && t.leaves > 0) {
+        events.push({ child: i, place: place + 0.5, kind: 'out', auto: false, order: t.leaves });
+      }
+      return;
+    }
     if (child.buildIn) add({ child: i, place, kind: 'in', auto: Boolean(child.buildIn.auto) }, child.buildIn);
     if (child.buildOut) add({ child: i, place, kind: 'out', auto: Boolean(child.buildOut.auto) }, child.buildOut);
   });
@@ -114,6 +129,10 @@ export function buildPhases(slide: Slide, steps: readonly BuildStep[], done: num
   const phases = new Map<number, BuildPhase>();
   slide.children.forEach((child, i) => {
     if (!isPinned(child)) return;
+    if (child.timing && child.timing !== 'none') {
+      phases.set(i, child.timing.exit ? 'shown' : 'before');
+      return;
+    }
     if (child.buildIn) phases.set(i, 'before');
     else if (child.buildOut) phases.set(i, 'shown');
   });

@@ -70,7 +70,7 @@ like. Write normal CSS. How it is read:
   the rules plainly. `@keyframes`, `@property` and `@starting-style` are kept for presenting (see
   Motion); `@font-face` and `@page` are skipped quietly; fonts come from deck.json `faces`
   (`fonts.md`).
-- A `<style>` inside a slide holds that slide read-only: put the rules in `project/deck.css`.
+- A `<style>` block inside a source slide (up to 64 KB) is scoped to that slide, though shared rules belong in `project/deck.css`. `<script>` is still rejected.
 
 A rule like `.card p` also hits a `<p class="num">` inside it, and outranks `.num`, so that class's
 colour or size is lost with no note. Write `.card .num`, or give the general text its own class. People
@@ -104,21 +104,14 @@ it):
 - Borders: `outline` → `border`. A `border` needs its style word (`solid`, `dashed`, …).
 - Transforms: 3D functions; functions out of the order translate, rotate, scale, skew; `filter:
   drop-shadow()` → `box-shadow`.
-- Text: `word-break`, `hyphens`, `text-wrap`, `text-overflow`, `-webkit-line-clamp` → size the box.
-  `writing-mode` → a pinned `<p>` turned with `transform:rotate(…)`. `font-variant`,
-  `font-feature-settings` → `font-variant-numeric:tabular-nums`. `white-space` other than `normal` or
-  `nowrap` → `<br>`. `text-indent`.
-- Inside a line: a phrase keeps only colour, bold, italic and underline, and a weight of 400 inside
+- Text: `hyphens`, `word-break`, `text-overflow`, `-webkit-line-clamp`, and `text-wrap` values aside from `wrap`/`pretty` → size the box instead.
+  `font-variant`, `font-feature-settings` → `font-variant-numeric:tabular-nums`. `white-space` other than `normal` or
+  `nowrap` → `<br>`. `text-indent` and `writing-mode:vertical-rl|lr` work directly on text blocks.
+- Inside a line: a phrase keeps colour, bold, italic, underline, `<sup>`, `<sub>`, and a weight of 400 inside
   bolder text (a regular phrase). A size, face, padding or pill → a block of its own.
-- Links need a complete web address beginning with `https://` or `http://`. A local fragment alone
-  leaves only the words. Preserve existing slide links and spans with `data-words`.
-- Tables supply their own rules. Use a single color for each fill. A row's background can come
-  from the row or its row group. An individual cell can have a different fill. Use `font-weight`
-  on a row or cell, `font-style` on a cell, and inline marks for just part of a cell.
-  Set the face and font size on the table. Cell borders and border spacing have no effect.
-- Caps: the ranges in `format.md`'s table (a `font-size` of 8–400px, `gap` 512, `padding` 1920, `margin`
-  ±1920, 24 grid tracks, 2–8 gradient stops, 8 shadow layers, …) hold here too: `open-artifacts check`
-  names a value past one and what became of it.
+- Links accept HTTP(S) and `mailto:` addresses. A local fragment alone leaves only the words. Whole objects can link via `data-href` (including `#<slideId>`, `next`, `previous`, `first`, `last`). Preserve existing slide links and `<span data-words>` (including `data-words="math"`).
+- Tables supply clean horizontal rules by default, or full cell-level borders and merges via `<table data-cells>` (`format.md`).
+- Caps: the ranges in `format.md`'s table (`font-size` 8–1000 px, `border` up to 16 px / 32 px on `<img>`, `border-radius` up to 2048 px uniform, `gap` 512, `padding` 1920, `margin` ±1920, 24 grid tracks, 2–8 gradient stops, 8 shadow layers) hold here too: `open-artifacts check` names a value past one and what became of it.
 
 ## Using motion and click steps
 

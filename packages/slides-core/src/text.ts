@@ -5,9 +5,10 @@
  */
 
 import { WORDS_LOOK_PROPERTIES, type Marks, type Run, type WordsLook } from './model.ts';
+import { isSlideHref } from './timing.ts';
 
 /** Mark keys in serialization nesting order (outermost first). */
-export const MARK_KEYS = ['href', 'color', 'b', 'i', 'u'] as const;
+export const MARK_KEYS = ['href', 'color', 'b', 'i', 'u', 'sup', 'sub', 'math'] as const;
 export type MarkKey = (typeof MARK_KEYS)[number];
 
 /** True when two mark sets are equal. */
@@ -17,6 +18,9 @@ export function marksEqual(a: Marks | undefined, b: Marks | undefined): boolean 
     (a?.regular ?? false) === (b?.regular ?? false) &&
     (a?.i ?? false) === (b?.i ?? false) &&
     (a?.u ?? false) === (b?.u ?? false) &&
+    (a?.sup ?? false) === (b?.sup ?? false) &&
+    (a?.sub ?? false) === (b?.sub ?? false) &&
+    (a?.math ?? false) === (b?.math ?? false) &&
     (a?.color ?? '') === (b?.color ?? '') &&
     (a?.href ?? '') === (b?.href ?? '') &&
     wordsLooksEqual(a?.look, b?.look)
@@ -49,6 +53,9 @@ export function cleanMarks(marks: Marks | undefined): Marks | undefined {
   else if (marks.regular) out.regular = true;
   if (marks.i) out.i = true;
   if (marks.u) out.u = true;
+  if (marks.sup) out.sup = true;
+  else if (marks.sub) out.sub = true;
+  if (marks.math) out.math = true;
   if (marks.color) out.color = marks.color;
   if (marks.href) out.href = marks.href;
   const look = cleanWordsLook(marks.look);
@@ -113,6 +120,9 @@ export function countMarks(runs: readonly Run[]): number {
     if (m.regular) n++;
     if (m.i) n++;
     if (m.u) n++;
+    if (m.sup) n++;
+    if (m.sub) n++;
+    if (m.math) n++;
     if (m.color) n++;
     if (m.href) n++;
   }
@@ -184,6 +194,8 @@ export function withMark<K extends keyof Marks>(marks: Marks | undefined, key: K
   out[key] = value;
   if (key === 'b') delete out.regular;
   if (key === 'regular') delete out.b;
+  if (key === 'sup') delete out.sub;
+  if (key === 'sub') delete out.sup;
   // A weight or slant set on the words replaces the one their look gave them.
   if (out.look && (key === 'b' || key === 'regular' || key === 'i')) {
     const look = { ...out.look };
@@ -212,8 +224,7 @@ export function plainRuns(text: string): Run[] {
   return text ? [{ text }] : [];
 }
 
-/** True when a link target is allowed (http or https only). */
+/** True when an inline text link target is allowed (http, https, or mailto). */
 export function isSafeHref(href: string): boolean {
-  const address = href.trim();
-  return address.length <= 2048 && /^https?:\/\/[^\s<>"\x00-\x1f]+$/i.test(address);
+  return isSlideHref(href);
 }

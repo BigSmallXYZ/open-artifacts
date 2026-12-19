@@ -26,6 +26,7 @@ import {
   sectionsOf,
   slideTitle,
   validateViewContext,
+  walkNodes,
   type SlidesViewContext,
 } from '@openartifactsai/slides-core';
 import { fenceUntrusted, type AgentSendResult, type AgentStatus, type Peer } from '@openartifactsai/runtime';
@@ -170,11 +171,30 @@ export function currentViewContext(): SlidesViewContext {
   const typing = mode === 'edit' ? highlighted() : { inNotes: false };
   const picked = usePickedLines.getState().picked;
   const lines = mode === 'edit' && picked && view.selection.length === 1 && view.selection[0]!.join('.') === picked.path ? { axis: picked.axis, indexes: picked.lines } : undefined;
+  let embeds = false;
+  let codeFrames = Boolean(deck.sceneJs.trim());
+  const skippedSlides: string[] = [];
+  for (const id of order) {
+    const s = deck.slides[id]?.slide;
+    if (!s) continue;
+    if (s.hidden) skippedSlides.push(id);
+    if (!embeds || !codeFrames) {
+      walkNodes(s, (n) => {
+        if (n.kind === 'embed') {
+          if (n.scene) codeFrames = true;
+          else embeds = true;
+        }
+      });
+    }
+  }
   return buildViewContext({
     typedFirst: typedFirst(order),
     inNotes: typing.inNotes,
     ...(typing.words ? { words: typing.words } : {}),
     ...(lines ? { lines } : {}),
+    ...(embeds ? { embeds: true } : {}),
+    ...(codeFrames ? { codeFrames: true } : {}),
+    ...(skippedSlides.length > 0 ? { skippedSlides } : {}),
     mode,
     slideId,
     slideTitle: entry ? slideTitle(entry.slide) : undefined,

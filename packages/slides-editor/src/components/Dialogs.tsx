@@ -12,7 +12,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LAYOUT_IDS, LAYOUT_NAMES, LIMITS, makeLayout, parseVideoUrl, VIDEO_PROVIDER_LABELS, type LayoutId, type VideoProvider } from '@openartifactsai/slides-core';
 import { LayoutDialog } from './LayoutDialog.tsx';
 import { Button, Dialog, NumberInput, Segmented, SwitchInput, cn, isComposingKey } from '@openartifactsai/ui';
-import { deckOrder, useDeck } from '../state/deck.ts';
+import { useDeck } from '../state/deck.ts';
+import { useOrder } from '../state/outline.ts';
 import { useSelectedNodes } from '../state/selection.ts';
 import { useUi } from '../state/ui.ts';
 import { insertVideoLink } from '../services/assets.ts';
@@ -21,7 +22,7 @@ import { useAgent } from '../services/agent.ts';
 import { plannedIds, useCreation, writingShortfall } from '../services/creation.ts';
 import { ALL_SLIDES_ARRIVED, partialDownloadWords } from '../lib/arrival-words.ts';
 import { stageDestination } from '../lib/focus-landing.ts';
-import { heldSlideNumbers, type HtmlQuality, type PdfQuality } from '../services/exports.ts';
+import { heldSlideNumbers, type HtmlQuality, type PdfQuality, type SlideRange } from '../services/exports.ts';
 import { clearedLine, exportWarning, warningSpeech, type WarningPart } from '../services/export/warning.ts';
 import { answerPartialExport, startExport, useExportUi } from '../services/shell.ts';
 import { SlideThumb } from './SlideThumb.tsx';
@@ -329,11 +330,125 @@ function WarningStatus({ warning }: { warning: DownloadWarning }): ReactNode {
 /** Whether downloading past the warning answers "download anyway?": the dialog showed the deck is still being written. */
 const warnedOfWriting = (warning: DownloadWarning): boolean => warning.parts.some((part) => part.kind === 'writing');
 
-function useNotesAvailable(open: boolean): boolean {
-  return useDeck(state => open && deckOrder(state).some(id => {
-    const item = state.slides[id];
-    return !!item && !item.held && !item.slide.hidden && !!item.slide.notes.trim();
-  }));
+function useNotesAvailable(open: boolean, range?: SlideRange): boolean {
+  const slides = useDeck((s) => s.slides);
+  const order = useOrder();
+  return useMemo(() => {
+    if (!open) return false;
+    return order.some((id, idx) => {
+      const n = idx + 1;
+      if (range && (n < range.from || n > range.to)) return false;
+      const item = slides[id];
+      return !!item && !item.held && !item.slide.hidden && !!item.slide.notes.trim();
+    });
+  }, [open, range, slides, order]);
+}
+
+function useRangeValidation(open: boolean, enabled: boolean, fromText: string, toText: string): {
+  count: number;
+  range: SlideRange | undefined;
+  error: string | null;
+} {
+  const slides = useDeck((s) => s.slides);
+  const order = useOrder();
+  return useMemo(() => {
+    const count = order.length;
+    if (!open || !enabled || count <= 1) return { count, range: undefined, error: null };
+    const from = /^\d+$/.test(fromText.trim()) ? Number(fromText.trim()) : NaN;
+    const to = /^\d+$/.test(toText.trim()) ? Number(toText.trim()) : NaN;
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < 1 || from > count || to > count || from > to) {
+      return { count, range: undefined, error: uiFormat`Enter a whole number from 1 to ${count}.` };
+    }
+    const anyPlayable = order.slice(from - 1, to).some((id) => {
+      const item = slides[id];
+      return Boolean(item && !item.held && !item.slide.hidden);
+    });
+    if (!anyPlayable) {
+      return {
+        count,
+        range: { from, to },
+        error: uiText('Every slide in this range is skipped. Change the range to download.'),
+      };
+    }
+    return { count, range: { from, to }, error: null };
+  }, [open, enabled, fromText, toText, slides, order]);
+}
+
+function DownloadRangeChoice({
+  enabled,
+  setEnabled,
+  fromText,
+  setFromText,
+  toText,
+  setToText,
+  count,
+  error,
+}: {
+  enabled: boolean;
+  setEnabled: (on: boolean) => void;
+  fromText: string;
+  setFromText: (v: string) => void;
+  toText: string;
+  setToText: (v: string) => void;
+  count: number;
+  error: string | null;
+}): ReactNode {
+  if (count <= 1) return null;
+  const fromNum = Number(fromText);
+  const toNum = Number(toText);
+  const liveMsg =
+    enabled && !error && Number.isInteger(fromNum) && Number.isInteger(toNum)
+      ? fromNum === toNum
+        ? uiFormat`Range set to slide ${fromNum}.`
+        : uiFormat`Range set to slides ${fromNum} to ${toNum}.`
+      : '';
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className="flex items-center gap-2 text-[13px]">
+        <SwitchInput checked={enabled} onChange={setEnabled} aria-label={uiText('Only some slides')} />
+        {uiText('Only some slides')}
+      </label>
+      {enabled ? (
+        <div
+          role="group"
+          aria-label={uiFormat`Range of slides, 1 to ${count}`}
+          className="flex flex-wrap items-center gap-2 pl-1 text-xs"
+        >
+          <label className="flex items-center gap-1.5">
+            <span className="text-fg-muted">{uiText('From')}</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={fromText}
+              onChange={(e) => setFromText(e.target.value)}
+              className="h-7 w-14 rounded border border-line bg-surface px-2 text-center tabular-nums text-fg outline-none focus:border-accent"
+            />
+          </label>
+          <label className="flex items-center gap-1.5">
+            <span className="text-fg-muted">{uiText('To')}</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={toText}
+              onChange={(e) => setToText(e.target.value)}
+              className="h-7 w-14 rounded border border-line bg-surface px-2 text-center tabular-nums text-fg outline-none focus:border-accent"
+            />
+          </label>
+          <span className="text-fg-muted">{uiFormat`of ${count}`}</span>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      ) : null}
+      {liveMsg ? (
+        <span className="sr-only" role="status" aria-live="polite">
+          {liveMsg}
+        </span>
+      ) : null}
+    </div>
+  );
 }
 
 function NotesChoice({ checked, set, available }: { checked: boolean; set: (value: boolean) => void; available: boolean }) {
@@ -345,12 +460,24 @@ function NotesChoice({ checked, set, available }: { checked: boolean; set: (valu
   );
 }
 
-/** PDF options: picture quality and speaker notes. */
+/** PDF options: picture quality, slide range and speaker notes. */
 function PdfDialog(): ReactNode {
   const pdf = useExportUi((s) => s.pdf);
+  const totalSlides = useOrder().length;
   const [quality, setQuality] = useState<PdfQuality>('better');
   const [notes, setNotes] = useState(false);
-  const available = useNotesAvailable(pdf !== null);
+  const [onlySome, setOnlySome] = useState(false);
+  const [fromText, setFromText] = useState('1');
+  const [toText, setToText] = useState(() => String(Math.max(1, totalSlides)));
+  useEffect(() => {
+    if (pdf) {
+      setOnlySome(false);
+      setFromText('1');
+      setToText(String(Math.max(1, totalSlides)));
+    }
+  }, [pdf, totalSlides]);
+  const rangeCheck = useRangeValidation(pdf !== null, onlySome, fromText, toText);
+  const available = useNotesAvailable(pdf !== null, rangeCheck.range);
   const warning = useDownloadWarning(pdf !== null);
   const cancel = useRef<HTMLButtonElement>(null);
   const close = (): void => {
@@ -372,11 +499,12 @@ function PdfDialog(): ReactNode {
           </Button>
           <Button
             variant="primary"
+            disabled={rangeCheck.error !== null}
             onClick={() => {
-              if (!pdf) return;
+              if (!pdf || rangeCheck.error) return;
               const { report } = pdf;
               useExportUi.getState().closePdf();
-              void startExport({ format: 'pdf', quality, notes: available && notes }, report, warnedOfWriting(warning));
+              void startExport({ format: 'pdf', quality, notes: available && notes, ...(rangeCheck.range ? { range: rangeCheck.range } : {}) }, report, warnedOfWriting(warning));
             }}
           >
             {warning.parts.length ? uiText('Download anyway') : uiText('Download')}
@@ -399,6 +527,16 @@ function PdfDialog(): ReactNode {
           />
           <span className="text-[11px] text-fg-subtle">{uiText('Higher quality makes a larger file.')}</span>
         </div>
+        <DownloadRangeChoice
+          enabled={onlySome}
+          setEnabled={setOnlySome}
+          fromText={fromText}
+          setFromText={setFromText}
+          toText={toText}
+          setToText={setToText}
+          count={rangeCheck.count}
+          error={rangeCheck.error}
+        />
         <NotesChoice checked={notes} set={setNotes} available={available} />
       </div>
     </Dialog>
@@ -408,10 +546,23 @@ function PdfDialog(): ReactNode {
 /** Notes in a web page are readable by anyone with the file, so opt in on each download. */
 function HtmlDialog(): ReactNode {
   const html = useExportUi((s) => s.html);
+  const totalSlides = useOrder().length;
   const [quality, setQuality] = useState<HtmlQuality>('best');
   const [notes, setNotes] = useState(false);
-  const available = useNotesAvailable(html !== null);
-  useEffect(() => { if (!html) setNotes(false); }, [html]);
+  const [onlySome, setOnlySome] = useState(false);
+  const [fromText, setFromText] = useState('1');
+  const [toText, setToText] = useState(() => String(Math.max(1, totalSlides)));
+  useEffect(() => {
+    if (!html) {
+      setNotes(false);
+    } else {
+      setOnlySome(false);
+      setFromText('1');
+      setToText(String(Math.max(1, totalSlides)));
+    }
+  }, [html, totalSlides]);
+  const rangeCheck = useRangeValidation(html !== null, onlySome, fromText, toText);
+  const available = useNotesAvailable(html !== null, rangeCheck.range);
   const warning = useDownloadWarning(html !== null);
   const cancel = useRef<HTMLButtonElement>(null);
   const close = (): void => {
@@ -432,11 +583,12 @@ function HtmlDialog(): ReactNode {
           </Button>
           <Button
             variant="primary"
+            disabled={rangeCheck.error !== null}
             onClick={() => {
-              if (!html) return;
+              if (!html || rangeCheck.error) return;
               const { report } = html;
               useExportUi.getState().closeHtml();
-              void startExport({ format: 'html', quality, notes: available && notes }, report, warnedOfWriting(warning));
+              void startExport({ format: 'html', quality, notes: available && notes, ...(rangeCheck.range ? { range: rangeCheck.range } : {}) }, report, warnedOfWriting(warning));
             }}
           >
             {warning.parts.length ? uiText('Download anyway') : uiText('Download')}
@@ -444,20 +596,32 @@ function HtmlDialog(): ReactNode {
         </>
       }
     >
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-3">
         <WarningStatus warning={warning} />
-        <span className="text-xs text-fg-muted">{uiText('Picture quality')}</span>
-        <Segmented<HtmlQuality>
-          value={quality}
-          options={[
-            { value: 'good', label: uiText('Good') },
-            { value: 'better', label: uiText('Better') },
-            { value: 'best', label: uiText('Best') },
-          ]}
-          onChange={setQuality}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-fg-muted">{uiText('Picture quality')}</span>
+          <Segmented<HtmlQuality>
+            value={quality}
+            options={[
+              { value: 'good', label: uiText('Good') },
+              { value: 'better', label: uiText('Better') },
+              { value: 'best', label: uiText('Best') },
+            ]}
+            onChange={setQuality}
+          />
+          <span className="text-[11px] text-fg-subtle">{uiText('Best keeps images as they are, shrinking them only if the file would pass 200 MB. Better and Good shrink large images to make a smaller file.')}</span>
+        </div>
+        <DownloadRangeChoice
+          enabled={onlySome}
+          setEnabled={setOnlySome}
+          fromText={fromText}
+          setFromText={setFromText}
+          toText={toText}
+          setToText={setToText}
+          count={rangeCheck.count}
+          error={rangeCheck.error}
         />
-        <span className="text-[11px] text-fg-subtle">{uiText('Best keeps images as they are, shrinking them only if the file would pass 200 MB. Better and Good shrink large images to make a smaller file.')}</span>
-        <div className="mt-3">
+        <div>
           <NotesChoice checked={notes} set={setNotes} available={available} />
           {notes && available && <p className="mt-1 text-xs text-fg-muted">{uiText('Anyone with the file can open the notes.')}</p>}
         </div>

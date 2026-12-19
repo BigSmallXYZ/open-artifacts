@@ -27,7 +27,7 @@ export function cardLink(value: string, hostOrigin?: string): CardLink | undefin
   return { id, hash, href: artifactUrl(id) + hash };
 }
 
-export function readCard(href: string, live?: string | null, size?: string | null): ArtifactCard | undefined {
+export function readCard(href: string, live?: string | null, size?: string | null, call?: string | null): ArtifactCard | undefined {
   const address = cardLink(href);
   if (!address) return;
   const card: ArtifactCard = { href: address.href };
@@ -36,5 +36,7 @@ export function readCard(href: string, live?: string | null, size?: string | nul
     const [width, height, extra] = (size ?? '').trim().split(/\s+/).map(Number);
     if (width && height && extra === undefined && width > 0 && width <= 100_000 && height > 0 && height <= 100_000) card.size = [width, height];
   }
+  const label = call?.trim();
+  if (label) card.call = label.slice(0, 120);
   return card;
 }

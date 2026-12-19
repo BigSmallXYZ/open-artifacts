@@ -183,8 +183,11 @@ interface DeckState {
   save: SaveState;
   /** Bumps on every local change (the save scheduler watches it). */
   revision: number;
+  /** Contents of `project/scene.js` when present (shared code-frame module). */
+  sceneJs: string;
 
   load(input: LoadInput): void;
+  setSceneJs(text: string): void;
   fail(message: string): void;
   setSave(save: SaveState): void;
   /** Applies an edit as one undo step. `slides` maps ids to the new model (null: delete). */
@@ -585,6 +588,11 @@ export const useDeck = create<DeckState>()(keepingPageNumbers((set, get) => ({
   kept: [],
   save: 'saved',
   revision: 0,
+  sceneJs: '',
+
+  setSceneJs(text) {
+    if (get().sceneJs !== text) set({ sceneJs: text });
+  },
 
   load({ title, readOnly, index: indexFile, slides: files }) {
     const parsed = indexFile.text === null ? null : editableDeckIndex(indexFile.text);

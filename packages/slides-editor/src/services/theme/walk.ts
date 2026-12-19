@@ -7,7 +7,7 @@
  * alone. Models are immutable: an unchanged slide (or node) is returned as is.
  */
 
-import { NAMED_COLORS, type Run, type Slide, type SlideNode, type StyleMap, type TableRow } from '@openartifactsai/slides-core';
+import { mapChartColors, NAMED_COLORS, type Run, type Slide, type SlideNode, type StyleMap, type TableRow } from '@openartifactsai/slides-core';
 import { hexOf } from './color.ts';
 
 /** What a colour paints: a slide ground, an area, text, or a line. */
@@ -222,6 +222,11 @@ function mapNode(node: SlideNode, on: string, ctx: Walk): SlideNode {
     case 'svg': {
       const markup = mapSvg(node.markup, ground, ctx.visit);
       if (markup !== node.markup) patch({ markup } as Partial<SlideNode>);
+      break;
+    }
+    case 'chart': {
+      const chart = mapChartColors(node.chart, (hex) => ctx.visit({ prop: 'fill', value: hex, on: ground }, hex) ?? hex);
+      if (chart !== node.chart) patch({ chart } as Partial<SlideNode>);
       break;
     }
     default:

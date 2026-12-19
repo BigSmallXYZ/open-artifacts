@@ -7,9 +7,10 @@ describe('link addresses', () => {
     assert.equal(normalizeLinkAddress(' example.com/a '), 'https://example.com/a');
     assert.equal(normalizeLinkAddress('HTTP://Example.com'), 'http://Example.com');
     assert.equal(normalizeLinkAddress('localhost:3000'), 'https://localhost:3000');
-    assert.equal(normalizeLinkAddress('me@example.com'), null);
+    assert.equal(normalizeLinkAddress('me@example.com'), 'mailto:me@example.com');
     assert.equal(normalizeLinkAddress('hello'), null);
     assert.equal(normalizeLinkAddress('javascript:alert(1)'), null);
+    assert.equal(normalizeLinkAddress('ftp://example.com'), null);
   });
 
   it('names the link button by what a click does', () => {

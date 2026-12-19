@@ -210,10 +210,12 @@ export function parseGap(raw: string): ParseResult {
   return ok(out.length === 2 && out[0] === out[1] ? out[0]! : out.join(' '), { note, warning });
 }
 
-/** `border-radius`: 1–4 of `LEN | PCT`. */
+/** `border-radius`: 1–4 of `LEN | PCT`. Single-value radius caps at 2048px; differing corners cap at 256px. */
 export function parseRadius(raw: string): ParseResult {
   const parts = splitTopLevel(raw, 'space');
   if (parts.length < 1 || parts.length > 4) return reject('border-radius takes 1–4 values (no / form)');
+  const allSame = parts.every((p) => p.toLowerCase() === parts[0]!.toLowerCase());
+  const maxPx = allSame ? LIMITS.borderRadius : LIMITS.borderRadiusVaried;
   const out: string[] = [];
   let note: string | undefined;
   for (const part of parts) {
@@ -222,7 +224,7 @@ export function parseRadius(raw: string): ParseResult {
       out.push(`${formatNumber(Math.max(0, Math.min(50, pct.value)), 2)}%`);
       continue;
     }
-    const len = parseLength(part, { min: 0, max: 10000, clamp: true });
+    const len = parseLength(part, { min: 0, max: maxPx, clamp: true });
     if (!len.ok) return len;
     note ??= len.note;
     out.push(px(len.value));

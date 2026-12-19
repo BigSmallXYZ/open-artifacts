@@ -6433,3 +6433,244 @@ describe('slides comment marks', { skip: skipFor('slides') || browserSkip }, () 
     if (process.env.E2E_ANNOTATE_KEYS) console.log('annotate keys', JSON.stringify(seen));
   });
 });
+
+describe('slides rich features', { skip: skipFor('slides') || browserSkip }, () => {
+  let run, root, emptyRoot, url, emptyUrl, browser, page;
+
+  before(async () => {
+    const { dir } = install(typePath('slides'));
+    const home = tmpDir('slides-rich-home');
+    run = cli(dir, { HOME: home, OPEN_ARTIFACTS_TYPE_SERVER_HOME: tmpDir('slides-rich-state') });
+    root = tmpDir('slides-rich-deck');
+    const project = path.join(root, 'project');
+    fs.mkdirSync(path.join(project, 'slides'), { recursive: true });
+    fs.writeFileSync(path.join(project, 'deck.json'), JSON.stringify({
+      v: 5,
+      lists: 'css',
+      size: '9:16',
+      title: 'Feature Showcase',
+      order: ['chart-slide', 'diagram-slide', 'code-slide', 'table-slide'],
+      cover: 'chart-slide',
+      format: { v: 1, shared: ['project/deck.css'] },
+      createdOnFiles: { v: 1, at: '2026-12-19T00:00:00Z' },
+      sections: {},
+      faces: {},
+      guides: { x: [128], y: [200] },
+      designSystems: [],
+    }));
+    fs.writeFileSync(path.join(project, 'deck.css'), 'section { background: #fbfbf8; padding: 96px; color: #1a1a1a; }');
+    fs.writeFileSync(
+      path.join(project, 'scene.js'),
+      'const ACCENT = "#2b7a78"; function drawBg(c) { c.fillStyle = ACCENT; c.fillRect(0, 0, W, H); }',
+    );
+    fs.writeFileSync(
+      path.join(project, 'slides', 'chart-slide.html'),
+      `<section id="chart-slide" data-transition="fade" data-transition-style="clock 600ms" data-advance="8" data-loop>
+        <h2 id="ch-title" data-timing="effect:fade; step:1" style="font-size:56px">Quarterly Metrics</h2>
+        <x-chart id="rev-chart" kind="column" title="Revenue" style="position:absolute;left:96px;top:240px;width:888px;height:520px">
+          <table><tr><th>Quarter</th><th>Revenue</th></tr><tr><td>Q1</td><td>120</td></tr><tr><td>Q2</td><td>185</td></tr><tr><td>Q3</td><td>240</td></tr></table>
+        </x-chart>
+        <aside>Highlight **Q3 growth**.\n- Strong retention\n- Clean margin</aside>
+      </section>`,
+    );
+    fs.writeFileSync(
+      path.join(project, 'slides', 'diagram-slide.html'),
+      `<section id="diagram-slide">
+        <h2 style="font-size:56px">Launch Steps</h2>
+        <div id="flow" data-group data-diagram="steps" style="position:absolute;left:96px;top:240px;width:888px;height:600px;display:flex;flex-direction:column;gap:24px">
+          <p style="background:#eef4f2;padding:24px;border-radius:12px">Plan scope</p>
+          <p style="background:#eef4f2;padding:24px;border-radius:12px">Ship beta</p>
+        </div>
+      </section>`,
+    );
+    fs.writeFileSync(
+      path.join(project, 'slides', 'code-slide.html'),
+      `<section id="code-slide" style="background:#14213d">
+        <x-embed id="scene" aria-label="Animated teal background" style="position:absolute;left:0;top:0;width:1080px;height:1920px"><script>frame({ draw(c, s) { drawBg(c); c.fillStyle = "#ffffff"; c.beginPath(); c.arc(540, 960, 120, 0, TAU); c.fill(); } })</script></x-embed>
+        <h1 id="code-head" style="position:absolute;left:96px;top:160px;width:888px;color:#ffffff">Code Frame</h1>
+      </section>`,
+    );
+    fs.writeFileSync(
+      path.join(project, 'slides', 'table-slide.html'),
+      `<section id="table-slide" data-not-shown="x-legacy">
+        <h2 style="font-size:56px">Merged Matrix</h2>
+        <p id="spaced-lines" data-space="24" data-lines="align:left|align:right" style="position:absolute;left:96px;top:180px;width:888px;font-size:28px">First line<br>Second line</p>
+        <p id="pinned-b" style="position:absolute;left:96px;top:360px;width:400px;height:120px;font-size:28px">Box B</p>
+        <table id="merged" data-cells style="position:absolute;left:96px;top:520px;width:888px;font-size:28px">
+          <tr><th colspan="2" style="border:1px solid #cbd5e1;padding:16px">Combined</th></tr>
+          <tr><td style="border:1px solid #cbd5e1;padding:16px">Alpha</td><td style="border:1px solid #cbd5e1;padding:16px">Beta</td></tr>
+        </table>
+      </section>`,
+    );
+
+    const opened = await run.json(['open', root, '--json']);
+    url = new URL('index.html', opened.url).href;
+
+    emptyRoot = tmpDir('slides-rich-empty');
+    const openedEmpty = await run.json(['open', emptyRoot, '--type', 'slides', '--json']);
+    emptyUrl = new URL('index.html', openedEmpty.url).href;
+
+    browser = await launch();
+    page = await browser.load(url, { ready: `document.querySelectorAll('${rail}').length === 4` });
+  });
+
+  after(async () => {
+    await browser?.close();
+    if (emptyRoot) await run?.run(['stop', emptyRoot]);
+    if (root) await run?.run(['stop', root]);
+    removeTmp();
+  });
+
+  it('renders custom 9:16 portrait stage, native chart SVG, Chart inspector, Edit data dialog, Animate & Layers tabs', async () => {
+    // 1. Portrait 9:16 stage dimensions (height > width)
+    const ratio = await page.evaluate(`(() => {
+      const s = document.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="chart-slide"]');
+      if (!s) return 0;
+      const r = s.getBoundingClientRect();
+      return r.height / r.width;
+    })()`);
+    assert.ok(ratio > 1.5, `expected portrait aspect ratio > 1.5, got ${ratio}`);
+
+    // 2. Native chart SVG rendered
+    assert.ok(await page.waitFor(`!!document.querySelector('[data-open-artifacts-mode="edit"] svg')`, 6000), 'chart SVG missing');
+
+    // 3. Open Properties panel and check all 4 tabs: Properties, Theme, Animate, Layers
+    const openProps = await page.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label')?.includes('Properties') || b.title?.includes('Properties'));
+      if (btn && !document.querySelector('[data-open-artifacts-properties]')) btn.click();
+      return true;
+    })()`);
+    assert.ok(openProps);
+    assert.ok(await page.waitFor(`!!document.querySelector('[data-open-artifacts-properties]')`, 5000));
+    const tabNames = await page.evaluate(`[...document.querySelectorAll('[data-open-artifacts-properties] [aria-label="Panel"] button, [data-open-artifacts-properties] [aria-label="Panel"] [role="radio"]')].map(t => t.textContent.trim())`);
+    assert.ok(tabNames.includes('Animate') && tabNames.includes('Layers'), `missing Animate/Layers tabs: ${tabNames}`);
+
+    const clickPanelTab = (name) =>
+      `[...document.querySelectorAll('[data-open-artifacts-properties] [aria-label="Panel"] button, [data-open-artifacts-properties] [aria-label="Panel"] [role="radio"]')].find(t => t.textContent.trim() === ${JSON.stringify(name)}).click()`;
+
+    // Click Animate tab and see the animated heading listed
+    await page.evaluate(clickPanelTab('Animate'));
+    assert.ok(await page.waitFor(`document.querySelector('[data-open-artifacts-properties]').textContent.includes('Quarterly Metrics')`, 4000));
+
+    // Click Layers tab and see both heading and chart
+    await page.evaluate(clickPanelTab('Layers'));
+    assert.ok(await page.waitFor(`document.querySelector('[data-open-artifacts-properties]').textContent.includes('Revenue')`, 4000));
+
+    // Switch back to Properties tab, select chart, open Edit data dialog
+    await page.evaluate(clickPanelTab('Properties'));
+    const chartBox = await page.evaluate(`(() => {
+      const el = document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-path="1"]');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2];
+    })()`);
+    assert.ok(chartBox, 'chart element not found on stage');
+    await page.click(...chartBox);
+    assert.ok(await page.waitFor(`document.querySelector('[data-open-artifacts-properties]').textContent.includes('Edit data')`, 4000), 'Chart inspector did not appear');
+    await page.evaluate(`[...document.querySelectorAll('[data-open-artifacts-properties] button')].find(b => b.textContent.trim() === 'Edit data').click()`);
+    assert.ok(await page.waitFor(`!!document.querySelector('[role="dialog"]') && document.querySelector('[role="dialog"]').textContent.includes('Chart data')`, 4000), 'Chart data dialog did not open');
+    await chord(page, 'Escape', 'Escape', 27);
+    assert.ok(await page.waitFor(`!document.querySelector('[role="dialog"]')`, 4000));
+  });
+
+  it('toggles Rulers, shows Diagram inspector, renders Code frame canvas, and offers PDF slide range', async () => {
+    // Toggle Rulers from View menu
+    await page.evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'View').click()`);
+    assert.ok(await page.waitFor(`!!${menuItem('Rulers')}`, 3000), 'Rulers menu item missing');
+    await page.evaluate(`(${menuItem('Rulers')}).click()`);
+    assert.ok(await page.waitFor(`document.querySelectorAll('[data-slide-ruler]').length >= 2`, 4000), 'rulers did not appear');
+    await chord(page, 'Escape', 'Escape', 27);
+    assert.ok(await page.waitFor(`!document.querySelector('[role="menu"]')`, 3000));
+
+    const pickRailSlide = async (id) => {
+      const xy = await page.evaluate(`(() => {
+        const el = document.querySelector('[data-slide-id="${id}"][data-slide-index]');
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return [r.x + r.width / 2, r.y + r.height / 2];
+      })()`);
+      assert.ok(xy, `rail slide ${id} not found`);
+      await page.click(...xy);
+    };
+
+    // Switch to diagram slide and select diagram group
+    await pickRailSlide('diagram-slide');
+    assert.ok(await page.waitFor(`!!document.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="diagram-slide"]')`, 4000));
+    const diagBox = await page.evaluate(`(() => {
+      const el = document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-path="1"]');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return [r.x + 20, r.y + 20];
+    })()`);
+    assert.ok(diagBox);
+    await page.click(...diagBox);
+    assert.ok(await page.waitFor(`document.querySelector('[data-open-artifacts-properties]').textContent.includes('Edit steps') && !!document.querySelector('[aria-label="Diagram type"]')`, 4000), 'Diagram inspector did not show');
+
+    // Switch to code-frame slide and verify canvas renders
+    await pickRailSlide('code-slide');
+    assert.ok(await page.waitFor(`!!document.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="code-slide"] canvas')`, 6000), 'code-frame canvas did not mount');
+
+    // Open Download -> PDF dialog and verify 'Only some slides' range picker
+    await page.evaluate(`document.querySelector('button[aria-label="Download"]').click()`);
+    assert.ok(await page.waitFor(`!!${menuItem('PDF')}`, 3000));
+    await page.evaluate(`(${menuItem('PDF')}).click()`);
+    assert.ok(await page.waitFor(`document.querySelector('[role="dialog"]')?.textContent.includes('Only some slides')`, 4000), 'PDF range option missing');
+    await chord(page, 'Escape', 'Escape', 27);
+    assert.ok(await page.waitFor(`!document.querySelector('[role="dialog"]')`, 4000));
+
+    // Switch to table-slide: verify data-not-shown banner, data-space/data-lines rendering, multi-resize handles, and Superscript/Subscript menu
+    await pickRailSlide('table-slide');
+    assert.ok(await page.waitFor(`!!document.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="table-slide"]')`, 4000));
+    assert.ok(await page.waitFor(`document.body.textContent.includes('Part of this slide can\u2019t be shown, but it\u2019s still saved.')`, 4000), 'data-not-shown banner missing');
+    assert.ok(await page.waitFor(`document.querySelectorAll('[data-open-artifacts-mode="edit"] [data-open-artifacts-line]').length === 2`, 4000), 'data-space/data-lines rows missing');
+    // Close Properties panel so floating FormatBar appears over selected text
+    await page.evaluate(`(() => {
+      const btn = document.querySelector('[data-open-artifacts-end-row] [data-properties-toggle]');
+      if (btn && document.querySelector('[data-open-artifacts-properties]')) btn.click();
+    })()`);
+    assert.ok(await page.waitFor(`!document.querySelector('[data-open-artifacts-properties]')`, 3000));
+    const [p1, p2] = await page.evaluate(`(() => {
+      const a = document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-path="1"]').getBoundingClientRect();
+      const b = document.querySelector('[data-open-artifacts-mode="edit"] [data-open-artifacts-path="2"]').getBoundingClientRect();
+      return [[a.x + a.width / 2, a.y + a.height / 2], [b.x + b.width / 2, b.y + b.height / 2]];
+    })()`);
+    await page.click(...p1);
+    assert.ok(await page.waitFor(`!!document.querySelector('button[aria-label="More formatting"]')`, 4000), 'More formatting button missing');
+    await page.evaluate(`document.querySelector('button[aria-label="More formatting"]').click()`);
+    assert.ok(await page.waitFor(`document.body.textContent.includes('Superscript') && document.body.textContent.includes('Subscript')`, 3000), 'Superscript/Subscript menu items missing');
+    await chord(page, 'Escape', 'Escape', 27);
+    await page.click(...p2, { shift: true });
+    assert.ok(await page.waitFor(`document.querySelectorAll('[data-multi-resize-handle]').length === 8`, 4000), 'multi-resize handles did not appear');
+
+    // Return to chart-slide and verify formatted speaker notes view renders <strong> and list markers
+    await pickRailSlide('chart-slide');
+    await page.evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'View').click()`);
+    assert.ok(await page.waitFor(`!!${menuItem('Speaker notes')}`, 3000));
+    await page.evaluate(`(${menuItem('Speaker notes')}).click()`);
+    await chord(page, 'Escape', 'Escape', 27);
+    assert.ok(await page.waitFor(`!!document.querySelector('[data-rich-notes] strong') && document.querySelector('[data-rich-notes]').textContent.includes('Q3 growth')`, 4000), 'formatted speaker notes view did not render');
+    assert.deepEqual(await crashes(page), []);
+  });
+
+  it('shows Import PowerPoint or PDF on an empty deck and loads Yoruba (?lang=yo)', async () => {
+    const emptyPage = await browser.load(emptyUrl);
+    try {
+      assert.ok(await emptyPage.waitFor(`document.body.textContent.includes('Import PowerPoint or PDF')`, 8000), 'empty deck missing Import PowerPoint or PDF');
+      assert.deepEqual(await crashes(emptyPage), []);
+    } finally {
+      await emptyPage.close();
+    }
+
+    const yoUrl = new URL(url);
+    yoUrl.searchParams.set('lang', 'yo');
+    const yoPage = await browser.load(yoUrl.toString(), { ready: `document.querySelectorAll('${rail}').length === 4` });
+    try {
+      const text = await yoPage.evaluate(`document.body.innerText`);
+      assert.ok(text.includes('\u00ccw\u00f2') || text.includes('\u1e62\u00e0fih\u00e0n') || text.includes('\u00c0w\u1ecdn \u00e0b\u00f9d\u00e1'), `expected Yoruba UI labels, got sample: ${text.slice(0, 200)}`);
+      assert.deepEqual(await crashes(yoPage), []);
+    } finally {
+      await yoPage.close();
+    }
+  });
+});

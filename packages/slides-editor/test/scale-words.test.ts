@@ -12,14 +12,14 @@ describe('scaling words with their own look', () => {
       runs: [
         { text: 'plain ' },
         { text: 'set apart', marks: { look: { 'font-size': '48px', 'letter-spacing': '2px', 'font-family': 'Georgia' } } },
-        { text: ' huge', marks: { look: { 'font-size': '300px' } } },
+        { text: ' huge', marks: { look: { 'font-size': '600px' } } },
       ],
     };
     const scaled = scaleNode(node, 2, [0], new Map(), true);
     assert.ok(scaled.kind === 'text');
     assert.equal(scaled.style['font-size'], '80px');
     assert.deepEqual(scaled.runs[1]!.marks?.look, { 'font-size': '96px', 'letter-spacing': '4px', 'font-family': 'Georgia' });
-    assert.equal(scaled.runs[2]!.marks?.look?.['font-size'], '400px');
+    assert.equal(scaled.runs[2]!.marks?.look?.['font-size'], '1000px');
     assert.equal(scaled.runs[0]!.marks, undefined);
   });
 });

@@ -262,6 +262,7 @@ export type ContextKind =
   | 'icon'
   | 'shape'
   | 'table'
+  | 'chart'
   | 'html'
   | 'spacer'
   | 'stack'
@@ -302,6 +303,8 @@ export function contextKind(node: SlideNode): ContextKind {
       return 'shape';
     case 'table':
       return 'table';
+    case 'chart':
+      return 'chart';
     case 'embed':
       return 'html';
     case 'box':
@@ -359,13 +362,17 @@ export function nodeLabel(node: SlideNode, max = 60): string {
     case 'icon':
       return truncate(`Icon — ${node.name}`, max);
     case 'shape':
-      return SHAPE_LABELS[node.shape];
+      return node.outline ? 'Freeform' : SHAPE_LABELS[node.shape];
     case 'connector':
       return 'Connector';
     case 'rule':
       return 'Line';
+    case 'chart': {
+      const title = squash(node.chart.title ?? '');
+      return title ? truncate(`Chart \u2014 ${title}`, max) : 'Chart';
+    }
     case 'embed':
-      return 'Web embed';
+      return node.scene ? 'Code frame' : 'Web embed';
     case 'table':
       return `Table ${node.rows.length}×${Math.max(0, ...node.rows.map((r) => r.cells.length))}`;
     case 'box': {

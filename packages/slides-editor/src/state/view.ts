@@ -88,7 +88,12 @@ interface ViewState {
   topExtra: number;
   showProperties: boolean;
   showNotes: boolean;
+  showRulers: boolean;
   findOpen: boolean;
+  /** Path key currently hovered in the Layers panel. */
+  hoveredLayer: string | null;
+  /** Path key currently previewing its timing animation on stage. */
+  previewTiming: string | null;
   presenting: Presenting | null;
   /** Counts shows started, so following the same link again starts afresh. */
   presentRun: number;
@@ -115,7 +120,9 @@ interface ViewState {
   setZoom(zoom: Zoom): void;
   setFitScale(scale: number): void;
   setTool(tool: Tool): void;
-  toggle(panel: 'showRail' | 'bottomRail' | 'showProperties' | 'showNotes' | 'findOpen', value?: boolean): void;
+  toggle(panel: 'showRail' | 'bottomRail' | 'showProperties' | 'showNotes' | 'showRulers' | 'findOpen', value?: boolean): void;
+  setHoveredLayer(key: string | null): void;
+  setPreviewTiming(key: string | null): void;
   setRailFits(fits: boolean): void;
   present(presenting: Presenting | null): void;
   /** The show turned to this slide. */
@@ -128,20 +135,20 @@ interface ViewState {
 const PREFS_KEY = 'open-artifacts-slides:view';
 
 /** Panel preferences remembered across visits. */
-function readPrefs(): Partial<Pick<ViewState, 'showRail' | 'bottomRail' | 'thumbWidth' | 'showProperties' | 'showNotes'>> {
+function readPrefs(): Partial<Pick<ViewState, 'showRail' | 'bottomRail' | 'thumbWidth' | 'showProperties' | 'showNotes' | 'showRulers'>> {
   try {
     if (editorInCard()) return {};
     const raw = localStorage.getItem(PREFS_KEY);
-    return raw ? (JSON.parse(raw) as Partial<Pick<ViewState, 'showRail' | 'bottomRail' | 'thumbWidth' | 'showProperties' | 'showNotes'>>) : {};
+    return raw ? (JSON.parse(raw) as Partial<Pick<ViewState, 'showRail' | 'bottomRail' | 'thumbWidth' | 'showProperties' | 'showNotes' | 'showRulers'>>) : {};
   } catch {
     return {};
   }
 }
 
-function writePrefs(state: Pick<ViewState, 'showRail' | 'bottomRail' | 'thumbWidth' | 'showProperties' | 'showNotes'>): void {
+function writePrefs(state: Pick<ViewState, 'showRail' | 'bottomRail' | 'thumbWidth' | 'showProperties' | 'showNotes' | 'showRulers'>): void {
   try {
     if (editorInCard()) return;
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ showRail: state.showRail, bottomRail: state.bottomRail, thumbWidth: state.thumbWidth, showProperties: state.showProperties, showNotes: state.showNotes }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ showRail: state.showRail, bottomRail: state.bottomRail, thumbWidth: state.thumbWidth, showProperties: state.showProperties, showNotes: state.showNotes, showRulers: state.showRulers }));
   } catch {
     // Storage unavailable: preferences last for this visit only.
   }
@@ -195,7 +202,10 @@ export const useView = create<ViewState>()((set, get) => ({
   topExtra: 0,
   showProperties: prefs.showProperties ?? true,
   showNotes: prefs.showNotes ?? false,
+  showRulers: prefs.showRulers ?? false,
   findOpen: false,
+  hoveredLayer: null,
+  previewTiming: null,
   presenting: null,
   presentRun: 0,
   showing: null,
@@ -268,6 +278,12 @@ export const useView = create<ViewState>()((set, get) => ({
     }
     set({ [panel]: value ?? !get()[panel] } as Partial<ViewState>);
     writePrefs(get());
+  },
+  setHoveredLayer(key) {
+    if (get().hoveredLayer !== key) set({ hoveredLayer: key });
+  },
+  setPreviewTiming(key) {
+    if (get().previewTiming !== key) set({ previewTiming: key });
   },
   setRailFits(fits) {
     if (fits !== get().railFits) set({ railFits: fits, railPeek: false });

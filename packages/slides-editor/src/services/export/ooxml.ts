@@ -12,10 +12,14 @@
  * Worker (`@openartifactsai/wasm-export`).
  */
 
+import { parseNoteLines, type ChartSpec, type SlideAdvance, type TransitionDetails } from '@openartifactsai/slides-core';
 import { proofingLanguage } from './text-language.ts';
 import { packZip } from '@openartifactsai/wasm-export';
 import type { CssColor } from './css.ts';
 import type { EmbeddedFont } from './font-embedding.ts';
+import { buildChartWorkbook, buildChartXml } from './chart-pptx.ts';
+import { unicodeMathToOmml } from './office-math.ts';
+import { buildTimingXml, buildTransitionXml, type PptxAnimationStep } from './pptx-playback.ts';
 
 /** EMUs per canvas pixel: 1920 px span the 13.333 in (12,192,000 EMU) of a 16:9 slide. */
 export const EMU_PER_PX = 6350;
@@ -42,7 +46,7 @@ export type Fill =
   | { type: 'gradient'; /** CSS angle: 0deg points up, clockwise. */ angle: number; stops: { pos: number; color: CssColor }[] };
 
 /** An arrowhead at one end of a line. */
-export type Arrowhead = 'triangle' | 'arrow';
+export type Arrowhead = 'triangle' | 'arrow' | 'oval' | 'diamond';
 
 /** An outline or a line. */
 export interface Line {
@@ -88,6 +92,8 @@ export interface TextRun {
   caps?: boolean;
   /** A line break inside the paragraph (text ignored). */
   lineBreak?: boolean;
+  /** UnicodeMath expression written as native OMML (`<a14:m>`). */
+  math?: string;
 }
 
 /** One paragraph. */
@@ -221,6 +227,10 @@ export interface PictureElement {
   shadow?: Shadow;
   /** Opacity 0–1. */
   alpha?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  reflection?: number;
+  contactShadow?: number;
   description?: string;
   decorative?: boolean;
 }
@@ -229,6 +239,10 @@ export interface TableCell {
   text: TextBody;
   fill: Fill;
   borders: { l?: Line; r?: Line; t?: Line; b?: Line };
+  colspan?: number;
+  rowspan?: number;
+  hMerge?: boolean;
+  vMerge?: boolean;
 }
 
 export interface TableElement {
@@ -241,17 +255,30 @@ export interface TableElement {
   rows: { height: number; cells: TableCell[] }[];
 }
 
-export type SlideElement = ShapeElement | PictureElement | TableElement;
+export interface ChartElement {
+  type: 'chart';
+  name: string;
+  box: Box;
+  chart: ChartSpec;
+  /** Prebuilt `.xlsx` workbook bytes (populated by {@link writePptx}). */
+  workbook?: Uint8Array;
+}
+
+export type SlideElement = ShapeElement | PictureElement | TableElement | ChartElement;
 
 /** One slide. */
 export interface PptxSlide {
   background?: { type: 'fill'; fill: Fill } | { type: 'picture'; media: string };
   elements: SlideElement[];
-  /** Speaker notes, plain text. */
+  /** Speaker notes, plain text or lightweight markdown. */
   notes?: string;
   lang?: string;
   /** The transition into this slide. */
   transition?: 'fade' | 'push';
+  transitionStyle?: TransitionDetails;
+  advance?: SlideAdvance;
+  animations?: PptxAnimationStep[];
+  hidden?: boolean;
 }
 
 /** A picture file. */
@@ -362,16 +389,43 @@ export function lineXml(line: Line | undefined, tag = 'a:ln'): string {
 /** An `a:effectLst` with one outer shadow. */
 export function shadowXml(shadow: Shadow | undefined): string {
   if (!shadow) return '';
+  return `<a:effectLst>${outerShadowInner(shadow)}</a:effectLst>`;
+}
+
+function outerShadowInner(shadow: Shadow): string {
   const distance = Math.hypot(shadow.x, shadow.y);
   const direction = ((((Math.atan2(shadow.y, shadow.x) * 180) / Math.PI) % 360) + 360) % 360;
   const scale = shadow.scale ? ` sx="${Math.round(shadow.scale.x * 100000)}" sy="${Math.round(shadow.scale.y * 100000)}"` : '';
-  return `<a:effectLst><a:outerShdw blurRad="${emu(shadow.blur)}" dist="${emu(distance)}" dir="${Math.round(direction * 60000)}"${scale} algn="ctr" rotWithShape="0">${srgb(shadow.color)}</a:outerShdw></a:effectLst>`;
+  return `<a:outerShdw blurRad="${emu(shadow.blur)}" dist="${emu(distance)}" dir="${Math.round(direction * 60000)}"${scale} algn="ctr" rotWithShape="0">${srgb(shadow.color)}</a:outerShdw>`;
+}
+
+function pictureEffectsXml(picture: PictureElement): string {
+  const effects: string[] = [];
+  if (picture.shadow) {
+    effects.push(outerShadowInner(picture.shadow));
+  } else if (picture.contactShadow && picture.contactShadow > 0) {
+    const strength = Math.min(100, Math.max(0, picture.contactShadow)) / 100;
+    const alpha = Math.round(strength * 45000);
+    effects.push(
+      `<a:outerShdw blurRad="${emu(14 + strength * 12)}" dist="${emu(6 + strength * 6)}" dir="5400000" sy="22000" algn="b" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="${alpha}"/></a:srgbClr></a:outerShdw>`,
+    );
+  }
+  if (picture.reflection && picture.reflection > 0) {
+    const strength = Math.min(100, Math.max(0, picture.reflection)) / 100;
+    const stA = Math.round((0.15 + strength * 0.45) * 100000);
+    const endPos = Math.round((0.3 + strength * 0.4) * 100000);
+    effects.push(
+      `<a:reflection blurRad="6350" stA="${stA}" endA="0" endPos="${endPos}" dist="0" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/>`,
+    );
+  }
+  return effects.length ? `<a:effectLst>${effects.join('')}</a:effectLst>` : '';
 }
 
 /** An `a:xfrm`. */
-function xfrm(box: Box, tag = 'a:xfrm'): string {
+function xfrm(box: Box, tag = 'a:xfrm', flip?: { h?: boolean; v?: boolean }): string {
   const rot = box.rot ? ((Math.round(box.rot * 60000) % 21600000) + 21600000) % 21600000 : 0;
-  return `<${tag}${rot ? ` rot="${rot}"` : ''}><a:off x="${emu(box.x)}" y="${emu(box.y)}"/><a:ext cx="${Math.max(0, emu(box.w))}" cy="${Math.max(0, emu(box.h))}"/></${tag}>`;
+  const attrs = `${rot ? ` rot="${rot}"` : ''}${flip?.h ? ' flipH="1"' : ''}${flip?.v ? ' flipV="1"' : ''}`;
+  return `<${tag}${attrs}><a:off x="${emu(box.x)}" y="${emu(box.y)}"/><a:ext cx="${Math.max(0, emu(box.w))}" cy="${Math.max(0, emu(box.h))}"/></${tag}>`;
 }
 
 /** The geometry element of a shape. */
@@ -483,6 +537,7 @@ function paragraphXml(paragraph: Paragraph, rels: Rels): string {
   const runs = paragraph.runs
     .map((run) => {
       if (run.lineBreak) return `<a:br>${runPropsXml(run, rels, paragraph.lang)}</a:br>`;
+      if (run.math) return unicodeMathToOmml(run.math);
       if (!run.text) return '';
       return `<a:r>${runPropsXml(run, rels, paragraph.lang)}<a:t>${xml(run.text)}</a:t></a:r>`;
     })
@@ -507,6 +562,8 @@ interface SlideWriter {
   rels: Rels;
   /** Media key → relationship id. */
   media(key: string): string;
+  /** Adds a native chart part and returns its relationship id. */
+  chart(element: ChartElement): string;
   nextId(): number;
 }
 
@@ -542,7 +599,7 @@ function pictureXml(picture: PictureElement, writer: SlideWriter): string {
   return (
     `<p:pic><p:nvPicPr>${nvProps(id, picture.name, picture.description, picture.decorative)}<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>` +
     `<p:blipFill><a:blip r:embed="${rel}">${alpha}</a:blip>${src}<a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
-    `<p:spPr>${xfrm(picture.box)}${geometryXml(geometry, picture.box)}${picture.line ? lineXml(picture.line) : ''}${shadowXml(picture.shadow)}</p:spPr></p:pic>`
+    `<p:spPr>${xfrm(picture.box, 'a:xfrm', { h: picture.flipH, v: picture.flipV })}${geometryXml(geometry, picture.box)}${picture.line ? lineXml(picture.line) : ''}${pictureEffectsXml(picture)}</p:spPr></p:pic>`
   );
 }
 
@@ -556,7 +613,8 @@ function tableXml(table: TableElement, writer: SlideWriter): string {
           const { l, t, r, b } = cell.text.inset;
           const borders = `${lineXml(cell.borders.l, 'a:lnL')}${lineXml(cell.borders.r, 'a:lnR')}${lineXml(cell.borders.t, 'a:lnT')}${lineXml(cell.borders.b, 'a:lnB')}`;
           const tcPr = `<a:tcPr marL="${emu(l)}" marR="${emu(r)}" marT="${emu(t)}" marB="${emu(b)}" anchor="${cell.text.anchor ?? 't'}">${borders}${fillXml(cell.fill)}</a:tcPr>`;
-          return `<a:tc>${textBodyXml({ ...cell.text, inset: { l: 0, t: 0, r: 0, b: 0 } }, writer.rels, 'a:txBody')}${tcPr}</a:tc>`;
+          const tcAttrs = `${cell.colspan && cell.colspan > 1 ? ` gridSpan="${cell.colspan}"` : ''}${cell.rowspan && cell.rowspan > 1 ? ` rowSpan="${cell.rowspan}"` : ''}${cell.hMerge ? ' hMerge="1"' : ''}${cell.vMerge ? ' vMerge="1"' : ''}`;
+          return `<a:tc${tcAttrs}>${textBodyXml({ ...cell.text, inset: { l: 0, t: 0, r: 0, b: 0 } }, writer.rels, 'a:txBody')}${tcPr}</a:tc>`;
         })
         .join('');
       return `<a:tr h="${Math.max(1, emu(row.height))}">${cells}</a:tr>`;
@@ -566,6 +624,17 @@ function tableXml(table: TableElement, writer: SlideWriter): string {
     `<p:graphicFrame><p:nvGraphicFramePr>${nvProps(id, table.name)}<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>` +
     `${xfrm({ ...table.box, rot: 0 }, 'p:xfrm')}<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">` +
     `<a:tbl><a:tblPr${table.header ? ' firstRow="1"' : ''}/><a:tblGrid>${grid}</a:tblGrid>${rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`
+  );
+}
+
+function chartFrameXml(chart: ChartElement, writer: SlideWriter): string {
+  const id = writer.nextId();
+  const rId = writer.chart(chart);
+  return (
+    `<p:graphicFrame><p:nvGraphicFramePr>${nvProps(id, chart.name)}<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
+    `${xfrm({ ...chart.box, rot: 0 }, 'p:xfrm')}<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">` +
+    `<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="${NS_R}" r:id="${rId}"/>` +
+    `</a:graphicData></a:graphic></p:graphicFrame>`
   );
 }
 
@@ -647,13 +716,29 @@ function notesMasterXml(): string {
 }
 
 function notesSlideXml(notes: string, language?: string): string {
-  const paragraphs = notes
-    .split(/\r?\n/)
-    .map(line => {
-      const lang = xml(proofingLanguage(line, undefined, language));
-      return line
-        ? `<a:p><a:r><a:rPr lang="${lang}" dirty="0"/><a:t>${xml(line)}</a:t></a:r></a:p>`
-        : `<a:p><a:endParaRPr lang="${lang}" dirty="0"/></a:p>`;
+  const parsed = parseNoteLines(notes);
+  const paragraphs = parsed
+    .map((line) => {
+      const plain = line.runs.map((r) => r.text).join('');
+      const lang = xml(proofingLanguage(plain, undefined, language));
+      const lvl = line.level > 0 ? ` lvl="${Math.min(8, line.level)}"` : '';
+      const pPr = line.list === 'bullet'
+        ? `<a:pPr${lvl}><a:buChar char="\u2022"/></a:pPr>`
+        : line.list === 'number'
+          ? `<a:pPr${lvl}><a:buAutoNum type="arabicPeriod"/></a:pPr>`
+          : lvl
+            ? `<a:pPr${lvl}/>`
+            : '';
+      const runs = line.runs
+        .filter((r) => r.text)
+        .map((r) => {
+          const rAttrs = `lang="${lang}" dirty="0"${r.bold ? ' b="1"' : ''}${r.italic ? ' i="1"' : ''}`;
+          return `<a:r><a:rPr ${rAttrs}/><a:t>${xml(r.text)}</a:t></a:r>`;
+        })
+        .join('');
+      return runs
+        ? `<a:p>${pPr}${runs}</a:p>`
+        : `<a:p>${pPr}<a:endParaRPr lang="${lang}" dirty="0"/></a:p>`;
     })
     .join('');
   const body = `<p:txBody><a:bodyPr/><a:lstStyle/>${paragraphs}</p:txBody>`;
@@ -730,6 +815,8 @@ export function pptxEntries(deck: PptxDeck): PartEntry[] {
   const masterRel = presRels.add(`${REL}/slideMaster`, 'slideMasters/slideMaster1.xml');
   const slideIds: string[] = [];
   let notesCount = 0;
+  let chartCount = 0;
+  let hasXlsx = false;
   deck.slides.forEach((slide, i) => {
     const n = i + 1;
     const rels = new Rels();
@@ -748,11 +835,38 @@ export function pptxEntries(deck: PptxDeck): PartEntry[] {
         }
         return id;
       },
+      chart(element) {
+        const cNum = ++chartCount;
+        const chartRels = new Rels();
+        let embedRelId = 'rId1';
+        if (element.workbook) {
+          hasXlsx = true;
+          embedRelId = chartRels.add(
+            'http://schemas.openxmlformats.org/officeDocument/2006/relationships/package',
+            `../embeddings/chart${cNum}.xlsx`,
+          );
+          entries.push({ name: `ppt/embeddings/chart${cNum}.xlsx`, data: element.workbook });
+        }
+        entries.push({ name: `ppt/charts/chart${cNum}.xml`, data: buildChartXml(element.chart, embedRelId) });
+        if (element.workbook) {
+          entries.push({ name: `ppt/charts/_rels/chart${cNum}.xml.rels`, data: chartRels.toString() });
+        }
+        override(`ppt/charts/chart${cNum}.xml`, 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml');
+        return rels.add(`${REL}/chart`, `../charts/chart${cNum}.xml`);
+      },
       nextId: () => next++,
     };
     const background = backgroundXml(slide.background, writer);
     const shapes = slide.elements
-      .map((element) => (element.type === 'shape' ? shapeXml(element, writer) : element.type === 'picture' ? pictureXml(element, writer) : tableXml(element, writer)))
+      .map((element) =>
+        element.type === 'shape'
+          ? shapeXml(element, writer)
+          : element.type === 'picture'
+            ? pictureXml(element, writer)
+            : element.type === 'chart'
+              ? chartFrameXml(element, writer)
+              : tableXml(element, writer),
+      )
       .join('');
     if (slide.notes?.trim()) {
       notesCount++;
@@ -764,9 +878,12 @@ export function pptxEntries(deck: PptxDeck): PartEntry[] {
       entries.push({ name: `ppt/notesSlides/_rels/notesSlide${n}.xml.rels`, data: notesRels.toString() });
       override(`ppt/notesSlides/notesSlide${n}.xml`, `${CT}.notesSlide+xml`);
     }
+    const trans = buildTransitionXml(slide.transition, slide.transitionStyle, slide.advance) || transitionXml(slide.transition);
+    const timing = slide.animations?.length ? buildTimingXml(slide.animations) : '';
+    const showAttr = slide.hidden ? ' show="0"' : '';
     entries.push({
       name: `ppt/slides/slide${n}.xml`,
-      data: `${XML_HEAD}<p:sld ${PML_NS}><p:cSld>${background}<p:spTree>${EMPTY_GROUP}${shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${transitionXml(slide.transition)}</p:sld>`,
+      data: `${XML_HEAD}<p:sld ${PML_NS}${showAttr}><p:cSld>${background}<p:spTree>${EMPTY_GROUP}${shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${trans}${timing}</p:sld>`,
     });
     entries.push({ name: `ppt/slides/_rels/slide${n}.xml.rels`, data: rels.toString() });
     override(`ppt/slides/slide${n}.xml`, `${CT}.slide+xml`);
@@ -857,6 +974,7 @@ export function pptxEntries(deck: PptxDeck): PartEntry[] {
     '<Default Extension="jpeg" ContentType="image/jpeg"/>' +
     '<Default Extension="gif" ContentType="image/gif"/>' +
     (fonts.length ? '<Default Extension="fntdata" ContentType="application/x-fontdata"/>' : '') +
+    (hasXlsx ? '<Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>' : '') +
     `${overrides.join('')}</Types>`;
   const rootRels = new Rels();
   rootRels.add(`${REL}/officeDocument`, 'ppt/presentation.xml');
@@ -868,6 +986,21 @@ export function pptxEntries(deck: PptxDeck): PartEntry[] {
 }
 
 /** The bytes of a `.pptx`. */
-export function writePptx(deck: PptxDeck): Promise<Uint8Array> {
-  return packZip(pptxEntries(deck), { date: deck.created ?? new Date() });
+export async function writePptx(deck: PptxDeck): Promise<Uint8Array> {
+  const preparedSlides = await Promise.all(
+    deck.slides.map(async (slide) => {
+      let changed = false;
+      const elements = await Promise.all(
+        slide.elements.map(async (el) => {
+          if (el.type === 'chart' && !el.workbook) {
+            changed = true;
+            return { ...el, workbook: await buildChartWorkbook(el.chart) };
+          }
+          return el;
+        }),
+      );
+      return changed ? { ...slide, elements } : slide;
+    }),
+  );
+  return packZip(pptxEntries({ ...deck, slides: preparedSlides }), { date: deck.created ?? new Date() });
 }

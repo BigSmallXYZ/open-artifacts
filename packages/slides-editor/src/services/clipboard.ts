@@ -382,6 +382,13 @@ export function hasMemory(kind?: Payload['kind']): boolean {
   return Boolean(memory && (!kind || memory.kind === kind));
 }
 
+/** Compiles element nodes currently held in memory clipboard, or null if none. */
+export function readMemoryElements(): SlideNode[] | null {
+  if (!memory || memory.kind !== 'elements') return null;
+  const nodes = compileNodes(memory.nodes);
+  return nodes.length > 0 ? nodes : null;
+}
+
 /** Menu Copy for slides (no clipboard event): keeps the copy and writes plain text. */
 export function copySlidesToMemory(ids: readonly string[]): void {
   const deck = useDeck.getState();

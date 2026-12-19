@@ -154,11 +154,11 @@ export function editorSelectionCollapsed(): boolean {
 }
 
 /** Runs a formatting command on the editor's selection. */
-export function formatEditor(command: 'bold' | 'italic' | 'underline' | 'strikeThrough' | 'foreColor' | 'createLink' | 'unlink' | 'removeFormat', value?: string): void {
+export function formatEditor(command: 'bold' | 'italic' | 'underline' | 'strikeThrough' | 'superscript' | 'subscript' | 'foreColor' | 'hiliteColor' | 'createLink' | 'unlink' | 'removeFormat', value?: string): void {
   const el = activeEditor();
   if (!el) return;
   focusEditor();
-  document.execCommand('styleWithCSS', false, command === 'foreColor' ? 'true' : 'false');
+  document.execCommand('styleWithCSS', false, command === 'foreColor' || command === 'hiliteColor' ? 'true' : 'false');
   document.execCommand(command, false, value);
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }

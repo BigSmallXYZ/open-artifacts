@@ -33,8 +33,14 @@ const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</
 /** HTML of runs (marks nested href › color › b › i › u, `\n` as `<br>`). */
 export function runsToHtml(runs: readonly Run[]): string {
   let html = linkedHtml(runs, (run) => {
-    let inner = escape(run.text).replace(/\n/g, '<br>');
     const m = run.marks;
+    if (m?.math) {
+      const style = m.color ? ` style="color:${escape(m.color)}"` : '';
+      return `<span data-words="math"${style}>${escape(run.text)}</span>`;
+    }
+    let inner = escape(run.text).replace(/\n/g, '<br>');
+    if (m?.sup) inner = `<sup>${inner}</sup>`;
+    else if (m?.sub) inner = `<sub>${inner}</sub>`;
     if (m?.u) inner = `<u>${inner}</u>`;
     if (m?.i) inner = `<i>${inner}</i>`;
     if (m?.b) inner = `<b>${inner}</b>`;
@@ -191,6 +197,12 @@ const BLOCK_TAGS = new Set(['DIV', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI'
 function marksOf(el: HTMLElement, marks: Marks): Marks {
   const next: Marks = { ...marks };
   if (el.tagName === 'SPAN' && el.hasAttribute('data-words')) {
+    if (el.getAttribute('data-words') === 'math') {
+      next.math = true;
+      const color = el.style.color ? parseColor(el.style.color) : undefined;
+      if (color) next.color = color;
+      return next;
+    }
     const look = wordsLookOf(el);
     if (look) next.look = { ...next.look, ...look };
     const color = el.style.color ? parseColor(el.style.color) : undefined;
@@ -199,6 +211,14 @@ function marksOf(el: HTMLElement, marks: Marks): Marks {
     return next;
   }
   switch (el.tagName) {
+    case 'SUP':
+      next.sup = true;
+      delete next.sub;
+      break;
+    case 'SUB':
+      next.sub = true;
+      delete next.sup;
+      break;
     case 'S':
     case 'STRIKE':
     case 'DEL':
@@ -248,6 +268,10 @@ function marksOf(el: HTMLElement, marks: Marks): Marks {
     const decoration = style.textDecoration || style.textDecorationLine || '';
     if (/underline/.test(decoration)) next.u = true;
     if (/line-through/.test(decoration)) next.look = { ...next.look, 'text-decoration-line': 'line-through' };
+    if (style.backgroundColor && style.backgroundColor !== 'transparent' && style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+      const bg = parseColor(style.backgroundColor);
+      if (bg) next.look = { ...next.look, background: bg };
+    }
   }
   return next;
 }

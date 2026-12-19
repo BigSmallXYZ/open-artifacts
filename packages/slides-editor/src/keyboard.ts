@@ -46,6 +46,7 @@ import { zoomBoard } from './lib/canvas-zoom.ts';
 import { navigateThumbnails } from './components/useSlideDrag.ts';
 import { maxStageScale, stageScale, useView } from './state/view.ts';
 import { clipboardRegion } from './services/clipboard.ts';
+import { pasteToReplace } from './services/paste-replace.ts';
 import {
   alignEdgeForKey,
   alignSelection,
@@ -344,6 +345,11 @@ export function installKeyboard(): () => void {
       if (event.altKey && letter === 'v' && editing) {
         event.preventDefault();
         pasteStyle();
+        return;
+      }
+      if (event.shiftKey && !event.altKey && letter === 'r' && editing && onStage && hasSelection) {
+        event.preventDefault();
+        pasteToReplace();
         return;
       }
       if (isCopySlideLinkKey(event)) {

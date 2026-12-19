@@ -189,12 +189,12 @@ describe('scale limits', () => {
   it('keeps type inside the font size range and the box large enough to grab', () => {
     const s = slide();
     const limits = scaleLimits(s, targetOf([pinnedUnit(s, [0])]), nodeAt);
-    // 40px type: 8px at 20%, 400px at 1000%. The box's 400px side stays at 24px or more (6%).
-    assert.deepEqual(limits, { min: 0.2, max: 10 });
+    // 40px type: 8px at 20%, 1000px at 2500%. The box's 400px side stays at 24px or more (6%).
+    assert.deepEqual(limits, { min: 0.2, max: 25 });
   });
 
   it('always allows 100%', () => {
-    const s = compileSlide(`<section id="t"><p style="position:absolute;left:0;top:0;width:10px;height:10px;font-size:500px">x</p></section>`, { id: 't', lints: false }).slide;
+    const s = compileSlide(`<section id="t"><p style="position:absolute;left:0;top:0;width:10px;height:10px;font-size:1200px">x</p></section>`, { id: 't', lints: false }).slide;
     const limits = scaleLimits(s, targetOf([pinnedUnit(s, [0])]), nodeAt);
     assert.equal(limits.max, 1);
     assert.equal(limits.min, 1);

@@ -1,6 +1,7 @@
 import { composite, contrastRatio, luminance, toRgba } from './css/color.ts';
 import { hasHeaderRow, patchStyle, type StylePatch } from './edit.ts';
 import type { Marks, Run, StyleMap, TableCell, TableNode } from './model.ts';
+import { stepMergedTableCell } from './table-spans.ts';
 import { normalizeRuns } from './text.ts';
 
 export type TableScope =
@@ -18,6 +19,15 @@ export function includesCell(scope: TableScope, row: number, column: number): bo
 
 /** Compute shared padding and column alignments once, without filling the source with repeated attributes. */
 export function tableCellStyles(table: TableNode) {
+  if (table.ownCells) {
+    return (row: number, column: number): StyleMap => {
+      const line = table.rows[row]!;
+      const cell = line.cells[column]!;
+      const style = { ...cell.style };
+      if (cell.tag === 'th' && line.style['font-weight']) style['font-weight'] ??= line.style['font-weight'];
+      return style;
+    };
+  }
   const align: (string | undefined)[] = [];
   let padding: string | undefined;
   for (const row of table.rows) {
@@ -106,8 +116,11 @@ export function toggleTableMark(table: TableNode, scope: TableScope, key: TableM
   return formatTableCells(table, scope, key === 'b' ? { 'font-weight': on ? '700' : '400' } : { 'font-style': on ? 'italic' : 'normal' });
 }
 
-/** Alignment belongs to the column, even if the caret is in one cell. */
+/** Alignment belongs to the column unless the table uses per-cell styling (`data-cells`). */
 export function alignTableColumns(table: TableNode, scope: TableScope, value?: string): TableNode {
+  if (table.ownCells && scope && 'cell' in scope) {
+    return formatTableCells(table, scope, { 'text-align': value });
+  }
   const columns = scope && 'cell' in scope ? { axis: 'col' as const, lines: [scope.cell[1]] } : scope?.axis === 'col' ? scope : null;
   return formatTableCells(table, columns, { 'text-align': value });
 }
@@ -151,9 +164,30 @@ export function fillTableCells(table: TableNode, scope: TableScope, color?: stri
 export function stepTableCell(
   table: TableNode,
   [row, col]: readonly [number, number],
-  key: 'Enter' | 'Tab',
+  key: 'Enter' | 'Tab' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight',
   back: boolean,
 ): readonly [number, number] | null {
+  const hasMerges = table.rows.some((r) => r.cells.some((c) => (c.colspan ?? 1) > 1 || (c.rowspan ?? 1) > 1 || c.covered));
+  if (hasMerges || key.startsWith('Arrow')) {
+    const dir =
+      key === 'Tab'
+        ? back
+          ? 'prev'
+          : 'next'
+        : key === 'Enter'
+          ? back
+            ? 'up'
+            : 'down'
+          : key === 'ArrowUp'
+            ? 'up'
+            : key === 'ArrowDown'
+              ? 'down'
+              : key === 'ArrowLeft'
+                ? 'left'
+                : 'right';
+    const next = stepMergedTableCell(table, { row, col }, dir);
+    return next ? [next.row, next.col] : null;
+  }
   const width = table.rows[0]?.cells.length ?? 0;
   const next = row * width + col + (back ? -1 : 1) * (key === 'Enter' ? width : 1);
   if (!width || next < 0 || next >= table.rows.length * width) return null;

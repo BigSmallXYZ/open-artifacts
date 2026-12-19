@@ -41,9 +41,10 @@ import { formatItemMargin, isMarginProperty, readItemMargin } from './css/proper
 import { parseDeclarationBlock, parseStylesheet, type SheetDeclaration, type Stylesheet } from './css/sheet.ts';
 import { parseBackground, splitTopLevel } from './css/values.ts';
 import type { DeckFormat, DeckIndex } from './deck.ts';
-import { DECK_SIZE_WIDTHS, SLIDE_HEIGHT, SOURCE_MARK, type DeckSize } from './limits.ts';
+import { LIMITS, slideDimensions, SOURCE_MARK, type DeckSize } from './limits.ts';
 import { WORDS_LOOK_PROPERTIES, type ItemMargin, type Slide, type SlideMotion, type SlideNode } from './model.ts';
 import { serializeNode, serializeSlide } from './serialize.ts';
+import { formatSlideAdvance, formatStyledTransition } from './timing.ts';
 
 /* -------------------------------------------------------------------------- */
 /* The format key                                                              */
@@ -121,9 +122,9 @@ export interface SourceDeck {
 
 /** Reads `project/deck.css` (undefined when it is missing) at the deck size. */
 export function createSourceDeck(css: string | undefined, size?: DeckSize): SourceDeck {
-  const width = DECK_SIZE_WIDTHS[size ?? '16:9'];
-  const viewport = { width, height: SLIDE_HEIGHT };
-  return { sheet: parseStylesheet(css ?? '', viewport), width, height: SLIDE_HEIGHT, missing: css === undefined };
+  const { width, height } = slideDimensions(size);
+  const viewport = { width, height };
+  return { sheet: parseStylesheet(css ?? '', viewport), width, height, missing: css === undefined };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -473,13 +474,13 @@ const BOX_TAGS = new Set([
 /** Tags read as a line of text. */
 const LINE_TAGS = new Set(['h4', 'h5', 'h6', 'figcaption', 'dt', 'dd', 'summary', 'pre', 'caption', 'legend', 'label']);
 /** Inline tags that keep a mark. */
-const MARK_TAGS: Record<string, 'b' | 'i' | 'u' | 'a' | 'span' | 'br'> = {
-  b: 'b', strong: 'b', i: 'i', em: 'i', u: 'u', a: 'a', span: 'span', br: 'br',
+const MARK_TAGS: Record<string, 'b' | 'i' | 'u' | 'sup' | 'sub' | 'a' | 'span' | 'br'> = {
+  b: 'b', strong: 'b', i: 'i', em: 'i', u: 'u', sup: 'sup', sub: 'sub', a: 'a', span: 'span', br: 'br',
 };
 /** Inline tags whose text is kept as plain text. */
-const PLAIN_INLINE = new Set(['code', 's', 'del', 'ins', 'mark', 'small', 'sup', 'sub', 'abbr', 'cite', 'q', 'kbd', 'time', 'var', 'samp', 'dfn', 'bdi', 'bdo', 'data', 'wbr']);
+const PLAIN_INLINE = new Set(['code', 's', 'del', 'ins', 'mark', 'small', 'abbr', 'cite', 'q', 'kbd', 'time', 'var', 'samp', 'dfn', 'bdi', 'bdo', 'data', 'wbr']);
 /** Block tags of the inline subset. */
-const SUBSET_BLOCKS = new Set(['h1', 'h2', 'h3', 'p', 'ul', 'ol', 'div', 'img', 'video', 'table', 'svg', 'hr', 'x-shape', 'x-icon', 'x-connector', 'x-embed']);
+const SUBSET_BLOCKS = new Set(['h1', 'h2', 'h3', 'p', 'ul', 'ol', 'div', 'img', 'video', 'table', 'svg', 'hr', 'x-shape', 'x-icon', 'x-connector', 'x-chart', 'x-embed']);
 
 function isInlineTag(tag: string): boolean {
   return Object.hasOwn(MARK_TAGS, tag) || PLAIN_INLINE.has(tag);
@@ -538,7 +539,7 @@ class SourceReader {
   private startingDeck: SourceDeck | undefined;
 
   private readonly html: string;
-  private readonly deck: SourceDeck;
+  private deck: SourceDeck;
   private readonly options: SourceReadOptions;
 
   constructor(html: string, deck: SourceDeck, options: SourceReadOptions) {
@@ -584,9 +585,46 @@ class SourceReader {
     if (!section) return this.html;
     for (const [i, el] of numberSourceElements(section).entries()) this.marks.set(el, i);
     for (const { node, message } of misreadComments([section])) this.report('warning', message, node.start);
+    let slideCssBytes = 0;
+    const localCss: string[] = [];
     for (const el of numberSourceElements(section)) {
-      if (el.tag === 'style') this.report('error', '<style> in a slide is not read: put the rules in project/deck.css', el.start);
-      else if (el.tag === 'link') this.report('error', '<link> in a slide is not read: put the rules in project/deck.css, fonts in deck.json "faces"', el.start);
+      if (el.tag === 'style') {
+        const cssText = el.closeStart >= 0 ? this.html.slice(el.openEnd, el.closeStart) : '';
+        slideCssBytes += new TextEncoder().encode(cssText).length;
+        if (slideCssBytes > LIMITS.slideStyleBytes) {
+          this.report('error', `<style> in a slide is over ${LIMITS.slideStyleBytes / 1024} KB \u2014 move shared rules into project/deck.css`, el.start);
+        } else {
+          localCss.push(cssText);
+        }
+      } else if (el.tag === 'link') {
+        this.report('error', '<link> in a slide is not read: put the rules in project/deck.css, fonts in deck.json "faces"', el.start);
+      }
+    }
+    if (localCss.length > 0 && slideCssBytes <= LIMITS.slideStyleBytes) {
+      const parsed = parseStylesheet(localCss.join('\n'), { width: this.deck.width, height: this.deck.height });
+      for (const drop of parsed.drops) this.report('warning', drop.what);
+      const offset = this.deck.sheet.rules.length;
+      const mergedRules = [
+        ...this.deck.sheet.rules,
+        ...parsed.rules.map((r) => ({ ...r, order: r.order + offset })),
+      ];
+      const mergedStarting = [
+        ...this.deck.sheet.starting,
+        ...parsed.starting.map((r) => ({ ...r, order: r.order + offset })),
+      ];
+      this.deck = {
+        ...this.deck,
+        sheet: {
+          ...this.deck.sheet,
+          rules: mergedRules,
+          starting: mergedStarting,
+          keyframes: [...this.deck.sheet.keyframes, ...parsed.keyframes],
+          motion: [...this.deck.sheet.motion, ...parsed.motion],
+        },
+      };
+      if (mergedStarting.length) {
+        this.startingDeck = { ...this.deck, sheet: { ...this.deck.sheet, rules: mergedStarting } };
+      }
     }
 
     // The virtual html → body chain the section sits in.
@@ -910,6 +948,11 @@ class SourceReader {
       this.write(this.startTag(tag, el, style, extra) + inner + `</${el.rawTag}>`);
       return;
     }
+    if (tag === 'x-chart') {
+      const inner = el.closeStart >= 0 ? this.html.slice(el.openEnd, el.closeStart) : '';
+      this.write(this.startTag(tag, el, style, extra) + inner + '</x-chart>');
+      return;
+    }
     if (VOID_ELEMENTS.has(tag)) {
       this.write(this.startTag(tag, el, style, extra));
       return;
@@ -1111,8 +1154,19 @@ class SourceReader {
           this.write(`</${cell.tag === 'th' ? 'th' : 'td'}>`);
         }
         this.write('</tr>');
-      } else if (child.tag === 'caption' || child.tag === 'colgroup' || child.tag === 'col') {
-        this.report('unsupported', `<${child.tag}> in a table is not read`, child.start);
+      } else if (child.tag === 'colgroup') {
+        this.write('<colgroup>');
+        for (const [colEl, colSrc] of this.elementsOf(child, sub)) {
+          if (colEl.tag !== 'col') continue;
+          this.computeElement(colSrc, attributeValue(colEl, 'style'));
+          this.write(this.startTag('col', colEl, this.flatStyle(colSrc), [], false));
+        }
+        this.write('</colgroup>');
+      } else if (child.tag === 'col') {
+        this.computeElement(sub, attributeValue(child, 'style'));
+        this.write(this.startTag('col', child, this.flatStyle(sub), [], false));
+      } else if (child.tag === 'caption') {
+        this.report('unsupported', '<caption> in a table is not read', child.start);
       } else this.write(this.html.slice(child.start, child.end));
     }
   }
@@ -1159,14 +1213,15 @@ class SourceReader {
     }
     const wrap: string[] = [];
     const mark = Object.hasOwn(MARK_TAGS, tag) ? MARK_TAGS[tag] : undefined;
-    if (mark === 'b' || mark === 'i' || mark === 'u') wrap.push(mark);
+    if (mark === 'b' || mark === 'i' || mark === 'u' || mark === 'sup' || mark === 'sub') wrap.push(mark);
     let href: string | undefined;
     if (mark === 'a') href = attributeValue(el, 'href');
     let color: string | undefined;
     let regular = false;
     const dropped: string[] = [];
-    // `<span data-words>`: type a person set on these words; it keeps its face, size, weight, slant, spacing and case.
+    // `<span data-words>`: type a person set on these words; it keeps its face, size, weight, slant, spacing, highlight and case.
     const words = tag === 'span' && el.attrs.some((attr) => attr.name.toLowerCase() === 'data-words');
+    const wordsAttrVal = words ? attributeValue(el, 'data-words') : undefined;
     const look: string[] = [];
     for (const [name, value] of element.own) {
       if (QUIET_DROP.test(name) || name.startsWith('--')) continue;
@@ -1203,7 +1258,8 @@ class SourceReader {
       close = `</${w}>` + close;
     }
     if (words) {
-      open += look.length ? `<span data-words style="${escapeAttribute(look.join(';'))}">` : '<span data-words>';
+      const wAttr = wordsAttrVal ? `data-words="${escapeAttribute(wordsAttrVal)}"` : 'data-words';
+      open += look.length ? `<span ${wAttr} style="${escapeAttribute(look.join(';'))}">` : `<span ${wAttr}>`;
       close = '</span>' + close;
     }
     const span = [color !== undefined ? `color:${escapeAttribute(color)}` : '', regular ? 'font-weight:400' : ''].filter(Boolean);
@@ -1512,6 +1568,7 @@ class Patcher {
       case 'list':
       case 'textbox':
       case 'table':
+      case 'chart':
       case 'embed': {
         const a = JSON.stringify(contentOf(saved));
         const b = JSON.stringify(contentOf(edited));
@@ -1551,9 +1608,11 @@ class Patcher {
     const next: HtmlNode[] = [];
     const indentText = el.children.find((c) => c.type === 'text' && /\n/.test(c.value));
     const indent = indentText && indentText.type === 'text' ? indentText.value.replace(/^[^\n]*/, '') : '\n';
-    // Elements the reader did not turn into nodes (notes) stay, at the end.
-    const keep = el.children.filter((c): c is HtmlElement => c.type === 'element' && c.tag === 'aside');
+    // Elements the reader did not turn into nodes (notes, per-slide <style>) stay.
+    const keepStyles = el.children.filter((c): c is HtmlElement => c.type === 'element' && c.tag === 'style');
+    const keepAside = el.children.filter((c): c is HtmlElement => c.type === 'element' && c.tag === 'aside');
     const pairs: Array<[SlideNode, SlideNode, HtmlElement]> = [];
+    for (const styleEl of keepStyles) next.push(...createdNodes(indent), styleEl);
     for (const node of edited) {
       if (node.origin === -1) continue;
       next.push(...createdNodes(indent));
@@ -1574,7 +1633,7 @@ class Patcher {
         next.push(created);
       }
     }
-    for (const aside of keep) next.push(...createdNodes(indent), aside);
+    for (const aside of keepAside) next.push(...createdNodes(indent), aside);
     next.push(...createdNodes(indent.replace(/ {1,2}$/, '')));
     this.replaceChildren(el, next);
     return pairs.every(([before, node, target]) => this.node(before, node, target));
@@ -1617,6 +1676,8 @@ function contentOf(node: SlideNode): unknown {
       return node.blocks.map(stripNode);
     case 'table':
       return node.rows;
+    case 'chart':
+      return node.chart;
     case 'embed':
       return node.html;
     default:
@@ -1665,6 +1726,14 @@ function patchOnce(source: string, saved: Slide, edited: Slide, deck: SourceDeck
     if (!edited.hidden) setAttribute(section, 'data-deck-skip', undefined);
   }
   if (saved.transition !== edited.transition) setAttribute(section, 'data-transition', edited.transition);
+  if (JSON.stringify(saved.transitionStyle) !== JSON.stringify(edited.transitionStyle)) {
+    setAttribute(section, 'data-transition-style', edited.transitionStyle ? formatStyledTransition(edited.transitionStyle) : undefined);
+  }
+  if (JSON.stringify(saved.advance) !== JSON.stringify(edited.advance)) {
+    setAttribute(section, 'data-advance', edited.advance ? formatSlideAdvance(edited.advance) : undefined);
+  }
+  if (saved.loop !== edited.loop) setAttribute(section, 'data-loop', edited.loop ? null : undefined);
+  if (saved.notShown !== edited.notShown) setAttribute(section, 'data-not-shown', edited.notShown);
   if (saved.section !== edited.section) setAttribute(section, 'data-section', edited.section);
   const sectionStyle = (slide: Slide): Record<string, string | undefined> => slide.style;
   const changes = new Map<string, string | undefined>();

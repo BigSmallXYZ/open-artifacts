@@ -49,7 +49,8 @@ match the files under `project/`.
 
 The Slides page publishes `{ mode, deck, slideId, slideTitle, slideIndex, slideCount, dirty, selected,
 selection }`, plus `edits` (above); plus `slideHeld` and `slideHeldWhy` on a slide the page cannot let
-them edit; plus `typedFirst`. In `grid` it adds `sections`, `slideSections`, `selectedCount` and
+them edit; plus `typedFirst`, `embeds`, and `codeFrames`; plus `skippedSlides` and `skippedCount` when any
+slides are hidden. In `grid` it adds `sections`, `slideSections`, `selectedCount` and
 `editingSection`; in `edit`, `words`, `wordsAt`, `inNotes`, `rows` and `cols`, and `selectedSlides` with
 `selectedCount` when more than one slide is picked in the slide list. The whole record is 3,072 bytes at most:
 when it would be larger, `wordsAt` goes first, then labels, then the oldest entries.
@@ -70,13 +71,17 @@ when it would be larger, `wordsAt` goes first, then labels, then the oldest entr
   `project/deck.json` `order` while `dirty` is true; say "slide 3 of 6" from these, never from your copy.
 - `dirty`: as above.
 - `slideHeld`, `slideHeldWhy`: present only while the page keeps that slide read-only because its saved
-  file cannot be read as a slide (an error in `open-artifacts check`: a sixteenth nested `<div>`, an unknown tag).
+  file cannot be read as a slide (an error in `open-artifacts check`, such as malformed markup or an unknown tag).
   `slideHeld` is `true`; `slideHeldWhy` is the page's first diagnostic, about 60 characters, with markup
   characters stripped (`<div>` arrives as `div`). The viewer sees part of the slide, or a blank one, and
   cannot edit it on the page. Tell the viewer; fix the file when they ask, when their request touches
   that slide, or at once if your own write caused it.
 - `typedFirst`: `true` only while the deck has a single slide that this viewer added and typed the
   heading of, and nobody else has changed it since. `revising.md` says what to do then.
+- `embeds`: `true` when this viewer can display live embedded artifacts (`live-artifacts.md`).
+- `codeFrames`: `true` when this viewer supports code-frame slides (`code-frames.md`).
+- `skippedSlides`, `skippedCount`: present when slides are marked `hidden`; lists up to 20 skipped slide ids
+  in deck order alongside the total count. Read slide files if `skippedCount` exceeds the listed ids.
 - `selected`: up to 20 entries, most recent last (in `edit`, `selectedCount` says how many there were
   when more were selected); empty when nothing is selected, and always empty in
   `present`. In `grid`, each entry is the `<section>` id of one selected slide (it can be empty while
@@ -93,7 +98,7 @@ when it would be larger, `wordsAt` goes first, then labels, then the oldest entr
 - `selection`: up to 5 of `selected` (most recent last) as `{id, kind, label}`, as above. `kind` is the
   element as the editor sees it:
   - `text` (a heading, paragraph, list or text box), `img` (a picture, clip or inline `<svg>`), `icon`,
-    `shape` (an `<x-shape>`, `<x-connector>` or `<hr>`), `table`, `html` (an `<x-embed>`);
+    `shape` (an `<x-shape>`, `<x-connector>` or `<hr>`), `table`, `chart` (an `<x-chart>`), `html` (an `<x-embed>`);
   - for a `<div>`: `spacer` (empty, with `flex`), `overlay` (`position:relative`), `grid`
     (`display:grid`) or `stack` (any other);
   - `slide` for a slide selected in the grid; `section` for a section selected there (`id` is its key in
@@ -101,11 +106,11 @@ when it would be larger, `wordsAt` goes first, then labels, then the oldest entr
 
   `label` is the element's first words; a wordless element gets a name instead: `Empty text`, `Image`
   or `Image — <alt>`, `Icon — <its name>`, the shape's name (`Rectangle`, `Diamond (decision)`,
-  `Arrow right`, …), `Connector`, `Line`, `Web embed`, `Spacer`, `Table 3×2` (rows × columns), `Group`
+  `Arrow right`, …), `Connector`, `Line`, `Chart` (or chart title), `Web embed`, `Spacer`, `Table 3×2` (rows × columns), `Group`
   / `Grid` / `Overlay` alone or followed by " — " and the first words of its first child that has any.
   When other elements on the slide would get the same label, the label is cut shorter and ends in
   ` · in "<first words of the box around it>"` or ` · 3 of 8` (its place among them in file order).
-  A slide's label is its title as above; a cell's, its text.
+  A slide's label is its title as above; a cell's, its text. In `grid`, `selection` still includes picked sections even when `selected` holds no slide ids.
 - `words`, `wordsAt`: as above, inside the one selected text; with `inNotes: true` they are inside the
   slide's `<aside>` instead, because the viewer is typing in the speaker notes and "this" means something there.
 - `rows` or `cols`: the rows or columns picked on the selected table, as 0-based numbers written as

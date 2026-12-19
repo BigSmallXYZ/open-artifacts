@@ -15,7 +15,7 @@
 
 import { uiFormat, uiText } from '../i18n/locale.ts';
 import { createProjectSync, readProject, type KeptReads, type RemoteFile } from '@openartifactsai/editor-kit';
-import { DECK_PATH, DECK_STYLESHEET_PATH, parseDeckIndex, slideIdFromPath, slidePath } from '@openartifactsai/slides-core';
+import { DECK_PATH, DECK_STYLESHEET_PATH, parseDeckIndex, SCENE_PATH, slideIdFromPath, slidePath } from '@openartifactsai/slides-core';
 import { toast } from '@openartifactsai/ui';
 import { configureDeck, deckOrder, hasUnsavedWork, isDirty, saveBatch, useDeck, type SentBatch } from '../state/deck.ts';
 import { useView } from '../state/view.ts';
@@ -35,6 +35,8 @@ const SAVE_DELAY = 700;
 /** `project/deck.css` as last read (a source deck's shared rules). */
 let deckCss: string | null = null;
 let deckCssHash: string | null = null;
+/** `project/scene.js` as last read (shared code-frame helpers). */
+let sceneJsHash: string | null = null;
 
 /** Files a failed load read: loading again reads only those whose hash moved. */
 const keptReads: KeptReads = new Map();
@@ -133,11 +135,14 @@ export async function loadDeck(options: { readOnly?: boolean } = {}): Promise<vo
   const preview = options.readOnly ? undefined : openingPreview();
   try {
     const source = openingFiles.reader(artifact, preview);
-    const { title, files, items: slides } = await readProject(source, { files: [DECK_PATH, DECK_STYLESHEET_PATH], item: slideIdFromPath }, { kept: keptReads });
+    const { title, files, items: slides } = await readProject(source, { files: [DECK_PATH, DECK_STYLESHEET_PATH, SCENE_PATH], item: slideIdFromPath }, { kept: keptReads });
     const index = files[DECK_PATH];
     const css = files[DECK_STYLESHEET_PATH];
+    const scene = files[SCENE_PATH];
     deckCss = css?.text ?? null;
     deckCssHash = css?.hash ?? null;
+    sceneJsHash = scene?.hash ?? null;
+    store.setSceneJs(scene?.text ?? '');
     // Slides read through the sheet and at the deck's size from the start.
     if (index) configureDeck(parseDeckIndex(index.text).index, deckCss, Object.keys(slides));
     store.load({ title, readOnly, index: { text: index?.text ?? null, hash: index?.hash ?? null }, slides });
@@ -206,6 +211,16 @@ function remoteFile(path: string, hash: string | null, run: RemoteRun): RemoteFi
         deckCss = text;
         deckCssHash = hash;
         reconfigure();
+      },
+    };
+  }
+  if (path === SCENE_PATH) {
+    if (hash === sceneJsHash) return undefined;
+    return {
+      hash: undefined,
+      apply(text, hash) {
+        sceneJsHash = hash;
+        useDeck.getState().setSceneJs(text ?? '');
       },
     };
   }

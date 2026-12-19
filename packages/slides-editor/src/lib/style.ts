@@ -45,6 +45,8 @@ export function elementKindOf(node: SlideNode | null): ElementKind {
       return 'icon';
     case 'connector':
       return 'connector';
+    case 'chart':
+      return 'chart';
     case 'embed':
       return 'embed';
     case 'rule':

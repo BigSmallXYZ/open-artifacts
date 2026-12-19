@@ -85,7 +85,7 @@ import { agentView } from '@openartifactsai/server-sdk/comments';
 import { acceptWebSocket } from '@openartifactsai/server-sdk/ws';
 import { reportTouch } from './daemon.ts';
 import { downloadName, saveDownload } from './downloads.ts';
-import { HttpError, IMMUTABLE, asInertFile, isFramedNavigation, isHashedName, isLocalHost, mimeOf, readBody, readJson, send, sendError, sendFrameDenied, sendJson, sendUpload } from './http.ts';
+import { HttpError, IMMUTABLE, asInertFile, isFramedNavigation, isHashedName, isLocalHost, mimeOf, readBody, readJson, send, sendBytes, sendError, sendFrameDenied, sendJson, sendUpload } from './http.ts';
 import { ArtifactStore, MAX_BATCH_FILES, PROJECT_DIR, sha256, writeAtomic } from './store.ts';
 import { TYPES, contentDirOf, historyTracksOf, isTypeName, type TypeName } from './types.ts';
 import { motionUploadNext, motionUploadProblem } from './motion.ts';
@@ -2974,7 +2974,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
       // resource type browsers fetch with CORS from there. The token in the
       // URL is the capability, so this exposes nothing a frame could not load.
       if (/\.(woff2?|ttf|otf)$/i.test(rel)) headers['access-control-allow-origin'] = '*';
-      return send(res, 200, bytes, type, headers);
+      return sendBytes(req, res, bytes, type, headers);
     }
 
     // The public canvas or deck URL and LAN invites land in the same frame Shell as /a/<id>.

@@ -29,14 +29,22 @@ import {
 } from 'react';
 import {
   isPinned,
+  isSoundFile,
+  pictureFlipScale,
+  readPx,
+  renderChartSvg,
+  scaleOutlinePath,
   toRgba,
   composite,
   contrastRatio,
   pathKey,
+  unicodeMathToMathMl,
   videoEmbedUrl,
   videoThumbnailUrl,
   WORDS_LOOK_PROPERTIES,
   type BuildSpec,
+  type ChartLabelHit,
+  type ChartNode,
   type ConnectorNode,
   type IconNode,
   type ImageNode,
@@ -57,7 +65,9 @@ import {
   type EmbedNode,
   type WordsLook,
 } from '@openartifactsai/slides-core';
-import { Video } from 'lucide-react';
+import { Video, Volume2 } from 'lucide-react';
+import { CodeStage } from '../code-frames/CodeStage.tsx';
+import { useDeck } from '../state/deck.ts';
 import { ClipPlayButton, ClipPlayer, ClipSign } from './clip.tsx';
 import { SECTION_LAYOUT, SLIDE_CLASS, toReactStyle, installSlideStyles, withItemMargin } from './css.ts';
 import { embedDocument, mountEmbedStill } from './embed-still.ts';
@@ -69,6 +79,7 @@ import {
   connectorGeometry,
   connectorStroke,
   dashArray,
+  diamondHeadPath,
   headWings,
   parseStroke,
   polylineData,
@@ -111,6 +122,14 @@ export interface RenderOptions {
   onStartClip?: (key: string) => void;
   /** Present mode in a show window of its own: links stay inert and embeds draw as stills. */
   showWindow?: boolean;
+  /** Present mode: called when an object with `data-href` is clicked (for internal slide jumps). */
+  onNavigateLink?: (href: string) => void;
+  /** Edit mode: called when a user double-clicks a chart label for direct inline editing. */
+  onChartLabelEdit?: (path: NodePath, hit: ChartLabelHit, rect: DOMRect, width: number, height: number) => void;
+  /** Current slide id (passed to code frames). */
+  slideId?: string;
+  /** Optional `project/scene.js` override (used in exports/thumbnails). */
+  sceneJs?: string;
 }
 
 const identity = (src: string): string => src;
@@ -280,15 +299,25 @@ function frameOf(node: SlideNode, path: NodePath, className: string | undefined,
 /* Rich text                                                                   */
 /* -------------------------------------------------------------------------- */
 
-/** Draws runs: marks as inline elements, `\n` as line breaks. */
+/** Draws runs: marks as inline elements, UnicodeMath as MathML, `\n` as line breaks. */
 export function RunsView({ runs, linkable }: { runs: readonly Run[]; linkable: boolean }): ReactNode {
   const out: ReactNode[] = linkPhrases(runs).map(({ href, runs }, index) => {
     const phrase = runs.map((run, part) => {
+      const marks = run.marks;
+      if (marks?.math) {
+        const ml = unicodeMathToMathMl(run.text);
+        let content: ReactNode = (
+          <span data-words="math" data-math-source={run.text} style={marks.look ? wordsStyle(marks.look) : undefined} dangerouslySetInnerHTML={{ __html: ml }} />
+        );
+        if (marks.color) content = <span style={{ color: marks.color }}>{content}</span>;
+        return <RunFragment key={part}>{content}</RunFragment>;
+      }
       const lines = run.text.split('\n');
       let content: ReactNode = lines.flatMap((line, j) => (j === 0 ? [line] : [<br key={`br${j}`} />, line]));
-      const marks = run.marks;
       if (marks?.look) content = <span data-words="" style={wordsStyle(marks.look)}>{content}</span>;
       if (marks?.color || marks?.regular) content = <span style={{ color: marks.color, fontWeight: marks.regular && !marks.b ? 400 : undefined }}>{content}</span>;
+      if (marks?.sup) content = <sup>{content}</sup>;
+      else if (marks?.sub) content = <sub>{content}</sub>;
       if (marks?.u) content = <u>{content}</u>;
       if (marks?.i) content = <i>{content}</i>;
       if (marks?.b) content = <b>{content}</b>;
@@ -296,7 +325,7 @@ export function RunsView({ runs, linkable }: { runs: readonly Run[]; linkable: b
     });
     if (!href) return <RunFragment key={index}>{phrase}</RunFragment>;
     return linkable ? (
-      <a key={index} href={href} target="_blank" rel="noopener noreferrer">{phrase}</a>
+      <a key={index} href={href} target={href.startsWith('mailto:') ? undefined : '_blank'} rel={href.startsWith('mailto:') ? undefined : 'noopener noreferrer'}>{phrase}</a>
     ) : (
       // Off the presenter a link only shows: neither a click nor a middle click follows it.
       <a key={index} href={href} onClick={(e) => e.preventDefault()} onAuxClick={(e) => e.preventDefault()} tabIndex={-1}>{phrase}</a>
@@ -332,6 +361,88 @@ interface NodeProps<N extends SlideNode = SlideNode> {
   path: NodePath;
 }
 
+/** Splits runs into logical lines at `\n`, keeping all inline marks intact. */
+function splitRunsByLine(runs: readonly Run[]): Run[][] {
+  const lines: Run[][] = [[]];
+  for (const run of runs) {
+    if (run.marks?.math || !run.text.includes('\n')) {
+      lines[lines.length - 1]!.push(run);
+      continue;
+    }
+    const parts = run.text.split('\n');
+    parts.forEach((part, idx) => {
+      if (idx > 0) lines.push([]);
+      if (part) lines[lines.length - 1]!.push({ ...run, text: part });
+    });
+  }
+  return lines;
+}
+
+/** Renders one line's runs with tab-stop spacing when `data-tabs` is configured. */
+function TabbedLineRuns({ runs, tabs, linkable }: { runs: readonly Run[]; tabs: readonly { at: number; to?: 'r' | 'c' | 'd' }[]; linkable: boolean }): ReactNode {
+  const columns: Run[][] = [[]];
+  for (const run of runs) {
+    if (run.marks?.math || !run.text.includes('\t')) {
+      columns[columns.length - 1]!.push(run);
+      continue;
+    }
+    const parts = run.text.split('\t');
+    parts.forEach((part, idx) => {
+      if (idx > 0) columns.push([]);
+      if (part) columns[columns.length - 1]!.push({ ...run, text: part });
+    });
+  }
+  if (columns.length === 1) return <RunsView runs={runs} linkable={linkable} />;
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'baseline', width: '100%' }}>
+      {columns.map((col, idx) => {
+        const stop = idx > 0 ? tabs[idx - 1] : undefined;
+        const prev = idx > 1 ? tabs[idx - 2]?.at ?? 0 : 0;
+        const gap = stop ? Math.max(16, stop.at - prev) : 48;
+        const align = stop?.to === 'r' ? 'right' : stop?.to === 'c' ? 'center' : 'left';
+        return (
+          <span
+            key={idx}
+            style={
+              idx === 0
+                ? { flexShrink: 0 }
+                : { display: 'inline-block', minWidth: `${gap}px`, textAlign: align, paddingLeft: '0.5em' }
+            }
+          >
+            <RunsView runs={col} linkable={linkable} />
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+function lineMarkerGlyph(type: string, index: number, start?: number): string {
+  const n = (start ?? 1) + index;
+  switch (type) {
+    case 'disc':
+      return '\u2022';
+    case 'circle':
+      return '\u25e6';
+    case 'square':
+      return '\u25aa';
+    case 'decimal':
+      return `${n}.`;
+    case 'decimal-paren':
+      return `${n})`;
+    case 'lower-alpha':
+      return `${String.fromCharCode(97 + ((n - 1) % 26))}.`;
+    case 'upper-alpha':
+      return `${String.fromCharCode(65 + ((n - 1) % 26))}.`;
+    case 'lower-alpha-parens':
+      return `(${String.fromCharCode(97 + ((n - 1) % 26))})`;
+    case 'lower-roman':
+      return `${n}.`;
+    default:
+      return type.length <= 2 ? type : '\u2022';
+  }
+}
+
 function TextView({ node, path, label }: NodeProps<TextNode> & { label?: boolean }): ReactNode {
   const ref = useRef<HTMLElement>(null);
   const options = useRenderOptions();
@@ -339,9 +450,58 @@ function TextView({ node, path, label }: NodeProps<TextNode> & { label?: boolean
   const Tag = node.tag;
   const style = toReactStyle(node.style, { resolveUrl: options.resolveSrc });
   if (node.fit === 'grow') style.flexShrink = 0;
+  if (node.columns) {
+    style.columnCount = node.columns.count;
+    style.columnGap = `${node.columns.gap}px`;
+  }
+  const clickLink = linksLive(options) && node.link
+    ? (e: React.MouseEvent) => {
+        e.stopPropagation();
+        options.onNavigateLink?.(node.link!);
+      }
+    : undefined;
+  if (clickLink) style.cursor = 'pointer';
+  const live = linksLive(options);
+  const hasLineLayout = Boolean(node.lineSpaces?.length || node.lineLooks?.length || node.tabs?.length);
+  const body = hasLineLayout ? (
+    splitRunsByLine(node.runs).map((lineRuns, idx) => {
+      const look = node.lineLooks?.[idx] ?? undefined;
+      const gapBefore = idx > 0 && node.lineSpaces?.length ? (node.lineSpaces[idx - 1] ?? node.lineSpaces[node.lineSpaces.length - 1]) : undefined;
+      const lineStyle: CSSProperties = {
+        display: 'block',
+        ...(gapBefore !== undefined ? { marginTop: `${gapBefore}px` } : {}),
+        ...(look?.align ? { textAlign: look.align } : {}),
+        ...(look?.shift !== undefined ? { paddingLeft: `${look.shift}px` } : {}),
+        ...(look?.end !== undefined ? { paddingRight: `${look.end}px` } : {}),
+        ...(look?.first !== undefined ? { textIndent: `${look.first}px` } : {}),
+        ...(look?.line !== undefined ? { lineHeight: String(look.line) } : {}),
+      };
+      const markerStyle: CSSProperties | undefined = look?.type
+        ? {
+            display: 'inline-block',
+            marginRight: `${look.font?.gap ?? 12}px`,
+            ...(look.color ? { color: look.color } : {}),
+            ...(look.font?.size ? { fontSize: `${look.font.size}px` } : {}),
+            ...(look.font?.face ? { fontFamily: look.font.face } : {}),
+          }
+        : undefined;
+      return (
+        <span key={idx} data-open-artifacts-line={idx} style={lineStyle}>
+          {look?.type ? <span aria-hidden style={markerStyle}>{lineMarkerGlyph(look.type, idx, look.start)}</span> : null}
+          {node.tabs?.length ? (
+            <TabbedLineRuns runs={lineRuns} tabs={node.tabs} linkable={live} />
+          ) : (
+            <RunsView runs={lineRuns} linkable={live} />
+          )}
+        </span>
+      );
+    })
+  ) : (
+    <RunsView runs={node.runs} linkable={live} />
+  );
   return (
-    <Tag ref={ref as RefObject<HTMLHeadingElement>} {...(label ? { className: 'open-artifacts-text' } : frameOf(node, path, 'open-artifacts-text', options.builds?.get(path[0]!)))} lang={node.lang} dir={node.dir} style={style}>
-      <RunsView runs={node.runs} linkable={linksLive(options)} />
+    <Tag ref={ref as RefObject<HTMLHeadingElement>} {...(label ? { className: 'open-artifacts-text' } : frameOf(node, path, 'open-artifacts-text', options.builds?.get(path[0]!)))} lang={node.lang} dir={node.dir} style={style} onClick={clickLink}>
+      {body}
     </Tag>
   );
 }
@@ -459,19 +619,23 @@ function BoxView({ node, path }: NodeProps<Extract<SlideNode, { kind: 'box' }>>)
   );
 }
 
-/** The `<img>` inside an image frame, placed by its crop or object-fit. */
+/** The `<img>` inside an image frame, placed by its crop (3- or 4-value), flip, or object-fit. */
 function pictureStyle(node: ImageNode): CSSProperties {
   const fit = node.style['object-fit'] ?? 'cover';
+  const flipScale = pictureFlipScale(node.flip);
+  const flipCss: CSSProperties = flipScale ? { transform: `scale(${flipScale})` } : {};
   if (node.crop) {
-    const { zoom, x, y } = node.crop;
+    const { zoom, down, x, y } = node.crop;
+    const zy = down ?? zoom;
     return {
       position: 'absolute',
       width: `${zoom * 100}%`,
-      height: `${zoom * 100}%`,
+      height: `${zy * 100}%`,
       left: `${(1 - zoom) * x}%`,
-      top: `${(1 - zoom) * y}%`,
-      objectFit: 'cover',
+      top: `${(1 - zy) * y}%`,
+      objectFit: down !== undefined ? 'fill' : 'cover',
       objectPosition: `${x}% ${y}%`,
+      ...flipCss,
     };
   }
   return {
@@ -481,6 +645,7 @@ function pictureStyle(node: ImageNode): CSSProperties {
     height: '100%',
     objectFit: fit as CSSProperties['objectFit'],
     objectPosition: '50% 50%',
+    ...flipCss,
   };
 }
 
@@ -491,23 +656,51 @@ function ImageView({ node, path }: NodeProps<ImageNode>): ReactNode {
   const frame = frameOf(node, path, 'open-artifacts-img', options.builds?.get(path[0]!));
   const src = node.src ? options.resolveSrc(node.src) : undefined;
   const key = pathKey(path);
+  const isAudio = isSoundFile(node.video?.src);
+  if (node.outline) {
+    style.clipPath = `path("${scaleOutlinePath(node.outline, readPx(node.style.width) ?? 100, readPx(node.style.height) ?? 100)}")`;
+  }
+  if (node.contactShadow && !node.video) {
+    const a = Math.min(0.65, (node.contactShadow / 100) * 0.55);
+    const spread = Math.round(6 + (node.contactShadow / 100) * 18);
+    style.boxShadow = [style.boxShadow, `0 ${Math.round(spread * 0.8)}px ${spread * 2}px -${Math.round(spread * 0.5)}px rgba(0,0,0,${a.toFixed(2)})`].filter(Boolean).join(', ');
+  }
+  if (node.reflection && !node.video) {
+    const opacity = (node.reflection / 100) * 0.65;
+    (style as Record<string, unknown>).WebkitBoxReflect = `below 4px linear-gradient(transparent 40%, rgba(0,0,0,${opacity.toFixed(2)}))`;
+  }
+  const clickLink = linksLive(options) && node.link && !node.video
+    ? (e: React.MouseEvent) => {
+        e.stopPropagation();
+        options.onNavigateLink?.(node.link!);
+      }
+    : undefined;
+  if (clickLink) style.cursor = 'pointer';
   let media: ReactNode;
   if (node.video && options.mode === 'present') {
     media = <ClipView node={node} clipKey={key} poster={src} />;
+  } else if (isAudio) {
+    media = (
+      <span className="open-artifacts-clip-play" aria-hidden>
+        <span className="open-artifacts-clip-button" style={{ opacity: node.video?.hidden && options.mode === 'present' ? 0 : 1 }}>
+          <Volume2 />
+        </span>
+      </span>
+    );
   } else if (src) {
-    media = <img loading={options.lazyImages ? 'lazy' : undefined} src={src} alt={node.alt ?? ''} draggable={false} style={sized ? pictureStyle(node) : { width: '100%', height: 'auto', position: 'static' }} />;
+    media = <img loading={options.lazyImages ? 'lazy' : undefined} src={src} alt={node.alt ?? ''} draggable={false} style={sized ? pictureStyle(node) : { width: '100%', height: 'auto', position: 'static', ...(node.flip ? { transform: `scale(${pictureFlipScale(node.flip)})` } : {}) }} />;
   } else if (node.video?.link) {
     const thumb = videoThumbnailUrl(node.video.link);
     media = thumb ? <img src={thumb} alt={node.alt ?? ''} draggable={false} style={pictureStyle(node)} /> : <MediaPlaceholder video />;
   } else if ((options.mode === 'edit' || options.mode === 'thumb') && !style.background && !style.backgroundColor && !style.backgroundImage) {
     media = <MediaPlaceholder video={Boolean(node.video)} />;
   }
-  if (!sized && !style.height && !src) style.height = 240;
+  if (!sized && !style.height && !src) style.height = isAudio ? 64 : 240;
   return (
-    <div {...frame} style={style} role={node.alt ? 'img' : undefined} aria-label={node.alt || undefined}>
+    <div {...frame} style={style} role={node.alt ? 'img' : undefined} aria-label={node.alt || undefined} onClick={clickLink}>
       {media}
       {/* A video reads as one in the editor and in thumbnails: a play sign over its poster. */}
-      {node.video && (options.mode === 'edit' || options.mode === 'thumb') ? <ClipSign small={options.mode === 'thumb'} /> : null}
+      {node.video && !isAudio && (options.mode === 'edit' || options.mode === 'thumb') ? <ClipSign small={options.mode === 'thumb'} /> : null}
     </div>
   );
 }
@@ -554,7 +747,18 @@ function ClipView({ node, clipKey, poster }: { node: ImageNode; clipKey: string;
     );
   }
   if (video.src) {
-    return <ClipPlayer src={options.resolveSrc(video.src)} poster={poster} sound={Boolean(video.sound)} loop={video.loop !== false} style={pictureStyle(node)} />;
+    return (
+      <ClipPlayer
+        src={options.resolveSrc(video.src)}
+        poster={poster}
+        sound={Boolean(video.sound)}
+        loop={video.loop !== false}
+        audio={isSoundFile(video.src)}
+        hidden={Boolean(video.hidden)}
+        trim={video.trim}
+        style={pictureStyle(node)}
+      />
+    );
   }
   const url = video.link ? videoEmbedUrl(video.link, typeof location === 'undefined' ? undefined : location.origin) : null;
   if (!url) return null;
@@ -589,20 +793,38 @@ function TableView({ node, path }: NodeProps<TableNode>): ReactNode {
   if (node.fit === 'grow') style.flexShrink = 0;
   return (
     <div ref={ref} {...frameOf(node, path, 'open-artifacts-tablebox', options.builds?.get(path[0]!))} style={style}>
-      <table className="open-artifacts-table">
+      <table className="open-artifacts-table" data-cells={node.ownCells ? '' : undefined}>
+        {node.colWidths?.length ? (
+          <colgroup>
+            {node.colWidths.map((w, i) => (
+              <col key={i} style={{ width: w }} />
+            ))}
+          </colgroup>
+        ) : null}
         <tbody>
-          {node.rows.map((row, r) => (
-            <tr key={r} style={toReactStyle(row.style)}>
-              {row.cells.map((cell, c) => {
-                const Cell = cell.tag;
-                return (
-                  <Cell key={c} data-open-artifacts-cell={`${r}:${c}`} style={toReactStyle(styles(r, c))}>
-                    <RunsView runs={cell.runs} linkable={linksLive(options)} />
-                  </Cell>
-                );
-              })}
-            </tr>
-          ))}
+          {node.rows.map((row, r) => {
+            const rowStyle = toReactStyle(row.style);
+            if (row.height) rowStyle.height = row.height;
+            return (
+              <tr key={r} style={rowStyle}>
+                {row.cells.map((cell, c) => {
+                  if (cell.covered) return null;
+                  const Cell = cell.tag;
+                  return (
+                    <Cell
+                      key={c}
+                      colSpan={cell.colspan && cell.colspan > 1 ? cell.colspan : undefined}
+                      rowSpan={cell.rowspan && cell.rowspan > 1 ? cell.rowspan : undefined}
+                      data-open-artifacts-cell={`${r}:${c}`}
+                      style={toReactStyle(styles(r, c))}
+                    >
+                      <RunsView runs={cell.runs} linkable={linksLive(options)} />
+                    </Cell>
+                  );
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -648,48 +870,89 @@ function ShapeView({ node, path, editor }: NodeProps<ShapeNode> & { editor?: Rea
   const label = node.label;
   const content = editor ?? (label?.kind === 'text' ? <TextView node={label} path={path} label /> :
     label?.kind === 'list' ? <ListView node={label} path={path} label /> : null);
+  const insetCss = node.textInset
+    ? `${node.textInset.top}% ${node.textInset.right}% ${node.textInset.bottom}% ${node.textInset.left}%`
+    : INSETS[shape] ?? '6%';
   const words = content ? (
-    <div data-shape-label style={{ position: 'absolute', inset: INSETS[shape] ?? '6%', display: 'flex', justifyContent: 'center', flexDirection: 'column', color: shapeInk(node.style.background, background) }}>
+    <div data-shape-label style={{ position: 'absolute', inset: insetCss, display: 'flex', justifyContent: 'center', flexDirection: 'column', color: shapeInk(node.style.background, background) }}>
       {content}
     </div>
   ) : null;
-  if (shape === 'rect' || shape === 'rounded' || shape === 'ellipse') {
+  const clickLink = linksLive(options) && node.link
+    ? (e: React.MouseEvent) => {
+        e.stopPropagation();
+        options.onNavigateLink?.(node.link!);
+      }
+    : undefined;
+  if (!node.outline && (shape === 'rect' || shape === 'rounded' || shape === 'ellipse')) {
     const style = toReactStyle(node.style);
     if (shape === 'ellipse') style.borderRadius = '50%';
     else if (shape === 'rounded' && !node.style['border-radius']) style.borderRadius = 24;
     if (words) style.position ??= 'relative';
-    return <div {...frame} style={style}>{words}</div>;
+    if (clickLink) style.cursor = 'pointer';
+    return <div {...frame} aria-label={node.ariaLabel} style={style} onClick={clickLink}>{words}</div>;
   }
   const stroke = parseStroke(node.style.border);
   const filters = [node.style.filter, dropShadows(node.style['box-shadow'])].filter(Boolean).join(' ');
   const style = toReactStyle(node.style, { omit: new Set(['background', 'border', 'border-radius', 'box-shadow', 'filter']) });
   if (filters) style.filter = filters;
   style.overflow = 'visible';
-  if (shape === 'line') {
+  if (clickLink) style.cursor = 'pointer';
+  if (shape === 'line' && !node.outline) {
     const color = stroke?.color ?? node.style.background ?? 'currentColor';
     const width = stroke?.width ?? 2;
     return (
-      <svg {...frame} style={style} viewBox="0 0 100 100" preserveAspectRatio="none">
-        <line x1="0" y1="50" x2="100" y2="50" stroke={color} strokeWidth={width} vectorEffect="non-scaling-stroke" strokeDasharray={dashArray(stroke?.line, width)} strokeLinecap="round" />
+      <svg {...frame} aria-label={node.ariaLabel} style={style} viewBox="0 0 100 100" preserveAspectRatio="none" onClick={clickLink}>
+        <line x1="0" y1="50" x2="100" y2="50" stroke={color} strokeWidth={width} vectorEffect="non-scaling-stroke" strokeDasharray={dashArray(stroke?.line, width, node.dash)} strokeLinecap="round" />
       </svg>
     );
   }
-  const polygon = (
-    <svg {...(words ? { 'data-shape-face': '' } : frame)} style={words ? { position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' } : style} viewBox="0 0 100 100" preserveAspectRatio="none">
-      <polygon
-        points={SHAPE_POLYGONS[shape] ?? ''}
-        fill={node.style.background ?? 'none'}
-        stroke={stroke?.color}
-        strokeWidth={stroke?.width}
-        strokeDasharray={stroke ? dashArray(stroke.line, stroke.width) : undefined}
-        strokeLinejoin="round"
-        vectorEffect="non-scaling-stroke"
-      />
+  const glyph = (
+    <svg {...(words ? { 'data-shape-face': '' } : frame)} aria-label={!words ? node.ariaLabel : undefined} style={words ? { position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' } : style} viewBox="0 0 100 100" preserveAspectRatio="none" onClick={!words ? clickLink : undefined}>
+      {node.outline ? (
+        <path
+          d={node.outline}
+          fill={node.style.background ?? 'none'}
+          stroke={stroke?.color}
+          strokeWidth={stroke?.width}
+          strokeDasharray={stroke ? dashArray(stroke.line, stroke.width, node.dash) : undefined}
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      ) : (
+        <polygon
+          points={SHAPE_POLYGONS[shape] ?? ''}
+          fill={node.style.background ?? 'none'}
+          stroke={stroke?.color}
+          strokeWidth={stroke?.width}
+          strokeDasharray={stroke ? dashArray(stroke.line, stroke.width, node.dash) : undefined}
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
+      {node.shades?.map((s, i) => (
+        <path
+          key={`sh-${i}`}
+          d={s.path}
+          fill={s.alpha >= 0 ? `rgba(255,255,255,${Math.min(1, s.alpha)})` : `rgba(0,0,0,${Math.min(1, -s.alpha)})`}
+        />
+      ))}
+      {node.lines?.map((d, i) => (
+        <path
+          key={`ln-${i}`}
+          d={d}
+          fill="none"
+          stroke={stroke?.color ?? 'currentColor'}
+          strokeWidth={stroke?.width ?? 1}
+          strokeDasharray={stroke ? dashArray(stroke.line, stroke.width, node.dash) : undefined}
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
     </svg>
   );
-  if (!words) return polygon;
+  if (!words) return glyph;
   style.position ??= 'relative';
-  return <div {...frame} style={style}>{polygon}{words}</div>;
+  return <div {...frame} aria-label={node.ariaLabel} style={style} onClick={clickLink}>{glyph}{words}</div>;
 }
 
 function IconView({ node, path }: NodeProps<IconNode>): ReactNode {
@@ -734,10 +997,17 @@ function ConnectorView({ node, path }: NodeProps<ConnectorNode>): ReactNode {
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeDasharray={dashArray(node.style['border-style'], stroke)}
+            strokeDasharray={dashArray(node.style['border-style'], stroke, node.dash)}
           />
           {geometry.heads.map((head, i) => {
-            const [a, b] = headWings(head, stroke);
+            if (head.kind === 'dot') {
+              const r = stroke * 2.1 * (node.headSize?.width ?? 1);
+              return <circle key={i} cx={head.tip[0]} cy={head.tip[1]} r={r} fill={color} />;
+            }
+            if (head.kind === 'diamond') {
+              return <path key={i} d={diamondHeadPath(head, stroke, node.headSize)} fill={color} />;
+            }
+            const [a, b] = headWings(head, stroke, node.headSize);
             const d = polylineData([a, head.tip, b]);
             return head.kind === 'open' ? (
               <path key={i} d={d} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
@@ -751,23 +1021,84 @@ function ConnectorView({ node, path }: NodeProps<ConnectorNode>): ReactNode {
   );
 }
 
+function ChartView({ node, path }: NodeProps<ChartNode>): ReactNode {
+  const options = useRenderOptions();
+  const ref = useRef<HTMLDivElement>(null);
+  const size = useElementSize(ref);
+  const frame = frameOf(node, path, 'open-artifacts-chart', options.builds?.get(path[0]!));
+  const style = toReactStyle(node.style, { resolveUrl: options.resolveSrc });
+  const w = size?.w || readPx(node.style.width) || 720;
+  const h = size?.h || readPx(node.style.height) || 440;
+  const rendered = useMemo(
+    () =>
+      renderChartSvg(node.chart, {
+        width: w,
+        height: h,
+        fontFamily: node.style['font-family'],
+        ink: node.style.color,
+      }),
+    [node.chart, w, h, node.style['font-family'], node.style.color],
+  );
+  const onDoubleClick =
+    options.mode === 'edit' && options.onChartLabelEdit
+      ? (e: React.MouseEvent<HTMLDivElement>) => {
+          const el = ref.current;
+          if (!el) return;
+          const rect = el.getBoundingClientRect();
+          const sx = w / (rect.width || 1);
+          const sy = h / (rect.height || 1);
+          const cx = (e.clientX - rect.left) * sx;
+          const cy = (e.clientY - rect.top) * sy;
+          const hit = rendered.hits.find((b) => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h);
+          if (hit) {
+            e.stopPropagation();
+            options.onChartLabelEdit!(path, hit, rect, w, h);
+          }
+        }
+      : undefined;
+  return (
+    <div
+      ref={ref}
+      {...frame}
+      style={style}
+      role="img"
+      aria-label={node.chart.title || uiText('Chart')}
+      onDoubleClick={onDoubleClick}
+      dangerouslySetInnerHTML={{ __html: rendered.svg }}
+    />
+  );
+}
+
 function EmbedView({ node, path }: NodeProps<EmbedNode>): ReactNode {
   const options = useRenderOptions();
+  const storeSceneJs = useDeck((s) => s.sceneJs);
   const frame = frameOf(node, path, 'open-artifacts-embed', options.builds?.get(path[0]!));
   const style = toReactStyle(node.style);
   const holder = useRef<HTMLDivElement>(null);
   const still = options.mode === 'thumb' || options.mode === 'export' || options.showWindow === true;
   const capture = options.mode === 'thumb' || options.captureEmbeds === true || options.showWindow === true;
   useLayoutEffect(() => {
-    if (capture && holder.current) return mountEmbedStill(holder.current, node);
+    if (!node.scene && capture && holder.current) return mountEmbedStill(holder.current, node);
   }, [capture, node]);
+  if (node.scene) {
+    return (
+      <CodeStage
+        node={node}
+        slideId={options.slideId ?? ''}
+        sceneJs={options.sceneJs ?? storeSceneJs}
+        mode={options.showWindow ? 'thumb' : options.mode}
+        style={style}
+        frameProps={frame}
+      />
+    );
+  }
   if (still) {
     return <div ref={holder} {...frame} style={style} className={`${frame.className ?? ''} open-artifacts-embed-still`} />;
   }
   return (
     <iframe
       {...frame}
-      title={uiText('Embedded page')}
+      title={node.ariaLabel || uiText('Embedded page')}
       sandbox="allow-scripts"
       srcDoc={embedDocument(node.html)}
       style={{ ...style, pointerEvents: 'none' }}
@@ -807,6 +1138,8 @@ export const NodeView = memo(function NodeView({ node, path }: NodeProps): React
       return <IconView node={node} path={path} />;
     case 'connector':
       return <ConnectorView node={node} path={path} />;
+    case 'chart':
+      return <ChartView node={node} path={path} />;
     case 'embed':
       return <EmbedView node={node} path={path} />;
     case 'rule':
@@ -854,8 +1187,12 @@ export const SlideView = memo(function SlideView({ slide, options = DEFAULT_OPTI
       );
     }
   });
+  const slideOptions = useMemo<RenderOptions>(
+    () => (options.slideId === slide.id ? options : { ...options, slideId: slide.id }),
+    [options, slide.id],
+  );
   return (
-    <OptionsContext.Provider value={options}>
+    <OptionsContext.Provider value={slideOptions}>
       <ClipCapacityContext.Provider value={capacity}>
         <div ref={rootRef} className={[SLIDE_CLASS, className].filter(Boolean).join(' ')} data-open-artifacts-slide={slide.id} data-open-artifacts-mode={options.mode} lang={slide.lang} dir={slide.dir} style={{ ...sectionStyle, ...style }}>
           <LiveCards.Provider value={previewAllowed(slide)}>

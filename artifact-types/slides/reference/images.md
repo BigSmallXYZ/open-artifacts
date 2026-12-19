@@ -24,9 +24,9 @@ or base64 (all errors). Nothing fetches URLs: save the image as a file and uploa
   worth shrinking first to about 2× its box (the page itself downscales pictures people add to a
   2560px edge). One file is 25 MB at most.
 - An `svg` file uploads too and shows through `<img>`, as a static image: scripts never run and external
-  references never load. A small drawing (52 KB or less) can go into the slide as `<svg>` code instead
+  references never load. An SVG drawing up to 500 KB can also go directly into the slide as `<svg>` code
   (SVG, below).
-- Any other format (`bmp`, `tiff`, `heic`, a PDF page): convert it to png or webp first.
+- Any other format (`bmp`, `tiff`, `heic`, a PDF page): convert opaque photos to `jpg` and graphics with transparency to `png` first, stripping EXIF location metadata during conversion.
 - Cannot upload? Never write the picture into the slide another way. Leave an empty frame where it
   belongs, `<img alt="what goes here" style="width:…;height:…">` with no `src`: it keeps its box and
   people can fill it on the page. The editor shows a checkerboard in a frame with neither a picture
@@ -47,7 +47,7 @@ a later change to the decorative setting cannot bring back the previous picture'
 
 ## Video
 
-A slide can hold a short clip: an `.mp4` (H.264) or `.webm` file of 20 MB or less. Upload the clip and
+A slide accepts short video clips up to 32 MB in `.mp4` (H.264) or `.webm` format. First upload both the clip and
 a still frame of it (a picture), then write the picture as an `<img>` and name the clip on it:
 
 ```html
@@ -70,6 +70,9 @@ Options on an uploaded clip:
 - `data-video-start="click"`: when presenting, the picture stays up until the frame is clicked or the
   presenter steps forward (default: it starts with the slide).
 - `data-video-delay="1.5"`: seconds (0–60) a clip that starts by itself waits.
+- `data-video-after="2"`: wait for click step 2 before advancing to a click-triggered clip (`"none"` plays only on direct click).
+- `data-video-trim="5 20"`: play only between seconds 5 and 20.
+- `data-video="project/sound/<name>.mp3"` (or `.wav`) with optional `data-video-hidden`: an embedded slide audio track stored under `project/sound/`, served with byte-range seeking during presentation. Keep these attributes intact when editing imported slides.
 
 A clip a person adds in the editor gets sound on (when it has a sound track), loop off and start on a
 click. `data-video-still="clip"` marks a still the editor took from the clip itself: don't put it on a
@@ -107,15 +110,15 @@ way the page treats it as a sandboxed image: scripts never run and external refe
   never plays SMIL. The editor, thumbnails, PDF, PNG, PowerPoint and Reduce Motion show the drawing at
   its own attributes, so give each element the look it should have there (no `fill="freeze"` to rely on).
 - A drawing holding `<foreignObject>` is refused in the slide (an error), so it never reaches an
-  export; plain SVG is drawn as a picture in PowerPoint.
+  export. In PowerPoint export, simple SVG shapes convert to editable geometry while complex SVGs rasterize cleanly to PNG.
 
 Code in the slide is checked as the browser reads it: no `<script>`, `<foreignObject>`, HTML tags,
 `on*=` handlers, external `href` or `url()`, `javascript:`, or SMIL that animates a handler or `href`
-(errors; the full list is in `format.md`, Drawings), 52 KB at most. An svg with any of those is not
+(errors; the full list is in `format.md`, Drawings), 500 KB at most. An svg with any of those is not
 shown: its markup is dropped rather than placed on the page. A drawing
 that passes is kept as you wrote it (only an `xmlns` is added if missing). An `aria-label` on the
 `<svg>` is its description: set one when the drawing carries meaning (a
-chart, a plan, a map) and leave it off pure decoration.
+chart, a plan, a map); mark purely decorative drawings with `data-alt="decorative"` instead (no `<title>`).
 
 The drawing is read as XML: write a character as itself (`—`), as its number (`&#8212;`) or as one of
 XML's five names (`&amp;` `&lt;` `&gt;` `&quot;` `&apos;`).
@@ -128,7 +131,9 @@ picture).
 
 Look at each picture and decide how it is best shown. Photos fill their box (`object-fit:cover`).
 Screenshots and diagrams fit inside it, keeping their shape (`object-fit:contain`), on a contrasting
-background, and rarely carry anything on top (diagram labels are the exception).
+background, and rarely carry anything on top (diagram labels are the exception). `object-fit:fill` stretches
+bitmap images (using a four-value `data-crop` for independent horizontal/vertical zoom); SVG pictures cannot be stretched.
+Mirror an image horizontally, vertically, or both via `data-flip="x|y|xy"`, apply a custom mask with `data-outline`, add a floor reflection with `data-reflection="0–100"`, or add a soft underside shadow via `data-contact-shadow="0–100"` (leave breathing room below).
 
 Text over a picture is protected the way the deck's direction says, the same way every time: a card, a
 scrim (`background:rgba(20,20,19,.6)`) or a `backdrop-filter:blur()` panel.

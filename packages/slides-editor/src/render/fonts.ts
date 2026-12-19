@@ -5,7 +5,7 @@
  * removed.
  */
 
-import { isFontHref, type DeckFace } from '@openartifactsai/slides-core';
+import { isFontHref, type DeckFace, type DeckFaceFile } from '@openartifactsai/slides-core';
 import { watchFonts, type FontRequest } from './recover-fonts.ts';
 
 const MARK = 'data-open-artifacts-face';
@@ -15,9 +15,13 @@ function quote(text: string): string {
   return `"${text.replace(/["\\]/g, '\\$&')}"`;
 }
 
-/** The `@font-face` rule of a face backed by a file. */
-export function fontFaceRule(face: DeckFace, url: string): string {
-  return `@font-face{font-family:${quote(face.family)};src:url(${quote(url)});font-display:swap}`;
+/** The `@font-face` rule of a face backed by a file (optional weight/style/stretch descriptors). */
+export function fontFaceRule(face: DeckFace, url: string, variant?: Pick<DeckFaceFile, 'weight' | 'style' | 'stretch'>): string {
+  const extra: string[] = [];
+  if (variant?.weight !== undefined) extra.push(`font-weight:${variant.weight}`);
+  if (variant?.style) extra.push(`font-style:${variant.style}`);
+  if (variant?.stretch) extra.push(`font-stretch:${variant.stretch}`);
+  return `@font-face{font-family:${quote(face.family)};src:url(${quote(url)});${extra.length ? `${extra.join(';')};` : ''}font-display:swap}`;
 }
 
 /** Brings a document's face elements in line with the deck's faces. */
@@ -34,6 +38,21 @@ export function syncDeckFonts(faces: Readonly<Record<string, DeckFace>>, resolve
         link.rel = 'stylesheet';
         link.href = href;
         return link;
+      });
+    } else if (face.files && face.files.length > 0) {
+      const rules: string[] = [];
+      const urls: string[] = [];
+      for (const file of face.files) {
+        const url = resolveSrc(file.src);
+        urls.push(url);
+        rules.push(fontFaceRule(face, url, file));
+      }
+      const id = JSON.stringify([key, face.family, urls, face.files.map((f) => [f.weight, f.style, f.stretch])]);
+      if (urls[0]) requests.set(id, { family: face.family, url: urls[0], sheet: false });
+      wanted.set(id, () => {
+        const style = doc.createElement('style');
+        style.textContent = rules.join('\n');
+        return style;
       });
     } else if (face.src) {
       const url = resolveSrc(face.src);

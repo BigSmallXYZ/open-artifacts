@@ -8,7 +8,7 @@
  * speaker notes, and turns "Scroll to zoom" on the canvas on or off.
  */
 
-import { uiText } from '../i18n/locale.ts';
+import { uiFormat, uiText } from '../i18n/locale.ts';
 import { type ReactNode } from 'react';
 import { ChevronDown, Keyboard, Plus } from 'lucide-react';
 import { cn } from '@openartifactsai/ui';
@@ -57,6 +57,7 @@ export function ViewMenu({ inRail = false }: { inRail?: boolean }): ReactNode {
   const bottom = useView((s) => s.bottomRail);
   const compact = useView((s) => s.compact);
   const showNotes = useView((s) => s.showNotes);
+  const showRulers = useView((s) => s.showRulers);
   const view = useView.getState;
   return (
     <ChromeMenu
@@ -82,6 +83,15 @@ export function ViewMenu({ inRail = false }: { inRail?: boolean }): ReactNode {
       ) : null}
       <ChromeMenuItem checked={showNotes} closeOnClick={false} onSelect={() => view().toggle('showNotes')}>
         {uiText('Speaker notes')}
+      </ChromeMenuItem>
+      <ChromeMenuItem
+        checked={showRulers}
+        disabled={mode !== 'edit'}
+        reason={mode === 'edit' ? undefined : uiFormat`Rulers aren\u2019t available in ${uiText('Grid')}. Switch to ${uiText('One slide')} first.`}
+        closeOnClick={false}
+        onSelect={() => view().toggle('showRulers')}
+      >
+        {uiText('Rulers')}
       </ChromeMenuItem>
       <WheelZoomMenuItem disabled={mode !== 'canvas'} closeOnClick={false} />
       <ChromeMenuSeparator />

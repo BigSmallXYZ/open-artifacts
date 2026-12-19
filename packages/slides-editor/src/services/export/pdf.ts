@@ -6,7 +6,7 @@
  */
 
 import { uiText } from '../../i18n/locale.ts';
-import { SLIDE_HEIGHT, SLIDE_WIDTH, slideTitle } from '@openartifactsai/slides-core';
+import { SLIDE_HEIGHT, SLIDE_WIDTH, displayedNotes, slideTitle } from '@openartifactsai/slides-core';
 import { buildPdf, type PdfPage, type PdfTextRun } from '@openartifactsai/wasm-export';
 import { linkAreas, mountSlide, slidePicture, textLines } from '../capture.ts';
 import { canvasBlob } from '@openartifactsai/export-kit';
@@ -45,11 +45,11 @@ const HEAD_SIZE = 36;
 const NOTES_FONT = '"Helvetica Neue", Helvetica, Arial, "Noto Sans", sans-serif';
 /** Most notes pages per slide. */
 const MAX_NOTE_PAGES = 4;
-const BOTTOM = SLIDE_HEIGHT - MARGIN;
+const pageBottom = (): number => SLIDE_HEIGHT - MARGIN;
 
-/** The page size of every page, pt: 960×540 for 16:9, 720×540 for 4:3 (read at export time). */
+/** The page size of every page, pt: read dynamically from the deck's canvas dimensions. */
 const pageWidth = (): number => SLIDE_WIDTH * PT_PER_PX;
-const PAGE_H = SLIDE_HEIGHT * PT_PER_PX;
+const pageHeight = (): number => SLIDE_HEIGHT * PT_PER_PX;
 
 /** Options of a PDF export. */
 export interface PdfOptions {
@@ -81,11 +81,11 @@ async function notesPages(entry: ExportSlide, thumb: Blob, scale: number, jpeg: 
   const font = (size: number, weight = 400): string => `${weight} ${size}px ${NOTES_FONT}`;
   ctx.font = font(NOTE_SIZE);
   const width = SLIDE_WIDTH - 2 * MARGIN;
-  const lines = wrapLines(entry.slide.notes.trim(), width, (text) => ctx.measureText(text).width);
+  const lines = wrapLines(displayedNotes(entry.slide.notes.trim()).text, width, (text) => ctx.measureText(text).width);
   const thumbHeight = THUMB_W * SLIDE_HEIGHT / SLIDE_WIDTH;
   const firstTop = MARGIN + thumbHeight + 56;
-  const firstLines = Math.floor((BOTTOM - firstTop) / NOTE_LINE);
-  const perPage = Math.floor((BOTTOM - MARGIN) / NOTE_LINE);
+  const firstLines = Math.max(1, Math.floor((pageBottom() - firstTop) / NOTE_LINE));
+  const perPage = Math.max(1, Math.floor((pageBottom() - MARGIN) / NOTE_LINE));
   const { pages, cut } = paginate(lines, firstLines, perPage, MAX_NOTE_PAGES);
   if (cut) job.notes.add('notesCut', entry.number);
   let picture: ImageBitmap | null = null;
@@ -133,7 +133,7 @@ async function notesPages(entry: ExportSlide, thumb: Blob, scale: number, jpeg: 
       pixelWidth: canvas.width,
       pixelHeight: canvas.height,
       width: pageWidth(),
-      height: PAGE_H,
+      height: pageHeight(),
       text,
     });
   }
@@ -177,7 +177,7 @@ export async function exportPdf(job: ExportJob, options: PdfOptions): Promise<Bl
         pixelWidth: picture.width,
         pixelHeight: picture.height,
         width: pageWidth(),
-        height: PAGE_H,
+        height: pageHeight(),
         text,
         links,
         bookmark: `${entry.number}. ${slideTitle(entry.slide) ?? `Slide ${entry.number}`}`,

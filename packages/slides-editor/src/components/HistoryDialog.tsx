@@ -1,6 +1,6 @@
 import { uiText } from '../i18n/locale.ts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { compileSlide, DECK_SIZE_WIDTHS, isFlatSlideHtml, LIMITS, readSourceSlide, SLIDE_HEIGHT, slidePath, type Slide } from '@openartifactsai/slides-core';
+import { compileSlide, isFlatSlideHtml, LIMITS, readSourceSlide, slideDimensions, slidePath, type Slide } from '@openartifactsai/slides-core';
 import { Dialog, HistoryPanel } from '@openartifactsai/ui';
 import { SlideView, useElementSize } from '../render/SlideView.tsx';
 import { slideHistory } from '../services/history.ts';
@@ -16,8 +16,8 @@ function PreviousSlides({ preview }: { preview: Preview }): ReactNode {
   const [error, setError] = useState('');
   const container = useRef<HTMLDivElement>(null);
   const size = useElementSize(container);
-  const width = DECK_SIZE_WIDTHS[preview.index.size ?? '16:9'];
-  const scale = size ? Math.min(size.w / width, size.h / SLIDE_HEIGHT) : 0;
+  const { width, height } = slideDimensions(preview.index.size);
+  const scale = size ? Math.min(size.w / width, size.h / height) : 0;
   const id = preview.order[at];
   useEffect(() => {
     let active = true;
@@ -55,8 +55,8 @@ function PreviousSlides({ preview }: { preview: Preview }): ReactNode {
       </select>
     </label>
     <div ref={container} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-stage">
-      {slide && scale > 0 ? <div className="relative" style={{ width: width * scale, height: SLIDE_HEIGHT * scale }}>
-        <SlideView slide={slide} options={{ mode: 'thumb', resolveSrc: src => rendered.assets.get(src) ?? resolveSrc(src) }} style={{ width, transformOrigin: 'top left', transform: `scale(${scale})` }} />
+      {slide && scale > 0 ? <div className="relative" style={{ width: width * scale, height: height * scale }}>
+        <SlideView slide={slide} options={{ mode: 'thumb', resolveSrc: src => rendered.assets.get(src) ?? resolveSrc(src) }} style={{ width, height, transformOrigin: 'top left', transform: `scale(${scale})` }} />
       </div> : <span role="status">{error || (id ? uiText('Loading slide\u2026') : uiText('No slides in this version'))}</span>}
     </div>
     {slide?.notes && <p className="max-h-24 overflow-auto whitespace-pre-wrap text-sm">{slide.notes}</p>}

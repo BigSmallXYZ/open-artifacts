@@ -30,10 +30,12 @@ import {
   startConnectorEnd,
   startBend,
   straighten,
+  startMultiResize,
   startResize,
   startRotate,
   type StageContext,
 } from './gestures.ts';
+import { checkMultiResize } from '../../lib/multi-resize.ts';
 import { useStageGesture } from './store.ts';
 import { SCALE_GRIP_ATTRIBUTE, startScaleGrip, useScale } from '../../services/scale.ts';
 import { TableLines } from './TableLines.tsx';
@@ -144,7 +146,38 @@ export function Overlay({ ctx, slide, children }: OverlayProps): ReactNode {
         <div
           className="absolute border border-dashed border-accent/70"
           style={{ left: union.x * s - 4, top: union.y * s - 4, width: union.w * s + 8, height: union.h * s + 8 }}
-        />
+        >
+          {editable &&
+          !textEdit &&
+          !cropping &&
+          !move &&
+          !scaleGrips &&
+          checkMultiResize(
+            slide,
+            selection,
+            new Map(frames.map((f) => [f.key, { x: f.box.x, y: f.box.y, w: f.box.w, h: f.box.h }])),
+          ).ok
+            ? HANDLES.map((handle) => (
+                <div
+                  key={handle.id}
+                  role="presentation"
+                  data-multi-resize-handle={handle.id}
+                  className="pointer-events-auto absolute size-2.5 rounded-[2px] border border-accent bg-surface shadow-sm"
+                  style={{
+                    left: `calc(${((handle.hx + 1) / 2) * 100}% - 5px)`,
+                    top: `calc(${((handle.hy + 1) / 2) * 100}% - 5px)`,
+                    cursor: handle.cursor,
+                  }}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    event.stopPropagation();
+                    event.preventDefault();
+                    startMultiResize(ctx, event, selection, handle);
+                  }}
+                />
+              ))
+            : null}
+        </div>
       ) : null}
 
       <MenuCellFrame ctx={ctx} slide={slide} />

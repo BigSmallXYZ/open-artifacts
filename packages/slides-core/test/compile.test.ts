@@ -169,7 +169,7 @@ describe('svg markup', () => {
   });
 
   it('still keeps a drawing that is only over the size limit', () => {
-    const pad = 'a'.repeat(60 * 1024);
+    const pad = 'a'.repeat(520 * 1024);
     const { result, markup } = drawing(`<svg><rect id="${pad}" width="1" height="1"/></svg>`);
     assert.equal(result.held, true);
     assert.match(markup, /<rect\b/);

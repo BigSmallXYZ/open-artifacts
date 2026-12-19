@@ -10,8 +10,13 @@
  */
 
 import { escapeAttribute } from '@openartifactsai/dc/html';
+import { writeChartAttrs, writeChartTable } from './charts/model.ts';
 import { targetValue } from './connectors.ts';
 import { formatItemMargin, formatStyle } from './css/properties.ts';
+import { formatLineLooks, formatLineSpaces, formatTextColumns, formatTextTabs } from './line-looks.ts';
+import { formatClipTrim } from './media-options.ts';
+import { formatConnectorTurn, formatHeadSize, formatShapeShades, formatStrokeDash, formatTextInset } from './shape-geometry.ts';
+import { formatSlideAdvance, formatStyledTransition, formatTiming } from './timing.ts';
 import type {
   BuildSpec,
   ConnectorNode,
@@ -58,15 +63,20 @@ function wrapMarks(html: string, marks: Marks | undefined, gradientText: boolean
   if (marks.u) out = `<u>${out}</u>`;
   if (marks.i) out = `<i>${out}</i>`;
   if (marks.b) out = `<b>${out}</b>`;
+  if (marks.sup) out = `<sup>${out}</sup>`;
+  else if (marks.sub) out = `<sub>${out}</sub>`;
   const span: string[] = [];
   if (marks.color) {
     span.push(`color:${escapeAttribute(marks.color)}`);
     // Inside gradient-clipped text a colored run must repaint its own fill.
     if (gradientText) span.push('-webkit-text-fill-color:currentcolor');
   }
-  if (marks.look) {
-    const look = WORDS_LOOK_PROPERTIES.filter((property) => marks.look?.[property]).map((property) => `${property}:${marks.look![property]}`).join(';');
-    out = `<span data-words${look ? ` style="${escapeAttribute(look)}"` : ''}>${out}</span>`;
+  if (marks.look || marks.math) {
+    const look = marks.look
+      ? WORDS_LOOK_PROPERTIES.filter((property) => marks.look?.[property]).map((property) => `${property}:${marks.look![property]}`).join(';')
+      : '';
+    const wordsAttr = marks.math ? ' data-words="math"' : ' data-words';
+    out = `<span${wordsAttr}${look ? ` style="${escapeAttribute(look)}"` : ''}>${out}</span>`;
   }
   if (marks.regular && !marks.b) span.push('font-weight:400');
   if (span.length) out = `<span style="${span.join(';')}">${out}</span>`;
@@ -112,14 +122,20 @@ function buildValue(build: BuildSpec): string {
   return [build.effect, build.order !== undefined ? String(build.order) : '', build.auto ? 'auto' : ''].filter(Boolean).join(' ');
 }
 
-/** `id`, builds, fit and lock: the attributes every element node may carry. */
+/** `id`, builds, timing, link, keep-ratio, fit, lock and preserved markup: the attributes every element node may carry. */
 function commonAttrs(node: NodeBase): string {
+  const timing = node.timing !== undefined ? formatTiming(node.timing) : undefined;
   return (
     attr('id', node.id) +
     (node.buildIn ? attr('data-build-in', buildValue(node.buildIn)) : '') +
     (node.buildOut ? attr('data-build-out', buildValue(node.buildOut)) : '') +
+    attr('data-timing', timing) +
+    attr('data-href', node.link) +
+    (node.keepRatio === true ? attr('data-keep-ratio', true) : node.keepRatio === false ? attr('data-keep-ratio', 'false') : '') +
+    attr('data-diagram-level', node.diagramLevel) +
     attr('data-fit', node.fit) +
-    attr('data-locked', node.locked)
+    attr('data-locked', node.locked) +
+    attr('data-not-shown', node.notShown)
   );
 }
 
@@ -161,9 +177,11 @@ class Writer {
   }
 
   slide(slide: Slide): string {
+    const tStyle = slide.transitionStyle ? formatStyledTransition(slide.transitionStyle) : undefined;
+    const adv = slide.advance ? formatSlideAdvance(slide.advance) : undefined;
     this.line(
       0,
-      `<section${attr('id', slide.id)}${attr('lang', slide.lang)}${attr('dir', slide.dir)}${attr('data-section', slide.section)}${attr('data-transition', slide.transition)}${attr('hidden', slide.hidden)}${attr('data-flat', slide.flat)}${styleAttr(slide.style)}>`,
+      `<section${attr('id', slide.id)}${attr('lang', slide.lang)}${attr('dir', slide.dir)}${attr('data-section', slide.section)}${attr('data-transition', slide.transition)}${attr('data-transition-style', tStyle)}${attr('data-advance', adv)}${attr('data-loop', slide.loop)}${attr('hidden', slide.hidden)}${attr('data-flat', slide.flat)}${attr('data-not-shown', slide.notShown)}${styleAttr(slide.style)}>`,
     );
     for (const child of slide.children) this.node(child, 1);
     if (slide.notes.trim()) {
@@ -176,21 +194,30 @@ class Writer {
     return `${this.lines.join('\n')}\n`;
   }
 
+  private textLayoutAttrs(node: { lineSpaces?: readonly number[]; lineLooks?: readonly (import('./line-looks.ts').LineLook | null)[]; columns?: import('./line-looks.ts').TextColumns; tabs?: readonly import('./line-looks.ts').TextTabStop[] }): string {
+    return (
+      attr('data-space', formatLineSpaces(node.lineSpaces)) +
+      attr('data-lines', formatLineLooks(node.lineLooks)) +
+      attr('data-columns', formatTextColumns(node.columns)) +
+      attr('data-tabs', formatTextTabs(node.tabs))
+    );
+  }
+
   node(node: SlideNode, depth: number): void {
     switch (node.kind) {
       case 'text':
-        this.line(depth, `<${node.tag}${this.common(node)}${attr('lang', node.lang)}${attr('dir', node.dir)}${styleAttr(node.style)}>${serializeRuns(node.runs, isGradientText(node.style))}</${node.tag}>`);
+        this.line(depth, `<${node.tag}${this.common(node)}${attr('lang', node.lang)}${attr('dir', node.dir)}${this.textLayoutAttrs(node)}${attr('data-starter', node.starter)}${styleAttr(node.style)}>${serializeRuns(node.runs, isGradientText(node.style))}</${node.tag}>`);
         return;
       case 'list':
-        this.list(node, depth, `${this.common(node)}${attr('lang', node.lang)}${attr('start', node.start)}${attr('reversed', node.reversed)}${styleAttr(node.style)}`);
+        this.list(node, depth, `${this.common(node)}${attr('lang', node.lang)}${attr('start', node.start)}${attr('reversed', node.reversed)}${this.textLayoutAttrs(node)}${styleAttr(node.style)}`);
         return;
       case 'textbox':
-        this.line(depth, `<div${this.common(node)} data-text${node.indent !== undefined ? `="${node.indent}"` : ''}${attr('lang', node.lang)}${attr('dir', node.dir)}${styleAttr(node.style)}>`);
+        this.line(depth, `<div${this.common(node)} data-text${node.indent !== undefined ? `="${node.indent}"` : ''}${attr('lang', node.lang)}${attr('dir', node.dir)}${this.textLayoutAttrs(node)}${styleAttr(node.style)}>`);
         for (const block of node.blocks) this.block(block, depth + 1, isGradientText(node.style));
         this.line(depth, '</div>');
         return;
       case 'box': {
-        const open = `<div${this.common(node)}${attr('data-group', node.group)}${attr('data-artifact', node.artifact?.href)}${attr('data-live', node.artifact?.live)}${attr('data-card-size', node.artifact?.size?.join(' '))}${styleAttr(node.style)}>`;
+        const open = `<div${this.common(node)}${attr('data-group', node.group)}${attr('data-diagram', node.diagram)}${attr('data-artifact', node.artifact?.href)}${attr('data-live', node.artifact?.live)}${attr('data-call', node.artifact?.call)}${attr('data-card-size', node.artifact?.size?.join(' '))}${styleAttr(node.style)}>`;
         if (node.children.length === 0) {
           this.line(depth, `${open}</div>`);
           return;
@@ -213,7 +240,14 @@ class Writer {
         return;
       }
       case 'shape': {
-        const start = `<x-shape${attr('kind', node.shape)}${this.common(node)}${styleAttr(node.style)}>`;
+        const shapeExtra =
+          attr('outline', node.outline) +
+          attr('lines', node.lines?.length ? node.lines.join('|') : undefined) +
+          attr('shades', formatShapeShades(node.shades)) +
+          attr('dash', node.dash?.length ? formatStrokeDash(node.dash) : undefined) +
+          attr('text-inset', node.textInset ? formatTextInset(node.textInset) : undefined) +
+          attr('aria-label', node.ariaLabel);
+        const start = `<x-shape${attr('kind', node.shape)}${shapeExtra}${this.common(node)}${styleAttr(node.style)}>`;
         if (!node.label) this.line(depth, start + '</x-shape>');
         else {
           this.line(depth, start);
@@ -233,9 +267,16 @@ class Writer {
       case 'connector':
         this.line(depth, `<x-connector${connectorAttrs(node)}${this.common(node)}${styleAttr(node.style)}></x-connector>`);
         return;
+      case 'chart': {
+        const chartAttrs = writeChartAttrs(node.chart)
+          .map(([k, v]: [string, string]) => attr(k, v))
+          .join('');
+        this.line(depth, `<x-chart${chartAttrs}${this.common(node)}${styleAttr(node.style)}>${writeChartTable(node.chart)}</x-chart>`);
+        return;
+      }
       case 'embed':
         // The page is kept byte for byte: it is opaque to the editor.
-        this.lines.push(`${'  '.repeat(depth)}<x-embed${this.common(node)}${styleAttr(node.style)}>${node.html}</x-embed>`);
+        this.lines.push(`${'  '.repeat(depth)}<x-embed${attr('aria-label', node.ariaLabel)}${this.common(node)}${styleAttr(node.style)}>${node.html}</x-embed>`);
         return;
       case 'rule':
         this.line(depth, `<hr${this.common(node)}${styleAttr(node.style)}>`);
@@ -286,10 +327,20 @@ class Writer {
   }
 
   table(node: TableNode, depth: number): void {
-    this.line(depth, `<table${this.common(node)}${styleAttr(node.style)}>`);
+    this.line(depth, `<table${attr('data-cells', node.ownCells)}${this.common(node)}${styleAttr(node.style)}>`);
+    if (node.colWidths?.length) {
+      const cols = node.colWidths.map((w) => `<col style="width:${escapeAttribute(w)}">`).join('');
+      this.line(depth + 1, `<colgroup>${cols}</colgroup>`);
+    }
     for (const row of node.rows) {
-      const cells = row.cells.map((cell) => `<${cell.tag}${styleAttr(cell.style)}>${serializeRuns(cell.runs)}</${cell.tag}>`).join('');
-      this.line(depth + 1, `<tr${styleAttr(row.style)}>${cells}</tr>`);
+      const cells = row.cells
+        .filter((cell) => !cell.covered)
+        .map(
+          (cell) =>
+            `<${cell.tag}${attr('colspan', cell.colspan && cell.colspan > 1 ? cell.colspan : undefined)}${attr('rowspan', cell.rowspan && cell.rowspan > 1 ? cell.rowspan : undefined)}${attr('data-lines', formatLineLooks(cell.lineLooks))}${styleAttr(cell.style)}>${serializeRuns(cell.runs)}</${cell.tag}>`,
+        )
+        .join('');
+      this.line(depth + 1, `<tr${attr('height', row.height)}${styleAttr(row.style)}>${cells}</tr>`);
     }
     this.line(depth, '</table>');
   }
@@ -310,7 +361,19 @@ function imageAttrs(node: ImageNode): string {
   const decorative = node.decorative && !node.video;
   let out = attr('src', node.src) + attr('alt', decorative ? '' : node.alt);
   if (decorative) out += decoration(node.altKept);
-  if (node.crop) out += attr('data-crop', `${round(node.crop.zoom)} ${round(node.crop.x)}% ${round(node.crop.y)}%`);
+  if (node.crop) {
+    out += attr(
+      'data-crop',
+      node.crop.down !== undefined
+        ? `${round(node.crop.zoom)} ${round(node.crop.down)} ${round(node.crop.x)}% ${round(node.crop.y)}%`
+        : `${round(node.crop.zoom)} ${round(node.crop.x)}% ${round(node.crop.y)}%`,
+    );
+  }
+  if (node.flip) out += attr('data-flip', node.flip);
+  if (node.outline) out += attr('data-outline', node.outline);
+  if (node.reflection !== undefined) out += attr('data-reflection', node.reflection);
+  if (node.contactShadow !== undefined) out += attr('data-contact-shadow', node.contactShadow);
+  if (node.unloaded) out += attr('data-unloaded', node.unloaded);
   const video = node.video;
   if (video) {
     if (video.src) {
@@ -319,6 +382,9 @@ function imageAttrs(node: ImageNode): string {
       if (video.loop === false) out += attr('data-video-loop', 'off');
       if (video.startOnClick) out += attr('data-video-start', 'click');
       if (video.delay) out += attr('data-video-delay', video.delay);
+      if (video.hidden) out += attr('data-video-hidden', true);
+      if (video.after !== undefined) out += attr('data-video-after', video.after);
+      if (video.trim) out += attr('data-video-trim', formatClipTrim(video.trim));
     } else if (video.link) {
       out += attr(`data-video-${video.link.provider}`, video.link.id);
       if (video.link.start) out += attr('data-video-at', video.link.start);
@@ -345,6 +411,9 @@ function connectorAttrs(node: ConnectorNode): string {
     if (headStart !== 'none') out += attr('head-start', headStart);
     if (headEnd !== 'none') out += attr('head-end', headEnd);
   }
+  if (node.headSize) out += attr('head-size', formatHeadSize(node.headSize));
+  if (node.dash?.length) out += attr('dash', formatStrokeDash(node.dash));
+  if (node.turn) out += attr('turn', formatConnectorTurn(node.turn));
   if (node.route !== 'straight') out += attr('route', node.route);
   else if (node.bend) out += attr('bend', `${node.bend.along} ${node.bend.across}`);
   if (node.wasLine) out += attr('was', 'line');

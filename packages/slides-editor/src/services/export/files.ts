@@ -31,6 +31,17 @@ function cut(text: string, max: number, bytes: number): string {
   return out;
 }
 
+const PLACEHOLDER_TITLE = /^(?:untitled(?:\s+(?:presentation|deck|slides))?|new\s+(?:presentation|deck|slides))$/i;
+
+/** Resolves the title used for exported filenames and document metadata, ignoring placeholder titles. */
+export function hostExportTitle(localTitle: string, hostTitle: string, fallback: string): string {
+  const local = localTitle.trim();
+  const host = hostTitle.trim();
+  if (local && !PLACEHOLDER_TITLE.test(local)) return local;
+  if (host && !PLACEHOLDER_TITLE.test(host)) return host;
+  return fallback || local || host;
+}
+
 /** A deck title as a file base name: no reserved characters, at most 120 characters. */
 export function fileBase(title: string): string {
   const cleaned = title

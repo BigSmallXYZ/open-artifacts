@@ -1,6 +1,6 @@
 import { parseTsv } from '@openartifactsai/editor-kit';
 import {
-  LIMITS, compileSlide, nodeText, plainRuns, serializeNode, type SlideNode, type TableCell, type TableNode,
+  LIMITS, chartToCells, compileSlide, nodeText, plainRuns, serializeNode, type SlideNode, type TableCell, type TableNode,
 } from '@openartifactsai/slides-core';
 
 type ClipboardTable = TableNode | 'over' | undefined;
@@ -65,6 +65,11 @@ function cellText(cell: TableCell): string {
 }
 
 export function copyText(node: SlideNode): string {
+  if (node.kind === 'chart') {
+    return chartToCells(node.chart)
+      .map((row) => row.join('\t'))
+      .join('\n');
+  }
   if (node.kind !== 'table') return nodeText(node);
   return node.rows.map(row => row.cells.map(cellText).join('\t')).join('\n');
 }

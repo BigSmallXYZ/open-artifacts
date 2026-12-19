@@ -22,6 +22,9 @@ import { localSlide } from '../location.ts';
 import { drawnConnector } from '../../render/anchors.ts';
 import { connectorGeometry, connectorStroke, parseStroke, SHAPE_POLYGONS, type Point } from '../../render/geometry.ts';
 import { mountSlide, slidePicture, type MountedSlide } from '../capture.ts';
+import { drawCodeFrameStill } from '../../code-frames/host.ts';
+import { useDeck } from '../../state/deck.ts';
+import type { PptxAnimationStep } from './pptx-playback.ts';
 import {
   cornerRadii,
   cornerRadius,
@@ -156,7 +159,11 @@ function dashOf(style: string | undefined): Line['dash'] {
 
 /** An arrowhead kind as a DrawingML line end. */
 function headOf(kind: HeadKind): Arrowhead | undefined {
-  return kind === 'filled' ? 'triangle' : kind === 'open' ? 'arrow' : undefined;
+  if (kind === 'filled') return 'triangle';
+  if (kind === 'open') return 'arrow';
+  if (kind === 'dot') return 'oval';
+  if (kind === 'diamond') return 'diamond';
+  return undefined;
 }
 
 function alignOf(value: string, rtl = false): Paragraph['align'] {
@@ -239,29 +246,47 @@ function keepLtrLines(runs: TextRun[]): TextRun[] {
 
 /** Collapses white space the way normal CSS text does, across a paragraph's runs. */
 function collapseRuns(runs: TextRun[], preserve: boolean): TextRun[] {
-  if (preserve) return runs.filter((run) => run.lineBreak || run.text);
+  if (preserve) return runs.filter((run) => run.lineBreak || run.text || run.math);
   const out: TextRun[] = [];
   let lineStart = true;
   for (const run of runs) {
     if (run.lineBreak) {
       const last = out[out.length - 1];
-      if (last && !last.lineBreak) last.text = last.text.replace(/ +$/, '');
+      if (last && !last.lineBreak && !last.math) last.text = last.text.replace(/ +$/, '');
       out.push(run);
       lineStart = true;
       continue;
     }
+    if (run.math) {
+      out.push(run);
+      lineStart = false;
+      continue;
+    }
     let text = run.text.replace(/[ \t\n\r\f]+/g, ' ');
     const last = out[out.length - 1];
-    if (lineStart || (last && !last.lineBreak && last.text.endsWith(' '))) text = text.replace(/^ +/, '');
+    if (lineStart || (last && !last.lineBreak && !last.math && last.text.endsWith(' '))) text = text.replace(/^ +/, '');
     if (!text) continue;
     out.push({ ...run, text });
     lineStart = false;
   }
   const last = out[out.length - 1];
-  if (last && !last.lineBreak) last.text = last.text.replace(/ +$/, '');
+  if (last && !last.lineBreak && !last.math) last.text = last.text.replace(/ +$/, '');
   // A final line break draws no line of its own in HTML.
   if (out[out.length - 1]?.lineBreak) out.pop();
-  return out.filter((run) => run.lineBreak || run.text);
+  return out.filter((run) => run.lineBreak || run.text || run.math);
+}
+
+function decodePngDataUrl(dataUrl: string): Uint8Array | null {
+  const comma = dataUrl.indexOf(',');
+  if (comma < 0 || !dataUrl.slice(0, comma).includes('base64')) return null;
+  try {
+    const raw = atob(dataUrl.slice(comma + 1));
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+  } catch {
+    return null;
+  }
 }
 
 /** The number of lines an element's text takes. */
@@ -323,6 +348,7 @@ interface Frame {
 /** Reads one mounted slide into PPTX elements. */
 class SlideReader {
   readonly elements: SlideElement[] = [];
+  readonly animations: PptxAnimationStep[] = [];
   private readonly root: HTMLElement;
   private readonly origin: DOMRect;
   private readonly styles = new Map<Element, CSSStyleDeclaration>();
@@ -442,10 +468,12 @@ class SlideReader {
       const frame = this.frame(el);
       if (frame.box.w < 0.5 && frame.box.h < 0.5 && kind !== 'rule' && kind !== 'connector') continue;
       const clipPath = node?.style['clip-path'];
+      const emitStart = this.elements.length;
       if (node && clipPath && clipPath !== 'none') {
         const clip = parseClipPath(clipPath);
         if (clip.ok && clip.value) {
           await this.clippedElement(el, node, frame, alpha, clipPathPoints(clip.value, frame.w, frame.h));
+          this.recordAnimation(node, emitStart);
           clipRoot = el;
           continue;
         }
@@ -485,6 +513,28 @@ class SlideReader {
           this.rule(el as HTMLElement, frame, alpha);
           break;
         case 'embed':
+          if (node?.kind === 'embed' && node.scene) {
+            const stillUrl = await drawCodeFrameStill({
+              width: frame.w,
+              height: frame.h,
+              sceneJs: useDeck.getState().sceneJs ?? '',
+              html: node.html,
+              slideId: this.entry.slide.id,
+              time: 0,
+            });
+            const bytes = stillUrl ? decodePngDataUrl(stillUrl) : null;
+            if (bytes) {
+              const key = this.media.add(bytes, 'png');
+              this.elements.push({
+                type: 'picture',
+                name: this.name('Code slide'),
+                box: frame.box,
+                media: key,
+                description: node.ariaLabel || undefined,
+              });
+              break;
+            }
+          }
           this.job.notes.add('embed', this.entry.number);
           await this.raster(el, this.name('Embedded page'), { fonts: false });
           break;
@@ -494,6 +544,60 @@ class SlideReader {
         case 'icon':
           await this.raster(el, this.name('Icon'), { fonts: false });
           break;
+        case 'chart':
+          if (node?.kind === 'chart') {
+            this.elements.push({
+              type: 'chart',
+              name: node.chart.title || this.name('Chart'),
+              box: frame.box,
+              chart: node.chart,
+            });
+          }
+          break;
+      }
+      if (node) this.recordAnimation(node, emitStart);
+    }
+  }
+
+  /** Records PowerPoint click/entrance/exit steps for any shapes emitted for `node`. */
+  private recordAnimation(node: SlideNode, emitStart: number): void {
+    if (this.elements.length <= emitStart) return;
+    const timing = node.timing;
+    if (timing === 'none') return;
+    if (timing && typeof timing === 'object') {
+      const clickGroup = timing.step ?? timing.leaves ?? 1;
+      const durationMs = timing.duration ?? 500;
+      const delayMs = timing.delay ?? 0;
+      for (let i = emitStart; i < this.elements.length; i++) {
+        this.animations.push({
+          shapeId: i + 2,
+          clickGroup,
+          exit: timing.exit || undefined,
+          durationMs,
+          delayMs,
+        });
+      }
+      return;
+    }
+    if (node.buildIn) {
+      for (let i = emitStart; i < this.elements.length; i++) {
+        this.animations.push({
+          shapeId: i + 2,
+          clickGroup: node.buildIn.order ?? 1,
+          durationMs: 500,
+          delayMs: 0,
+        });
+      }
+    }
+    if (node.buildOut) {
+      for (let i = emitStart; i < this.elements.length; i++) {
+        this.animations.push({
+          shapeId: i + 2,
+          clickGroup: node.buildOut.order ?? 1,
+          exit: true,
+          durationMs: 500,
+          delayMs: 0,
+        });
       }
     }
   }
@@ -703,6 +807,13 @@ class SlideReader {
           });
         } else if (child instanceof HTMLBRElement) {
           runs.push({ text: '', size: px(this.style(child.parentElement ?? block).fontSize, 32), lineBreak: true });
+        } else if (child instanceof HTMLElement && child.dataset.mathSource) {
+          runs.push({
+            text: child.dataset.mathSource,
+            math: child.dataset.mathSource,
+            size: px(this.style(child).fontSize, 32),
+            color: this.textColor(child, alpha),
+          });
         } else if (child instanceof Element) {
           if (this.style(child).display === 'none') continue;
           // A nested list is its own paragraphs (listParagraphs), not part of its item's line.
@@ -896,6 +1007,8 @@ class SlideReader {
         const color = resolveColor(style.backgroundColor);
         const background = color && rowColor ? overlay(color, rowColor) : color ?? rowColor;
         const vertical = style.verticalAlign;
+        const colspan = cell.colSpan > 1 ? cell.colSpan : undefined;
+        const rowspan = cell.rowSpan > 1 ? cell.rowSpan : undefined;
         return {
           text: {
             paragraphs: [{ ...this.paragraph(cell, alpha), spaceBefore: undefined, spaceAfter: undefined }],
@@ -905,6 +1018,8 @@ class SlideReader {
           },
           fill: background?.alpha ? { type: 'solid', color: withOpacity(background, alpha) } : { type: 'none' },
           borders: this.borders(style, alpha),
+          ...(colspan ? { colspan } : {}),
+          ...(rowspan ? { rowspan } : {}),
         };
       });
       return { height: row.offsetHeight * own.sy, cells: rtl ? cells.reverse() : cells };
@@ -967,6 +1082,10 @@ class SlideReader {
           outline: outline?.map(([x, y]) => [x * frame.sx, y * frame.sy] as const),
           shadow: whole && plain ? this.shadow(style.boxShadow, frame, alpha) : undefined,
           alpha: alpha < 1 ? alpha : undefined,
+          flipH: node?.flip === 'x' || node?.flip === 'xy' ? true : undefined,
+          flipV: node?.flip === 'y' || node?.flip === 'xy' ? true : undefined,
+          reflection: node?.reflection,
+          contactShadow: node?.contactShadow,
           description: node?.alt || undefined,
           decorative: node?.decorative,
         });
@@ -1153,6 +1272,7 @@ export async function exportPptx(job: ExportJob, options: PptxOptions): Promise<
   const media = new MediaStore();
   const slides: PptxSlide[] = [];
   let transition: PptxSlide['transition'];
+  let transitionStyle: PptxSlide['transitionStyle'];
   const choice: FontChoice = options.fonts === 'basic' ? 'basic' : 'current';
   for (const [index, entry] of job.slides.entries()) {
     job.begin(entry.number);
@@ -1162,7 +1282,16 @@ export async function exportPptx(job: ExportJob, options: PptxOptions): Promise<
       const reader = new SlideReader(mounted, job, entry, media, choice);
       const background = await reader.background();
       await reader.read();
-      slides.push({ background, elements: reader.elements, notes: entry.slide.notes.trim() || undefined, lang: entry.slide.lang, transition });
+      slides.push({
+        background,
+        elements: reader.elements,
+        notes: entry.slide.notes.trim() || undefined,
+        lang: entry.slide.lang,
+        transition,
+        transitionStyle,
+        advance: entry.slide.advance,
+        animations: reader.animations.length ? reader.animations : undefined,
+      });
     } finally {
       mounted.dispose();
     }
@@ -1170,6 +1299,7 @@ export async function exportPptx(job: ExportJob, options: PptxOptions): Promise<
     const own = entry.slide.transition;
     if (own === 'magic') job.notes.add('magic', entry.number);
     transition = own === 'magic' ? 'fade' : own;
+    transitionStyle = entry.slide.transitionStyle;
     job.progress(index + 1);
     await breathe();
   }

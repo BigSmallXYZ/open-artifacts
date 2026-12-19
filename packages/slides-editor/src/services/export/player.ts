@@ -83,7 +83,7 @@ export const PLAYER_SCRIPT = String.raw`
   var frames = Array.prototype.slice.call(document.querySelectorAll('.open-artifacts-frame'));
   var hud = document.querySelector('.open-artifacts-hud');
   var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  var index = 0, done = 0, running = null, autoTimer = 0, scale = 1;
+  var index = 0, done = 0, running = null, autoTimer = 0, advanceTimer = 0, autoPaused = false, scale = 1;
   if (!frames.length) return;
   var tools = (${createPageTools.toString()})(frames, plan.notes, function () { return index; }, onKey, toggleFullscreen, plan.labels);
 
@@ -149,14 +149,23 @@ export const PLAYER_SCRIPT = String.raw`
 
   function scheduleAuto() {
     clearTimeout(autoTimer);
-    var steps = plan.slides[index].steps;
-    if (done >= steps.length || !steps[done].auto) return;
-    autoTimer = setTimeout(function () {
-      if (running) return;
-      done++;
-      applySteps(index, done, true);
-      scheduleAuto();
-    }, done === 0 ? 0 : plan.buildMs);
+    clearTimeout(advanceTimer);
+    var slide = plan.slides[index];
+    var steps = slide.steps;
+    if (done < steps.length && steps[done].auto) {
+      autoTimer = setTimeout(function () {
+        if (running) return;
+        done++;
+        applySteps(index, done, true);
+        scheduleAuto();
+      }, done === 0 ? 0 : plan.buildMs);
+      return;
+    }
+    if (!autoPaused && slide.advance && done >= steps.length && !portrait.matches) {
+      advanceTimer = setTimeout(function () {
+        if (!running && !autoPaused) next();
+      }, slide.advance * 1000);
+    }
   }
 
   /* Media ----------------------------------------------------------------- */
@@ -235,7 +244,7 @@ export const PLAYER_SCRIPT = String.raw`
     if (from.contains(document.activeElement)) to.focus({preventScroll:true});
     updateHud(true);
     try { history.replaceState(null, '', '#' + (k + 1)); } catch (e) {}
-    var ms = kind && plan.durations[kind];
+    var ms = kind && (plan.durations[kind] || 480);
     if (!ms || reduced || portrait.matches || !to.animate) {
       hide(from);
       entered();
@@ -280,7 +289,8 @@ export const PLAYER_SCRIPT = String.raw`
       scheduleAuto();
       return;
     }
-    go(index + 1, 1);
+    if (index < frames.length - 1) go(index + 1, 1);
+    else if (plan.slides[index].loop && frames.length > 1) go(0, 1);
   }
 
   function prev() {
@@ -328,6 +338,7 @@ export const PLAYER_SCRIPT = String.raw`
     else if (/^[1-9]$/.test(key) && Number(key) <= frames.length) go(Number(key) - 1, 1, true);
     else if ((letter === 'k' || letter === 'm') && !event.repeat && media.shortcut(frames[index], letter)) event.preventDefault();
     else if (letter === 'f' && !event.repeat) toggleFullscreen();
+    else if (letter === 's' && !event.repeat) { autoPaused = !autoPaused; scheduleAuto(); }
     else if (letter === 'n' && plan.notes && !event.repeat) tools.toggleNotes();
     else return;
     event.preventDefault();
@@ -336,12 +347,22 @@ export const PLAYER_SCRIPT = String.raw`
 
   document.addEventListener('click', function (event) {
     if (event.target.closest('.open-artifacts-more') || tools.dismiss()) return;
-    var jump = event.target.closest('a[data-slide-jump]');
+    var jump = event.target.closest('[data-slide-jump]');
     if (jump && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-      var n = Number(jump.getAttribute('data-slide-jump'));
+      var rawJump = jump.getAttribute('data-slide-jump');
+      var n = rawJump === 'next' ? index + 1 : rawJump === 'previous' ? index - 1 : rawJump === 'first' ? 0 : rawJump === 'last' ? frames.length - 1 : Number(rawJump);
       if (Number.isInteger(n) && n >= 0 && n < frames.length) {
         event.preventDefault();
         if (n !== index) go(n, n > index ? 1 : -1, true);
+      }
+      return;
+    }
+    var objHref = event.target.closest('[data-object-href]');
+    if (objHref && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+      var targetUrl = objHref.getAttribute('data-object-href');
+      if (targetUrl) {
+        event.preventDefault();
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
       }
       return;
     }

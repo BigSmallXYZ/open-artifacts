@@ -46,6 +46,7 @@ import { useDeck } from '../../state/deck.ts';
 import { useView, type Tool } from '../../state/view.ts';
 import { changeSlide, editableEntry, insertPinned, insertShape, insertTextBox, isLayoutOnly, newShape, pinAt, refuse, selectableElements, selectableFor } from '../../services/commands.ts';
 import { LOCKED_REFUSAL, lockRefusal, sweepTargets } from '../../lib/locks.ts';
+import { checkMultiResize, defaultKeepRatio, resizeMultipleNodes } from '../../lib/multi-resize.ts';
 import {
   connectorEnds,
   elementGuides,
@@ -187,7 +188,11 @@ function guidesExcept(ctx: StageContext, slide: Slide, moving: readonly NodePath
   }
   const base = slideGuides();
   const others = elementGuides(rects);
-  return { x: [...base.x, ...others.x], y: [...base.y, ...others.y] };
+  const deckGuides = useDeck.getState().index.guides;
+  return {
+    x: [...base.x, ...others.x, ...(deckGuides?.x ?? [])],
+    y: [...base.y, ...others.y, ...(deckGuides?.y ?? [])],
+  };
 }
 
 /** Selected paths without descendants of other selected paths, in document order. */
@@ -429,7 +434,7 @@ export function startResize(ctx: StageContext, event: PointerEvent | React.Point
   let base = slide;
   let target = path;
   let breakout = pinned ? null : planFlowBreakout(ctx, slide, path, node);
-  const proportional = (node.kind === 'image' || node.kind === 'icon') && handle.hx !== 0 && handle.hy !== 0;
+  const proportional = (node.kind === 'icon' || defaultKeepRatio(node)) && handle.hx !== 0 && handle.hy !== 0;
   const startX = event.clientX;
   const startY = event.clientY;
   let guides: Guides | null = null;
@@ -501,6 +506,75 @@ export function startResize(ctx: StageContext, event: PointerEvent | React.Point
     cancel() {
       useStageGesture.getState().reset();
       if (!samePath(target, path)) useView.getState().select([path]);
+    },
+  });
+}
+
+/**
+ * Drags a resize handle of a multi-object selection box, proportionally
+ * resizing all pinned selected elements in one undo step.
+ */
+export function startMultiResize(
+  ctx: StageContext,
+  event: PointerEvent | React.PointerEvent,
+  selection: readonly NodePath[],
+  handle: Handle,
+): void {
+  const slide = storedSlide(ctx);
+  if (!slide || !stageEditable(ctx)) return;
+  const measured = new Map<string, Rect>();
+  for (const path of selection) {
+    const b = boxOf(ctx, slide, path);
+    if (b) measured.set(pathKey(path), { x: b.x, y: b.y, w: b.w, h: b.h });
+  }
+  const check = checkMultiResize(slide, selection, measured);
+  if (!check.ok) {
+    refuse(check.reason);
+    return;
+  }
+  const startBox: Box = { ...check.bounds, rotation: 0 };
+  const startX = event.clientX;
+  const startY = event.clientY;
+  let guides: Guides | null = null;
+  let changed = false;
+
+  track({
+    move(e) {
+      changed = true;
+      guides ??= guidesExcept(ctx, slide, selection);
+      const keep = e.shiftKey && handle.hx !== 0 && handle.hy !== 0;
+      const delta = { x: (e.clientX - startX) / ctx.scale, y: (e.clientY - startY) / ctx.scale };
+      const box = resizeBox(startBox, handle, delta, keep);
+      let lines: Guides | null = null;
+      if (!keep && !(e.metaKey || e.ctrlKey)) {
+        const edges = {
+          x: handle.hx < 0 ? (['start'] as const) : handle.hx > 0 ? (['end'] as const) : ([] as const),
+          y: handle.hy < 0 ? (['start'] as const) : handle.hy > 0 ? (['end'] as const) : ([] as const),
+        };
+        const snap = snapRect(box, guides, SNAP_DISTANCE / ctx.scale, { x: [...edges.x], y: [...edges.y] });
+        if (handle.hx < 0) {
+          box.x += snap.dx;
+          box.w -= snap.dx;
+        } else if (handle.hx > 0) box.w += snap.dx;
+        if (handle.hy < 0) {
+          box.y += snap.dy;
+          box.h -= snap.dy;
+        } else if (handle.hy > 0) box.h += snap.dy;
+        lines = snap.lines;
+      }
+      const nextRect: Rect = { x: box.x, y: box.y, w: Math.max(MIN_SIZE, box.w), h: Math.max(MIN_SIZE, box.h) };
+      const nextSlide = resizeMultipleNodes(slide, check.items, check.bounds, nextRect);
+      useStageGesture.getState().set({ draft: { slideId: ctx.slideId, slide: nextSlide }, guides: lines });
+    },
+    up() {
+      if (!changed) {
+        useStageGesture.getState().reset();
+        return;
+      }
+      commitDraft(ctx, uiText('Resize'));
+    },
+    cancel() {
+      useStageGesture.getState().reset();
     },
   });
 }

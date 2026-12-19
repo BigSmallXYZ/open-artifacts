@@ -55,8 +55,9 @@ import {
 } from '@openartifactsai/slides-core';
 import { cn } from '@openartifactsai/ui';
 import { ALT, ChromeMenu, ChromeMenuItem } from '@openartifactsai/editor-kit/react';
-import { IconButton, Note, NumberInput, QuadRow, Row, Section, Segmented, SelectInput, type Quad } from './kit.tsx';
+import { IconButton, Note, NumberInput, QuadRow, Row, Section, Segmented, SelectInput, SwitchInput, type Quad } from './kit.tsx';
 import { ALIGN_KEYS, alignSelection, changeCurrent } from '../../services/commands.ts';
+import { checkMultiResize, defaultKeepRatio, resizeMultipleNodes } from '../../lib/multi-resize.ts';
 import { useDeck } from '../../state/deck.ts';
 import { useView } from '../../state/view.ts';
 import { CssField, commitCss, patchTarget, pxOf, sharedStyle, targetLocked, type Target } from './shared.tsx';
@@ -70,11 +71,35 @@ function PinnedSize({ target }: { target: Target }): ReactNode {
   const single = target.nodes.length === 1 ? target.nodes[0]! : null;
   const path = target.paths[0]!;
   const rect = single ? pinnedRectOf(single) : null;
+  const multi = !single && target.nodes.length > 1 ? checkMultiResize(target.slide, target.paths) : null;
+  const keepRatio = single ? defaultKeepRatio(single) : false;
 
   const setRect = (patch: Partial<{ x: number; y: number; w: number; h: number }>): void => {
     if (!rect) return;
-    changeCurrent(uiText('Move'), (slide) => setNodeRect(slide, path, { ...rect, ...patch }));
+    let next = { ...rect, ...patch };
+    if (keepRatio && rect.w > 0 && rect.h > 0) {
+      if (patch.w !== undefined && patch.h === undefined) {
+        next = { ...next, h: Math.max(1, Math.round((patch.w * rect.h) / rect.w)) };
+      } else if (patch.h !== undefined && patch.w === undefined) {
+        next = { ...next, w: Math.max(1, Math.round((patch.h * rect.w) / rect.h)) };
+      }
+    }
+    changeCurrent(uiText('Move'), (slide) => setNodeRect(slide, path, next));
   };
+
+  const setMultiBounds = (patch: Partial<{ x: number; y: number; w: number; h: number }>): void => {
+    if (!multi || !multi.ok) return;
+    const to = { ...multi.bounds, ...patch };
+    changeCurrent(uiText('Resize'), (slide) => resizeMultipleNodes(slide, multi.items, multi.bounds, to));
+  };
+
+  const toggleKeepRatio = (on: boolean): void => {
+    if (!single) return;
+    changeCurrent(uiText('Lock ratio'), (slide) =>
+      updateNodeAt(slide, path, (n) => ({ ...n, keepRatio: on })),
+    );
+  };
+
   const align = (
     [
       ['left', uiText('Align left'), AlignStartVertical],
@@ -96,6 +121,9 @@ function PinnedSize({ target }: { target: Target }): ReactNode {
           <Row label={uiText('Height')}>
             <NumberInput aria-label={uiText('Height')} value={rect.h} min={1} unit="px" onCommit={(v) => v !== null && setRect({ h: v })} />
           </Row>
+          <Row label={uiText('Lock ratio')}>
+            <SwitchInput aria-label={uiText('Lock ratio')} checked={keepRatio} onChange={toggleKeepRatio} />
+          </Row>
           <Row label={uiText('Position')}>
             <NumberInput aria-label="X" label="X" value={rect.x} onCommit={(v) => v !== null && setRect({ x: v })} />
             <NumberInput aria-label="Y" label="Y" value={rect.y} onCommit={(v) => v !== null && setRect({ y: v })} />
@@ -111,6 +139,21 @@ function PinnedSize({ target }: { target: Target }): ReactNode {
             />
           </Row>
         </>
+      ) : multi?.ok ? (
+        <>
+          <Row label={uiText('Width')}>
+            <NumberInput aria-label={uiText('Width')} value={multi.bounds.w} min={1} unit="px" onCommit={(v) => v !== null && setMultiBounds({ w: v })} />
+          </Row>
+          <Row label={uiText('Height')}>
+            <NumberInput aria-label={uiText('Height')} value={multi.bounds.h} min={1} unit="px" onCommit={(v) => v !== null && setMultiBounds({ h: v })} />
+          </Row>
+          <Row label={uiText('Position')}>
+            <NumberInput aria-label="X" label="X" value={multi.bounds.x} onCommit={(v) => v !== null && setMultiBounds({ x: v })} />
+            <NumberInput aria-label="Y" label="Y" value={multi.bounds.y} onCommit={(v) => v !== null && setMultiBounds({ y: v })} />
+          </Row>
+        </>
+      ) : multi ? (
+        <Note>{multi.reason}</Note>
       ) : null}
       <Row label={uiText('Align')}>
         <div className="flex flex-wrap items-center gap-0.5">{align}</div>

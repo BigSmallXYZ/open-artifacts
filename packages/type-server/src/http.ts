@@ -80,6 +80,26 @@ export function send(res: ServerResponse, status: number, body: string | Buffer,
   res.end(body);
 }
 
+/** Sends in-memory bytes with HTTP byte-range support so audio and video under project/ can seek. */
+export function sendBytes(req: IncomingMessage, res: ServerResponse, bytes: Buffer, contentType: string, headers: Record<string, string> = {}): void {
+  const ranged = { ...BASE_HEADERS, ...headers, 'accept-ranges': 'bytes' };
+  const span = byteRange(req.headers.range, bytes.length);
+  if (span === 'unsatisfiable') {
+    res.writeHead(416, { ...ranged, 'content-range': `bytes */${bytes.length}` });
+    res.end();
+    return;
+  }
+  const { start, end } = span ?? { start: 0, end: bytes.length - 1 };
+  const slice = span ? bytes.subarray(start, end + 1) : bytes;
+  res.writeHead(span ? 206 : 200, {
+    'content-type': contentType,
+    ...ranged,
+    'content-length': slice.length,
+    ...(span ? { 'content-range': `bytes ${start}-${end}/${bytes.length}` } : {}),
+  });
+  res.end(req.method === 'HEAD' ? undefined : slice);
+}
+
 /**
  * The byte span a `Range` header asks of a body `size` bytes long: `null`
  * when the whole body should go out (no header, a unit other than bytes,

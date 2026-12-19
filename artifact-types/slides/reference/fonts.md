@@ -12,7 +12,7 @@ an existing deck keep its typefaces. Nothing is bundled.
 
 A slide may name a family in `font-family` only when the deck declares it in `faces`, or it is a basic
 face or a generic family; any other name is dropped from the list (a warning), and a list left empty
-becomes `sans-serif`. At most 4 faces; two is the norm.
+becomes `sans-serif`. At most 32 faces; two is the norm.
 
 Each face is one family, keyed by the family name lowercased with spaces as `-`:
 
@@ -35,8 +35,10 @@ Each face is one family, keyed by the family name lowercased with spaces as `-`:
   `open-artifacts upload` printed for the `.woff2`, `.woff`, `.ttf` or `.otf` file, or, for a design system's font,
   its installed path `project/ds/<folder>/<path>` (`deck-files.md`). Never a `data:` URI. A file that
   cannot be uploaded is not declared: use a Google Fonts or basic face instead, and say so.
-- A static font file has one weight and renders every weight at it: prefer a variable font file, or the
-  weight you use most.
+- A family with multiple weights, italics, or widths stays under one `faces` entry: `src` points to the
+  regular file, and `files` (up to 24 items) lists each variant as `{"src": "...", "weight": 400, "style": "italic", "stretch": 75}`
+  (variable fonts accept ranges like `"weight": "300 800"`). If no file covers weight 600+, the browser synthesizes bold.
+  Declare fonts in `deck.json` only, never inside individual slides.
 
 Linked Google Fonts load from the network on the page, when presenting and in exports; offline, the
 text falls back to the next face in its stack.
@@ -45,6 +47,7 @@ text falls back to the next face in its stack.
 TrueType (regular and bold, italics when used; one script subset), up to 8 MB, most-used families
 first. An uploaded font file is carried only when it is TrueType and its own embedding bits allow
 it. Faces left out are named in the export notes; the next face in the stack shows instead.
+"Slides as pictures" needs no embedded fonts and exports static images with slide text carried in each image's alt text.
 
 ## Using a typeface
 

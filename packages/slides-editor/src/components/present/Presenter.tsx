@@ -29,8 +29,9 @@ import { localSlide, reportSlide } from '../../services/location.ts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
-import { ChevronLeft, ChevronRight, Maximize, Minimize, StickyNote, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, StickyNote, X } from 'lucide-react';
 import { SLIDE_HEIGHT, SLIDE_WIDTH, slideTitle, type Slide } from '@openartifactsai/slides-core';
+import { openAddress } from '../../services/location.ts';
 import { Button, IconButton, cn, isComposingKey, shortcutLetter, toast } from '@openartifactsai/ui';
 import { useDeck } from '../../state/deck.ts';
 import { useView } from '../../state/view.ts';
@@ -93,6 +94,7 @@ function ShowSlide({
   rootRef,
   startedClips,
   onStartClip,
+  onNavigateLink,
   className,
   motion = false,
   showWindow = false,
@@ -104,6 +106,7 @@ function ShowSlide({
   rootRef?: React.RefObject<HTMLDivElement | null>;
   startedClips?: ReadonlySet<string>;
   onStartClip?: (key: string) => void;
+  onNavigateLink?: (href: string) => void;
   className?: string;
   /** Play the slide's motion as it appears (the slide shown, not the one leaving). */
   motion?: boolean;
@@ -113,7 +116,19 @@ function ShowSlide({
   const steps = useMemo(() => buildSteps(slide), [slide]);
   const builds = useMemo(() => buildPhases(slide, steps, done, animate), [slide, steps, done, animate]);
   const hidden = useMemo(() => hiddenFragments(slide, steps, done), [slide, steps, done]);
-  const options = useMemo<RenderOptions>(() => ({ mode: 'present', resolveSrc, builds, startedClips, onStartClip, showWindow }), [builds, startedClips, onStartClip, showWindow]);
+  const options = useMemo<RenderOptions>(
+    () => ({
+      mode: 'present',
+      resolveSrc,
+      slideId: slide.id,
+      builds,
+      startedClips,
+      onStartClip,
+      onNavigateLink,
+      showWindow,
+    }),
+    [slide.id, builds, startedClips, onStartClip, onNavigateLink, showWindow],
+  );
   const box = useRef<HTMLDivElement>(null);
   useSlideMotion(box, slide, hidden, motion);
   return (
@@ -168,6 +183,7 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
   const steps = useMemo(() => (slide ? buildSteps(slide) : []), [slide]);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const [startedClips, setStartedClips] = useState<ReadonlySet<string>>(() => new Set());
+  const [autoPaused, setAutoPaused] = useState(false);
   const [controls, setControls] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
   /** The browser refused full screen. */
@@ -268,8 +284,38 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
       return;
     }
     if (index < playable.length - 1) go(index + 1, 1);
+    else if (slide?.loop && playable.length > 1) go(0, 1);
     else showBlank('end');
-  }, [leaving, blank, only, position.done, steps.length, index, playable.length, go]);
+  }, [leaving, blank, only, position.done, steps.length, index, playable.length, go, slide?.loop, showBlank]);
+
+  const navigateObjectLink = useCallback(
+    (href: string) => {
+      const list = playableSlides();
+      if (href === 'next') {
+        if (index < list.length - 1) go(index + 1, 1);
+        return;
+      }
+      if (href === 'previous') {
+        if (index > 0) go(index - 1, -1, { allDone: only });
+        return;
+      }
+      if (href === 'first') {
+        if (list.length > 0) go(0, -1, { cut: true, allDone: only });
+        return;
+      }
+      if (href === 'last') {
+        if (list.length > 0) go(list.length - 1, 1, { cut: true, allDone: only });
+        return;
+      }
+      if (href.startsWith('#')) {
+        const dest = list.indexOf(href.slice(1));
+        if (dest >= 0 && dest !== index) go(dest, dest > index ? 1 : -1, { cut: true, allDone: only });
+        return;
+      }
+      openAddress(href);
+    },
+    [go, index, only],
+  );
 
   const previous = useCallback(() => {
     if (leaving) finishTransition.current?.();
@@ -306,6 +352,17 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
     const timer = setTimeout(() => setPosition((p) => (p.id === position.id ? { ...p, done: p.done + 1, animate: true } : p)), position.done === 0 ? 0 : BUILD_MS);
     return () => clearTimeout(timer);
   }, [leaving, steps, position.id, position.done]);
+
+  // Timed auto-advance (`data-advance`) when all builds on the slide have played.
+  const hasTimedAdvance = Boolean(slide?.advance && slide.advance > 0);
+  const hasLooping = Boolean(slide?.loop);
+  useEffect(() => {
+    if (only || leaving || blank || autoPaused || !slide?.advance) return;
+    if (position.done < steps.length) return;
+    const ms = slide.advance * 1000;
+    const timer = setTimeout(() => next(), ms);
+    return () => clearTimeout(timer);
+  }, [only, leaving, blank, autoPaused, slide?.advance, position.done, steps.length, next]);
 
   /* ----- Transitions ----- */
 
@@ -422,13 +479,18 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
           event.preventDefault();
           toggleFullscreen();
           return;
+        case 's':
+          if (!hasTimedAdvance && !hasLooping) return;
+          event.preventDefault();
+          setAutoPaused((p) => !p);
+          return;
         case 'Escape':
           event.preventDefault();
           exit();
           return;
       }
     },
-    [next, previous, go, exit, index, only, showWindow, toggleFullscreen, readKey, position.done, blank, showBlank, wake],
+    [next, previous, go, exit, index, only, showWindow, toggleFullscreen, readKey, position.done, blank, showBlank, wake, hasTimedAdvance, hasLooping],
   );
 
   useEffect(() => {
@@ -576,6 +638,7 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
         rootRef={currentRoot}
         startedClips={startedClips}
         onStartClip={onStartClip}
+        onNavigateLink={navigateObjectLink}
         className="z-[2]"
         motion
         showWindow={showWindow !== null}
@@ -726,6 +789,26 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
           onClick={next}
         />
         <span className="mx-1 h-4 w-px bg-white/20" />
+        {hasTimedAdvance || hasLooping ? (
+          <IconButton
+            label={
+              hasTimedAdvance && hasLooping
+                ? autoPaused
+                  ? uiText('Resume timed slides and looping animations (S)')
+                  : uiText('Pause timed slides and looping animations (S)')
+                : hasTimedAdvance
+                  ? autoPaused
+                    ? uiText('Resume timed slides (S)')
+                    : uiText('Pause timed slides (S)')
+                  : autoPaused
+                    ? uiText('Resume looping animations (S)')
+                    : uiText('Pause looping animations (S)')
+            }
+            icon={autoPaused ? <Play className="size-4" /> : <Pause className="size-4" />}
+            className="text-white hover:bg-white/15 hover:text-white"
+            onClick={() => setAutoPaused((p) => !p)}
+          />
+        ) : null}
         {hasNotes || notes !== 'off' ? (
           <IconButton
             label={notesToggleLabel({ notes, fullscreen, coarse, blockedBefore })}

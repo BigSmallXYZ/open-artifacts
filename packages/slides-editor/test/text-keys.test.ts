@@ -31,7 +31,8 @@ describe('text keys', () => {
     assert.equal(stepFontSize(200, 1), 250);
     assert.equal(stepFontSize(250, -1), 200);
     assert.equal(stepFontSize(9, -1), 8);
-    assert.equal(stepFontSize(400, 1), 400);
+    assert.equal(stepFontSize(400, 1), 500);
+    assert.equal(stepFontSize(1000, 1), 1000);
   });
 
   it('lists sizes, and those a typed number starts', () => {

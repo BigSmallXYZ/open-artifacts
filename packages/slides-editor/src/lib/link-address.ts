@@ -2,7 +2,9 @@ import { uiFormat, uiText } from '../i18n/locale.ts';
 
 /** What a typed link address becomes: a full http(s) address, or null when it is not one. */
 
-const SCHEMES = ['https://', 'http://'];
+const SCHEMES = ['https://', 'http://', 'mailto:'];
+
+const EMAIL_PATTERN = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 
 /** `text` up to the first of the `stops` characters. */
 function upTo(text: string, stops: string): string {
@@ -32,11 +34,18 @@ function startsLikeAddress(typed: string): boolean {
 /** The longest address a link keeps. */
 export const MAX_LINK_ADDRESS = 2048;
 
-/** `example.com` → `https://example.com`; null for what is not a web address. */
+/** `example.com` → `https://example.com`, `a@b.com` → `mailto:a@b.com`; null for what is not a web or email address. */
 export function normalizeLinkAddress(text: string): string | null {
   const typed = text.trim();
-  const scheme = SCHEMES.find((start) => typed.slice(0, start.length).toLowerCase() === start);
-  // No scheme and an @ before any path: an email address, not a page.
+  if (!typed || /\s/.test(typed) || typed.length > MAX_LINK_ADDRESS) return null;
+  if (typed.toLowerCase().startsWith('mailto:')) {
+    const addr = typed.slice(7);
+    return EMAIL_PATTERN.test(addr) ? `mailto:${addr}` : null;
+  }
+  if (EMAIL_PATTERN.test(typed) && !typed.includes('/')) {
+    return `mailto:${typed}`;
+  }
+  const scheme = SCHEMES.find((start) => start !== 'mailto:' && typed.slice(0, start.length).toLowerCase() === start);
   if (!scheme && (upTo(typed, '/?#').includes('@') || !startsLikeAddress(typed))) return null;
   const full = scheme ? scheme + typed.slice(scheme.length) : `https://${typed}`;
   const rest = full.slice(full.indexOf('//') + 2);
@@ -47,7 +56,7 @@ export function normalizeLinkAddress(text: string): string | null {
 export const linkWords = {
   field: uiText('Link URL'),
   placeholder: uiText('Paste a link'),
-  invalid: uiText('Enter a web address like https://example.com'),
+  invalid: uiText('Enter a web or email address'),
   open: uiText('Open link'),
   openOff: uiText('Type an address to open it'),
   remove: uiText('Remove link'),

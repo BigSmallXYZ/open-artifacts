@@ -81,8 +81,10 @@ describe('the type people set on words', () => {
     assert.deepEqual(withMark(marks, 'i', true)?.look, { 'font-family': 'Georgia' });
   });
 
-  it('warns about a style a data-words span cannot keep', () => {
-    const found = compileSlide('<section id="s1"><p><span data-words style="background:red;font-size:40px">x</span></p></section>', { id: 's1' }).diagnostics.map((d) => d.message);
+  it('keeps highlight background and warns about a style a data-words span cannot keep', () => {
+    const kept = compileSlide('<section id="s1"><p><span data-words style="background:#ffee88;font-size:40px">x</span></p></section>', { id: 's1' });
+    assert.equal((kept.slide.children[0] as TextNode).runs[0]?.marks?.look?.background, '#ffee88');
+    const found = compileSlide('<section id="s1"><p><span data-words style="padding:12px;font-size:40px">x</span></p></section>', { id: 's1' }).diagnostics.map((d) => d.message);
     assert.ok(has(found, '<span data-words>'), found.join('\n'));
   });
 

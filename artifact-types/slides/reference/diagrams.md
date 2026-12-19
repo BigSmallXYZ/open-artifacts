@@ -30,9 +30,9 @@ two").
 3. **Anything else** (loops, crossing lines, swimlanes, boxes with two parents, a map): **pin the boxes
    inside one host**, `<div style="position:relative; width:1664px; height:700px">`, with exact
    `left`/`top`/`width`/`height`: boxes first, then connectors, then labels (that order is the paint
-   order). A host holds at most 24 pinned children, connectors included. Count boxes + connectors +
-   labels before you start; past 24 (a bracket, a metro map, most swimlanes), use layers (More than 24
-   pinned elements, below).
+   order). For complex diagrams such as brackets, transit maps, or multi-lane charts, pin directly to the section so
+   people can group boxes freely (see More than 24 pinned elements, below). For structured step lists,
+   cycles, pyramids, trees, hubs, or Venn diagrams editable in Properties, use `<div data-group data-diagram="<kind>">`.
 
 ## Pinned diagrams
 
@@ -41,7 +41,7 @@ two").
   kind of node share a size.
 - **No box narrower than its longest word.** At 24px a node box is at least 200px wide, which holds a
   10-letter word with room to spare; add 16px per letter beyond 10 ("documentation", 13 letters →
-  248px). At 28px: at least 232px, plus 18px per letter beyond 10. Bold or capitals: another 10%. Two
+  248px). At 28px, start at 232px and budget 18px for every extra letter past 10, weighting CJK ideographs at 1.5 letters each and adding 10% for uppercase or bold text. Two
   lines of 24px text need a box about 100px tall; of 28px, about 112px. A pinned box's `width` is yours
   to set: `min-width:min-content` does not apply to a pinned box, and `white-space:nowrap` keeps one
   line without widening the box.
@@ -120,14 +120,14 @@ two").
   `<div>`), they are measured from that div's top-left, in px or `%` of it. They may fall outside the
   host, negative included: the line draws past its edges.
 - With coordinates it takes no `left`, `top`, `width` or `height` (dropped), and holds no content. It is
-  a pinned layer of its host and counts toward the host's 24.
+  a pinned layer of its host.
 - `head="end"` (the default) puts a filled head at `x2,y2`; `head="both"` at both ends; `head="none"` at
-  neither. `head-start` / `head-end` (`none|open|filled`) set one end alone. A head is a constant size,
-  about 4 stroke widths, at any length or angle.
+  neither. Control individual ends with `head-start` and `head-end` (accepting `filled`, `open`, `dot`, `diamond`, or `none`). Arrowhead proportions stay fixed around 4× stroke width regardless of segment length or orientation; override width and length in stroke multiples via `head-size="W L"`.
 - `route`: `straight` (default), `hv` (across, then down), `vh` (down, then across), `elbow` (three
-  segments, bending at the middle of the longer run).
+  segments, bending at the middle of the longer run, or where `turn="h|v N [curved]"` places the bend;
+  multi-segment loops accept up to three offsets such as `turn="h -40px 50 40px"`).
 - Style: `color`, `border-width` (the stroke, 2px by default, 32px at most), `border-style:dashed` or
-  `dotted`, `opacity`. No fill, shadow or radius. Lines have round caps and joins.
+  `dotted` (optional `dash="8 3 1 3"` for custom dash/gap lengths in stroke widths), `opacity`. No fill, shadow or radius. Strokes default to round joins and caps (custom `dash` switches caps off). PowerPoint export keeps unrotated, unclipped straight/orthogonal connectors native when they lack a curve or explicit `turn`.
 - **Without coordinates** it is a flow child whose line runs corner to corner of its own box from
   `from="tl|tr|bl|br"` (default `tl`). Its box is flat, so the line is horizontal: a 96px arrow pointing
   right (`from="tr"` points it left); `style="flex:1"` stretches it across the space in a row. `width`
