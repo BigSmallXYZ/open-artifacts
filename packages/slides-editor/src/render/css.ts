@@ -73,7 +73,7 @@ export function toReactStyle(style: StyleMap, options: StyleOptions = {}): CSSPr
 export const SLIDE_CLASS = 'open-artifacts-slide';
 
 /** Build effects: the transform an element enters from / leaves to. */
-const BUILD_FROM: Record<string, string> = {
+export const BUILD_FROM: Record<string, string> = {
   fade: 'none',
   rise: 'translateY(48px)',
   drop: 'translateY(-48px)',
@@ -84,6 +84,11 @@ const BUILD_FROM: Record<string, string> = {
   move: 'translate(var(--oa-move-x,0px),var(--oa-move-y,0px))',
   scroll: 'translateY(100%)',
 };
+
+/** The transform a build effect starts from (entering) or ends at (leaving). */
+export function buildTransform(effect: string | undefined): string {
+  return (effect && BUILD_FROM[effect]) || 'none';
+}
 
 /** Duration of one build step in ms. */
 export const BUILD_MS = 450;

@@ -37,7 +37,8 @@ import { useDeck } from '../../state/deck.ts';
 import { useView } from '../../state/view.ts';
 import { buildPhases, buildSteps, hiddenFragments, playableSlides, playbackOptions } from '../../services/present.ts';
 import { resolveSrc } from '../../services/session.ts';
-import { BUILD_MS } from '../../render/css.ts';
+import { BUILD_MS, buildTransform } from '../../render/css.ts';
+import { createSlideBleed, type BleedRoom, type BleedTravel } from '../../services/bleed.ts';
 import { sceneArrival, type SceneArrival } from '../../code-frames/arrival.ts';
 import { SlideView, type RenderOptions } from '../../render/SlideView.tsx';
 import { NotesEditor } from '../NotesPane.tsx';
@@ -87,6 +88,24 @@ interface Leaving {
   kind: NonNullable<ReturnType<typeof transitionBetween>>;
 }
 
+const bleed = createSlideBleed();
+const NO_ROOM: BleedRoom = { x: 0, y: 0 };
+
+/** Builds of a slide's objects, as the transforms they start or end at. */
+function buildTravel(root: HTMLElement, slide: Slide): BleedTravel[] {
+  const travel: BleedTravel[] = [];
+  slide.children.forEach((node, i) => {
+    const el = root.querySelector(`[data-open-artifacts-path="${i}"]`);
+    if (!el) return;
+    const timed = node.timing && node.timing !== 'none' ? node.timing.effect : undefined;
+    for (const effect of [timed, node.buildIn?.effect, node.buildOut?.effect]) {
+      const transform = buildTransform(effect);
+      if (transform !== 'none') travel.push([el, transform]);
+    }
+  });
+  return travel;
+}
+
 /** One slide drawn at full size, scaled into the screen. */
 function ShowSlide({
   slide,
@@ -102,6 +121,7 @@ function ShowSlide({
   motion = false,
   paused = false,
   showWindow = false,
+  room = NO_ROOM,
 }: {
   slide: Slide;
   done: number;
@@ -118,6 +138,8 @@ function ShowSlide({
   paused?: boolean;
   /** Drawn in a show window of its own (links inert, embeds still). */
   showWindow?: boolean;
+  /** Spare room around the slide that its edge-to-edge backgrounds may fill. */
+  room?: BleedRoom;
 }): ReactNode {
   const steps = useMemo(() => buildSteps(slide), [slide]);
   const builds = useMemo(() => buildPhases(slide, steps, done, animate), [slide, steps, done, animate]);
@@ -148,9 +170,15 @@ function ShowSlide({
       for (const animation of loops) if (animation.playState === 'paused') animation.play();
     };
   }, [slide, motion, paused]);
+  const bleeds = room.x + room.y > 0;
+  useLayoutEffect(() => {
+    const surface = box.current?.querySelector<HTMLElement>('.open-artifacts-slide');
+    if (!surface || !bleeds) return;
+    return bleed.apply(surface, room, buildTravel(surface, slide));
+  }, [slide, bleeds, room.x, room.y]);
   return (
     <div ref={box} className={cn('absolute left-1/2 top-1/2', className)} style={{ width: SLIDE_WIDTH * scale, height: SLIDE_HEIGHT * scale, translate: '-50% -50%' }}>
-      <div className="origin-top-left overflow-hidden" style={{ width: SLIDE_WIDTH, height: SLIDE_HEIGHT, transform: `scale(${scale})` }}>
+      <div className={cn('origin-top-left', !bleeds && 'overflow-hidden')} style={{ width: SLIDE_WIDTH, height: SLIDE_HEIGHT, transform: `scale(${scale})` }}>
         <SlideView slide={slide} options={options} rootRef={rootRef} />
       </div>
     </div>
@@ -234,6 +262,7 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
   const [notesSize, setNotesSize] = useNotesSize();
   const stageH = notesUnder ? size.h * 0.72 : size.h;
   const scale = Math.min(size.w / SLIDE_WIDTH, stageH / SLIDE_HEIGHT);
+  const room = bleed.room(size.w, stageH, SLIDE_WIDTH, SLIDE_HEIGHT);
 
   useEffect(() => {
     reportSlide(position.id, only ? { position: index + 1, count: playable.length } : undefined);
@@ -649,13 +678,14 @@ function Show({ start, speaker, only, mode }: { start: string; speaker: boolean;
 
   const stage = (
     <div className="absolute inset-x-0 top-0 isolate" style={{ height: stageH }}>
-      {leaving ? <ShowSlide slide={leaving.slide} done={leaving.done} animate={false} scale={scale} rootRef={leavingRoot} className={leaving.kind.kind === 'uncover' ? 'z-[3]' : 'z-[1]'} showWindow={showWindow !== null} /> : null}
+      {leaving ? <ShowSlide slide={leaving.slide} done={leaving.done} animate={false} scale={scale} room={room} rootRef={leavingRoot} className={leaving.kind.kind === 'uncover' ? 'z-[3]' : 'z-[1]'} showWindow={showWindow !== null} /> : null}
       <ShowSlide
         key={position.id}
         slide={slide}
         done={position.done}
         animate={position.animate}
         scale={scale}
+        room={room}
         rootRef={currentRoot}
         arrival={position.arrival}
         paused={autoPaused}

@@ -247,6 +247,65 @@ describe('slides playback and output', { skip: skipFor('slides') || browserOff |
     assert.deepEqual(await crashes(page), []);
   });
 
+  // A window a little taller than the slide shows the slide's own colours, not black bars. A build that
+  // drops in from above the slide would show in that room, so that slide keeps its bars.
+  it('stretches edge-to-edge colours into a taller window, on screen and in the web page', async t => {
+    const band = '<div style="position:absolute;left:0;top:0;width:1920px;height:300px;background:#f2b875"></div>';
+    const title = '<h1 style="position:absolute;left:132px;top:400px;width:1200px;font-size:96px">Edge</h1>';
+    const { page } = await deck(t, {
+      start: '<section id="start" style="background:#0f3b4c">' + band + title + '</section>',
+      parked: '<section id="parked" style="background:#0f3b4c">' + band +
+        '<div data-timing="effect:drop;step:1" style="position:absolute;left:400px;top:0;width:200px;height:40px;background:#cc3333"></div>' + title + '</section>',
+    });
+    const size = { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false };
+    await page.cdp('Emulation.setDeviceMetricsOverride', size);
+    await show(page);
+    const placed = slide => `(() => {
+      const s = document.querySelector('${mode('present', slide)}');
+      if (!s) return null;
+      const r = s.getBoundingClientRect(), b = s.querySelector('[data-open-artifacts-path="0"]').getBoundingClientRect();
+      return { top: Math.round(r.top), height: Math.round(r.height), band: Math.round(b.top), view: innerHeight };
+    })()`;
+    assert.ok(await page.waitFor(`(${placed('start')})?.top === 0`), JSON.stringify(await page.evaluate(placed('start'))));
+    const start = await page.evaluate(placed('start'));
+    assert.equal(start.band, 0);
+    assert.ok(Math.abs(start.height - start.view) <= 1, JSON.stringify(start));
+    await page.press('ArrowRight');
+    assert.ok(await page.waitFor(`(${placed('parked')})?.top > 50`), JSON.stringify(await page.evaluate(placed('parked'))));
+    await page.press('Escape');
+
+    fs.mkdirSync(dir, { recursive: true });
+    const clear = () => { for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name), { force: true }); };
+    clear();
+    t.after(clear);
+    await browser.downloadsTo(dir);
+    await page.evaluate(`document.querySelector('button[aria-label="Download"]').click()`);
+    const html = `[...document.querySelectorAll('[role="menuitem"]')].find(b => /web page|html/i.test(b.textContent))`;
+    assert.ok(await page.waitFor(`!!${html}`));
+    await page.evaluate(`(${html}).click()`);
+    const submit = `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Download')`;
+    assert.ok(await page.waitFor(`!!${submit}`));
+    await page.evaluate(`(${submit}).click()`);
+    const file = () => fs.readdirSync(dir).find(name => name.endsWith('.html'));
+    assert.ok(await until(file, 15000), await page.evaluate('document.body.innerText.slice(-500)'));
+    const saved = await browser.load(pathToFileURL(path.join(dir, file())).href);
+    t.after(() => saved.close());
+    await saved.cdp('Emulation.setDeviceMetricsOverride', size);
+    const shown = `(() => {
+      const s = document.querySelector('.open-artifacts-frame.open-artifacts-on .open-artifacts-slide');
+      const r = s.getBoundingClientRect(), b = s.querySelector('[data-open-artifacts-path="0"]').getBoundingClientRect();
+      return { top: Math.round(r.top), height: Math.round(r.height), band: Math.round(b.top), view: innerHeight };
+    })()`;
+    assert.ok(await saved.waitFor(`(${shown}).top === 0`), JSON.stringify(await saved.evaluate(shown)));
+    const first = await saved.evaluate(shown);
+    assert.equal(first.band, 0);
+    assert.ok(Math.abs(first.height - first.view) <= 1, JSON.stringify(first));
+    await saved.press('ArrowRight');
+    assert.ok(await saved.waitFor(`(${shown}).top > 50`), JSON.stringify(await saved.evaluate(shown)));
+    assert.deepEqual(await crashes(page), []);
+    assert.deepEqual(await crashes(saved), []);
+  });
+
   it('plays an exported web page with the selected wipe and a painted code-frame still', async t => {
     const { page } = await deck(t, {
       start: '<section id="start" data-loop data-transition-style="wipe top 1400ms">' +

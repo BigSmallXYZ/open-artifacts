@@ -23,6 +23,8 @@ import { slideEffect } from '../slide-effect.ts';
 import { createCountPlayer } from '../count-player.ts';
 import { createPageTools } from './page-tools.ts';
 import { createPageMedia } from './page-media.ts';
+import { createSlideBleed } from '../bleed.ts';
+import { BUILD_FROM } from '../../render/css.ts';
 
 /** Stacked slides for portrait screens and readers with scripting disabled. */
 export const READER_CSS = `
@@ -63,6 +65,7 @@ body.open-artifacts-idle{cursor:none}
 .open-artifacts-announcement{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 .open-artifacts-alert{position:fixed;clip-path:none;bottom:14px;left:14px;padding:10px;width:auto;height:auto;max-width:75vw;background:#202124;color:white;white-space:normal;font:14px system-ui;border-radius:10px;z-index:5}
 .open-artifacts-frame:focus{outline:0}
+.open-artifacts-bleeding .open-artifacts-deck,.open-artifacts-bleeding .open-artifacts-frame{overflow:visible}
 @media print{
   @page{size:1920px 1080px;margin:0}
   html,body{width:auto;height:auto;overflow:visible;background:#fff}
@@ -91,8 +94,36 @@ export const PLAYER_SCRIPT = String.raw`
   var tools = (${createPageTools.toString()})(frames, plan.notes, function () { return index; }, onKey, toggleFullscreen, plan.labels);
 
   var portrait = window.matchMedia('(max-aspect-ratio: 1/1)');
+  var bleed = (${createSlideBleed.toString()})();
+  var buildFrom = ${JSON.stringify(BUILD_FROM)};
+  var room = { x: 0, y: 0 }, printing = false, bled = [];
+  function bleedFrame(frame) {
+    if (printing || portrait.matches || room.x + room.y === 0 || bled.some(function (b) { return b.frame === frame; })) return;
+    var surface = frame.querySelector('.open-artifacts-slide');
+    if (!surface) return;
+    var travel = [];
+    each(surface.querySelectorAll('[data-open-artifacts-in],[data-open-artifacts-out]'), function (el) {
+      ['data-open-artifacts-in', 'data-open-artifacts-out'].forEach(function (name) {
+        var from = buildFrom[el.getAttribute(name)];
+        if (from && from !== 'none') travel.push([el, from]);
+      });
+    });
+    bled.push({ frame: frame, undo: bleed.apply(surface, room, travel) });
+  }
+  function unbleed(frame) {
+    bled = bled.filter(function (b) { if (frame && b.frame !== frame) return true; b.undo(); return false; });
+  }
+  function rebleed() {
+    unbleed();
+    document.documentElement.classList.toggle('open-artifacts-bleeding', !printing && !portrait.matches && room.x + room.y > 0);
+    frames.forEach(function (frame) { if (frame.classList.contains('open-artifacts-on')) bleedFrame(frame); });
+  }
+  window.addEventListener('beforeprint', function () { printing = true; rebleed(); });
+  window.addEventListener('afterprint', function () { printing = false; rebleed(); });
   function fit() {
     scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+    var next = portrait.matches ? { x: 0, y: 0 } : bleed.room(window.innerWidth, window.innerHeight, W, H);
+    if (next.x !== room.x || next.y !== room.y) { room = next; rebleed(); }
     var width = document.documentElement.clientWidth;
     document.documentElement.style.setProperty('--page-scale', width / W);
     document.documentElement.style.setProperty('--reader-slide-height', width * H / W + 'px');
@@ -212,8 +243,8 @@ export const PLAYER_SCRIPT = String.raw`
     current.end();
   }
 
-  function show(frame) { frame.classList.add('open-artifacts-on'); }
-  function hide(frame) { frame.classList.remove('open-artifacts-on'); frame.style.zIndex = ''; }
+  function show(frame) { frame.classList.add('open-artifacts-on'); bleedFrame(frame); }
+  function hide(frame) { unbleed(frame); frame.classList.remove('open-artifacts-on'); frame.style.zIndex = ''; }
 
   var heldAnimations = [];
   function pauseMotion() {
@@ -480,5 +511,6 @@ export const PLAYER_SCRIPT = String.raw`
   applySteps(0, 0, false);
   updateHud(false);
   if (!fromHash()) entered();
+  rebleed();
 })();
 `;
