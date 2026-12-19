@@ -8,6 +8,27 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.31.3] - 2026-12-18
+
+Embed other artifacts live inside pages, mirror existing web pages with `capture`, and catch failed loads in page snapshots.
+
+### Added
+
+- Pages can embed other artifacts live in an element using `use('embed')` and `embed.render(element, { slug })`, whole or at a named part, both locally and on hosted sites. On hosted sites, the page's Shell draws the embedded artifact's Shell as an overlay for viewers who have access to it.
+- The page type adds a `capture` action that mirrors a web page's rendered HTML, stylesheets, fonts, images, media, and screenshots into the page folder via headless Chrome, with guidance in `from-a-page.md` for translating or rebuilding existing pages without redrawing them.
+- Page `snapshot` reports failed resource requests and console errors inside the page frame, lists clickable elements with ready selectors, and accepts up to 10 `clicks` to capture states after real clicks.
+
+### Changed
+
+- Page guidance adds a script snippet to preserve changed non-secret form fields across reloads via `hot`, and refines writing, design, and planning guidance for pages.
+
+### Integrators
+
+- The daemon's `artifactInfo` now includes the target artifact's `id`.
+- Added Shell embed overlay messages (`embed_frame`, `embed_place`, `embed_drop` from inner shell to Shell, and `embed_event` back) and server-side `FrameEmbeds.resolve(link, req)` support.
+- `/a/<id>` allows `frame-ancestors 'self'` (plus portals) when requested with `open_artifacts_embed=1` for an artifact's own Shell, while keeping `X-Frame-Options: DENY` for other responses. Artifact Shells allow `frame-src 'self'`.
+- `editable: false` opens an embedded Shell with `open_artifacts_card=read`; page inner shells pass `card=read` to frame-host requests so servers enforce read-only view access.
+
 ## [0.31.2] - 2026-12-18
 
 Switch sites from Desktop, comment on any page and add timed titles, maps and effects to Motion scenes.
@@ -1517,6 +1538,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.31.3]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.2...v0.31.3
 [0.31.2]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.1...v0.31.2
 [0.31.1]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.0...v0.31.1
 [0.31.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.30.0...v0.31.0
