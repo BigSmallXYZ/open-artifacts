@@ -62,22 +62,26 @@ async function gone(pid: number, ms = 3000): Promise<boolean> {
 
 test('a round streams deltas as they are printed, reports the model and exact usage, and passes arguments and stdin', async () => {
   const tmpRoot = tempDir('open-artifacts-cli-tmp-');
+  // A busy reader can receive two writes in the same tick. The child must see the first
+  // callback before it can print the second delta or finish the round.
+  const received = join(tempDir('open-artifacts-cli-ack-'), 'received');
   const { generate, report } = fake({
-    FAKE_DELAY: '60',
     FAKE_LINES: JSON.stringify([
       JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-sonnet-x' }),
       delta('Hel'),
+      { waitFor: received },
       delta('lo'),
       resultLine('Hello', { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 2 }),
     ]),
   });
   const provider = createCliProvider('fake', generate, { label: 'Fake CLI', tmpRoot });
-  const seen: Array<{ text: string; at: number }> = [];
-  const start = Date.now();
-  const result = await provider.round(request('Say ${model} hi'), (text) => text && seen.push({ text, at: Date.now() - start }), new AbortController().signal);
-  assert.deepEqual(seen.map((s) => s.text), ['Hel', 'lo']);
-  // One printed at a time, not all at the end.
-  assert.ok(seen[1]!.at - seen[0]!.at >= 40, `deltas ${seen[0]!.at}ms and ${seen[1]!.at}ms apart`);
+  const seen: string[] = [];
+  const result = await provider.round(request('Say ${model} hi'), (text) => {
+    if (!text) return;
+    seen.push(text);
+    if (text === 'Hel') writeFileSync(received, '');
+  }, new AbortController().signal);
+  assert.deepEqual(seen, ['Hel', 'lo']);
   assert.equal(result.text, 'Hello');
   assert.equal(result.stop, 'end');
   assert.equal(result.model, 'claude-sonnet-x');
