@@ -594,7 +594,9 @@ describe('type server', () => {
       });
     const file = join(root, 'project', 'A.dc.html');
     const history = new History(root);
-    await writeFile(file, '<x-dc>approved</x-dc>');
+    // A word of this run's own: copies other test processes make in the same temporary folder are not counted.
+    const approved = `<x-dc>approved ${Date.now().toString(36)}-${process.pid}</x-dc>`;
+    await writeFile(file, approved);
     const n = (await catchUpHistory(history, root, false))!.n;
     await writeFile(file, '<x-dc>changed later</x-dc>');
     await catchUpHistory(history, root, false);
@@ -605,8 +607,11 @@ describe('type server', () => {
     }
 
     if (!findChrome()) return; // no browser here: the rest needs one
-    const copies = async (): Promise<string[]> => (await readdir(tmpdir())).filter((name) => name.startsWith('open-artifacts-version-'));
-    const before = await copies();
+    const copies = async (): Promise<string[]> => {
+      const names = (await readdir(tmpdir())).filter((name) => name.startsWith('open-artifacts-version-'));
+      const ours = await Promise.all(names.map((name) => readFile(join(tmpdir(), name, 'project', 'A.dc.html'), 'utf8').then((text) => text === approved, () => false)));
+      return names.filter((_, i) => ours[i]);
+    };
     const res = await call({ at: n, width: 800, height: 600 });
     const shot = (await res.json()) as { image: string; version: number; note: string };
     assert.equal(res.status, 200, JSON.stringify(shot));
@@ -614,7 +619,7 @@ describe('type server', () => {
     assert.match(shot.note, new RegExp(`as version ${n} left it`));
     assert.deepEqual([...(await readFile(shot.image)).subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], 'a PNG');
     assert.equal(await readFile(file, 'utf8'), '<x-dc>changed later</x-dc>', 'the folder is as it was');
-    assert.deepEqual((await copies()).filter((name) => !before.includes(name)), [], 'the copy is gone once the picture is taken');
+    assert.deepEqual(await copies(), [], 'the copy is gone once the picture is taken');
   });
 
   it('sandboxes raw artifact HTML', async () => {

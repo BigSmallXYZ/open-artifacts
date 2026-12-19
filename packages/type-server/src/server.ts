@@ -1467,7 +1467,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     const held = copy.frozen!;
     held.until = Math.max(held.until, until);
     if (held.timer) clearTimeout(held.timer);
-    held.timer = setTimeout(() => closeFrozen(copy), Math.max(0, held.until - Date.now()) + FROZEN_GRACE_MS);
+    held.timer = setTimeout(() => void closeFrozen(copy), Math.max(0, held.until - Date.now()) + FROZEN_GRACE_MS);
     held.timer.unref?.();
   };
 
@@ -1511,14 +1511,14 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     return pending;
   };
 
-  /** Closes a copy for snapshot pages and removes its folder. */
-  const closeFrozen = (copy: OpenArtifacts): void => {
+  /** Closes a copy for snapshot pages; resolves once its folder is removed. */
+  const closeFrozen = (copy: OpenArtifacts): Promise<void> => {
     const held = copy.frozen;
-    if (!held || frozen.get(held.key) !== copy) return;
+    if (!held || frozen.get(held.key) !== copy) return Promise.resolve();
     if (held.timer) clearTimeout(held.timer);
     release(copy);
     frozen.delete(held.key);
-    void rm(copy.root, { recursive: true, force: true }).catch(() => undefined);
+    return rm(copy.root, { recursive: true, force: true }).catch(() => undefined);
   };
 
   /* ---------------------------------------------------------------------- */
@@ -2279,7 +2279,8 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     try {
       png = await withSnapshotPage(shown, (target) => snapshotPage(chrome, { ...target, width, height }));
     } finally {
-      if (shown !== artifact) closeFrozen(shown);
+      // Gone before the answer: the agent never finds the copy left in the temporary folder.
+      if (shown !== artifact) await closeFrozen(shown);
     }
     const files = new WorkspaceDirectory(root);
     const dir = files.resolve('_agent/snapshots');
@@ -3215,7 +3216,7 @@ export function createTypeServer(options: TypeServerOptions): TypeServer {
     async stop() {
       if (idleTimer) clearInterval(idleTimer);
       for (const id of [...byId.keys()]) close(id);
-      for (const copy of [...frozen.values()]) closeFrozen(copy);
+      await Promise.all([...frozen.values()].map(closeFrozen));
       sharing.close();
       await ownConnectors?.close();
       const closed = new Promise<void>((done) => server.close(() => done()));
