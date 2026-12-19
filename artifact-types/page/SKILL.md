@@ -153,11 +153,7 @@ What each capability does here, and what does not work on this computer, is in
 
 - **Work here:** `db`, `artifact`, `assets`, `downloads`, `comments`, `user`, `room`, `permissions`, `network`,
   `sample` and `mcp`.
-- **Another artifact in the page.** When the person wants one of their artifacts (a dashboard, a doc, a deck, another
-  page), or one part of one, shown in the page, embed it with `embed`, which needs no declaration:
-  `(await window.openArtifacts.use('embed'))?.render?.(element, { slug: 'art_…#part' })`. Never rebuild it and never
-  write an `iframe` for it. Read `embed` in `artifact-type/reference/capabilities.md` first (height, view-only, what
-  the element holds where embeds do not run, as on a site).
+- **Another artifact in the page:** embed it (`embed`, undeclared); never redraw it or write an `iframe`.
 - **Comments.** Every page can be commented on, with or without a declaration: in comment mode the viewer clicks a
   target, or reaches page text with Tab and presses Enter. Keep ordinary page content accessible. Declare `comments`
   only when the page itself calls the comments API: its own comment buttons, sending to the agent from the page, or
