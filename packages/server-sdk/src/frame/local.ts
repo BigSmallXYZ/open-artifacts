@@ -29,7 +29,7 @@ import { readDeclaration, type Declaration } from './declaration.ts';
 import { FRAME_MCP_ROUTES, FRAME_SAMPLE_ROUTES } from '@openartifactsai/protocol';
 import type { FrameMcpService } from './mcp-relay.ts';
 import type { TypeApi } from '../daemon.ts';
-import type { FrameEnv, FrameFile, FrameReply, FrameRequest, FrameSampleService, FrameSampleStream, FrameTypeSource, FrameViewer } from './env.ts';
+import type { FrameEmbeds, FrameEnv, FrameFile, FrameReply, FrameRequest, FrameSampleService, FrameSampleStream, FrameTypeSource, FrameViewer } from './env.ts';
 import { FrameError, LINK_GUARD, staysInside } from './files.ts';
 import type { FrameEvent, FrameSession } from './wire.ts';
 
@@ -105,9 +105,13 @@ export function isSnapshotViewer(viewer: FrameViewer): boolean {
   return snapshotViewers.has(viewer);
 }
 
-/** The error a snapshot's viewer gets for `cap.method`: the one the contract gives a viewer who may not. */
+/**
+ * The error a snapshot's viewer gets for `cap.method`: the one the contract gives a viewer who may not, and `snapshot`
+ * for `embed` (its inner shell answers that itself before asking).
+ */
 function snapshotRefusal(cap: string): FrameError {
   if (cap === 'db') return new FrameError('invalid_argument', SNAPSHOT_REFUSED);
+  if (cap === 'embed') return new FrameError('snapshot', SNAPSHOT_REFUSED);
   if (cap === 'artifact' || cap === 'assets') return new FrameError('not_writer', SNAPSHOT_REFUSED);
   if (cap === 'comments') return new FrameError('forbidden', SNAPSHOT_REFUSED);
   return new FrameError('not_permitted', SNAPSHOT_REFUSED);
@@ -299,6 +303,20 @@ function daemonSample(daemon: TypeApi | null | undefined): FrameSampleService | 
   };
 }
 
+/**
+ * `embed`'s lookups through the daemon's Type API (`artifact.info`, asked as artifact `id`), when there is a daemon to
+ * ask: an answer without an id (a daemon from before embeds) names nothing.
+ */
+function daemonEmbeds(daemon: TypeApi | null | undefined, id: string): FrameEmbeds | undefined {
+  if (!daemon?.available) return undefined;
+  return {
+    resolve: async (link) => {
+      const found = (await daemon.artifactInfo(id, [link])).artifacts?.[link];
+      return found && typeof found.id === 'string' && found.id ? { id: found.id, type: found.type, title: found.title } : null;
+    },
+  };
+}
+
 /** frame-host's environment: this computer, its owner, the type folder, the client folder, `fs.watch`. */
 export function localFrameEnv(root: string, ctx: SiteContext, options: LocalFrameOptions, type: FrameTypeSource = localTypeSource(options.typeDir)): FrameEnv {
   if (!ctx.contentOrigin) throw new FrameError('no_content_origin', 'frame-host needs serve({contentHosts: true}) and an art_ artifact id.', 500);
@@ -402,6 +420,7 @@ export function localFrameEnv(root: string, ctx: SiteContext, options: LocalFram
     daemon: ctx.daemon,
     sample: daemonSample(ctx.daemon),
     mcp: daemonMcp(ctx.daemon),
+    embeds: daemonEmbeds(ctx.daemon, ctx.id),
     agentHook: ctx.agentHook,
     ...(ctx.agentName !== undefined ? { agentName: ctx.agentName } : {}),
     ...(ctx.agentWakesIdle !== undefined ? { agentWakesIdle: ctx.agentWakesIdle } : {}),
@@ -513,6 +532,16 @@ export class FrameSite extends FrameCore implements Site {
   claims(pathname: string): boolean {
     const m = SNAPSHOT_PATH.exec(pathname);
     return !!m && this.visits.has(m[1]!);
+  }
+
+  /**
+   * A snapshot visit's viewer stays one when its inner shell asks view-only (`card=read`), for which the core answers
+   * with a copy of it ({@link FrameCore.viewerOf}).
+   */
+  override viewerOf(req: FrameRequest): FrameViewer {
+    const viewer = super.viewerOf(req);
+    if (req.peer && snapshotRequests.has(req.peer)) snapshotViewers.add(viewer);
+    return viewer;
   }
 
   /** The visit's own session: no comments UI or agent in the inner shell, and `snapshot` (it waits for no one). */

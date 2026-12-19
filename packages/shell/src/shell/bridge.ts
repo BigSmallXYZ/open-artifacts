@@ -31,7 +31,10 @@
  *   opened as a top-level view (`?oa_view=<ticket>`, no parent) speaks the
  *   same protocol through the daemon instead (`view-channel.ts`);
  * - **portal**, one way: a site's artifact tells the listed portal that frames it which artifact it shows
- *   (`shell_hello`, to that origin only), and hears nothing from it.
+ *   (`shell_hello`, to that origin only), and hears nothing from it;
+ * - **embed**, with a page artifact that shows this Shell inside one of its elements (`open_artifacts_embed=1`, framed,
+ *   no view ticket): its `embed_input` goes on to the page frame, and the page frame's `embed_size` and `embed_emit`
+ *   back to its origin (`embed-relay.ts`). The page's offer of a board port goes nowhere then.
  *
  * The page and the host may be older than the rename (a type server on an older SDK, a host page on an older
  * `harness-kit`): what goes to them carries the envelope under both keys, and what comes with `openArtifact` only is
@@ -67,6 +70,7 @@ import { t } from '../lib/i18n.ts';
 import { portalTargets } from '../lib/portal.ts';
 import { call as brokerCall, setSavedFileListener, want as brokerWant, type PagePost } from './broker.ts';
 import { browserClipboard, createClipboardRelay } from './clipboard.ts';
+import { createEmbedRelay, embedChannelOpen, type EmbedRelay } from './embed-relay.ts';
 import {
   FRAME_READY_FALLBACK_MS, RENAME_TIMEOUT_MS, actionOf, browserAddress, exportRequestId, frameDeniedReason,
   hostOf, hostVerdict, inlineView, normalizeReport, readyOnLoad, renameAnswer, sheetPageFragment, showsComments,
@@ -130,6 +134,8 @@ export const embedded = window.parent !== window;
  * frame is then no host: it is neither greeted nor heard.
  */
 let viaView = false;
+/** The embed channel, while it is open (`embed-relay.ts`). */
+let embedRelay: EmbedRelay | null = null;
 
 function clearReadyTimers(): void {
   clearTimeout(readyTimer);
@@ -188,6 +194,8 @@ export function frameLoaded(): void {
   clipboard?.clear();
   helloOnFirstReport = true;
   sendChromeHello();
+  // An embedded artifact's new document gets the input the embedding page gave.
+  embedRelay?.pageLoaded();
   if (hasReport) return;
   const showUnreportedPage = (): void => {
     store.setReport({});
@@ -572,6 +580,11 @@ function onPageMessage(message: PageToShell, event: MessageEvent): void {
       // A site's page: its inner shell hands this window the call, which only it can make with the viewer's key.
       onSampleCall(message, toPage);
       break;
+    case 'embed_size':
+    case 'embed_emit':
+      // An embedded page's height and messages, for the page that embeds it (nothing outside an embed).
+      embedRelay?.fromPage(message);
+      break;
     case 'chrome_exports': {
       const done = exportsWaiting.get(message.id);
       exportsWaiting.delete(message.id);
@@ -601,7 +614,8 @@ function relayBoardPort(event: MessageEvent): boolean {
   const portals = boot?.cloud?.portals;
   const parent = location.ancestorOrigins?.[0];
   const byPortal = portals !== undefined && portals.length > 0 && (parent === undefined || portals.includes(parent));
-  if (!embedded || viaView || !barHidden || (card !== 'read' && card !== 'edit') || byPortal) {
+  // Nor a page artifact that embeds this Shell: it is no board.
+  if (!embedded || viaView || !barHidden || (card !== 'read' && card !== 'edit') || byPortal || embedRelay) {
     port.close();
     return true;
   }
@@ -620,6 +634,10 @@ function onMessage(event: MessageEvent): void {
   }
   // A trusted portal can display a site artifact and hears which one (`tellPortal`). It is never a host adapter.
   if (event.source !== window.parent || !embedded || viaView || useShell.getState().boot?.cloud) return;
+  if (message.openArtifacts === 'embed_input') {
+    embedRelay?.input(message, event.origin);
+    return;
+  }
   if (message.openArtifacts === 'goto') {
     const host = useShell.getState().host;
     if (!host || host.via !== 'frame' || event.origin !== host.origin) return;
@@ -717,6 +735,13 @@ export function startBridge(): () => void {
   // daemon. A local Shell without a view channel greets its parent when framed. Site artifacts use neither channel.
   const stopView = boot && hello ? startViewChannel(boot.id, { onCommand: onViewCommand, onOpen: () => viewSend(hello) }) : null;
   viaView = stopView !== null;
+  // Open before the hello goes: the embedding page answers it with its input.
+  embedRelay = embedChannelOpen(location.href, embedded, viaView, !!boot?.cloud)
+    ? createEmbedRelay({
+        toParent: (message, origin) => window.parent.postMessage(withLegacyEnvelope(message), origin),
+        toPage,
+      })
+    : null;
   if (embedded && hello && !viaView) window.parent.postMessage(withLegacyEnvelope(hello), '*');
   const stopPortal = tellPortal();
   // Exports the page's server saved: the declared host hears where.
@@ -734,6 +759,7 @@ export function startBridge(): () => void {
     stopPortal();
     stopView?.();
     viaView = false;
+    embedRelay = null;
     setSavedFileListener(null);
     window.removeEventListener('hashchange', followPage);
     window.removeEventListener('message', onMessage);

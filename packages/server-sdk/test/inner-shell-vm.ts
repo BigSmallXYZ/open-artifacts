@@ -1,0 +1,228 @@
+/**
+ * The inner shell (client/shell.ts) in a vm with a stand-in DOM, a fake frame-host (`routes`), the page's window and,
+ * when asked, a loopback outer Shell: what it sends each of them, and what it fetched.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { join } from 'node:path';
+import vm from 'node:vm';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export type Any = any;
+
+const SHELL_SRC = stripTypeScriptTypes(readFileSync(join(import.meta.dirname, '..', 'src', 'frame', 'client', 'shell.ts'), 'utf8'));
+export const HERE = 'http://127.0.0.1:4100';
+export const CONTENT = 'http://art-x.frame.localhost:4100';
+export const OUTER = 'http://127.0.0.1:4200';
+
+/** A stand-in for any DOM object: every property is another stand-in (or what was set), every call returns one. */
+function stub(name = 'stub'): Any {
+  const bag: Record<string | symbol, unknown> = {};
+  const target = function () {} as Any;
+  return new Proxy(target, {
+    get(_, key) {
+      if (key in bag) return bag[key];
+      if (key === Symbol.toPrimitive) return () => '';
+      if (key === 'then') return undefined;
+      if (key === 'toString') return () => name;
+      return (bag[key] = stub(`${name}.${String(key)}`));
+    },
+    set(_, key, value) {
+      bag[key] = value;
+      return true;
+    },
+    deleteProperty(_, key) {
+      delete bag[key];
+      return true;
+    },
+    has: () => true,
+    apply: () => stub(`${name}()`),
+  });
+}
+
+/** An element the shell makes, with its listeners. */
+function element(tag: string): Any {
+  const on = new Map<string, (() => void)[]>();
+  const el = stub(tag);
+  el.tagName = tag.toUpperCase();
+  el.addEventListener = (type: string, fn: () => void) => void (on.get(type) ?? on.set(type, []).get(type)!).push(fn);
+  el.fire = (type: string) => on.get(type)?.forEach((fn) => fn());
+  el.setAttribute = () => undefined;
+  el.removed = false;
+  el.remove = () => void (el.removed = true);
+  return el;
+}
+
+export interface Fetched {
+  url: string;
+  init?: RequestInit;
+}
+
+export interface Shell {
+  /** What the shell sent the page, and the outer Shell. */
+  toPage: Any[];
+  toOuter: Any[];
+  fetched: Fetched[];
+  /** The addresses of the event streams the shell opened. */
+  sockets: string[];
+  /** The page says something to the shell. */
+  page(data: Record<string, unknown>): void;
+  /** The outer Shell says something. */
+  outer(data: Record<string, unknown>): void;
+  /** The link the shell shows, if any. */
+  link(): Any | null;
+  /** The answers to page call `id`, as plain data. */
+  repliesTo(id: string): Any[];
+}
+
+/** Answers of the fake frame-host, by path; a function gets the request. */
+export type Route = (url: URL, init?: RequestInit) => Response | Promise<Response>;
+
+export const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+export async function turns(n = 8): Promise<void> {
+  for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
+}
+
+export interface InnerShellOptions {
+  /** Framed by a loopback Shell (`open_artifacts_shell` names it). */
+  outer?: boolean;
+  /** More parameters of the shell's own address. */
+  query?: Record<string, string>;
+  /** Fields of the session frame-host answers, over the default one (which grants `sample`). */
+  session?: Record<string, unknown>;
+}
+
+/** The inner shell in a vm, its page loaded. */
+export async function innerShell(routes: Record<string, Route>, opts: InnerShellOptions = {}): Promise<Shell> {
+  const toPage: Any[] = [];
+  const toOuter: Any[] = [];
+  const fetched: Fetched[] = [];
+  const sockets: string[] = [];
+  const listeners = new Map<string, ((event: unknown) => void)[]>();
+  const pageWin = { postMessage: (m: unknown, origin: string) => void (origin === CONTENT && toPage.push(JSON.parse(JSON.stringify(m)))) };
+  const outerWin = { postMessage: (m: unknown) => void toOuter.push(JSON.parse(JSON.stringify(m))) };
+  const made: Any[] = [];
+  const byId = new Map<string, Any>();
+  const query = new URLSearchParams(opts.query);
+  if (opts.outer) query.set('open_artifacts_shell', OUTER);
+  const search = query.toString();
+  const location = new URL(`${HERE}/f/art_x/${search ? `?${search}` : ''}`);
+  const document = stub('document');
+  Object.assign(document, {
+    readyState: 'complete',
+    visibilityState: 'visible',
+    title: '',
+    activeElement: null,
+    documentElement: Object.assign(stub('html'), { dataset: {} }),
+    body: Object.assign(stub('body'), { append: () => undefined }),
+    addEventListener: () => undefined,
+    // A removed element is not in the document any more.
+    getElementById: (id: string) => (byId.get(id)?.removed === false ? byId.get(id) : id === 'sampleAsk' ? null : byId.set(id, element(id)).get(id)),
+    createElement: (tag: string) => {
+      const el = element(tag);
+      if (tag === 'iframe') el.contentWindow = pageWin;
+      made.push(el);
+      return el;
+    },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  });
+  // The link goes in the body: found by its id from then on.
+  document.body.append = (el: Any) => {
+    if (el?.id) byId.set(el.id, el);
+  };
+  const fetch = async (input: string, init?: RequestInit): Promise<Response> => {
+    const url = new URL(input);
+    fetched.push({ url: url.pathname + url.search, init });
+    const route = routes[url.pathname.replace(/^\/f\/art_x\/api\/frame\//, '')];
+    if (!route) return json({ error: { code: 'not_found', message: url.pathname } }, 404);
+    return route(url, init);
+  };
+  class FakeSocket {
+    onmessage: unknown = null;
+    onopen: unknown = null;
+    onclose: unknown = null;
+    onerror: unknown = null;
+    constructor(url: string) {
+      sockets.push(url);
+    }
+    close(): void {}
+    send(): void {}
+  }
+  const win: Record<string, unknown> = {
+    location,
+    document,
+    history: { replaceState: () => undefined, state: null },
+    navigator: { language: 'en' },
+    crypto: globalThis.crypto,
+    fetch,
+    WebSocket: FakeSocket,
+    matchMedia: () => ({ matches: false, addEventListener: () => undefined }),
+    addEventListener: (type: string, fn: (event: unknown) => void) => void (listeners.get(type) ?? listeners.set(type, []).get(type)!).push(fn),
+    removeEventListener: () => undefined,
+    // Unref'd: the shell's long timers (its ready deadline, a question's ten minutes) do not hold the test run.
+    setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args).unref(),
+    clearTimeout: (t: ReturnType<typeof setTimeout>) => clearTimeout(t),
+    setInterval: () => 0,
+    clearInterval: () => undefined,
+    requestAnimationFrame: () => 0,
+    URL,
+    URLSearchParams,
+    TextEncoder,
+    TextDecoder,
+    AbortController,
+    Response,
+    console: { log: () => undefined, info: () => undefined, debug: () => undefined, warn: () => undefined, error: () => undefined },
+    queueMicrotask,
+    structuredClone,
+    getComputedStyle: () => stub('style'),
+    innerWidth: 1280,
+    innerHeight: 800,
+  };
+  win.window = win;
+  win.self = win;
+  win.top = win;
+  win.parent = opts.outer ? outerWin : win;
+  const session = {
+    id: 'art_x',
+    title: 'Notes',
+    key: null,
+    ver: 'v1',
+    contract: '0.2.92',
+    contentOrigin: CONTENT,
+    shellOrigin: HERE,
+    brokerGen: 3,
+    grants: ['sample'],
+    stubs: {},
+    configs: { sample: {} },
+    capabilities: { sample: true },
+    flags: {},
+    readyTimeoutS: 60,
+    me: { id: 'u', name: 'Me', avatarUrl: null, color: '#000' },
+    comments: { available: false, count: 0 },
+    agent: { available: false, name: null },
+    ...opts.session,
+  };
+  routes.session ??= () => json(session);
+  vm.runInContext(SHELL_SRC, vm.createContext(win));
+  await turns();
+  const frame = made.find((el) => el.tagName === 'IFRAME');
+  assert.ok(frame, 'the shell mounted the page');
+  frame.fire('load');
+  const emit = (data: unknown, source: unknown, origin: string): void => listeners.get('message')?.forEach((fn) => fn({ data, source, origin }));
+  return {
+    toPage,
+    toOuter,
+    fetched,
+    sockets,
+    page: (data) => emit(data, pageWin, CONTENT),
+    outer: (data) => emit(data, outerWin, OUTER),
+    link: () => {
+      const el = byId.get('sampleAsk');
+      return el && !el.removed ? el : null;
+    },
+    repliesTo: (id) => toPage.filter((m) => m && m.id === id),
+  };
+}

@@ -134,6 +134,18 @@ describe('shell model', () => {
     assert.equal(new URL(pageAddress({ ...boot, type: 'slides' }, address + '#element=e12')!).hash, '');
   });
 
+  it('tells an embedded page it is embedded, only when the framed Shell is an embed', () => {
+    const boot = { id: 'art_b', page: 'http://127.0.0.1:4801/f/art_b/', type: 'page' };
+    const address = 'http://127.0.0.1:4801/a/art_b?toolbar=0&ask=0&open_artifacts_embed=1&open_artifacts_card=read#totals';
+    const page = new URL(pageAddress(boot, address, true)!);
+    assert.equal(page.searchParams.get('open_artifacts_embed'), '1');
+    assert.equal(page.searchParams.get('open_artifacts_card'), 'read');
+    assert.equal(page.hash, '#totals');
+    assert.equal(new URL(pageAddress(boot, address, false)!).searchParams.has('open_artifacts_embed'), false, 'not framed: no embed');
+    assert.equal(new URL(pageAddress(boot, address.replace('embed=1', 'embed=yes'), true)!).searchParams.has('open_artifacts_embed'), false, 'only 1');
+    assert.equal(new URL(pageAddress({ ...boot, type: 'data' }, address, true)!).searchParams.get('open_artifacts_embed'), '1', 'every type, as the card');
+  });
+
   it('hands a design its page or a readable place link, and nothing else', () => {
     const boot = { id: 'canvas', page: 'http://localhost:8000/', type: 'design' };
     const address = 'http://localhost:8100/a/canvas';

@@ -1,8 +1,8 @@
 /**
  * Which artifact a link written on another artifact names, for link cards that show the title and type of what they
- * open. A link names an artifact by any address an agent or a person is given for it: its `open-artifacts://artifact/`
- * address, its page on this computer (`http://localhost:<port>/a/<id>`, whatever the port is now), its address on a
- * remote host, or its folder.
+ * open, and for a page's `embed`, which shows it by its id. A link names an artifact by any address an agent or a
+ * person is given for it: its `open-artifacts://artifact/` address, its page on this computer
+ * (`http://localhost:<port>/a/<id>`, whatever the port is now), its address on a remote host, or its folder.
  */
 
 import { isAbsolute, resolve } from 'node:path';
@@ -54,12 +54,12 @@ export function linkedRecord<R extends LinkableRecord>(link: string, records: re
   return null;
 }
 
-/** The title and type of each link's artifact, by the link exactly as given; links that name none are left out. */
+/** The id, title and type of each link's artifact, by the link exactly as given; links that name none are left out. */
 export function linkedArtifacts(links: readonly string[], records: readonly LinkableRecord[]): Record<string, LinkedArtifactInfo> {
   const out: Record<string, LinkedArtifactInfo> = {};
   for (const link of links) {
     const record = linkedRecord(link, records);
-    if (record) out[link] = { title: record.title, type: record.type };
+    if (record) out[link] = { id: record.id, title: record.title, type: record.type };
   }
   return out;
 }

@@ -20,6 +20,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
+  ARTIFACT_ID,
   FRAME_BACKED_CAPABILITIES,
   FRAME_MCP_ROUTES,
   FRAME_SAMPLE_ROUTES,
@@ -27,6 +28,7 @@ import {
   FRAME_STUBBED_CAPABILITIES,
   LEGACY_CAPABILITY_IMPORT_PREFIX,
   adoptLegacyManifest,
+  artifactUrl,
   RESTRICTED_FRAME_SANDBOX,
   declaredCapabilities,
   readCommentPlace,
@@ -61,7 +63,10 @@ import {
 /** The Frame Runtime contract reported to pages. */
 export const CONTRACT = '0.2.92';
 
-/** Capabilities with a local backend; a declared one is granted. `artifact` (self) and `permissions` always are. */
+/**
+ * Capabilities with a local backend; a declared one is granted. `artifact` (self) and `permissions` always are, and
+ * `embed` to every page where the environment looks artifacts up ({@link FrameEnv.embeds}), declared or not.
+ */
 const BACKED = new Set(FRAME_BACKED_CAPABILITIES);
 /** Declared capabilities that answer, but only with an error code: nothing here can serve them. */
 const STUBBED: Readonly<Record<string, string>> = FRAME_STUBBED_CAPABILITIES;
@@ -74,6 +79,10 @@ const UPLOAD_MAX = 21 * 1024 * 1024;
 const WATCH_DEBOUNCE_MS = 300;
 /** An inner shell's client id (its event stream, its room sender). */
 const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
+/** The longest link `embed.resolve` takes. */
+const EMBED_LINK_MAX = 4096;
+/** The place in an embedded artifact an `embed` link may name after its address (`#totals`). */
+const EMBED_PART = /^#[^\s#]{1,512}$/;
 /** `user.search` answers at most this many people. */
 const SEARCH_MAX = 8;
 
@@ -210,7 +219,10 @@ export class FrameCore {
   declaration: Declaration;
   title: string;
   ver: string;
-  /** What the declaration grants (each viewer gets those of these its level allows: {@link grantsFor}). */
+  /**
+   * What the declaration grants, and `embed` on a page where the environment looks artifacts up (each viewer gets those
+   * of these its level allows: {@link grantsFor}).
+   */
   grants: string[] = [];
   stubs: Record<string, string> = {};
   /** The declaration's db rules, compiled. */
@@ -291,7 +303,8 @@ export class FrameCore {
     const caps = declaration.capabilities ?? {};
     // `sample` is backed only where the environment serves it; elsewhere it answers as it did before it was.
     const served = (c: string): boolean => BACKED.has(c) && (c !== 'sample' || !!this.env.sample || this.env.sampleBy === 'shell') && (c !== 'mcp' || mcpServed(this.env.mcp, caps));
-    this.grants = [...new Set([...Object.keys(caps).filter(served), 'artifact', 'permissions'])];
+    const embeds = this.pageMode && this.env.embeds ? ['embed'] : [];
+    this.grants = [...new Set([...Object.keys(caps).filter(served), 'artifact', 'permissions', ...embeds])];
     this.stubs = Object.fromEntries(
       Object.keys(caps).flatMap((c) => (STUBBED[c] ? [[c, STUBBED[c]]] : c === 'sample' && !served(c) ? [[c, SAMPLE_UNSERVED]] : c === 'mcp' && !served(c) ? [[c, MCP_UNSERVED]] : [])),
     );
@@ -387,9 +400,15 @@ export class FrameCore {
     this.env.log?.(line);
   }
 
-  /** The viewer of a request. */
+  /**
+   * The viewer of a request. An inner shell shown view-only (`open_artifacts_card=read`: an embed that is not to be
+   * edited) asks with `card=read` on every request: its viewer is then at most `view` and may not comment, whoever it
+   * is; nothing else of it changes.
+   */
   viewerOf(req: FrameRequest): FrameViewer {
-    return this.env.viewer(req);
+    const viewer = this.env.viewer(req);
+    if (new URL(req.url || '/', 'http://local').searchParams.get('card') !== 'read') return viewer;
+    return { ...viewer, level: 'view', canComment: false };
   }
 
   close(): void {
@@ -1262,9 +1281,35 @@ export class FrameCore {
       }
       case 'room.canSendToAgentSession':
         return FrameCore.reachesAgent(viewer) && this.canSendSession();
+      case 'embed.resolve':
+        return this.resolveEmbed(a);
       default:
         throw new FrameError('invalid_request', `${cap}.${method} is not supported here.`);
     }
+  }
+
+  /**
+   * `embed.resolve({link})`: the artifact a page's link names, for the inner shell to show it in the page. The link is
+   * any address of it (or its bare id), with an optional place in it after `#` (`part`, handed back as given). The
+   * errors: `invalid_argument` (no link, or a part that is not one), `unsupported` (nothing here looks artifacts up),
+   * `not_found` (it names none) and `self` (it names this artifact).
+   */
+  private async resolveEmbed(a: Args): Promise<{ id: string; type: string; title: string; part: string }> {
+    const link = a.link;
+    if (typeof link !== 'string' || !link.length || link.length > EMBED_LINK_MAX) {
+      throw new FrameError('invalid_argument', `embed: a link of 1 to ${EMBED_LINK_MAX} characters.`);
+    }
+    const hash = link.indexOf('#');
+    const part = hash < 0 ? '' : link.slice(hash);
+    if (part && !EMBED_PART.test(part)) throw new FrameError('invalid_argument', 'embed: the part after # is 1 to 512 characters, with no space and no other #.');
+    const address = (hash < 0 ? link : link.slice(0, hash)).trim();
+    if (!address) throw new FrameError('invalid_argument', 'embed: the link has no address.');
+    const embeds = this.env.embeds;
+    if (!embeds) throw new FrameError('unsupported', 'Artifacts are not embedded here.');
+    const found = await embeds.resolve(ARTIFACT_ID.test(address) ? artifactUrl(address) : address);
+    if (!found) throw new FrameError('not_found', 'The link names no artifact here.');
+    if (found.id === this.id) throw new FrameError('self', 'A page does not embed itself.');
+    return { id: found.id, type: found.type, title: found.title, part };
   }
 
   /** The page's publish: its wire form (`{text}` | `{b64}` | null | `{delete:true}`, each with an optional ifMatch). */

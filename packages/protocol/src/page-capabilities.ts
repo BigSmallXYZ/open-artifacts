@@ -11,6 +11,12 @@
  */
 export const FRAME_BACKED_CAPABILITIES: readonly string[] = Object.freeze(['db', 'artifact', 'assets', 'downloads', 'comments', 'user', 'room', 'permissions', 'network', 'sample', 'mcp']);
 
+/**
+ * Capabilities every page has on this computer without declaring them: `embed`, which shows other artifacts live in
+ * the page. Declaring one changes nothing.
+ */
+export const FRAME_UNDECLARED_CAPABILITIES: readonly string[] = Object.freeze(['embed']);
+
 /** Declared capabilities that answer, but only with this error code: nothing on this computer can serve them. */
 export const FRAME_STUBBED_CAPABILITIES: Readonly<Record<string, string>> = Object.freeze({
   tts: 'capability_disabled',

@@ -1,6 +1,7 @@
 import type { FrameDatabase } from './page-db.ts';
 import type { FrameServices } from './page-services.ts';
 import type { FrameComments } from './page-comments.ts';
+import type { Json } from './page-values.ts';
 import type { SampleFunction } from '@openartifactsai/protocol/sample';
 
 /** Namespaces the page host can supply. Each viewer's grants determine availability. */
@@ -11,6 +12,81 @@ export interface PageCapabilities extends FrameServices {
   sample: SampleFunction;
   /** What the page keeps across a reload after its files change, and how it takes a change in place. */
   hot: PageHot;
+  /** Another artifact of this computer, live in one of the page's elements; and this page, when another shows it. */
+  embed: PageEmbed;
+}
+
+/**
+ * Where an embed is: `loading` until the artifact's Shell answers, then `live`. `blocked`: embeds run here, but not this
+ * one; `fallback`: embeds do not run in this view. In both the element's own children show.
+ */
+export type PageEmbedStatus = 'loading' | 'live' | 'blocked' | 'fallback';
+
+/**
+ * Why an embed is `blocked` or `fallback`. `blocked`: `not_found`, `self`, `nested` (this page is itself embedded),
+ * `too_many` (12 at once), `element`, `bad_call`, `timeout` (no answer within 20 seconds), `unsupported` (a call for
+ * another tool), or another error's code. `fallback`: `unsupported`, `snapshot`, or `removed` after `remove()`.
+ */
+export type PageEmbedReason =
+  | 'not_found' | 'self' | 'nested' | 'too_many' | 'element' | 'bad_call' | 'timeout' | 'unsupported' | 'snapshot' | 'removed'
+  | (string & {});
+
+/** What `onStatus` hears; `reason` only with `blocked` and `fallback`. */
+export interface PageEmbedState {
+  readonly status: PageEmbedStatus;
+  readonly reason?: PageEmbedReason;
+}
+
+/** What `render` shows: an artifact of this computer by its id or link, a `#part` included. */
+export interface PageEmbedArtifactCall {
+  slug: string;
+  /** `false`: view-only. Default `true`. */
+  editable?: boolean;
+  /** The embed's colour scheme; absent: the background behind the element, else the viewer's. */
+  theme?: 'light' | 'dark';
+  /** What the embedded page reads as `embed.input()`: JSON of at most 256 KB. */
+  input?: Json;
+}
+
+/** The same call in the tool-call form a page made elsewhere may use (`server` is not read). */
+export interface PageEmbedToolCall {
+  server?: string;
+  tool: 'render_artifact';
+  input: { slug: string; input?: Json };
+  editable?: boolean;
+  theme?: 'light' | 'dark';
+}
+
+export type PageEmbedCall = PageEmbedArtifactCall | PageEmbedToolCall;
+
+/** One element's embed, as `render` resolves it. */
+export interface PageEmbedView {
+  readonly status: PageEmbedStatus;
+  /** Why it is `blocked` or `fallback`; absent while `loading` or `live`. */
+  readonly reason: PageEmbedReason | undefined;
+  /** Takes a whole call, as `render` does: another artifact loads again, another theme or input is passed on. */
+  update(call: PageEmbedCall): Promise<void>;
+  /** Takes the embed away; the element's own children show again. */
+  remove(): void;
+  /** Hears each change of status; returns the function that stops it. */
+  onStatus(listener: (state: PageEmbedState) => void): () => void;
+  /** Hears what the embedded page emits (untrusted JSON); returns the function that stops it. */
+  onMessage(listener: (data: Json) => void): () => void;
+}
+
+export interface PageEmbed {
+  /** Shows the artifact inside `element`, in a closed shadow root; resolves once the artifact is looked up. */
+  render(element: Element, call: PageEmbedCall): Promise<PageEmbedView>;
+  /** Whether a page shows this one in an embed. */
+  readonly embedded: boolean;
+  /** The input the embedding page gave (untrusted), or null. */
+  input(): Json | null;
+  /** Hears each new input, the one this page started with included; returns the function that stops it. */
+  onInput(listener: (input: Json | null) => void): () => void;
+  /** Has the embedding element follow this page's height with an input too (it does without one). */
+  fit(on: boolean): void;
+  /** Sends JSON of at most 64 KB to the embedding page: true when sent, false when no page embeds this one. */
+  emit(data: Json): boolean;
 }
 
 /** How the state a view handed over came through: `ok`, or why there is none. */

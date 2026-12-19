@@ -214,14 +214,14 @@ describe('frame-host page mode', () => {
     assert.doesNotMatch(r.text, /error/i);
   });
 
-  it('grants come from the marker only; with nothing declared, only artifact and permissions', async () => {
+  it('grants come from the marker only; with nothing declared, only artifact, permissions and (with a daemon) embed', async () => {
     const caps = await session(WITH_CAPS);
     assert.equal(caps.key, 'page');
     for (const cap of ['artifact', 'permissions', 'db', 'assets']) assert.ok(caps.grants.includes(cap), cap);
     for (const cap of ['room', 'user', 'comments']) assert.ok(!caps.grants.includes(cap), `${cap} is not granted`);
     assert.equal(caps.stubs.mcp, 'server_not_connected');
     const bare = await session(BARE);
-    assert.deepEqual([...bare.grants].sort(), ['artifact', 'permissions']);
+    assert.deepEqual([...bare.grants].sort(), ['artifact', 'embed', 'permissions']);
     assert.equal((await capCall(BARE, 'db', 'get', { path: 'a/b' })).error.code, 'not_granted');
   });
 
@@ -256,7 +256,7 @@ describe('frame-host page mode', () => {
     assert.deepEqual(JSON.parse(readFileSync(join(bareRoot, 'db', 'votes', 'one.json'), 'utf8')), { n: 1 });
     // A session request also re-checks, in case a watcher missed the change.
     marker(bareRoot, {});
-    assert.deepEqual([...(await session(BARE)).grants].sort(), ['artifact', 'permissions']);
+    assert.deepEqual([...(await session(BARE)).grants].sort(), ['artifact', 'embed', 'permissions']);
   });
 
   it("artifact.publish(html) replaces the root index.html; a stale ver is a conflict and writes nothing", async () => {

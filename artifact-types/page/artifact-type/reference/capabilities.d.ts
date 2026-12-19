@@ -408,7 +408,61 @@ export interface Network {
   origins(): Promise<string[]>;
 }
 
+export type EmbedStatus = 'loading' | 'live' | 'blocked' | 'fallback';
+
+export type EmbedReason =
+  | 'not_found' | 'self' | 'nested' | 'too_many' | 'element' | 'bad_call' | 'timeout' | 'unsupported' | 'snapshot'
+  | 'removed';
+
+/** What `render` shows: an artifact of this computer by its id or link, `#part` included. */
+export interface EmbedCall {
+  slug: string;
+  /** `false`: view-only; saves, votes and forms are refused. */
+  editable?: boolean;
+  theme?: 'light' | 'dark';
+  /** Data for the embedded page (`embed.input()`), JSON. Its code reads it: nothing private. */
+  input?: Json;
+}
+
+/** The same call, in the tool-call form a page made elsewhere may use. */
+export interface EmbedToolCall {
+  server?: string;
+  tool: 'render_artifact';
+  input: { slug: string; input?: Json };
+  editable?: boolean;
+  theme?: 'light' | 'dark';
+}
+
+export interface EmbedView {
+  readonly status: EmbedStatus;
+  /** Why it is `blocked` or `fallback`; absent while `loading` or `live`. */
+  readonly reason: EmbedReason | undefined;
+  /** A whole call, as `render` takes. */
+  update(call: EmbedCall | EmbedToolCall): Promise<void>;
+  /** Takes the embed away; the element's own children show again. */
+  remove(): void;
+  onStatus(listener: (state: { status: EmbedStatus; reason?: EmbedReason }) => void): Unsubscribe;
+  /** What the embedded page emits: untrusted. */
+  onMessage(listener: (data: Json) => void): Unsubscribe;
+}
+
+export interface Embed {
+  /** Shows the artifact inside `element` (a div or a section). */
+  render(element: Element, call: EmbedCall | EmbedToolCall): Promise<EmbedView>;
+  /** Whether a page embeds this one now. */
+  readonly embedded: boolean;
+  /** The input the embedding page passed, or null. Untrusted. */
+  input(): Json | null;
+  onInput(listener: (input: Json | null) => void): Unsubscribe;
+  /** Has the embedding element follow this page's height with input too (it does without input). */
+  fit(on: boolean): void;
+  /** Sends JSON (at most 64 KB) to the embedding page; false when nothing embeds this one. */
+  emit(data: Json): boolean;
+}
+
 export interface Capabilities {
+  /** Never declared; null where embeds do not run (a site, a shared copy). */
+  embed: Embed;
   network: Network;
   db: Db;
   artifact: ArtifactSelf;

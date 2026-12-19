@@ -163,7 +163,7 @@ export class TypeApi {
     return this.call<TypeApiArtifact>(TYPE_API_ROUTES.artifact, { query: { id } });
   }
 
-  /** The title and type of the artifacts that `links` on artifact `id` point at; a link that names none is left out. */
+  /** The id, title and type of the artifacts that `links` on artifact `id` point at; a link that names none is left out. */
   artifactInfo(id: string, links: string[]): Promise<TypeApiArtifactInfo> {
     return this.call<TypeApiArtifactInfo>(TYPE_API_ROUTES.artifactInfo, { body: { id, links } });
   }

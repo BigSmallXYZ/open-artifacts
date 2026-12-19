@@ -335,8 +335,8 @@ export const TYPE_API_ROUTES = {
   /** `GET ?id=&view=` → `FrameMcpState`. */
   mcpPageState: 'mcp.page.state',
   /**
-   * `POST` `TypeApiArtifactInfoRequest` → `TypeApiArtifactInfo`: the title and type of the artifacts that links on the
-   * asking artifact point at (link cards show them).
+   * `POST` `TypeApiArtifactInfoRequest` → `TypeApiArtifactInfo`: the id, title and type of the artifacts that links on
+   * the asking artifact point at (link cards show them; a page's `embed` opens them).
    */
   artifactInfo: 'artifact.info',
   /**
@@ -357,6 +357,8 @@ export interface TypeApiArtifactInfoRequest {
 
 /** What is known of a linked artifact. */
 export interface LinkedArtifactInfo {
+  /** Its id (`art_…`), what a page's `embed` opens it by. Absent in an answer from a daemon from before embeds. */
+  id?: string;
   title: string;
   /** Its type's id (`slides`, `docs`, …). */
   type: string;

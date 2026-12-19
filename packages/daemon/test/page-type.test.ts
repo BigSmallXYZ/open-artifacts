@@ -111,6 +111,8 @@ test('capabilities are refused for another type and for a bad shape', async () =
   assert.throws(() => capabilitiesOf({ db: true }, { id: 'slides', openArtifacts: {} } as never), /page artifacts only/);
   assert.deepEqual(capabilitiesOf({ db: true, comments: false }, { id: 'page', openArtifacts: { style: 'page' } } as never), { db: true, comments: false });
   assert.deepEqual(capabilityNotes({ db: true, comments: false, tts: true }), ['tts: declared, but on this computer it answers only with an error (tts: capability_disabled); the page should handle that.']);
+  // Every page has `embed` without declaring it: a declared one is no unknown capability.
+  assert.deepEqual(capabilityNotes({ embed: true }), ['embed: needs no declaration; every page has it on this computer.']);
 });
 
 test("the page's <title> becomes the artifact's title when the agent writes index.html", async () => {

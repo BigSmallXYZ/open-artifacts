@@ -58,8 +58,25 @@ type Any = any;
   let outer: Window | null = outerOrigin && window.parent !== window ? window.parent : null;
   const outerPending = !outer && !!askedOuter && window.parent !== window;
   const outerEarly: unknown[] = [];
+  /** A Shell of this computer frames this one: the Shell an embed's frame loads another artifact from. */
+  const loopbackOuter = (): boolean => !!outer && !!outerOrigin && LOCAL_ORIGIN.test(outerOrigin);
+  /**
+   * Another page artifact shows this one inside one of its elements (`open_artifacts_embed=1`, passed on by a Shell of
+   * this computer): the page hears the input it is given, and its height and messages go up to the page that embeds it.
+   */
+  const embedded = params.get('open_artifacts_embed') === '1' && loopbackOuter();
+  /**
+   * The Shell shows the artifact view-only (`open_artifacts_card=read`: a card, or an embed that may not edit): every
+   * request to frame-host says so (`card=read`), and the viewer gets no more than viewing there.
+   */
+  const cardRead = params.get('open_artifacts_card') === 'read';
   const client = randomId(16);
-  const api = (name: string): string => new URL(`api/frame/${name}`, location.href).href;
+  const api = (name: string): string => {
+    const url = new URL(`api/frame/${name}`, location.href);
+    // Set on the query as it is, so what the name encoded stays encoded.
+    if (cardRead) url.search = url.search ? `${url.search}&card=read` : '?card=read';
+    return url.href;
+  };
   const CHROME_PROTOCOL = 1;
   const STALE_MESSAGE = 'not run: the artifact was updated';
   const UNDECLARED_MESSAGE = 'the version this view runs does not declare it';
@@ -79,6 +96,10 @@ type Any = any;
   const BLOCKED_NOTICE_MS = 5000;
   /** Alt+C turns comment mode on and off; the page passes it up while it has focus (outside its fields). */
   const COMMENT_SHORTCUT = { id: 'toggle_comment_mode', key: 'KeyC', alt: true, skipInEditable: true };
+  /** An embed's limits, as the protocol has them: its input's and a message's JSON text in UTF-8 bytes, its height in px. */
+  const MAX_EMBED_INPUT_BYTES = 262_144;
+  const MAX_EMBED_EMIT_BYTES = 65_536;
+  const MAX_EMBED_HEIGHT = 100_000;
 
   let session: FrameSession | null = null;
   let frame: HTMLIFrameElement | null = null;
@@ -548,6 +569,8 @@ type Any = any;
         capWants: true,
         brokerGen: gen,
         client,
+        // Shown inside another page artifact: the input it gave so far (changes follow as `__frame_embed_input`).
+        ...(embedded ? { embed: { embedded: true, input: embedInput.value } } : {}),
       },
     };
   }
@@ -699,7 +722,74 @@ type Any = any;
       frame?.toggleAttribute('data-page-ring', m.__frame_page_ring);
       return;
     }
+    if (m.__frame_embed_size === true) return embedSize(m.height);
+    if (m.__frame_embed_emit === true) return embedEmit(m.data);
     // Others (__frame_size, __frame_layout, __frame_idle, analytics) need nothing here.
+  }
+
+  // ---- embed: shown inside another page artifact, or showing another artifact -----------------------------------------
+
+  /** The input the page that embeds this one gave (`embedded` only), and its JSON text, so only a change is passed on. */
+  const embedInput: { value: unknown; text: string } = { value: null, text: 'null' };
+
+  /** `value` and its JSON text, or `null` when it has none or the text is over `max` bytes in UTF-8 (`embedJsonOf`). */
+  function jsonOf(value: unknown, max: number): { value: unknown; text: string } | null {
+    let text: string | undefined;
+    try {
+      text = JSON.stringify(value);
+    } catch {
+      return null;
+    }
+    if (typeof text !== 'string' || text.length > max || (text.length * 3 > max && new TextEncoder().encode(text).length > max)) return null;
+    return { value: JSON.parse(text), text };
+  }
+
+  /** The outer Shell's `embed_input`: the page hears an input that changed. */
+  function takeEmbedInput(input: unknown): void {
+    if (!embedded) return;
+    const next = jsonOf(input === undefined ? null : input, MAX_EMBED_INPUT_BYTES);
+    if (!next || next.text === embedInput.text) return;
+    embedInput.value = next.value;
+    embedInput.text = next.text;
+    toPage({ __frame_embed_input: true, input: next.value });
+  }
+
+  /** The page's height for the embed that shows it (px, or `null`: it fills what it is given), up to the Shell. */
+  function embedSize(height: unknown): void {
+    if (!embedded) return;
+    if (height !== null && (typeof height !== 'number' || !Number.isFinite(height) || height < 0 || height > MAX_EMBED_HEIGHT)) return;
+    toOuter({ openArtifacts: 'embed_size', height });
+  }
+
+  /** A message of the page for the page that embeds it, up to the Shell. */
+  function embedEmit(data: unknown): void {
+    const json = embedded ? jsonOf(data, MAX_EMBED_EMIT_BYTES) : null;
+    if (json) toOuter({ openArtifacts: 'embed_emit', data: json.value });
+  }
+
+  const EMBED_PART = /^#[^\s#]{1,512}$/;
+
+  /**
+   * `embed.resolve({link, editable})`: where the page's embed frame loads the artifact a link names. A snapshot's view
+   * (`snapshot`), a page that is itself embedded (`nested`) and a page with no Shell of this computer around it
+   * (`unsupported`) show none; otherwise frame-host names the artifact (`{id, type, title, part}`), and the answer is the
+   * Shell's address for it without its bar (`url`: view-only unless `editable`, at the part the link named) and the
+   * address the embed's Open button opens (`open`).
+   */
+  async function resolveEmbed(a: Any): Promise<{ id: string; type: string; title: string; url: string; open: string }> {
+    if (session?.snapshot) throw { code: 'snapshot', message: 'A snapshot shows no embedded artifacts.' };
+    if (embedded) throw { code: 'nested', message: 'An embedded page cannot embed another artifact.' };
+    if (!loopbackOuter()) throw { code: 'unsupported', message: 'Embedded artifacts show only in Open Artifacts on this computer.' };
+    const found = await cap('embed', 'resolve', { link: a.link });
+    const part = typeof found?.part === 'string' ? found.part : '';
+    if (typeof found?.id !== 'string' || !found.id || (part && !EMBED_PART.test(part))) {
+      throw { code: 'upstream_error', message: 'The artifact could not be found.' };
+    }
+    const path = `/a/${encodeURIComponent(found.id)}`;
+    const url = new URL(path, outerOrigin!);
+    url.search = `toolbar=0&ask=0&open_artifacts_embed=1${a.editable === false ? '&open_artifacts_card=read' : ''}`;
+    url.hash = part;
+    return { id: found.id, type: String(found.type ?? ''), title: String(found.title ?? ''), url: url.href, open: `${outerOrigin}${path}${part}` };
   }
 
   const BLOCKED_TEXT: Record<string, string> = {
@@ -805,6 +895,7 @@ type Any = any;
     const key = `${capName}.${m.method}`;
     if (ACKED.has(key)) toPage({ __frame_cap_ack: true, id: m.id });
     try {
+      if (key === 'embed.resolve') return reply({ result: await resolveEmbed(a) });
       if (key === 'db.subscribe') {
         if (typeof a.sub !== 'string') throw { code: 'invalid_argument', message: 'subscribe needs an id.' };
         subs.set(a.sub, { kind: a.kind === 'doc' ? 'doc' : 'query', path: String(a.path), spec: a.spec || null, gen: 0 });
@@ -1737,6 +1828,7 @@ type Any = any;
     if (m.openArtifacts === 'sample_ev') return shellAnswers.get(String(m.id))?.(m.ev);
     if (m.openArtifacts === 'translate') return toPage({ __ft_cmd: { action: m.action, target: m.target, engineHost: m.engineHost === true } });
     if (m.openArtifacts === 'translate_text_r') return toPage({ __ft_xlr: { id: m.id, texts: m.texts, error: m.error } });
+    if (m.openArtifacts === 'embed_input') return takeEmbedInput(m.input);
     if (m.openArtifacts !== 'chrome_cmd') return;
     const c = m as ChromeCommand;
     if (c.cmd === 'comments_mode') setMode(c.on ?? !comments.on);

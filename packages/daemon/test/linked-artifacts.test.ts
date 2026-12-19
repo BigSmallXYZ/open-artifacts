@@ -24,10 +24,11 @@ describe('the artifact a link names', () => {
     assert.equal(linkedRecord('', records), null);
   });
 
-  it('answers by each link as given and leaves the rest out', () => {
-    assert.deepEqual(linkedArtifacts(['http://localhost:1/a/art_deck000001', 'https://example.com', '/work/notes'], records), {
-      'http://localhost:1/a/art_deck000001': { title: 'Spring menu deck', type: 'slides' },
-      '/work/notes': { title: 'Notes', type: 'docs' },
+  it('answers by each link as given, with the id, and leaves the rest out', () => {
+    assert.deepEqual(linkedArtifacts(['http://localhost:1/a/art_deck000001', 'https://example.com', '/work/notes', 'open-artifacts://artifact/art_doc0000001#h'], records), {
+      'http://localhost:1/a/art_deck000001': { id: 'art_deck000001', title: 'Spring menu deck', type: 'slides' },
+      '/work/notes': { id: 'art_doc0000001', title: 'Notes', type: 'docs' },
+      'open-artifacts://artifact/art_doc0000001#h': { id: 'art_doc0000001', title: 'Notes', type: 'docs' },
     });
   });
 });

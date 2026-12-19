@@ -79,6 +79,22 @@ Motion 可接收 `#page-<id>`、`#version-<id>`、`#watch` 和 `#t2.5` 这样的
 - `saved: 'saving'` 包括仍在等待防抖写入的编辑。Shell 只在持续 500 毫秒后显示“Saving…”。保存失败才使用 `saved: 'unsaved'`；没有保存状态可报告时省略 `saved`。
 - `shellArtifactId()` 和 `ShellConnection.artifactId` 读取框架页面 URL 中稳定的 `open_artifacts_id`；不在 Shell 内或没有 id 时返回 `null`。用它作为页面记忆状态的键，避免使用每次刷新都会更换令牌的云端页面路径；它不是授权凭据。
 
+## 页面里嵌入的作品（`open_artifacts_embed=1`）
+
+在本机上，页面作品可以在自己的某个元素里显示另一件作品（`use('embed')`，见页面类型的 `capabilities.md`）。页面的运行时在元素的封闭 shadow root 里框住那件作品的 Shell：`/a/<id>?toolbar=0&ask=0&open_artifacts_embed=1`（页面要求只读时加 `open_artifacts_card=read`，嵌入一部分时带上那部分的片段）。这个 Shell 和框住它的页面之间有三条自己的消息：
+
+| 消息 | 方向 | 字段 | |
+| --- | --- | --- | --- |
+| `embed_input` | 页面 → Shell | `input`（不超过 256 KB 的 JSON，`MAX_EMBED_INPUT_BYTES`；或 `null`） | 每次 `shell_hello` 之后，以及输入改变时 |
+| `embed_size` | Shell → 页面 | `height`（像素，最多 `MAX_EMBED_HEIGHT`；或 `null`：占满给它的高度） | 被嵌页面报告时 |
+| `embed_emit` | Shell → 页面 | `data`（不超过 64 KB 的 JSON，`MAX_EMBED_EMIT_BYTES`） | 被嵌页面发出时 |
+
+- 只有地址带 `open_artifacts_embed=1`、没有视图票据的 Shell 才收 `embed_input`，而且只收父窗口发来的。这条消息的源就是 `embed_size` 和 `embed_emit` 发往的源。收到 `embed_input` 之前，Shell 保留最近的高度和最先的 32 条消息。
+- Shell 把 `embed_input` 转给自己的页面框（页面框每次载入后再发一次），并把页面的 `embed_size` 和 `embed_emit` 往上转。只有页面作品的内层 Shell 读 `embed_input`，并以 `embed.input()` 交给页面。
+- 嵌入它的页面是未声明宿主：它用只带 `theme` 的 `host_hello` 回答 `shell_hello`，由类型做成的作品因此跟随页面的明暗（页面作品保持自己的配色）。适配器声明了源时，它会被拒绝，嵌入保持访问者的明暗。
+- 嵌入中的 Shell 不给页面白板端口，它的页面也不能再嵌入（`nested`）。
+- 有 `open_artifacts_card=read` 时，页面作品的内层 Shell 给自己的请求加上 `card=read`：服务端把它当作只能查看的访问者，保存、数据写入和评论都会被拒绝。
+
 ## 谁是已声明宿主
 
 Shell 读取 `GET /api/open-artifacts.embed`（`hosts`：已连接适配器在 `caps.open.origins` 里声明的源），并判断发送 `host_hello` 的源：

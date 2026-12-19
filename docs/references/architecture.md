@@ -1263,6 +1263,18 @@ when its controller is released, another replaces it or the page reloads.
   `#version-short-watch-t4.5` via `goto_moment`. The film chooses the cut before seeking and reports its
   lasting version and watch mode with `film_place`. The Shell updates its own URL and the host's `place`.
   An empty fragment clears the host's saved place. `copy_moment_link` carries a requested fragment intact.
+- **Embeds in a page** (`use('embed')`, local only): the runtime (`frame/client/runtime.ts`) asks `embed.resolve`
+  through the inner shell, which answers `snapshot`, `nested` (its own address has `open_artifacts_embed=1`) and
+  `unsupported` (no loopback outer Shell) itself and hands the rest to the frame core: `FrameEnv.embeds` (local only,
+  from the daemon's Type API `artifactInfo`, which now gives the target's `id`) turns the link into `{id, type, title,
+  part}`, refusing an unknown artifact (`not_found`) and the page itself (`self`). The inner shell builds the outer
+  Shell's `/a/<id>?toolbar=0&ask=0&open_artifacts_embed=1` (plus `open_artifacts_card=read` for `editable: false`)
+  and the runtime frames it in a closed shadow root of the element, with a footer. The framed Shell
+  (`SHELL_PARAMS.embed`) takes `embed_input` from its parent window only and passes the page's `embed_size` and
+  `embed_emit` back to that origin (`docs/spec/embed.md`); it hands its page no board port. A page artifact's inner
+  shell under `open_artifacts_card=read` adds `card=read` to every `/api/frame/*` request, and `viewerOf` serves it as
+  a `view` viewer that cannot comment, so view-only holds on the server (also for a page in a board's or design's card).
+  The site grants no `embed` (its page CSP frames only `'self'`, and `/a/<id>` is `frame-ancestors 'none'`).
 
 - **Page artifacts on the Node site** (`packages/host/src/node/frames.ts`, `core/page-host.ts`): the rooms send
   `/page/…` on an artifact's content host (the inner shell and its API, under the viewer's page token) and every page

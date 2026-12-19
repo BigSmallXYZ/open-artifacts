@@ -179,4 +179,4 @@ An export an agent makes (`export`, a snapshot) is not a page's: it goes where t
 - [Data](types/data.md) — Trace metrics, link to charts, ask about cells, follow collaborators and remix reports
 - [Docs](types/docs.md) — Living documents with a tab and heading outline, a floating formatting toolbar, tables with draggable rows and columns, smart chips, tracked suggestions, charts, SVG and Mermaid diagrams, writing and review tools, Word/PDF import & export
 - [Motion](types/motion.md) — Animate controls with keyframes, edit and narrate scenes, group alternate cuts and export a scene or a whole film.
-- [Page](types/page.md) — A free HTML page the agent writes, with the runtime capabilities it declares (database, uploads, comments, live messages, a model, connector tools)
+- [Page](types/page.md) — A free HTML page the agent writes, with the runtime capabilities it declares (database, uploads, comments, live messages, a model, connector tools); on this computer it can also show another artifact, or one part of it, live in one of its elements

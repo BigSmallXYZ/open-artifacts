@@ -168,6 +168,11 @@ export interface FrameInit {
   brokerGen: number;
   /** This host's: the inner shell's client id, so room events can tell "me". */
   client: string;
+  /**
+   * Only when another page artifact shows this one in an embed: the input it gave so far (JSON, or null). Later inputs
+   * come as `{__frame_embed_input: true, input}`.
+   */
+  embed?: { embedded: boolean; input: unknown };
 }
 
 

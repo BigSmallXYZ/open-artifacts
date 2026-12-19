@@ -1274,6 +1274,15 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - The copy, served from its folder alone, draws every picture (the lazy one too), its font and the `@import`ed stylesheet, and asks the site for nothing but the iframe and the error page left out.
 - A second capture without `index` leaves the `index.html` the person wrote, keeps a picture the person changed (the copy gets `photo-<hash>.png`), and writes its own unchanged files again under the same names.
 
+**A page that embeds other artifacts** (`page-embed.test.mjs`, Chrome only)
+
+- A daemon in the test's process makes two pages the way an agent does: "Q3 totals" (`db` and `user` declared; a tall page whose `#totals` view is short, a vote button, and `embed.onInput` that shows the input and emits it back) and "Q3 report", which calls `embed.render` on five elements, opened in the Shell.
+- The totals page whole, its `#totals` part (in the `{tool: 'render_artifact', input: {slug, input}}` form) and a view-only copy all go `live` (the view-only one, below the fold once the whole one has grown, loads lazily: the test scrolls to it): three totals pages run inside the report, one at `#totals`. The whole one's element grows past 1,000 px to follow the page's height and its own link is not shown; the part, which got input and does not call `fit(true)`, keeps 480 px plus the 44 px footer.
+- The part's input (`{"region":"EU"}`) reaches the embedded page, whose `emit` reaches the report's `onMessage`; `update` with another input does the same again, and the whole embeds got none.
+- The vote button saves in the editable embed and is refused in the view-only one (whose `user.canEdit()` is `false`): one vote is stored.
+- A real mouse click on **Open**, at the right of the whole embed's footer (inside the element's closed shadow root), opens the totals page's Shell in a new tab, without `open_artifacts_embed`.
+- The report itself and a missing id are `blocked` (`self`, `not_found`) and their elements show their own words. Inside an embed, `embedded` is `true` and `render` answers `blocked`; `remove()` takes an embed's page away and shows the element's words again. No problems in the page.
+
 **A page asks a model** (`page-sample.test.mjs`, Chrome only)
 
 - A daemon in the test's process (its consent cooldown shortened to 2.5 s through the `sampleConsentCooldownMs` option; 30 s otherwise) and the model gateway's fake model server (`@openartifactsai/model-gateway/testing`), which speaks the OpenAI, Anthropic and Gemini streaming protocols and records every request. Each page is made the way an agent makes one (`Artifact` publish declaring `sample`, then `fixtures/page-sample/index.html`: a text box, Summarize, Cancel, JSON and With tool, and every run recorded in `window.runs`). Each run asks about a text of its own, since the gateway answers a repeated question from its cache.

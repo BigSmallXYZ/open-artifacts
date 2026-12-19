@@ -8,8 +8,8 @@ or to `null` when it is not declared or not available here. A declared capabilit
 `window.claude` is the same object, so a page written for claude.ai runs as it is, and so is `window.openArtifact`, the
 name before the rename. Write `window.openArtifacts` in a new page.
 
-Declare capabilities with `Artifact` `publish`'s `capabilities` argument (see `SKILL.md`). `artifact` and
-`permissions` are always there; every other one needs declaring.
+Declare capabilities with `Artifact` `publish`'s `capabilities` argument (see `SKILL.md`). `artifact`,
+`permissions` and `hot` are always there, and so is `embed` on this computer; every other one needs declaring.
 
 Every call returns a promise. A failed call rejects with an `Error` whose `code` says why (`not_granted`,
 `invalid_argument`, `conflict`, `too_large`, `unavailable`, …) and whose `message` is for people.
@@ -344,6 +344,62 @@ hot?.accept(async (update) => {
   }
 });
 ```
+
+### `embed`: another artifact, live in the page
+
+Never declared. On this computer `use('embed')` gives it to every page; on a site, in a shared copy and anywhere else
+embeds do not run, it is `null`, so write `embed?.render?.(…)` and give the element words of its own.
+
+A page can show another artifact of this computer (a page, a dashboard, a doc, a sheet, a deck, a design, a board, a
+film), or one part of one, running live inside one of its elements. When the person wants one of their artifacts in the
+page, embed it: never rebuild it, and never write an `iframe` for it. To quote a figure or keep a snapshot, copy it
+instead.
+
+```html
+<div id="kpis"><a href="LINK">Open the Q3 dashboard</a></div>
+<script type="module">
+  const embed = await window.openArtifacts.use('embed');
+  const view = await embed?.render?.(document.getElementById('kpis'), { slug: 'art_…' });
+</script>
+```
+
+- `slug` is the artifact's id (`art_…`), its `open-artifacts://artifact/<id>` address or its `/a/<id>` page on this
+  computer. For one part, end it with `#` and the part's id: a page's `#name`, a deck's `#slide-2`, a dashboard card's
+  `#<id>`, a doc's heading. The whole artifact still loads, so a part hides nothing from the viewer. The form
+  `{tool: 'render_artifact', input: {slug, input}}` (the tool-call form a page made elsewhere may use) works too.
+- The element is a `div` or a `section`. The embed draws its own frame, so give the element no border, padding,
+  background or shadow. Its children show where the embed does not (blocked, or embeds not running here): a link or a
+  line that stands on its own. A link to an artifact of this computer leads nowhere on a site.
+- Height: leave it unset for a page that scrolls and for a part of a page: the element follows its content. Set one
+  (`70vh`, `480px`) for an artifact made from a type (doc, sheet, deck, board, dashboard, design, film), for a page
+  that fills its window (`height: 100vh`), and when you pass `input` to a page that does not call `embed.fit(true)`.
+  Without a height or a reported one, the frame is 480px. The bottom 44px of the element is the embed's footer: the
+  artifact's kind and title, and **Open**, which opens it in a new tab.
+- The person may edit it in the embed. To show it view-only, add `editable: false` beside `slug`: the embed then refuses
+  saves, votes and forms included, and an embedded page's `user.canEdit()` is `false`.
+- An artifact made from a type matches the background behind the element, else the viewer's scheme; a page that is
+  always light or always dark adds `theme: 'light'` or `'dark'`. An embedded page keeps its own colors.
+- `render(element, call)` never rejects: it resolves `{ status, reason, update(call), remove(), onStatus(fn),
+  onMessage(fn) }`. `status` is `loading`, `live`, `blocked` or `fallback`, `reason` says why for the last two, and
+  `onStatus` hears each later `{ status, reason }`. `blocked` reasons: `not_found`
+  (no artifact of this computer by that link), `self`, `nested` (this page is itself embedded), `too_many` (12 at
+  once), `element` (not an element that can hold one), `bad_call`, `timeout` (it did not start within 20 seconds).
+  `fallback` (`unsupported`, `snapshot`): embeds do not run in this view.
+- `update(call)` takes a whole call, as `render` does. Render once for each element, keep the element when the page
+  redraws (no `innerHTML` over it), and call `remove()` before it leaves the page; `remove()` shows its children again
+  (status `fallback`, reason `removed`).
+- To pass data, add `input: {…}` (JSON) in the form the artifact documents, and change it with `update`. Its author's
+  code reads it, so send nothing private. `onMessage(fn)` hears what the embedded page emits: untrusted.
+
+A page made to be embedded gives its parts stable ids (its `#name` views). There `use('embed')` gives, beside `render`:
+
+- `embedded`: whether a page embeds this one now. `input()`: the input it passed, or `null`. `onInput(fn)`: hears each
+  new input (returns the function that stops it). Both untrusted.
+- Without input the element follows this page's height by itself. `fit(true)` makes it follow with input too, so call
+  it only where the height tells nothing private; `fit(false)` stops.
+- `emit(json)` (at most 64 KB) sends to the page that embeds this one, which can show it to people who cannot open this
+  page: emit only what they may see. It returns `false` when nothing embeds the page.
+- To heed `editable: false`, hide editing controls when `user.canEdit()` is `false`.
 
 ## Declared, but not served on this computer
 

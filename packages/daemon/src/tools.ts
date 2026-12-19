@@ -38,6 +38,7 @@ import {
   declaredCapabilities,
   FRAME_BACKED_CAPABILITIES,
   FRAME_STUBBED_CAPABILITIES,
+  FRAME_UNDECLARED_CAPABILITIES,
   typeIdOf,
   typeReferencePath,
   typeUrl,
@@ -607,13 +608,18 @@ function markerCapabilities(files: WorkspaceDirectory): Record<string, unknown> 
   }
 }
 
-/** What publish says of a page's declared capabilities that do nothing here, or only answer with an error. */
+/**
+ * What publish says of a page's declared capabilities that do nothing here, only answer with an error, or need no
+ * declaration.
+ */
 export function capabilityNotes(capabilities: Record<string, unknown> | null | undefined): string[] {
   const names = Object.keys(declaredCapabilities(capabilities));
   const stubbed = names.filter((n) => FRAME_STUBBED_CAPABILITIES[n]);
-  const unknown = names.filter((n) => !FRAME_STUBBED_CAPABILITIES[n] && !FRAME_BACKED_CAPABILITIES.includes(n));
+  const undeclared = names.filter((n) => FRAME_UNDECLARED_CAPABILITIES.includes(n));
+  const unknown = names.filter((n) => !FRAME_STUBBED_CAPABILITIES[n] && !FRAME_BACKED_CAPABILITIES.includes(n) && !undeclared.includes(n));
   return [
     ...(stubbed.length ? [`${stubbed.join(', ')}: declared, but on this computer ${stubbed.length === 1 ? 'it answers' : 'they answer'} only with an error (${stubbed.map((n) => `${n}: ${FRAME_STUBBED_CAPABILITIES[n]}`).join(', ')}); the page should handle that.`] : []),
+    ...(undeclared.length ? [`${undeclared.join(', ')}: needs no declaration; every page has ${undeclared.length === 1 ? 'it' : 'them'} on this computer.`] : []),
     ...(unknown.length ? [`${unknown.join(', ')}: no such capability here; use() gives the page null for ${unknown.length === 1 ? 'it' : 'them'}.`] : []),
     ...(names.includes('mcp') ? mcpPublishCheck(capabilities).notes : []),
   ];

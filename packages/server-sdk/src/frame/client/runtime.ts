@@ -29,7 +29,10 @@ import type {
   FrameDocRef, FrameDocSnapshot, FrameLease, FrameQuery, FrameQuerySnapshot, FrameSnapshotListener, FrameWhereOp,
 } from '../page-db.ts';
 import type { FrameBoot, Peer } from '../wire.ts';
-import type { FramePageRuntime, PageCapabilities, PageHot, PageHotHandoff, PageHotOrigin, PageHotRestart, PageHotUpdate, PageNamespace } from '../page-api.ts';
+import type {
+  FramePageRuntime, PageCapabilities, PageEmbed, PageEmbedState, PageEmbedStatus, PageEmbedView, PageHot, PageHotHandoff,
+  PageHotOrigin, PageHotRestart, PageHotUpdate, PageNamespace,
+} from '../page-api.ts';
 import type { SampleFunction, SampleLimits } from '@openartifactsai/protocol/sample';
 import type { SampleHost, SampleModule } from './sample.ts';
 import type { McpPageHost, McpPageModule } from './mcp.ts';
@@ -81,9 +84,11 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     sample: [130_000, 'upstream_error', ACKED_MS],
     // Only its permission state goes through call(); client/mcp.ts carries the rest.
     mcp: [70_000, 'upstream_error', 0],
+    // `resolve`: the inner shell asks frame-host which artifact a link names.
+    embed: [20_000, 'upstream_error', 0],
   };
-  
-  const PREFIX: Record<string, string> = { mcp: 'c', sample: 'a', downloads: 'd', assets: 'e', permissions: 'p', user: 'u', artifact: 's', room: 'r', comments: 'k', db: 'b' };
+
+  const PREFIX: Record<string, string> = { mcp: 'c', sample: 'a', downloads: 'd', assets: 'e', permissions: 'p', user: 'u', artifact: 's', room: 'r', comments: 'k', db: 'b', embed: 'm' };
   /** Calls sent with the user's activation. */
   const ACTIVATED: Record<string, true> = { 'permissions.request': true, 'sample.request': true, 'sample.manage': true, 'room.sendToAgentSession': true };
 
@@ -158,6 +163,8 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
         usable: Array.isArray(packet.usable) ? packet.usable.filter((name: unknown): name is string => typeof name === 'string') : [],
         capBudgets: isRecord(packet.capBudgets) ? packet.capBudgets : {}, capWants: packet.capWants === true,
       };
+      // Another page shows this one in an embed: its input, and the height reporting, start now.
+      if (isRecord(packet.embed) && packet.embed.embedded === true) startEmbedded(packet.embed.input);
     }
     const list = initWaiters;
     initWaiters = [];
@@ -278,6 +285,7 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
       return;
     }
     if (d.__frame_room_ev === true) return onRoomEvent(d);
+    if (d.__frame_embed_input === true) return onEmbedInput(d.input);
     if (d.__frame_hot_capture === true) return onHotCapture(d);
     if (d.__frame_hot_update === true) return onHotUpdate(d);
     if (d.__open_artifacts_comments === true) onCommentsEvent(d);
@@ -1708,6 +1716,644 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     },
   });
 
+  // ---- embed: another artifact live in an element, and this page live in another's ------------------------------------
+  // The embedding side: the inner shell turns a link into the outer Shell's address for the artifact, and this script
+  // frames that address in a closed shadow root on the page's element, with a footer, and speaks the host protocol with
+  // the framed Shell (`shell_hello` in; `host_hello` and `embed_input` out; `embed_size` and `embed_emit` in). The
+  // embedded side: the inner shell gives the input (`__frame_init.embed`, then `__frame_embed_input`), and this script
+  // reports the page's height and passes on what it emits. Nothing starts until a page renders an embed or init says
+  // this page is embedded.
+
+  /** The protocol's MAX_EMBED_INPUT_BYTES, MAX_EMBED_EMIT_BYTES and MAX_EMBED_HEIGHT (a test holds them equal). */
+  const EMBED_INPUT_MAX = 262_144;
+  const EMBED_EMIT_MAX = 65_536;
+  const EMBED_SIZE_MAX = 100_000;
+  /** Embeds at once (each one is a whole Shell and editor). */
+  const EMBED_MAX = 12;
+  const EMBED_HELLO_MS = 20_000;
+  /** The frame's height before (or without) a reported one, and the range a reported one is held to, px. */
+  const EMBED_HEIGHT = 480;
+  const EMBED_HEIGHT_MIN = 40;
+  const EMBED_HEIGHT_MAX = 20_000;
+  const EMBED_KINDS: Record<string, string> = {
+    page: 'Page', data: 'Dashboard', docs: 'Doc', sheets: 'Sheet', slides: 'Deck', design: 'Design',
+    'design-system': 'Design system', whiteboard: 'Board', motion: 'Film',
+  };
+  /** The line above the element's own children when an embed is blocked. */
+  const EMBED_NOTICES: Record<string, string> = {
+    not_found: 'The artifact to show here was not found on this computer.',
+    self: 'A page cannot show itself here.',
+    nested: 'A page shown inside another cannot show an artifact itself.',
+    too_many: `This page already shows ${EMBED_MAX} artifacts, the most it can.`,
+    element: 'This element cannot hold an artifact.',
+    bad_call: 'The artifact to show here was not named correctly.',
+    timeout: 'The artifact did not start in time.',
+    unsupported: 'This kind of embed does not run here.',
+  };
+  const EMBED_NOTICE = 'The artifact cannot be shown here.';
+  const EMBED_CSS = `
+.box, .notice {
+  --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: rgba(31, 35, 40, 0.14); --hover: rgba(31, 35, 40, 0.06); --ring: #0969da;
+  color-scheme: light; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+.box[data-scheme="dark"], .notice[data-scheme="dark"] {
+  --bg: #1b1b1f; --fg: #e6e6e9; --muted: #9a9aa3; --line: rgba(255, 255, 255, 0.14); --hover: rgba(255, 255, 255, 0.08); --ring: #4c9aff;
+  color-scheme: dark;
+}
+.box {
+  display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg);
+}
+iframe { display: block; flex: 1 1 auto; min-height: 0; width: 100%; border: 0; background: transparent; }
+.foot {
+  flex: none; display: flex; align-items: center; gap: 8px; height: 44px; box-sizing: border-box;
+  padding: 0 8px 0 14px; border-top: 1px solid var(--line); white-space: nowrap;
+}
+.kind { flex: none; color: var(--muted); }
+.title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.open {
+  flex: none; margin-left: auto; height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; font-weight: 500; cursor: pointer;
+}
+.open:hover { background: var(--hover); }
+.open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.notice { margin: 0 0 8px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+`;
+
+  const embedFail = (message: string): Error & { code: string } => frameError('invalid_argument', message, null, 'EmbedError');
+
+  /** Runs a page's listener: one that throws is logged, and the others still hear it. */
+  function hear<Args extends unknown[]>(what: string, fn: (...args: Args) => unknown, ...args: Args): void {
+    try {
+      fn(...args);
+    } catch (e) {
+      console.error(`openArtifacts.embed ${what} listener threw:`, e);
+    }
+  }
+
+  /** The JSON text of a value, when it has one of at most `max` bytes in UTF-8; else null. */
+  function jsonText(value: unknown, max: number): string | null {
+    let text: unknown;
+    try {
+      text = JSON.stringify(value);
+    } catch {
+      return null;
+    }
+    if (typeof text !== 'string' || text.length > max) return null;
+    // A UTF-16 unit is at most three bytes in UTF-8: only a text that may be too long is counted.
+    return text.length * 3 <= max || enc.encode(text).length <= max ? text : null;
+  }
+
+  // ---- embed: this page, shown in another's element
+
+  let embedded = false;
+  let embedInput: Json | null = null;
+  /** Counts the input's changes: a listener added since hears the current input once, unless a change reached it first. */
+  let embedInputGen = 0;
+  const inputListeners = new Set<(input: Json | null) => void>();
+  /** `fit(true)`: report the height with an input too. */
+  let fitting = false;
+  let sizing = false;
+  let sizeObserver: ResizeObserver | null = null;
+  let sizeFrame = 0;
+  let sizeOnLoad = false;
+  /** The height last reported (null: the embedder's own), undefined before the first. */
+  let sizeSent: number | null | undefined;
+
+  function setInput(value: unknown): void {
+    const text = jsonText(value === undefined ? null : value, Infinity);
+    const next = text === null ? null : (JSON.parse(text) as Json);
+    if (sameData(embedInput, next)) return;
+    embedInput = next;
+    embedInputGen++;
+    for (const fn of [...inputListeners]) if (inputListeners.has(fn)) hear('onInput', fn, clone(next));
+    followHeight();
+  }
+
+  /** Init said a page shows this one in an embed. */
+  function startEmbedded(input: unknown): void {
+    embedded = true;
+    setInput(input);
+    followHeight();
+  }
+
+  function onEmbedInput(input: unknown): void {
+    if (embedded) setInput(input);
+  }
+
+  /**
+   * While embedded with no input, or with one after `fit(true)`, the page's height goes to the embed: watched on the
+   * document's root, sent once a frame at most, and only when it moved by a pixel or more. When that ends after a
+   * height was sent, `null` hands the embed back its own height.
+   */
+  function followHeight(): void {
+    const on = embedded && (embedInput === null || fitting);
+    if (on === sizing) return;
+    sizing = on;
+    if (on) {
+      if (typeof ResizeObserver === 'function') {
+        sizeObserver ||= new ResizeObserver(queueHeight);
+        sizeObserver.observe(document.documentElement);
+      }
+      if (document.readyState === 'complete') queueHeight();
+      else if (!sizeOnLoad) {
+        sizeOnLoad = true;
+        window.addEventListener('load', queueHeight, { once: true });
+      }
+      return;
+    }
+    sizeObserver?.disconnect();
+    if (typeof sizeSent === 'number') {
+      sizeSent = null;
+      post({ __frame_embed_size: true, height: null });
+    }
+  }
+
+  function queueHeight(): void {
+    if (sizing && !sizeFrame) sizeFrame = requestAnimationFrame(sendHeight);
+  }
+
+  function sendHeight(): void {
+    sizeFrame = 0;
+    if (!sizing) return;
+    const measured = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    if (!Number.isFinite(measured)) return;
+    const height = Math.min(EMBED_SIZE_MAX, Math.max(0, measured));
+    if (typeof sizeSent === 'number' && Math.abs(height - sizeSent) < 1) return;
+    sizeSent = height;
+    post({ __frame_embed_size: true, height });
+  }
+
+  // ---- embed: another artifact, shown in this page's element
+
+  interface EmbedCall {
+    link: string;
+    editable: boolean;
+    theme: 'light' | 'dark' | null;
+    input: Json | null;
+    inputText: string;
+  }
+  /** What the inner shell answers for a link: the frame's address, its origin, and the address Open opens. */
+  interface EmbedTarget {
+    type: string;
+    title: string;
+    url: string;
+    origin: string;
+    open: string;
+  }
+  interface Embed {
+    el: Element | null;
+    root: ShadowRoot | null;
+    status: PageEmbedStatus;
+    reason: string | undefined;
+    /** Counts calls and removal: an answer for an older one is dropped. */
+    gen: number;
+    removed: boolean;
+    /** The page's last call, and the one whose artifact the frame shows (a lookup for another may be under way). */
+    call: EmbedCall | null;
+    shown: EmbedCall | null;
+    target: EmbedTarget | null;
+    frame: HTMLIFrameElement | null;
+    box: HTMLElement | null;
+    scheme: 'light' | 'dark';
+    /** The height the embedded page reported, px; null: none. */
+    height: number | null;
+    timer: ReturnType<typeof setTimeout> | null;
+    watch: IntersectionObserver | null;
+    statusFns: Set<(state: PageEmbedState) => void>;
+    messageFns: Set<(data: Json) => void>;
+  }
+
+  /** Each element's shadow root (kept for the next render on it) and the embed it shows now. */
+  const embedRoots = new WeakMap<Element, { root: ShadowRoot; embed: Embed | null }>();
+  /** The embeds that count toward the limit: being looked up, loading or live. */
+  const embedSlots = new Set<Embed>();
+  /** The embeds that show a frame: the only windows this page hears embed messages from. */
+  const embedFrames = new Set<Embed>();
+  let embedListening = false;
+
+  const isPlain = (value: unknown): value is Record<string, unknown> => isRecord(value) && !Array.isArray(value);
+
+  /** A page's call, checked: what to show and how, else why not (`bad_call`, or `unsupported` for another tool). */
+  function embedCallOf(raw: unknown): EmbedCall | 'bad_call' | 'unsupported' {
+    if (!isPlain(raw)) return 'bad_call';
+    let slug = raw.slug;
+    let input = raw.input;
+    if (raw.tool !== undefined && raw.tool !== null) {
+      // The tool-call form a page made elsewhere may use: the artifact (and its input) are the tool's input.
+      if (raw.tool !== 'render_artifact') return 'unsupported';
+      if (!isPlain(raw.input)) return 'bad_call';
+      slug = raw.input.slug;
+      input = raw.input.input;
+    }
+    if (typeof slug !== 'string') return 'bad_call';
+    const link = slug.trim();
+    if (!link || link.length > 4096) return 'bad_call';
+    if (raw.editable !== undefined && typeof raw.editable !== 'boolean') return 'bad_call';
+    const inputText = jsonText(input === undefined ? null : input, EMBED_INPUT_MAX);
+    if (inputText === null) return 'bad_call';
+    return {
+      link,
+      editable: raw.editable !== false,
+      theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : null,
+      input: JSON.parse(inputText) as Json | null,
+      inputText,
+    };
+  }
+
+  /** The inner shell's answer to `embed.resolve`, checked; null when it is not one. */
+  function embedTargetOf(answer: unknown): EmbedTarget | null {
+    if (!isPlain(answer) || typeof answer.url !== 'string') return null;
+    let url: URL;
+    try {
+      url = new URL(answer.url);
+    } catch {
+      return null;
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    let open = `${url.origin}${url.pathname}${url.hash}`;
+    try {
+      if (typeof answer.open === 'string' && /^https?:$/.test(new URL(answer.open).protocol)) open = answer.open;
+    } catch {
+      // the frame's own address, without its parameters
+    }
+    return {
+      type: typeof answer.type === 'string' ? answer.type : '',
+      title: typeof answer.title === 'string' ? answer.title.trim() : '',
+      url: url.href,
+      origin: url.origin,
+      open,
+    };
+  }
+
+  const kindOf = (type: string): string => (Object.hasOwn(EMBED_KINDS, type) ? EMBED_KINDS[type]! : 'Artifact');
+
+  /** A computed colour as `[r, g, b, alpha]` from 0 to 1 (a lightness as grey for lab and oklab colours); null when unread. */
+  function colourOf(text: unknown): number[] | null {
+    if (typeof text !== 'string') return null;
+    const t = text.trim().toLowerCase();
+    if (t === 'transparent') return [0, 0, 0, 0];
+    const m = /^([a-z]+)\((.*)\)$/.exec(t);
+    if (!m) return null;
+    let fn = m[1]!;
+    let body = m[2]!;
+    if (fn === 'color') {
+      const srgb = /^srgb\s+(.*)$/.exec(body);
+      if (!srgb) return null;
+      fn = 'srgb';
+      body = srgb[1]!;
+    }
+    const [main = '', alpha] = body.split('/');
+    const parts = main.split(/[\s,]+/).filter(Boolean);
+    const amount = (part: string | undefined, scale: number): number => (!part ? NaN : part.endsWith('%') ? parseFloat(part) / 100 : parseFloat(part) / scale);
+    const a = alpha !== undefined ? amount(alpha.trim(), 1) : parts.length === 4 ? amount(parts[3], 1) : 1;
+    let rgb: number[];
+    if (fn === 'rgb' || fn === 'rgba') rgb = parts.slice(0, 3).map((p) => amount(p, 255));
+    else if (fn === 'srgb') rgb = parts.slice(0, 3).map((p) => amount(p, 1));
+    else if (fn === 'oklch' || fn === 'oklab' || fn === 'lab' || fn === 'lch') {
+      const l = amount(parts[0], fn.startsWith('ok') ? 1 : 100);
+      rgb = [l, l, l];
+    } else return null;
+    if (rgb.length !== 3 || !rgb.every(Number.isFinite) || !Number.isFinite(a)) return null;
+    return [...rgb, a].map((v) => Math.min(1, Math.max(0, v)));
+  }
+
+  /** The scheme behind an element: its first painted background upward (with what shows through it), else the viewer's. */
+  function schemeBehind(start: Element): 'light' | 'dark' {
+    const viewer = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    const layers: number[][] = [];
+    try {
+      for (let node: Element | null = start; node; node = node.parentElement) {
+        const c = colourOf(getComputedStyle(node).backgroundColor);
+        if (!c || c[3]! <= 0) continue;
+        layers.push(c);
+        if (c[3]! >= 1) break;
+      }
+    } catch {
+      // an element whose style cannot be read
+    }
+    if (!layers.length) return viewer;
+    let [r, g, b] = layers[layers.length - 1]![3]! >= 1 ? layers.pop()! : viewer === 'dark' ? [0.07, 0.07, 0.07] : [1, 1, 1];
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const [lr, lg, lb, la] = layers[i]!;
+      r = lr! * la! + r! * (1 - la!);
+      g = lg! * la! + g! * (1 - la!);
+      b = lb! * la! + b! * (1 - la!);
+    }
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! < 0.5 ? 'dark' : 'light';
+  }
+
+  const schemeOf = (e: Embed): 'light' | 'dark' => e.call?.theme ?? (e.el ? schemeBehind(e.el) : 'light');
+
+  function embedNode<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function setStatus(e: Embed, status: PageEmbedStatus, reason?: string): void {
+    if (e.status === status && e.reason === reason) return;
+    e.status = status;
+    e.reason = reason;
+    const state: PageEmbedState = Object.freeze(reason === undefined ? { status } : { status, reason });
+    for (const fn of [...e.statusFns]) if (e.statusFns.has(fn)) hear('onStatus', fn, state);
+  }
+
+  /** The element's own children again, under a line that says why when the embed is blocked. */
+  function showChildren(e: Embed, notice?: string): void {
+    if (!e.root) return;
+    const nodes: Node[] = [];
+    if (notice !== undefined) {
+      const line = embedNode('div', 'notice', notice);
+      line.setAttribute('data-scheme', e.scheme);
+      nodes.push(embedNode('style', undefined, EMBED_CSS), line);
+    }
+    nodes.push(document.createElement('slot'));
+    e.root.replaceChildren(...nodes);
+  }
+
+  const frameHeight = (height: number | null): number =>
+    height === null ? EMBED_HEIGHT : Math.min(EMBED_HEIGHT_MAX, Math.max(EMBED_HEIGHT_MIN, height));
+
+  function drawFrame(e: Embed, target: EmbedTarget): void {
+    const kind = kindOf(target.type);
+    const box = embedNode('div', 'box');
+    box.setAttribute('data-scheme', e.scheme);
+    const frame = embedNode('iframe');
+    // The page's comment mode reaches it by this name (the frame takes no clicks while the person comments).
+    frame.setAttribute('part', 'artifact-frame');
+    frame.setAttribute('title', target.title || kind);
+    frame.setAttribute('loading', 'lazy');
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    frame.setAttribute('src', target.url);
+    frame.style.height = `${frameHeight(e.height)}px`;
+    const open = embedNode('button', 'open', 'Open');
+    open.setAttribute('type', 'button');
+    open.setAttribute('aria-label', `Open ${target.title || kind} in a new tab`);
+    // In a closed shadow root the page's link handling does not see it: the inner shell opens the tab.
+    open.addEventListener('click', () => post({ __frame_nav: true, url: target.open, rawHref: target.open, newTab: true }, true));
+    const foot = embedNode('div', 'foot');
+    foot.append(embedNode('span', 'kind', kind), embedNode('span', 'title', target.title), open);
+    box.append(frame, foot);
+    e.root!.replaceChildren(embedNode('style', undefined, EMBED_CSS), box);
+    e.box = box;
+    e.frame = frame;
+    embedFrames.add(e);
+    if (!embedListening) {
+      embedListening = true;
+      window.addEventListener('message', onEmbedMessage);
+    }
+  }
+
+  function stopHelloWait(e: Embed): void {
+    if (e.timer) clearTimeout(e.timer);
+    e.timer = null;
+    e.watch?.disconnect();
+    e.watch = null;
+  }
+
+  /** The frame's Shell has 20 seconds to say hello, counted from when the frame comes into view (it loads lazily). */
+  function awaitHello(e: Embed): void {
+    stopHelloWait(e);
+    const gen = e.gen;
+    const start = (): void => {
+      e.timer = setTimeout(() => {
+        e.timer = null;
+        if (e.gen === gen && e.status === 'loading') settle(e, 'blocked', 'timeout');
+      }, EMBED_HELLO_MS);
+    };
+    if (typeof IntersectionObserver !== 'function' || !e.frame) return start();
+    const watch = new IntersectionObserver((entries) => {
+      if (e.watch !== watch || !entries.some((entry) => entry.isIntersecting)) return;
+      watch.disconnect();
+      e.watch = null;
+      start();
+    });
+    e.watch = watch;
+    watch.observe(e.frame);
+  }
+
+  function dropFrame(e: Embed): void {
+    stopHelloWait(e);
+    e.frame = null;
+    e.box = null;
+    embedFrames.delete(e);
+    if (!embedFrames.size && embedListening) {
+      embedListening = false;
+      window.removeEventListener('message', onEmbedMessage);
+    }
+  }
+
+  /** The embed does not run: its frame goes, its slot is free, and the element's children show. */
+  function settle(e: Embed, status: 'blocked' | 'fallback', reason: string): void {
+    dropFrame(e);
+    embedSlots.delete(e);
+    e.target = null;
+    e.shown = null;
+    e.scheme = schemeOf(e);
+    showChildren(e, status === 'blocked' ? (Object.hasOwn(EMBED_NOTICES, reason) ? EMBED_NOTICES[reason] : EMBED_NOTICE) : undefined);
+    setStatus(e, status, reason);
+  }
+
+  /** To the framed Shell, at the frame's origin only, under both envelope keys. */
+  function toEmbed(e: Embed, message: Record<string, unknown> & { openArtifacts: string }): void {
+    const win = e.frame?.contentWindow;
+    if (!win || !e.target) return;
+    try {
+      win.postMessage({ ...message, openArtifact: message.openArtifacts }, e.target.origin);
+    } catch {
+      // the frame went away
+    }
+  }
+  const sayHello = (e: Embed): void => toEmbed(e, { openArtifacts: 'host_hello', protocol: 1, caps: {}, theme: { scheme: e.scheme } });
+  const sendInput = (e: Embed): void => toEmbed(e, { openArtifacts: 'embed_input', input: e.shown ? e.shown.input : null });
+
+  function onEmbedMessage(ev: MessageEvent<unknown>): void {
+    if (!ev.source) return;
+    for (const e of embedFrames) {
+      if (!e.frame || !e.target || ev.source !== e.frame.contentWindow) continue;
+      if (ev.origin !== e.target.origin) return;
+      const d = ev.data;
+      if (!isRecord(d)) return;
+      const kind = typeof d.openArtifacts === 'string' ? d.openArtifacts : d.openArtifact;
+      if (kind === 'shell_hello') {
+        // Each load of the Shell says hello: it hears the theme and the input again.
+        stopHelloWait(e);
+        sayHello(e);
+        sendInput(e);
+        setStatus(e, 'live');
+      } else if (kind === 'embed_size') {
+        if (d.height !== null && (typeof d.height !== 'number' || !Number.isFinite(d.height))) return;
+        e.height = d.height;
+        e.frame.style.height = `${frameHeight(e.height)}px`;
+      } else if (kind === 'embed_emit') {
+        const text = jsonText(d.data, Infinity);
+        if (text === null) return;
+        for (const fn of [...e.messageFns]) if (e.messageFns.has(fn)) hear('onMessage', fn, JSON.parse(text) as Json);
+      }
+      return;
+    }
+  }
+
+  /** `render` and `update`: checks the call, then shows the artifact, or passes on a new theme or input to the one shown. */
+  async function applyEmbed(e: Embed, raw: unknown): Promise<void> {
+    if (e.removed || !e.root) return;
+    const gen = ++e.gen;
+    const next = embedCallOf(raw);
+    if (typeof next === 'string') {
+      e.call = null;
+      return settle(e, 'blocked', next);
+    }
+    const shown = e.shown;
+    e.call = next;
+    if (e.target && shown && shown.link === next.link && shown.editable === next.editable) {
+      // The artifact the frame shows (a lookup for another one, if any, is dropped). A Shell still loading hears the
+      // theme and the input with its hello.
+      e.shown = next;
+      const scheme = schemeOf(e);
+      if (scheme !== e.scheme) {
+        e.scheme = scheme;
+        e.box?.setAttribute('data-scheme', scheme);
+        if (e.status === 'live') sayHello(e);
+      }
+      if (shown.inputText !== next.inputText && e.status === 'live') sendInput(e);
+      return;
+    }
+    await whenInit();
+    if (gen !== e.gen) return;
+    if (embedded) return settle(e, 'blocked', 'nested');
+    if (!embedSlots.has(e)) {
+      if (embedSlots.size >= EMBED_MAX) return settle(e, 'blocked', 'too_many');
+      embedSlots.add(e);
+    }
+    // Nothing shows while the link is looked up (an artifact already shown stays until the next one is found).
+    if (!e.frame) e.root.replaceChildren();
+    let target: EmbedTarget | null;
+    try {
+      target = embedTargetOf(await call<unknown>('embed', 'resolve', { link: next.link, editable: next.editable }, 'EmbedError'));
+    } catch (error) {
+      if (gen !== e.gen) return;
+      const code = isRecord(error) && typeof error.code === 'string' && error.code ? error.code : 'upstream_error';
+      if (code === 'unsupported' || code === 'snapshot') return settle(e, 'fallback', code);
+      return settle(e, 'blocked', code === 'invalid_argument' ? 'bad_call' : code);
+    }
+    if (gen !== e.gen) return;
+    if (!target) return settle(e, 'blocked', 'upstream_error');
+    dropFrame(e);
+    e.target = target;
+    e.shown = next;
+    e.scheme = schemeOf(e);
+    e.height = null;
+    drawFrame(e, target);
+    setStatus(e, 'loading');
+    awaitHello(e);
+  }
+
+  function removeEmbed(e: Embed): void {
+    if (e.removed) return;
+    e.removed = true;
+    e.gen++;
+    dropFrame(e);
+    embedSlots.delete(e);
+    e.target = null;
+    e.shown = null;
+    e.statusFns.clear();
+    e.messageFns.clear();
+    const held = e.el ? embedRoots.get(e.el) : undefined;
+    if (held && held.embed === e) {
+      held.embed = null;
+      held.root.replaceChildren(document.createElement('slot'));
+    }
+    e.status = 'fallback';
+    e.reason = 'removed';
+  }
+
+  function listenTo<T>(set: Set<T>, fn: unknown, name: string): () => void {
+    if (typeof fn !== 'function') throw embedFail(`${name}(listener) takes a function.`);
+    set.add(fn as T);
+    return () => void set.delete(fn as T);
+  }
+
+  function viewOf(e: Embed): PageEmbedView {
+    return Object.freeze({
+      get status() {
+        return e.status;
+      },
+      get reason() {
+        return e.reason;
+      },
+      update: (next: unknown) => applyEmbed(e, next),
+      remove: () => removeEmbed(e),
+      onStatus: (fn: unknown) => listenTo(e.statusFns, fn, 'onStatus'),
+      onMessage: (fn: unknown) => listenTo(e.messageFns, fn, 'onMessage'),
+    });
+  }
+
+  async function renderEmbed(el: unknown, raw: unknown): Promise<PageEmbedView> {
+    const e: Embed = {
+      el: null, root: null, status: 'loading', reason: undefined, gen: 0, removed: false, call: null, shown: null, target: null,
+      frame: null, box: null, scheme: 'light', height: null, timer: null, watch: null, statusFns: new Set(), messageFns: new Set(),
+    };
+    const view = viewOf(e);
+    if (typeof Element !== 'function' || !(el instanceof Element)) {
+      setStatus(e, 'blocked', 'element');
+      return view;
+    }
+    e.el = el;
+    let held = embedRoots.get(el);
+    // One embed per element: the next one takes the place (and the shadow root) of the one before.
+    if (held?.embed) removeEmbed(held.embed);
+    if (!held) {
+      try {
+        held = { root: el.attachShadow({ mode: 'closed' }), embed: null };
+      } catch {
+        setStatus(e, 'blocked', 'element');
+        return view;
+      }
+      embedRoots.set(el, held);
+    }
+    held.embed = e;
+    e.root = held.root;
+    await applyEmbed(e, raw);
+    return view;
+  }
+
+  const embed: PageEmbed = {
+    render: renderEmbed,
+    get embedded() {
+      return embedded;
+    },
+    input: () => clone(embedInput),
+    onInput(fn: unknown): () => void {
+      if (typeof fn !== 'function') throw embedFail('onInput(listener) takes a function.');
+      const listener = fn as (input: Json | null) => void;
+      if (!inputListeners.has(listener)) {
+        inputListeners.add(listener);
+        // The input this page has now, once, as if it had just come.
+        if (embedInput !== null) {
+          const at = embedInputGen;
+          queueMicrotask(() => {
+            if (inputListeners.has(listener) && at === embedInputGen) hear('onInput', listener, clone(embedInput));
+          });
+        }
+      }
+      return () => void inputListeners.delete(listener);
+    },
+    fit(on: unknown): void {
+      if (typeof on !== 'boolean') throw embedFail('fit(on) takes true or false.');
+      fitting = on;
+      followHeight();
+    },
+    emit(data: unknown): boolean {
+      const text = jsonText(data, EMBED_EMIT_MAX);
+      if (text === null) throw embedFail(`emit(data) takes JSON of at most ${EMBED_EMIT_MAX} bytes.`);
+      if (!embedded) return false;
+      post({ __frame_embed_emit: true, data: JSON.parse(text) });
+      return true;
+    },
+  };
+
   // ---- stubs, use(), window.openArtifacts -----------------------------------------------------------------------------------
 
   /**
@@ -1765,7 +2411,7 @@ import type { McpPageHost, McpPageModule } from './mcp.ts';
     );
   }
 
-  const namespaces = { db, artifact: self, assets, downloads, user, permissions, room, comments, network } satisfies Omit<PageCapabilities, 'self' | 'hot' | 'sample'>;
+  const namespaces = { db, artifact: self, assets, downloads, user, permissions, room, comments, network, embed } satisfies Omit<PageCapabilities, 'self' | 'hot' | 'sample'>;
   const mounted: Record<string, object> = Object.create(null);
   
   function namespaceOf(key: string): object | null {

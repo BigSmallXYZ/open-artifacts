@@ -171,6 +171,27 @@ export interface FrameSampleService {
   shellUrl?(id: string): Promise<string | null>;
 }
 
+/** An artifact another one's link names, as `embed` shows it. */
+export interface FrameEmbedTarget {
+  /** Its id (`art_…`). */
+  id: string;
+  /** Its type's id (`slides`, `page`, …). */
+  type: string;
+  title: string;
+}
+
+/**
+ * The `embed` capability's lookups: which artifact a link on this page names, so the page can show it live in one of
+ * its elements. Local: the daemon's Type API (`artifact.info`), over every artifact on this computer.
+ */
+export interface FrameEmbeds {
+  /**
+   * The artifact `link` names (its `open-artifacts://artifact/` address, its page on this computer, its address on a
+   * remote host or its folder; never with a `#…` part), or null when it names none here.
+   */
+  resolve(link: string): Promise<FrameEmbedTarget | null>;
+}
+
 /**
  * The answer to `POST /api/frame/sample` once its checks passed: a stream of NDJSON lines (`SampleStreamEvent`s),
  * ended after `done` or `error`. Answered by {@link FrameCore.sampleStream}; an adapter that cannot stream answers
@@ -281,6 +302,12 @@ export interface FrameEnv {
    * A page's connector calls (`mcp`, through the daemon). Absent: a declared `mcp` answers only `server_not_connected`.
    */
   mcp?: FrameMcpService | undefined;
+  /**
+   * What a page's `embed` shows: other artifacts, looked up by the links the page names them by. Page mode only, and
+   * granted to every page without a declaration where it is present (this computer, with its daemon). A site has
+   * none: its pages are not granted `embed`, and `use("embed")` gives them null.
+   */
+  embeds?: FrameEmbeds | undefined;
   /** Wakes the owner's session. */
   agentHook: AgentHook;
   /** A site's record of the last wake of each of these comment threads. */

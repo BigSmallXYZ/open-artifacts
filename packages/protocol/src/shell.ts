@@ -21,6 +21,11 @@
  *   own artifact pane): the host offers sessions and a toolbar; the Shell
  *   asks it to start or open sessions. The daemon's home page speaks the
  *   same protocol with `home_hello` and `home_ready` ({@link HomeToHost}).
+ * - **embed** (a framed Shell ⇄ the page artifact that shows it inside one of
+ *   its elements, {@link SHELL_PARAMS.embed} on the Shell's address): the
+ *   page gives the artifact its input (`embed_input`), and hears its height
+ *   (`embed_size`) and messages (`embed_emit`); the Shell passes them between
+ *   that page and its own page frame.
  *
  * Messages only go to, and are only accepted from, the origin each side
  * named.
@@ -51,6 +56,12 @@ export const SHELL_PARAMS = {
   comment: 'comment',
   /** A panel of the Shell to open on load: `share` (the Share panel) or `export` (its Export tab). */
   panel: 'panel',
+  /**
+   * `1`: a page artifact shows this Shell inside one of its elements (an embed). The framed Shell opens its embed
+   * channel to the page that frames it (`embed_input`, `embed_size`, `embed_emit`) and passes the parameter on to its
+   * page.
+   */
+  embed: 'open_artifacts_embed',
 } as const;
 
 /**
@@ -486,6 +497,12 @@ export type ShellToPage =
   | { openArtifacts: 'translate'; action: 'probe' | 'translate' | 'revert'; target: string; engineHost?: boolean }
   /** The answer to a `translate_text`: the texts translated, in order, or why not (`cap`: no more for this page). */
   | { openArtifacts: 'translate_text_r'; id: number; texts?: string[]; error?: string }
+  /**
+   * An embedded Shell's ({@link SHELL_PARAMS.embed}): what the page that embeds the artifact gives it (JSON, or `null`),
+   * on each `embed_input` the Shell takes and again after each load of the page frame. Only a page artifact's inner
+   * shell reads it.
+   */
+  | { openArtifacts: 'embed_input'; input: unknown }
   | CapToPage;
 
 /** Where a page's translation is, as the page tells the Shell. */
@@ -571,6 +588,13 @@ export type PageToShell =
   | { openArtifacts: 'translate_status'; status: TranslateStatus; fresh?: boolean }
   /** Texts for the Shell's translator to translate (after `translate` with `engineHost`); answered with `translate_text_r`. */
   | { openArtifacts: 'translate_text'; id: number; texts: string[] }
+  /**
+   * An embedded page's height, px ({@link MAX_EMBED_HEIGHT} at most), for the embed to take; `null`: it fills the
+   * height the embed gives it. An embedded Shell passes it on to the page that embeds the artifact.
+   */
+  | { openArtifacts: 'embed_size'; height: number | null }
+  /** An embedded page's message (JSON of at most {@link MAX_EMBED_EMIT_BYTES}) for the page that embeds it. */
+  | { openArtifacts: 'embed_emit'; data: unknown }
   | CapToShell;
 
 // ---- host: Shell ⇄ embedding host --------------------------------------------------------------------------------
@@ -684,6 +708,15 @@ export const MAX_HOST_TEXT = 8000;
 /** URL parameter of a top-level view's one-time ticket on the Shell's address (`host.open`'s `embed_url`). */
 export const VIEW_TICKET_PARAM = 'oa_view';
 
+/** Longest `input` of an `embed_input`: its JSON text, in UTF-8 bytes. */
+export const MAX_EMBED_INPUT_BYTES = 262_144;
+
+/** Longest `data` of an `embed_emit`: its JSON text, in UTF-8 bytes. */
+export const MAX_EMBED_EMIT_BYTES = 65_536;
+
+/** The tallest `height` of an `embed_size`, px. */
+export const MAX_EMBED_HEIGHT = 100_000;
+
 /** Host → Shell. */
 export type HostToShell =
   /**
@@ -708,7 +741,14 @@ export type HostToShell =
       sidebar?: boolean;
     }
   /** Show this place of the artifact (a fragment from `place`, or a link's own); the Shell answers with `place`. */
-  | { openArtifacts: 'goto'; hash: string };
+  | { openArtifacts: 'goto'; hash: string }
+  /**
+   * From a page that shows the artifact inside one of its elements: the input it gives the artifact (JSON of at most
+   * {@link MAX_EMBED_INPUT_BYTES}, or `null`), after each `shell_hello` and when it changes. Taken only by a framed
+   * Shell whose address has {@link SHELL_PARAMS.embed} and that holds no view ticket, only from its parent window;
+   * that window's origin then gets the Shell's `embed_size` and `embed_emit`.
+   */
+  | { openArtifacts: 'embed_input'; input: unknown };
 
 /** Shell → host. */
 export type ShellToHost =
@@ -775,7 +815,14 @@ export type ShellToHost =
    * permission (`scope: 'type'`) or "Always allow" (`'all'`) let it. The Shell bar would show a notice with "Manage" and
    * "Not this page"; a host that shows its own may send the person to the Shell page. Only to a declared host.
    */
-  | { openArtifacts: 'model_notice'; artifact: string; source: string; scope: 'type' | 'all' };
+  | { openArtifacts: 'model_notice'; artifact: string; source: string; scope: 'type' | 'all' }
+  /**
+   * An embedded Shell's, to the origin the last `embed_input` came from: its page's height (`embed_size`, px up to
+   * {@link MAX_EMBED_HEIGHT}, or `null`) and messages (`embed_emit`, JSON of at most {@link MAX_EMBED_EMIT_BYTES}), as
+   * the page said them. Until an `embed_input` came, the Shell keeps the last height and the first 32 messages.
+   */
+  | { openArtifacts: 'embed_size'; height: number | null }
+  | { openArtifacts: 'embed_emit'; data: unknown };
 
 /** The save states {@link ChromeSaved} names, for checking a message's. */
 const CHROME_SAVED: readonly ChromeSaved[] = ['saved', 'saving', 'unsaved', 'reconnecting', 'readonly'];
@@ -794,6 +841,45 @@ export type HomeToHost =
 
 const hostText = (value: unknown, max = MAX_HOST_TEXT): string => (typeof value === 'string' ? value.slice(0, max) : '');
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * `value` as plain JSON: parsed back from its JSON text, so what a structured clone carried beyond JSON (a `Date`, a
+ * `Map`, a typed array) becomes what JSON makes of it. `undefined` when it has no JSON text (`undefined` itself, a
+ * function, a `BigInt`, a cycle) or that text is longer than `maxBytes` in UTF-8.
+ */
+export function embedJsonOf(value: unknown, maxBytes: number): unknown {
+  let text: string | undefined;
+  try {
+    text = JSON.stringify(value);
+  } catch {
+    return undefined;
+  }
+  if (typeof text !== 'string' || text.length > maxBytes) return undefined;
+  // A UTF-16 unit is at most three bytes in UTF-8: only a text that may be too long is counted.
+  if (text.length * 3 > maxBytes && new TextEncoder().encode(text).length > maxBytes) return undefined;
+  return JSON.parse(text);
+}
+
+/** An `embed_size` height: a finite number of px from 0 to {@link MAX_EMBED_HEIGHT}, or `null`; `undefined` for anything else. */
+export function embedHeightOf(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_EMBED_HEIGHT ? value : undefined;
+}
+
+/** An embedded page's `embed_size` or `embed_emit`, reduced to its checked fields; `null` when it is none. */
+export function pageEmbedOf(received: unknown): Extract<PageToShell, { openArtifacts: 'embed_size' | 'embed_emit' }> | null {
+  const value = adoptLegacyEnvelope(received);
+  if (!isRecord(value)) return null;
+  if (value.openArtifacts === 'embed_size') {
+    const height = embedHeightOf(value.height);
+    return height === undefined ? null : { openArtifacts: 'embed_size', height };
+  }
+  if (value.openArtifacts === 'embed_emit') {
+    const data = embedJsonOf(value.data, MAX_EMBED_EMIT_BYTES);
+    return data === undefined ? null : { openArtifacts: 'embed_emit', data };
+  }
+  return null;
+}
 
 /** A Shell's message to its host, reduced to its fields; `null` when it is none. */
 export function shellToHostOf(received: unknown): ShellToHost | null {
@@ -856,6 +942,9 @@ export function shellToHostOf(received: unknown): ShellToHost | null {
       return value.scope === 'type' || value.scope === 'all'
         ? { openArtifacts: 'model_notice', artifact: hostText(value.artifact, 200), source: hostText(value.source, 200), scope: value.scope }
         : null;
+    case 'embed_size':
+    case 'embed_emit':
+      return pageEmbedOf(value);
     default:
       return null;
   }
@@ -868,6 +957,11 @@ export function hostToShellOf(received: unknown): HostToShell | null {
   if (value.openArtifacts === 'goto') {
     const hash = hostText(value.hash, 2000);
     return hash ? { openArtifacts: 'goto', hash } : null;
+  }
+  if (value.openArtifacts === 'embed_input') {
+    // No input is `null` input.
+    const input = value.input === undefined ? null : embedJsonOf(value.input, MAX_EMBED_INPUT_BYTES);
+    return input === undefined ? null : { openArtifacts: 'embed_input', input };
   }
   if (value.openArtifacts !== 'host_hello') return null;
   const caps = isRecord(value.caps) ? value.caps : {};
