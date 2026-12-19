@@ -2954,11 +2954,16 @@ describe('slides', { skip: skipFor('slides') }, () => {
         const view = await tab.evaluate(box(`${aside}.querySelector('button[aria-label="View"]')`));
         assert.equal(await tab.evaluate(`${aside}.querySelector('button[aria-label="Add slide"]').textContent.trim()`), '');
         assert.ok(add.left < rail.left + 16 && view.right > rail.right - 16 && Math.abs(add.top - view.top) < 2 && add.top < rail.top + 24, `the rail header is off: ${JSON.stringify({ add, view, rail })}`);
-        // As upstream: a 60px header over its divider, then the list's 8px and a 4px drop gap above every slide,
-        // so the first slide starts 12px under the divider and the slides are 4px gap + slide + 4px apart.
+        // A 40px header over its divider, as tall as the properties panel's, then the list's 8px and (as upstream) a 4px
+        // drop gap above every slide, so the first slide starts 12px under the divider and the slides are 8px apart.
         const header = await tab.evaluate(box(`${aside}.firstElementChild`));
         const options = await tab.evaluate(`[...${aside}.querySelectorAll('[role="option"]')].map(o => { const r = o.getBoundingClientRect(); return { top: r.top, height: r.height }; })`);
-        assert.equal(Math.round(header.bottom - header.top), 61, `the rail header is not 60px over its divider: ${JSON.stringify(header)}`);
+        assert.equal(Math.round(header.bottom - header.top), 41, `the rail header is not 40px over its divider: ${JSON.stringify(header)}`);
+        const properties = `[...(document.querySelector('[data-open-artifacts-properties]')?.children ?? [])].find(el => getComputedStyle(el).borderBottomWidth === '1px')`;
+        if (await tab.evaluate(`!!${properties}`)) {
+          const panelHeader = await tab.evaluate(box(properties));
+          assert.equal(Math.round(panelHeader.bottom), Math.round(header.bottom), `the rail's divider does not line up with the properties panel's: ${JSON.stringify({ header, panelHeader })}`);
+        }
         assert.equal(Math.round(options[0].top - header.bottom), 12, `the first slide is not 12px under the rail header: ${JSON.stringify({ header, first: options[0] })}`);
         assert.equal(await tab.evaluate(`${aside}.querySelectorAll('[data-drop-gap]').length`), options.length, 'not every slide has its drop gap above it');
         assert.ok(options.length > 1 && Math.abs(options[1].top - options[0].top - options[0].height - 8) < 0.5, `the slides are not 8px apart: ${JSON.stringify(options.slice(0, 2))}`);

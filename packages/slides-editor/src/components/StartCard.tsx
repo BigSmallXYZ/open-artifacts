@@ -102,11 +102,14 @@ export function ViewMenu({ inRail = false }: { inRail?: boolean }): ReactNode {
   );
 }
 
-/** The rail's header: "+" at the start, View at the end. */
+/**
+ * The rail's header: "+" at the start, View at the end. As tall as the
+ * properties panel's header (40px over its divider), so both dividers line up.
+ */
 export function RailHeader(): ReactNode {
   const adding = useCanAddSlide();
   return (
-    <div className={cn('flex shrink-0 items-center border-b border-chrome-sep px-2 py-4', adding ? 'justify-between' : 'justify-start')}>
+    <div className={cn('flex shrink-0 items-center border-b border-chrome-sep px-2 py-1.5', adding ? 'justify-between' : 'justify-start')}>
       {adding ? <AddSlideButton bare /> : null}
       <ViewMenu inRail />
     </div>
