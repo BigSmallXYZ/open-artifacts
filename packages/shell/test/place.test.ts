@@ -62,11 +62,29 @@ describe('the place the host is told about', () => {
     }
   });
 
+  // #196: a design canvas tells its place (the page, a screen playing, a framed artboard) and goes where it is told.
+  it('takes a design canvas\'s page, playing screen or framed artboard, and sends one back', () => {
+    assert.equal(placeOf('design', { openArtifacts: 'design_page', page: 'review' }), '#page=review');
+    assert.equal(placeOf('design', { openArtifacts: 'design_page', page: null }), '');
+    for (const hash of ['#play-phone', '#artboard-screens-sign-in', '#page-review']) {
+      assert.equal(placeOf('design', { openArtifacts: 'design_page', page: 'review', hash }), hash);
+      assert.deepEqual(gotoCommand('design', hash), { cmd: 'goto_design', hash });
+      assert.equal(sharedPlace('design', hash), hash);
+    }
+    assert.deepEqual(gotoCommand('design', '#page=review'), { cmd: 'goto_design', hash: '#page=review' });
+    // Anything else in `hash` is no place: the page.
+    assert.equal(placeOf('design', { openArtifacts: 'design_page', page: 'review', hash: '#comment-1' }), '#page=review');
+    assert.equal(placeOf('slides', { openArtifacts: 'design_page', page: 'review', hash: '#play-phone' }), null);
+    assert.equal(placeOf('slides', { openArtifacts: 'design_page', page: 'review' }), null);
+  });
+
   it('turns down a place that is not one of this type', () => {
     assert.equal(gotoCommand('slides', '#view-inline'), null);
     assert.equal(gotoCommand('slides', 7), null);
     assert.equal(gotoCommand('docs', '#slide-~7'), null);
-    assert.equal(gotoCommand('design', '#page=a'), null);
+    assert.equal(gotoCommand('design', '#slide-~7'), null);
+    assert.equal(gotoCommand('design', '#page='), null);
+    assert.equal(gotoCommand('design', '#artboard-a=b'), null);
     assert.equal(gotoCommand('whiteboard', '#element=..'), null);
     assert.equal(gotoCommand('whiteboard', '#element=a b'), null);
     assert.equal(gotoCommand('slides', '#element=e1'), null);

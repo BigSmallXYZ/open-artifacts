@@ -16,7 +16,7 @@ import { pageFromHash, writeClipboardText } from '@openartifactsai/editor-kit';
 import { toast } from '@openartifactsai/ui';
 import { artboardFragment, namesMissingArtboard, placeFromHash, shownAddress } from '../lib/place-link.ts';
 import { pendingFit, zoomToBoards } from './viewport.ts';
-import { openScreen } from './prototype.ts';
+import { exitPrototype, openScreen } from './prototype.ts';
 import { playsInPrototype } from '../lib/board-actions.ts';
 import { maybeSession } from './session.ts';
 import { elementGroupsOf, selectedBoardsOf, selectedNotesOf } from '../lib/selection.ts';
@@ -37,10 +37,15 @@ export function pageInAddress(): string | null {
  * the canvas says so.
  */
 export function openPlaceInAddress(): boolean {
+  return openPlace(location.hash);
+}
+
+/** Opens a readable place link (`#page-…`, `#artboard-…`, `#play-…`) as {@link openPlaceInAddress} does. */
+export function openPlace(hash: string): boolean {
   const { canvas } = useDocument.getState();
-  const place = placeFromHash(location.hash, canvas);
+  const place = placeFromHash(hash, canvas);
   if (!place) {
-    if (namesMissingArtboard(location.hash, canvas)) toast.add({ title: uiText('Couldn\u2019t find that artboard. It may have been deleted.') });
+    if (namesMissingArtboard(hash, canvas)) toast.add({ title: uiText('Couldn\u2019t find that artboard. It may have been deleted.') });
     return false;
   }
   const view = useView.getState();
@@ -107,6 +112,29 @@ function followAddress(): void {
     if (page !== useView.getState().page) useView.getState().setPage(page);
   }
   writeAddress(false);
+}
+
+/**
+ * A host's `goto`: a page as `#page=<id>` (leaving Prototype view or the full window), or a readable place link, when
+ * it is on the canvas; anything else leaves the view as it is. Either way the address is written again, so the Shell
+ * and its host hear where the canvas is. Returns whether it moved.
+ */
+export function gotoAddress(hash: string): boolean {
+  const place = placeFromHash(hash, useDocument.getState().canvas);
+  const named = place ? (place.kind === 'page' ? place.page : null) : pageFromHash(hash);
+  let went = false;
+  if (named !== null) {
+    if (exists(named)) {
+      if (useView.getState().screen) exitPrototype();
+      if (useView.getState().mode === 'focused') useView.getState().focus(null);
+      if (named !== useView.getState().page) useView.getState().setPage(named);
+      went = true;
+    }
+  } else {
+    went = openPlace(hash);
+  }
+  writeAddress(false);
+  return went;
 }
 
 let started = false;

@@ -3,8 +3,8 @@
  * slide, a Docs tab or block, a sheet. Pure, so it runs under `node --test`.
  */
 
-import { BOARD_PAGE_FRAGMENT, isDashboardAnchor, DOC_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, PAGE_FRAGMENT, SLIDE_FRAGMENT, type ChromeCommand, type PageToShell, type ShellBoot } from '@openartifactsai/protocol';
-import { designPlaceFragment, sheetPageFragment } from './model.ts';
+import { BOARD_PAGE_FRAGMENT, DESIGN_PLACE_FRAGMENT, isDashboardAnchor, DOC_FRAGMENT, ELEMENT_FRAGMENT, FILM_PLACE_FRAGMENT, GROUP_FRAGMENT, PAGE_FRAGMENT, SLIDE_FRAGMENT, type ChromeCommand, type PageToShell, type ShellBoot } from '@openartifactsai/protocol';
+import { designPlaceFragment, designShownFragment, sheetPageFragment } from './model.ts';
 
 /** The fragment a page message reports as its place, or null when it reports none. */
 export function placeOf(type: ShellBoot['type'], message: PageToShell): string | null {
@@ -15,6 +15,8 @@ export function placeOf(type: ShellBoot['type'], message: PageToShell): string |
       return type === 'docs' && typeof message.hash === 'string' && DOC_FRAGMENT.test(message.hash) ? message.hash : null;
     case 'sheet_page':
       return type === 'sheets' && typeof message.page === 'string' && message.page ? '#' + new URLSearchParams({ page: message.page }).toString() : null;
+    case 'design_page':
+      return type === 'design' && (message.page === null || typeof message.page === 'string') ? designShownFragment(message.page, message.hash) : null;
     case 'film_place':
       return type === 'motion' && typeof message.hash === 'string' && (message.hash === '' || FILM_PLACE_FRAGMENT.test(message.hash))
         ? message.hash
@@ -43,11 +45,17 @@ export function gotoCommand(type: ShellBoot['type'], hash: unknown): ChromeComma
   if (type === 'docs') return DOC_FRAGMENT.test(hash) ? { cmd: 'goto_doc', hash } : null;
   if (acceptsAnchor(type, hash)) return { cmd: 'goto_anchor', hash };
   if (type === 'motion') return FILM_PLACE_FRAGMENT.test(hash) ? { cmd: 'goto_moment', hash } : null;
+  if (type === 'design') return DESIGN_PLACE_FRAGMENT.test(hash) || designPageOf(hash) ? { cmd: 'goto_design', hash } : null;
   if (type === 'sheets') {
     const page = new URLSearchParams(sheetPageFragment(hash).slice(1)).get('page');
     return page ? { cmd: 'goto_sheet', page } : null;
   }
   return null;
+}
+
+/** The page a `#page=<id>` fragment names, or `null`. */
+function designPageOf(hash: string): string | null {
+  return hash.startsWith('#page=') ? new URLSearchParams(hash.slice(1)).get('page') || null : null;
 }
 
 /**

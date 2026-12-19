@@ -806,6 +806,10 @@ export function startBridge(): () => void {
     if (useShell.getState().boot?.type === 'whiteboard' && BOARD_PAGE_FRAGMENT.test(location.hash)) command({ cmd: 'goto_board_page', page: location.hash.slice('#page-'.length) });
     if (acceptsAnchor(useShell.getState().boot?.type, location.hash)) command({ cmd: 'goto_anchor', hash: location.hash });
     if (useShell.getState().boot?.type === 'motion' && FILM_PLACE_FRAGMENT.test(location.hash)) command({ cmd: 'goto_moment', hash: location.hash });
+    if (useShell.getState().boot?.type === 'design') {
+      const cmd = gotoCommand('design', location.hash);
+      if (cmd) command(cmd);
+    }
   };
   window.addEventListener('hashchange', followPage);
   window.addEventListener('message', onMessage);

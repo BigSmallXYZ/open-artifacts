@@ -252,6 +252,10 @@ describe('preboot helpers', () => {
     assert.equal(barHeight({ type: 'data' }, `${at}#view-pieces`, true), 0);
     assert.equal(barHeight({ type: 'data' }, `${at}#monthly-2`, true), 0);
     assert.equal(barHeight({ type: 'data' }, `${at}#monthly-2`, false), 48);
+    assert.equal(barHeight({ type: 'design' }, `${at}#play-phone`, true), 0);
+    assert.equal(barHeight({ type: 'design' }, `${at}#artboard-phone`, true), 0);
+    assert.equal(barHeight({ type: 'design' }, `${at}#play-phone`, false), 48);
+    assert.equal(barHeight({ type: 'design' }, `${at}#page-review`, true), 48);
     assert.equal(barHeight({ type: 'data' }, `${at}#settings`, true), 48);
     assert.equal(barHeight({ type: 'slides' }, `${at}#view-inline`, false), 48, 'inline only when framed');
     assert.equal(barHeight({ type: 'design' }, `${at}#view-inline`, true), 48);

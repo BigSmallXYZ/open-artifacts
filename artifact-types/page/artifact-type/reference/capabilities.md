@@ -366,7 +366,8 @@ instead.
 
 - `slug` is the artifact's id (`art_…`), its `open-artifacts://artifact/<id>` address or its `/a/<id>` page on this
   computer or on the site. For one part, end it with `#` and the part's id: a page's `#name`, a deck's `#slide-2`, a dashboard card's
-  `#<id>`, a doc's heading. The whole artifact still loads, so a part hides nothing from the viewer. The form
+  `#<id>`, a doc's heading, a design's `#artboard-<name>` (that artboard alone and view-only; an interactive one
+  plays). The whole artifact still loads, so a part hides nothing from the viewer. The form
   `{tool: 'render_artifact', input: {slug, input}}` (the tool-call form a page made elsewhere may use) works too.
 - The element is a `div` or a `section`. The embed draws its own frame, so give the element no border, padding,
   background or shadow. Its children show where the embed does not (blocked, or embeds not running here): a link or a

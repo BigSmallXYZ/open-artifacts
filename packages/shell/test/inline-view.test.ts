@@ -49,3 +49,24 @@ it('opens a dashboard card in a full editor or a read-only embedded view, in the
     assert.equal(new URL(pageAddress(boot, 'https://host.test/' + hash, true)!).hash, '');
   }
 });
+
+// #196: a design canvas framed at one artboard shows that artboard alone, without the bar.
+it('shows a design canvas framed at one artboard as that artboard alone', () => {
+  const boot = { type: 'design', id: 'canvas', page: 'http://localhost:8100/canvas' };
+  const shell = 'https://host.test/a/canvas';
+  for (const hash of ['#artboard-phone', '#play-phone', '#play-screens%2FSign%20in.dc.html']) {
+    assert.equal(inlineView(boot, shell + hash, true), true, hash);
+    assert.equal(inlineView(boot, shell + hash, false), false, hash);
+    const framed = new URL(pageAddress(boot, shell + hash, true)!);
+    assert.equal(framed.hash, hash);
+    assert.equal(framed.searchParams.get('design_view'), 'part');
+    const top = new URL(pageAddress(boot, shell + hash)!);
+    assert.equal(top.hash, hash, 'opened top level, the editor still opens the place');
+    assert.equal(top.searchParams.has('design_view'), false);
+  }
+  // A page, or no place, keeps the whole canvas.
+  for (const hash of ['', '#page-review', '#page=review', '#artboard-', '#artboard-a=b']) {
+    assert.equal(inlineView(boot, shell + hash, true), false, hash);
+    assert.equal(new URL(pageAddress(boot, shell + hash, true)!).searchParams.has('design_view'), false, hash);
+  }
+});

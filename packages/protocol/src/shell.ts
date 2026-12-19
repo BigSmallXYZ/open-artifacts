@@ -96,6 +96,12 @@ export const BOARD_PAGE_FRAGMENT = /^#page-[a-z][a-z0-9]{0,23}$/;
 /** A readable place on a design canvas: `#page-<id>`, `#artboard-<name>` or `#play-<name>`, the name encoded. */
 export const DESIGN_PLACE_FRAGMENT = /^#(?:page|artboard|play)-[^=&#\s]{1,400}$/;
 
+/**
+ * One artboard of a design canvas: `#artboard-<name>` or `#play-<name>`. A canvas framed by another page at one shows
+ * that artboard alone, read-only (the Shell adds `design_view=part` to the editor's address).
+ */
+export const DESIGN_PART_FRAGMENT = /^#(?:artboard|play)-[^=&#\s]{1,400}$/;
+
 /** A moment of a motion film: `#t<seconds>`, or `#watch-t<seconds>` to watch from there. The film opens at it. */
 export const MOMENT_FRAGMENT = /^#(?:watch-)?t\d{1,6}(?:\.\d{1,3})?$/;
 
@@ -370,6 +376,8 @@ export type ChromeCommand =
   | { cmd: 'goto_board_page'; page: string }
   /** Open a Motion page, version, or moment named by a {@link FILM_PLACE_FRAGMENT}. */
   | { cmd: 'goto_moment'; hash: string }
+  /** A design canvas shows a place: a {@link DESIGN_PLACE_FRAGMENT}, or a page as `#page=<id>`. */
+  | { cmd: 'goto_design'; hash: string }
   /** A page or dashboard shows the view its fragment names ({@link PAGE_FRAGMENT}). */
   | { cmd: 'goto_anchor'; hash: string }
   /** Comment mode on or off; `tool` picks the mark tool it starts with, on a page that reports `comments.annotate`. */
@@ -580,7 +588,10 @@ export type SamplePermissionState = 'granted' | 'prompt' | 'denied';
 /** Page → Shell. */
 export type PageToShell =
   | { openArtifacts: 'sheet_page' | 'copy_sheet_link'; page: string | null }
-  /** The page a design canvas shows; `hash`, a {@link DESIGN_PLACE_FRAGMENT}, while an artboard is shown on its own. */
+  /**
+   * The page a design canvas shows; `hash`, a {@link DESIGN_PLACE_FRAGMENT}, while an artboard is shown on its own (and
+   * the artboard a framed part view shows, {@link DESIGN_PART_FRAGMENT}).
+   */
   | { openArtifacts: 'design_page'; page: string | null; hash?: string }
   | { openArtifacts: 'doc_place'; hash: string }
   | { openArtifacts: 'current_slide'; hash: string }

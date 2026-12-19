@@ -23,6 +23,8 @@ import { fillSlot, selectedSlot } from './services/picture-slots.ts';
 import { placeVideos } from './services/videos.ts';
 import { Canvas } from './components/Canvas.tsx';
 import { FocusedView } from './components/FocusedView.tsx';
+import { PartView } from './components/PartView.tsx';
+import { isPartView, startPartView, usePart } from './services/part-view.ts';
 import { Thumbnail, useThumbnail } from './components/Thumbnail.tsx';
 import { ScreenFill } from './components/ScreenFill.tsx';
 import { screenFills, startPrototype } from './services/prototype.ts';
@@ -86,8 +88,18 @@ async function boot(): Promise<void> {
     useDocument.getState().fail(error instanceof Error ? error.message : String(error));
     return;
   }
-  await loadProject(openLaunchView);
+  // Framed at one artboard: that artboard alone, read-only, and none of the canvas's own services.
+  let part = false;
+  await loadProject(() => {
+    part = startPartView();
+    if (!part) openLaunchView();
+  });
   if (useDocument.getState().status !== 'ready') return;
+  if (part) {
+    startShellBridge();
+    document.title = useDocument.getState().title || uiText('Design');
+    return;
+  }
   startPrototype();
   startPageHistory();
   startDesignSystems();
@@ -173,6 +185,7 @@ export function App() {
   const fills = useView(screenFills);
   const screen = useView((s) => s.screen?.file ?? null);
   const aside = useCollabAside();
+  const part = usePart((s) => s.shown);
   // In comment mode the annotation tools take the foot toolbar's seat (or the free one when the toolbar is at the top).
   const marking = designComments.store((s) => s.on && s.available) && canComment();
   // The canvas tools stay over the Properties sheet of a narrow window.
@@ -185,6 +198,8 @@ export function App() {
       booted = true;
       void boot();
     }
+    // The part view edits nothing: no editing keys, pastes or drops.
+    if (isPartView()) return guardFileDrops(window);
     const offKeys = installKeyboard();
     const offDrops = guardFileDrops(window);
     return () => {
@@ -200,7 +215,7 @@ export function App() {
   // Copy, cut and paste; pasted images become image notes at the viewport center, or fill a selected picture slot.
   useEffect(
     () =>
-      installClipboard((files) => {
+      isPartView() ? undefined : installClipboard((files) => {
         const images = files.filter((file) => file.type.startsWith('image/'));
         const videos = files.filter((file) => !file.type.startsWith('image/'));
         // One picture with a picture slot selected goes into the slot.
@@ -229,6 +244,17 @@ export function App() {
   }
 
   if (thumbnail.path && thumbnail.requested) return <CrashBoundary><Thumbnail path={thumbnail.path} /></CrashBoundary>;
+
+  if (part) {
+    return (
+      <CrashBoundary>
+        <div className="h-full bg-canvas text-fg">
+          <PartView path={part.path} play={part.play} />
+          <Announcer />
+        </div>
+      </CrashBoundary>
+    );
+  }
 
   // A render error shows a reload card instead of a blank page.
   return (

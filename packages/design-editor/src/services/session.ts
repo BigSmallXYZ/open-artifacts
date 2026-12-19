@@ -7,6 +7,7 @@ import { uiText } from '../i18n/locale.ts';
 import type { AgentCapability, ArtifactCapability, AssetsCapability, DownloadsCapability, RoomCapability, SampleCapability, ShellConnection, Viewer } from '@openartifactsai/runtime';
 import { connectHost, sessionSlot } from '@openartifactsai/editor-kit';
 import { setVideoLimit } from '@openartifactsai/editor-kit/video-shrink';
+import { isPartView } from './part-view.ts';
 
 export { artifactPath, projectPath } from '@openartifactsai/editor-kit';
 
@@ -40,6 +41,10 @@ export async function startSession(): Promise<Session> {
   if (!artifact) throw new Error(uiText('This page could not reach its artifact. Open it again from your agent.'));
   // Videos up to what the host stores go in as they are; larger ones are shrunk to fit first.
   setVideoLimit(assets?.maxBytes);
+  // A canvas framed at one artboard only shows it: nothing to edit, ask or meet others in.
+  if (isPartView()) {
+    return slot.set({ artifact, assets, agent: null, sample: null, room: null, downloads, viewer, canEdit: false, canRemoveComments: false, shell });
+  }
   const sample = viewer.role === 'owner' ? caps.sample : null;
   return slot.set({ artifact, assets, agent, sample, room, downloads, viewer, canEdit: abilities.canEdit, canRemoveComments: abilities.canRemoveComments, shell });
 }

@@ -103,8 +103,39 @@ const VIDEO_KIT = `(async () => {
   };
 })()`;
 
+// A canvas with a page "flows": Main (still) and Phone (interactive, 390 × 844), whose "Pay now" link goes to Main.
+function phoneCanvas(root) {
+  copyFixture('design', root);
+  const canvas = canvasOf(root);
+  canvas.pages = [{ id: 'flows', name: 'Flows' }];
+  canvas.boards['Main.dc.html'].page = 'flows';
+  canvas.boards['Phone.dc.html'] = { x: 960, y: 0, w: 390, h: 844, page: 'flows', is_interactive: true };
+  canvas.order.push('Phone.dc.html');
+  fs.writeFileSync(path.join(root, 'project/canvas.json'), JSON.stringify(canvas));
+  const source = fs.readFileSync(path.join(root, BOARD), 'utf8');
+  fs.writeFileSync(path.join(root, 'project/Phone.dc.html'), source.replace('>Smoke canvas</h1>', '>Checkout</h1><a href="Main.dc.html">Pay now</a>'));
+}
+
+// A page of another origin that frames `src` and says hello as a host: `places` are the places it hears, `goto(hash)`
+// sends one.
+async function framingPage(src) {
+  const server = createServer((_req, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end(`<!doctype html><script>window.places = [];
+      addEventListener('message', event => {
+        const message = event.data;
+        if (message?.openArtifacts === 'shell_hello') event.source.postMessage({ openArtifacts: 'host_hello', caps: {} }, event.origin);
+        if (message?.openArtifacts === 'place') places.push(message.hash);
+      });
+      window.goto = hash => document.getElementById('framed').contentWindow.postMessage({ openArtifacts: 'goto', hash }, '*');
+    </script><iframe id="framed" src="${src}" style="width:800px;height:520px;border:0"></iframe>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return { url: `http://127.0.0.1:${server.address().port}/`, close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }) };
+}
+
 // Run the real frame shell and its daemon with the installed type under test.
-async function withDesignShell(ctx, root, ready, check, { before } = {}) {
+async function withDesignShell(ctx, root, ready, check, { before, beforeLoad } = {}) {
   const home = tmpDir('design-frame-shell');
   const env = {
     ...process.env, HOME: ctx.userHome, OPEN_ARTIFACTS_HOME: home, OPEN_ARTIFACTS_PORT: '0',
@@ -119,7 +150,7 @@ async function withDesignShell(ctx, root, ready, check, { before } = {}) {
     const { stdout } = await run('artifact', JSON.stringify({ action: 'publish', type_url: 'open-artifacts://type/design', folder: root, title: 'Design test' }), '--workspace', path.dirname(root));
     const browser = await ctx.browser();
     await browser.downloadsTo(ctx.downloads);
-    const page = await browser.load(JSON.parse(stdout).view_url, { ready });
+    const page = await browser.load(JSON.parse(stdout).view_url, { ready, ...(beforeLoad && { beforeLoad }) });
     try {
       assert.ok(await page.waitFor(ready), 'Design loaded in the frame shell');
       await check(page, { browser, url: JSON.parse(stdout).view_url });
@@ -1075,6 +1106,101 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       try {
         assert.ok(await unknown.waitFor(onPage('First page')), 'an unknown name opens the canvas as usual');
       } finally { await unknown.close(); }
+    });
+
+    // #196: a canvas framed by another page at one artboard shows that artboard alone, read-only. An interactive one
+    // plays, and its links, the host's goto and changes to its files all show there; the host hears each place.
+    it('framed at one artboard: that artboard alone, playing or still, following links, goto and its files', T, async () => {
+      const { root } = await ctx.openNew('design-part-view', (_ctx, root) => phoneCanvas(root));
+      const part = (file, play) => `document.querySelector('[data-design-part="${file}"][data-design-part-play="${play}"]')`;
+      const before = fs.readFileSync(path.join(root, 'project/canvas.json'), 'utf8');
+      await withDesignShell(ctx, root, "document.querySelector('header button[aria-label=\"Share\"]')", async (_shell, { browser, url }) => {
+        const host = await framingPage(`${url}#artboard-phone`);
+        const page = await browser.load(host.url, { ready: part('Phone.dc.html', true) });
+        try {
+          assert.ok(await page.waitFor(`window.places?.at(-1) === '#play-phone'`), 'the host hears the artboard, playing');
+          // One artboard, no canvas tools, no Shell bar.
+          assert.deepEqual((await page.evaluateAll(`${part('Phone.dc.html', true)} ? [document.querySelectorAll('[data-board]').length, !!document.querySelector('[role=toolbar]')] : undefined`)).filter(Boolean), [[1, false]]);
+          assert.deepEqual((await page.evaluateAll(`Boolean(document.querySelector('header button[aria-label="Share"]'))`)).filter(Boolean), []);
+          // Its prototype link shows the artboard it reaches.
+          assert.ok(await page.waitFor(`document.querySelector('a[href="Main.dc.html"]')`), 'the artboard runs');
+          await page.evaluateAll(`document.querySelector('a[href="Main.dc.html"]')?.click()`);
+          assert.ok(await page.waitFor(part('Main.dc.html', true)), 'a link shows the artboard it reaches');
+          assert.ok(await page.waitFor(`window.places?.at(-1) === '#play-main'`), 'and the host hears it');
+          // The host's goto: an artboard moves there; a page or a missing artboard leaves it, and the host hears where it is.
+          await page.evaluate(`goto('#artboard-phone')`);
+          assert.ok(await page.waitFor(part('Phone.dc.html', true)));
+          assert.ok(await page.waitFor(`window.places?.at(-1) === '#play-phone'`));
+          for (const away of ['#page-flows', '#artboard-nowhere']) {
+            const heard = await page.evaluate('places.length');
+            await page.evaluate(`goto(${JSON.stringify(away)})`);
+            assert.ok(await page.waitFor(`window.places?.length > ${heard} && places.at(-1) === '#play-phone'`), away);
+            assert.ok(await page.waitFor(part('Phone.dc.html', true)), away);
+          }
+          await page.evaluate(`goto('#artboard-main')`);
+          assert.ok(await page.waitFor(part('Main.dc.html', false)), 'a still artboard stays still');
+          assert.ok(await page.waitFor(`window.places?.at(-1) === '#artboard-main'`));
+          // A change to its file shows.
+          const board = path.join(root, BOARD);
+          fs.writeFileSync(board, fs.readFileSync(board, 'utf8').replace('>Smoke canvas</h1>', '>Changed on disk</h1>'));
+          assert.ok(await page.waitFor(`document.body?.innerText.includes('Changed on disk') && !document.querySelector('[data-design-part]')`, 15000), 'the artboard shows the change');
+          assert.equal(fs.readFileSync(path.join(root, 'project/canvas.json'), 'utf8'), before, 'nothing written');
+          assert.deepEqual(page.problems, []);
+        } finally { await page.close(); await host.close(); }
+        // Framed at a page, or at an artboard that is not there: the canvas, as before.
+        for (const at of ['#page-flows', '#artboard-nowhere']) {
+          const other = await framingPage(`${url}${at}`);
+          const canvas = await browser.load(other.url, { ready: "document.querySelector('[data-board=\"Phone.dc.html\"]')" });
+          try {
+            assert.equal((await canvas.evaluateAll(`Boolean(document.querySelector('[data-design-part]'))`)).includes(true), false, at);
+            assert.equal((await canvas.evaluateAll(`document.querySelectorAll('[data-board-title]').length`)).some((n) => n >= 2), true, at);
+          } finally { await canvas.close(); await other.close(); }
+        }
+      });
+    });
+
+    // #196: a screen playing in Prototype view is the place: the address keeps it, and an invitation (copied, or as the QR
+    // code on this network's card) carries it. Stopping goes back to the page. The share answer says the computer is on
+    // a network (192.0.2.10, an address for examples) without anything listening there.
+    it('a playing screen stays in the address, and the invitation and its QR code carry it', T, async () => {
+      const { root } = await ctx.openNew('design-play-invite', (_ctx, root) => phoneCanvas(root));
+      const onNetwork = `(() => {
+        const fetched = window.fetch;
+        const open = view => {
+          view.lan = true;
+          view.addresses = ['192.0.2.10'];
+          for (const [role, link] of Object.entries(view.links ?? {})) Object.assign(link, { on: true, url: link.url ?? 'http://192.0.2.10:7000/s/' + role + '-token' });
+        };
+        window.fetch = async (input, init) => {
+          const response = await fetched(input, init);
+          if (!/\\/api\\/open-artifacts\\.shares\\?/.test(String(input?.url ?? input)) || !response.ok) return response;
+          const shares = await response.clone().json();
+          for (const card of shares.sites ?? []) if (card.site?.id === 'local' && card.local) open(card.local);
+          return new Response(JSON.stringify(shares), { status: 200, headers: { 'content-type': 'application/json' } });
+        };
+      })()`;
+      await withDesignShell(ctx, root, "document.querySelector('header button[aria-label=\"Share\"]')", async page => {
+        const playing = `document.querySelector('[data-play-control="back"]')`;
+        await page.evaluate("location.hash = '#play-phone'");
+        assert.ok(await page.waitFor(playing), 'the address plays the screen');
+        assert.ok(await page.waitFor("location.hash === '#play-phone'"), 'and keeps it');
+        await clickOn(page, buttonNamed('Share'));
+        assert.ok(await page.waitFor("document.querySelector('[data-share-card-toggle=local]')"));
+        await clickOn(page, "document.querySelector('[data-share-card-toggle=local]')");
+        assert.ok(await page.waitFor("document.querySelector('[data-share-qr-toggle=viewer]')"), 'a QR code is offered on this network');
+        const url = await page.evaluate("document.querySelector('[data-share-link=viewer]').title");
+        assert.match(url, /^http:\/\/[^/]+\/s\//);
+        const invitation = url + '#play-phone';
+        await page.evaluate(`navigator.clipboard.writeText = async value => { window.copiedAddress = value }`);
+        await clickOn(page, "document.querySelector('[data-share-link=viewer] button')");
+        assert.ok(await page.waitFor(`window.copiedAddress === ${JSON.stringify(invitation)}`, 5000), 'the invitation opens the screen');
+        await clickOn(page, "document.querySelector('[data-share-qr-toggle=viewer]')");
+        assert.ok(await page.waitFor(`document.querySelector('[data-share-qr=viewer] svg')?.dataset.shareQrCode === ${JSON.stringify(invitation)}`), 'the QR code is the same invitation');
+        await page.press('Escape');
+        await page.evaluateAll(`${playing}?.click()`);
+        assert.ok(await page.waitFor("location.hash === '#page=flows'"), 'stopping goes back to the page');
+        assert.deepEqual(page.problems, []);
+      }, { beforeLoad: onNetwork });
     });
 
     it('guest links open the global comment controls with the guest role', T, async () => {

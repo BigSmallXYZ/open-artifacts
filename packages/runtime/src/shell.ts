@@ -82,7 +82,10 @@ export interface ShellConnection {
   report(report: ChromeReport): void;
   currentSheetPage(page: string | null): void;
   copySheetLink(page: string): void;
-  /** The page a design canvas shows; with `hash` (`#play-<name>`), the artboard shown on its own, for the Shell's address. */
+  /**
+   * The page a design canvas shows; with `hash` (`#play-<name>`, or a framed part view's `#artboard-<name>`), the
+   * artboard shown on its own, for the Shell's address.
+   */
   currentDesignPage(page: string | null, hash?: string): void;
   currentDocPlace(hash: string): void;
   currentAnchor?(hash: string): void;

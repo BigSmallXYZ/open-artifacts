@@ -1271,6 +1271,10 @@ when its controller is released, another replaces it or the page reloads.
   `#play-<name>` while one artboard is shown on its own (the focused view, or Prototype view's screen), replaced at
   each step; a page switch pushes a history entry. It reports both to the Shell as `design_page` (`page`, and `hash`
   while an artboard is shown on its own), which the Shell writes to its own address (`designShownFragment`).
+  The Shell tells a host that place (`placeOf`) and turns a host's `goto`, or a change to its own address, into
+  `goto_design`, which the editor opens (`gotoAddress`) before writing its address again. Framed at an artboard
+  (`DESIGN_PART_FRAGMENT`), the Shell hides its bar and adds `design_view=part`: the editor shows that artboard alone
+  (`components/PartView.tsx`, `services/part-view.ts`), read-only, and reports it as `design_page`'s `hash`.
 - **Embeds in a page** (`use('embed')`, on this computer and on a site): the runtime (`frame/client/runtime.ts`) asks `embed.resolve`
   through the inner shell, which answers `snapshot`, `nested` (its own address has `open_artifacts_embed=1`) and
   `unsupported` (no outer Shell it speaks to) itself and hands the rest to the frame core: `FrameEnv.embeds` (on this
