@@ -21,7 +21,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { launchApp, library } from './lib/app.ts';
-import { APP, cleanEnv, daemonState, electronBinary, freePort, leftovers, makeProfile, sleep, stopDaemon, until } from './lib/env.ts';
+import { APP, cleanEnv, closeHttpServer, daemonState, electronBinary, freePort, leftovers, makeProfile, sleep, stopDaemon, until } from './lib/env.ts';
 
 const T = { timeout: 120_000 };
 const inDocs = (url: string) => /\/docs\/[0-9a-f]+\//.test(url);
@@ -36,6 +36,14 @@ describe('navigation in a tab', () => {
 
   const shellPath = async () => new URL(await view.evaluate<string>('location.href')).pathname;
   const logged = (text: string, timeoutMs = 10_000) => until(() => app.lines.some((line) => line.includes(text)), timeoutMs);
+
+  const closeProbe = async (server: ReturnType<typeof createServer>) => {
+    try {
+      await app.chrome.evaluate("desktop.close('site:probe')");
+    } finally {
+      await closeHttpServer(server);
+    }
+  };
 
   before(async () => {
     profile = makeProfile('oa-desktop-nav-');
@@ -274,8 +282,7 @@ describe('navigation in a tab', () => {
       assert.equal(external()[2], 'https://example.org/news');
       assert.equal(await site.evaluate('location.pathname'), '/auth/sign-in');
     } finally {
-      await app.chrome.evaluate("desktop.close('site:probe')");
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await closeProbe(server);
     }
   });
 
@@ -324,9 +331,8 @@ describe('navigation in a tab', () => {
         false,
         JSON.stringify(frames.map((frame) => frame.url)),
       );
-      await app.chrome.evaluate(`desktop.close('site:probe')`);
     } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await closeProbe(server);
     }
   });
 

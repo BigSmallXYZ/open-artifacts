@@ -22,7 +22,7 @@ import { basename, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { launchApp, library } from './lib/app.ts';
 import { focusFormulaBar } from './lib/editing.ts';
-import { daemonState, freePort, leftovers, makeProfile, sleep, stopDaemon, treeText, until } from './lib/env.ts';
+import { closeHttpServer, daemonState, freePort, leftovers, makeProfile, sleep, stopDaemon, treeText, until } from './lib/env.ts';
 
 const T = { timeout: 120_000 };
 const WORDS = 'Ferry leaves at nine';
@@ -151,7 +151,7 @@ describe('the menu bar', () => {
     assert.ok(await until(() => treeText(join(rec.root, 'doc')).includes(WORDS), 15_000), 'the words did not reach the folder');
   });
 
-  it("Edit acts on the editor in front: Select All in the doc (contenteditable) and in a sheet's formula bar (a text field)", T, async () => {
+  it("Edit acts on the editor in front: Select All in the doc (contenteditable) and in a sheet's formula bar (a text field)", T, async (t) => {
     const view = await app.view(doc);
     await view.inFrame<boolean>(
       inDocs,
@@ -160,6 +160,11 @@ describe('the menu bar', () => {
     await run('edit:select-all');
     assert.ok(await view.waitInFrame(inDocs, `getSelection().toString().includes(${JSON.stringify(WORDS)})`, 5000), 'Select All did not select the doc');
     const sheet = await run('new:sheets');
+    // Later menu checks expect just the document, even if a Sheets assertion fails.
+    t.after(async () => {
+      await run('close-tab');
+      assert.equal((await app.state()).tabs.some((tab) => tab.id === sheet.id), false);
+    });
     await ready(sheet.id);
     const sv = await app.view(sheet.id);
     await focusFormulaBar(sv, inSheets);
@@ -179,11 +184,6 @@ describe('the menu bar', () => {
       `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true })), true`,
     );
     assert.ok(app.lines.some((line) => line.includes(`edit selectAll on tab ${sheet.id}`)));
-    await run('close-tab');
-    assert.equal(
-      (await app.state()).tabs.some((t) => t.id === sheet.id),
-      false,
-    );
   });
 
   it('Previous and next tab go over the tabs, the home page first; Close Tab closes the one in front', T, async () => {
@@ -351,7 +351,7 @@ describe('the menu bar', () => {
         `the dialog did not say the share was taken down: ${await app.chrome.evaluate<string>(`document.querySelector('${dialog}')?.textContent ?? ''`)}`,
       );
     } finally {
-      gone.close();
+      await closeHttpServer(gone);
     }
     await app.chrome.evaluate<boolean>(`[...document.querySelectorAll('${dialog} .oa-btn')].find((b) => b.textContent.trim() === 'Cancel').click(), true`);
     assert.ok(await until(async () => !(await app.chrome.evaluate<boolean>(`!!document.querySelector('${dialog}')`)), 5000), 'Cancel did not close the dialog');

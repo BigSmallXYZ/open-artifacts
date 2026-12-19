@@ -78,10 +78,12 @@ export class Cdp {
   send<K extends keyof ProtocolMapping.Commands>(method: K, params?: Params<K>, sessionId?: string, timeoutMs = 30_000): Promise<Answer<K>> {
     const id = this.next++;
     const payload = { id, method, params, ...(sessionId ? { sessionId } : {}) };
+    // Capture the calling test here. A stack captured by the timer only points back to the timer.
+    const unanswered = new Error(`${method}: no answer in ${timeoutMs} ms`);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id);
-        reject(new Error(`${method}: no answer in ${timeoutMs} ms`));
+        reject(unanswered);
       }, timeoutMs);
       this.waiting.set(id, {
         method,
@@ -270,12 +272,6 @@ export class Page {
   /** Text into whatever has focus, as an input method commits it. */
   type(text: string) {
     return this.send('Input.insertText', { text });
-  }
-
-  /** A real mouse click at (x, y) of the page's viewport (Chromium finds the frame there). `button`: left or right. */
-  async click(x: number, y: number, { button = 'left' }: { button?: 'left' | 'right' } = {}) {
-    await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    for (const type of ['mousePressed', 'mouseReleased'] as const) await this.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1 });
   }
 
   /**

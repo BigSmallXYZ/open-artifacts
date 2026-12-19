@@ -74,6 +74,13 @@ npm run check
   portable ZIP, unsigned); `npm run test:release` checks
   release validation without Apple credentials. See [signing and GitHub Actions releases](RELEASING.md).
 
+The Sheets tests wait for the grid and an unobstructed formula bar, click the field inside the editor frame,
+and verify focus before typing. On Windows they temporarily emulate foreground focus so the loading layer can
+clear in an invisible window without waiting for a screenshot. The navigation
+fixtures close pending HTTP connections when the tab closes. Each offline scenario keeps one profile through its
+reopen, then stops the daemon and checks for leftover processes. If a Windows command reports
+`ERR_NO_BUFFER_SPACE`, the harness logs TCP state counts before teardown. CDP timeouts include the caller's stack.
+
 On Windows the app builds and runs (`npm run desktop`, or `electron .` after `npm run build`), and `npm run typecheck`
 and `npm test` pass. Windows shows no other process's environment and ends a process without its children, so there
 the harness (`test/lib/env.ts`) lists processes with PowerShell (`Win32_Process`, with their command lines), takes as a

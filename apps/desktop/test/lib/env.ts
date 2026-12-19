@@ -23,6 +23,7 @@ export interface ProcessInfo {
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import type { Server } from 'node:http';
 import net from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -84,6 +85,14 @@ export function makeProfile(prefix = 'oa-desktop-') {
   for (const dir of [profile.home, profile.oaHome, profile.tmp, profile.artifacts]) mkdirSync(dir, { recursive: true });
   if (resolve(profile.oaHome) === resolve(DEFAULT_HOME)) throw new Error('the test profile is the default home');
   return profile;
+}
+
+/** A browser can leave a request unfinished when its tab closes. Stop accepting before dropping those sockets. */
+export function closeHttpServer(server: Server) {
+  return new Promise<void>((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+    server.closeAllConnections();
+  });
 }
 
 /** A free loopback port that is not 4800. */

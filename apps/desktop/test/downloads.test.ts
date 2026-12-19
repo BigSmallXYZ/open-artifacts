@@ -18,7 +18,7 @@ import { after, before, describe, it } from 'node:test';
 import { launchApp } from './lib/app.ts';
 import { buttonNamed } from './lib/cdp.ts';
 import { focusFormulaBar } from './lib/editing.ts';
-import { freePort, leftovers, makeProfile, stopDaemon, until } from './lib/env.ts';
+import { closeHttpServer, freePort, leftovers, makeProfile, stopDaemon, until } from './lib/env.ts';
 
 const T = { timeout: 120_000 };
 
@@ -87,7 +87,7 @@ describe('downloads and exports', () => {
   after(async () => {
     await app?.quit();
     await stopDaemon(profile);
-    foreign?.close();
+    if (foreign?.listening) await closeHttpServer(foreign);
     const left = leftovers(profile);
     if (!process.env.OA_DESKTOP_KEEP) rmSync(profile.root, { recursive: true, force: true });
     assert.deepEqual(left, [], 'processes of the test profile still run');

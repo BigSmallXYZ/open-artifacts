@@ -39,31 +39,33 @@ export function treeText(dir: string) {
 const keyIn = (key: string) =>
   `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: '${key}', keyCode: ${key === 'Enter' ? 13 : 27}, bubbles: true, cancelable: true })), true`;
 
-// The formula bar is drawn before the grid settles. Click it in the Shell, checking that the editor took focus.
+// A hidden Windows view can leave Sheets' loading layer over the grid indefinitely. Emulate
+// foreground focus while the editor settles. Waiting for a screenshot can itself hang.
 export async function focusFormulaBar(view: Page, frame: FrameMatch) {
   const field = `document.querySelector('textarea[aria-label="Formula bar"]')`;
-  if (process.platform === 'win32') {
-    // A hidden window can keep the hit-test data from before the editor mounted.
-    // Ask Chromium to paint the view once, discarding the image, before clicking.
+  const emulate = process.platform === 'win32';
+  if (emulate) {
     assert.ok(await view.waitInFrame(frame, `!!${field}`), 'the formula bar did not draw');
-    await view.send('Page.captureScreenshot', { format: 'jpeg', quality: 10 });
+    await view.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   }
-  const focused = await until(async () => {
-    const point = await view.inFrame<[number, number] | null>(frame, `(() => {
+  try {
+    const ready = await view.waitInFrame(frame, `(() => {
       const bar = ${field};
-      if (!bar || bar.readOnly) return null;
+      if (!bar || bar.readOnly || !document.querySelector('[role=gridcell]')) return false;
       const r = bar.getBoundingClientRect();
-      const x = r.x + r.width / 2, y = r.y + r.height / 2;
-      return document.elementFromPoint(x, y) === bar ? [x, y] : null;
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === bar;
     })()`);
-    if (!point) return false;
-    const [left, top] = await view.evaluate<[number, number]>(`(() => {
-      const r = document.querySelector('iframe[name="open-artifacts-shell"]').getBoundingClientRect();
-      return [r.x, r.y];
-    })()`);
-    await view.click(left + point[0], top + point[1]);
+    assert.ok(ready, 'the formula bar never became editable and unobstructed');
+  } finally {
+    // Restoring normal focus can blur the editor. Do it before activating the field.
+    if (emulate) await view.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  }
+
+  const focused = await until(async () => {
+    // Clicking starts an edit and may replace the field. Check focus again in a separate turn.
+    await view.inFrame(frame, `${field}?.click(), ${field}?.focus(), true`, { userGesture: true });
     return view.inFrame<boolean>(frame, `document.activeElement === ${field}`);
-  }, 20_000, 200);
+  }, 5000, 100);
   assert.ok(focused, 'the formula bar did not take focus');
 }
 
