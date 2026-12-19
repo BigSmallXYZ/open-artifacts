@@ -18,6 +18,8 @@ export interface ContextMenuProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   menu: ReactNode | null;
   /** Called as the menu opens (e.g. to select what was right-clicked). */
   onOpen?: () => void;
+  /** Called as the menu opens and closes. */
+  onOpenChange?: (open: boolean) => void;
   /**
    * Where the focus goes as the menu closes, told how it closed: an element,
    * null to leave the focus alone, or undefined for where it was before.
@@ -26,7 +28,7 @@ export interface ContextMenuProps extends Omit<HTMLAttributes<HTMLDivElement>, '
 }
 
 /** Wraps `children` in an area with a context menu. Its rows' chords work while it is open. */
-export function ContextMenu({ children, menu, onOpen, finalFocus, ...rest }: ContextMenuProps): ReactNode {
+export function ContextMenu({ children, menu, onOpen, onOpenChange, finalFocus, ...rest }: ContextMenuProps): ReactNode {
   const { tree, popupProps } = useMenuShortcutPopup();
   const closed = useRef<MenuCloseReason>(undefined);
   if (!menu) return <div {...rest}>{children}</div>;
@@ -37,6 +39,7 @@ export function ContextMenu({ children, menu, onOpen, finalFocus, ...rest }: Con
           closed.current = undefined;
           onOpen?.();
         } else closed.current = details.reason === 'escape-key' ? 'escape' : details.reason === 'item-press' ? 'pick' : undefined;
+        onOpenChange?.(open);
       }}
     >
       <BaseContextMenu.Trigger {...rest}>{children}</BaseContextMenu.Trigger>

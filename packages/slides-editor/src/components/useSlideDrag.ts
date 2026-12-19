@@ -106,16 +106,33 @@ export interface SlideDragState {
   section: string | null;
 }
 
-/** Pointer handling for slide thumbnails inside `container`. */
-export function useSlideDrag(container: RefObject<HTMLElement | null>, axis: DragAxis) {
+/** Options of {@link useSlideDrag}. */
+export interface SlideDragOptions {
+  /** A plain press on a slide came up without dragging: the slide was picked. */
+  onPick?: (id: string) => void;
+}
+
+/**
+ * Pointer handling for slide thumbnails inside `container`. `busy` is true
+ * from a press on the list until its gesture (a click, a drag or a sweep) ends.
+ */
+export function useSlideDrag(container: RefObject<HTMLElement | null>, axis: DragAxis, options: SlideDragOptions = {}) {
   const [drag, setDrag] = useState<SlideDragState | null>(null);
+  const [busy, setBusy] = useState(false);
   const live = useRef<SlideDragState | null>(null);
   const active = useRef<AbortController | null>(null);
+  const onPick = useRef(options.onPick);
+  onPick.current = options.onPick;
   useEffect(() => () => active.current?.abort(), []);
 
   const start = (): AbortController => {
     active.current?.abort();
-    return active.current = new AbortController();
+    const gesture = new AbortController();
+    setBusy(true);
+    gesture.signal.addEventListener('abort', () => {
+      if (active.current === gesture) setBusy(false);
+    }, { once: true });
+    return active.current = gesture;
   };
 
   const sweep = (event: ReactPointerEvent<HTMLElement>): void => {
@@ -171,6 +188,7 @@ export function useSlideDrag(container: RefObject<HTMLElement | null>, axis: Dra
       if (!commit) return;
       if (!moved) {
         if (selected && useView.getState().slideSelection.length > 1) useView.getState().selectSlides([id]);
+        onPick.current?.(id);
         return;
       }
       if (!state || !canChange() || !state.ids.every((key) => order().includes(key))) return;
@@ -179,5 +197,5 @@ export function useSlideDrag(container: RefObject<HTMLElement | null>, axis: Dra
     });
   };
 
-  return { drag, onPointerDown, sweep };
+  return { drag, busy, onPointerDown, sweep };
 }

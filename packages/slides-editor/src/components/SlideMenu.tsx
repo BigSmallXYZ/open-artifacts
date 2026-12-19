@@ -125,7 +125,7 @@ function menuSlides(id: string): readonly string[] {
  * slide): the same menu as a right-click on it. On one of several selected
  * slides it acts on all of them.
  */
-export function SlideActions({ id, n, className }: { id: string; n: number; className?: string }): ReactNode {
+export function SlideActions({ id, n, className, onOpenChange }: { id: string; n: number; className?: string; onOpenChange?: (open: boolean) => void }): ReactNode {
   const count = useView((s) => (s.slideSelection.length > 1 && s.slideSelection.includes(id) ? s.slideSelection.length : 1));
   const current = useView((s) => s.current === id);
   const [open, setOpen] = useState(false);
@@ -136,6 +136,7 @@ export function SlideActions({ id, n, className }: { id: string; n: number; clas
       onOpenChange={(next) => {
         if (next && !useView.getState().slideSelection.includes(id)) useView.getState().showSlide(id);
         setOpen(next);
+        onOpenChange?.(next);
       }}
       trigger={
         <button

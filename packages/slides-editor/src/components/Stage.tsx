@@ -40,6 +40,8 @@ import { CHROME_BOTTOM, CHROME_TOP } from './StageChrome.tsx';
 import { sendCursor } from '../services/cursors.ts';
 import { StageCursors } from './Presence.tsx';
 import { CHANGE_LAYOUT_ROOM, ChangeLayout, useChangeLayoutShown } from './ChangeLayout.tsx';
+import { useEdgeLinesShown } from './useEdgeLinesShown.ts';
+import { EDGE_LINES_GUTTER } from '../lib/edge-lines.ts';
 import { CommentPins, watchCommentClick } from './comments/CommentPins.tsx';
 import { activeEditor, setPendingCaret, TextEditor } from './TextEditor.tsx';
 import { toSlidePoint } from './stage/geometry.ts';
@@ -70,6 +72,18 @@ const SLIDE_CORNER = 8;
 /** The most a slide corner covers at full size, slide px. */
 const SLIDE_CORNER_MAX = 36;
 
+/**
+ * The room the stage keeps above and below the slide at fit: the top cards,
+ * and the bottom toolbar with the speaker notes or Change layout under the
+ * slide. The edge lines are centred in the same band.
+ */
+export function useStageRoom(): { top: number; bottom: number } {
+  const top = CHROME_TOP + useView((s) => s.topExtra);
+  const showNotes = useView((s) => s.showNotes);
+  const layoutStrip = useChangeLayoutShown(useView((s) => s.current));
+  return { top, bottom: BOTTOM + (showNotes ? NOTES_ROOM : layoutStrip ? CHANGE_LAYOUT_ROOM : 0) };
+}
+
 /** True for the node kinds edited in place. */
 function editsInPlace(node: SlideNode): boolean {
   return isTextual(node) || acceptsLabel(node) || node.kind === 'table';
@@ -82,7 +96,10 @@ export function Stage(): ReactNode {
   const draft = useStageGesture((s) => s.draft);
   const scaled = useScale((s) => (s.session?.slideId === current ? s.session.preview : null));
   const scale = useView(stageScale);
-  const headRoom = CHROME_TOP + useView((s) => s.topExtra);
+  const room = useStageRoom();
+  const headRoom = room.top;
+  // The edge lines stand in for the rail at the stage's left: the slide keeps clear of them at fit (on both sides, so it stays centred).
+  const side = useEdgeLinesShown() ? Math.max(SIDE, EDGE_LINES_GUTTER) : SIDE;
   const textEdit = useView((s) => s.textEdit);
   const tool = useView((s) => s.tool);
   const commentsOn = useComments((s) => s.on);
@@ -108,9 +125,9 @@ export function Stage(): ReactNode {
   const deckSize = useDeck((s) => s.index.size);
   useEffect(() => {
     if (!size || size.w <= 0 || size.h <= 0) return;
-    const high = size.h - headRoom - BOTTOM - (showNotes ? NOTES_ROOM : layoutStrip ? CHANGE_LAYOUT_ROOM : 0);
-    useView.getState().setFitScale(Math.max(0.05, Math.min((size.w - SIDE * 2) / SLIDE_WIDTH, high / SLIDE_HEIGHT)));
-  }, [size, showNotes, layoutStrip, deckSize, headRoom]);
+    const high = size.h - room.top - room.bottom;
+    useView.getState().setFitScale(Math.max(0.05, Math.min((size.w - side * 2) / SLIDE_WIDTH, high / SLIDE_HEIGHT)));
+  }, [size, deckSize, room.top, room.bottom, side]);
 
   // The slide's root element (gestures and the overlay measure inside it).
   useLayoutEffect(() => {
@@ -391,7 +408,7 @@ export function Stage(): ReactNode {
         {hint}
         <div
           className="flex min-h-full min-w-full flex-col items-center justify-center"
-          style={{ paddingTop: headRoom, paddingBottom: BOTTOM + (showNotes ? NOTES_ROOM : layoutStrip ? CHANGE_LAYOUT_ROOM : 0), paddingLeft: SIDE, paddingRight: SIDE, width: 'max-content', height: 'max-content' }}
+          style={{ paddingTop: headRoom, paddingBottom: room.bottom, paddingLeft: side, paddingRight: side, width: 'max-content', height: 'max-content' }}
         >
           <div
             data-slide-frame=""

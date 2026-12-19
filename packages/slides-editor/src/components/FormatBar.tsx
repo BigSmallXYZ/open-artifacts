@@ -65,6 +65,7 @@ import { useUi } from '../state/ui.ts';
 import { propertiesWanted, useView } from '../state/view.ts';
 import { ALIGN_KEYS, DISTRIBUTE_WORDS, alignRefusal, alignSelection, canChange, currentSlide, distributeSelection, patchSelectionStyle, selectionLockRefusal, updateSelection, type AlignEdge } from '../services/commands.ts';
 import { placeFloatingAcross, placeFloatingToolbar, stripMiddle, type StripSpot } from '../lib/floating.ts';
+import { EDGE_LINES_GUTTER } from '../lib/edge-lines.ts';
 import { isLinkKey } from '../lib/shortcut-keys.ts';
 import { openAddress } from '../services/location.ts';
 import { linkWords, normalizeLinkAddress } from '../lib/link-address.ts';
@@ -245,13 +246,15 @@ function measureAnchor(paths: readonly NodePath[]): Anchor | null {
     bottom = Math.max(bottom, r.bottom);
   }
   const s = stage.getBoundingClientRect();
+  // The edge lines at the stage's left keep their gutter: the strip stays clear of them (its own 8px margin included).
+  const lines = document.querySelector('[data-slide-edge-lines]') ? EDGE_LINES_GUTTER - 8 : 0;
   return {
     left: Math.round(left),
     right: Math.round(right),
     top: Math.round(top),
     bottom: Math.round(bottom),
     // The top cards and the bottom toolbar float over the stage: stay between them.
-    band: { left: Math.round(s.left), right: Math.round(s.right), top: Math.round(s.top + CHROME_INSET + CHROME_CARD + useView.getState().topExtra), bottom: Math.round(s.bottom - CHROME_CARD - CHROME_INSET) },
+    band: { left: Math.round(s.left) + lines, right: Math.round(s.right), top: Math.round(s.top + CHROME_INSET + CHROME_CARD + useView.getState().topExtra), bottom: Math.round(s.bottom - CHROME_CARD - CHROME_INSET) },
   };
 }
 
@@ -354,6 +357,8 @@ function FormatStrip(): ReactNode {
   const picked = usePickedLines(s => s.picked);
   const showProperties = useView(propertiesWanted);
   const scaleOn = useScale((s) => s.session !== null);
+  // The edge lines' card is open over the stage: the strip steps aside until it closes.
+  const aside = useView((s) => s.edgeCardOpen);
   const picture = nodes.length === 1 && nodes[0]?.kind === 'image';
   const noCrop = slide && picture ? selectionLockRefusal() ?? cropRefusal(slide, paths[0]!) : null;
   const visible = scaleOn || (!readOnly && canChange() && (!showProperties || !!textEdit?.cell || !!picked) && nodes.length > 0 && (picture || nodes.every(hasText)) && tool === 'select' && !cropping && !gesturing);
@@ -404,7 +409,7 @@ function FormatStrip(): ReactNode {
       ref={strip}
       data-open-artifacts-format-bar
       data-measuring={measuring || undefined}
-      className="pointer-events-none fixed z-30 flex"
+      className={cn('pointer-events-none fixed z-30 flex', aside && 'opacity-0 **:pointer-events-none!')}
       style={{ left, top, maxWidth: band.right - band.left - 16 }}
     >
       {scaleOn ? (

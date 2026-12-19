@@ -3061,17 +3061,105 @@ describe('slides', { skip: skipFor('slides') }, () => {
         const card = await shell.evaluate(box(start));
         const stage = await shell.evaluate(box(`${doc}.querySelector('main')`));
         assert.ok(card.left - stage.left < 16 && card.top - stage.top < 16, `the card is not at the top-left: ${JSON.stringify({ card, stage })}`);
+        // The slides show as lines at the stage's left edge in the rail's place, under the top-left card.
+        const door = `${doc}.querySelector('[data-slide-edge-lines] [data-edge-lines-door]')`;
+        assert.ok(await shell.waitFor(`${door}?.dataset.edgeLinesDoor === ''`), 'no edge lines in the rail\'s place');
+        const lines = await shell.evaluate(box(door));
+        assert.ok(lines.left - stage.left < 16 && lines.top > card.bottom, `the lines are not at the stage's left under the card: ${JSON.stringify({ lines, card, stage })}`);
         // View › Slide thumbnails still shows the rail for now; a wide window again shows it as remembered.
         await shell.evaluate(`${doc}.querySelector('button[aria-label="View"]').click()`);
         const thumbs = `[...${doc}.querySelectorAll('[role="menuitemcheckbox"], [role="menuitem"]')].find(el => el.textContent.trim() === 'Slide thumbnails')`;
         assert.ok(await shell.waitFor(thumbs), 'the View menu did not open');
         await shell.evaluate(`${thumbs}.click()`);
-        assert.ok(await shell.waitFor(`${rail}`), 'Slide thumbnails did not show the rail');
+        assert.ok(await shell.waitFor(`${rail} && !${door}`), 'Slide thumbnails did not show the rail in the lines\' place');
         await size(1400);
         assert.ok(await shell.waitFor(`${rail} && !${start}`), 'a wide window did not bring the rail back');
       } finally {
         await shell.cdp('Emulation.clearDeviceMetricsOverride', {});
         await shell.close();
+      }
+    });
+
+    it('draws the slides as lines at the stage\'s left when the rail is hidden, and opens them into a card of thumbnails', async () => {
+      const tab = await openDeck();
+      const lines = `document.querySelector('[data-slide-edge-lines]')`;
+      const door = `${lines}?.querySelector('[data-edge-lines-door]')`;
+      const state = `${lines}?.querySelector('[data-edge-lines]')?.dataset.edgeLines`;
+      const options = `[...(${lines}?.querySelectorAll('[data-edge-lines-card] [role="option"]') ?? [])]`;
+      const marks = `[...${lines}.querySelectorAll('[data-edge-line]')].map(l => l.dataset.edgeLine)`;
+      const shown = id => `document.querySelector('[data-open-artifacts-mode="edit"][data-open-artifacts-slide="${id}"]')`;
+      const sideRail = `document.querySelector('aside[aria-label="Slides"]')`;
+      const listFocused = `document.activeElement?.getAttribute('role') === 'listbox' && !!document.activeElement.closest('[data-edge-lines-card]')`;
+      const size = width => tab.cdp('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+      const thumbnails = async on => {
+        await tab.click(...await middle(tab, "document.querySelector('button[aria-label=View]')"));
+        const item = `[...document.querySelectorAll('[role^="menuitem"]')].find(el => el.textContent.trim() === 'Slide thumbnails')`;
+        assert.ok(await tab.waitFor(item, 2500), 'the View menu did not open');
+        await tab.evaluate(`${item}.click()`);
+        assert.ok(await tab.waitFor(on ? `${sideRail} && !${lines}` : `!${sideRail} && ${door}`, 3000), `Slide thumbnails ${on ? 'on' : 'off'} did not ${on ? 'bring the rail back' : 'leave the lines'}`);
+        await tab.press('Escape');
+        assert.ok(await tab.waitFor(`!document.querySelector('[role=menu]')`, 2500));
+      };
+      try {
+        // Beside the rail there are no lines.
+        assert.ok(await tab.waitFor(sideRail));
+        assert.equal(await tab.evaluate(`!!${lines}`), false, 'lines beside the rail');
+        // Narrower than 1008px the rail hides: one line per slide, the current one marked, Previous and Next slide around them.
+        await size(900);
+        assert.ok(await tab.waitFor(`!${sideRail} && ${door}?.dataset.edgeLinesDoor === ''`, 3000), 'no lines in a narrow window');
+        assert.ok(await tab.waitFor(`${marks}.join() === 'current,'`), `the lines are off: ${await tab.evaluate(`${lines} && ${marks}`)}`);
+        assert.deepEqual(await tab.evaluate(`[...${lines}.querySelectorAll('[data-edge-turn]')].map(b => b.getAttribute('aria-label'))`), ['Previous slide', 'Next slide']);
+        assert.equal(await tab.evaluate(`${door}.getAttribute('aria-label')`), 'Slides');
+        // 8px lines, 2px thick, 14px from the stage's edge; at fit the slide keeps 48px clear of them.
+        const geometry = await tab.evaluate(`(() => {
+          const line = ${lines}.querySelector('[data-edge-line="current"]').getBoundingClientRect();
+          const slide = document.querySelector('[data-slide-frame]').getBoundingClientRect();
+          const main = document.querySelector('main').getBoundingClientRect();
+          return { left: line.left - main.left, width: line.width, height: line.height, slide: slide.left - main.left };
+        })()`);
+        assert.ok(Math.abs(geometry.left - 14) < 1 && Math.abs(geometry.width - 8) < 0.5 && Math.abs(geometry.height - 2) < 0.5 && geometry.slide > 47.5, `the lines or the slide are off: ${JSON.stringify(geometry)}`);
+        // A card opened under the pointer: Escape closes it and does nothing else (the selected shape stays selected).
+        await selectBack(tab);
+        await tab.hover(...await middle(tab, door));
+        assert.ok(await tab.waitFor(`${state} === 'open'`, 3000), 'resting on the lines did not open the card');
+        // The card holds every slide's thumbnail, at full size, the current one marked.
+        assert.deepEqual(await tab.evaluate(`${options}.map(o => o.dataset.slideId)`), ['shapes', 'grid']);
+        assert.deepEqual(await tab.evaluate(`${options}.map(o => o.getAttribute('aria-current'))`), ['true', null]);
+        assert.ok(await tab.evaluate(`${options}.every(o => Math.round(o.querySelector('[data-thumb-box]').getBoundingClientRect().width) === 135)`), 'the thumbnails are not full size');
+        await tab.press('Escape');
+        assert.ok(await tab.waitFor(`${state} === 'closed'`, 3000), 'Escape did not close the card');
+        assert.equal(await tab.evaluate(selectedCount), 1, 'Escape over the card also left the selection');
+        // Picking slide 2 shows it on stage and closes the card.
+        await tab.hover(400, 400);
+        await tab.hover(...await middle(tab, door));
+        assert.ok(await tab.waitFor(`${state} === 'open'`, 3000), 'the card did not open again');
+        await tab.click(...await middle(tab, `${options}[1].querySelector('[data-thumb-box]')`));
+        assert.ok(await tab.waitFor(`${shown('grid')} && ${state} === 'closed'`, 3000), 'picking slide 2 did not show it and close the card');
+        assert.ok(await tab.waitFor(`${marks}.join() === ',current'`), 'the second line is not marked');
+        await tab.hover(400, 400);
+        // From the keyboard: ↓ on the lines opens the card with the list focused, ↑ goes to the slide above as in the rail,
+        // Escape closes it and returns to the lines; Enter opens it, and Enter in the list goes to the slide and closes it.
+        await tab.evaluate(`${door}.focus()`);
+        await tab.press('ArrowDown');
+        assert.ok(await tab.waitFor(`${state} === 'open' && ${listFocused}`, 3000), 'ArrowDown did not open the card into the list');
+        await tab.press('ArrowUp');
+        assert.ok(await tab.waitFor(`${shown('shapes')} && ${options}[0].getAttribute('aria-current') === 'true'`, 3000), 'ArrowUp in the card did not go to slide 1');
+        await tab.press('Escape');
+        assert.ok(await tab.waitFor(`${state} === 'closed' && document.activeElement === ${door}`, 3000), 'Escape did not close the card back to the lines');
+        await tab.press('Enter');
+        assert.ok(await tab.waitFor(`${state} === 'open' && ${listFocused}`, 3000), 'Enter did not open the card');
+        await tab.press('Enter');
+        assert.ok(await tab.waitFor(`${state} === 'closed' && ${shown('shapes')}`, 3000), 'Enter in the list did not close the card');
+        // A wide window with View › Slide thumbnails off shows the lines too, and turning it back on brings the rail.
+        await size(1400);
+        assert.ok(await tab.waitFor(`${sideRail} && !${lines}`, 3000), 'a wide window did not bring the rail back');
+        await thumbnails(false);
+        await thumbnails(true);
+        assert.deepEqual(tab.problems, []);
+      } finally {
+        await tab.cdp('Emulation.clearDeviceMetricsOverride', {}).catch(() => {});
+        await forgetView(tab);
+        await tab.close();
       }
     });
 

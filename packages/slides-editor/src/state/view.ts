@@ -86,6 +86,8 @@ interface ViewState {
   propertiesPeek: boolean;
   /** Extra space when the top controls wrap. */
   topExtra: number;
+  /** The edge lines' card is open over the stage (the text format strip steps aside). */
+  edgeCardOpen: boolean;
   showProperties: boolean;
   showNotes: boolean;
   showRulers: boolean;
@@ -200,6 +202,7 @@ export const useView = create<ViewState>()((set, get) => ({
   compact: typeof window !== 'undefined' && window.innerWidth < PANEL_MIN_WIDTH,
   propertiesPeek: false,
   topExtra: 0,
+  edgeCardOpen: false,
   showProperties: prefs.showProperties ?? true,
   showNotes: prefs.showNotes ?? false,
   showRulers: prefs.showRulers ?? false,

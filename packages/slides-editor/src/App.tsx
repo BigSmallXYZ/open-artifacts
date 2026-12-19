@@ -1,6 +1,7 @@
 /**
  * The Slides editor: the slide rail on the left (headed by the View menu;
- * hidden in a narrow window), the stage in the middle (or the grid / canvas view) with
+ * hidden in a narrow window, where short lines at the stage's left edge stand
+ * in for it and open into a card of thumbnails), the stage in the middle (or the grid / canvas view) with
  * the speaker notes under the slide and the floating cards and toolbar over
  * it, and the properties panel or the comment list on the right; dialogs
  * and the show on top of everything.
@@ -45,6 +46,8 @@ import { Dialogs } from './components/Dialogs.tsx';
 import { StartDeck } from './components/StartDeck.tsx';
 import { FindBar } from './components/FindBar.tsx';
 import { Rail } from './components/Rail.tsx';
+import { SlideEdgeLines } from './components/SlideEdgeLines.tsx';
+import { useEdgeLinesShown } from './components/useEdgeLinesShown.ts';
 import { Stage } from './components/Stage.tsx';
 import { StageChrome } from './components/StageChrome.tsx';
 import { Announcer, TipGroup } from '@openartifactsai/editor-kit/react';
@@ -146,6 +149,7 @@ export function App(): ReactNode {
   const readOnly = useDeck((s) => s.readOnly);
   const writing = useCreation((s) => s.writing);
   const commentsOpen = useComments((s) => s.listOpen && s.available);
+  const edgeLines = useEdgeLinesShown();
 
   useEffect(() => {
     openDeck();
@@ -222,6 +226,7 @@ export function App(): ReactNode {
             <main className="relative flex min-h-0 min-w-0 flex-1">
               {mode === 'edit' ? empty ? <EmptyDeck /> : <Stage /> : mode === 'grid' ? <GridView /> : <CanvasView />}
               <StageChrome onStage={onStage && !empty} startCard={(!railShown || bottomRail) && !(mode === 'edit' && empty)} emptyDeck={emptyToolbar} />
+              {edgeLines ? <SlideEdgeLines /> : null}
               <FindBar />
               <CreationStatus />
               <CreationAnnouncer />

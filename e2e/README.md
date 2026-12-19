@@ -269,6 +269,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - The rail is a panel of its own (a background other than the stage's and a right edge), headed by a bare "+" Add slide at its start and View at its end; that Add slide opens the layout picker and is the only one on the page. The header is 40px over its divider, its bottom in line with the properties panel's header when that panel shows; every slide has a 4px drop gap above it, the first slide starts 12px under the divider, and the slides are 8px apart. Before the fix, the drop line took no room, so the first slide's ring nearly touched the divider.
 - The top-right card (with a shadow, within 16px of the stage's top and right edges) holds Download, Present, Properties, the pager (Previous slide, "n / N", Next slide) and the zoom in that order on the editor opened on its own; in the Shell it has no Download, since Share → Export lists the same formats; on the first slide the back arrow stays, greyed. The zoom menu opens downward.
 - Media has a menu: Image and Video from this computer, and Embed a video link…, which opens the video link dialog. On a deck without slides the waiting insert tools are Text, Media, Table and Shapes.
+- The slides as lines at the stage's left edge (the deck opened on its own): none beside the rail. At 900px wide the rail hides and the lines show, one per slide, the current one marked, with Previous slide above and Next slide below, the button named "Slides"; each line is 8 × 2px, 14px from the stage's edge, and the slide at fit starts more than 47.5px in. With a shape selected, the pointer resting on the lines opens their card with both slides' thumbnails at 135px, the first one `aria-current`; Escape closes it and the shape stays selected. Opened again, a click on slide 2's thumbnail shows slide 2 and closes the card, and the second line is marked. From the keyboard: ↓ on the focused lines opens the card with its list focused, ↑ there shows slide 1, Escape closes it with the focus back on the lines; Enter opens it, and Enter in the list closes it on slide 1. Back at 1400px the rail shows and the lines go; View › Slide thumbnails off brings the lines back in the wide window, and on again the rail.
 
 **Slides: who else is here** (`slides.test.mjs`, Chrome only)
 
@@ -277,8 +278,8 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 **Slides: a narrow window and the Comment button** (`slides.test.mjs`, the two-slide inline-style deck in its Shell, Chrome only)
 
 - At 1400px the rail shows and there is no top-left card. The toolbar's Comment button turns comment mode on and opens All comments: the annotation toolbar takes the insert bar's place with its Comment tool pressed; the stage ends where the panel's reserved room starts, and the properties panel is not shown under it. The annotation toolbar's Close ends comment mode and closes the panel, and the insert bar's Comment is back, not pressed.
-- At 900px the rail hides, and a card at the top-left of the stage holds Add slide and View.
-- View › Slide thumbnails shows the rail in the narrow window; back at 1400px the rail shows and the top-left card goes.
+- At 900px the rail hides, and a card at the top-left of the stage holds Add slide and View; the slides show as lines at the stage's left edge, below that card.
+- View › Slide thumbnails shows the rail in the narrow window, and the lines go; back at 1400px the rail shows and the top-left card goes.
 
 **Slides: comment marks** (`slides.test.mjs`, a two-slide deck of its own in its Shell, real pointer and key events, Chrome only)
 

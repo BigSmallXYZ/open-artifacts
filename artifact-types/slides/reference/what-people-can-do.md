@@ -5,6 +5,7 @@ Point viewers to built-in editor controls instead of recreating them in slide ma
 ## Navigation, views, and guides
 
 - **View menu**: switch between **One slide** and **Grid** (`⇧⌘0`), toggle **Slide thumbnails**, **Speaker notes**, and **Rulers**.
+- **Slide lines**: when the thumbnail rail is hidden (a narrow window, or **Slide thumbnails** off), a short line per slide at the stage's left edge stands in for it; resting the pointer there (or focusing it and pressing Enter) opens a card of thumbnails to pick, drag, or right-click.
 - **Rulers and guides**: with **Rulers** turned on, drag from either ruler (or use **Guides** in the **Properties** tab) to place deck-wide snap guides; drag a guide back to remove it. **Zero point** toggles ruler origin between top-left and center.
 - **Grid view**: groups thumbnails under their sections so viewers can drag slides or sections, multi-select, create or rename sections, and jump back into editing by double-clicking any card.
 - **Find and replace** (`⌘F`): searches slide copy, tables, charts, and speaker notes. Press `⌘/` to open the shortcut reference.
