@@ -10,7 +10,7 @@ import { buildTimingXml, buildTransitionXml } from '../src/services/export/pptx-
 import { writePptx, type PptxDeck } from '../src/services/export/ooxml.ts';
 import { moveAnimationItem, nextAnimationStep, setNodeTiming, slideAnimations } from '../src/services/animation-order.ts';
 import { rulerLabel, rulerStep, snapCoordToGuides } from '../src/services/rulers.ts';
-import { checkMultiResize, defaultKeepRatio, resizeMultipleNodes } from '../src/lib/multi-resize.ts';
+import { checkMultiResize, ratioLocked, resizeMultipleNodes } from '../src/lib/multi-resize.ts';
 import { hostExportTitle } from '../src/services/export/files.ts';
 import { analyzeFlashSamples, meanLuminance } from '../src/code-frames/flash-analysis.ts';
 
@@ -226,8 +226,8 @@ describe('office math, playback xml, animations, rulers, multi-resize, flash gua
       <x-shape id="box" kind="rect" style="position:absolute;left:400px;top:100px;width:200px;height:100px;background:#446688"></x-shape>
     </section>`;
     const slide = compileSlide(html).slide!;
-    assert.equal(defaultKeepRatio(slide.children[0]!), true);
-    assert.equal(defaultKeepRatio(slide.children[1]!), false);
+    assert.equal(ratioLocked(slide.children[0]!, 200, 200), true);
+    assert.equal(ratioLocked(slide.children[1]!, 200, 100), false);
     const check = checkMultiResize(slide, [[0], [1]]);
     assert.equal(check.ok, true);
     const resized = resizeMultipleNodes(

@@ -100,10 +100,45 @@ export function resizeMultipleNodes(slide: Slide, items: ReadonlyArray<{ path: N
   return next;
 }
 
-/** True when a node defaults to locked aspect ratio (images and circles/ellipses). */
-export function defaultKeepRatio(node: SlideNode): boolean {
-  if (node.keepRatio !== undefined) return node.keepRatio;
-  if (node.kind === 'image') return true;
+/** Whether a node offers Lock ratio. Pictures always resize by their own rules; tables and lines never keep a ratio. */
+export function ratioEligible(node: SlideNode): boolean {
+  if (node.kind === 'table' || node.kind === 'connector' || node.kind === 'rule' || node.kind === 'image') return false;
+  return !(node.kind === 'shape' && node.shape === 'line');
+}
+
+/** A circle, or a box rounded at least half way: these keep their ratio until told otherwise. */
+function round(node: SlideNode): boolean {
   if (node.kind === 'shape' && node.shape === 'ellipse') return true;
-  return false;
+  const radius = parseFloat(String(node.style['border-radius'] ?? ''));
+  return Number.isFinite(radius) && radius >= 256;
+}
+
+/** Whether a `width` × `height` node keeps its ratio while resized. */
+export function ratioLocked(node: SlideNode, width: number, height: number): boolean {
+  if (!ratioEligible(node)) return false;
+  if (node.keepRatio !== undefined) return node.keepRatio;
+  const inherited = node.kind === 'box' && node.group === true && node.children.some((child) => child.keepRatio === true);
+  return inherited || (round(node) && Math.abs(width - height) < 0.5);
+}
+
+/**
+ * A node sized to `width` × `height` from `original`. An ellipse with no
+ * setting of its own that is sized into a circle is marked unlocked, so the
+ * circle does not quietly start keeping its ratio.
+ */
+export function ratioAfterSize(node: SlideNode, width: number, height: number, original: SlideNode = node): SlideNode {
+  if (original.keepRatio !== undefined) return node;
+  const { keepRatio: _setting, ...rest } = node;
+  return ratioLocked(rest as SlideNode, width, height) ? ({ ...rest, keepRatio: false } as SlideNode) : (rest as SlideNode);
+}
+
+/** `own` set to `size` with `other` scaled to match, to a hundredth of a pixel and at least 1. */
+export function ratioSize(size: number, own: number, other: number): [number, number] {
+  if (!(own > 0 && other > 0)) return [size, other];
+  return [size, Math.max(1, Math.round(((other * size) / own) * 100) / 100)];
+}
+
+/** Whether a drag keeps the ratio. Locked nodes and pictures keep it unless Cmd/Ctrl is held without Shift; others keep it with Shift. */
+export function dragKeepsRatio(lockedByDefault: boolean, keys: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }, shiftLocks = true): boolean {
+  return lockedByDefault ? keys.shiftKey || !(keys.metaKey || keys.ctrlKey) : shiftLocks && keys.shiftKey;
 }

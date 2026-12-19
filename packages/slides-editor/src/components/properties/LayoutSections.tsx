@@ -57,7 +57,7 @@ import { cn } from '@openartifactsai/ui';
 import { ALT, ChromeMenu, ChromeMenuItem } from '@openartifactsai/editor-kit/react';
 import { IconButton, Note, NumberInput, QuadRow, Row, Section, Segmented, SelectInput, SwitchInput, type Quad } from './kit.tsx';
 import { ALIGN_KEYS, alignSelection, changeCurrent } from '../../services/commands.ts';
-import { checkMultiResize, defaultKeepRatio, resizeMultipleNodes } from '../../lib/multi-resize.ts';
+import { checkMultiResize, ratioAfterSize, ratioEligible, ratioLocked, ratioSize, resizeMultipleNodes } from '../../lib/multi-resize.ts';
 import { useDeck } from '../../state/deck.ts';
 import { useView } from '../../state/view.ts';
 import { CssField, commitCss, patchTarget, pxOf, sharedStyle, targetLocked, type Target } from './shared.tsx';
@@ -72,19 +72,26 @@ function PinnedSize({ target }: { target: Target }): ReactNode {
   const path = target.paths[0]!;
   const rect = single ? pinnedRectOf(single) : null;
   const multi = !single && target.nodes.length > 1 ? checkMultiResize(target.slide, target.paths) : null;
-  const keepRatio = single ? defaultKeepRatio(single) : false;
+  const offersRatio = single !== null && ratioEligible(single);
+  const keepRatio = single !== null && rect !== null && ratioLocked(single, rect.w, rect.h);
 
   const setRect = (patch: Partial<{ x: number; y: number; w: number; h: number }>): void => {
-    if (!rect) return;
+    if (!rect || !single) return;
     let next = { ...rect, ...patch };
-    if (keepRatio && rect.w > 0 && rect.h > 0) {
+    const resized = patch.w !== undefined || patch.h !== undefined;
+    if (keepRatio) {
       if (patch.w !== undefined && patch.h === undefined) {
-        next = { ...next, h: Math.max(1, Math.round((patch.w * rect.h) / rect.w)) };
+        const [w, h] = ratioSize(patch.w, rect.w, rect.h);
+        next = { ...next, w, h };
       } else if (patch.h !== undefined && patch.w === undefined) {
-        next = { ...next, w: Math.max(1, Math.round((patch.h * rect.w) / rect.h)) };
+        const [h, w] = ratioSize(patch.h, rect.h, rect.w);
+        next = { ...next, w, h };
       }
     }
-    changeCurrent(uiText('Move'), (slide) => setNodeRect(slide, path, next));
+    changeCurrent(uiText('Move'), (slide) => {
+      const moved = setNodeRect(slide, path, next);
+      return resized && !keepRatio ? updateNodeAt(moved, path, (n) => ratioAfterSize(n, next.w, next.h, single)) : moved;
+    });
   };
 
   const setMultiBounds = (patch: Partial<{ x: number; y: number; w: number; h: number }>): void => {
@@ -121,9 +128,11 @@ function PinnedSize({ target }: { target: Target }): ReactNode {
           <Row label={uiText('Height')}>
             <NumberInput aria-label={uiText('Height')} value={rect.h} min={1} unit="px" onCommit={(v) => v !== null && setRect({ h: v })} />
           </Row>
-          <Row label={uiText('Lock ratio')}>
-            <SwitchInput aria-label={uiText('Lock ratio')} checked={keepRatio} onChange={toggleKeepRatio} />
-          </Row>
+          {offersRatio ? (
+            <Row label={uiText('Lock ratio')}>
+              <SwitchInput aria-label={uiText('Lock ratio')} checked={keepRatio} onChange={toggleKeepRatio} />
+            </Row>
+          ) : null}
           <Row label={uiText('Position')}>
             <NumberInput aria-label="X" label="X" value={rect.x} onCommit={(v) => v !== null && setRect({ x: v })} />
             <NumberInput aria-label="Y" label="Y" value={rect.y} onCommit={(v) => v !== null && setRect({ y: v })} />

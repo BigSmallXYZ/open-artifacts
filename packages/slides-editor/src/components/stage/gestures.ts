@@ -46,7 +46,7 @@ import { useDeck } from '../../state/deck.ts';
 import { useView, type Tool } from '../../state/view.ts';
 import { changeSlide, editableEntry, insertPinned, insertShape, insertTextBox, isLayoutOnly, newShape, pinAt, refuse, selectableElements, selectableFor } from '../../services/commands.ts';
 import { LOCKED_REFUSAL, lockRefusal, sweepTargets } from '../../lib/locks.ts';
-import { checkMultiResize, defaultKeepRatio, resizeMultipleNodes } from '../../lib/multi-resize.ts';
+import { checkMultiResize, dragKeepsRatio, ratioLocked, resizeMultipleNodes } from '../../lib/multi-resize.ts';
 import {
   connectorEnds,
   elementGuides,
@@ -434,7 +434,9 @@ export function startResize(ctx: StageContext, event: PointerEvent | React.Point
   let base = slide;
   let target = path;
   let breakout = pinned ? null : planFlowBreakout(ctx, slide, path, node);
-  const proportional = (node.kind === 'icon' || defaultKeepRatio(node)) && handle.hx !== 0 && handle.hy !== 0;
+  // Both sides of a pinned box are set, so a side handle can scale it too.
+  const bothSides = (handle.hx !== 0 && handle.hy !== 0) || pinned;
+  const lockedByDefault = bothSides && (node.kind === 'icon' || node.kind === 'image' || ratioLocked(node, start.w, start.h));
   const startX = event.clientX;
   const startY = event.clientY;
   let guides: Guides | null = null;
@@ -444,7 +446,7 @@ export function startResize(ctx: StageContext, event: PointerEvent | React.Point
     move(e) {
       changed = true;
       guides ??= guidesExcept(ctx, slide, [path]);
-      const keep = proportional !== e.shiftKey;
+      const keep = dragKeepsRatio(lockedByDefault, e, bothSides);
       const delta = { x: (e.clientX - startX) / ctx.scale, y: (e.clientY - startY) / ctx.scale };
       const box = resizeBox(start, handle, delta, keep);
       let lines: Guides | null = null;
