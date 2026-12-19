@@ -17,6 +17,8 @@ export const SETTINGS_ROUTES = Object.freeze({
   'runtime.status': 'GET',
   'runtime.check': 'POST',
   'runtime.update': 'POST',
+  'runtime.policy': 'POST',
+  'runtime.restart': 'POST',
   types: 'GET',
   'types.sites': 'GET',
   'types.new': 'POST',

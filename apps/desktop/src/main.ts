@@ -1091,6 +1091,9 @@ async function start() {
         return runtime.closeDone();
       case 'checking':
         return runtime.setChecking(arg === true);
+      case 'policy':
+        if (arg !== 'auto' && arg !== 'prompt' && arg !== 'bundled') throw new Error('Expected auto, prompt or bundled');
+        return runtime.setPolicy(arg);
       default:
         throw new Error(`not a runtime action: ${act}`);
     }

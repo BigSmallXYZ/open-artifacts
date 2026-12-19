@@ -4761,6 +4761,35 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const body = await readJsonBody<{ version?: string }>(req);
         return sendJson(res, 200, await this.runtime.call('runtime.update', body));
       }
+      case R.runtimePolicy: {
+        if (get) throw new OpenArtifactsError('invalid_argument', `${R.runtimePolicy} is a write (POST).`);
+        const refusal = this.originRefusal(req, name);
+        if (refusal) throw new OpenArtifactsError('not_granted', refusal);
+        if (req.headers['x-open-artifacts-agent']) {
+          throw new OpenArtifactsError('not_granted', 'Changing the Open Artifacts runtime update policy is for the person to decide: use the home page or run `open-artifacts runtime policy` in your own terminal.');
+        }
+        const body = await readJsonBody<{ policy?: unknown }>(req);
+        return sendJson(res, 200, this.runtime.setPolicy(body.policy as never));
+      }
+      case R.runtimeRestart: {
+        if (get) throw new OpenArtifactsError('invalid_argument', `${R.runtimeRestart} is a write (POST).`);
+        const refusal = this.originRefusal(req, name);
+        if (refusal) throw new OpenArtifactsError('not_granted', refusal);
+        if (req.headers['x-open-artifacts-agent']) {
+          throw new OpenArtifactsError('not_granted', 'Restarting the Open Artifacts daemon is for the person to decide: use the home page or run `open-artifacts daemon restart` in your own terminal.');
+        }
+        const plan = this.runtime.prepareSwitchNow();
+        if (!plan.restarting) return sendJson(res, 200, { restarting: false, to: null });
+        let fired = false;
+        const fire = () => {
+          if (fired) return;
+          fired = true;
+          setTimeout(() => plan.run(), 25).unref();
+        };
+        res.once('finish', fire);
+        setTimeout(fire, 150).unref();
+        return sendJson(res, 200, { restarting: true, to: plan.to });
+      }
       case 'session.attach':
         return sendJson(res, 200, this.harnesses.pollAttach(await this.pollBody(req), { legacyNames: this.legacyRequests.has(req) }));
       case 'session.wait': {

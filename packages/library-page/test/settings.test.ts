@@ -27,6 +27,8 @@ describe('settings routes', () => {
       'models.set',
       'models.test',
       'runtime.check',
+      'runtime.policy',
+      'runtime.restart',
       'runtime.status',
       'runtime.update',
       'sites',
@@ -105,6 +107,7 @@ describe('settings logic, from its own entry', () => {
     assert.deepEqual(runtimeStanding({ ...(base as object), running: '0.25.1' } as never, t), { tone: 'success', text: 'versionUpToDate' });
     assert.deepEqual(runtimeStanding({ ...(base as object), pending: '0.25.1' } as never, t), { tone: 'info', text: 'versionPending:0.25.1' });
     assert.deepEqual(runtimeStanding({ ...(base as object), policy: { update: 'bundled', source: 'adapter' } } as never, t), { tone: 'info', text: 'versionPolicyBundled' });
+    assert.deepEqual(runtimeStanding({ ...(base as object), policy: { update: 'bundled', source: 'settings' } } as never, t), { tone: 'info', text: 'versionPolicyManualHint' });
   });
 
   it('sorts the usage rows and exports them as CSV', () => {

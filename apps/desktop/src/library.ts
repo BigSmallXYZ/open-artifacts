@@ -309,7 +309,7 @@ export function moveSubjectArg(value: unknown): { kind: 'artifact' | 'folder'; i
  * The settings view's routes this app's page may not call: the runtime this app carries is updated by the app (the
  * library's offer and the service panel), never by the daemon on a page's word.
  */
-const NOT_FROM_PAGE: ReadonlySet<SettingsRoute> = new Set(['runtime.update']);
+const NOT_FROM_PAGE: ReadonlySet<SettingsRoute> = new Set(['runtime.update', 'runtime.policy', 'runtime.restart']);
 
 /** A settings route the page asked for: a name of the settings view's table (less {@link NOT_FROM_PAGE}), or a throw. */
 export function settingsRouteArg(value: unknown): SettingsRoute {

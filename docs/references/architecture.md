@@ -309,7 +309,7 @@ It is a Harness API host like the examples, built on `@openartifactsai/harness-k
   the kit's `daemon.restart()`, `daemon.stop()` (no reconnecting until `daemon.start()`; `daemon.json` is read every
   1.5 s so a daemon another app started is shown, with Connect) and `daemon.start()`; the apps and editors come from
   the Library API's `harnesses` and `types.servers`, an editor's restart is `types.restart`. Runtime status and Update
-  are `harness.runtime.status()`/`update()`; Check, the "check for updates" setting (`runtime policy prompt|bundled`)
+  are `harness.runtime.status()`/`update()`; Check, the update policy setting (`runtime policy auto|prompt|bundled`)
   and `doctor` run the carried runtime's command line with the app's executable as Node. Every one runs in the main
   process; the page is sent display data picked field by field, never the token. The library's update offer is the
   shared `UpdatePanel` (`PageUpdates.restart` opens the service panel's restart question). Where the app updates itself,
@@ -710,12 +710,16 @@ when its controller is released, another replaces it or the page reloads.
   library page on the site's API (below), or a site type's page. The
   page's settings view (`packages/library-page/src/settings/`) calls only the Library API routes in `SETTINGS_ROUTES`
   (`packages/library-page/src/library/settings-routes.ts`: `models.*`, `grants.*`, `usage.summary`, `runtime.status`,
-  `runtime.check`, `runtime.update`, `types` and `types.*`, each with its method), through the host's
-  `PageEnv.settings` (`SettingsApi.call(route, { query?, body? })`): the daemon's page fetches them same-origin
-  (`daemonSettings` in `packages/shell/src/home/library/page.ts`); the DSH plugin through its
-  `/api/open-artifacts.artifacts.settings` proxy (`plugins/dsh/src/server/routes.ts`, which refuses `runtime.update`:
-  the runtime is updated with the plugin); Desktop over IPC (`library:settings`, `apps/desktop/src/library.ts`, which
-  refuses `runtime.update` from the page too: the app updates the runtime it carries). A host forwards a name only
+  `runtime.check`, `runtime.update`, `runtime.policy`, `runtime.restart`, `types` and `types.*`, each with its method),
+  through the host's `PageEnv.settings` (`SettingsApi.call(route, { query?, body? })`): the daemon's page fetches them
+  same-origin (`daemonSettings` in `packages/shell/src/home/library/page.ts`, triggering one initial `runtime.check` on
+  first entry plus the 24-hour check cadence, and offering Check for updates, update mode `auto`/`prompt`/`bundled`, and
+  immediate **Restart now** via `runtime.restart` in both the version dialog and Settings → About); the DSH plugin
+  through its `/api/open-artifacts.artifacts.settings` proxy (`plugins/dsh/src/server/routes.ts`, which refuses
+  `runtime.update`, `runtime.policy` and `runtime.restart`: the runtime is updated with the plugin); Desktop over IPC
+  (`library:settings`, `apps/desktop/src/library.ts`, which refuses `runtime.update`, `runtime.policy` and
+  `runtime.restart` from the page too: the app manages the runtime it carries through `desktop:runtime-do`). A host
+  forwards a name only
   when `settingsRouteOf` knows it, with the table's method. On the daemon's page the address follows the view
   (`#settings/<section>`; `#models` opens Models), so the browser's Back button returns to the library. A site's page
   does the same; `siteSettingsHash` (`packages/shell/src/home/site-library.ts`) turns its older `#types` and `#trash`

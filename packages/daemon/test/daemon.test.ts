@@ -827,6 +827,40 @@ test('Library API: runtime.status returns running version and runtime.update ref
   });
   assert.equal(fromAgent.status, 403);
 
+  const policyFromAgent = await fetch(`${state.url}/api/open-artifacts.${LIBRARY_ROUTES.runtimePolicy}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.token}`, 'X-Open-Artifacts-Agent': 'antigravity' },
+    body: JSON.stringify({ policy: 'auto' }),
+  });
+  assert.equal(policyFromAgent.status, 403);
+
+  const restartFromAgent = await fetch(`${state.url}/api/open-artifacts.${LIBRARY_ROUTES.runtimeRestart}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.token}`, 'X-Open-Artifacts-Agent': 'antigravity' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(restartFromAgent.status, 403);
+
+  const policyGet = await fetch(`${state.url}/api/open-artifacts.${LIBRARY_ROUTES.runtimePolicy}`, {
+    headers: { Authorization: `Bearer ${state.token}` },
+  });
+  assert.equal(policyGet.status, 400);
+
+  const badPolicy = await fetch(`${state.url}/api/open-artifacts.${LIBRARY_ROUTES.runtimePolicy}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.token}` },
+    body: JSON.stringify({ policy: 'sometimes' }),
+  });
+  assert.equal(badPolicy.status, 400);
+
+  const setBundled = await api<{ policy: { update: string; source: string } }>(state, LIBRARY_ROUTES.runtimePolicy, { policy: 'bundled' });
+  assert.deepEqual(setBundled.policy, { update: 'bundled', source: 'settings' });
+  const restored = await api<{ policy: { update: string; source: string } }>(state, LIBRARY_ROUTES.runtimePolicy, { policy: 'default' });
+  assert.equal(restored.policy.source, 'default');
+
+  const noRestart = await api<{ restarting: boolean; to: string | null }>(state, LIBRARY_ROUTES.runtimeRestart, {});
+  assert.deepEqual(noRestart, { restarting: false, to: null });
+
   const foreign = await fetch(`${state.url}/api/open-artifacts.${LIBRARY_ROUTES.runtimeStatus}`, {
     headers: { Origin: 'http://evil.example' },
   });

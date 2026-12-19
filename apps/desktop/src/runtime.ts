@@ -230,6 +230,19 @@ export class RuntimeUpdates {
     });
   }
 
+  /** Changes the person's update policy (`auto`, `prompt`, or `bundled`, through the command line). */
+  setPolicy(word: 'auto' | 'prompt' | 'bundled') {
+    return this.run('policy', async () => {
+      if (this.status?.policy?.source === 'machine') throw new Error('This setting is not changed here.');
+      if (word !== 'auto' && word !== 'prompt' && word !== 'bundled') throw new Error(`Not a policy: ${String(word)}`);
+      const { code, stdout, stderr } = await this.cli({ runtimeDir: this.runtimeDir, profile: this.profile, args: ['runtime', 'policy', word, '--json'] });
+      const out = objectOf(jsonOf(stdout));
+      if (code !== 0 || !out?.update) throw new Error(errorLine(stderr) || errorLine(stdout) || `runtime policy exited ${code}`);
+      this.log(`runtime: policy ${word}: in effect ${out.update} (${out.source})`);
+      return { update: str(out.update, 20), source: str(out.source, 20) };
+    });
+  }
+
   later() {
     this.dismissed = this.available() ?? '';
     this.changed();

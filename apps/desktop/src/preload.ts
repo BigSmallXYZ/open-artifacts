@@ -64,7 +64,11 @@ const desktop: DesktopBridge = {
    */
   runtime: {
     get: (refresh) => invoke('desktop:runtime')(refresh === true),
-    do: (act, arg) => invoke('desktop:runtime-do')(String(act) as typeof act, arg === true ? true : arg === false ? false : undefined),
+    do: (act, arg) =>
+      invoke('desktop:runtime-do')(
+        String(act) as typeof act,
+        arg === true || arg === false || arg === 'auto' || arg === 'prompt' || arg === 'bundled' ? arg : undefined,
+      ),
     onChange: listen<import('./runtime.ts').RuntimeView>('desktop:runtime'),
   },
   /**

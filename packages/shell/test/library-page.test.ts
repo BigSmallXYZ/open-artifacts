@@ -201,6 +201,7 @@ describe('library page: daemon API', () => {
       'types.enable': { ok: true },
       'runtime.status': { running: '0.25.0' },
       'runtime.check': { running: '0.25.0', check: { at: '2026-12-07T00:00:00Z', available: '0.25.1' } },
+      'runtime.policy': { running: '0.25.0', policy: { update: 'auto', source: 'settings' } },
     });
     const seen: Array<[unknown, boolean]> = [];
     const settings = daemonSettings(fetcher, (status, checked) => seen.push([status, checked]));
@@ -209,6 +210,7 @@ describe('library page: daemon API', () => {
     await settings.call('runtime.status');
     // A write without a body still sends one: the daemon reads JSON from every POST.
     await settings.call('runtime.check');
+    await settings.call('runtime.policy', { body: { policy: 'auto' } });
     assert.deepEqual(
       calls.map((c) => [c.url, c.init?.method ?? 'GET']),
       [
@@ -216,14 +218,17 @@ describe('library page: daemon API', () => {
         ['/api/open-artifacts.types.enable', 'POST'],
         ['/api/open-artifacts.runtime.status', 'GET'],
         ['/api/open-artifacts.runtime.check', 'POST'],
+        ['/api/open-artifacts.runtime.policy', 'POST'],
       ],
     );
     assert.equal(calls[0]?.init?.cache, 'no-store');
     assert.deepEqual(bodyOf(calls[1]!), { id: 'chart' });
     assert.deepEqual(bodyOf(calls[3]!), {});
+    assert.deepEqual(bodyOf(calls[4]!), { policy: 'auto' });
     assert.deepEqual(seen, [
       [{ running: '0.25.0' }, false],
       [{ running: '0.25.0', check: { at: '2026-12-07T00:00:00Z', available: '0.25.1' } }, true],
+      [{ running: '0.25.0', policy: { update: 'auto', source: 'settings' } }, false],
     ]);
   });
 
@@ -395,10 +400,29 @@ describe('library page: runtime update', () => {
     assert.deepEqual(updateStateOf(view({ status: null })).updates, []);
   });
 
-  it('says a failure and a pending switch', () => {
+  it('says a failure, a pending switch from status, and exposes check/policy metadata', () => {
     const failed = updateStateOf(view({ phase: 'failed', error: 'offline' }));
     assert.deepEqual(failed.failure, { plugin: 'Open Artifacts', message: 'offline', left: 'kept' });
     assert.equal(updateStateOf(view({ pending: true })).restart, true);
+    // A newer runtime already downloaded (e.g. by auto or CLI) surfaces as ready to restart unless closed.
+    const pending = updateStateOf(view({ status: status({ pending: '0.20.0' }) }));
+    assert.equal(pending.phase, 'done');
+    assert.equal(pending.to, '0.20.0');
+    assert.equal(pending.restart, true);
+    assert.equal(pending.pending, '0.20.0');
+    assert.deepEqual(pending.updates, []);
+    const closed = updateStateOf(view({ status: status({ pending: '0.20.0' }), closedPending: '0.20.0' }));
+    assert.equal(closed.phase, 'idle');
+    assert.equal(closed.pending, '0.20.0');
+    // Policy metadata & checking flags.
+    const checking = updateStateOf(view({ checking: true, restarting: true, savingPolicy: true }));
+    assert.equal(checking.checking, true);
+    assert.equal(checking.restarting, true);
+    assert.equal(checking.canCheck, true);
+    assert.deepEqual(checking.policy, { mode: 'auto', source: 'default', editable: true, saving: true });
+    assert.equal(updateStateOf(view({ status: status({ policy: { update: 'off', source: 'machine' } }) })).policy?.editable, false);
+    assert.equal(updateStateOf(view({ status: status({ policy: { update: 'bundled', source: 'adapter' } as never }) })).policy?.editable, false);
+    assert.equal(updateStateOf(view({ status: status({ policy: { update: 'bundled', source: 'settings' } as never }) })).policy?.editable, true);
   });
 
   it('keeps the same snapshot while the view does not change what it draws, and words from the home page', () => {
@@ -419,12 +443,18 @@ describe('library page: runtime update', () => {
     assert.notEqual(updates.getSnapshot(), first);
     assert.equal(updates.t('later'), 'home:updateLater');
     assert.equal(updates.t('done.restart'), 'home:updateDonePending');
+    assert.equal(updates.t('restart'), 'home:versionRestartNow');
   });
 
-  it('asks for a check when none ran or the last one is older than a day, and unfolds a dismissed offer on an explicit check', () => {
+  it('asks for a check on first entry or when older than a day, and unfolds a dismissed offer on an explicit check', () => {
     const now = Date.parse('2026-12-07T12:00:00Z');
     assert.equal(runtimeCheckDue(status({ check: null }), now), true);
     assert.equal(runtimeCheckDue(status({ check: { at: '2026-12-07T00:00:00Z', available: null } }), now), false);
+    // First entry (`force: true`) checks once even within the 24-hour window, while respecting off/bundled.
+    assert.equal(runtimeCheckDue(status({ check: { at: '2026-12-07T00:00:00Z', available: null } }), now, { force: true }), true);
+    assert.equal(runtimeCheckDue(status({ policy: { update: 'prompt', source: 'default' }, check: { at: '2026-12-07T00:00:00Z', available: null } }), now, { force: true }), true);
+    assert.equal(runtimeCheckDue(status({ policy: { update: 'off', source: 'machine' }, check: null }), now, { force: true }), false);
+    assert.equal(runtimeCheckDue(status({ policy: { update: 'bundled', source: 'settings' } as never, check: null }), now, { force: true }), false);
     assert.equal(runtimeCheckDue(status({ check: { at: '2026-12-06T12:00:00Z', available: null } }), now), true);
     assert.equal(runtimeCheckDue(status({ policy: { update: 'off', source: 'machine' }, check: null }), now), false);
     assert.equal(runtimeCheckDue(status({ policy: { update: 'bundled', source: 'adapter' } as never, check: null }), now), false);

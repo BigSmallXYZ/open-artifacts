@@ -19,7 +19,7 @@ export const MOVE_DIALOG_CSS = `
 .oa-dialog input{box-sizing:border-box;width:100%;height:38px;padding:0 12px;border:1px solid var(--oa-page-border);border-radius:10px;background:none;color:var(--oa-page-text-primary);font:inherit;outline:none}
 .oa-dialog input:focus{border-color:var(--oa-page-accent)}
 .oa-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
-.oa-btn{height:34px;padding:0 14px;border:0;border-radius:9px;background:var(--oa-page-hover-bg);color:var(--oa-page-text-primary);font:inherit;font-weight:500;cursor:pointer}
+.oa-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:0;border-radius:9px;background:var(--oa-page-hover-bg);color:var(--oa-page-text-primary);font:inherit;font-weight:500;cursor:pointer}
 .oa-btn:hover{background:color-mix(in srgb,var(--oa-page-text-primary) 12%,var(--oa-page-bg))}
 .oa-btn:disabled{color:var(--oa-page-text-caption);cursor:default;background:var(--oa-page-hover-bg)}
 .oa-btn[data-primary=true]{background:var(--oa-page-accent);color:#fff}
@@ -60,6 +60,8 @@ export const PAGE_CSS = `
 .oa-title{display:flex;align-items:center;gap:8px;min-width:0}
 .oa-version{position:relative;flex:none;display:inline-flex;align-items:center;height:20px;padding:0 7px;border:0;border-radius:10px;background:var(--oa-page-hover-bg);color:var(--oa-page-text-tertiary);font:inherit;font-size:12px;line-height:20px;font-variant-numeric:tabular-nums;cursor:pointer}
 .oa-version:hover{color:var(--oa-page-text-secondary)}
+.oa-version[data-update=true],.oa-version[data-pending=true]{background:color-mix(in srgb,var(--oa-page-accent) 14%,transparent);color:var(--oa-page-accent);font-weight:500}
+.oa-version[data-update=true]:hover,.oa-version[data-pending=true]:hover{background:color-mix(in srgb,var(--oa-page-accent) 20%,transparent);color:var(--oa-page-accent)}
 .oa-version:focus-visible{outline:2px solid var(--oa-page-accent);outline-offset:2px}
 .oa-version-dot{position:absolute;top:-1px;right:-1px;width:7px;height:7px;border-radius:50%;background:var(--oa-page-accent);box-shadow:0 0 0 2px var(--oa-page-bg,transparent)}
 .oa-version[data-news=true] .oa-version-dot{background:var(--oa-page-text-tertiary)}
@@ -308,6 +310,19 @@ ${MOVE_DIALOG_CSS}
 .oa-dialog[data-wide=true]>.oa-set-note,.oa-dialog[data-wide=true]>.oa-set-approval{flex:none;margin-top:12px}
 .oa-changelog{flex:1;min-height:0;overflow:auto;margin:0 -20px;padding:0 20px}
 .oa-changelog .oa-release+.oa-release{padding-top:12px;border-top:.5px solid var(--oa-page-border)}
+.oa-ver-panel{flex:none;display:flex;flex-direction:column;gap:10px;margin:0 0 14px;padding:12px 14px;border:.5px solid var(--oa-page-border);border-radius:10px;background:var(--oa-page-hover-bg)}
+.oa-ver-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 12px}
+.oa-ver-info{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.oa-ver-title{font-size:13px;font-weight:600;line-height:18px;color:var(--oa-page-text-primary)}
+.oa-ver-status{display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:18px;color:var(--oa-page-text-secondary);overflow-wrap:anywhere}
+.oa-ver-status[data-tone=accent]{color:var(--oa-page-accent);font-weight:500}
+.oa-ver-status[data-tone=success]{color:var(--oa-set-success)}
+.oa-ver-status[data-tone=danger]{color:var(--oa-page-danger)}
+.oa-ver-meta{font-size:12px;line-height:16px;color:var(--oa-page-text-tertiary)}
+.oa-ver-actions{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.oa-ver-policy{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding-top:10px;border-top:.5px solid var(--oa-page-border)}
+.oa-ver-policy-text{flex:1 1 180px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.oa-ver-policy-label{font-size:13px;font-weight:500;line-height:18px;color:var(--oa-page-text-primary)}
 .oa-btn-link{display:inline-flex;align-items:center;text-decoration:none;margin-right:auto}
 .oa-page{--oa-set-success:var(--oa-page-success,#1f8a4c);--oa-set-warning:var(--oa-page-warning,#b26b00)}
 :where(.oa-page)[data-theme=dark]{--oa-set-success:var(--oa-page-success,#4cc38a);--oa-set-warning:var(--oa-page-warning,#e0a43c)}

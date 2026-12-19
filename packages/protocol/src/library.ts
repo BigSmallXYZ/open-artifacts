@@ -21,6 +21,7 @@ import type { PageMcpLibraryEvent } from './page-mcp.ts';
 import type { FolderProgressEvent } from './folder-shares.ts';
 import type { ArtifactDesignDefault } from './design-systems.ts';
 import type { ArtifactRequest, RequestState } from './wake.ts';
+import type { RuntimeUpdatePolicy } from './harness.ts';
 
 /** The record the daemon keeps for one artifact (`artifacts/<id>.json`). */
 export interface ArtifactRecord {
@@ -939,12 +940,16 @@ export const LIBRARY_ROUTES = {
   import: 'artifacts.import',
   /**
    * Local runtime version and updates (`GET runtime.status` → {@link RuntimeStatus}, `POST runtime.check` →
-   * {@link RuntimeStatus}, `POST runtime.update` → {@link RuntimeUpdateResult}, `GET runtime.changelog` →
-   * release notes). Same-origin or CLI only; `runtime.update` is refused inside an agent's session.
+   * {@link RuntimeStatus}, `POST runtime.update` → {@link RuntimeUpdateResult}, `POST runtime.policy` →
+   * {@link RuntimeStatus}, `POST runtime.restart` → {@link RuntimeRestartResult}, `GET runtime.changelog` →
+   * release notes). Same-origin or CLI only; `runtime.update`, `runtime.policy` and `runtime.restart` are refused
+   * inside an agent's session.
    */
   runtimeStatus: 'runtime.status',
   runtimeCheck: 'runtime.check',
   runtimeUpdate: 'runtime.update',
+  runtimePolicy: 'runtime.policy',
+  runtimeRestart: 'runtime.restart',
   runtimeChangelog: 'runtime.changelog',
   /**
    * Model sources, the permissions to use them, and usage ({@link SAMPLE_LIBRARY_ROUTES}, bodies in sample.ts):
@@ -954,6 +959,17 @@ export const LIBRARY_ROUTES = {
    */
   ...SAMPLE_LIBRARY_ROUTES,
 } as const;
+
+/** `POST /api/open-artifacts.runtime.policy` body. */
+export interface RuntimePolicyRequest {
+  policy: RuntimeUpdatePolicy | 'default';
+}
+
+/** `POST /api/open-artifacts.runtime.restart` answer: whether the daemon is switching to a pending newer runtime. */
+export interface RuntimeRestartResult {
+  restarting: boolean;
+  to: string | null;
+}
 
 /** `GET`/`POST /api/open-artifacts.desktop.settings`. */
 export interface DesktopSettings {

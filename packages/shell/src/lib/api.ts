@@ -29,7 +29,9 @@ import {
   type ModelsTestRequest,
   type ModelsTestResult,
   type OpenArtifactsErrorCode,
+  type RuntimeRestartResult,
   type RuntimeStatus,
+  type RuntimeUpdatePolicy,
   type RuntimeUpdateResult,
   type ShareFacts,
   type ShareRequest,
@@ -257,6 +259,10 @@ export interface LibraryApi {
   runtimeCheck(): Promise<RuntimeStatus>;
   /** `POST runtime.update`: downloads and installs a newer runtime into the shared folder. */
   runtimeUpdate(version?: string): Promise<RuntimeUpdateResult>;
+  /** `POST runtime.policy`: changes the person's update policy (`auto`, `prompt`, `bundled`, or `default`). */
+  runtimePolicy(policy: RuntimeUpdatePolicy | 'default'): Promise<RuntimeStatus>;
+  /** `POST runtime.restart`: immediately switches the daemon to a pending newer runtime. */
+  runtimeRestart(): Promise<RuntimeRestartResult>;
   /** `GET webshare.account[?fresh=1]`: the share service this computer shares to, and who it is signed in as there. */
   webShareAccount(fresh?: boolean): Promise<WebShareAccountView>;
   /** `POST webshare.signin`: starts signing this computer in (a code to approve); the panel opens the page itself. */
@@ -532,6 +538,8 @@ export function createLibraryApi(options: LibraryApiOptions = {}): LibraryApi {
     runtimeStatus: () => call<RuntimeStatus>(LIBRARY_ROUTES.runtimeStatus),
     runtimeCheck: () => call<RuntimeStatus>(LIBRARY_ROUTES.runtimeCheck, { body: {} }),
     runtimeUpdate: (version) => call<RuntimeUpdateResult>(LIBRARY_ROUTES.runtimeUpdate, { body: version ? { version } : {} }),
+    runtimePolicy: (policy) => call<RuntimeStatus>(LIBRARY_ROUTES.runtimePolicy, { body: { policy } }),
+    runtimeRestart: () => call<RuntimeRestartResult>(LIBRARY_ROUTES.runtimeRestart, { body: {} }),
     archiveUrl: (id) => url(LIBRARY_ROUTES.archive, { id }),
     typeIconUrl: (id) => url('type.icon', { id }),
   };

@@ -986,11 +986,12 @@ describe('what the home page may ask', () => {
     assert.equal('notes' in (await client.importLink(link)), false);
   });
 
-  it("the settings view's routes are its table's, by name; never the runtime's update, which this app runs itself", () => {
+  it("the settings view's routes are its table's, by name; never the runtime's update, policy or restart, which this app runs itself", () => {
     const names = Object.keys(SETTINGS_ROUTES) as SettingsRoute[];
-    assert.ok(names.includes('runtime.update'), 'the table no longer has runtime.update: this test asks the wrong thing');
+    const own = new Set(['runtime.update', 'runtime.policy', 'runtime.restart']);
+    for (const name of own) assert.ok(names.includes(name as SettingsRoute), `the table no longer has ${name}: this test asks the wrong thing`);
     for (const name of names) {
-      if (name === 'runtime.update') assert.throws(() => settingsRouteArg(name), LibraryError);
+      if (own.has(name)) assert.throws(() => settingsRouteArg(name), LibraryError, name);
       else assert.equal(settingsRouteArg(name), name);
     }
     const others = ['artifacts.list', 'artifacts.delete', 'types.nope', 'models', '../daemon.json', 'models.list ', 'MODELS.LIST', 'constructor', '__proto__', 'toString', '', 7, null, undefined, {}, ['models.list']];
@@ -1145,6 +1146,33 @@ describe('the service panel and the runtime, as the page is sent them', async ()
       assert.equal(runtime.view().failure?.act, 'checking');
       assert.equal(runtime.view().busy, null);
     }
+  });
+
+  it('RuntimeUpdates.setPolicy writes auto/prompt/bundled through the CLI and refuses machine-fixed policies', async () => {
+    const calls: string[][] = [];
+    const runtime = new RuntimeUpdates({
+      harness: {
+        connected: true,
+        runtime: {
+          status: async () => ({ running: '0.15.0', policy: { update: 'auto', source: 'settings' } }) as never,
+          update: async () => {
+            throw new Error('unused');
+          },
+        },
+      },
+      runtimeDir: '/runtime',
+      profile: { home: '/test-home', port: 4891 },
+      carried: '0.15.0',
+      cli: async ({ args }) => {
+        calls.push(args);
+        return { code: 0, stdout: JSON.stringify({ update: args[2], source: 'settings' }), stderr: '' };
+      },
+    });
+    runtime.status = statusView({ running: '0.15.0', policy: { update: 'prompt', source: 'default' } });
+    assert.deepEqual(await runtime.setPolicy('auto'), { update: 'auto', source: 'settings' });
+    assert.deepEqual(calls, [['runtime', 'policy', 'auto', '--json']]);
+    runtime.status = statusView({ running: '0.15.0', policy: { update: 'off', source: 'machine' } });
+    await assert.rejects(runtime.setPolicy('prompt'), /not changed here/);
   });
 
   it('the folder for new artifacts: an absolute folder or the default; names as the daemon makes them', () => {

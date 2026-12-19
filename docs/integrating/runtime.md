@@ -187,8 +187,8 @@ Limits of threads mode:
 
 | Policy | What the daemon does |
 | --- | --- |
-| `prompt` (default) | checks the registry at most once a day and tells subscribed adapters (`runtime/update` event); downloads nothing until someone says yes |
-| `auto` | also downloads in the background |
+| `prompt` (default) | checks the registry once on first entry to the home page and at most once a day in the background, and tells subscribed adapters (`runtime/update` event); downloads nothing until someone says yes |
+| `auto` | also downloads in the background (starting right away when a check finds a newer version or when switched to `auto`) |
 | `bundled` | never checks; uses the runtimes on this computer |
 
 Which policy is in effect, first match wins:
@@ -197,7 +197,7 @@ Which policy is in effect, first match wins:
    (`$OPEN_ARTIFACTS_MACHINE_POLICY`, else `/Library/Application Support/Open Artifacts/policy.json`,
    `/etc/open-artifacts/policy.json`, `%ProgramData%\Open Artifacts\policy.json`; when that file is missing, the one
    placed before 0.23 under `Open Artifact` or `/etc/open-artifact/`) switches checks and updates off.
-2. **The person.** `settings.json` `runtime.update`, set with `open-artifacts runtime policy auto|prompt|bundled`
+2. **The person.** `settings.json` `runtime.update`, set from the home page version dialog / **Settings → About**, or with `open-artifacts runtime policy auto|prompt|bundled`
    (`default` removes it).
 3. **The adapters.** The most conservative `update` of the registered runtimes; an adapter that says `bundled` abstains
    unless every one says `bundled`.
@@ -234,7 +234,7 @@ Open Artifacts runtime this computer runs.`) when the daemon does not list the f
 - The tarball is refused unless its sha512 matches the registry's `dist.integrity`. The registry's provenance
   attestation is recorded and shown by `runtime status`, **not verified**.
 - A tarball may be 256 MiB, unpacked 1 GiB. Three shared runtimes are kept.
-- The daemon switches to the new runtime once it is idle (no open page, no tool call or long action running), or at the
+- The daemon switches to the new runtime once it is idle (no open page, no tool call or long action running), when the person clicks **Restart now** (`POST /api/open-artifacts.runtime.restart`, person-only), or at the
   next start. Updates are logged to `<home>/logs/daemon.log`.
 
 ## A launcher that downloads its runtime

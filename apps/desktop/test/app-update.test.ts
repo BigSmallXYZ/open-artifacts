@@ -287,6 +287,18 @@ test('where the app updates itself, the page has that one offer and draws no pan
     page.start();
     assert.equal(opened, 1);
     assert.deepEqual(appUpdateState(null).updates, []);
+    // Check failures stay checkError (not download failure); ready surfaces as pending + restart.
+    const checkErr = appUpdateState({ ...f.updates.view(), phase: 'error', release: null, error: 'offline' });
+    assert.equal(checkErr.checkError, 'offline');
+    assert.equal(checkErr.phase, 'idle');
+    assert.equal(checkErr.failure, null);
+    const ready = appUpdateState({ ...f.updates.view(), phase: 'ready' });
+    assert.equal(ready.phase, 'done');
+    assert.equal(ready.restart, true);
+    assert.equal(ready.pending, '0.17.0');
+    assert.deepEqual(ready.policy, { mode: 'prompt', editable: true });
+    assert.deepEqual(appUpdateState({ ...f.updates.view(), autoCheck: true, autoDownload: true }).policy, { mode: 'auto', editable: true });
+    assert.deepEqual(appUpdateState({ ...f.updates.view(), autoCheck: false, autoDownload: false }).policy, { mode: 'bundled', editable: true });
   } finally { f.updates.close(); }
   // The service panel does not offer the runtime by itself then.
   const runtime = { policy: { update: 'prompt', source: 'default' }, available: '0.17.0', check: { at: '', available: '0.17.0', error: null }, pending: null, pin: null, unreadable: null } as never;

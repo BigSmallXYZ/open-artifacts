@@ -25,10 +25,13 @@ import { hostsForHellos } from '../../lib/host-origins.ts';
 import { libraryText, locale, t as homeWords, type MessageKey } from '../../lib/i18n.ts';
 import {
   adoptRuntimeStatus,
+  checkForRuntimeUpdate,
   closeRuntimeUpdate,
   laterRuntimeUpdate,
   loadRuntimeStatus,
   reopenRuntimeUpdate,
+  restartRuntime,
+  setRuntimePolicy,
   startRuntimeUpdate,
   useRuntimeUpdate,
 } from '../components/RuntimeUpdate.tsx';
@@ -107,6 +110,9 @@ const updates = runtimeUpdates({
   later: laterRuntimeUpdate,
   close: closeRuntimeUpdate,
   reopen: reopenRuntimeUpdate,
+  check: () => checkForRuntimeUpdate({ explicit: true }),
+  setPolicy: setRuntimePolicy,
+  restart: restartRuntime,
   words: (key, params) => homeWords(key as MessageKey, params),
 });
 
@@ -169,7 +175,7 @@ syncFolderHash(store, browserAddress(window));
 if (window === window.top) offerUndo(null, t, store.getState().showToast);
 
 injectStyles('open-artifacts-library/page.css', TOKEN_CSS + PAGE_CSS + UPDATE_CSS);
-void loadRuntimeStatus();
+void loadRuntimeStatus({ forceCheck: true });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') void loadRuntimeStatus();
 });

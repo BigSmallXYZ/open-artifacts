@@ -401,3 +401,66 @@ test('runtime policy is the person\'s; their update works under bundled; errors 
   assert.match(off.stderr, /Ask whoever manages this computer/);
   assert.match((await run(['policy'])).stdout, /off for this computer \(machine/);
 });
+
+test('RuntimeManager.check under auto downloads in background; setPolicy switches mode and triggers auto install; prepareSwitchNow switches immediately', async () => {
+  await serve({ version: '99.1.0', tarball: runtimeTarball('99.1.0') });
+  const events: RuntimeUpdateEvent[] = [];
+  const switched: string[] = [];
+  let idle = false;
+  const m = manager(events, { idle: () => idle, switched });
+  try {
+    // Nothing pending yet: prepareSwitchNow is a no-op.
+    assert.deepEqual(m.prepareSwitchNow(), { restarting: false, to: null });
+
+    // Under default prompt, check() finds 99.1.0 without installing it.
+    const checked = await m.check();
+    await m.settled();
+    assert.equal(checked.check?.available, '99.1.0');
+    assert.deepEqual(installed(), []);
+
+    // Switching to auto installs the known newer version in the background right away.
+    const autoStatus = m.setPolicy('auto');
+    assert.deepEqual(autoStatus.policy, { update: 'auto', source: 'settings' });
+    await m.settled();
+    assert.deepEqual(installed(), ['99.1.0']);
+    assert.equal(m.status().pending, '99.1.0');
+    assert.deepEqual(events, [{ type: 'runtime/update', current: '0.0.1', available: '99.1.0', installed: true }]);
+    // Busy: did not auto-switch yet.
+    assert.deepEqual(switched, []);
+
+    // prepareSwitchNow switches even while busy (idle === false).
+    const plan = m.prepareSwitchNow();
+    assert.equal(plan.restarting, true);
+    assert.equal(plan.to, '99.1.0');
+    if (plan.restarting) plan.run();
+    assert.deepEqual(switched, ['99.1.0']);
+    // A second switch while already switching is ignored.
+    assert.deepEqual(m.prepareSwitchNow(), { restarting: false, to: null });
+
+    // Invalid policy is rejected; bundled/default are persisted; machine off refuses setPolicy.
+    assert.throws(() => m.setPolicy('sometimes' as never), /must be auto, prompt, bundled or default/);
+    assert.deepEqual(m.setPolicy('bundled').policy, { update: 'bundled', source: 'settings' });
+    assert.deepEqual(m.setPolicy('default').policy, { update: 'prompt', source: 'default' });
+    writeFileSync(POLICY, JSON.stringify({ runtimeUpdate: 'off' }));
+    assert.throws(() => m.setPolicy('auto'), /switched off for this computer/);
+  } finally {
+    m.close();
+  }
+});
+
+test('RuntimeManager.check under auto kicks off background install immediately', async () => {
+  await serve({ version: '99.2.0', tarball: runtimeTarball('99.2.0') });
+  saveRuntimeSettings({ update: 'auto' });
+  const events: RuntimeUpdateEvent[] = [];
+  const switched: string[] = [];
+  const m = manager(events, { idle: () => true, switched });
+  try {
+    const status = await m.check();
+    assert.equal(status.check?.available, '99.2.0');
+    await m.settled();
+    assert.deepEqual(installed(), ['99.2.0']);
+    assert.deepEqual(switched, ['99.2.0']);
+  } finally {
+    m.close();
+  }
+});

@@ -19,6 +19,8 @@ export {
   type SettingsApi,
   type SettingsCall,
   type UpdateOffer,
+  type UpdatePolicyMode,
+  type UpdatePolicyView,
   type UpdateState,
   type UpdateWord,
 } from './api.ts';

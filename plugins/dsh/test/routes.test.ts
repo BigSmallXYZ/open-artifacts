@@ -470,11 +470,13 @@ describe('settings route', () => {
     assert.deepEqual(await busy.json(), { error: 'Busy.' });
   });
 
-  it('does not update the runtime: it comes with the plugin', async () => {
+  it('does not update, change policy, or restart the runtime: it comes with the plugin', async () => {
     const { call } = routesWith(TOKEN);
-    const response = await ask(call, 'runtime.update', { body: {} });
-    assert.equal(response.status, 403);
-    assert.match(((await response.json()) as { error: string }).error, /plugin/);
+    for (const route of ['runtime.update', 'runtime.policy', 'runtime.restart']) {
+      const response = await ask(call, route, { body: {} });
+      assert.equal(response.status, 403, route);
+      assert.match(((await response.json()) as { error: string }).error, /plugin/, route);
+    }
     assert.equal(seen.length, 0);
   });
 

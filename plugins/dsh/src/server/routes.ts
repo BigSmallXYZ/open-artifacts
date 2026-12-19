@@ -266,7 +266,9 @@ export function registerRoutes(routes: RouteRegistry, options: RouteOptions = {}
     const name = settingsRouteOf(param(request, 'route'));
     if (name === null) return json({ error: `Not a settings route: ${param(request, 'route') || '(none)'}.` }, 400);
     // The runtime comes with this plugin (`update: "bundled"`), so DSH's plugin manager updates it, not the daemon.
-    if (name === 'runtime.update') return json({ error: 'The Open Artifacts runtime comes with this plugin: update the plugin in Plugins.' }, 403);
+    if (name === 'runtime.update' || name === 'runtime.policy' || name === 'runtime.restart') {
+      return json({ error: 'The Open Artifacts runtime comes with this plugin: update the plugin in Plugins.' }, 403);
+    }
     const input = (await request.json().catch(() => null)) as { query?: unknown; body?: unknown } | null;
     const query: Record<string, string> = {};
     if (input?.query && typeof input.query === 'object') {

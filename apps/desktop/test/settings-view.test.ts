@@ -225,7 +225,7 @@ describe('the settings view', () => {
     // The sites (Settings → Sharing) through the same list.
     const sites = await call('sites');
     assert.ok(sites.ok && Array.isArray((sites.value as { sites?: unknown }).sites), js(sites));
-    for (const refused of ['runtime.update', 'artifacts.delete', 'desktop.settings', '__proto__', 7]) {
+    for (const refused of ['runtime.update', 'runtime.policy', 'runtime.restart', 'artifacts.delete', 'desktop.settings', '__proto__', 7]) {
       const out = await call(refused, { body: {} });
       assert.equal(out.ok, false, js(refused));
       if (!out.ok) assert.match(out.error, /not a settings route/, js(refused));

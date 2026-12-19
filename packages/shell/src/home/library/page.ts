@@ -192,7 +192,7 @@ export function daemonSettings(
         ...(init?.query ? { query: init.query } : {}),
         ...(SETTINGS_ROUTES[route] === 'POST' ? { body: init?.body ?? {} } : {}),
       });
-      if ((route === 'runtime.status' || route === 'runtime.check') && answer && typeof answer === 'object') {
+      if ((route === 'runtime.status' || route === 'runtime.check' || route === 'runtime.policy') && answer && typeof answer === 'object') {
         onRuntimeStatus?.(answer as unknown as RuntimeStatus, route === 'runtime.check');
       }
       return answer;
@@ -318,7 +318,7 @@ export function appOf(received: unknown, origin: string): LibraryHostApp | null 
   return { origin, caps: hello.caps, harness: hello.harness ?? '', library: hello.library ?? null, theme: hello.theme?.scheme ?? null };
 }
 
-/** The daemon's runtime update, as the shared page's update panel draws it. */
+/** The daemon's runtime update, as the shared page's update panel and version dialog draw it. */
 export interface RuntimeUpdateView {
   status: RuntimeStatus | null;
   phase: UpdateState['phase'];
@@ -326,15 +326,23 @@ export interface RuntimeUpdateView {
   pending: boolean;
   error: string;
   dismissed: string;
+  checking?: boolean;
+  restarting?: boolean;
+  savingPolicy?: boolean;
+  closedPending?: string;
 }
 
 const NO_STATE: UpdateState = { updates: [], phase: 'idle', to: '', restart: false, failure: null, dismissed: '' };
 const RUNTIME_CHECK_INTERVAL_MS = 24 * 60 * 60_000;
 
-/** Whether opening the library page should ask the daemon to check npm now: policy allows it, and the last check is missing or older than a day. */
-export function runtimeCheckDue(status: RuntimeStatus, now = Date.now()): boolean {
+/**
+ * Whether opening the library page should ask the daemon to check npm now: policy allows it, and either `force` is set
+ * (first entry into the page) or the last check is missing or older than a day.
+ */
+export function runtimeCheckDue(status: RuntimeStatus, now = Date.now(), options?: { force?: boolean }): boolean {
   const policy = status.policy.update;
   if (policy === 'off' || policy === 'bundled') return false;
+  if (options?.force) return true;
   if (!status.check) return true;
   const at = Date.parse(status.check.at);
   return !Number.isFinite(at) || now - at >= RUNTIME_CHECK_INTERVAL_MS || at > now;
@@ -353,13 +361,38 @@ export function updateStateOf(view: RuntimeUpdateView): UpdateState {
   const { status } = view;
   const available = status?.check?.available ?? '';
   const running = status?.running ?? '';
-  const policy = status?.policy.update;
-  const offered = !!available && policy !== 'off' && policy !== 'bundled' && (!running || isNewer(available, running));
+  const policy = status?.policy;
+  const policyMode = policy?.update;
+  const pendingVersion = status?.pending && (!running || isNewer(status.pending, running)) ? status.pending : null;
+  const offered = !pendingVersion && !!available && policyMode !== 'off' && policyMode !== 'bundled' && (!running || isNewer(available, running));
+  const pendingDone = view.phase === 'idle' && !!pendingVersion && pendingVersion !== (view.closedPending ?? '');
+  const policyEditable = Boolean(policy && policy.source !== 'machine' && !(policy.source === 'adapter' && policy.update === 'bundled'));
+  const base = {
+    checking: Boolean(view.checking),
+    checkedAt: status?.check?.at ?? null,
+    checkError: status?.check?.error ?? null,
+    pending: pendingVersion,
+    restarting: Boolean(view.restarting),
+    policy: policy ? { mode: policy.update, source: policy.source, editable: policyEditable, saving: Boolean(view.savingPolicy) } : null,
+    canCheck: Boolean(status && policyMode !== 'off' && policyMode !== 'bundled'),
+  };
+  if (pendingDone) {
+    return {
+      ...base,
+      updates: [],
+      phase: 'done',
+      to: pendingVersion!,
+      restart: true,
+      failure: null,
+      dismissed: view.dismissed,
+    };
+  }
   return {
+    ...base,
     updates: offered ? [{ name: 'Open Artifacts', version: running, latest: available }] : [],
     phase: view.phase,
     to: view.to,
-    restart: view.pending,
+    restart: view.pending || Boolean(pendingVersion),
     failure: view.phase === 'failed' ? { plugin: 'Open Artifacts', message: view.error, left: 'kept' } : null,
     dismissed: view.dismissed,
   };
@@ -382,7 +415,7 @@ const UPDATE_KEYS: Record<UpdateWord, string> = {
   retry: 'updateRetry',
   close: 'updateClose',
   show: 'updateShow',
-  restart: 'updateClose',
+  restart: 'versionRestartNow',
 };
 
 /** The runtime update as {@link PageUpdates}: the store and actions are the home page's (RuntimeUpdate.tsx). */
@@ -393,6 +426,9 @@ export function runtimeUpdates(options: {
   later(): void;
   close(): void;
   reopen(): void;
+  check?(): void | Promise<void>;
+  setPolicy?(mode: 'auto' | 'prompt' | 'bundled'): void | Promise<void>;
+  restart?(): void | Promise<void>;
   words(key: string, params?: Record<string, string>): string;
 }): PageUpdates {
   let last: RuntimeUpdateView | null = null;
@@ -412,6 +448,9 @@ export function runtimeUpdates(options: {
     later: options.later,
     close: options.close,
     reopen: options.reopen,
+    ...(options.check ? { check: options.check } : {}),
+    ...(options.setPolicy ? { setPolicy: options.setPolicy } : {}),
+    ...(options.restart ? { restart: options.restart } : {}),
     t: (key, params) => options.words(UPDATE_KEYS[key], params),
   };
 }

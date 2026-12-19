@@ -160,6 +160,19 @@ export interface UpdateOffer {
   latest: string;
 }
 
+/** How automatic checks and updates behave. */
+export type UpdatePolicyMode = 'auto' | 'prompt' | 'bundled' | 'off';
+
+/** The host's update policy, as the home version dialog shows and edits it. */
+export interface UpdatePolicyView {
+  mode: UpdatePolicyMode;
+  source?: 'machine' | 'settings' | 'adapter' | 'default';
+  /** Whether the person can change the mode here. */
+  editable: boolean;
+  /** A policy change is in flight. */
+  saving?: boolean;
+}
+
 /** Where an update stands: the offer, then a run and how it went. */
 export interface UpdateState {
   updates: readonly UpdateOffer[];
@@ -172,6 +185,22 @@ export interface UpdateState {
   failure: { plugin: string; message: string; left: 'kept' | 'unknown' } | null;
   /** The version whose offer was put away with Later. */
   dismissed: string;
+  /** A check for updates is currently running. */
+  checking?: boolean;
+  /** ISO timestamp of the last check, when known. */
+  checkedAt?: string | null;
+  /** Why the last check failed, if it did. */
+  checkError?: string | null;
+  /** A newer version is already installed and waiting for a restart/switch. */
+  pending?: string | null;
+  /** A restart/switch to the pending version is currently running. */
+  restarting?: boolean;
+  /** Current update mode and whether the person can change it here. */
+  policy?: UpdatePolicyView | null;
+  /** Whether a manual check can run now (default: true when `PageUpdates.check` is provided). */
+  canCheck?: boolean;
+  /** Optional host-specific status note (e.g. a build where self-updates are unavailable). */
+  statusText?: string | null;
 }
 
 /** The words the update panel says, in the host's language. */
@@ -207,7 +236,11 @@ export interface PageUpdates extends ExternalStore<UpdateState> {
    * Makes an install that waits for a restart take effect (a host that can restart what runs it): with it, the done
    * panel of such an install has a button for it (`restart` word). Without it (the default) the panel only says so.
    */
-  restart?(): void;
+  restart?(): void | Promise<void>;
+  /** Proactively checks for a newer release now (home version dialog). */
+  check?(): void | Promise<void>;
+  /** Changes the person's update mode (`auto`, `prompt`, or `bundled`). */
+  setPolicy?(mode: 'auto' | 'prompt' | 'bundled'): void | Promise<void>;
   /**
    * The host shows the offer itself: no panel at the top of the page, only the dot on the version beside the title and
    * an Update button in the changelog (`start`).

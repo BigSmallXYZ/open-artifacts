@@ -458,6 +458,7 @@ export class RuntimeManager {
   private readonly startedAt = Date.now();
   private checking: Promise<unknown> | null = null;
   private copying: Promise<unknown> | null = null;
+  private autoInstalling: Promise<unknown> | null = null;
   private switching = false;
   private closed = false;
 
@@ -525,10 +526,11 @@ export class RuntimeManager {
       });
   }
 
-  /** Waits for a copy in progress (tests, shutdown). */
+  /** Waits for a copy, check or auto-install in progress (tests, shutdown). */
   async settled(): Promise<void> {
     await this.copying;
     await this.checking;
+    await this.autoInstalling;
   }
 
   /** The protocol ranges a runtime this daemon switches to must speak: those of the adapters connected now. */
@@ -551,17 +553,105 @@ export class RuntimeManager {
     return runtimeStatus({ running: this.options.version, ...(this.options.own ? { own: this.options.own } : {}), pending: this.pendingSwitch()?.version ?? null });
   }
 
-  /** Runs a registry check now (ignoring the once-a-day interval) and returns the updated status. */
+  /** Runs a registry check now (ignoring the once-a-day interval) and returns the updated status. Under `auto`, starts downloading an available update in the background. */
   async check(): Promise<RuntimeStatus> {
-    await checkForUpdate(this.options.own ? { own: this.options.own } : {});
+    const result = await checkForUpdate(this.options.own ? { own: this.options.own } : {});
+    if (!result.error && result.available && !this.closed && effectivePolicy().update === 'auto') {
+      this.startAutoInstall(result.available);
+    }
     return this.status();
+  }
+
+  /** Downloads an available update in the background under `auto`, then broadcasts and switches once idle. */
+  private startAutoInstall(version: string): void {
+    if (this.closed || this.autoInstalling) return;
+    const pending = this.pendingSwitch();
+    if (pending && compareVersions(pending.version, version) >= 0) {
+      this.maybeSwitch();
+      return;
+    }
+    this.autoInstalling = this.runUpdate(version)
+      .then((result) => {
+        if (result.installed && !this.closed) {
+          this.options.broadcast({ type: 'runtime/update', current: this.options.version, available: result.installed, installed: true }, bundledHarnesses());
+          this.maybeSwitch();
+        }
+      })
+      .catch((error: unknown) => this.options.log(`runtime: background update failed: ${(error as Error)?.message ?? error}`))
+      .finally(() => {
+        this.autoInstalling = null;
+      });
+  }
+
+  /**
+   * Changes the person's update policy (`auto`, `prompt`, `bundled`, or `default` to clear it). Refused when updates
+   * are switched off for the whole computer. Switching to `auto` starts checking/downloading right away.
+   */
+  setPolicy(policy: RuntimeUpdatePolicy | 'default'): RuntimeStatus {
+    const off = machineOff();
+    if (off) throw new OpenArtifactsError('not_granted', `Runtime updates are switched off for this computer (${off}).`, { fix: 'Ask whoever manages this computer.' });
+    if (policy !== 'default' && !isPolicy(policy)) {
+      throw new OpenArtifactsError('invalid_argument', `runtime.policy: policy must be auto, prompt, bundled or default (not ${String(policy)}).`);
+    }
+    saveRuntimeSettings({ update: policy === 'default' ? null : policy });
+    const status = this.status();
+    this.options.log(`runtime: policy ${policy} (in effect: ${status.policy.update} from ${status.policy.source})`);
+    if (status.policy.update === 'auto' && !this.closed) {
+      if (status.pending) {
+        this.maybeSwitch();
+      } else if (
+        status.check?.available &&
+        compareVersions(status.check.available, this.options.version) > 0 &&
+        (!status.selected?.version || compareVersions(status.check.available, status.selected.version) > 0)
+      ) {
+        this.startAutoInstall(status.check.available);
+      } else if (!this.checking) {
+        this.checking = checkForUpdate(this.options.own ? { own: this.options.own } : {})
+          .then((check) => {
+            if (check.error) return this.options.log(`runtime: update check failed: ${check.error}`);
+            if (check.available && !this.closed && effectivePolicy().update === 'auto') this.startAutoInstall(check.available);
+          })
+          .catch((error: unknown) => this.options.log(`runtime: background update failed: ${(error as Error)?.message ?? error}`))
+          .finally(() => {
+            this.checking = null;
+          });
+      }
+    }
+    return status;
+  }
+
+  /**
+   * Prepares an immediate switch to a pending newer runtime (even while pages are open), returning a callback for the
+   * caller to run once its HTTP reply has flushed. Returns `{ restarting: false, to: null }` when nothing newer waits.
+   */
+  prepareSwitchNow(): { restarting: false; to: null } | { restarting: true; to: string; run: () => void } {
+    if (this.switching || this.closed) return { restarting: false, to: null };
+    const next = this.pendingSwitch();
+    if (!next) return { restarting: false, to: null };
+    this.switching = true;
+    const candidates = runtimeCandidates(openArtifactsHome(), this.options.own);
+    const env = runtimeEnv(process.env, next, candidates);
+    return {
+      restarting: true,
+      to: next.version,
+      run: () => {
+        if (this.closed) return;
+        this.options.log(`runtime: switching from ${this.options.version} to ${next.version} (${next.dir ?? next.bin}, requested)`);
+        this.options.switchTo(next, env);
+      },
+    };
+  }
+
+  private async runUpdate(version?: string): Promise<RuntimeUpdateResult> {
+    const result = await updateRuntime({ ...(version ? { version } : {}), ...(this.options.own ? { own: this.options.own } : {}), running: this.options.version });
+    this.options.log(`runtime: ${result.message}`);
+    return result;
   }
 
   /** `runtime.update` from a host: downloads now (unless off for the computer); the switch follows once idle. */
   async update(version?: string): Promise<RuntimeUpdateResult> {
-    const result = await updateRuntime({ ...(version ? { version } : {}), ...(this.options.own ? { own: this.options.own } : {}), running: this.options.version });
-    this.options.log(`runtime: ${result.message}`);
-    return result;
+    if (this.autoInstalling) await this.autoInstalling;
+    return this.runUpdate(version);
   }
 
   /** Answers the Harness API's `runtime.*` calls. */

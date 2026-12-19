@@ -89,6 +89,7 @@ export interface RuntimeResults {
   reopen: void;
   close: void;
   checking: Result<RuntimeUpdates['setChecking']>;
+  policy: Result<RuntimeUpdates['setPolicy']>;
 }
 export interface ServerArguments {
   'open-in-desktop': { on: boolean };
@@ -169,7 +170,7 @@ export interface DesktopBridge {
   };
   runtime: {
     get(refresh?: boolean): Promise<RuntimeView>;
-    do<K extends keyof RuntimeResults>(act: K, arg?: boolean): Promise<Reply<RuntimeResults[K]>>;
+    do<K extends keyof RuntimeResults>(act: K, arg?: boolean | 'auto' | 'prompt' | 'bundled'): Promise<Reply<RuntimeResults[K]>>;
     onChange(listener: (view: RuntimeView) => void): Unsubscribe;
   };
   /**
