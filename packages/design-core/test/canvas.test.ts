@@ -331,6 +331,30 @@ describe('project check', () => {
     assert.deepEqual(of(checkDesignProject(project()), 'error'), []);
   });
 
+  it('warns when a design of several artboards launches one of them full window', () => {
+    const launches = (boards: number, launch: unknown) => {
+      const files = project();
+      const index = JSON.parse(files.get('canvas.json')!);
+      for (let n = 1; n < boards; n++) {
+        index.boards[`Screen${n}.dc.html`] = { x: n * 880, y: 0, w: 800, h: 600 };
+        index.order.push(`Screen${n}.dc.html`);
+        files.set(`Screen${n}.dc.html`, MAIN);
+      }
+      files.set('canvas.json', JSON.stringify({ ...index, launch }));
+      return checkDesignProject(files).filter((d) => d.message.startsWith('launch'));
+    };
+    // One artboard may open on its own; with more, the canvas is what opens.
+    assert.deepEqual(launches(1, { view: 'focused', file: 'Main.dc.html' }), []);
+    assert.deepEqual(launches(3, { view: 'canvas' }), []);
+    const [finding, ...rest] = launches(3, { view: 'focused', file: 'Main.dc.html' });
+    assert.deepEqual(rest, []);
+    assert.equal(finding?.level, 'warning');
+    assert.equal(finding?.file, 'canvas.json');
+    assert.match(finding!.message, /Main\.dc\.html alone.*3 artboards.*\{"view":"canvas"\}/);
+    // A launch that names no artboard is the error alone.
+    assert.deepEqual(launches(3, { view: 'focused', file: 'Gone.dc.html' }).map((d) => d.level), ['error']);
+  });
+
   it('checks installed design systems', () => {
     const record = { title: 'Acme', namespace: 'acme', artifact: '/x/acme', version: 1 };
     const twice = checkDesignProject(project([['ds/acme/tokens.json', '{}']], [record, record]));

@@ -142,7 +142,7 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 **Design only** (`design.test.mjs`, its cases in Chrome in three parts with `design-2.test.mjs` and `design-3.test.mjs`)
 
 - The multi-screen guide matches the example project file for file. It passes `check` without findings. Three screens that import Main instead each get one warning and the command still succeeds.
-- `check` names the missing `support.js` line, and flags a board that `canvas.json` does not place. It takes a `{{hole}}` in a `style-hover` (before, the hole's braces read as a way out of the rule and check failed), and still flags a `style-hover` that closes the rule.
+- `check` names the missing `support.js` line, and flags a board that `canvas.json` does not place. It takes a `{{hole}}` in a `style-hover` (before, the hole's braces read as a way out of the rule and check failed), and still flags a `style-hover` that closes the rule. It warns, without failing, when the `launch` of a design of several artboards opens one of them full window (a lone artboard may, and `{"view":"canvas"}` clears it).
 - `list` finds design systems under the given folders, and returns none when there are none.
 - In Chrome:
   - Send to agent: the composer's request, from a page of its own, reaches `wait`;

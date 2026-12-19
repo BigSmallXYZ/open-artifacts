@@ -313,6 +313,35 @@ editorSuite({
       assert.ok(bad.json.findings.some(f => f.level === 'error' && /style-hover/.test(f.message)), bad.stdout);
     });
 
+    it('check warns when a design of several artboards launches one of them full window', T, async () => {
+      const root = path.join(tmpDir('design-launch-focused'), 'artifact');
+      copyFixture('design', root);
+      const index = canvasOf(root);
+      index.launch = { view: 'focused', file: 'Main.dc.html' };
+      const write = () => fs.writeFileSync(path.join(root, 'project', 'canvas.json'), JSON.stringify(index));
+      write();
+      // One artboard may open on its own.
+      const alone = await ctx.cli.run(['check', root, '--json']);
+      assert.equal(alone.code, 0, alone.stdout);
+      assert.ok(!alone.json.findings.some(f => /^launch/.test(f.message)), alone.stdout);
+      // With a second one, whoever opens the design (a shared link too) would land in Main instead of the canvas.
+      fs.copyFileSync(path.join(root, BOARD), path.join(root, 'project', 'Second.dc.html'));
+      index.boards['Second.dc.html'] = { ...index.boards['Main.dc.html'], x: index.boards['Main.dc.html'].x + index.boards['Main.dc.html'].w + 80 };
+      index.order.push('Second.dc.html');
+      write();
+      const several = await ctx.cli.run(['check', root, '--json']);
+      assert.equal(several.code, 0, several.stdout);
+      const warning = several.json.findings.find(f => /^launch/.test(f.message));
+      assert.ok(warning, several.stdout);
+      assert.equal(warning.level, 'warning');
+      assert.equal(warning.file, 'canvas.json');
+      assert.match(warning.message, /Main\.dc\.html alone.*2 artboards.*\{"view":"canvas"\}/);
+      index.launch = { view: 'canvas' };
+      write();
+      const canvas = await ctx.cli.run(['check', root, '--json']);
+      assert.ok(!canvas.json.findings.some(f => /^launch/.test(f.message)), canvas.stdout);
+    });
+
     it('check flags a board that canvas.json does not place', T, async () => {
       const root = path.join(tmpDir('design-unplaced'), 'artifact');
       copyFixture('design', root);

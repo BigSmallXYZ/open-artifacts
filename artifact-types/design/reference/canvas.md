@@ -35,7 +35,9 @@ each change and change only what you mean to.
   it for a new folder.
 - `title` names the design.
 - `launch` is what opens first: `{"view": "canvas", "page": "<id>"}` or
-  `{"view": "focused", "file": "<board path>"}` (one artboard full window).
+  `{"view": "focused", "file": "<board path>"}` (one artboard full window, running if it is
+  interactive). Focused is for a design of one artboard: with more, everyone who opens it, a shared
+  link too, lands in that one and not on the canvas, so check warns. Keep it only when the person asks.
   **Fit** preserves the layout and lets the person zoom and pan without changing `w` or `h`.
   In canvas view, pinching over the page picker, zoom controls or toolbar zooms the canvas at the pointer.
   The controls stay the same size, including the marking tools in comment mode.
@@ -188,4 +190,4 @@ not on the canvas, a `launch` that names nothing, a
 systems without `tokens.json`. A note's `css` that is not an object, or a key
 in it a note drops, is a warning: `Note "<id>" css "<key>" is ignored: …`.
 A board that only mounts the first or an interactive board gets a warning, which leaves the exit code
-unchanged (see `prototypes.md`).
+unchanged (see `prototypes.md`); so does a focused `launch` in a design of several artboards.

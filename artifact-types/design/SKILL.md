@@ -71,7 +71,7 @@ the end of an exported page, or for a page at another screen width or a screensh
     (`reference/format.md`, A child DC on the canvas). An entry needs its file: write it.
     Click a preview to load it first. **Zoom → Canvas FPS** shows the redraw rate.
   - Optional `pages` `[{"id","name"}]` (≤40; ids `[A-Za-z0-9_-]{1,40}`) and `launch`: `{"view":"canvas"}`
-    (optionally `"page"`: a listed page id) or `{"view":"focused","file":"Main.dc.html"}`.
+    (optional `"page"`: a page id); one artboard: `{"view":"focused","file":"Main.dc.html"}`.
     Keep large artboards at their intended size. **Fit** supports zoom and pan during playback.
     Pinching over the toolbar zooms the canvas and keeps the tools the same size, even in comment mode.
   - `notes` `{"<id>":{"x":0,"y":-300,"text":"Flows","kind":"title1","maxW":1840}}`: `x` and `y` required, plus `text` for stickies and titles;

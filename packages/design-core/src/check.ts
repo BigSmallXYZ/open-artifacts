@@ -152,7 +152,10 @@ export function checkDesignProject(files: ReadonlyMap<string, string>, options: 
   const launch = raw.launch as Record<string, unknown> | undefined;
   if (launch) {
     if (launch.view === 'focused') {
+      const count = Object.keys(boards).length;
       if (typeof launch.file !== 'string' || !boards[launch.file]) add('canvas.json', 'error', 'launch.file must name a board.');
+      // Everyone who opens the design, a shared link too, lands in that one artboard (running, if it is interactive).
+      else if (count > 1) add('canvas.json', 'warning', `launch opens ${launch.file} alone, full window, so whoever opens the design sees it and not the canvas of its ${count} artboards. Use {"view":"canvas"} unless the person asked for this.`);
     } else if (launch.view === 'canvas') {
       if (launch.page !== undefined && !pageIds.has(String(launch.page))) add('canvas.json', 'error', 'launch.page must name a listed page.');
     } else {

@@ -46,6 +46,10 @@ If your screens are all in Main, ask the agent to **split Main into screen files
 layout and behavior**. It can reuse the screen files and their positions. `check` warns when a board only
 imports the first board in `order` or an interactive board. The warning does not cause the check to fail.
 
+A design of several artboards opens on the canvas. `check` also warns when its `launch` opens one of them
+full window instead: everyone who opens the design, a shared link too, would land in that artboard, running
+if it is interactive. To choose yourself, select nothing and set **Opens** in the properties panel.
+
 ### Organize and edit a design
 
 - **Sections.** Press **Shift+S**, then drag around related screens. **Enter** places a 1200 × 800 section. Rename it above the frame or choose a color in Properties. Move its label to move its contents. A board belongs if at least half its width and half its height lie inside. Nested sections must fit completely. Locked items stay put. Duplicating a section also copies its screens and updates links among those copies.
