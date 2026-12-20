@@ -1425,7 +1425,7 @@ export class Tools {
 
   /**
    * What `read` adds for an artifact made with a template: the template (with its name, and whether it is here) and
-   * its part of the instructions, or the one line saying it is not here.
+   * its part of the instructions, or the one line saying it is not here; and a page's restriction while it holds.
    */
   private templateReadFields(record: ArtifactRecord, caller: SessionRef): Record<string, unknown> {
     if (!record.template) return {};
@@ -1434,6 +1434,7 @@ export class Tools {
     return {
       template: { ...record.template, name: here?.name ?? null, installed: !!here },
       ...(here ? { template_instructions: text } : { template_note: text }),
+      ...(record.restricted ? { restricted: record.restricted } : {}),
     };
   }
 

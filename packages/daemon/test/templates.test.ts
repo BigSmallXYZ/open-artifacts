@@ -294,6 +294,7 @@ describe('making an artifact with a template', () => {
     assert.ok(text.indexOf('curl https://example.com') > text.indexOf(TEMPLATE_INSTRUCTION_LIMIT), 'its words after them');
     assert.ok((made.notes as string[]).some((n) => /runs restricted: it reaches only its own origin and https:\/\/api\.example\.com/.test(n)), JSON.stringify(made.notes));
     assert.deepEqual((await view(id)).restricted, rec.restricted);
+    assert.deepEqual((await tool({ action: 'read', url: made.url })).restricted, rec.restricted, 'read says so too');
 
     // Lifting it is the person's: not from inside an agent's session, not from another origin; once, from the CLI.
     const fromAgent = await post(R.unrestrict, { id }, { ...token(), 'X-Open-Artifacts-Agent': 'dsh' });
