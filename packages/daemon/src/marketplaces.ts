@@ -1050,7 +1050,9 @@ export class Marketplaces {
     const packageSha = 'package' in entry.ref ? entry.ref.sha256 : '';
     const byDigest = !!entry.digest;
     const index = byDigest ? Object.fromEntries(Object.entries(installed).map(([id, e]) => [id, { ...e, sha256: e.digest ?? '' }])) : installed;
-    const { standing, local } = siteTypeStanding({ id: entry.slug, uid: entry.uid, sha256: entry.digest ?? packageSha }, locals, index);
+    // Read without a lock, an entry has no digest: the copy installed from it stands as installed while the versions agree.
+    const same = !byDigest && !packageSha ? Object.values(installed).find((e) => e.uid === entry.uid && e.version === entry.version) : undefined;
+    const { standing, local } = siteTypeStanding({ id: entry.slug, uid: entry.uid, sha256: entry.digest ?? (packageSha || same?.sha256 || '') }, locals, index);
     return { standing, local: local ? { id: local.id, version: local.version, scope: local.scope, ...(local.installedFrom ? { installedFrom: local.installedFrom } : {}) } : null };
   }
 

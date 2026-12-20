@@ -625,6 +625,9 @@ describe('types install <slug>@<marketplace>', () => {
     assert.equal(done.code, 0, done.stderr);
     assert.equal(JSON.parse(done.stdout).id, 'kit');
     assert.equal(typesIndex().kit.marketplace.name, 'baoyu-local');
+    // Read without a lock (no digest): it stands as installed while the versions agree.
+    const kit = (await get(R.marketplacesSearch, 'q=kit')).body.entries.find((e: any) => e.key === 'kit@baoyu-local');
+    assert.equal(kit.standing, 'installed');
   });
 });
 
