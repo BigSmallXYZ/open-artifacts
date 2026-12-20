@@ -62,6 +62,11 @@ export interface TypesNewRequest {
   name?: string;
   /** The project root for `scope: "project"` (default: the daemon's working directory). */
   project?: string;
+  /**
+   * Make a template on these built-in types (`types new <id> --base slides`, or `docs,page`): a manifest with `base`, a
+   * `SKILL.md` draft and an empty `starter/` instead of a page. `template` is then ignored.
+   */
+  base?: string | string[];
 }
 
 /** `types.new` and `types.from` answer. */
@@ -90,6 +95,19 @@ export interface TypesFromRequest {
   scope?: AuthoringScope;
   name?: string;
   project?: string;
+  /**
+   * `types from <artifact> --as-template`: a template on the artifact's own (built-in) type, its content copied into
+   * `starter/`, instead of a type with its own page (which only a page artifact makes).
+   */
+  asTemplate?: boolean;
+  /**
+   * `types from-skill <folder> --base <type>`: an agent skill's folder (absolute; `SKILL.md` and its reference files)
+   * made into a template on `base`. Its scripts are not copied: the answer lists them in `skipped`. Only with the
+   * daemon's token (the command line), as {@link path}.
+   */
+  skill?: string;
+  /** With {@link skill} (required) or {@link asTemplate} (default: the artifact's type): the template's base(s). */
+  base?: string | string[];
 }
 
 /** The capabilities `types from <path>` found the page using, by name in its literal `use('…')` calls. */

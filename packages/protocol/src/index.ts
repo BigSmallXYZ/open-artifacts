@@ -40,6 +40,9 @@
  * - `errors.ts`: errors on the wire.
  * - `legacy-wire.ts`: the names the wire protocols had before the rename, still accepted from older peers and files.
  *
+ * - `template.ts`: templates (types with a `base`), start inputs and prompts, the gallery fields.
+ * - `marketplace.ts`: marketplaces (`marketplace.json`, its lock), and what the gallery is answered.
+ *
  * Everything here is platform neutral: no Node or DOM APIs.
  */
 export * from './refs.ts';
@@ -78,6 +81,8 @@ export * from './page-mcp.ts';
 export * from './declaration.ts';
 export * from './type-authoring.ts';
 export * from './type-package.ts';
+export * from './template.ts';
+export * from './marketplace.ts';
 export * from './stream.ts';
 export * from './pending.ts';
 export * from './legacy-wire.ts';

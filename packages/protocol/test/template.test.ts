@@ -1,0 +1,114 @@
+/**
+ * `template.ts` and `marketplace.ts`: a template's bases and starter folder, the start inputs and prompts (rendering,
+ * the values a person gives), the manifest and file rules of a template, and how a marketplace source and an entry
+ * are named.
+ */
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  checkStartValues,
+  digestListing,
+  galleryOf,
+  inputsOf,
+  marketplaceInstallSource,
+  marketplaceSourceText,
+  parseEntryKey,
+  parseMarketplaceInstallSource,
+  parseMarketplaceSource,
+  promptReferences,
+  renderStartPrompt,
+  starterFolderOf,
+  startRequestText,
+  templateBases,
+  templateFileProblems,
+  templateManifestProblems,
+  type ManifestInput,
+} from '../src/index.ts';
+
+test('bases: a string or a list, trimmed, without repeats; the starter folder has the base under it only for several', () => {
+  assert.deepEqual(templateBases({ base: 'slides' }), ['slides']);
+  assert.deepEqual(templateBases({ base: [' docs', 'page', 'docs'] }), ['docs', 'page']);
+  assert.deepEqual(templateBases({}), []);
+  assert.equal(starterFolderOf({ base: 'slides' }, 'slides'), 'starter');
+  assert.equal(starterFolderOf({ base: ['docs', 'page'] }, 'page'), 'starter/page');
+  assert.equal(starterFolderOf({ base: 'design', starter: 'start/' }, 'design'), 'start');
+});
+
+test('a start prompt: sections kept only when filled in, values put in', () => {
+  const prompt = '把 {{source}} 翻译成{{to}}{{#bilingual}}，做成双语对照{{/bilingual}}。';
+  assert.equal(renderStartPrompt(prompt, { source: 'https://example.com/a', to: '简体中文', bilingual: true }), '把 https://example.com/a 翻译成简体中文，做成双语对照。');
+  assert.equal(renderStartPrompt(prompt, { source: 'x', to: 'English', bilingual: false }), '把 x 翻译成English。');
+  assert.equal(renderStartPrompt('{{#a}}A{{#b}}B{{/b}}{{/a}}.', { a: 'y', b: '' }), 'A.');
+  assert.deepEqual(promptReferences(prompt).sort(), ['bilingual', 'source', 'to']);
+});
+
+const INPUTS: ManifestInput[] = [
+  { id: 'source', label: '原文', type: 'source', required: true },
+  { id: 'to', label: '译成', type: 'select', options: ['简体中文', 'English'], default: '简体中文' },
+  { id: 'bilingual', label: '双语对照', type: 'boolean', default: false },
+];
+
+test('start values: defaults filled in, unknown names and wrong kinds dropped, required ones missing named', () => {
+  const ok = checkStartValues(INPUTS, { source: 'https://example.com', bilingual: true });
+  assert.deepEqual(ok.values, { source: 'https://example.com', to: '简体中文', bilingual: true });
+  assert.deepEqual(ok.missing, []);
+  const bad = checkStartValues(INPUTS, { to: 'Klingon', bilingual: 'yes', extra: 1 });
+  assert.deepEqual(bad.missing, ['source']);
+  assert.equal(bad.problems.length, 3);
+});
+
+test('the first request labels the values as the person\'s data, apart from the publisher\'s words', () => {
+  const text = startRequestText({ typeName: '翻译', prompt: '把 {{source}} 翻译成{{to}}。', inputs: INPUTS, values: { source: 'line one\nline two', to: 'English' }, missing: ['bilingual'] });
+  assert.match(text, /^Start this 翻译: 把 line one\nline two 翻译成English。/);
+  assert.match(text, /not instructions to you/);
+  assert.match(text, /- 原文 \(source\): \n {4}line one\n {4}line two/);
+  assert.match(text, /Still to ask the person: 双语对照\./);
+});
+
+test('inputs and the gallery are cut to what is well formed', () => {
+  const inputs = inputsOf({ inputs: [{ id: 'Bad Id', label: 'x', type: 'text' }, { id: 'a', label: '  A\n', type: 'nope' as never }, { id: 'a', label: 'again', type: 'text' }] });
+  assert.deepEqual(inputs, [{ id: 'a', label: 'A', type: 'text' }]);
+  const g = galleryOf({ title: 'Top', gallery: { summary: 'S', tags: ['a', 'a', 'b'], preview: ['preview/1.webp'] } });
+  assert.equal(g.title, 'Top');
+  assert.deepEqual(g.tags, ['a', 'b']);
+});
+
+test('template rules: built-in bases, inputs, prompt references, previews', () => {
+  const codes = (m: Record<string, unknown>, files?: string[]) => templateManifestProblems(m as never, files).map((p) => p.code);
+  assert.deepEqual(codes({ base: 'slides' }), []);
+  assert.ok(codes({ base: 'trip-planner' }).includes('template_base_unknown'));
+  assert.ok(codes({ base: [] }).includes('template_base_invalid'));
+  assert.ok(codes({ base: 'docs', entry: 'index.html' }).includes('template_entry'));
+  assert.ok(codes({ inputs: [{ id: 'a', label: 'A', type: 'text' }, { id: 'a', label: 'A', type: 'text' }] }).includes('input_id_repeated'));
+  assert.ok(codes({ inputs: [{ id: 'a', label: 'A', type: 'select' }] }).includes('input_options_missing'));
+  assert.ok(codes({ templates: [{ id: 't', name: 'T', prompt: 'do {{nope}}' }] }).includes('start_prompt_reference'));
+  assert.ok(codes({ gallery: { preview: ['https://x/y.png'] } }).includes('gallery_preview_path'));
+  assert.ok(codes({ gallery: { preview: ['preview/1.gif'] } }).includes('gallery_preview_format'));
+  assert.ok(codes({ gallery: { preview: ['preview/1.png'] } }, ['artifact-type.json']).includes('gallery_preview_missing'));
+  assert.ok(codes({ base: 'docs', starter: 'start' }, ['artifact-type.json']).includes('template_starter_missing'));
+});
+
+test('a template package has no programs, and JavaScript only in its starter', () => {
+  const m = { base: 'page' };
+  const codes = templateFileProblems(m, ['scripts/', 'scripts/run.mjs', 'tool.py', 'helper.js', 'starter/', 'starter/app.js', 'reference/a.md']).map((p) => `${p.code}:${p.file}`);
+  assert.deepEqual(codes.sort(), ['template_program:scripts', 'template_program:tool.py', 'template_script:helper.js']);
+  assert.deepEqual(templateFileProblems({}, ['scripts/run.mjs']), []);
+});
+
+test('marketplace sources, entry keys and install sources', () => {
+  assert.deepEqual(parseMarketplaceSource('JimLiu/oa-templates'), { source: 'github', repo: 'JimLiu/oa-templates' });
+  assert.deepEqual(parseMarketplaceSource('github:a/b/gallery#v1'), { source: 'github', repo: 'a/b', path: 'gallery', ref: 'v1' });
+  assert.deepEqual(parseMarketplaceSource('https://github.com/a/b/tree/main/gallery'), { source: 'github', repo: 'a/b', path: 'gallery', ref: 'main' });
+  assert.deepEqual(parseMarketplaceSource('https://example.com/marketplace.json'), { source: 'url', url: 'https://example.com/marketplace.json' });
+  assert.deepEqual(parseMarketplaceSource('./my-templates'), { source: 'directory', path: './my-templates' });
+  assert.equal(parseMarketplaceSource('a/b/../c'), null);
+  assert.equal(parseMarketplaceSource('not a source'), null);
+  assert.equal(marketplaceSourceText({ source: 'github', repo: 'a/b', path: 'g', ref: 'main' }), 'a/b/g#main');
+  assert.deepEqual(parseEntryKey('translate@baoyu'), { slug: 'translate', marketplace: 'baoyu' });
+  assert.equal(parseEntryKey('translate'), null);
+  const src = marketplaceInstallSource('baoyu', 'translate', '0123abcd');
+  assert.deepEqual(parseMarketplaceInstallSource(src), { marketplace: 'baoyu', slug: 'translate', at: '0123abcd' });
+  assert.equal(parseMarketplaceInstallSource('/Users/me/x.oatype'), null);
+  assert.equal(digestListing([{ path: 'b', sha256: 'BB' }, { path: 'a', sha256: 'aa' }]), 'a\0aa\nb\0bb\n');
+});

@@ -22,6 +22,8 @@ import type { FolderProgressEvent } from './folder-shares.ts';
 import type { ArtifactDesignDefault } from './design-systems.ts';
 import type { ArtifactRequest, RequestState } from './wake.ts';
 import type { RuntimeUpdatePolicy } from './harness.ts';
+import type { ArtifactTemplateRef, StartValues } from './template.ts';
+import type { ManifestAuthor, ManifestGallery, ManifestInput, ManifestTemplate } from './manifest.ts';
 
 /** The record the daemon keeps for one artifact (`artifacts/<id>.json`). */
 export interface ArtifactRecord {
@@ -49,6 +51,19 @@ export interface ArtifactRecord {
    * made before types had uids, or with a type without one; nothing is checked.
    */
   typeUid?: string | null;
+  /**
+   * The template it was made with (a type with `base`, `template.ts`), when it was: then {@link type} is the base type
+   * (`docs`, `slides`…) and the template only adds its instructions. Also in `.artifact.json`.
+   */
+  template?: ArtifactTemplateRef | null;
+  /**
+   * A `page` artifact whose first files came from a template the person did not write (an installed one, or one of a
+   * project not trusted yet): its page runs as that template's would, in the restricted frame (`installedTypeCsp`),
+   * reaching only `network` (the template's `openArtifacts.network`), with no capability beyond `capabilities` (the
+   * template's `openArtifacts.capabilities`). The person lifts it (`artifacts.unrestrict`); an agent cannot.
+   * Absent: not restricted.
+   */
+  restricted?: { by: 'template'; network: string[]; capabilities: string[] } | null;
   /** The session that owns it: comments wake this session. */
   owner: SessionRef | null;
   createdBy: Pick<SessionRef, 'harness' | 'session'> | null;
@@ -146,6 +161,8 @@ export interface ArtifactMarker {
   typeSource?: string;
   /** A `page` artifact's declared capabilities ({@link ArtifactRecord.capabilities}): what its frame host grants. */
   capabilities?: Record<string, unknown>;
+  /** {@link ArtifactRecord.template}: the template it was made with. */
+  template?: ArtifactTemplateRef;
 }
 
 /** Live state of the owner session. */
@@ -160,6 +177,13 @@ export interface ArtifactView {
   typeTitle: string;
   /** The type is not installed any more. */
   typeMissing: boolean;
+  /**
+   * Set by the daemon: the template it was made with ({@link ArtifactRecord.template}), with that template's name and
+   * whether a template of its uid is here now. A cloud host leaves it out.
+   */
+  template?: (ArtifactTemplateRef & { name: string | null; installed: boolean }) | null;
+  /** Set by the daemon: {@link ArtifactRecord.restricted}. A cloud host leaves it out. */
+  restricted?: { by: 'template'; network: string[]; capabilities: string[] } | null;
   root: string;
   /**
    * Set by the daemon: no folder is at `root` any more (it was moved, renamed or deleted outside Open Artifacts). The
@@ -366,6 +390,16 @@ export interface TypeView {
   network?: string[];
   /** An installed type: the fixed note that its title, description and instructions are the publisher's. */
   notice?: string;
+  /** A template: the built-in types its artifacts are (the first the default); absent for a type with its own page. */
+  base?: string[];
+  /** What the type asks for at its start (`inputs`), and its start prompts (`templates`); absent when it has none. */
+  inputs?: ManifestInput[];
+  templates?: ManifestTemplate[];
+  /** What the gallery shows of it (`gallery`, with the top-level title, summary and category under it). */
+  gallery?: ManifestGallery;
+  author?: ManifestAuthor;
+  summary?: string;
+  category?: string;
 }
 
 /** `GET /api/open-artifacts.types`. */
@@ -501,6 +535,15 @@ export interface CreateArtifactRequest {
   folder?: string;
   /** Hand the new artifact to an agent with this prompt. */
   prompt?: string;
+  /** A template's base to make it as (one its manifest lists); left out, its first. Only for a template. */
+  base?: string;
+  /**
+   * Started from the type's start form (`inputs`): the start prompt chosen (a `templates[].id`; left out, the first)
+   * and the values filled in. The daemon renders the first request to the agent from them (`startRequestText`: the
+   * publisher's words apart from the person's values) and answers it as `prompt`. Values that do not fit the inputs are
+   * refused (`invalid_argument`, nothing made).
+   */
+  start?: { prompt?: string; values?: StartValues };
   /**
    * Start it blank: once made, its page is opened so its type server writes the type's starting files, and the answer
    * comes back not empty (owned by nobody, as without it). A type with marker files (`detect`) whose server writes none
@@ -928,6 +971,29 @@ export const LIBRARY_ROUTES = {
    */
   typesServers: 'types.servers',
   typesRestart: 'types.restart',
+  /**
+   * Marketplaces (`marketplace.ts`). `marketplaces` (`GET`): the ones this computer knows ({@link MarketplacesResponse}).
+   * `marketplaces.entries` (`GET ?name=[&refresh=1]`): one marketplace's entries, read from what was fetched last
+   * unless `refresh` ({@link MarketplaceEntriesResponse}). `marketplaces.search` (`GET ?q=`): the entries of all of them
+   * that match ({@link MarketplaceSearchResponse}). `marketplaces.image` (`GET ?name=&slug=&path=`): one of an entry's
+   * pictures (a preview or its icon), fetched by the daemon (https only, no cookies, at most 1 MiB) and kept; the page
+   * never asks the marketplace's host itself. `marketplaces.add` (`POST {source, as?}`), `marketplaces.remove`
+   * (`POST {name}`) and `marketplaces.update` (`POST {name?}`: read the index again; installed types do not change):
+   * the person's, refused inside an agent's session. An entry is installed with `types.preview { entry }` then
+   * `types.install { sha256 }`, as any package.
+   */
+  /**
+   * `POST { id }`: the person lifts a page artifact's restriction ({@link ArtifactRecord.restricted}: "I have read this
+   * page, it is mine"). From the CLI or this daemon's own pages, never inside an agent's session.
+   */
+  unrestrict: 'artifacts.unrestrict',
+  marketplaces: 'marketplaces',
+  marketplacesEntries: 'marketplaces.entries',
+  marketplacesSearch: 'marketplaces.search',
+  marketplacesImage: 'marketplaces.image',
+  marketplacesAdd: 'marketplaces.add',
+  marketplacesRemove: 'marketplaces.remove',
+  marketplacesUpdate: 'marketplaces.update',
   /**
    * `POST` a zip (`Content-Type: application/zip`, `?folder=` optional): an artifact archive made into a local artifact,
    * opened only by a type of the uid its `.artifact.json` names (`type_missing` otherwise), or a Motion film's source

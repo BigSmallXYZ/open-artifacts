@@ -69,6 +69,13 @@ export interface InstalledTypeEntry {
   bytes: number;
   /** ISO time of the install (or the last update). */
   installedAt: string;
+  /**
+   * The package's content digest (`digestListing` of its files' sha256, hashed): the same files give the same digest,
+   * however they were packed. Absent for an install from before it was kept.
+   */
+  digest?: string;
+  /** Installed from a marketplace entry (`source` is then `<marketplace>:<slug>@<at>`): which one, and at what. */
+  marketplace?: { name: string; slug: string; at: string };
 }
 
 /** `<OPEN_ARTIFACTS_HOME>/types.json`. */
@@ -100,6 +107,17 @@ export interface TypePackagePreview {
   skill: { path: string; chars: number; lines: number; text: string } | null;
   /** The installed type this one replaces (same id and uid), or null. */
   replaces: { version: string; source: string; sha256: string } | null;
+  /**
+   * With {@link replaces}: what changes from the installed copy that the person should look at again: capabilities and
+   * origins added or removed, and whether its `SKILL.md` changed (with the changed lines, cut to a few hundred).
+   */
+  changes?: TypeUpdateChanges;
+  /** A template: its bases, and the files of its starter folder(s) that a new artifact starts with. */
+  template?: { base: string[]; starter: string[] };
+  /** From a marketplace entry: the marketplace, the entry's slug, and the commit or digest it was read at. */
+  marketplace?: { name: string; slug: string; at: string; sourceText: string; official: boolean };
+  /** Its content digest (as {@link InstalledTypeEntry.digest}). */
+  digest?: string;
   /** Things worth knowing that do not stop the install (a local type of the same id that will hide it). */
   warnings: string[];
   /**
@@ -107,6 +125,16 @@ export interface TypePackagePreview {
    * when the site did not say) and the remote it came through (null: the public package address). Absent otherwise.
    */
   site?: { origin: string; publisher: string | null; remote: string | null };
+}
+
+/** What an update changes that the person decided on when installing ({@link TypePackagePreview.changes}). */
+export interface TypeUpdateChanges {
+  capabilities: { added: string[]; removed: string[] };
+  network: { added: string[]; removed: string[] };
+  /** `SKILL.md`: whether it changed, and its changed lines as `+ line` / `- line` (cut), or null when unchanged. */
+  skill: { changed: boolean; lines: string[] | null };
+  /** A template's bases, when they changed. */
+  base?: { from: string[]; to: string[] };
 }
 
 /** One entry of a package, or one file found in a folder to pack: its path relative to the type folder. */

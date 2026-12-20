@@ -5,6 +5,7 @@
  */
 
 import type { SharingSettings } from './sites.ts';
+import { OFFICIAL_MARKETPLACE, type MarketplaceSetting } from './marketplace.ts';
 
 /**
  * Where the artifacts a session makes go when the call names no folder: `home`, under the person's Open Artifacts
@@ -91,15 +92,18 @@ export interface ConfigListResponse {
   };
 }
 
-/** A marketplace source. */
-export type MarketplaceSource = { source: 'github'; repo: string; ref?: string } | { source: 'git'; url: string; ref?: string } | { source: 'directory'; path: string };
 
 /** Settings. */
 export interface OpenArtifactsSettings {
   /** Where types are looked for. `~` is expanded. */
   typeRoots: { user: string; project: string; extra: string[] };
-  marketplaces: Record<string, { source: MarketplaceSource; autoUpdate?: boolean }>;
-  /** When set, only these marketplaces may be added. */
+  /**
+   * The marketplaces whose entries the gallery lists (`open-artifacts marketplace add | remove`), by name
+   * (`marketplace.ts`). The official one is here by default and can be removed. Nothing is updated by itself: an
+   * installed type changes only when the person updates it.
+   */
+  marketplaces: Record<string, MarketplaceSetting>;
+  /** When set, only marketplaces of these sources (as `marketplaceSourceText` writes them) may be added. */
   allowedMarketplaces: string[] | null;
   /** Type ids that are installed but turned off. */
   disabledTypes: string[];
@@ -246,7 +250,7 @@ export type CloudPublishMode = 'manual' | 'auto';
 export const DEFAULT_SETTINGS: OpenArtifactsSettings = {
   typeRoots: { user: '~/.agents/artifact-types', project: '.agents/artifact-types', extra: [] },
   marketplaces: {
-    'open-artifacts': { source: { source: 'github', repo: 'openartifactsai/open-artifacts' }, autoUpdate: true },
+    [OFFICIAL_MARKETPLACE.name]: { source: OFFICIAL_MARKETPLACE.source },
   },
   allowedMarketplaces: null,
   disabledTypes: [],

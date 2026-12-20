@@ -10,11 +10,70 @@
 /** Localized overrides of the display fields, keyed by BCP 47 tag. */
 export type ManifestI18n = Record<string, Partial<Pick<ArtifactTypeManifest, 'name' | 'title' | 'summary' | 'description' | 'artifactTitle'>>>;
 
-/** A start prompt the home page offers for a type. */
+/**
+ * A start prompt the home page offers for a type. `prompt` may name the type's {@link ManifestInput}s: `{{id}}` is
+ * replaced by what the person filled in, and `{{#id}}…{{/id}}` is kept only when that input is filled in (a `true`
+ * boolean, a non-empty text). `template.ts` renders it ({@link renderStartPrompt}).
+ */
 export interface ManifestTemplate {
   id: string;
   name: string;
   prompt: string;
+}
+
+/**
+ * The kinds of {@link ManifestInput}. `source` is the most common input, a URL, some text or a file (one of the three);
+ * `files` is one or more files; the others are what their names say. Declared only: nothing is run for them.
+ */
+export type ManifestInputType = 'text' | 'longtext' | 'select' | 'boolean' | 'files' | 'url' | 'source';
+
+/**
+ * One thing a type asks for when an artifact of it is started (`inputs` in `artifact-type.json`): the home page draws
+ * a form from them, and an agent asks only for the ones the person has not given yet.
+ */
+export interface ManifestInput {
+  /** Lower-case letters, digits, `_` and `-`, starting with a letter; at most 32. Named in prompts as `{{id}}`. */
+  id: string;
+  /** What the form calls it. */
+  label: string;
+  type: ManifestInputType;
+  required?: boolean;
+  /** A `select`'s choices. */
+  options?: string[];
+  /** The value the form starts with: a string, or a boolean for `boolean`. */
+  default?: string | boolean;
+  /** Grey text in an empty field. */
+  placeholder?: string;
+  /** One sentence under the field. */
+  help?: string;
+}
+
+/**
+ * What a gallery card and its details show of a type (`gallery` in `artifact-type.json`). A field the manifest's top
+ * level also has (`title`, `summary`, `category`) overrides it there, for the gallery only. Display only: nothing here
+ * changes what the type does.
+ */
+export interface ManifestGallery {
+  /** The card's one-line pitch. */
+  title?: string;
+  summary?: string;
+  /** A category id ({@link GALLERY_CATEGORIES} in an official marketplace; any word elsewhere). */
+  category?: string;
+  tags?: string[];
+  /** Pictures in the type folder (`.webp`, `.png`, `.jpg`; at most 6, 1 MiB each), the first on the card. */
+  preview?: string[];
+  /** Connectors the type works with, by name (`["github"]`): the card says it needs them. */
+  needs?: string[];
+  /** Slugs of types that go with this one: the details list them as companions. */
+  related?: string[];
+  /** A name that groups one author's types together (a set of styles, say). */
+  series?: string;
+}
+
+/** Who made a type (`author` in `artifact-type.json`). */
+export interface ManifestAuthor {
+  name: string;
+  url?: string;
 }
 
 /**
@@ -141,6 +200,27 @@ export interface ArtifactTypeManifest {
   /** Required protocol version, e.g. `{ "openArtifacts": ">=1" }`. */
   engines?: { openArtifacts?: string };
   openArtifacts?: ManifestHostHints;
+  /**
+   * A template: the built-in type(s) its artifacts are (`"slides"`, or `["docs", "page"]`, the first the default). A
+   * type with `base` has no page of its own: an artifact made with it is an artifact of the base type, opened by that
+   * type's editor, with the template's `SKILL.md` added to the base type's instructions and its {@link starter} copied
+   * in. Without `base`, the type has its own page (`index.html`).
+   */
+  base?: string | string[];
+  /**
+   * A template's starting content, a folder in the type folder copied into each new artifact (`starter/<base>/` when
+   * there are several bases). Default `starter`, when that folder is there.
+   */
+  starter?: string;
+  /** What to ask when an artifact of it is started ({@link ManifestInput}). */
+  inputs?: ManifestInput[];
+  /** What the gallery shows of it ({@link ManifestGallery}). */
+  gallery?: ManifestGallery;
+  author?: ManifestAuthor;
+  /** An SPDX license id or a short name. */
+  license?: string;
+  /** Where to read more (`https://`). */
+  homepage?: string;
 }
 
 /** The entry a daemon resolved from a manifest. */
