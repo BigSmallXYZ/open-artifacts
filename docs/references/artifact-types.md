@@ -111,7 +111,8 @@ not read, and `openPage` refuses a template (`type_not_runnable`), since its art
   design-system and page, never over an existing file; a docs starter (one `.md`) goes through the docs type's
   `create` action after `openPage`. `instructions` = the base type's + `templateSection` (`# Template: <name>`, the
   notice and `TEMPLATE_INSTRUCTION_LIMIT` for an untrusted root, then the `SKILL.md` body); `adopt` and `read` give it
-  again via `laterTemplateText`, or `missingTemplateLine` when no template of that uid is here.
+  again via `laterTemplateText`, or `missingTemplateLine` when no template of that uid is here; `ArtifactComments read`
+  (what a woken session reads first) adds `template_note`.
 - **A page from an untrusted page template** gets `ArtifactRecord.restricted` (`templateRestriction`: the template's
   `openArtifacts.network` and capability names) and the template's `openArtifacts.capabilities` as its own. frame-host
   asks the Type API (`TypeApiArtifact.restricted`) at each mount and runs it with `installedTypeCsp`, the restricted

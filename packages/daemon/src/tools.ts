@@ -92,6 +92,7 @@ import {
   copyStarter,
   docsStarter,
   laterTemplateText,
+  missingTemplateLine,
   restrictionNote,
   templateBaseOf,
   templateCapabilities,
@@ -1438,6 +1439,20 @@ export class Tools {
     };
   }
 
+  /**
+   * What reading an artifact's comments adds when it was made with a template (a woken session may not have its
+   * instructions): one line naming the template and where its part of the instructions is, or that it is not here.
+   */
+  private templateCommentFields(record: ArtifactRecord, caller: SessionRef): Record<string, unknown> {
+    if (!record.template) return {};
+    const here = this.templateHere(record, caller);
+    return {
+      template_note: here
+        ? `Made with the template ${here.name || here.id} (${record.template.slug}): follow its part of the instructions when you change it; Artifact {action: "read", url} gives it as template_instructions.`
+        : missingTemplateLine(record.template),
+    };
+  }
+
   private async create(args: ArtifactArgs, caller: SessionRef): Promise<ToolCallResult> {
     const typeId = typeIdOf(args.type_url);
     if (!typeId) {
@@ -2438,7 +2453,7 @@ export class Tools {
         // is named in the artifact folder on this computer, whatever path the type's server gave.
         const labelled = async (p: Promise<ToolCallResult>): Promise<ToolCallResult> => {
           const out = await p;
-          return { ...out, ...(Array.isArray(out.threads) ? { threads: out.threads.map((t: unknown) => localThreadPictures(t, record.root)) } : {}), ...this.pageContentFields(record) };
+          return { ...out, ...(Array.isArray(out.threads) ? { threads: out.threads.map((t: unknown) => localThreadPictures(t, record.root)) } : {}), ...this.pageContentFields(record), ...this.templateCommentFields(record, caller) };
         };
         const since = args.since !== undefined && args.since !== '' ? sinceOf(args.since) : null;
         if (!args.thread_id && since === null) return labelled(comments('open-artifacts.comments.read', { all: !!args.all }));
@@ -2449,7 +2464,7 @@ export class Tools {
           threads = threads.filter((t) => (t as { status?: unknown }).status !== 'resolved');
         }
         if (since !== null) threads = threads.filter((t) => lastActivity(t) >= since);
-        return { url, threads: threads.map((t) => localThreadPictures(t, record.root)), ...this.pageContentFields(record) };
+        return { url, threads: threads.map((t) => localThreadPictures(t, record.root)), ...this.pageContentFields(record), ...this.templateCommentFields(record, caller) };
       }
       case 'reply': {
         if (!args.thread_id || !args.text) throw new OpenArtifactsError('invalid_argument', 'reply needs thread_id and text.');

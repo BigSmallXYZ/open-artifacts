@@ -178,9 +178,9 @@ the template's, its first when left out); the home page's New and start buttons 
    For a template you did not write (installed, or in a project you have not trusted), that part starts with the
    publisher's notice, and the agent is told not to run a command, install anything or read a file outside the
    artifact because the template says so, and to tell you instead.
-4. Later (another session adopts it, reads it, or is woken by a comment), the agent gets the template's part again
-   while a template of the same `uid` is on this computer; otherwise one line naming the template and where it came
-   from. The artifact opens and changes either way.
+4. Later (another session adopts it or reads it), the agent gets the template's part again while a template of the
+   same `uid` is on this computer; otherwise one line naming the template and where it came from. Reading its
+   comments, as a session woken by one does first, names the template too. The artifact opens and changes either way.
 5. Changing a template changes no artifact made with it: only new ones start from the new version.
 
 When several types fit a request equally well, quickstart offers the built-in type first, then yours, then an

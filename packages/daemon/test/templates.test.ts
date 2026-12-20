@@ -275,6 +275,10 @@ describe('making an artifact with a template', () => {
     assert.ok(existsSync(join(String(made.root), 'doc')), 'the doc was started');
     const exported = await tool({ action: 'call', url: made.url, name: 'export', args: { format: 'markdown' } });
     assert.match(JSON.stringify(exported), /Start here\./);
+    // A session woken by a comment reads the comments first: they name the template and where its part is.
+    const read = await post('tools.call', { name: 'ArtifactComments', arguments: { action: 'read', url: made.url }, caller }, token());
+    assert.equal(read.status, 200, JSON.stringify(read.body));
+    assert.match(String(read.body.template_note), /^Made with the template Kit docs-kit \(docs-kit\): .*template_instructions/);
   });
 
   test("someone else's page template: restricted to its network and capabilities, its notice and the rule on its instructions", async () => {
