@@ -47,6 +47,8 @@
   "gallery.updating": "Atualizando…",
   "gallery.uninstalling": "Desinstalando…",
   "gallery.uninstallLocal": "Nenhuma fonte aqui o lista: para tê-lo de novo, instale-o de onde ele veio.",
+  "gallery.uninstallFolder": "Não está instalado: é uma pasta da sua própria pasta de tipos ({folder}). Desinstalar move essa pasta para a lixeira desta biblioteca (ela é mantida lá, não apagada); uma fonte que o liste pode instalá-lo de novo.",
+  "gallery.ownFolder": "sua própria pasta de tipos",
   "gallery.installAsLabel": "Instalar como",
   "gallery.installAsHint": "Este computador já tem outro tipo chamado {id}. Instale este com outro id.",
   "gallery.start": "Usar este modelo",

@@ -36,7 +36,7 @@ import {
   plainBlock,
   plainText,
   previewBody,
-  removableId,
+  removalOf,
   removeAnswerOf,
   rowColumns,
   shortAt,
@@ -528,16 +528,23 @@ describe('gallery: what a card’s button does', () => {
     assert.equal(cardOffer(onSite!), 'update');
   });
 
-  it('uninstalls only the installed type a card is here: not another type of its id, nor one never installed as a package', () => {
-    assert.equal(removableId(card({})), null, 'not here');
-    assert.equal(removableId(card({ standing: 'installed', local: { id: 'translate', version: '1.0.0', scope: 'installed' } })), 'translate');
-    assert.equal(removableId(card({ standing: 'installed', local: { id: 'translate-team', version: '1.0.0', scope: 'installed' } })), 'translate-team', 'under the id it was installed as');
-    assert.equal(removableId(card({ standing: 'update', local: { id: 'translate', version: '0.9.0', scope: 'installed' } })), 'translate');
-    assert.equal(removableId(card({ standing: 'clash', local: { id: 'translate', version: null, scope: 'installed' } })), null, 'another type’s id');
-    assert.equal(removableId(card({ standing: 'published-here', local: { id: 'translate', version: '1.0.0', scope: 'user' } })), null);
-    assert.equal(removableId(card({ standing: 'installed', local: { id: 'translate', version: '1.0.0', scope: 'project' } })), null);
-    assert.equal(removableId(localCard(localType('mine'))), null, 'a type made on this computer');
-    assert.equal(removableId(localCard({ ...localType('got'), scope: 'installed', source: 'installed' })), 'got');
+  it('uninstalls the installed type a card is here, or the folder of the person’s own that a marketplace lists: not another type of its id, nor one that no source lists', () => {
+    const own = (id: string) => ({ id, folder: false });
+    assert.equal(removalOf(card({})), null, 'not here');
+    assert.deepEqual(removalOf(card({ standing: 'installed', local: { id: 'translate', version: '1.0.0', scope: 'installed' } })), own('translate'));
+    assert.deepEqual(removalOf(card({ standing: 'installed', local: { id: 'translate-team', version: '1.0.0', scope: 'installed' } })), own('translate-team'), 'under the id it was installed as');
+    assert.deepEqual(removalOf(card({ standing: 'update', local: { id: 'translate', version: '0.9.0', scope: 'installed' } })), own('translate'));
+    assert.equal(removalOf(card({ standing: 'clash', local: { id: 'translate', version: null, scope: 'installed' } })), null, 'another type’s id');
+    assert.equal(removalOf(card({ standing: 'clash', local: { id: 'translate', version: null, scope: 'user' } })), null, 'another type’s id, in the person’s own folder');
+    // "Published from this computer": a folder of the person's own types folder that a source lists; the source can install it again.
+    assert.deepEqual(removalOf(card({ standing: 'published-here', local: { id: 'translate', version: '1.0.0', scope: 'user' } })), { id: 'translate', folder: true });
+    assert.equal(removalOf(card({ standing: 'published-here', local: { id: 'translate', version: '1.0.0', scope: 'project' } })), null, 'a project’s types are the project’s');
+    const [onSite] = galleryCards({ markets: [], sites: [site('cloud', [siteType('survey', { standing: 'published-here', local: { id: 'survey', version: '1.0.0', scope: 'user' } })])], locals: [] });
+    assert.equal(removalOf(onSite!), null, 'a type the person published to a site is theirs: only a marketplace’s template is removed from the folder');
+    assert.equal(removalOf(card({ standing: 'published-here', local: { id: 'translate', version: '1.0.0', scope: 'extra' } })), null, 'an extra root is not the person’s own folder');
+    assert.equal(removalOf(card({ standing: 'installed', local: { id: 'translate', version: '1.0.0', scope: 'project' } })), null);
+    assert.equal(removalOf(localCard(localType('mine'))), null, 'a type made on this computer that no source lists');
+    assert.deepEqual(removalOf(localCard({ ...localType('got'), scope: 'installed', source: 'installed' })), own('got'));
   });
 
   it('reads a package by its entry or its site page, under another id when asked', () => {

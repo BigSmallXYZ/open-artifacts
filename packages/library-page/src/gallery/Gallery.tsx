@@ -447,6 +447,7 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
           market={open.source.kind === 'marketplace' ? data.entries[open.source.name] : undefined}
           marketTitle={open.source.kind === 'marketplace' ? marketTitle(open.source.name) : null}
           canCreate={canCreate}
+          ownDir={data.types.data?.types.find((type) => type.scope === 'user' && type.id === open.local?.id)?.dir}
           onClose={() => openGallery('')}
           onDone={data.standingChanged}
         />

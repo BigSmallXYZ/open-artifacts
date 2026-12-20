@@ -14,8 +14,10 @@
  * installs is the package these details were read from: what it brings is all on screen by then, so nothing asks
  * again. Use this template on one not installed: an official template's opens its install-and-start dialog
  * (TemplateUse.tsx); a third party's installs at the click, as Install does, then starts. A type no source here lists
- * is asked about before it is uninstalled: these details could not install it again. A link that asks to install an
- * entry only opens its details; the click is the person's.
+ * is asked about before it is uninstalled: these details could not install it again. So is a template of a
+ * marketplace that sits in the person's own types folder ("Published from this computer"): it was never installed, so
+ * its folder goes to the library's trash, and the question names the folder. A link that asks to install an entry only
+ * opens its details; the click is the person's.
  *
  * On a narrow page (a side panel) the details take the whole page: a bar with back and the name, what scrolls, and a
  * footer with the same buttons, the failure above them.
@@ -32,7 +34,7 @@ import { Changes } from '../settings/TypeDialogs.tsx';
 import { fileSizeText } from '../start-form.ts';
 import { usePage } from '../store.ts';
 import { GalleryImage } from './GalleryImage.tsx';
-import { askedOf, cardOffer, cardStartView, previewBody, removableId, templateFlow, type GalleryCard } from './logic.ts';
+import { askedOf, cardOffer, cardStartView, previewBody, removalOf, templateFlow, type GalleryCard } from './logic.ts';
 import { basedOnText, CardArt, filesText, OfficialMark, standingText } from './TemplateCard.tsx';
 import type { MarketState } from './useGallery.ts';
 
@@ -152,6 +154,7 @@ export function GalleryDetail({
   market,
   marketTitle = null,
   canCreate,
+  ownDir,
   onClose,
   onDone,
 }: {
@@ -161,6 +164,8 @@ export function GalleryDetail({
   /** Its marketplace's title, when it has one. */
   marketTitle?: string | null;
   canCreate: boolean;
+  /** Where the type of the person's own types folder this card is matched with sits, when the list of types says. */
+  ownDir?: string;
   onClose(): void;
   /** Something was installed, updated or uninstalled (or could not be): how the cards stand is read again. */
   onDone(): void;
@@ -177,7 +182,7 @@ export function GalleryDetail({
   const now: GalleryCard = settled ? { ...card, ...settled } : card;
   const offer = cardOffer(now);
   const flow = templateFlow(now);
-  const removable = removableId(now);
+  const removal = removalOf(now);
   const official = card.source.kind === 'marketplace' && card.source.official;
   const [asId, setAsId] = useState(() => (offer === 'install-as' ? otherId(card) : ''));
   const [skill, setSkill] = useState<SkillRead>({ status: 'loading' });
@@ -260,12 +265,12 @@ export function GalleryDetail({
 
   /** Uninstalls it now. One a source lists stays open, to install again; one of this computer's only is gone with its card. */
   const uninstallNow = async () => {
-    if (busy || !removable) return;
+    if (busy || !removal) return;
     setAsking(false);
     setDoing('uninstalling');
     setFailed(null);
     try {
-      await api.call('types.uninstall', { body: { id: removable } });
+      await api.call('types.uninstall', { body: removal.folder ? { id: removal.id, scope: 'user' } : { id: removal.id } });
       showToast(t('typeUninstalled', { type: card.name }));
       setInstalledHere(null);
       onDone();
@@ -341,7 +346,7 @@ export function GalleryDetail({
       <Dialog label={t('uninstallType')} onClose={() => setAsking(false)} testId="gallery-uninstall-dialog">
         <h2>{t('uninstallType')}</h2>
         <p>{t('uninstallConfirm', { type: card.name })}</p>
-        <p>{t('gallery.uninstallLocal')}</p>
+        <p>{removal?.folder ? t('gallery.uninstallFolder', { folder: ownDir ?? t('gallery.ownFolder') }) : t('gallery.uninstallLocal')}</p>
         <div className="oa-dialog-actions">
           <button type="button" className="oa-btn" onClick={() => setAsking(false)}>
             {t('dialog.cancel')}
@@ -428,7 +433,7 @@ export function GalleryDetail({
           t={t}
         />
       )}
-      {removable && (
+      {removal && (
         <ActButton
           testId="gallery-uninstall"
           icon={ICON.trash}
@@ -436,7 +441,7 @@ export function GalleryDetail({
           working={doing === 'uninstalling' ? t('gallery.uninstalling') : ''}
           failed={failed?.what === 'uninstall'}
           disabled={busy}
-          onClick={() => (card.source.kind === 'local' ? setAsking(true) : void uninstallNow())}
+          onClick={() => (card.source.kind === 'local' || removal.folder ? setAsking(true) : void uninstallNow())}
           t={t}
         />
       )}

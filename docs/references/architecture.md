@@ -1284,7 +1284,7 @@ when its controller is released, another replaces it or the page reloads.
 - **Type packages** (`packages/protocol/src/type-package.ts` for the rules, `packages/daemon/src/type-packages.ts`,
   `packages/daemon/src/artifact-import.ts`): `types pack` (in the CLI process: `types check --for-share`, then
   `zipBytes`), `types install | update | uninstall` and `import` (through the daemon's routes `types.preview`,
-  `types.install`, `types.update`, `types.uninstall`, `artifacts.import`, so each is an `audit:` line). A preview reads
+  `types.install`, `types.update`, `types.uninstall` (with `scope: 'user'`: a type of the user types folder moved to the trash), `artifacts.import`, so each is an `audit:` line). A preview reads
   and checks the whole package (`checkZip`, `packageEntryProblems`, `manifestPackageProblems`, the declaration with
   `readStaticDeclaration`) and stages the bytes by sha256 in `<home>/types-staging`; install takes `{sha256}` and
   unpacks exactly those bytes into a dot folder of `<home>/types/` (`OPEN_ARTIFACTS_INSTALLED_TYPES`), checks the
@@ -1373,7 +1373,10 @@ when its controller is released, another replaces it or the page reloads.
   Use this template (the card's Use, below), Install, Update and Uninstall. Install and Update install at a click the
   package the details were read from, staged by that `types.preview` (`types.install {sha256}`, under `as` for a
   clash; an update of a type installed from the same source, `types.update {id, sha256}`), and Uninstall calls
-  `types.uninstall {id}` at a click (`removableId`: an installed type only; one no source lists is asked about first).
+  `types.uninstall {id}` at a click (`removalOf`: an installed type, or a marketplace card that is `published-here` of
+  the `user` scope, whose Uninstall calls `types.uninstall {id, scope: 'user'}` and `removeOwnType`: the folder of the
+  person's own types folder goes to `<home>/trash/types/`, a link is only unlinked, and nothing outside that root is
+  touched; one no source lists, and that one, are asked about first).
   The details of an update show what it changes from the installed copy (`Changes` of `settings/TypeDialogs.tsx`).
   The button says it is at work, and a failure is written under the name with Retry, which reads the package again.
   Pictures come from

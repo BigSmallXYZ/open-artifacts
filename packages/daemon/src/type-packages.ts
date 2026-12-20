@@ -13,8 +13,8 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve, sep } from 'node:path';
+import { cpSync, existsSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import {
   OpenArtifactsError,
   TYPE_ID,
@@ -474,6 +474,43 @@ export function uninstallType(id: string): { id: string; dir: string; removed: t
   delete index.types[id];
   writeIndex(index);
   return { id, dir, removed: true };
+}
+
+/**
+ * `types.uninstall { id, scope: 'user' }` (Templates' Uninstall on a card that is "Published from this computer"):
+ * removes a type that sits in the person's own types folder (the `user` root) and that a marketplace or a site also
+ * lists. It was never installed as a package, so `types.json` knows nothing of it: its folder goes to
+ * `<home>/trash/types/` (kept there, never deleted), or only the link goes when the folder is a link to one elsewhere.
+ * Only a folder directly in the user root: a project's types, the extra roots and the installed and built-in types are
+ * never touched. `kept` is where the folder went (null for a link). Its artifacts stay where they are.
+ */
+export function removeOwnType(registry: Pick<TypeRegistry, 'roots' | 'list'>, id: string): { id: string; dir: string; removed: true; kept: string | null } {
+  if (!TYPE_ID.test(id)) throw refuse(`${JSON.stringify(id)} is not a type id.`);
+  const root = registry.roots(null).find((r) => r.scope === 'user')?.root;
+  const own = registry.list(null, { includeShadowed: true }).find((t) => t.id === id && t.scope === 'user');
+  if (!root || !own) {
+    throw new OpenArtifactsError('not_found', `${id} is not a type of your own types folder.`, { fix: 'open-artifacts types list shows each type with its scope; an installed one is uninstalled without scope.' });
+  }
+  const dir = resolve(own.dir);
+  if (dirname(dir) !== resolve(root) || basename(dir).startsWith('.')) throw refuse(`${dir} is not a folder of ${root}.`);
+  const stat = lstatSync(dir);
+  if (stat.isSymbolicLink()) {
+    // A link to a folder kept elsewhere: only the link goes, the folder it points at is untouched.
+    unlinkSync(dir);
+    return { id, dir, removed: true, kept: null };
+  }
+  if (!stat.isDirectory()) throw refuse(`${dir} is not a folder.`);
+  const kept = join(ensureDir(join(files.trash(), 'types')), `${basename(dir)}.${Date.now().toString(36)}`);
+  try {
+    renameSync(dir, kept);
+  } catch (error) {
+    // Another disk than the home folder's: copy it over, then remove it from the root (a scan never sees half a folder
+    // since the copy is whole before the original goes).
+    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error;
+    cpSync(dir, kept, { recursive: true, errorOnExist: true });
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return { id, dir, removed: true, kept };
 }
 
 /** `types update <id>`: where the installed type came from, to read it again. */

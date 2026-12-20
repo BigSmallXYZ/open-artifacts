@@ -982,7 +982,9 @@ export const LIBRARY_ROUTES = {
   /**
    * Type packages (`type-package.ts`). `types.preview`: a package's bytes (`Content-Type: application/octet-stream`,
    * `?name=`) or `{ url }`, read and checked and kept by sha256: {@link TypePackagePreview}. `types.install`:
-   * `{ sha256, as? }`, the bytes the preview kept, never fetched again. `types.uninstall`: `{ id }`. `types.update`:
+   * `{ sha256, as? }`, the bytes the preview kept, never fetched again. `types.uninstall`: `{ id }`, or `{ id, scope: 'user' }`
+   * for a type of the person's own types folder that a marketplace or a site lists ("Published from this computer"):
+   * its folder goes to `<home>/trash/types/`, never deleted. `types.update`:
    * `{ id }` previews the recorded source again; `{ id, sha256 }` installs that preview. Install, uninstall and update
    * are the person's: refused inside an agent's session.
    */

@@ -518,7 +518,11 @@ marketplaces and the sites you are connected to offer, with the types you have i
   the name and the button turns to **Retry**, which reads the package again. When another type has its id here, you
   give another id under the box and **Install** installs it under that one. A type that no marketplace or site lists
   (one you installed from a file or an address) is asked about before it is uninstalled, since Templates could not
-  install it again.
+  install it again. A template of a marketplace that sits in your own types folder (`~/.agents/artifact-types`, put
+  there by hand) shows **Published from this computer**; it has **Uninstall** too, which asks first (naming the
+  folder): it was never installed as a package, so its folder is moved to the library's `trash/types/` (kept there, not
+  deleted; a link to a folder elsewhere is only unlinked) and the card turns to **Install**. Only your own types folder
+  is touched, never a project's types or an extra root.
 - **Under the cards**, **Marketplaces**: a row for each, with its title, **Official** or **Third-party**, where it is,
   how many templates it lists and when it was read (or why it could not be read), **Refresh** (read it again) and,
   except for the official one, **Remove** (the types installed from it stay; the official one can still be removed

@@ -519,6 +519,61 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
     }
   });
 
+  it('a template that sits in the person’s own types folder (published from here) is asked about before it is uninstalled: its folder goes to the trash, and the card can install it again', T, async () => {
+    // A template listed by a marketplace, put into the user's types folder by hand (not installed): no `types.json` entry, scope `user`.
+    const mine = path.join(path.dirname(ctx.team), 'mine-market');
+    writeTemplate(path.join(mine, 'types', 'notebook'), { slug: 'notebook', uid: randomUUID(), base: 'docs', name: 'Field notebook', extra: { summary: 'A field notebook for site visits.' } });
+    writeMarketplace(mine, { name: 'mine', title: 'Mine', entries: ['notebook'] });
+    await build(mine);
+    await api('marketplaces.add', { source: mine });
+    const own = path.join(process.env.OPEN_ARTIFACTS_USER_TYPES, 'notebook');
+    fs.cpSync(path.join(mine, 'types', 'notebook'), own, { recursive: true });
+    const trashed = () => {
+      const dir = path.join(ctx.home, 'trash', 'types');
+      return fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => name.startsWith('notebook.')) : [];
+    };
+    const page = await ctx.browser.load(`${ctx.daemon.origin}/#templates/notebook%40mine`, { ready: "!!document.querySelector('[data-testid=gallery-detail-standing]')", ignore: IGNORE });
+    try {
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-standing]')?.textContent === 'Published from this computer'", 20000), `not published from here: ${await text(page, '[data-testid=gallery-detail]')}`);
+      // It was not installed, and yet Uninstall is there, beside the name; no Install.
+      assert.equal(installedVersion('notebook'), null);
+      assert.deepEqual(await buttons(page), ['Use this template', 'Uninstall'], 'no Uninstall on a template of the person’s own types folder');
+      // It asks first, and names the folder; Cancel leaves everything.
+      await clickOn(page, '[data-testid=gallery-uninstall]');
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-uninstall-dialog]')", 10000), 'no question before the uninstall');
+      const asked = await text(page, '[data-testid=gallery-uninstall-dialog]');
+      assert.match(asked, /Uninstall Field notebook\?/);
+      assert.match(asked, /It is not installed: it is a folder in your own types folder/);
+      assert.ok(asked.includes(own), `the question does not name the folder ${own}: ${asked}`);
+      await clickOn(page, '[data-testid=gallery-uninstall-dialog] .oa-btn:not([data-danger])');
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-detail] [data-step=info]')", 10000), 'Cancel did not go back to the details');
+      assert.ok(fs.existsSync(path.join(own, 'artifact-type.json')), 'nothing is removed before the answer');
+      assert.deepEqual(trashed(), []);
+      // Confirmed: the folder goes to the library's trash (kept whole), and the card is not installed: Install is offered.
+      await clickOn(page, '[data-testid=gallery-uninstall]');
+      await clickOn(page, '[data-testid=gallery-uninstall-confirm]');
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-actions]')?.textContent === 'Use this templateInstall'", 20000), `no Install after the uninstall: ${await text(page, '[data-testid=gallery-action-error]') ?? await text(page, '[data-testid=gallery-detail]')}`);
+      assert.equal(fs.existsSync(own), false, 'the folder is still in the types folder');
+      const [kept] = trashed();
+      assert.ok(kept, 'the folder was not kept in the trash');
+      assert.ok(fs.existsSync(path.join(ctx.home, 'trash', 'types', kept, 'artifact-type.json')), 'the trash does not hold the whole folder');
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=gallery-detail-standing]')"), false, 'nothing said while not installed');
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=gallery-action-error]')"), false);
+      // Gone from this computer, and so no longer a published-here card: the marketplace's card installs it, and that one uninstalls without a question.
+      await clickOn(page, '[data-testid=gallery-install]');
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-actions]')?.textContent === 'Use this templateUninstall'", 20000), `not installed: ${await text(page, '[data-testid=gallery-action-error]')}`);
+      assert.equal(installedVersion('notebook'), '1.0.0');
+      assert.equal(await text(page, '[data-testid=gallery-detail-standing]'), 'Installed');
+      await clickOn(page, '[data-testid=gallery-uninstall]');
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-actions]')?.textContent === 'Use this templateInstall'", 20000), 'an installed one asked a question or did not uninstall');
+      assert.equal(installedVersion('notebook'), null);
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+      await api('marketplaces.remove', { name: 'mine' });
+    }
+  });
+
   it('Add marketplace reads a folder and shows it first; Add marketplace adds it and shows its chip', T, async () => {
     const page = await ctx.browser.load(`${ctx.daemon.origin}/#templates`, { ready: `!!document.querySelector('${card('weekly@team')}')`, ignore: IGNORE });
     const added = () => JSON.parse(fs.readFileSync(path.join(ctx.home, 'settings.json'), 'utf8')).marketplaces.second ?? null;

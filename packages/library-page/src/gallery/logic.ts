@@ -649,12 +649,27 @@ export function cardOffer(card: Pick<GalleryCard, 'standing' | 'local' | 'source
   }
 }
 
+/** What Uninstall does for a card: the type it takes (`types.uninstall {id}`), and whether it is a folder of the person's own. */
+export interface Removal {
+  id: string;
+  /** Not an install but a folder in the person's own types folder (`types.uninstall {id, scope: 'user'}`): it goes to the trash. */
+  folder: boolean;
+}
+
 /**
- * The id Uninstall takes for a card: the installed type it is here (`types.uninstall {id}`), or null: not here, another
- * type's id (a clash), or a type that was not installed as a package (a project's, one made here, a published one).
+ * What Uninstall does for a card, or null when there is nothing to remove: not here, another type's id (a clash), or a
+ * type that was not put here as a package and that no source lists (a project's, one made here). An installed type is
+ * uninstalled by its id. A template of a marketplace that sits in the person's own types folder (`published-here`: put
+ * there by hand) is removed from that folder, once asked, since the marketplace can install it again. A type a site
+ * lists that the person published from here is theirs: nothing is removed.
  */
-export const removableId = (card: Pick<GalleryCard, 'standing' | 'local'>): string | null =>
-  card.local !== null && card.standing !== 'clash' && card.local.scope === 'installed' ? card.local.id : null;
+export function removalOf(card: Pick<GalleryCard, 'standing' | 'local' | 'source'>): Removal | null {
+  const local = card.local;
+  if (local === null || card.standing === 'clash') return null;
+  if (local.scope === 'installed') return { id: local.id, folder: false };
+  if (card.standing === 'published-here' && local.scope === 'user' && card.source.kind === 'marketplace') return { id: local.id, folder: true };
+  return null;
+}
 
 /** What a card's `types.preview` is asked with: its entry, or a site's type's page; null for a type of this computer's. */
 export function previewBody(card: Pick<GalleryCard, 'entry' | 'site'>, as?: string): { entry: string; as?: string } | { url: string; as?: string } | null {

@@ -1,7 +1,7 @@
 import { tempDir } from './helpers.ts';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
 import { dirname, join, sep } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -506,6 +506,41 @@ describe('the routes are the command line and the home page only', () => {
     assert.equal((await post(R.import, null, { bytes: Buffer.from('x'), type: 'application/zip' })).status, 403);
   });
 
+  test('a type of the person’s own types folder is removed on request: its folder goes to the trash and is kept; a link only unlinks; nothing else is removed that way', async () => {
+    const own = join(userTypes, 'own-kit');
+    writeFrameType(own, { id: 'own-kit', uid: randomUUID() });
+    assert.equal((await listTypes()).find((t) => t.id === 'own-kit')?.scope, 'user');
+    // Not an agent's to do, whatever the body says; the folder is still there.
+    const agent = { ...token(), 'X-Open-Artifacts-Client': 'cli', 'X-Open-Artifacts-Agent': 'claude-code%20session%20x' };
+    assert.equal((await post(R.typesUninstall, { id: 'own-kit', scope: 'user' }, { headers: agent })).status, 403);
+    assert.ok(existsSync(own));
+    // Without the scope it is no install; another scope is no scope; an installed, a built-in and a missing type are not the user folder's.
+    assert.equal((await post(R.typesUninstall, { id: 'own-kit' }, { headers: token() })).status, 404);
+    assert.equal((await post(R.typesUninstall, { id: 'own-kit', scope: 'project' }, { headers: token() })).status, 400);
+    for (const id of ['kit', 'slides', 'missing-kit']) assert.equal((await post(R.typesUninstall, { id, scope: 'user' }, { headers: token() })).status, 404, id);
+    assert.equal((await post(R.typesUninstall, { id: '../own-kit', scope: 'user' }, { headers: token() })).status, 400);
+    assert.ok(existsSync(own) && existsSync(join(installedRoot, 'kit')), 'none of those removed anything');
+
+    const done = await post(R.typesUninstall, { id: 'own-kit', scope: 'user' }, { headers: token() });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.equal(done.body.removed, true);
+    assert.equal(existsSync(own), false, 'out of the user folder');
+    assert.ok(String(done.body.kept).startsWith(join(files.trash(), 'types') + sep), `kept in the trash: ${done.body.kept}`);
+    assert.match(readFileSync(join(done.body.kept, 'artifact-type.json'), 'utf8'), /own-kit/, 'kept whole, not deleted');
+    assert.equal((await listTypes()).some((t) => t.id === 'own-kit'), false);
+
+    // A link to a folder kept elsewhere: only the link goes.
+    const elsewhere = join(author, 'linked-kit');
+    writeFrameType(elsewhere, { id: 'linked-kit', uid: randomUUID() });
+    symlinkSync(elsewhere, join(userTypes, 'linked-kit'), 'junction');
+    assert.equal((await listTypes()).find((t) => t.id === 'linked-kit')?.scope, 'user');
+    const unlinked = await post(R.typesUninstall, { id: 'linked-kit', scope: 'user' }, { headers: token() });
+    assert.equal(unlinked.status, 200, JSON.stringify(unlinked.body));
+    assert.equal(unlinked.body.kept, null);
+    assert.equal(existsSync(join(userTypes, 'linked-kit')), false);
+    assert.ok(existsSync(join(elsewhere, 'artifact-type.json')), 'the folder it pointed at is untouched');
+  });
+
   test("inside an agent's session, install, update and uninstall are refused; a preview is not", async () => {
     const agent = { ...token(), 'X-Open-Artifacts-Client': 'cli', 'X-Open-Artifacts-Agent': 'claude-code%20session%20x' };
     for (const [name, body] of routes().filter(([n]) => n !== R.typesPreview && n !== R.import)) {
@@ -524,6 +559,7 @@ describe('the routes are the command line and the home page only', () => {
     assert.match(log, /audit: installed the type kit 0\.1\.0 \(uid [0-9a-f-]+, sha256 [0-9a-f]{64}\) from .*kit-0\.1\.0\.oatype/);
     assert.match(log, /audit: updated the type kit 0\.2\.0/);
     assert.match(log, /audit: uninstalled the type kit-b/);
+    assert.match(log, /audit: removed the type own-kit of the user's own types folder .*kept in .*trash/);
     assert.match(log, /audit: imported plain\.zip as art_/);
   });
 });

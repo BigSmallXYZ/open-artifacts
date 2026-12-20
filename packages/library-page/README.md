@@ -220,7 +220,11 @@ card's Use; for a third party's not installed, it installs at the click as Insta
 (`types.install {sha256}`, under `as` for one whose id is taken here, or `types.update {id, sha256}` of the package the
 details read, `types.uninstall {id}`); the button says it is at work (Installing…, Updating…, Uninstalling…), and one
 that failed says why under the name and turns to Retry, which reads the package again. A type no source lists is
-asked about before it is uninstalled. The details open with the keyboard on the panel, not on a button. Under the
+asked about before it is uninstalled. So is a marketplace card that is `published-here` with a local type of the `user`
+scope (a template in the person's own types folder, put there by hand; a type published to a site is the person's own
+and has no Uninstall): `removalOf` gives it `folder: true`, the question names the folder, and Uninstall calls
+`types.uninstall {id, scope: 'user'}`, which moves that folder to the library's `trash/types/`; the card then stands as
+not installed. The details open with the keyboard on the panel, not on a button. Under the
 cards, **Marketplaces**: a row for each (its title, Official or Third-party, where it is, its count and when it was
 read, or why not) with **Refresh** and, but for the official one, **Remove** (the types installed from one stay); **+
 Add a marketplace by its repository address**; and **Make your own template** (New type, on a built-in type). The

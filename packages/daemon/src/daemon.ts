@@ -194,6 +194,7 @@ import {
   typeCapabilities,
   typeMismatch,
   typeSourceOf,
+  removeOwnType,
   uninstallType,
   unstagePackage,
   updateSource,
@@ -2809,9 +2810,17 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         return sendJson(res, 200, out);
       }
       case R.typesUninstall: {
+        const id = String(body.id ?? '');
+        if (body.scope !== undefined && body.scope !== 'user') throw new OpenArtifactsError('invalid_argument', 'scope: omit it for an installed type, or "user" for one of your own types folder.');
         // As for an update: the server working in the folder ends before the folder goes.
-        await this.servers.release(String(body.id ?? ''));
-        const out = uninstallType(String(body.id ?? ''));
+        await this.servers.release(id);
+        if (body.scope === 'user') {
+          const out = removeOwnType(this.types, id);
+          this.log(`audit: removed the type ${out.id} of the user's own types folder (${out.dir}${out.kept ? `, kept in ${out.kept}` : ', a link'}), asked by ${this.askedBy(req, name)}`);
+          changed();
+          return sendJson(res, 200, out);
+        }
+        const out = uninstallType(id);
         this.log(`audit: uninstalled the type ${out.id} (${out.dir}), asked by ${this.askedBy(req, name)}`);
         changed();
         return sendJson(res, 200, out);
