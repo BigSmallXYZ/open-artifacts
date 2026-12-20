@@ -311,6 +311,38 @@ function hasContent(root: string, rel = '', depth = 0): boolean {
   return false;
 }
 
+/**
+ * The content files under the folder as `path size mtime` lines, looking as deep and as wide as {@link hasContent}:
+ * what was there before a first write (a template's starter), so that only a change to it counts as one.
+ */
+function contentPrint(root: string): string {
+  const lines: string[] = [];
+  const walk = (rel: string, depth: number): void => {
+    if (depth > 4 || lines.length >= 2000) return;
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(join(root, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries.slice(0, 500)) {
+      const path = rel ? `${rel}/${entry.name}` : entry.name;
+      if (!isContentPath(path)) continue;
+      if (entry.isDirectory()) walk(path, depth + 1);
+      else if (entry.isFile()) {
+        try {
+          const st = statSync(join(root, path));
+          lines.push(`${path} ${st.size} ${st.mtimeMs}`);
+        } catch {
+          // gone meanwhile
+        }
+      }
+    }
+  };
+  walk('', 0);
+  return lines.sort().join('\n');
+}
+
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.htm': 'text/html; charset=utf-8',
@@ -1522,18 +1554,21 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
   /**
    * `open: "after_first_write"`: once a content file appears under the root
    * and has settled, shows the page in the caller's app. `false` when that
-   * app cannot show pages.
+   * app cannot show pages. What the folder already holds (a template's
+   * starter, copied before this is asked) is not a first write: then the page
+   * opens once that content changes.
    */
   private openAfterFirstWrite(record: ArtifactRecord, caller: SessionRef): boolean {
     if (!this.harnesses.canShow(caller)) return false;
     this.pendingOpens.get(record.id)?.();
     const id = record.id;
     const started = Date.now();
+    const before = contentPrint(record.root);
     let settle: ReturnType<typeof setTimeout> | undefined;
     const poll = setInterval(() => {
       const now = this.store.get(id);
       if (!now || this.closed || Date.now() - started > OPEN_GIVE_UP_MS) return stop();
-      if (settle || !hasContent(now.root)) return;
+      if (settle || !hasContent(now.root) || (before && contentPrint(now.root) === before)) return;
       settle = setTimeout(() => {
         stop();
         void this.openFor(id, caller);

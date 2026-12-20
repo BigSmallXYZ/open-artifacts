@@ -20,7 +20,7 @@ import {
 } from '@openartifactsai/protocol';
 import { checkTypePackage } from '@openartifactsai/server-sdk/type-package';
 import { zipBytes } from '@openartifactsai/server-sdk/zip';
-import { api, readDaemon } from '../src/client.ts';
+import { HarnessClient, api, readDaemon } from '../src/client.ts';
 import { BOOT_PLACEHOLDER, startDaemon, type Daemon } from '../src/daemon.ts';
 import { files } from '../src/paths.ts';
 import { loadSettings } from '../src/settings.ts';
@@ -343,6 +343,39 @@ describe('making an artifact with a template', () => {
     const asPage = await post(R.create, { type: 'docs-kit', base: 'page', title: 'As a page' }, sameOrigin());
     assert.equal(asPage.status, 201, JSON.stringify(asPage.body));
     assert.equal(asPage.body.type, 'page');
+  });
+});
+
+describe('opening after the first write', () => {
+  test("a template's starter is not the first write: the page opens once it changes", { timeout: 60000 }, async () => {
+    const opened: string[] = [];
+    const client = new HarnessClient({
+      harness: 'dsh',
+      caps: { open: true },
+      autoStart: false,
+      handlers: {
+        'host.open': (params) => {
+          opened.push(params.url);
+          return { opened: true };
+        },
+      },
+    });
+    const who = { harness: 'dsh', session: 'tpl-open', workspace };
+    try {
+      await client.connect();
+      await client.attach({ session: 'tpl-open', workspace, status: 'idle' });
+      const made = await tool({ action: 'publish', type_url: 'open-artifacts://type/deck-kit', title: 'Opens later' }, who);
+      assert.equal(made.open, 'after_first_write');
+      const root = String(made.root);
+      assert.ok(existsSync(join(root, 'project', 'deck.json')), 'the starter is there');
+      await new Promise((done) => setTimeout(done, 3500)); // past a poll and the settle
+      assert.deepEqual(opened, [], 'the starter alone does not open it');
+      writeFileSync(join(root, 'project', 'slides', 'intro.html'), '<section id="intro"><h1>Q3</h1></section>\n');
+      assert.ok(await until(() => opened.length > 0, 10_000), 'the first write opens it');
+      assert.deepEqual(opened, [made.url]);
+    } finally {
+      client.close();
+    }
   });
 });
 
