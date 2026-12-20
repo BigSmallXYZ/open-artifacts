@@ -267,7 +267,6 @@ function RemoveMarketDialog({ market, onClose, onRemoved }: { market: Marketplac
 export function GalleryView({ canCreate }: { canCreate: boolean }) {
   const { t, lang } = useSettings();
   const at = usePage((s) => s.gallery);
-  const install = usePage((s) => s.galleryInstall);
   const openGallery = usePage((s) => s.openGallery);
   const data = useGalleryData();
   const [tab, setTab] = useState<GalleryTab>('all');
@@ -488,7 +487,6 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
           card={open}
           market={open.source.kind === 'marketplace' ? data.entries[open.source.name] : undefined}
           canCreate={canCreate}
-          install={install}
           onClose={() => openGallery('')}
           onDone={data.standingChanged}
         />

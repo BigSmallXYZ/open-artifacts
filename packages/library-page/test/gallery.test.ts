@@ -28,6 +28,7 @@ import {
   plainBlock,
   plainText,
   previewBody,
+  removableId,
   removeAnswerOf,
   tileRow,
   tileTitle,
@@ -271,6 +272,18 @@ describe('gallery: what a card’s button does', () => {
     assert.equal(cardOffer(onSite!), 'update');
   });
 
+  it('uninstalls only the installed type a card is here: not another type of its id, nor one never installed as a package', () => {
+    assert.equal(removableId(card({})), null, 'not here');
+    assert.equal(removableId(card({ standing: 'installed', local: { id: 'translate', version: '1.0.0', scope: 'installed' } })), 'translate');
+    assert.equal(removableId(card({ standing: 'installed', local: { id: 'translate-team', version: '1.0.0', scope: 'installed' } })), 'translate-team', 'under the id it was installed as');
+    assert.equal(removableId(card({ standing: 'update', local: { id: 'translate', version: '0.9.0', scope: 'installed' } })), 'translate');
+    assert.equal(removableId(card({ standing: 'clash', local: { id: 'translate', version: null, scope: 'installed' } })), null, 'another type’s id');
+    assert.equal(removableId(card({ standing: 'published-here', local: { id: 'translate', version: '1.0.0', scope: 'user' } })), null);
+    assert.equal(removableId(card({ standing: 'installed', local: { id: 'translate', version: '1.0.0', scope: 'project' } })), null);
+    assert.equal(removableId(localCard(localType('mine'))), null, 'a type made on this computer');
+    assert.equal(removableId(localCard({ ...localType('got'), scope: 'installed', source: 'installed' })), 'got');
+  });
+
   it('reads a package by its entry or its site page, under another id when asked', () => {
     const c = card({});
     assert.deepEqual(previewBody(c), { entry: 'translate@team' });
@@ -325,7 +338,7 @@ describe('gallery state in the store', () => {
       eventDelayMs: 0,
     });
 
-  it('opens the gallery, a card’s details, an install confirmation; the settings and the gallery take turns', () => {
+  it('opens the gallery, a card’s details, the details a link asked to install; the settings and the gallery take turns', () => {
     const page = store();
     assert.deepEqual([page.getState().gallery, page.getState().galleryInstall], [null, false]);
     page.getState().openGallery();

@@ -29,8 +29,8 @@ switcher for the default site among the sites the daemon knows.
     written before the rename, is taken the same way).
   - `open-artifacts://install?entry=<slug>@<marketplace>` (the entry checked as `parseEntryKey` checks it; no other
     parameter, and only the new scheme) brings the Library tab to the front at the page's Templates, on that entry's
-    install confirmation (the `gallery` page command, after the page has loaded). Nothing is installed until the
-    person confirms it there. The app never registers itself for the
+    details (the `gallery` page command, after the page has loaded). Nothing is installed until the person clicks
+    Install there. The app never registers itself for the
   scheme: a development or test run calls no `setAsDefaultProtocolClient` and no `lsregister`, and a package declares
   it in its `Info.plist` only when packaged with `OA_DESKTOP_URL_SCHEME=1` (see Packaging).
 

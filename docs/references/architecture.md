@@ -1341,12 +1341,18 @@ when its controller is released, another replaces it or the page reloads.
   slow, until the daemon's own time limit answers), and
   `types.sites` for the connected sites' tabs; `gallery/logic.ts` caps and flattens every publisher string (no HTML)
   and picks the page language's words with `i18nFor`. Details read `types.preview {entry|url}` for the SKILL.md; Install
-  and Update go through `types.preview`/`types.update {id}` then `types.install {sha256}`/`types.update {id, sha256}`,
-  confirmed in the page's dialog (`Preview` and `Changes` of `settings/TypeDialogs.tsx`). Pictures come from
+  and Update go through `types.preview`/`types.update {id}` then `types.install {sha256}`/`types.update {id, sha256}`.
+  Install and Update (beside the card's name in its details) install at a click the package the details were read
+  from, staged by `types.preview` when they opened (`types.install {sha256}`; an update of a type installed from the
+  same source, `types.update {id, sha256}`), and Uninstall there calls `types.uninstall {id}` at a click
+  (`removableId`: an installed type only; one no source lists is asked about first). The details of an update show
+  what it changes from the installed copy (`Changes` of `settings/TypeDialogs.tsx`, from the preview read under the
+  installed id). The button says it is at work, and a failure is written under the name with Retry, which reads the
+  package again. Pictures come from
   `marketplaces.image`: an `<img>` address when the host gives `SettingsApi.imageUrl` (the daemon's same-origin page),
   else its `as=json` data URL. The store's `gallery` (`openGallery`/`closeGallery`) is the view's state; the daemon's
   page keeps it in `#templates[/<card>]` (`#gallery` read as an old form), and Desktop's
-  `open-artifacts://install?entry=<slug>@<market>` opens a card at its install confirmation (`galleryInstall`). The
+  `open-artifacts://install?entry=<slug>@<market>` opens a card's details, where Install waits for the person's click (`galleryInstall` records that a link asked). The
   new tiles add installed templates by the last `PageArtifact.template` use (`tileRow`), then Browse templates….
 
 - **Page artifacts**: `Artifact publish` takes `capabilities` for a `page` artifact only (omitted keeps, `{}` clears,

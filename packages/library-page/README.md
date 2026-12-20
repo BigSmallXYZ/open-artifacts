@@ -197,7 +197,10 @@ With the `gallery` prop, **Templates** (the gallery) is a view like the settings
 the library's place. `PageState.gallery` says what it shows (`null`: not on screen; `''`: the cards; a card's key,
 `<slug>@<marketplace>`, `site:<remote>/<id>` or `local:<id>`: that card's details); `openGallery(card?, { install? })`
 and `closeGallery()` move it (the settings and Templates take turns), and `galleryInstall` is set when a link asked to
-install that entry: its details open at the install confirmation, which still waits for the person.
+install that entry: its details open as for any card, and Install waits for the person's click. In the details,
+Install, Update and Uninstall are beside the name and act at a click (`types.install {sha256}` or
+`types.update {id, sha256}` of the package the details read, `types.uninstall {id}`); the button says it is at work,
+and one that failed says why under the name and turns to Retry.
 
 At the top: a search, a tab for each source (All, Installed, each marketplace, each connected site) and the
 categories present. Each marketplace is read on its own (`marketplaces.entries`): one that is slow or cannot be read
@@ -206,9 +209,9 @@ page's language (else its own), `slug@marketplace` (an **Official** mark only fo
 built-in type a template opens in (or **Own page**), how it stands here, and its publisher. Its details add the
 pictures one at a time, the description, the source (the marketplace's repository and commit, or the site), the
 version, what its page may use and which sites it may reach, and its SKILL.md in full (`types.preview`, read when they
-open). **Install** and **Update** go through the confirmation Settings → Types uses (an update's says what changes:
-capabilities, sites, its base, SKILL.md's changed lines); **Use this id** installs one whose id is taken here under
-another; **New from this** calls the store's `begin`. Under the cards: the marketplaces with **Refresh** and
+open). An update's details say what it changes from the installed copy (capabilities, sites, its base, SKILL.md's
+changed lines), with the same `Changes` Settings → Types shows; one whose id is taken here is installed under another
+id given in the details; **New from this** calls the store's `begin`. Under the cards: the marketplaces with **Refresh** and
 **Remove** (the types installed from one stay), **Add marketplace…** (`owner/repo`, an address or a folder; its notes
 and errors shown) and **Make your own template** (New type, on a built-in type). The connected sites' types are tabs
 here, and Settings → Types links to Templates instead of listing them.

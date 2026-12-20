@@ -489,11 +489,18 @@ marketplaces and the sites you are connected to offer, with the types you have i
   and how it stands here: not installed, installed, an update, or its id taken here by another type.
 - **Its details**: the pictures one at a time, the description, the publisher and where it comes from (the
   marketplace's repository or folder and the commit it was read at, or the site), its version, what its page may use
-  and which sites it may reach (the words the install question uses), and its `SKILL.md` in full, read when the
-  details open. **Install** and **Update** open the same question as any install, which names what an update changes
-  (capabilities, sites, its base, the lines of `SKILL.md`); nothing is installed until you confirm it there. **Use
-  this id** installs one whose id another type has here under an id you give. **New from this** starts an artifact of
-  an installed one.
+  and which sites it may reach (the words the install question uses), the line every agent session will be told for a
+  template, and its `SKILL.md` in full, read when the details open. The buttons are beside its name, at the top
+  right, and stay there as you scroll. **Install** installs it at once, with no further question: what it brings is
+  what the details show, and nothing is installed before your click. **Uninstall** removes an installed one at once
+  (its artifacts stay in their folders and open again once it is installed again); the details stay open, with
+  **Install** back. The details of one with an update say what the update changes from your installed copy
+  (capabilities, sites, its base, the lines of `SKILL.md`), and **Update to <version>** updates it at once. The
+  button says **Installing…**, **Updating…** or **Uninstalling…** meanwhile; when it fails, the reason is written
+  under the name and the button turns to **Retry**. When another type has its id here, you give another id under the facts and **Install**
+  installs it under that one. A type that no marketplace or site lists (one you installed from a file or an address)
+  is asked about before it is uninstalled, since Templates could not install it again. **New from this** starts an
+  artifact of an installed one.
 - **Under the cards**: the marketplaces with **Refresh** (read it again) and **Remove** (the types installed from it
   stay), **Add marketplace…** (`owner/repo`, an address or a folder; its notes and errors are shown) and **Make your
   own template**.
@@ -506,8 +513,8 @@ The **New** tiles on the library put your installed templates after the built-in
 one row at most), then **Browse templates…**, which opens Templates.
 
 In Open Artifacts Desktop, a link `open-artifacts://install?entry=<slug>@<marketplace>` (on a web page, or given to the
-app when it starts) opens Templates at that entry's install question. It installs nothing by itself: you read the
-question and confirm it, or cancel.
+app when it starts) opens Templates at that entry's details. It
+installs nothing by itself: you read the details and click **Install**, or close them.
 
 ### Make a marketplace
 
@@ -624,9 +631,10 @@ the install shows), its `SKILL.md` as plain text, the command that installs it, 
 - **The types on your sites, at home.** The local home page's [Templates](#templates-on-the-home-page) has a tab for
   each site this computer is connected to (`open-artifacts remote add`), read each time Templates opens: the types that
   site lists for you, each with who published it, its version and a link to its page there, and how it stands here.
-  **Install** opens the same install question on its page address (nothing is installed until you confirm it there);
-  **Update to <version>** is shown when your installed copy of it differs; **Use this id** installs it under another
-  id when a different type already has its id here; **Installed** and **Published from this computer** need nothing.
+  **Install**, beside its name in the details, installs it from its page address at once (nothing is installed before
+  your click), and **Uninstall** removes it again; **Update to <version>** is shown when your installed copy of it
+  differs, and updates it at once (the details say what it changes); when a different type already has its id here, you give another id and **Install** installs
+  it under that one; **Published from this computer** needs nothing.
   Each site answers on its own: one that cannot be reached, is too slow, is signed out or does not support types yet
   says so in its own tab with **Retry**, and the others still show. Delisted types are not listed. With no site
   connected, Templates says where to connect one (**Add a site** in Settings → Sharing). **Settings → Types** links to Templates for

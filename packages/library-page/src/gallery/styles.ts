@@ -1,6 +1,6 @@
 /**
- * The gallery's CSS (Gallery.tsx, GalleryDetail.tsx, the Browse templates… tile, an update's changes in the install
- * confirmation): part of `PAGE_CSS`, on the same neutral tokens (`--oa-page-*`).
+ * The gallery's CSS (Gallery.tsx, GalleryDetail.tsx, the Browse templates… tile, an update's changes in a card's details and in
+ * Settings → Types' confirmation): part of `PAGE_CSS`, on the same neutral tokens (`--oa-page-*`).
  */
 export const GALLERY_CSS = `
 .oa-tile[data-browse=true] .oa-tile-art{background:none;box-shadow:inset 0 0 0 1px var(--oa-page-border-strong,var(--oa-page-border));color:var(--oa-page-text-tertiary)}
@@ -57,7 +57,13 @@ export const GALLERY_CSS = `
 .oa-dialog[data-wide=true]>.oa-gdetail{flex:1 1 auto;min-height:0;overflow-y:auto;margin:0 -20px;padding:2px 20px}
 .oa-gdetail{display:flex;flex-direction:column;gap:12px;min-width:0}
 .oa-gdetail h2{margin:0}
-.oa-gdetail-head{display:flex;flex-direction:column;gap:6px}
+.oa-gdetail-top{display:flex;flex-direction:column;gap:8px}
+.oa-dialog[data-wide=true]>.oa-gdetail>.oa-gdetail-top{position:sticky;top:-2px;z-index:1;margin:-2px -20px -10px;padding:2px 20px 10px;background:var(--oa-page-bg)}
+.oa-gdetail-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 12px}
+.oa-gdetail-title{display:flex;flex-direction:column;gap:6px;flex:1 1 200px;min-width:0}
+.oa-gdetail-do{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;flex:none;max-width:100%}
+.oa-gdetail-do .oa-btn{height:32px;white-space:nowrap}
+.oa-gdetail-do .oa-btn[data-state=working]{cursor:progress}
 .oa-dialog .oa-gdetail-line{color:var(--oa-page-text-primary)}
 .oa-dialog .oa-gdetail-text{white-space:pre-wrap}
 .oa-gdetail-facts{display:flex;flex-direction:column;gap:6px}
@@ -65,7 +71,6 @@ export const GALLERY_CSS = `
 .oa-gdetail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .oa-gdetail-skill{display:flex;flex-direction:column;gap:6px}
 .oa-gdetail-pre{max-height:320px}
-.oa-gdetail .oa-set-preview{flex:none;margin:0;padding:0;overflow:visible}
 .oa-gdetail .oa-dialog-actions{margin-top:4px}
 .oa-gshow{display:flex;flex-direction:column;gap:8px}
 .oa-gshow-frame{display:flex;align-items:center;justify-content:center;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:var(--oa-page-hover-bg)}

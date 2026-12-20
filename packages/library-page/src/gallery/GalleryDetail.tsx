@@ -1,12 +1,16 @@
 /**
  * A card's details: its pictures, what it is and who published it, where it comes from (the marketplace's repository
- * and commit, or the site), its version, what it may use and which sites it may reach (as the install confirmation
- * words them), and its SKILL.md in full, read when the details open (`types.preview`, which also stages the package).
- * Then Install, Update, Install under another id, and New from this.
+ * and commit, or the site), its version, what it may use and which sites it may reach (as Settings → Types' install
+ * confirmation words them), and its SKILL.md in full, read when the details open (`types.preview`, which also stages
+ * the package).
+ * Beside its name: Install (or Install under another id), Update, and Uninstall; under the facts, New from this.
  *
- * Install and Update go through the confirmation Settings → Types shows ({@link Preview}): an update reads its source
- * again and says what changes. Nothing is installed until the person confirms; a link that asks to install an entry
- * only opens that confirmation.
+ * Install, Update and Uninstall act at once, on the person's click: the button says it is installing, updating or
+ * uninstalling, and one that failed says why under the name and turns to Retry. What installs is the package these
+ * details were read from (its capabilities, its sites, the line agents are told, its SKILL.md and, for an update, what
+ * it changes from the installed copy are all on screen by then). A link that asks to install an entry only opens its
+ * details; the click is the person's. A type no source here lists is asked about before it is uninstalled: these
+ * details could not install it again.
  */
 import type { TypePackagePreview } from '@openartifactsai/protocol';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -15,10 +19,10 @@ import { isKey, type Translate } from '../i18n.ts';
 import { Icon, ICON } from '../look.tsx';
 import { SettingsButton, SettingsNote } from '../settings/primitives.tsx';
 import { errorText, Tag, useSettings } from '../settings/shared.tsx';
-import { Preview } from '../settings/TypeDialogs.tsx';
+import { Changes } from '../settings/TypeDialogs.tsx';
 import { usePage } from '../store.ts';
 import { GalleryImage } from './GalleryImage.tsx';
-import { cardOffer, categoryName, previewBody, type GalleryCard } from './logic.ts';
+import { cardOffer, categoryName, previewBody, removableId, type GalleryCard } from './logic.ts';
 import type { MarketState } from './useGallery.ts';
 
 /** A built-in type's name in the page's words. */
@@ -98,14 +102,56 @@ function Pictures({ images, t }: { images: readonly string[]; t: Translate }) {
 /** Its SKILL.md, read with the package when the details open. */
 type SkillRead = { status: 'loading' } | { status: 'ready'; preview: TypePackagePreview } | { status: 'error'; error: string } | { status: 'none' };
 
-/** The confirmation on screen: the preview of what installs (or updates), and how. */
-type Confirming = { preview: TypePackagePreview; mode: 'install' | 'update'; as?: string };
+/** What the details are doing now. */
+type Doing = 'installing' | 'updating' | 'uninstalling' | null;
+
+/** How the card stands after what was just done here, until the sources are read again and say so themselves. */
+type Settled = Pick<GalleryCard, 'standing' | 'local'>;
+
+/** A button of the head: its words, or that it is at work, or Retry after it failed. */
+function ActButton({
+  testId,
+  icon,
+  label,
+  working,
+  failed,
+  primary,
+  disabled,
+  onClick,
+  t,
+}: {
+  testId: string;
+  icon: string;
+  label: string;
+  /** The words while it is at work ('' when it is not). */
+  working: string;
+  failed: boolean;
+  primary?: boolean;
+  disabled: boolean;
+  onClick(): void;
+  t: Translate;
+}) {
+  return (
+    <button
+      type="button"
+      className="oa-btn"
+      data-primary={primary ? 'true' : undefined}
+      data-testid={testId}
+      data-state={working ? 'working' : failed ? 'failed' : 'idle'}
+      aria-busy={working ? 'true' : undefined}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {working ? <span className="oa-spinner" aria-hidden="true" /> : <Icon d={failed ? ICON.refresh : icon} size={14} />}
+      {working || (failed ? t('gallery.retry') : label)}
+    </button>
+  );
+}
 
 export function GalleryDetail({
   card,
   market,
   canCreate,
-  install,
   onClose,
   onDone,
 }: {
@@ -113,26 +159,38 @@ export function GalleryDetail({
   /** The card's marketplace as last read (its source and commit), for one from a marketplace. */
   market?: MarketState;
   canCreate: boolean;
-  /** Open at the install confirmation (a link asked for it): still the person's to confirm. */
-  install: boolean;
   onClose(): void;
-  /** Something was installed or updated: how the cards stand is read again. */
+  /** Something was installed, updated or uninstalled (or could not be): how the cards stand is read again. */
   onDone(): void;
 }) {
   const { api, t, lang } = useSettings();
   const tiles = usePage((s) => s.types);
   const begin = usePage((s) => s.begin);
   const showToast = usePage((s) => s.showToast);
-  const offer = cardOffer(card);
+  const [settled, setSettled] = useState<Settled | null>(null);
+  // The card as it stands now: as just installed or uninstalled here, until the sources say so themselves.
+  const now: GalleryCard = settled ? { ...card, ...settled } : card;
+  const offer = cardOffer(now);
+  const removable = removableId(now);
   const [asId, setAsId] = useState(() => (offer === 'install-as' ? otherId(card) : ''));
   const [skill, setSkill] = useState<SkillRead>({ status: 'loading' });
-  const [confirming, setConfirming] = useState<Confirming | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [doing, setDoing] = useState<Doing>(null);
+  const [failed, setFailed] = useState<{ what: 'install' | 'uninstall' | 'update'; text: string } | null>(null);
+  const busy = doing !== null;
   const latest = useRef(0);
+  // The package read is no longer staged (an install or update took it, or was refused): the next one reads it again.
+  const spent = useRef(false);
 
-  /** Reads the package (its SKILL.md, and the staged bytes an install takes), under `as` when given. */
-  const readSkill = async (as?: string): Promise<TypePackagePreview | null> => {
+  // The sources were read again: how the card stands is theirs to say.
+  const stands = `${card.standing}:${card.local?.id ?? ''}:${card.local?.version ?? ''}`;
+  useEffect(() => setSettled(null), [stands]);
+
+  /**
+   * Reads the package (its SKILL.md, and the staged bytes an install takes), under `as` when given; null for a type
+   * of this computer's that no source lists. A failed read says so where its SKILL.md goes, and throws.
+   */
+  const read = async (as?: string): Promise<TypePackagePreview | null> => {
     const body = previewBody(card, as);
     if (!body) {
       setSkill({ status: 'none' });
@@ -143,63 +201,105 @@ export function GalleryDetail({
     try {
       const preview = await api.call<TypePackagePreview>('types.preview', { body });
       if (run === latest.current) setSkill({ status: 'ready', preview });
+      spent.current = false;
       return preview;
     } catch (failure) {
       if (run === latest.current) setSkill({ status: 'error', error: errorText(failure) });
-      return null;
+      throw failure;
     }
+  };
+
+  /** Installs it now, under the id given when another type has its own: the package on screen, read again if it has to be. */
+  const installNow = async () => {
+    if (busy || (offer !== 'install' && offer !== 'install-as')) return;
+    const as = offer === 'install-as' ? asId.trim() : undefined;
+    if (offer === 'install-as' && !as) return;
+    setDoing('installing');
+    setFailed(null);
+    let step: 'couldNotReadPackage' | 'couldNotInstall' = 'couldNotReadPackage';
+    try {
+      const have = skill.status === 'ready' && !spent.current && (as === undefined || skill.preview.id === as) ? skill.preview : null;
+      const preview = have ?? (await read(as));
+      if (!preview) throw new Error(t('gallery.noSkillHere'));
+      step = 'couldNotInstall';
+      spent.current = true;
+      await api.call('types.install', { body: { sha256: preview.sha256, ...(as ? { as } : {}) } });
+      showToast(t('typeInstalled', { type: preview.name, version: preview.version }));
+      setSettled({ standing: 'installed', local: { id: preview.id, version: preview.version, scope: 'installed' } });
+      onDone();
+    } catch (failure) {
+      setFailed({ what: 'install', text: t(step, { error: errorText(failure) }) });
+      // How it stands here may be why (installed meanwhile from elsewhere): read again.
+      if (step === 'couldNotInstall') onDone();
+    }
+    setDoing(null);
+  };
+
+  /** Uninstalls it now. One a source lists stays open, to install again; one of this computer's only is gone with its card. */
+  const uninstallNow = async () => {
+    if (busy || !removable) return;
+    setAsking(false);
+    setDoing('uninstalling');
+    setFailed(null);
+    try {
+      await api.call('types.uninstall', { body: { id: removable } });
+      showToast(t('typeUninstalled', { type: card.name }));
+      onDone();
+      if (card.source.kind === 'local') return onClose();
+      setSettled({ standing: 'new', local: null });
+    } catch (failure) {
+      setFailed({ what: 'uninstall', text: t('couldNotUninstall', { error: errorText(failure) }) });
+      // How it stands here may be why (uninstalled meanwhile from elsewhere): read again.
+      onDone();
+    }
+    setDoing(null);
   };
 
   /**
-   * To the confirmation: for an update, the source read again (with what changes); else the package read for the id
-   * it installs as (`read`: the one just read, when the state has not caught up with it yet).
+   * Updates it now, under the id it has here: the package on screen (the entry as these details read it, with what it
+   * changes), read again if it has to be. One installed from this same source is updated in place; one that came from
+   * elsewhere is installed over from here.
    */
-  const ask = async (read: TypePackagePreview | null = skill.status === 'ready' ? skill.preview : null) => {
-    if (busy) return;
-    setBusy(true);
-    setError('');
+  const updateNow = async () => {
+    if (busy || !card.local || (offer !== 'update' && offer !== 'reinstall')) return;
+    const id = card.local.id;
+    setDoing('updating');
+    setFailed(null);
+    let step: 'couldNotReadPackage' | 'couldNotInstall' = 'couldNotReadPackage';
     try {
-      if (offer === 'update' && card.local) {
-        setConfirming({ preview: await api.call<TypePackagePreview>('types.update', { body: { id: card.local.id } }), mode: 'update' });
-      } else {
-        const as = offer === 'install-as' ? asId.trim() : offer === 'reinstall' && card.local ? card.local.id : undefined;
-        if (offer === 'install-as' && !as) throw new Error(t('needTypeId'));
-        const preview = read && (as === undefined || read.id === as) ? read : await readSkill(as);
-        // Why it could not be read is on screen already (where its SKILL.md goes).
-        if (preview) setConfirming({ preview, mode: 'install', ...(as ? { as } : {}) });
-      }
-    } catch (failure) {
-      setError(t('couldNotReadPackage', { error: errorText(failure) }));
-    }
-    setBusy(false);
-  };
-
-  const confirm = async () => {
-    if (!confirming || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      if (confirming.mode === 'update' && card.local) await api.call('types.update', { body: { id: card.local.id, sha256: confirming.preview.sha256 } });
-      else await api.call('types.install', { body: { sha256: confirming.preview.sha256, ...(confirming.as ? { as: confirming.as } : {}) } });
-      showToast(t(confirming.mode === 'update' ? 'typeUpdated' : 'typeInstalled', { type: confirming.preview.name, version: confirming.preview.version }));
-      setConfirming(null);
+      const have = skill.status === 'ready' && !spent.current && skill.preview.id === id ? skill.preview : null;
+      const preview = have ?? (await read(id));
+      if (!preview) throw new Error(t('gallery.noSkillHere'));
+      step = 'couldNotInstall';
+      spent.current = true;
+      if (offer === 'update') await api.call('types.update', { body: { id, sha256: preview.sha256 } });
+      else await api.call('types.install', { body: { sha256: preview.sha256, as: id } });
+      showToast(t('typeUpdated', { type: preview.name, version: preview.version }));
+      setSettled({ standing: 'installed', local: { id: preview.id, version: preview.version, scope: 'installed' } });
       onDone();
-      // The package is staged again for a later install: its SKILL.md stays on screen meanwhile.
     } catch (failure) {
-      setError(t('couldNotInstall', { error: errorText(failure) }));
+      setFailed({ what: 'update', text: t(step, { error: errorText(failure) }) });
+      // How it stands here may be why (updated or uninstalled meanwhile from elsewhere): read again.
+      if (step === 'couldNotInstall') onDone();
     }
-    setBusy(false);
+    setDoing(null);
   };
 
   useEffect(() => {
-    void readSkill(offer === 'install-as' ? asId : undefined).then((read) => {
-      // A link asked for the install: its confirmation opens, and waits for the person.
-      if (install && (offer === 'install' || offer === 'update' || offer === 'reinstall')) void ask(read);
-    });
+    // Under the id it has here (an update says what it changes from that copy), or the one suggested for a clash.
+    const as = offer === 'install-as' ? asId : (offer === 'update' || offer === 'reinstall') && card.local ? card.local.id : undefined;
+    // Why it could not be read is on screen (where its SKILL.md goes).
+    void read(as).catch(() => undefined);
     // Read once per card: the id to install as is read again with its own button.
   }, [card.key]);
 
-  const startable = canCreate && card.local !== null && card.standing !== 'clash' && tiles.some((tile) => tile.id === card.local!.id);
+  const startable = canCreate && now.local !== null && now.standing !== 'clash' && tiles.some((tile) => tile.id === now.local!.id);
+  // What installs is the package read, so its own capabilities and sites are the ones on screen once it is read.
+  const staged = (offer === 'install' || offer === 'install-as') && skill.status === 'ready' ? skill.preview : null;
+  const capabilities = staged?.capabilities ?? card.capabilities;
+  const network = staged?.network ?? card.network;
+  // An update: what it changes from the copy installed here, as the package read says.
+  const updating = (offer === 'update' || offer === 'reinstall') && skill.status === 'ready' ? skill.preview : null;
   const officialMark = card.source.kind === 'marketplace' && card.source.official;
   const from =
     card.source.kind === 'marketplace'
@@ -212,40 +312,88 @@ export function GalleryDetail({
   // Under its label (Opens in): the built-in types' names, or that it has a page of its own.
   const opens = card.base ? card.base.map((id) => builtinName(t, id)).join(', ') : t('gallery.ownPage');
 
-  if (confirming) {
-    const title = confirming.mode === 'update' ? t('gallery.updateTitle') : t('gallery.confirmTitle');
+  if (asking) {
     return (
-      <Dialog label={title} onClose={onClose} wide testId="gallery-detail">
-        <div className="oa-gdetail" data-gallery-detail={card.key} data-step="confirm">
-          <h2>{title}</h2>
-          <p>{t('installTypeCheck')}</p>
-          <Preview preview={confirming.preview} t={t} />
-          {error && <SettingsNote tone="danger">{error}</SettingsNote>}
-          <div className="oa-dialog-actions">
-            <button type="button" className="oa-btn" data-testid="gallery-confirm-back" onClick={() => (setConfirming(null), setError(''))}>
-              {t('gallery.back')}
-            </button>
-            <button type="button" className="oa-btn" data-primary="true" data-testid="type-install-confirm" disabled={busy} onClick={() => void confirm()}>
-              {confirming.mode === 'update' ? t('updateType') : t('installTypeAs', { id: confirming.preview.id })}
-            </button>
-          </div>
+      <Dialog label={t('uninstallType')} onClose={() => setAsking(false)} testId="gallery-uninstall-dialog">
+        <h2>{t('uninstallType')}</h2>
+        <p>{t('uninstallConfirm', { type: card.name })}</p>
+        <p>{t('gallery.uninstallLocal')}</p>
+        <div className="oa-dialog-actions">
+          <button type="button" className="oa-btn" onClick={() => setAsking(false)}>
+            {t('dialog.cancel')}
+          </button>
+          <button type="button" className="oa-btn" data-danger="true" data-testid="gallery-uninstall-confirm" onClick={() => void uninstallNow()}>
+            {t('uninstallType')}
+          </button>
         </div>
       </Dialog>
     );
   }
 
   return (
-    <Dialog label={card.name} onClose={onClose} wide testId="gallery-detail">
-      <div className="oa-gdetail" data-gallery-detail={card.key} data-standing={card.standing} data-step="info">
-        <div className="oa-gdetail-head">
-          <h2 dir="auto">{card.name}</h2>
-          <span className="oa-set-tags">
-            <Tag>{cardFrom(card, t)}</Tag>
-            {officialMark && <Tag tone="accent">{t('gallery.official')}</Tag>}
-            <span data-testid="gallery-detail-standing" className="oa-set-tag" data-tone={card.standing === 'update' ? 'accent' : card.standing === 'clash' ? 'warning' : undefined}>
-              {standingText(card, t)}
-            </span>
-          </span>
+    // The keyboard goes to the panel, not to its first button: a key held from opening the card must not press Uninstall.
+    <Dialog label={card.name} onClose={onClose} wide testId="gallery-detail" initialFocus="panel">
+      <div className="oa-gdetail" data-gallery-detail={card.key} data-standing={now.standing} data-step="info" data-doing={doing ?? undefined}>
+        <div className="oa-gdetail-top">
+          <div className="oa-gdetail-head">
+            <div className="oa-gdetail-title">
+              <h2 dir="auto">{card.name}</h2>
+              <span className="oa-set-tags">
+                <Tag>{cardFrom(card, t)}</Tag>
+                {officialMark && <Tag tone="accent">{t('gallery.official')}</Tag>}
+                <span data-testid="gallery-detail-standing" className="oa-set-tag" data-tone={now.standing === 'update' ? 'accent' : now.standing === 'clash' ? 'warning' : undefined}>
+                  {standingText(now, t)}
+                </span>
+              </span>
+            </div>
+            <div className="oa-gdetail-do" data-testid="gallery-detail-actions">
+              {removable && (
+                <ActButton
+                  testId="gallery-uninstall"
+                  icon={ICON.trash}
+                  label={t('uninstallType')}
+                  working={doing === 'uninstalling' ? t('gallery.uninstalling') : ''}
+                  failed={failed?.what === 'uninstall'}
+                  disabled={busy}
+                  onClick={() => (card.source.kind === 'local' ? setAsking(true) : void uninstallNow())}
+                  t={t}
+                />
+              )}
+              {(offer === 'install' || offer === 'install-as') && (
+                <ActButton
+                  testId={offer === 'install' ? 'gallery-install' : 'gallery-install-as'}
+                  icon={ICON.download}
+                  label={t('gallery.install')}
+                  working={doing === 'installing' ? t('gallery.installing') : ''}
+                  failed={failed?.what === 'install'}
+                  primary
+                  // One whose read failed can be pressed: it reads the package again, then installs it.
+                  disabled={busy || skill.status === 'loading' || (offer === 'install-as' && !asId.trim())}
+                  onClick={() => void installNow()}
+                  t={t}
+                />
+              )}
+              {(offer === 'update' || offer === 'reinstall') && (
+                <ActButton
+                  testId="gallery-update"
+                  icon={ICON.refresh}
+                  label={t('gallery.updateTo', { version: card.version ?? '' })}
+                  working={doing === 'updating' ? t('gallery.updating') : ''}
+                  failed={failed?.what === 'update'}
+                  primary
+                  // One whose read failed can be pressed: it reads the package again, then updates.
+                  disabled={busy || skill.status === 'loading'}
+                  onClick={() => void updateNow()}
+                  t={t}
+                />
+              )}
+            </div>
+          </div>
+          {failed && (
+            <SettingsNote tone="danger" data-testid="gallery-action-error" data-failed={failed.what}>
+              {failed.text}
+            </SettingsNote>
+          )}
         </div>
         {card.images.length > 0 && <Pictures images={card.images} t={t} />}
         {card.summary && (
@@ -275,10 +423,10 @@ export function GalleryDetail({
           {card.tags.length > 0 && <Fact label={t('gallery.tags')}>{card.tags.join(', ')}</Fact>}
           {card.entry?.needs.length ? <Fact label={t('gallery.needs')}>{card.entry.needs.join(', ')}</Fact> : null}
           <Fact label={t('packageCapabilities')} testId="gallery-detail-capabilities">
-            {card.capabilities.length ? card.capabilities.join(', ') : t('noCapabilities')}
+            {capabilities.length ? capabilities.join(', ') : t('noCapabilities')}
           </Fact>
           <Fact label={t('packageNetwork')} testId="gallery-detail-network">
-            {card.network.length ? card.network.join(', ') : t('noNetwork')}
+            {network.length ? network.join(', ') : t('noNetwork')}
           </Fact>
           {card.entry?.license && <Fact label={t('gallery.license')}>{card.entry.license}</Fact>}
           {card.entry?.homepage && <Fact label={t('gallery.homepage')}>{card.entry.homepage}</Fact>}
@@ -292,7 +440,7 @@ export function GalleryDetail({
               className="oa-set-inline-field"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!busy && asId.trim()) void readSkill(asId.trim());
+                if (!busy && asId.trim()) void read(asId.trim()).catch(() => undefined);
               }}
             >
               <input
@@ -311,47 +459,45 @@ export function GalleryDetail({
             </form>
           </div>
         )}
-        {error && <SettingsNote tone="danger">{error}</SettingsNote>}
-        <div className="oa-gdetail-actions">
-          {offer === 'install' && (
-            <button type="button" className="oa-btn" data-primary="true" data-testid="gallery-install" disabled={busy || skill.status === 'loading'} onClick={() => void ask()}>
-              <Icon d={ICON.download} size={14} />
-              {t('gallery.install')}
-            </button>
-          )}
-          {(offer === 'update' || offer === 'reinstall') && (
-            <button type="button" className="oa-btn" data-primary="true" data-testid="gallery-update" disabled={busy} onClick={() => void ask()}>
-              <Icon d={ICON.refresh} size={14} />
-              {t('gallery.updateTo', { version: card.version ?? '' })}
-            </button>
-          )}
-          {offer === 'install-as' && (
-            <button type="button" className="oa-btn" data-primary="true" data-testid="gallery-install-as" disabled={busy || skill.status === 'loading' || !asId.trim()} onClick={() => void ask()}>
-              <Icon d={ICON.download} size={14} />
-              {t('gallery.installAs')}
-            </button>
-          )}
-          {startable && (
-            <button
-              type="button"
-              className="oa-btn"
-              data-testid="gallery-start"
-              onClick={() => {
-                onClose();
-                begin(card.local!.id);
-              }}
-            >
-              <Icon d={ICON.plus} size={14} />
-              {t('gallery.start')}
-            </button>
-          )}
-          {card.site && (
-            <a href={card.site.page} target="_blank" rel="noopener noreferrer" data-testid="site-type-page" className="oa-set-ext">
-              <Icon d={ICON.external} size={12} />
-              {t('siteTypeOpenPage')}
-            </a>
-          )}
-        </div>
+        {updating?.changes && <Changes changes={updating.changes} t={t} />}
+        {(staged ?? updating)?.warnings.map((warning) => (
+          <SettingsNote key={warning} tone="warning" data-testid="gallery-detail-warning">
+            {warning}
+          </SettingsNote>
+        ))}
+        {(startable || card.site) && (
+          <div className="oa-gdetail-actions">
+            {startable && (
+              <button
+                type="button"
+                className="oa-btn"
+                data-testid="gallery-start"
+                disabled={busy}
+                onClick={() => {
+                  onClose();
+                  begin(now.local!.id);
+                }}
+              >
+                <Icon d={ICON.plus} size={14} />
+                {t('gallery.start')}
+              </button>
+            )}
+            {card.site && (
+              <a href={card.site.page} target="_blank" rel="noopener noreferrer" data-testid="site-type-page" className="oa-set-ext">
+                <Icon d={ICON.external} size={12} />
+                {t('siteTypeOpenPage')}
+              </a>
+            )}
+          </div>
+        )}
+        {skill.status === 'ready' && skill.preview.promptLine && (
+          <div className="oa-gdetail-skill">
+            <p className="oa-set-hint">{t('gallery.promptLine')}</p>
+            <pre data-testid="gallery-prompt-line" className="oa-set-pre">
+              {skill.preview.promptLine}
+            </pre>
+          </div>
+        )}
         <div className="oa-gdetail-skill">
           {skill.status === 'loading' ? (
             <p className="oa-set-loading" role="status" data-testid="gallery-skill-loading">

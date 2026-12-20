@@ -6,13 +6,13 @@
 //
 // - Ada publishes team-poll to the site for everyone there (`types publish --visibility site`).
 // - Ben's home page, Templates (the site's own tab): its name and host, a card for team-poll; its details say who
-//   published it and link to its page on the site; Install opens the confirmation on its page address (the publisher
-//   and the site named, the SKILL.md in full), nothing is installed before the confirm, then the card says installed
+//   published it, on which site, and show its SKILL.md in full, and link to its page on the site; nothing is installed
+//   before Install, beside its name, is clicked; the click installs it from its page address, the card says installed
 //   and the type is listed among Ben's own in Settings → Types (which links to Templates for the sites' types).
 // - Ada's home page shows it as published from her computer, with no button.
-// - Ada publishes a new version: Ben's card offers Update, which goes through the confirmation, and turns to installed.
+// - Ada publishes a new version: Ben's card offers Update, which updates at a click, and turns to installed.
 // - Cara has another type (another uid) under the same id: its details offer installing it under another id; she
-//   names the id, confirms, and the card says installed as that id.
+//   names the id, clicks Install, and the card says installed as that id.
 // - A home connected to no site says where the types on a site would appear.
 // Each daemon reads no marketplace (its settings name none): the official one is not asked for here.
 //
@@ -163,7 +163,7 @@ describe('the types on the connected sites, on the local home page in Chrome', {
     assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-detail] [data-step=info]')", 10000), 'the details did not open');
   }
 
-  it("lists the site's types on another computer's home page, installs one through the confirmation, and its publisher's home shows it as published from there", T, async () => {
+  it("lists the site's types on another computer's home page, installs one at a click, and its publisher's home shows it as published from there", T, async () => {
     const ada = await daemon('ada', 'ada@example.com');
     const ben = await daemon('ben', 'ben@example.com');
     const lone = await daemon('lone', null);
@@ -187,20 +187,20 @@ describe('the types on the connected sites, on the local home page in Chrome', {
       assert.equal(await home.evaluate("document.querySelector('[data-testid=gallery-detail] [data-testid=site-type-page]').getAttribute('rel')"), 'noopener noreferrer');
       assert.equal(await home.evaluate("document.querySelector('[data-testid=gallery-detail] [data-testid=site-type-page]').getAttribute('target')"), '_blank');
 
-      // Install: the confirmation reads the page address; the publisher and the site named, the SKILL.md in full.
-      await clickOn(home, '[data-testid=gallery-install]');
-      assert.ok(await home.waitFor("!!document.querySelector('[data-step=confirm] [data-testid=type-preview-skill]')", 20000), `no preview: ${await home.evaluate("document.querySelector('[role=alert]')?.textContent ?? document.body.innerText.slice(-400)")}`);
-      assert.equal(await home.evaluate("document.querySelector('[data-testid=type-preview-source]').textContent"), pageUrl);
-      assert.match(await home.evaluate("document.querySelector('[data-testid=type-preview-publisher]').textContent"), /ada@example\.com/);
-      assert.match(await home.evaluate("document.querySelector('[data-testid=type-preview-site]').textContent"), /cloud/);
-      assert.equal(await home.evaluate("document.querySelector('[data-testid=type-preview-skill]').textContent"), fs.readFileSync(path.join(FIXTURE, 'SKILL.md'), 'utf8'));
-      assert.equal(fs.existsSync(path.join(ben.installed, 'team-poll')), false, 'nothing is installed before the confirm');
-      await clickOn(home, '[data-testid=type-install-confirm]');
+      // Before Install: the site named, the SKILL.md in full (read from its page address), and nothing installed.
+      assert.ok(await home.waitFor("!!document.querySelector('[data-testid=gallery-skill]')", 20000), `no SKILL.md: ${await home.evaluate("document.querySelector('[role=alert]')?.textContent ?? document.body.innerText.slice(-400)")}`);
+      assert.match(await home.evaluate("document.querySelector('[data-testid=gallery-detail-source]').textContent"), /cloud/);
+      assert.equal(await home.evaluate("document.querySelector('[data-testid=gallery-skill]').textContent"), fs.readFileSync(path.join(FIXTURE, 'SKILL.md'), 'utf8'));
+      assert.equal(fs.existsSync(path.join(ben.installed, 'team-poll')), false, 'nothing is installed before the click');
+      // Install, beside the name: one click, and no confirmation between.
+      await clickOn(home, '.oa-gdetail-head [data-testid=gallery-install]');
 
-      // The card turns to installed (no Install or Update), and the type is Ben's now.
-      assert.ok(await home.waitFor(`document.querySelector('${CARD}')?.dataset.standing === 'installed'`, 20000), `the card did not turn to installed: ${await home.evaluate(`document.querySelector('${CARD}')?.outerHTML.slice(0, 400)`)}`);
+      // The card turns to installed (Uninstall in place of Install, no Update), and the type is Ben's now.
+      assert.ok(await home.waitFor(`document.querySelector('${CARD}')?.dataset.standing === 'installed'`, 20000), `the card did not turn to installed: ${await home.evaluate(`document.querySelector('[data-testid=gallery-action-error]')?.textContent ?? document.querySelector('${CARD}')?.outerHTML.slice(0, 400)`)}`);
       assert.ok(await home.waitFor("document.querySelector('[data-testid=gallery-detail-standing]')?.textContent === 'Installed'", 10000));
-      assert.equal(await home.evaluate("!!document.querySelector('[data-testid=gallery-install], [data-testid=gallery-update]')"), false, 'no button on an installed one');
+      assert.ok(await home.waitFor("document.querySelector('[data-testid=gallery-detail-actions]')?.textContent === 'Uninstall'", 10000), 'no Uninstall on an installed one');
+      assert.equal(await home.evaluate("!!document.querySelector('[data-step=confirm]')"), false, 'a confirmation came between');
+      assert.equal(await home.evaluate("!!document.querySelector('[data-testid=gallery-install], [data-testid=gallery-update]')"), false, 'Install or Update on an installed one');
       const index = JSON.parse(fs.readFileSync(path.join(ben.home, 'types.json'), 'utf8'));
       assert.equal(index.types['team-poll'].source, pageUrl);
       assert.deepEqual(home.problems, []);
@@ -222,12 +222,12 @@ describe('the types on the connected sites, on the local home page in Chrome', {
       assert.ok(await adaHome.waitFor(`document.querySelector('${CARD}')?.dataset.standing === 'published-here'`, 20000), `not shown as published from here: ${await adaHome.evaluate("document.body.innerText.slice(-600)")}`);
       assert.equal(await adaHome.evaluate(`document.querySelector('${CARD} [data-testid=gallery-card-standing]').textContent`), 'Published from this computer');
       await details(adaHome);
-      assert.equal(await adaHome.evaluate("!!document.querySelector('[data-testid=gallery-install], [data-testid=gallery-update], [data-testid=gallery-install-as]')"), false);
+      assert.equal(await adaHome.evaluate("!!document.querySelector('[data-testid=gallery-install], [data-testid=gallery-update], [data-testid=gallery-install-as], [data-testid=gallery-uninstall]')"), false);
     } finally {
       await adaHome.close();
     }
 
-    // Ada publishes a new version: Ben's card offers the update of his installed one, which goes through the confirmation.
+    // Ada publishes a new version: Ben's card offers the update of his installed one, which updates at a click.
     const manifestPath = path.join(ada.types, 'team-poll', 'artifact-type.json');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, version: '1.1.0' }, null, 2) + '\n');
@@ -238,19 +238,19 @@ describe('the types on the connected sites, on the local home page in Chrome', {
       assert.ok(await updating.waitFor(`document.querySelector('${CARD}')?.dataset.standing === 'update'`, 20000), `no update offered: ${await updating.evaluate(`document.querySelector('${CARD}')?.outerHTML.slice(0, 400)`)}`);
       await details(updating);
       assert.match(await updating.evaluate("document.querySelector('[data-testid=gallery-update]').textContent"), /1\.1\.0/);
-      await clickOn(updating, '[data-testid=gallery-update]');
-      assert.ok(await updating.waitFor("!!document.querySelector('[data-step=confirm] [data-testid=type-preview-skill]')", 20000), 'no preview of the update');
+      assert.ok(await updating.waitFor("!!document.querySelector('[data-step=info] [data-testid=type-preview-changes]')", 20000), 'the details do not say what the update changes');
       const before = JSON.parse(fs.readFileSync(path.join(ben.installed, 'team-poll', 'artifact-type.json'), 'utf8'));
-      assert.equal(before.version, '1.0.0', 'nothing is updated before the confirm');
-      await clickOn(updating, '[data-testid=type-install-confirm]');
-      assert.ok(await updating.waitFor(`document.querySelector('${CARD}')?.dataset.standing === 'installed'`, 20000), 'the card did not turn to installed after the update');
+      assert.equal(before.version, '1.0.0', 'nothing is updated before the click');
+      await clickOn(updating, '.oa-gdetail-head [data-testid=gallery-update]');
+      assert.ok(await updating.waitFor(`document.querySelector('${CARD}')?.dataset.standing === 'installed'`, 20000), `the card did not turn to installed after the update: ${await updating.evaluate("document.querySelector('[data-testid=gallery-action-error]')?.textContent ?? ''")}`);
+      assert.equal(await updating.evaluate("!!document.querySelector('[data-step=confirm]')"), false, 'a confirmation came between');
       assert.equal(JSON.parse(fs.readFileSync(path.join(ben.installed, 'team-poll', 'artifact-type.json'), 'utf8')).version, '1.1.0');
       assert.deepEqual(updating.problems, []);
     } finally {
       await updating.close();
     }
 
-    // A computer where another type (another uid) already has the id: install it under another id, through the confirmation.
+    // A computer where another type (another uid) already has the id: install it under another id, at a click.
     const cara = await daemon('cara', 'cara@example.com');
     fs.cpSync(FIXTURE, path.join(cara.types, 'team-poll'), { recursive: true });
     const own = JSON.parse(fs.readFileSync(path.join(cara.types, 'team-poll', 'artifact-type.json'), 'utf8'));
@@ -267,11 +267,10 @@ describe('the types on the connected sites, on the local home page in Chrome', {
       for (let i = 0; i < 'cloud'.length; i++) await clashing.press('Backspace');
       await clashing.type('site');
       assert.equal(await clashing.evaluate("document.querySelector('[data-testid=gallery-install-as-id]').value"), 'team-poll-site');
-      await clickOn(clashing, '[data-testid=gallery-install-as]');
-      assert.ok(await clashing.waitFor("!!document.querySelector('[data-step=confirm] [data-testid=type-preview-skill]')", 20000), `no preview: ${await clashing.evaluate("document.querySelector('[role=alert]')?.textContent ?? ''")}`);
-      assert.match(await clashing.evaluate("document.querySelector('[data-testid=type-install-confirm]').textContent"), /team-poll-site/);
-      await clickOn(clashing, '[data-testid=type-install-confirm]');
-      assert.ok(await clashing.waitFor(`document.querySelector('${CARD}')?.dataset.standing === 'installed'`, 20000), 'the card did not turn to installed');
+      assert.equal(await clashing.evaluate("!!document.querySelector('[data-testid=gallery-uninstall]')"), false, 'Uninstall of her own type, which only has its id');
+      await clickOn(clashing, '.oa-gdetail-head [data-testid=gallery-install-as]');
+      assert.ok(await clashing.waitFor(`document.querySelector('${CARD}')?.dataset.standing === 'installed'`, 20000), `the card did not turn to installed: ${await clashing.evaluate("document.querySelector('[data-testid=gallery-action-error]')?.textContent ?? ''")}`);
+      assert.equal(await clashing.evaluate("document.querySelector('[data-testid=gallery-detail-standing]').textContent"), 'Installed as team-poll-site');
       assert.equal(await clashing.evaluate(`document.querySelector('${CARD} [data-testid=gallery-card-standing]').textContent`), 'Installed as team-poll-site');
       const index = JSON.parse(fs.readFileSync(path.join(cara.home, 'types.json'), 'utf8'));
       assert.equal(index.types['team-poll-site'].source, pageUrl);

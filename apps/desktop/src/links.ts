@@ -4,7 +4,7 @@
  * The app takes two links. `open-artifacts://artifact/<id>`, with an id `idArg` accepts (`library.ts`), and the same
  * link of before the rename, `open-artifact://artifact/<id>` (`LEGACY_SCHEME`, `legacy.ts`: links people wrote down
  * then), open an artifact. `open-artifacts://install?entry=<slug>@<marketplace>` (this scheme only: it came after the
- * rename) opens that gallery entry's details at its install confirmation, which waits for the person: a link never
+ * rename) opens that gallery entry's details, where Install waits for the person's click: a link never
  * installs anything. Any other form (another host, a path or query after the id, a Shell address, a type link) is
  * refused: the caller logs it and does nothing. Links come from three places: a start's arguments, macOS's `open-url` event (which may come
  * before the app is ready), and a second start's arguments, which the single-instance lock hands to the app running.

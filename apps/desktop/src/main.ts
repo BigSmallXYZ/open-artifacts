@@ -178,7 +178,7 @@ let receive: (ref: string, from: string) => void = (ref, from) => {
 };
 /**
  * The gallery entries install links asked for before the page could show them; `receiveInstall` takes them from then
- * on. Each opens the entry's install confirmation on the home page: the person still confirms (or not).
+ * on. Each opens the entry's details on the home page: the person still clicks Install there (or not).
  */
 const installsIncoming: { entry: string; from: string }[] = [];
 let receiveInstall: (entry: string, from: string) => void = (entry, from) => {
@@ -1764,7 +1764,7 @@ async function start() {
   for (const { ref, from } of incoming.splice(0)) {
     await openTab(ref).catch((error: unknown) => log(`open ${ref} (${from}): ${errorInfo(error).message ?? error}`));
   }
-  // An install link: the home tab in front, at the gallery, with the entry's install confirmation (the page's to answer).
+  // An install link: the home tab in front, at the gallery, with the entry's details (Install there is the person's to click).
   receiveInstall = (entry, from) => {
     log(`gallery install (${from}): ${entry}`);
     toFront();
