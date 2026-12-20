@@ -31,6 +31,7 @@ import { findChrome, launch } from './lib/browser.mjs';
 import { enableMotionTools } from './lib/motion.mjs';
 import { kindOf, nextDownload, filesIn, noDownload, zipNames } from './lib/downloads.mjs';
 import { until } from './lib/http.mjs';
+import { leaveSettings, openSettings, roleLink, setAccess, setSetting, settingOn, SHARE_BUTTON } from './lib/site-share.mjs';
 import { browserOff, fixtures, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
 const T = { timeout: 300000 };
@@ -118,15 +119,6 @@ const toasts = page => page.evaluateAll("[...document.querySelectorAll('[data-so
 
 /** Where a page is and what it shows, for a failure's message. */
 const pageState = page => page.evaluateAll("location.href + ' :: ' + (document.body?.innerText ?? '').replace(/\\s+/g, ' ').slice(0, 300)").then(v => `${v.join(' || ')} (problems: ${page.problems.join('; ').slice(0, 500)})`, e => String(e));
-
-/** The invite link for `role` in the open Share panel, turned on when it is off. */
-async function roleLink(page, role) {
-  const row = `document.querySelector('[data-share-link=${role}]')`;
-  assert.ok(await page.waitFor(row, 15000), `no ${role} link row`);
-  if (!(await page.evaluate(`${row}.title.includes('/s/')`))) await clickOn(page, `[...${row}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Turn on')`, `turn on the ${role} link`);
-  assert.ok(await page.waitFor(`${row}?.title.includes('/s/')`, 15000), `the ${role} link did not turn on`);
-  return page.evaluate(`${row}.title`);
-}
 
 /**
  * The Export tab's rows in a Share panel that is open. A panel closing (Escape, a click outside) keeps its rows in the
@@ -461,22 +453,20 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
     return { browser, dl, seen, page };
   }
 
-  /** Sets the owner's "Viewers can download and export" switch in the open Shell of `page`. */
+  /**
+   * Sets the owner's "Viewers can download and export" switch in the open Shell of `page` (the Share panel's settings,
+   * behind its gear; the panel opened first when it is closed), then goes Back to the Share tab.
+   */
   async function viewersMayExport(page, on) {
-    const setting = "document.querySelector('[aria-label=\"Viewers can download and export\"]')";
-    const state = `(${setting}.getAttribute('aria-checked') ?? String(${setting}.checked))`;
-    if (!(await page.evaluate(`!!${setting}`))) await clickOn(page, "document.querySelector('header button[aria-label=\"Share\"]')", 'Share');
-    assert.ok(await page.waitFor(setting, 15000), 'no export setting');
-    if ((await page.evaluate(state)) !== String(on)) await clickOn(page, setting, 'Viewers can download and export');
-    assert.ok(await page.waitFor(`${state} === '${on}'`, 10000), `the setting did not turn ${on ? 'on' : 'off'}`);
+    await setSetting(page, 'viewersCanExport', on);
+    await leaveSettings(page);
   }
 
   /** Opens `type`'s Share panel as the owner, sets anyone with the link, and returns the page and the role links. */
   async function shareByLinks(type, ready, roles) {
     const page = await open(ctx.owner, type, ready);
-    await clickOn(page, "document.querySelector('header button[aria-label=\"Share\"]')", 'Share');
-    await clickOn(page, "document.querySelector('[aria-label=\"General access\"]')", 'General access');
-    await clickOn(page, byText('Anyone with the link'), 'Anyone with the link');
+    await clickOn(page, SHARE_BUTTON, 'Share');
+    await setAccess(page, 'link');
     const links = {};
     for (const role of roles) links[role] = await roleLink(page, role);
     return { page, links };
@@ -514,8 +504,8 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
 
   async function noExportTab(page) {
     await clickOn(page, "document.querySelector('header button[aria-label=Share]')", 'Share');
-    // Every viewer sees the artifact address. Only some also see a role invitation.
-    assert.ok(await page.waitFor("document.querySelector('[data-share-copy] button')?.getClientRects().length", 10000), 'the Share panel did not load');
+    // Every viewer sees Copy link: their own role's invitation, or the address.
+    assert.ok(await page.waitFor("document.querySelector('[data-share-copy] [data-share-copy-button] button')?.getClientRects().length", 10000), 'the Share panel did not load');
     assert.equal(await page.evaluate(`Boolean(${byText('Export')})`), false, 'the Share panel offers Export');
     await page.press('Escape');
     await sleep(300);
@@ -699,16 +689,16 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
 
   it('a viewer is refused while "Viewers can download and export" is off, and downloads once it is on', T, async () => {
     const page = await open(ctx.owner, 'whiteboard', "document.querySelector('#wb-e1')");
-    // The owner: anyone with the link, and viewers may not export.
-    await clickOn(page, "document.querySelector('header button[aria-label=\"Share\"]')", 'Share');
-    await clickOn(page, "document.querySelector('[aria-label=\"General access\"]')", 'General access');
-    await clickOn(page, byText('Anyone with the link'), 'Anyone with the link');
-    assert.ok(await page.waitFor("document.querySelector('[data-share-link=viewer]')?.title.includes('/s/')", 15000), 'no viewer link');
-    const link = await page.evaluate("document.querySelector('[data-share-link=viewer]').title");
-    const setting = "document.querySelector('[aria-label=\"Viewers can download and export\"]')";
-    assert.equal(await page.evaluate(`${setting}.getAttribute('aria-checked') ?? String(${setting}.checked)`), 'true', 'viewers may export by default');
-    await clickOn(page, setting, 'Viewers can download and export');
-    assert.ok(await page.waitFor(`(${setting}.getAttribute('aria-checked') ?? String(${setting}.checked)) === 'false'`, 10000), 'the setting did not turn off');
+    // The owner: anyone with the link (Can view, then Copy link), and viewers may not export (the settings, behind the
+    // panel's gear).
+    await clickOn(page, SHARE_BUTTON, 'Share');
+    await setAccess(page, 'link');
+    const link = await roleLink(page, 'viewer');
+    assert.match(link, /\/s\//);
+    await openSettings(page);
+    assert.equal(await settingOn(page, 'viewersCanExport'), true, 'viewers may export by default');
+    await setSetting(page, 'viewersCanExport', false);
+    await leaveSettings(page);
     await page.press('Escape');
 
     // A viewer joins by the link and tries the PNG export.
@@ -725,9 +715,7 @@ describe('exports on a cloud host, made in the browser', { skip: skip() }, () =>
     assert.equal(await noDownload(viewerDl, seen, 4000), true, 'the viewer got a file');
 
     // The owner turns it on; the viewer's export downloads.
-    await clickOn(page, "document.querySelector('header button[aria-label=\"Share\"]')", 'Share');
-    await clickOn(page, setting, 'Viewers can download and export');
-    assert.ok(await page.waitFor(`(${setting}.getAttribute('aria-checked') ?? String(${setting}.checked)) === 'true'`, 10000), 'the setting did not turn on');
+    await viewersMayExport(page, true);
     await page.press('Escape');
     let file = null;
     for (let i = 0; i < 5 && !file; i++) {

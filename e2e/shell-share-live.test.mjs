@@ -9,7 +9,8 @@
 //      snapshots only, picking Live says signing in for live is a second approval at the live origin; signed in there.
 //      The home page's Settings → Sharing then has one account line per way (different people).
 //  (c) Sharing live on a site whose links work only for people signed in (`guests: false`): the confirmation says so;
-//      general access "link" reads "Anyone signed in with the link", and the links say people must sign in.
+//      general access "link" reads "Anyone signed in with the link", and the line beside Copy link says people must
+//      sign in. Copy link copies the viewer invitation, from the closed card's row and from the open card's footer.
 //  (d) `scope_missing` from changing access: "Sign in again to manage access from here", whose button signs in again.
 //      General access is picked with the mouse each time, also while the Shell's tab is behind the sign-in page.
 //  (e) A snapshot turned live: one confirmation from `ShareFacts.convert`, then one live card with the earlier link,
@@ -219,10 +220,10 @@ describe('the Share panel and a site with both ways of sharing', { skip: skip() 
       assert.match(await text(page, inCard('team')), /Team Share/);
       assert.ok(await page.evaluate(`!!${q(inCard('team', '[data-share-begin="team"]'))}`), 'a Share button on the row');
       assert.equal(await page.evaluate(`!!${q(inCard('team', '[data-share-card-body]'))}`), false);
-      // The official site's card, not shared: its own name read afresh, its state in the row, no access or link rows.
+      // The official site's card, not shared: its own name read afresh, its state in the row, no access, role or Copy link.
       assert.equal(await text(page, inCard('official', '[data-share-name]')), 'Open Artifacts');
       assert.equal(await page.evaluate(`!!${q(inCard('official', '[data-share-card-body]'))}`), false);
-      assert.equal(await page.evaluate(`document.querySelectorAll(${J(inCard('official', '[data-share-link]'))}).length`), 0);
+      assert.equal(await page.evaluate(`document.querySelectorAll(${J(`${inCard('official', '[data-share-role]')}, ${inCard('official', '[data-share-copy]')}`)}).length`), 0);
       // Opened and closed by the person: kept while the panel is open (across its polls). The third is signed in, so
       // opening it is the one step: its confirmation is there, with no Share… to press first; closing takes it away.
       await click(page, '[data-share-card-toggle="team"]');
@@ -319,16 +320,25 @@ describe('the Share panel and a site with both ways of sharing', { skip: skip() 
     assert.ok(await page.waitFor(`${q(inCard('official', '[data-share-access]'))}?.dataset.shareAccess === 'link'`, 15000), await body(page));
     assert.equal(ctx.host.sharing.get(ctx.liveDeck.id)?.access, 'link');
     assert.match(await text(page, inCard('official', '[data-share-access]')), /^Anyone signed in with the link/);
-    assert.match(await text(page, inCard('official', '[data-share-links-note]')), /People must sign in to Open Artifacts to open these links/);
+    // One Copy link under general access, for the role picked beside it (Can view to start with); the line beside it
+    // says who the link lets in, and that they must sign in first.
+    assert.equal(await page.evaluate(`${q(inCard('official', '[data-share-role]'))}?.dataset.shareRole`), 'viewer');
+    assert.equal(await page.evaluate(`${q(inCard('official', '[data-share-copy]'))}?.dataset.shareCopyRole`), 'viewer');
+    assert.match(await text(page, inCard('official', '[data-share-copy-line]')), /^People with this link can view/);
+    assert.match(await text(page, inCard('official', '[data-share-copy-line]')), /People must sign in to Open Artifacts to open the link\.$/);
     await panelShot(page, 'two-way-shared-live.png');
     const viewer = ctx.host.sharing.get(ctx.liveDeck.id).links.viewer;
     assert.equal(viewer.on, true);
     await page.evaluate(`Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.copied = text } })`);
-    const copy = `[...${q(inCard('official'))}.querySelectorAll('button')].find(el => el.textContent.trim() === 'Copy viewer invitation')`;
+    // Closed, the card's row has Copy link; open, its footer has it (and the row's goes).
+    const rowCopy = `[...${q(inCard('official'))}.querySelectorAll('button')].find(el => el.textContent.trim() === 'Copy link' && !el.closest('[data-share-card-body]'))`;
+    const footerCopy = q(inCard('official', '[data-share-copy-button] button'));
     const toggle = '[data-share-card-toggle="official"]';
     for (const open of [false, true]) {
+      const copy = open ? footerCopy : rowCopy;
       await click(page, toggle);
       assert.ok(await page.waitFor(`${q(inCard('official'))}.dataset.open === '${open}' && !!(${copy})`, 6000));
+      if (open) assert.equal(await page.evaluate(`!!(${rowCopy})`), false, 'the row has no Copy link while the card is open');
       await page.evaluate(`window.copied = ''; (${copy}).click()`);
       assert.ok(await page.waitFor('!!window.copied', 5000));
       assert.ok((await page.evaluate('window.copied')) === ctx.host.url + '/s/' + viewer.token, 'only the viewer invitation');

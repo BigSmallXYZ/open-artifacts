@@ -26,7 +26,6 @@ export {
   LINK_TITLE,
   PanelMenu,
   PILL,
-  ROLE_ICON,
   ROLE_NAME,
   ROLE_NOTE,
   ROW,

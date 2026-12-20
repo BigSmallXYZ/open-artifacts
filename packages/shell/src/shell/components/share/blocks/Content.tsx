@@ -41,8 +41,8 @@ export function ProgressRow({ progress }: { progress: WebShareProgress }) {
   );
 }
 
-/** The link people open, with Copy and Open. */
-function UrlRow({ url, which, address }: { url: string; which: string; address?: boolean }) {
+/** The link people open, with Open (the card's Copy link, under its general access, copies it). */
+function UrlRow({ url }: { url: string }) {
   return (
     <div className={ROW} title={url}>
       <Circle>
@@ -53,7 +53,6 @@ function UrlRow({ url, which, address }: { url: string; which: string; address?:
           {url}
         </div>
       </div>
-      <CopyButton which={which} url={url} label={t(address ? 'copyArtifactAddress' : 'copyLink')} onCopy={() => void copySiteLink(which, url)} />
       <IconButton label={t('pubOpen')} size="lg" icon={<ExternalLink className="size-4" />} onClick={() => openTab(url)} />
     </div>
   );
@@ -125,7 +124,7 @@ export function SnapshotContent({ card, enabled }: { card: ShareSiteView; enable
   return (
     <section data-share-block="content" data-share-content="snapshot">
       <Label>{t('contentLabel')}</Label>
-      {target.url ? <UrlRow url={target.url} which={`${site}:url`} /> : null}
+      {target.url ? <UrlRow url={target.url} /> : null}
       <FoldersOf card={card} enabled={enabled} />
       {target.updated_at ? (
         <div className="flex min-h-9 items-center gap-2">
@@ -208,7 +207,7 @@ export function LiveContent({ card }: { card: ShareSiteView }) {
     return (
       <section data-share-block="content" data-share-content="live">
         <Label>{t('contentLabel')}</Label>
-        {target.url && target.access !== 'link' ? <UrlRow address url={target.url} which={`${site}:url`} /> : null}
+        {target.url && target.access !== 'link' ? <UrlRow url={target.url} /> : null}
         <RedirectedFrom card={card} />
         <FoldersOf card={card} enabled />
       </section>
@@ -220,7 +219,7 @@ export function LiveContent({ card }: { card: ShareSiteView }) {
   return (
     <section data-share-block="content" data-share-content="live">
       <Label>{t('contentLabel')}</Label>
-      <UrlRow address url={detail.view_url} which={`${site}:url`} />
+      <UrlRow url={detail.view_url} />
       <RedirectedFrom card={card} />
       <FoldersOf card={card} enabled />
       {detail.autoPending ? (

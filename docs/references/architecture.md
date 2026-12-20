@@ -859,7 +859,8 @@ when its controller is released, another replaces it or the page reloads.
   `components/SiteSettings.tsx`) and, when the site lets viewers use their own key, the shared Models, Access & limits
   and Usage sections on the browser-kept model routes (`SettingsApi.browserKeys`); someone not signed in gets no
   Settings and no folders. It keeps `/f/<id>` and the page in step (`folder-address.ts`), and `FolderShareDialog` draws the Share dialog with the
-  Share panel's own parts (`packages/shell/src/components/CloudShare.tsx`, which `SharePanel` uses too).
+  Share panel's own parts (`packages/shell/src/components/CloudShare.tsx`, which `SharePanel` uses too; what the one
+  Copy link copies, and which roles its picker lists, is `copyPlan` in `packages/shell/src/lib/share-link.ts`).
   Not built: public folders and folders in the site's MCP tools. The user guide is `docs/library.md`; `e2e/site-folders.test.mjs` drives
   it.
 - **Starting without an agent** (`libraryCall` in `packages/daemon/src/daemon.ts`): `artifacts.create` makes an

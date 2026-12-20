@@ -10,23 +10,19 @@
 
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import type { CloudMember, GeneralAccess, ShareCloudView, ShareGuest, ShareRequest, ShareRole, ShareView, SitePeopleKind } from '@openartifactsai/protocol';
-import { Building2, Check, ChevronDown, Eye, Globe, Link, Lock, MessageCircle, MoreHorizontal, Pencil, Trash2, Users } from 'lucide-react';
+import { Building2, Check, ChevronDown, Globe, Link, Lock, MoreHorizontal, Trash2, Users } from 'lucide-react';
 import { createContext, useContext, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement, type ReactNode } from 'react';
 import { Button, IconButton, TextInput, cn } from '@openartifactsai/ui';
 import { Avatar } from './Account.tsx';
 import { ALL_PEOPLE_KINDS, accessRequest, addMembersRequest, fieldKinds, memberOff, memberRoleRequest, parseMembers, peopleFieldWords } from '../lib/cloud.ts';
 import { ago, avatarColor, initials } from '../lib/format.ts';
 import { t, type MessageKey } from '../lib/i18n.ts';
+import type { CopyPlan } from '../lib/share-link.ts';
 import { ROLES } from '../shell/model.ts';
 
 export const ROLE_NAME: Record<ShareRole, MessageKey> = { editor: 'roleEditor', commenter: 'roleCommenter', viewer: 'roleViewer' };
 export const LINK_TITLE: Record<ShareRole, MessageKey> = { editor: 'linkEditor', commenter: 'linkCommenter', viewer: 'linkViewer' };
 export const ROLE_NOTE: Record<ShareRole, MessageKey> = { editor: 'noteEditor', commenter: 'noteCommenter', viewer: 'noteViewer' };
-export const ROLE_ICON: Record<ShareRole, ReactNode> = {
-  editor: <Pencil className="size-4" />,
-  commenter: <MessageCircle className="size-4" />,
-  viewer: <Eye className="size-4" />,
-};
 
 /** What the parts do, given by the page that holds them. */
 export interface ShareActions {
@@ -129,6 +125,7 @@ export function PanelMenu({ trigger, items, align = 'end' }: { trigger: ReactEle
             {items.map((item) => (
               <BaseMenu.Item
                 key={item.key}
+                data-share-item={item.key}
                 disabled={item.disabled}
                 onClick={item.run}
                 {...(radio ? { role: 'menuitemradio', 'aria-checked': !!item.checked } : {})}
@@ -238,56 +235,104 @@ export function selectTrigger(label: string, props: Record<string, unknown> = {}
 }
 
 /**
- * A role's link: Copy link when on, Turn on when off, and its ⋯ menu (turn off, reset; and the tailnet address of a
- * link shared on this computer's network). `manage`: false for someone who may only see it (no Turn on, no menu).
+ * The role picker beside general access: "Can view ▾", the roles of a {@link CopyPlan}, narrowest first. A role the
+ * site does not offer is greyed with why; a paid one opens `upgrade`. Nothing while there is one role or none.
  */
-export function LinkRow({ role, view, share, manage = true }: { role: ShareRole; view: ShareView; share: ShareActions; manage?: boolean }) {
-  const layers = useContext(LayersContext);
-  const link = view.links[role];
-  if (!link || (!manage && (!link.on || !link.url))) return null;
-  const tailnet = view.lan && view.tailnet ? view.tailnet.links[role] : undefined;
-  const items: PanelMenuItem[] = [
-    ...(link.on && tailnet
-      ? [{ key: 'tailnet', label: t('copyTailnet'), sub: t('copyTailnetNote', { address: view.tailnet!.address }), run: () => share.copy(role, tailnet) }]
-      : []),
-    link.on
-      ? { key: 'off', label: t('turnOffLink'), sub: t('turnOffNote'), run: () => void share.send({ links: { [role]: false } }) }
-      : { key: 'on', label: t('turnOnLink'), run: () => void share.send({ links: { [role]: true } }) },
-    {
+export function RolePick({ plan, onPick, upgrade }: { plan: CopyPlan; onPick: (role: ShareRole) => void; upgrade?: ((url: string) => void) | undefined }) {
+  const current = plan.role;
+  if (!current || plan.choices.length < 2) return null;
+  return (
+    <PanelMenu
+      trigger={selectTrigger(t(LINK_TITLE[current]), { 'aria-label': t('linkRole'), 'data-share-role': current })}
+      items={plan.choices.map((choice): PanelMenuItem => {
+        const upgradeUrl = choice.upgradeUrl && upgrade ? choice.upgradeUrl : null;
+        return {
+          key: choice.role,
+          label: t(LINK_TITLE[choice.role]),
+          sub: choice.usable
+            ? choice.on
+              ? t(ROLE_NOTE[choice.role])
+              : t('linkOff')
+            : [t(choice.reason ?? 'shareNotOffered'), upgradeUrl ? t('shareUpgrade') : ''].filter(Boolean).join(' · '),
+          checked: choice.role === current,
+          disabled: !choice.usable && !upgradeUrl,
+          run: () => {
+            if (choice.usable) onPick(choice.role);
+            else if (upgradeUrl) upgrade?.(upgradeUrl);
+          },
+        };
+      })}
+    />
+  );
+}
+
+/**
+ * The ⋯ items for the link a {@link CopyPlan} copies: `address` (the address, for people who already have access)
+ * while Copy link gives an invitation, and, where this panel changes the link (`send`), turning it off and resetting it
+ * (asked first).
+ */
+export function linkItems({ plan, send, ask, address }: {
+  plan: CopyPlan;
+  send?: ShareActions['send'] | undefined;
+  ask: Layers['ask'];
+  address?: { label: string; run: () => void } | undefined;
+}): PanelMenuItem[] {
+  const role = plan.role;
+  // Public "Can view" copies the address: there is no invitation to turn off.
+  if (!role || plan.line === 'copyLinePublic') return [];
+  const choice = plan.choices.find((one) => one.role === role);
+  const items: PanelMenuItem[] = [];
+  if (address) items.push({ key: 'address', label: address.label, sub: t('addressHint'), run: address.run });
+  if (send && choice?.manage) {
+    if (choice.on) items.push({ key: 'off', label: t('turnOffLink'), sub: t('turnOffNote'), run: () => void send({ links: { [role]: false } }) });
+    items.push({
       key: 'reset',
       label: t('resetLink'),
       sub: t('resetNote'),
       danger: true,
       run: () =>
-        layers.ask({
+        ask({
           title: t('resetTitle', { role: t(LINK_TITLE[role]) }),
           body: t('resetBody'),
           ok: t('resetLink'),
-          run: () => void share.send({ reset: [role] }),
+          run: () => void send({ reset: [role] }),
         }),
-    },
-  ];
+    });
+  }
+  return items;
+}
+
+/** Turn on link: the footer's button while the picked role's link is off. */
+export function TurnOnButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
   return (
-    <div className={ROW} title={link.on ? link.url : undefined} data-share-link={role}>
-      <Circle dim={!link.on}>{ROLE_ICON[role]}</Circle>
-      <div className={cn('min-w-0 flex-1', !link.on && 'opacity-50')}>
-        <div className="truncate">{t(LINK_TITLE[role])}</div>
-        <div className="truncate text-xs text-fg-muted">{link.on ? t(ROLE_NOTE[role]) : t('linkOff')}</div>
+    <Button size="lg" variant="primary" className={PILL} data-share-turn-on="" disabled={disabled} onClick={onClick}>
+      {t('turnOnLink')}
+    </Button>
+  );
+}
+
+/**
+ * The panel's one Copy link, under general access: who the copied link lets in (`note` adds a line, such as signing in
+ * first), a ⋯ menu of `menu`, and `button` (Copy link, or Turn on link while the picked role's link is off).
+ * `children` go under it (a QR code).
+ */
+export function CopyFooter({ plan, button, menu, note, children }: { plan: CopyPlan; button: ReactNode; menu: PanelMenuItem[]; note?: string | undefined; children?: ReactNode }) {
+  return (
+    <section data-share-copy="" data-share-copy-role={plan.role ?? 'address'} className="mt-3 border-t border-line pt-3">
+      <div className="flex min-h-9 items-center gap-2">
+        <span data-share-copy-line="" className="min-w-0 flex-1 text-xs text-fg-muted">
+          {t(plan.line)}
+          {note ? <span className="block">{note}</span> : null}
+        </span>
+        {menu.length ? (
+          <PanelMenu items={menu} trigger={<IconButton label={t('more')} title={t('more')} noTooltip size="lg" data-share-copy-more="" icon={<MoreHorizontal className="size-4" />} />} />
+        ) : null}
+        <span data-share-copy-button="" className="contents">
+          {button}
+        </span>
       </div>
-      {link.on ? (
-        <CopyLinkButton which={role} url={link.url ?? ''} share={share} />
-      ) : manage ? (
-        <Button size="lg" variant="soft" className={PILL} onClick={() => void share.send({ links: { [role]: true } })}>
-          {t('turnOn')}
-        </Button>
-      ) : null}
-      {manage ? (
-        <PanelMenu
-          items={items}
-          trigger={<IconButton label={t('moreFor', { role: t(LINK_TITLE[role]) })} title={t('more')} noTooltip size="lg" icon={<MoreHorizontal className="size-4" />} />}
-        />
-      ) : null}
-    </div>
+      {children}
+    </section>
   );
 }
 
@@ -608,7 +653,7 @@ function AddAddresses({ share, roles, kinds, hint }: { share: Pick<ShareActions,
  * General access on a site: the choices `options` (an artifact: Restricted, anyone with the link, or public as a
  * viewer; a folder: the first two), each with its name and note (`names`, `notes`: other words for some, such as
  * "Anyone signed in with the link" on a site whose links need a signed-in person). `canManage`: false shows it as words
- * only.
+ * only. `aside` goes at the row's end: the role picker.
  */
 export function CloudAccess({
   access,
@@ -617,6 +662,7 @@ export function CloudAccess({
   canManage = true,
   names = {},
   notes = {},
+  aside,
 }: {
   access: GeneralAccess;
   options: readonly GeneralAccess[];
@@ -624,6 +670,7 @@ export function CloudAccess({
   canManage?: boolean;
   names?: Partial<Record<GeneralAccess, MessageKey>>;
   notes?: Partial<Record<GeneralAccess, MessageKey>>;
+  aside?: ReactNode;
 }) {
   const note = (option: GeneralAccess): string => t(notes[option] ?? ACCESS_NOTE[option]);
   const name = (option: GeneralAccess): string => t(names[option] ?? ACCESS_NAME[option]);
@@ -650,6 +697,7 @@ export function CloudAccess({
         )}
         <div className="break-words text-xs text-fg-muted">{note(access)}</div>
       </div>
+      {aside ? <div className="shrink-0">{aside}</div> : null}
     </div>
   );
 }

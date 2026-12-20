@@ -12,17 +12,22 @@
  * Above the tabs, for those who may change them, the details card: the artifact's thumbnail and title, and Edit details
  * (./ShareDetails.tsx), which takes the tabs' place while it is open.
  *
+ * On a site's own Shell, the title row has a gear for the owner (and a site admin): the sharing settings
+ * (./share/CloudShareTab.tsx's `CloudSettings`) on a page of their own, with Back, in the tabs' place.
+ *
  * The Share button carries one mark: how many places the artifact is shared in, listed in its tooltip.
  *
- * Escape closes the confirm box (or a share's confirmation), then an open menu, then Edit details, then the panel.
+ * Escape closes the confirm box (or a share's confirmation), then an open menu, then Edit details or the settings, then
+ * the panel.
  */
 
 import { Popover as BasePopover } from '@base-ui/react/popover';
 import type { HostDestination } from '@openartifactsai/protocol';
-import { ChevronRight, Code, Download, File, FileText, Folder, Image, Presentation, Share2, TriangleAlert, Users, Video, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Code, Download, File, FileText, Folder, Image, Presentation, Settings, Share2, TriangleAlert, Users, Video, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, IconButton, Segmented, toast } from '@openartifactsai/ui';
 import { formatKind, type FormatKind } from '../../lib/format.ts';
+import { copyPlan } from '../../lib/share-link.ts';
 import { t } from '../../lib/i18n.ts';
 import { sharePlaces, type SharePlace } from '../../lib/share-targets.ts';
 import { command, exportFormat, requestExports } from '../bridge.ts';
@@ -30,6 +35,7 @@ import {
   checkWebShare,
   cloudMayExport,
   closeWebShareConfirm,
+  copyShareLink,
   downloadArchive,
   publishPanelClosed,
   refreshRemotes,
@@ -45,9 +51,10 @@ import { DetailsCard, DetailsEditor, useDetailsRights } from './ShareDetails.tsx
 import { whyText } from '../labels.ts';
 import { exportEntries, hasExportTab, isShared, offersArchive } from '../model.ts';
 import { exportAllowed, useBoot, useShell } from '../store.ts';
-import { CloudShareTab } from './share/CloudShareTab.tsx';
+import { CloudSettings, CloudShareTab, hasCloudSettings } from './share/CloudShareTab.tsx';
 import { LanSharing, OlderShareTab } from './share/legacy.tsx';
-import { AskBox, CopyButton, LayersContext, type AskSpec, type Layers } from './share/parts.tsx';
+import { LinkCopy } from './share/blocks/Links.tsx';
+import { AskBox, CopyButton, LayersContext, ROLE_NAME, type AskSpec, type Layers } from './share/parts.tsx';
 import { ShareTargets } from './share/ShareTargets.tsx';
 
 /** A coloured file tile. */
@@ -95,14 +102,18 @@ function ShareTab() {
   }
   if (boot.typeServer && !boot.typeServer.sharePath) {
     const { invite, role } = boot.typeServer;
-    return <>
-      <div className="mb-2 mt-[18px] text-[13px] text-fg-muted">{t(boot.typeServer.role === 'owner' ? 'onlyThisComputer' : 'inviteLinks')}</div>
-      {boot.typeServer.role === 'owner' && <p className="mb-2 text-xs text-fg-muted">{t('standaloneShare')}</p>}
-      <CopyButton which="page" url={shellLink()} label={t('copyArtifactAddress')} />
-      {invite && role !== 'owner' && (
-        <CopyButton which={role} url={invite} label={t(role === 'viewer' ? 'copyViewerInvite' : role === 'commenter' ? 'copyCommenterInvite' : 'copyEditorInvite')} />
-      )}
-    </>;
+    if (role === 'owner' || !invite) {
+      return <>
+        <div className="mb-2 mt-[18px] text-[13px] text-fg-muted">{t(role === 'owner' ? 'onlyThisComputer' : 'yourRole', { role: role === 'owner' ? t('owner') : t(ROLE_NAME[role]) })}</div>
+        {role === 'owner' && <p className="mb-2 text-xs text-fg-muted">{t('standaloneShare')}</p>}
+        <CopyButton which="page" url={shellLink()} />
+      </>;
+    }
+    // A guest passes on the invitation of their own role; the address stays in ⋯ for people who already have access.
+    const plan = copyPlan({ access: 'link', address: shellLink(), choices: [{ role, usable: true, on: true, url: invite, manage: false }], picked: role });
+    return (
+      <LinkCopy plan={plan} which={role} copy={(which, url) => void copyShareLink(which, url)} address={{ label: t('copyArtifactAddress'), url: shellLink(), which: 'page' }} />
+    );
   }
   // A type server's own Shell: this network only, through its own share route.
   if (boot.typeServer) return <LanSharing view={view} unsupported={unsupported} />;
@@ -341,6 +352,9 @@ export function SharePanel() {
   const rights = useDetailsRights();
   const [detailsSaved, setDetailsSaved] = useState(false);
   const [detailsLeft, setDetailsLeft] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const settingsRef = useRef(false);
+  settingsRef.current = settings;
   const error = useShell((state) => state.share.error);
   const unsupported = useShell((state) => state.share.unsupported);
   const view = useShell((state) => state.share.view);
@@ -373,6 +387,7 @@ export function SharePanel() {
       setAsking(null);
       setDetailsSaved(false);
       setDetailsLeft(false);
+      setSettings(false);
     }
   }, [open]);
 
@@ -423,6 +438,7 @@ export function SharePanel() {
     if (open && v1Exports) void loadExports();
   }, [open, v1Exports]);
   const exportTab = standalone ? standalone.role === 'owner' && Boolean(report.formats?.length) : allowed && hasExportTab(report);
+  const cloudSettings = hasCloudSettings(view?.cloud);
 
   /** Back from Edit details to the tabs (opened from the title menu, it closes the panel). */
   const leaveDetails = (saved: boolean): void => {
@@ -442,6 +458,7 @@ export function SharePanel() {
         if (useShell.getState().webShare.confirm.step === 'open') return closeWebShareConfirm();
         if (menus.current.size || performance.now() - menuEscapedAt.current < 250) return;
         if (useShell.getState().shareDetails === 'all') return leaveDetails(false);
+        if (settingsRef.current) return setSettings(false);
         break;
       case 'outside-press': {
         const target = details.event.target;
@@ -504,10 +521,27 @@ export function SharePanel() {
               <div className="min-h-0 overflow-auto overscroll-contain px-5 pb-5 pt-[18px]">
                 {details && rights ? (
                   <DetailsEditor only={details} rights={rights} onClose={() => store.closeShare()} onDone={leaveDetails} />
+                ) : settings && cloudSettings && view?.cloud ? (
+                  <>
+                    <div className="mb-1.5 flex items-center gap-3">
+                      <IconButton label={t('detailsBack')} icon={<ArrowLeft className="size-[18px]" />} size="lg" className="-ml-2" data-share-settings-back="" onClick={() => setSettings(false)} />
+                      <h2 className="m-0 min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.01em]">{t('shareSettings')}</h2>
+                      <IconButton label={t('close')} icon={<X className="size-[18px]" />} size="lg" noTooltip onClick={() => store.closeShare()} />
+                    </div>
+                    <CloudSettings cloud={view.cloud} />
+                    {error ? (
+                      <div role="alert" className="mt-3 text-xs text-danger">
+                        {error}
+                      </div>
+                    ) : null}
+                  </>
                 ) : (
                   <>
                     <div className="mb-1.5 flex items-center gap-3">
                       <h2 className="m-0 min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.01em]">{rights ? t('shareTitle') : title || t('shareTitle')}</h2>
+                      {cloudSettings && tab === 'share' ? (
+                        <IconButton label={t('shareSettings')} icon={<Settings className="size-[18px]" />} size="lg" data-share-settings-open="" onClick={() => setSettings(true)} />
+                      ) : null}
                       <IconButton label={t('close')} icon={<X className="size-[18px]" />} size="lg" noTooltip onClick={() => store.closeShare()} />
                     </div>
                     {rights ? <DetailsCard saved={detailsSaved} focusEdit={detailsLeft} /> : null}

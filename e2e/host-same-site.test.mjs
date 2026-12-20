@@ -28,7 +28,8 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { findChrome, launch } from './lib/browser.mjs';
-import { clickOn, byText } from './lib/host-page.mjs';
+import { clickOn } from './lib/host-page.mjs';
+import { roleLink, setAccess, SHARE_BUTTON } from './lib/site-share.mjs';
 import { ownerSession } from './lib/mcp-host.mjs';
 import { browserOff, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
@@ -220,11 +221,9 @@ describe('cloud host in same-site mode, in Chrome', { skip: skip() }, () => {
     assert.equal(await page.evaluate('window.originAgentCluster'), true);
     assert.ok((await page.evaluateAll(`${FRAMED} ? window.originAgentCluster : undefined`)).includes(true));
 
-    await clickOn(page, "document.querySelector('header button[aria-label=\"Share\"]')", 'Share');
-    await clickOn(page, "document.querySelector('[aria-label=\"General access\"]')", 'General access');
-    await clickOn(page, byText('Anyone with the link'), 'Anyone with the link');
-    assert.ok(await page.waitFor("document.querySelector('[data-share-link=commenter]')?.title.includes('/s/')", 15000), 'the commenter link shows no address');
-    const link = await page.evaluate("document.querySelector('[data-share-link=commenter]').title");
+    await clickOn(page, SHARE_BUTTON, 'Share');
+    await setAccess(page, 'link');
+    const link = await roleLink(page, 'commenter');
     assert.match(link, new RegExp(`^${app}/s/[A-Za-z0-9_-]{16,64}$`));
 
     const join = await guest.load(link, { ready: "document.querySelector('input[name=name]')", ignore: IGNORE });

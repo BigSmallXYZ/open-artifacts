@@ -7,7 +7,8 @@
 //      in `related`, marked `default: "folder"`; `list {type: "design-system"}` the same; `list {scope: "folders"}`
 //      says each folder's `design_system`. With no folder named (and no default folder): nothing of a folder's.
 //  (c) The Share panel of a design system everyone on the site can open: a site admin makes it the site's default
-//      there, and quickstart with no folder named marks it `default: "site"`. One only some people can open cannot be.
+//      there (on the settings page behind the panel's gear), and quickstart with no folder named marks it
+//      `default: "site"`. One only some people can open cannot be.
 //
 // `OA_E2E_SHOTS=<folder>` saves screenshots (names start `site-design-`): the folder menu's Design system choices, and
 // the Share panel's default design system, on and refused.
@@ -20,6 +21,7 @@ import { findChrome, launch, screenshots } from './lib/browser.mjs';
 import { freePort, zipFolder } from './lib/cloudflare.mjs';
 import { cookieOf } from './lib/host-page.mjs';
 import { until } from './lib/http.mjs';
+import { openSettings } from './lib/site-share.mjs';
 import { CLIENT, connect, mcpClient } from './lib/mcp-host.mjs';
 import { browserOff, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
 
@@ -175,17 +177,22 @@ describe('default design systems on a site', { skip: skip() }, () => {
   });
 
   it("(c) a site admin makes a design system everyone can open the site's default in its Share panel", T, async () => {
-    // One only its owner can open cannot be the default: the panel says how to get one that can.
-    let page = await ctx.browser.load(`${ctx.app}/a/${ids.harbor}?panel=share`, { ready: `!!${q('[data-site-default]')}`, ignore: IGNORE });
+    // The switch is on the panel's settings page, behind the gear in its title row. One only its owner can open cannot
+    // be the default: the page says how to get one that can.
+    let page = await ctx.browser.load(`${ctx.app}/a/${ids.harbor}?panel=share`, { ready: `!!${q('[data-share-settings-open]')}`, ignore: IGNORE });
     try {
+      await openSettings(page);
       assert.ok(await page.waitFor(`!!${q('[data-site-default-not-everyone]')}`, 10000), 'the panel says only one everyone can open qualifies');
+      assert.equal(await page.evaluate(`${q('[data-share-setting="siteDefault"]')}?.dataset.on`), 'false');
       await shots(page, 'site-design-share-refused.png');
     } finally {
       await page.close();
     }
     await ok('artifact.share', { id: ids.brand, access: 'public' });
-    page = await ctx.browser.load(`${ctx.app}/a/${ids.brand}?panel=share`, { ready: `!!${q('[data-site-default] [role=switch]')}`, ignore: IGNORE });
+    page = await ctx.browser.load(`${ctx.app}/a/${ids.brand}?panel=share`, { ready: `!!${q('[data-share-settings-open]')}`, ignore: IGNORE });
     try {
+      await openSettings(page);
+      assert.ok(await page.waitFor(`!!${q('[data-site-default] [role=switch]')}`, 10000), 'the settings page has the switch');
       await clickOn(page, '[data-site-default] [role=switch]');
       assert.ok(await until(async () => (await ok('design-systems.default')).site === ids.brand, 10000), 'the site keeps it');
       assert.ok(await page.waitFor(`${q('[data-site-default] [role=switch]')}?.getAttribute('aria-checked') === 'true'`, 10000), 'the switch shows it');

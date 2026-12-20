@@ -10,8 +10,10 @@
 //      opens the artifact in it, and its menu has no Rename, Move to or Move to trash; his Share dialog only says.
 //  (c) Moving another artifact into the shared folder asks first: Cancel changes nothing; confirming lets Bob see it;
 //      moving it out asks again, and then Bob gets the no-access page at its address.
-//  (d) Ann sets general access to anyone with the link; Cat opens the viewer link and lands on `/f/<id>`; once Ann turns
-//      that link off, Cat has no access to the folder.
+//  (d) The folder's Share dialog has one Copy link: the folder's address while access is restricted (no role picker);
+//      Ann sets general access to anyone with the link, and Copy link gives the role picked beside it (Can view first,
+//      then Can edit), ⋯ the address. Cat opens the viewer link and lands on `/f/<id>`; once Ann turns that link off
+//      in ⋯ (Copy link becomes Turn on link), Cat has no access to the folder.
 //  (e) A folder made inside the shared one lists, in its Share dialog, Bob's access from the folder above.
 //  (f) Someone signed in to nothing at `/f/<id>` goes to the sign-in page.
 //  (g) Ann gives the folder a description from its menu and makes an artifact its home page from the artifact's menu;
@@ -193,13 +195,37 @@ describe('library folders on a site', { skip: skip() }, () => {
     assert.ok(await page.waitFor(`!!${q(`${SHARE} [data-folder-share]`)}`, 10000), 'the Share dialog reads who has access');
   };
 
-  // Capture the button's value without touching the system clipboard. Invitations stay in this fixture.
-  const copyFrom = async (page, label, expected) => {
+  // What a press copies, caught in the page without touching the system clipboard. Invitations stay in this fixture.
+  const copied = async (page, press, what) => {
     await page.evaluate(`window.copied = null; navigator.clipboard.writeText = async value => { window.copied = value; }`);
-    await clickText(page, '[data-share-copy] button', label);
-    assert.ok(await page.waitFor('!!window.copied', 5000), label);
-    assert.ok((await page.evaluate('window.copied')) === expected, label);
+    await press();
+    assert.ok(await page.waitFor('!!window.copied', 5000), what);
+    return page.evaluate('window.copied');
   };
+  /** An item of the share menu that is open (one closing fades out a moment). */
+  const menuItem = key => `[data-share-menu]:not([data-ending-style]) [data-share-item="${key}"]`;
+  // The one Copy link under general access, in the Share panel or a folder's Share dialog (`scope`), its ⋯ menu, and
+  // the role picker beside general access.
+  const copyLink = async (page, scope) => {
+    const button = `${scope} [data-share-copy-button] button:not([data-share-turn-on])`;
+    assert.ok(await page.waitFor(`!!${q(button)} && !${q(button)}.disabled`, 10000), 'Copy link can be pressed');
+    return copied(page, () => clickOn(page, button), 'Copy link');
+  };
+  const fromMore = async (page, scope, key) => {
+    await clickOn(page, `${scope} [data-share-copy-more]`);
+    await clickOn(page, menuItem(key));
+  };
+  const copyFromMore = (page, scope, key) => copied(page, () => fromMore(page, scope, key), `⋯ → ${key}`);
+  const pickRole = async (page, scope, role) => {
+    const picker = `${scope} [data-share-role]`;
+    assert.ok(await page.waitFor(`!!${q(picker)}`, 10000), 'the role picker shows');
+    if ((await page.evaluate(`${q(picker)}.dataset.shareRole`)) === role) return;
+    await clickOn(page, picker);
+    await clickOn(page, menuItem(role));
+    assert.ok(await page.waitFor(`${q(picker)}?.dataset.shareRole === ${JSON.stringify(role)}`, 5000), `${role} is picked`);
+  };
+  /** The footer's role (`address` while it copies the address) and the line beside Copy link. */
+  const footer = (page, scope) => page.evaluate(`({ role: ${q(`${scope} [data-share-copy]`)}?.dataset.shareCopyRole, line: ${q(`${scope} [data-share-copy-line]`)}?.innerText.trim() })`);
 
   it('(a) a folder made with New takes an artifact; its page is /f/<id>, on a reload too, and Back goes home', T, async () => {
     const page = await homeOf(ANN);
@@ -316,8 +342,12 @@ describe('library folders on a site', { skip: skip() }, () => {
       assert.ok(await owner.evaluate(`!!${q('[data-share-dot]')}`));
       assert.match(await owner.evaluate(`${q('[data-share-inherited]')}.innerText`), /Team[\s\S]*bob/i);
       assert.equal(await owner.evaluate(`${q('[data-share-inherited] a')}.href`), ctx.app + '/f/' + ids.team);
-      assert.doesNotMatch(await owner.evaluate(`${q(pop)}.innerText`), /Nobody else|Copy viewer invitation/);
-      await copyFrom(owner, 'Copy artifact address', ctx.app + route);
+      assert.doesNotMatch(await owner.evaluate(`${q(pop)}.innerText`), /Nobody else/);
+      // Restricted: no role picker, and Copy link copies the address, for people who already have access.
+      assert.deepEqual(await footer(owner, pop), { role: 'address', line: 'Only people with access can open this link' });
+      assert.equal(await owner.evaluate(`!!${q(`${pop} [data-share-role]`)}`), false, 'no role picker while restricted');
+      assert.equal(await owner.evaluate(`!!${q(`${pop} [data-share-settings-open]`)}`), true, 'the owner has the settings gear');
+      assert.equal(await copyLink(owner, pop), ctx.app + route);
     } finally {
       await owner.close();
     }
@@ -325,9 +355,14 @@ describe('library folders on a site', { skip: skip() }, () => {
     try {
       const reader = await panel(BOB);
       try {
-        assert.ok(!(await reader.evaluate(`!!${q('[data-share-link=editor], [data-share-member-remove]')}`)));
-        await copyFrom(reader, 'Copy viewer invitation', result.links.viewer.url);
-        await copyFrom(reader, 'Copy artifact address', ctx.app + route);
+        // A viewer passes on only the viewer invitation: no role picker (no editor link to pick), no Remove, and no
+        // settings gear; ⋯ copies the address.
+        assert.ok(await reader.waitFor(`${q(`${pop} [data-share-copy]`)}?.dataset.shareCopyRole === 'viewer'`, 10000), 'Copy link gives the viewer invitation');
+        assert.equal(await reader.evaluate(`!!${q(`${pop} [data-share-member-remove]`)}`), false, 'a viewer may remove people');
+        assert.equal(await reader.evaluate(`!!${q(`${pop} [data-share-settings-open]`)}`), false, 'a viewer has the settings gear');
+        assert.equal(await copyLink(reader, pop), result.links.viewer.url);
+        assert.equal(await copyFromMore(reader, pop, 'address'), ctx.app + route);
+        assert.equal(await reader.evaluate(`!!${q(`${pop} [data-share-role]`)}`), false, 'a role picker for a viewer, who has only the viewer invitation to pass on');
       } finally {
         await reader.close();
       }
@@ -381,16 +416,33 @@ describe('library folders on a site', { skip: skip() }, () => {
     const page = await homeOf(ANN, `/f/${ids.team}`, `${q(TITLE)}?.textContent === 'Team'`);
     try {
       await openShare(page);
+      // Restricted: no role picker, and Copy link copies the folder's address.
+      const folderAddress = ctx.app + '/f/' + ids.team;
+      assert.equal(await page.evaluate(`${q(`${SHARE} [data-share-access]`)}.dataset.shareAccess`), 'restricted');
+      assert.deepEqual(await footer(page, SHARE), { role: 'address', line: 'Only people with access can open this link' });
+      assert.equal(await page.evaluate(`!!${q(`${SHARE} [data-share-role]`)}`), false, 'no role picker while restricted');
+      assert.equal(await copyLink(page, SHARE), folderAddress);
       await clickOn(page, `${SHARE} button[aria-label="General access"]`);
       await clickText(page, '[data-share-menu] [role=menuitemradio]', 'Anyone with the link');
       assert.ok(await until(async () => (await folderShare(ids.team)).cloud.access === 'link', 10000), 'the site says link');
-      assert.ok(await page.waitFor(`!!${q(`${SHARE} [data-share-link=viewer]`)}`, 10000), 'the links show');
-      if (!(await folderShare(ids.team)).links.viewer?.on) await clickText(page, `${SHARE} [data-share-link=viewer] button`, 'Turn on');
+      // Anyone with the link: the role picker starts at Can view.
+      assert.ok(await page.waitFor(`${q(`${SHARE} [data-share-role]`)}?.dataset.shareRole === 'viewer'`, 10000), 'the role picker starts at Can view');
+      if (await page.evaluate(`!!${q(`${SHARE} [data-share-turn-on]`)}`)) await clickOn(page, `${SHARE} [data-share-turn-on]`);
       assert.ok(await until(async () => (await folderShare(ids.team)).links.viewer?.on === true, 10000), 'the viewer link is on');
       ctx.link = (await folderShare(ids.team)).links.viewer.url;
       assert.match(ctx.link, /\/s\//);
-      await copyFrom(page, 'Copy folder address', ctx.app + '/f/' + ids.team);
-      await copyFrom(page, 'Copy viewer invitation', ctx.link);
+      assert.ok(await page.waitFor(`${q(`${SHARE} [data-share-copy-line]`)}?.innerText.startsWith('People with this link can view')`, 10000), 'the line says who the link lets in');
+      assert.equal(await copyLink(page, SHARE), ctx.link);
+      assert.equal(await copyFromMore(page, SHARE, 'address'), folderAddress);
+      // Can edit: Copy link copies the editor invitation (turned on first when it is off).
+      await pickRole(page, SHARE, 'editor');
+      if (await page.evaluate(`!!${q(`${SHARE} [data-share-turn-on]`)}`)) await clickOn(page, `${SHARE} [data-share-turn-on]`);
+      assert.ok(await until(async () => (await folderShare(ids.team)).links.editor?.on === true, 10000), 'the editor link is on');
+      assert.ok(await page.waitFor(`${q(`${SHARE} [data-share-copy-line]`)}?.innerText.startsWith('People with this link can edit')`, 10000), 'the line says they can edit');
+      const editorLink = (await folderShare(ids.team)).links.editor.url;
+      assert.notEqual(editorLink, ctx.link);
+      assert.equal(await copyLink(page, SHARE), editorLink);
+      await pickRole(page, SHARE, 'viewer');
 
       // Cat, signed in, opens the link.
       await (await homeOf(CAT)).close();
@@ -406,10 +458,11 @@ describe('library folders on a site', { skip: skip() }, () => {
         await cat.close();
       }
 
-      // Ann turns the viewer link off in its menu.
-      await clickOn(page, `${SHARE} [data-share-link=viewer] button[aria-label^="More"]`);
-      await clickText(page, '[data-share-menu] [role=menuitem]', 'Turn off link');
+      // Ann turns the viewer link off in ⋯; Copy link becomes Turn on link.
+      await fromMore(page, SHARE, 'off');
       assert.ok(await until(async () => (await folderShare(ids.team)).links.viewer?.on === false, 10000), 'the link is off');
+      assert.ok(await page.waitFor(`!!${q(`${SHARE} [data-share-copy-button] [data-share-turn-on]`)}`, 10000), 'Turn on link shows');
+      assert.ok((await footer(page, SHARE)).line.startsWith('Off: nobody can join with it'), 'the line says the link is off');
       await page.press('Escape');
       assert.ok(await page.waitFor(`!${q(SHARE)}`, 5000));
       assert.deepEqual(page.problems, []);

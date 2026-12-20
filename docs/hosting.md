@@ -454,7 +454,8 @@ separately from direct grants and hides details of folders the caller cannot see
 folder address grants no access. A role invitation applies to the item it names, including every descendant
 when the invitation is for a folder.
 
-In **Share**, the owner can let editors ask the agent and can turn off downloads and exports for viewers.
+In **Share**, on the **Settings** page behind the gear in the panel's title row, the owner can let editors ask the
+agent (**Editors can ask …**) and can turn off downloads and exports for viewers (**Viewers can download and export**).
 Open tabs pick up changes, including after reconnecting. Commenters can still export and comment. Only owners
 and editors can delete comments in the eight dedicated editors. On a Page, commenters can manage threads they
 started and remove their own messages. A viewer gets no access to Page discussions.

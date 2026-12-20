@@ -205,10 +205,10 @@ function pdfPagePicture(file) {
 
 async function shellExport(page, label) {
   await clickOn(page, buttonNamed('Share'));
-  // The cards start closed: this network's is opened by its row, and then shows its role links.
+  // The cards start closed: this network's is opened by its row, and then shows its role picker and Copy link.
   assert.ok(await page.waitFor("document.querySelector('[data-share-card-toggle=local]')"), 'global Share panel has this network’s card');
   await clickOn(page, "document.querySelector('[data-share-card-toggle=local]')");
-  assert.ok(await page.waitFor("document.querySelector('[data-share-link=viewer]')"), 'global Share panel has role links');
+  assert.ok(await page.waitFor("document.querySelector('[data-share-card=local] [data-share-role=viewer]') && document.querySelector('[data-share-card=local] [data-share-copy-button] button')"), 'global Share panel has the role picker and Copy link');
   await clickOn(page, buttonNamed('Export'));
   const row = `document.querySelector('[data-export-row="' + ${JSON.stringify(label)} + '"]:not(:disabled)')`;
   assert.ok(await page.waitFor(row), label);
@@ -1057,7 +1057,12 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         assert.ok(await shell.waitFor("window === top && location.hash === '#page=first'"));
         await shell.cdp('Browser.grantPermissions', { origin: new URL(url).origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
         await clickOn(shell, buttonNamed('Share'));
-        await clickOn(shell, buttonNamed('Copy artifact address'));
+        // The type server's own Shell with no share route: only this computer, and one Copy link, of the address.
+        const copyLink = `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Copy link')`;
+        assert.ok(await shell.waitFor(copyLink), 'Copy link');
+        assert.ok(await shell.evaluate(`document.querySelector('[role="dialog"]').innerText.includes('Only this computer')`));
+        assert.equal(await shell.evaluate("Boolean(document.querySelector('[data-share-role]'))"), false, 'no role picker');
+        await clickOn(shell, copyLink, 'Copy link');
         assert.ok(await shell.waitFor(buttonNamed('Copied')));
         const link = await shell.evaluate('navigator.clipboard.readText()');
         assert.equal(link, url + '#page=first');
@@ -1160,8 +1165,9 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
     });
 
     // #196: a screen playing in Prototype view is the place: the address keeps it, and an invitation (copied, or as the QR
-    // code on this network's card) carries it. Stopping goes back to the page. The share answer says the computer is on
-    // a network (192.0.2.10, an address for examples) without anything listening there.
+    // code in this network's card's ⋯) carries it, for the role picked beside general access. Stopping goes back to the
+    // page. The share answer says the computer is on a network (192.0.2.10, an address for examples) without anything
+    // listening there.
     it('a playing screen stays in the address, and the invitation and its QR code carry it', T, async () => {
       const { root } = await ctx.openNew('design-play-invite', (_ctx, root) => phoneCanvas(root));
       const onNetwork = `(() => {
@@ -1170,6 +1176,8 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
           view.lan = true;
           view.addresses = ['192.0.2.10'];
           for (const [role, link] of Object.entries(view.links ?? {})) Object.assign(link, { on: true, url: link.url ?? 'http://192.0.2.10:7000/s/' + role + '-token' });
+          // The links as the panel has them, for the test to compare with what it copies.
+          window.networkLinks = Object.fromEntries(Object.entries(view.links ?? {}).map(([role, link]) => [role, link.url]));
         };
         window.fetch = async (input, init) => {
           const response = await fetched(input, init);
@@ -1187,15 +1195,34 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
         await clickOn(page, buttonNamed('Share'));
         assert.ok(await page.waitFor("document.querySelector('[data-share-card-toggle=local]')"));
         await clickOn(page, "document.querySelector('[data-share-card-toggle=local]')");
-        assert.ok(await page.waitFor("document.querySelector('[data-share-qr-toggle=viewer]')"), 'a QR code is offered on this network');
-        const url = await page.evaluate("document.querySelector('[data-share-link=viewer]').title");
-        assert.match(url, /^http:\/\/[^/]+\/s\//);
-        const invitation = url + '#play-phone';
+        const card = "document.querySelector('[data-share-card=local]')";
+        const items = "[...document.querySelectorAll('[data-share-menu] [data-share-item]')].map(e => e.dataset.shareItem)";
+        const pick = async key => {
+          await clickOn(page, `document.querySelector('[data-share-menu] [data-share-item=${key}]')`, key);
+          assert.ok(await page.waitFor("!document.querySelector('[data-share-menu]')"), `the menu stays after ${key}`);
+        };
+        // The role picker: Can view picked; Copy link copies the viewer invitation, with the screen.
+        assert.ok(await page.waitFor(`${card}?.querySelector('[data-share-role]')?.dataset.shareRole === 'viewer'`), 'the role picker starts at Can view');
+        const links = await page.evaluate('window.networkLinks');
+        assert.match(links.viewer, /^http:\/\/[^/]+\/s\//);
+        const invitation = links.viewer + '#play-phone';
         await page.evaluate(`navigator.clipboard.writeText = async value => { window.copiedAddress = value }`);
-        await clickOn(page, "document.querySelector('[data-share-link=viewer] button')");
+        await clickOn(page, `${card}.querySelector('[data-share-copy-button] button')`, 'Copy link');
         assert.ok(await page.waitFor(`window.copiedAddress === ${JSON.stringify(invitation)}`, 5000), 'the invitation opens the screen');
-        await clickOn(page, "document.querySelector('[data-share-qr-toggle=viewer]')");
+        // On this network, Copy link's ⋯ shows a QR code of the same invitation.
+        await clickOn(page, `${card}.querySelector('[data-share-copy-more]')`, 'More');
+        assert.ok(await page.waitFor(`${items}.includes('qr')`), 'a QR code is offered on this network');
+        await pick('qr');
         assert.ok(await page.waitFor(`document.querySelector('[data-share-qr=viewer] svg')?.dataset.shareQrCode === ${JSON.stringify(invitation)}`), 'the QR code is the same invitation');
+        // Can comment picked: Copy link and the QR code both give the commenter invitation, with the screen.
+        await clickOn(page, `${card}.querySelector('[data-share-role]')`, 'the role picker');
+        assert.ok(await page.waitFor(`${items}.join() === 'viewer,commenter,editor'`), 'the role picker lists the roles');
+        await pick('commenter');
+        const commenter = links.commenter + '#play-phone';
+        assert.notEqual(links.commenter, links.viewer);
+        assert.ok(await page.waitFor(`document.querySelector('[data-share-qr=commenter] svg')?.dataset.shareQrCode === ${JSON.stringify(commenter)} && !document.querySelector('[data-share-qr=viewer]')`), 'the QR code follows the role');
+        await clickOn(page, `${card}.querySelector('[data-share-copy-button] button')`, 'Copy link');
+        assert.ok(await page.waitFor(`window.copiedAddress === ${JSON.stringify(commenter)}`, 5000), 'the commenter invitation opens the screen');
         await page.press('Escape');
         await page.evaluateAll(`${playing}?.click()`);
         assert.ok(await page.waitFor("location.hash === '#page=flows'"), 'stopping goes back to the page');
@@ -1231,13 +1258,18 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
             const pageAddress = await page.evaluate("location.origin + location.pathname + '#page=review'");
             const invitation = new URL(new URL(links[role].url).pathname + '#page=review', pageAddress).href;
             assert.notEqual(pageAddress, invitation);
-            await clickOn(page, buttonNamed('Copy artifact address'));
+            // The address is in Copy link's ⋯, the one thing there: a guest does not turn links off or reset them.
+            await clickOn(page, "document.querySelector('[data-share-copy-more]')", 'More');
+            const items = "[...document.querySelectorAll('[data-share-menu] [data-share-item]')].map(e => e.dataset.shareItem)";
+            assert.ok(await page.waitFor(`${items}.length`), 'the ⋯ menu');
+            assert.deepEqual(await page.evaluate(items), ['address']);
+            await clickOn(page, "document.querySelector('[data-share-menu] [data-share-item=address]')", 'Copy artifact address');
             assert.ok(await page.waitFor(`window.copiedAddress === ${JSON.stringify(pageAddress)}`, 5000), 'the artifact address keeps the selected page');
-            const otherRole = role === 'viewer' ? 'commenter' : 'viewer';
-            assert.equal(await page.evaluate(`Boolean(${buttonNamed(`Copy ${otherRole} invitation`)})`), false);
-            await clickOn(page, buttonNamed(`Copy ${role} invitation`));
+            // A guest passes on their own role's invitation: no role picker, and Copy link copies it.
+            assert.equal(await page.evaluate("Boolean(document.querySelector('[data-share-role]'))"), false);
+            assert.equal(await page.evaluate("document.querySelector('[data-share-copy]')?.dataset.shareCopyRole"), role);
+            await clickOn(page, "document.querySelector('[data-share-copy-button] button')", 'Copy link');
             assert.ok(await page.waitFor(`window.copiedAddress === ${JSON.stringify(invitation)}`, 5000), 'the invitation keeps the role and selected page');
-            assert.equal(await page.evaluate("Boolean(document.querySelector('[data-share-link=viewer]'))"), false);
             assert.equal(await page.evaluate(`Boolean(${buttonNamed('Export')})`), false);
             await page.press('Escape');
             if (role === 'commenter') await postShellComment(page, root);

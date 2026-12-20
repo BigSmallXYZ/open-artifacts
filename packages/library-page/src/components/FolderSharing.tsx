@@ -647,14 +647,10 @@ function SiteCard({
           </div>
         }
       >
-        {invite && (
-          <SettingsButton variant="primary" data-testid="folder-share-viewer-invite" disabled={busy !== null} onClick={() => void copyUrl(invite)}>
-            {t('fs.copyViewer')}
-          </SettingsButton>
-        )}
-        <SettingsButton data-testid="folder-share-copy" onClick={() => void copyUrl(share.url)}>
+        {/* One Copy link: the viewer invitation while anyone with the link may open it, else the address. */}
+        <SettingsButton variant="primary" data-testid="folder-share-copy" data-copies={invite ? 'invite' : 'address'} onClick={() => void copyUrl(invite ?? share.url)}>
           <Icon d={ICON.link} size={14} />
-          {t(isLive ? 'fs.copyAddress' : 'fs.copy')}
+          {t('fs.copy')}
         </SettingsButton>
         <a className="oa-set-btn" href={share.url} target="_blank" rel="noopener noreferrer" data-testid="folder-share-open">
           <Icon d={ICON.external} size={12} />

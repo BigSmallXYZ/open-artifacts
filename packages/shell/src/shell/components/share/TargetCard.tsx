@@ -7,8 +7,9 @@
  * 2. not shared yet: signing in (a second approval for live where the site keeps them elsewhere), or, once this
  *    computer can share there, the confirmation itself (opening the card goes straight to it; after Cancel, one
  *    sentence and Share… bring it back), and one line for what is locked (a paid feature, coming soon);
- * 3. shared: people with access, general access and the links (changed here, read-only, or managed on the site), and
- *    a notice when the site keeps a live share read-only (`locked`);
+ * 3. shared: people with access, general access with the role picker, and one Copy link for the picked role (the link
+ *    changed here, read-only, or managed on the site; turning it off and resetting it in its ⋯), and a notice when the
+ *    site keeps a live share read-only (`locked`);
  * 4. the content (a snapshot's revision, a live share's sync and the earlier link that leads to it);
  * 5. the footer (Stop sharing, the accounts, Sign out).
  */
@@ -16,7 +17,9 @@
 import { SiteIcon } from '@openartifactsai/library-page';
 import { viewerInvite, type GeneralAccess, type ShareRole, type ShareSiteView, type SitePeopleKind, type SyncMode, type WebShareEnded } from '@openartifactsai/protocol';
 import { ChevronDown, ChevronRight, Globe, LoaderCircle, Lock, Network, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
 import { Button, cn } from '@openartifactsai/ui';
+import { RolePick } from '../../../components/CloudShare.tsx';
 import { accessRequest, peopleKindsOf } from '../../../lib/cloud.ts';
 import { locale, t } from '../../../lib/i18n.ts';
 import { hostLabel } from '../../../lib/publish.ts';
@@ -35,9 +38,11 @@ import {
   signInNeed,
   siteName,
   syncOptions,
+  type LinkLine,
   type LockedPart,
   type SyncOption,
 } from '../../../lib/share-targets.ts';
+import { copyPlan, viewChoices, type RoleChoice } from '../../../lib/share-link.ts';
 import { typeNameOf } from '../../../lib/usage.ts';
 import { endedText } from '../../../lib/web-share.ts';
 import { shellLink } from '../../actions.ts';
@@ -63,7 +68,7 @@ import { useBoot, useShell } from '../../store.ts';
 import { AccessBlock, NetworkAccess, SiteAccess } from './blocks/Access.tsx';
 import { LiveContent, SnapshotContent } from './blocks/Content.tsx';
 import { CardFooter } from './blocks/Footer.tsx';
-import { LinkLineRow, LinkRow, LinksBlock } from './blocks/Links.tsx';
+import { LinkCopy } from './blocks/Links.tsx';
 import { PeopleBlock, type ShareChange } from './blocks/People.tsx';
 import { ConvertConfirmBox, ShareConfirmBox } from './Confirm.tsx';
 import { Circle, CopyButton, OutLink, PILL, ROW, said } from './parts.tsx';
@@ -184,26 +189,45 @@ function siteKinds(card: ShareSiteView, sync: SyncMode | null): SitePeopleKind[]
   return caps ? peopleKindsOf(caps.people ?? []) : peopleKindsOf(undefined);
 }
 
-/** A shared card's people, general access and links, for the way it shares. */
+/** The roles of a site card's links, for its role picker: what the site offers, and what this panel changes. */
+function siteChoices(lines: LinkLine[], editable: boolean): RoleChoice[] {
+  return lines.map((line) => ({
+    role: line.role,
+    usable: line.usable,
+    on: line.on,
+    url: line.url,
+    manage: editable && line.toggle,
+    reason: line.reason,
+    upgradeUrl: line.upgradeUrl,
+  }));
+}
+
+/** A shared card's people, general access with the role picker, and its one Copy link, for the way it shares. */
 function SharingBlocks({ card, sync }: { card: ShareSiteView; sync: SyncMode | null }) {
   const site = card.site.id;
   const blocks = blocksOf(card, sync);
+  const [picked, setPicked] = useState<ShareRole | null>(null);
   const change: ShareChange = (request) => changeSharing(site, request);
   const editable = editableView(card);
   if (isLocal(card)) {
     if (card.refusal) return <LocalCannot />;
     if (!editable) return <div className="py-2 text-xs text-fg-muted">{t('loading')}</div>;
+    // The links work on this network once it is open: copying one opens it.
+    const plan = copyPlan({ access: 'link', address: shellLink(), choices: viewChoices(editable), picked });
     return (
       <>
         <PeopleBlock view={editable} change={change} />
         <AccessBlock>
-          <NetworkAccess view={editable} change={change} />
+          <NetworkAccess view={editable} change={change} aside={<RolePick plan={plan} onPick={setPicked} />} />
         </AccessBlock>
-        <LinksBlock>
-          {(['editor', 'commenter', 'viewer'] as const).map((role) => (
-            <LinkRow key={role} role={role} view={editable} change={change} copy={(r, url) => void copyNetworkLink(r, url, !editable.lan)} qr />
-          ))}
-        </LinksBlock>
+        <LinkCopy
+          plan={plan}
+          which={plan.role ?? 'page'}
+          copy={(which, url) => void copyNetworkLink(which, url, !editable.lan)}
+          send={change}
+          network={editable}
+          label={editable.lan ? undefined : t('openNetworkCopy')}
+        />
       </>
     );
   }
@@ -215,24 +239,31 @@ function SharingBlocks({ card, sync }: { card: ShareSiteView; sync: SyncMode | n
   const signedIn = signedInOnly(card, sync);
   const name = siteName(card.site);
   const copy = (which: string, url: string): void => void copySiteLink(which, url);
+  const address = card.live?.view_url ?? card.target.url ?? null;
+  const plan = copyPlan({ access: shown, address, choices: siteChoices(lines, !!editable), picked });
   return (
     <>
       {blocks.people && editable ? <PeopleBlock view={editable} change={change} roles={offeredRoles} kinds={siteKinds(card, sync)} /> : null}
       {blocks.access && choices.length ? (
         <AccessBlock direct={!!editable?.cloud?.inherited?.length}>
-          <SiteAccess current={shown} choices={choices} signedIn={signedIn} onPick={blocks.editable ? (access: GeneralAccess) => void change(accessRequest(access)) : undefined} />
+          <SiteAccess
+            current={shown}
+            choices={choices}
+            signedIn={signedIn}
+            onPick={blocks.editable ? (access: GeneralAccess) => void change(accessRequest(access)) : undefined}
+            aside={<RolePick plan={plan} onPick={setPicked} upgrade={openExternal} />}
+          />
         </AccessBlock>
       ) : null}
-      {blocks.access && shown !== 'restricted' ? (
-        <LinksBlock note={signedIn ? t('linksSignIn', { site: name }) : undefined}>
-          {lines.map((line) =>
-            line.toggle && editable ? (
-              <LinkRow key={line.role} role={line.role} view={editable} change={change} copy={(role, url) => copy(`${site}:${role}`, url)} />
-            ) : (
-              <LinkLineRow key={line.role} line={line} which={`${site}:${line.role}`} copy={copy} />
-            ),
-          )}
-        </LinksBlock>
+      {plan.url || plan.turnOn ? (
+        <LinkCopy
+          plan={plan}
+          which={`${site}:${plan.role ?? 'url'}`}
+          copy={copy}
+          send={editable ? change : undefined}
+          address={address ? { label: t('copyArtifactAddress'), url: address, which: `${site}:url` } : undefined}
+          note={signedIn && plan.role ? t('linksSignIn', { site: name }) : undefined}
+        />
       ) : null}
       {blocks.reconnect ? (
         <div data-share-reconnect={site} className="mt-3 flex items-center gap-2 text-xs text-fg-muted">
@@ -471,9 +502,9 @@ export function TargetCard({ card, enabled, ended }: { card: ShareSiteView; enab
             </span>
           </span>
         </button>
-        {invite && (
-          <CopyButton primary which={`${site}:viewer`} url={invite} label={t('copyViewerInvite')} onCopy={() => void copySiteLink(`${site}:viewer`, invite)} />
-        )}
+        {invite && !open ? (
+          <CopyButton primary which={`${site}:viewer`} url={invite} onCopy={() => void copySiteLink(`${site}:viewer`, invite)} />
+        ) : null}
         {!open && canBegin ? (
           <Button size="lg" variant="soft" className={PILL} data-share-begin={site} disabled={!!busy} onClick={begin}>
             {t('share')}

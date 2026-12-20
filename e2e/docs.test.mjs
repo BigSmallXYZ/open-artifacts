@@ -461,16 +461,31 @@ describe(TYPE, { skip: skip() }, () => {
       await owner.evaluate("Object.defineProperty(navigator.clipboard, 'writeText', {configurable:true,value:async text=>{window.invite=text}})");
       const guest = await browser.load('about:blank');
       await guest.cdp('Network.setExtraHTTPHeaders', { headers: { 'x-test-guest': '1' } });
+      const picker = "document.querySelector('[data-share-role]')";
+      const copy = "document.querySelector('[data-share-copy-button] button')";
       for (const role of ['commenter', 'viewer', 'editor']) {
-        const link = `document.querySelector('[data-share-link=${role}]')`;
-        assert.ok(await owner.waitFor(link));
-        if (!(await owner.evaluate(link + '.title'))) {
-          await owner.evaluate(link + ".querySelector('button').click()");
-          assert.ok(await owner.waitFor(link + '.title'));
+        // The role picked beside general access, with the mouse (the owner's tab in front, as the guest's tab came
+        // after it); Copy link then copies that role's invitation.
+        await owner.cdp('Page.bringToFront');
+        assert.ok(await owner.waitFor(picker));
+        if ((await owner.evaluate(picker + '.dataset.shareRole')) !== role) {
+          await clickOn(owner, picker, 'the role picker');
+          await clickOn(owner, `document.querySelector('[data-share-menu] [data-share-item=${role}]')`, role);
+          assert.ok(await owner.waitFor(`${picker}?.dataset.shareRole === '${role}' && document.querySelector('[data-share-copy]').dataset.shareCopyRole === '${role}'`));
         }
-        await owner.evaluate(link + ".querySelector('button').click()");
-        assert.ok(await owner.waitFor(`window.invite?.startsWith(${link}.title) && document.querySelector('[data-share-security]')`));
-        const invite = new URL(await owner.evaluate('window.invite'));
+        // A link that is off is turned on first.
+        if (await owner.evaluate("Boolean(document.querySelector('[data-share-turn-on]'))")) {
+          await clickOn(owner, "document.querySelector('[data-share-turn-on]')", 'Turn on link');
+          assert.ok(await owner.waitFor("!document.querySelector('[data-share-turn-on]')"));
+        }
+        await owner.evaluate("window.invite = ''");
+        await clickOn(owner, copy, 'Copy link');
+        // The first copy opens the network too.
+        assert.ok(await owner.waitFor("window.invite && document.querySelector('[data-share-security]')"));
+        const { links } = await owner.evaluate("fetch('_api/frame/share').then(r => r.json())");
+        const copied = await owner.evaluate('window.invite');
+        assert.ok(copied.startsWith(links[role].url), `the ${role} invitation: ${copied}`);
+        const invite = new URL(copied);
         invite.host = new URL(url).host;
         assert.equal(invite.hash, '#' + tab.id);
         if (role === 'viewer') {
@@ -478,6 +493,7 @@ describe(TYPE, { skip: skip() }, () => {
           invite.searchParams.set('tab', tab.id);
           invite.searchParams.set('comment', threadId);
         }
+        await guest.cdp('Page.bringToFront');
         await guest.cdp('Page.navigate', { url: invite.href });
         assert.ok(await guest.waitFor("document.querySelector('input[name=name]')"));
         await guest.evaluate("document.querySelector('[name=name]').value = 'Guest'; document.querySelector('form').requestSubmit()");

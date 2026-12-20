@@ -26,12 +26,20 @@ same daemon routes, so what you set in one shows in the other.
 - **Copy artifact address** in the title menu or Export gives the current location, including the slide or heading
   when available. On a site, send the address (`/a/<id>`) to someone who already has access. A public artifact opens
   at that address for everyone. Copying an address leaves network sharing alone.
-- To invite someone new, open **Share**. With **Anyone with the link**, **Copy viewer invitation** copies this
-  artifact's active viewer link (`/s/…`). On your computer the same action is available on the live site
-  card, open or closed. A site may require sign-in. To give comment or edit access, choose that
-  role's link explicitly. If the viewer link is off, the shortcut disappears. On this network, **Share on LAN and
-  copy** explicitly starts sharing when the network is off. Once it is on, each link has a QR code button: a phone
-  on the same network scans it and opens the same invitation, place included (the slide, page or screen in view).
+- To invite someone new, open **Share**. Under **General access** there is one **Copy link**, with a line beside it
+  that says who the link lets in (for example "People with this link can view"). With **Anyone with the link**, the
+  role picker at the end of the General access row (**Can view ▾**; also **Can comment** and **Can edit**) chooses the
+  role, and **Copy link** copies that role's invitation (`/s/…`). **Can view** is picked first. A role the site does
+  not offer is greyed in the picker, with why (a paid one opens **Upgrade**). With **Public**, **Can view** copies the
+  address, which anyone can open. With **Restricted** there is no picker, and **Copy link** copies the address. A
+  site may require sign-in; the line then says so. While the picked role's link is off, the button reads **Turn on
+  link**. The **⋯** beside it has **Turn off link** and **Reset link** (it asks first), and on a site **Copy artifact
+  address** for people who already have access. On your computer, a live site's card shows **Copy link** (its viewer
+  invitation) on its row while the card is closed.
+- This network's card has the same role picker and **Copy link**. While sharing on the network is off, the button reads
+  **Share on LAN and copy**: copying is what starts sharing. Once it is on, the ⋯ also has **Show QR code** (a phone on
+  the same network scans it and opens the same invitation, place included: the slide, page or screen in view) and, on
+  a tailnet, **Copy Tailscale link**.
 - Access from a folder is listed separately. Restricting this artifact or removing a direct grant leaves folder
   access in place. A folder invitation covers the whole folder, including subfolders. Other collaborators see
   the details and links they may use, without controls to change them.
@@ -63,8 +71,9 @@ Open Artifacts icon for the official site. Other sites can supply their own icon
    viewers may copy it; for live: that the site keeps the original, and when only people signed in can open its links),
    with the site's terms and privacy policy. When the site cannot take it (too large, a type it does not show yet, out of
    quota) it says why and offers no Share button.
-4. **Shared.** The people, the general access and the links the site has for that way, the link with Copy and Open,
-   and for a snapshot **Update now**, **Automatic updates** and **Allow copies**; then **Stop sharing** (it asks first).
+4. **Shared.** The people, the general access with the role picker and one **Copy link** for the roles the site has
+   for that way ([above](#sending-an-address-or-an-invitation)), the link with **Open**, and for a snapshot **Update
+   now**, **Automatic updates** and **Allow copies**; then **Stop sharing** (it asks first).
    The account row names who is signed in (for each way, when they differ), with Sign out and **Manage all shares**.
 
 This network's card, for a type that cannot be shared on the network yet, stays one row that says so ("Can't be shared
@@ -255,7 +264,8 @@ artifact on each site that is on, in the fixed order, with the way, the link, th
 share becomes local only again.
 
 For a first live share with `--access link`, only the requested role is enabled (viewer by default).
-Existing links keep their settings. To withdraw a link already sent, turn it off or reset it in **Share**.
+Existing links keep their settings. To withdraw a link already sent, pick its role in **Share** and choose **Turn off
+link** or **Reset link** in the ⋯ beside **Copy link**.
 If the command cannot confirm the requested invitation, check the site's sharing settings before sending anything.
 
 `share <id> --status --site <site>` reports the live address and role switches separately. It offers only a

@@ -12,7 +12,7 @@ import { crashes, findChrome, launch } from './lib/browser.mjs';
 import { cli } from './lib/cli.mjs';
 import { browserOff, install, removeTmp, skipFor, tmpDir, typePath } from './lib/target.mjs';
 import { png, until } from './lib/http.mjs';
-import { checkCanvasPinch, checkFoldCard, safariPinch } from './lib/editor.mjs';
+import { checkCanvasPinch, checkFoldCard, clickOn, safariPinch } from './lib/editor.mjs';
 import { assertCardPicture, assertClearStart, assertMarkInHeader, drawnAt, pressLandsOn } from './lib/annotate-drawing.mjs';
 import { walkAnnotateKeys } from './lib/annotate-keys.mjs';
 
@@ -1156,14 +1156,27 @@ describe('slides', { skip: skipFor('slides') }, () => {
       owner = await browser.load(opened.url + '#slide-~plan', { ready: "document.querySelector('[data-comments-button]')" });
       await owner.evaluate(`Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.copied = text } })`);
       await owner.evaluate(`document.querySelector('header button[aria-label="Share"]').click()`);
-      const invite = "document.querySelector('[data-share-link=commenter] button')";
-      assert.ok(await owner.waitFor(invite, 4000));
+      // Can comment, picked beside general access with the mouse; its Copy link opens the network as it copies.
+      const picker = "document.querySelector('[data-share-role]')";
+      const pickRole = async role => {
+        await clickOn(owner, picker, 'the role picker');
+        await clickOn(owner, `document.querySelector('[data-share-menu] [data-share-item=${role}]')`, role);
+        assert.ok(await owner.waitFor(`${picker}?.dataset.shareRole === '${role}'`, 4000), `${role} picked`);
+      };
+      assert.ok(await owner.waitFor(picker, 4000));
+      await pickRole('commenter');
+      const invite = "document.querySelector('[data-share-copy-button] button')";
       assert.equal(await owner.evaluate(invite + '.textContent.trim()'), 'Share on LAN and copy');
       await owner.evaluate(invite + '.click()');
       assert.ok(await owner.waitFor("window.copied?.includes('/s/') && document.querySelector('[data-share-security]')", 5000));
       const join = new URL(await owner.evaluate('window.copied'));
       assert.equal(join.hash, '#slide-~plan');
-      const viewerUrl = await owner.evaluate("document.querySelector('[data-share-link=viewer]').title");
+      // The viewer's invitation, for later: Can view, and Copy link.
+      await pickRole('viewer');
+      await owner.evaluate("window.copied = ''; " + invite + '.click()');
+      assert.ok(await owner.waitFor("window.copied?.includes('/s/')", 5000));
+      const viewerUrl = await owner.evaluate('window.copied');
+      assert.notEqual(new URL(viewerUrl).pathname, join.pathname, 'the viewer link is not the commenter link');
       // The test listener has no LAN interface. Deliver the copied invitation to its loopback address.
       join.host = new URL(opened.url).host;
       guest = await browser.load('about:blank');
@@ -1198,15 +1211,22 @@ describe('slides', { skip: skipFor('slides') }, () => {
       assert.equal(JSON.parse(thread.anchor).slide, 'plan');
       await guest.evaluate(`Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.copied = text } })`);
       await guest.evaluate(`document.querySelector('header button[aria-label="Share"]').click()`);
-      const copyAddress = `[...document.querySelectorAll('[role="dialog"] button')].find(el => el.textContent.trim() === 'Copy artifact address')`;
+      // The address is in Copy link's ⋯.
+      await clickOn(guest, `document.querySelector('[role="dialog"] [data-share-copy-more]')`, 'More');
+      const copyAddress = "document.querySelector('[data-share-menu] [data-share-item=address]')";
       assert.ok(await guest.waitFor(copyAddress));
-      await guest.evaluate(copyAddress + '.click()');
+      assert.match(await guest.evaluate(copyAddress + '.textContent'), /^Copy artifact address/);
+      await clickOn(guest, copyAddress, 'Copy artifact address');
       assert.ok(await guest.waitFor('window.copied'));
       assert.equal(new URL(await guest.evaluate('window.copied')).pathname, await guest.evaluate('location.pathname'));
       assert.ok(!await guest.evaluate("window.copied.includes('/s/')"));
       await guest.evaluate("window.copied = ''");
       assert.equal(await guest.evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Export')`), false);
-      const copy = `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === 'Copy commenter invitation')`;
+      // Copy link: the guest's own invitation, as a commenter (no role picker).
+      assert.equal(await guest.evaluate("Boolean(document.querySelector('[data-share-role]'))"), false);
+      assert.equal(await guest.evaluate("document.querySelector('[data-share-copy]')?.dataset.shareCopyRole"), 'commenter');
+      const copy = `document.querySelector('[role="dialog"] [data-share-copy-button] button')`;
+      assert.equal(await guest.evaluate(copy + '.textContent.trim()'), 'Copy link');
       await guest.evaluate(copy + '.click()');
       assert.ok(await guest.waitFor(`window.copied === ${JSON.stringify(join.href)}`));
       assert.equal(await guest.evaluate("window.__OPEN_ARTIFACTS_BOOT__.typeServer.role"), 'commenter');

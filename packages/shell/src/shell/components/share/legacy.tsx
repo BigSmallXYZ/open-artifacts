@@ -4,7 +4,7 @@
  * A type server's own Shell (no daemon) shows this network's sharing only, through its `sharePath`.
  */
 
-import type { ShareView, WebShareAccountView, WebShareFacts, WebShareProgress, WebShareStatusView } from '@openartifactsai/protocol';
+import type { ShareRole, ShareView, WebShareAccountView, WebShareFacts, WebShareProgress, WebShareStatusView } from '@openartifactsai/protocol';
 import { Check, ChevronDown, ChevronRight, Cloud, CloudOff, ExternalLink, Globe, LoaderCircle, Lock, TriangleAlert } from 'lucide-react';
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button, IconButton, SelectInput, SwitchInput, TextInput, cn } from '@openartifactsai/ui';
@@ -28,12 +28,15 @@ import {
 } from '../../../lib/publish.ts';
 import { networkStatus, shareLayout } from '../../../lib/share-layout.ts';
 import { typeNameOf } from '../../../lib/usage.ts';
+import { copyPlan, viewChoices } from '../../../lib/share-link.ts';
+import { RolePick } from '../../../components/CloudShare.tsx';
 import { autoNote, endedText, factsLine, isRunning, leftOutLines, manageUrl, progressShare, progressText, refusalText, webShareStage } from '../../../lib/web-share.ts';
 import {
   cancelWebShareSignIn,
   closeConnect,
   closeWebShareConfirm,
   connectSite,
+  copyShareLink,
   openConnect,
   openWebShareConfirm,
   publishTo,
@@ -50,11 +53,10 @@ import {
   updateWebShare,
 } from '../../actions.ts';
 import { openExternal } from '../../bridge.ts';
-import { ROLES } from '../../model.ts';
 import { useBoot, useShell } from '../../store.ts';
 import { AccessBlock, NetworkAccess } from './blocks/Access.tsx';
 import { PublishedData } from './blocks/Content.tsx';
-import { LinkRow, LinksBlock } from './blocks/Links.tsx';
+import { LinkCopy } from './blocks/Links.tsx';
 import { PeopleBlock, OwnerRow } from './blocks/People.tsx';
 import { Circle, CopyButton, Label, LayersContext, PILL, ROW, openTab, said } from './parts.tsx';
 
@@ -829,9 +831,10 @@ function NetworkDisclosure({ view, children }: { view: ShareView | null; childre
   );
 }
 
-/** Sharing on this computer's network: the owner, who joined, general access and the role links (or why it cannot). */
+/** Sharing on this computer's network: the owner, who joined, general access with the role picker and one Copy link (or why it cannot). */
 export function LanSharing({ view, unsupported }: { view: ShareView | null; unsupported: boolean }) {
   const boot = useBoot();
+  const [picked, setPicked] = useState<ShareRole | null>(null);
   if (!view) {
     return (
       <>
@@ -857,17 +860,21 @@ export function LanSharing({ view, unsupported }: { view: ShareView | null; unsu
     );
   }
   const change = (request: Parameters<typeof refreshShare>[0]): Promise<boolean> => refreshShare(request);
+  const plan = copyPlan({ access: 'link', address: shellLink(), choices: viewChoices(view), picked });
   return (
     <>
       <PeopleBlock view={view} change={change} />
       <AccessBlock>
-        <NetworkAccess view={view} change={change} />
+        <NetworkAccess view={view} change={change} aside={<RolePick plan={plan} onPick={setPicked} />} />
       </AccessBlock>
-      <LinksBlock>
-        {ROLES.map((role) => (
-          <LinkRow key={role} role={role} view={view} change={change} qr />
-        ))}
-      </LinksBlock>
+      <LinkCopy
+        plan={plan}
+        which={plan.role ?? 'page'}
+        copy={(which, url) => void copyShareLink(which, url, !view.lan)}
+        send={change}
+        network={view}
+        label={view.lan ? undefined : t('openNetworkCopy')}
+      />
       {view.lan ? (
         <p data-share-security="" className="mb-0 mt-1.5 text-xs text-fg-muted">
           {t('plainHttp')}

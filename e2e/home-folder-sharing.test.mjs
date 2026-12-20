@@ -19,6 +19,8 @@
 //  (f) A folder from a project, from the filter menu: it takes the project's artifacts, follows the project, and an
 //      artifact made in the project later is suggested on its page; Add files it.
 //  (g) Shared live: the confirmation's Live, then the card shared live; the Link host has the folder and its subfolder.
+//      The card's one Copy link copies the folder's viewer invitation while anyone with the link may open it, and its
+//      address once access is restricted.
 //  (h) In Chinese: the sharing dialog of a shared folder.
 //  (i) Stop sharing, both ways: the site's folder ends, and the card offers Share again.
 //
@@ -488,13 +490,26 @@ describe('sharing library folders from the library page', { skip: skip() }, () =
       assert.ok(await until(() => member()?.role === 'commenter', 10000), 'invitation role');
       await pick('member-role', 'editor');
       assert.ok(await until(() => member()?.role === 'editor', 10000), 'changed role');
-      const invite = `${CARD} [data-testid=folder-share-viewer-invite]`;
-      assert.ok(await page.waitFor(`${q(invite)} && !${q(invite)}.disabled`, 10000));
-      await page.evaluate(`navigator.clipboard.writeText = async value => { window.copied = value; }`);
-      await clickOn(page, invite);
-      assert.ok(await page.waitFor('!!window.copied', 5000));
+      // One Copy link: the viewer invitation while anyone with the link may open the folder, else its address.
+      const copy = `${CARD} [data-testid=folder-share-copy]`;
+      const copied = async () => {
+        assert.ok(await page.waitFor(`${q(copy)} && !${q(copy)}.disabled`, 10000));
+        await page.evaluate(`window.copied = null; navigator.clipboard.writeText = async value => { window.copied = value; }`);
+        await clickOn(page, copy);
+        assert.ok(await page.waitFor('!!window.copied', 5000));
+        return page.evaluate('window.copied');
+      };
+      assert.equal(ctx.host.sharing.get(put.id).access, 'link');
+      assert.ok(await page.waitFor(`${q(copy)}?.dataset.copies === 'invite'`, 10000), 'anyone with the link: Copy link gives the invitation');
       const token = ctx.host.sharing.get(put.id).links.viewer.token;
-      assert.ok((await page.evaluate('window.copied')) === ctx.host.url + '/s/' + token, 'the folder’s viewer invitation');
+      assert.ok((await copied()) === ctx.host.url + '/s/' + token, 'the folder’s viewer invitation');
+      await pick('access', 'restricted');
+      assert.ok(await until(() => ctx.host.sharing.get(put.id).access === 'restricted', 10000), 'restricted');
+      assert.ok(await page.waitFor(`${q(copy)}?.dataset.copies === 'address'`, 10000), 'restricted: Copy link gives the address');
+      assert.equal(await copied(), `${ctx.host.url}/f/${put.id}`, 'the folder’s address');
+      await pick('access', 'link');
+      assert.ok(await until(() => ctx.host.sharing.get(put.id).access === 'link', 10000), 'anyone with the link again');
+      assert.ok(await page.waitFor(`${q(copy)}?.dataset.copies === 'invite'`, 10000), 'Copy link gives the invitation again');
       assert.ok(await until(async () => (await folder(ctx.night.id)).shares.official.members[ctx.lantern.id]), JSON.stringify({ view: view.shares.official, put: { ...put, folders: [...put.folders.values()] } }));
       await clickOn(page, `${DIALOG} [data-testid=folder-share-done]`);
       assert.deepEqual(page.problems, []);

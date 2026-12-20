@@ -49,8 +49,6 @@
   "fs.failed": "O compartilhamento não foi concluído. {error}",
   "fs.changeFailed": "Não foi possível aplicar a alteração. {error}",
   "fs.copy": "Copiar link",
-  "fs.copyAddress": "Copiar endereço da pasta",
-  "fs.copyViewer": "Copiar convite de leitor",
   "fs.copyRole": "Copiar convite ({role})",
   "fs.inviteHint": "Os convites dão acesso à pasta inteira. O endereço funciona para quem já tem acesso.",
   "fs.memberRole": "Papel de {name}",
