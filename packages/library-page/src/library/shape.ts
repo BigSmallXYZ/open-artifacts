@@ -60,6 +60,7 @@ export function pageView(a: Partial<ArtifactView>, harness: string): PageArtifac
     folderId: typeof a.folderId === 'string' && a.folderId ? a.folderId : null,
     ...(isRole(a.role) ? { role: a.role } : {}),
     ...(a.designDefault && (a.designDefault.you || a.designDefault.site) ? { designDefault: { ...(a.designDefault.you ? { you: true } : {}), ...(a.designDefault.site ? { site: true } : {}) } } : {}),
+    ...(a.template && typeof a.template.slug === 'string' && a.template.slug ? { template: { slug: a.template.slug, uid: typeof a.template.uid === 'string' ? a.template.uid : null } } : {}),
   };
 }
 

@@ -125,6 +125,12 @@ export interface SettingsApi {
    * `models.set`), marks such a source, and says Forget instead of Remove. `endpoints`: the only ones the site allows.
    */
   browserKeys?: { endpoints?: readonly string[] };
+  /**
+   * The address an `<img>` loads one of the gallery's pictures from: a `marketplaces.image?…` route as the daemon names
+   * it, for a host whose page is of the daemon's own origin (the daemon's home page). Without it the page asks the
+   * route with `as=json` and shows the `data:` URL it answers: the page never asks a marketplace's host itself.
+   */
+  imageUrl?(route: string): string;
 }
 
 /** A store the host hands out (`useSyncExternalStore` shape). */
