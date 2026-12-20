@@ -721,7 +721,7 @@ describe('open-artifacts agents', { skip }, () => {
     assert.deepEqual(guide.steps[0].args, { command: entryCommand });
     assert.ok(guide.steps[0].command.includes(`\n\n${entryCommand}\n\n`), guide.steps[0].command);
     const guideText = (await agents(['guide', 'doubao'], withApp)).stdout;
-    assert.match(guideText, /^3\. In Doubao Work, open 插件 · 技能 \(Plugins · Skills\) in the sidebar, .* and choose \S+open-artifacts-doubao\.zip\.$/m);
+    assert.match(guideText, /^3\. In Doubao Work, open 插件 · 技能 \(Plugins · Skills\) in the sidebar, .* and choose \S+open-artifacts-doubao\.zip without extracting it\.$/m);
     assert.ok(guideText.includes(`   ${entryCommand}`), 'the text prints the prompt under its sentence');
 
     const refused = await agents(['prepare', 'doubao'], { ...withApp, CLAUDECODE: '1' });
