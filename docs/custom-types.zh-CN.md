@@ -190,7 +190,84 @@ open-artifacts types uninstall trip-planner
 `<OPEN_ARTIFACTS_HOME>/types.json` 里。
 
 同一个 id、不同的 `uid` 是另一个类型：`types install` 会拒绝，并让你用 `--as <id>`。`types update` 从记录的来源
-重新读取，只有 `uid` 仍然相同时才安装。卸载后，用这个类型做的作品原样留着；重新安装后就又能打开。
+重新读取，只有 `uid` 仍然相同时才安装。它的预览还会说明和安装时相比改了什么：增加或去掉的能力和网站，以及
+`SKILL.md` 里改动的行（`+` 是新增，`-` 是删除）。卸载后，用这个类型做的作品原样留着；重新安装后就又能打开。
+
+## 市场
+
+市场是别人维护的一份类型清单（其中也有模板）：放在 GitHub 仓库里、某个 `https://` 地址上或某个文件夹里的
+`marketplace.json`，旁边通常还有它的锁文件 `marketplace.lock.json`。官方市场 `open-artifacts`
+（`openartifactsai/open-artifacts/gallery#main`）默认就在。你不让读，就什么都不读；装好的类型也不会自己变。
+
+```bash
+open-artifacts marketplace add owner/repo                     # marketplace.json 在仓库顶层（或 .open-artifacts/ 里）
+open-artifacts marketplace add owner/repo/gallery#v2          # 仓库里的一个文件夹，指定分支、标签或提交
+open-artifacts marketplace add https://example.com/kits/marketplace.json
+open-artifacts marketplace add ~/kits --as my-kits            # 这台电脑上的文件夹，换个名字
+open-artifacts marketplace list                               # [--json]
+open-artifacts marketplace update [<name>]                    # 重新读取一个（或全部）
+open-artifacts marketplace remove my-kits                     # 从它安装的类型留着
+open-artifacts types search memo                              # 按上次读到的内容，搜所有市场的条目
+open-artifacts types install memo@my-kits                     # 一个条目：预览和提问和安装包一样
+```
+
+添加市场不会安装任何东西，也不代表信任它：每次安装照样先给你看包是什么、再问你。市场按它索引里的 `name` 命名，
+或者用 `--as`；名字已被别的市场占用时会被拒绝，给了 `--as` 才行；`open-artifacts` 这个名字只属于官方市场。
+添加、移除、重新读取市场都由你来做：在 agent 的会话里、从别的网页发来时都会被拒绝。搜索和查看已读到的内容不受
+限制；已安装的类型都不合适时，agent 的 quickstart 可能会列出合适的条目（`available`，只来自上次读到的内容，
+不联网），并被告知请你来安装。
+
+怎么读取：
+
+- GitHub：先通过 GitHub 的 API 查出分支或标签指向的提交，再从 `raw.githubusercontent.com` 按这个提交逐个取文件。
+  没有锁文件时，文件清单来自 API 的 `git/trees`。从不下载整个仓库的压缩包。不登录时 GitHub 每小时大约只允许 60 次
+  API 请求，被拒时会说明。`OPEN_ARTIFACTS_GITHUB_API` 和 `OPEN_ARTIFACTS_GITHUB_RAW` 可以把两者指到别处（测试、镜像）。
+- 地址：只走 `https://`（普通 `http://` 只限这台电脑）；条目相对于这个地址，而且只有锁文件列出了它的文件时才能安装。
+- 文件夹：从磁盘读，用绝对路径给出（`marketplace add` 会把相对路径变成绝对路径）。
+- 一律不带你的 cookie 或凭据，大小（索引或锁文件 2 MiB、500 个条目、每张图 1 MiB）和时间都有上限。名称、简介和
+  描述是发布者写的，按纯文本显示。
+
+读到的内容存在 `<OPEN_ARTIFACTS_HOME>/marketplaces/<name>/`：它的条目、什么时候按哪个提交读的（或出了什么错），
+以及条目展示的图片（每张只取一次）。
+
+安装一个条目时，逐个取它的文件，每个都和锁文件列出的大小、sha256 核对（有一个对不上就拒绝安装，什么都不留下），
+以条目的 slug 为顶层文件夹打成 zip，再当作安装包安装，预览、提问和规则都和别的包一样。`types.json` 把来源记成
+`<市场>:<slug>@<提交>`（GitHub 市场；其他市场是内容摘要的前 12 位十六进制），并记下市场和内容摘要；`types list`
+会写出 `marketplace`。`types update <id>` 会重新读取那个市场，再取这个条目。`types search` 和图库会说明每个条目在
+这台电脑上的情况：`new`（没装）、`installed`（已装）、`update`（有更新），或 `clash`（有个同 id 的别的类型）。
+
+电脑的设置可以限制能添加哪些市场：`allowedMarketplaces` 列出允许的来源（写法和 `marketplace list` 显示的一样；
+GitHub 来源不带 `#ref` 时任何分支都允许）。见[设置](settings.zh-CN.md#你的文件)。
+
+### 做一个市场
+
+```json
+{
+  "schema": 1,
+  "name": "my-kits",
+  "title": "My kits",
+  "description": "Types for my team's writing.",
+  "owner": { "name": "Ada", "url": "https://example.com" },
+  "entries": [
+    { "source": "./types/memo" },
+    { "source": "github:someone/their-repo/types/board", "ref": "v1.2.0" },
+    { "package": "https://example.com/zine-1.0.0.oatype", "sha256": "<它的 sha256>" }
+  ]
+}
+```
+
+条目可以是索引旁边的文件夹（`./…`）、别的 GitHub 仓库里某个 `ref` 下的文件夹，或者某个 `https://` 地址上的类型包
+（带上它的 `sha256`）。然后写出锁文件，和索引一起提交：
+
+```bash
+open-artifacts marketplace build .            # 先按分享的要求检查每个文件夹条目，再写 marketplace.lock.json
+open-artifacts marketplace build . --check    # 锁文件过期时退出码为 1（给 CI 用）
+```
+
+`marketplace build` 在你的电脑上运行，不经过守护进程。每个文件夹条目都要通过 `types check --for-share`（有错误就
+停止，并指出是哪个条目）；锁文件列出每个条目清单里的字段（卡片上显示的：名称、简介、分类、标签、预览图、输入项、
+起始提示词，模板还有 `base`），文件夹条目还列出每个文件的大小和 sha256，以及它们合起来的摘要。安装时逐个文件和它
+核对。锁文件里没有日期，同样的条目写出同样的锁文件，没改动时 `--check` 不会报错。
 
 ## 发布到网站
 

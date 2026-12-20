@@ -83,6 +83,7 @@ import { ACTION_NAME, type TypeAction } from './servers.ts';
 import { changedFiles, sessionKeyOf, slugify, type ArtifactStore } from './store.ts';
 import { IMPORT_LINK_FIX, importLinkOf } from './import-link.ts';
 import { markerSourceOf, typeSourceOf } from './type-packages.ts';
+import { availableFields, type AvailableEntry, type ScoredFields } from './marketplaces.ts';
 import { mcpPublishCheck } from './page-mcp.ts';
 import { isPageType, siteRefusal, skillBody, typeLocation, type ListedType, type TypeInfo, type TypeRegistry } from './types.ts';
 
@@ -468,6 +469,11 @@ export interface ToolsOptions {
   homeUrl?: () => string;
   /** What a page artifact says it is (its `<meta name="description">`): `list` and quickstart match it besides the title. */
   descriptionOf?: (record: ArtifactRecord) => string | null;
+  /**
+   * The marketplace entries quickstart's own `score` finds, from what the marketplaces were last read as (never the
+   * network; `marketplaces.ts`): named as `available` when no installed type fits. Absent: none.
+   */
+  available?: (score: (t: ScoredFields) => number) => AvailableEntry[];
   /** Opens (resolves) the artifact's page, starting its type server when needed. */
   openPage: (record: ArtifactRecord) => Promise<unknown>;
   /** Closes the artifact in its type server and opens it again, so it reads its folder anew. */
@@ -869,7 +875,7 @@ export class Tools {
     const want = String(args.intent ?? args.query ?? '').trim().toLowerCase();
     const wanted = words(want);
     const terms = wanted.trim().split(' ').filter((w) => w.length > 2 && !STOP_WORDS.has(w));
-    const score = (t: ListedType): number => {
+    const score = (t: ScoredFields): number => {
       if (!want) return 0;
       const intents = t.intents.map((i) => i.toLowerCase());
       // "other" is in many types' descriptions ("for other work", "other writing"): it picks only a type that lists it
@@ -887,6 +893,8 @@ export class Tools {
     const ranked = types.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s || a.t.id.localeCompare(b.t.id));
     const fit = ranked.filter(({ t, s }) => s > 0 && t.runnable);
     const top = fit[0]?.t;
+    // Nothing installed fits: entries of the marketplaces that would, for the person to install (an agent cannot).
+    const available = !top && want ? (this.o.available?.(score) ?? []) : [];
     const related = top && args.related !== false ? this.relatedTo(top, caller, args) : [];
     const harness = top ? this.forHarness(top, args, caller) : this.rulesOf(caller);
     return {
@@ -901,6 +909,7 @@ export class Tools {
           ? NO_TYPE_FITS
           : 'Pick a type and create it with Artifact {action: "publish", type_url, title, open: "after_first_write"}, then follow the instructions it returns.',
       note: TYPE_TEXT_NOTE,
+      ...availableFields(available),
       ...harness,
     };
   }

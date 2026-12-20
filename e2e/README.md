@@ -1511,6 +1511,14 @@ suite becomes a source and the first dialog has none.
 - The member's Settings → Types (the home page at `/#settings/types`) shows the site's section with the type, its publisher and a link to its page; Install opens the consent dialog on the page's address, nothing is installed before the confirm, and the row then says installed.
 - After the publisher publishes 1.1.0 the member's row offers the update; the third home's row is a clash and installs under another id; the publisher's own home shows the type as published from this computer.
 
+**Marketplaces from the command line** (`marketplaces.test.mjs`, no browser)
+
+- A daemon from source with its own home; `OPEN_ARTIFACTS_GITHUB_API` and `OPEN_ARTIFACTS_GITHUB_RAW` point at a local stand-in for GitHub, so the real one (and the official marketplace) is never read.
+- A folder marketplace with two entries: `marketplace build` writes its lock (each file's sha256) and `--check` passes. `marketplace add` inside an agent session is refused; from the person's terminal it adds it (named by its index), and `marketplace list` shows it beside the official one, not read yet. `types search` finds the entry (`new`); `types install memo@team --yes` installs it, and `types list` and `types.json` name the marketplace and the digest.
+- The entry changes (a site added, a line in SKILL.md, 1.1.0): `--check` exits 1 naming it, `marketplace build` writes the lock again, `marketplace update` reads it, `types search` says `update`. `types update` without `--yes` shows the marketplace line and the changes (capabilities unchanged, the site added, the new SKILL.md line) and installs nothing; with `--yes` it installs 1.1.0, and the entry is `installed`.
+- quickstart for an intent only the other entry fits has no recommendation and names it under `available`, with the note that the agent cannot install it.
+- `marketplace add acme/kits` against the stand-in, with no lock: the commit through the API, the files listed with `git/trees`, each read from raw at that commit, never an archive of the repository, with no cookie or credentials. `types install zine@acme --yes` records `acme:zine@<commit>`; `marketplace remove acme` keeps the type it installed.
+
 **Cloudflare: feedback as MCP events, the stream and webhook delivery in the site hub** (`cloudflare-mcp-events.test.mjs`, no browser; `wrangler dev` with `OA_MCP_EVENTS=poll,push,webhook`)
 
 - The owner signs in with the owner key and uploads a whiteboard's zip; two MCP connections of theirs (A and B, each its own OAuth grant, a client from `OA_OAUTH_CLIENTS`) speak revision 2026-07-28. `events/list` offers `artifact.feedback` by `poll`, `push` and `webhook`.
