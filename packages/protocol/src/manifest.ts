@@ -7,8 +7,19 @@
  * description).
  */
 
-/** Localized overrides of the display fields, keyed by BCP 47 tag. */
-export type ManifestI18n = Record<string, Partial<Pick<ArtifactTypeManifest, 'name' | 'title' | 'summary' | 'description' | 'artifactTitle'>>>;
+/**
+ * Localized overrides of the display fields, keyed by BCP 47 tag: the top-level words, and a template's card, form
+ * and start buttons (`gallery`, `inputs` by input id with a `select`'s choices by value, `templates` by start prompt
+ * id). A start prompt's own text is for the agent and is not localized; nor is a choice's value, only what it shows.
+ */
+export type ManifestI18n = Record<
+  string,
+  Partial<Pick<ArtifactTypeManifest, 'name' | 'title' | 'summary' | 'description' | 'artifactTitle'>> & {
+    gallery?: Partial<Pick<ManifestGallery, 'title' | 'summary' | 'tags'>>;
+    inputs?: Record<string, Partial<Pick<ManifestInput, 'label' | 'placeholder' | 'help'>> & { options?: Record<string, string> }>;
+    templates?: Record<string, Partial<Pick<ManifestTemplate, 'name'>>>;
+  }
+>;
 
 /**
  * A start prompt the home page offers for a type. `prompt` may name the type's {@link ManifestInput}s: `{{id}}` is
