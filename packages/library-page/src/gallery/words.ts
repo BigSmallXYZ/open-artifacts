@@ -201,7 +201,7 @@ export const GALLERY_EN: Record<GalleryKey, string> = {
   'gallery.addAs': 'Name (optional)',
   'gallery.addAsHint': 'For when its own name is another marketplace’s already.',
   'gallery.add': 'Add',
-  'gallery.added': 'Added {name}, with {count} entries.',
+  'gallery.added': 'Added {name} ({count} in its list).',
   'gallery.addFailed': 'Couldn’t add it: {error}',
   'gallery.show': 'Show it',
   'gallery.removeTitle': 'Remove {name}?',

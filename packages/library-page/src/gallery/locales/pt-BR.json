@@ -87,7 +87,7 @@
   "gallery.addAs": "Nome (opcional)",
   "gallery.addAsHint": "Para quando o nome dele já é de outro marketplace.",
   "gallery.add": "Adicionar",
-  "gallery.added": "{name} adicionado, com {count} itens.",
+  "gallery.added": "{name} adicionado ({count} na lista).",
   "gallery.addFailed": "Não foi possível adicioná-lo: {error}",
   "gallery.show": "Ver",
   "gallery.removeTitle": "Remover {name}?",

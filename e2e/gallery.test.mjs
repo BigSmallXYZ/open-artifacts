@@ -352,7 +352,7 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
       await page.type(ctx.second);
       await clickOn(page, '[data-testid=gallery-add-submit]');
       assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-add-done]')", 20000), `not added: ${await text(page, '[data-testid=gallery-add-dialog]')}`);
-      assert.equal(await text(page, '[data-testid=gallery-add-done]'), 'Added second, with 1 entries.');
+      assert.equal(await text(page, '[data-testid=gallery-add-done]'), 'Added second (1 in its list).');
       assert.equal(JSON.parse(fs.readFileSync(path.join(ctx.home, 'settings.json'), 'utf8')).marketplaces.second.source.path, ctx.second);
       await clickOn(page, '[data-testid=gallery-add-show]');
       assert.ok(await page.waitFor("document.querySelector('[data-gallery-tab=\"market:second\"]')?.getAttribute('aria-current') === 'page'", 10000), 'its tab is not on screen');
