@@ -2,7 +2,7 @@
  * Settings → Types: where types are looked for, "Install type" and "New type", the installed types (each with a switch,
  * where it comes from, its version, what its page may use and, for an installed one, which hosts it may reach, Update
  * and Uninstall; "New <type>" on the ones a session can make here), each known project's types with "Trust this
- * project", and the types on the connected sites.
+ * project", and the types on the connected sites (with the gallery, a link to it instead: each site is a tab there).
  */
 import type { TypesProject, TypesResponse, TypeView } from '@openartifactsai/protocol';
 import { useState } from 'react';
@@ -113,11 +113,15 @@ function TypeRow({
   );
 }
 
-/** The section. `canCreate`: the page can start a session (its "New" buttons work). */
-export function TypesSection({ canCreate }: { canCreate: boolean }) {
+/**
+ * The section. `canCreate`: the page can start a session (its "New" buttons work). `gallery`: the page has the gallery,
+ * where the connected sites' types are (this section only links there, and does not read them).
+ */
+export function TypesSection({ canCreate, gallery = false }: { canCreate: boolean; gallery?: boolean }) {
   const { api, t } = useSettings();
   const types = useRead<TypesResponse>('types');
-  const sites = useSites();
+  const sites = useSites(!gallery);
+  const openGallery = usePage((s) => s.openGallery);
   const tiles = usePage((s) => s.types);
   const create = usePage((s) => s.create);
   const [installing, setInstalling] = useState<InstallOpen | null>(null);
@@ -204,7 +208,14 @@ export function TypesSection({ canCreate }: { canCreate: boolean }) {
           {project.types.map(row)}
         </SettingsGroup>
       ))}
-      <ConnectedSiteTypes sites={sites} onInstall={installOpen} />
+      {gallery ? (
+        <div className="oa-set-inline" data-testid="types-gallery-link">
+          <span className="oa-set-hint">{t('gallery.sitesMoved')}</span>
+          <SettingsButton onClick={() => openGallery()}>{t('gallery.open')}</SettingsButton>
+        </div>
+      ) : (
+        <ConnectedSiteTypes sites={sites} onInstall={installOpen} />
+      )}
       {installing && (
         <InstallTypeDialog
           opened={installing}

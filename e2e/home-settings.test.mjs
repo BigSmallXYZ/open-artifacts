@@ -1,5 +1,6 @@
 // End-to-end test of the daemon's home page, in Chrome: a real daemon (in this process, from source, in a temporary
-// home). `/` is the library page under its title and two tabs, Artifacts and Settings (no gear); the Settings tab
+// home). `/` is the library page under its title and three tabs, Artifacts, Templates (e2e/gallery.test.mjs) and
+// Settings (no gear); the Settings tab
 // opens the settings view in the same place and the address follows it (`#settings/<section>`,
 // pushed from the library, so the browser's Back returns there); `#models` and `#settings/types` open on their section;
 // the Artifacts tab and the browser's Back both return to the library, and Forward opens the section again. Settings
@@ -121,9 +122,10 @@ describe("the daemon's home page: the library page and its settings", { skip: sk
       assert.ok(await page.waitFor("document.querySelectorAll('.oa-item').length === 2", 10000), 'both artifacts are listed');
       assert.deepEqual((await page.evaluate("[...document.querySelectorAll('.oa-item .oa-name')].map(e => e.textContent)")).sort(), ['Ferry times', 'Harbour notes']);
       assert.equal(await address(page), '/');
-      // The title, then the tabs (Artifacts is the one on screen), with the library's tools at the tabs' end; no gear.
+      // The title, then the tabs (Artifacts is the one on screen, then the gallery), with the library's tools at the
+      // tabs' end; no gear.
       assert.equal(await page.evaluate("document.querySelector('.oa-heading h1')?.textContent"), 'Open Artifacts');
-      assert.deepEqual(await page.evaluate(TABS), [['Artifacts', 'page'], ['Settings', null]]);
+      assert.deepEqual(await page.evaluate(TABS), [['Artifacts', 'page'], ['Templates', null], ['Settings', null]]);
       assert.equal(await page.evaluate("!!document.querySelector('.oa-tabbar .oa-tools .oa-tool[aria-label=\"Sort and filter\"]')"), true);
       assert.equal(await page.evaluate("!!document.querySelector('[data-testid=open-settings]')"), false, 'the gear is gone');
       const entries = await historyLength(page);
@@ -132,7 +134,7 @@ describe("the daemon's home page: the library page and its settings", { skip: sk
       assert.ok(await page.waitFor(SECTION('sharing'), 10000), 'Settings → Sharing is on screen');
       // The title and the tabs stay, Settings now the one on screen; the library's tools are not there.
       assert.equal(await page.evaluate("document.querySelector('.oa-heading h1')?.textContent"), 'Open Artifacts');
-      assert.deepEqual(await page.evaluate(TABS), [['Artifacts', null], ['Settings', 'page']]);
+      assert.deepEqual(await page.evaluate(TABS), [['Artifacts', null], ['Templates', null], ['Settings', 'page']]);
       assert.equal(await page.evaluate("document.querySelectorAll('.oa-tabbar .oa-tools .oa-tool').length"), 0);
       assert.equal(await address(page), '/#settings/sharing');
       assert.equal(await historyLength(page), entries + 1, 'the library stays one Back away');
@@ -209,7 +211,7 @@ describe("the daemon's home page: the library page and its settings", { skip: sk
       const home = await pt.load(`${ctx.daemon.origin}/#settings/access`, { ready: SECTION('access'), ignore: IGNORE });
       assert.deepEqual(home.problems, []);
       assert.equal(await home.evaluate('document.documentElement.lang'), 'pt-BR');
-      assert.deepEqual(await home.evaluate(TABS), [['Artefatos', null], ['Configurações', 'page']]);
+      assert.deepEqual(await home.evaluate(TABS), [['Artefatos', null], ['Modelos', null], ['Configurações', 'page']]);
       assert.equal(await home.evaluate("document.querySelector('.oa-set-nav-item[data-section=access]').textContent.trim()"), 'Acesso e limites');
       await home.close();
 
@@ -319,18 +321,22 @@ describe("the daemon's home page: the library page and its settings", { skip: sk
       assert.equal(await page.evaluate(DIALOG), true, "the input method's Escape leaves the dialog open");
       assert.equal(await page.evaluate("document.querySelector('[data-testid=new-type-dialog] input[name=id]').value"), 'my', 'and what was typed');
 
-      // The template choice: one Tab stop, at the choice that is on; the arrows, Home and End choose.
+      // The template choice (a page, a data page, or a template on a built-in type): one Tab stop, at the choice that
+      // is on; the arrows, Home and End choose.
       const radios = "[...document.querySelectorAll('[data-testid=new-type-dialog] [role=radiogroup]')[0].querySelectorAll('[role=radio]')]";
       const state = () => page.evaluate(`${radios}.map((r) => [r.dataset.value, r.getAttribute('aria-checked'), r.tabIndex, r === document.activeElement])`);
-      assert.deepEqual(await state(), [['page', 'true', 0, false], ['data', 'false', -1, false]]);
+      assert.deepEqual(await state(), [['page', 'true', 0, false], ['data', 'false', -1, false], ['base', 'false', -1, false]]);
       await page.evaluate(`${radios}[0].focus()`);
       await page.press('ArrowRight');
       assert.ok(await page.waitFor(`${radios}[1].getAttribute('aria-checked') === 'true'`, 5000), 'ArrowRight chooses the next one');
-      assert.deepEqual(await state(), [['page', 'false', -1, false], ['data', 'true', 0, true]]);
+      assert.deepEqual(await state(), [['page', 'false', -1, false], ['data', 'true', 0, true], ['base', 'false', -1, false]]);
+      await page.press('ArrowRight');
+      assert.ok(await page.waitFor(`${radios}[2].getAttribute('aria-checked') === 'true'`, 5000), 'and the next');
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=new-type-base]')", 5000), 'a template asks which built-in type it is built on');
       await page.press('ArrowRight');
       assert.ok(await page.waitFor(`${radios}[0].getAttribute('aria-checked') === 'true'`, 5000), 'and goes round');
       await page.press('End');
-      assert.ok(await page.waitFor(`${radios}[1].getAttribute('aria-checked') === 'true' && ${radios}[1] === document.activeElement`, 5000), 'End chooses the last');
+      assert.ok(await page.waitFor(`${radios}[2].getAttribute('aria-checked') === 'true' && ${radios}[2] === document.activeElement`, 5000), 'End chooses the last');
       await page.press('Home');
       assert.ok(await page.waitFor(`${radios}[0].getAttribute('aria-checked') === 'true' && ${radios}[0] === document.activeElement`, 5000), 'Home the first');
 

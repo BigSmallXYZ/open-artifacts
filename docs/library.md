@@ -6,7 +6,9 @@ The library page is where your artifacts are listed: Open Artifacts' home page (
 address `http://127.0.0.1:<port>/`), the home tab of Open Artifacts Desktop, the library in DeepSeek Harness, and the
 home page of a [site you run](hosting.md) are the same page. This guide covers **folders**, the
 way to sort a long list of artifacts into places, on your computer and [on a site](#folders-on-a-site), where a folder
-can also be shared with other people. For the page's **Settings** tab see [Settings](settings.md#settings-on-the-home-page).
+can also be shared with other people. For the page's **Settings** tab see [Settings](settings.md#settings-on-the-home-page);
+for its **Templates** tab and the templates among the **New** tiles, see [Templates on the home
+page](custom-types.md#templates-on-the-home-page).
 
 In a browser, the library, Settings and the toolbar around each artifact follow the browser language.
 Portuguese (`pt`, including `pt-BR` and `pt-PT`) uses Brazilian Portuguese, Chinese (`zh`) uses Simplified Chinese,
@@ -131,7 +133,8 @@ Past a limit the page says so and creates or moves nothing.
   artifact itself; in DeepSeek Harness the agent makes it, and the prompt it gets names the folder.
 - In Desktop, **Move to…** on an artifact's card or a sidebar row's menu moves the artifact's files on disk, so it is now
   **Move files to…**; the library's **Move to** is the one that files it in a folder.
-- **A site's home page** is the same page on the site's own folders, with [sharing](#folders-on-a-site).
+- **A site's home page** is the same page on the site's own folders, with [sharing](#folders-on-a-site). It has no
+  Templates tab: marketplaces are read and installed from on your own computer.
 - When the folders cannot be loaded, the page lists every artifact without folders and says so.
 - If `folders.json` is damaged and cannot be read, the library shows no folders. The next change sets it aside as
   `folders.json.broken-<time>` (so you can recover it by hand) and starts a new one. No artifact is lost: they show at the

@@ -41,6 +41,8 @@ import { usePage } from '../store.ts';
 import { ChangelogFooter, ChangelogView, closeChangelog, useChangelog, VersionBadge } from '../changelog.tsx';
 import { UpdatePanel } from '../updates.tsx';
 import { SettingsView, type SettingsSectionEntry } from '../settings/SettingsView.tsx';
+import { GalleryView } from '../gallery/Gallery.tsx';
+import { tileRow, tileTitle } from '../gallery/logic.ts';
 import { Dialog } from './Dialog.tsx';
 import { Menu, SubMenu } from './Menu.tsx';
 import { AccessBadge, DragPill, FolderCard, FolderDeleteDialog, FolderDescribeDialog, FolderMark, FolderMenu, FolderNameDialog, FolderPath, FolderRow, MoveConfirmDialog, MoveDialog, MovePanel, MoveSaid, useMoveDrag, type FolderAct, type MoveDrag } from './Folders.tsx';
@@ -912,10 +914,16 @@ export interface ArtifactsPageProps {
    * from sidebar instead of Pin and Unpin (default `false`).
    */
   pinToSidebar?: boolean;
+  /**
+   * The gallery (default `false`): a host whose settings routes are this computer's daemon's (they reach its
+   * marketplaces) gets the Gallery tab between the library and the settings, and, after the built-in tiles, the
+   * installed templates used last (one row at most) and Browse templates…. Needs `PageEnv.settings`.
+   */
+  gallery?: boolean;
 }
 
 /** The page. */
-export function ArtifactsPage({ canCreate, theme, platform, searchButton = true, createButton = true, createSession = true, tileGroups, headingTools, cardActions, settingsSections, pinToSidebar = false }: ArtifactsPageProps) {
+export function ArtifactsPage({ canCreate, theme, platform, searchButton = true, createButton = true, createSession = true, tileGroups, headingTools, cardActions, settingsSections, pinToSidebar = false, gallery = false }: ArtifactsPageProps) {
   const { t, api, settings: settingsRoutes } = usePageEnv();
   const canImport = typeof api.importLink === 'function';
   const sessionTitle = useSessionTitle();
@@ -936,6 +944,14 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const openSettings = usePage((s) => s.openSettings);
   const closeSettings = usePage((s) => s.closeSettings);
   const inSettings = settingsAt !== null && settingsRoutes !== undefined;
+  const galleryAt = usePage((s) => s.gallery);
+  const openGallery = usePage((s) => s.openGallery);
+  const closeGallery = usePage((s) => s.closeGallery);
+  /** The host has the gallery: its tab, and the Browse templates… tile. */
+  const hasGallery = gallery && settingsRoutes !== undefined;
+  const inGallery = hasGallery && galleryAt !== null && !inSettings;
+  /** The settings or the gallery are on screen, in place of the library. */
+  const inView = inSettings || inGallery;
   const hasFolders = api.folders !== undefined;
   const folders = usePage((s) => s.folders);
   const limits = usePage((s) => s.limits);
@@ -953,12 +969,12 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   /** What the folder on screen allows (a site's `can`); everything on this computer's own library. */
   const here = current === undefined ? null : folderActs(current, { share: folderShare, links: folderLinks });
   /** A folder's page is on screen (the settings view is not). */
-  const inFolder = hasFolders && folderAt !== null && !inSettings;
+  const inFolder = hasFolders && folderAt !== null && !inView;
   // The heading and its tabs stay; what is under them starts at its top when the tab changes.
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
-  }, [inSettings, folderAt]);
+  }, [inSettings, inGallery, folderAt]);
   const {
     reload, watchEvents, watchThumbnails, setFilters, setQuery, setLayout, openDialog, closeDialog, open, create, begin, endStart, pin, rename, copyLink, share, remove,
     openFolder, openFolderDialog, closeFolderDialog, createFolder, renameFolder, pinFolder, removeFolder, move, copyFolderLink, shareFolder, confirmMove, cancelMove,
@@ -991,7 +1007,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const now = useNow();
   const changelogOpen = useChangelog().open;
   // A link pasted or dropped on the library opens the import dialog; not over the settings view or another dialog.
-  const linkLands = canImport && !inSettings && dialog === null && importDialog === null && !changelogOpen;
+  const linkLands = canImport && !inView && dialog === null && importDialog === null && !changelogOpen;
 
   useEffect(() => {
     void reload();
@@ -1038,6 +1054,27 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const sites = useMemo(() => sharingSites(artifacts), [artifacts]);
   
   const tiles = useMemo(() => inTypeOrder(types.map((type) => type.id)).map((id) => types.find((type) => type.id === id)!), [types]);
+  // With the gallery, the row of tiles is the built-in types, then the installed templates (and the person's own
+  // types) used last, as many as one row holds beside Browse templates…; the gallery's Installed tab has the rest.
+  const tilesBox = useRef<HTMLDivElement>(null);
+  const [tileColumns, setTileColumns] = useState(6);
+  const showTiles = !inFolder && canCreate && tiles.length > 0;
+  useLayoutEffect(() => {
+    const box = tilesBox.current;
+    if (!hasGallery || !showTiles || !box) return;
+    // As many columns as `.oa-tiles` makes (112px tiles, 10px apart).
+    const measure = () => setTileColumns(Math.max(2, Math.floor((box.clientWidth + 10) / 122)));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [hasGallery, showTiles, inView]);
+  const rowTiles = useMemo(() => {
+    if (!hasGallery) return tiles;
+    const row = tileRow(tiles, artifacts, tileColumns - 1);
+    return [...row.builtin, ...row.own];
+  }, [hasGallery, tiles, artifacts, tileColumns]);
   // A type shows in the filter when it is installed or something listed is of it.
   const filterTypes = useMemo(
     () =>
@@ -1059,10 +1096,10 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   useEffect(() => () => clearTimeout(peekTimer.current), []);
   // The library's popups belong to it: the settings view starts without them.
   useEffect(() => {
-    if (!inSettings) return;
+    if (!inView) return;
     setPopup(null);
     closePeek();
-  }, [inSettings, closePeek]);
+  }, [inView, closePeek]);
   /** Show a tile's card: after a rest, or at once when a card is up already (moving along the row) or for the keyboard. */
   const showPeek = (id: string, anchor: HTMLElement, at_once = false) => {
     clearTimeout(peekTimer.current);
@@ -1287,11 +1324,23 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
             <TypeIcon type={tile.id} size={42} />
             {BETA.includes(tile.id) && <span className="oa-tile-beta">{t('tile.beta')}</span>}
           </span>
-          <span className="oa-tile-label">{typeLabel(t, tile.id, tile.title)}</span>
+          <span className="oa-tile-label">{typeLabel(t, tile.id, tileTitle(tile, t('time.locale')))}</span>
         </button>
       </li>
     );
   };
+
+  /** The last tile, with the gallery: Browse templates…. */
+  const browseTile = hasGallery ? (
+    <li key="browse">
+      <button type="button" className="oa-tile" data-browse="true" data-testid="tile-browse" title={t('tile.browseHint')} onClick={() => openGallery()}>
+        <span className="oa-tile-art">
+          <Icon d={ICON.types} size={34} />
+        </span>
+        <span className="oa-tile-label">{t('tile.browse')}</span>
+      </button>
+    </li>
+  ) : null;
 
   const toggle = (kind: 'filter' | 'create', anchor: HTMLElement) => setPopup((p) => (p?.kind === kind ? null : { kind, anchor }));
 
@@ -1299,7 +1348,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const tools = (
     <div className="oa-tools">
       {headingTools}
-      {!inSettings && (
+      {!inView && (
         <>
           {inFolder && current !== undefined && here?.share && (
             <button type="button" className="oa-tool" data-label="true" data-testid="folder-share" aria-haspopup="dialog" onClick={() => shareFolder(current)}>
@@ -1463,9 +1512,20 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           {settingsRoutes !== undefined && (
             <div className="oa-tabbar">
               <nav className="oa-tabs" aria-label={t('tab.label')}>
-                <button type="button" className="oa-tab" data-testid="tab-artifacts" aria-current={inSettings ? undefined : 'page'} onClick={() => inSettings && closeSettings()}>
+                <button
+                  type="button"
+                  className="oa-tab"
+                  data-testid="tab-artifacts"
+                  aria-current={inView ? undefined : 'page'}
+                  onClick={() => (inSettings ? closeSettings() : inGallery && closeGallery())}
+                >
                   {t('tab.artifacts')}
                 </button>
+                {hasGallery && (
+                  <button type="button" className="oa-tab" data-testid="tab-gallery" aria-current={inGallery ? 'page' : undefined} onClick={() => !inGallery && openGallery()}>
+                    {t('tab.gallery')}
+                  </button>
+                )}
                 <button type="button" className="oa-tab" data-testid="tab-settings" aria-current={inSettings ? 'page' : undefined} onClick={() => !inSettings && openSettings()}>
                   {t('settings')}
                 </button>
@@ -1476,23 +1536,31 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           </>
           )}
           {inSettings ? (
-            <SettingsView sections={settingsSections} canCreate={canCreate} />
+            <SettingsView sections={settingsSections} canCreate={canCreate} gallery={hasGallery} />
+          ) : inGallery ? (
+            <GalleryView canCreate={canCreate} />
           ) : inFolder && current === undefined ? null : (
             <>
               {!inFolder && <UpdatePanel />}
               {!inFolder && canCreate && tiles.length > 0 && (
-                <>
+                <div ref={tilesBox} className="oa-tiles-box">
                   {tileGroups === undefined ? (
                     <>
                       <h2 className="oa-section-title">{t('create.heading')}</h2>
-                      <ul className="oa-tiles">{tiles.map(tileItem)}</ul>
+                      <ul className="oa-tiles">
+                        {rowTiles.map(tileItem)}
+                        {browseTile}
+                      </ul>
                     </>
                   ) : (
                     <div className="oa-tile-groups">
-                      {groupTiles(tiles, tileGroups).map(({ group, tiles: grouped }) => (
+                      {groupTiles(rowTiles, tileGroups).map(({ group, tiles: grouped }, at, all) => (
                         <section key={group.id} className="oa-tile-group" data-group={group.id} aria-label={group.title}>
                           <h2 className="oa-section-title">{group.title}</h2>
-                          <ul className="oa-tiles">{grouped.map(tileItem)}</ul>
+                          <ul className="oa-tiles">
+                            {grouped.map(tileItem)}
+                            {at === all.length - 1 && browseTile}
+                          </ul>
                         </section>
                       ))}
                     </div>
@@ -1514,7 +1582,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
                       onClose={closePeek}
                     />
                   )}
-                </>
+                </div>
               )}
               {status === 'loading' && artifacts.length === 0 ? (
                 <ul className="oa-grid oa-skeleton" aria-hidden="true">

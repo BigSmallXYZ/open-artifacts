@@ -56,7 +56,7 @@ interface Resolved {
   render(): ReactNode;
 }
 
-function resolve(entry: SettingsSectionEntry, t: Translate, canCreate: boolean, browserKeys: boolean): Resolved | null {
+function resolve(entry: SettingsSectionEntry, t: Translate, canCreate: boolean, browserKeys: boolean, gallery: boolean): Resolved | null {
   if (typeof entry !== 'string') return { id: entry.id, label: entry.label, icon: entry.icon ?? <Icon d={ICON.gear} size={16} />, description: entry.description ?? '', render: entry.render };
   const shared = SHARED[entry];
   if (!shared) return null;
@@ -71,7 +71,7 @@ function resolve(entry: SettingsSectionEntry, t: Translate, canCreate: boolean, 
       case 'usage':
         return <UsageSection />;
       case 'types':
-        return <TypesSection canCreate={canCreate} />;
+        return <TypesSection canCreate={canCreate} gallery={gallery} />;
       case 'about':
         return <AboutSection />;
     }
@@ -102,14 +102,16 @@ export interface SettingsViewProps {
   sections?: readonly SettingsSectionEntry[];
   /** The page can start a session (the Types section's "New" buttons). */
   canCreate: boolean;
+  /** The page has the gallery: the connected sites' types are there, and the Types section links to it. */
+  gallery?: boolean;
 }
 
 /** The view. It shows the store's section (`settings`), the first one when that names none of them. */
-export function SettingsView({ sections = DEFAULT_SETTINGS_SECTIONS, canCreate }: SettingsViewProps) {
+export function SettingsView({ sections = DEFAULT_SETTINGS_SECTIONS, canCreate, gallery = false }: SettingsViewProps) {
   const { t, settings } = usePageEnv();
   const at = usePage((s) => s.settings);
   const openSettings = usePage((s) => s.openSettings);
-  const entries = sections.map((entry) => resolve(entry, t, canCreate, !!settings?.browserKeys)).filter((entry): entry is Resolved => entry !== null);
+  const entries = sections.map((entry) => resolve(entry, t, canCreate, !!settings?.browserKeys, gallery)).filter((entry): entry is Resolved => entry !== null);
   const current = entries.find((entry) => entry.id === at) ?? entries[0];
   const root = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);

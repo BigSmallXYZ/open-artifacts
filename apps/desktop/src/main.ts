@@ -78,7 +78,7 @@ import {
   settingsCallArg,
   settingsRouteArg,
 } from './library.ts';
-import { linkedArtifact, opensOf } from './links.ts';
+import { linkOf, opensOf } from './links.ts';
 import { blockedWhileOverlay, describeMenu, menuTemplate, templateCommands } from './menu.ts';
 import { moveArtifact } from './move.ts';
 import { openExternal as openExternalLink } from './external.ts';
@@ -176,21 +176,35 @@ const incoming: { ref: string; from: string }[] = [];
 let receive: (ref: string, from: string) => void = (ref, from) => {
   incoming.push({ ref, from });
 };
+/**
+ * The gallery entries install links asked for before the page could show them; `receiveInstall` takes them from then
+ * on. Each opens the entry's install confirmation on the home page: the person still confirms (or not).
+ */
+const installsIncoming: { entry: string; from: string }[] = [];
+let receiveInstall: (entry: string, from: string) => void = (entry, from) => {
+  installsIncoming.push({ entry, from });
+};
 /** The start's or a second start's arguments: each `--open` and each link (a link of another form is refused). */
 function takeArgs(argv: readonly string[], from: string) {
-  const { refs, refused } = opensOf(argv);
+  const { refs, installs, refused } = opensOf(argv);
   for (const link of refused) log(`link refused (${from}): ${link.slice(0, 200)}`);
   for (const ref of refs) receive(ref, from);
+  for (const entry of installs) receiveInstall(entry, from);
 }
-/** A link from macOS (`open-url`), or test mode's command: `open-artifacts://artifact/<id>` only. */
+/** A link from macOS (`open-url`), or test mode's command: `open-artifacts://artifact/<id>` or `open-artifacts://install?entry=<entry>`. */
 function takeLink(url: unknown, from = 'open-url') {
-  const id = linkedArtifact(url);
-  if (!id) {
+  const link = linkOf(url);
+  if (!link) {
     log(`link refused (${from}): ${String(url).slice(0, 200)}`);
     return false;
   }
-  log(`link (${from}): ${id}`);
-  receive(id, from);
+  if ('install' in link) {
+    log(`install link (${from}): ${link.install}`);
+    receiveInstall(link.install, from);
+    return true;
+  }
+  log(`link (${from}): ${link.open}`);
+  receive(link.open, from);
   return true;
 }
 // Before ready: macOS sends the link that started the app before the app is ready.
@@ -1748,4 +1762,12 @@ async function start() {
   for (const { ref, from } of incoming.splice(0)) {
     await openTab(ref).catch((error: unknown) => log(`open ${ref} (${from}): ${errorInfo(error).message ?? error}`));
   }
+  // An install link: the home tab in front, at the gallery, with the entry's install confirmation (the page's to answer).
+  receiveInstall = (entry, from) => {
+    log(`gallery install (${from}): ${entry}`);
+    toFront();
+    tabs.select(HOME_TAB);
+    toPage('gallery', { entry, install: true });
+  };
+  for (const { entry, from } of installsIncoming.splice(0)) receiveInstall(entry, from);
 }

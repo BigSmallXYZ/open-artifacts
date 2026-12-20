@@ -216,10 +216,11 @@ export function Sidebar({
         .slice(0, RECENT_MAX),
     [artifacts],
   );
-  // The home tab shows the library, the settings view or the Agent plugins page (`atAgents`): one of the rows is the page
-  // in front.
-  const inSettings = usePage((s) => s.settings !== null);
+  // The home tab shows the library, the settings view, the gallery or the Agent plugins page (`atAgents`): one of the
+  // rows is the page in front.
+  const inSettings = usePage((s) => s.settings !== null || s.gallery !== null);
   const closeSettings = usePage((s) => s.closeSettings);
+  const closeGallery = usePage((s) => s.closeGallery);
   const openFolder = usePage((s) => s.openFolder);
   const onHome = state.current === 'home';
   const atLibrary = onHome && !inSettings && !atAgents;
@@ -248,6 +249,7 @@ export function Sidebar({
           if (atLibrary) openFolder(null);
           onLibrary();
           closeSettings();
+          closeGallery();
           void window.desktop.select('home');
         }}
       >

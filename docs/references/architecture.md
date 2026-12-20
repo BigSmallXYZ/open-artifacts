@@ -715,7 +715,8 @@ when its controller is released, another replaces it or the page reloads.
   library page on the site's API (below), or a site type's page. The
   page's settings view (`packages/library-page/src/settings/`) calls only the Library API routes in `SETTINGS_ROUTES`
   (`packages/library-page/src/library/settings-routes.ts`: `models.*`, `grants.*`, `usage.summary`, `runtime.status`,
-  `runtime.check`, `runtime.update`, `runtime.policy`, `runtime.restart`, `types` and `types.*`, each with its method),
+  `runtime.check`, `runtime.update`, `runtime.policy`, `runtime.restart`, `types` and `types.*`, and Templates'
+  `marketplaces` and `marketplaces.*`, each with its method),
   through the host's `PageEnv.settings` (`SettingsApi.call(route, { query?, body? })`): the daemon's page fetches them
   same-origin (`daemonSettings` in `packages/shell/src/home/library/page.ts`, triggering one initial `runtime.check` on
   first entry plus the 24-hour check cadence, and offering Check for updates, update mode `auto`/`prompt`/`bundled`, and
@@ -1288,6 +1289,19 @@ when its controller is released, another replaces it or the page reloads.
   magic bytes, sha256 against the lock, `nosniff`, a sandbox CSP; `as=json` a data URL). quickstart's `available`
   (`ToolsOptions.available`) scores cached entries with quickstart's own `score`, never the network. `marketplace
   build` runs in the CLI process (`checkType --for-share` per folder entry, deterministic JSON, `--check` exits 1).
+  The library page's Templates view (`packages/library-page/src/gallery/`, the `gallery` prop of `ArtifactsPage`: the
+  daemon's page, Desktop and DSH, not a site's home page) reads `marketplaces`, then `marketplaces.entries` once per
+  marketplace on its own (a failure stays in that marketplace's tab, with Retry; one still reading after 8 s says it is
+  slow, until the daemon's own time limit answers), and
+  `types.sites` for the connected sites' tabs; `gallery/logic.ts` caps and flattens every publisher string (no HTML)
+  and picks the page language's words with `i18nFor`. Details read `types.preview {entry|url}` for the SKILL.md; Install
+  and Update go through `types.preview`/`types.update {id}` then `types.install {sha256}`/`types.update {id, sha256}`,
+  confirmed in the page's dialog (`Preview` and `Changes` of `settings/TypeDialogs.tsx`). Pictures come from
+  `marketplaces.image`: an `<img>` address when the host gives `SettingsApi.imageUrl` (the daemon's same-origin page),
+  else its `as=json` data URL. The store's `gallery` (`openGallery`/`closeGallery`) is the view's state; the daemon's
+  page keeps it in `#templates[/<card>]` (`#gallery` read as an old form), and Desktop's
+  `open-artifacts://install?entry=<slug>@<market>` opens a card at its install confirmation (`galleryInstall`). The
+  new tiles add installed templates by the last `PageArtifact.template` use (`tileRow`), then Browse templates….
 
 - **Page artifacts**: `Artifact publish` takes `capabilities` for a `page` artifact only (omitted keeps, `{}` clears,
   an object is the whole set), kept in the record (`ArtifactRecord.capabilities`) and `.artifact.json`; frame-host in
@@ -1458,9 +1472,10 @@ when its controller is released, another replaces it or the page reloads.
   `published-here` (a non-installed local with that uid), `installed` (an install with that uid and the listed
   sha256), `update` (an install with that uid, other bytes), `clash` (a different uid holds the id), else `new`. Agents
   may read it as they may `types.preview` (`typesRefusal`: origin and cross-site checks); the answer always carries
-  `THIRD_PARTY_NOTICE`. The library page's Settings → Types (`packages/library-page/src/settings/SiteTypes.tsx`, its
-  logic in `settings/logic/connected-site-types.ts`) reads it when the section mounts and installs through its install
-  dialog (`settings/TypeDialogs.tsx`: `types.preview {url}`, then `types.install`).
+  `THIRD_PARTY_NOTICE`. The library page's Templates (`packages/library-page/src/gallery/`, a tab per site) reads it
+  when the view opens and installs through the same confirmation (`settings/TypeDialogs.tsx`: `types.preview {url}`,
+  then `types.install`); Settings → Types links there (`SiteTypes.tsx`, its logic in
+  `settings/logic/connected-site-types.ts`, lists them only where the host has no Templates).
   The Cloudflare host keeps the catalog too (`packages/host-cloudflare/src/site-types.ts`): `SiteTypeServices` over D1
   (`type_packages`, `type_package_chunks`: 768 KiB chunks, 16 MiB a package, a version served only once `complete`),
   made on first use; an artifact's object copies its type's served files into its own SQLite (`catalogFrameTypes`,

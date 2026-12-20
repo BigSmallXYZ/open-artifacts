@@ -167,6 +167,14 @@ export interface PageState {
    * {@link PageActions.openSettings} without one).
    */
   settings: string | null;
+  /**
+   * The gallery on screen (the page's Gallery tab, in place of the library, as the settings are): `''` the gallery,
+   * a card's key (`<slug>@<marketplace>`) the gallery with that card's details open; null: not on screen. The settings
+   * and the gallery are never both on screen.
+   */
+  gallery: string | null;
+  /** The card's details open at their install confirmation (a link that asks to install an entry): nothing installs until the person confirms. */
+  galleryInstall: boolean;
   /** Counts the library's events, 0 before any: the settings sections read their routes again when it moves. */
   changes: number;
   /** The library's folders (none without the host's `PageApi.folders`, or while they could not be read). */
@@ -242,6 +250,13 @@ export interface PageActions {
   openSettings(section?: string): void;
   /** Back to the library. */
   closeSettings(): void;
+  /**
+   * Shows the gallery; with `entry` (a card's key) that card's details, and with `install` their install confirmation
+   * (still the person's to confirm). The settings give way.
+   */
+  openGallery(entry?: string, o?: { install?: boolean }): void;
+  /** Back to the library. */
+  closeGallery(): void;
   /**
    * Opens the import-from-a-link dialog: with the link being copied while a copy runs, else with `link` (a link pasted
    * or dropped on the page), else empty. Needs the host's `PageApi.importLink`.
@@ -482,7 +497,7 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
     /** Closing an import or leaving its folder should never make the result take over what is now on screen. */
     const here = (copy: ImportedCopy) => {
       const s = get();
-      return (copy.folder?.id ?? null) === s.folder && s.settings === null && !s.dialog && !s.folderDialog &&
+      return (copy.folder?.id ?? null) === s.folder && s.settings === null && s.gallery === null && !s.dialog && !s.folderDialog &&
         !s.opening && (!s.moveConfirm || s.moveConfirm.imported === copy) && (copy.source === 'zip' || s.importDialog !== null);
     };
 
@@ -615,6 +630,8 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
       live: false,
       searchFocus: 0,
       settings: null,
+      gallery: null,
+      galleryInstall: false,
       changes: 0,
       folders: [],
       limits: FOLDER_LIMITS,
@@ -842,8 +859,10 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
         };
       },
 
-      openSettings: (section) => set({ settings: section ?? '', menuFor: null, dialog: null, importDialog: null }),
+      openSettings: (section) => set({ settings: section ?? '', gallery: null, galleryInstall: false, menuFor: null, dialog: null, importDialog: null }),
       closeSettings: () => set({ settings: null }),
+      openGallery: (entry, o) => set({ gallery: entry ?? '', galleryInstall: !!(entry && o?.install), settings: null, menuFor: null, dialog: null, importDialog: null }),
+      closeGallery: () => set({ gallery: null, galleryInstall: false }),
 
       openImport(link) {
         if (typeof api.importLink !== 'function') return;

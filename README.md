@@ -302,7 +302,7 @@ See [desktop release setup](apps/desktop/RELEASING.md).
 | `plugins/` | The skill packaged per agent app, with hooks and MCP config ([README](plugins/README.md)). |
 | **Platform** | |
 | `packages/daemon` | The `open-artifacts` daemon: type registry, artifact library, agent tools, MCP, wake routing, the Harness API. |
-| `packages/shell` | The daemon's pages: the Shell frame around every artifact, the library page at `/` (`packages/library-page`, with its Settings view), and a site's home page. |
+| `packages/shell` | The daemon's pages: the Shell frame around every artifact, the library page at `/` (`packages/library-page`, with its Templates and Settings views), and a site's home page. |
 | `packages/protocol` | Typed contracts shared by the daemon, harness adapters, type servers, the Shell and pages. |
 | `packages/harness-kit` | The SDK an agent app uses to connect to the daemon, show pages and receive wakes ([README](packages/harness-kit/README.md)). |
 | `packages/runtime` | `window.openartifacts`, the capability API pages use (files, uploads, user, agent, presence, downloads). |

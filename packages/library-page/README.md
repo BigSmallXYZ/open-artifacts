@@ -50,7 +50,7 @@ const store = createPageStore({ api, host, t });
 | `Translate` | `createPageStore({ t })`, `PageEnv.t` | The page's words. `translator(lookup)` wraps the host's locale lookup and falls back to the page's own words for a key it does not know. |
 | `ExternalStore<SessionsSnapshot>` | `PageEnv.sessions` | The host's conversation list (`ids`, `byId[id].title`), for the session titles a card and the search show. `EMPTY_SESSIONS` is none. |
 | `PageUpdates` | `PageEnv.updates`, optional | An update offer and its run: an `ExternalStore<UpdateState>` plus `start`, `later`, `close`, `reopen` and the panel's words `t`, and optionally `check()`, `setPolicy(mode)` (`'auto' \| 'prompt' \| 'bundled'`) and `restart()`: a host that can finish an update itself (a runtime that takes effect when a service restarts) gives `restart`, and the finished panel of a `restart: true` state then has a primary button with the word `restart` beside Close. Without `restart` the panel only says what to do (`done.restart`), as before. When `check`, `setPolicy`, or `UpdateState` metadata (`checking`, `checkedAt`, `checkError`, `pending`, `restarting`, `policy`, `canCheck`, `statusText`) are supplied, the changelog dialog opened from `VersionBadge` shows version status, Check for updates, update/restart controls, and the update mode segmented control above the release notes; `VersionBadge` highlights when an update is available or waiting to restart. `quiet: true` draws no top banner panel, keeping controls inside the version dialog and the host's own UI. Without `updates` the page draws no update panel. |
-| `SettingsApi` | `PageEnv.settings`, optional | `call(route, { query?, body? })`: one of the daemon's Library API routes in `SETTINGS_ROUTES`, sent with the method the table gives it (a `GET` with `query` as search parameters, a `POST` with `body` as JSON, `{}` when there is none), answered with its JSON. A failure throws an `Error` whose message is the daemon's own words. A host that forwards calls from somewhere else checks the name with `settingsRouteOf` first. Without `settings` the page draws no settings button and no settings view. Optional `browserKeys: { endpoints? }`: the model keys are kept in this browser, not by a daemon (a site's page, where the browser calls the endpoint): Models says so, the source form says where the key goes and offers **This tab only** (sent to `models.set` as `tabOnly: true`; such a source is marked), and Remove is **Forget**. `endpoints`, when set, are the only ones the host allows, and the form names them. |
+| `SettingsApi` | `PageEnv.settings`, optional | Optional `imageUrl(route)`: the `<img>` address of a Templates picture route (`marketplaces.image?…`), for a host of the daemon's own origin; without it the page shows the route's `as=json` `data:` URL. `call(route, { query?, body? })`: one of the daemon's Library API routes in `SETTINGS_ROUTES`, sent with the method the table gives it (a `GET` with `query` as search parameters, a `POST` with `body` as JSON, `{}` when there is none), answered with its JSON. A failure throws an `Error` whose message is the daemon's own words. A host that forwards calls from somewhere else checks the name with `settingsRouteOf` first. Without `settings` the page draws no settings button and no settings view. Optional `browserKeys: { endpoints? }`: the model keys are kept in this browser, not by a daemon (a site's page, where the browser calls the endpoint): Models says so, the source form says where the key goes and offers **This tab only** (sent to `models.set` as `tabOnly: true`; such a source is marked), and Remove is **Forget**. `endpoints`, when set, are the only ones the host allows, and the form names them. |
 | `openSite(id)` | `PageEnv.openSite`, optional | Opens a site (a `SiteView.id` of the `sites` route) where the host shows sites: with it, each site's menu in Settings → Sharing has **Open site** (this network's aside). A failure throws an `Error` (or rejects with one) whose message the page shows. Desktop gives `window.desktop.sites.open`. |
 | `sitesChanged()` | `PageEnv.sitesChanged`, optional | Called after Settings → Sharing (or `AddSiteDialog` through its `onChanged`) changed the sites: added, removed, signed in or out, turned on or off, the default. A host that keeps its own copy of the sites reads them again. |
 | `ChangelogReader` | `PageEnv.changelog`, optional | `(upcoming) => Promise<ChangelogAnswer \| null>`: the version installed and the release notes, for the version beside the title (with a quiet dot after it changed, until the changelog was opened), the offer's notes and the changelog. Without it the page shows none of them. A new reader is read again (a host that runs another version gives one). |
@@ -70,6 +70,7 @@ const store = createPageStore({ api, host, t });
 | `cardActions` | none | The host's own items in each card's More menu, after Share: `{ id, label, icon?, run(artifact) }` (a desktop app's Show in Finder and Move To…). |
 | `pinToSidebar` | `false` | With `PageApi.folders`: a folder's pin is a place in the host's sidebar, so its menu says **Pin to sidebar** / **Unpin from sidebar** instead of **Pin** / **Unpin**. |
 | `settingsSections` | `DEFAULT_SETTINGS_SECTIONS` | The settings view's sections, in order: a shared one by id (`sharing`, `models`, `access`, `usage`, `types`, `about`), or a host's own, `{ id, label, icon?, description?, render() }`, drawn with the `Settings*` blocks. |
+| `gallery` | `false` | With `PageEnv.settings` reaching this computer's daemon (its marketplaces): the **Templates** tab between Artifacts and Settings (see [Templates](#templates)), and the new tiles' templates row and **Browse templates…**. The daemon's page, Desktop and DSH turn it on; a site's home page does not. |
 
 The store's `focusSearch()` (in `PageActions`) asks the page to show its search box and put the keyboard in it; each
 call counts up `searchFocus` in `PageState`, so the page focuses it again even when the box is already showing.
@@ -189,10 +190,38 @@ daemon's folder routes; the sites and signing in come from `PageEnv.settings`. A
 `PageApi.events(onEvent, onError)` passes each event's data to `onEvent` (the daemon's page parses each message, Desktop
 and DSH pass on what their servers read); a host that has none calls it with nothing, and the page reloads.
 
+## Templates
+
+With the `gallery` prop, **Templates** (the gallery) is a view like the settings: under the same title and tabs, in
+the library's place. `PageState.gallery` says what it shows (`null`: not on screen; `''`: the cards; a card's key,
+`<slug>@<marketplace>`, `site:<remote>/<id>` or `local:<id>`: that card's details); `openGallery(card?, { install? })`
+and `closeGallery()` move it (the settings and Templates take turns), and `galleryInstall` is set when a link asked to
+install that entry: its details open at the install confirmation, which still waits for the person.
+
+At the top: a search, a tab for each source (All, Installed, each marketplace, each connected site) and the
+categories present. Each marketplace is read on its own (`marketplaces.entries`): one that is slow or cannot be read
+says so in its tab, with Retry, and the others show. A card shows its first picture, its name and summary in the
+page's language (else its own), `slug@marketplace` (an **Official** mark only for the official marketplace), the
+built-in type a template opens in (or **Own page**), how it stands here, and its publisher. Its details add the
+pictures one at a time, the description, the source (the marketplace's repository and commit, or the site), the
+version, what its page may use and which sites it may reach, and its SKILL.md in full (`types.preview`, read when they
+open). **Install** and **Update** go through the confirmation Settings → Types uses (an update's says what changes:
+capabilities, sites, its base, SKILL.md's changed lines); **Use this id** installs one whose id is taken here under
+another; **New from this** calls the store's `begin`. Under the cards: the marketplaces with **Refresh** and
+**Remove** (the types installed from one stay), **Add marketplace…** (`owner/repo`, an address or a folder; its notes
+and errors shown) and **Make your own template** (New type, on a built-in type). The connected sites' types are tabs
+here, and Settings → Types links to Templates instead of listing them.
+
+Everything a publisher wrote is drawn as text, cut to a length, never as HTML. Pictures come only through the daemon:
+`SettingsApi.imageUrl(route)`, when the host gives it, makes a `marketplaces.image?…` route an `<img>` address (the
+daemon's page, of the daemon's own origin); otherwise the page asks the route with `as=json` and shows the `data:` URL
+it answers. The page never asks a marketplace's host itself.
+
 ## The settings view
 
 With `PageEnv.settings`, two tabs sit under the page's title: **Artifacts** (the library, its tools at the end of the
-row: the host's `headingTools`, then search, filters, the layout and New) and **Settings**. The Settings tab shows the
+row: the host's `headingTools`, then search, filters, the layout and New) and **Settings** (with the `gallery` prop,
+**Templates** between them). The Settings tab shows the
 settings view in the library's place, under the same title and tabs (the row then keeps only the host's tools): the
 sections on the left (a row of pills when the page is narrower than 720px), and the section on screen on the right.
 Without `PageEnv.settings` there are no tabs, and the tools stay at the end of the title's row. `PageState.settings` names that section (`null`: the library; `''`:
@@ -202,7 +231,7 @@ routes again when it moves. Installing, uninstalling and the like ask in the pag
 line in the section, never a toast.
 
 The view calls no route outside `SETTINGS_ROUTES`: `sites` and `sites.*`, `models.*`, `grants.*`, `usage.summary`,
-`runtime.status`, `runtime.check`, `runtime.policy`, `types` and `types.*`, plus `runtime.update` and `runtime.restart`
+`runtime.status`, `runtime.check`, `runtime.policy`, `types` and `types.*`, `marketplaces` and `marketplaces.*` (Templates), plus `runtime.update` and `runtime.restart`
 for a host whose update offer runs through it. A host that forwards the view's calls through `settingsRouteOf` forwards
 the `sites.*` routes with no change of its own. The `shares.*` routes are not in the table: the Share panel is the
 Shell's, which calls the daemon itself.

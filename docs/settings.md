@@ -136,11 +136,11 @@ for such an agent and it is idle, the daemon types one fixed line into its termi
 | `orca.wakeIdleAgents` | `auto` | `auto`: where the agent's Orca is a server (`orca serve`, seen from a paired desktop) or this computer has no screen. `on`: everywhere. `off`: never. |
 | `orca.wakeLine` | `Open Artifacts: new messages from an artifact page are waiting. Handle them.` | The line typed for agents whose Open Artifacts hooks hand them the messages. One line of printable text, at most 200 characters, not starting with `-`. |
 
-The marketplaces Templates on the home page and `types search` list types from ([Marketplaces](custom-types.md#marketplaces)):
+The marketplaces Templates (on the home page) and `types search` list types from ([Marketplaces](custom-types.md#marketplaces)):
 
 | Key | Default | Means |
 | --- | --- | --- |
-| `marketplaces` | the official one, `open-artifacts` | The marketplaces added, by name: `{"my-kits": {"source": {"source": "github", "repo": "owner/repo", "path": "gallery", "ref": "main"}, "addedAt": "…"}}` (a `source` is `github`, `url` with its `url`, or `directory` with an absolute `path`). Written by `open-artifacts marketplace add` and `remove`; written once, it holds all of them, the official one too, which can be removed. What each was read as is kept in `<OPEN_ARTIFACTS_HOME>/marketplaces/<name>/`, not here. |
+| `marketplaces` | the official one, `open-artifacts` | The marketplaces added, by name: `{"my-kits": {"source": {"source": "github", "repo": "owner/repo", "path": "gallery", "ref": "main"}, "addedAt": "…"}}` (a `source` is `github`, `url` with its `url`, or `directory` with an absolute `path`). Written by `open-artifacts marketplace add` and `remove` (and Templates' **Add marketplace…** and **Remove**); written once, it holds all of them, the official one too, which can be removed. What each was read as is kept in `<OPEN_ARTIFACTS_HOME>/marketplaces/<name>/`, not here. |
 | `allowedMarketplaces` | unset | When set, a list of the only sources that may be added or read, as `marketplace list` writes them (`owner/repo/path#ref`, an address, a folder); a GitHub one without `#ref` allows any branch or tag of it. For a computer someone manages: one added before that is not on the list stays listed, with an error, and is not read. `[]` allows none. |
 
 The home folder also holds `agent-plugins/`, which is not a setting: the plugin folders `open-artifacts agents install`
@@ -247,10 +247,11 @@ the new path and keeps your original link.
 
 The home page (`open-artifacts open`, or the daemon's address, `http://127.0.0.1:<port>/`) is the library page, the
 same one as Open Artifacts Desktop's home tab, the Open Artifacts page in DeepSeek Harness's sidebar and Antigravity's
-Open Artifacts view. Under its title are two tabs: **Artifacts** (the library, with search, filters, the layout and New
-at the end of the row) and **Settings**. The Settings tab shows the settings in the same place, under the same title and
-tabs; the sections are listed on the left (a row of pills when the page is narrow, as in a side panel). The Artifacts
-tab, or the browser's Back, returns to the library.
+Open Artifacts view. Under its title are three tabs: **Artifacts** (the library, with search, filters, the layout and New
+at the end of the row), **Templates** (what the marketplaces and your connected sites offer, to install and start from:
+see [Templates on the home page](custom-types.md#templates-on-the-home-page)) and **Settings**. The Settings tab shows
+the settings in the same place, under the same title and tabs; the sections are listed on the left (a row of pills when
+the page is narrow, as in a side panel). The Artifacts tab, or the browser's Back, returns to the library.
 
 In the browser, Settings follows the [library's language](library.md). If your browser is set to Portuguese,
 open **Configurações** and choose a section such as **Compartilhamento** (Sharing) or **Acesso e limites** (Access & limits).
@@ -261,7 +262,7 @@ open **Configurações** and choose a section such as **Compartilhamento** (Shar
 | **Models** | Your model sources: add, edit, test, make one the default, remove. The model and effort of each agent app's command line ([below](#models-permissions-and-connectors)). |
 | **Access & limits** | **Always allow** and the source it uses, the types you allowed as a whole (each can be taken back), the calls per artifact per hour and the output tokens per answer. |
 | **Usage** | Each artifact's model calls and tokens today, this month and in all; **Export JSON** or **Export CSV**. |
-| **Types** | Where types are found, **Install type**, **New type**, turning a type on or off, updating or uninstalling an installed type, trusting a project's types, and the types on the sites you connected ([Your own types](custom-types.md)). |
+| **Types** | Where types are found, **Install type**, **New type**, turning a type on or off, updating or uninstalling an installed type, trusting a project's types ([Your own types](custom-types.md)). The types on the sites you connected are in **Templates**, which this section links to. |
 | **About** | The version running, **Check for updates**, the update mode (**Automatic**, **Notify me**, or **Off**), an update or **Restart now** when a newer version is offered or waiting, and the changelog. Clicking the `v…` badge next to the home page title opens the same update controls above the changelog. |
 
 On the daemon's page the address follows the section, `#settings/<section>`: `http://127.0.0.1:<port>/#settings/types`

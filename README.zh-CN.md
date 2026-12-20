@@ -255,7 +255,7 @@ Open Artifact Desktop 0.19.x 会原地更新到它，设置、登录状态、装
 | `plugins/` | 为各个 Agent 应用打包的 skill，带 hooks 和 MCP 配置（[README](plugins/README.md)）。 |
 | **平台** | |
 | `packages/daemon` | `open-artifacts` daemon：类型注册、artifact 库、Agent 工具、MCP、唤醒路由、Harness API。 |
-| `packages/shell` | daemon 的页面：包住每个 artifact 的 Shell 框架、`/` 上的作品库页面（`packages/library-page`，带设置页），以及站点的首页。 |
+| `packages/shell` | daemon 的页面：包住每个 artifact 的 Shell 框架、`/` 上的作品库页面（`packages/library-page`，带模板库和设置页），以及站点的首页。 |
 | `packages/protocol` | daemon、harness 适配器、类型服务、Shell 和页面之间共享的类型化协议。 |
 | `packages/harness-kit` | Agent 应用用来连接 daemon、显示页面和接收唤醒的 SDK（[README](packages/harness-kit/README.md)）。 |
 | `packages/runtime` | `window.openartifacts`，页面使用的能力 API（文件、上传、用户、Agent、在线状态、下载）。 |

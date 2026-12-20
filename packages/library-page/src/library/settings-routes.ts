@@ -29,6 +29,14 @@ export const SETTINGS_ROUTES = Object.freeze({
   'types.install': 'POST',
   'types.uninstall': 'POST',
   'types.update': 'POST',
+  // The gallery: the marketplaces, their entries and pictures (`LIBRARY_ROUTES.marketplaces*` in the protocol).
+  marketplaces: 'GET',
+  'marketplaces.entries': 'GET',
+  'marketplaces.search': 'GET',
+  'marketplaces.image': 'GET',
+  'marketplaces.add': 'POST',
+  'marketplaces.remove': 'POST',
+  'marketplaces.update': 'POST',
   // Settings → Sharing: the sites artifacts are shared to (`SITES_ROUTES` in the protocol).
   sites: 'GET',
   'sites.probe': 'POST',

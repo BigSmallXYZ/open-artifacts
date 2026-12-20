@@ -100,6 +100,11 @@ export interface PageArtifact {
   role?: ArtifactRole;
   /** A design system that is a default: the person's own (`you`), the site's (`site`). Left out: neither. */
   designDefault?: ArtifactDesignDefault;
+  /**
+   * The template it was made with (the daemon's `template`): the id it had here then (`slug`) and its uid. Left out
+   * for an artifact made without one. The new tiles put the templates used last first.
+   */
+  template?: { slug: string; uid: string | null };
 }
 
 /** One library folder as the folders route answers with it: the daemon's `FolderView` as it is. */

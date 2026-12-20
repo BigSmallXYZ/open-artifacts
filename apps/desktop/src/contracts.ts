@@ -65,7 +65,12 @@ export type PageCommand =
   | { name: 'install-app'; arg: { id: string } }
   | { name: 'toast'; arg: { message: string; kind?: 'info' | 'error' } }
   /** The home tab's library at a folder (null: its top level): back and forward over the folders the person opened. */
-  | { name: 'open-folder'; arg: { id: string | null } };
+  | { name: 'open-folder'; arg: { id: string | null } }
+  /**
+   * The home tab's gallery at an entry's details (`<slug>@<marketplace>`), from an install link: `install` opens its
+   * install confirmation, which waits for the person.
+   */
+  | { name: 'gallery'; arg: { entry: string; install: boolean } };
 export type LibraryChange =
   | { type: 'connected' | 'disconnected' | 'types/changed' | 'folders/changed' }
   | { type: 'artifacts/changed'; id: string; removed: boolean }

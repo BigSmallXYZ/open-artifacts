@@ -3,6 +3,7 @@
  * with {@link translator}. Without a host lookup, {@link fallbackTranslate} uses English.
  */
 import { FOLDER_SHARE_EN, FOLDER_SHARE_ZH } from './folder-words.ts';
+import { GALLERY_EN, GALLERY_PT_BR, GALLERY_ZH } from './gallery/words.ts';
 import ptBRWords from './locales/pt-BR.json' with { type: 'json' };
 import { SETTINGS_EN, SETTINGS_PT_BR, SETTINGS_ZH } from './settings/words.ts';
 
@@ -12,6 +13,7 @@ export { SETTINGS_EN, SETTINGS_PT_BR, SETTINGS_ZH, type SettingsKey } from './se
 export const zh = {
   ...SETTINGS_ZH,
   ...FOLDER_SHARE_ZH,
+  ...GALLERY_ZH,
   panel: 'Open Artifacts',
   title: 'Open Artifacts',
   'time.locale': 'zh-CN',
@@ -286,6 +288,7 @@ export const isKey = (key: string): key is Key => Object.prototype.hasOwnPropert
 export const en: Record<Key, string> = {
   ...SETTINGS_EN,
   ...FOLDER_SHARE_EN,
+  ...GALLERY_EN,
   panel: 'Open Artifacts',
   title: 'Open Artifacts',
   'time.locale': 'en',
@@ -551,7 +554,7 @@ export const en: Record<Key, string> = {
 };
 
 /** Brazilian Portuguese. */
-export const ptBR: Record<Key, string> = { ...SETTINGS_PT_BR, ...ptBRWords };
+export const ptBR: Record<Key, string> = { ...SETTINGS_PT_BR, ...GALLERY_PT_BR, ...ptBRWords };
 
 /** Words with `{name}` placeholders filled. */
 export type Translate = (key: Key, params?: Record<string, string>) => string;

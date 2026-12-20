@@ -137,10 +137,11 @@ export function App({ initial }: { initial: DesktopState }) {
     },
     [store],
   );
-  // Agent plugins: its page on the home tab in place of the library or the settings view (which gives way, so the home tab
-  // shows the library after it), brought to the front, with the keyboard back on this page.
+  // Agent plugins: its page on the home tab in place of the library, the settings view or the gallery (which give way,
+  // so the home tab shows the library after it), brought to the front, with the keyboard back on this page.
   const openAgents = useCallback(() => {
     store.getState().closeSettings();
+    store.getState().closeGallery();
     setAtAgents(true);
     void window.desktop.select('home').then(() => window.desktop.focus());
   }, [store]);
@@ -148,12 +149,23 @@ export function App({ initial }: { initial: DesktopState }) {
   useEffect(() => {
     if (state.current !== 'home') setAtAgents(false);
   }, [state.current]);
-  // So does the library page opening its settings view or another folder by itself.
+  // So does the library page opening its settings view, its gallery or another folder by itself.
   useEffect(
     () =>
       store.subscribe((now, before) => {
-        if ((now.settings !== null && now.settings !== before.settings) || now.folder !== before.folder) setAtAgents(false);
+        if ((now.settings !== null && now.settings !== before.settings) || (now.gallery !== null && now.gallery !== before.gallery) || now.folder !== before.folder)
+          setAtAgents(false);
       }),
+    [store],
+  );
+  // An install link (`open-artifacts://install?entry=…`): the home tab's gallery at the entry, its install confirmation
+  // open. Nothing installs until the person confirms there.
+  const openGalleryEntry = useCallback(
+    (entry: string, install: boolean) => {
+      setAtAgents(false);
+      store.getState().openGallery(entry, { install });
+      void window.desktop.select('home').then(() => window.desktop.focus());
+    },
     [store],
   );
 
@@ -163,6 +175,7 @@ export function App({ initial }: { initial: DesktopState }) {
   const importLink = useCallback(() => {
     setAtAgents(false);
     store.getState().closeSettings();
+    store.getState().closeGallery();
     void window.desktop.select('home');
     setImportWanted((n) => n + 1);
   }, [store]);
@@ -183,6 +196,7 @@ export function App({ initial }: { initial: DesktopState }) {
       const to = known ? id : null;
       if (to === page.folder) return;
       page.closeSettings();
+      page.closeGallery();
       page.openFolder(to);
     },
     [store],
@@ -192,6 +206,7 @@ export function App({ initial }: { initial: DesktopState }) {
     (id: string) => {
       setAtAgents(false);
       store.getState().closeSettings();
+      store.getState().closeGallery();
       store.getState().openFolder(id);
       void window.desktop.select('home');
     },
@@ -210,6 +225,7 @@ export function App({ initial }: { initial: DesktopState }) {
   const newFolder = useCallback(() => {
     setAtAgents(false);
     store.getState().closeSettings();
+    store.getState().closeGallery();
     void window.desktop.select('home');
     setFolderWanted((n) => n + 1);
   }, [store]);
@@ -232,8 +248,9 @@ export function App({ initial }: { initial: DesktopState }) {
         else if (name === 'install-app' && typeof arg?.id === 'string') setInstallFor({ id: arg.id, title: titleOfId(arg.id) });
         else if (name === 'toast' && typeof arg?.message === 'string') store.getState().showToast(arg.message, arg.kind === 'error' ? 'error' : 'info');
         else if (name === 'open-folder' && arg && (arg.id === null || typeof arg.id === 'string')) showFolder(arg.id);
+        else if (name === 'gallery' && typeof arg?.entry === 'string') openGalleryEntry(arg.entry, arg.install === true);
       }),
-    [store, openSettings, openAgents, importLink, showFolder],
+    [store, openSettings, openAgents, importLink, showFolder, openGalleryEntry],
   );
 
   // Show in Finder and Move files to… in each card's More menu (and the sidebar's right-click menu): the main
@@ -299,6 +316,7 @@ export function App({ initial }: { initial: DesktopState }) {
   const onSearch = useCallback(() => {
     setAtAgents(false);
     store.getState().closeSettings();
+    store.getState().closeGallery();
     void window.desktop.select('home');
     setSearchWanted((n) => n + 1);
   }, [store]);
@@ -396,6 +414,7 @@ export function App({ initial }: { initial: DesktopState }) {
                 cardActions={cardActions}
                 settingsSections={sections}
                 pinToSidebar
+                gallery
               />
             </main>
             {atAgents && (

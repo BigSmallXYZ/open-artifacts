@@ -709,11 +709,11 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 **The daemon's home page and its settings** (`home-settings.test.mjs`, Chrome only)
 
 - A real daemon, started in the test's own process from source in a temporary home, with two artifacts made as two apps' agents make them (two harnesses).
-- `/` (and `/index.html`) is the library page, listing both, under its title and two tabs: Artifacts (on screen, the library's tools at the tabs' end) and Settings; there is no gear. The Settings tab opens Settings on the first section (Sharing), the title and tabs staying and the library's tools gone, and the address becomes `/#settings/sharing` in a new history entry; another section takes that entry's place (`#settings/types`).
+- `/` (and `/index.html`) is the library page, listing both, under its title and three tabs: Artifacts (on screen, the library's tools at the tabs' end), Templates (`gallery.test.mjs`) and Settings; there is no gear. The Settings tab opens Settings on the first section (Sharing), the title and tabs staying and the library's tools gone, and the address becomes `/#settings/sharing` in a new history entry; another section takes that entry's place (`#settings/types`).
 - `/#models` opens on Settings → Models, the address then `/#settings/models`; `/#settings/types` opens on Types. Opened that way, the Artifacts tab shows the library in the same entry (the address `/`, the history no longer).
 - From the library: the Artifacts tab returns there and drops the hash; the browser's Back (the tab's history, from another section) returns there too, and Forward opens the section again.
 - Settings → Access: new limits and **Save limits** write `limits` into `models.json` (`perArtifactPerHour`, `maxOutputTokens`), and a reload shows them.
-- Settings → Types: a built-in type's switch turns it off (`settings.json`'s `disabledTypes`) and on again.
+- Settings → Types: a built-in type's switch turns it off (`settings.json`'s `disabledTypes`) and on again. New type's choice (a page, a data page, or a template on a built-in type) is one Tab stop; the arrows go round its three choices, and the template asks which built-in type.
 - The old home page's address: `/_open-artifacts/home/?from=bookmark#settings/types` lands on `/?from=bookmark#settings/types` (the daemon's redirect keeps the query, the browser the fragment) and shows Types; `/_open-artifacts/home/index.html` lands on `/`.
 - An app that frames `/` with harness-kit's `embedLibrary` (bundled from source with esbuild, in a page on another origin; `harness`, `onOpenSession`, `onOpenArtifact`, `onReady`): `onReady` runs once (`home_ready`), the page lists only the artifact of the app's harness (its hello's `library`), and a click on that card calls `onOpenSession` with the owner session and the harness, then `onOpenArtifact` with the artifact.
 
@@ -1531,9 +1531,21 @@ suite becomes a source and the first dialog has none.
 
 **A connected site's types on the local home page** (`host-site-types.test.mjs`, Chrome only)
 
-- Three daemons on a Node host that holds the synthetic `team-poll`: its publisher's, a member's, and a third whose own type has the same id.
-- The member's Settings → Types (the home page at `/#settings/types`) shows the site's section with the type, its publisher and a link to its page; Install opens the consent dialog on the page's address, nothing is installed before the confirm, and the row then says installed.
-- After the publisher publishes 1.1.0 the member's row offers the update; the third home's row is a clash and installs under another id; the publisher's own home shows the type as published from this computer.
+- Three daemons on a Node host that holds the synthetic `team-poll`: its publisher's, a member's, and a third whose own type has the same id. Their settings name no marketplace, so Templates reads none (nor the official one).
+- The member's Templates (the home page at `/#templates`), the site's tab: its name and host, and a card for the type with its publisher; its details link to its page on the site; Install opens the confirmation on the page's address, nothing is installed before the confirm, and the card then says installed. Settings → Types lists the type among the member's and links to Templates.
+- After the publisher publishes 1.1.0 the member's card offers the update, through the confirmation; the third home's card is a clash, and its details suggest another id (`team-poll-cloud`), which she changes before installing; the publisher's own home shows the type as published from this computer, with no button.
+
+**Templates on the home page** (`gallery.test.mjs`, Chrome only)
+
+- A real daemon, started in the test's own process from source in a temporary home, whose settings name only folder marketplaces on this computer (the official one is not read, and `OPEN_ARTIFACTS_GITHUB_API`/`_RAW` point at a port nobody listens on): `team` (its lock built with `marketplace build`: a template on Slides with two pictures and its words in Chinese, a template on Docs, and a type with its own page) and `broken` (a folder not there yet).
+- The Templates tab (between Artifacts and Settings) opens `#templates`. The team's cards show their name, `slug@marketplace`, line, the type they open in (or Own page), publisher and standing; a card's picture is the daemon's `marketplaces.image` route. The broken marketplace's tab is marked, its panel says why with Retry, and the All tab counts it; once the folder is there, Retry reads it.
+- A category and a search narrow the cards; a search that matches none says so.
+- A card's details (`#templates/memo-deck%40team`): two pictures, one at a time; the publisher; the source (the marketplace's folder and commit); the version; its SKILL.md in full, read when they open. Install opens the confirmation (the template's base named) and installs nothing before it; then the card says installed, New from this appears once the library lists the tile, and the Installed tab has it.
+- An update: a type installed from the marketplace changes there (1.1.0, a site added, a line in SKILL.md), its lock is built again, and the marketplace's Refresh shows `update`. Update opens a confirmation that names the site added and shows the new SKILL.md line as added; nothing is updated before the confirm, then 1.1.0 is installed.
+- Add marketplace…: a folder path reads it (`Added second, with 1 entries.`), `settings.json` keeps it, and Show opens its tab with its card and title; the list under the cards has it.
+- The library's new tiles end with the installed template and Browse templates…, which opens `#templates`. Settings → Types has a link to Templates and no list of the sites' types. `#gallery/weekly%40team` (the view's first address) opens that card and is written as `#templates/weekly%40team`.
+- A page in Chinese: the tab is 模板库, the template's card shows its Chinese name and line, a template with no Chinese words its own, and the categories their Chinese names.
+- `OA_E2E_SHOTS=<folder>`: the cards, a card's details, an update's confirmation and the new tiles go there.
 
 **Marketplaces from the command line** (`marketplaces.test.mjs`, no browser)
 
