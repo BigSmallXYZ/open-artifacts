@@ -195,7 +195,7 @@ describe('marketplaces from the command line', () => {
     assert.equal(added.marketplace.title, 'Team kits');
     assert.equal(added.entries, 2);
     const listed = await cli(c, ['marketplace', 'list']);
-    assert.match(listed.stdout, /^open-artifacts \(official\)\topenartifactsai\/open-artifacts\/gallery#main\tnot read yet$/m);
+    assert.match(listed.stdout, /^open-artifacts \(official\)\topenartifactsai\/open-artifacts-templates#main\tnot read yet$/m);
     assert.match(listed.stdout, new RegExp(`^team\\t${ctx.market.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\t2 entries`, 'm'));
 
     const found = json(await cli(c, ['types', 'search', 'memo', '--json']));

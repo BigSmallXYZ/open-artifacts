@@ -348,7 +348,7 @@ open-artifacts types uninstall trip-planner
 
 市场是别人维护的一份类型清单（其中也有模板）：放在 GitHub 仓库里、某个 `https://` 地址上或某个文件夹里的
 `marketplace.json`，旁边通常还有它的锁文件 `marketplace.lock.json`。官方市场 `open-artifacts`
-（`openartifactsai/open-artifacts/gallery#main`）默认就在。你不让读，就什么都不读；装好的类型也不会自己变。
+（`openartifactsai/open-artifacts-templates#main`）默认就在。你不让读，就什么都不读；装好的类型也不会自己变。
 
 ```bash
 open-artifacts marketplace add owner/repo                     # marketplace.json 在仓库顶层（或 .open-artifacts/ 里）
@@ -384,7 +384,7 @@ open-artifacts types install memo@my-kits                     # 一个条目：�
 安装一个条目时，逐个取它的文件，每个都和锁文件列出的大小、sha256 核对（有一个对不上就拒绝安装，什么都不留下），
 以条目的 slug 为顶层文件夹打成 zip，再当作安装包安装，预览、提问和规则都和别的包一样。`types.json` 把来源记成
 `<市场>:<slug>@<提交>`（GitHub 市场；其他市场是内容摘要的前 12 位十六进制），并记下市场和内容摘要；`types list`
-会写出 `marketplace`。`types update <id>` 会重新读取那个市场，再取这个条目。`types search` 和图库会说明每个条目在
+会写出 `marketplace`。`types update <id>` 会重新读取那个市场，再取这个条目。`types search` 和模板库会说明每个条目在
 这台电脑上的情况：`new`（没装）、`installed`（已装）、`update`（有更新），或 `clash`（有个同 id 的别的类型）。
 
 电脑的设置可以限制能添加哪些市场：`allowedMarketplaces` 列出允许的来源（写法和 `marketplace list` 显示的一样；

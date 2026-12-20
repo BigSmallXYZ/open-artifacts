@@ -164,12 +164,11 @@ its own concurrency group so a slow run there never delays Check. A new push rep
 and a run is stopped after 30 minutes. It checks out with LF line endings, then reuses the workspace build
 for the Desktop agent acceptance, downloads, HTTP teardown, menu, navigation, offline, settings, unsaved-tab
 recovery and release tests. These run serially in the same job. The full Desktop suites and packaged-app tests
-still run on release. Gallery (`.github/workflows/gallery.yml`) runs on pull requests that change `gallery/`,
-`artifact-types/`, the daemon, protocol, server SDK or type server, the build script or the lockfile, and on every
-push to `main`: `npm ci`, `npm run build -- --only cli`, then `open-artifacts types check <dir> --for-share` for each
-template in `gallery/types/`, each example in `gallery/examples/` through its built-in type's `check`, and
-`open-artifacts marketplace build gallery --check`, which fails when `gallery/marketplace.lock.json` is missing or
-out of date (`open-artifacts marketplace build gallery` rewrites it; commit the result). Run the E2E suites for
+still run on release. The official marketplace's templates live in their own repository,
+[openartifactsai/open-artifacts-templates](https://github.com/openartifactsai/open-artifacts-templates) (`OFFICIAL_MARKETPLACE`),
+whose Check workflow builds this repository's `main` every day and on its own pushes and runs `types check
+--for-share` on each template, its examples' built-in checks and `marketplace build . --check`: a change here that
+breaks a template fails there. Run the E2E suites for
 affected types locally with Chrome. The Cloudflare
 suites also need `cd deploy/cloudflare && npm ci`; without it they skip, and `npm run e2e` lists them after its totals
 with the reason.

@@ -292,7 +292,7 @@ describe('marketplace add, list, update, remove: the settings', () => {
     const official = list.body.marketplaces.find((m: any) => m.name === 'open-artifacts');
     assert.ok(official, 'the official marketplace is listed');
     assert.equal(official.official, true);
-    assert.equal(official.sourceText, 'openartifactsai/open-artifacts/gallery#main');
+    assert.equal(official.sourceText, 'openartifactsai/open-artifacts-templates#main');
     assert.equal(official.at, null);
     assert.equal(official.entries, null);
     assert.equal(list.body.notice, MARKETPLACE_NOTICE);
