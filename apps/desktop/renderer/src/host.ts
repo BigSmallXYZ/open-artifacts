@@ -1,5 +1,6 @@
-import { RouteError, type PageApi, type PageHost, type SettingsApi, type SettingsCall } from '@openartifactsai/library-page';
+import { RouteError, type PageApi, type PageHost, type SettingsApi, type SettingsCall, type StartRequest } from '@openartifactsai/library-page';
 import { errorInfo } from '../../src/errors.ts';
+import type { DesktopStart } from '../../src/contracts.ts';
 import type { Reply } from '../../src/types.ts';
 import type { Translate } from './words.ts';
 // The home page's `PageApi` and `PageHost` over the preload's bridge (`window.desktop`). The page never reaches the
@@ -94,7 +95,18 @@ export const tileGroups = (t: Translate) => [
  * Makes an artifact of `type` (blank or empty, as the main process decides) and opens its tab; filed in the library
  * folder `into` when given (the folder the home page shows).
  */
-export const createArtifact = (type: string, title = '', into: string | null = null) => unwrap(bridge().library.create(type, title, into));
+export const createArtifact = (type: string, title = '', into: string | null = null, start?: DesktopStart) => unwrap(bridge().library.create(type, title, into, start));
+
+/** A start form's request as the bridge takes it: each file's bytes read here, the page's `File`s staying here. */
+async function desktopStart(start: StartRequest): Promise<DesktopStart> {
+  const files = await Promise.all((start.files ?? []).map(async (file) => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })));
+  return {
+    ...(start.base ? { base: start.base } : {}),
+    ...(start.prompt ? { prompt: start.prompt } : {}),
+    values: { ...(start.values ?? {}) },
+    ...(files.length ? { files } : {}),
+  };
+}
 
 /**
  * The page's host. `openDialog(into)`: the new-artifact dialog, for the folder the page shows (null: the top level);
@@ -111,9 +123,14 @@ export function pageHost({ openDialog, failed, visible }: { openDialog(into: str
   return {
     canCreate: () => true,
     // Made on a folder's page, the artifact is filed in that folder (`into`) as it is made.
-    create(type, into = null) {
+    create(type, into = null, start) {
       if (type === undefined) return openDialog(into);
-      createArtifact(type.id, '', into).catch((error: unknown) => failed(errorInfo(error).message));
+      // From its start form: made with the form's request, its files written into it (`failed`: those that were not).
+      (start ? desktopStart(start).then((asked) => createArtifact(type.id, '', into, asked)) : createArtifact(type.id, '', into))
+        .then((made) => {
+          if (made.failed?.length) failed(`Not added to ${made.title || type.title}: ${made.failed.join('; ')}`);
+        })
+        .catch((error: unknown) => failed(errorInfo(error).message));
     },
     away: () => false,
     pendingWindow: () => null,

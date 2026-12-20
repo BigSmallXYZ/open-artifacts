@@ -190,8 +190,8 @@ const desktop: DesktopBridge = {
     restore: (trash) => invoke('library:restore')(String(trash)),
     importLink: (url) => invoke('library:import-link')(String(url)),
     designDefault: (id, on) => invoke('library:design-default')(String(id), on === true),
-    create: (type, title, folderId) =>
-      invoke('library:create')({ type: String(type), title: String(title ?? ''), ...(folderId ? { folderId: String(folderId) } : {}) }),
+    create: (type, title, folderId, start) =>
+      invoke('library:create')({ type: String(type), title: String(title ?? ''), ...(folderId ? { folderId: String(folderId) } : {}), ...(start ? { start } : {}) }),
     /** The library's folders; the main process checks every argument again, and answers with the daemon's codes. */
     folders: {
       list: () => invoke('library:folders')(),

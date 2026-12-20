@@ -49,7 +49,8 @@ export interface LibraryResponses {
   'artifacts.update': ArtifactView;
   'artifacts.restore': ArtifactView;
   'artifacts.delete': { deleted?: string; folderKept?: string };
-  'artifacts.create': ArtifactView;
+  'artifacts.create': ArtifactView & { files?: string[] };
+  'artifacts.source': StartFileResult;
   'artifacts.add': ArtifactView;
   /** With a `url`, `notes` when the copy left something out. */
   'artifacts.import': ArtifactView & { notes?: string[] };
@@ -88,8 +89,8 @@ export type LibraryClient = ReturnType<typeof libraryClient>;
  * the link "Copy link" copies) carries nothing secret and is passed on as it is. The page's settings view reaches the
  * routes of its table (`SETTINGS_ROUTES`) the same way, by name, never `runtime.update`.
  */
-import { artifactList, deleteAnswer, FOLDER_ROUTES, folderList, folderRouteOf, importedView, pageView, SETTINGS_ROUTES, settingsRouteOf, type FolderRoute, type PageFolder, type SettingsRoute } from '@openartifactsai/library-page/library';
-import { FOLDER_ERRORS, FOLDER_ID, LIBRARY_ROUTES, builtinStartOf, importLinkKind, type FolderFollow, type FolderProgressEvent, type FolderSource } from '@openartifactsai/protocol';
+import { artifactList, deleteAnswer, FOLDER_ROUTES, folderList, folderRouteOf, importedView, pageView, SETTINGS_ROUTES, settingsRouteOf, startedCreateBody, startFileUploads, type FolderRoute, type PageFolder, type SettingsRoute } from '@openartifactsai/library-page/library';
+import { FOLDER_ERRORS, FOLDER_ID, LIBRARY_ROUTES, START_FILE_LIMITS, TEMPLATE_LIMITS, builtinStartOf, importLinkKind, type FolderFollow, type FolderProgressEvent, type FolderSource, type StartFileResult } from '@openartifactsai/protocol';
 import { artifactIdOf } from './navigation.ts';
 
 /** The harness this app is to the daemon: an artifact a session of it owns would be its own (it attaches none). */
@@ -151,14 +152,59 @@ export function linkArg(value: unknown) {
  * What `create` takes from the page: a type id, an optional title, and the library folder to file it in (the folder
  * the page shows) when there is one.
  */
-export function createArg(value: unknown): { type: string; title: string; folderId?: string } {
+export function createArg(value: unknown): { type: string; title: string; folderId?: string; start?: StartArg } {
   if (!value || typeof value !== 'object') throw new LibraryError('not a request');
   const raw = value as Record<string, unknown>;
   const type = raw.type;
-  if (typeof type !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(type)) throw new LibraryError('not a type');
+  if (typeof type !== 'string' || !TYPE_ID.test(type)) throw new LibraryError('not a type');
   const title = typeof raw.title === 'string' ? raw.title.trim().slice(0, TITLE_MAX) : '';
-  if (raw.folderId === undefined || raw.folderId === null) return { type, title };
-  return { type, title, folderId: folderIdArg(raw.folderId) };
+  const start = raw.start === undefined || raw.start === null ? null : startArg(raw.start);
+  return { type, title, ...(raw.folderId === undefined || raw.folderId === null ? {} : { folderId: folderIdArg(raw.folderId) }), ...(start ? { start } : {}) };
+}
+
+const TYPE_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+/** The most values a start form sends: more than any type's inputs (the daemon checks them against the type's). */
+const START_VALUES_MAX = 100;
+
+/** A type's start form as the main process takes it from the page: its files' bytes as they came over IPC. */
+export interface StartArg {
+  base?: string;
+  prompt?: string;
+  values: Record<string, string | boolean>;
+  files: Array<{ name: string; bytes: Uint8Array<ArrayBuffer> }>;
+}
+
+/**
+ * A start form's request (`library:create`'s `start`), or a throw: ids where ids go, string or boolean values within
+ * the daemon's limits, at most `START_FILE_LIMITS.files` files of bytes no larger than its size. What the values mean
+ * is the daemon's to check, against the type's inputs.
+ */
+export function startArg(value: unknown): StartArg {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new LibraryError('not a start request');
+  const raw = value as Record<string, unknown>;
+  const out: StartArg = { values: {}, files: [] };
+  if (raw.base !== undefined) {
+    if (typeof raw.base !== 'string' || !TYPE_ID.test(raw.base)) throw new LibraryError('not a type');
+    out.base = raw.base;
+  }
+  if (raw.prompt !== undefined) {
+    if (typeof raw.prompt !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(raw.prompt)) throw new LibraryError('not a start prompt');
+    out.prompt = raw.prompt;
+  }
+  const values = raw.values ?? {};
+  if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > START_VALUES_MAX) throw new LibraryError('not start values');
+  for (const [key, field] of Object.entries(values)) {
+    if (typeof field === 'boolean' || (typeof field === 'string' && field.length <= TEMPLATE_LIMITS.value)) out.values[key] = field;
+    else throw new LibraryError('not start values');
+  }
+  const files = raw.files ?? [];
+  if (!Array.isArray(files) || files.length > START_FILE_LIMITS.files) throw new LibraryError('not start files');
+  for (const file of files) {
+    const { name, bytes } = (file ?? {}) as { name?: unknown; bytes?: unknown };
+    if (typeof name !== 'string' || !name || name.length > 1000 || !(bytes instanceof Uint8Array) || bytes.length > START_FILE_LIMITS.bytes) throw new LibraryError('not start files');
+    out.files.push({ name, bytes: bytes as Uint8Array<ArrayBuffer> });
+  }
+  return out;
 }
 
 // ---- the library's folders: what the page may ask, checked field by field ----
@@ -451,19 +497,36 @@ export function libraryClient({ state, fetchImpl = fetch }: { state: () => { url
      * A new artifact of `type`: started blank when the type is one that goes straight to its editor; in `folder`
      * (absolute) when given, else where the daemon puts new artifacts.
      */
-    async create({ type, title, folder, folderId }: { type: string; title?: string; folder?: string; folderId?: string }) {
+    async create({ type, title, folder, folderId, start }: { type: string; title?: string; folder?: string; folderId?: string; start?: StartArg }) {
+      // From the type's start form: its base and start (the files by name; their bytes go after, `saveStartFiles`).
+      const started = start ? startedCreateBody(type, '', null, start) : null;
       const made = await call(LIBRARY_ROUTES.create, {
         body: {
           type,
           ...(title ? { title } : {}),
           ...(folder ? { folder } : {}),
-          ...(startsBlank(type) ? { blank: true } : {}),
+          ...(started ? { ...(started.base ? { base: started.base } : {}), start: started.start } : startsBlank(type) ? { blank: true } : {}),
           // The library folder it is filed in: where the page was when it was made (not where its files go).
           ...(folderId ? { folderId } : {}),
         },
       });
       if (typeof made?.id !== 'string' || !made.id) throw new LibraryError('the daemon made no artifact');
       return made;
+    },
+    /**
+     * A start form's files written into the new artifact's `sources/` (`artifacts.source`), under the names its create
+     * answered (`answered`); what did not go in, each with the daemon's words.
+     */
+    async saveStartFiles(id: string, files: StartArg['files'], answered: unknown): Promise<string[]> {
+      const failed: string[] = [];
+      for (const { file, name } of startFileUploads(files, answered)) {
+        try {
+          await call(LIBRARY_ROUTES.source, { method: 'POST', query: { id, name }, body: file.bytes, contentType: 'application/octet-stream' });
+        } catch (error) {
+          failed.push(`${file.name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      return failed;
     },
     /** The artifact's record as the daemon keeps it (its folder is `root`): for this process only, never the page. */
     async record(id: string) {

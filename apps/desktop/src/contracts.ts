@@ -143,6 +143,17 @@ export interface ArtifactAppInfo extends ArtifactWindowSnapshot {
   theme: string;
   page: Omit<TabInfo, 'kind' | 'server' | 'preloads' | 'bounds' | 'content' | 'htmlFullScreen' | 'windowFullScreen'> | null;
 }
+/**
+ * A type's start form as the home page sends it (the store's `StartRequest`): the base and start prompt picked, the
+ * values, and each file's name and bytes, which the main process writes into the artifact's `sources/`.
+ */
+export interface DesktopStart {
+  base?: string;
+  prompt?: string;
+  values: Record<string, string | boolean>;
+  files?: Array<{ name: string; bytes: Uint8Array }>;
+}
+
 export interface DesktopBridge {
   open(ref: string): Promise<{ ok: true; id: string } | { ok: false; error: string }>;
   select(id: string): Promise<boolean>;
@@ -255,8 +266,11 @@ export interface DesktopBridge {
     importLink(url: string): Promise<Reply<ImportedArtifact>>;
     /** Makes a design system the person's own default, or (`on: false`) stops it being theirs. */
     designDefault(id: string, on: boolean): Promise<Reply<null>>;
-    /** A new artifact of `type`, filed in the library folder `folderId` when given (the folder the page shows). */
-    create(type: string, title?: string, folderId?: string | null): Promise<Reply<{ id: string; title: string }>>;
+    /**
+     * A new artifact of `type`, filed in the library folder `folderId` when given (the folder the page shows); from
+     * its type's start form when `start` is given (the files' bytes with it). `failed`: the files that did not go in.
+     */
+    create(type: string, title?: string, folderId?: string | null, start?: DesktopStart): Promise<Reply<{ id: string; title: string; failed?: string[] }>>;
     /**
      * The library's folders: each answers `{ ok, value }` or `{ ok: false, error, code? }`, the code the daemon's
      * (`folder_name_invalid`, `not_found`, `folder_stale`, …), which the page says in its own words.
@@ -348,7 +362,7 @@ export interface DesktopIpc {
   'library:restore': DesktopBridge['library']['restore'];
   'library:import-link': DesktopBridge['library']['importLink'];
   'library:design-default': DesktopBridge['library']['designDefault'];
-  'library:create': (request: { type: string; title?: string; folderId?: string }) => ReturnType<DesktopBridge['library']['create']>;
+  'library:create': (request: { type: string; title?: string; folderId?: string; start?: DesktopStart }) => ReturnType<DesktopBridge['library']['create']>;
   'library:folders': DesktopBridge['library']['folders']['list'];
   'library:folders.create': DesktopBridge['library']['folders']['create'];
   'library:folders.update': DesktopBridge['library']['folders']['update'];

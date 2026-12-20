@@ -35,6 +35,7 @@ import {
   placeArg,
   settingsCallArg,
   settingsRouteArg,
+  startArg,
   startsBlank,
 } from '../src/library.ts';
 import { SETTINGS_ROUTES, type SettingsRoute } from '@openartifactsai/library-page/library';
@@ -43,7 +44,7 @@ import { daemonEnv, daemonOnDefaultPort, resolveProfile } from '../src/profile.t
 import { Servers, serverHosts, serverHostsOf } from '../src/servers.ts';
 import { DEFAULTS, Settings, chromiumLang } from '../src/settings.ts';
 import { liveOrigin, siteBrowserAddress, siteOpening, siteReachable, siteTabOrigins } from '../src/sites.ts';
-import type { SiteView, SitesView } from '@openartifactsai/protocol';
+import { START_FILE_LIMITS, TEMPLATE_LIMITS, type SiteView, type SitesView } from '@openartifactsai/protocol';
 import { inflateSync } from 'node:zlib';
 import { APP_LOOK, drawIcon, markPart } from '../scripts/placeholder-icon.ts';
 
@@ -723,6 +724,57 @@ describe('what the home page may ask', () => {
     for (const bad of ['../x', 'art_abc', '', 7, {}, ['fld_trips00000a']]) {
       assert.throws(() => createArg({ type: 'docs', folderId: bad }), LibraryError, JSON.stringify(bad));
     }
+  });
+
+  it("a start form's request: ids, plain values and files' bytes within the daemon's limits, nothing else", () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    assert.deepEqual(createArg({ type: 'talk-kit', start: { base: 'slides', prompt: 'talk', values: { topic: 'Rust', demo: true }, files: [{ name: 'notes.md', bytes }] } }), {
+      type: 'talk-kit',
+      title: '',
+      start: { base: 'slides', prompt: 'talk', values: { topic: 'Rust', demo: true }, files: [{ name: 'notes.md', bytes }] },
+    });
+    assert.deepEqual(startArg({}), { values: {}, files: [] });
+    const bad = [
+      { base: '../x' },
+      { prompt: 'a b' },
+      { values: { n: 3 } },
+      { values: ['x'] },
+      { values: { long: 'x'.repeat(TEMPLATE_LIMITS.value + 1) } },
+      { files: [{ name: 'a', bytes: 'abc' }] },
+      { files: [{ name: '', bytes }] },
+      { files: Array.from({ length: START_FILE_LIMITS.files + 1 }, () => ({ name: 'a', bytes })) },
+      'start',
+    ];
+    for (const start of bad) assert.throws(() => createArg({ type: 'talk-kit', start }), LibraryError, JSON.stringify(start));
+  });
+
+  it("makes an artifact from a start form: the start with the files' names, then each file's bytes to its sources/", async () => {
+    const calls: Array<{ url: string; method: string; type: string | null; body: unknown }> = [];
+    const answers: Record<string, unknown> = {
+      'artifacts.create': { id: 'art_1', title: 'Untitled Talk', files: ['sources/notes.md', 'sources/notes (2).md'] },
+      'artifacts.source': { path: 'sources/notes.md', size: 3 },
+    };
+    const fetchImpl = (async (url: URL, init: RequestInit) => {
+      const route = url.pathname.replace('/api/open-artifacts.', '');
+      calls.push({ url: `${route}${url.search}`, method: String(init.method), type: (init.headers as Record<string, string>)['Content-Type'] ?? null, body: init.body });
+      if (route === 'artifacts.source' && url.searchParams.get('name') === 'notes (2).md') return new Response(JSON.stringify({ message: 'Too large.' }), { status: 413 });
+      return new Response(JSON.stringify(answers[route] ?? {}), { status: 200 });
+    }) as unknown as typeof fetch;
+    const library = libraryClient({ state: () => ({ url: 'http://127.0.0.1:4800', token: 't' }), fetchImpl });
+    const one = new Uint8Array([1, 2, 3]);
+    const start = { base: 'slides', values: { topic: 'Rust' }, files: [{ name: 'notes.md', bytes: one }, { name: 'notes.md', bytes: one }] };
+    const made = await library.create({ type: 'talk-kit', folderId: 'fld_trips00000a', start: start as never });
+    assert.deepEqual(JSON.parse(String(calls[0]!.body)), { type: 'talk-kit', base: 'slides', start: { values: { topic: 'Rust' }, files: ['notes.md', 'notes.md'] }, folderId: 'fld_trips00000a' });
+    const failed = await library.saveStartFiles(made.id, start.files as never, made.files);
+    assert.deepEqual(
+      calls.slice(1).map((c) => [c.url, c.method, c.type]),
+      [
+        ['artifacts.source?id=art_1&name=notes.md', 'POST', 'application/octet-stream'],
+        ['artifacts.source?id=art_1&name=notes+%282%29.md', 'POST', 'application/octet-stream'],
+      ],
+    );
+    assert.equal(calls[1]!.body, one);
+    assert.deepEqual(failed, ['notes.md: Too large.']);
   });
 
   it("a folder's id, place, name and etag are checked; what is not one is refused", () => {

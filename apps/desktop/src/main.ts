@@ -1129,8 +1129,10 @@ async function start() {
     // Under the folder chosen in Settings, named as the daemon would name it; else where the daemon puts new ones.
     const base = settings.get('artifactsFolder');
     const made = await library.create({ ...asked, ...(base ? { folder: newArtifactFolder(base, asked.title || asked.type) } : {}) });
+    // A start form's files go into its sources/ before the tab opens, so the page and its agent find them there.
+    const failed = asked.start?.files.length ? await library.saveStartFiles(made.id, asked.start.files, made.files) : [];
     await openTab(made.id);
-    return { id: made.id, title: made.title ?? '' };
+    return { id: made.id, title: made.title ?? '', ...(failed.length ? { failed } : {}) };
   });
   answer('library:capture', async (id, type) => {
     const page = await library.preview(idArg(id));
