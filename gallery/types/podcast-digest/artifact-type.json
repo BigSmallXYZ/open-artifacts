@@ -4,7 +4,7 @@
   "name": "Podcast digest",
   "title": "Podcast and interview digest",
   "version": "1.0.0",
-  "description": "A readable digest of a podcast, interview or panel, written as a doc from its transcript: it opens with the two or three things worth keeping and why they matter to the reader, then retells each one faithfully in its own section, with who said what, in plain words an outsider can follow. Nothing is added that the speakers did not say: no opinions, no invented background, and the questions the conversation left open are named as open. Names are checked, quotations are short, exact and timed, and the doc credits the show and links to the episode. Three lengths: brief, standard, and deep with a People and terms tab.",
+  "description": "A digest of a podcast, interview or panel, written as a doc from its transcript: it opens with the two or three things worth keeping and why they matter, then retells each in its own section, saying who said what, in plain words outsiders can follow. It adds no opinions or invented background and names the questions the conversation left open. Names are checked, quotations are short, exact and timed, and the show is credited. Three lengths: brief, standard, and deep with a People and terms tab.",
   "summary": "Give a transcript or a link; get a digest that leads with what is worth keeping and says who said what.",
   "artifactTitle": "Untitled digest",
   "icon": { "file": "icon.svg" },

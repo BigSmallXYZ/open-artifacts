@@ -4,7 +4,7 @@
   "name": "Book cards for Xiaohongshu",
   "title": "Book cards for Xiaohongshu (RED)",
   "version": "1.0.0",
-  "description": "A set of 8 to 12 portrait cards (1080 × 1440) that break a book down for a Xiaohongshu (RED) post: a cover, then one idea per card in fixed layouts (core idea, comparison, quotation, checklist, diagram) and an ending that asks readers a question. Made on a design canvas from a starter of seven layouts and three palettes (paper, mint, night): the agent reads the book or the person's notes, proposes an outline to confirm, fills one layout per card within its word budget, checks every card for overflow and hands over a page the person exports as PNGs. Ideas are paraphrased, quotations are exact and attributed, and the book and its author are named on every card.",
+  "description": "8 to 12 portrait cards that break a book down for a Xiaohongshu (RED) post: a cover, one idea per card in fixed layouts (core idea, comparison, quotation, checklist, diagram) and an ending that asks readers a question. Made on a design canvas from seven layouts and three palettes: the agent proposes an outline to confirm, fills each card within its word budget, checks every card for overflow and hands over cards to export as PNGs. Ideas are paraphrased; quotations are exact and attributed.",
   "summary": "Give a book and your notes; get 8–12 Xiaohongshu cards that break it down, one idea per card, ready to export as images.",
   "artifactTitle": "Untitled book cards",
   "icon": { "file": "icon.svg" },

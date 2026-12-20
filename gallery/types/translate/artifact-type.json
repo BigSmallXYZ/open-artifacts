@@ -4,7 +4,7 @@
   "name": "Translate",
   "title": "Translate (a translation you can comment on)",
   "version": "1.0.0",
-  "description": "Turns a web address, a piece of text or a document into a translation people can comment on and revise paragraph by paragraph, with its glossary kept beside it. Made as a doc (the default: headings, paragraphs, lists, tables, pictures and code, with the original and the translation alternating when asked, and a Glossary tab) or as a page (the original, the translation and the two side by side, aligned by paragraph, with a glossary.json; or a translated copy of a web page whose look matters). Three levels: quick (straight translation), normal (analysis and glossary first) and refined (then a review, a revision and a polish).",
+  "description": "Turns a web address, some text or a document into a translation people can comment on and revise paragraph by paragraph, with its glossary kept beside it. Made as a doc (the default, with a Glossary tab, the original alternating with the translation when asked) or as a page (original, translation and side by side, aligned by paragraph; or a translated copy of a web page whose look matters). Three levels: quick, normal (analysis and glossary first) and refined (then review, revision and polish).",
   "summary": "Give a web address, some text or a document; get a translation you can comment on, paragraph by paragraph, with its glossary.",
   "artifactTitle": "Untitled translation",
   "icon": { "file": "icon.svg" },

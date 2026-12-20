@@ -4,7 +4,7 @@
   "name": "Tech talk deck",
   "title": "Tech talk deck with speaker notes",
   "version": "1.0.0",
-  "description": "A slide deck for a technical talk, sized to the time slot and written for its audience, with speaker notes on every slide. Starts from eight fixed layouts (cover, agenda, section, three points, code, diagram, takeaways, questions) in one clean look: the agent reads the material, plans the talk's one message and its parts, shows the outline with a slide count that fits the duration, then fills one layout per slide and writes what to say, with a time cue, in each slide's notes. Code is cut to the lines that make the point, diagrams are built from boxes and connectors the person can move, and every figure or claim comes from the material. The person edits, rehearses and presents in the slides editor, or exports PDF or PowerPoint.",
+  "description": "A slide deck for a technical talk, sized to the time slot and written for its audience, with speaker notes on every slide. Starts from eight fixed layouts (cover, agenda, section, three points, code, diagram, takeaways, questions) in one look. The agent plans one message and its parts, shows an outline whose slide count fits the time, then fills one layout per slide and writes what to say, with a time cue, in its notes. Code is cut to the lines that matter; every figure comes from the material.",
   "summary": "Give your material, the time slot and the audience; get a talk deck with code, a diagram and speaker notes, timed to fit.",
   "artifactTitle": "Untitled talk",
   "icon": { "file": "icon.svg" },
