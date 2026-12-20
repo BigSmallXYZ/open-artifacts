@@ -29,6 +29,7 @@ import type { TemplateModel } from './template.ts';
 import { ImportGuard, type MountHolder } from './import-guard.ts';
 import { SLOT_ATTRIBUTE, slotElements, slotLabel, slotOf, splitSlots } from './slots.ts';
 import { MOUNT_TAG, mountBox, noteMountTagged, type MountTag } from './mounts.ts';
+import { StyledForm } from './form-style.ts';
 
 /** Attribute naming the template node a DOM element came from. */
 export const TID_ATTRIBUTE = 'data-dc-tpl';
@@ -812,7 +813,10 @@ function renderPlain(element: HtmlElement, props: Record<string, unknown>, model
     const css = element.children.map((child) => (child.type === 'text' ? child.value : '')).join('');
     return createElement(type, props, css);
   }
-  return createElement(type, props, ...renderNodes(model, element.children, element, scopes, host, helmet));
+  const children = renderNodes(model, element.children, element, scopes, host, helmet);
+  // A form writes its style itself: one of its controls may be named `style` (see form-style.ts).
+  if (element.tag === 'form') return createElement(StyledForm, props, ...children);
+  return createElement(type, props, ...children);
 }
 
 /** A new template default refreshes an untouched field. A local edit survives later renders. */

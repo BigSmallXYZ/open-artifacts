@@ -11,6 +11,7 @@
 
 import { MOUNT_ATTRIBUTE, MOUNT_TAG, VIA_ATTRIBUTE, mountsTagged, type MountTag } from '../mounts.ts';
 import { kebabCase } from '../style.ts';
+import { FORM_STYLE, styleOf } from '../form-style.ts';
 
 const TID = 'data-dc-tpl';
 
@@ -242,15 +243,17 @@ export class MountMarker {
       if (name === 'position' && !('position' in before) && getComputedStyle(element).position !== 'static') continue;
       next[name] = cssValue(value);
     }
-    const own = (fiber?.memoizedProps?.style ?? null) as Record<string, string | number> | null;
+    const props = fiber?.memoizedProps;
+    const own = (props?.style ?? props?.[FORM_STYLE] ?? null) as Record<string, string | number> | null;
+    const style = styleOf(element);
     for (const name of Object.keys(before)) {
       if (name in next) continue;
       const camel = name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
       const value = own?.[camel];
-      if (value === undefined || value === null || value === '') element.style.removeProperty(name);
-      else element.style.setProperty(name, cssValue(value));
+      if (value === undefined || value === null || value === '') style.removeProperty(name);
+      else style.setProperty(name, cssValue(value));
     }
-    for (const [name, value] of Object.entries(next)) if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
+    for (const [name, value] of Object.entries(next)) if (style.getPropertyValue(name) !== value) style.setProperty(name, value);
     if (Object.keys(next).length) this.written.set(element, next);
     else this.written.delete(element);
   }

@@ -893,6 +893,78 @@ renderVals() { return { count: this.state.count, bump: () => this.setState({ cou
       } finally { await page.close(); }
     });
 
+    // 2026-12-20: a form with a control named "style" drew without its inline style (form.style is the control).
+    it('draws a form with its style when one of its controls is named style, and follows changes to it', T, async () => {
+      const board = many => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Form</title><script src="./support.js"></script></head>
+<body><x-dc><helmet><style>body{margin:0}</style></helmet><div style="width: 880px; height: 560px; padding: 40px; box-sizing: border-box; background: rgb(40, 40, 40)">
+<form id="many" style="${many}"><p>Choose a style</p><label><input type="radio" name="style" checked> Paper</label><label><input type="radio" name="style"> Night</label><label><input type="radio" name="style"> Mint</label></form>
+<form id="one" style="background: rgb(220, 240, 220); width: 300px; height: 80px; margin-top: 16px"><input id="only" type="text" name="style" value="Paper"></form>
+</div></x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":560}}'>
+class Component extends DCLogic {}
+</script></body></html>`;
+      const { url, root } = await ctx.openNew('form-named-style', (_ctx, folder) => {
+        copyFixture('design', folder);
+        fs.writeFileSync(path.join(folder, BOARD), board('background: rgb(250, 240, 200); padding: 12px; border-radius: 10px; max-width: 320px'));
+      });
+      const browser = await ctx.browser();
+      const page = await browser.load(new URL('index.html', url).href, { ready: textIn('Choose a style') });
+      try {
+        const inFrame = code => `(() => { const doc = document.querySelector('iframe[data-board="Main.dc.html"]')?.contentDocument; return doc ? ${code} : undefined; })()`;
+        const look = id => page.evaluate(inFrame(`(css => ({ background: css.backgroundColor, padding: css.paddingTop, radius: css.borderTopLeftRadius, width: css.width, maxWidth: css.maxWidth }))(getComputedStyle(doc.getElementById('${id}')))`));
+        assert.ok(await page.waitFor(inFrame(`getComputedStyle(doc.getElementById('many')).backgroundColor === 'rgb(250, 240, 200)'`)), `a form with three controls named style drew as ${JSON.stringify(await look('many'))}`);
+        assert.deepEqual(await look('many'), { background: 'rgb(250, 240, 200)', padding: '12px', radius: '10px', width: '320px', maxWidth: '320px' });
+        const one = await look('one');
+        assert.equal(one.background, 'rgb(220, 240, 220)', 'a form with one control named style keeps its style');
+        assert.equal(one.width, '300px');
+        assert.deepEqual(await page.evaluate(inFrame(`doc.getElementById('only').getAttributeNames().filter(name => !name.startsWith('data-dc-')).sort()`)), ['id', 'name', 'type', 'value'], 'the form\'s style went to its control');
+        assert.equal(await page.evaluate(inFrame(`doc.getElementById('only').value`)), 'Paper');
+
+        // A change to the file: a new value and a dropped declaration reach the form too.
+        fs.writeFileSync(path.join(root, BOARD), board('background: rgb(200, 230, 250); border-radius: 10px; max-width: 320px'));
+        assert.ok(await page.waitFor(inFrame(`getComputedStyle(doc.getElementById('many')).backgroundColor === 'rgb(200, 230, 250)'`), 15000), `the form did not follow the change: ${JSON.stringify(await look('many'))}`);
+        assert.equal((await look('many')).padding, '0px', 'a declaration taken out of the file stays on the form');
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
+    // The size a nested component's root gets from its import is written past the form's controls too.
+    it('sizes a nested component drawn as a form whose controls are named style, and takes the size off again', T, async () => {
+      const { root, url } = await ctx.openNew('direct-mount-form', (_ctx, dir) => {
+        copyFixture('design', dir);
+        const template = `<x-dc><helmet><style>body{margin:0}</style></helmet><div id="page" style="width: 880px; height: 560px; padding: 40px; box-sizing: border-box">
+<x-import component-from-global-scope="Kit.Row"><x-import component-from-global-scope="Kit.Picker" style="width: 220px; height: 64px"></x-import></x-import>
+</div></x-dc>`;
+        const file = path.join(dir, BOARD);
+        fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/<x-dc>[\s\S]*?<\/x-dc>/, template));
+      });
+      const frame = `document.querySelector('iframe[data-board="Main.dc.html"]')`;
+      const doc = `${frame}.contentDocument`;
+      const picker = `${doc}?.getElementById('picker')`;
+      const page = await (await ctx.browser()).load(new URL('index.html', url).href, { ready: `${doc}?.querySelector('#page')`, settle: 800 });
+      const file = path.join(root, BOARD);
+      const nudge = (from, to) => fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(from, to));
+      const look = () => page.evaluate(`(form => form && { parent: form.parentElement.id, inline: form.getAttribute('style'), w: form.getBoundingClientRect().width, h: form.getBoundingClientRect().height })(${picker})`);
+      try {
+        await page.evaluate(`(() => { const w = ${frame}.contentWindow; const h = w.React.createElement;
+          const choice = (label) => h('label', null, h('input', { type: 'radio', name: 'style' }), label);
+          w.Kit = { Row: (p) => h('div', { id: 'row', style: { display: 'flex', alignItems: 'flex-start' } }, p.children),
+            Picker: () => h('form', { id: 'picker' }, choice('Paper'), choice('Night')) }; })()`);
+        nudge('padding: 40px', 'padding: 41px');
+        assert.ok(await page.waitFor(`${picker}?.hasAttribute('data-dc-mount')`, 10000), 'the nested form is marked');
+        const sized = await look();
+        assert.equal(sized.parent, 'row', 'the form sits in the row itself, with no box between');
+        assert.deepEqual([sized.w, sized.h], [220, 64], `the import's size is the form's own: ${JSON.stringify(sized)}`);
+
+        // The import no longer sizes it: the size comes off the form.
+        nudge(' style="width: 220px; height: 64px"', '');
+        assert.ok(await page.waitFor(`${picker} && !/width|height/.test(${picker}.getAttribute('style') ?? '')`, 10000), `the size stayed on the form: ${JSON.stringify(await look())}`);
+        assert.notEqual((await look()).w, 220);
+        assert.deepEqual(page.problems, []);
+      } finally { await page.close(); }
+    });
+
     it('Prototype view shows one screen: it plays and follows links, fills the canvas, stops for the panel, and Canvas brings the page back', T, async () => {
       const board = (title, other) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${title}</title><script src="./support.js"></script></head>

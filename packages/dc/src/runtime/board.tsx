@@ -34,6 +34,7 @@ import { guardFocus } from './focus-guard.ts';
 import { createLogicBase, evaluateLogic, type DCLogicClass, type MountHolder, type TemplateRenderer } from './logic.ts';
 import { MountMarker } from './mount-marks.ts';
 import { elementsFor, idsOf, isMount, standsFor, stripMarks } from '../mounts.ts';
+import { styleOf } from '../form-style.ts';
 
 /** Deepest chain of nested `<dc-import>`s. */
 const MAX_IMPORT_DEPTH = 8;
@@ -731,7 +732,7 @@ class Board implements BoardApi {
     calm.textContent = '*, *::before, *::after { transition: none !important; animation-play-state: paused !important; }';
     document.head.append(calm);
     const inline = element.getAttribute('style');
-    element.style.setProperty('transform', 'none', 'important');
+    styleOf(element).setProperty('transform', 'none', 'important');
     try {
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
@@ -892,7 +893,7 @@ class Board implements BoardApi {
     }
     const elements = this.instances(tid);
     this.previews.set(tid, elements.map((element) => ({ element, style: element.getAttribute('style') })));
-    for (const element of elements) for (const [name, value] of Object.entries(style)) element.style.setProperty(name, value);
+    for (const element of elements) for (const [name, value] of Object.entries(style)) styleOf(element).setProperty(name, value);
   }
 
   /* ----------------------------- events ----------------------------- */
