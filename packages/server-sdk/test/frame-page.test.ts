@@ -178,6 +178,33 @@ describe('frame-host page mode', () => {
     assert.ok(runtime > 0 && runtime < r.text.indexOf('// artifact.json'), "the runtime comes before the page's own scripts");
   });
 
+  // A page flattened from a type (shared to a service that shows only pages, copied back) keeps that type's files in
+  // its own artifact-type/: the page type serves none of its own there.
+  it("a page's artifact-type/ is its own: served from its folder and listed, never the page type's", async () => {
+    mkdirSync(join(capsRoot, 'artifact-type'), { recursive: true });
+    writeFileSync(join(capsRoot, 'artifact-type', 'style.css'), 'body { color: teal; }\n');
+    mkdirSync(join(typeDir, 'artifact-type', 'reference'), { recursive: true });
+    writeFileSync(join(typeDir, 'artifact-type', 'reference', 'notes.md'), '# the page type\n');
+    const file = (rel: string): Promise<Reply> => http(port, { path: `/_f/v/${rel}`, host: `${WITH_CAPS}.frame.localhost:${port}`, headers: { 'Sec-Fetch-Dest': 'style' } });
+    try {
+      const own = await file('artifact-type/style.css');
+      assert.equal(own.status, 200, own.text);
+      assert.equal(own.text, 'body { color: teal; }\n');
+      assert.equal((await file('artifact-type/reference/notes.md')).status, 404, "the page type's own file is not the page's");
+      assert.equal((await file('SKILL.md')).status, 404);
+      const listed = await http(port, { path: '/_f/v/_files.json', host: `${WITH_CAPS}.frame.localhost:${port}`, headers: { 'Sec-Fetch-Dest': 'empty' } });
+      assert.equal(listed.status, 200, listed.text);
+      assert.ok(Object.keys(listed.json.files).includes('artifact-type/style.css'), listed.text);
+      // The page may write there too: it is a folder of its own.
+      const wrote = await capCall(WITH_CAPS, 'artifact', 'publish', { files: { 'artifact-type/extra.css': { text: 'p { margin: 0; }' } } });
+      assert.ok(!wrote.error, JSON.stringify(wrote));
+      assert.equal(readFileSync(join(capsRoot, 'artifact-type', 'extra.css'), 'utf8'), 'p { margin: 0; }');
+    } finally {
+      rmSync(join(capsRoot, 'artifact-type'), { recursive: true, force: true });
+      rmSync(join(typeDir, 'artifact-type'), { recursive: true, force: true });
+    }
+  });
+
   it('serves capability modules on the content origin for this contract', async () => {
     const host = `${WITH_CAPS}.frame.localhost:${port}`;
     const get = (name: string, method = 'GET') => http(port, { method, host, path: `/_/openartifacts:${name}` });

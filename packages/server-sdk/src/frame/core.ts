@@ -1646,12 +1646,13 @@ export class FrameCore {
     }
     const clean = cleanPath(rel);
     if (!clean || clean.split('/').some((s) => s.startsWith('.'))) return deny(404, 'Not found');
-    if (clean.startsWith('artifact-type/')) {
+    // A page's `artifact-type/` is its own (a page flattened from a type keeps that type's files there).
+    if (clean.startsWith('artifact-type/') && !this.pageMode) {
       const file = this.env.type.file(clean);
       if (!file) return deny(404, 'Not found');
       return sendFile(req, file, contentTypeOf(clean), true);
     }
-    if (typePath(clean)) return deny(404, 'Not found');
+    if (typePath(clean) && !(this.pageMode && clean.startsWith('artifact-type/'))) return deny(404, 'Not found');
     const file = this.files.resolve(clean);
     if (!file) return deny(404, 'Not found');
     return this.sendStored(req, file, contentTypeOf(file));
