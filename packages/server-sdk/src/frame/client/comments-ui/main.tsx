@@ -268,7 +268,7 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
     wholeArtifact: () => WHOLE_PAGE,
     parksDrafts: true,
   });
-  let pending: { anchor: FrameAnchor; text: string; operation: string } | null = null;
+  let pending: { anchor: FrameAnchor; text: string; annotation?: unknown; operation: string } | null = null;
   const comments: CommentsController<FrameAnchor> = {
     ...base,
     deliveryNote: (thread) => deliveryNote(details.get(thread.id)?.deliveryStatus),
@@ -282,20 +282,21 @@ export function mount(host: HTMLElement, bridge: FrameCommentsBridge, options: F
       const state = base.store.getState();
       if (state.writing.includes('new')) return false;
       const body = text.trim();
-      if (!body) return false;
+      const annotation = options?.annotation;
+      if (!body && !annotation?.picture) return false;
       // The controller's own check, which this path goes around: refused past the limit, the draft kept.
       if (commentTextBytes(body) > COMMENT_TEXT_BYTES) {
         bridge.toast(COMMENT_TOO_LONG);
         return false;
       }
       const point = draftPosition(anchor, draftAt);
-      if (pending?.anchor !== anchor || pending.text !== body) {
+      if (pending?.anchor !== anchor || pending.text !== body || pending.annotation !== annotation) {
         const operation = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
-        pending = { anchor, text: body, operation };
+        pending = { anchor, text: body, annotation, operation };
       }
       base.store.setState({ writing: [...state.writing, 'new'] });
       try {
-        const out = (await bridge.sendToAgent({ operation: pending.operation, anchor: anchor.value, text: body, label: anchor.label, ...(anchor.detail ? { detail: anchor.detail } : {}), ...(anchor.place ? { place: anchor.place } : {}) })) as {
+        const out = (await bridge.sendToAgent({ operation: pending.operation, anchor: anchor.value, text: body, label: anchor.label, ...(anchor.detail ? { detail: anchor.detail } : {}), ...(anchor.place ? { place: anchor.place } : {}), ...(annotation ? { annotation } : {}) })) as {
           status?: string;
           threadId?: string;
           reply?: string;

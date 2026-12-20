@@ -147,8 +147,9 @@ if (!db) return showReadOnly();
 | `mcp` | Tools of the person's connectors, or of a server an agent app lends (`host:<name>`). Declare every tool: `{"servers": [{"server": "github", "tools": ["search_issues"]}]}`. The person allows each connector per artifact. Not on a site. | works |
 | `tts`, `paste` | Declared, but they only answer with an error on this computer. | stubbed |
 
-Any other name is an error in `types check`. The `page` type's `artifact-type/reference/capabilities.md` (find its
-folder with `open-artifacts types list`, field `dir`) describes each call in full.
+Any other name is an error in `types check`. The `page` type's `reference/capabilities.md` (read with
+`Artifact {"action": "read", "type_url": "open-artifacts://type/page", "path": "reference/capabilities.md"}`, or in the
+`dir` of `page` from `open-artifacts types list`) describes each call in full.
 
 ## 6. The two storage styles
 
@@ -185,8 +186,8 @@ agent reads one with its file tools, or with `Artifact {"action": "read", "type_
 
 A type's page is opened again and again, by people who did not see you make it, so it deserves more design care
 than a one-off page. The built-in `page` type carries the guidance: in its folder (the `dir` of `page` in
-`open-artifacts types list`), read `artifact-type/reference/design.md` before you write or restyle `index.html`,
-`diagrams.md` before a drawn figure, and `charts.md` before a chart. What matters most for a type:
+`open-artifacts types list`, or via `Artifact {"action": "read", "type_url": "open-artifacts://type/page", "path": "reference/design.md"}`), read `reference/design.md` before you write or restyle `index.html`,
+`reference/diagrams.md` before a drawn figure, and `reference/charts.md` before a chart. What matters most for a type:
 
 - **Every state is designed**, because every artifact starts empty: before the content loads, with no content yet
   (say what will appear and how to add the first one), with a lot of it, and when a capability is not there

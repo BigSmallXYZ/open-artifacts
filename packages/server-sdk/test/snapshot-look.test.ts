@@ -5,8 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { fitLook, runtimeAddress } from '../src/frame/snapshot-action.ts';
-import { aimScript, CLICKABLE_SCRIPT, describeTrouble, visible } from '../src/snapshot-look.ts';
+import { carryOverProblems, fitLook, runtimeAddress } from '../src/frame/snapshot-action.ts';
+import { aimScript, CLICKABLE_SCRIPT, describeTrouble, scrollSelectorScript, visible } from '../src/snapshot-look.ts';
 
 describe('snapshot look', () => {
   it('writes out every character that shows nothing or turns the text, and keeps the rest', () => {
@@ -69,10 +69,35 @@ describe('snapshot look', () => {
   });
 
   it('builds its page scripts as one expression each, the selector given as data', () => {
-    for (const script of [CLICKABLE_SCRIPT, aimScript('role=tab[name="Pricing"]'), aimScript('"); alert(1); ("')]) {
+    for (const script of [CLICKABLE_SCRIPT, aimScript('role=tab[name="Pricing"]'), aimScript('"); alert(1); ("', true), scrollSelectorScript('#stream-figure')]) {
       // Parsed, not run: a syntax error would throw here.
       assert.equal(typeof new Function(`return ${script}`), 'function');
     }
     assert.ok(aimScript('a"b').includes(JSON.stringify('a"b')));
+    assert.ok(scrollSelectorScript('#a"b').includes(JSON.stringify('#a"b')));
+  });
+
+  it('flags carry-over pages that drop captured stylesheets or still load from the original site', () => {
+    const manifest = {
+      url: 'https://example.com/article/',
+      written: [{ path: 'assets/css/site.css', url: 'https://example.com/site.css', kind: 'stylesheet' }],
+      left_out: [{ url: 'https://example.com/embed.html', reason: 'embedded_page' }],
+    };
+    const content = 'http://art_1.frame.localhost:4800';
+    // Redrawn from scratch + still hotlinking original image: both flagged; embedded iframe ignored.
+    const bad = carryOverProblems(
+      manifest,
+      content,
+      [`${content}/_f/1/styles.css`, 'https://example.com/img/hero.png', 'https://example.com/embed.html'],
+      true,
+    );
+    assert.equal(bad.length, 2, bad.join('\n'));
+    assert.match(bad[0]!, /still loads from original site \(example\.com\): https:\/\/example\.com\/img\/hero\.png/);
+    assert.match(bad[1]!, /capture saved 1 stylesheet\(s\) under assets\/css\//);
+    // Carried over properly: uses assets/css/site.css and makes no leaked requests.
+    const good = carryOverProblems(manifest, content, [`${content}/_f/1/assets/css/site.css`, 'https://example.com/embed.html'], true);
+    assert.deepEqual(good, []);
+    // Non-captured pages: no warnings.
+    assert.deepEqual(carryOverProblems(null, content, ['https://example.com/a.png'], true), []);
   });
 });

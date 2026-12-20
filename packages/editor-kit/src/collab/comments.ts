@@ -600,8 +600,8 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
     async create(anchor, text, options) {
       if (!capability) return false;
       if (adapter.create) return adapter.create(anchor, text, options);
-      // With marks the words may be left out.
-      const marked = Boolean(options?.annotation?.marks.length);
+      // With marks or a pasted picture the words may be left out.
+      const marked = Boolean(options?.annotation?.marks.length || options?.annotation?.picture);
       const body = marked && text.trim() === '' ? '' : checkText(text);
       if (body === undefined || (!body && !marked)) return false;
       const named = recipients(options, 'post');
@@ -646,14 +646,16 @@ export function createComments<A>(adapter: CommentsAdapter<A>): CommentsControll
     },
     async reply(id, text, options) {
       if (!capability) return false;
-      const body = checkText(text);
-      if (!body) return false;
+      const marked = Boolean(options?.annotation?.marks.length || options?.annotation?.picture);
+      const body = marked && text.trim() === '' ? '' : checkText(text);
+      if (body === undefined || (!body && !marked)) return false;
       const named = recipients(options, 'post');
       if (!named) return false;
       const cap = capability;
       try {
         const thread = await writing(`reply:${id}`, async () => {
-          const posted = await (named.to ? cap.reply(id, body, named) : cap.reply(id, body));
+          const replyOptions = { ...named, ...(options?.annotation ? { annotation: options.annotation } : {}) };
+          const posted = await (Object.keys(replyOptions).length ? cap.reply(id, body, replyOptions) : cap.reply(id, body));
           // A reply reopens a resolved thread only for someone allowed to change its status.
           return posted.status === 'resolved' && canResolve(posted) ? cap.setResolved(id, false) : posted;
         });

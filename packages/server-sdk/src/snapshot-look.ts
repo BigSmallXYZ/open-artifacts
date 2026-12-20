@@ -29,8 +29,20 @@ export interface InnerPage {
   origins: readonly string[];
   /** Addresses the host serves itself (its runtime): their failures are not the page's. */
   skip?: (url: URL) => boolean;
+  /** Scroll the page before the first picture: pixel offset from top, or a selector scrolled to center. */
+  scroll?: number | string;
+  /** Photograph the page screen by screen from the top, at most this many screens (1..12). */
+  screens?: number;
+  /** Explicit vertical scroll offsets to photograph (used by `compare_capture`). */
+  scrollOffsets?: readonly number[];
+  /** Selectors hovered in turn in the page's frame with real mouse movement, a picture after each. */
+  hovers?: readonly string[];
   /** Selectors clicked in turn in the page's frame, a picture after each ({@link MAX_CLICKS} at most). */
   clicks?: readonly string[];
+  /** Extra wait in ms before the first picture (after scroll) and after each hover/click. */
+  waitMs?: number;
+  /** Wait this many ms after the last picture and take one extra picture to check whether animations move. */
+  afterMs?: number;
 }
 
 /** A file the page asked for that did not load, or a console error; `count` is how many times it came. */
@@ -43,27 +55,39 @@ export interface InnerLook {
   trouble: Trouble[];
   /** Troubles past those kept: files that did not load, console errors. */
   leftOut: { loads: number; console: number };
+  /** Distinct http(s) addresses the page's own frames asked for (excluding skipped runtime URLs), capped at 200. */
+  requested: string[];
   /** What can be clicked in the page's frame, a selector a line; empty when there is nothing, or no frame. */
   clickable: string;
-  /** A picture after each click that worked, in order, as Chrome gave it (base64). */
+  /** Extra pictures taken after the first (screens, hovers, clicks, or `afterMs`), in order, as Chrome gave them (base64). */
   pictures: string[];
-  /** The first click that did not work: its number (from 1), its selector and why. It ended the list. */
-  failed?: { n: number; selector: string; why: string };
-  /** The camera's `read` once more after the last click that worked; undefined without one. */
+  /** Scroll offsets captured in multi-screen / compare mode (including the first picture's offset). */
+  screenOffsets?: number[];
+  /** Why `scroll` failed when a selector did not match. */
+  scrollFailed?: string;
+  /** The first hover or click that did not work: its kind, number (from 1), selector and why. It ended the list. */
+  failed?: { kind: 'hover' | 'click'; n: number; selector: string; why: string };
+  /** Result of `afterMs`: whether pixels changed between the picture before and after waiting. */
+  motion?: { afterMs: number; changed: boolean };
+  /** The camera's `read` once more after the last click/hover that worked; undefined without one. */
   readAfter?: unknown;
 }
 
-/** What {@link watchInnerPage} answers: the watch, finished after the first picture. */
+/** What {@link watchInnerPage} answers: optional pre-picture setup, then the watch finished after the first picture. */
 export interface InnerWatch {
+  /** Scrolls/waits inside the page's frame before the first picture and `read` are taken. */
+  prepare(): Promise<void>;
   /**
-   * Lists what can be clicked, clicks, takes a picture after each click with `capture`, reads `read` again after the
-   * last one that worked, and stops watching.
+   * Lists what can be clicked, runs screens/hovers/clicks/afterMs with `capture`, reads `read` again after the
+   * last action that worked, and stops watching.
    */
-  finish(capture: () => Promise<string>, read?: () => Promise<unknown>): Promise<InnerLook>;
+  finish(capture: () => Promise<string>, read?: () => Promise<unknown>, firstPicture?: string): Promise<InnerLook>;
 }
 
-/** The most clicks one snapshot makes. */
+/** The most clicks/hovers one snapshot makes. */
 export const MAX_CLICKS = 10;
+/** The most screens one multi-screen snapshot takes. */
+export const MAX_SCREENS = 12;
 /** The most files that did not load, and console errors, told one by one; past them they are only counted. */
 const MAX_LOADS = 15;
 const MAX_CONSOLE = 10;
@@ -330,10 +354,11 @@ export const CLICKABLE_SCRIPT = String.raw`(() => {
 })()`;
 
 /**
- * Finds what a selector names, brings it on screen, and says where to click it in the frame's viewport, or why it
- * cannot be clicked (`wait`: it may still come, as a dialog or a slide moves in).
+ * Finds what a selector names, brings it on screen, and says where to point at it in the frame's viewport, or why it
+ * cannot be reached (`wait`: it may still come, as a dialog or a slide moves in). With `allowDisabled`, skips the
+ * disabled check (for hover targets that may not be interactive controls).
  */
-export function aimScript(selector: string): string {
+export function aimScript(selector: string, allowDisabled = false): string {
   return String.raw`(() => {
   ${FINDING}
   let el;
@@ -343,7 +368,7 @@ export function aimScript(selector: string): string {
     return { why: 'it is not a selector (' + String(error && error.message || error).slice(0, 120) + ')' };
   }
   if (!el) return { wait: true, why: 'nothing on screen matches it' };
-  if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') return { wait: true, why: 'it is disabled' };
+  if (${allowDisabled ? 'false' : 'true'} && (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true')) return { wait: true, why: 'it is disabled' };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   const box = el.getBoundingClientRect();
   const left = Math.max(0, box.left);
@@ -358,6 +383,22 @@ export function aimScript(selector: string): string {
   const reached = hit && (hit === el || el.contains(hit) || (label && label.control === el));
   if (!reached) return { wait: true, why: 'it is covered by ' + (hit ? pathOf(hit) : 'nothing') };
   return { x, y, width: innerWidth };
+})()`;
+}
+
+/** Scrolls `selector` to the center of the page's viewport; returns `{ok: true, y}` or `{why}`. */
+export function scrollSelectorScript(selector: string): string {
+  return String.raw`(() => {
+  ${FINDING}
+  let el;
+  try {
+    el = find(${JSON.stringify(selector)});
+  } catch (error) {
+    return { why: 'it is not a selector (' + String(error && error.message || error).slice(0, 120) + ')' };
+  }
+  if (!el) return { why: 'nothing on screen matches it' };
+  el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  return { ok: true, y: Math.round(scrollY) };
 })()`;
 }
 
@@ -381,9 +422,12 @@ export async function watchInnerPage(cdp: DevTools, top: string, page: InnerPage
   const contexts = new Map<string, string>();
   /** The page's requests by session and id: their address and kind. A request reported once is dropped. */
   const requests = new Map<string, { url: string; type: string }>();
+  /** Distinct http(s) URLs the page's own frames requested (capped at 200), for carry-over checks. */
+  const requested = new Set<string>();
   const loads = new Map<string, Trouble>();
   const consoles = new Map<string, Trouble>();
   const leftOut = { loads: 0, console: 0 };
+  let scrollFailed: string | undefined;
 
   const note = (into: Map<string, Trouble>, key: string, trouble: Trouble, max: number, kind: 'loads' | 'console'): void => {
     const known = into.get(key);
@@ -435,6 +479,7 @@ export async function watchInnerPage(cdp: DevTools, top: string, page: InnerPage
           return;
         }
         requests.set(key(params.requestId), { url: request.url, type: KINDS[String(params.type)] ?? 'file' });
+        if (requested.size < 200) requested.add(request.url);
         return;
       }
       case 'Network.responseReceived': {
@@ -486,18 +531,19 @@ export async function watchInnerPage(cdp: DevTools, top: string, page: InnerPage
     return out?.result?.value;
   };
 
-  /** Clicks what `selector` finds in the page's frame, as a mouse would; why not, when it could not. */
-  const click = async (selector: string): Promise<string | null> => {
+  /** Aims at `selector` in the page's frame and dispatches a hover (`mouseMoved`) or real click. */
+  const pointAt = async (selector: string, mode: 'hover' | 'click'): Promise<string | null> => {
     const frame = await pageFrame();
     if (!frame) return "the page's frame was not found";
     const until = Date.now() + AIM_MS;
+    const allowDisabled = mode === 'hover';
     let aimed: { x?: number; y?: number; width?: number; wait?: boolean; why?: string } = { why: 'it was not found in time' };
     for (;;) {
-      aimed = ((await evaluate(frame.session, aimScript(selector))) ?? { wait: true, why: 'the page did not answer' }) as typeof aimed;
+      aimed = ((await evaluate(frame.session, aimScript(selector, allowDisabled))) ?? { wait: true, why: 'the page did not answer' }) as typeof aimed;
       if (!aimed.why) {
         // Brought on screen: once it is drawn there, where it is now.
         await evaluate(frame.session, TWO_FRAMES, true);
-        aimed = ((await evaluate(frame.session, aimScript(selector))) ?? { why: 'the page did not answer' }) as typeof aimed;
+        aimed = ((await evaluate(frame.session, aimScript(selector, allowDisabled))) ?? { why: 'the page did not answer' }) as typeof aimed;
       }
       if (!aimed.why || !aimed.wait || Date.now() > until) break;
       await sleep(150);
@@ -512,40 +558,120 @@ export async function watchInnerPage(cdp: DevTools, top: string, page: InnerPage
     const x = quad[0]! + aimed.x! * scale;
     const y = quad[1]! + aimed.y! * scale;
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, top);
-    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }, top);
-    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }, top);
+    if (mode === 'click') {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }, top);
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }, top);
+    }
     return null;
   };
 
+  /** Scrolls the page's frame to pixel offset `y` and waits two animation frames. */
+  const scrollFrameTo = async (session: string, y: number): Promise<void> => {
+    await evaluate(session, `window.scrollTo({ top: ${Math.max(0, Math.round(y))}, behavior: 'instant' }), 1`);
+    await evaluate(session, TWO_FRAMES, true);
+  };
+
   return {
-    finish: async (capture, read) => {
+    prepare: async () => {
+      const initialOffset = page.scrollOffsets?.length ? page.scrollOffsets[0]! : undefined;
+      if (page.scroll !== undefined) {
+        const frame = await pageFrame();
+        if (!frame) {
+          scrollFailed = "the page's frame was not found";
+        } else if (typeof page.scroll === 'number') {
+          await scrollFrameTo(frame.session, page.scroll);
+        } else {
+          const out = ((await evaluate(frame.session, scrollSelectorScript(page.scroll))) ?? { why: 'the page did not answer' }) as { ok?: boolean; why?: string };
+          if (out.why) scrollFailed = `scroll selector ${page.scroll} did not match (${out.why})`;
+          else await evaluate(frame.session, TWO_FRAMES, true);
+        }
+        await sleep(Math.max(250, page.waitMs ?? 0));
+      } else if (initialOffset !== undefined && initialOffset > 0) {
+        const frame = await pageFrame();
+        if (frame) await scrollFrameTo(frame.session, initialOffset);
+        await sleep(Math.max(300, page.waitMs ?? 0));
+      } else if (page.waitMs && page.waitMs > 0) {
+        await sleep(page.waitMs);
+      }
+    },
+    finish: async (capture, read, firstPicture) => {
       try {
         const frame = await pageFrame();
         const clickable = frame ? String((await evaluate(frame.session, CLICKABLE_SCRIPT)) ?? '') : '';
         const pictures: string[] = [];
+        let screenOffsets: number[] | undefined;
         let failed: InnerLook['failed'];
-        const clicks = (page.clicks ?? []).slice(0, MAX_CLICKS);
+        let motion: InnerLook['motion'];
         const said = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-        for (const [i, selector] of clicks.entries()) {
-          // A click that does not work, or a picture that fails after it, ends the list.
-          let why = await click(selector).catch(said);
-          if (!why) {
-            await sleep(AFTER_CLICK_MS);
-            why = await capture().then(
-              (picture) => {
-                pictures.push(picture);
-                return null;
-              },
-              (error: unknown) => `the picture after it failed: ${said(error)}`,
-            );
+        const actionWait = page.waitMs ?? AFTER_CLICK_MS;
+
+        if (page.scrollOffsets?.length || page.screens) {
+          let offsets: number[];
+          if (page.scrollOffsets?.length) {
+            offsets = [...page.scrollOffsets];
+          } else {
+            const dims = frame
+              ? ((await evaluate(frame.session, '({ h: Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0), vh: Math.max(1, innerHeight) })')) as { h?: number; vh?: number } | null)
+              : null;
+            const totalH = dims?.h ?? 0;
+            const step = dims?.vh ?? 900;
+            const count = Math.min(Math.max(1, Math.min(page.screens!, MAX_SCREENS)), Math.max(1, Math.ceil(totalH / step)));
+            offsets = Array.from({ length: count }, (_, i) => i * step);
           }
-          if (why) {
-            failed = { n: i + 1, selector, why };
-            break;
+          screenOffsets = offsets;
+          if (frame) {
+            for (const y of offsets.slice(1)) {
+              await scrollFrameTo(frame.session, y);
+              await sleep(Math.max(350, page.waitMs ?? 0));
+              pictures.push(await capture());
+            }
+          }
+        } else {
+          const hovers = (page.hovers ?? []).slice(0, MAX_CLICKS);
+          const clicks = (page.clicks ?? []).slice(0, Math.max(0, MAX_CLICKS - hovers.length));
+          const runList = async (kind: 'hover' | 'click', list: readonly string[]): Promise<boolean> => {
+            for (const [i, selector] of list.entries()) {
+              let why = await pointAt(selector, kind).catch(said);
+              if (!why) {
+                await sleep(actionWait);
+                why = await capture().then(
+                  (picture) => {
+                    pictures.push(picture);
+                    return null;
+                  },
+                  (error: unknown) => `the picture after it failed: ${said(error)}`,
+                );
+              }
+              if (why) {
+                failed = { kind, n: i + 1, selector, why };
+                return false;
+              }
+            }
+            return true;
+          };
+          const hoveredOk = await runList('hover', hovers);
+          if (hoveredOk) await runList('click', clicks);
+          if (!failed && page.afterMs) {
+            const before = pictures.at(-1) ?? firstPicture ?? '';
+            await sleep(page.afterMs);
+            const after = await capture();
+            pictures.push(after);
+            motion = { afterMs: page.afterMs, changed: after !== before };
           }
         }
-        const readAfter = pictures.length && read ? await read() : undefined;
-        return { trouble: [...loads.values(), ...consoles.values()], leftOut, clickable, pictures, ...(failed ? { failed } : {}), ...(readAfter === undefined ? {} : { readAfter }) };
+        const readAfter = !screenOffsets && pictures.length && read ? await read() : undefined;
+        return {
+          trouble: [...loads.values(), ...consoles.values()],
+          leftOut,
+          requested: [...requested],
+          clickable,
+          pictures,
+          ...(screenOffsets ? { screenOffsets } : {}),
+          ...(scrollFailed ? { scrollFailed } : {}),
+          ...(failed ? { failed } : {}),
+          ...(motion ? { motion } : {}),
+          ...(readAfter === undefined ? {} : { readAfter }),
+        };
       } finally {
         stop();
       }

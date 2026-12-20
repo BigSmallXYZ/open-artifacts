@@ -129,6 +129,8 @@ export interface BundledFrameType {
   manifest: Record<string, unknown>;
   /** Its skill text without front matter (remote MCP's `Artifact` tool reads it), or null. */
   skill: string | null;
+  /** Its `reference/` text files, `reference/<name>` → text (remote MCP's `Artifact read {type_url, path}`). */
+  references?: Record<string, string>;
   /** Its index.html (a page type has none: the artifact's own is the page). */
   indexHtml: string | null;
   /** Its `artifact-type/` files, path (from the type folder) → base64. */

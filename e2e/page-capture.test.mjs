@@ -233,9 +233,28 @@ describe('the page type’s capture', { skip }, () => {
     // Screenshots of the original, screen by screen, and the collector's lists.
     assert.ok(out.screenshots.length >= 4, `${out.screenshots.length} screens`);
     for (const shot of out.screenshots) assert.deepEqual([...fs.readFileSync(shot).subarray(1, 4)], [0x50, 0x4e, 0x47]);
+    assert.ok(Array.isArray(out.scripts?.app) && out.scripts.app.includes('assets/js/app.js'), JSON.stringify(out.scripts));
+    assert.ok(out.motion && typeof out.motion.hoverRules === 'number');
     const manifest = JSON.parse(fs.readFileSync(out.manifest, 'utf8'));
     assert.ok(manifest.collected.inPage.length >= 10);
+    assert.equal(manifest.screens.length, out.screenshots.length);
+    assert.equal(manifest.screens[0].y, 0);
+    assert.ok(manifest.screens[1].y > 0);
     ctx.first = out;
+  });
+
+  it('snapshot compare_capture pairs original capture screens with the built page', T, async () => {
+    const snap = await ctx.daemon.tools.call('Artifact', { action: 'call', url: ctx.url, name: 'snapshot', args: { compare_capture: true } }, ctx.caller);
+    assert.equal(snap.error, undefined, JSON.stringify(snap.error));
+    assert.equal(snap.pairs.length, ctx.first.screenshots.length);
+    assert.equal(snap.images.length, ctx.first.screenshots.length);
+    for (let i = 0; i < snap.pairs.length; i++) {
+      assert.equal(snap.pairs[i].original, ctx.first.screenshots[i]);
+      assert.equal(snap.pairs[i].current, snap.images[i]);
+      assert.ok(fs.existsSync(snap.pairs[i].current));
+    }
+    // Carry-over guardrail: the captured site.css IS loaded, and the left_out iframe/broken img are not flagged as new host leaks.
+    assert.ok(!snap.problems.some(p => p.includes('captured stylesheets')), JSON.stringify(snap.problems));
   });
 
   it('the copy draws from its own folder, fonts and lazy picture included, with nothing loaded from the site', T, async () => {
@@ -285,5 +304,24 @@ describe('the page type’s capture', { skip }, () => {
     assert.equal(written['/css/site.css'], 'assets/css/site.css', 'its own earlier copy, unchanged, is written again');
     assert.equal(written['/img/large.png'], 'assets/img/large.png');
     assert.ok(fs.readFileSync(out.source, 'utf8').includes(`src="${written['/img/photo.png']}"`));
+  });
+
+  it('captures saved HTML via html_file handoff without headless Chrome hitting the site', T, async () => {
+    const savedDir = path.join(ctx.caller.workspace, 'saved-handoff');
+    const filesDir = path.join(savedDir, 'page_files');
+    fs.mkdirSync(filesDir, { recursive: true });
+    fs.writeFileSync(path.join(filesDir, 'local.png'), png(12, 12, [10, 120, 220]));
+    const htmlFile = path.join(savedDir, 'saved.html');
+    fs.writeFileSync(
+      htmlFile,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Saved handoff</title><link rel="stylesheet" href="${ctx.site.origin}/css/extra.css"></head><body><img src="./page_files/local.png" alt="Local"><img src="${ctx.site.origin}/img/photo.png" alt="Remote"></body></html>`,
+    );
+    const before = ctx.site.seen.length;
+    const out = await call({ source: `${ctx.site.origin}/blocked-to-headless`, html_file: htmlFile });
+    assert.equal(out.title, 'Saved handoff');
+    assert.ok(out.written.some(f => f.path.startsWith('assets/img/local')), JSON.stringify(out.written));
+    assert.ok(out.written.some(f => f.path.startsWith('assets/css/extra')), JSON.stringify(out.written));
+    // Headless Chrome never fetched /blocked-to-headless; only Node fetched the referenced assets.
+    assert.ok(!ctx.site.seen.slice(before).includes('/blocked-to-headless'), JSON.stringify(ctx.site.seen.slice(before)));
   });
 });

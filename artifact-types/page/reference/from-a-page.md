@@ -98,18 +98,32 @@ here), fetch the HTML and each file it names, and tell the person that what the 
     }
   };
   const families = new Set([...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')));
+  const keyframes = new Set();
+  const hoverSelectors = new Set();
+  let hoverRules = 0;
+  let rootVars = 0;
   const sheets = [];
   const walk = (rules, base) => {
     for (const rule of rules) {
       if (rule instanceof CSSImportRule) {
         add(inPage, rule.href, base);
         if (rule.styleSheet) read(rule.styleSheet);
+      } else if (rule instanceof CSSKeyframesRule) {
+        if (rule.name) keyframes.add(rule.name);
       } else if (rule instanceof CSSFontFaceRule) {
         const family = rule.style.getPropertyValue('font-family').replace(/["']/g, '').trim();
         add(families.has(family) ? inPage : cssOnly, urls(rule.style.getPropertyValue('src'))[0], base);
       } else if (rule.selectorText !== undefined) {
-        const set = shown(rule.selectorText) ? inPage : cssOnly;
+        const active = shown(rule.selectorText);
+        const set = active ? inPage : cssOnly;
         for (const url of urls(rule.style.cssText)) add(set, url, base);
+        if (active && /:hover\b/i.test(rule.selectorText)) {
+          hoverRules++;
+          if (hoverSelectors.size < 20) hoverSelectors.add(rule.selectorText.replace(/\s+/g, ' ').trim().slice(0, 120));
+        }
+        if (active && /(?:^|[,\s])(?::root|html)(?:$|[,\s.:[#])/i.test(rule.selectorText)) {
+          for (let i = 0; i < rule.style.length; i++) if (rule.style[i].startsWith('--')) rootVars++;
+        }
         if (rule.cssRules) walk(rule.cssRules, base);
       } else if (rule.cssRules) {
         walk(rule.cssRules, base);
@@ -125,6 +139,27 @@ here), fetch the HTML and each file it names, and tell the person that what the 
     }
   };
   for (const sheet of document.styleSheets) read(sheet);
+  const figures = [];
+  const seenFig = [];
+  for (const el of document.querySelectorAll('figure, [role="region"], canvas, video')) {
+    if (figures.length >= 25) break;
+    if (seenFig.some((p) => p.contains(el))) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 20 || r.height < 20) continue;
+    seenFig.push(el);
+    const label = (el.getAttribute('aria-label') || el.querySelector('figcaption, h1, h2, h3, h4')?.textContent || el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    figures.push({
+      tag: el.localName,
+      ...(el.id ? { id: el.id } : {}),
+      y: Math.round(r.top + scrollY),
+      h: Math.round(r.height),
+      svgs: el.localName === 'svg' ? 1 : el.querySelectorAll('svg').length,
+      canvases: el.localName === 'canvas' ? 1 : el.querySelectorAll('canvas').length,
+      buttons: el.querySelectorAll('button, input, select, [role="tab"], [role="slider"]').length,
+      ...(label ? { label } : {}),
+    });
+  }
+  const activeAnimations = typeof document.getAnimations === 'function' ? document.getAnimations().length : 0;
   const fetched = new Set();
   for (const entry of performance.getEntriesByType('resource')) add(fetched, entry.name);
   const sorted = (set, ...not) => [...set].filter((url) => !not.some((other) => other.has(url))).sort();
@@ -138,6 +173,14 @@ here), fetch the HTML and each file it names, and tell the person that what the 
     inPage: sorted(inPage),
     cssOnly: sorted(cssOnly, inPage),
     fetched: sorted(fetched, inPage, cssOnly),
+    motion: {
+      keyframes: [...keyframes].sort().slice(0, 60),
+      hoverRules,
+      hoverSelectors: [...hoverSelectors],
+      activeAnimations,
+      rootVars,
+      figures,
+    },
   }, null, 1);
 })();
 ```
@@ -149,14 +192,28 @@ here), fetch the HTML and each file it names, and tell the person that what the 
   Bring one only when this page can show it (a hover, the dark scheme, a narrow width).
 - `fetched`: other requests the browser still lists (data the scripts load, the site's API and tracking calls). Some
   sites clear that list, so it may be short.
+- `motion`: cues for animations and interactive regions: CSS `@keyframes` names (`keyframes`), `:hover` rule count and
+  matching selectors (`hoverRules`, `hoverSelectors`), currently running Web Animations (`activeAnimations`), `:root`
+  custom properties count (`rootVars`), and major `<figure>` / `[role="region"]` / `<canvas>` / `<video>` blocks with
+  their vertical position, height, and counts of SVGs, canvases, and controls (`figures`).
 - A stylesheet marked `unreadable` comes from another origin: download it and look for `url(…)` in it yourself,
   resolved against the stylesheet's own address.
 
 ### With `capture`
 
 `Artifact {"action": "call", "url": "<url>", "name": "capture", "args": {"source": "https://…"}}` (`width`: 320 to
-3840, default 1440; `index`: `true` to write `index.html` too) mirrors the page into the artifact's folder:
+3840, default 1440; `index`: `true` to write `index.html` too; optional `html_file` and `collected_file` for browser
+handoff) mirrors the page into the artifact's folder:
 
+- **Direct capture (`source` alone)**: headless Chrome opens `source`, scrolls through it, runs the collector, takes
+  screenshots, and mirrors every file of `inPage`.
+- **Browser handoff (`html_file`, optional `collected_file`)**: when a site blocks headless Chrome (HTTP 403 / anti-bot
+  check) or requires a sign-in you already have in your own browser, save the rendered HTML (`source.html`, or Chrome's
+  "Webpage, Complete" with its sibling `_files/` folder) and optionally the JSON returned by running the collector above
+  in that browser, then call `capture` with `{"source": "https://…", "html_file": "/path/to/source.html",
+  "collected_file": "/path/to/collected.json"}` (or `html_file` alone). Chrome parses the saved HTML on `about:blank`
+  without making any network request to the site; relative local files beside `html_file` are copied safely into
+  `assets/`, remaining remote assets are downloaded via Node, and stylesheets + HTML are rewritten the same way.
 - Every file of `inPage` goes into `<root>/assets/`, by kind (`css/`, `js/`, `fonts/`, `img/`, `media/`, `files/`),
   under its own name. Each stylesheet's `url(…)` and `@import` point at the copies, relative to the stylesheet; a
   file a stylesheet names comes along only when this page shows it (it is in `inPage`, or the browser loaded it).
@@ -165,23 +222,30 @@ here), fetch the HTML and each file it names, and tell the person that what the 
   off (`type="text/plain"`, the original type kept in `data-captured-type`): turn on only the ones section 3 keeps.
   `<base>`, a `<meta>` CSP, `integrity` and hints that would load from the site are gone; a link to another page
   keeps the site's address. `index: true` writes it as `index.html` too; without it `index.html` is never touched.
-- Screenshots of the original, one per screen from the top (at most 12), are in `_agent/capture/screens/`, and the
-  collector's lists, with every file written and left out, in `_agent/capture/capture.json`. `_agent/` is never
-  served, shared or exported: it is your material, not the page. A cookie banner the site showed is in them too:
-  leave it out of `index.html`.
+- Screenshots of the original, one per screen from the top (at most 12, in direct capture), are in
+  `_agent/capture/screens/`, with their scroll offsets recorded in `screens` (`[{ path, y, width, height }]`) inside
+  `_agent/capture/capture.json`. `capture.json` also keeps the collector's `motion` summary, a `scripts` split into
+  `app` (likely page/widget bundles) vs `third_party` (known analytics/tag/chat vendors), and every file written or left
+  out. `_agent/` is never served, shared or exported: it is your material, not the page. A cookie banner the site
+  showed is in them too: leave it out of `index.html`.
 - The answer lists `written` (path, address, kind, bytes), `left_out` with a `reason` each (`css_only`,
   `embedded_page` for an iframe, `private_address`, `too_large`, `total_limit`, `file_limit`, `http_error`, `not_a_file` for an HTML or
-  JSON answer where a file was named, `wrong_type`, `failed`, `timeout`, `not_saved`), `screenshots` and `counts`.
+  JSON answer where a file was named, `wrong_type`, `failed`, `timeout`, `not_saved`), `screenshots`, `scripts`,
+  `motion`, and `counts`.
   Bring by hand what the page needs of `left_out` (a `css_only` picture it shows on hover, a video over 16 MB).
-- Limits: 16 MB a file (the most a Cloudflare site takes), 100 MB and 400 files in all, about a minute in all.
+- Limits: 16 MB a file (the most a Cloudflare site takes), 100 MB and 400 files in all, about a minute in all
+  (`html_file` up to 32 MB, `collected_file` up to 16 MB).
   Chrome starts with a fresh profile and the downloads carry no cookies: nothing of the person's sign-ins goes along,
-  so a page behind a sign-in captures as its sign-in page. A page that answers an HTTP error is refused. A page on
+  so a page behind a sign-in captures as its sign-in page (use `html_file` handoff instead). A page that answers an
+  HTTP error is refused in direct mode. A page on
   the internet gets nothing from this computer or its local network (`private_address`).
 - Capture again after the original changed: a file an earlier capture wrote, unchanged since, is written over; any
   other file at that name is kept, and the copy takes the name with a short hash added.
 - It runs on the person's computer only, with Chrome, Chromium or Edge; a site refuses it with `unsupported`.
 
-Then go on with section 2 (`capture` has done its first five points: check them against `left_out`) and section 3.
+Then start `index.html` directly from `_agent/capture/source.html` and `assets/css/` — never write a fresh stylesheet
+from scratch. Go on with section 2 (`capture` has done its first five points: check them against `left_out`) and
+section 3.
 
 ## 2. Bring the files into the folder
 
@@ -208,6 +272,10 @@ Then go on with section 2 (`capture` has done its first five points: check them 
   changes the page next can read `index.html`.
 
 ## 3. Bring the scripts
+
+Before writing widget or animation code, inspect `_agent/capture/capture.json`: `scripts.app` lists the site's own
+bundles worth reading (skip `scripts.third_party`), and `motion` names the original's `keyframes`, `hoverSelectors`,
+`activeAnimations`, and interactive `figures`.
 
 What moves on the page comes from a few places. Carry each over as itself:
 
@@ -259,13 +327,27 @@ no form of the site's own).
 
 ## 6. Compare it with the original
 
-Open the copy (its `view_url`) in your browser at the width of your screenshots and scroll through it section by
-section against them. `snapshot` shows the first screen and names every picture, font or script of the copy that
-did not load; with `clicks` it also shows what a tab, a step or a carousel's next slide shows. Use it for those:
+Compare the copy section by section against the original at the same width — never stop at the first screen alone:
+
+- **Screen-by-screen diff against the capture**: call `snapshot` with `{"compare_capture": true}`. It uses the viewport
+  width, height, and scroll offsets from `_agent/capture/capture.json` and returns `pairs` (`[{ screen, y, original,
+  current }]`) so you can inspect original and copy screen by screen. Without a capture manifest (or with screenshots
+  from your own browser), call `snapshot` with `{"screens": true}` (up to 12 screens) or open `view_url` in your browser.
+- **Scroll, hover, and click checks**: jump to any section with `{"scroll": 1600}` or `{"scroll": "#demo"}`, test hover
+  reveals with `{"hovers": [".card"]}` (real mouse moves), and exercise tabs, carousels, or controls with `{"clicks":
+  […]}`.
+- **Verify animations actually move**: on any animated section, call `snapshot` with `{"scroll": "#hero", "after_ms":
+  1200}` (and optional `wait_ms`). It takes two pictures separated by `after_ms` and reports `motion: { after_ms,
+  changed }` so you can confirm motion rather than guessing from code.
+- **Check `problems`**: whenever `_agent/capture/capture.json` exists, `snapshot` also flags carry-over defects — files
+  still requested from the original site (ignoring intentionally `left_out` embeds) and captured `assets/css/`
+  stylesheets your page never loaded.
+
+Confirm all four before handing over:
 
 - every picture of the original is here and loads, none redrawn and none missing;
 - every SVG, chart and diagram is the original's own;
-- every interactive part and animation is here and does what the original's does;
+- every interactive part, hover state and animation is here and actually works/moves like the original;
 - nothing loads from the original site.
 
 Then tell the person in a line or two what came over and what did not (words inside pictures, a part that needed

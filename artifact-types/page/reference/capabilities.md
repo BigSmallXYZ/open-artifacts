@@ -19,7 +19,7 @@ Every call returns a promise. A failed call rejects with an `Error` whose `code`
 is a SyntaxError: call `window.openArtifacts.use(…)`, or keep it under another name (`const oa = window.openArtifacts`).
 `claude` is not taken: `const claude = window.claude` at the top of a classic script works.
 
-The TypeScript declarations are in `capabilities.d.ts` beside this file.
+The TypeScript declarations are in `reference/capabilities.d.ts` beside this file.
 
 ## Backed on this computer
 

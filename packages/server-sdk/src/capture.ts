@@ -12,10 +12,11 @@
 
 import { createHash } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isIP } from 'node:net';
-import { posix } from 'node:path';
+import { dirname, extname, join, posix, resolve, sep } from 'node:path';
 import { OpenArtifactsError } from '@openartifactsai/protocol';
-import { COLLECTOR, HOLD, REWRITE } from './capture-scripts.ts';
+import { COLLECTOR, HOLD, HOLD_SAVED, REWRITE } from './capture-scripts.ts';
 import { withChromePage, type ChromePage } from './snapshot.ts';
 
 /** The limits of one capture. */
@@ -60,6 +61,28 @@ export const KIND_DIRS: Record<string, string> = {
   other: 'files',
 };
 
+/** One major visual or interactive block noted by the collector. */
+export interface CollectedFigure {
+  tag: string;
+  id?: string;
+  y: number;
+  h: number;
+  svgs: number;
+  canvases: number;
+  buttons: number;
+  label?: string;
+}
+
+/** Motion and interactivity clues reported by the collector. */
+export interface MotionSummary {
+  keyframes: string[];
+  hoverRules: number;
+  hoverSelectors: string[];
+  activeAnimations: number;
+  rootVars: number;
+  figures: CollectedFigure[];
+}
+
 /** What the collector answers. */
 export interface Collected {
   url: string;
@@ -71,6 +94,19 @@ export interface Collected {
   inPage: string[];
   cssOnly: string[];
   fetched: string[];
+  motion?: MotionSummary;
+}
+
+/** One screenshot of the original page with its scroll offset. */
+export interface CapturedShot {
+  y: number;
+  png: Buffer;
+}
+
+/** Captured scripts split into likely app/widget bundles vs third-party/tracking scripts. */
+export interface ScriptInventory {
+  app: string[];
+  third_party: string[];
 }
 
 /** A file the capture keeps. */
@@ -125,12 +161,26 @@ export interface CaptureOutcome {
   html: string;
   files: CapturedFile[];
   leftOut: LeftOut[];
-  /** PNGs, one per screen from the top. */
-  shots: Buffer[];
+  /** PNGs, one per screen from the top, with their scroll offsets. */
+  shots: CapturedShot[];
   collected: Collected;
+  /** Captured scripts grouped into first-party/app bundles vs third-party/tracking scripts. */
+  scripts: ScriptInventory;
   /** Other requests the browser made (the page's data, its API, tracking): not files the page shows. */
   otherRequests: string[];
   notes: string[];
+}
+
+export interface SavedCaptureRequest {
+  source: string;
+  /** The rendered HTML text captured by a browser or saved from a web page. */
+  html: string;
+  /** Folder holding `html_file`: relative sibling assets inside it (e.g. "Webpage, Complete") may be copied directly. */
+  htmlDir: string;
+  /** Optional collector JSON captured from the live browser alongside `html`. */
+  collected?: Partial<Collected>;
+  existing(path: string): 'free' | Buffer;
+  limits?: Partial<CaptureLimits>;
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -445,14 +495,283 @@ async function fetchFile(
   return { status: response.status, contentType: response.headers.get('content-type') ?? '', bytes: Buffer.concat(chunks) };
 }
 
+const TRACKER_SCRIPT =
+  /(?:^|[./_-])(?:googletagmanager|google-analytics|gtag|doubleclick|googlesyndication|googleadservices|segment|clarity|hotjar|intercom|datadog|dd-rum|sentry|posthog|amplitude|mixpanel|fbevents|connect\.facebook|analytics|cookiebot|onetrust|trustarc|quantserve|scorecardresearch|taboola|outbrain)(?:[./_-]|$)/i;
+
+/** Registrable-ish root domain (last two labels, or last three for common ccTLD second-level domains). */
+function rootDomain(host: string): string {
+  const parts = host.toLowerCase().replace(/\.$/, '').split('.').filter(Boolean);
+  if (parts.length <= 2) return parts.join('.');
+  const tail2 = parts.slice(-2).join('.');
+  if (/^(?:co|com|org|net|gov|edu|ac)\.[a-z]{2}$/.test(tail2) && parts.length >= 3) return parts.slice(-3).join('.');
+  return tail2;
+}
+
+/** Splits captured scripts into likely app/widget scripts vs third-party or tracking scripts. */
+export function classifyCapturedScripts(files: readonly Pick<CapturedFile, 'path' | 'url' | 'kind'>[], pageUrl: string): ScriptInventory {
+  let pageHost = '';
+  let pageRoot = '';
+  try {
+    pageHost = new URL(pageUrl).hostname.toLowerCase();
+    pageRoot = rootDomain(pageHost);
+  } catch {
+    // leave empty
+  }
+  const app: string[] = [];
+  const third_party: string[] = [];
+  for (const file of files) {
+    if (file.kind !== 'script') continue;
+    let sameFamily = false;
+    try {
+      const host = new URL(file.url).hostname.toLowerCase();
+      sameFamily = !!pageHost && (host === pageHost || rootDomain(host) === pageRoot);
+    } catch {
+      sameFamily = false;
+    }
+    if (sameFamily && !TRACKER_SCRIPT.test(file.url)) app.push(file.path);
+    else third_party.push(file.path);
+  }
+  return { app, third_party };
+}
+
+const LOCAL_MIME: Record<string, string> = {
+  '.css': 'text/css',
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.cjs': 'text/javascript',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.vtt': 'text/vtt',
+};
+
+/** Reads a sibling asset strictly inside `baseDir` (no `..` or symlink escape), or returns `null` when absent. */
+function readContainedLocal(baseDir: string, rel: string, maxBytes: number): { bytes: Buffer; contentType: string; fullPath: string } | 'too_large' | null {
+  let decoded = rel;
+  try {
+    decoded = decodeURIComponent(rel);
+  } catch {
+    // keep raw
+  }
+  if (!decoded || decoded.startsWith('/') || decoded.includes('\0') || /^[A-Za-z]:/.test(decoded)) return null;
+  const candidate = resolve(baseDir, decoded);
+  let realBase: string;
+  try {
+    realBase = realpathSync(baseDir);
+  } catch {
+    return null;
+  }
+  if (!existsSync(candidate)) return null;
+  let realFile: string;
+  try {
+    realFile = realpathSync(candidate);
+  } catch {
+    return null;
+  }
+  const prefix = realBase.endsWith(sep) ? realBase : realBase + sep;
+  if (!realFile.startsWith(prefix)) return null;
+  let st;
+  try {
+    st = statSync(realFile);
+  } catch {
+    return null;
+  }
+  if (!st.isFile()) return null;
+  if (st.size > maxBytes) return 'too_large';
+  return { bytes: readFileSync(realFile), contentType: LOCAL_MIME[extname(realFile).toLowerCase()] ?? '', fullPath: realFile };
+}
+
+interface MirrorInput {
+  page: ChromePage;
+  pageUrl: string;
+  agent: string;
+  collected: Collected;
+  frames: readonly string[];
+  scripts: readonly string[];
+  existing(path: string): 'free' | Buffer;
+  limits: CaptureLimits;
+  deadline: number;
+  shots: CapturedShot[];
+  notes: string[];
+  /** Optional map of resolved URL → relative path on disk (for saved-page handoff), plus its containing directory. */
+  localSource?: { rootDir: string; refs: Record<string, string> };
+}
+
+/** Shared asset-download, CSS-rewrite and HTML-rewrite pipeline for both live Chrome capture and saved-HTML handoff. */
+async function mirrorAssets(input: MirrorInput): Promise<CaptureOutcome> {
+  const { page, pageUrl, agent, collected, existing, limits, deadline, shots, notes, localSource } = input;
+  const leftOut: LeftOut[] = [];
+  const leave = (url: string, reason: LeftOut['reason'], detail: string): void => void leftOut.push({ url, reason, detail });
+
+  const shown = new Set([...collected.inPage, ...collected.fetched].map(fileKey));
+  const frames = new Set(input.frames.map(fileKey));
+  const scripts = new Set(input.scripts.map(fileKey));
+  const sheets = new Set(collected.sheets.map((s) => s.href).filter((h): h is string => !!h).map(fileKey));
+  const queued = new Map<string, Download & { localDir?: string; localRel?: string }>();
+  let wave: (Download & { localDir?: string; localRel?: string })[] = [];
+  const enqueue = (address: string, expect?: Expect, local?: { dir: string; rel: string }): void => {
+    const key = fileKey(address);
+    if (queued.has(key)) return;
+    if (!/^https?:/i.test(key)) return;
+    const mappedRel = local?.rel ?? localSource?.refs[key];
+    const mappedDir = local?.dir ?? (mappedRel !== undefined ? localSource?.rootDir : undefined);
+    const item = { url: key, ...(expect ? { expect } : {}), ...(mappedDir && mappedRel ? { localDir: mappedDir, localRel: mappedRel } : {}) };
+    queued.set(key, item);
+    wave.push(item);
+  };
+  for (const address of collected.inPage) {
+    const key = fileKey(address);
+    if (frames.has(key) && !sheets.has(key) && !scripts.has(key)) {
+      if (!queued.has(key)) leave(key, 'embedded_page', 'An embedded page (iframe): it stays at its own address.');
+      queued.set(key, { url: key });
+      continue;
+    }
+    enqueue(key, sheets.has(key) ? 'stylesheet' : scripts.has(key) ? 'script' : undefined);
+  }
+  for (const address of collected.cssOnly) {
+    leave(fileKey(address), 'css_only', 'Named only by stylesheet rules that match nothing on this page (a hover, another width, the site\'s other pages): left at its address in the stylesheet.');
+  }
+  const origin = new URL(pageUrl).origin;
+  // A page on the internet that names a file on this computer or its network gets nothing from there, as Chrome's
+  // own Private Network Access refuses it; a page that is itself here (a local server) may.
+  const sourceIsLocal = await privateHost(new URL(pageUrl).hostname);
+  const hosts = new Map<string, Promise<boolean>>();
+  const blocked = (address: string): Promise<boolean> => {
+    if (sourceIsLocal) return Promise.resolve(false);
+    const host = new URL(address).hostname;
+    if (!hosts.has(host)) hosts.set(host, privateHost(host));
+    return hosts.get(host)!;
+  };
+  const headers = (expect?: Expect): Record<string, string> => ({
+    'User-Agent': agent,
+    Referer: `${origin}/`,
+    Accept: expect === 'stylesheet' ? 'text/css,*/*;q=0.1' : expect === 'image' ? 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8' : '*/*',
+  });
+  const kept: { url: string; kind: FileKind; contentType: string; bytes: Buffer }[] = [];
+  let total = 0;
+  const downloadUntil = deadline - 8000;
+  const fetchOne = async (item: Download & { localDir?: string; localRel?: string }): Promise<void> => {
+    const left = downloadUntil - Date.now();
+    if (left <= 1000) return leave(item.url, 'timeout', 'The capture ran out of time before this file.');
+    if (kept.length >= limits.files) return leave(item.url, 'file_limit', `The capture keeps at most ${limits.files} files.`);
+    let got: (Fetched & { fromLocalPath?: string }) | 'too_large' | 'private_address' | null = null;
+    if (localSource && item.localDir && item.localRel) {
+      const localRead = readContainedLocal(item.localDir, item.localRel, limits.fileBytes);
+      if (localRead === 'too_large') got = 'too_large';
+      else if (localRead) got = { status: 200, contentType: localRead.contentType, bytes: localRead.bytes, fromLocalPath: localRead.fullPath };
+    }
+    if (!got) {
+      try {
+        got = await fetchFile(item.url, headers(item.expect), limits.fileBytes, Math.min(limits.fetchMs, left), blocked);
+      } catch (error) {
+        const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+        return leave(item.url, timedOut ? 'timeout' : 'failed', timedOut ? 'The download took too long.' : `The download failed: ${error instanceof Error ? (error.cause instanceof Error ? error.cause.message : error.message) : String(error)}.`);
+      }
+    }
+    if (got === 'private_address') return leave(item.url, 'private_address', 'On this computer or its local network, named by a page that is not (or redirected there): not downloaded.');
+    if (got === 'too_large') return leave(item.url, 'too_large', `Over ${MB(limits.fileBytes)}, the most one file may have (a Cloudflare site refuses bigger files).`);
+    if (got.status < 200 || got.status > 299) return leave(item.url, 'http_error', `The server answered HTTP ${got.status}.`);
+    const kind = classify(got.bytes, got.contentType);
+    const as = fits(kind, item.expect, got.contentType);
+    if (!as) {
+      return kind === 'html' || kind === 'json'
+        ? leave(item.url, 'not_a_file', `The server answered with ${kind === 'html' ? 'an HTML page' : 'JSON'} (${got.contentType || 'no type'}), not the file the page names: an error or sign-in page.`)
+        : leave(item.url, 'wrong_type', `Named as ${item.expect === 'image' ? 'a picture' : `a ${item.expect}`}, but the server sent ${got.contentType || 'a file of no type'}.`);
+    }
+    if (total + got.bytes.length > limits.totalBytes) return leave(item.url, 'total_limit', `The capture keeps at most ${MB(limits.totalBytes)} in all.`);
+    total += got.bytes.length;
+    kept.push({ url: item.url, kind: as, contentType: got.contentType, bytes: got.bytes });
+    if (as === 'stylesheet') {
+      const sheetDir = got.fromLocalPath ? dirname(got.fromLocalPath) : undefined;
+      for (const ref of cssReferences(got.bytes.toString('utf8'))) {
+        let absolute: string;
+        try {
+          absolute = fileKey(new URL(ref.value.trim(), item.url).href);
+        } catch {
+          continue;
+        }
+        const trimmed = ref.value.trim();
+        const relLocal = sheetDir && !/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/)/i.test(trimmed) ? { dir: sheetDir, rel: trimmed.split('#')[0]!.split('?')[0]! } : undefined;
+        // An @import is part of the sheet; a font or a picture only when the page shows it (or the browser loaded it, or a local saved sheet references it).
+        if (ref.expect === 'stylesheet' || shown.has(absolute) || localSource) enqueue(absolute, ref.expect, relLocal);
+      }
+    }
+  };
+  while (wave.length) {
+    const current = wave;
+    wave = [];
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < current.length) await fetchOne(current[next++]!);
+    };
+    await Promise.all(Array.from({ length: Math.min(limits.concurrency, current.length) }, worker));
+  }
+
+  // ---- names, then the stylesheets and the page pointed at them ----
+  // In the order the page names them, so the same page gives the same names.
+  const order = [...queued.keys()];
+  kept.sort((a, b) => order.indexOf(a.url) - order.indexOf(b.url));
+  const taken = new Set<string>();
+  const local = new Map<string, string>();
+  const files: CapturedFile[] = [];
+  for (const file of kept) {
+    const dir = `assets/${KIND_DIRS[file.kind] ?? 'files'}`;
+    const name = fileNameFor(file.url, file.kind, file.contentType, file.bytes);
+    let path = `${dir}/${name}`;
+    const free = (candidate: string): boolean => {
+      if (taken.has(candidate.toLowerCase())) return false;
+      const there = existing(candidate);
+      // A stylesheet's bytes change below, so only a file an earlier capture wrote may be written over.
+      return there === 'free' || (file.kind !== 'stylesheet' && there.equals(file.bytes));
+    };
+    if (!free(path)) path = `${dir}/${hashedName(name, file.url)}`;
+    taken.add(path.toLowerCase());
+    local.set(file.url, path);
+    files.push({ path, url: file.url, kind: file.kind, bytes: file.bytes });
+  }
+  for (const file of files) {
+    if (file.kind !== 'stylesheet') continue;
+    const from = posix.dirname(file.path);
+    const text = rewriteCss(file.bytes.toString('utf8').replace(/^\uFEFF/, ''), file.url, (absolute) => {
+      const hash = absolute.includes('#') ? absolute.slice(absolute.indexOf('#')) : '';
+      const path = local.get(fileKey(absolute));
+      return path ? posix.relative(from, path) + hash : absolute;
+    });
+    file.bytes = Buffer.from(text, 'utf8');
+  }
+  const rewritten = await page.evaluate(`${REWRITE}(${JSON.stringify(Object.fromEntries(local))})`);
+  if (typeof rewritten !== 'string') throw new OpenArtifactsError('failed', `${pageUrl}: the page could not be rewritten.`, { status: 500 });
+  const { html, left } = JSON.parse(rewritten) as { html: string; left: string[] };
+  const listed = new Set(leftOut.map((l) => l.url));
+  for (const address of left) {
+    if (!listed.has(fileKey(address))) leave(fileKey(address), 'not_saved', 'Not among the files the page shows: it stays at its address.');
+    listed.add(fileKey(address));
+  }
+  const otherRequests = collected.fetched.filter((address) => !local.has(fileKey(address)));
+  const scriptInventory = classifyCapturedScripts(files, pageUrl);
+  return { url: pageUrl, title: collected.title, lang: collected.lang, svgs: collected.svgs, canvases: collected.canvases, html, files, leftOut, shots, collected, scripts: scriptInventory, otherRequests, notes };
+}
+
 /** Loads `request.source` in a fresh headless Chrome and answers the page and its files (nothing is written). */
 export async function captureWebPage(chrome: string, request: CaptureRequest): Promise<CaptureOutcome> {
   const limits = { ...CAPTURE_LIMITS, ...request.limits };
   const started = Date.now();
   const deadline = started + limits.timeoutMs;
   const notes: string[] = [];
-  const leftOut: LeftOut[] = [];
-  const leave = (url: string, reason: LeftOut['reason'], detail: string): void => void leftOut.push({ url, reason, detail });
 
   return withChromePage(chrome, { width: request.width, height: request.height, timeoutMs: limits.timeoutMs + 5000, timeoutMessage: 'the page took too long' }, async (page) => {
     // The page's own Content-Security-Policy would refuse the capture's scripts their DOMParser (Trusted Types).
@@ -489,157 +808,92 @@ export async function captureWebPage(chrome: string, request: CaptureRequest): P
     if (held.status >= 400) {
       throw new OpenArtifactsError('failed', `${request.source} answered HTTP ${held.status}: nothing was captured.`, {
         status: 502,
-        fix: 'A site may refuse a headless browser. Open the page in a browser of your own and follow from-a-page.md, or ask the person to save the page.',
+        fix: 'A site may refuse a headless browser. Open the page in a browser of your own, save document.documentElement.outerHTML and the collector JSON from reference/from-a-page.md, then run capture again with html_file (and collected_file) so Open Artifacts downloads and rewrites the assets.',
       });
     }
     if (held.url !== fileKey(request.source)) notes.push(`The page moved to ${held.url}.`);
 
     // Screenshots, one per screen from the top.
-    const shots: Buffer[] = [];
+    const shots: CapturedShot[] = [];
     const screens = Math.max(1, Math.ceil(held.height / request.height));
     for (let i = 0; i < Math.min(screens, limits.screens) && Date.now() < deadline - 30_000; i++) {
-      await page.evaluate(`window.scrollTo(0, ${i * request.height}), 1`);
+      const y = i * request.height;
+      await page.evaluate(`window.scrollTo(0, ${y}), 1`);
       await sleep(i === 0 ? 200 : 350);
       const { data } = (await page.send('Page.captureScreenshot', { format: 'png' })) as { data: string };
-      shots.push(Buffer.from(data, 'base64'));
+      shots.push({ y, png: Buffer.from(data, 'base64') });
     }
     if (screens > shots.length) notes.push(`The page is ${screens} screens long: the screenshots show the first ${shots.length}.`);
     await page.evaluate('window.scrollTo(0, 0), 1');
 
-    // ---- downloads ----
-    const shown = new Set([...collected.inPage, ...collected.fetched].map(fileKey));
-    const frames = new Set(held.frames.map(fileKey));
-    const scripts = new Set(held.scripts.map(fileKey));
-    const sheets = new Set(collected.sheets.map((s) => s.href).filter((h): h is string => !!h).map(fileKey));
-    const queued = new Map<string, Download>();
-    let wave: Download[] = [];
-    const enqueue = (address: string, expect?: Expect): void => {
-      const key = fileKey(address);
-      if (queued.has(key)) return;
-      if (!/^https?:/i.test(key)) return;
-      const item = { url: key, ...(expect ? { expect } : {}) };
-      queued.set(key, item);
-      wave.push(item);
-    };
-    for (const address of collected.inPage) {
-      const key = fileKey(address);
-      if (frames.has(key) && !sheets.has(key) && !scripts.has(key)) {
-        if (!queued.has(key)) leave(key, 'embedded_page', 'An embedded page (iframe): it stays at its own address.');
-        queued.set(key, { url: key });
-        continue;
-      }
-      enqueue(key, sheets.has(key) ? 'stylesheet' : scripts.has(key) ? 'script' : undefined);
-    }
-    for (const address of collected.cssOnly) {
-      leave(fileKey(address), 'css_only', 'Named only by stylesheet rules that match nothing on this page (a hover, another width, the site\'s other pages): left at its address in the stylesheet.');
-    }
-    const origin = new URL(held.url).origin;
-    // A page on the internet that names a file on this computer or its network gets nothing from there, as Chrome's
-    // own Private Network Access refuses it; a page that is itself here (a local server) may.
-    const sourceIsLocal = await privateHost(new URL(held.url).hostname);
-    const hosts = new Map<string, Promise<boolean>>();
-    const blocked = (address: string): Promise<boolean> => {
-      if (sourceIsLocal) return Promise.resolve(false);
-      const host = new URL(address).hostname;
-      if (!hosts.has(host)) hosts.set(host, privateHost(host));
-      return hosts.get(host)!;
-    };
-    const headers = (expect?: Expect): Record<string, string> => ({
-      'User-Agent': held.agent,
-      Referer: `${origin}/`,
-      Accept: expect === 'stylesheet' ? 'text/css,*/*;q=0.1' : expect === 'image' ? 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8' : '*/*',
-    });
-    const kept: { url: string; kind: FileKind; contentType: string; bytes: Buffer }[] = [];
-    let total = 0;
-    const downloadUntil = deadline - 8000;
-    const fetchOne = async (item: Download): Promise<void> => {
-      const left = downloadUntil - Date.now();
-      if (left <= 1000) return leave(item.url, 'timeout', 'The capture ran out of time before this file.');
-      if (kept.length >= limits.files) return leave(item.url, 'file_limit', `The capture keeps at most ${limits.files} files.`);
-      let got: Fetched | 'too_large' | 'private_address';
-      try {
-        got = await fetchFile(item.url, headers(item.expect), limits.fileBytes, Math.min(limits.fetchMs, left), blocked);
-      } catch (error) {
-        const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
-        return leave(item.url, timedOut ? 'timeout' : 'failed', timedOut ? 'The download took too long.' : `The download failed: ${error instanceof Error ? (error.cause instanceof Error ? error.cause.message : error.message) : String(error)}.`);
-      }
-      if (got === 'private_address') return leave(item.url, 'private_address', 'On this computer or its local network, named by a page that is not (or redirected there): not downloaded.');
-      if (got === 'too_large') return leave(item.url, 'too_large', `Over ${MB(limits.fileBytes)}, the most one file may have (a Cloudflare site refuses bigger files).`);
-      if (got.status < 200 || got.status > 299) return leave(item.url, 'http_error', `The server answered HTTP ${got.status}.`);
-      const kind = classify(got.bytes, got.contentType);
-      const as = fits(kind, item.expect, got.contentType);
-      if (!as) {
-        return kind === 'html' || kind === 'json'
-          ? leave(item.url, 'not_a_file', `The server answered with ${kind === 'html' ? 'an HTML page' : 'JSON'} (${got.contentType || 'no type'}), not the file the page names: an error or sign-in page.`)
-          : leave(item.url, 'wrong_type', `Named as ${item.expect === 'image' ? 'a picture' : `a ${item.expect}`}, but the server sent ${got.contentType || 'a file of no type'}.`);
-      }
-      if (total + got.bytes.length > limits.totalBytes) return leave(item.url, 'total_limit', `The capture keeps at most ${MB(limits.totalBytes)} in all.`);
-      total += got.bytes.length;
-      kept.push({ url: item.url, kind: as, contentType: got.contentType, bytes: got.bytes });
-      if (as === 'stylesheet') {
-        for (const ref of cssReferences(got.bytes.toString('utf8'))) {
-          let absolute: string;
-          try {
-            absolute = fileKey(new URL(ref.value.trim(), item.url).href);
-          } catch {
-            continue;
-          }
-          // An @import is part of the sheet; a font or a picture only when the page shows it (or the browser loaded it).
-          if (ref.expect === 'stylesheet' || shown.has(absolute)) enqueue(absolute, ref.expect);
-        }
-      }
-    };
-    while (wave.length) {
-      const current = wave;
-      wave = [];
-      let next = 0;
-      const worker = async (): Promise<void> => {
-        while (next < current.length) await fetchOne(current[next++]!);
-      };
-      await Promise.all(Array.from({ length: Math.min(limits.concurrency, current.length) }, worker));
-    }
+    return mirrorAssets({ page, pageUrl: held.url, agent: held.agent, collected, frames: held.frames, scripts: held.scripts, existing: request.existing, limits, deadline, shots, notes });
+  });
+}
 
-    // ---- names, then the stylesheets and the page pointed at them ----
-    // In the order the page names them, so the same page gives the same names.
-    const order = [...queued.keys()];
-    kept.sort((a, b) => order.indexOf(a.url) - order.indexOf(b.url));
-    const taken = new Set<string>();
-    const local = new Map<string, string>();
-    const files: CapturedFile[] = [];
-    for (const file of kept) {
-      const dir = `assets/${KIND_DIRS[file.kind] ?? 'files'}`;
-      const name = fileNameFor(file.url, file.kind, file.contentType, file.bytes);
-      let path = `${dir}/${name}`;
-      const free = (candidate: string): boolean => {
-        if (taken.has(candidate.toLowerCase())) return false;
-        const there = request.existing(candidate);
-        // A stylesheet's bytes change below, so only a file an earlier capture wrote may be written over.
-        return there === 'free' || (file.kind !== 'stylesheet' && there.equals(file.bytes));
-      };
-      if (!free(path)) path = `${dir}/${hashedName(name, file.url)}`;
-      taken.add(path.toLowerCase());
-      local.set(file.url, path);
-      files.push({ path, url: file.url, kind: file.kind, bytes: file.bytes });
-    }
-    for (const file of files) {
-      if (file.kind !== 'stylesheet') continue;
-      const from = posix.dirname(file.path);
-      const text = rewriteCss(file.bytes.toString('utf8').replace(/^\uFEFF/, ''), file.url, (absolute) => {
-        const hash = absolute.includes('#') ? absolute.slice(absolute.indexOf('#')) : '';
-        const path = local.get(fileKey(absolute));
-        return path ? posix.relative(from, path) + hash : absolute;
-      });
-      file.bytes = Buffer.from(text, 'utf8');
-    }
-    const rewritten = await page.evaluate(`${REWRITE}(${JSON.stringify(Object.fromEntries(local))})`);
-    if (typeof rewritten !== 'string') throw new OpenArtifactsError('failed', `${request.source}: the page could not be rewritten.`, { status: 500 });
-    const { html, left } = JSON.parse(rewritten) as { html: string; left: string[] };
-    const listed = new Set(leftOut.map((l) => l.url));
-    for (const address of left) {
-      if (!listed.has(fileKey(address))) leave(fileKey(address), 'not_saved', 'Not among the files the page shows: it stays at its address.');
-      listed.add(fileKey(address));
-    }
-    const otherRequests = collected.fetched.filter((address) => !local.has(fileKey(address)));
-    return { url: held.url, title: collected.title, lang: collected.lang, svgs: collected.svgs, canvases: collected.canvases, html, files, leftOut, shots, collected, otherRequests, notes };
+/**
+ * Mirrors a web page already saved to disk by a real browser (e.g. after a site refused headless Chrome or needed a
+ * sign-in): parses the saved HTML in an inert `about:blank` page (no network requests from Chrome), downloads assets
+ * or copies contained local sibling files, and rewrites stylesheets and HTML to point at `assets/`.
+ */
+export async function captureSavedPage(chrome: string, request: SavedCaptureRequest): Promise<CaptureOutcome> {
+  const limits = { ...CAPTURE_LIMITS, ...request.limits };
+  const started = Date.now();
+  const deadline = started + limits.timeoutMs;
+  const notes: string[] = ['Mirrored from saved HTML (no live headless Chrome navigation).'];
+
+  return withChromePage(chrome, { width: 1280, height: 800, timeoutMs: limits.timeoutMs + 5000, timeoutMessage: 'the saved page took too long to process' }, async (page) => {
+    const heldText = await page.evaluate(`${HOLD_SAVED}(${JSON.stringify(request.html)}, ${JSON.stringify(request.source)})`);
+    if (typeof heldText !== 'string') throw new OpenArtifactsError('failed', `${request.source}: the saved HTML could not be parsed.`, { status: 400 });
+    const held = JSON.parse(heldText) as {
+      url: string;
+      base: string;
+      agent: string;
+      title: string;
+      lang: string;
+      svgs: number;
+      canvases: number;
+      sheets: { href: string | null }[];
+      inPage: string[];
+      frames: string[];
+      scripts: string[];
+      localRefs: Record<string, string>;
+      keyframes: string[];
+    };
+    const given = request.collected;
+    const mergedInPage = [...new Set([...(given?.inPage ?? []), ...held.inPage])].sort();
+    const cssOnly = [...new Set((given?.cssOnly ?? []).filter((u) => !mergedInPage.includes(u)))].sort();
+    const fetched = [...new Set((given?.fetched ?? []).filter((u) => !mergedInPage.includes(u) && !cssOnly.includes(u)))].sort();
+    const sheets = given?.sheets?.length ? given.sheets : held.sheets;
+    const motion: MotionSummary | undefined =
+      given?.motion ??
+      (held.keyframes.length
+        ? { keyframes: held.keyframes, hoverRules: 0, hoverSelectors: [], activeAnimations: 0, rootVars: 0, figures: [] }
+        : undefined);
+    const collected: Collected = {
+      url: given?.url || held.url,
+      title: given?.title || held.title,
+      lang: given?.lang || held.lang,
+      svgs: typeof given?.svgs === 'number' ? given.svgs : held.svgs,
+      canvases: typeof given?.canvases === 'number' ? given.canvases : held.canvases,
+      sheets,
+      inPage: mergedInPage,
+      cssOnly,
+      fetched,
+      ...(motion ? { motion } : {}),
+    };
+    return mirrorAssets({
+      page,
+      pageUrl: held.url,
+      agent: held.agent,
+      collected,
+      frames: held.frames,
+      scripts: held.scripts,
+      existing: request.existing,
+      limits,
+      deadline,
+      shots: [],
+      notes,
+      localSource: { rootDir: request.htmlDir, refs: held.localRefs },
+    });
   });
 }

@@ -4,7 +4,7 @@
  */
 
 /**
- * The collector of `artifact-types/page/artifact-type/reference/from-a-page.md`, character for character (a test
+ * The collector of `artifact-types/page/reference/from-a-page.md`, character for character (a test
  * checks it): an agent with a browser of its own runs the same lines. It answers a JSON string: the page's address,
  * title and language, its stylesheets, and three lists of absolute addresses, `inPage` (what the page shows or runs),
  * `cssOnly` (named only by rules that match nothing here) and `fetched` (other requests).
@@ -73,18 +73,32 @@ export const COLLECTOR = String.raw`(() => {
     }
   };
   const families = new Set([...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')));
+  const keyframes = new Set();
+  const hoverSelectors = new Set();
+  let hoverRules = 0;
+  let rootVars = 0;
   const sheets = [];
   const walk = (rules, base) => {
     for (const rule of rules) {
       if (rule instanceof CSSImportRule) {
         add(inPage, rule.href, base);
         if (rule.styleSheet) read(rule.styleSheet);
+      } else if (rule instanceof CSSKeyframesRule) {
+        if (rule.name) keyframes.add(rule.name);
       } else if (rule instanceof CSSFontFaceRule) {
         const family = rule.style.getPropertyValue('font-family').replace(/["']/g, '').trim();
         add(families.has(family) ? inPage : cssOnly, urls(rule.style.getPropertyValue('src'))[0], base);
       } else if (rule.selectorText !== undefined) {
-        const set = shown(rule.selectorText) ? inPage : cssOnly;
+        const active = shown(rule.selectorText);
+        const set = active ? inPage : cssOnly;
         for (const url of urls(rule.style.cssText)) add(set, url, base);
+        if (active && /:hover\b/i.test(rule.selectorText)) {
+          hoverRules++;
+          if (hoverSelectors.size < 20) hoverSelectors.add(rule.selectorText.replace(/\s+/g, ' ').trim().slice(0, 120));
+        }
+        if (active && /(?:^|[,\s])(?::root|html)(?:$|[,\s.:[#])/i.test(rule.selectorText)) {
+          for (let i = 0; i < rule.style.length; i++) if (rule.style[i].startsWith('--')) rootVars++;
+        }
         if (rule.cssRules) walk(rule.cssRules, base);
       } else if (rule.cssRules) {
         walk(rule.cssRules, base);
@@ -100,6 +114,27 @@ export const COLLECTOR = String.raw`(() => {
     }
   };
   for (const sheet of document.styleSheets) read(sheet);
+  const figures = [];
+  const seenFig = [];
+  for (const el of document.querySelectorAll('figure, [role="region"], canvas, video')) {
+    if (figures.length >= 25) break;
+    if (seenFig.some((p) => p.contains(el))) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 20 || r.height < 20) continue;
+    seenFig.push(el);
+    const label = (el.getAttribute('aria-label') || el.querySelector('figcaption, h1, h2, h3, h4')?.textContent || el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    figures.push({
+      tag: el.localName,
+      ...(el.id ? { id: el.id } : {}),
+      y: Math.round(r.top + scrollY),
+      h: Math.round(r.height),
+      svgs: el.localName === 'svg' ? 1 : el.querySelectorAll('svg').length,
+      canvases: el.localName === 'canvas' ? 1 : el.querySelectorAll('canvas').length,
+      buttons: el.querySelectorAll('button, input, select, [role="tab"], [role="slider"]').length,
+      ...(label ? { label } : {}),
+    });
+  }
+  const activeAnimations = typeof document.getAnimations === 'function' ? document.getAnimations().length : 0;
   const fetched = new Set();
   for (const entry of performance.getEntriesByType('resource')) add(fetched, entry.name);
   const sorted = (set, ...not) => [...set].filter((url) => !not.some((other) => other.has(url))).sort();
@@ -113,6 +148,14 @@ export const COLLECTOR = String.raw`(() => {
     inPage: sorted(inPage),
     cssOnly: sorted(cssOnly, inPage),
     fetched: sorted(fetched, inPage, cssOnly),
+    motion: {
+      keyframes: [...keyframes].sort().slice(0, 60),
+      hoverRules,
+      hoverSelectors: [...hoverSelectors],
+      activeAnimations,
+      rootVars,
+      figures,
+    },
   }, null, 1);
 })();`;
 
@@ -141,6 +184,115 @@ export const HOLD = `(() => {
     height: Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0),
   });
 })()`;
+
+/**
+ * Loads a saved HTML document (from a real browser or "Save Page As") into {@link HELD} inside an inert `about:blank`
+ * page using `DOMParser` (nothing runs or fetches), and extracts the page's metadata, asset references (`inPage`,
+ * `frames`, `scripts`, `sheets`, relative `localRefs`), and inline `@keyframes`. Used by offline/handoff capture.
+ */
+export const HOLD_SAVED = `((rawHtml, baseUrl) => {
+  const doctypeMatch = /^\\s*(<!doctype\\s+[^>]+>)/i.exec(rawHtml);
+  const doctype = doctypeMatch ? doctypeMatch[1] : '<!DOCTYPE html>';
+  const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+  const baseEl = doc.querySelector('base[href]');
+  let effectiveBase = baseUrl;
+  if (baseEl) {
+    try { effectiveBase = new URL(baseEl.getAttribute('href') || '', baseUrl).href; } catch {}
+  }
+  window.${HELD} = {
+    html: doc.documentElement.outerHTML,
+    doctype,
+    base: effectiveBase,
+  };
+  const here = baseUrl.split('#')[0];
+  const localRefs = {};
+  const inPage = new Set();
+  const frames = [];
+  const scripts = [];
+  const sheets = [];
+  const isRelativeRef = (v) => {
+    const s = (v || '').trim();
+    if (!s || s.startsWith('#') || s.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(s)) return false;
+    return !s.startsWith('/');
+  };
+  const abs = (value) => {
+    const v = (value || '').trim();
+    if (!v || /^(data|blob|javascript|about|mailto|tel):/i.test(v) || v.startsWith('#')) return null;
+    try {
+      const url = new URL(v, effectiveBase).href;
+      const clean = url.split('#')[0];
+      if (clean === here) return null;
+      if (isRelativeRef(v) && !Object.prototype.hasOwnProperty.call(localRefs, clean)) localRefs[clean] = v.split('#')[0].split('?')[0];
+      return url;
+    } catch {
+      return null;
+    }
+  };
+  const add = (value) => { const u = abs(value); if (u) inPage.add(u); return u; };
+  const candidates = (srcset) => {
+    const out = [];
+    let rest = srcset;
+    while ((rest = rest.replace(/^[\\s,]+/, ''))) {
+      let url = rest.match(/^\\S+/)[0];
+      rest = rest.slice(url.length);
+      let descriptor = '';
+      if (url.endsWith(',')) {
+        url = url.replace(/,+$/, '');
+      } else {
+        const end = rest.includes(',') ? rest.indexOf(',') : rest.length;
+        descriptor = rest.slice(0, end).trim();
+        rest = rest.slice(end);
+      }
+      out.push([url, descriptor]);
+    }
+    return out;
+  };
+  const largest = (srcset) => {
+    let best = null;
+    let size = -1;
+    for (const [url, descriptor] of candidates(srcset)) {
+      const n = parseFloat(descriptor) || 1;
+      if (n > size) [best, size] = [url, n];
+    }
+    return best;
+  };
+  const query = 'img, picture source, video, audio, track, svg image, svg use, script[src], object, embed, iframe[src], frame[src], '
+    + 'link[rel~="stylesheet"], link[rel~="icon"], link[rel~="apple-touch-icon"]';
+  for (const el of doc.querySelectorAll(query)) {
+    for (const name of ['src', 'href', 'xlink:href', 'poster', 'data', 'data-src']) {
+      const u = add(el.getAttribute(name));
+      if (!u) continue;
+      if (el.localName === 'iframe' || el.localName === 'frame') frames.push(u);
+      else if (el.localName === 'script' && name === 'src') scripts.push(u);
+      else if (el.localName === 'link' && name === 'href' && /\\bstylesheet\\b/i.test(el.getAttribute('rel') || '')) sheets.push({ href: u });
+    }
+    for (const name of ['srcset', 'data-srcset']) add(largest(el.getAttribute(name) || ''));
+  }
+  const urls = (text) => [...text.matchAll(/url\\(\\s*(['"]?)([^'")]+)\\1\\s*\\)/g)].map((m) => m[2]);
+  for (const el of doc.querySelectorAll('[style]')) for (const u of urls(el.getAttribute('style') || '')) add(u);
+  const keyframes = new Set();
+  for (const el of doc.querySelectorAll('style')) {
+    const css = el.textContent || '';
+    for (const u of urls(css)) add(u);
+    for (const m of css.matchAll(/@import\\s+(?:url\\(\\s*(['"]?)([^'")]+)\\1\\s*\\)|(['"])([^'"]+)\\3)/g)) add(m[2] || m[4]);
+    for (const m of css.matchAll(/@keyframes\\s+([A-Za-z0-9_-]+)/gi)) keyframes.add(m[1]);
+  }
+  return JSON.stringify({
+    url: here,
+    base: effectiveBase,
+    agent: navigator.userAgent,
+    title: doc.title || '',
+    lang: doc.documentElement.getAttribute('lang') || '',
+    svgs: doc.querySelectorAll('svg').length,
+    canvases: doc.querySelectorAll('canvas').length,
+    sheets,
+    inPage: [...inPage].sort(),
+    frames,
+    scripts,
+    localRefs,
+    keyframes: [...keyframes].sort().slice(0, 60),
+  });
+})`;
 
 /**
  * Called with the map of each saved file's address (no `#fragment`) to its path in the artifact's folder: the held

@@ -10,7 +10,7 @@
  * agent goes to it: the checkbox shows ticked and cannot be cleared while the mention is in the text.
  */
 import { useControlLabels } from '@openartifactsai/ui';
-import { useContext, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { useContext, useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Badge, Button, cn, mergeRefs, panelClass, panelVars, PlainEditor, useCdsRoot } from './cds.tsx';
 import { COMMENT_TEXT_BYTES } from '../comments.ts';
 import { AGENT_KEY } from '../mentions.ts';
@@ -59,6 +59,8 @@ export interface CommentComposerProps {
   contextAction?: ReactNode;
   /** Drawn between the context line and the text (what goes with the comment: its picture being taken). */
   extra?: ReactNode;
+  /** Called when the person pastes an image from the clipboard into the composer. */
+  onPasteImage?: (file: Blob) => void;
 }
 
 export function CommentComposer({
@@ -77,6 +79,7 @@ export function CommentComposer({
   allowEmpty = false,
   contextAction,
   extra,
+  onPasteImage,
 }: CommentComposerProps) {
   const { uiText } = useControlLabels();
   const { dark } = useCdsRoot();
@@ -181,6 +184,30 @@ export function CommentComposer({
     />
   );
 
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!onPasteImage || busy) return;
+    const data = event.clipboardData;
+    if (!data) return;
+    let file: Blob | null = null;
+    for (const item of Array.from(data.items ?? [])) {
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        file = item.getAsFile();
+        if (file) break;
+      }
+    }
+    if (!file) {
+      for (const f of Array.from(data.files ?? [])) {
+        if (f.type.startsWith('image/')) {
+          file = f;
+          break;
+        }
+      }
+    }
+    if (!file) return;
+    event.preventDefault();
+    onPasteImage(file);
+  };
+
   const entry = (
     <div ref={grid} className={cn('relative grid min-w-0', mentionable && 'text-body font-normal')}>
       {tagged && (
@@ -195,6 +222,7 @@ export function CommentComposer({
           onChange={onChange}
           onSubmit={submit}
           onKeyDown={(event) => field.onKeyDown(event) || onKeyDown(event)}
+          onPaste={onPaste}
           onKeyUp={field.onKeyUp}
           onClick={field.onCaret}
           onFocus={field.onCaret}

@@ -263,7 +263,10 @@ export function mcpTypesOf(entries: readonly TypeEntry[], frames?: FrameBuild | 
   const types = new Map<string, { info: McpTypeInfo; skill: string | null }>();
   const references = new Map<string, Record<string, string>>();
   for (const frame of frames?.types ?? []) {
-    if (frame.id === PAGE_TYPE && frame.page) types.set(PAGE_TYPE, { skill: frame.skill, info: pageTypeInfo(frame.manifest) });
+    if (frame.id === PAGE_TYPE && frame.page) {
+      types.set(PAGE_TYPE, { skill: frame.skill, info: pageTypeInfo(frame.manifest) });
+      references.set(PAGE_TYPE, frame.references ?? {});
+    }
   }
   for (const entry of entries) {
     const id = entry.id;

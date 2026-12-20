@@ -39,9 +39,14 @@ function thumbOf(capability: CommentsCapability, threadId: string, messageId: st
   return found;
 }
 
-/** A thread's thumbnail in the list, once it is in view; nothing for a thread without marks. */
+/** A thread's thumbnail in the list, once it is in view; nothing for a thread without a picture. */
 export function AnnotationThumb<A>({ comments, thread }: { comments: CommentsController<A>; thread: CommentThread }): ReactNode {
-  const found = comments.annotate?.annotationOf(thread) ?? null;
+  const found =
+    comments.annotate?.annotationOf(thread) ??
+    (() => {
+      for (const message of thread.messages) if (message.annotation) return { messageId: message.id, annotation: message.annotation };
+      return null;
+    })();
   const capability = comments.capability();
   const [url, setUrl] = useState<string | null>(null);
   const box = useRef<HTMLSpanElement>(null);

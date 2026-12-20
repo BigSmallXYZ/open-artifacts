@@ -262,3 +262,16 @@ test('a page refuses a snapshot at a version, and any argument snapshot does not
     assert.equal((refused.error as { code: string } | undefined)?.code, 'invalid_argument', JSON.stringify(refused));
   }
 });
+
+test('the page type lists its reference files in publish instructions and serves them via Artifact read', async () => {
+  const created = await tool('Artifact', { action: 'publish', type_url: 'open-artifacts://type/page', title: 'Carried page' });
+  assert.equal(created.error, undefined, JSON.stringify(created.error));
+  assert.match(String(created.instructions), /A reference\/<file> they name is in .*reference: read one when you reach the work it is for, with your file tool or Artifact \{action: "read", type_url: "open-artifacts:\/\/type\/page", path: "reference\/<file>"\}/);
+  const fromPage = await tool('Artifact', { action: 'read', type_url: 'open-artifacts://type/page', path: 'reference/from-a-page.md' });
+  assert.equal(fromPage.error, undefined, JSON.stringify(fromPage.error));
+  assert.equal(fromPage.path, 'reference/from-a-page.md');
+  assert.match(String(fromPage.content), /^# From an existing web page/);
+  const decl = await tool('Artifact', { action: 'read', type_url: 'open-artifacts://type/page', path: 'reference/capabilities.d.ts' });
+  assert.equal(decl.error, undefined, JSON.stringify(decl.error));
+  assert.equal(decl.path, 'reference/capabilities.d.ts');
+});

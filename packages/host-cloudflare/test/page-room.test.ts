@@ -74,7 +74,8 @@ function frameBuild(): import('../src/frames.ts').FrameBuild {
       else files[relative(pageType, path)] = readFileSync(path).toString('base64');
     }
   };
-  walk(join(pageType, 'artifact-type'));
+  const own = join(pageType, 'artifact-type');
+  if (existsSync(own)) walk(own);
   return {
     types: [{ id: 'page', label: 'artifact-types/page', fingerprint: 'test0000test0000', manifest: JSON.parse(readFileSync(join(pageType, 'artifact-type.json'), 'utf8')), skill: 'Write index.html.', indexHtml: null, files, page: true }],
     client: { base: '/_open-artifacts/frame/test0000test0000/', files: CLIENT },

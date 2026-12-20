@@ -108,7 +108,9 @@ A comment or reply written in the page holds up to 4,096 bytes of UTF-8 (`COMMEN
 comment boxes use; about 1,300 Chinese characters). Typing and pasting stop at 4,096 characters; a longer comment in
 bytes is not sent: the page says “That comment is too long.” and keeps the draft. Docs comments count characters
 instead, with a counter under the box (4,000), and are refused the same way when they are over 4,096 bytes. Docs’ Ask
-Agent posts a comment, so it takes what a comment takes, `@Agent ` included.
+Agent posts a comment, so it takes what a comment takes, `@Agent ` included. You can also paste an image from your
+clipboard directly into a comment or reply box (including on `page` artifacts) as a reference screenshot: it is saved
+under `_comments/` alongside the thread and passed to the agent when you send the comment.
 
 An editor’s own Ask field (Slides, Design, Design System, Whiteboard, Sheets, Data) takes what the Shell’s Ask takes:
 8,000 bytes of UTF-8 after trimming (about 2,600 Chinese characters). A longer request is not sent: the page says

@@ -6,6 +6,7 @@
  * The maths is pure; {@link composePicture} needs a browser (canvas, `createImageBitmap`).
  */
 
+import type { CommentAnnotationInput } from '@openartifactsai/runtime';
 import { drawMarks } from './draw.ts';
 import { markToScreen, unionBox } from './model.ts';
 import { ANNOTATE_LIMITS, type AnnotationBox, type AnnotationMark, type AnnotationPictureUpload } from './types.ts';
@@ -104,6 +105,73 @@ function canvasOf(width: number, height: number): HTMLCanvasElement {
 
 function blobOf(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be encoded.'))), type, quality));
+}
+
+/** Fits a pasted reference picture's dimensions inside {@link ANNOTATE_LIMITS.pictureSide} (never upscaling). */
+export function referencePictureSize(width: number, height: number, maxSide: number = ANNOTATE_LIMITS.pictureSide): { width: number; height: number } {
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  const longest = Math.max(w, h);
+  if (longest <= maxSide) return { width: w, height: h };
+  const scale = maxSide / longest;
+  return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
+}
+
+/** Wraps an uploaded reference picture (no drawn marks) in a valid {@link CommentAnnotationInput}. */
+export function referenceAnnotation(picture: AnnotationPictureUpload): CommentAnnotationInput {
+  return {
+    version: 1,
+    space: { kind: 'reference', unit: 'px' },
+    frame: { x: 0, y: 0, w: picture.width, h: picture.height },
+    marks: [],
+    picture,
+  };
+}
+
+/**
+ * Encodes a pasted image file (PNG, JPEG, WebP, GIF…) as a PNG within {@link ANNOTATE_LIMITS} plus a WebP thumbnail,
+ * scaling down cleanly when needed so clipboard screenshots attach to comments without exceeding the 2 MiB host limit.
+ */
+export async function encodePastedPicture(file: Blob): Promise<AnnotationPictureUpload> {
+  const image = await createImageBitmap(file);
+  try {
+    let maxSide: number = ANNOTATE_LIMITS.pictureSide;
+    let png: Blob | null = null;
+    let width = 1;
+    let height = 1;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const fitted = referencePictureSize(image.width, image.height, maxSide);
+      width = fitted.width;
+      height = fitted.height;
+      const canvas = canvasOf(width, height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('No canvas to draw the picture on.');
+      ctx.drawImage(image, 0, 0, width, height);
+      const encoded = await blobOf(canvas, 'image/png');
+      if (encoded.size <= ANNOTATE_LIMITS.pictureBytes) {
+        png = encoded;
+        break;
+      }
+      maxSide = Math.max(320, Math.round(maxSide * 0.72));
+    }
+    if (!png) throw new Error('The picture is too large.');
+    const small = thumbSize(width, height);
+    const thumbCanvas = canvasOf(small.width, small.height);
+    const thumbCtx = thumbCanvas.getContext('2d');
+    if (!thumbCtx) throw new Error('No canvas to draw the thumbnail on.');
+    thumbCtx.drawImage(image, 0, 0, small.width, small.height);
+    let thumb = await blobOf(thumbCanvas, 'image/webp', 0.8);
+    if (thumb.type !== 'image/webp') thumb = await blobOf(thumbCanvas, 'image/png');
+    const bytes = async (blob: Blob): Promise<string> => toBase64(new Uint8Array(await blob.arrayBuffer()));
+    return {
+      png: await bytes(png),
+      ...(thumb.size <= ANNOTATE_LIMITS.thumbBytes ? { thumb: await bytes(thumb) } : {}),
+      width,
+      height,
+    };
+  } finally {
+    image.close();
+  }
 }
 
 /**

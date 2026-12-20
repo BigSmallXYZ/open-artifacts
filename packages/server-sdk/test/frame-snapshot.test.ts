@@ -34,6 +34,7 @@ const HOLDS = 'art_snapholds1';
 const STUCK = 'art_snapstuck1';
 const CUTS = 'art_snapcuts01';
 const TABS = 'art_snaptabs01';
+const LONG = 'art_snaplong01';
 const CHROME = findChrome();
 const WITH_CHROME = { skip: CHROME ? false : 'no Chrome, Chromium or Edge on this computer' };
 
@@ -131,6 +132,21 @@ function tree(dir: string, base = dir, out: Record<string, string> = {}): Record
   }
   return out;
 }
+
+const LONG_PAGE =
+  '<!doctype html><html><head><meta charset="utf-8"><title>Long</title><style>' +
+  'html,body{margin:0;padding:0}' +
+  '.band{width:100%;height:300px;display:flex;align-items:center;justify-content:center}' +
+  '#b1{background:rgb(200,40,40)}#b2{background:rgb(40,180,60)}#b3{background:rgb(40,90,220)}' +
+  '#hover-card{width:160px;height:120px;background:rgb(220,140,20)}' +
+  '#hover-card:hover{background:rgb(160,30,210)}' +
+  '#anim-box{width:120px;height:120px;background:rgb(255,255,255)}' +
+  '</style></head><body>' +
+  '<section id="b1" class="band"><div id="hover-card">Hover me</div></section>' +
+  '<section id="b2" class="band"><div id="anim-box"></div></section>' +
+  '<section id="b3" class="band"><p>Bottom band</p></section>' +
+  '<script>let tick=0;setInterval(()=>{tick++;document.getElementById("anim-box").style.background=tick%2?"rgb(10,10,10)":"rgb(255,230,0)";},120);</script>' +
+  '</body></html>';
 
 const COLOR_PAGE =
   '<!doctype html><html><head><meta charset="utf-8"><title>Colours</title><style>html,body{margin:0;height:100%;background:rgb(10,200,30)}' +
@@ -246,6 +262,7 @@ describe('frame-host snapshot', () => {
     make(STUCK, {}, STUCK_PAGE);
     make(CUTS, {}, CUTTING_PAGE);
     make(TABS, {}, tabsPage(closed));
+    make(LONG, {}, LONG_PAGE);
 
     // The daemon records every call: a snapshot makes none that tell anyone (no touch, wake, view or read mark).
     daemon = createServer((req, res) => {
@@ -320,7 +337,7 @@ describe('frame-host snapshot', () => {
     const snap = listed.json.actions.find((a: { name: string }) => a.name === 'snapshot');
     assert.ok(snap, JSON.stringify(listed.json));
     assert.equal(snap.effect, 'read');
-    assert.deepEqual(Object.keys(snap.schema.properties).sort(), ['clicks', 'height', 'scheme', 'width']);
+    assert.deepEqual(Object.keys(snap.schema.properties).sort(), ['after_ms', 'clicks', 'compare_capture', 'height', 'hovers', 'scheme', 'screens', 'scroll', 'wait_ms', 'width']);
     assert.deepEqual(snap.schema.properties.scheme.enum, ['light', 'dark']);
     assert.equal(snap.schema.properties.clicks.maxItems, 10);
     assert.equal(snap.schema.additionalProperties, false);
@@ -347,6 +364,29 @@ describe('frame-host snapshot', () => {
       assert.equal(r.json.code, 'invalid_argument');
       assert.equal(r.json.message, 'snapshot: clicks is a list of at most 10 selectors (strings), clicked in turn.');
     }
+    for (const bad of [
+      { scroll: -1 },
+      { scroll: 1.5 },
+      { scroll: '' },
+      { screens: 0 },
+      { screens: 13 },
+      { screens: 'all' },
+      { compare_capture: 'yes' },
+      { hovers: ['#a'], clicks: Array(10).fill('#b') },
+      { screens: true, clicks: ['#a'] },
+      { compare_capture: true, scroll: 100 },
+      { wait_ms: -1 },
+      { wait_ms: 5001 },
+      { after_ms: 50 },
+      { after_ms: 5001 },
+    ]) {
+      const r = await action('snapshot', COLOR, bad);
+      assert.equal(r.status, 400, JSON.stringify(bad));
+      assert.equal(r.json.code, 'invalid_argument', JSON.stringify(bad));
+    }
+    const missingCapture = await action('snapshot', COLOR, { compare_capture: true });
+    assert.equal(missingCapture.status, 404);
+    assert.equal(missingCapture.json.code, 'not_found');
     assert.equal(site(COLOR).snapshotVisits, 0);
   });
 
@@ -637,6 +677,63 @@ describe('frame-host snapshot', () => {
     assert.equal(r.json.problems[0], 'click 2 did not work, and the clicks after it were not made: #nothing-here (nothing on screen matches it)');
     assert.match(r.json.note, /images holds every picture/);
     assert.equal(site(TABS).snapshotVisits, 0, 'the visit ended');
+  });
+
+  it('supports scroll, screens, compare_capture, hovers, and after_ms motion verification', WITH_CHROME, async () => {
+    // 1. Multi-screen capture of 3 stacked 300px bands
+    const multi = await action('snapshot', LONG, { width: 400, height: 300, screens: 3 });
+    assert.equal(multi.status, 200, multi.text);
+    assert.deepEqual(multi.json.screen_offsets, [0, 300, 600]);
+    assert.equal(multi.json.images.length, 3);
+    assert.deepEqual(readPng(readFileSync(multi.json.images[0])).pixel(20, 20), [200, 40, 40], 'band 1 red');
+    assert.deepEqual(readPng(readFileSync(multi.json.images[1])).pixel(20, 20), [40, 180, 60], 'band 2 green');
+    assert.deepEqual(readPng(readFileSync(multi.json.images[2])).pixel(20, 20), [40, 90, 220], 'band 3 blue');
+
+    // 2. Scroll to selector + after_ms motion check on animated band 2
+    const moving = await action('snapshot', LONG, { width: 400, height: 300, scroll: '#b2', after_ms: 400 });
+    assert.equal(moving.status, 200, moving.text);
+    assert.equal(moving.json.images.length, 2);
+    assert.deepEqual(moving.json.motion, { after_ms: 400, changed: true });
+
+    // Static page with after_ms reports changed: false
+    const still = await action('snapshot', COLOR, { width: 320, height: 240, after_ms: 250 });
+    assert.equal(still.status, 200, still.text);
+    assert.deepEqual(still.json.motion, { after_ms: 250, changed: false });
+
+    // 3. Real CSS :hover verification
+    const hovered = await action('snapshot', LONG, { width: 400, height: 300, hovers: ['#hover-card'] });
+    assert.equal(hovered.status, 200, hovered.text);
+    assert.equal(hovered.json.images.length, 2);
+    assert.deepEqual(readPng(readFileSync(hovered.json.images[0])).pixel(200, 150), [220, 140, 20], 'before hover');
+    assert.deepEqual(readPng(readFileSync(hovered.json.images[1])).pixel(200, 150), [160, 30, 210], 'after hover');
+
+    // 4. compare_capture pairs original screens with current offsets and runs carry-over check
+    const capDir = join(roots.get(LONG)!, '_agent', 'capture', 'screens');
+    mkdirSync(capDir, { recursive: true });
+    writeFileSync(join(capDir, '01.png'), 'orig1');
+    writeFileSync(join(capDir, '02.png'), 'orig2');
+    writeFileSync(
+      join(roots.get(LONG)!, '_agent', 'capture', 'capture.json'),
+      JSON.stringify({
+        source: 'https://orig.example/post',
+        url: 'https://orig.example/post',
+        width: 400,
+        height: 300,
+        screens: [
+          { path: join(capDir, '01.png'), y: 0, width: 400, height: 300 },
+          { path: join(capDir, '02.png'), y: 600, width: 400, height: 300 },
+        ],
+        written: [{ path: 'assets/css/site.css', url: 'https://orig.example/site.css', kind: 'stylesheet' }],
+      }),
+    );
+    const cmp = await action('snapshot', LONG, { compare_capture: true });
+    assert.equal(cmp.status, 200, cmp.text);
+    assert.equal(cmp.json.pairs.length, 2);
+    assert.equal(cmp.json.pairs[0].y, 0);
+    assert.equal(cmp.json.pairs[1].y, 600);
+    assert.deepEqual(readPng(readFileSync(cmp.json.pairs[1].current)).pixel(20, 20), [40, 90, 220], 'paired second shot scrolled to y=600');
+    assert.ok(cmp.json.problems.some((p: string) => p.includes('capture saved 1 stylesheet(s) under assets/css/')), JSON.stringify(cmp.json.problems));
+    rmSync(join(roots.get(LONG)!, '_agent', 'capture'), { recursive: true, force: true });
   });
 
   it('an artifact with no index.html, a page that throws on load, and a restricted page answer before the snapshot deadline', WITH_CHROME, async () => {

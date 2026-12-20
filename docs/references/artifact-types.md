@@ -53,9 +53,9 @@ artifact, whatever the artifact uses. Keep it to what every artifact of the type
 
 Agents read a reference file from the type's folder (the host note in the create result names it), or with
 `Artifact {action: "read", type_url, path: "reference/<file>"}` where they have no folder (a hosted server: the Node
-host reads the folder, the Cloudflare build puts each type's `reference/*.{md,json,txt}` in its type table). Only
-`reference/` is served that way. The `page` type's references are under `artifact-type/reference/`, which travels
-inside each artifact, and are read as the artifact's own files.
+host reads the folder, the Cloudflare build puts each type's `reference/*.{md,json,txt,d.ts}` in its type table). Only
+`reference/` is served that way — including the `page` type's references (`capabilities.md`, `capabilities.d.ts`,
+`design.md`, `diagrams.md`, `charts.md`, `from-a-page.md`).
 
 ## Page types (`openArtifacts.style: "page"`)
 

@@ -711,4 +711,42 @@ describe('page comment places', { skip: skip() }, () => {
     await inPage(`(document.body.removeAttribute('style'), document.documentElement.style.removeProperty('overflow'), 1)`);
     await setComments(false);
   });
+
+  it('pastes a reference screenshot into a comment composer, saves it under _comments/, and returns its path via ArtifactComments', T, async () => {
+    await setComments(true);
+    await inPage("(scrollTo(0, 0), document.getElementById('hero')?.scrollIntoView({ block: 'nearest' }), 1)");
+    const box = await boxOf('#hero', true);
+    assert.ok(box, 'no #hero');
+    const at = await onTab([box.x + Math.min(20, box.w / 2), box.y + box.h / 2]);
+    await ctx.page.click(...at);
+    assert.ok(await until(() => inShell(`!!${composer}`), 6000), 'no composer on #hero');
+    const pasted = await inShell(`(async () => {
+      const ta = ${composer};
+      const canvas = document.createElement('canvas');
+      canvas.width = 48; canvas.height = 32;
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#2563eb'; g.fillRect(0, 0, 48, 32);
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], 'ref.png', { type: 'image/png' }));
+      ta.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      return true;
+    })()`);
+    assert.equal(pasted, true);
+    assert.ok(await until(() => inShell(`${deep('[data-comment-pasted-picture] img')}.some(img => img.src.startsWith('blob:'))`), 6000), 'no pasted preview image in composer');
+    await ctx.page.type('Match this reference');
+    await ctx.page.press('Enter');
+    const thread = await until(() => threadWith('Match this reference'), 10000);
+    assert.ok(thread, 'pasted-picture comment was not posted');
+    const msg = thread.messages[0];
+    assert.ok(msg.annotation?.picture, JSON.stringify(msg));
+    const savedPng = path.join(ctx.root, '_comments', msg.id, 'marked.png');
+    assert.ok(fs.existsSync(savedPng), `missing ${savedPng}`);
+    assert.ok(await until(() => inShell(`${deep('[data-comment-card] img')}.some(img => img.complete && img.naturalWidth > 0)`), 6000), 'card did not render pasted picture');
+    const read = await call('ArtifactComments', { action: 'read', url: ctx.url });
+    const seen = read.threads.find(t => t.id === thread.id);
+    assert.equal(seen?.messages?.[0]?.annotation?.picture, savedPng);
+    await closeCard();
+    await setComments(false);
+  });
 });

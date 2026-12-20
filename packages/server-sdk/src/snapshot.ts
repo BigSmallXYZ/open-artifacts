@@ -368,6 +368,7 @@ async function capturePage(
       clip = areaIn(await page.evaluate(request.area), request);
     }
     await sleep(request.settleMs ?? 1500);
+    if (inner) await inner.prepare();
     if (clip && request.area) clip = areaIn(await page.evaluate(request.area), request) ?? clip;
     const capture = async (): Promise<string> => ((await page.send('Page.captureScreenshot', {
       format,
@@ -378,6 +379,6 @@ async function capturePage(
       request.read ? Promise.race([page.evaluate(request.read, true), sleep(10_000).then(() => undefined)]) : undefined;
     const data = await capture();
     const read = await readNow();
-    return inner ? { data, read, inner: await inner.finish(capture, request.read ? readNow : undefined) } : { data, read };
+    return inner ? { data, read, inner: await inner.finish(capture, request.read ? readNow : undefined, data) } : { data, read };
   });
 }

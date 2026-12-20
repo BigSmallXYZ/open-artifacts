@@ -38,7 +38,7 @@ function buildTable(): TypeEntry[] {
     const references: Record<string, string> = {};
     const reference = join(typesDir, folder.name, 'reference');
     for (const entry of existsSync(reference) ? readdirSync(reference, { withFileTypes: true }).sort((x, y) => x.name.localeCompare(y.name)) : []) {
-      if (entry.isFile() && /^[^.].*\.(md|json|txt)$/i.test(entry.name)) references[`reference/${entry.name}`] = readFileSync(join(reference, entry.name), 'utf8');
+      if (entry.isFile() && /^[^.].*\.(md|json|txt|d\.ts)$/i.test(entry.name)) references[`reference/${entry.name}`] = readFileSync(join(reference, entry.name), 'utf8');
     }
     entries.push({ id, title: TYPES[id].title, manifest, skill, references });
   }
@@ -63,6 +63,27 @@ test('the MCP type list from the build table is what the Node host reads from ar
   assert.match(node.reference!('whiteboard', 'reference/elements.md')!, /^# Every element/);
   assert.equal(node.reference!('whiteboard', 'reference/../SKILL.md'), null);
   assert.equal(worker.get('nope'), null);
+
+  // With pages enabled, the free-page type's references (from-a-page.md, capabilities.md, …) match too.
+  const pageDir = join(typesDir, 'page');
+  if (existsSync(join(pageDir, 'artifact-type.json'))) {
+    const pageManifest = JSON.parse(readFileSync(join(pageDir, 'artifact-type.json'), 'utf8')) as Record<string, unknown>;
+    const pageSkillText = readFileSync(join(pageDir, 'SKILL.md'), 'utf8');
+    const pageFront = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(pageSkillText);
+    const pageSkill = (pageFront ? pageSkillText.slice(pageFront[0].length) : pageSkillText).trim();
+    const pageRefs: Record<string, string> = {};
+    for (const entry of readdirSync(join(pageDir, 'reference'), { withFileTypes: true }).sort((x, y) => x.name.localeCompare(y.name))) {
+      if (entry.isFile() && /^[^.].*\.(md|json|txt|d\.ts)$/i.test(entry.name)) pageRefs[`reference/${entry.name}`] = readFileSync(join(pageDir, 'reference', entry.name), 'utf8');
+    }
+    const nodeWithPages = readMcpTypes(typesDir, { pages: true });
+    const workerWithPages = mcpTypesOf(buildTable(), {
+      types: [{ id: 'page', label: 'artifact-types/page', fingerprint: '0'.repeat(16), manifest: pageManifest, skill: pageSkill, references: pageRefs, indexHtml: null, files: {}, page: true }],
+      client: { base: '/_open-artifacts/frame/0/', files: [] },
+    });
+    assert.deepEqual(workerWithPages.references!('page'), nodeWithPages.references!('page'));
+    assert.ok(workerWithPages.references!('page').includes('reference/from-a-page.md'));
+    assert.equal(workerWithPages.reference!('page', 'reference/from-a-page.md'), nodeWithPages.reference!('page', 'reference/from-a-page.md'));
+  }
 });
 
 test('a capped request: a declared length past the cap is refused at once, a streamed one when it passes it', async () => {

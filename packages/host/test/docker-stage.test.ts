@@ -137,11 +137,13 @@ test('Dockerfile and stage.sh include the frame client, page assets and type ref
       for (const file of ['shell.html', 'runtime.js', 'sample.js', 'mcp.js', 'mcp-shell.js', 'imports.js', 'shell.js', 'shell.css', 'comments.js', 'comments.css']) {
         assert.ok(existsSync(join(out, 'dist/daemon/frame-host/client', file)), `missing staged frame-host client file: ${file}`);
       }
-      assert.ok(existsSync(join(out, 'artifact-types/page/artifact-type/reference/capabilities.md')), 'missing staged artifact-types/page/artifact-type');
+      assert.ok(existsSync(join(out, 'artifact-types/page/reference/capabilities.md')), 'missing staged artifact-types/page/reference');
+      assert.ok(existsSync(join(out, 'artifact-types/page/reference/from-a-page.md')), 'missing staged artifact-types/page/reference/from-a-page.md');
 
-      const source = readMcpTypes(join(REPO, 'artifact-types'));
-      const image = readMcpTypes(join(out, 'artifact-types'));
+      const source = readMcpTypes(join(REPO, 'artifact-types'), { pages: true });
+      const image = readMcpTypes(join(out, 'artifact-types'), { pages: true });
       assert.ok(image.reference!('design', 'reference/canvas.md'), 'remote MCP can read the canvas guide named by Design');
+      assert.ok(image.reference!('page', 'reference/from-a-page.md'), 'remote MCP can read the carry-over guide named by Page');
       for (const { id } of source.list()) {
         const paths = source.references!(id);
         assert.deepEqual(image.references!(id), paths, id);

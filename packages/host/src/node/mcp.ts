@@ -126,7 +126,7 @@ export function referenceFiles(dir: string): string[] {
 }
 
 /** The reference files a host serves to agents: text an agent reads. */
-const REFERENCE_TEXT = /^[^.].*\.(md|json|txt)$/i;
+const REFERENCE_TEXT = /^[^.].*\.(md|json|txt|d\.ts)$/i;
 
 function readReference(dir: string, path: string): string | null {
   try {

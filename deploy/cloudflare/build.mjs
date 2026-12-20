@@ -77,7 +77,7 @@ function referencesOf(dir) {
     return out;
   }
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (entry.isFile() && /^[^.].*\.(md|json|txt)$/i.test(entry.name)) out[`reference/${entry.name}`] = readFileSync(join(dir, 'reference', entry.name), 'utf8');
+    if (entry.isFile() && /^[^.].*\.(md|json|txt|d\.ts)$/i.test(entry.name)) out[`reference/${entry.name}`] = readFileSync(join(dir, 'reference', entry.name), 'utf8');
   }
   return out;
 }
@@ -155,6 +155,7 @@ function frameInfo(typesDir) {
     fingerprint: hashOf([['index.html', Buffer.from(indexHtml ?? '-')], ...own]),
     manifest,
     skill: skillOf(dir, manifest),
+    references: referencesOf(dir),
     indexHtml,
     files: Object.fromEntries(own.map(([rel, bytes]) => [rel, bytes.toString('base64')])),
     page: true,

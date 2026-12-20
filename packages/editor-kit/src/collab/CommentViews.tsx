@@ -39,7 +39,8 @@ import { AnnotationAttachment } from '../annotate/AnnotationPicture.tsx';
 import { MarksCanvas } from '../annotate/MarksCanvas.tsx';
 import { drawMarks } from '../annotate/draw.ts';
 import { marksBounds, markToScreen } from '../annotate/model.ts';
-import type { AnnotationBox } from '../annotate/types.ts';
+import type { AnnotationBox, AnnotationPictureUpload } from '../annotate/types.ts';
+import { encodePastedPicture, referenceAnnotation } from '../annotate/picture.ts';
 import { annotateWord } from '../annotate/words.ts';
 import { PenLine } from 'lucide-react';
 
@@ -1283,6 +1284,9 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
       />
     ) : undefined;
 
+  const canPastePicture = Boolean(comments.capability()?.asset);
+  const replyPicture = usePastedPicture(canPastePicture);
+
   return (
     <CommentCard
       expanded
@@ -1303,10 +1307,16 @@ function ThreadCardBody<A>({ comments, agent, thread, state, maxHeight, onClose 
               onChange={(text) => setDraft({ ...draft, text })}
               sendBox={sendable ? { label: sendLabel, checked: draft.send, onCheckedChange: (send) => setDraft({ ...draft, send }) } : undefined}
               mentions={mentions}
-              busy={replying}
+              busy={replying || replyPicture.state.status === 'busy'}
+              allowEmpty={replyPicture.state.status === 'ready'}
+              extra={<PastedPicturePreview state={replyPicture.state} onRemove={replyPicture.clear} />}
+              onPasteImage={canPastePicture ? replyPicture.attach : undefined}
               onSubmit={(text, { send, to }) => {
                 follow.start();
-                void comments.reply(thread.id, text, { send: sendable && send, to });
+                const annotation = replyPicture.state.status === 'ready' ? referenceAnnotation(replyPicture.state.upload) : undefined;
+                void comments.reply(thread.id, text, { send: sendable && send, to, ...(annotation ? { annotation } : {}) }).then((ok) => {
+                  if (ok) replyPicture.clear();
+                });
               }}
               onCancel={close}
             />
@@ -1446,6 +1456,14 @@ function ComposerBody<A>({ comments, agent, anchor, onCancel }: CommentComposerP
   const annotate = whole ? undefined : tools;
   const marks = history && annotate ? annotate.marks().length : 0;
   const taking = picture?.status === 'busy';
+  const canPastePicture = Boolean(comments.capability()?.asset) && marks === 0;
+  const pasted = usePastedPicture(canPastePicture);
+  const extra =
+    annotate && annotate.ready() && (picture?.status === 'busy' || picture?.status === 'failed') ? (
+      <ComposerPicture annotate={annotate} picture={picture} />
+    ) : (
+      <PastedPicturePreview state={pasted.state} onRemove={pasted.clear} />
+    );
   return (
     <CdsComposer
       textareaRef={field}
@@ -1456,17 +1474,106 @@ function ComposerBody<A>({ comments, agent, anchor, onCancel }: CommentComposerP
       onChange={(next) => comments.store.getState().setDraftText(next)}
       sendBox={sendable ? { label: uiFormat`Send to ${agent.name}`, checked: send, onCheckedChange: (on) => comments.store.getState().setSendNew(on) } : undefined}
       mentions={mentions}
-      busy={busy || taking}
-      allowEmpty={marks > 0}
-      extra={annotate && annotate.ready() ? <ComposerPicture annotate={annotate} picture={picture} /> : undefined}
+      busy={busy || taking || pasted.state.status === 'busy'}
+      allowEmpty={marks > 0 || pasted.state.status === 'ready'}
+      extra={extra}
+      onPasteImage={canPastePicture ? pasted.attach : undefined}
       onSubmit={(body, how) => {
-        if (busy || taking) return;
+        if (busy || taking || pasted.state.status === 'busy') return;
         const options = { send: sendable && how.send, to: how.to };
         if (annotate && marks > 0) void annotate.post(anchor, body, options);
-        else void comments.create(anchor, body, options);
+        else {
+          const annotation = pasted.state.status === 'ready' ? referenceAnnotation(pasted.state.upload) : undefined;
+          void comments.create(anchor, body, { ...options, ...(annotation ? { annotation } : {}) }).then((ok) => {
+            if (ok) pasted.clear();
+          });
+        }
       }}
       onCancel={cancel}
     />
+  );
+}
+
+type PastedPictureState =
+  | { status: 'idle' }
+  | { status: 'busy' }
+  | { status: 'ready'; upload: AnnotationPictureUpload; previewUrl: string }
+  | { status: 'error'; message: string };
+
+/** Holds one clipboard-pasted reference image in a comment composer, revoking its preview URL when cleared or unmounted. */
+function usePastedPicture(enabled: boolean): { state: PastedPictureState; attach(file: Blob): void; clear(): void } {
+  const [state, setState] = useState<PastedPictureState>({ status: 'idle' });
+  const previewRef = useRef<string | null>(null);
+  const seqRef = useRef(0);
+  const revoke = (): void => {
+    if (previewRef.current) {
+      URL.revokeObjectURL(previewRef.current);
+      previewRef.current = null;
+    }
+  };
+  useEffect(() => () => revoke(), []);
+  useEffect(() => {
+    if (!enabled) {
+      seqRef.current++;
+      revoke();
+      setState({ status: 'idle' });
+    }
+  }, [enabled]);
+  const clear = (): void => {
+    seqRef.current++;
+    revoke();
+    setState({ status: 'idle' });
+  };
+  const attach = (file: Blob): void => {
+    if (!enabled) return;
+    const seq = ++seqRef.current;
+    revoke();
+    setState({ status: 'busy' });
+    void encodePastedPicture(file).then(
+      (upload) => {
+        if (seq !== seqRef.current) return;
+        const previewUrl = URL.createObjectURL(file);
+        previewRef.current = previewUrl;
+        setState({ status: 'ready', upload, previewUrl });
+      },
+      (error: unknown) => {
+        if (seq !== seqRef.current) return;
+        setState({ status: 'error', message: error instanceof Error ? error.message : String(error) });
+      },
+    );
+  };
+  return { state, attach, clear };
+}
+
+/** Shows the pasted reference image thumbnail inside a composer, with a remove button. */
+function PastedPicturePreview({ state, onRemove }: { state: PastedPictureState; onRemove(): void }): ReactNode {
+  if (state.status === 'idle') return null;
+  if (state.status === 'busy') {
+    return (
+      <div data-comment-pasted-picture="" className="mb-sm">
+        <span role="status" className="text-caption text-secondary">
+          {annotateWord('capturing')}
+        </span>
+      </div>
+    );
+  }
+  if (state.status === 'error') {
+    return (
+      <div data-comment-pasted-picture="" className="mb-sm flex items-center justify-between gap-sm">
+        <span role="alert" className="text-caption text-secondary">
+          {state.message}
+        </span>
+        <Button variant="ghost" iconOnly icon="X" aria-label={annotateWord('close')} onClick={onRemove} />
+      </div>
+    );
+  }
+  return (
+    <div data-comment-pasted-picture="" className="mb-sm flex items-start gap-sm">
+      <span className="block overflow-hidden rounded border bg-surface-1" style={{ aspectRatio: `${state.upload.width} / ${state.upload.height}`, maxHeight: 96, maxWidth: 160 }}>
+        <img src={state.previewUrl} alt={annotateWord('pictureAlt')} className="block size-full object-contain" draggable={false} />
+      </span>
+      <Button variant="ghost" iconOnly icon="X" aria-label={annotateWord('close')} onClick={onRemove} />
+    </div>
   );
 }
 

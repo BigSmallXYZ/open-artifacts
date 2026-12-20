@@ -23,11 +23,8 @@ const TYPES = join(REPO, 'artifact-types');
 export const SKILL_BUDGET = 22_000;
 
 const body = (text) => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
-/**
- * The `reference/<file>` names a text mentions: the type's own folder, not a path that ends in one (the page type's
- * `artifact-type/reference/`, which travels inside each artifact).
- */
-const named = (text) => new Set([...text.matchAll(/(?<![\w/.-])reference\/([A-Za-z0-9][A-Za-z0-9._-]*\.(?:md|json|txt))/g)].map((m) => m[1]));
+/** The `reference/<file>` names a text mentions: the type's own reference folder. */
+const named = (text) => new Set([...text.matchAll(/(?<![\w/.-])reference\/([A-Za-z0-9][A-Za-z0-9._-]*\.(?:md|json|txt|d\.ts))/g)].map((m) => m[1]));
 
 const types = readdirSync(TYPES, { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && existsSync(join(TYPES, entry.name, 'SKILL.md')))

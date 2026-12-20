@@ -6,15 +6,16 @@
  * the person's that is kept, and a page that is no page or answers 404.
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import { deflateSync, crc32 } from 'node:zlib';
 import { OpenArtifactsError } from '@openartifactsai/protocol';
-import { captureWebPage, classify, cssReferences, fileNameFor, isPrivateAddress, privateHost, rewriteCss } from '../src/capture.ts';
+import { captureSavedPage, captureWebPage, classify, classifyCapturedScripts, cssReferences, fileNameFor, isPrivateAddress, privateHost, rewriteCss } from '../src/capture.ts';
 import { COLLECTOR } from '../src/capture-scripts.ts';
 import { captureAction, localPageActions } from '../src/frame/capture-action.ts';
 import { FrameCore, frameActions } from '../src/frame/index.ts';
@@ -47,7 +48,7 @@ function png(width: number, height: number): Buffer {
 
 describe('capture: the collector, what a file is, its name, its stylesheet', () => {
   it('runs from-a-page.md’s collector, character for character', () => {
-    const doc = readFileSync(join(REPO, 'artifact-types', 'page', 'artifact-type', 'reference', 'from-a-page.md'), 'utf8');
+    const doc = readFileSync(join(REPO, 'artifact-types', 'page', 'reference', 'from-a-page.md'), 'utf8');
     const block = doc.match(/```js\n([\s\S]*?)\n```/);
     assert.ok(block, 'from-a-page.md has its collector');
     assert.equal(COLLECTOR, block[1]);
@@ -107,6 +108,23 @@ describe('capture: the collector, what a file is, its name, its stylesheet', () 
     assert.match(out, /url\( {2}\.\.\/img\/dots\.svg {2}\)/, 'a reference given null keeps its text');
     assert.match(out, /url\(#clip\)/);
   });
+
+  it('separates first-party app scripts from third-party and tracking scripts', () => {
+    const out = classifyCapturedScripts(
+      [
+        { path: 'assets/js/app.js', url: 'https://openai.com/_next/static/chunks/app.js', kind: 'script' },
+        { path: 'assets/js/widget.js', url: 'https://cdn.openai.com/widgets/stage.js', kind: 'script' },
+        { path: 'assets/js/gtag.js', url: 'https://openai.com/gtag/js?id=G-123', kind: 'script' },
+        { path: 'assets/js/clarity.js', url: 'https://www.clarity.ms/tag/abc', kind: 'script' },
+        { path: 'assets/css/site.css', url: 'https://openai.com/site.css', kind: 'stylesheet' },
+      ],
+      'https://openai.com/index/how-we-built-intelligent-ui/',
+    );
+    assert.deepEqual(out, {
+      app: ['assets/js/app.js', 'assets/js/widget.js'],
+      third_party: ['assets/js/gtag.js', 'assets/js/clarity.js'],
+    });
+  });
 });
 
 describe('capture: files on this computer or its network', () => {
@@ -142,6 +160,8 @@ describe('capture: the action', () => {
     await refused({ source: 'https://example.com/', width: 1440.5 }, null, 'invalid_argument');
     await refused({ source: 'https://example.com/', index: 'yes' }, null, 'invalid_argument');
     await refused({ source: 'https://example.com/', at: 3 }, null, 'invalid_argument');
+    await refused({ source: 'https://example.com/', collected_file: '/tmp/c.json' }, null, 'invalid_argument');
+    await refused({ source: 'https://example.com/', html_file: '/nonexistent/missing.html' }, null, 'invalid_argument');
   });
 
   it('is for a page artifact open here', async () => {
@@ -162,7 +182,7 @@ describe('capture: the action', () => {
     assert.equal(localPageActions.capture, captureAction);
     assert.equal(captureAction.hidden, undefined);
     assert.equal(captureAction.effect, 'write');
-    assert.deepEqual(Object.keys((captureAction.schema as { properties: object }).properties).sort(), ['index', 'source', 'width']);
+    assert.deepEqual(Object.keys((captureAction.schema as { properties: object }).properties).sort(), ['collected_file', 'html_file', 'index', 'source', 'width']);
     for (const name of Object.keys(localFrameActions)) if (name !== 'capture') assert.equal(localPageActions[name], localFrameActions[name], name);
   });
 });
@@ -256,5 +276,49 @@ describe('capture: a local site in headless Chrome', () => {
       assert.match(error.message, /is not a web page \(image\/png\)/);
       return true;
     });
+  });
+
+  it('mirrors saved HTML (browser handoff) without navigating headless Chrome, keeping remote and sibling files', WITH_CHROME, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'oa-saved-capture-'));
+    try {
+      mkdirSync(join(dir, 'page_files'), { recursive: true });
+      writeFileSync(join(dir, 'page_files', 'local.css'), '@keyframes pulse { from { opacity: 0; } to { opacity: 1; } }\n.box { background: url(local.png); }\n');
+      writeFileSync(join(dir, 'page_files', 'local.png'), png(6, 6));
+      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Saved</title>
+<link rel="stylesheet" href="page_files/local.css">
+</head><body>
+<img src="${origin}/a.png" alt="remote">
+<script src="${origin}/app.js"></script>
+</body></html>`;
+      seen.length = 0;
+      const out = await captureSavedPage(CHROME!, {
+        source: `${origin}/article/`,
+        html,
+        htmlDir: dir,
+        collected: {
+          title: 'Saved from browser',
+          lang: 'en',
+          inPage: [`${origin}/b.png`],
+          motion: { keyframes: ['pulse'], hoverRules: 2, hoverSelectors: ['.card:hover'], activeAnimations: 1, rootVars: 4, figures: [{ tag: 'figure', y: 400, h: 300, svgs: 2, canvases: 1, buttons: 3, label: 'Demo' }] },
+        },
+        existing: () => 'free',
+        limits: { fetchMs: 2000 },
+      });
+      // Chrome never hit the server: only Node downloads did.
+      assert.equal(seen.some((s) => s.browser), false, JSON.stringify(seen));
+      const paths = out.files.map((f) => f.path);
+      assert.ok(paths.includes('assets/css/local.css'), JSON.stringify(paths));
+      assert.ok(paths.includes('assets/img/local.png'), JSON.stringify(paths));
+      assert.ok(paths.includes('assets/img/a.png'), JSON.stringify(paths));
+      assert.ok(paths.includes('assets/img/b.png'), JSON.stringify(paths));
+      assert.match(out.html, /href="assets\/css\/local\.css"/);
+      assert.match(out.html, /src="assets\/img\/a\.png"/);
+      assert.equal(out.collected.motion?.hoverRules, 2);
+      assert.deepEqual(out.collected.motion?.keyframes, ['pulse']);
+      const cssFile = out.files.find((f) => f.path === 'assets/css/local.css')!;
+      assert.match(cssFile.bytes.toString('utf8'), /url\(\.\.\/img\/local\.png\)/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
