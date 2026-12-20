@@ -13,6 +13,7 @@ import {
   templateI18nOf,
   checkStartValues,
   digestListing,
+  freeMarketplaceName,
   galleryOf,
   inputsOf,
   marketplaceInstallSource,
@@ -111,6 +112,9 @@ test('marketplace sources, entry keys and install sources', () => {
   assert.deepEqual(parseMarketplaceSource('https://github.com/a/b/blob/main/marketplace.json'), { source: 'github', repo: 'a/b', ref: 'main' });
   assert.deepEqual(parseMarketplaceSource('https://github.com/a/b/blob/dev/gallery/.open-artifacts/marketplace.json'), { source: 'github', repo: 'a/b', path: 'gallery', ref: 'dev' });
   assert.equal(parseMarketplaceSource('https://github.com/a/b/blob/main/README.md'), null);
+  assert.deepEqual(parseMarketplaceSource('github.com/a/b/gallery#v2'), { source: 'github', repo: 'a/b', path: 'gallery', ref: 'v2' });
+  assert.deepEqual(parseMarketplaceSource('https://github.com/a/b/gallery/'), { source: 'github', repo: 'a/b', path: 'gallery' });
+  assert.equal(parseMarketplaceSource('github.com/a'), null);
   assert.deepEqual(parseMarketplaceSource('https://github.com/a/b/blob/v1/.open-artifacts/marketplace.json'), { source: 'github', repo: 'a/b', ref: 'v1' });
   assert.deepEqual(parseMarketplaceSource('./my-templates'), { source: 'directory', path: './my-templates' });
   assert.equal(parseMarketplaceSource('a/b/../c'), null);
@@ -122,6 +126,17 @@ test('marketplace sources, entry keys and install sources', () => {
   assert.deepEqual(parseMarketplaceInstallSource(src), { marketplace: 'baoyu', slug: 'translate', at: '0123abcd' });
   assert.equal(parseMarketplaceInstallSource('/Users/me/x.oatype'), null);
   assert.equal(digestListing([{ path: 'b', sha256: 'BB' }, { path: 'a', sha256: 'aa' }]), 'a\0aa\nb\0bb\n');
+});
+
+test('a free name for a marketplace whose name is taken: its GitHub owner first, then a number, never the official name', () => {
+  const github = { source: 'github', repo: 'Ann_Lee/posters' } as const;
+  assert.equal(freeMarketplaceName('posters', github, ['posters']), 'posters-ann-lee');
+  assert.equal(freeMarketplaceName('posters', github, ['posters', 'posters-ann-lee']), 'posters-2');
+  assert.equal(freeMarketplaceName('posters-ann-lee', github, ['posters-ann-lee']), 'posters-ann-lee-2', 'not its owner twice');
+  assert.equal(freeMarketplaceName('kits', { source: 'directory', path: '/x' }, ['kits', 'kits-2']), 'kits-3');
+  assert.equal(freeMarketplaceName('open-artifacts', { source: 'url', url: 'https://example.com/marketplace.json' }, []), 'open-artifacts-2');
+  const long = 'a'.repeat(40);
+  assert.equal(freeMarketplaceName(long, { source: 'directory', path: '/x' }, [long]), `${'a'.repeat(38)}-2`);
 });
 
 test("a type's translations: kept only for what it declares, picked by the page's language", () => {

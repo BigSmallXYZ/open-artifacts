@@ -199,9 +199,12 @@ the library's place. `PageState.gallery` says what it shows (`null`: not on scre
 and `closeGallery()` move it (the settings and Templates take turns), and `galleryInstall` is set when a link asked to
 install that entry: its details open at the install confirmation, which still waits for the person.
 
-At the top: a search, a tab for each source (All, Installed, each marketplace, each connected site) and the
-categories present. Each marketplace is read on its own (`marketplaces.entries`): one that is slow or cannot be read
-says so in its tab, with Retry, and the others show. A card (`gallery/TemplateCard.tsx`) shows its first picture,
+At the top: a search with **+ Add marketplace** at its right, a chip for each source with its count (`sourceChips` in
+`gallery/logic.ts`: All, Official for the official marketplace, Installed, each other marketplace by its title, each
+connected site; a chip counts the cards matching the search in every category, and choosing one resets the category,
+so it shows what it counts) and the categories present. Each marketplace is read on its own
+(`marketplaces.entries`): one that is slow or cannot be read is marked on its chip and says why where its cards would
+be, with Retry, and the others show. A card (`gallery/TemplateCard.tsx`) shows its first picture,
 its name (an **Official** mark only for the official marketplace's) and summary in the page's language (else its own),
 the built-in type a template is based on (or **Own page**), where a third party's comes from, and **Installed** or
 **Update available**; the card opens its details and **Use** beside it calls the store's `startTemplate`. The details
@@ -211,10 +214,22 @@ capabilities it uses, and its SKILL.md behind **Show them** (`types.preview`, re
 template** is the card's Use; **Install only** installs an official one at once (`types.preview {entry}` then
 `types.install {sha256}`) and shows a third party's confirmation first; **Update** goes through the confirmation
 Settings → Types uses (it says what changes: capabilities, sites, its base, SKILL.md's changed lines); **Use this id**
-installs one whose id is taken here under another. Under the cards: the marketplaces with **Refresh** and
-**Remove** (the types installed from one stay), **Add marketplace…** (`owner/repo`, an address or a folder; its notes
-and errors shown) and **Make your own template** (New type, on a built-in type). The connected sites' types are tabs
-here, and Settings → Types links to Templates instead of listing them.
+installs one whose id is taken here under another. Under the cards, **Marketplaces**: a row for each (its title,
+Official or Third-party, where it is, its count and when it was read, or why not) with **Refresh** and, but for the
+official one, **Remove** (the types installed from one stay); **+ Add a marketplace by its repository address**; and
+**Make your own template** (New type, on a built-in type). The connected sites' types are chips here, and Settings →
+Types links to Templates instead of listing them.
+
+Adding a marketplace (`gallery/AddMarketplace.tsx`, its parts without a DOM in `gallery/add-market.ts`) takes two
+steps: **Read** calls `marketplaces.add {source, preview: true}`, which writes nothing, and shows the marketplace as
+read (`previewView`: its publisher, place, branch and commit, description, entries, the name it gets here and how one
+is installed) or why it could not be (`failureView`, by `addFailureOf`: no marketplace.json there, no such repository,
+not allowed here with the daemon's words, unreachable, too slow, not an index, not an address); `added` says it is
+here already (Show it). What was read belongs to the address read (`addStateOf`): editing it puts that away. The name
+is checked as it is typed (`nameProblemOf`, against the marketplaces listed and the official name, with a free one
+from the protocol's `freeMarketplaceName`, the daemon's own suggestion); **Add marketplace** calls `marketplaces.add
+{source, as}`, then Templates chooses its chip; a `conflict` is shown as a taken name and the list is read again. After
+8 seconds a read says it is slow, with Stop reading.
 
 **Use** (`startTemplate(card)`, `templateFlow` in `gallery/logic.ts`): one on this computer calls `begin`; an official
 entry not installed sets `templateUse` to the install-and-start dialog (`gallery/TemplateUse.tsx`), its form drawn

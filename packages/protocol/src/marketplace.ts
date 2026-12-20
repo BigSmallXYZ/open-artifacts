@@ -162,10 +162,13 @@ export function parseEntryKey(value: string): { slug: string; marketplace: strin
 /** The name an entry is shown and installed by. */
 export const entryKey = (slug: string, marketplace: string): string => `${slug}@${marketplace}`;
 
+/** A GitHub source in short: `[github:]owner/repo[/path][#ref]`. */
+const SHORT_SOURCE = /^(?:github:)?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)((?:\/[^#\s]+)?)(?:#(\S+))?$/;
+
 /**
  * What `marketplace add` takes, read into a {@link MarketplaceSource}: `owner/repo` (or `owner/repo/path/in/it`, with
  * `#ref` after either), `github:owner/repo[/path][#ref]`, `[https://]github.com/owner/repo[/tree/<ref>/<path>]` (or
- * `/blob/<ref>/<path>/marketplace.json`, its folder), any
+ * `/blob/<ref>/<path>/marketplace.json`, its folder; any other address there is read as the short form after it), any
  * other `https://` address (its index file), or a folder (absolute, `~/`, `./` or `../`). `null` for anything else.
  * A folder comes back as given: the caller resolves it against its working directory.
  */
@@ -181,6 +184,13 @@ export function parseMarketplaceSource(input: string): MarketplaceSource | null 
     if (!/(?:^|\/)marketplace\.json$/.test(file)) return null;
     return github(gh[1]!, gh[2]!, file.replace(/(?:^|\/)(?:\.open-artifacts\/)?marketplace\.json$/, ''), gh[4]);
   }
+  // Any other address on github.com is read as the short form after it (`owner/repo[/path][#ref]`), never as an index's
+  // address or a repository named after the host.
+  const onGithub = /^(?:https?:\/\/)?(?:www\.)?github\.com\/(.+)$/i.exec(value);
+  if (onGithub) {
+    const rest = SHORT_SOURCE.exec(onGithub[1]!);
+    return rest ? github(rest[1]!, rest[2]!, rest[3] ? rest[3].replace(/^\//, '') : undefined, rest[4]) : null;
+  }
   if (/^https:\/\//i.test(value)) {
     try {
       const url = new URL(value);
@@ -194,7 +204,7 @@ export function parseMarketplaceSource(input: string): MarketplaceSource | null 
   if (value.startsWith('/') || value.startsWith('~') || value.startsWith('./') || value.startsWith('../') || /^[A-Za-z]:[\\/]/.test(value) || value === '.') {
     return { source: 'directory', path: value };
   }
-  const short = /^(?:github:)?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)((?:\/[^#\s]+)?)(?:#(\S+))?$/.exec(value);
+  const short = SHORT_SOURCE.exec(value);
   if (short) return github(short[1]!, short[2]!, short[3] ? short[3].replace(/^\//, '') : undefined, short[4]);
   return null;
 }
@@ -211,6 +221,19 @@ export function marketplaceSourceText(source: MarketplaceSource): string {
   if (source.source === 'github') return `${source.repo}${source.path ? `/${source.path}` : ''}${source.ref ? `#${source.ref}` : ''}`;
   if (source.source === 'url') return source.url;
   return source.path;
+}
+
+/**
+ * A name to suggest for `source` when `name` is taken: `<name>-<owner>` for a GitHub source (its owner as a name may
+ * write it), else `<name>-2`, `-3`… cut to fit; never one of `taken` or the official marketplace's. The daemon suggests
+ * it when an add's name is taken, and the page when the person types a taken one.
+ */
+export function freeMarketplaceName(name: string, source: MarketplaceSource, taken: readonly string[]): string {
+  const used = new Set([...taken, OFFICIAL_MARKETPLACE.name]);
+  const fit = (base: string, suffix: string): string => `${base.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
+  const owner = source.source === 'github' ? source.repo.split('/')[0]!.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20) : '';
+  const tries = [...(owner && owner !== name && !name.endsWith(`-${owner}`) ? [fit(name, `-${owner}`)] : []), ...Array.from({ length: 98 }, (_, i) => fit(name, `-${i + 2}`))];
+  return tries.find((n) => MARKETPLACE_NAME.test(n) && !used.has(n)) ?? fit(name, `-${Date.now().toString(36)}`);
 }
 
 /**

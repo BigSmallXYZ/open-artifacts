@@ -39,12 +39,14 @@ import {
   removeAnswerOf,
   rowColumns,
   shortAt,
+  sourceChips,
   templateCardView,
   templateFlow,
   tileRow,
   tileTitle,
   type GalleryCard,
 } from '../src/gallery/logic.ts';
+import { addStateOf, failureView, initialName, installKeyOf, nameProblemOf, previewView, readAgain, sourceWhere, type AddPreview, type AddRead } from '../src/gallery/add-market.ts';
 import { GALLERY_EN, GALLERY_PT_BR, GALLERY_ZH } from '../src/gallery/words.ts';
 import { en, ptBR, zh } from '../src/i18n.ts';
 import { SETTINGS_ROUTES } from '../src/library/index.ts';
@@ -363,11 +365,144 @@ describe('gallery: tabs, search and categories', () => {
     assert.deepEqual(keys(filterCards(cards, { tab: 'all', query: '演示', category: '', categoryName: (id) => categoryName(id, 'zh-CN') })), ['deck@open-artifacts']);
   });
 
+  it('a chip for each source, in order, each counting its cards for the search in every category', () => {
+    const markets = [
+      { name: 'team', title: 'Team <b>shelf</b>', official: false },
+      { name: 'open-artifacts', title: 'Open Artifacts', official: true },
+      { name: 'empty', title: null, official: false },
+    ];
+    const chips = sourceChips(cards, { markets, sites: [{ remote: 'cloud' }], query: '' });
+    assert.deepEqual(
+      chips.map((c) => [c.id, c.kind, c.label, c.count]),
+      [
+        ['all', 'all', '', 5],
+        ['market:open-artifacts', 'official', '', 2],
+        ['installed', 'installed', '', 2],
+        ['market:team', 'market', 'Team <b>shelf</b>', 1],
+        ['market:empty', 'market', 'empty', 0],
+        ['site:cloud', 'site', 'cloud', 1],
+      ],
+      'Official comes after All whatever the daemon’s order; a marketplace without a title by its name; its title is text',
+    );
+    for (const chip of chips) assert.equal(chip.count, filterCards(cards, { tab: chip.id, query: '', category: '' }).length, `${chip.id}: what clicking it shows`);
+    const searched = sourceChips(cards, { markets, sites: [{ remote: 'cloud' }], query: '演示', categoryName: (id) => categoryName(id, 'zh-CN') });
+    assert.deepEqual(searched.map((c) => c.count), [1, 1, 0, 0, 0, 0], 'the search counts, by a category’s name too');
+    assert.deepEqual(
+      sourceChips(cards, { markets: [{ name: 'team', title: 'x'.repeat(500), official: false }], sites: [], query: '' }).map((c) => [c.id, c.label.length]),
+      [['all', 0], ['installed', 0], ['market:team', 120]],
+      'no Official chip without the official marketplace; a long title cut',
+    );
+  });
+
   it('lists the categories present, in the gallery’s order, an unknown one as other', () => {
     assert.deepEqual(categoriesOf(cards), ['writing', 'social', 'presentations', 'other']);
     assert.equal(categoryName('presentations', 'zh-CN'), '演示与汇报');
     assert.equal(categoryName('presentations', 'en'), 'Presentations and reports');
     assert.equal(categoryName('nope', 'en'), 'nope');
+  });
+});
+
+describe('templates: adding a marketplace in two steps', () => {
+  const view = (more: Record<string, unknown> = {}) => ({ name: 'awesome', title: 'Awesome Templates', description: 'Weekly reports and OKR boards.', owner: { name: 'Jim' }, source: { source: 'github', repo: 'jim/awesome-templates', ref: 'main' }, sourceText: 'jim/awesome-templates#main', official: false, at: '3f9c2a1d0e3f9c2a1d0e3f9c2a1d0e3f9c2a1d0e', readAt: '2026-12-20T00:00:00Z', entries: 2, error: null, code: null, ...more });
+  const preview = (more: Record<string, unknown> = {}, viewMore: Record<string, unknown> = {}): AddPreview =>
+    addPreviewOf({
+      preview: true,
+      name: 'awesome',
+      marketplace: view(viewMore),
+      entries: [
+        rawEntry('weekly', { name: 'Weekly report', base: ['docs'], i18n: { 'zh-CN': { name: '周报' } } }, 'awesome'),
+        rawEntry('okr', { name: 'OKR board', base: ['data'], network: ['https://api.github.com', 'https://api.github.com/graphql'] }, 'awesome'),
+      ],
+      added: null,
+      nameTaken: null,
+      notes: [],
+      ...more,
+    })!;
+  const listed = [
+    { name: 'open-artifacts', sourceText: 'openartifactsai/open-artifacts-templates#main' },
+    { name: 'team', sourceText: '/srv/team' },
+  ];
+
+  it('shows what was read only for the address it was read at: editing it puts it away until it is read again', () => {
+    const read: AddRead = { status: 'read', source: 'jim/awesome-templates', preview: preview() };
+    assert.equal(addStateOf({ status: 'idle' }, 'jim/awesome-templates'), 'idle');
+    assert.equal(addStateOf({ status: 'reading', source: 'jim/awesome-templates' }, ' jim/awesome-templates '), 'reading');
+    assert.equal(addStateOf(read, 'jim/awesome-templates'), 'preview');
+    assert.equal(addStateOf(read, 'jim/awesome-template'), 'idle', 'edited since');
+    assert.equal(addStateOf({ status: 'read', source: 'x/y', preview: preview({ added: 'awesome' }) }, 'x/y'), 'added');
+    assert.equal(addStateOf({ status: 'failed', source: 'x/y', failure: 'no_index', message: '' }, 'x/y'), 'no_index');
+    assert.equal(addStateOf({ status: 'failed', source: 'x/y', failure: 'no_index', message: '' }, 'x/z'), 'idle');
+    assert.equal(readAgain(read, 'jim/awesome-templates'), true);
+    assert.equal(readAgain(read, 'jim/other'), false);
+    assert.equal(readAgain({ status: 'reading', source: 'x/y' }, 'x/y'), false);
+    assert.equal(readAgain({ status: 'failed', source: 'x/y', failure: 'timeout', message: '' }, 'x/y'), true);
+  });
+
+  it('the marketplace as read: title, Third-party, who it says it is by, branch and commit, entries in the page’s language', () => {
+    const card = previewView(preview(), 'zh-CN');
+    assert.deepEqual(
+      [card.title, card.official, card.publisher, card.place, card.github, card.ref, card.at, card.description],
+      ['Awesome Templates', false, 'Jim', 'jim/awesome-templates', true, 'main', '3f9c2a1', 'Weekly reports and OKR boards.'],
+    );
+    assert.deepEqual(
+      card.entries.map((e) => [e.key, e.name, e.base, e.network]),
+      [
+        ['weekly@awesome', '周报', ['docs'], []],
+        ['okr@awesome', 'OKR board', ['data'], ['api.github.com']],
+      ],
+      'each site once, by its host',
+    );
+    assert.equal(card.more, 0);
+    assert.deepEqual([previewView(preview(), 'en', 1).entries.length, previewView(preview(), 'en', 1).more], [1, 1]);
+    const plain = previewView(preview({}, { title: null, owner: null, description: null, source: { source: 'directory', path: '/srv/kits' }, sourceText: '/srv/kits', at: null }), 'en');
+    assert.deepEqual([plain.title, plain.publisher, plain.place, plain.github, plain.ref, plain.at, plain.description], ['awesome', null, '/srv/kits', false, null, null, null]);
+    assert.deepEqual(installKeyOf(preview(), ' awesome-jim '), { slug: 'weekly', name: 'awesome-jim' });
+    assert.deepEqual(installKeyOf(preview({ entries: [] }), 'awesome'), { slug: null, name: 'awesome' });
+  });
+
+  it('the name: its own, or the free one the daemon suggests when its own is taken; checked as it is typed', () => {
+    const own = preview();
+    assert.equal(initialName(own), 'awesome');
+    assert.equal(nameProblemOf('awesome', own, listed), null);
+    assert.deepEqual(nameProblemOf('', own, listed), { kind: 'empty' });
+    assert.deepEqual(nameProblemOf('Awesome!', own, listed), { kind: 'invalid' });
+    assert.deepEqual(nameProblemOf('x'.repeat(41), own, listed), { kind: 'invalid' });
+    assert.deepEqual(nameProblemOf('team', own, listed), { kind: 'taken', name: 'team', by: '/srv/team', suggestion: 'team-jim' }, 'another marketplace has it: which, and a free name by the owner');
+    assert.deepEqual(nameProblemOf('open-artifacts', own, listed), { kind: 'taken', name: 'open-artifacts', by: 'openartifactsai/open-artifacts-templates#main', suggestion: 'open-artifacts-jim' }, 'never the official name');
+    const official = preview({ name: 'open-artifacts' }, { name: 'open-artifacts', official: true, source: { source: 'github', repo: 'openartifactsai/open-artifacts-templates', ref: 'main' }, sourceText: 'openartifactsai/open-artifacts-templates#main' });
+    assert.equal(nameProblemOf('open-artifacts', official, []), null, 'the official one itself, when it is not here');
+
+    const taken = preview({ nameTaken: { by: 'lee/awesome', suggestion: 'awesome-jim' } });
+    assert.equal(initialName(taken), 'awesome-jim', 'filled in with the suggestion');
+    assert.equal(nameProblemOf('awesome-jim', taken, listed), null, 'a free name adds');
+    assert.deepEqual(nameProblemOf('awesome', taken, listed), { kind: 'taken', name: 'awesome', by: 'lee/awesome', suggestion: 'awesome-jim' });
+    assert.deepEqual(nameProblemOf('awesome', taken, [...listed, { name: 'awesome', sourceText: 'lee/awesome' }])?.kind, 'taken');
+    assert.equal(nameProblemOf('awesome', own, [{ name: 'awesome', sourceText: 'jim/awesome-templates#main' }]), null, 'its own name, by itself');
+    assert.equal(initialName(preview({ added: 'awesome', nameTaken: { by: 'x', suggestion: 'awesome-2' } })), 'awesome');
+
+    const refused = new Map([['awesome', '']]);
+    assert.deepEqual(nameProblemOf('awesome', own, listed, refused), { kind: 'taken', name: 'awesome', by: '', suggestion: 'awesome-jim' }, 'refused by the daemon since');
+    assert.deepEqual(nameProblemOf('awesome-jim', own, [...listed, { name: 'awesome-jim', sourceText: 'a/b' }], refused), { kind: 'taken', name: 'awesome-jim', by: 'a/b', suggestion: 'awesome-jim-2' });
+  });
+
+  it('why it could not be read, in the page’s words, with what to try', () => {
+    const nothing = failureView('no_index', 'https://github.com/jim/awesome-templates', 'No marketplace.json at jim/awesome-templates.');
+    assert.deepEqual([nothing.key, nothing.vars, nothing.tone, nothing.badAddress, nothing.state], ['market.noIndexRepo', { example: 'jim/awesome-templates/templates' }, 'danger', true, 'no_index']);
+    assert.deepEqual([failureView('no_index', 'jim/awesome-templates/kits#dev', '').key, failureView('no_index', 'jim/awesome-templates/kits#dev', '').vars], ['market.noIndexFolder', { folder: 'jim/awesome-templates/kits' }]);
+    assert.deepEqual(failureView('no_index', '/srv/kits', '').vars, { folder: '/srv/kits' });
+    assert.equal(failureView('no_index', 'https://example.com/m/marketplace.json', '').key, 'market.noIndexUrl');
+    assert.deepEqual([failureView('no_source', 'acme/internal-kit', '').key, failureView('no_source', 'acme/internal-kit#v2', '').vars], ['market.noSourceRepo', { repo: 'acme/internal-kit#v2' }]);
+    assert.equal(failureView('no_source', '/nowhere', '').key, 'market.noSourceFolder');
+    const granted = failureView('not_granted', 'jim/awesome-templates', 'This computer’s settings allow only the marketplaces in allowedMarketplaces (team): jim/awesome-templates is not one.');
+    assert.deepEqual([granted.key, granted.tone, granted.badAddress], ['market.notGranted', 'neutral', false], 'nothing wrong with the address');
+    assert.match(granted.detail!, /allowedMarketplaces \(team\)/, 'the daemon’s words say what is allowed');
+    assert.deepEqual([failureView('unreachable', 'jim/x', 'socket').vars, failureView('timeout', 'https://example.com/marketplace.json', '').vars], [{ where: 'GitHub' }, { where: 'example.com' }]);
+    assert.equal(failureView('invalid', 'jim/x', '').key, 'market.invalid');
+    assert.deepEqual([failureView('bad_source', 'not an address', '').key, failureView('bad_source', 'x', '').badAddress], ['market.badSource', true]);
+    assert.equal(failureView('error', 'jim/x', 'boom').key, 'market.failed');
+    assert.equal(failureView('error', 'jim/x', `a${'\u0007'.repeat(3)}${'b'.repeat(2000)}`).detail!.length <= 1000, true, 'the daemon’s words cut, as text');
+    assert.deepEqual(sourceWhere('https://github.com/jim/awesome-templates/tree/main/templates'), { kind: 'github', repo: 'jim/awesome-templates', path: 'templates', ref: 'main' });
+    assert.equal(sourceWhere(''), null);
   });
 });
 

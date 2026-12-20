@@ -425,7 +425,9 @@ open-artifacts types install memo@my-kits                     # one entry: the s
 
 Adding a marketplace installs nothing and trusts nothing: each install still shows what the package is and asks. It is
 named by its index's `name`, or `--as`; a name another marketplace has is refused until you give `--as`, and
-`open-artifacts` is the official one's alone. Adding, removing and reading a marketplace again are yours to do:
+`open-artifacts` is the official one's alone. Adding one that is added already reads it again: the same source, or the
+same GitHub repository and folder given without a branch (`openartifactsai/open-artifacts-templates` is the official
+one, added at `#main`). Adding, removing and reading a marketplace again are yours to do:
 refused inside an agent's session and from other web pages. Searching and reading what was read are not; when no
 installed type fits a request, an agent's quickstart may name entries that would (`available`, from what was read
 last, never the network) and is told to ask you to install one.
@@ -461,9 +463,12 @@ The home page (the daemon's page in a browser, the home tab of Open Artifacts De
 Harness) has a **Templates** tab between **Artifacts** and **Settings** (`/#templates` in a browser). It shows what the
 marketplaces and the sites you are connected to offer, with the types you have installed:
 
-- **At the top**: a search (names, summaries, tags, ids); a tab for each source: **All**, **Installed**, each
-  marketplace and each connected site; and the categories present (writing, social media, presentations, video,
-  design, data, learning, teams, engineering, professional, personal, other).
+- **At the top**: a search (names, summaries, tags, ids) with **+ Add marketplace** at its right; a chip for each
+  source with how many it shows: **All**, **Official** (the official marketplace, by that word, not its name),
+  **Installed**, each other marketplace (by its title) and each connected site. A chip counts what matches the search
+  in every category, and choosing one goes back to all its categories, so it shows what it counts. Under the chips, the
+  categories present (writing, social media, presentations, video, design, data, learning, teams, engineering,
+  professional, personal, other).
 - **A card**: its first picture, its name (only the official marketplace's entries are marked **Official**) and two
   lines in the page's language when its publisher wrote them (otherwise its own words); under them the built-in type a
   template is based on (**Based on Slides**) or **Own page** for a type with a page of its own, where a third party's
@@ -479,12 +484,15 @@ marketplaces and the sites you are connected to offer, with the types you have i
   (capabilities, sites, its base, the lines of `SKILL.md`); nothing is updated until you confirm it there. **Use this
   id** installs one whose id another type has here under an id you give. While it is not installed, a note says when
   it would be, with its number of files and their size when its marketplace lists them.
-- **Under the cards**: the marketplaces with **Refresh** (read it again) and **Remove** (the types installed from it
-  stay), **Add marketplace…** (`owner/repo`, an address or a folder; its notes and errors are shown) and **Make your
-  own template**.
+- **Under the cards**, **Marketplaces**: a row for each, with its title, **Official** or **Third-party**, where it is,
+  how many templates it lists and when it was read (or why it could not be read), **Refresh** (read it again) and,
+  except for the official one, **Remove** (the types installed from it stay; the official one can still be removed
+  with `open-artifacts marketplace remove open-artifacts`, or left out by `allowedMarketplaces`). Then **+ Add a
+  marketplace by its repository address**, **Make your own template**, and a line for the connected sites when there
+  are none.
 
-Each source is read on its own: a marketplace or site that cannot be read, or is too slow, says so in its own tab with
-**Retry**, and the others still show. The pictures come through this computer's Open Artifacts, never from the page
+Each source is read on its own: a marketplace or site that cannot be read, or is too slow, is marked on its chip and
+says why where its cards would be, with **Retry**, and the others still show. The pictures come through this computer's Open Artifacts, never from the page
 straight from the marketplace. Publishers' names, summaries and descriptions are shown as plain text.
 
 **Use** on a card:
@@ -503,6 +511,30 @@ straight from the marketplace. Publishers' names, summaries and descriptions are
   size (and whether they match the checksum its marketplace lists), and its `SKILL.md` in full. **Install only**
   installs it; **Install and use** installs it and then starts as above. Nothing is installed until you choose one.
 - **Its id taken here by another type**: its details open, where it installs under another id.
+
+**Add a marketplace** takes two steps. In **Add a template marketplace**, write its **Repository address**
+(`https://github.com/owner/repo`, `owner/repo`, a folder and branch of it such as `owner/repo/templates#main`, the
+https address of a `marketplace.json`, or a folder on this computer) and choose **Read**. This computer's Open
+Artifacts reads it (public repositories only, without your GitHub account) and adds nothing yet. It shows the
+marketplace as read: its name and **Third-party**, who it says it is by, its repository, the branch and the commit it
+was read at, its description, its templates (each one's name, what it is based on, the sites it reaches), the name it
+gets on this computer (**Name on this computer**, which you can change; you install one as `<template>@<name>`) and that
+Open Artifacts has not reviewed what its publisher wrote. **Add marketplace** then adds it: the dialog closes and
+Templates shows its chip with its templates. Editing the address puts away what was read until you read it again.
+After 8 seconds a slow read says so, with **Stop reading**. When it cannot be added, the dialog says why and **Add
+marketplace** stays off:
+
+- **No marketplace.json** at the top of the repository: add the folder that holds it to the address (the dialog gives
+  `owner/repo/templates` as an example).
+- **The repository is not there, or is not public**: only public repositories can be added. A private template can be
+  downloaded as a `.oatype` file and installed in **Settings → Types**.
+- **This computer's settings allow only certain marketplaces** (`allowedMarketplaces`): whoever manages the computer can
+  add it; the dialog shows the list allowed.
+- **Added already**: under which name and how many templates it has, with **Show it**.
+- **The name is taken** by another marketplace here: which one has it, and a free name to use (filled in when the
+  marketplace's own name is taken).
+- GitHub or the address cannot be reached, takes too long, or what is there is not a marketplace: said plainly, with
+  what Open Artifacts was told.
 
 Installs, updates and marketplaces stay yours: these are the page's buttons, and an agent cannot press them.
 
@@ -630,14 +662,15 @@ the install shows), its `SKILL.md` as plain text, the command that installs it, 
   `types update` reads it from there. A site that asks you to sign in says so and names the `remote add` command; a
   type the site does not have, or does not share with you, is one answer ("no such type, or it is not shared with
   you"). As any installed type, it runs with the limits above.
-- **The types on your sites, at home.** The local home page's [Templates](#templates-on-the-home-page) has a tab for
+- **The types on your sites, at home.** The local home page's [Templates](#templates-on-the-home-page) has a chip for
   each site this computer is connected to (`open-artifacts remote add`), read each time Templates opens: the types that
   site lists for you, each with who published it, its version and a link to its page there, and how it stands here.
   **Install** opens the same install question on its page address (nothing is installed until you confirm it there);
   **Update to <version>** is shown when your installed copy of it differs; **Use this id** installs it under another
   id when a different type already has its id here; **Installed** and **Published from this computer** need nothing.
   Each site answers on its own: one that cannot be reached, is too slow, is signed out or does not support types yet
-  says so in its own tab with **Retry**, and the others still show. Delisted types are not listed. With no site
+  is marked on its chip and says why where its types would be, with **Retry**, and the others still show. Delisted
+  types are not listed. With no site
   connected, Templates says where to connect one (**Add a site** in Settings → Sharing). **Settings → Types** links to Templates for
   them.
 - **Agents on the site.** An agent connected to the site's MCP sees the published types it may list beside the

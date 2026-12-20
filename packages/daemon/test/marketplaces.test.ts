@@ -12,7 +12,7 @@ import { readDaemon } from '../src/client.ts';
 import { BOOT_PLACEHOLDER, startDaemon, type Daemon } from '../src/daemon.ts';
 import { checkTypePackage } from '@openartifactsai/server-sdk/type-package';
 import { marketplaceBuild } from '../src/marketplace-build.ts';
-import { fetchLimited, lockEntryOf, Marketplaces } from '../src/marketplaces.ts';
+import { fetchLimited, lockEntryOf, Marketplaces, sameMarketplace } from '../src/marketplaces.ts';
 import { files } from '../src/paths.ts';
 import { loadSettings } from '../src/settings.ts';
 import { starterFiles } from '../src/type-authoring.ts';
@@ -742,6 +742,23 @@ describe('marketplaces.add { preview: true }: read now, nothing written', () => 
     assert.deepEqual(r.body.entries.map((e: any) => e.key).sort(), ['translate@baoyu', 'zebra@baoyu']);
     assert.equal(settingsText(), before);
     assert.equal(readFileSync(join(cacheOf('baoyu'), 'read.json'), 'utf8'), kept, 'what was kept is not read again into it');
+    // The same repository and folder as the browser shows them, without the branch it was added at: added already.
+    for (const source of ['github.com/jim/templates/gallery', 'https://github.com/jim/templates/gallery/']) {
+      const same = await post(R.marketplacesAdd, { source, preview: true });
+      assert.equal(same.status, 200, JSON.stringify(same.body));
+      assert.deepEqual([same.body.name, same.body.added], ['baoyu', 'baoyu'], source);
+    }
+    assert.equal(settingsText(), before);
+  });
+
+  test('which source is a marketplace added already: the same text, or the same GitHub folder given without a ref', () => {
+    const added = { source: 'github', repo: 'jim/templates', path: 'gallery', ref: 'main' } as const;
+    assert.equal(sameMarketplace(added, { source: 'github', repo: 'jim/templates', path: 'gallery', ref: 'main' }), true);
+    assert.equal(sameMarketplace(added, { source: 'github', repo: 'Jim/Templates', path: 'gallery' }), true);
+    assert.equal(sameMarketplace(added, { source: 'github', repo: 'jim/templates', path: 'gallery', ref: 'dev' }), false, 'another branch');
+    assert.equal(sameMarketplace(added, { source: 'github', repo: 'jim/templates' }), false, 'another folder');
+    assert.equal(sameMarketplace({ source: 'url', url: 'https://example.com/m.json' }, { source: 'url', url: 'https://example.com/m.json' }), true);
+    assert.equal(sameMarketplace({ source: 'directory', path: '/a' }, { source: 'directory', path: '/b' }), false);
   });
 
   test('a name another marketplace has: which source has it, and a free name to suggest; as names it otherwise', async () => {

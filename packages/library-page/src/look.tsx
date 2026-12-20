@@ -185,6 +185,10 @@ export const ICON = {
   download: 'M8 2.5v7.5M5 7.25l3 3 3-3M3 13.25h10',
   key: <><circle cx="5.25" cy="10.75" r="2.75" /><path d="m7.2 8.8 6.05-6.05M10.75 5.25l1.75 1.75M12.25 3.75 14 5.5" /></>,
   external: 'M9.5 2.5h4v4M13.5 2.5l-6 6M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3',
+  // Templates' marketplaces: a shop front, a lock (this computer's settings), a warning.
+  store: 'M2.75 6 3.75 2.75h8.5l1 3.25M2.75 6v7.25h10.5V6M2.75 6h10.5M6.25 13.25v-3.5h3.5v3.5',
+  lock: <><rect x="3.5" y="7.25" width="9" height="6.25" rx="1" /><path d="M5.5 7.25V5.25a2.5 2.5 0 0 1 5 0v2" /></>,
+  warning: <><path d="M8 2.25 14.25 13.25H1.75L8 2.25Z" /><path d="M8 6.75v3M8 11.5h.01" /></>,
 };
 
 /** The card's picture of its type, with the artifact's title in it, until it has a thumbnail (or where none can be taken). */

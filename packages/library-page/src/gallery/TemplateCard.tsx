@@ -13,6 +13,12 @@ import { Icon, ICON, isKnownType, TypeIcon, typeStyle } from '../look.tsx';
 import { GalleryImage } from './GalleryImage.tsx';
 import type { GalleryCard, TemplateCardView } from './logic.ts';
 
+/** How many templates, in the page's words ("1 template", "3 templates"). */
+export const templatesText = (t: Translate, count: number): string => (count === 1 ? t('gallery.templatesOne') : t('gallery.templatesMany', { count: String(count) }));
+
+/** How many files, in the page's words ("1 file", "12 files"). */
+export const filesText = (t: Translate, count: number): string => (count === 1 ? t('template.filesOne') : t('template.filesMany', { count: String(count) }));
+
 /** A built-in type's name in the page's words. */
 export const builtinName = (t: Translate, id: string): string => {
   const key = `type.${id}`;

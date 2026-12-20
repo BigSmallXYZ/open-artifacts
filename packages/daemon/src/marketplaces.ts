@@ -43,6 +43,7 @@ import {
   TYPE_PACKAGE_LIMITS,
   adoptLegacyManifest,
   entryKey,
+  freeMarketplaceName,
   galleryOf,
   inputsOf,
   isLoopbackHostName,
@@ -875,6 +876,18 @@ export function marketplaceAllowed(settings: Pick<OpenArtifactsSettings, 'allowe
   return list.some((item) => typeof item === 'string' && (item.trim() === text || item.trim() === bare));
 }
 
+/**
+ * Whether `given` is the marketplace added as `added`: the same source, or, for GitHub, the same repository (whatever
+ * its letters' case) and folder given without a branch or tag, as a repository's address is copied from the browser
+ * (the official one is added at `#main`).
+ */
+export function sameMarketplace(added: MarketplaceSource, given: MarketplaceSource): boolean {
+  if (marketplaceSourceText(added) === marketplaceSourceText(given)) return true;
+  if (added.source !== 'github' || given.source !== 'github') return false;
+  const ref = (s: { ref?: string }) => s.ref ?? '';
+  return added.repo.toLowerCase() === given.repo.toLowerCase() && (added.path ?? '') === (given.path ?? '') && (!given.ref || ref(added) === ref(given));
+}
+
 /** The official marketplace: its name and its repository's folder ({@link OFFICIAL_MARKETPLACE}), whatever the ref. */
 export function isOfficial(name: string, source: MarketplaceSource): boolean {
   const official = OFFICIAL_MARKETPLACE.source as Extract<MarketplaceSource, { source: 'github' }>;
@@ -898,16 +911,9 @@ function nameHolder(name: string, source: MarketplaceSource, configured: Readonl
   return taken ? { by: marketplaceSourceText(taken.setting.source), official: false } : null;
 }
 
-/**
- * A name to suggest when `name` is taken: `<name>-<owner>` for a GitHub source (its owner as a name may write it), else
- * `<name>-2`, `-3`… cut to fit; never one added here or the official one.
- */
+/** A name to suggest when `name` is taken ({@link freeMarketplaceName}): never one added here or the official one. */
 export function freeName(name: string, source: MarketplaceSource, configured: ReadonlyArray<{ name: string }>): string {
-  const used = new Set([...configured.map((m) => m.name), OFFICIAL_MARKETPLACE.name]);
-  const fit = (base: string, suffix: string): string => `${base.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
-  const owner = source.source === 'github' ? source.repo.split('/')[0]!.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20) : '';
-  const tries = [...(owner && owner !== name && !name.endsWith(`-${owner}`) ? [fit(name, `-${owner}`)] : []), ...Array.from({ length: 98 }, (_, i) => fit(name, `-${i + 2}`))];
-  return tries.find((n) => MARKETPLACE_NAME.test(n) && !used.has(n)) ?? fit(name, `-${Date.now().toString(36)}`);
+  return freeMarketplaceName(name, source, configured.map((m) => m.name));
 }
 
 // ---- quickstart ------------------------------------------------------------------------------------------------------
@@ -1161,7 +1167,7 @@ export class Marketplaces {
       });
     }
     const configured = configuredMarketplaces(settings);
-    const same = configured.find((m) => marketplaceSourceText(m.setting.source) === marketplaceSourceText(source));
+    const same = configured.find((m) => sameMarketplace(m.setting.source, source));
     return { source, settings, configured, same };
   }
 

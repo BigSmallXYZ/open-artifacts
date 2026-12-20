@@ -1314,8 +1314,8 @@ when its controller is released, another replaces it or the page reloads.
   the source's form, `allowedMarketplaces`), `fetchMarketplace` and `entriesOf`, and answers `MarketplaceAddPreview`
   (`name`; `marketplace`, a `MarketplaceView` of this read; `entries` as `GalleryEntry` with `preview: []`, `icon:
   null`; `added`, the name a source of the same `marketplaceSourceText` has; `nameTaken {by, suggestion}`, from
-  `nameHolder` (another source's name, or the official name for any other source) and `freeName` (`<name>-<owner>` for
-  GitHub, else `<name>-2`…); `notes`) without writing settings, `read.json`, `state.json` or pictures, and without an
+  `nameHolder` (another source's name, or the official name for any other source) and `freeName` (the protocol's
+  `freeMarketplaceName`, which the page uses too: `<name>-<owner>` for GitHub, else `<name>-2`…); `notes`) without writing settings, `read.json`, `state.json` or pictures, and without an
   `audit:` line; it is refused with `X-Open-Artifacts-Agent` like an add. A `not_found` from reading a source carries
   `reason` (`MarketplaceErrorReason`, set by `missing()`): `no_index` (no `marketplace.json` at the folder, repository
   path or address; GitHub's 409 for an empty repository) or `no_source` (GitHub's 404 for the repository, 422 for its
@@ -1339,15 +1339,17 @@ when its controller is released, another replaces it or the page reloads.
   build` runs in the CLI process (`checkType --for-share` per folder entry, deterministic JSON, `--check` exits 1).
   The library page's Templates view (`packages/library-page/src/gallery/`, the `gallery` prop of `ArtifactsPage`: the
   daemon's page, Desktop and DSH, not a site's home page) reads `marketplaces`, then `marketplaces.entries` once per
-  marketplace on its own (a failure stays in that marketplace's tab, with Retry; one still reading after 8 s says it is
-  slow, until the daemon's own time limit answers), and
-  `types.sites` for the connected sites' tabs; `gallery/logic.ts` caps and flattens every publisher string (no HTML)
+  marketplace on its own (a failure marks that marketplace's chip and stays where its cards would be, with Retry; one
+  still reading after 8 s says it is slow, until the daemon's own time limit answers), and
+  `types.sites` for the connected sites' chips (`sourceChips`: each source's count for the search, every category); `gallery/logic.ts` caps and flattens every publisher string (no HTML)
   and picks the page language's words with `i18nFor`. `galleryEntryOf` keeps an entry's `inputs` and `templates` as
   the protocol reads a manifest's (`inputsOf`, `startPromptsOf`, `TEMPLATE_LIMITS`), their `i18n` words
   (`templateI18nOf`) and `files` (`filesOf`: a count of at least one, never 0); a `GalleryCard` carries `inputs`,
   `templates` and `files` (a local type's own inputs, none for a site's type); `entryTile` makes an entry the tile
   `startFormView` reads, for the form before an install. `addPreviewOf` reads the add preview (its entries only of
-  the name it gives, without pictures). Details read `types.preview {entry|url}` for the SKILL.md; Install
+  the name it gives, without pictures); `gallery/AddMarketplace.tsx` (parts in `gallery/add-market.ts`) shows it, or
+  the failure, for the address read, checks the name as it is typed (`nameProblemOf`) and then adds `{source, as}`
+  (a `conflict` shown as a taken name); the official marketplace's row has no Remove. Details read `types.preview {entry|url}` for the SKILL.md; Install
   and Update go through `types.preview`/`types.update {id}` then `types.install {sha256}`/`types.update {id, sha256}`,
   confirmed in the page's dialog (`Preview` and `Changes` of `settings/TypeDialogs.tsx`). Pictures come from
   `marketplaces.image`: an `<img>` address when the host gives `SettingsApi.imageUrl` (the daemon's same-origin page),
@@ -1530,7 +1532,7 @@ when its controller is released, another replaces it or the page reloads.
   `published-here` (a non-installed local with that uid), `installed` (an install with that uid and the listed
   sha256), `update` (an install with that uid, other bytes), `clash` (a different uid holds the id), else `new`. Agents
   may read it as they may `types.preview` (`typesRefusal`: origin and cross-site checks); the answer always carries
-  `THIRD_PARTY_NOTICE`. The library page's Templates (`packages/library-page/src/gallery/`, a tab per site) reads it
+  `THIRD_PARTY_NOTICE`. The library page's Templates (`packages/library-page/src/gallery/`, a chip per site) reads it
   when the view opens and installs through the same confirmation (`settings/TypeDialogs.tsx`: `types.preview {url}`,
   then `types.install`); Settings → Types links there (`SiteTypes.tsx`, its logic in
   `settings/logic/connected-site-types.ts`, lists them only where the host has no Templates).

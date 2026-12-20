@@ -566,6 +566,46 @@ export function filterCards(cards: readonly GalleryCard[], o: { tab: GalleryTab;
   return cards.filter((card) => inTab(card, o.tab) && (!o.category || card.category === o.category) && matchesQuery(card, o.query, o.categoryName));
 }
 
+/**
+ * One of Templates' source chips: the cards it shows (a {@link GalleryTab}), what it is, and how many cards that is.
+ * `label` is a marketplace's title (else its name) or a site's name; '' for All, the official marketplace and
+ * Installed, which the page names in its own words (the official one is **Official**, not its title).
+ */
+export interface SourceChip {
+  id: GalleryTab;
+  kind: 'all' | 'official' | 'installed' | 'market' | 'site';
+  label: string;
+  /** The cards it shows for the search, in every category: what clicking it shows (it starts at All categories). */
+  count: number;
+}
+
+/**
+ * The source chips, in their order: All, the official marketplace (when it is here), Installed, then each other
+ * marketplace in the daemon's order and each connected site. Each counts its cards for `query`; the category does not
+ * count, since a chip starts at All categories (each source has its own).
+ */
+export function sourceChips(
+  cards: readonly GalleryCard[],
+  o: {
+    markets: ReadonlyArray<Pick<MarketplaceView, 'name' | 'title' | 'official'>>;
+    sites: ReadonlyArray<Pick<TypesSite, 'remote'>>;
+    query: string;
+    categoryName?: (id: string) => string;
+  },
+): SourceChip[] {
+  const count = (tab: GalleryTab): number => filterCards(cards, { tab, query: o.query, category: '', ...(o.categoryName ? { categoryName: o.categoryName } : {}) }).length;
+  const official = o.markets.find((m) => m.official);
+  const chips: SourceChip[] = [{ id: 'all', kind: 'all', label: '', count: count('all') }];
+  if (official) chips.push({ id: `market:${official.name}`, kind: 'official', label: '', count: count(`market:${official.name}`) });
+  chips.push({ id: 'installed', kind: 'installed', label: '', count: count('installed') });
+  for (const m of o.markets) {
+    if (m === official) continue;
+    chips.push({ id: `market:${m.name}`, kind: 'market', label: plainText(m.title, GALLERY_TEXT_LIMITS.title) || m.name, count: count(`market:${m.name}`) });
+  }
+  for (const s of o.sites) chips.push({ id: `site:${s.remote}`, kind: 'site', label: plainText(s.remote, GALLERY_TEXT_LIMITS.title), count: count(`site:${s.remote}`) });
+  return chips;
+}
+
 /** The categories some of `cards` are in, in the gallery's order (`other` last). */
 export function categoriesOf(cards: readonly GalleryCard[]): string[] {
   const present = new Set(cards.map((c) => c.category));

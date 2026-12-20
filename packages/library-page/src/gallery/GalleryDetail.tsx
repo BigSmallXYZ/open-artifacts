@@ -23,7 +23,7 @@ import { fileSizeText } from '../start-form.ts';
 import { usePage } from '../store.ts';
 import { GalleryImage } from './GalleryImage.tsx';
 import { askedOf, cardOffer, cardStartView, previewBody, templateFlow, type GalleryCard } from './logic.ts';
-import { basedOnText, CardArt, OfficialMark, standingText } from './TemplateCard.tsx';
+import { basedOnText, CardArt, filesText, OfficialMark, standingText } from './TemplateCard.tsx';
 import { installCard, TemplateConfirm } from './TemplateUse.tsx';
 import type { MarketState } from './useGallery.ts';
 
@@ -473,7 +473,7 @@ export function GalleryDetail({
             {!installed && offer === 'install' && (
               <p className="oa-gdetail-note" data-testid="template-detail-files">
                 {t(official ? 'template.notInstalledStart' : 'template.notInstalledConfirm', {
-                  files: files && files.count > 0 ? t('template.filesPart', { count: String(files.count), size: fileSizeText(files.bytes) }) : '',
+                  files: files && files.count > 0 ? t('template.filesPart', { files: filesText(t, files.count), size: fileSizeText(files.bytes) }) : '',
                 })}
               </p>
             )}

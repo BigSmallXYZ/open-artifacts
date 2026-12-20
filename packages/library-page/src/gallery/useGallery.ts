@@ -10,6 +10,21 @@ import { errorText, useRead, useSettings, type Read } from '../settings/shared.t
 import { useSites } from '../settings/SiteTypes.tsx';
 import { entriesAnswerOf, marketplacesOf } from './logic.ts';
 
+/** A source still reading after this long says it is slow (its own read still runs to the daemon's limit). */
+export const SLOW_MS = 8000;
+
+/** Whether `loading` has gone on for longer than {@link SLOW_MS}. */
+export function useSlow(loading: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!loading) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [loading]);
+  return slow;
+}
+
 /** One marketplace's entries as last read, or being read. */
 export interface MarketState {
   view: MarketplaceView;

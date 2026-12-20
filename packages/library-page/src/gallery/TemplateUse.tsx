@@ -28,13 +28,13 @@ import { errorText, useSettings } from '../settings/shared.tsx';
 import { fileSizeText, startFormView } from '../start-form.ts';
 import { usePage } from '../store.ts';
 import { confirmFacts, entryTile, previewBody, type ConfirmFacts, type GalleryCard } from './logic.ts';
-import { basedOnText, builtinName, CardArt } from './TemplateCard.tsx';
+import { basedOnText, builtinName, CardArt, filesText } from './TemplateCard.tsx';
 
 /** A stand-in for a value in a sentence of the page's words, where a node (bold text, a button) goes in its place. */
-const hole = (i: number): string => `\u0001${i}\u0001`;
+export const hole = (i: number): string => `\u0001${i}\u0001`;
 
 /** A sentence of the page's words with nodes in it: `text` names them with {@link hole}. */
-function Rich({ text, nodes }: { text: string; nodes: ReactNode[] }) {
+export function Rich({ text, nodes }: { text: string; nodes: ReactNode[] }) {
   return (
     <>
       {text.split(/\u0001(\d+)\u0001/).map((part, i) => (i % 2 ? <Fragment key={i}>{nodes[Number(part)]}</Fragment> : part))}
@@ -290,7 +290,7 @@ export function TemplateConfirm({ card, marketTitle, initial, canUse, onCancel, 
             <dd data-testid="template-confirm-capabilities">{facts.capabilities.length ? facts.capabilities.join(', ') : t('template.none')}</dd>
             <dt>{t('template.files')}</dt>
             <dd data-testid="template-confirm-files" className="oa-gconfirm-files">
-              <span>{t('template.filesCount', { count: String(facts.files.count), size: fileSizeText(facts.files.bytes) })}</span>
+              <span>{t('template.filesCount', { files: filesText(t, facts.files.count), size: fileSizeText(facts.files.bytes) })}</span>
               {facts.verified === true && (
                 <span className="oa-gconfirm-verified" data-testid="template-confirm-verified">
                   <Icon d={ICON.tick} size={12} />
