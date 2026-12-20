@@ -42,6 +42,7 @@
  *
  * - `template.ts`: templates (types with a `base`), start inputs and prompts, the gallery fields.
  * - `marketplace.ts`: marketplaces (`marketplace.json`, its lock), and what the gallery is answered.
+ * - `start-files.ts`: the files a person adds on a start form, kept in the new artifact's `sources/`.
  *
  * Everything here is platform neutral: no Node or DOM APIs.
  */
@@ -82,6 +83,7 @@ export * from './declaration.ts';
 export * from './type-authoring.ts';
 export * from './type-package.ts';
 export * from './template.ts';
+export * from './start-files.ts';
 export * from './marketplace.ts';
 export * from './stream.ts';
 export * from './pending.ts';

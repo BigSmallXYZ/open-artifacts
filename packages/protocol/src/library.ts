@@ -563,8 +563,17 @@ export interface CreateArtifactRequest {
    * and the values filled in. The daemon renders the first request to the agent from them (`startRequestText`: the
    * publisher's words apart from the person's values) and answers it as `prompt`. Values that do not fit the inputs are
    * refused (`invalid_argument`, nothing made).
+   *
+   * `files`: the names of the files the person added on the form, which the host writes next with
+   * {@link LIBRARY_ROUTES.source}. The request names them in the artifact's `sources/` as the answer's `files` gives
+   * them (`startFileNames`: cleaned, a repeated one numbered); the host writes each under that name.
+   *
+   * The request waits for the first session that takes the artifact, as a request sent from its page would (the
+   * artifact has no owner yet): an app's new session started from its page has it as its first words
+   * (`artifacts.start`), and a session handed the artifact or adopting it gets it as a message. Its page shows it
+   * ({@link ShellBoot.startRequest}) while it waits.
    */
-  start?: { prompt?: string; values?: StartValues };
+  start?: { prompt?: string; values?: StartValues; files?: string[] };
   /**
    * Start it blank: once made, its page is opened so its type server writes the type's starting files, and the answer
    * comes back not empty (owned by nobody, as without it). A type with marker files (`detect`) whose server writes none
@@ -935,6 +944,14 @@ export const LIBRARY_ROUTES = {
    * inside an agent's session. See `ask-attachments.ts`.
    */
   attach: 'artifacts.attach',
+  /**
+   * `POST ?id=&name=`, the bytes of a file the person added on the type's start form (`Content-Type:
+   * application/octet-stream`): written to the artifact's `sources/<name>` (`start-files.ts`; `name` as
+   * `artifacts.create` answered it in `files`), answered as `StartFileResult`. A file already there is replaced. From
+   * this daemon's own pages only (or the CLI's token), never from inside an agent's session: an agent writes its files
+   * itself.
+   */
+  source: 'artifacts.source',
   adopt: 'artifacts.adopt',
   tools: 'tools',
   /**
@@ -1105,8 +1122,17 @@ export interface ShellBoot {
   problem: string | null;
   /** Made but nothing written yet (none of the type's `detect` files exist). */
   empty: boolean;
-  /** For an empty artifact: the prompt that hands it to an agent. */
+  /**
+   * For an empty artifact: the prompt that hands it to an agent. For one with a {@link startRequest} waiting (empty or
+   * not): the prompt that has an agent adopt it, which hands it that request.
+   */
   prompt: string | null;
+  /**
+   * The first request the person made on the type's start form (`artifacts.create`'s `start`), while it waits for a
+   * session to take the artifact (no session owns it yet): the page shows it, with how to hand it to an agent. Absent:
+   * none waits (a daemon older than this field, too).
+   */
+  startRequest?: string;
   owner: { harness: string; key: string | null } | null;
   /** What the Shell calls the agent, e.g. `Agent`. */
   agentName: string;
