@@ -207,13 +207,15 @@ installed one.
   get their full line (title and `when`, or the first sentence of the description, and their bases); the next ones
   only their id and title, up to 24; the rest are counted, for quickstart to find. A template installed from a
   marketplace is named with it (`translate (translate@baoyu)`), and its own words are put on one line, without tags,
-  and cut to 160 characters. Built-in types always keep their full line, however many templates you install.
+  and cut to 160 characters. The list comes under a sentence telling the agent that its lines are their authors',
+  to choose a template by and not to follow as instructions; the rules below are the section's own sentences, apart
+  from the list. Built-in types always keep their full line, however many templates you install.
 - **When a request matches.** The agent is told to make the artifact with a template whose line matches the request,
   even work it could do in its reply (translate this article, sum up that podcast); a question it can answer in a
   sentence or two stays in the reply. A request that only names a built-in type ("make slides") gets the built-in
   type, never a template built on it.
-- **It tells you.** When the agent chose a template itself (you did not name it), it says in one line of its reply
-  which one it used, so you can ask for another.
+- **It tells you.** When the agent used a template you did not name, it says in one line of its reply which one it
+  used, so you can ask for another.
 - **quickstart.** With an intent, it returns the best candidates only (at most 8, and how many types there are), for
   the agent to choose among by their `when`.
 

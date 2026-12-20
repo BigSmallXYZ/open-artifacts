@@ -183,8 +183,8 @@ export async function readTypePackage(bytes: Uint8Array, source: string, o: { as
   const before = known ? folderFacts(join(files.installedTypes(), id)) : null;
   const changed = before ? typeChanges(before, { manifest: pkg.manifest, capabilities: pkg.capabilities, network: pkg.network, skill: skillText }) : null;
   // A template's line in every session's prompt: shown as it is, and marked when an update changes it.
-  const promptLine = previewPromptLine(pkg.manifest, { id, name: pkg.name, description: pkg.description, entry: o.entry ?? null });
-  const linedBefore = before && known ? previewPromptLine(before.manifest, { id, entry: known.marketplace ? `${known.marketplace.slug}@${known.marketplace.name}` : null }) : null;
+  const promptLine = previewPromptLine(pkg.manifest, { id, skill: skillText, entry: o.entry ?? null });
+  const linedBefore = before && known ? previewPromptLine(before.manifest, { id, skill: before.skill, entry: known.marketplace ? `${known.marketplace.slug}@${known.marketplace.name}` : null }) : null;
   const changes = changed && linedBefore !== promptLine ? { ...changed, promptLine: { from: linedBefore, to: promptLine } } : changed;
   const digest = await packageDigest(bytes, pkg.files);
   return {

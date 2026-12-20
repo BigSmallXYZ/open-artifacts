@@ -12,7 +12,7 @@
 
 import { templateBases, templateLine, type ArtifactRecord, type ArtifactTypeManifest, type TypeSummary } from '@openartifactsai/protocol';
 import { installedEntry, typeSourceOf } from './type-packages.ts';
-import type { TypeInfo } from './types.ts';
+import { readFrontmatter, type TypeInfo } from './types.ts';
 
 /** quickstart with an intent lists at most this many types (`types`), the best matches first; `types_total` counts all. */
 export const QUICKSTART_CANDIDATES = 8;
@@ -75,32 +75,39 @@ export function namesBuiltin(t: Pick<TypeInfo, 'scope' | 'id' | 'intents'>, want
   return (!!said && keys.has(said)) || (terms.length > 0 && keys.has(terms.join(' ')));
 }
 
-/** What quickstart's `next` adds when its pick, by intent, is a template: say which one was used. */
+/**
+ * What quickstart's `next` adds when its pick, by intent, is a template: if the person did not name it, say which one
+ * was used. An intent does not mean it was not named ("use the translate template" may come as one), so it asks.
+ */
 export function chosenTemplateNote(t: Pick<TypeInfo, 'id' | 'scope' | 'base'>): string | null {
   if (!t.base.length) return null;
   const name = templateName(t);
-  return `${name} is a template you chose yourself: say in one line of your reply that you used the template ${name}, so the person can ask for another.`;
+  return `${name} is a template: if the person did not name it, say in one line of your reply that you used the template ${name}, so they can ask for another.`;
 }
 
 /**
  * The line the always-on prompt will carry for a template being installed or updated, exactly as the prompt writes it
- * (in full, as for one used lately); null for a type with a page of its own.
+ * (in full, as for one used lately); null for a type with a page of its own. Its title, `when` and description are
+ * taken as the registry takes them (`readTypeFolder`): the manifest's, else its SKILL.md's front matter, else the id.
  */
 export function previewPromptLine(
   manifest: (ArtifactTypeManifest & Record<string, unknown>) | null,
-  o: { id: string; name?: string | null; description?: string | null; entry?: string | null },
+  o: { id: string; skill?: string | null; entry?: string | null },
 ): string | null {
   if (!manifest) return null;
   const base = templateBases(manifest);
   if (!base.length) return null;
-  const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const fm = o.skill ? readFrontmatter(o.skill) : {};
   return templateLine({
     id: o.id,
-    title: text(manifest.title) ?? text(manifest.name) ?? text(o.name) ?? o.id,
-    when: text(manifest.when),
-    description: text(manifest.description) ?? text(o.description),
+    title: str(manifest.title) ?? str(manifest.name) ?? str(fm.name) ?? o.id,
+    when: str(manifest.when),
+    description: String(manifest.description ?? fm.description ?? '').trim(),
     source: 'installed',
     base,
     entry: o.entry ?? null,
   });
 }
+
+/** A manifest's string field as the registry reads it: a string that is not empty, else null. */
+const str = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);

@@ -501,9 +501,10 @@ when its controller is released, another replaces it or the page reloads.
   - **The always-on prompt** (MCP `instructions`, `/api/open-artifacts.tools`' `instructions`): `agentPrompt` in
     `packages/protocol/src/prompt.ts`, given the workspace's enabled, runnable types by `Tools.instructions`
     (`promptTypes`). `<installed_types>` lists the types with a page of their own; built-in ones always in full, the
-    others cut to id and title past `MAX_FULL_TYPES` (12). `<installed_templates>` lists the templates, with the rules
-    for using them (a matching request goes to the template; say which one was chosen; a bare built-in name gets the
-    built-in type): ordered by the newest artifact made with each (`lastUsedByType`, from the records, as the home
+    others cut to id and title past `MAX_FULL_TYPES` (12). `<installed_templates>` starts with the rules for using
+    them, as plain sentences (a matching request goes to the template; unless the person named it, say which one was
+    chosen; a bare built-in name gets the built-in type), then the sentence that the list's lines are their authors',
+    right above the list, whose lines alone start with `- `, and after it the count of those not listed. The list is ordered by the newest artifact made with each (`lastUsedByType`, from the records, as the home
     page's `lastUsed`), `MAX_FULL_TEMPLATES` (8) full lines (`templateLine`; an installed one's author text cut to
     `MAX_INSTALLED_TEMPLATE_TEXT`, 160), then id and title up to `MAX_LISTED_TEMPLATES` (24), the rest counted.
     `AGENT_PROMPT_VERSION` changes with the text. The install preview carries the template's line as
