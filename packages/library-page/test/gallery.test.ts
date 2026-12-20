@@ -284,7 +284,7 @@ describe('gallery: what a card’s button does', () => {
 describe('gallery: the new tiles', () => {
   const tile = (id: string, more: Partial<TypeTile> = {}): TypeTile => ({ id, title: id, description: '', scope: 'user', ...more });
   const tiles = [tile('slides', { scope: 'builtin' }), tile('docs', { scope: 'builtin' }), tile('translate', { scope: 'installed', base: ['docs'] }), tile('deck', { scope: 'installed', base: ['slides'] }), tile('mine'), tile('poll')];
-  const made = (type: string, createdAt: string, template?: string) => ({ type, createdAt, ...(template ? { template: { slug: template, uid: null } } : {}) });
+  const made = (type: string, createdAt: string, template?: string) => ({ type, createdAt, ...(template ? { template: { slug: template, uid: null, name: null, installed: true } } : {}) });
 
   it('built-in types first, then the templates and own types used last, as many as the row holds', () => {
     const artifacts = [made('docs', '2026-12-01T00:00:00Z', 'translate'), made('slides', '2026-12-10T00:00:00Z', 'deck'), made('mine', '2026-12-05T00:00:00Z'), made('docs', '2026-12-11T00:00:00Z')];
@@ -305,7 +305,7 @@ describe('gallery: the new tiles', () => {
 
   it('the artifact list keeps the template an artifact was made with', () => {
     const view = pageView({ id: 'a', type: 'docs', title: 'A', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', template: { slug: 'translate', uid: 'u1' } } as never, 'test');
-    assert.deepEqual(view.template, { slug: 'translate', uid: 'u1' });
+    assert.deepEqual(view.template, { slug: 'translate', uid: 'u1', name: null, installed: false });
     const none = pageView({ id: 'b', type: 'docs', title: 'B', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', template: { slug: 5 } } as never, 'test');
     assert.equal(none.template, undefined);
   });
