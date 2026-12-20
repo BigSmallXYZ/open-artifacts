@@ -78,7 +78,7 @@ export interface StartFormState {
   files: Record<string, File[]>;
 }
 
-/** The form as it opens: the first start prompt and base, each input's default (a choice's first when it must have one). */
+/** The form as it opens: the first start prompt and base (honoring the prompt's own base when listed), each input's default (a choice's first when it must have one). */
 export function initialStartForm(view: StartFormView): StartFormState {
   const values: Record<string, string | boolean> = {};
   for (const field of view.fields) {
@@ -89,7 +89,16 @@ export function initialStartForm(view: StartFormView): StartFormState {
       values[field.id] = given || (field.required ? (options[0] ?? '') : '');
     } else values[field.id] = typeof field.default === 'string' ? field.default : '';
   }
-  return { prompt: view.prompts[0]?.id ?? null, base: view.bases.length > 1 ? view.bases[0]! : null, values, files: {} };
+  const first = view.prompts[0] ?? null;
+  const base = view.bases.length > 1 ? (first?.base && view.bases.includes(first.base) ? first.base : view.bases[0]!) : null;
+  return { prompt: first?.id ?? null, base, values, files: {} };
+}
+
+/** Switches to a start prompt; if that prompt names one of the template's bases, switches `base` to match. */
+export function selectStartPrompt(view: StartFormView, state: StartFormState, promptId: string): StartFormState {
+  const picked = view.prompts.find((p) => p.id === promptId);
+  const base = view.bases.length > 1 && picked?.base && view.bases.includes(picked.base) ? picked.base : state.base;
+  return { ...state, prompt: promptId, base };
 }
 
 /** Why a field keeps the form from being sent: a key of the page's words. */

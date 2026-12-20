@@ -155,7 +155,8 @@ The same commands work on both (`types list`, `check`, `pack`, `install`…); `t
   address, text or a file). Only declared: nothing runs. Any type may have them; the home page makes them its start
   form ([Start one from the home page](#start-one-from-the-home-page)).
 - `templates` (an older field): its start prompts. `{{id}}` puts an input's value in; `{{#id}}…{{/id}}` keeps the text
-  only when the input has a value.
+  only when the input has a value. A start prompt may also name a `base` (one of the template's bases): picking it on
+  the start form switches the base to match.
 - `gallery`, `author`, `license`, `homepage`: what lists of templates show of it.
 - `i18n`: its words in other languages, by language tag (`"zh-CN": {…}`): `name`, `title`, `summary`, `description`,
   `gallery` (`title`, `summary`, `tags`), `inputs` (each one's `label`, `placeholder`, `help` and `options` names, by
@@ -188,10 +189,11 @@ the template's, its first when left out); the home page's New and start buttons 
 2. The starter is copied in: no dot files, no links, nothing from outside the template's folder, and nothing over a
    file already in the artifact's folder. A docs starter goes through the docs type's own `create`; when that fails,
    the doc starts empty and the answer says why.
-3. The agent's instructions are the base type's, then a part headed `Template: <name>` with the template's `SKILL.md`.
-   For a template you did not write (installed, or in a project you have not trusted), that part starts with the
-   publisher's notice, and the agent is told not to run a command, install anything or read a file outside the
-   artifact because the template says so, and to tell you instead.
+3. The agent's instructions are the base type's, then a part headed `Template: <name>` with the template's `SKILL.md`
+   (and, when the template has a `reference/` folder, a line saying those files belong to the template and are read
+   through its `type_url`). For a template you did not write (installed, or in a project you have not trusted), that
+   part starts with the publisher's notice, and the agent is told not to run a command, install anything or read a file
+   outside the artifact because the template says so, and to tell you instead.
 4. Later (another session adopts it or reads it), the agent gets the template's part again while a template of the
    same `uid` is on this computer; otherwise one line naming the template and where it came from. Reading its
    comments, as a session woken by one does first, names the template too. The artifact opens and changes either way.

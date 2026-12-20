@@ -223,7 +223,7 @@ import { ArtifactTitles } from './artifact-titles.ts';
 import { Tools, type ShareAccess } from './tools.ts';
 import { BUILTIN_TYPE_IDS, TypeRegistry, isBuiltinPage, isPageType, isSiteKindType, isTemplateType, siteRefusal, typeLocation, type ListedType, type TypeInfo } from './types.ts';
 import { saveStartFile, stageStartRequest, startFilesOf, startedTakeOverPrompt, takeStartRequest, waitingStartRequest } from './start-request.ts';
-import { startRequestFor, templateViewFields, typeViewTemplateFields } from './templates.ts';
+import { startPromptBaseOf, startRequestFor, templateViewFields, typeViewTemplateFields } from './templates.ts';
 import { PageMetaCache, type PageMeta, type PageThumbnail } from './page-meta.ts';
 import { checkType, newType, setProjectTrusted, setTypeEnabled, typeFromPage, typeFromSaved } from './type-authoring.ts';
 import { newTemplate, templateFromArtifact, templateFromSkill } from './template-authoring.ts';
@@ -4317,6 +4317,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const startType = body.start !== undefined ? this.types.get(typeId, caller.workspace) : null;
         if (body.start !== undefined && !startType) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`);
         const started = startType ? startRequestFor(startType, body.start) : null;
+        const createBase = typeof body.base === 'string' && body.base ? body.base : startType ? startPromptBaseOf(startType, body.start) : undefined;
         const made = await this.tools.call(
           'Artifact',
           {
@@ -4325,7 +4326,7 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
             title: String(body.title ?? '').slice(0, 200),
             ...(folder ? { folder: expandHome(folder) } : {}),
             ...(blank ? { open: 'never' } : {}),
-            ...(typeof body.base === 'string' && body.base ? { base: body.base } : {}),
+            ...(createBase ? { base: createBase } : {}),
           },
           caller,
         );

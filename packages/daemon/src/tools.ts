@@ -670,7 +670,7 @@ export function templateSummaryFields(t: Pick<TypeInfo, 'base' | 'inputs' | 'tem
   return {
     ...(t.base.length ? { base: t.base, template: true } : {}),
     ...(t.inputs.length ? { inputs: t.inputs.map((i) => ({ id: i.id, label: i.label, ...(i.required ? { required: true } : {}) })) } : {}),
-    ...(prompts.length ? { start_prompts: prompts.map((p) => ({ id: p.id, name: p.name, prompt: p.prompt })) } : {}),
+    ...(prompts.length ? { start_prompts: prompts.map((p) => ({ id: p.id, name: p.name, prompt: p.prompt, ...(p.base ? { base: p.base } : {}) })) } : {}),
   };
 }
 

@@ -88,6 +88,14 @@ const exists = (file: string): boolean => {
   }
 };
 
+const hasReferenceDir = (dir: string): boolean => {
+  try {
+    return lstatSync(join(dir, 'reference')).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
 /**
  * A `docs` template's starter: its one Markdown file (`doc.md` when there are several), which the docs type's `create`
  * makes the new doc from. `null` when the starter has none.
@@ -163,6 +171,9 @@ export function templateSection(type: TypeInfo, base: string, starter?: { copied
     '',
     ...(notice ? [notice, TEMPLATE_INSTRUCTION_LIMIT, ''] : []),
     `This ${base} artifact was made with the template ${type.id}${type.version ? ` ${type.version}` : ''}. The ${base} instructions above say how its files are written; the template's below add its flow, its style and its choices.`,
+    ...(hasReferenceDir(type.dir)
+      ? [`A reference/<file> named below belongs to this template, not ${base}: read it with Artifact {action: "read", type_url: "open-artifacts://type/${type.id}", path: "reference/<file>"}.`]
+      : []),
     ...(starter?.copied ? [`Its first content was copied from the template's starter (${starter.copied} file${starter.copied === 1 ? '' : 's'}): read it, then change it to fit the person's material.`] : []),
     '',
     body,
@@ -253,4 +264,16 @@ export function startRequestFor(type: TypeInfo, start: unknown): string {
   const checked = checkStartValues(type.inputs, values ?? {});
   if (checked.problems.length) throw new OpenArtifactsError('invalid_argument', `start.values: ${checked.problems.join(' ')}`, { fix: 'Give only the inputs the type declares, each of its kind.' });
   return startRequestText({ typeName: type.name || type.id, prompt: picked?.prompt ?? null, inputs: type.inputs, values: checked.values, missing: checked.missing, ...(files.length ? { files } : {}) });
+}
+
+/**
+ * The base named by the start prompt `start` picked, when the template lists that base and the caller gave no explicit
+ * `base`. `undefined` when the prompt names none or the type is not a template.
+ */
+export function startPromptBaseOf(type: Pick<TypeInfo, 'base' | 'templates'>, start: unknown): string | undefined {
+  if (!type.base.length || !start || typeof start !== 'object' || Array.isArray(start)) return undefined;
+  const prompts = startPromptsOf({ templates: type.templates });
+  const chosen = (start as { prompt?: unknown }).prompt;
+  const picked = typeof chosen === 'string' && chosen ? prompts.find((p) => p.id === chosen) : prompts[0];
+  return picked?.base && type.base.includes(picked.base) ? picked.base : undefined;
 }

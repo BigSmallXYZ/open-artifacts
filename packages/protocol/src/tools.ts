@@ -356,8 +356,8 @@ export interface QuickstartType {
   template?: boolean;
   /** What the type asks for when an artifact of it starts (its `inputs`): ask the person only for what is not known yet. */
   inputs?: Array<{ id: string; label: string; required?: boolean }>;
-  /** The type's start prompts (its `templates`): `{{id}}` names an input. */
-  start_prompts?: Array<{ id: string; name: string; prompt: string }>;
+  /** The type's start prompts (its `templates`): `{{id}}` names an input; `base` picks a base for multi-base templates. */
+  start_prompts?: Array<{ id: string; name: string; prompt: string; base?: string }>;
   /**
    * A type of an untrusted root: `THIRD_PARTY_NOTICE` (installed) or `UNTRUSTED_PROJECT_NOTICE` (a project not trusted
    * yet), a fixed note that its title, description and instructions were written by its publisher, apply only to the

@@ -142,6 +142,7 @@ open-artifacts types from ./saved-page/index.html --id cite-check --scope projec
 - `inputs`：开始时要问什么（`text`、`longtext`、`select`、`boolean`、`files`、`url`，以及 `source`：网址、文字或
   文件）。只是声明，什么都不运行。任何类型都可以写；首页用它生成开始表单（见[从首页开始](#从首页开始)）。
 - `templates`（已有字段）：开始提示词。`{{id}}` 填进一项输入的值；`{{#id}}…{{/id}}` 只在那一项有值时保留中间的字。
+  每条开始提示词也可以指定一个 `base`（必须是模板列出的 base 之一）：在开始表单里选中它时，会自动切到对应的 base。
 - `gallery`、`author`、`license`、`homepage`：模板列表里展示的信息。
 - `i18n`：其他语言的文字，按语言标签分（`"zh-CN": {…}`）：`name`、`title`、`summary`、`description`、`gallery`
   （`title`、`summary`、`tags`）、`inputs`（按输入 id，每项的 `label`、`placeholder`、`help` 和 `options` 的显示名）和
@@ -171,9 +172,10 @@ agent 跟找其他类型一样，用 quickstart 找到模板：它带 `template:
    `template: {slug, uid, version, source}`（`source` 是 `local`，或者安装来的模板的来源）。
 2. 把 starter 复制进来：不带点开头的文件、不跟链接、不取模板文件夹以外的东西，也不覆盖作品文件夹里已有的文件。
    docs 的起始稿交给 docs 类型自己的 `create`；那一步失败时，文档从空白开始，返回里说明原因。
-3. agent 拿到的说明是 base 类型的说明，后面接一节 `Template: <名字>`，里面是模板的 `SKILL.md`。不是你写的模板
-   （安装来的，或者你还没信任的项目里的），这一节开头先是发布者提示，并告诉 agent：模板让它运行命令、安装东西、
-   读取作品以外的文件的，一律不做，告诉你。
+3. agent 拿到的说明是 base 类型的说明，后面接一节 `Template: <名字>`，里面是模板的 `SKILL.md`（模板带有 `reference/`
+   文件夹时，还会注明这些参考文件归模板所有，通过模板自己的 `type_url` 读取）。不是你写的模板（安装来的，或者你还没
+   信任的项目里的），这一节开头先是发布者提示，并告诉 agent：模板让它运行命令、安装东西、读取作品以外的文件的，一律不做，
+   告诉你。
 4. 之后（别的会话接手或读取它），只要这台电脑上有同一个 `uid` 的模板，agent 还会拿到模板那一节；没有的话，只有
    一行说明它是用哪个模板、从哪里来的做的。被评论唤醒的会话先读评论，评论的返回里也会写出是哪个模板。作品照样能打开、能改。
 5. 改了模板，用它做好的作品都不变，只有新建的从新版开始。

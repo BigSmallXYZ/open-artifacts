@@ -30,6 +30,8 @@ export interface ManifestTemplate {
   id: string;
   name: string;
   prompt: string;
+  /** The base type this start prompt makes (one of the template's {@link ArtifactTypeManifest.base}s). */
+  base?: string;
 }
 
 /**

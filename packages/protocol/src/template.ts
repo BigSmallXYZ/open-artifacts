@@ -139,7 +139,8 @@ export function startPromptsOf(manifest: Pick<ArtifactTypeManifest, 'templates'>
   for (const item of raw.slice(0, TEMPLATE_LIMITS.templates)) {
     if (!item || typeof item !== 'object' || typeof item.prompt !== 'string' || !item.prompt.trim()) continue;
     const id = typeof item.id === 'string' && item.id ? item.id.slice(0, 64) : `start-${out.length + 1}`;
-    out.push({ id, name: text(item.name, TEMPLATE_LIMITS.templateName) || id, prompt: item.prompt.slice(0, TEMPLATE_LIMITS.prompt) });
+    const base = text(item.base, 40);
+    out.push({ id, name: text(item.name, TEMPLATE_LIMITS.templateName) || id, prompt: item.prompt.slice(0, TEMPLATE_LIMITS.prompt), ...(base ? { base } : {}) });
   }
   return out;
 }
@@ -436,6 +437,13 @@ export function templateManifestProblems(manifest: ArtifactTypeManifest & Record
       if (t.prompt.length > TEMPLATE_LIMITS.prompt) out.push(fileProblem('start_prompt_too_long', `templates[${n}].prompt is longer than ${TEMPLATE_LIMITS.prompt} characters.`));
       for (const ref of promptReferences(t.prompt)) {
         if (!ids.has(ref)) out.push(fileProblem('start_prompt_reference', `templates[${n}].prompt names {{${ref}}}, which is not one of the inputs.`));
+      }
+      if (t.base !== undefined) {
+        const bases = templateBases(manifest);
+        if (!bases.length) out.push(warn('start_prompt_base_without_base', `templates[${n}].base is read only for a template (a type with "base").`));
+        else if (typeof t.base !== 'string' || !bases.includes(t.base.trim())) {
+          out.push(fileProblem('start_prompt_base_unknown', `templates[${n}].base ${JSON.stringify(t.base)}: one of ${bases.join(', ')}.`));
+        }
       }
     }
   }

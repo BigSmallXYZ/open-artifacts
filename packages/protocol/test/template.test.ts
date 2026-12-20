@@ -22,6 +22,7 @@ import {
   parseMarketplaceSource,
   promptReferences,
   renderStartPrompt,
+  startPromptsOf,
   starterFolderOf,
   startRequestText,
   templateBases,
@@ -87,6 +88,10 @@ test('template rules: built-in bases, inputs, prompt references, previews', () =
   assert.ok(codes({ inputs: [{ id: 'a', label: 'A', type: 'text' }, { id: 'a', label: 'A', type: 'text' }] }).includes('input_id_repeated'));
   assert.ok(codes({ inputs: [{ id: 'a', label: 'A', type: 'select' }] }).includes('input_options_missing'));
   assert.ok(codes({ templates: [{ id: 't', name: 'T', prompt: 'do {{nope}}' }] }).includes('start_prompt_reference'));
+  assert.deepEqual(codes({ base: ['docs', 'page'], templates: [{ id: 't', name: 'T', prompt: 'x', base: 'page' }] }), []);
+  assert.ok(codes({ base: ['docs', 'page'], templates: [{ id: 't', name: 'T', prompt: 'x', base: 'slides' }] }).includes('start_prompt_base_unknown'));
+  assert.ok(codes({ templates: [{ id: 't', name: 'T', prompt: 'x', base: 'page' }] }).includes('start_prompt_base_without_base'));
+  assert.deepEqual(startPromptsOf({ templates: [{ id: 't', name: 'T', prompt: 'x', base: 'page' }] }), [{ id: 't', name: 'T', prompt: 'x', base: 'page' }]);
   assert.ok(codes({ gallery: { preview: ['https://x/y.png'] } }).includes('gallery_preview_path'));
   assert.ok(codes({ gallery: { preview: ['preview/1.gif'] } }).includes('gallery_preview_format'));
   assert.ok(codes({ gallery: { preview: ['preview/1.png'] } }, ['artifact-type.json']).includes('gallery_preview_missing'));
