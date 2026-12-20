@@ -493,6 +493,21 @@ when its controller is released, another replaces it or the page reloads.
     `read {type_url, path: "reference/<file>"}` one of the reference files those instructions name, on the daemon
     and on the hosted MCP alike; only the type's `reference/` folder is read that way (see
     [artifact-types.md](artifact-types.md), "What goes in `SKILL.md`").
+    `quickstart` with an intent scores the enabled types only to gather candidates: `types` is the best
+    `QUICKSTART_CANDIDATES` (8) and `types_total` counts them all (`list scope: "types"` has every one); without an
+    intent it lists them all. An intent that is a built-in type's id or one of its `intents`, word for word (alone or
+    with stop words), ranks that type first (`namesBuiltin`); when the pick is a template, `next` asks the agent to
+    say which one it used (`chosenTemplateNote`; `packages/daemon/src/template-discovery.ts`).
+  - **The always-on prompt** (MCP `instructions`, `/api/open-artifacts.tools`' `instructions`): `agentPrompt` in
+    `packages/protocol/src/prompt.ts`, given the workspace's enabled, runnable types by `Tools.instructions`
+    (`promptTypes`). `<installed_types>` lists the types with a page of their own; built-in ones always in full, the
+    others cut to id and title past `MAX_FULL_TYPES` (12). `<installed_templates>` lists the templates, with the rules
+    for using them (a matching request goes to the template; say which one was chosen; a bare built-in name gets the
+    built-in type): ordered by the newest artifact made with each (`lastUsedByType`, from the records, as the home
+    page's `lastUsed`), `MAX_FULL_TEMPLATES` (8) full lines (`templateLine`; an installed one's author text cut to
+    `MAX_INSTALLED_TEMPLATE_TEXT`, 160), then id and title up to `MAX_LISTED_TEMPLATES` (24), the rest counted.
+    `AGENT_PROMPT_VERSION` changes with the text. The install preview carries the template's line as
+    `promptLine`, and an update that changes it `changes.promptLine` (`previewPromptLine`).
   - `ArtifactData`: `get`, `list`, `query`, `set`, `update`, `delete`, `str_replace`, `batch`.
   - `ArtifactComments`: `read`, `reply`, `resolve`, `reopen`, `wait`. The daemon and remote MCP resolve a thread ID against the full list before checking its delivery state or previous reply. Writes use the resulting full ID.
   - Only MCP clients declaring the `io.modelcontextprotocol/ui` extension get `ShowArtifact`.

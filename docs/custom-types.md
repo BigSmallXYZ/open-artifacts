@@ -200,6 +200,27 @@ the template's, its first when left out); the home page's New and start buttons 
 When several types fit a request equally well, quickstart offers the built-in type first, then yours, then an
 installed one.
 
+### How an agent comes to use it
+
+- **In every session.** The agent's always-on instructions list the installed templates apart from the types
+  (`<installed_templates>`): the ones you used last first, by when an artifact was last made with each. The first 8
+  get their full line (title and `when`, or the first sentence of the description, and their bases); the next ones
+  only their id and title, up to 24; the rest are counted, for quickstart to find. A template installed from a
+  marketplace is named with it (`translate (translate@baoyu)`), and its own words are put on one line, without tags,
+  and cut to 160 characters. Built-in types always keep their full line, however many templates you install.
+- **When a request matches.** The agent is told to make the artifact with a template whose line matches the request,
+  even work it could do in its reply (translate this article, sum up that podcast); a question it can answer in a
+  sentence or two stays in the reply. A request that only names a built-in type ("make slides") gets the built-in
+  type, never a template built on it.
+- **It tells you.** When the agent chose a template itself (you did not name it), it says in one line of its reply
+  which one it used, so you can ask for another.
+- **quickstart.** With an intent, it returns the best candidates only (at most 8, and how many types there are), for
+  the agent to choose among by their `when`.
+
+Write `when` for that: one sentence saying when the template fits, in the words a person would use. Installing a
+template shows you this line as it will appear in every session (`agent prompt:` in the terminal, the same line in
+the home page's confirmation); an update that changes it shows the old and the new line.
+
 A page made with a page template you did not write is that template's HTML. Until you lift it, it runs as an installed
 type's page does: in a sandboxed frame, with a Content-Security-Policy that lets it reach its own address and the
 template's `openArtifacts.network`, and no capability beyond the template's. Once you have read the page:

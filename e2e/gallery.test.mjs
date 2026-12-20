@@ -287,6 +287,9 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
       await clickOn(page, '[data-testid=gallery-install]');
       assert.ok(await page.waitFor("!!document.querySelector('[data-step=confirm] [data-testid=type-preview-skill]')", 20000), `no confirmation: ${await text(page, '[data-testid=gallery-detail]')}`);
       assert.match(await text(page, '[data-testid=type-preview-template]'), /slides/i);
+      // The line every agent session will be told, as it is, and that it goes into every session.
+      assert.equal(await text(page, '[data-testid=type-preview-prompt-line]'), '- memo-deck (memo-deck@team): Memo deck. The person asks for a memo deck. Makes slides artifacts.');
+      assert.match(await text(page, '[data-testid=type-preview]'), /Every agent session is told this line/);
       assert.equal(installedVersion('memo-deck'), null, 'nothing is installed before the confirm');
       await clickOn(page, '[data-testid=type-install-confirm]');
       assert.ok(await page.waitFor(`document.querySelector('${card('memo-deck@team')}')?.dataset.standing === 'installed'`, 20000), 'the card did not turn to installed');

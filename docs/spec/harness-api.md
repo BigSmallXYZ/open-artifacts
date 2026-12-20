@@ -408,7 +408,7 @@ For an adapter that cannot keep a WebSocket. Every route is `POST` with `Authori
 | `/api/open-artifacts.session.wait` | `session`, `workspace`, `timeoutMs?` (default 25 s, 1 s to 60 s) | `{ messages }`, `[]` after the timeout |
 | `/api/open-artifacts.session.status` | `session`, `workspace`, `status` | `{ ok }` |
 | `/api/open-artifacts.session.detach` | `session`, `workspace` | `{ ok }` |
-| `/api/open-artifacts.tools` | — | `{ tools }` |
+| `/api/open-artifacts.tools` | `workspace?` (query) | `{ tools, instructions }`: `instructions` is the always-on prompt with that workspace's installed types and templates |
 | `/api/open-artifacts.tools.call` | `name`, `arguments`, `caller?` | the tool's result |
 
 One `session.wait` at a time per session; a new one ends the old with `[]`. A polling adapter not seen for 20 seconds

@@ -328,7 +328,7 @@ WebSocket 和 stdio 桥用同一套数字回答（`@openartifactsai/protocol` �
 | `/api/open-artifacts.session.wait` | `session`、`workspace`、`timeoutMs?`（默认 25 秒，1 到 60 秒） | `{ messages }`，超时后为 `[]` |
 | `/api/open-artifacts.session.status` | `session`、`workspace`、`status` | `{ ok }` |
 | `/api/open-artifacts.session.detach` | `session`、`workspace` | `{ ok }` |
-| `/api/open-artifacts.tools` | — | `{ tools }` |
+| `/api/open-artifacts.tools` | `workspace?`（查询参数） | `{ tools, instructions }`：`instructions` 是常驻说明，带那个工作区已安装的类型和模板 |
 | `/api/open-artifacts.tools.call` | `name`、`arguments`、`caller?` | 工具的结果 |
 
 每个会话同时只有一个 `session.wait`；新的会以 `[]` 结束旧的。20 秒没再出现的轮询适配器算断开，它的唤醒进收件箱。轮询适配器收不到事件，也收不到 `host.open`、`shell.event` 或 `wake.deliver`：它们的唤醒以 `session.wait` 消息的形式到达。
