@@ -19,6 +19,8 @@
 //      Share uploads (the card saying bytes sent of the whole meanwhile), the fake holds those files. The shared card is
 //      short (no address row, switches or Stop on it); Copy link's ⋯ opens it on the site.
 //  (f) An edit: the card says the share is behind; Update now sends the changed file alone. Uploads keep their paths.
+//      A file saved again with the same size and time (two saves in one tick of the file system's clock) is behind,
+//      and is not once it is saved back as it was sent.
 //  (g) Update automatically, on the card's settings page: a later edit reaches the fake by itself. Allow copies changes
 //      the share.
 //  (h) Deleting it asks with a paragraph of its own saying the link stays live (cancelled here).
@@ -533,6 +535,31 @@ describe('sharing an artifact from the Share panel’s site cards', { skip: skip
       { path: `_blobs/${bare}.json`, source: undefined, content_type: undefined },
       { path: `_blob/${named}`, source: `_blobs/${named}.mp4`, content_type: 'video/mp4' },
     ]);
+  });
+
+  it('sees a file saved again with the same size and time as changed, and as sent once it is as it was', async () => {
+    // Two saves within one tick of a file system's clock (NTFS's, ext4's) leave the same size and time behind them. The
+    // time is put a minute ahead of the clock here, so it is not settled however slow the run is.
+    const page = ctx.page;
+    const file = path.join(ctx.deck.root, 'notes.txt');
+    const tick = new Date(Date.now() + 60_000);
+    const save = text => {
+      fs.writeFileSync(file, text);
+      fs.utimesSync(file, tick, tick);
+    };
+    const behind = async () => (await daemonCall(`webshare.status?id=${ctx.deck.id}`)).body.behind;
+    save('first');
+    assert.ok(await page.waitFor(`document.querySelector('${inCard('official', '[data-share-behind]')}')`, 15000), await body(page));
+    await click(page, '[data-share-update]');
+    assert.ok(await page.waitFor(`!document.querySelector('[data-share-behind]') && document.querySelector('[data-share-updated]')`, 20000), await body(page));
+    assert.equal(shareOf(ctx.fake, ctx.shareId).live.files.some(f => f.path === 'notes.txt'), true);
+    assert.equal(await behind(), false);
+    save('later');
+    assert.equal(await behind(), true, 'the same size and time, other bytes');
+    assert.ok(await page.waitFor(`document.querySelector('${inCard('official', '[data-share-behind]')}')`, 15000), await body(page));
+    save('first');
+    assert.equal(await behind(), false, 'as it was sent');
+    assert.ok(await page.waitFor(`!document.querySelector('[data-share-behind]')`, 15000), await body(page));
   });
 
   it('updates by itself once automatic updates are on; Allow copies changes the share', async () => {

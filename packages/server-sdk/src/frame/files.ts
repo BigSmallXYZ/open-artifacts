@@ -11,6 +11,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, lstatSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, existsSync, type Stats } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
+import { keptHashHolds, type KeptFileHash } from '@openartifactsai/protocol';
 import type { FileEntry, PublishResult, BlobInfo, BlobList } from './page-values.ts';
 
 export type { FileEntry, PublishResult, BlobInfo, BlobList } from './page-values.ts';
@@ -217,8 +218,8 @@ export interface FileStoreOptions {
 
 export class FileStore {
   readonly root: string;
-  /** rel → the hash of the file at that mtime and size. */
-  private readonly cache = new Map<string, { mtimeMs: number; size: number; sha256: string }>();
+  /** rel → the hash of the file at that mtime and size, and when it was read (`keptHashHolds`). */
+  private readonly cache = new Map<string, KeptFileHash & { sha256: string }>();
   private readonly ownIndex: boolean;
   private readonly guard: PathGuard;
   current: FileManifest | null = null;
@@ -240,9 +241,10 @@ export class FileStore {
 
   private sha(rel: string, st: Stats): string {
     const have = this.cache.get(rel);
-    if (have && have.mtimeMs === st.mtimeMs && have.size === st.size) return have.sha256;
+    if (keptHashHolds(have, st.size, st.mtimeMs)) return have!.sha256;
+    const readAt = Date.now();
     const sha256 = createHash('sha256').update(readFileSync(join(this.root, rel))).digest('hex');
-    this.cache.set(rel, { mtimeMs: st.mtimeMs, size: st.size, sha256 });
+    this.cache.set(rel, { mtimeMs: st.mtimeMs, size: st.size, readAt, sha256 });
     return sha256;
   }
 

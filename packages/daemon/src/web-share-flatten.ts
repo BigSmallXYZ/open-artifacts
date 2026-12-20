@@ -22,6 +22,7 @@ import { join } from 'node:path';
 import {
   WEB_SHARE_ORIGIN_PATH,
   archiveIncludes,
+  keptHashHolds,
   readStaticDeclaration,
   webSharePathKey,
   webSharePathProblem,
@@ -138,7 +139,7 @@ export function originFile(origin: WebShareOrigin): SharedFile {
 /**
  * The type's files a flattened page goes with: its `index.html` and everything under `artifact-type/`, at those paths;
  * no dot file, nothing an export leaves out, no link (not followed, as the archive does not follow them). `cache` keeps
- * each file's sha256 by size and time; paths no longer there are dropped from it.
+ * each file's sha256 by size and time (`keptHashHolds`); paths no longer there are dropped from it.
  */
 export function typePageFiles(dir: string, cache: HashCache): SharedFile[] {
   const found: SharedFile[] = [];
@@ -154,8 +155,9 @@ export function typePageFiles(dir: string, cache: HashCache): SharedFile[] {
     if (!stat.isFile()) return;
     let sha256: string;
     const known = cache.get(path);
-    if (known && known.size === stat.size && known.mtimeMs === stat.mtimeMs) sha256 = known.sha256;
+    if (keptHashHolds(known, stat.size, stat.mtimeMs)) sha256 = known!.sha256;
     else {
+      const readAt = Date.now();
       let bytes: Buffer;
       try {
         bytes = readFileSync(full);
@@ -163,7 +165,7 @@ export function typePageFiles(dir: string, cache: HashCache): SharedFile[] {
         return;
       }
       sha256 = sha256Of(bytes);
-      cache.set(path, { size: bytes.length, mtimeMs: stat.mtimeMs, sha256 });
+      cache.set(path, { size: bytes.length, mtimeMs: stat.mtimeMs, readAt, sha256 });
     }
     seen.add(webSharePathKey(path));
     found.push({ path, size: cache.get(path)?.size ?? stat.size, sha256, file: full });
