@@ -1505,6 +1505,13 @@ suite becomes a source and the first dialog has none.
 - A third daemon with a frame type and a static type, each as a type of this computer and installed from its package, and a server on another origin that records what reaches it. Nine attempts, each in a page of its own with a click's activation: setting `location`, a meta refresh, `window.open`, a `_blank` link, `top.location`, a download link, a form post, `fetch`, an image. From an installed type's page none arrives, for either kind. That includes the links the page hands to the frame around it (the frame opens them for a type of the person's own): for an installed type the frame opens nothing and shows "This link can't be opened here."
 - An installed frame type still uses `artifact`, `db`, `assets` and a download in its sandbox, with the clipboard and fullscreen as for a local type. The same types of this computer have no sandbox and no policy: their `fetch` arrives and their `_blank` link opens.
 
+**Templates between two computers, and a restricted page** (`templates.test.mjs`, Chrome only)
+
+- Two daemons from source, each with its own home. A makes a template on slides (`types new --base slides`: a manifest with `base`, no `starter` key, an empty `starter/`), puts a deck into `starter/`, and `types check --for-share` passes it through the slides type's own check on a copy; a script in a slide is refused there. A page template that declares one origin is refused for sharing while it has a `scripts/` folder, then packs.
+- B's `types install` without `--yes` shows `template on: slides` and the starter's file count; with `--yes` it installs, and `types list` and quickstart show it as a template on slides.
+- An artifact made with it on B is a slides artifact: the starter's files in its folder, the template (slug, uid, the package name as its source) in its record and `.artifact.json`, its `SKILL.md` after the slides instructions behind the publisher's notice and the rule against running what it says; the slides check passes and the Shell opens it in the slides editor with both slides.
+- A page made on B with the page template is restricted: Chrome stops its `fetch` to an undeclared origin (Content-Security-Policy) and lets the declared one through. `open-artifacts unrestrict` inside an agent session is refused; from the person's terminal it lifts it, and the page reaches the undeclared origin as the person's own pages do.
+
 **A connected site's types on the local home page** (`host-site-types.test.mjs`, Chrome only)
 
 - Three daemons on a Node host that holds the synthetic `team-poll`: its publisher's, a member's, and a third whose own type has the same id.
