@@ -7,6 +7,7 @@
  *   open-artifacts types [list] [--workspace <dir>]
  *   open-artifacts types new <id> [--scope user|project] [--template page|data] [--name <name>] | check <id|dir> [--for-share]
  *   open-artifacts types from <page artifact | saved page folder|.html> --id <id> [--scope user|project] | enable|disable <id> | trust|untrust [<dir>]
+ *   open-artifacts types search <words> | install <slug>@<marketplace>; marketplace add | list | update | remove | build   marketplaces (cli-marketplace.ts)
  *   open-artifacts artifact '<json args>'                 the Artifact tool; also: open-artifacts data '<json>', open-artifacts comments '<json>'
  *                                                       the JSON from a file (--file <path>) or stdin (-) instead, where the shell drops its quotes
  *   open-artifacts open <url|id>                          print the view url (and ask the owner's harness to show it)
@@ -38,7 +39,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve as resolvePath, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { endProcess } from '@openartifactsai/server-sdk/child';
-import { LIBRARY_ROUTES, MCP_PROTOCOL_VERSIONS, currentArtifactsUrl, modernRequestHeaders, readSse, requestEra, withLegacyHeaderNames, type McpMessage, type ConfigScope, type ConfigSetRequest, type ConfigSetResponse, type DaemonState, type SessionRef, type ToolCallResult, type TypesFromResponse, type TypesNewResponse, type TypePackagePreview, type TypesSettingResponse, type TypesPublishResponse, type TypesUnpublishResponse } from '@openartifactsai/protocol';
+import { LIBRARY_ROUTES, MCP_PROTOCOL_VERSIONS, currentArtifactsUrl, parseEntryKey, modernRequestHeaders, readSse, requestEra, withLegacyHeaderNames, type McpMessage, type ConfigScope, type ConfigSetRequest, type ConfigSetResponse, type DaemonState, type SessionRef, type ToolCallResult, type TypesFromResponse, type TypesNewResponse, type TypePackagePreview, type TypesSettingResponse, type TypesPublishResponse, type TypesUnpublishResponse } from '@openartifactsai/protocol';
 import { agentSessionOf, dataChoice, dataLeftOut, DATA_QUESTION, personOnlyRefusal, saidYes, type PersonAct, type PluginAct } from '../agent-session.ts';
 import { api, ensureDaemon, readDaemon, restartDaemon } from '../client.ts';
 import { harnessProfile, shippedProfilesDir } from '../harness.ts';
@@ -55,7 +56,8 @@ import { orcaPaneKey } from '../orca-cli.ts';
 import { loadSettings } from '../settings.ts';
 import { TypeRegistry } from '../types.ts';
 import { checkType, typeDirOf } from '../type-authoring.ts';
-import { isAddress, loadTypePackage, packType, previewText, typeSourceOf } from '../type-packages.ts';
+import { installedEntry, isAddress, loadTypePackage, packType, previewText, typeSourceOf } from '../type-packages.ts';
+import { marketplaceCommand, typesSearchCommand } from '../cli-marketplace.ts';
 import { skillCommand } from '../cli-skill.ts';
 import { runtimeCommand } from '../cli-runtime.ts';
 import { agentsCommand } from '../agent-apps/cli.ts';
@@ -89,8 +91,22 @@ open-artifacts types pack <id|folder> [--out <file|dir>]   check a type for shar
 open-artifacts types install <file.oatype|https://…> [--as <id>] [--yes]   show what the package is (name, version,
                                                      source, capabilities, network, its SKILL.md), ask, then install it
 open-artifacts types update <id> [--yes] | uninstall <id>   fetch an installed type again from its source, or remove it
+                                                     (one from a marketplace: that marketplace read again; the
+                                                     question says what changed: capabilities, sites, SKILL.md)
+open-artifacts types install <slug>@<marketplace> [--as <id>] [--yes]   an entry of a marketplace (types search finds
+                                                     it), with the same preview and question
+open-artifacts types search <words> [--json]          the entries of every marketplace that match, as each was last
+                                                     read (no network), and how each stands here
 open-artifacts types publish <id> [--remote <site>] [--visibility private|site|link] | unpublish <id> [--remote <site>]
                                                      list a type of yours in a site's catalog, or take it off
+open-artifacts marketplace add <owner/repo[/path][#ref] | https://…/marketplace.json | folder> [--as <name>]
+                                                     add a marketplace: its index is read now, nothing is installed
+open-artifacts marketplace list [--json] | update [<name>] | remove <name>   the marketplaces here (the official one
+                                                     is there by default); read one or all again; remove one (the
+                                                     types installed from it stay)
+open-artifacts marketplace build [<folder>] [--check]   write marketplace.lock.json beside its marketplace.json (each
+                                                     folder entry checked for sharing first); --check: exit 1 when the
+                                                     lock there is out of date
 open-artifacts import <artifact.zip | link> [--folder <dir>]   an artifact's archive (its Download zip) as an
                                                      artifact here, its type (the same uid) here too; or a Motion
                                                      film's source ZIP (Motion's Export, or claude.ai's) as a
@@ -202,7 +218,8 @@ open-artifacts folder share <id> [--site <site>] [--sync snapshot|live] [--updat
 open-artifacts --version | -v                         print this runtime's version
 publish, unpublish and remote add / remove / default / auto are the person's decisions: run inside an agent's session,
 they are refused, and the agent asks the person instead (so are harness add / remove, runtime update / pin / policy,
-types enable / disable / trust / untrust / install / update / uninstall, agents, except list, guide and skill list,
+types enable / disable / trust / untrust / install / update / uninstall, marketplace add / update / remove, agents,
+except list, guide and skill list,
 account login, site add / remove / default / login / logout / enable / disable, share, except --status, --refresh and
 share list, folder share, except --status, and folder follow auto). Inside an agent's session, what is filed in a
 shared folder waits there, not sent, for the person.`;
@@ -1132,6 +1149,8 @@ async function types(sub: string | undefined): Promise<void> {
           scope: t.scope,
           // Where it came from: shipped with Open Artifacts, a folder on this computer, or installed (and from where).
           ...typeSourceOf(t),
+          // Installed from a marketplace entry: which one (installedFrom is <marketplace>:<slug>@<at>).
+          ...((m) => (m ? { marketplace: m.name } : {}))(t.scope === 'installed' ? installedEntry(t.id)?.marketplace : undefined),
           version: t.version,
           uid: t.uid,
           runtime: t.runtime,
@@ -1220,11 +1239,14 @@ async function types(sub: string | undefined): Promise<void> {
       const as = flag('as');
       const yes = argv.includes('--yes');
       const [target] = argv.filter((a) => a !== '--yes');
-      if (!target) die(sub === 'install' ? 'types install <file.oatype|https://…> [--as <id>] [--yes]' : 'types update <id> [--yes]');
+      if (!target) die(sub === 'install' ? 'types install <file.oatype|https://…|<slug>@<marketplace>> [--as <id>] [--yes]' : 'types update <id> [--yes]');
+      // `<slug>@<marketplace>`, when it is not a file here: a marketplace entry (types search lists them).
+      const entry = sub === 'install' && !isAddress(target) && !existsSync(resolvePath(target)) && parseEntryKey(target) ? target : null;
       const command = sub === 'install' ? `open-artifacts types install ${target}${as ? ` --as ${as}` : ''}` : `open-artifacts types update ${target}`;
       personOnly(sub === 'install' ? 'type-install' : 'type-update', command);
       let preview: TypePackagePreview;
       if (sub === 'update') preview = await daemonCall<TypePackagePreview>(LIBRARY_ROUTES.typesUpdate, { id: target });
+      else if (entry) preview = await daemonCall<TypePackagePreview>(LIBRARY_ROUTES.typesPreview, { entry, ...(as ? { as } : {}) });
       else if (isAddress(target)) preview = await daemonCall<TypePackagePreview>(LIBRARY_ROUTES.typesPreview, { url: target, ...(as ? { as } : {}) });
       else {
         let loaded: { bytes: Uint8Array; source: string };
@@ -1265,6 +1287,11 @@ async function types(sub: string | undefined): Promise<void> {
       process.stderr.write(`${done.change === 'unchanged' ? 'Already on' : done.change === 'new' ? 'Published to' : `Published version ${done.type.version} (was ${done.previous}) to`} ${done.remote} (${done.host}): ${done.type.id} ${done.type.version}, visibility ${done.type.visibility}.\n`);
       return out(done);
     }
+    case 'search': {
+      const code = await typesSearchCommand(shareIo()).catch(shareFailed);
+      if (code) process.exitCode = code;
+      return;
+    }
     case 'uninstall': {
       const [id] = argv;
       if (!id) die('types uninstall <id>');
@@ -1272,7 +1299,7 @@ async function types(sub: string | undefined): Promise<void> {
       return out(await daemonCall<object>(LIBRARY_ROUTES.typesUninstall, { id }));
     }
     default:
-      die('types [list] | new <id> | check <id|folder> [--for-share] | from <page> --id <id> | enable <id> | disable <id> | trust [<dir>] | untrust [<dir>] | pack <id|folder> [--out <file>] | install <file|https://…> [--as <id>] [--yes] | update <id> [--yes] | uninstall <id> | publish <id> [--remote <site>] [--visibility private|site|link] | unpublish <id> [--remote <site>]');
+      die('types [list] | new <id> | check <id|folder> [--for-share] | from <page> --id <id> | enable <id> | disable <id> | trust [<dir>] | untrust [<dir>] | pack <id|folder> [--out <file>] | install <file|https://…|<slug>@<marketplace>> [--as <id>] [--yes] | update <id> [--yes] | uninstall <id> | search <words> | publish <id> [--remote <site>] [--visibility private|site|link] | unpublish <id> [--remote <site>]');
   }
 }
 
@@ -1456,6 +1483,12 @@ async function main(): Promise<void> {
       return publish(sub);
     case 'import':
       return importCommand(sub);
+    case 'marketplace':
+    case 'marketplaces': {
+      const code = await marketplaceCommand(sub, { ...shareIo(), cwd: process.cwd() }).catch(shareFailed);
+      if (code) process.exitCode = code;
+      return;
+    }
     case 'unpublish': {
       if (!sub) die('unpublish <artifact id>');
       if (AGENT) {
