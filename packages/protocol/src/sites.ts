@@ -769,6 +769,13 @@ export interface ShareTarget {
   auto?: boolean;
   /** `snapshot`: people may make a copy. */
   allow_copy?: boolean;
+  /**
+   * `snapshot` of an artifact made with a template: whether the share names the template (`ArtifactWebShare.template`).
+   * Absent for one made with none.
+   */
+  template?: boolean;
+  /** `snapshot`: shared as a page with its type's page beside its files, flattened from this type (`ArtifactWebShare.flattened`). */
+  flattened?: string;
   /** `live`: the last sync, and the files that wait. */
   synced_at?: string | null;
   pending?: number;
@@ -969,6 +976,8 @@ export interface ShareStartRequest {
   role?: ShareRole;
   /** `snapshot`. */
   allow_copy?: boolean;
+  /** `snapshot` of an artifact made with a template: `false` leaves the template's name out of the share. Unset: named. */
+  template?: boolean;
   title?: string;
   /** `live`, a dashboard: the person's word that its live data goes too. */
   data?: boolean;
@@ -983,6 +992,8 @@ export interface ShareSettingsRequest {
   /** `snapshot`. */
   auto?: boolean;
   allow_copy?: boolean;
+  /** `snapshot` of an artifact made with a template: whether the share names it, from its next revision on. */
+  template?: boolean;
   title?: string;
   /** `live`, a dashboard. */
   data?: boolean;

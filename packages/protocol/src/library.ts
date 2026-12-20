@@ -163,6 +163,27 @@ export interface ArtifactMarker {
   capabilities?: Record<string, unknown>;
   /** {@link ArtifactRecord.template}: the template it was made with. */
   template?: ArtifactTemplateRef;
+  /**
+   * A `page` artifact that is a type's artifact flattened into a page: shared to a service that does not show that
+   * type, its type's `index.html` and `artifact-type/` went beside its own files ({@link ArtifactFlattenedFrom}). A
+   * copy made from such a share where no type of that uid is installed is a page that keeps this; one made where it is
+   * installed is that type's artifact again, without it.
+   */
+  flattenedFrom?: ArtifactFlattenedFrom;
+}
+
+/** {@link ArtifactMarker.flattenedFrom}: the type an artifact was made with before it was flattened into a page. */
+export interface ArtifactFlattenedFrom {
+  /** The type's id where it was shared. */
+  type: string;
+  /** Its `uid`, when it has one: a type of this uid makes the copy that type's artifact again. */
+  uid: string | null;
+  /** Where it came from ({@link ArtifactMarker.typeSource}): `local`, or the address or package file it was installed from. */
+  source: string | null;
+  /** The type's version the page was made with. */
+  release: string | null;
+  /** The `https://` origins the type's page may reach (`openArtifacts.network`); the page reaches none of them. */
+  network?: string[];
 }
 
 /** Live state of the owner session. */
