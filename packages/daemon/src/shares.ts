@@ -10,8 +10,8 @@
  *
  * An artifact has at most one share of each protocol on the web: one live site (the record's `remote`) and one
  * snapshot (the record's `share`). Starting another on a second site is refused, naming the site it is on. A snapshot
- * may be taken by library folders shared on its site (`folder-shares.ts`); one with no page of its own
- * (`visibility: 'folder'`) is reached only through them.
+ * may be taken by library folders shared on its site (`folder-shares.ts`); one shared through them
+ * (`visibility: 'folder'`) has its own link all the same, and stopping it stops it everywhere there.
  *
  * On a site that offers both, a snapshot can be turned into a live artifact and back (`shares.start` with the other
  * `sync`; this computer does it): the snapshot's link then redirects to the live artifact (`live_url` at the service),
@@ -54,7 +54,6 @@ import {
   type SyncMode,
   type WebShareEnded,
   type WebShareStatusView,
-  type WebShareVisibility,
 } from '@openartifactsai/protocol';
 import { DATA_TYPE, type DataPublishStatus } from './data-refresh.ts';
 import type { LinkHub } from './link.ts';
@@ -89,11 +88,6 @@ export interface SharesOptions {
   /** The artifact's sharing changed (lists are told). */
   changed: (id: string) => void;
   log: (line: string) => void;
-  /**
-   * The library folders shared as snapshots on a site that take the artifact, each with its address inside it
-   * (`folder-shares.ts`).
-   */
-  memberOf?: (id: string, site: string) => Array<{ id: string; name: string; url: string }>;
   /** The library folders shared on a site whose share takes the artifact (live or snapshot), nearest first. */
   foldersOf?: (record: ArtifactRecord, site: string) => Array<{ id: string; name: string }>;
   /**
@@ -265,14 +259,11 @@ export class Shares {
   }
 
   /**
-   * Where a reader opens the artifact's snapshot, or `null` when it has none: its own link, or, with no page of its own
-   * (`visibility: 'folder'`, its own link answers 404), its address inside the first shared folder here that takes it
-   * (`null` when none does). Read it before the record is removed: the folders are found through the store.
+   * Where a reader opens the artifact's snapshot, or `null` when it has none: its own link, also when it was shared
+   * through a shared folder (every live share has its own page).
    */
   snapshotLink(record: ArtifactRecord): string | null {
-    if (!record.share) return null;
-    if (record.share.visibility !== 'folder') return record.share.url;
-    return this.o.memberOf?.(record.id, this.sites.siteIdOfEndpoint(record.share.endpoint))[0]?.url ?? null;
+    return record.share?.url ?? null;
   }
 
   /**
@@ -450,18 +441,15 @@ export class Shares {
     }
     const failed = progress?.phase === 'failed' ? progress : null;
     const autoFailed = status.auto.last_error ? { code: status.auto.code ?? 'error', message: status.auto.last_error } : null;
-    const inFolders = this.o.memberOf?.(status.id, siteId) ?? [];
     const record = this.o.store.get(status.id);
     const folders = record ? (this.o.foldersOf?.(record, siteId) ?? []) : [];
-    const folderOnly = share.visibility === 'folder';
     return {
       site: siteId,
       sync: 'snapshot',
-      // No page of its own: its address inside the first shared folder that takes it (its own link answers 404).
-      url: folderOnly ? (inFolders[0]?.url ?? null) : share.url,
+      url: share.url,
       shared: true,
       ...(folders.length ? { folders } : {}),
-      ...(folderOnly ? { visibility: 'folder' as const } : {}),
+      ...(share.visibility === 'folder' ? { visibility: 'folder' as const } : {}),
       access: 'link',
       role: 'viewer',
       updated_at: share.updated_at,
@@ -1125,10 +1113,9 @@ export class Shares {
     const data = bool(body.data, 'data');
     const title = typeof body.title === 'string' ? body.title : undefined;
     const sharing = isRecord(body.sharing) ? body.sharing : undefined;
-    const visibility = body.visibility === undefined || body.visibility === null ? undefined : body.visibility;
-    if (visibility !== undefined && visibility !== 'link' && visibility !== 'folder') throw new OpenArtifactsError('invalid_argument', 'visibility: link or folder.');
-    if (visibility !== undefined && (entry.id === LOCAL_SITE || sync !== 'snapshot')) {
-      throw new OpenArtifactsError('unsupported', 'Only a snapshot in a shared folder has a visibility to change.', { status: 422 });
+    // An artifact of a shared folder no longer chooses whether it has a link of its own: every share has one.
+    if ((body as { visibility?: unknown }).visibility !== undefined && (body as { visibility?: unknown }).visibility !== null) {
+      throw new OpenArtifactsError('invalid_argument', 'visibility is not a setting: every snapshot has its own link, also in a shared folder.');
     }
     if (entry.id === LOCAL_SITE) {
       if (auto !== undefined || allowCopy !== undefined || title !== undefined || data !== undefined || template !== undefined) throw new OpenArtifactsError('invalid_argument', 'On this network only its links, guests and access change.');
@@ -1149,19 +1136,10 @@ export class Shares {
     if (!sync) throw this.notShared(record, entry);
     if (sync === 'snapshot') {
       if (data !== undefined || sharing) throw new OpenArtifactsError('unsupported', `A snapshot on ${entry.id} is shared by its link: only automatic updates, copying, naming its template and its title change.`, { status: 422 });
-      if (visibility !== undefined && (record.share?.visibility ?? 'link') !== visibility) {
-        if (visibility === 'folder' && !(this.o.memberOf?.(record.id, entry.id).length ?? 0)) {
-          throw new OpenArtifactsError('invalid_argument', `${artifactUrl(record.id)} is in no folder shared on ${entry.id}: to take its link away, stop sharing it.`, {
-            fix: `open-artifacts share ${record.id} --stop --site ${entry.id}`,
-          });
-        }
-        said.push(visibility === 'link' ? 'a link of its own' : 'no link of its own (it stays in its shared folders)');
-      }
       await this.o.webShare.settings(record.id, {
         ...(auto !== undefined ? { auto } : {}),
         ...(allowCopy !== undefined ? { allow_copy: allowCopy } : {}),
         ...(title !== undefined ? { title } : {}),
-        ...(visibility !== undefined && (record.share?.visibility ?? 'link') !== visibility ? { visibility } : {}),
         ...(template !== undefined ? { template } : {}),
       });
       if (auto !== undefined) said.push(`automatic updates ${auto ? 'on' : 'off'}`);
@@ -1187,29 +1165,18 @@ export class Shares {
   }
 
   /**
-   * `POST shares.stop` (a site that is turned off too). An artifact that folders shared on the site take: everything
-   * stops (its own link, and its place in those folders' shares, which leave it out from then on), or with
-   * `keepInFolders` only its own link goes (a snapshot: it stays in the shared folders, reached through them only).
+   * `POST shares.stop` (a site that is turned off too). An artifact that folders shared on the site take stops
+   * everywhere there: its link, and its place in those folders' shares, which leave it out from then on.
    */
-  async stop(body: { id?: unknown; url?: unknown; site?: unknown; keepInFolders?: unknown }): Promise<{ view: SharesView; site: string; sync: SyncMode }> {
+  async stop(body: { id?: unknown; url?: unknown; site?: unknown }): Promise<{ view: SharesView; site: string; sync: SyncMode }> {
     const record = this.o.store.require(body.id ?? body.url);
     const entry = this.stopSite(record, body.site);
-    if (body.keepInFolders !== undefined && body.keepInFolders !== null && typeof body.keepInFolders !== 'boolean') {
-      throw new OpenArtifactsError('invalid_argument', 'keepInFolders: true or false.');
-    }
-    if (body.keepInFolders === true) {
-      if (!record.share || this.snapshotSite(record) !== entry.id) throw this.notShared(record, entry);
-      if (record.share.visibility === 'folder') {
-        throw new OpenArtifactsError('invalid_argument', `${artifactUrl(record.id)} has no link of its own on ${entry.id}: it is reached only through the shared folders it is in.`, {
-          fix: `Take it out of them, or stop it altogether: open-artifacts share ${record.id} --stop --site ${entry.id}.`,
-        });
-      }
-      if (!(this.o.memberOf?.(record.id, entry.id).length ?? 0)) {
-        throw new OpenArtifactsError('invalid_argument', `${artifactUrl(record.id)} is in no folder shared on ${entry.id}: there is nothing to keep it in.`);
-      }
-      await this.o.webShare.settings(record.id, { visibility: 'folder' });
-      this.o.changed(record.id);
-      return { view: await this.view(record.id), site: entry.id, sync: 'snapshot' };
+    // Asked by a client from before every share had its own link: it meant "keep it in its folders", which is gone.
+    // Refused rather than stopping it everywhere, which the caller did not ask for.
+    if ((body as { keepInFolders?: unknown }).keepInFolders === true) {
+      throw new OpenArtifactsError('invalid_argument', 'keepInFolders is gone: every snapshot has its own link, and stopping it stops it everywhere on the site (its shared folders leave it out).', {
+        fix: `To take it out of a shared folder, move it out of the folder; to stop it everywhere: open-artifacts share ${record.id} --stop --site ${entry.id}.`,
+      });
     }
     const sync = this.stopOne(record, entry);
     await sync.done;
@@ -1325,10 +1292,8 @@ export class Shares {
         const listed = await this.o.webShare.list({ all: true, endpoint: only.url });
         for (const share of listed.shares) {
           if (share.artifact || share.status !== 'live') continue;
-          // With no page of its own, its own link answers 404; its folders are not known here (it is not on this computer).
-          const folderOnly = share.visibility === 'folder';
-          const target = { site: only.id, sync: 'snapshot' as const, url: folderOnly ? null : share.url, shared: true, access: 'link' as const, role: 'viewer' as const, state: 'on' as const };
-          shares.push({ artifact: null, title: share.title, type: share.type, target: folderOnly ? { ...target, visibility: 'folder' } : target });
+          const target = { site: only.id, sync: 'snapshot' as const, url: share.url, shared: true, access: 'link' as const, role: 'viewer' as const, state: 'on' as const };
+          shares.push({ artifact: null, title: share.title, type: share.type, target: share.visibility === 'folder' ? { ...target, visibility: 'folder' } : target });
         }
       } catch (error) {
         this.o.log(`shares: could not list the shares on ${only.id}: ${message(error)}`);

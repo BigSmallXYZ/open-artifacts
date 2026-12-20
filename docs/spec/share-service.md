@@ -55,8 +55,7 @@ On the library event stream (the Shell and the home page; not adapters):
 | `{ type: "webshare/account" }` | Signed in or out: read `webshare.account` again. |
 
 An artifact's view (`ArtifactView.webShare`) carries `{ url, updated_at, auto, allow_copy }` or `null`. `url` is where a
-reader opens it: for a share with no page of its own (`visibility: "folder"`, whose own link answers 404), its address
-inside the first shared folder on this computer that takes it.
+reader opens it: the share's own link, also for one shared through shared folders (`visibility: "folder"`).
 
 ### What is kept
 
@@ -146,14 +145,17 @@ A library folder of this computer is shared to a service that takes folders (its
    `PUT /folders/<id>/items` (the whole tree). A folder the service no longer has (`not_found`, or `conflict` when it
    is not live) is made anew.
 3. Forgets what the service ended: `PUT …/items` and `DELETE /folders/<id>` answer `{ folder, revoked }`, the shares
-   with no page of their own that are in no live folder any more; the client clears them from their records.
+   shared through folders (`visibility: "folder"`) that are in no live folder any more; the client clears them from
+   their records.
 
 The folder's link is `<share origin>/f/<id>`, an artifact inside it `<share origin>/f/<id>/<share id>`. What is kept is
 the folder's record in `folders.json` (`FolderRecord.shares[<site>]`: the service's folder id and URL, `members`
 (artifact id → share id), `folders` (key → name), `excluded`, `sent` (what the last send had), `auto`, `allow_copy`).
-A share given a link of its own (`PATCH` `visibility: "link"`) keeps it when its folders stop; one stopped with
-`keepInFolders` goes back to `visibility: "folder"`. An artifact whose own share is stopped altogether is left out of
-the folders' shares at that service from then on (`excluded`).
+`visibility` says why a share is shared, not whether it has a page: every live share has its own page (`/a/<id>`).
+`link` (the default) is shared on its own and stays when its folders stop; `folder` is shared through shared folders
+and ends with the last of them. An artifact whose share is stopped (`shares.stop`, which has no `keepInFolders` any
+more: stopping stops it everywhere on the site) is left out of the folders' shares at that service from then on
+(`excluded`). `shares.settings` takes no `visibility` either: both are refused with `invalid_argument`.
 
 Refusals of the service pass through: `quota_exceeded` with `limit: "folders"`, `too_large` with `limit`
 `folder_items`, `folder_folders` or `folder_depth` (`WEB_FOLDER_LIMITS`: 50 folders, 500 artifacts, 200 subfolders, 8

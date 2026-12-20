@@ -3,10 +3,12 @@
  * and what moving and deleting do to what is shared.
  *
  * A share covers the folder's whole tree but what it excludes (`folderShareContent`). To a share service it goes as
- * snapshots: each artifact not on the service yet is uploaded as a share with no page of its own
- * (`visibility: 'folder'`), those shared there already are used as they are, then the tree goes (`/folders`). An
- * artifact's one snapshot stays its record's `share`: an artifact of a shared folder is that share, so updating it,
- * its automatic updates and stopping it work as for any snapshot. To a live site the folder goes as a folder of the
+ * snapshots: each artifact not on the service yet is uploaded as a share made through the folder
+ * (`visibility: 'folder'`: it is taken off when it leaves its last shared folder), those shared there already are used
+ * as they are (and get the preview picture their live revision lacks, once there is one), then the tree goes
+ * (`/folders`). Everything in a shared folder can be seen, each artifact at its own link too. An artifact's one
+ * snapshot stays its record's `share`: an artifact of a shared folder is that share, so updating it, its automatic
+ * updates and stopping it work as for any snapshot. To a live site the folder goes as a folder of the
  * person's tree there (`link.folders`): its artifacts not live there yet are published first. Each send records what
  * it had (`FolderShare.members`, `FolderShare.sent`), so a client is told when the shared copy is behind and how many
  * artifacts wait, not sent (`FolderSiteShare.behind`, `unsent`).
@@ -315,25 +317,6 @@ export class FolderShares {
     if (Object.keys(shares).length) {
       out.shares = {};
       for (const [site, share] of Object.entries(shares)) out.shares[site] = this.siteShare(record, site, share, all, artifacts);
-    }
-    return out;
-  }
-
-  /**
-   * The folders shared as snapshots on a site that take the artifact as it is shared there now, nearest first, each
-   * with its address inside the folder (`ShareTarget`).
-   */
-  memberOf(id: string, site: string): Array<{ id: string; name: string; url: string }> {
-    const record = this.o.store.get(id);
-    if (!record?.share) return [];
-    const all = this.o.folders.list();
-    const out: Array<{ id: string; name: string; url: string }> = [];
-    for (const over of artifactSharesOver(all, { id, folderId: record.folderId ?? null })) {
-      if (over.site !== site) continue;
-      const share = all.find((f) => f.id === over.id)?.shares?.[site];
-      if (!share || share.sync === 'live') continue;
-      const key = share.members[id];
-      if (key && key === record.share.id) out.push({ id: over.id, name: over.name, url: `${share.url}/${key}` });
     }
     return out;
   }

@@ -76,8 +76,8 @@ Open Artifacts icon for the official site. Other sites can supply their own icon
    the site. Under it, one line of how it keeps up: for a snapshot when it was updated, with **Update now**; for live,
    how the sync stands.
 5. **The card's settings.** An open site card has a gear in its row. It opens the card's settings in the panel, with
-   Back (or Escape): for a snapshot **Update automatically** and **Allow copies** (and **Its own link** in shared
-   folders), who is signed in there (for each way, when they differ) with **Manage all shares** and Sign out, and
+   Back (or Escape): for a snapshot **Update automatically** and **Allow copies**, who is signed in there (for each
+   way, when they differ) with **Manage all shares** and Sign out, and
    **Stop sharing** (it asks first, then goes back to the card). This network's card has no gear: its **Stop sharing**
    stays at its foot.
 
@@ -507,35 +507,29 @@ or from another computer) always gets a new link.
 An artifact in a snapshot folder shared to that service is left out of the folder's share there once it is found taken
 down (the folder's card lists it as **Not shared with the folder**). Taken back after a restore with its files, it is
 in those folders again, and they are sent with it at once, at the same share. A send of such a folder first asks the
-service about what it left out this way, so a share restored meanwhile goes with the folder: one with no page of its
-own would end at the service if the folder were sent without it.
+service about what it left out this way, so a share restored meanwhile goes with the folder: one shared through the
+folder would end at the service if the folder were sent without it.
 
 ### An artifact in a shared folder
 
-An artifact that is in a library folder shared to a site is shared there with the folder. Its Share panel and
-`share <id> --status --site <site>` name the folders. Uploaded with its folder, it has **no page of its own**: its
-address is the one inside the first shared folder, and its own link answers 404. The library (deleting it warns that
-this address keeps working) and an agent's `delete` answer give that address too; `share list` prints
-`(in shared folders only)` in place of a link.
+An artifact that is in a library folder shared to a site is shared there with the folder: everything in a shared
+folder can be seen. Its Share panel and `share <id> --status --site <site>` name the folders. Uploaded with its folder,
+it is shared **through the folder**, and it has its own link all the same, which the panel's **Copy link**, the
+library (deleting it warns that this link keeps working), an agent's `delete` answer and `share list` give. Taken out
+of its last shared folder there, it stops being shared; one you shared on its own before stays shared.
 
 On that site's card in the Share panel:
 
 - A line under its Copy link says **In the folder "…"** (and **and N more** when more than one shared folder there
   takes it). On the home page in a browser it opens that folder in the library; in an app with its own way between artifacts
   it is words only.
-- A snapshot has the switch **Its own link** on the card's settings page (its gear): on, it has a link of its own
-  besides its place in its folders; off, it is reached only through its folders. A live artifact has no such switch.
-- **Stop sharing**, on the same page, asks first. With a link of its own it offers **Stop everywhere** (its link stops and it leaves its
-  folders' shares there) or **Keep it in its folders** (only its own link stops, and the page stays open). One reached only through its folders,
-  and a live one, offer **Stop everywhere** only, and say that it leaves its folders there too.
+- **Stop sharing**, on the card's settings page (its gear), asks first. It has one choice, **Stop everywhere**, and
+  says that it leaves its folders there too: its link stops, and those folders' shares leave it out from then on.
 
 Putting it in a folder, or taking it out, is the library's **Move to**: the Share panel has no folder picker.
 
 ```bash
-open-artifacts share <id> --own-link on [--site <site>]        # give it a link of its own as well
-open-artifacts share <id> --own-link off [--site <site>]       # back to: only inside its folders
-open-artifacts share <id> --stop --keep-in-folders [--site <site>]   # stop its own link, stay in the folders
-open-artifacts share <id> --stop [--site <site>]               # stop it altogether: the folders leave it out from then on
+open-artifacts share <id> --stop [--site <site>]               # stop it everywhere: the folders leave it out from then on
 ```
 
 Updating it, its automatic updates and copying work as for any share.

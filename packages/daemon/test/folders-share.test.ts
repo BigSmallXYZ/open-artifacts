@@ -4,8 +4,8 @@
  *
  * - the record: description, home page, source, `follow`, and their refusals;
  * - a source's suggestions, dismissing them, a source filing its artifacts at create and by itself (`follow: auto`);
- * - sharing a tree: uploads with no page of their own, reuse, subfolders, an excluded subfolder, a share on a parent
- *   and on a child at once, what changed, the settings, stopping, a site without folders;
+ * - sharing a tree: uploads shared through the folder (each at its own page too), reuse, subfolders, an excluded
+ *   subfolder, a share on a parent and on a child at once, what changed, the settings, stopping, a site without folders;
  * - moves into and out of a shared folder (previews, `confirm`, `publish`), deleting a shared folder refused, the
  *   trash and restoring;
  * - the agent's rules: sharing and `follow: auto` refused, moves never previewed and never sent;
@@ -181,7 +181,7 @@ test('a source: suggestions, dismissing them, and follow auto filing a new artif
   assert.match(log(), new RegExp(`audit: filed ${s3} in the folder ${f.id} by itself`));
 });
 
-test('sharing a tree: uploads with no page of their own, reuse, subfolders, what changed', async (t) => {
+test('sharing a tree: uploads shared through the folder, reuse, subfolders, what changed', async (t) => {
   const top = (await create({ name: 'Shared tree', description: 'For the team' })).folder;
   const sub = (await create({ name: 'Drafts', parentId: top.id })).folder;
   const own = artifact('Own link', { folderId: top.id });
@@ -218,7 +218,7 @@ test('sharing a tree: uploads with no page of their own, reuse, subfolders, what
   assert.deepEqual(new Set(remote.items.map((i) => `${i.share}:${i.folder}`)), new Set([`${ownShare}:null`, `${s1.id}:null`, `${s2.id}:${sub.id}`]));
   assert.equal(s1.visibility, 'folder');
   assert.equal(team.visibility.get(s1.id), 'folder');
-  assert.equal(await team.page(s1.id), 404, 'no page of its own');
+  assert.equal(await team.page(s1.id), 200, 'shared through the folder, at its own page too');
   assert.equal(await team.page(ownShare), 200);
   assert.equal(await team.folderPage(kept.id), 200);
   assert.deepEqual(kept.members, { [own]: ownShare, [m1]: s1.id, [m2]: s2.id });
@@ -226,12 +226,12 @@ test('sharing a tree: uploads with no page of their own, reuse, subfolders, what
   assert.deepEqual((await get(sub.id)).sharedBy?.map((s) => s.id), [top.id]);
   assert.match(log(), new RegExp(`audit: shared the folder ${top.id} on team`));
 
-  // The Share panel: the folders it is in, and its address inside the first.
+  // The Share panel: the folders it is in, and its own link.
   const shares = await call<SharesView>(SHARES_ROUTES.get, undefined, { id: m1 });
   const target = shares.sites.find((s) => s.site.id === 'team')!.target!;
   assert.deepEqual(target.folders, [{ id: top.id, name: 'Shared tree' }]);
   assert.equal(target.visibility, 'folder');
-  assert.match(target.url ?? '', new RegExp(`/f/${kept.id}/${s1.id}$`));
+  assert.equal(target.url, s1.url);
 
   // A folder that is shared is not deleted.
   assert.equal((await call(R.foldersDelete, { id: top.id, contents: 'up' })).code, FOLDER_ERRORS.shared);
@@ -401,23 +401,24 @@ test('a site that does not take folders, and the agent’s other refusals', asyn
   assert.equal((await call(R.foldersShareExclude, { id: f.id, site: 'team', exclude: [a] }, undefined, AGENT)).code, 'not_granted');
 });
 
-test('an artifact of a shared folder: a link of its own given and taken, stopped altogether', async () => {
+test('an artifact of a shared folder: its own page, no own-link setting, and Stop stops it everywhere', async () => {
   const f = (await create({ name: 'Own links' })).folder;
   const m = artifact('Member', { folderId: f.id });
   const other = artifact('Other', { folderId: f.id });
   assert.equal((await share({ id: f.id, site: 'team' })).code, undefined);
   const s = daemon.store.require(m).share!;
-  assert.equal(await team.page(s.id), 404);
-  let view = await call<SharesView>(SHARES_ROUTES.settings, { id: m, site: 'team', visibility: 'link' });
-  assert.equal(view.code, undefined, JSON.stringify(view));
   assert.equal(await team.page(s.id), 200);
-  assert.equal(view.sites.find((c) => c.site.id === 'team')!.target!.visibility, undefined);
+  // Whether it has a link of its own is not a setting any more, and neither is keeping it in its folders.
+  let view = await call<SharesView>(SHARES_ROUTES.settings, { id: m, site: 'team', visibility: 'link' });
+  assert.equal(view.code, 'invalid_argument', JSON.stringify(view));
   view = await call<SharesView>(SHARES_ROUTES.stop, { id: m, site: 'team', keepInFolders: true });
-  assert.equal(view.code, undefined, JSON.stringify(view));
-  assert.equal(await team.page(s.id), 404);
-  assert.equal(daemon.store.require(m).share?.visibility, 'folder');
-  assert.equal(team.fake.shares.get(s.id)!.status, 'live', 'still in the folder');
-  // Stopped altogether: the folder leaves it out from then on.
+  assert.equal(view.code, 'invalid_argument', JSON.stringify(view));
+  assert.equal(team.fake.shares.get(s.id)!.status, 'live', 'nothing stopped');
+  const refused = await cli(['share', m, '--stop', '--keep-in-folders', '--site', 'team']);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.stderr, /--keep-in-folders and --own-link are gone/);
+  assert.equal(team.fake.shares.get(s.id)!.status, 'live', 'nothing stopped');
+  // Stopped: everywhere, and the folder leaves it out from then on.
   const o = daemon.store.require(other).share!;
   view = await call<SharesView>(SHARES_ROUTES.stop, { id: other, site: 'team' });
   assert.equal(view.code, undefined, JSON.stringify(view));
@@ -428,51 +429,42 @@ test('an artifact of a shared folder: a link of its own given and taken, stopped
   await call(R.foldersShareStop, { id: f.id, site: 'team' });
 });
 
-test('an artifact with no page of its own: its view, the delete answers, the log and share list never give its own link', async () => {
+test('an artifact shared through a folder: its view, the delete answers, the log and share list give its own link', async () => {
   const f = (await create({ name: 'Inside only' })).folder;
   const m = artifact('Inside', { folderId: f.id });
   const n = artifact('Inside too', { folderId: f.id });
   const shared = await share({ id: f.id, site: 'team' });
   assert.equal(shared.code, undefined, JSON.stringify(shared));
-  const folderShare = shared.folder.shares!.team!;
   const s = daemon.store.require(m).share!;
-  const inside = (id: string): RegExp => new RegExp(`^${team.origin}/f/${folderShare.id}/${id}$`);
   assert.equal(s.visibility, 'folder');
-  assert.equal(await team.page(s.id), 404, 'its own link answers 404');
+  assert.equal(await team.page(s.id), 200, 'its own link opens it');
 
-  // The library's view: webShare and the site's summary name its address inside the folder.
-  let view = await call<ArtifactView>(R.artifact, undefined, { id: m });
-  assert.match(view.webShare?.url ?? '', inside(s.id));
-  assert.match(view.shares?.find((t) => t.site === 'team')?.url ?? '', inside(s.id));
-  // The log names it by its id: its own link answers 404.
-  assert.match(log(), new RegExp(`share: shared ${m} as ${s.id}, in shared folders only`));
-  assert.doesNotMatch(log(), new RegExp(`share: shared ${m} at `));
-  // `share list` at the service prints no link for it.
+  // The library's view: webShare and the site's summary name its own link.
+  const view = await call<ArtifactView>(R.artifact, undefined, { id: m });
+  assert.equal(view.webShare?.url, s.url);
+  assert.equal(view.shares?.find((t) => t.site === 'team')?.url, s.url);
+  // The log names its link, and that it is shared through shared folders.
+  assert.ok(log().includes(`share: shared ${m} at ${s.url}, through shared folders`), 'the log gives its link');
+  // `share list` at the service prints its link.
   const listed = await cli(['share', 'list', '--endpoint', team.origin]);
   assert.equal(listed.code, 0, listed.stderr);
   const line = listed.stdout.split('\n').find((l) => l.endsWith(`\t${m}`));
-  assert.ok(line?.startsWith('(in shared folders only)\t'), listed.stdout);
-  assert.ok(!listed.stdout.includes(s.url), listed.stdout);
+  assert.ok(line?.startsWith(`${s.url}\t`), listed.stdout);
+  assert.ok(!listed.stdout.includes('in shared folders only'), listed.stdout);
 
-  // With a link of its own, its own link.
-  assert.equal((await call(SHARES_ROUTES.settings, { id: m, site: 'team', visibility: 'link' })).code, undefined);
-  view = await call<ArtifactView>(R.artifact, undefined, { id: m });
-  assert.equal(view.webShare?.url, s.url);
-  assert.equal((await call(SHARES_ROUTES.settings, { id: m, site: 'team', visibility: 'folder' })).code, undefined);
-
-  // Deleted here: the answer and the log give the address inside the folder, which keeps working.
+  // Deleted here: the answer and the log give its link, which keeps working.
   const deleted = await call<{ webShare?: { url: string } }>(R.delete, { id: m });
-  assert.match(deleted.webShare?.url ?? '', inside(s.id));
+  assert.equal(deleted.webShare?.url, s.url);
   assert.equal((await fetch(deleted.webShare!.url)).status, 200);
-  assert.ok(log().includes(`share: ${m} was deleted here; its share ${deleted.webShare!.url} stays live`), 'the log gives the address inside the folder');
+  assert.ok(log().includes(`share: ${m} was deleted here; its share ${s.url} stays live`), 'the log gives its link');
   daemon.store.restore(m);
   // An agent's delete: its note and web_share too.
   const t = daemon.store.require(n).share!;
   const byAgent = await api<{ result?: { web_share?: string; note?: string }; error?: unknown } & { web_share?: string; note?: string }>(state, 'tools.call', { name: 'Artifact', arguments: { action: 'delete', url: `open-artifacts://artifact/${n}` } });
   assert.equal(byAgent.error, undefined, JSON.stringify(byAgent));
   const told = byAgent.result ?? byAgent;
-  assert.match(String(told.web_share), inside(t.id));
-  assert.ok(String(told.note).includes(`still shared to the web at ${told.web_share}:`), told.note);
+  assert.equal(told.web_share, t.url);
+  assert.ok(String(told.note).includes(`still shared to the web at ${t.url}:`), told.note);
   daemon.store.restore(n);
   await call(R.foldersShareStop, { id: f.id, site: 'team' });
 });
@@ -511,7 +503,7 @@ test('an artifact of a shared folder taken down: the folder leaves it out, and t
   assert.equal(again.excluded, undefined);
   assert.deepEqual(items(), [sm.id, sn.id].sort(), 'in the tree at the service');
   assert.equal(team.fake.shares.get(sm.id)!.status, 'live');
-  assert.equal(await team.page(sm.id), 404, 'still no page of its own');
+  assert.equal(await team.page(sm.id), 200, 'its own page again');
   assert.match(log(), new RegExp(`folders: ${f.id} on team takes ${m} again: the share service restored it`));
 
   // Taken down again, then a send of the folder after the service restored it, before anything here asked: the send

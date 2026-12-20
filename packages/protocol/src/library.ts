@@ -294,9 +294,8 @@ export interface ArtifactView {
   remote?: ArtifactRemoteView | null;
   /**
    * Set by the daemon: the artifact is shared to the web (the share service: anyone with `url` can see it, read-only),
-   * or `null`. A snapshot with no page of its own (in shared folders only) has its address inside the first shared
-   * folder that takes it as `url`, as its own link answers 404. Its upload and automatic updates are
-   * `webshare.status`'s. A cloud host leaves it out.
+   * or `null`. `url` is its own link, also when it was shared through a shared folder. Its upload and automatic
+   * updates are `webshare.status`'s. A cloud host leaves it out.
    */
   webShare?: Pick<ArtifactWebShare, 'url' | 'endpoint' | 'updated_at' | 'auto' | 'allow_copy'> | null;
   /**

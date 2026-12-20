@@ -42,7 +42,7 @@
 | `{ type: "webshare/progress", id, progress }` | 上传的每个阶段（`listing`、`uploading`、`committing`、`done`、`failed`），以及发送文件的过程中。 |
 | `{ type: "webshare/account" }` | 登录或退出了：重新读取 `webshare.account`。 |
 
-作品的视图（`ArtifactView.webShare`）带 `{ url, updated_at, auto, allow_copy }` 或 `null`。`url` 是读者能打开它的地址：没有自己页面的分享（`visibility: "folder"`，它自己的链接返回 404）给的是它在本机第一个收录它的共享文件夹里的地址。
+作品的视图（`ArtifactView.webShare`）带 `{ url, updated_at, auto, allow_copy }` 或 `null`。`url` 是读者能打开它的地址：分享自己的链接，通过共享文件夹分享的（`visibility: "folder"`）也一样。
 
 ### 保存的内容
 

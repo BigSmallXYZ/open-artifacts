@@ -20,13 +20,13 @@
 //      in between (the computer still keeps the share): `--status` says it was taken down and restored, and sharing
 //      again sends its files to that share, at the same link, leaving no second share.
 //
-// Then an artifact of a shared library folder (a second daemon, the fake with shared folders), shared with no page of
-// its own (`open-artifacts folder share <id> --yes`):
+// Then an artifact of a shared library folder (a second daemon, the fake with shared folders), shared through the
+// folder (`open-artifacts folder share <id> --yes`):
 //
 //  (g) Taken down: the folder leaves it out (`folder share <id> --status` says so), and the folder at the service shows
 //      only the other artifact.
 //  (h) Restored with its files and read again (`share <id> --status`): the folder takes it again and sends its tree with
-//      it, at the same share, with no page of its own.
+//      it, at the same share, still shared through the folder.
 //  (i) Taken down, a send of the folder (the service's tree loses it), restored with its files, then the person sends
 //      the folder again before anything here asked: the send asks first, so the share is in the tree and still live
 //      (a tree without it would have ended it at the service).
@@ -342,7 +342,7 @@ describe('an artifact of a shared folder the share service took down and restore
   const shareOf = title => [...ctx.fake.shares.values()].find(s => s.title === title);
   const sends = () => ctx.fake.folderCalls.filter(c => c.method === 'PUT' && c.path.endsWith('/items')).length;
 
-  it('shares the folder, its artifacts reached only through it', T, async () => {
+  it('shares the folder, its artifacts shared through it', T, async () => {
     await ok(['account', 'login']);
     const made = JSON.parse((await ok(['folder', 'create', 'Harbour guide', ctx.tide.id, ctx.light.id, '--json'])).stdout);
     ctx.folder = made.folder.id;
@@ -351,7 +351,7 @@ describe('an artifact of a shared folder the share service took down and restore
     ctx.tideShare = shareOf('Tide chart')?.id;
     ctx.lightShare = shareOf('Lighthouse')?.id;
     assert.ok(ctx.tideShare && ctx.lightShare, 'both went up');
-    assert.equal(ctx.fake.visibility.get(ctx.tideShare), 'folder', 'no page of its own');
+    assert.equal(ctx.fake.visibility.get(ctx.tideShare), 'folder', 'shared through the folder');
     assert.deepEqual(atService().live.sort(), [ctx.tideShare, ctx.lightShare].sort());
   });
 
@@ -373,7 +373,7 @@ describe('an artifact of a shared folder the share service took down and restore
     assert.equal(back.ended, null);
     assert.ok(await until(() => sends() > before && atService().live.includes(ctx.tideShare), 20000), `the folder was not sent again: ${JSON.stringify(ctx.fake.folderCalls.slice(-2))}`);
     assert.deepEqual(atService().live.sort(), [ctx.tideShare, ctx.lightShare].sort());
-    assert.equal(ctx.fake.visibility.get(ctx.tideShare), 'folder', 'still no page of its own');
+    assert.equal(ctx.fake.visibility.get(ctx.tideShare), 'folder', 'still shared through the folder');
     assert.equal(ctx.fake.shares.get(ctx.tideShare).status, 'live');
     assert.equal(shareOf('Tide chart').id, ctx.tideShare, 'no second share');
     const status = await ok(['folder', 'share', ctx.folder, '--status']);

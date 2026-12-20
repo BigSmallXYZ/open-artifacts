@@ -464,10 +464,7 @@ export async function startFakeShareServer(options = {}) {
     const page = /^\/a\/([^/]+)$/.exec(path);
     if (method === 'GET' && page) {
       const s = shares.get(decodeURIComponent(page[1]));
-      if (s && visibility.get(s.id) === 'folder') {
-        res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><p>Not here.</p>');
-        return;
-      }
+      // Every live share has its own page, also one shared through shared folders (`visibility: 'folder'`).
       const status = s?.status === 'live' ? 200 : s?.status === 'removed' ? 410 : 404;
       res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }).end(status === 200 ? `<!doctype html><title>${s.title.replace(/[<&]/g, '')}</title><p>Shared.</p>` : '<!doctype html><p>Not here.</p>');
       return;

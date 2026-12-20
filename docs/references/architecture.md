@@ -774,8 +774,9 @@ when its controller is released, another replaces it or the page reloads.
   change to a folder with `auto` on schedules a send after `OPEN_ARTIFACTS_SHARE_AUTO_MS` (30 s); an agent's is never
   sent. The store's removal pushes every share holding the artifact (`trashed`), `artifacts.restore` pushes it back
   (`restored`); `Tools.created` lets a `follow: 'auto'` folder file a new artifact. `Shares` asks it for
-  `ShareTarget.folders` and the address inside a folder (`memberOf`, `foldersOf`), and an artifact's stop leaves it out
-  of the folders (`excludeEverywhere`, `WebShareHub.shareEnded`). A share found taken down is left out of the snapshot
+  `ShareTarget.folders` (`foldersOf`); a snapshot's link is its own (`Shares.snapshotLink`) whatever its `visibility`,
+  and an artifact's stop leaves it out of the folders (`excludeEverywhere`, `WebShareHub.shareEnded`): there is no
+  keeping it in them (`shares.stop` refuses `keepInFolders`, `shares.settings` refuses `visibility`). A share found taken down is left out of the snapshot
   folders at its endpoint (`leaveOut` answers them, kept on the ending); taken back, `shareBack` puts it in again and
   pushes those folders, and each snapshot send first asks about what it left out so (`recheckLeftOut`), so a send never
   drops, and the service never revokes, a share restored meanwhile. `Artifact list` rows carry `library_folder`

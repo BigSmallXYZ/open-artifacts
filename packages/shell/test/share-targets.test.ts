@@ -37,9 +37,9 @@ import {
   signedInOnly,
   signInNeed,
   folderLine,
-  ownLink,
-  stopChoices,
 } from '../src/lib/share-targets.ts';
+import * as shareTargets from '../src/lib/share-targets.ts';
+import { translate, type MessageKey } from '../src/lib/i18n.ts';
 
 const site = (id: string, patch: Partial<SiteView> = {}): SiteView => ({
   id,
@@ -541,19 +541,10 @@ describe('an artifact in shared folders, on its card', () => {
     assert.equal(folderLine(null), null);
   });
 
-  it('the own-link switch, and what Stop sharing offers', () => {
-    const member = snapshotTarget('official', { folders: two });
-    assert.equal(ownLink(member), true);
-    assert.equal(ownLink({ ...member, visibility: 'link' }), true);
-    assert.equal(ownLink({ ...member, visibility: 'folder' }), false);
-    assert.equal(ownLink(snapshotTarget('official')), null);
-    // Live has no link to take away by itself: no switch, and stopping stops everywhere.
-    assert.equal(ownLink(liveTarget('official', { folders: two })), null);
-    assert.deepEqual(stopChoices(liveTarget('official', { folders: two })), ['everywhere']);
-    assert.deepEqual(stopChoices(member), ['everywhere', 'keep']);
-    // Reached only through its folders: there is no link of its own to take away.
-    assert.deepEqual(stopChoices({ ...member, visibility: 'folder' }), ['everywhere']);
-    assert.deepEqual(stopChoices(snapshotTarget('official')), ['everywhere']);
-    assert.deepEqual(stopChoices(null), []);
+  it('no own-link switch and no keeping it in its folders: every share has its own link, and Stop stops everywhere', () => {
+    assert.equal('ownLink' in shareTargets, false);
+    assert.equal('stopChoices' in shareTargets, false);
+    for (const key of ['ownLinkLabel', 'ownLinkOn', 'ownLinkOff', 'stopFolderBody', 'stopKeep']) assert.equal(translate('en', key as MessageKey), undefined, key);
+    assert.match(translate('en', 'stopInFolders', { site: 'Official' }), /takes it out of them too/);
   });
 });

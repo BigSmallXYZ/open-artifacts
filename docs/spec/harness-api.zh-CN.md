@@ -381,7 +381,7 @@ WebSocket 和 stdio 桥用同一套数字回答（`@openartifactsai/protocol` �
 | `POST folders.share.stop` | `{ id, site }` | `FolderShareStatus` |
 | `POST folders.share.exclude` | `{ id, site, exclude?, include? }` | `FolderShareStatus`；排除的东西随下一次发送生效 |
 
-发到分享服务时，文件夹以快照方式发送：还没在那里的作品用 `visibility: "folder"`（没有自己的页面）上传，然后发送结构（`POST /folders` 或 `PUT /folders/<id>/items`；见[分享服务](share-service.zh-CN.md#共享文件夹)）。发到实时站点时，以 `link.folders` 发送（以文件夹 id 为键的 `LinkFolderPut`），里面还没在那里实时发布的作品先发布；`remove` 列出之前发送时放进去、现在已不在文件夹里的作品，站点把它们移到这个人在那里的作品库最上层。两种都不接收的站点答 `folders_unsupported`（400）。发送进度通过作品库事件流以 `{ type: "folders/progress", id, site, progress }` 发出。
+发到分享服务时，文件夹以快照方式发送：还没在那里的作品用 `visibility: "folder"`（通过文件夹分享，用它自己的链接也能打开）上传，然后发送结构（`POST /folders` 或 `PUT /folders/<id>/items`；见[分享服务](share-service.zh-CN.md#共享文件夹)）。发到实时站点时，以 `link.folders` 发送（以文件夹 id 为键的 `LinkFolderPut`），里面还没在那里实时发布的作品先发布；`remove` 列出之前发送时放进去、现在已不在文件夹里的作品，站点把它们移到这个人在那里的作品库最上层。两种都不接收的站点答 `folders_unsupported`（400）。发送进度通过作品库事件流以 `{ type: "folders/progress", id, site, progress }` 发出。
 
 分享的 `auto` 打开时，人做的改动（名字、简介、主页、移进移出的作品、新版本）大约 30 秒后自动发送；除了 `follow: auto` 的来源自动归档的作品和人带 `publish: true` 移进来的作品，不会上传新东西。agent 做的改动从不发送。放进回收站的作品立刻离开所有分享，`artifacts.restore` 把它放回每一个。
 

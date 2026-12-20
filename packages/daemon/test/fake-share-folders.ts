@@ -14,7 +14,7 @@ export interface FoldersShareServer {
   visibility: Map<string, 'link' | 'folder'>;
   /** Every folder call, in order. */
   calls: Array<{ method: string; path: string; body: unknown }>;
-  /** A share's own page: 404 for one with no page of its own. */
+  /** A share's own page: 200 while it is live, whatever its `visibility`. */
   page(shareId: string): Promise<number>;
   /** A shared folder's page. */
   folderPage(folderId: string): Promise<number>;

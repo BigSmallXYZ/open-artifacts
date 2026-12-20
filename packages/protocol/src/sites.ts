@@ -785,8 +785,8 @@ export interface ShareTarget {
   /** The library folders of this computer shared on this site whose share takes it (`folder-shares.ts`). */
   folders?: { id: string; name: string }[];
   /**
-   * `snapshot`: `folder` when it has no link of its own and is reached only through {@link folders} (`url` is then its
-   * address inside the first of them, not a page of its own). Absent: a link of its own.
+   * `snapshot`: `folder` when it is shared through {@link folders} (it is taken off when it leaves the last of them).
+   * Absent: shared on its own. `url` is its own link either way.
    */
   visibility?: WebShareVisibility;
   /**
@@ -999,24 +999,16 @@ export interface ShareSettingsRequest {
   data?: boolean;
   /** `local` (and, where the site lets this computer, `live`): general access, links, guests and members. */
   sharing?: Omit<ShareRequest, 'id'>;
-  /**
-   * `snapshot`, an artifact in a folder shared on the site: `link` gives it a link of its own, `folder` takes that
-   * link away (it stays in the shared folder; refused for one no shared folder takes: stop sharing it instead).
-   */
-  visibility?: WebShareVisibility;
 }
 
 /**
- * `POST shares.stop`. An artifact that a shared folder also takes on the site: by default everything stops (its own
- * link, and its place in each such folder's share, where it is added to `excluded` so a later send does not upload it
- * again). With `keepInFolders`, only its own link goes: it stays in the shared folders, reached through them only
- * (refused for one that has no link of its own).
+ * `POST shares.stop`. An artifact that a shared folder also takes on the site stops everywhere there: its link, and
+ * its place in each such folder's share, where it is added to `excluded` so a later send does not upload it again.
  */
 export interface ShareStopRequest {
   id: string;
   /** Unset: the one site on the web it is shared on. */
   site?: string;
-  keepInFolders?: boolean;
 }
 
 /** One artifact shared somewhere, in `GET shares.list`. */

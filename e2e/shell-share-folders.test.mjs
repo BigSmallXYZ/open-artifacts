@@ -33,6 +33,7 @@ const J = JSON.stringify;
 const q = selector => `document.querySelector(${J(selector)})`;
 const inCard = (site, selector = '') => `[data-share-card="${site}"] ${selector}`.trim();
 const LINE = inCard('official', '[data-share-folders] .truncate');
+// The switch that is gone: every share has its own link.
 const OWN = '[data-share-setting="own-link"]';
 
 function skip() {
@@ -148,7 +149,7 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
     while (done.status === 'pending');
     ctx.tide = await make('Tide chart');
     ctx.light = await make('Lighthouse');
-    // The tide chart has a link of its own; then both folders are shared.
+    // The tide chart is shared on its own; then both folders are shared.
     await call('shares.start', { id: ctx.tide.id, site: 'official', sync: 'snapshot' });
     ctx.guide = (await call('folders.create', { name: 'Harbour guide', artifacts: [ctx.light.id] })).folder;
     ctx.walk = (await call('folders.create', { name: 'Coast walk', parentId: ctx.guide.id, artifacts: [ctx.tide.id] })).folder;
@@ -169,17 +170,18 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
     removeTmp(ctx.tmp);
   });
 
-  it('(a) in two shared folders: “In the folder “Coast walk” and 1 more”, its way to the folder, and its own link', T, async () => {
+  it('(a) in two shared folders: “In the folder “Coast walk” and 1 more”, its way to the folder, and no own-link switch', T, async () => {
     const page = await openPanel(ctx.tide);
     try {
       assert.ok(await page.waitFor(`!!${q(LINE)}`, 10000), await body(page));
       assert.equal(await text(page, LINE), 'In the folder “Coast walk” and 1 more');
       assert.equal(await page.evaluate(`${q('[data-share-folder]')}.getAttribute('href')`), `/#folder/${ctx.walk.id}`);
       await panelShot(page, 'panel-folder-line.png');
-      assert.equal(await page.evaluate(`!!${q(OWN)}`), false, 'the switch is on the settings page, not the card');
+      assert.equal(await page.evaluate(`!!${q(OWN)}`), false);
       await openSettings(page);
-      assert.equal(await page.evaluate(`${q(OWN)}.dataset.on`), 'true');
-      assert.match(await text(page, OWN), /^Its own link.*It has a link of its own/);
+      assert.ok(await page.waitFor(`!!${q('[data-share-setting="auto"]')}`, 10000), await body(page));
+      assert.equal(await page.evaluate(`!!${q(OWN)}`), false, 'no own-link switch: every share has its own link');
+      assert.doesNotMatch(await body(page), /Its own link|Reached only through its folders/);
       await panelShot(page, 'panel-folder-settings.png');
       await leaveSettings(page);
       // The folder on the home page.
@@ -192,54 +194,53 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
     }
   });
 
-  it('(b) Stop: everywhere, or kept in its folders without a link of its own; the switch gives it one again', T, async () => {
+  it('(b) Stop has one choice, Stop everywhere, which says it leaves its folders too', T, async () => {
     const page = await openPanel(ctx.tide);
     try {
       await openSettings(page);
       await click(page, '[data-share-stop="official"]');
-      assert.ok(await page.waitFor(`!!${q('[data-ask-alt]')}`, 5000), await body(page));
+      assert.ok(await page.waitFor(`!!${q('[data-ask-ok]')}`, 5000), await body(page));
+      assert.equal(await page.evaluate(`!!${q('[data-ask-alt]')}`), false, 'no “Keep it in its folders”');
       assert.equal(await text(page, '[data-ask-ok]'), 'Stop everywhere');
-      assert.equal(await text(page, '[data-ask-alt]'), 'Keep it in its folders');
-      assert.match(await body(page), /It is in shared folders on Open Artifacts\. Stop it everywhere, or keep it in its folders without a link of its own\?/);
+      assert.match(await body(page), /It is in shared folders on Open Artifacts: stopping takes it out of them too\./);
+      assert.doesNotMatch(await body(page), /Keep it in its folders/);
       await panelShot(page, 'panel-stop-question.png');
-      await click(page, '[data-ask-alt]');
-      assert.ok(await page.waitFor(`${q(OWN)}?.dataset.on === 'false'`, 15000), await body(page));
-      assert.equal(visibility(ctx.tide), 'folder', 'the service keeps it in the folders only');
-      assert.equal(await page.evaluate(`!!${q('[data-share-card-settings-page="official"]')}`), true, 'kept in its folders, the settings page stays');
-      assert.equal(await page.evaluate(`!!${q('[data-share-stop="official"]')}`), true, 'still shared: Stop sharing is still there');
-      assert.match(await text(page, OWN), /Reached only through its folders\./);
-      // Its own link again.
-      await click(page, `${OWN} [role="switch"]`);
-      assert.ok(await page.waitFor(`${q(OWN)}?.dataset.on === 'true'`, 15000), await body(page));
-      assert.equal(visibility(ctx.tide), 'link');
-      // Back on the card: still shared.
+      await click(page, '[data-ask-cancel]');
+      assert.ok(await page.waitFor(`!${q('[data-ask-ok]')}`, 5000));
+      // Cancelled: the settings page stays, and back on the card it is still shared, on its own as before.
+      assert.equal(await page.evaluate(`!!${q('[data-share-card-settings-page="official"]')}`), true, 'Cancel left the settings page');
       await leaveSettings(page);
       assert.equal(await page.evaluate(`${q(inCard('official'))}.dataset.shared`), 'snapshot', 'still shared');
+      assert.equal(visibility(ctx.tide), 'link');
       assert.deepEqual(page.problems, []);
     } finally {
       await page.close();
     }
   });
 
-  it('(c) reached only through its folder: the switch is off, and Stop has one choice that takes it out of them too', T, async () => {
+  it('(c) shared through its folder: its own link opens it, and Stop, confirmed, stops it everywhere', T, async () => {
+    const share = ctx.daemon.store.require(ctx.light.id).share;
+    assert.equal(share.visibility, 'folder', 'uploaded with the folder');
+    assert.equal((await fetch(share.url)).status, 200, 'its own link opens it');
     const page = await openPanel(ctx.light);
     try {
       assert.ok(await page.waitFor(`!!${q(LINE)}`, 10000), await body(page));
       assert.equal(await text(page, LINE), 'In the folder “Harbour guide”');
-      assert.match(await page.evaluate(`${q(inCard('official'))}.dataset.shareAddress`), new RegExp(`/f/[^/]+/`), 'its address is inside the folder');
+      assert.equal(await page.evaluate(`${q(inCard('official'))}.dataset.shareAddress`), share.url, 'its address is its own link');
       await openSettings(page);
-      assert.ok(await page.waitFor(`${q(OWN)}?.dataset.on === 'false'`, 10000), await body(page));
+      assert.equal(await page.evaluate(`!!${q(OWN)}`), false);
       await click(page, '[data-share-stop="official"]');
       assert.ok(await page.waitFor(`!!${q('[data-ask-ok]')}`, 5000), await body(page));
       assert.equal(await page.evaluate(`!!${q('[data-ask-alt]')}`), false);
       assert.equal(await text(page, '[data-ask-ok]'), 'Stop everywhere');
-      assert.match(await body(page), /It is reached only through its shared folders on Open Artifacts: stopping takes it out of them too\./);
-      await click(page, '[data-ask-cancel]');
-      assert.ok(await page.waitFor(`!${q('[data-ask-ok]')}`, 5000));
-      // Cancelled: the settings page stays, and back on the card it is still shared.
-      assert.equal(await page.evaluate(`!!${q('[data-share-card-settings-page="official"]')}`), true, 'Cancel left the settings page');
-      await leaveSettings(page);
-      assert.equal(await page.evaluate(`${q(inCard('official'))}.dataset.shared`), 'snapshot');
+      assert.match(await body(page), /It is in shared folders on Open Artifacts: stopping takes it out of them too\./);
+      await click(page, '[data-ask-ok]');
+      // Stopped everywhere: the share ends at the service, its folder leaves it out, and the card offers Share again.
+      assert.ok(await page.waitFor(`!${q('[data-share-card-settings-page]')} && ${q(inCard('official'))}?.dataset.shared !== 'snapshot'`, 15000), await body(page));
+      assert.equal(ctx.service.shares.get(share.id).status, 'revoked');
+      assert.equal(ctx.daemon.store.require(ctx.light.id).share ?? null, null);
+      const guide = (await call('folders')).folders.find(f => f.id === ctx.guide.id);
+      assert.deepEqual(guide.shares.official.excluded, [ctx.light.id], 'its folder leaves it out from then on');
       assert.deepEqual(page.problems, []);
     } finally {
       await page.close();
@@ -255,7 +256,9 @@ describe('the Share panel of an artifact in shared folders', { skip: skip() }, (
       assert.equal(await text(page, LINE), '在文件夹「Coast walk」里（还有 1 个）');
       await panelShot(page, 'panel-folder-line-zh.png');
       await openSettings(page);
-      assert.match(await text(page, OWN), /^独立链接/);
+      assert.ok(await page.waitFor(`!!${q('[data-share-setting="auto"]')}`, 10000), await body(page));
+      assert.equal(await page.evaluate(`!!${q(OWN)}`), false);
+      assert.doesNotMatch(await body(page), /独立链接/);
       assert.equal(await text(page, '[data-share-pop] h2'), 'Open Artifacts 设置');
       await panelShot(page, 'panel-folder-settings-zh.png');
       assert.deepEqual(page.problems, []);

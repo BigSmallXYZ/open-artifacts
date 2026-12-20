@@ -490,7 +490,7 @@ change is an `audit:` line.
 | `POST folders.share.exclude` | `{ id, site, exclude?, include? }` | `FolderShareStatus`; what is left out goes with the next send |
 
 To a share service the folder goes as snapshots: each artifact not there yet is uploaded with `visibility: "folder"`
-(no page of its own), then the tree (`POST /folders` or `PUT /folders/<id>/items`; [share service](share-service.md#shared-folders)).
+(shared through the folder, at its own link too), then the tree (`POST /folders` or `PUT /folders/<id>/items`; [share service](share-service.md#shared-folders)).
 To a live site it goes as `link.folders` (a `LinkFolderPut` keyed by the folder's id), its artifacts not live there
 published first; `remove` names those an earlier send filed there that are in the folder no longer, and the site moves
 them to the top level of the person's library there. A site that takes neither is refused with `folders_unsupported` (400). The progress of a send comes on

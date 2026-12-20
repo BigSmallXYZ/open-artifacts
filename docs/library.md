@@ -250,17 +250,15 @@ open-artifacts folder share <id> --stop --site <site>
   is in both links, and stopping one share leaves the other.
 - **Leaving something out.** `--exclude` keeps an artifact or a subfolder in the folder here and out of the folder's
   share on that site, from the next send.
-- **An artifact's own Share panel** names the shared folders it is in ("In the folder …", which opens the folder here).
-  One with no page of its own can be given one (the switch **Its own link** on its card's settings page, or `open-artifacts share <id> --own-link
-  on`), and one with its own link can stop only that link and stay in the folders (**Keep it in its folders** when
-  stopping, or `open-artifacts share <id> --stop --keep-in-folders`). Stopping its share altogether (**Stop
-  everywhere**) leaves it out of the folders' shares on that site from then on. See [An artifact in a shared
-  folder](sharing.md#an-artifact-in-a-shared-folder).
+- **An artifact's own Share panel** names the shared folders it is in ("In the folder …", which opens the folder here),
+  and its **Copy link** copies its own link. Stopping its share (**Stop everywhere**, or `open-artifacts share <id>
+  --stop`) stops it everywhere on that site: the folders' shares there leave it out from then on. See [An artifact in a
+  shared folder](sharing.md#an-artifact-in-a-shared-folder).
 - **Taken down by the share service**, an artifact is left out of the folder's snapshot share there; restored with its
   files, it is in the folder again and goes with it. See [When the share service takes a share
   down](sharing.md#when-the-share-service-takes-a-share-down).
-- **Stopping** a snapshot folder takes its link down; its artifacts with no page of their own end with it, those with
-  a link of their own stay. On a live site the folder becomes yours alone again and stays in your library there.
+- **Stopping** a snapshot folder takes its link down; its artifacts shared only through it end with it, those you
+  shared on their own stay. On a live site the folder becomes yours alone again and stays in your library there.
 
 On the library page, **Share** on a folder's page (or **Sharing…** in its menu) opens the folder's sharing: one card per
 site you share to that takes folders.

@@ -1,7 +1,7 @@
 /**
- * Stop sharing (which asks first; an artifact in shared folders with a link of its own is asked whether to stop
- * everywhere or keep it in its folders) and who this computer is signed in as on a site (for each way, where they
- * differ), with the site's own page of every share and Sign out. A site's card keeps both on its settings page
+ * Stop sharing (which asks first; an artifact in shared folders is told it leaves them too: stopping stops it
+ * everywhere on the site) and who this computer is signed in as on a site (for each way, where they differ), with the
+ * site's own page of every share and Sign out. A site's card keeps both on its settings page
  * (../CardSettings.tsx); this network's card has them as its footer, which also says its links travel as plain HTTP.
  */
 
@@ -11,15 +11,12 @@ import { useContext } from 'react';
 import { Button } from '@openartifactsai/ui';
 import { t } from '../../../../lib/i18n.ts';
 import { hostLabel } from '../../../../lib/publish.ts';
-import { accountLines, isLocal, siteName, stopChoices } from '../../../../lib/share-targets.ts';
+import { accountLines, isLocal, siteName } from '../../../../lib/share-targets.ts';
 import { signOutSite, stopShare } from '../../../share-actions.ts';
 import { useShell } from '../../../store.ts';
 import { LayersContext, OutLink } from '../parts.tsx';
 
-/**
- * Stop sharing on `card`, after asking; `before` runs once the person confirms stopping everywhere (leaving a settings
- * page; kept in its folders, the share stays, and so does the page).
- */
+/** Stop sharing on `card`, after asking; `before` runs once the person confirms (leaving a settings page). */
 export function StopButton({ card, before }: { card: ShareSiteView; before?: () => void }) {
   const layers = useContext(LayersContext);
   const busy = useShell((state) => state.sharing.busy);
@@ -31,9 +28,9 @@ export function StopButton({ card, before }: { card: ShareSiteView; before?: () 
   const stopping = busy === `${site}:stop`;
   const inFolders = !local && !!target?.folders?.length;
   const title = t('stopTitleSite', { site: name });
-  const stop = (keep?: boolean): void => {
-    if (!keep) before?.();
-    void stopShare(site, keep);
+  const stop = (): void => {
+    before?.();
+    void stopShare(site);
   };
   const ask = (): void =>
     layers.ask(
@@ -46,12 +43,10 @@ export function StopButton({ card, before }: { card: ShareSiteView; before?: () 
               ok: inFolders ? t('stopEverywhere') : t('wsStop'),
               run: () => stop(),
             }
-          : stopChoices(target).includes('keep')
-            ? // In shared folders, with a link of its own: stop everywhere, or keep it in its folders.
-              { title, body: t('stopFolderBody', { site: name }), ok: t('stopEverywhere'), run: () => stop(), alt: { label: t('stopKeep'), run: () => stop(true) } }
-            : inFolders
-              ? { title, body: t('stopOnlyInFolders', { site: name }), ok: t('stopEverywhere'), run: () => stop() }
-              : { title, body: t('wsStopBody'), ok: t('wsStop'), run: () => stop() },
+          : inFolders
+            ? // In shared folders: stopping takes it out of them too.
+              { title, body: t('stopInFolders', { site: name }), ok: t('stopEverywhere'), run: () => stop() }
+            : { title, body: t('wsStopBody'), ok: t('wsStop'), run: () => stop() },
     );
   if (!target) return null;
   return (

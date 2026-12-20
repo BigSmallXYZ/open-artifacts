@@ -299,14 +299,9 @@ export function updateShare(site: string): Promise<boolean> {
   return run(site, 'update', (id) => api.shareUpdate(id, site));
 }
 
-/** Stops sharing it there; `keepInFolders`: an artifact in shared folders loses only its own link and stays in them. */
-export function stopShare(site: string, keepInFolders = false): Promise<boolean> {
-  return run(site, 'stop', (id) => api.shareStop(id, site, keepInFolders), 'stop');
-}
-
-/** An artifact in shared folders on a site: a link of its own (`link`), or reached only through them (`folder`). */
-export function setOwnLink(site: string, on: boolean): Promise<boolean> {
-  return run(site, 'settings', (id) => api.shareSettings({ id, site, visibility: on ? 'link' : 'folder' }));
+/** Stops sharing it there: an artifact in shared folders there leaves them too. */
+export function stopShare(site: string): Promise<boolean> {
+  return run(site, 'stop', (id) => api.shareStop(id, site), 'stop');
 }
 
 /** A share's switches: automatic updates, copies, naming its template (a snapshot), a dashboard's data (live). */

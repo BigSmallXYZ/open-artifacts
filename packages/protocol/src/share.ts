@@ -250,9 +250,9 @@ export interface WebShareMe {
 // ---- shares -------------------------------------------------------------------------------------------------------
 
 /**
- * Whether a share has a page of its own (`link`, the default) or is reached only through the shared folders it is in
- * (`folder`: its own page, copy link and player answer 404 while it stays live; a change of a folder that leaves it in
- * no live folder of its owner stops it).
+ * Why a share is shared: on its own (`link`, the default), or through the shared folders it is in (`folder`: a change
+ * of a folder that leaves it in no live folder of its owner stops it). Every live share has its own page (`/a/<id>`),
+ * whichever it is.
  */
 export type WebShareVisibility = 'link' | 'folder';
 
@@ -271,7 +271,7 @@ export interface WebShare {
   type: string;
   status: WebShareStatus;
   allow_copy: boolean;
-  /** Absent from a service without folders: `link`. */
+  /** Why it is shared ({@link WebShareVisibility}). Absent from a service without folders: `link`. */
   visibility?: WebShareVisibility;
   created_at: string;
   /** When the live content last changed. */
@@ -327,7 +327,7 @@ export interface WebShareCreateRequest {
   title: string;
   /** Default true. */
   allow_copy?: boolean;
-  /** Absent: `link`. `folder`: a member of the caller's shared folders, with no page of its own ({@link WebShareVisibility}). */
+  /** Absent: `link`, shared on its own. `folder`: shared through the caller's shared folders ({@link WebShareVisibility}). */
   visibility?: WebShareVisibility;
   manifest: WebShareManifest;
 }
@@ -342,7 +342,7 @@ export interface WebShareContentRequest {
 export interface WebSharePatchRequest {
   title?: string;
   allow_copy?: boolean;
-  /** Gives a member of shared folders a page of its own (`link`), or takes it away (`folder`). */
+  /** `link`: shared on its own (it stays when it leaves its shared folders); `folder`: through them ({@link WebShareVisibility}). */
   visibility?: WebShareVisibility;
   /**
    * The share moved to a live artifact on the same site (the person turned the snapshot into a live artifact): its
@@ -947,6 +947,6 @@ export interface WebFolder {
 /** `PUT /api/v1/folders/<id>/items`'s and `DELETE /api/v1/folders/<id>`'s answer. */
 export interface WebFolderChanged {
   folder: WebFolder;
-  /** Shares the call ended: items with no page of their own (`visibility: 'folder'`) that are in no other live folder. */
+  /** Shares the call ended: items shared through folders (`visibility: 'folder'`) that are in no other live folder. */
   revoked: string[];
 }

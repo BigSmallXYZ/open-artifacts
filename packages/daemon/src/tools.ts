@@ -476,11 +476,6 @@ export interface ToolsOptions {
   moveToFolder?: (id: string, to: string | null, from: string | null | undefined) => { moved: boolean };
   /** A new artifact was made (folders that follow its source file it or suggest it, `folder-shares.ts`). */
   created?: (record: ArtifactRecord) => void;
-  /**
-   * Where a reader opens the artifact's snapshot (`Shares.snapshotLink`): with no page of its own, its address inside a
-   * shared folder. Not given, or `null`: the share's own link.
-   */
-  snapshotLink?: (record: ArtifactRecord) => string | null;
   /** The daemon's library (home) page address, shown when `ShowArtifact` is launched with no `url` (e.g. sidebar entrypoint). */
   homeUrl?: () => string;
   /** What a page artifact says it is (its `<meta name="description">`): `list` and quickstart match it besides the title. */
@@ -830,8 +825,8 @@ export class Tools {
       case 'delete': {
         const record = this.o.store.require(args.url);
         this.allow(caller, 'remove', 'Artifact delete');
-        // Where it is read, found while the record is still there (a shared folder's address is found through it).
-        const link = record.share ? (this.o.snapshotLink?.(record) ?? record.share.url) : null;
+        // Where it is read: its own link (also when it was shared through a shared folder).
+        const link = record.share?.url ?? null;
         this.o.store.remove(record.id);
         // A share to the web is the person's: an agent's delete never stops it, and says that it stays live.
         const shared = record.share

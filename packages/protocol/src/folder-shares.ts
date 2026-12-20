@@ -2,10 +2,11 @@
  * Sharing a library folder from this computer to a site: one link opens the folder's whole tree.
  *
  * A folder of this computer's library (`folders.ts`) can be shared to a site that takes folders (`SyncCaps.folders`,
- * `sites.ts`). To a share service it goes as snapshots: each artifact in it is a share of its own with no page of its
- * own (`visibility: 'folder'`, `share.ts`), and the folder is a list of those shares ({@link WebFolder}). To a live site
- * it goes as a folder of that site, in the person's own tree there, holding the artifacts published there live
- * (`link.folders`, `link.ts`).
+ * `sites.ts`). To a share service it goes as snapshots: each artifact in it is a share of its own, shared through the
+ * folder (`visibility: 'folder'`, `share.ts`) unless it was shared on its own already, and the folder is a list of
+ * those shares ({@link WebFolder}). Everything in a shared folder can be seen, each artifact at its own link too. To a
+ * live site it goes as a folder of that site, in the person's own tree there, holding the artifacts published there
+ * live (`link.folders`, `link.ts`).
  *
  * - A share covers the folder's whole tree: every artifact and subfolder in it, at any depth, but those it excludes
  *   ({@link FolderShare.excluded}: an excluded subfolder takes its whole tree with it). A subfolder may be shared as
@@ -150,7 +151,7 @@ export interface FolderMovePreviewSite {
   name: string;
   /** The link of the shared folder it joins or leaves there. */
   url: string;
-  /** It leaves the folder shared there: it is taken off the site, unless it has a link of its own there. */
+  /** It leaves the folder shared there: it is taken off the site, unless it was also shared there on its own. */
   leaves?: true;
 }
 

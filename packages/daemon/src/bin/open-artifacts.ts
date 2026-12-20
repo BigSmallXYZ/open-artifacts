@@ -221,8 +221,6 @@ open-artifacts site login <site> [--sync snapshot|live] [--no-browser] | logout 
 open-artifacts share <id|url> --site <site> [--sync snapshot|live] [--access link|restricted|public]
                      [--role viewer|commenter|editor] [--no-copy] [--with-type] [--data] [--yes]   share it on a site
 open-artifacts share <id|url> --update | --status | --stop [--site <site>]   on a site; share list --site <site>
-open-artifacts share <id|url> --stop --keep-in-folders | --own-link on|off [--site <site>]   in a shared library folder:
-                                                     only its own link stops, or it gets one again
 open-artifacts folder list | show <id> | create <name> [--in <folder>] [--description <text>] [--project [<dir>]]
                      [--session <id> --harness <app>] [--follow off|suggest|auto] [<artifact>…]   library folders
 open-artifacts folder rename <id> <name> | describe <id> <text> | home <id> <artifact>|none | follow <id> off|suggest|auto

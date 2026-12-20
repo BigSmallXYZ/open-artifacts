@@ -241,7 +241,7 @@ export interface WebShareStartOptions {
   title?: string;
   /** The endpoint to share at (a site's origin); unset: {@link WebShareHub.endpoint}. */
   endpoint?: string;
-  /** `folder`: an artifact of shared folders, with no page of its own. Unset: a page of its own. */
+  /** `folder`: shared through shared folders (taken off when it leaves the last of them). Unset: shared on its own. */
   visibility?: WebShareVisibility;
   /** `false`: the share does not name the template the artifact was made with. Unset: it does. */
   template?: boolean;
@@ -717,8 +717,8 @@ export class WebShareHub {
 
   /**
    * Forgets the artifact's share because a change of a shared folder here ended it at the service (the service's
-   * `revoked`: an artifact with no page of its own that is in no live shared folder any more). Nothing is sent;
-   * nothing "ended".
+   * `revoked`: an artifact shared through shared folders that is in no live one any more). Nothing is sent; nothing
+   * "ended".
    */
   dropShare(id: string, shareId: string): boolean {
     const share = this.o.store.get(id)?.share;
@@ -742,20 +742,19 @@ export class WebShareHub {
   }
 
   /**
-   * Changes a share: automatic updates (`auto`), the copy button (`allow_copy`), the title, and whether it has a page
-   * of its own (`visibility`, for an artifact of shared folders).
+   * Changes a share: automatic updates (`auto`), the copy button (`allow_copy`), the title, and for an artifact made
+   * with a template whether the share names it (`template`).
    */
-  async settings(rawId: unknown, patch: { auto?: boolean; allow_copy?: boolean; title?: string; visibility?: WebShareVisibility; template?: boolean }): Promise<WebShareStatusView> {
+  async settings(rawId: unknown, patch: { auto?: boolean; allow_copy?: boolean; title?: string; template?: boolean }): Promise<WebShareStatusView> {
     const record = this.record(rawId);
     this.requireEnabled(record.share?.endpoint);
     const share = record.share;
     if (!share) throw notShared(record.id);
     let next: ArtifactWebShare = { ...share };
-    if (patch.allow_copy !== undefined || patch.title !== undefined || patch.visibility !== undefined) {
+    if (patch.allow_copy !== undefined || patch.title !== undefined) {
       const body = {
         ...(patch.allow_copy !== undefined ? { allow_copy: patch.allow_copy } : {}),
         ...(patch.title !== undefined ? { title: String(patch.title).slice(0, 200) } : {}),
-        ...(patch.visibility !== undefined ? { visibility: patch.visibility } : {}),
       };
       let answer: { share: WebShare };
       try {
@@ -765,11 +764,6 @@ export class WebShareHub {
         throw error;
       }
       next = { ...next, allow_copy: answer.share.allow_copy, ...(body.title !== undefined ? { title: body.title } : {}) };
-      if (patch.visibility !== undefined) {
-        const now = answer.share.visibility ?? patch.visibility;
-        if (now === 'folder') next.visibility = 'folder';
-        else delete next.visibility;
-      }
     }
     if (patch.auto !== undefined) next.auto = patch.auto;
     // Whether it names its template: what goes up changes, so the share is behind until its next revision.
@@ -1454,12 +1448,9 @@ function notShared(id: string): OpenArtifactsError {
   return new OpenArtifactsError('not_found', `${id} is not shared to the web.`, { status: 404, fix: `Share it: open-artifacts share ${id}.` });
 }
 
-/**
- * Where a share is, for the log: at its own link; one with no page of its own (`visibility: 'folder'`) by its id, as
- * its own link answers 404 and it is opened inside its shared folders.
- */
-function whereShared(share: Pick<ArtifactWebShare, 'id' | 'url' | 'visibility'>): string {
-  return share.visibility === 'folder' ? `as ${share.id}, in shared folders only (no page of its own)` : `at ${share.url}`;
+/** Where a share is, for the log: at its own link, and whether it is shared through shared folders. */
+function whereShared(share: Pick<ArtifactWebShare, 'url' | 'visibility'>): string {
+  return share.visibility === 'folder' ? `at ${share.url}, through shared folders` : `at ${share.url}`;
 }
 
 /** What {@link WebShareStatusView.ended} shows of a kept ending. */
@@ -1484,7 +1475,7 @@ function reconcile(share: ArtifactWebShare, remote: WebShare): ArtifactWebShare 
   const other = !!remote.content && remote.content.id !== share.content_id;
   // Its title is the service's then, and so is that of a share kept without one (an older record).
   const title = other || share.title === undefined ? remote.title : share.title;
-  // A service without shared folders says no visibility: the share has a page of its own.
+  // A service without shared folders says no visibility: the share is shared on its own.
   const visibility: WebShareVisibility = remote.visibility ?? 'link';
   // Where its page redirects, as the service says it (a service without `live_url` says nothing: kept as it is).
   const liveUrl = remote.live_url === undefined ? share.live_url : (remote.live_url ?? undefined);

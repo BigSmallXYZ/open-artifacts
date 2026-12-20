@@ -400,25 +400,6 @@ export function folderLine(target: Pick<ShareTarget, 'folders'> | null): { id: s
   return first ? { id: first.id, name: first.name, more: list.length - 1 } : null;
 }
 
-/**
- * The "Its own link" switch of a snapshot in shared folders on its site: `true` it has a link of its own, `false` it is
- * reached only through its folders. `null`: no switch (live, which has no such choice, or in no shared folder there).
- */
-export function ownLink(target: Pick<ShareTarget, 'sync' | 'folders' | 'visibility'> | null): boolean | null {
-  if (target?.sync !== 'snapshot' || !target.folders?.length) return null;
-  return target.visibility !== 'folder';
-}
-
-/**
- * What Stop sharing offers on a card: always stopping everywhere (which also leaves it out of its shared folders there);
- * for a snapshot in shared folders with a link of its own, also keeping it in them (`shares.stop` with
- * `keepInFolders`, which only takes its own link away).
- */
-export function stopChoices(target: Pick<ShareTarget, 'sync' | 'folders' | 'visibility'> | null): Array<'everywhere' | 'keep'> {
-  if (!target) return [];
-  return ownLink(target) === true ? ['everywhere', 'keep'] : ['everywhere'];
-}
-
 // ---- the blocks of a card -------------------------------------------------------------------------------------------
 
 /** Which blocks a card draws. */

@@ -43,8 +43,7 @@ export function ProgressRow({ progress }: { progress: WebShareProgress }) {
 /**
  * The library folders shared on the card's site that take the artifact: "In the folder X" (and how many more), which
  * opens that folder on the home page where this Shell may leave the artifact (a host with its own way between artifacts
- * keeps it as words). A snapshot's switch between a link of its own and being reached only through them is on the
- * card's settings page.
+ * keeps it as words). Its own link is the card's link, also when it was shared through them.
  */
 function FoldersOf({ card }: { card: ShareSiteView }) {
   const navigate = useShell((state) => offersSwitch(state.host));

@@ -1048,7 +1048,6 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
         return !!type && isSiteKindType(type);
       },
       changed: (id) => this.broadcast({ type: 'artifacts/changed', id }),
-      memberOf: (id, site) => this.folderShares.memberOf(id, site),
       foldersOf: (record, site) => this.folderShares.foldersOf(record, site),
       excludeEverywhere: (id, site) => this.folderShares.excludeEverywhere(id, site),
       log,
@@ -1102,7 +1101,6 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       descriptionOf: (record) => this.pageMetaOf(record)?.description ?? null,
       // quickstart's `available`: what the marketplaces were last read as, never the network.
       available: (score) => this.marketplaces.available(score, new Set(this.localTypes().map((t) => t.uid).filter((u): u is string => !!u))),
-      snapshotLink: (record) => this.shares.snapshotLink(record),
       // The library page, or the home page when this build has none.
       homeUrl: () => `${this.origin}${existsSync(join(this.homeDir, 'library', 'index.html')) ? LIBRARY_PATH : '/'}`,
       openPage: (record) => this.openPage(record),
@@ -2546,9 +2544,9 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       shares,
       open: this.pages.has(record.id),
       remote: record.remote ? { name: record.remote.name, host: record.remote.host, url: record.remote.url, syncedAt: record.remote.syncedAt } : null,
-      // Where a reader opens it: with no page of its own, its address inside a shared folder (its own link answers 404).
+      // Where a reader opens it: its own link (also when it was shared through a shared folder).
       webShare: record.share
-        ? { url: this.shares.snapshotLink(record) ?? record.share.url, endpoint: record.share.endpoint, updated_at: record.share.updated_at, auto: record.share.auto, allow_copy: record.share.allow_copy }
+        ? { url: record.share.url, endpoint: record.share.endpoint, updated_at: record.share.updated_at, auto: record.share.auto, allow_copy: record.share.allow_copy }
         : null,
       ...releaseView(record, type?.version ?? null),
       ...(this.requests.has(record.id) ? { requests: this.requests.of(record.id) } : {}),
@@ -4787,8 +4785,8 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       case R.delete: {
         const body = await readJsonBody<{ id: string; url: string }>(req);
         const record = this.store.require(body.id ?? body.url);
-        // Where it is read, found while the record is still there (a shared folder's address is found through it).
-        const link = record.share ? (this.shares.snapshotLink(record) ?? record.share.url) : null;
+        // Where it is read: its own link (also when it was shared through a shared folder).
+        const link = this.shares.snapshotLink(record);
         this.store.remove(record.id);
         // Deleting is undone by restoring the record: a share to the web stays live, and the answer says where it stops.
         const shared = record.share && link ? { webShare: { url: link, manage: webShareAccountUrl(record.share.endpoint) } } : {};
