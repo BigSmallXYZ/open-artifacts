@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, request, type IncomingHttpHeaders, type Server } from 'node:http';
-import { dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, test } from 'node:test';
 import { digestListing, LIBRARY_ROUTES, MARKETPLACE_NOTICE, type DaemonState, type MarketplaceLock, type ToolCallResult } from '@openartifactsai/protocol';
@@ -529,6 +529,50 @@ describe('marketplace build: the lock', () => {
     writeEntry(join(twice, 'b', 'dup'), { slug: 'dup', uid: randomUUID(), skill: skillText('dup') });
     writeIndex(twice, 'twice', [{ source: './a/dup' }, { source: './b/dup' }]);
     await assert.rejects(build(twice), /one slug, one entry/);
+  });
+});
+
+// ---- entries that are not folders of the marketplace ----------------------------------------------------------------
+
+describe('entries elsewhere', () => {
+  test("a package at an address (its sha256 checked) and a folder of another GitHub repository at its ref", async () => {
+    const site = join(authoring, 'elsewhere-site');
+    mkdirSync(site, { recursive: true });
+    const settings = loadSettings();
+    const registry = new TypeRegistry(() => settings);
+    writeEntry(join(authoring, 'elsewhere', 'pkgkit'), { slug: 'pkgkit', uid: randomUUID(), skill: skillText('pkgkit') });
+    const packed = await packType(join(authoring, 'elsewhere', 'pkgkit'), { settings, registry, workspace: null, out: site });
+    registry.close();
+    gh.site = site;
+    const address = `http://127.0.0.1:${gh.port}/site/${basename(packed.file)}`;
+    const other = join(authoring, 'other-repo');
+    writeEntry(join(other, 'types', 'board'), { slug: 'board', uid: randomUUID(), skill: skillText('board') });
+    const commit = gh.push('someone/boards', 'v1', other);
+
+    // A package whose sha256 is not the one listed stops the build.
+    const wrong = join(authoring, 'wrong-market');
+    writeIndex(wrong, 'wrong', [{ package: address, sha256: '0'.repeat(64) }]);
+    await assert.rejects(build(wrong), /is not the package its marketplace lists/);
+
+    const dir = join(authoring, 'elsewhere-market');
+    writeIndex(dir, 'elsewhere', [{ package: address, sha256: packed.sha256 }, { source: 'github:someone/boards/types/board', ref: 'v1' }]);
+    await build(dir);
+    const lock = JSON.parse(readFileSync(join(dir, 'marketplace.lock.json'), 'utf8')) as MarketplaceLock;
+    assert.deepEqual(lock.entries.map((e) => e.slug), ['pkgkit', 'board']);
+    for (const e of lock.entries) {
+      assert.equal(e.files, undefined, 'only a folder of the marketplace lists its files');
+      assert.match(e.digest ?? '', /^[0-9a-f]{64}$/);
+    }
+    assert.equal(gh.count(new RegExp(`^/api/repos/someone/boards/git/trees/${commit}\\?recursive=1$`)), 1);
+
+    assert.equal((await post(R.marketplacesAdd, { source: dir })).status, 200);
+    const pkg = await installEntry('pkgkit@elsewhere');
+    assert.equal(pkg.preview.source, `elsewhere:pkgkit@${packed.sha256.slice(0, 12)}`);
+    assert.equal(pkg.preview.sha256, packed.sha256, 'the package as it was published');
+    const board = await installEntry('board@elsewhere');
+    assert.equal(board.preview.digest, lock.entries[1]!.digest);
+    assert.equal(typesIndex().board.marketplace.name, 'elsewhere');
+    assert.equal(gh.count(new RegExp(`^/raw/someone/boards/${commit}/types/board/SKILL\\.md$`)), 2, 'read for the lock, then for the install');
   });
 });
 
