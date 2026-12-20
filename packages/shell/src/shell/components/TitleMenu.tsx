@@ -18,6 +18,7 @@ import {
   History,
   Image,
   LayoutGrid,
+  LayoutTemplate,
   Link,
   List,
   MessageCircle,
@@ -311,6 +312,14 @@ export function TitleMenu() {
             {t('updated', { when: ago(updatedAt) || t('never') })}
           </span>
         </MenuLabel>
+        {artifact?.template ? (
+          <MenuLabel>
+            <span data-testid="made-with-template" className="flex max-w-72 items-start gap-2 [overflow-wrap:anywhere]">
+              <LayoutTemplate className="mt-0.5 size-3.5 shrink-0" />
+              {t(artifact.template.installed ? 'madeWithTemplate' : 'madeWithTemplateGone', { name: artifact.template.name || artifact.template.slug })}
+            </span>
+          </MenuLabel>
+        ) : null}
         <MenuSeparator />
         <MenuItem icon={<Share className="size-3.5" />} onSelect={() => store.openShare('share')}>
           {t('share')}

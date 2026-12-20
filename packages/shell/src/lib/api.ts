@@ -167,6 +167,11 @@ export interface LibraryApi {
   create(request: CreateArtifactRequest): Promise<ArtifactView>;
   /** `POST artifacts.blank`: an empty artifact's type server writes its starting files. */
   blank(id: string): Promise<ArtifactView>;
+  /**
+   * `POST artifacts.unrestrict`: a page made with someone else's template runs like the person's own from now on. The
+   * person's decision only: the daemon refuses it from inside an agent's session.
+   */
+  unrestrict(id: string): Promise<{ changed: boolean }>;
   /** `POST artifacts.update`: rename or pin. */
   update(request: UpdateArtifactRequest): Promise<ArtifactView>;
   /** `POST artifacts.duplicate`: the copy. */
@@ -434,6 +439,7 @@ export function createLibraryApi(options: LibraryApiOptions = {}): LibraryApi {
     setDesignDefault: (request) => call<DesignSystemDefaultResponse>(LIBRARY_ROUTES.designSystemsDefault, { body: request }),
     create: (request) => call<ArtifactView>(LIBRARY_ROUTES.create, { body: request }),
     blank: (id) => call<ArtifactView>(LIBRARY_ROUTES.blank, { body: { id } }),
+    unrestrict: (id) => call<{ changed: boolean }>(LIBRARY_ROUTES.unrestrict, { body: { id } }),
     update: (request) => call<ArtifactView>(LIBRARY_ROUTES.update, { body: request }),
     duplicate: (id, name) => call<ArtifactView>(LIBRARY_ROUTES.duplicate, { body: { id, ...(name && { name }) } }),
     pickThumbnail: (id, picture) => call<ArtifactView>(LIBRARY_ROUTES.thumbnailPick, { body: { id, picture } satisfies ThumbnailPickRequest }),

@@ -19,6 +19,8 @@ import { pageBehindDialog } from '../page-inert.ts';
 import { snapshotOf } from '../snapshot.ts';
 import { useBoot, useShell } from '../store.ts';
 import { HandOverPicker, IdleApps, offersHandOver, useHandOverChoices, useHandOverDraft } from './HandOver.tsx';
+import { RestrictedNotice } from './RestrictedNotice.tsx';
+import { StartRequestText, useStartRequest } from './StartRequest.tsx';
 
 /**
  * The page is on its way: the spinner of the page's skeleton (`index.html`), on the same clock, so one spinner turns
@@ -169,9 +171,12 @@ export function EmptyArtifact() {
   const draft = useHandOverDraft();
   const [status, setStatus] = useState('');
   const [starting, setStarting] = useState(false);
-  // What the person says it should be goes before the hand-over prompt, so the agent has something to build.
+  // What the person says it should be goes before the hand-over prompt, so the agent has something to build. Started
+  // from its type's form, the request made there says it instead (StartRequest.tsx), and the prompt has an agent adopt
+  // the artifact, which hands it that request.
   const [brief, setBrief] = useState('');
-  const prompt = withBrief(brief, boot.prompt ?? '');
+  const start = useStartRequest();
+  const prompt = start ? (boot.prompt ?? '') : withBrief(brief, boot.prompt ?? '');
   // A session has it: its first file may land at any moment, and the page then takes this state's place.
   useEffect(() => {
     if (!owner || cloud) return;
@@ -217,24 +222,37 @@ export function EmptyArtifact() {
   const offered = offersHandOver(choices);
   return (
     <div data-testid="empty-artifact" className="max-w-2xl px-8 py-10">
-      <h2 className="mb-2 mt-0 text-base font-semibold">{t('emptyTitle')}</h2>
-      <p className="mb-3 mt-0 text-fg-muted">{cloud ? t('emptyBodyCloud', { type: boot.typeTitle }) : t('emptyBody', { type: boot.typeTitle, root: boot.root })}</p>
-      <label htmlFor="empty-artifact-brief" className="mb-1.5 block text-sm font-medium">
-        {t('emptyBrief')}
-      </label>
-      <textarea
-        id="empty-artifact-brief"
-        data-testid="empty-artifact-brief"
-        autoFocus
-        value={brief}
-        onChange={(event) => setBrief(event.target.value)}
-        placeholder={t('emptyBriefPlaceholder')}
-        className="mb-3 block min-h-20 w-full resize-y rounded-lg border border-line bg-surface px-3 py-2.5 text-sm leading-relaxed text-fg outline-none placeholder:text-fg-muted focus:border-accent"
-      />
+      {start ? (
+        <>
+          <h2 className="mb-2 mt-0 text-base font-semibold">{t('startRequestTitle')}</h2>
+          <p className="mb-3 mt-0 text-fg-muted">{t('startRequestBody', { type: boot.typeTitle })}</p>
+          <p className="mb-1.5 mt-0 text-sm font-medium">{t('startRequestLabel')}</p>
+          <div className="mb-3">
+            <StartRequestText text={start.text} />
+          </div>
+        </>
+      ) : (
+        <>
+          <h2 className="mb-2 mt-0 text-base font-semibold">{t('emptyTitle')}</h2>
+          <p className="mb-3 mt-0 text-fg-muted">{cloud ? t('emptyBodyCloud', { type: boot.typeTitle }) : t('emptyBody', { type: boot.typeTitle, root: boot.root })}</p>
+          <label htmlFor="empty-artifact-brief" className="mb-1.5 block text-sm font-medium">
+            {t('emptyBrief')}
+          </label>
+          <textarea
+            id="empty-artifact-brief"
+            data-testid="empty-artifact-brief"
+            autoFocus
+            value={brief}
+            onChange={(event) => setBrief(event.target.value)}
+            placeholder={t('emptyBriefPlaceholder')}
+            className="mb-3 block min-h-20 w-full resize-y rounded-lg border border-line bg-surface px-3 py-2.5 text-sm leading-relaxed text-fg outline-none placeholder:text-fg-muted focus:border-accent"
+          />
+        </>
+      )}
       {offered ? (
         <>
           <p className="mb-1.5 mt-0 text-sm font-medium">{t('assignTo')}</p>
-          <HandOverPicker draft={draft} choices={choices} testid="empty-hand-over" size="lg" request={() => ({ text: prompt, shown: brief.trim() || t('emptyHandOverShown') })} />
+          <HandOverPicker draft={draft} choices={choices} testid="empty-hand-over" size="lg" request={() => ({ text: prompt, shown: start?.text ?? (brief.trim() || t('emptyHandOverShown')) })} />
         </>
       ) : choices ? (
         <p data-testid="empty-no-session" className="mb-0 mt-0 text-xs text-fg-muted">
@@ -261,7 +279,7 @@ export function EmptyArtifact() {
         </div>
       ) : null}
       {blank ? <p className="mb-0 mt-2 text-xs text-fg-muted">{t('emptyOrBlank')}</p> : null}
-      <PromptToCopy label={t(cloud ? 'emptyPasteCloud' : 'emptyOrPaste')} prompt={prompt} onCopied={(copied) => setStatus(t(copied ? 'promptCopied' : 'promptNotCopied'))} />
+      <PromptToCopy label={t(start ? 'startRequestPaste' : cloud ? 'emptyPasteCloud' : 'emptyOrPaste')} prompt={prompt} onCopied={(copied) => setStatus(t(copied ? 'promptCopied' : 'promptNotCopied'))} />
       {said}
     </div>
   );
@@ -321,6 +339,8 @@ function ReadOnlyNotice() {
 export function Stage() {
   const boot = useBoot();
   const gen = useShell((state) => state.bootGen);
+  // A page made with someone else's template: the bar that says so (and lifts it) goes above it.
+  const restricted = useShell((state) => !!state.artifact?.restricted);
   const content = boot.pending ? (
     <PageLoading />
   ) : boot.empty ? (
@@ -330,10 +350,11 @@ export function Stage() {
   ) : (
     <PageFrame key={gen} />
   );
-  if (boot.read_only && !boot.pending) {
+  if ((boot.read_only || restricted) && !boot.pending) {
     return (
       <main className="relative flex min-w-0 flex-1 flex-col">
-        <ReadOnlyNotice />
+        {boot.read_only ? <ReadOnlyNotice /> : null}
+        <RestrictedNotice />
         <div className="relative min-h-0 flex-1 overflow-auto">{content}</div>
       </main>
     );
