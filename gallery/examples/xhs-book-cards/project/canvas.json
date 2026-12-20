@@ -1,0 +1,96 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-19T12:00:00Z"
+  },
+  "title": "富兰克林自传 · 读书卡片",
+  "launch": {
+    "view": "canvas",
+    "page": "cards"
+  },
+  "pages": [
+    {
+      "id": "cards",
+      "name": "卡片 Cards"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "01 Cover",
+      "page": "cards"
+    },
+    "02-idea.dc.html": {
+      "x": 1160,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "02 Core idea",
+      "page": "cards"
+    },
+    "03-checklist.dc.html": {
+      "x": 2320,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "03 Checklist",
+      "page": "cards"
+    },
+    "04-diagram.dc.html": {
+      "x": 3480,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "04 Diagram",
+      "page": "cards"
+    },
+    "05-quote.dc.html": {
+      "x": 4640,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "05 Quote",
+      "page": "cards"
+    },
+    "06-idea.dc.html": {
+      "x": 5800,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "06 The hardest one",
+      "page": "cards"
+    },
+    "07-compare.dc.html": {
+      "x": 6960,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "07 Comparison",
+      "page": "cards"
+    },
+    "08-ending.dc.html": {
+      "x": 8120,
+      "y": 0,
+      "w": 1080,
+      "h": 1440,
+      "title": "08 Ending",
+      "page": "cards"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "02-idea.dc.html",
+    "03-checklist.dc.html",
+    "04-diagram.dc.html",
+    "05-quote.dc.html",
+    "06-idea.dc.html",
+    "07-compare.dc.html",
+    "08-ending.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}
