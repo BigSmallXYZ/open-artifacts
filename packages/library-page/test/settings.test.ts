@@ -19,6 +19,7 @@ describe('settings routes', () => {
   it('lists every route the view calls, each with its method', () => {
     assert.ok(Object.isFrozen(SETTINGS_ROUTES));
     assert.deepEqual(Object.keys(SETTINGS_ROUTES).sort(), [
+      'artifacts.unrestrict',
       'grants.list',
       'grants.revoke',
       'marketplaces',
@@ -51,6 +52,7 @@ describe('settings routes', () => {
       'types',
       'types.disable',
       'types.enable',
+      'types.from',
       'types.install',
       'types.new',
       'types.preview',

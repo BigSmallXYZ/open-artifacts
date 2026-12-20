@@ -67,6 +67,10 @@
       "type": "string",
       "description": "publish without url, import: the exact folder for the new artifact (absolute, or relative to the workspace; for import, one that does not exist yet), only when the person named one. Omitted: Open Artifacts chooses the folder and its name. adopt: the folder to add."
      },
+     "base": {
+      "type": "string",
+      "description": "publish without url, with a template's type_url (quickstart marks it template: true): which of its base types the new artifact is, one of its base list. Omitted: the first."
+     },
      "location": {
       "type": "string",
       "enum": [
