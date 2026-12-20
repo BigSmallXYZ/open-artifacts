@@ -953,6 +953,8 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
       refusal: (endpoint) => this.sites.endpointRefusal(endpoint),
       shareEnded: (id, share) => this.folderShares?.shareEnded(id, share),
       shareBack: (id, share, folders) => this.folderShares?.shareBack(id, share, folders),
+      // A type with a page of its own goes to a service that does not show it as a page made with its type's page.
+      typeOf: (record) => this.typeOf(record),
       ...(Number(process.env.OPEN_ARTIFACTS_SHARE_AUTO_MS) > 0 ? { autoDelayMs: Number(process.env.OPEN_ARTIFACTS_SHARE_AUTO_MS) } : {}),
       ...(Number(process.env.OPEN_ARTIFACTS_SHARE_AUTO_MIN_MS) >= 0 && process.env.OPEN_ARTIFACTS_SHARE_AUTO_MIN_MS ? { autoMinIntervalMs: Number(process.env.OPEN_ARTIFACTS_SHARE_AUTO_MIN_MS) } : {}),
     });
@@ -3480,8 +3482,9 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
       case W.start: {
         const record = this.store.require(id());
         const allowCopy = bool(body.allow_copy, 'allow_copy');
+        const template = bool(body.template, 'template');
         this.log(`audit: sharing ${record.id} to the web, asked by ${this.askedBy(req, name)}`);
-        const view = await hub.share(record.id, { ...(allowCopy !== undefined ? { allow_copy: allowCopy } : {}), ...(typeof body.title === 'string' ? { title: body.title } : {}) });
+        const view = await hub.share(record.id, { ...(allowCopy !== undefined ? { allow_copy: allowCopy } : {}), ...(typeof body.title === 'string' ? { title: body.title } : {}), ...(template !== undefined ? { template } : {}) });
         return sendJson(res, 200, view);
       }
       case W.update: {
@@ -3500,10 +3503,12 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         const auto = bool(body.auto, 'auto');
         const allowCopy = bool(body.allow_copy, 'allow_copy');
         const title = typeof body.title === 'string' ? body.title : undefined;
-        const view = await hub.settings(record.id, { ...(auto !== undefined ? { auto } : {}), ...(allowCopy !== undefined ? { allow_copy: allowCopy } : {}), ...(title !== undefined ? { title } : {}) });
+        const template = bool(body.template, 'template');
+        const view = await hub.settings(record.id, { ...(auto !== undefined ? { auto } : {}), ...(allowCopy !== undefined ? { allow_copy: allowCopy } : {}), ...(title !== undefined ? { title } : {}), ...(template !== undefined ? { template } : {}) });
         const said = [
           ...(auto !== undefined ? [`automatic updates ${auto ? 'on' : 'off'}`] : []),
           ...(allowCopy !== undefined ? [`copying ${allowCopy ? 'allowed' : 'not allowed'}`] : []),
+          ...(template !== undefined ? [`its template ${template ? 'named' : 'not named'}`] : []),
           ...(title !== undefined ? ['a new title'] : []),
         ];
         if (said.length) this.log(`audit: ${said.join(', ')} for ${record.id} on the web, asked by ${this.askedBy(req, name)}`);

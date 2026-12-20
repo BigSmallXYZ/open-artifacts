@@ -309,8 +309,8 @@ export function setOwnLink(site: string, on: boolean): Promise<boolean> {
   return run(site, 'settings', (id) => api.shareSettings({ id, site, visibility: on ? 'link' : 'folder' }));
 }
 
-/** A share's switches: automatic updates, copies (a snapshot), a dashboard's data (live). */
-export function setShareSetting(site: string, patch: { auto?: boolean; allow_copy?: boolean; data?: boolean }): Promise<boolean> {
+/** A share's switches: automatic updates, copies, naming its template (a snapshot), a dashboard's data (live). */
+export function setShareSetting(site: string, patch: { auto?: boolean; allow_copy?: boolean; template?: boolean; data?: boolean }): Promise<boolean> {
   return run(site, 'settings', (id) => api.shareSettings({ id, site, ...patch }));
 }
 

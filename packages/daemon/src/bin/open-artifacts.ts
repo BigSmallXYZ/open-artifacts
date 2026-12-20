@@ -180,6 +180,8 @@ open-artifacts share <id|url> --update | --stop | --refresh | --status | --auto 
                                                      a new revision now (only what changed is sent), stop sharing (the
                                                      link stops working), read it again, show it, update by itself 30 s
                                                      after you stop changing it, let viewers copy it or not
+open-artifacts share <id|url> --template on|off       made with a template: whether the share names it (from its next
+                                                     update; also at the first share)
 open-artifacts share list [--all] [--json]            your shares at the share service
 open-artifacts site list [--fresh] [--json] | status [<site>] [--json]   the sites artifacts are shared to: this network,
                                                      the official site and the ones you added, what each offers
