@@ -2251,8 +2251,9 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
 
   /**
    * Starts an empty artifact blank: opening its page has its type server write the type's starting files (what the
-   * server's open does when the marker file is missing). One that is not empty is left as it is. Throws `unsupported`
-   * when the type wrote none (a type without a server, or whose server writes no starting files).
+   * server's open does when the marker file is missing). One that is not empty is left as it is (one made with a
+   * template whose starter was copied, too). Throws `unsupported` when the type wrote none (a type without a server, or
+   * whose server writes no starting files).
    */
   private async startBlank(record: ArtifactRecord, req?: IncomingMessage): Promise<ArtifactRecord> {
     if (!this.bootOf(record).empty) return record;
@@ -4297,6 +4298,12 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         if (folderId && !this.folders.get(folderId)) throw new OpenArtifactsError('not_found', `No folder ${JSON.stringify(folderId)} to file it in.`);
         const caller: SessionRef = { harness: HOME_HARNESS, session: null, workspace: this.settings.homeWorkspace };
         const blank = body.blank === true;
+        // Blank is started by the person, with no agent: the start form's values are for an agent's first request.
+        if (blank && body.start !== undefined) {
+          throw new OpenArtifactsError('invalid_argument', 'blank and start do not go together: blank starts it with no agent, and start is the first request to one.', {
+            fix: 'Send blank: true to start it by hand, or start (with prompt) to hand it to an agent.',
+          });
+        }
         // Started from the type's form: its values are checked (and the request to the agent written) before anything is made.
         const startType = body.start !== undefined ? this.types.get(typeId, caller.workspace) : null;
         if (body.start !== undefined && !startType) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`);
