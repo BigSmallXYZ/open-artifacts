@@ -48,7 +48,7 @@ import { usePageEnv, useSessionTitle } from '../env.tsx';
 import { countByType, DATES, isFiltered, NO_FILTERS, NO_PROJECT, projectChoices, projectName, sharedOn, sharingSites, SHARINGS, siteLabel, SORTS, visibleArtifacts, type Filters, type ProjectChoice } from '../filters.ts';
 import { isKey, type Translate } from '../i18n.ts';
 import { dragOffersLink, droppedLink, isEditableTarget, sharedLinkIn } from '../import-link.ts';
-import { ArtifactsIcon, BETA, Doodle, Drawn, Icon, ICON, inTypeOrder, svg, TypeIcon, typeStyle } from '../look.tsx';
+import { ArtifactsIcon, BETA, Doodle, Drawn, Icon, ICON, inTypeOrder, svg, TileIcon, tileLook, TypeIcon, typeStyle } from '../look.tsx';
 import { usePage } from '../store.ts';
 import { ChangelogFooter, ChangelogView, closeChangelog, useChangelog, VersionBadge } from '../changelog.tsx';
 import { UpdatePanel } from '../updates.tsx';
@@ -405,6 +405,7 @@ function CreateMenu({ anchor, tiles, canCreate, session, canImport, folder, t, o
   importLink(): void;
   newFolder(): void;
 }) {
+  const { api } = usePageEnv();
   const sessionItem = session && canCreate;
   const types = canCreate ? tiles : [];
   const folderItem = (
@@ -424,9 +425,9 @@ function CreateMenu({ anchor, tiles, canCreate, session, canImport, folder, t, o
       {folder === 'top' && folderItem}
       {(sessionItem || folder === 'top') && types.length > 0 && <div className="oa-menu-rule" role="separator" />}
       {types.map((tile) => (
-        <button key={tile.id} type="button" className="oa-menu-item" role="menuitem" data-type={tile.id} onClick={() => create(tile.id)} style={typeStyle(tile.id)}>
+        <button key={tile.id} type="button" className="oa-menu-item" role="menuitem" data-type={tile.id} onClick={() => create(tile.id)} style={typeStyle(tileLook(tile))}>
           <span className="oa-menu-glyph">
-            <TypeIcon type={tile.id} size={16} />
+            <TileIcon tile={tile} size={16} src={tile.icon && api.typeIconUrl ? api.typeIconUrl(tile.id) : null} />
           </span>
           <span className="oa-menu-label">{typeLabel(t, tile.id, tile.title)}</span>
         </button>
@@ -1358,7 +1359,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           className="oa-tile"
           data-type={tile.id}
           {...(peeking ? { 'data-peek': 'true', 'aria-describedby': PEEK_ABOUT_ID } : {})}
-          style={typeStyle(tile.id)}
+          style={typeStyle(tileLook(tile))}
           onClick={() => tileAct(tile.id)}
           onFocus={(event) => {
             if (event.currentTarget.matches(':focus-visible')) showPeek(tile.id, event.currentTarget, true);
@@ -1371,8 +1372,8 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           }}
         >
           <span className="oa-tile-art">
-            <Doodle type={tile.id} />
-            <TypeIcon type={tile.id} size={42} />
+            <Doodle type={tileLook(tile)} />
+            <TileIcon tile={tile} size={42} src={tile.icon && api.typeIconUrl ? api.typeIconUrl(tile.id) : null} />
             {BETA.includes(tile.id) && <span className="oa-tile-beta">{t('tile.beta')}</span>}
           </span>
           <span className="oa-tile-label">{typeLabel(t, tile.id, tileTitle(tile, t('time.locale')))}</span>

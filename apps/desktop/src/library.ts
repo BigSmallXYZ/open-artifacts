@@ -603,6 +603,10 @@ export function libraryClient({ state, fetchImpl = fetch }: { state: () => { url
     thumbnail(id: string, version: string) {
       return send(LIBRARY_ROUTES.thumbnail, { query: { id, v: version } });
     },
+    /** A type's own icon, as the daemon answers it (a Response): a template's tile shows it. */
+    typeIcon(id: string) {
+      return send('type.icon', { query: { id } });
+    },
   };
 }
 

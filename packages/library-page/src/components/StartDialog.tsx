@@ -21,7 +21,7 @@ import type { StartRequest } from '../store.ts';
 import type { TypeTile } from '../library/routes.ts';
 import { usePageEnv } from '../env.tsx';
 import { isKey, type Translate } from '../i18n.ts';
-import { Doodle, Icon, ICON, TypeIcon, typeStyle } from '../look.tsx';
+import { Doodle, Icon, ICON, TileIcon, tileLook, TypeIcon, typeStyle } from '../look.tsx';
 import { usePage } from '../store.ts';
 import { basedOnText, CardArt, OfficialMark } from '../gallery/TemplateCard.tsx';
 import { fileSizeText, initialStartForm, selectStartPrompt, startFormProblems, startFormView, startRequestOf, type StartField, type StartFormState, type StartFormView, type StartProblem } from '../start-form.ts';
@@ -134,7 +134,7 @@ export function StartFields({ form, t }: { form: StartFormHandle; t: Translate }
 
 /** The form itself. */
 export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProps) {
-  const { t } = usePageEnv();
+  const { t, api } = usePageEnv();
   const lang = t('time.locale');
   const view = useMemo(() => startFormView(tile, lang), [tile, lang]);
   const form = useStartForm(view, initial);
@@ -202,8 +202,8 @@ export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProp
         }}
       >
         <div className="oa-dialog-head">
-          <span className="oa-glyph" style={typeStyle(tile.id)}>
-            <TypeIcon type={tile.id} size={20} />
+          <span className="oa-glyph" style={typeStyle(tileLook(tile))}>
+            <TileIcon tile={tile} size={20} src={tile.icon && api.typeIconUrl ? api.typeIconUrl(tile.id) : null} />
           </span>
           <h2>{view.name}</h2>
         </div>

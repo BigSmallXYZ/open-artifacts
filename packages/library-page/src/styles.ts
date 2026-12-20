@@ -311,6 +311,7 @@ export const PAGE_CSS = `
 .oa-glyph{flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9px;background:var(--oa-wash);color:var(--oa-ink)}
 :where(.oa-page)[data-theme=dark] .oa-glyph{background:color-mix(in srgb,var(--oa-ink) 36%,var(--oa-page-bg));color:var(--oa-wash)}
 .oa-menu-glyph{display:flex;color:var(--oa-ink)}
+.oa-tile-icon{position:relative;display:block;flex:none;object-fit:contain;-webkit-user-drag:none}
 :where(.oa-page)[data-theme=dark] .oa-menu-glyph{color:var(--oa-wash)}
 .oa-text{display:flex;flex-direction:column;min-width:0;flex:1}
 .oa-name{font-weight:500;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

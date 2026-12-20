@@ -124,6 +124,8 @@ export function daemonApi(
       return response.ok ? (thumbnailStamp(out.thumbnail) ?? version) : null;
     },
     thumbnailUrl: (id, version, scheme) => routeUrl(LIBRARY_ROUTES.thumbnail, { id, v: version, ...(scheme ? { scheme } : {}) }),
+    // A type's own icon (`type.icon`): a template's tile shows it.
+    typeIconUrl: (id) => routeUrl('type.icon', { id }),
     // The library's folders (`folders*`): a refusal throws a RouteError with the daemon's code.
     folders: {
       list: async () => folderList(await get<{ folders?: FolderView[]; limits?: never }>(LIBRARY_ROUTES.folders)),

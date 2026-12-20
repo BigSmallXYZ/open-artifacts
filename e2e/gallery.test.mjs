@@ -19,8 +19,8 @@
 // under the cards, Marketplaces lists each with Third-party, where it is, its count and when it was read, Refresh and
 // Remove. Add marketplace reads a folder first and shows it (nothing is added yet; editing the address puts it away
 // until it is read again), then adds it and shows its chip. Without the official marketplace the home page has no row
-// of official templates, and the new tiles end with the installed template and Browse templates…, which opens
-// Templates. Settings → Types links there. A page in Chinese shows the template's Chinese words. An address naming a
+// of official templates, and the new tiles end with the installed template (its own icon, on the colors of the type
+// it opens in) and Browse templates…, which opens Templates. Settings → Types links there. A page in Chinese shows the template's Chinese words. An address naming a
 // card (`#templates/<slug>@<marketplace>`) opens it.
 //
 // - `OA_E2E_SHOTS=<folder>`: the cards, the Marketplaces section, a card's details (not installed, installed, an
@@ -67,6 +67,9 @@ function freePort() {
 }
 
 /** A template on `base`: its manifest (with `extra`), its SKILL.md (with `more` at the end) and its pictures. */
+/** A template's own icon: a filled square, so the tile can tell it loaded. */
+const ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1F6F5C"/></svg>\n';
+
 function writeTemplate(dir, { slug, uid, base, name, version = '1.0.0', extra = {}, more = '' }) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
@@ -74,6 +77,7 @@ function writeTemplate(dir, { slug, uid, base, name, version = '1.0.0', extra = 
   const manifest = { slug, uid, name, title: name, description, version, skill: 'SKILL.md', base, intents: [slug], when: `The person asks for a ${name.toLowerCase()}.`, engines: { openArtifacts: '>=1' }, ...extra };
   fs.writeFileSync(path.join(dir, 'artifact-type.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${slug}\ndescription: >-\n  ${description}\n---\n\n# ${name}\n\nA template on ${base}: only what it adds.\n\n## Flow\n\n1. Ask what it is for.\n${more}`);
+  if (extra.icon?.file) fs.writeFileSync(path.join(dir, extra.icon.file), ICON_SVG);
   for (const file of extra.gallery?.preview ?? []) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), PNG);
@@ -169,6 +173,7 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
       extra: {
         summary: 'A five-slide memo for the team.',
         author: { name: 'Team Kits' },
+        icon: { file: 'icon.svg' },
         gallery: { title: 'Turn a memo into five slides', summary: 'Five slides from a memo, in the team style.', category: 'presentations', tags: ['memo', 'deck'], preview: ['preview/1.png', 'preview/2.png'] },
         i18n: { 'zh-CN': { name: '备忘演示', summary: '把备忘录做成五页幻灯片。', gallery: { summary: '用团队风格把备忘录做成五页幻灯片。', tags: ['备忘', '演示'] } } },
       },
@@ -580,6 +585,12 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
       assert.equal(tiles.at(-1), 'tile-browse');
       assert.ok(tiles.indexOf('memo-deck') > tiles.indexOf('page'), `the template after the built-in types: ${tiles}`);
       assert.equal(await text(page, '.oa-tile[data-type=memo-deck] .oa-tile-label'), 'Memo deck');
+      // Its tile shows its own icon (the daemon's type.icon), on the colors of slides, the type it opens in.
+      const icon = '.oa-tile[data-type=memo-deck] .oa-tile-art img.oa-tile-icon';
+      assert.ok(await page.waitFor(`document.querySelector('${icon}')?.naturalWidth > 0`, 10000), "the template's tile shows no icon of its own");
+      assert.equal(await page.evaluate(`document.querySelector('${icon}').getAttribute('src')`), '/api/open-artifacts.type.icon?id=memo-deck');
+      const wash = (type) => page.evaluate(`document.querySelector('.oa-tile[data-type=${type}]').style.getPropertyValue('--oa-wash')`);
+      assert.equal(await wash('memo-deck'), await wash('slides'), "the template's tile is not on its base type's colors");
       await shots(page, 'templates-tiles.png');
       await clickOn(page, '[data-testid=tile-browse]');
       assert.ok(await page.waitFor(GALLERY, 10000), 'Browse templates… did not open Templates');

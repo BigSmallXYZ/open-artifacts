@@ -4,7 +4,7 @@
  * has no entry for gets a neutral look.
  */
 import { OFFICIAL_SITE, type SiteProbe, type SiteView } from '@openartifactsai/protocol';
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 /** The types in the order the tiles and the Type filter show them, with design system after design. */
 export const TYPE_ORDER = ['docs', 'slides', 'sheets', 'design', 'design-system', 'data', 'whiteboard', 'motion'] as const;
@@ -70,6 +70,9 @@ export function SiteIcon({ site, size, className, fallback = null }: { site: Sit
   return site.icon ? <img className={className} src={site.icon} width={size} height={size} alt="" referrerPolicy="no-referrer" /> : fallback;
 }
 
+/** The types {@link TypeIcon} has a drawing for (the rest get a plain square). */
+const DRAWN: ReadonlySet<string> = new Set([...TYPE_ORDER, 'page']);
+
 export function TypeIcon({ type, size = 18 }: { type: string; size?: number }) {
   const p = { stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   const body = (() => {
@@ -101,6 +104,24 @@ export function TypeIcon({ type, size = 18 }: { type: string; size?: number }) {
       {body}
     </svg>
   );
+}
+
+/** The type a tile is drawn as: its own when the page has a look for it, else a template's first built-in type, else its own id. */
+export const tileLook = (tile: { id: string; base?: readonly string[] }): string =>
+  isKnownType(tile.id) ? tile.id : (tile.base?.find(isKnownType) ?? tile.id);
+
+/**
+ * A tile's icon: the type's own picture at `src` (its `icon`, as the host serves it) while it loads and shows, else
+ * the icon of the type it is drawn as ({@link tileLook}), else the generic type icon.
+ */
+export function TileIcon({ tile, size, src }: { tile: { id: string; base?: readonly string[] }; size: number; src?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  if (src && !failed) {
+    return <img className="oa-tile-icon" src={src} width={size} height={size} alt="" draggable={false} onError={() => setFailed(true)} />;
+  }
+  const look = tileLook(tile);
+  return DRAWN.has(look) ? <TypeIcon type={look} size={size} /> : <Icon d={ICON.types} size={Math.round(size * 0.8)} />;
 }
 
 export function Doodle({ type }: { type: string }) {

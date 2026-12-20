@@ -22,6 +22,11 @@ export interface PageApi {
   /** The thumbnail's address, for an `<img>`; `dark`: the one its page names for the dark scheme. */
   thumbnailUrl(id: string, version: string, scheme?: 'dark'): string;
   /**
+   * The address of a type's own icon (a type whose tile says `icon`), for an `<img>`. Without it, or when the picture
+   * does not load, a template's tile shows the icon of its first built-in type.
+   */
+  typeIconUrl?(id: string): string;
+  /**
    * The library's events; the returned function stops them. Null where the browser has no EventSource. `onEvent` gets
    * the event as the daemon sent it (a `LibraryEvent`) where the host has it: the page reads a folder's share progress
    * (`folders/progress`) from it, and reloads the list for every other one. A host that cannot say calls it with none.

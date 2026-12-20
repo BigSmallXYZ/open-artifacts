@@ -50,6 +50,8 @@ export const pageApi: PageApi = {
   designDefault: async (id, on) => void (await unwrap(bridge().library.designDefault(id, on))),
   saveThumbnail: (id, version, jpeg) => unwrap(bridge().library.saveThumbnail(id, version, new Uint8Array(jpeg))),
   thumbnailUrl: (id, version) => `oa-thumbnail://artifact/${encodeURIComponent(id)}?v=${encodeURIComponent(version ?? '')}`,
+  // A type's own icon (a template's tile), through the same scheme (`thumbnails.ts`).
+  typeIconUrl: (id) => `oa-thumbnail://type/${encodeURIComponent(id)}`,
   events(onEvent, onError) {
     // Every change reloads the list and the folders (`folders/changed` too): the sidebar's pinned folders follow. A
     // folder's send moving on (`folders/progress`) goes with its data, which the page reads instead.

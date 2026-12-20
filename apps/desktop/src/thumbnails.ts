@@ -8,7 +8,8 @@ import type { Log } from './types.ts';
  *
  * Shown: the page's `<img>` asks for `oa-thumbnail://artifact/<id>?v=<stamp>`, a scheme only the window's own session
  * answers (the artifact views are in another partition and never see it); this process fetches the daemon's thumbnail
- * with the token and hands back the bytes.
+ * with the token and hands back the bytes. A type's own icon (a template's tile) comes the same way, from
+ * `oa-thumbnail://type/<id>`.
  *
  * Taken: the page's store decides which artifact needs a new picture (the package's own rule: its thumbnail is not of
  * its last change) and asks for it; this process loads the type's preview page in a window that is never shown
@@ -41,11 +42,25 @@ export function registerThumbnailScheme() {
 export const thumbnailAddress = (id: string, version: string) =>
   `${THUMBNAIL_SCHEME}://artifact/${encodeURIComponent(id)}?v=${encodeURIComponent(version ?? '')}`;
 
-/** Answers the scheme on the window's session, from the daemon (`library.thumbnail`). */
-export function serveThumbnails(library: Pick<LibraryClient, 'thumbnail'>, log: Log) {
+/** A type id as an icon's address may carry it: the daemon's ids are short words of letters, digits, `-`, `_` and `.`. */
+const typeIdOf = (raw: string): string | null => (/^[A-Za-z0-9][\w.-]{0,127}$/.test(raw) ? raw : null);
+
+/** The pictures a type's icon may be, as the page shows them. */
+const ICON_TYPES = /^image\/(?:svg\+xml|png|jpeg|webp|gif|x-icon|vnd\.microsoft\.icon)\b/;
+
+/** Answers the scheme on the window's session, from the daemon (`library.thumbnail`, `library.typeIcon`). */
+export function serveThumbnails(library: Pick<LibraryClient, 'thumbnail' | 'typeIcon'>, log: Log) {
   electronSession.defaultSession.protocol.handle(THUMBNAIL_SCHEME, async (request) => {
     try {
       const url = new URL(request.url);
+      if (url.hostname === 'type') {
+        const type = typeIdOf(decodeURIComponent(url.pathname.slice(1)));
+        if (!type) return new Response('not found', { status: 404 });
+        const answer = await library.typeIcon(type);
+        const kind = answer.headers.get('content-type') ?? '';
+        if (!answer.ok || !ICON_TYPES.test(kind)) return new Response('no icon', { status: 404 });
+        return new Response(await answer.arrayBuffer(), { headers: { 'content-type': kind, 'cache-control': 'no-cache' } });
+      }
       const id = url.hostname === 'artifact' ? artifactIdOf(decodeURIComponent(url.pathname.slice(1))) : null;
       if (!id) return new Response('not found', { status: 404 });
       const answer = await library.thumbnail(id, url.searchParams.get('v') ?? '');
