@@ -665,6 +665,12 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - The turn reads the canvas: the canvas says the agent is working, as the top bar does, before anything is written. The turn ends: the canvas asks for an artboard again.
 - A Page that does not ask makes no reads of the agent status; once it asks during a turn that made it, it hears that the agent is working, and that it stopped once the turn ends; eight asks at once leave one read every ten seconds.
 
+**The agent draws a sticker on a whiteboard** (`whiteboard-sticker-drawing.test.mjs`, Chrome only)
+
+- A real daemon from source in a temporary home with one model source and a fake model server. The fake answers in the form the prompt asks for: a plan line (`>`) for each part, then its shapes, each led by its fill's colour letter (`-` a bare line).
+- A word no sticker matches offers to draw it; the drawing streams onto the stage, a typed change redraws it from the last answer, and Use it places it: saved with its three strokes, the fills `RK-` (red, black, none) and the hue `red`, the colour most of its shapes are filled with. Before, the fake still wrote the earlier form (`hue red`, `f` and `p` marks), so a shape was skipped and the hue read `rose`.
+- Then the picker's keys and the touch screen: Escape stops a drawing, a held Enter and an input method's Enter neither use nor redraw it, a closed picker keeps its drawing, and on a touch screen a drawing leaves the focus alone.
+
 **A whiteboard request the session took from its inbox** (`whiteboard-ask-taken.test.mjs`, Chrome only)
 
 - A real daemon from source in a temporary home, the built Whiteboard type in the Shell, and a session attached with `harness-kit` whose adapter holds what it is sent, so a request waits in the session's inbox.

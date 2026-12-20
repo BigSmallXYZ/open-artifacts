@@ -61,9 +61,11 @@ async function until(fn, ms = 15000, what = 'a condition') {
 /** Each message of a model request, as text. */
 const messagesOf = body => (body?.messages ?? []).map(m => (typeof m.content === 'string' ? m.content : (m.content ?? []).map(p => p.text ?? '').join('')));
 
-const LINES = ['hue blue\n', 'f M20 75 C20 35 80 35 80 75 Z\n', '- M38 55 L44 55\n', '- M56 55 L62 55\n'];
+// Answers in the form the prompt asks for: a plan line (`>`) for each part, then its shapes, each led by its fill's
+// colour letter (`-` a bare line). The colour most shapes are filled with is the sticker's hue.
+const LINES = ['> face\n', 'b M20 75 C20 35 80 35 80 75 Z\n', '> eyes\n', '- M38 55 L44 55\n', '- M56 55 L62 55\n'];
 const PIXELS = ['move hop\n', ...Array.from({ length: 16 }, (_, i) => `${i >= 4 && i < 12 ? '....kkggggggkk..' : '................'}\n`)];
-const HAT = ['hue red\n', 'f M20 75 C20 35 80 35 80 75 Z\n', 'p M30 30 L70 30 L60 10 L40 10 Z\n', '- M38 55 L44 55\n'];
+const HAT = ['> face\n', 'r M20 75 C20 35 80 35 80 75 Z\n', '> hat\n', 'k M30 30 L70 30 L60 10 L40 10 Z\n', '> eye\n', '- M38 55 L44 55\n'];
 
 describe('the agent draws a sticker on a whiteboard', { skip: skip() }, () => {
   const ctx = { grantAsks: [] };
@@ -219,8 +221,8 @@ describe('the agent draws a sticker on a whiteboard', { skip: skip() }, () => {
     await watch;
     await page.click(at[0] + 160, at[1] + 40);
     const placed = await until(() => savedStickers().find(e => e.title === WORD), 10000, 'the drawn sticker to be saved');
-    assert.equal(placed.hue, 'red');
-    assert.equal(placed.fills, 'fp-');
+    assert.equal(placed.hue, 'red', 'the colour most of its shapes are filled with');
+    assert.equal(placed.fills, 'RK-', 'each shape keeps the colour it names');
     assert.equal(placed.strokes.length, 3);
     assert.equal(placed.art, undefined);
     await until(() => inBoard(page, `!!document.querySelector('.wb-sticker[title=${JSON.stringify(WORD)}] .wb-sticker-drawn svg')`), 5000, 'the drawn sticker on the board');
