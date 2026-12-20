@@ -42,9 +42,10 @@ The window's page (`renderer/`, a React app bundled into `out/renderer/app.js`) 
   it shows, and a motion film's `⌘\` folds and unfolds it with the film's side panel): room for the macOS traffic
   lights, fold, back and forward over the tabs the person went to and the library folders opened on the Library tab;
   New (the new dialog), Search (the library tab with its search field focused), Library (from another tab: the
-  library as it was left; on the Library tab at a folder: its top level); Pinned (foldable: the pinned library folders
+  library as it was left; on the Library tab at a folder: its top level), Templates (the Library tab with the page's
+  Templates view open; the row is the current one while it is), Pinned (foldable: the pinned library folders
   first, by name, with a folder icon, then the pinned artifacts) and Recent (the 8 most recently changed artifacts
-  that are not pinned), each artifact with its type's colored icon; pointing at a row shows its title and, on a
+  that are not pinned), each artifact with its type's colored icon; at the bottom, Agent plugins above Settings. Pointing at a row shows its title and, on a
   second line, the project it was made for (a folder's row: the folders it is in). A pinned folder's row opens the
   library at that folder, from any tab; it is not a place to drop on. It follows the library's events: a folder
   unpinned or deleted leaves, a renamed one follows.
@@ -171,7 +172,8 @@ The window's page (`renderer/`, a React app bundled into `out/renderer/app.js`) 
   are asked for at the repository's release tag (jsDelivr, then GitHub). `OPEN_ARTIFACTS_RELEASE_NOTES=off` asks the
   web for none, and a URL with `{version}` in it asks there instead.
 - **Templates** (the page's tab between Artifacts and Settings, and the new tiles' Browse templates…): the library
-  page's Templates view, in the Library tab in place of the library, as Settings is; the sidebar's Library row, a
+  page's Templates view, in the Library tab in place of the library, as Settings is; the sidebar's Templates row opens it
+  and is the current row while it is on screen (Settings is not); the sidebar's Library row, a
   search, New folder and Import from link go back to the library.
 - **Settings** (the sidebar's Settings at the bottom, Settings… `⌘,`, and the page's Settings tab under its title): the
   library page's settings view, in the Library tab in place of the library (the tab comes to the front first). The
@@ -270,10 +272,10 @@ The Sheets editor's own View menu choice of a look (kept in that page's storage)
 
 ## Agent plugins
 
-**Agent plugins**, a row of the sidebar under Library, is a page of its own: the Open Artifacts plugin in each agent app
+**Agent plugins**, a row at the bottom of the sidebar above Settings, is a page of its own: the Open Artifacts plugin in each agent app
 on this computer, and the skill for any other agent. The row opens it on the home tab, in place of the library and the
 settings view, at the library's width, with its own title and the service chip (it is not a section of Settings). The
-row is the one in front while the page is on screen; Library, Settings, a pinned folder, Search, an artifact's tab and
+row is the one in front while the page is on screen; Library, Templates, Settings, a pinned folder, Search, an artifact's tab and
 back or forward leave it. The app menu's **Agent Plugins…** opens it too (with the sidebar collapsed, it and the notice
 below are the ways in). The row has a dot while an app's plugin or a copy of the skill can be updated. Everything the
 page shows and does is the carried command line's `open-artifacts agents … --json` (`src/agent-apps.ts`, run like

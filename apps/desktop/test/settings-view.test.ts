@@ -150,6 +150,17 @@ describe('the settings view', () => {
     assert.ok(await ui.waitFor(`!document.querySelector('[data-testid=settings-view]')`), 'Library did not leave Settings');
   });
 
+  it("the sidebar's Templates row opens the Templates view and is the current row, not Settings; Library leaves it", T, async () => {
+    const current = (id: string) => ui.run<string | null>(`document.querySelector('[data-testid=${id}]').getAttribute('aria-current')`);
+    assert.equal(await ui.click('[data-testid=nav-templates]'), true);
+    assert.ok(await ui.waitFor(`document.querySelector('[data-testid=nav-templates]').getAttribute('aria-current') === 'page'`), 'Templates is not the current row');
+    assert.equal(await current('nav-settings'), null);
+    assert.equal(await current('nav-library'), null);
+    assert.equal(await ui.click('[data-testid=nav-library]'), true);
+    assert.ok(await ui.waitFor(`document.querySelector('[data-testid=nav-library]').getAttribute('aria-current') === 'page'`), 'Library did not leave Templates');
+    assert.equal(await current('nav-templates'), null);
+  });
+
   it("with an artifact in front, the sidebar's Settings and the menu's bring the home tab to the front", T, async () => {
     const made = await ui.run<Reply<{ id: string }>>(`desktop.library.create('docs', 'Settings errand')`);
     assert.ok(made.ok, js(made));

@@ -492,15 +492,19 @@ button.section-head {
   opacity: 0.6;
 }
 
-/* ---- the sidebar's bottom: Settings, with updates on its right only when available ---- */
+/* ---- the sidebar's bottom: Agent plugins above Settings, with updates on Settings' right only when available ---- */
 .sidebar-bottom {
   flex: none;
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
   padding-top: 6px;
 }
-.sidebar-bottom .nav-row { flex: 1; min-width: 0; width: auto; }
+.sidebar-bottom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sidebar-bottom-row .nav-row { flex: 1; min-width: 0; width: auto; }
 .app-update-button {
   display: flex;
   flex: none;

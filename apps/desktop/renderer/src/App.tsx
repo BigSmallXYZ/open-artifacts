@@ -145,6 +145,13 @@ export function App({ initial }: { initial: DesktopState }) {
     setAtAgents(true);
     void window.desktop.select('home').then(() => window.desktop.focus());
   }, [store]);
+  // Templates: the library page's Templates view (its gallery) on the home tab, brought to the front, with the keyboard
+  // back on this page; the Agent plugins page and the settings view give way.
+  const openTemplates = useCallback(() => {
+    setAtAgents(false);
+    store.getState().openGallery();
+    void window.desktop.select('home').then(() => window.desktop.focus());
+  }, [store]);
   // Another tab in front leaves the page: the home tab shows the library or the settings view again.
   useEffect(() => {
     if (state.current !== 'home') setAtAgents(false);
@@ -376,6 +383,7 @@ export function App({ initial }: { initial: DesktopState }) {
               atAgents={atAgents}
               onAgents={openAgents}
               onLibrary={() => setAtAgents(false)}
+              onTemplates={openTemplates}
               agentsDot={agentsUpdates(agents) > 0}
               appUpdates={appUpdates}
               onUpdate={openUpdate}

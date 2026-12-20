@@ -91,6 +91,17 @@ export const AgentsIcon = () =>
     </>,
   );
 
+/** Templates: a 2×2 grid of tiles. */
+export const TemplatesIcon = () =>
+  sectionGlyph(
+    <>
+      <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+    </>,
+  );
+
 export const AdvancedIcon = () => sectionGlyph(<path d="M5.5 4.5 2.5 8l3 3.5M10.5 4.5l3 3.5-3 3.5" />);
 
 /** Import from link in the tab bar's + menu: a link, drawn as the page draws its own. */

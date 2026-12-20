@@ -277,7 +277,7 @@ Desktop updates itself (macOS on Apple silicon), one update covers the app and t
 DeepSeek Harness the runtime comes with the plugin, so About shows the plugin's update; the runtime is not updated
 from there on its own.
 
-**Agent plugins** is not a section of Settings but a page of its own, opened from its row in the sidebar (under Library,
+**Agent plugins** is not a section of Settings but a page of its own, opened from its row in the sidebar (at the bottom, above Settings,
 with a dot while something there can be updated) or **Agent Plugins…** (in the app menu on macOS, the **File** menu on
 Windows). It lists the agent apps found
 on this computer with the version of the Open Artifacts plugin in each, and installs, updates or removes it with one

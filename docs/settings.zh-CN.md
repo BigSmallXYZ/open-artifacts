@@ -245,7 +245,7 @@ open-artifacts config unset artifactsLocation [--local | --project]
 的服务一次更新完；**在其他应用里提示更新**只决定浏览器里的作品库和 agent 应用要不要提示。在 DeepSeek Harness 里，运行时随插件一起更新，所以「关于」显示
 的是插件的更新，不能在那里单独更新运行时。
 
-**Agent 插件**不是设置里的分区，而是单独的一页：点侧边栏作品库下面的那一行（有可更新的内容时带一个圆点），或者菜单里的
+**Agent 插件**不是设置里的分区，而是单独的一页：点侧边栏底部、设置上面的那一行（有可更新的内容时带一个圆点），或者菜单里的
 **Agent 插件…**（macOS 在应用菜单里，Windows 在**文件**菜单里）就能打开。它列出这台电脑上找到的 agent 应用，以及每个应用里 Open Artifacts 插件的版本，点一下就能安装、
 更新或移除（应用有自己的命令行时用它的命令行）；ZCode 的插件只能在应用里面装，所以给的是手动步骤
 （与 [`open-artifacts agents`](../plugins/README.md#install-and-upgrade) 相同）。豆包工作的插件在找得到豆包的开发者命令行（`dbx`）时用它上传：

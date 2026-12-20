@@ -1303,6 +1303,20 @@ describe("the app's words beside the page's", async () => {
     }
   });
 
+  it('the sidebar has Templates after Library, Agent plugins above Settings at the bottom, and Settings is not the gallery', () => {
+    const source = readFileSync(join(import.meta.dirname, '..', 'renderer', 'src', 'Sidebar.tsx'), 'utf8');
+    const at = (id: string) => source.indexOf(`data-testid="${id}"`);
+    const order = ['nav-new', 'nav-search', 'nav-library', 'nav-templates', 'pinned', 'recent', 'nav-agents', 'nav-settings'].map(at);
+    assert.ok(order.every((n) => n >= 0), String(order));
+    assert.deepEqual([...order].sort((a, b) => a - b), order);
+    // Settings is the current row only for its own view; the gallery (Templates) has its own row.
+    assert.match(source, /usePage\(\(s\) => s\.settings !== null\)/);
+    assert.match(source, /usePage\(\(s\) => s\.gallery !== null\)/);
+    assert.match(source, /const atLibrary = onHome && !inSettings && !inTemplates && !atAgents/);
+    assert.equal(wordsFor('zh')('nav.templates'), '模板库');
+    assert.equal(wordsFor('en')('nav.templates'), 'Templates');
+  });
+
   it("Move files to… (the artifact's folder on disk) is named apart from the page's Move to (a library folder)", () => {
     assert.equal(wordsFor('en')('card.move'), 'Move files to…');
     assert.equal(wordsFor('zh')('card.move'), '移动文件到…');
