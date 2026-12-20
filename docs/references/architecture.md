@@ -1202,6 +1202,16 @@ when its controller is released, another replaces it or the page reloads.
   `types.from` takes `{artifact}` (a page artifact) or, with the token only, `{path}` (an absolute path to a page saved
   from claude.ai, `typeFromSaved`: `stripFrameRuntime`, `withInferredCapabilities` from `capabilitiesUsed`,
   `metadata.json` read as untrusted one-line text, `SKILL.md` from the `notes-for-claude` block via `pageNotes`).
+- **Templates** (types with `base`, `docs/references/artifact-types.md#templates-types-with-base`): `types new <id>
+  --base <type>[,<type>]` (`types.new` with `base`, `newTemplate`), `types from <artifact> --as-template` (`types.from`
+  with `asTemplate: true`, `templateFromArtifact`; a doc's starter is exported as Markdown through the docs type) and
+  `types from-skill <folder> --base <type>` (`types.from` with `skill`, an absolute path, token only,
+  `templateFromSkill`), all in `packages/daemon/src/template-authoring.ts`. `Artifact publish` with a template's
+  `type_url` (and `base`) makes an artifact of the base type with `template` in its record and marker
+  (`packages/daemon/src/templates.ts`). `open-artifacts unrestrict <id>` (`artifacts.unrestrict`; the CLI refuses it in
+  an agent's session, `personOnly` `artifact-unrestrict`, and the route refuses another `Origin` and
+  `X-Open-Artifacts-Agent`) clears `ArtifactRecord.restricted`, logs an `audit:` line, reopens the page and broadcasts
+  `artifacts/changed`; frame-host reads the restriction from the Type API (`TypeApiArtifact.restricted`) at each mount.
 
 - **Restarts**: `open-artifacts daemon restart` (refused in an agent's session, `personOnly` `daemon-restart`) and the
   kit's `restartDaemon` / `Harness.daemon.restart()` stop a daemon that answers its health check (`replaceDaemon`),

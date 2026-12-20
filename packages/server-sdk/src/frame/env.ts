@@ -278,6 +278,11 @@ export interface FrameEnv {
   contentSecurityPolicy: string | null;
   /** External origins the host granted to this type. Omitting the grant exposes an empty list to the page. */
   allowedNetworkOrigins?: readonly string[];
+  /**
+   * Page mode: the capabilities the page may have at most, whatever `.artifact.json` declares (a page made with a
+   * template the person did not write, until they lift its restriction: the template's own list). Absent: no limit.
+   */
+  capabilityLimit?: readonly string[] | null;
   /** Page mode: the page is the artifact's own index.html, its capabilities the ones `.artifact.json` declares. */
   page: boolean;
   /** How the stores keep inside the artifact folder: local follows links; a virtual file system has none. */

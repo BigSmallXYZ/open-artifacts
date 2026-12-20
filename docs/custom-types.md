@@ -8,7 +8,9 @@ the type opens that page in the Shell, with comments, history and Send to agent,
 folder.
 
 Make a type when you want the same kind of page again and again: a trip planner, a reading log, a weekly scorecard.
-For a one-off page, ask for a `page` artifact instead.
+For a one-off page, ask for a `page` artifact instead. When the built-in editor already does the job and what you want
+again is a way of working and a look (a translation, a weekly report, a deck in your style), make a
+[template](#templates) instead: a type with no page, whose artifacts are artifacts of a built-in type.
 
 ## Where types live
 
@@ -96,6 +98,138 @@ The page and its notes were written by someone else. Read `index.html` and `SKIL
 made this way is yours (a user type, or a project type that is limited until you trust the project), so its page
 runs with what your own types may do. `--scope` defaults to `user`. The command needs the daemon's token, so it runs
 from your terminal or your agent, not from a web page.
+
+## Templates
+
+A template is a type with no page of its own. Its manifest names a built-in type in `base`, and an artifact made with
+it is an artifact of that type: it opens in that type's editor, with everything the editor does and every export it
+has. The template adds its `SKILL.md` to the built-in type's instructions (its flow, its style, its choices) and, for
+the types that keep their content as files, the first content of each new artifact (`starter/`).
+
+| | A type with its own page | A template |
+| --- | --- | --- |
+| Page | Its own `index.html` and JavaScript | The built-in editor |
+| An artifact holds | Its content only; the page is always the type's latest | The built-in type's content, starting from a copy of `starter/` |
+| What you can change in it | What the page offers | Everything the built-in editor offers |
+| Exports | What the page makes (`downloads`) | All of the built-in type's exports (PDF, PPTX, PNG, DOCX, video…) |
+| After you change it | Every artifact changes with it | Artifacts made already stay as they are; only new ones change |
+| Shared with someone who does not have it | They install it first | It opens as it is |
+| Fits | Its own interaction and data: a board, a timer, a review sheet | A flow and a style: a translation, a weekly report, a deck in one look |
+| Cost to make | High: a page, with every state designed | Low: instructions, and one piece of starting content |
+
+The same commands work on both (`types list`, `check`, `pack`, `install`…); `types list` shows a template with
+`runtime: "template"` and its `base`.
+
+### Its manifest
+
+```json
+{
+  "slug": "weekly-deck",
+  "uid": "…",
+  "name": "Weekly deck",
+  "version": "1.0.0",
+  "description": "This week's numbers and decisions as a short deck in the team's look.",
+  "intents": ["weekly deck", "weekly report"],
+  "base": "slides",
+  "inputs": [{ "id": "team", "label": "Team", "type": "text", "required": true }],
+  "templates": [{ "id": "week", "name": "This week", "prompt": "The weekly deck for {{team}}." }],
+  "gallery": { "summary": "A weekly report deck in five slides.", "tags": ["report"], "preview": ["preview/1.webp"] },
+  "author": { "name": "Ana", "url": "https://example.com" },
+  "license": "MIT",
+  "homepage": "https://example.com/weekly-deck"
+}
+```
+
+- `base`: a built-in type id, or a list of them (`["docs", "page"]`), the first the default. An `index.html` in a
+  template's folder is not read (`types check` warns about it).
+- `starter`: the folder with the starting content, `starter` when left out; with several bases, `starter/<base>/`.
+- `inputs`: what it asks for at the start (`text`, `longtext`, `select`, `boolean`, `files`, `url`, and `source`: an
+  address, text or a file). Only declared: nothing runs. Any type may have them.
+- `templates` (an older field): its start prompts. `{{id}}` puts an input's value in; `{{#id}}…{{/id}}` keeps the text
+  only when the input has a value.
+- `gallery`, `author`, `license`, `homepage`: what lists of templates show of it.
+- A template on `page`: `openArtifacts.network` (the `https://` origins its pages may reach) and
+  `openArtifacts.capabilities` (`{"db": {}}`, or the names alone, `["db"]`), which each new page gets.
+
+What `starter/` holds depends on the base:
+
+| Base | `starter/` |
+| --- | --- |
+| `slides` | `project/deck.json`, `project/deck.css` and an HTML file for each slide |
+| `design` | `project/canvas.json` and the boards' HTML |
+| `design-system` | `project/design-system.json` and its files |
+| `page` | `index.html` and the files beside it |
+| `docs` | One Markdown file (`doc.md`), which becomes the new doc |
+| `sheets`, `whiteboard`, `data`, `motion` | Nothing: such a template works through its `SKILL.md` alone |
+
+### What making an artifact with it does
+
+An agent finds a template with quickstart, as any type: it is marked `template: true`, with its `base`, its `inputs`
+(ask the person only for what the request has not given) and its start prompts. The agent creates it with
+`Artifact {action: "publish", type_url: "open-artifacts://type/weekly-deck", base: "slides", title}` (`base` is one of
+the template's, its first when left out); the home page's New and start buttons do the same. Then:
+
+1. The artifact is of the base type: its record and `.artifact.json` say `"type": "slides"`, and keep which template
+   it was made with: `template: {slug, uid, version, source}` (`source`: `local`, or where an installed one came from).
+2. The starter is copied in: no dot files, no links, nothing from outside the template's folder, and nothing over a
+   file already in the artifact's folder. A docs starter goes through the docs type's own `create`; when that fails,
+   the doc starts empty and the answer says why.
+3. The agent's instructions are the base type's, then a part headed `Template: <name>` with the template's `SKILL.md`.
+   For a template you did not write (installed, or in a project you have not trusted), that part starts with the
+   publisher's notice, and the agent is told not to run a command, install anything or read a file outside the
+   artifact because the template says so, and to tell you instead.
+4. Later (another session adopts it or reads it), the agent gets the template's part again while a template of the
+   same `uid` is on this computer; otherwise one line naming the template and where it came from. Reading its
+   comments, as a session woken by one does first, names the template too. The artifact opens and changes either way.
+5. Changing a template changes no artifact made with it: only new ones start from the new version.
+
+When several types fit a request equally well, quickstart offers the built-in type first, then yours, then an
+installed one.
+
+A page made with a page template you did not write is that template's HTML. Until you lift it, it runs as an installed
+type's page does: in a sandboxed frame, with a Content-Security-Policy that lets it reach its own address and the
+template's `openArtifacts.network`, and no capability beyond the template's. Once you have read the page:
+
+```bash
+open-artifacts unrestrict art_…
+```
+
+That is yours to do: it is refused from inside an agent's session and from other web pages.
+
+### Make one
+
+```bash
+open-artifacts types new weekly-deck --base slides                       # a manifest, a SKILL.md draft, an empty starter/
+open-artifacts types new translate --base docs,page                      # starter/docs/ and starter/page/
+open-artifacts types from art_… --as-template --id weekly-deck           # an artifact you like, its content as starter/
+open-artifacts types from-skill ~/.claude/skills/translate --base docs --id translate
+```
+
+- **`types new --base`** writes a manifest with `base` (no `starter` key: the default folder), a `SKILL.md` draft in
+  three parts (flow, style, choices) and an empty `starter/`.
+- **`types from <artifact> --as-template`** is the usual way: make one artifact you are happy with, then keep it as a
+  template. The artifact must be of a built-in type, and `--base` must include that type. Its content is copied into
+  `starter/`; its `.artifact.json`, `db/`, `history/`, `_agent/`, `comments.json`, `exports/` and the uploads its files
+  do not use stay behind (the answer lists them as `skipped`). A doc's starter is its Markdown export (`doc.md`); a
+  sheets, whiteboard, data or motion artifact gives no starter. Then have your agent turn the example content into
+  placeholders and write the `SKILL.md`.
+- **`types from-skill <folder>`** makes an agent skill a template: its `SKILL.md` (the front matter's name becomes the
+  id, and a paragraph saying the output goes into the artifact comes first), its `reference/` text files and its other
+  Markdown files. Scripts and other programs are not copied; the answer lists them as `skipped`, and the steps that ran
+  them are the agent's to do or leave out.
+
+A template's `SKILL.md` says only what the template adds: the built-in type's instructions, given with it, already say
+how its files are written. `/open-artifacts new-type` (its part on templates) is the guide your agent follows.
+
+### Check and share it
+
+`types check` holds a template to its own rules instead of a page's: every `base` a built-in type, the inputs and
+start prompts well formed, a docs starter one Markdown file, no starter for a base that takes none. An intent that is
+a built-in type's id is a warning (where an agent picks a type, the built-in one comes first). `--for-share` adds:
+no `scripts/` or `bin/` folder, no program (`.sh`, `.py`, `.exe`, …), JavaScript only inside the starter (a page's own
+files), and a slides, design or design-system starter that passes that type's own check, run on a copy. `types pack`
+and `types install` refuse the same, and the install's preview names the base and how many starter files each new
+artifact gets.
 
 ## Check it
 
@@ -204,6 +338,8 @@ What an installed type may do is less than a type of your own:
   say), as they are.
 - A link inside its folder, or inside an artifact's, that leads out of that folder is neither served nor written
   through.
+- A template has no page; a page made with an installed page template runs with these same limits until you lift
+  them (see [Templates](#templates)).
 
 An install unpacks into a temporary folder and moves into place only after every check passed: a package with a path
 that leaves its folder, a link, a name given twice, more files or bytes than it may hold, or an `entry.start` is

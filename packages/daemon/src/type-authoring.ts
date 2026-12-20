@@ -23,6 +23,7 @@ import {
   capabilitiesProblem,
   capabilityStatus,
   declarationSource,
+  isTemplateManifest,
   manifestShareProblems,
   nameFromTypeId,
   packageEntryProblems,
@@ -43,6 +44,7 @@ import {
 } from '@openartifactsai/protocol';
 import { files, readJson } from './paths.ts';
 import { saveSettings } from './settings.ts';
+import { templateCheckProblems } from './template-check.ts';
 import { BUILTIN_TYPE_IDS, isPageType, readFrontmatter, readTypeFolder, type ListedType, type TypeRegistry } from './types.ts';
 
 /** The id a new type may take: a type id in lower case, not a built-in one, not reserved. Throws `invalid_argument`. */
@@ -65,7 +67,7 @@ export function authoringRoot(settings: OpenArtifactsSettings, scope: AuthoringS
   return resolve(project, settings.typeRoots.project);
 }
 
-const scopeOf = (value: unknown): AuthoringScope => {
+export const scopeOf = (value: unknown): AuthoringScope => {
   if (value === undefined || value === null || value === '' || value === 'user') return 'user';
   if (value === 'project') return 'project';
   throw new OpenArtifactsError('invalid_argument', `scope: "user" (the default) or "project", not ${JSON.stringify(value)}.`);
@@ -77,13 +79,13 @@ const templateOf = (value: unknown): TypeTemplate => {
   throw new OpenArtifactsError('invalid_argument', `template: ${TYPE_TEMPLATES.map((t) => `"${t}"`).join(' or ')}, not ${JSON.stringify(value)}.`);
 };
 
-const nameOf = (value: unknown, id: string): string => {
+export const nameOf = (value: unknown, id: string): string => {
   const name = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
   return name || nameFromTypeId(id);
 };
 
 /** Makes the type folder; `conflict` when it is there already. */
-function makeFolder(root: string, id: string): string {
+export function makeFolder(root: string, id: string): string {
   const dir = join(root, id);
   if (existsSync(dir)) throw new OpenArtifactsError('conflict', `${dir} is there already: pick another id, or change that type.`);
   mkdirSync(root, { recursive: true });
@@ -96,7 +98,7 @@ function makeFolder(root: string, id: string): string {
   return dir;
 }
 
-function writeAll(dir: string, written: Record<string, string>): string[] {
+export function writeAll(dir: string, written: Record<string, string>): string[] {
   for (const [rel, text] of Object.entries(written)) {
     const file = join(dir, rel);
     mkdirSync(join(file, '..'), { recursive: true });
@@ -115,7 +117,7 @@ export function buildOutPrompt(name: string, id: string, dir: string): string {
   ].join(' ');
 }
 
-interface Options {
+export interface Options {
   settings: OpenArtifactsSettings;
   registry: TypeRegistry;
   /** The CLI's working directory, or the home workspace: where a project type goes and which project types count. */
@@ -508,21 +510,29 @@ export function checkType(dir: string, o: Options & { forShare?: boolean }): Typ
     }
   }
 
+  // A template (a type with `base`) has no page: the page rules below are not its, and its own come from
+  // template-check.ts (its base problems included, so the registry's are not repeated).
+  const template = !!manifest && isTemplateManifest(manifest);
+  if (manifest) {
+    const entries = packageFolderEntries(dir).map((e) => e.path);
+    for (const p of templateCheckProblems(dir, manifest, entries, { registry: o.registry, forShare, builtin: isBuiltin })) add(p, p.level);
+  }
+
   // What the registry makes of it (entry, runtime).
-  const info = readTypeFolder(dir, { root: resolve(dir, '..'), scope: 'user', trusted: true });
+  const info = template ? null : readTypeFolder(dir, { root: resolve(dir, '..'), scope: 'user', trusted: true });
   if (info) {
     for (const problem of info.problems) {
       if (problem.startsWith('artifact-type.json is not valid JSON')) continue;
       add({ code: 'type_problem', message: problem }, 'error');
     }
     if (!info.runnable && !info.problems.length) add({ code: 'not_runnable', message: 'Nothing serves this type: give it an index.html with an // artifact.json declaration.' }, 'error');
-  } else if (TYPE_ID.test(id)) {
+  } else if (TYPE_ID.test(id) && !template) {
     add({ code: 'not_a_type', message: 'This folder has neither index.html nor artifact-type.json.' }, 'error');
   }
 
   // The declaration, read without running it.
   const indexFile = join(dir, 'index.html');
-  if (existsSync(indexFile)) {
+  if (!template && existsSync(indexFile)) {
     const html = readFileSync(indexFile, 'utf8');
     if (DECLARATION_LINE.test(html) || declarationSource(html)) {
       try {
@@ -639,7 +649,7 @@ export function typeDirOf(target: string, registry: TypeRegistry, workspace?: st
 // ---- types from -----------------------------------------------------------------------------------------------------
 
 /** Folders of an artifact that `types from` names once, not file by file. */
-const COLLAPSED = new Set(['db', '_blobs', 'history', '_agent']);
+export const COLLAPSED = new Set(['db', '_blobs', 'history', '_agent']);
 
 /**
  * `types from`: a new type made from a `page` artifact: its `index.html` (with the artifact's capabilities as the

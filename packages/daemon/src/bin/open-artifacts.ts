@@ -5,8 +5,10 @@
  *   open-artifacts daemon run [--port <n>] | ensure | status | stop | restart
  *   open-artifacts mcp [--harness <name>] [--session-env <VAR>] [--channel] [--events] [--no-workspace]   stdio MCP server, bridged to the daemon (--session-env: the variable holding the session id; --channel: push comment notices, claude/channel; --events: MCP 2026-07-28 and its Events extension, feedback as artifact.feedback events; --no-workspace: its folder is no workspace, the session's is)
  *   open-artifacts types [list] [--workspace <dir>]
- *   open-artifacts types new <id> [--scope user|project] [--template page|data] [--name <name>] | check <id|dir> [--for-share]
+ *   open-artifacts types new <id> [--scope user|project] [--template page|data | --base <type>[,<type>]] [--name <name>] | check <id|dir> [--for-share]
  *   open-artifacts types from <page artifact | saved page folder|.html> --id <id> [--scope user|project] | enable|disable <id> | trust|untrust [<dir>]
+ *   open-artifacts types from <artifact> --as-template --id <id> [--base <type>[,<type>]] | from-skill <folder> --base <type> --id <id>   templates
+ *   open-artifacts unrestrict <artifact id>               lift a page's restriction (made with a template you did not write)
  *   open-artifacts types search <words> | install <slug>@<marketplace>; marketplace add | list | update | remove | build   marketplaces (cli-marketplace.ts)
  *   open-artifacts artifact '<json args>'                 the Artifact tool; also: open-artifacts data '<json>', open-artifacts comments '<json>'
  *                                                       the JSON from a file (--file <path>) or stdin (-) instead, where the shell drops its quotes
@@ -80,10 +82,19 @@ open-artifacts mcp [--harness <name>] [--session-env <VAR>] [--channel] [--event
 open-artifacts types [list] [--workspace <dir>]   the types here (JSON): scope, source (builtin | local | installed), version, uid…
 open-artifacts types new <id> [--scope user|project] [--template page|data] [--name <name>]
                                                      make a starter type (default: in the user root, the page template)
+open-artifacts types new <id> --base <type>[,<type>] [--scope user|project] [--name <name>]
+                                                     make a template on built-in types (slides, docs,page…): a manifest
+                                                     with base, a SKILL.md draft and an empty starter/
 open-artifacts types check <id|folder> [--for-share]  what is wrong with a type (JSON); exits 1 when there are errors
 open-artifacts types from <page artifact | saved page> --id <id> [--scope user|project] [--name <name>]
                                                      make a type from a page artifact, or from a page saved
                                                      from claude.ai (a folder with index.html, or an .html file)
+open-artifacts types from <artifact> --as-template --id <id> [--base <type>[,<type>]] [--scope user|project]
+                                                     make a template from an artifact of a built-in type: its content
+                                                     becomes the starter (a doc's, as Markdown)
+open-artifacts types from-skill <folder> --base <type>[,<type>] --id <id> [--scope user|project]
+                                                     make a template from an agent skill's folder (its SKILL.md and
+                                                     reference files; its scripts are not copied)
 open-artifacts types enable <id> | disable <id>       turn a type on or off (settings.json disabledTypes)
 open-artifacts types trust [<dir>] | untrust [<dir>]  trust a project folder's types (default: this folder) or stop
 open-artifacts types pack <id|folder> [--out <file|dir>]   check a type for sharing and write <id>-<version>.oatype
@@ -107,6 +118,8 @@ open-artifacts marketplace list [--json] | update [<name>] | remove <name>   the
 open-artifacts marketplace build [<folder>] [--check]   write marketplace.lock.json beside its marketplace.json (each
                                                      folder entry checked for sharing first); --check: exit 1 when the
                                                      lock there is out of date
+open-artifacts unrestrict <artifact id>              lift the restriction of a page made with a template you did not
+                                                     write, once you have read it (not from inside an agent session)
 open-artifacts import <artifact.zip | link> [--folder <dir>]   an artifact's archive (its Download zip) as an
                                                      artifact here, its type (the same uid) here too; or a Motion
                                                      film's source ZIP (Motion's Export, or claude.ai's) as a
@@ -1156,6 +1169,7 @@ async function types(sub: string | undefined): Promise<void> {
           version: t.version,
           uid: t.uid,
           runtime: t.runtime,
+          ...(t.base.length ? { base: t.base } : {}),
           runnable: t.runnable,
           enabled: t.enabled,
           shadowedBy: t.shadowedBy,
@@ -1170,11 +1184,13 @@ async function types(sub: string | undefined): Promise<void> {
     case 'new': {
       const scope = flag('scope');
       const template = flag('template');
+      const base = flag('base');
       const name = flag('name');
       const [id] = argv;
-      if (!id) die('types new <id> [--scope user|project] [--template page|data] [--name <name>]');
+      if (!id) die('types new <id> [--scope user|project] [--template page|data | --base <type>[,<type>]] [--name <name>]');
+      if (template && base) die('types new: --template makes a type with its own page, --base a template on built-in types; give one.');
       const cwd = process.cwd();
-      return out(await daemonCall<TypesNewResponse>(LIBRARY_ROUTES.typesNew, { id, scope, template, name, project: cwd, workspace: cwd }));
+      return out(await daemonCall<TypesNewResponse>(LIBRARY_ROUTES.typesNew, { id, scope, template, name, project: cwd, workspace: cwd, ...(base ? { base } : {}) }));
     }
     case 'check': {
       const workspace = flag('workspace') ?? process.cwd();
@@ -1198,13 +1214,29 @@ async function types(sub: string | undefined): Promise<void> {
       const id = flag('id');
       const scope = flag('scope');
       const name = flag('name');
-      const [target] = argv;
-      if (!target || !id) die('types from <page artifact url|id | saved page folder|.html> --id <id> [--scope user|project] [--name <name>]');
+      const base = flag('base');
+      const asTemplate = argv.includes('--as-template');
+      const [target] = argv.filter((a) => a !== '--as-template');
+      if (!target || !id) die('types from <page artifact url|id | saved page folder|.html> --id <id> [--scope user|project] [--name <name>] | <artifact> --as-template --id <id> [--base <type>]');
       const cwd = process.cwd();
+      // A template from an artifact of a built-in type: its content becomes the starter.
+      if (asTemplate) return out(await daemonCall<TypesFromResponse>(LIBRARY_ROUTES.typesFrom, { artifact: target, asTemplate: true, id, scope, name, project: cwd, workspace: cwd, ...(base ? { base } : {}) }));
+      if (base) die('types from: --base goes with --as-template (or with types from-skill).');
       // A path that is there is a saved page (a folder, or an .html file); anything else names a page artifact.
       const saved = !/^(art_|open-artifacts:\/\/)/.test(target) && existsSync(resolvePath(target));
       const from = saved ? { path: resolvePath(target) } : { artifact: target };
       return out(await daemonCall<TypesFromResponse>(LIBRARY_ROUTES.typesFrom, { ...from, id, scope, name, project: cwd, workspace: cwd }));
+    }
+    case 'from-skill': {
+      // An agent skill's folder made into a template on built-in types: its scripts stay behind.
+      const id = flag('id');
+      const scope = flag('scope');
+      const name = flag('name');
+      const base = flag('base');
+      const [folder] = argv;
+      if (!folder || !id || !base) die('types from-skill <folder> --base <type>[,<type>] --id <id> [--scope user|project] [--name <name>]');
+      const cwd = process.cwd();
+      return out(await daemonCall<TypesFromResponse>(LIBRARY_ROUTES.typesFrom, { skill: resolvePath(folder), base, id, scope, name, project: cwd, workspace: cwd }));
     }
     case 'enable':
     case 'disable': {
@@ -1301,7 +1333,7 @@ async function types(sub: string | undefined): Promise<void> {
       return out(await daemonCall<object>(LIBRARY_ROUTES.typesUninstall, { id }));
     }
     default:
-      die('types [list] | new <id> | check <id|folder> [--for-share] | from <page> --id <id> | enable <id> | disable <id> | trust [<dir>] | untrust [<dir>] | pack <id|folder> [--out <file>] | install <file|https://…|<slug>@<marketplace>> [--as <id>] [--yes] | update <id> [--yes] | uninstall <id> | search <words> | publish <id> [--remote <site>] [--visibility private|site|link] | unpublish <id> [--remote <site>]');
+      die('types [list] | new <id> [--base <type>] | check <id|folder> [--for-share] | from <page> --id <id> | from <artifact> --as-template --id <id> | from-skill <folder> --base <type> --id <id> | enable <id> | disable <id> | trust [<dir>] | untrust [<dir>] | pack <id|folder> [--out <file>] | install <file|https://…|<slug>@<marketplace>> [--as <id>] [--yes] | update <id> [--yes] | uninstall <id> | search <words> | publish <id> [--remote <site>] [--visibility private|site|link] | unpublish <id> [--remote <site>]');
   }
 }
 
@@ -1500,6 +1532,13 @@ async function main(): Promise<void> {
       }
       const answer = await daemonCall<{ url: string; view_url: string }>('artifacts.unpublish', { id: sub });
       return out(`Unpublished ${answer.url}; it opens at ${answer.view_url} again.`);
+    }
+    case 'unrestrict': {
+      // A page made with a template the person did not write runs restricted until they lift it, having read it.
+      if (!sub) die('unrestrict <artifact id>');
+      personOnly('artifact-unrestrict', `open-artifacts unrestrict ${sub}`);
+      const answer = await daemonCall<{ url: string; changed: boolean }>(LIBRARY_ROUTES.unrestrict, { id: sub });
+      return out(answer.changed ? `Lifted the restriction of ${answer.url}: its page now runs as your own pages do.` : `${answer.url} is not restricted.`);
     }
     case '--version':
     case '-v':

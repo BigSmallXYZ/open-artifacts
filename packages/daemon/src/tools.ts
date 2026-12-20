@@ -67,6 +67,8 @@ import {
   restrictedTypeNotice,
   webShareAccountUrl,
   isReservedActionName,
+  startPromptsOf,
+  type ArtifactTemplateRef,
 } from '@openartifactsai/protocol';
 import { contentTitle, fromContent } from './artifact-titles.ts';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
@@ -85,7 +87,21 @@ import { IMPORT_LINK_FIX, importLinkOf } from './import-link.ts';
 import { markerSourceOf, typeSourceOf } from './type-packages.ts';
 import { availableFields, type AvailableEntry, type ScoredFields } from './marketplaces.ts';
 import { mcpPublishCheck } from './page-mcp.ts';
-import { isPageType, siteRefusal, skillBody, typeLocation, type ListedType, type TypeInfo, type TypeRegistry } from './types.ts';
+import { isPageType, isTemplateType, siteRefusal, skillBody, typeLocation, type ListedType, type TypeInfo, type TypeRegistry } from './types.ts';
+import {
+  baseRefusal,
+  copyStarter,
+  docsStarter,
+  laterTemplateText,
+  missingTemplateLine,
+  restrictionNote,
+  templateBaseOf,
+  templateCapabilities,
+  templateOf,
+  templateRefOf,
+  templateRestriction,
+  templateSection,
+} from './templates.ts';
 
 /** Characters of one file a read returns. */
 const MAX_READ = 256 * 1024;
@@ -643,6 +659,35 @@ export function typeReferenceFiles(dir: string): string[] {
   }
 }
 
+/** Where a type stands among types of the same score in quickstart: built-in first, then the person's own, then installed. */
+export function scopeRank(t: Pick<TypeInfo, 'scope'>): number {
+  return t.scope === 'builtin' ? 0 : t.scope === 'installed' ? 2 : 1;
+}
+
+/**
+ * What quickstart and the type list say of a template (a type with `base`) or a type that asks for inputs at its
+ * start: its bases, `template: true`, its inputs (id, label, required) and its start prompts. Nothing for another type.
+ */
+export function templateSummaryFields(t: Pick<TypeInfo, 'base' | 'inputs' | 'templates'>): Record<string, unknown> {
+  if (!t.base.length && !t.inputs.length) return {};
+  const prompts = startPromptsOf({ templates: t.templates });
+  return {
+    ...(t.base.length ? { base: t.base, template: true } : {}),
+    ...(t.inputs.length ? { inputs: t.inputs.map((i) => ({ id: i.id, label: i.label, ...(i.required ? { required: true } : {}) })) } : {}),
+    ...(prompts.length ? { start_prompts: prompts.map((p) => ({ id: p.id, name: p.name, prompt: p.prompt })) } : {}),
+  };
+}
+
+/** The template a folder's `.artifact.json` records ({@link ArtifactTemplateRef}), when it records one well formed. */
+export function markerTemplate(files: WorkspaceDirectory): ArtifactTemplateRef | null {
+  const raw = files.readJson<{ template?: unknown } | null>('.artifact.json', null)?.template;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const t = raw as Record<string, unknown>;
+  if (typeof t.slug !== 'string' || !t.slug) return null;
+  const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v ? v.slice(0, max) : null);
+  return { slug: t.slug.slice(0, 64), uid: text(t.uid, 64), version: text(t.version, 64), source: text(t.source, 500) ?? 'local' };
+}
+
 /** Whether `root` is `folder` itself or inside it (an artifact made at a workspace's top is the workspace's too). */
 export function inFolder(root: string, folder: string): boolean {
   const full = resolve(root);
@@ -815,6 +860,7 @@ export class Tools {
       // Where its page is: a remote type's artifacts send their content to `origin`.
       ...typeLocation(t),
       ...this.sourceFields(t),
+      ...templateSummaryFields(t),
     };
   }
 
@@ -890,7 +936,9 @@ export class Tools {
       for (const term of terms) if (text.includes(term)) s += 1;
       return s;
     };
-    const ranked = types.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s || a.t.id.localeCompare(b.t.id));
+    // A tie goes to the built-in type, then to the person's own (user, project, extra roots), then to an installed one:
+    // a package whose intents copy a built-in type's does not take its place.
+    const ranked = types.map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s || scopeRank(a.t) - scopeRank(b.t) || a.t.id.localeCompare(b.t.id));
     const fit = ranked.filter(({ t, s }) => s > 0 && t.runnable);
     const top = fit[0]?.t;
     // Nothing installed fits: entries of the marketplaces that would, for the person to install (an agent cannot).
@@ -1251,9 +1299,18 @@ export class Tools {
     return lines.join('\n');
   }
 
-  private instructionsFor(type: TypeInfo, record: ArtifactRecord, actions: TypeAction[] | null, opening?: Opening, caller?: SessionRef): string {
+  /**
+   * The type's instructions for an artifact, after the host's note. An artifact made with a template gets the
+   * template's part after its type's: `started` at its create, else (adopt, a later session) the template of the uid it
+   * recorded when it is here, or one line naming the template when it is not.
+   */
+  private instructionsFor(type: TypeInfo, record: ArtifactRecord, actions: TypeAction[] | null, opening?: Opening, caller?: SessionRef, started?: { template: TypeInfo; copied: number }): string {
     const body = skillBody(type);
-    return `${this.hostNote(type, record, actions, opening, caller)}\n\n---\n\n${body ?? `(The type ${type.id} has no SKILL.md: ${type.description})`}`;
+    const own = `${this.hostNote(type, record, actions, opening, caller)}\n\n---\n\n${body ?? `(The type ${type.id} has no SKILL.md: ${type.description})`}`;
+    const template = started
+      ? templateSection(started.template, record.type, { copied: started.copied })
+      : laterTemplateText(this.o.types, record, record.owner?.workspace ?? caller?.workspace ?? null);
+    return template ? `${own}\n\n---\n\n${template}` : own;
   }
 
   /** `Artifact move`: files the artifact in a library folder, or at the top level (`top`). */
@@ -1295,6 +1352,116 @@ export class Tools {
     throw this.noLibraryFolder(value);
   }
 
+  // ---- templates: an artifact made with a type that has `base` (templates.ts) ----------------------------------------
+
+  /**
+   * The type a create makes, and the template it is made with: for a template, its base (`base`, else its first) as
+   * this computer has it; for any other type, the type itself (and `base` refused).
+   */
+  private templateBase(named: ListedType, asked: unknown, caller: SessionRef): { type: ListedType; template: ListedType | null } {
+    if (!isTemplateType(named)) {
+      if (asked !== undefined && asked !== null && asked !== '') throw baseRefusal(named);
+      return { type: named, template: null };
+    }
+    const base = templateBaseOf(named, asked);
+    const type = this.o.types.get(base, caller.workspace);
+    if (!type) throw new OpenArtifactsError('type_missing', `The template ${named.id} makes ${base} artifacts, and no ${base} type is installed here.`, { fix: 'Artifact {action: "list", scope: "types"} lists what is.' });
+    if (!type.enabled) throw new OpenArtifactsError('unsupported', `The template ${named.id} makes ${base} artifacts, and the ${base} type is turned off in settings.`);
+    if (!type.runnable || isTemplateType(type)) throw new OpenArtifactsError('type_not_runnable', `The template ${named.id} makes ${base} artifacts, and ${base} cannot run here. ${type.problems.join(' ')}`.trim());
+    return { type, template: named };
+  }
+
+  /**
+   * A new artifact's page capabilities: the call's `capabilities`, else, for a page made with a template, the ones the
+   * template declares (`openArtifacts.capabilities`).
+   */
+  private createCapabilities(given: unknown, type: TypeInfo, template: TypeInfo | null): Record<string, unknown> | undefined {
+    if (given !== undefined) return capabilitiesOf(given, type);
+    const declared = template && isPageType(type) ? templateCapabilities(template) : null;
+    if (!declared) return undefined;
+    try {
+      return capabilitiesOf(declared, type);
+    } catch (error) {
+      throw new OpenArtifactsError('type_not_runnable', `The template ${template!.id} declares capabilities a page cannot have: ${(error as Error).message}`, {
+        fix: `Fix openArtifacts.capabilities in its artifact-type.json (open-artifacts types check ${template!.id}).`,
+      });
+    }
+  }
+
+  /**
+   * The template's first content in the new artifact: its starter's files copied in (slides, design, design-system,
+   * page), or for `docs` its Markdown made into the doc by the docs type's own `create` (the doc's store is its
+   * server's to write). A docs start that fails leaves the doc empty and says so; nothing else is undone.
+   */
+  private async startFromTemplate(template: TypeInfo, type: TypeInfo, record: ArtifactRecord, title: string, workspace: WorkspaceDirectory | null): Promise<{ copied: number; notes: string[] }> {
+    const notes: string[] = [];
+    if (type.id === 'docs') {
+      const starter = docsStarter(template);
+      if (!starter) return { copied: 0, notes };
+      const acting = this.o.agentActing ?? null;
+      acting?.(record.id, 'start');
+      try {
+        await this.o.openPage(record);
+        await this.o.typeAction(type, record, 'create', { call: { name: title, doc: { markdown: starter.markdown } } });
+        return { copied: 1, notes };
+      } catch (error) {
+        this.o.log(`template ${template.id}: the doc of ${record.id} was not started from ${starter.file}: ${(error as Error).message}`);
+        notes.push(`The template's starter (${starter.file}) could not be made into the doc (${(error as Error).message}): the doc is empty; start it with Artifact call create as the instructions say.`);
+        return { copied: 0, notes };
+      } finally {
+        acting?.(record.id, 'end');
+      }
+    }
+    const { copied, kept } = copyStarter(template, type.id, record.root, workspace);
+    if (kept.length) notes.push(`${kept.length} file${kept.length === 1 ? '' : 's'} of the template's starter ${kept.length === 1 ? 'was' : 'were'} not copied: the folder had ${kept.length === 1 ? 'it' : 'them'} already (${kept.slice(0, 5).join(', ')}${kept.length > 5 ? ', …' : ''}).`);
+    return { copied: copied.length, notes };
+  }
+
+  /** What a create with a template answers besides the artifact: the template, what it asks for, its start prompts. */
+  private templateResult(template: TypeInfo, type: TypeInfo): Record<string, unknown> {
+    const prompts = startPromptsOf({ templates: template.templates });
+    return {
+      template: { ...templateRefOf(template), name: template.name, type_url: typeUrl(template.id), base: type.id },
+      ...(template.inputs.length ? { inputs: template.inputs } : {}),
+      ...(prompts.length ? { start_prompts: prompts } : {}),
+      ...(template.inputs.length ? { inputs_note: 'inputs are what the template asks for at the start: ask the person only for the ones their request has not given yet.' } : {}),
+    };
+  }
+
+  /** The template an artifact was made with, when this computer has one of its uid; else null. */
+  private templateHere(record: ArtifactRecord, caller?: SessionRef): ListedType | null {
+    return record.template ? templateOf(this.o.types, record.template, record.owner?.workspace ?? caller?.workspace ?? null) : null;
+  }
+
+  /**
+   * What `read` adds for an artifact made with a template: the template (with its name, and whether it is here) and
+   * its part of the instructions, or the one line saying it is not here; and a page's restriction while it holds.
+   */
+  private templateReadFields(record: ArtifactRecord, caller: SessionRef): Record<string, unknown> {
+    if (!record.template) return {};
+    const here = this.templateHere(record, caller);
+    const text = laterTemplateText(this.o.types, record, record.owner?.workspace ?? caller.workspace ?? null);
+    return {
+      template: { ...record.template, name: here?.name ?? null, installed: !!here },
+      ...(here ? { template_instructions: text } : { template_note: text }),
+      ...(record.restricted ? { restricted: record.restricted } : {}),
+    };
+  }
+
+  /**
+   * What reading an artifact's comments adds when it was made with a template (a woken session may not have its
+   * instructions): one line naming the template and where its part of the instructions is, or that it is not here.
+   */
+  private templateCommentFields(record: ArtifactRecord, caller: SessionRef): Record<string, unknown> {
+    if (!record.template) return {};
+    const here = this.templateHere(record, caller);
+    return {
+      template_note: here
+        ? `Made with the template ${here.name || here.id} (${record.template.slug}): follow its part of the instructions when you change it; Artifact {action: "read", url} gives it as template_instructions.`
+        : missingTemplateLine(record.template),
+    };
+  }
+
   private async create(args: ArtifactArgs, caller: SessionRef): Promise<ToolCallResult> {
     const typeId = typeIdOf(args.type_url);
     if (!typeId) {
@@ -1302,18 +1469,22 @@ export class Tools {
         fix: 'Call Artifact {action: "quickstart", intent} first; it returns the type_url.',
       });
     }
-    const type = this.o.types.get(typeId, caller.workspace);
-    if (!type) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`, { fix: 'Artifact {action: "list", scope: "types"} lists what is.' });
-    if (!type.enabled) throw new OpenArtifactsError('unsupported', `The type ${typeId} is turned off in settings.`);
-    if (!type.runnable) throw new OpenArtifactsError('type_not_runnable', type.problems.join(' ') || `${typeId} cannot run.`);
+    const named = this.o.types.get(typeId, caller.workspace);
+    if (!named) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`, { fix: 'Artifact {action: "list", scope: "types"} lists what is.' });
+    if (!named.enabled) throw new OpenArtifactsError('unsupported', `The type ${typeId} is turned off in settings.`);
+    if (!named.runnable) throw new OpenArtifactsError('type_not_runnable', named.problems.join(' ') || `${typeId} cannot run.`);
     if (args.open !== undefined && args.open !== 'after_first_write' && args.open !== 'now' && args.open !== 'never') {
       throw new OpenArtifactsError('invalid_argument', 'open: "after_first_write" (the default: the page opens once you write its content), "now" or "never".');
     }
-    const capabilities = args.capabilities === undefined ? undefined : capabilitiesOf(args.capabilities, type);
+    // A template (a type with `base`): the artifact is one of its base type, which opens, serves and checks it; the
+    // template adds its starter, its instructions and, for a page it did not come from the person, a restriction.
+    const { type, template } = this.templateBase(named, args.base, caller);
+    const restricted = template ? templateRestriction(template, type.id) : null;
+    const capabilities = this.createCapabilities(args.capabilities, type, template);
     const folderId = this.libraryFolderOf(args.library_folder);
     // A type on another computer that cannot be reached now: nothing is created, and the error says where and why.
     if (typeLocation(type).remote) await this.o.reach?.(type);
-    const title = String(args.title ?? '').trim() || type.artifactTitle || type.title;
+    const title = String(args.title ?? '').trim() || template?.artifactTitle || type.artifactTitle || (template ?? type).title;
     if (args.location !== undefined && !ARTIFACTS_LOCATIONS.includes(args.location)) {
       throw new OpenArtifactsError('invalid_argument', 'location: "home" (the person\'s Open Artifacts folder) or "workspace" (the working folder).');
     }
@@ -1326,13 +1497,16 @@ export class Tools {
     const owner = this.o.harnesses().ownerFor(caller);
     const workspace = this.workspaceDirectory(caller);
     const record = this.o.store.create({
-      root, type: typeId, typeSource: type.scope, typeRelease: type.version, typeUid: type.uid, typeFrom: markerSourceOf(type), owner, title, capabilities,
+      root, type: type.id, typeSource: type.scope, typeRelease: type.version, typeUid: type.uid, typeFrom: markerSourceOf(type), owner, title, capabilities,
       project: this.projectFor(caller),
       ...(workspace ? { workspaceDirectory: workspace.identity } : {}),
       ...(folderId ? { folderId } : {}),
+      ...(template ? { template: templateRefOf(template) } : {}),
+      ...(restricted ? { restricted } : {}),
     });
-    this.o.log(`created ${record.id} (${typeId}) at ${root} for ${sessionKeyOf(owner) ?? 'nobody'}`);
+    this.o.log(`created ${record.id} (${type.id}${template ? `, template ${template.id}` : ''}) at ${root} for ${sessionKeyOf(owner) ?? 'nobody'}`);
     if (placed.ignore) this.keepOutOfGit(placed.ignore);
+    const started = template ? await this.startFromTemplate(template, type, record, title, workspace) : null;
     // A folder outside the session's working folder: say so, since an app may not let its agent write there.
     const outside = !!caller.workspace && caller.harness !== HOME_HARNESS && !inFolder(root, caller.workspace);
     const auto = this.o.link?.created?.(record) === true;
@@ -1358,19 +1532,22 @@ export class Tools {
       ...(outside ? [outsideNote(root)] : []),
       ...(auto ? [autoNote(this.o.link?.autoTarget?.() ?? null)] : []),
       ...capabilityNotes(record.capabilities),
+      ...(started?.notes ?? []),
+      ...(restricted ? [restrictionNote(restricted)] : []),
     ];
     return {
       url: artifactUrl(record.id),
       root,
       file_path: root,
       view_url: this.o.viewUrl(record.id),
-      type_url: typeUrl(typeId),
+      type_url: typeUrl(type.id),
       ...(opening ? { open: opening } : args.open && args.open !== 'never' ? { note: this.o.harnesses().canShow(caller) ? (openEarly ? OPEN_EARLY_YOURSELF : OPEN_YOURSELF) : OPEN_NOT_AVAILABLE } : {}),
       ...(actions?.length ? { actions } : {}),
       ...this.rulesOf(caller),
-      instructions: this.instructionsFor(type, record, actions, opening, caller),
-      ...this.noticeFields(type),
-      source: typeSourceOf(type).source,
+      instructions: this.instructionsFor(type, record, actions, opening, caller, template ? { template, copied: started?.copied ?? 0 } : undefined),
+      ...this.noticeFields(template ?? type),
+      source: typeSourceOf(template ?? type).source,
+      ...(template ? this.templateResult(template, type) : {}),
       next:
         opening === 'after_first_write'
           ? check
@@ -1674,6 +1851,7 @@ export class Tools {
       // notice: the type's, then the page content's, in the one field).
       ...(type ? { type_title: type.title, ...typeLocationFields(type), ...this.sourceFields(type) } : {}),
       ...(type && !type.trusted ? { third_party_notice: `${restrictedTypeNotice(type)} ${PAGE_CONTENT_NOTICE}` } : {}),
+      ...this.templateReadFields(record, caller),
       ...this.listFiles(record.root, true, directory, page),
       ...(actions ? { actions } : {}),
       ...seen,
@@ -2106,7 +2284,7 @@ export class Tools {
         owner: sessionKeyOf(caller),
         view_url: this.o.viewUrl(next.id),
         ...(actions?.length ? { actions } : {}),
-        ...(type ? { instructions: this.instructionsFor(type, next, actions, undefined, caller), ...this.noticeFields(type) } : {}),
+        ...(type ? { instructions: this.instructionsFor(type, next, actions, undefined, caller), ...this.noticeFields(this.templateHere(next, caller) ?? type) } : {}),
       };
     }
     if (!args.folder) throw new OpenArtifactsError('invalid_argument', 'adopt takes url (an artifact) or folder (one to add).');
@@ -2129,7 +2307,13 @@ export class Tools {
       }
     }
     if (!typeId) throw new OpenArtifactsError('invalid_argument', `Which type is ${root}? Give type_url.`);
-    const type = this.o.types.get(typeId, caller.workspace);
+    // A template's type_url adopts the folder as an artifact of its first base, made with it; otherwise the template the
+    // folder's marker recorded (an artifact made with one elsewhere) is kept.
+    const named = this.o.types.get(typeId, caller.workspace);
+    const adoptedWith = named && isTemplateType(named) ? named : null;
+    if (adoptedWith) typeId = adoptedWith.base[0]!;
+    const templateRef = adoptedWith ? templateRefOf(adoptedWith) : markerTemplate(files);
+    const type = adoptedWith ? this.o.types.get(typeId, caller.workspace) : named;
     // The title its content declares (the type's `titleFrom`, e.g. a doc's name), else the folder's name.
     const title = args.title || contentTitle(files, type?.titleFrom ?? null) || basename(root);
     // A page folder keeps the capabilities its marker declares (the record is new, the declaration is the folder's).
@@ -2149,6 +2333,7 @@ export class Tools {
       capabilities,
       project: this.projectFor(caller),
       ...(workspace ? { workspaceDirectory: workspace.identity } : {}),
+      ...(templateRef ? { template: templateRef } : {}),
     });
     const auto = this.o.link?.created?.(record) === true;
     this.o.created?.(record);
@@ -2158,7 +2343,7 @@ export class Tools {
       root,
       view_url: this.o.viewUrl(record.id),
       ...(actions?.length ? { actions } : {}),
-      ...(type ? { instructions: this.instructionsFor(type, record, actions, undefined, caller), ...this.noticeFields(type) } : {}),
+      ...(type ? { instructions: this.instructionsFor(type, record, actions, undefined, caller), ...this.noticeFields(this.templateHere(record, caller) ?? type) } : {}),
       ...(auto ? { notes: [autoNote(this.o.link?.autoTarget?.() ?? null)] } : {}),
     };
   }
@@ -2277,7 +2462,7 @@ export class Tools {
         // is named in the artifact folder on this computer, whatever path the type's server gave.
         const labelled = async (p: Promise<ToolCallResult>): Promise<ToolCallResult> => {
           const out = await p;
-          return { ...out, ...(Array.isArray(out.threads) ? { threads: out.threads.map((t: unknown) => localThreadPictures(t, record.root)) } : {}), ...this.pageContentFields(record) };
+          return { ...out, ...(Array.isArray(out.threads) ? { threads: out.threads.map((t: unknown) => localThreadPictures(t, record.root)) } : {}), ...this.pageContentFields(record), ...this.templateCommentFields(record, caller) };
         };
         const since = args.since !== undefined && args.since !== '' ? sinceOf(args.since) : null;
         if (!args.thread_id && since === null) return labelled(comments('open-artifacts.comments.read', { all: !!args.all }));
@@ -2288,7 +2473,7 @@ export class Tools {
           threads = threads.filter((t) => (t as { status?: unknown }).status !== 'resolved');
         }
         if (since !== null) threads = threads.filter((t) => lastActivity(t) >= since);
-        return { url, threads: threads.map((t) => localThreadPictures(t, record.root)), ...this.pageContentFields(record) };
+        return { url, threads: threads.map((t) => localThreadPictures(t, record.root)), ...this.pageContentFields(record), ...this.templateCommentFields(record, caller) };
       }
       case 'reply': {
         if (!args.thread_id || !args.text) throw new OpenArtifactsError('invalid_argument', 'reply needs thread_id and text.');

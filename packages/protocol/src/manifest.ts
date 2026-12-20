@@ -160,9 +160,16 @@ export interface ManifestHostHints {
   openEarly?: boolean;
   /**
    * The `https://` origins an installed type's page may reach (`["https://api.example.com"]`); without it, an
-   * installed type's page reaches only its own origin. Types of the other scopes are not limited by it.
+   * installed type's page reaches only its own origin. Types of the other scopes are not limited by it. A template on
+   * `page` (`base`): what the pages of its artifacts may reach while they are restricted (`ArtifactRecord.restricted`).
    */
   network?: string[];
+  /**
+   * A template on `page` (`base`): the capabilities its starter page uses, as a page artifact's
+   * (`{"db": {}, "downloads": {}}`, or the names alone, `["db", "downloads"]`). A new artifact made with it gets them,
+   * and while the artifact is restricted its page has none beyond them.
+   */
+  capabilities?: Record<string, unknown> | string[];
   [key: string]: unknown;
 }
 
@@ -243,9 +250,10 @@ export type ResolvedEntry =
 /**
  * How a type runs. `frame`: an original hosted artifact type (an
  * index.html with an inline `// artifact.json` block and no `entry`), served
- * by frame-host as a `server` entry.
+ * by frame-host as a `server` entry. `template`: a template (`base`), which has
+ * no page and no server of its own: its artifacts are artifacts of its base type.
  */
-export type TypeRuntime = 'static' | 'url' | 'server' | 'frame';
+export type TypeRuntime = 'static' | 'url' | 'server' | 'frame' | 'template';
 
 /**
  * Where a type was found. `installed`: a type package the person installed (`open-artifacts types install`), kept in

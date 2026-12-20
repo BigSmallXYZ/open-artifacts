@@ -14,6 +14,9 @@
  * answer with a Content-Security-Policy (its own origin, inline scripts and styles,
  * `data:`, `blob:` and the manifest's `openArtifacts.network`), and its page framed
  * with a `sandbox` (no popups, no top navigation).
+ * In page mode one artifact may be restricted on its own (a page made with a template the person did not write, until
+ * they lift it): the daemon's Type API says so (`restricted`), and that page runs as an installed type's would, reaching
+ * only the template's origins, with no capability beyond the template's. When the daemon cannot say, it runs restricted.
  * Its actions are the frame core's (`info` and the reserved `open-artifacts.*`) and
  * `snapshot`, a PNG of the page drawn by this computer's headless Chrome; a page type's also
  * `capture`, a web page mirrored into the artifact's folder (src/frame/capture-action.ts).
@@ -27,7 +30,7 @@ import { mountFrameSite, readDeclaration } from '../src/frame/index.ts';
 import { localFrameActions } from '../src/frame/snapshot-action.ts';
 import { localPageActions } from '../src/frame/capture-action.ts';
 import { installedTypeCsp, networkOrigins } from '@openartifactsai/protocol';
-import { serve, typeManifest } from '../src/serve.ts';
+import { serve, typeManifest, type SiteContext } from '../src/serve.ts';
 
 const dir = resolve(process.env.OPEN_ARTIFACTS_TYPE_DIR ?? process.cwd());
 const manifest = typeManifest(dir);
@@ -40,8 +43,37 @@ if (!page && !readDeclaration(dir)) {
 const restricted = process.env.OPEN_ARTIFACTS_TYPE_RESTRICTED === '1';
 const allowedNetworkOrigins = networkOrigins(manifest);
 const contentSecurityPolicy = restricted ? installedTypeCsp(allowedNetworkOrigins) : null;
+
+/**
+ * Page mode, a type of this computer: whether this one artifact is restricted (`TypeApiArtifact.restricted`). Asked of
+ * the daemon at each mount; a daemon that cannot answer leaves it restricted with nothing granted (fails closed). A
+ * server started by hand, with no daemon to ask, restricts nothing.
+ */
+async function artifactRestriction(ctx: SiteContext): Promise<{ network: string[]; capabilities: string[] } | null> {
+  if (!page || restricted || !ctx.daemon.available) return null;
+  try {
+    const own = (await ctx.daemon.artifact(ctx.id)).restricted;
+    if (!own) return null;
+    const network = networkOrigins({ openArtifacts: { network: Array.isArray(own.network) ? own.network : [] } });
+    const capabilities = Array.isArray(own.capabilities) ? own.capabilities.filter((c): c is string => typeof c === 'string') : [];
+    return { network, capabilities };
+  } catch (error) {
+    ctx.log(`restriction unknown (${(error as Error)?.message ?? error}): the page runs restricted`);
+    return { network: [], capabilities: [] };
+  }
+}
+
 await serve({
-  mountSite: (root, ctx) => mountFrameSite(root, { ...ctx, typeDir: dir, page, contentSecurityPolicy, allowedNetworkOrigins, restricted }),
+  mountSite: async (root, ctx) => {
+    const own = await artifactRestriction(ctx);
+    if (own) {
+      return mountFrameSite(root, {
+        ...ctx, typeDir: dir, page, restricted: true,
+        contentSecurityPolicy: installedTypeCsp(own.network), allowedNetworkOrigins: own.network, capabilityLimit: own.capabilities,
+      });
+    }
+    return mountFrameSite(root, { ...ctx, typeDir: dir, page, contentSecurityPolicy, allowedNetworkOrigins, restricted });
+  },
   // The core's actions and `snapshot` (this computer's headless Chrome), and for a page type `capture` (a web page
   // mirrored into the folder): a hosted site serves `frameActions` alone.
   actions: page ? localPageActions : localFrameActions,

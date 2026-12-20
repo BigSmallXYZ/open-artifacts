@@ -67,9 +67,11 @@ followed by the instructions for taking over the artifact.
 `/open-artifacts new-type` asks the agent to make a type of its own rather than an artifact, with the skill's
 `reference/new-type.md` and the `open-artifacts types new | check | from | list | pack` commands
 ([Making your own artifact types](../docs/custom-types.md)); `types from` takes a page artifact or a page saved from
-claude.ai (a folder or `.html`). `types enable`, `types disable`, `types trust`,
+claude.ai (a folder or `.html`). A template (a type with no page, whose artifacts are of a built-in type) comes from
+`types new <id> --base <type>`, `types from <artifact> --as-template --id <id>` or `types from-skill <folder> --base
+<type> --id <id>` ([Templates](../docs/custom-types.md#templates)). `types enable`, `types disable`, `types trust`,
 `types untrust`, `types install`, `types update`, `types uninstall`, `types publish`, `types unpublish`,
-`publish --with-type` and `marketplace add | update | remove` are the person's: like `cloud`, `remote` and `site`, they refuse to run inside an agent's session
+`publish --with-type`, `marketplace add | update | remove` and `unrestrict` (lifting the limits of a page made with someone else's template) are the person's: like `cloud`, `remote` and `site`, they refuse to run inside an agent's session
 (`types publish` puts a type of this computer in a site's catalog, so artifacts of it publish there; `types install
 https://<site>/t/<id>` installs one from its page on a site, through that site's remote when there is one;
 `marketplace add` adds a list of types someone keeps, whose entries `types search` finds and `types install
