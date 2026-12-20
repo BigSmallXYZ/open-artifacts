@@ -7,6 +7,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  i18nFor,
+  localizedInputs,
+  localizedStartPrompts,
+  templateI18nOf,
   checkStartValues,
   digestListing,
   galleryOf,
@@ -111,4 +115,31 @@ test('marketplace sources, entry keys and install sources', () => {
   assert.deepEqual(parseMarketplaceInstallSource(src), { marketplace: 'baoyu', slug: 'translate', at: '0123abcd' });
   assert.equal(parseMarketplaceInstallSource('/Users/me/x.oatype'), null);
   assert.equal(digestListing([{ path: 'b', sha256: 'BB' }, { path: 'a', sha256: 'aa' }]), 'a\0aa\nb\0bb\n');
+});
+
+test("a type's translations: kept only for what it declares, picked by the page's language", () => {
+  const manifest = {
+    inputs: [{ id: 'level', label: 'Level', type: 'select' as const, options: ['brief', 'deep'] }],
+    templates: [{ id: 'go', name: 'Go', prompt: 'At {{level}}.' }],
+    i18n: {
+      zh: { gallery: { summary: 'x'.repeat(1000) }, inputs: { level: { label: '深度', help: '选一个', options: { brief: '简要', deep: '深入' } } }, templates: { go: { name: '开始' } } },
+      'pt-BR': { name: 'Breve' },
+      '../evil': { name: 'no' },
+    },
+  };
+  const i18n = templateI18nOf(manifest);
+  assert.deepEqual(Object.keys(i18n).sort(), ['pt-BR', 'zh']);
+  assert.equal(i18n.zh!.gallery!.summary!.length, 300);
+  // zh-CN falls back to zh; an unknown language to the type's own words.
+  const words = i18nFor(i18n, 'zh-CN');
+  const [level] = localizedInputs(inputsOf(manifest), words);
+  assert.equal(level!.label, '深度');
+  assert.equal(level!.help, '选一个');
+  assert.deepEqual(level!.optionNames, { brief: '简要', deep: '深入' });
+  assert.deepEqual(level!.options, ['brief', 'deep']);
+  assert.equal(localizedStartPrompts([{ id: 'go', name: 'Go', prompt: 'At {{level}}.' }], words)[0]!.name, '开始');
+  assert.equal(localizedStartPrompts([{ id: 'go', name: 'Go', prompt: 'At {{level}}.' }], words)[0]!.prompt, 'At {{level}}.');
+  assert.deepEqual(i18nFor(i18n, 'fr'), {});
+  assert.equal(localizedInputs(inputsOf(manifest), i18nFor(i18n, 'fr'))[0]!.label, 'Level');
+  assert.deepEqual(templateI18nOf({ i18n: [] as never }), {});
 });

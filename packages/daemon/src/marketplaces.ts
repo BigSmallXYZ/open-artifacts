@@ -55,6 +55,7 @@ import {
   readStaticDeclaration,
   startPromptsOf,
   templateBases,
+  templateI18nOf,
   type ArtifactTypeManifest,
   type GalleryEntry,
   type InstalledTypeEntry,
@@ -485,6 +486,7 @@ export function lockEntryOf(
   const homepage = httpsUrl(m.homepage);
   const author = authorOf(m.author);
   const when = plain(m.when, MARKETPLACE_LIMITS.description);
+  const i18n = templateI18nOf(m);
   return {
     ref,
     slug,
@@ -513,6 +515,7 @@ export function lockEntryOf(
     templates: startPromptsOf(m),
     capabilities: [...new Set(o.capabilities.filter((c) => typeof c === 'string' && c.length <= 80))].slice(0, 50),
     network: networkOrigins(m),
+    ...(Object.keys(i18n).length ? { i18n } : {}),
     ...(o.files ? { files: o.files } : {}),
     ...(o.digest ? { digest: o.digest } : {}),
   };
@@ -544,6 +547,7 @@ function lockedEntryOf(raw: unknown): MarketplaceLockEntry | null {
     ...(icon ? { icon: { file: icon } } : {}),
     inputs: raw.inputs,
     templates: raw.templates,
+    i18n: raw.i18n,
     openArtifacts: { network: raw.network },
   };
   try {
@@ -1084,6 +1088,7 @@ export class Marketplaces {
       network: entry.network,
       preview: g.preview.map(image),
       icon: entry.icon ? image(entry.icon) : null,
+      ...(entry.i18n ? { i18n: entry.i18n } : {}),
       ...this.standing(entry, locals, installed),
     };
   }

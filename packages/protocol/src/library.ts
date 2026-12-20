@@ -23,7 +23,7 @@ import type { ArtifactDesignDefault } from './design-systems.ts';
 import type { ArtifactRequest, RequestState } from './wake.ts';
 import type { RuntimeUpdatePolicy } from './harness.ts';
 import type { ArtifactTemplateRef, StartValues } from './template.ts';
-import type { ManifestAuthor, ManifestGallery, ManifestInput, ManifestTemplate } from './manifest.ts';
+import type { ManifestAuthor, ManifestGallery, ManifestI18n, ManifestInput, ManifestTemplate } from './manifest.ts';
 
 /** The record the daemon keeps for one artifact (`artifacts/<id>.json`). */
 export interface ArtifactRecord {
@@ -421,6 +421,8 @@ export interface TypeView {
   author?: ManifestAuthor;
   summary?: string;
   category?: string;
+  /** Its words in other languages for the home page (`templateI18nOf`; `i18nFor` picks the page's): a type not built in. */
+  i18n?: ManifestI18n;
 }
 
 /** `GET /api/open-artifacts.types`. */

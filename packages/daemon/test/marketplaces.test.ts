@@ -485,6 +485,36 @@ describe('marketplace build: the lock', () => {
     assert.equal(entry.templates[0]!.prompt, 'On {{topic}}.');
   });
 
+  test("a template's translations go in the lock, cut to what the home page shows", () => {
+    const entry = lockEntryOf(
+      { source: './types/brief' },
+      {
+        slug: 'brief',
+        uid: 'u-1',
+        name: 'Brief',
+        version: '1.0.0',
+        description: 'A brief.',
+        base: ['docs'],
+        inputs: [{ id: 'tone', label: 'Tone', type: 'select', options: ['plain', 'warm'] }],
+        templates: [{ id: 's', name: 'Start', prompt: 'In a {{tone}} tone.' }],
+        i18n: {
+          'zh-CN': {
+            name: '简报',
+            artifactTitle: '不带进锁',
+            gallery: { title: '<b>简报</b>', tags: ['写作'] },
+            inputs: { tone: { label: '语气', options: { plain: '平实', loud: '不存在的选项' } }, other: { label: '没有这个输入' } },
+            templates: { s: { name: '开始' }, gone: { name: '没有这个开始请求' } },
+          },
+          'not a tag!': { name: 'x' },
+        },
+      },
+      { capabilities: [], paths: ['artifact-type.json', 'SKILL.md'] },
+    );
+    assert.deepEqual(entry.i18n, {
+      'zh-CN': { name: '简报', gallery: { title: '<b>简报</b>', tags: ['写作'] }, inputs: { tone: { label: '语气', options: { plain: '平实' } } }, templates: { s: { name: '开始' } } },
+    });
+  });
+
   test('--check passes on the lock it wrote, and fails (writing nothing) once an entry changed', async () => {
     const dir = join(authoring, 'check-market');
     writeEntry(join(dir, 'types', 'one'), { slug: 'one', uid: randomUUID(), skill: skillText('one') });

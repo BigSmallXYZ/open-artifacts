@@ -2,7 +2,7 @@
  * The shapes the library page reads: what a host's routes answer with once they have asked the daemon's Library API
  * (shape.ts makes them). No Node or DOM code here, so both a host's server and the page can import it.
  */
-import type { ArtifactDesignDefault, ArtifactRole, FolderLimits, FolderMovePreview, FolderMovePreviewSite, FolderView, ManifestGallery, ManifestInput, ManifestTemplate, OwnerStatus, TypeScope } from '@openartifactsai/protocol';
+import type { ArtifactDesignDefault, ArtifactRole, FolderLimits, FolderMovePreview, FolderMovePreviewSite, FolderView, ManifestGallery, ManifestI18n, ManifestInput, ManifestTemplate, OwnerStatus, TypeScope } from '@openartifactsai/protocol';
 
 /** Whether version `a` is later than version `b` (`x.y.z`, a prerelease coming before its release). */
 export function isNewer(a: string, b: string): boolean {
@@ -140,6 +140,8 @@ export interface TypeTile {
   /** What the gallery shows of it, and its one-line summary. */
   gallery?: ManifestGallery;
   summary?: string;
+  /** Its words in other languages, a type not built in (`i18nFor` from the protocol picks the page's). */
+  i18n?: ManifestI18n;
 }
 
 /** What the list route answers. */

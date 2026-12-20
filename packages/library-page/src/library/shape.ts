@@ -91,6 +91,7 @@ export function typeTiles(types: Partial<TypeView>[]): TypeTile[] {
       ...(t.templates?.length ? { templates: t.templates } : {}),
       ...(t.gallery ? { gallery: t.gallery } : {}),
       ...(t.summary ? { summary: t.summary } : {}),
+      ...(t.i18n && Object.keys(t.i18n).length ? { i18n: t.i18n } : {}),
     }));
 }
 

@@ -19,6 +19,7 @@ import {
   restrictedTypeNotice,
   startPromptsOf,
   startRequestText,
+  templateI18nOf,
   type TypeView,
 } from '@openartifactsai/protocol';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
@@ -206,7 +207,7 @@ export function templateViewFields(types: Pick<TypeRegistry, 'list'>, record: Pi
 }
 
 /** What `GET types` adds of a type's template and start fields ({@link TypeView}): left out when it has none. */
-export function typeViewTemplateFields(type: TypeInfo): Pick<TypeView, 'base' | 'inputs' | 'templates' | 'gallery' | 'author' | 'summary' | 'category'> {
+export function typeViewTemplateFields(type: TypeInfo): Pick<TypeView, 'base' | 'inputs' | 'templates' | 'gallery' | 'author' | 'summary' | 'category' | 'i18n'> {
   const prompts = startPromptsOf({ templates: type.templates });
   const g = type.gallery;
   const gallery = Object.fromEntries(Object.entries(g).filter(([, v]) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== '')));
@@ -218,7 +219,15 @@ export function typeViewTemplateFields(type: TypeInfo): Pick<TypeView, 'base' | 
     ...(type.author ? { author: type.author } : {}),
     ...(type.summary ? { summary: type.summary } : {}),
     ...(type.category ? { category: type.category } : {}),
+    // A built-in type's words are the page's own; any other's come from its manifest, for the page's language.
+    ...(type.scope !== 'builtin' ? i18nField(type) : {}),
   };
+}
+
+/** `{ i18n }` of a type's manifest translations, cut to the limits ({@link templateI18nOf}), or nothing when it has none. */
+function i18nField(type: TypeInfo): { i18n?: TypeView['i18n'] } {
+  const i18n = templateI18nOf({ i18n: type.i18n, inputs: type.inputs, templates: type.templates });
+  return Object.keys(i18n).length ? { i18n } : {};
 }
 
 /**
