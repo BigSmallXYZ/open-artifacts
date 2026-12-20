@@ -18,6 +18,7 @@ import { dirname, extname, join, posix, resolve, sep } from 'node:path';
 import { OpenArtifactsError } from '@openartifactsai/protocol';
 import { COLLECTOR, HOLD, HOLD_SAVED, REWRITE } from './capture-scripts.ts';
 import { withChromePage, type ChromePage } from './snapshot.ts';
+import { screenOffsetsFor } from './snapshot-look.ts';
 
 /** The limits of one capture. */
 export interface CaptureLimits {
@@ -351,7 +352,8 @@ interface CssReference {
   expect: Expect;
 }
 
-const CSS_REFERENCE = /@import\s+(?:url\(\s*(['"]?)([^'")]+)\1\s*\)|(['"])([^'"]+)\3)|url\(\s*(['"]?)([^'")]+)\5\s*\)/g;
+const CSS_REFERENCE =
+  /@import\s+(?:url\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^'")\s]+))\s*\)|"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')|url\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^'")\s]+))\s*\)/g;
 
 /** The addresses a stylesheet names: `@import` (a stylesheet), a `url(…)` in `@font-face` (a font), any other (a picture). */
 export function cssReferences(text: string): CssReference[] {
@@ -359,8 +361,8 @@ export function cssReferences(text: string): CssReference[] {
   for (const m of text.matchAll(/@font-face\s*\{[^}]*\}/gi)) faces.push([m.index!, m.index! + m[0].length]);
   const out: CssReference[] = [];
   for (const m of text.matchAll(CSS_REFERENCE)) {
-    const value = m[2] ?? m[4] ?? m[6]!;
-    if (/^\s*(data:|#)/i.test(value)) continue;
+    const value = m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? m[6] ?? m[7] ?? m[8]!;
+    if (!value.trim() || /^\s*(data:|#|%23)/i.test(value)) continue;
     const at = m.index! + m[0].lastIndexOf(value);
     const expect: Expect = m[0].startsWith('@') ? 'stylesheet' : faces.some(([a, b]) => m.index! > a && m.index! < b) ? 'font' : 'image';
     out.push({ start: at, end: at + value.length, value, expect });
@@ -800,7 +802,7 @@ export async function captureWebPage(chrome: string, request: CaptureRequest): P
     const heldText = await page.evaluate(HOLD);
     if (typeof collectedText !== 'string' || typeof heldText !== 'string') throw new OpenArtifactsError('failed', `${request.source}: the page could not be read.`, { status: 502 });
     const collected = JSON.parse(collectedText) as Collected;
-    const held = JSON.parse(heldText) as { url: string; base: string; agent: string; contentType: string; status: number; frames: string[]; scripts: string[]; height: number };
+    const held = JSON.parse(heldText) as { url: string; base: string; agent: string; contentType: string; status: number; frames: string[]; scripts: string[]; height: number; bodyStyles?: { count: number; bytes: number } };
     if (!/^https?:/i.test(held.url)) throw new OpenArtifactsError('failed', `${request.source} did not load (Chrome shows ${held.url.split(':')[0]}:).`, { status: 502 });
     if (held.contentType !== 'text/html' && held.contentType !== 'application/xhtml+xml') {
       throw new OpenArtifactsError('invalid_argument', `${request.source} is not a web page (${held.contentType}).`, { status: 400 });
@@ -808,22 +810,26 @@ export async function captureWebPage(chrome: string, request: CaptureRequest): P
     if (held.status >= 400) {
       throw new OpenArtifactsError('failed', `${request.source} answered HTTP ${held.status}: nothing was captured.`, {
         status: 502,
-        fix: 'A site may refuse a headless browser. Open the page in a browser of your own, save document.documentElement.outerHTML and the collector JSON from reference/from-a-page.md, then run capture again with html_file (and collected_file) so Open Artifacts downloads and rewrites the assets.',
+        fix: 'A site may refuse a headless browser. Open the page in a browser of your own, save document.documentElement.outerHTML, the collector JSON from reference/from-a-page.md, and optional per-screen PNGs, then run capture again with html_file (plus optional collected_file and screens_dir) so Open Artifacts downloads and rewrites the assets.',
       });
     }
     if (held.url !== fileKey(request.source)) notes.push(`The page moved to ${held.url}.`);
+    if (held.bodyStyles && held.bodyStyles.count > 0) {
+      notes.push(`<body> contains ${held.bodyStyles.count} inline <style> block(s) (~${Math.max(1, Math.round(held.bodyStyles.bytes / 1024))} KB) outside <head>: keep them (or move large ones into a local .css file) when trimming site chrome around <main>.`);
+    }
 
-    // Screenshots, one per screen from the top.
+    // Screenshots from top to bottom (spaced evenly when the page exceeds `limits.screens`).
     const shots: CapturedShot[] = [];
     const screens = Math.max(1, Math.ceil(held.height / request.height));
-    for (let i = 0; i < Math.min(screens, limits.screens) && Date.now() < deadline - 30_000; i++) {
-      const y = i * request.height;
+    const offsets = screenOffsetsFor(held.height, request.height, limits.screens);
+    for (let i = 0; i < offsets.length && Date.now() < deadline - 30_000; i++) {
+      const y = offsets[i]!;
       await page.evaluate(`window.scrollTo(0, ${y}), 1`);
       await sleep(i === 0 ? 200 : 350);
       const { data } = (await page.send('Page.captureScreenshot', { format: 'png' })) as { data: string };
       shots.push({ y, png: Buffer.from(data, 'base64') });
     }
-    if (screens > shots.length) notes.push(`The page is ${screens} screens long: the screenshots show the first ${shots.length}.`);
+    if (screens > shots.length) notes.push(`The page is ${screens} screens long: ${shots.length} screenshots are spaced evenly from top to bottom.`);
     await page.evaluate('window.scrollTo(0, 0), 1');
 
     return mirrorAssets({ page, pageUrl: held.url, agent: held.agent, collected, frames: held.frames, scripts: held.scripts, existing: request.existing, limits, deadline, shots, notes });
@@ -858,7 +864,11 @@ export async function captureSavedPage(chrome: string, request: SavedCaptureRequ
       scripts: string[];
       localRefs: Record<string, string>;
       keyframes: string[];
+      bodyStyles?: { count: number; bytes: number };
     };
+    if (held.bodyStyles && held.bodyStyles.count > 0) {
+      notes.push(`<body> contains ${held.bodyStyles.count} inline <style> block(s) (~${Math.max(1, Math.round(held.bodyStyles.bytes / 1024))} KB) outside <head>: keep them (or move large ones into a local .css file) when trimming site chrome around <main>.`);
+    }
     const given = request.collected;
     const mergedInPage = [...new Set([...(given?.inPage ?? []), ...held.inPage])].sort();
     const cssOnly = [...new Set((given?.cssOnly ?? []).filter((u) => !mergedInPage.includes(u)))].sort();

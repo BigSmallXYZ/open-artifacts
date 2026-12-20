@@ -76,7 +76,7 @@ open-artifacts import https://claude.ai/artifact/<id> --folder ./quiz      # 放
 | 修改能力声明 | `Artifact {action: "publish", url, capabilities: {…}}`（可以不带 files） |
 | 读写数据库 | `ArtifactData {action: "list" \| "get" \| "set" \| "batch", url, …}` |
 | 看一眼页面 | `Artifact {action: "call", url, name: "snapshot", args: {width?, height?, scheme?, scroll?, screens?, compare_capture?, hovers?, clicks?, wait_ms?, after_ms?}}` |
-| 把一张网页镜像到文件夹 | `Artifact {action: "call", url, name: "capture", args: {source, width?, index?, html_file?, collected_file?}}` |
+| 把一张网页镜像到文件夹 | `Artifact {action: "call", url, name: "capture", args: {source, width?, index?, html_file?, collected_file?, screens_dir?}}` |
 | 回复评论 | `ArtifactComments` |
 
 Page 没有独立的类型 CLI：页面需要守护进程来提供。
@@ -146,7 +146,7 @@ Page 没有独立的类型 CLI：页面需要守护进程来提供。
 | `height` | 240 到 2160 | 900（`compare_capture` 时默认用原抓取高度） |
 | `scheme` | `light` 或 `dark`（页面的 `prefers-color-scheme`） | `light` |
 | `scroll` | 截图前先滚到的纵向像素偏移（`>= 0`）或滚动到视野里的 CSS 选择器 | 顶部 |
-| `screens` | `true`（最多 12 屏）或整数 `1`–`12`，从顶部起逐屏拍摄长页面（不可与 `scroll`、`hovers`、`clicks`、`after_ms` 或 `compare_capture` 同时使用） | 无 |
+| `screens` | `true`（最多 12 屏）或整数 `1`–`12`，从顶部到底部拍摄长页面：总高度不超过屏数上限时逐屏推进，更长时在顶部与底部之间均匀分布采样（不可与 `scroll`、`hovers`、`clicks`、`after_ms` 或 `compare_capture` 同时使用） | 无 |
 | `compare_capture` | `true`，按 `_agent/capture/capture.json` 记录的视口尺寸与每屏纵向偏移拍摄，返回 `pairs: [{screen, y, original, current}]` 便于逐屏对比（不可与 `screens`、`scroll`、`hovers`、`clicks` 或 `after_ms` 同时使用） | `false` |
 | `hovers` | 最多 10 个选择器（与 `clicks` 合计），用真实鼠标移动依次悬停，每次悬停后多拍一张 PNG | 无 |
 | `clicks` | 最多 10 个选择器（与 `hovers` 合计），在页面里依次点击，每点一次多拍一张 PNG：`clickable` 里的一行（`role=tab[name="Pricing"]`，第二个匹配写 `role=button >> nth=1`），或 CSS 选择器 | 无 |
@@ -161,18 +161,18 @@ Page 没有独立的类型 CLI：页面需要守护进程来提供。
 
 ### 镜像一张网页（`capture`）
 
-`Artifact {action: "call", url, name: "capture", args: {source, width?, index?, html_file?, collected_file?}}` 把 `source`（`http` 或 `https`
+`Artifact {action: "call", url, name: "capture", args: {source, width?, index?, html_file?, collected_file?, screens_dir?}}` 把 `source`（`http` 或 `https`
 地址）上的网页镜像到这个 page 作品的文件夹里，给自己没有浏览器的 Agent 用（`from-a-page.md`）。直接抓取模式下（只传 `source`），本机的无头 Chrome 以
 `width`（320 到 3840，默认 1440）× 900 打开网页，等网络安静下来，滚动到底让懒加载的图片加载出来，从顶部起逐屏截图，再运行
 `from-a-page.md` 里的收集脚本。然后下载网页展示的每个文件（`inPage` 列表），把样式表和渲染后的页面都指向这些本地副本。
 
-如果网站拦住了无头 Chrome（HTTP 403 / 反爬检查），或者网页需要你在自己的浏览器里登录后才能看，可以先在普通浏览器里把渲染后的 HTML 存成文件（例如 `document.documentElement.outerHTML`，或 Chrome 的“网页，全部”HTML 连同旁边的 `_files/` 目录），也可以一并保存运行 `from-a-page.md` 收集脚本得到的 JSON，再把 `html_file`（以及可选的 `collected_file`）传给 `capture`。此时 Chrome 只在 `about:blank` 解析已保存的 HTML，不再向原网站发网络请求；旁边的相对本地文件会被安全复制到 `assets/`，其余远程资源通过 Node 下载，样式表和 HTML 照常改写。
+如果网站拦住了无头 Chrome（HTTP 403 / 反爬检查），或者网页需要你在自己的浏览器里登录后才能看，可以先在普通浏览器里把渲染后的 HTML 存成文件（例如 `document.documentElement.outerHTML`，或 Chrome 的“网页，全部”HTML 连同旁边的 `_files/` 目录），也可以一并保存运行 `from-a-page.md` 收集脚本得到的 JSON 和逐屏 PNG 截图目录（`screens_dir`，可选放一份 `screens.json` 记录偏移 `[0, 900, …]` 或 `{width, height, offsets}`），再把 `html_file`（以及可选的 `collected_file`、`screens_dir`）传给 `capture`。此时 Chrome 只在 `about:blank` 解析已保存的 HTML，不再向原网站发网络请求；旁边的相对本地文件会被安全复制到 `assets/`，其余远程资源通过 Node 下载，原页截图会导入 `_agent/capture/screens/` 以便后续直接用 `snapshot` `compare_capture` 逐屏配对，样式表和 HTML 照常改写。
 
 | 位置 | 内容 |
 | --- | --- |
 | `assets/css/`、`js/`、`fonts/`、`img/`、`media/`、`files/` | 网页的文件，按类型分放，用各自原来的文件名。每个样式表里的 `url(…)` 和 `@import` 都指向本地副本。 |
 | `_agent/capture/source.html` | 渲染后的页面：每个 `src`、`srcset`、`href`、`poster`、`data` 和 `url(…)` 都指向本地副本（路径相对于作品文件夹，和 `index.html` 里的一样），脚本被关掉（`type="text/plain"`，原来的类型留在 `data-captured-type`），去掉了 `<base>`、`<meta>` 里的 CSP、`integrity` 和会去原网站加载的预加载提示；指向其他网页的链接保留原网站的地址。 |
-| `_agent/capture/screens/01.png` 等 | 原网页从顶部起每屏一张（直接抓取模式下最多 12 张）。 |
+| `_agent/capture/screens/01.png` 等 | 原网页从顶部到底部的多屏截图（直接抓取模式下最多 12 张，页面超过 12 屏时均匀覆盖至底部）。 |
 | `_agent/capture/capture.json` | 收集脚本给出的列表、逐屏纵向偏移（`screens`）、脚本分类（`scripts: {app, third_party}`）、动效/悬停/图示线索（`motion`），以及写下的和没留下的每个文件。 |
 | `index.html` | 只有 `index: true` 时才写；否则从不动它。 |
 

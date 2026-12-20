@@ -22,6 +22,7 @@ import { FrameCore, frameActions } from '../src/frame/index.ts';
 import { localFrameActions } from '../src/frame/snapshot-action.ts';
 import type { ArtifactRef } from '../src/serve.ts';
 import { findChrome } from '../src/snapshot.ts';
+import { screenOffsetsFor } from '../src/snapshot-look.ts';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const CHROME = findChrome();
@@ -91,7 +92,8 @@ describe('capture: the collector, what a file is, its name, its stylesheet', () 
 @import url(theme.css) screen;
 @font-face { font-family: Brand; src: url('../fonts/brand.woff2') format('woff2'), url(data:font/woff2;base64,AAAA); }
 .hero { background: url("../img/hero.png#x") no-repeat, url(  ../img/dots.svg  ); }
-.mask { mask: url(#clip); }`;
+.noise { --n: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3C/filter%3E%3Crect filter='url(%23noise)'/%3E%3C/svg%3E"); }
+.mask { mask: url(#clip); filter: url(%23grain); }`;
     const refs = cssReferences(css).map((r) => [r.value.trim(), r.expect]);
     assert.deepEqual(refs, [
       ['base.css', 'stylesheet'],
@@ -106,7 +108,9 @@ describe('capture: the collector, what a file is, its name, its stylesheet', () 
     assert.match(out, /src: url\('\/LOCAL\/fonts\/brand\.woff2'\) format\('woff2'\), url\(data:font\/woff2;base64,AAAA\)/);
     assert.match(out, /url\("\/LOCAL\/img\/hero\.png#x"\)/);
     assert.match(out, /url\( {2}\.\.\/img\/dots\.svg {2}\)/, 'a reference given null keeps its text');
+    assert.ok(out.includes("filter='url(%23noise)'"), 'nested url(%23...) inside a data:image/svg+xml URI stays untouched');
     assert.match(out, /url\(#clip\)/);
+    assert.match(out, /url\(%23grain\)/);
   });
 
   it('separates first-party app scripts from third-party and tracking scripts', () => {
@@ -161,6 +165,7 @@ describe('capture: the action', () => {
     await refused({ source: 'https://example.com/', index: 'yes' }, null, 'invalid_argument');
     await refused({ source: 'https://example.com/', at: 3 }, null, 'invalid_argument');
     await refused({ source: 'https://example.com/', collected_file: '/tmp/c.json' }, null, 'invalid_argument');
+    await refused({ source: 'https://example.com/', screens_dir: '/tmp/screens' }, null, 'invalid_argument');
     await refused({ source: 'https://example.com/', html_file: '/nonexistent/missing.html' }, null, 'invalid_argument');
   });
 
@@ -182,7 +187,7 @@ describe('capture: the action', () => {
     assert.equal(localPageActions.capture, captureAction);
     assert.equal(captureAction.hidden, undefined);
     assert.equal(captureAction.effect, 'write');
-    assert.deepEqual(Object.keys((captureAction.schema as { properties: object }).properties).sort(), ['collected_file', 'html_file', 'index', 'source', 'width']);
+    assert.deepEqual(Object.keys((captureAction.schema as { properties: object }).properties).sort(), ['collected_file', 'html_file', 'index', 'screens_dir', 'source', 'width']);
     for (const name of Object.keys(localFrameActions)) if (name !== 'capture') assert.equal(localPageActions[name], localFrameActions[name], name);
   });
 });
@@ -227,6 +232,14 @@ describe('capture: a local site in headless Chrome', () => {
   after(() => {
     server.closeAllConnections();
     server.close();
+  });
+
+  it('spaces screen offsets evenly from top to bottom when a page exceeds maxScreens', () => {
+    assert.deepEqual(screenOffsetsFor(2400, 900, 12), [0, 900, 1800]);
+    assert.deepEqual(screenOffsetsFor(900, 900, 12), [0]);
+    assert.deepEqual(screenOffsetsFor(14088, 900, 12), [0, 1199, 2398, 3597, 4796, 5995, 7193, 8392, 9591, 10790, 11989, 13188]);
+    assert.deepEqual(screenOffsetsFor(900, 300, 2), [0, 600]);
+    assert.deepEqual(screenOffsetsFor(900, 300, 1), [0]);
   });
 
   it('keeps each file within its limits, never an HTML or JSON answer, and says why for each one left out', WITH_CHROME, async () => {
@@ -287,6 +300,7 @@ describe('capture: a local site in headless Chrome', () => {
       const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Saved</title>
 <link rel="stylesheet" href="page_files/local.css">
 </head><body>
+<style data-theme="shared">:root { --accent: #123456; }</style>
 <img src="${origin}/a.png" alt="remote">
 <script src="${origin}/app.js"></script>
 </body></html>`;
@@ -317,6 +331,7 @@ describe('capture: a local site in headless Chrome', () => {
       assert.deepEqual(out.collected.motion?.keyframes, ['pulse']);
       const cssFile = out.files.find((f) => f.path === 'assets/css/local.css')!;
       assert.match(cssFile.bytes.toString('utf8'), /url\(\.\.\/img\/local\.png\)/);
+      assert.ok(out.notes.some((n) => n.includes('<body> contains 1 inline <style>')), JSON.stringify(out.notes));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

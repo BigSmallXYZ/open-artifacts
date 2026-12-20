@@ -90,7 +90,7 @@ of claude.ai artifact is refused in the dialog, which says how to bring a Claude
 | Change the declaration | `Artifact {action: "publish", url, capabilities: {…}}` (files may be left out) |
 | Read or write its database | `ArtifactData {action: "list" \| "get" \| "set" \| "batch", url, …}` |
 | Look at it | `Artifact {action: "call", url, name: "snapshot", args: {width?, height?, scheme?, scroll?, screens?, compare_capture?, hovers?, clicks?, wait_ms?, after_ms?}}` |
-| Mirror a web page into the folder | `Artifact {action: "call", url, name: "capture", args: {source, width?, index?, html_file?, collected_file?}}` |
+| Mirror a web page into the folder | `Artifact {action: "call", url, name: "capture", args: {source, width?, index?, html_file?, collected_file?, screens_dir?}}` |
 | Answer comments | `ArtifactComments` |
 
 There is no standalone type CLI: a page needs the daemon to be served.
@@ -169,7 +169,7 @@ Cloudflare host runs pages as the Node site does ([Page artifacts](../hosting-cl
 | `height` | 240 to 2160 | 900 (or capture height with `compare_capture`) |
 | `scheme` | `light` or `dark` (the page's `prefers-color-scheme`) | `light` |
 | `scroll` | Vertical pixel offset (`>= 0`) or a CSS selector scrolled into view before taking the picture | top |
-| `screens` | `true` (up to 12 screens) or an integer `1`–`12` to photograph a long page screen by screen from the top (cannot be combined with `scroll`, `hovers`, `clicks`, `after_ms` or `compare_capture`) | none |
+| `screens` | `true` (up to 12 screens) or an integer `1`–`12` to photograph a long page from top to bottom, stepping screen by screen or spaced evenly when the page is taller than the screen limit (cannot be combined with `scroll`, `hovers`, `clicks`, `after_ms` or `compare_capture`) | none |
 | `compare_capture` | `true` to photograph at the exact viewport size and scroll positions of `_agent/capture/capture.json`, returning `pairs: [{screen, y, original, current}]` (cannot be combined with `screens`, `scroll`, `hovers`, `clicks` or `after_ms`) | `false` |
 | `hovers` | Up to 10 selectors (combined with `clicks`) hovered in turn with a real mouse move, a PNG after each | none |
 | `clicks` | Up to 10 selectors (combined with `hovers`) clicked in turn inside the page, a PNG after each: a line of `clickable` (`role=tab[name="Pricing"]`, `role=button >> nth=1` for the second) or a CSS selector | none |
@@ -184,7 +184,7 @@ Cloudflare host runs pages as the Node site does ([Page artifacts](../hosting-cl
 
 ### Mirror a web page (`capture`)
 
-`Artifact {action: "call", url, name: "capture", args: {source, width?, index?, html_file?, collected_file?}}` mirrors the web page at `source` (an
+`Artifact {action: "call", url, name: "capture", args: {source, width?, index?, html_file?, collected_file?, screens_dir?}}` mirrors the web page at `source` (an
 `http` or `https` address) into the page artifact's folder, for an agent that has no browser of its own
 (`from-a-page.md`). In direct mode (`source` alone), headless Chrome on this computer opens the page at `width` (320 to 3840, default 1440) × 900,
 waits for the network to be quiet, scrolls to the end so lazy pictures load, takes a screenshot of each screen from the
@@ -193,16 +193,19 @@ points the stylesheets and the rendered page at the copies.
 
 When headless Chrome is blocked by the site (HTTP 403 / anti-bot check) or the page requires a sign-in you already have
 in your own browser, pass `html_file` (the saved rendered HTML on this computer, such as `document.documentElement.outerHTML`
-or Chrome's "Webpage, Complete" HTML beside its `_files/` folder) and optionally `collected_file` (the JSON from running
-`from-a-page.md`'s collector in that browser). `capture` then parses `html_file` on `about:blank` without sending Chrome
-to the site, copies relative local sibling files into `assets/`, downloads remaining remote assets via Node, and rewrites
-the stylesheets and HTML the same way.
+or Chrome's "Webpage, Complete" HTML beside its `_files/` folder), optionally `collected_file` (the JSON from running
+`from-a-page.md`'s collector in that browser), and optionally `screens_dir` (a folder of per-screen PNG screenshots
+saved by that browser, with an optional `screens.json` specifying offsets `[0, 900, …]` or `{width, height, offsets}`).
+`capture` then parses `html_file` on `about:blank` without sending Chrome to the site, copies relative local sibling
+files into `assets/`, downloads remaining remote assets via Node, imports the browser screenshots into
+`_agent/capture/screens/` so `snapshot` `compare_capture` works identically, and rewrites the stylesheets and HTML the
+same way.
 
 | Where | What |
 | --- | --- |
 | `assets/css/`, `js/`, `fonts/`, `img/`, `media/`, `files/` | The page's files, under their own names, by what they are. Each stylesheet's `url(…)` and `@import` point at the copies. |
 | `_agent/capture/source.html` | The rendered page: every `src`, `srcset`, `href`, `poster`, `data` and `url(…)` pointed at its copy (paths relative to the folder, as `index.html`'s), scripts off (`type="text/plain"`, the original in `data-captured-type`), no `<base>`, `<meta>` CSP, `integrity` or loading hints to the site; links to other pages keep the site's address. |
-| `_agent/capture/screens/01.png`, … | The original, one screen each from the top (at most 12, in direct capture). |
+| `_agent/capture/screens/01.png`, … | The original, up to 12 screens from top to bottom (spaced evenly when the page is taller than 12 screens, in direct capture). |
 | `_agent/capture/capture.json` | The collector's lists, screenshot scroll offsets (`screens`), script classification (`scripts: {app, third_party}`), animation/hover/figure clues (`motion`), every file written and every one left out. |
 | `index.html` | Written only with `index: true`; otherwise never touched. |
 

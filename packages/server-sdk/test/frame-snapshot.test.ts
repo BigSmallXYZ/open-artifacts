@@ -136,16 +136,22 @@ function tree(dir: string, base = dir, out: Record<string, string> = {}): Record
 const LONG_PAGE =
   '<!doctype html><html><head><meta charset="utf-8"><title>Long</title><style>' +
   'html,body{margin:0;padding:0}' +
-  '.band{width:100%;height:300px;display:flex;align-items:center;justify-content:center}' +
+  '.band{width:100%;height:300px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}' +
   '#b1{background:rgb(200,40,40)}#b2{background:rgb(40,180,60)}#b3{background:rgb(40,90,220)}' +
   '#hover-card{width:160px;height:120px;background:rgb(220,140,20)}' +
   '#hover-card:hover{background:rgb(160,30,210)}' +
+  '#edge-wrap{position:absolute;top:0;left:0;width:400px;height:40px;overflow:hidden}' +
+  '#edge-track{width:640px;height:40px;position:relative}' +
+  '#edge-left{position:absolute;left:0;top:0;width:40px;height:40px;background:rgb(200,40,40)}' +
+  '#edge-btn{position:absolute;left:340px;top:6px;width:48px;height:28px;border:0;background:rgb(255,255,255);color:transparent}' +
+  '#edge-btn[data-on="1"]{background:rgb(0,220,200);color:transparent}' +
   '#anim-box{width:120px;height:120px;background:rgb(255,255,255)}' +
   '</style></head><body>' +
-  '<section id="b1" class="band"><div id="hover-card">Hover me</div></section>' +
+  '<section id="b1" class="band"><div id="edge-wrap"><div id="edge-track"><div id="edge-left"></div><button id="edge-btn" type="button">Go</button></div></div><div id="hover-card">Hover me</div></section>' +
   '<section id="b2" class="band"><div id="anim-box"></div></section>' +
   '<section id="b3" class="band"><p>Bottom band</p></section>' +
-  '<script>let tick=0;setInterval(()=>{tick++;document.getElementById("anim-box").style.background=tick%2?"rgb(10,10,10)":"rgb(255,230,0)";},120);</script>' +
+  '<script>let tick=0;setInterval(()=>{tick++;document.getElementById("anim-box").style.background=tick%2?"rgb(10,10,10)":"rgb(255,230,0)";},120);' +
+  'document.getElementById("edge-btn").addEventListener("click",(e)=>{e.currentTarget.dataset.on="1";if(document.getElementById("edge-wrap").scrollLeft>0)document.getElementById("edge-left").style.background="rgb(255,0,255)";});</script>' +
   '</body></html>';
 
 const COLOR_PAGE =
@@ -689,6 +695,13 @@ describe('frame-host snapshot', () => {
     assert.deepEqual(readPng(readFileSync(multi.json.images[1])).pixel(20, 20), [40, 180, 60], 'band 2 green');
     assert.deepEqual(readPng(readFileSync(multi.json.images[2])).pixel(20, 20), [40, 90, 220], 'band 3 blue');
 
+    // 1b. When screens < total screens, offsets space evenly from top (0) to bottom (600) so the bottom is covered
+    const sampled = await action('snapshot', LONG, { width: 400, height: 300, screens: 2 });
+    assert.equal(sampled.status, 200, sampled.text);
+    assert.deepEqual(sampled.json.screen_offsets, [0, 600]);
+    assert.deepEqual(readPng(readFileSync(sampled.json.images[0])).pixel(20, 20), [200, 40, 40], 'top band red');
+    assert.deepEqual(readPng(readFileSync(sampled.json.images[1])).pixel(20, 20), [40, 90, 220], 'bottom band blue');
+
     // 2. Scroll to selector + after_ms motion check on animated band 2
     const moving = await action('snapshot', LONG, { width: 400, height: 300, scroll: '#b2', after_ms: 400 });
     assert.equal(moving.status, 200, moving.text);
@@ -706,6 +719,13 @@ describe('frame-host snapshot', () => {
     assert.equal(hovered.json.images.length, 2);
     assert.deepEqual(readPng(readFileSync(hovered.json.images[0])).pixel(200, 150), [220, 140, 20], 'before hover');
     assert.deepEqual(readPng(readFileSync(hovered.json.images[1])).pixel(200, 150), [160, 30, 210], 'after hover');
+
+    // 3b. Clicking a right-edge button inside an overflow:hidden box must not scroll that box sideways
+    const edgeClick = await action('snapshot', LONG, { width: 400, height: 300, clicks: ['#edge-btn'] });
+    assert.equal(edgeClick.status, 200, edgeClick.text);
+    assert.equal(edgeClick.json.images.length, 2);
+    assert.deepEqual(readPng(readFileSync(edgeClick.json.images[1])).pixel(360, 20), [0, 220, 200], 'edge button clicked');
+    assert.deepEqual(readPng(readFileSync(edgeClick.json.images[1])).pixel(20, 20), [200, 40, 40], 'overflow:hidden container did not scroll sideways');
 
     // 4. compare_capture pairs original screens with current offsets and runs carry-over check
     const capDir = join(roots.get(LONG)!, '_agent', 'capture', 'screens');

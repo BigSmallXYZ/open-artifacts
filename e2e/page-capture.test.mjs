@@ -306,22 +306,39 @@ describe('the page type’s capture', { skip }, () => {
     assert.ok(fs.readFileSync(out.source, 'utf8').includes(`src="${written['/img/photo.png']}"`));
   });
 
-  it('captures saved HTML via html_file handoff without headless Chrome hitting the site', T, async () => {
+  it('captures saved HTML via html_file + screens_dir handoff and supports snapshot compare_capture', T, async () => {
     const savedDir = path.join(ctx.caller.workspace, 'saved-handoff');
     const filesDir = path.join(savedDir, 'page_files');
+    const screensDir = path.join(savedDir, 'orig-screens');
     fs.mkdirSync(filesDir, { recursive: true });
+    fs.mkdirSync(screensDir, { recursive: true });
     fs.writeFileSync(path.join(filesDir, 'local.png'), png(12, 12, [10, 120, 220]));
+    fs.writeFileSync(path.join(screensDir, '01.png'), png(800, 600, [240, 240, 240]));
+    fs.writeFileSync(path.join(screensDir, '02.png'), png(800, 600, [220, 220, 220]));
+    fs.writeFileSync(path.join(screensDir, 'screens.json'), JSON.stringify({ width: 800, height: 600, offsets: [0, 600] }));
     const htmlFile = path.join(savedDir, 'saved.html');
     fs.writeFileSync(
       htmlFile,
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Saved handoff</title><link rel="stylesheet" href="${ctx.site.origin}/css/extra.css"></head><body><img src="./page_files/local.png" alt="Local"><img src="${ctx.site.origin}/img/photo.png" alt="Remote"></body></html>`,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Saved handoff</title><link rel="stylesheet" href="${ctx.site.origin}/css/extra.css"></head><body><style>:root{--accent:blue}</style><img src="./page_files/local.png" alt="Local"><img src="${ctx.site.origin}/img/photo.png" alt="Remote"><div style="height:1200px"></div></body></html>`,
     );
     const before = ctx.site.seen.length;
-    const out = await call({ source: `${ctx.site.origin}/blocked-to-headless`, html_file: htmlFile });
+    const out = await call({ source: `${ctx.site.origin}/blocked-to-headless`, html_file: htmlFile, screens_dir: screensDir, index: true });
     assert.equal(out.title, 'Saved handoff');
     assert.ok(out.written.some(f => f.path.startsWith('assets/img/local')), JSON.stringify(out.written));
     assert.ok(out.written.some(f => f.path.startsWith('assets/css/extra')), JSON.stringify(out.written));
+    assert.equal(out.screenshots.length, 2);
+    assert.ok(out.notes.some(n => n.includes('<body> contains 1 inline <style>')), JSON.stringify(out.notes));
     // Headless Chrome never fetched /blocked-to-headless; only Node fetched the referenced assets.
     assert.ok(!ctx.site.seen.slice(before).includes('/blocked-to-headless'), JSON.stringify(ctx.site.seen.slice(before)));
+    // And snapshot compare_capture immediately pairs those handoff screenshots with the built page!
+    const snap = await ctx.daemon.tools.call('Artifact', { action: 'call', url: ctx.url, name: 'snapshot', args: { compare_capture: true } }, ctx.caller);
+    assert.equal(snap.error, undefined, JSON.stringify(snap.error));
+    assert.equal(snap.width, 800);
+    assert.equal(snap.height, 600);
+    assert.equal(snap.pairs.length, 2);
+    assert.equal(snap.pairs[0].y, 0);
+    assert.equal(snap.pairs[1].y, 600);
+    assert.equal(snap.pairs[0].original, out.screenshots[0]);
+    assert.equal(snap.pairs[1].original, out.screenshots[1]);
   });
 });

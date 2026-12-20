@@ -88,6 +88,21 @@ export interface InnerWatch {
 export const MAX_CLICKS = 10;
 /** The most screens one multi-screen snapshot takes. */
 export const MAX_SCREENS = 12;
+
+/**
+ * Vertical scroll offsets for photographing a page of height `totalHeight` through a `viewportHeight` window in at
+ * most `maxScreens` shots. Pages that fit within `maxScreens` step screen by screen (`0, vh, 2*vh, …`); longer pages
+ * space the `maxScreens` offsets evenly from `0` to `totalHeight - vh` so the bottom of the page is never left out.
+ */
+export function screenOffsetsFor(totalHeight: number, viewportHeight: number, maxScreens: number): number[] {
+  const step = Math.max(1, Math.round(viewportHeight));
+  const limit = Math.max(1, Math.round(maxScreens));
+  const needed = Math.max(1, Math.ceil(Math.max(0, totalHeight) / step));
+  if (needed <= limit) return Array.from({ length: needed }, (_, i) => i * step);
+  if (limit === 1) return [0];
+  const maxY = Math.max(0, Math.ceil(totalHeight - step));
+  return Array.from({ length: limit }, (_, i) => Math.round((i * maxY) / (limit - 1)));
+}
 /** The most files that did not load, and console errors, told one by one; past them they are only counted. */
 const MAX_LOADS = 15;
 const MAX_CONSOLE = 10;
@@ -369,7 +384,11 @@ export function aimScript(selector: string, allowDisabled = false): string {
   }
   if (!el) return { wait: true, why: 'nothing on screen matches it' };
   if (${allowDisabled ? 'false' : 'true'} && (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true')) return { wait: true, why: 'it is disabled' };
-  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  const initialBox = el.getBoundingClientRect();
+  if (initialBox.top < 0 || initialBox.bottom > innerHeight || initialBox.left < 0 || initialBox.right > innerWidth) {
+    // inline: 'nearest' avoids horizontally scrolling overflow:hidden ancestors when aiming at edge controls.
+    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  }
   const box = el.getBoundingClientRect();
   const left = Math.max(0, box.left);
   const top = Math.max(0, box.top);
@@ -615,8 +634,7 @@ export async function watchInnerPage(cdp: DevTools, top: string, page: InnerPage
               : null;
             const totalH = dims?.h ?? 0;
             const step = dims?.vh ?? 900;
-            const count = Math.min(Math.max(1, Math.min(page.screens!, MAX_SCREENS)), Math.max(1, Math.ceil(totalH / step)));
-            offsets = Array.from({ length: count }, (_, i) => i * step);
+            offsets = screenOffsetsFor(totalH, step, Math.min(page.screens!, MAX_SCREENS));
           }
           screenOffsets = offsets;
           if (frame) {

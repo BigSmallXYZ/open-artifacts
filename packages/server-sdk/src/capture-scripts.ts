@@ -12,7 +12,7 @@
 export const COLLECTOR = String.raw`(() => {
   const here = location.href.split('#')[0];
   const abs = (value, base = document.baseURI) => {
-    if (!value || /^(data|blob|javascript|about):/i.test(value) || value.startsWith('#')) return null;
+    if (!value || /^(data|blob|javascript|about):/i.test(value) || /^(#|%23)/i.test(value)) return null;
     try {
       const url = new URL(value, base).href;
       return url.split('#')[0] === here ? null : url;
@@ -61,7 +61,7 @@ export const COLLECTOR = String.raw`(() => {
     for (const name of ['srcset', 'data-srcset']) add(inPage, largest(el.getAttribute(name) || ''));
     if (el.currentSrc) add(inPage, el.currentSrc);
   }
-  const urls = (text) => [...text.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)].map((m) => m[2]);
+  const urls = (text) => [...text.matchAll(/url\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^'")\s]+))\s*\)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
   for (const el of document.querySelectorAll('[style]')) for (const url of urls(el.getAttribute('style'))) add(inPage, url);
   // A rule counts as shown when its selector, without states and pseudo-elements, matches an element of the page.
   const shown = (selector) => {
@@ -173,6 +173,7 @@ export const HOLD = `(() => {
     doctype: document.doctype ? new XMLSerializer().serializeToString(document.doctype) : '',
     base: document.baseURI,
   };
+  const bodyStyleEls = document.body ? [...document.body.querySelectorAll('style')] : [];
   return JSON.stringify({
     url: location.href.split('#')[0],
     base: document.baseURI,
@@ -182,6 +183,7 @@ export const HOLD = `(() => {
     frames: [...document.querySelectorAll('iframe[src], frame[src]')].map((el) => el.src).filter(Boolean),
     scripts: [...document.querySelectorAll('script[src]')].map((el) => el.src).filter(Boolean),
     height: Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0),
+    bodyStyles: { count: bodyStyleEls.length, bytes: bodyStyleEls.reduce((n, el) => n + (el.textContent || '').length, 0) },
   });
 })()`;
 
@@ -217,7 +219,7 @@ export const HOLD_SAVED = `((rawHtml, baseUrl) => {
   };
   const abs = (value) => {
     const v = (value || '').trim();
-    if (!v || /^(data|blob|javascript|about|mailto|tel):/i.test(v) || v.startsWith('#')) return null;
+    if (!v || /^(data|blob|javascript|about|mailto|tel):/i.test(v) || /^(#|%23)/i.test(v)) return null;
     try {
       const url = new URL(v, effectiveBase).href;
       const clean = url.split('#')[0];
@@ -268,15 +270,16 @@ export const HOLD_SAVED = `((rawHtml, baseUrl) => {
     }
     for (const name of ['srcset', 'data-srcset']) add(largest(el.getAttribute(name) || ''));
   }
-  const urls = (text) => [...text.matchAll(/url\\(\\s*(['"]?)([^'")]+)\\1\\s*\\)/g)].map((m) => m[2]);
+  const urls = (text) => [...text.matchAll(/url\\(\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'((?:\\\\.|[^'\\\\])*)'|([^'")\\s]+))\\s*\\)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
   for (const el of doc.querySelectorAll('[style]')) for (const u of urls(el.getAttribute('style') || '')) add(u);
   const keyframes = new Set();
   for (const el of doc.querySelectorAll('style')) {
     const css = el.textContent || '';
     for (const u of urls(css)) add(u);
-    for (const m of css.matchAll(/@import\\s+(?:url\\(\\s*(['"]?)([^'")]+)\\1\\s*\\)|(['"])([^'"]+)\\3)/g)) add(m[2] || m[4]);
+    for (const m of css.matchAll(/@import\\s+(?:url\\(\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'((?:\\\\.|[^'\\\\])*)'|([^'")\\s]+))\\s*\\)|"((?:\\\\.|[^"\\\\])*)"|'((?:\\\\.|[^'\\\\])*)')/g)) add(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]);
     for (const m of css.matchAll(/@keyframes\\s+([A-Za-z0-9_-]+)/gi)) keyframes.add(m[1]);
   }
+  const bodyStyleEls = doc.body ? [...doc.body.querySelectorAll('style')] : [];
   return JSON.stringify({
     url: here,
     base: effectiveBase,
@@ -291,6 +294,7 @@ export const HOLD_SAVED = `((rawHtml, baseUrl) => {
     scripts,
     localRefs,
     keyframes: [...keyframes].sort().slice(0, 60),
+    bodyStyles: { count: bodyStyleEls.length, bytes: bodyStyleEls.reduce((n, el) => n + (el.textContent || '').length, 0) },
   });
 })`;
 
@@ -329,8 +333,11 @@ export const REWRITE = `((map) => {
   // Single quotes, so a style attribute stays readable (double ones come out as &quot;).
   const quoted = (value) => (value.includes("'") ? '"' + value + '"' : "'" + value + "'");
   const css = (text) => text
-    .replace(/url\\(\\s*(['"]?)([^'")]+)\\1\\s*\\)/g, (m, q, value) => (/^\\s*(data|#)/i.test(value) ? m : 'url(' + quoted(point(value)) + ')'))
-    .replace(/@import\\s+(['"])([^'"]+)\\1/g, (m, q, value) => '@import "' + point(value) + '"');
+    .replace(/url\\(\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'((?:\\\\.|[^'\\\\])*)'|([^'")\\s]+))\\s*\\)/g, (m, d, s, u) => {
+      const value = d ?? s ?? u;
+      return !value || /^\\s*(data:|#|%23)/i.test(value) ? m : 'url(' + quoted(point(value)) + ')';
+    })
+    .replace(/@import\\s+(?:"((?:\\\\.|[^"\\\\])*)"|'((?:\\\\.|[^'\\\\])*)')/g, (m, d, s) => '@import "' + point(d ?? s) + '"');
   const candidates = (srcset) => {
     const out = [];
     let rest = srcset;

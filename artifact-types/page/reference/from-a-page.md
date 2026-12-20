@@ -37,7 +37,7 @@ here), fetch the HTML and each file it names, and tell the person that what the 
 (() => {
   const here = location.href.split('#')[0];
   const abs = (value, base = document.baseURI) => {
-    if (!value || /^(data|blob|javascript|about):/i.test(value) || value.startsWith('#')) return null;
+    if (!value || /^(data|blob|javascript|about):/i.test(value) || /^(#|%23)/i.test(value)) return null;
     try {
       const url = new URL(value, base).href;
       return url.split('#')[0] === here ? null : url;
@@ -86,7 +86,7 @@ here), fetch the HTML and each file it names, and tell the person that what the 
     for (const name of ['srcset', 'data-srcset']) add(inPage, largest(el.getAttribute(name) || ''));
     if (el.currentSrc) add(inPage, el.currentSrc);
   }
-  const urls = (text) => [...text.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)].map((m) => m[2]);
+  const urls = (text) => [...text.matchAll(/url\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^'")\s]+))\s*\)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
   for (const el of document.querySelectorAll('[style]')) for (const url of urls(el.getAttribute('style'))) add(inPage, url);
   // A rule counts as shown when its selector, without states and pseudo-elements, matches an element of the page.
   const shown = (selector) => {
@@ -202,18 +202,21 @@ here), fetch the HTML and each file it names, and tell the person that what the 
 ### With `capture`
 
 `Artifact {"action": "call", "url": "<url>", "name": "capture", "args": {"source": "https://…"}}` (`width`: 320 to
-3840, default 1440; `index`: `true` to write `index.html` too; optional `html_file` and `collected_file` for browser
-handoff) mirrors the page into the artifact's folder:
+3840, default 1440; `index`: `true` to write `index.html` too; optional `html_file`, `collected_file`, and
+`screens_dir` for browser handoff) mirrors the page into the artifact's folder:
 
 - **Direct capture (`source` alone)**: headless Chrome opens `source`, scrolls through it, runs the collector, takes
   screenshots, and mirrors every file of `inPage`.
-- **Browser handoff (`html_file`, optional `collected_file`)**: when a site blocks headless Chrome (HTTP 403 / anti-bot
-  check) or requires a sign-in you already have in your own browser, save the rendered HTML (`source.html`, or Chrome's
-  "Webpage, Complete" with its sibling `_files/` folder) and optionally the JSON returned by running the collector above
-  in that browser, then call `capture` with `{"source": "https://…", "html_file": "/path/to/source.html",
-  "collected_file": "/path/to/collected.json"}` (or `html_file` alone). Chrome parses the saved HTML on `about:blank`
-  without making any network request to the site; relative local files beside `html_file` are copied safely into
-  `assets/`, remaining remote assets are downloaded via Node, and stylesheets + HTML are rewritten the same way.
+- **Browser handoff (`html_file`, optional `collected_file` and `screens_dir`)**: when a site blocks headless Chrome
+  (HTTP 403 / anti-bot check) or requires a sign-in you already have in your own browser, save the rendered HTML
+  (`source.html`, or Chrome's "Webpage, Complete" with its sibling `_files/` folder), optionally the JSON returned by
+  running the collector above in that browser, and optionally a folder of per-screen PNG screenshots (`screens_dir`,
+  with an optional `screens.json` offset array `[0, 900, …]` or `{width, height, offsets}`), then call `capture` with
+  `{"source": "https://…", "html_file": "/path/to/source.html", "collected_file": "/path/to/collected.json",
+  "screens_dir": "/path/to/screens"}` (or `html_file` alone). Chrome parses the saved HTML on `about:blank` without
+  making any network request to the site; relative local files beside `html_file` are copied safely into `assets/`,
+  remaining remote assets are downloaded via Node, browser screenshots are imported into `_agent/capture/screens/` so
+  `snapshot {"compare_capture": true}` works identically, and stylesheets + HTML are rewritten the same way.
 - Every file of `inPage` goes into `<root>/assets/`, by kind (`css/`, `js/`, `fonts/`, `img/`, `media/`, `files/`),
   under its own name. Each stylesheet's `url(…)` and `@import` point at the copies, relative to the stylesheet; a
   file a stylesheet names comes along only when this page shows it (it is in `inPage`, or the browser loaded it).
@@ -269,7 +272,9 @@ section 3.
   page over. `capture` leaves it out (`too_large`): download it yourself when the page needs it.
 - Leave out the framework's data blobs (`__NEXT_DATA__`, `self.__next_f.push(…)`, hydration JSON), tracking pixels
   and hidden templates. Move a `<style>` block of more than a few KB into a file beside the page, so that whoever
-  changes the page next can read `index.html`.
+  changes the page next can read `index.html`. Watch for `<style>` blocks placed inside `<body>` outside `<main>`
+  (common in Next.js/RSC pages for chart or component theme tokens — `capture`'s `notes` warns when any exist): keep
+  them (or extract them to a `.css` file beside `index.html`) when trimming site chrome around `<main>`.
 
 ## 3. Bring the scripts
 
@@ -287,8 +292,10 @@ What moves on the page comes from a few places. Carry each over as itself:
   the static page, then wire each interactive part with a small script of your own that drives that same markup and
   its classes. Take its behaviour from the original's scripts, not from screenshots: download them, search them for
   the widget's labels, class names and `aria-label`s, and copy its constants and code (ranges, steps, durations,
-  easing, data arrays, formulas, canvas drawing). It then looks the same because its markup and CSS are the
-  original's, and behaves the same because its numbers are.
+  easing, data arrays, formulas, canvas drawing). On Next.js App Router pages, also inspect `self.__next_f.push(…)`
+  payloads in `source.html` before stripping them — they often hold the widgets' exact data arrays, timelines and
+  state labels. It then looks the same because its markup and CSS are the original's, and behaves the same because
+  its numbers are.
 - **On-scroll and on-load animations**: scrolling played them, so `source.html` holds their end state. For each one,
   find the class, attribute or style that starts it (compare with the HTML the server sent, or with a fresh load
   before scrolling), put the part back in its starting state, and have your script start it when the part comes into
@@ -332,7 +339,8 @@ Compare the copy section by section against the original at the same width — n
 - **Screen-by-screen diff against the capture**: call `snapshot` with `{"compare_capture": true}`. It uses the viewport
   width, height, and scroll offsets from `_agent/capture/capture.json` and returns `pairs` (`[{ screen, y, original,
   current }]`) so you can inspect original and copy screen by screen. Without a capture manifest (or with screenshots
-  from your own browser), call `snapshot` with `{"screens": true}` (up to 12 screens) or open `view_url` in your browser.
+  from your own browser), call `snapshot` with `{"screens": true}` (up to 12 screens, spaced evenly from top to bottom
+  when a page is longer) or open `view_url` in your browser.
 - **Scroll, hover, and click checks**: jump to any section with `{"scroll": 1600}` or `{"scroll": "#demo"}`, test hover
   reveals with `{"hovers": [".card"]}` (real mouse moves), and exercise tabs, carousels, or controls with `{"clicks":
   […]}`.
