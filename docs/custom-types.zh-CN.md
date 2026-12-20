@@ -7,7 +7,8 @@
 里打开同一个页面，评论、历史记录、“发送给 agent”都有，内容则存在作品自己的文件夹里。
 
 同一种页面要反复做的时候，就做成类型：旅行计划、读书记录、每周记分卡。只做一次的页面，直接让 agent 做一个
-`page` 作品就行。
+`page` 作品就行。如果内置编辑器已经够用，你想反复用的是一套做法和一种风格（翻译、周报、你自己版式的 deck），
+就做一个[模板](#模板)：没有自己页面的类型，用它做出来的作品就是内置类型的作品。
 
 ## 类型放在哪里
 
@@ -86,6 +87,127 @@ open-artifacts types from ./saved-page/index.html --id cite-check --scope projec
 页面和其中的说明是别人写的。用这个类型之前，先读一遍 `index.html` 和 `SKILL.md`：这样做出来的类型是你自己的
 （用户类型，或者在信任项目之前受限的项目类型），它的页面能做你自己的类型能做的事。`--scope` 默认是 `user`。
 这条命令需要 daemon 的令牌，所以只能从你的终端或 agent 运行，网页发不了。
+
+## 模板
+
+模板是没有自己页面的类型。它的清单在 `base` 里写一个内置类型，用它做出来的作品就是那个类型的作品：在那个类型的
+编辑器里打开，编辑器能做的、能导出的都有。模板往内置类型的说明后面加上自己的 `SKILL.md`（它的流程、风格、取舍），
+对内容是普通文件的类型，再给每个新作品一份起始内容（`starter/`）。
+
+| | 自带页面的类型 | 模板 |
+| --- | --- | --- |
+| 页面 | 自己写的 `index.html` 和 JavaScript | 内置编辑器 |
+| 作品里放什么 | 只放内容，页面永远用类型的最新版 | 内置类型的内容，新建时从 `starter/` 复制一份起步 |
+| 人能怎么改 | 页面提供什么就能改什么 | 内置编辑器的全部能力 |
+| 导出 | 页面自己做（`downloads`） | 内置类型的全部导出（PDF、PPTX、PNG、DOCX、视频……） |
+| 改了它以后 | 所有作品一起变 | 已经做好的作品不变，只影响新建的 |
+| 分享给没有它的人 | 对方要先安装 | 直接能打开 |
+| 适合 | 要自己的交互和数据：看板、计时器、审阅表 | 流程加风格：翻译、周报、某种版式的 deck |
+| 做的成本 | 高：要写页面，设计每种状态 | 低：写说明，挑一份起始内容 |
+
+两种都用同一组命令（`types list`、`check`、`pack`、`install`……）；`types list` 里模板的 `runtime` 是
+`"template"`，并列出它的 `base`。
+
+### 清单
+
+```json
+{
+  "slug": "weekly-deck",
+  "uid": "…",
+  "name": "周报 deck",
+  "version": "1.0.0",
+  "description": "把这周的数字和决定做成团队版式的一份短 deck。",
+  "intents": ["周报", "weekly deck"],
+  "base": "slides",
+  "inputs": [{ "id": "team", "label": "团队", "type": "text", "required": true }],
+  "templates": [{ "id": "week", "name": "这周的", "prompt": "给{{team}}做这周的周报 deck。" }],
+  "gallery": { "summary": "五页的周报 deck。", "tags": ["周报"], "preview": ["preview/1.webp"] },
+  "author": { "name": "Ana", "url": "https://example.com" },
+  "license": "MIT",
+  "homepage": "https://example.com/weekly-deck"
+}
+```
+
+- `base`：一个内置类型的 id，或者几个（`["docs", "page"]`），第一个是默认。模板文件夹里就算有 `index.html` 也不读
+  （`types check` 会给警告）。
+- `starter`：起始内容的文件夹，不写就是 `starter`；有几个 base 时是 `starter/<base>/`。
+- `inputs`：开始时要问什么（`text`、`longtext`、`select`、`boolean`、`files`、`url`，以及 `source`：网址、文字或
+  文件）。只是声明，什么都不运行。任何类型都可以写。
+- `templates`（已有字段）：开始提示词。`{{id}}` 填进一项输入的值；`{{#id}}…{{/id}}` 只在那一项有值时保留中间的字。
+- `gallery`、`author`、`license`、`homepage`：模板列表里展示的信息。
+- 以 `page` 为底的模板：`openArtifacts.network`（它的页面能访问的 `https://` 来源）和 `openArtifacts.capabilities`
+  （`{"db": {}}`，或者只写名字 `["db"]`），每个新页面都带上这些能力。
+
+`starter/` 里放什么，看 base：
+
+| base | `starter/` |
+| --- | --- |
+| `slides` | `project/deck.json`、`project/deck.css`，每页一个 HTML 文件 |
+| `design` | `project/canvas.json` 和各画板的 HTML |
+| `design-system` | `project/design-system.json` 和它的文件 |
+| `page` | `index.html` 和它旁边的文件 |
+| `docs` | 一个 Markdown 文件（`doc.md`），它就是新文档 |
+| `sheets`、`whiteboard`、`data`、`motion` | 不放：这种模板只靠 `SKILL.md` |
+
+### 用它新建作品时发生什么
+
+agent 跟找其他类型一样，用 quickstart 找到模板：它带 `template: true`、`base`、`inputs`（只问请求里还没给的）和
+开始提示词。agent 用 `Artifact {action: "publish", type_url: "open-artifacts://type/weekly-deck", base: "slides", title}`
+新建（`base` 必须是模板列出的，不写用第一个）；首页的新建和开始按钮也一样。然后：
+
+1. 作品是 base 类型的：记录和 `.artifact.json` 里写的是 `"type": "slides"`，另外记下用哪个模板做的：
+   `template: {slug, uid, version, source}`（`source` 是 `local`，或者安装来的模板的来源）。
+2. 把 starter 复制进来：不带点开头的文件、不跟链接、不取模板文件夹以外的东西，也不覆盖作品文件夹里已有的文件。
+   docs 的起始稿交给 docs 类型自己的 `create`；那一步失败时，文档从空白开始，返回里说明原因。
+3. agent 拿到的说明是 base 类型的说明，后面接一节 `Template: <名字>`，里面是模板的 `SKILL.md`。不是你写的模板
+   （安装来的，或者你还没信任的项目里的），这一节开头先是发布者提示，并告诉 agent：模板让它运行命令、安装东西、
+   读取作品以外的文件的，一律不做，告诉你。
+4. 之后（别的会话接手、读取它，或者被评论唤醒），只要这台电脑上有同一个 `uid` 的模板，agent 还会拿到模板那一节；
+   没有的话，只有一行说明它是用哪个模板、从哪里来的做的。作品照样能打开、能改。
+5. 改了模板，用它做好的作品都不变，只有新建的从新版开始。
+
+几个类型对一个请求一样合适时，quickstart 先给内置类型，其次是你自己的，最后是安装来的。
+
+用别人写的 page 模板做出来的页面，就是那个模板的 HTML。你解除之前，它像安装来的类型的页面一样运行：在加了
+sandbox 的框架里，Content-Security-Policy 只放行它自己的地址和模板的 `openArtifacts.network`，能力不超过模板声明的。
+读过页面以后：
+
+```bash
+open-artifacts unrestrict art_…
+```
+
+这要你自己来做：在 agent 的会话里和别的网页上都会被拒绝。
+
+### 做一个模板
+
+```bash
+open-artifacts types new weekly-deck --base slides                       # 清单、SKILL.md 草稿、空的 starter/
+open-artifacts types new translate --base docs,page                      # starter/docs/ 和 starter/page/
+open-artifacts types from art_… --as-template --id weekly-deck           # 一个满意的作品，内容存成 starter/
+open-artifacts types from-skill ~/.claude/skills/translate --base docs --id translate
+```
+
+- **`types new --base`** 写一份带 `base` 的清单（不写 `starter` 键，用默认文件夹）、分三部分（流程、风格、取舍）的
+  `SKILL.md` 草稿，以及空的 `starter/`。
+- **`types from <作品> --as-template`** 是常走的路：先做出一个满意的作品，再存成模板。作品必须是内置类型的，`--base`
+  里必须有这个类型。它的内容复制进 `starter/`；`.artifact.json`、`db/`、`history/`、`_agent/`、`comments.json`、
+  `exports/`，以及它的文件没用到的上传文件都留下（返回里列在 `skipped`）。文档的起始稿是它导出的 Markdown
+  （`doc.md`）；sheets、whiteboard、data、motion 作品不产生起始内容。之后让 agent 把示例内容改成占位内容，再写
+  `SKILL.md`。
+- **`types from-skill <文件夹>`** 把一个 agent skill 变成模板：复制它的 `SKILL.md`（frontmatter 里的名字改成 id，
+  最前面加一段「产出写进这个作品」）、`reference/` 里的文本文件和其他 Markdown 文件。脚本和其他程序不复制，返回里列在
+  `skipped`；原来靠它们做的步骤，由 agent 自己做或者略过。
+
+模板的 `SKILL.md` 只写模板加了什么：内置类型的说明会一起给 agent，文件格式那里已经讲了。agent 照着
+`/open-artifacts new-type`（其中讲模板的一节）来做。
+
+### 检查和分享
+
+`types check` 对模板用模板自己的规则，不用页面的规则：每个 `base` 都是内置类型，`inputs` 和开始提示词写得对，docs
+的起始稿是一个 Markdown 文件，不接受起始内容的 base 没有 starter。某个 intent 是内置类型的 id 时给警告（agent 挑类型时
+内置的排在前面）。`--for-share` 再加：没有 `scripts/`、`bin/` 文件夹，没有程序（`.sh`、`.py`、`.exe`……），
+JavaScript 只能在 starter 里（那是页面自己的文件），slides、design、design-system 的 starter 要通过那个类型自己的
+检查（在副本上跑）。`types pack` 和 `types install` 照样拒绝这些，安装前的预览会写出 base，以及每个新作品带几个起始文件。
 
 ## 检查
 
@@ -182,6 +304,7 @@ open-artifacts types uninstall trip-planner
 - 你不能把这个类型本身发布到网站上（`types publish` 和 `--with-type` 都会拒绝）：那是它作者的事。网站上有同一个
   `uid` 的类型时（比如作者已经发到那里），你用它做的作品照常可以发布到那里。
 - 它的文件夹或作品文件夹里，指向文件夹外面的链接既不会被提供，也不能借它写入。
+- 模板没有页面；用安装来的 page 模板做出来的页面，在你解除之前也受这些限制（见[模板](#模板)）。
 
 安装时先解压到一个临时文件夹，所有检查都通过后才移到位：包里有路径跑出自己的文件夹、有链接、有重名、文件数或
 字节数超过上限、有 `entry.start`，都会被拒绝，而且被拒绝的安装什么都不会留下。包里的任何东西都不会在你的电脑上

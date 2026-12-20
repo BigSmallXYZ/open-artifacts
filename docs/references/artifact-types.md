@@ -95,7 +95,40 @@ artifact's folder, and `artifact.publish(html)` is refused.
   keeps the two in step.
 - `manifest.uid` names a type apart from others of the same id (`types new` and `types from` write one).
 - The guide for agents is `skills/open-artifacts/reference/new-type.md` (`/open-artifacts new-type`, the `NEW_TYPE_TEXT`
-  section of `packages/protocol/src/skill.ts`). People's guide: `docs/custom-types.md`.
+  section of `packages/protocol/src/skill.ts`; templates in its section 11). People's guide: `docs/custom-types.md`.
+
+## Templates (types with `base`)
+
+A manifest with `base` (`isTemplateManifest`, `packages/protocol/src/template.ts`) is a template: no page and no
+server. The registry reads it as `runtime: "template"`, `entry: null`, runnable when every base is a built-in type
+(`TypeInfo.base`, `starter`, `inputs`, `gallery`, `author`, `license`, `homepage`); an `index.html` in its folder is
+not read, and `openPage` refuses a template (`type_not_runnable`), since its artifacts are of the base type.
+
+- **Making an artifact** (`create` in `packages/daemon/src/tools.ts`, helpers in `packages/daemon/src/templates.ts`):
+  `base` (one of the template's, else its first) is the record's `type`; the record and `.artifact.json` keep
+  `template: {slug, uid, version, source}` (`markerSourceOf`). The starter (`starterFolderOf`, files listed by
+  `template-files.ts`: no dot files, no links, nothing outside the type folder) is copied for slides, design,
+  design-system and page, never over an existing file; a docs starter (one `.md`) goes through the docs type's
+  `create` action after `openPage`. `instructions` = the base type's + `templateSection` (`# Template: <name>`, the
+  notice and `TEMPLATE_INSTRUCTION_LIMIT` for an untrusted root, then the `SKILL.md` body); `adopt` and `read` give it
+  again via `laterTemplateText`, or `missingTemplateLine` when no template of that uid is here.
+- **A page from an untrusted page template** gets `ArtifactRecord.restricted` (`templateRestriction`: the template's
+  `openArtifacts.network` and capability names) and the template's `openArtifacts.capabilities` as its own. frame-host
+  asks the Type API (`TypeApiArtifact.restricted`) at each mount and runs it with `installedTypeCsp`, the restricted
+  sandbox and `FrameEnv.capabilityLimit`; `artifacts.unrestrict` (CLI `open-artifacts unrestrict`, person only, refused
+  with `X-Open-Artifacts-Agent` or another origin) clears it and reopens the page.
+- **Authoring** (`packages/daemon/src/template-authoring.ts`): `newTemplate` (`types new --base`), `templateFromArtifact`
+  (`types from --as-template`; a doc's starter is its Markdown export, `docMarkdown` in the daemon) and
+  `templateFromSkill` (`types from-skill`; the route takes the folder only with the daemon's token).
+- **Checks** (`packages/daemon/src/template-check.ts`, called by `checkType`): `templateManifestProblems` always,
+  `builtinIntentWarnings` (`intent_builtin`), a docs starter's shape, a starter for a base that takes none, and with
+  `--for-share` `templateFileProblems` plus the base type's own `scripts/cli.mjs check <copy> --type <base> --json` on
+  a temporary copy of the starter (`template_starter_check`; `template_starter_unchecked` when it cannot run). The
+  page rules (`index.html`, the declaration, `entry`) are skipped. `checkTypePackage` (`packages/server-sdk`) refuses the
+  same file rules on install; `readTypePackage`'s preview carries `template: {base, starter}`.
+- quickstart's `typeSummary` adds `base`, `template: true`, `inputs` and `start_prompts`; a tie ranks built-in, then
+  user/project/extra, then installed (`scopeRank`). Unit tests: `packages/daemon/test/templates.test.ts`,
+  `packages/server-sdk/test/frame-page-restricted.test.ts`; e2e: `e2e/templates.test.mjs`.
 
 ## Cross-type composition (`uses`)
 
