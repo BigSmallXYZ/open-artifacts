@@ -36,6 +36,18 @@ The folder on disk, the address and the links you shared stay the same. A locked
 For a [page](types/page.md), the library keeps the name you choose without editing the HTML. A later change to
 the page's `<title>` can name it again. Editing the body alone keeps your name.
 
+## Start from a template
+
+A template (or any type that asks for something at its start) opens a short form when you click its tile or pick it
+under **New**: what it asks for, its ready-made requests to pick from, and files you drop on it. **Start** makes the
+artifact at once, with your files in its `sources/` folder, and what you filled in becomes the first request to the
+agent that builds it: hand it to an agent from the artifact's page, or copy the prompt there. See
+[Start one from the home page](custom-types.md#start-one-from-the-home-page).
+
+An artifact's card says, in **More actions**, which template it was made with. A page made with someone else's
+template runs restricted until you lift it there (**Lift restriction…**, which asks first). **Save as template…** keeps
+an artifact of a built-in type as a template of your own ([Make one](custom-types.md#make-one)).
+
 ## Make a folder
 
 - On the library page, open **New** and choose **New folder**. Type a name and click **Create**.

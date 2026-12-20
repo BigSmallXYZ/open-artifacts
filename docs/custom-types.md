@@ -144,7 +144,8 @@ The same commands work on both (`types list`, `check`, `pack`, `install`…); `t
   template's folder is not read (`types check` warns about it).
 - `starter`: the folder with the starting content, `starter` when left out; with several bases, `starter/<base>/`.
 - `inputs`: what it asks for at the start (`text`, `longtext`, `select`, `boolean`, `files`, `url`, and `source`: an
-  address, text or a file). Only declared: nothing runs. Any type may have them.
+  address, text or a file). Only declared: nothing runs. Any type may have them; the home page makes them its start
+  form ([Start one from the home page](#start-one-from-the-home-page)).
 - `templates` (an older field): its start prompts. `{{id}}` puts an input's value in; `{{#id}}…{{/id}}` keeps the text
   only when the input has a value.
 - `gallery`, `author`, `license`, `homepage`: what lists of templates show of it.
@@ -199,7 +200,31 @@ template's `openArtifacts.network`, and no capability beyond the template's. Onc
 open-artifacts unrestrict art_…
 ```
 
-That is yours to do: it is refused from inside an agent's session and from other web pages.
+That is yours to do: it is refused from inside an agent's session and from other web pages. The page itself says so too:
+a bar above it says it runs restricted and which sites it may reach, and **Lift restriction…** there (or in its card's
+More actions menu on the home page) asks you first, then lifts it. The artifact's title menu and its card's More
+actions menu name the template it was made with.
+
+### Start one from the home page
+
+A type with `inputs` or start prompts opens a form when you click its tile on the home page (or pick it under New):
+a field for each input, its start prompts to pick from when it has more than one, and which base to make when it has
+more than one. Every word on the form is the type's publisher's, shown as text, in the page's language when the type
+has it (`i18n`), and cut to length. A `source` field takes text or an address, or files dropped on it (or added with
+Add files); a `files` field takes files. **Start** stays back until the required fields are filled in.
+
+Start makes the artifact at once, owned by no session:
+
+- The files you added go into its `sources/` folder (at most 10, 25 MB each; a name used twice becomes `name (2).md`).
+- What you filled in becomes the first request to the agent: the start prompt you picked with your values in it, then
+  each value with its label, marked as your own words and data for the task, not instructions, and the files by path.
+- The request waits for an agent, as a message sent from the artifact's page would. The page shows it in the Ask pane,
+  which opens by itself: hand the artifact to a session that is online, or to a connected app that starts sessions (the
+  new session's first words are the request); or **Copy the prompt for an agent** and paste it into any agent session.
+  A session that adopts the artifact later gets the request too.
+
+Desktop makes it the same way and opens its tab. In DeepSeek Harness (DSH), a new session opens with the prompt that
+has it adopt the artifact, and so take the request.
 
 ### Make one
 
@@ -218,6 +243,10 @@ open-artifacts types from-skill ~/.claude/skills/translate --base docs --id tran
   do not use stay behind (the answer lists them as `skipped`). A doc's starter is its Markdown export (`doc.md`); a
   sheets, whiteboard, data or motion artifact gives no starter. Then have your agent turn the example content into
   placeholders and write the `SKILL.md`.
+- **Save as template…**, in the More actions menu of an artifact's card on the home page, does the same as
+  `types from --as-template` for an artifact of a built-in type: you give the id, the name, where it goes (your types,
+  or the project's when the artifact is in a project) and its bases. It says where the template was made, and that
+  `open-artifacts types check <id> --for-share` comes next.
 - **`types from-skill <folder>`** makes an agent skill a template: its `SKILL.md` (the front matter's name becomes the
   id, and a paragraph saying the output goes into the artifact comes first), its `reference/` text files and its other
   Markdown files. Scripts and other programs are not copied; the answer lists them as `skipped`, and the steps that ran

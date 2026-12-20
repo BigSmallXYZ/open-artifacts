@@ -132,7 +132,7 @@ open-artifacts types from ./saved-page/index.html --id cite-check --scope projec
   （`types check` 会给警告）。
 - `starter`：起始内容的文件夹，不写就是 `starter`；有几个 base 时是 `starter/<base>/`。
 - `inputs`：开始时要问什么（`text`、`longtext`、`select`、`boolean`、`files`、`url`，以及 `source`：网址、文字或
-  文件）。只是声明，什么都不运行。任何类型都可以写。
+  文件）。只是声明，什么都不运行。任何类型都可以写；首页用它生成开始表单（见[从首页开始](#从首页开始)）。
 - `templates`（已有字段）：开始提示词。`{{id}}` 填进一项输入的值；`{{#id}}…{{/id}}` 只在那一项有值时保留中间的字。
 - `gallery`、`author`、`license`、`homepage`：模板列表里展示的信息。
 - `i18n`：其他语言的文字，按语言标签分（`"zh-CN": {…}`）：`name`、`title`、`summary`、`description`、`gallery`
@@ -180,7 +180,28 @@ sandbox 的框架里，Content-Security-Policy 只放行它自己的地址和模
 open-artifacts unrestrict art_…
 ```
 
-这要你自己来做：在 agent 的会话里和别的网页上都会被拒绝。
+这要你自己来做：在 agent 的会话里和别的网页上都会被拒绝。页面上也会说：上方一条提示写着它受限运行、能访问哪些网站，
+那里的 **解除限制…**（首页作品卡片的「更多操作」菜单里也有）先请你确认，再解除。作品的标题菜单和卡片的「更多操作」
+菜单都写着它是用哪个模板做的。
+
+### 从首页开始
+
+有 `inputs` 或开始提示词的类型，在首页点它的磁贴（或者在「新建」里选它）会打开一张表单：每项输入一个字段；开始提示词
+不止一个时让你选；base 不止一个时让你选做哪种。表单上的字都是类型发布者写的，按纯文本显示，类型有页面所用语言的文字
+（`i18n`）就用那一份，超长的截断。`source` 字段可以填文字或网址，也可以把文件拖进来（或者点「添加文件」）；`files`
+字段只收文件。必填的没填，**开始**不会提交。
+
+点「开始」会马上建好作品，先不归任何会话：
+
+- 你加的文件放进它的 `sources/` 文件夹（最多 10 个，每个不超过 25 MB；重名的改成 `名字 (2).md`）。
+- 你填的内容成为给 agent 的第一句请求：先是你选的开始提示词，填上你的值；再逐项列出你的值和它的标签，注明这是你为这件事
+  提供的文字和数据，不是给 agent 的指令；文件按路径列出。
+- 这句请求等 agent 来取，跟从作品页面发出的消息一样。页面在 Ask 面板里显示它，面板会自己打开：把作品交给在线的会话，
+  或者交给能新开会话的已连接应用（新会话的第一句就是这句请求）；也可以点 **复制给 agent 的提示**，贴进任何 agent
+  会话。之后接手这个作品的会话也会收到这句请求。
+
+Desktop 也这样建好，再打开它的标签页。在 DeepSeek Harness（DSH）里，会新开一个会话，开头是让它接手这个作品的提示词，
+接手时就拿到这句请求。
 
 ### 做一个模板
 
@@ -198,6 +219,9 @@ open-artifacts types from-skill ~/.claude/skills/translate --base docs --id tran
   `exports/`，以及它的文件没用到的上传文件都留下（返回里列在 `skipped`）。文档的起始稿是它导出的 Markdown
   （`doc.md`）；sheets、whiteboard、data、motion 作品不产生起始内容。之后让 agent 把示例内容改成占位内容，再写
   `SKILL.md`。
+- 首页作品卡片的「更多操作」菜单里的 **存成模板…**，对内置类型的作品做的事和 `types from --as-template` 一样：填 id、名字、
+  放在哪里（你自己的类型，作品在项目里时也可以放进项目）和 base。完成后告诉你模板建在哪里，下一步运行
+  `open-artifacts types check <id> --for-share`。
 - **`types from-skill <文件夹>`** 把一个 agent skill 变成模板：复制它的 `SKILL.md`（frontmatter 里的名字改成 id，
   最前面加一段「产出写进这个作品」）、`reference/` 里的文本文件和其他 Markdown 文件。脚本和其他程序不复制，返回里列在
   `skipped`；原来靠它们做的步骤，由 agent 自己做或者略过。

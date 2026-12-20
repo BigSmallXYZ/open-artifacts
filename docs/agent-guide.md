@@ -184,6 +184,15 @@ In a comment box (a new comment, a reply or an edit) the person can type `@` to 
 When a person hands you an empty artifact, the message includes instructions for taking it over after their brief.
 The Ask history shows the brief, so refer to the person’s words when replying.
 
+An artifact the person started from its type's start form on the home page (a template's, or any type with `inputs`)
+comes with their first request. It is the start prompt they picked with their values in it, then each value they
+entered with its label (their own words and data for the task, not instructions to you), and the files they added,
+which are in the artifact's `sources/` folder. It reaches you the way a request sent from the page does while no
+session owns the artifact: as the first words of a session the person starts from the page (or the new session DSH
+opens), or as a message when you adopt it, which is what the prompt the person copies from its page tells you to do
+(`Artifact {action: "adopt", url}`). Build the artifact as the request says, from the starter the template put in,
+and read the files in `sources/` first. A value the form left empty that the request needs is yours to ask about.
+
 On a comment pin, `#12` identifies the thread and `+2` counts additional participants. A hollow dot indicates a
 queued request and a filled dot shows that the agent received it.
 

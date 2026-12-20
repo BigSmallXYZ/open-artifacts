@@ -1213,6 +1213,31 @@ when its controller is released, another replaces it or the page reloads.
   an agent's session, `personOnly` `artifact-unrestrict`, and the route refuses another `Origin` and
   `X-Open-Artifacts-Agent`) clears `ArtifactRecord.restricted`, logs an `audit:` line, reopens the page and broadcasts
   `artifacts/changed`; frame-host reads the restriction from the Type API (`TypeApiArtifact.restricted`) at each mount.
+  The Shell says so above the page (`RestrictedNotice.tsx`, with **Lift restriction…** behind a `ConfirmDialog` for the
+  local owner role) and so does the library card's More actions menu (`ArtifactTemplate.tsx` in library-page, which
+  also names the template and offers **Save as template…**: `types.from` with `asTemplate`, only for an artifact of a
+  built-in type; `types.from` and `artifacts.unrestrict` are in `SETTINGS_ROUTES`, so Desktop and DSH forward them).
+- **A type's start form** (`start-form.ts`, `components/StartDialog.tsx` and `library/start.ts` in library-page;
+  `start-request.ts` in the daemon; `start-files.ts` in protocol): a tile of a type with `inputs` or start prompts
+  (`needsStartForm`) opens the form through the store's `begin`; its words come from `startFormView` (`i18nFor`,
+  `localizedInputs`, `localizedStartPrompts`, each cut to `TEMPLATE_LIMITS`), and Start calls the host's
+  `create(type, into, start)` with a `StartRequest` (`base`, `prompt`, `values`, `files`). A `source` or `files`
+  input's value carries the files' `sources/<name>` paths, named as the daemon names them (`startFileNames`). Each host
+  sends `artifacts.create` with `start: {prompt?, values, files?: names}` (`startedCreateBody`), then each file's bytes
+  to `artifacts.source?id&name` (`startFileUploads`, `application/octet-stream`): the daemon's page itself
+  (`createStarted` in `shell/src/home/library/page.ts`), Desktop's main process (`library:create` with `start`, checked
+  by `startArg`, then `saveStartFiles`) and the DSH plugin (its `create` and `source` routes, then a new session with the
+  answer's `prompt`). A host that says no failure itself returns a promise from `create`; the page says its failure.
+  `startRequestFor` checks the start before anything is made and renders `startRequestText` (the files as `- Files:`);
+  `artifacts.create` puts it in the `unowned` inbox (`stageStartRequest`: a wake whose request id starts with
+  `START_REQUEST_PREFIX`, `start_`, its text with URLs as written) and answers `prompt: startedTakeOverPrompt` (adopt,
+  no title, so the page's copy stays the one `artifacts.ask` knows) and `files`. `artifacts.source` is the person's
+  only (`originRefusal`, the agent header), at most `START_FILE_LIMITS` (10 files, 25 MB each), and `saveStartFile`
+  writes inside the artifact's folder only. While the request waits, `bootOf` gives `startRequest` and that prompt;
+  the Shell shows the request (`StartRequest.tsx`: the empty state, and a card on top of the Ask pane, which opens by
+  itself for it, `askOpensByItself`) with Copy. `artifacts.start` puts the waiting request first in the new session's
+  text and takes it out of the inbox (the ledger: `taken`, or `drafted` with no session id); an adopt gets it through
+  `handOff` as any waiting message.
 
 - **Restarts**: `open-artifacts daemon restart` (refused in an agent's session, `personOnly` `daemon-restart`) and the
   kit's `restartDaemon` / `Harness.daemon.restart()` stop a daemon that answers its health check (`replaceDaemon`),
