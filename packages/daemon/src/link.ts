@@ -70,6 +70,8 @@ import {
   SITE_DISABLED,
   WEB_SHARE_DISABLED,
   sharingOf,
+  keptHashHolds,
+  type KeptFileHash,
 } from '@openartifactsai/protocol';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
 import { contentTitle } from './artifact-titles.ts';
@@ -242,8 +244,8 @@ interface SyncState {
   personPaths: Set<string>;
   /** Until when (ms) pulled paths no person's event names are the agent's (after a forwarded write). */
   agentUntil: number;
-  /** Etag cache of the working copy: path -> size, mtime and etag. */
-  hashes: Map<string, { size: number; mtimeMs: number; etag: string }>;
+  /** Etag cache of the working copy: path -> size, mtime, when it was read, and etag (`keptHashHolds`). */
+  hashes: Map<string, KeptFileHash & { etag: string }>;
 }
 
 /** The event stream of one remote. */
@@ -1796,7 +1798,10 @@ export class LinkHub {
     return state.running;
   }
 
-  /** The working copy's paths that travel, with their etags (re-hashed only when size or time changed). */
+  /**
+   * The working copy's paths that travel, with their etags (hashed again when size or time changed, or when the time was
+   * not yet settled at the last read: `keptHashHolds`).
+   */
   private scan(root: string, state: SyncState): Map<string, string> {
     const out = new Map<string, string>();
     const walk = (dir: string, rel: string): void => {
@@ -1815,10 +1820,11 @@ export class LinkHub {
           try {
             const stat = statSync(file);
             const known = state.hashes.get(path);
-            if (known && known.size === stat.size && known.mtimeMs === stat.mtimeMs) out.set(path, known.etag);
+            if (keptHashHolds(known, stat.size, stat.mtimeMs)) out.set(path, known!.etag);
             else {
+              const readAt = Date.now();
               const etag = sha256(readFileSync(file));
-              state.hashes.set(path, { size: stat.size, mtimeMs: stat.mtimeMs, etag });
+              state.hashes.set(path, { size: stat.size, mtimeMs: stat.mtimeMs, readAt, etag });
               out.set(path, etag);
             }
           } catch {

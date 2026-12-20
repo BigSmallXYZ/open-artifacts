@@ -469,15 +469,20 @@ test('a live revision without a preview gets the picture once there is one: once
   // No picture yet: nothing to send.
   assert.equal(await r.hub.sendPreview(id), false);
   assert.equal(puts(), 0);
-  // A picture, but the folder changed since the revision went up: a picture of changes not sent is not sent.
+  // A picture, but the folder changed since the revision went up: a picture of changes not sent is not sent. Both saves
+  // keep the size and the time, as two saves within one tick of a file system's clock do (the time a minute ahead, so
+  // it is not settled however slow this run is).
   picture = jpeg;
   const file = join(store.require(id).root, 'a.json');
+  const tick = new Date(Date.now() + 60_000);
   writeFileSync(file, '2');
+  utimesSync(file, tick, tick);
   assert.equal(r.hub.status(id).behind, true);
   assert.equal(await r.hub.sendPreview(id), false);
   assert.equal(puts(), 0);
   // As it was again: sent to the live revision, and the record says it has one now.
   writeFileSync(file, '1');
+  utimesSync(file, tick, tick);
   assert.equal(r.hub.status(id).behind, false);
   assert.equal(await r.hub.sendPreview(id), true);
   assert.deepEqual(r.fake.previews.map((p) => [p.share, p.content, p.live, p.type]), [[shareId, contentId, true, 'image/jpeg']]);

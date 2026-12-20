@@ -3,7 +3,8 @@
  * routes' {@link ArtifactFiles} read and write.
  *
  * - The manifest lists exactly what an export zip would hold (`archiveEntries`), each with a SHA-256 etag. Etags are
- *   cached by file, size and modification time, so a manifest of an unchanged folder reads no file again.
+ *   cached by file, size and modification time, so a manifest of an unchanged folder reads no file again once those
+ *   times are settled (`keptHashHolds`: a file written moments ago is read again).
  * - A write checks its own `if_match`, then lands atomically (a temp file beside it, then a rename). The host's type
  *   server sees it as an outside change, like an edit made in a local editor, and picks it up.
  * - Refused, for the whole request before anything is written: paths under `doc/` and `sheet/` (the server writes
@@ -16,7 +17,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, mkdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { serverWrittenPath, type LinkFile, type LinkWrite, type LinkWriteResult } from '@openartifactsai/protocol';
+import { keptHashHolds, serverWrittenPath, type KeptFileHash, type LinkFile, type LinkWrite, type LinkWriteResult } from '@openartifactsai/protocol';
 // The archive rules alone, not the type server's entry: this module is also bundled into a Worker (the Cloudflare room).
 import { archiveEntries, archiveKeeps, importFileLimit } from '@openartifactsai/type-server/archive';
 import { httpError } from '../core/http.ts';
@@ -26,9 +27,7 @@ import type { ArtifactFiles } from '../core/link/services.ts';
 const MAX_CACHED = 100_000;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
-interface Cached {
-  size: number;
-  mtimeMs: number;
+interface Cached extends KeptFileHash {
   etag: string;
 }
 
@@ -79,10 +78,11 @@ export function createArtifactFiles(rootOf: (artifactId: string) => string, opti
   /** The etag of a file whose size and mtime are known, from the cache when they still match. */
   const etagOf = async (file: string, size: number, mtimeMs: number): Promise<string> => {
     const hit = cache.get(file);
-    if (hit && hit.size === size && hit.mtimeMs === mtimeMs) return hit.etag;
+    if (keptHashHolds(hit, size, mtimeMs)) return hit!.etag;
+    const readAt = Date.now();
     const etag = await hashFile(file);
     if (cache.size >= MAX_CACHED) cache.clear();
-    cache.set(file, { size, mtimeMs, etag });
+    cache.set(file, { size, mtimeMs, readAt, etag });
     return etag;
   };
 
@@ -176,10 +176,11 @@ export function createArtifactFiles(rootOf: (artifactId: string) => string, opti
         if (!info.isFile()) return null;
         const real = await realpath(file);
         if (!within(root, real)) return null;
+        const readAt = Date.now();
         const bytes = await readFile(file);
         const etag = sha256(bytes);
         if (cache.size >= MAX_CACHED) cache.clear();
-        cache.set(file, { size: info.size, mtimeMs: info.mtimeMs, etag });
+        cache.set(file, { size: info.size, mtimeMs: info.mtimeMs, readAt, etag });
         return { bytes, etag };
       } catch {
         return null;
@@ -222,6 +223,7 @@ export function createArtifactFiles(rootOf: (artifactId: string) => string, opti
           }
           await mkdir(dirname(file), { recursive: true });
           const temp = join(dirname(file), `.tmp-${randomBytes(6).toString('hex')}`);
+          const readAt = Date.now();
           try {
             await writeFile(temp, bytes);
             await rename(temp, file);
@@ -233,7 +235,7 @@ export function createArtifactFiles(rootOf: (artifactId: string) => string, opti
           try {
             const info = await lstat(file);
             if (cache.size >= MAX_CACHED) cache.clear();
-            cache.set(file, { size: info.size, mtimeMs: info.mtimeMs, etag });
+            cache.set(file, { size: info.size, mtimeMs: info.mtimeMs, readAt, etag });
           } catch {
             /* the cache fills on the next manifest */
           }

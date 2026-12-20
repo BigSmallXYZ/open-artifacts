@@ -7,7 +7,7 @@
 
 import { tempDir, until } from './helpers.ts';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, type FSWatcher } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync, type FSWatcher } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -346,6 +346,21 @@ test('a write made while the watch is armed is pushed by the catch-up sync, with
   } finally {
     if (rescan === undefined) delete process.env.OPEN_ARTIFACTS_LINK_RESCAN_MS;
     else process.env.OPEN_ARTIFACTS_LINK_RESCAN_MS = rescan;
+  }
+});
+
+test('a file saved again with the same size and time is pushed as it is now', async () => {
+  const id = await create('Ticking card', { 'index.html': '<h1>T</h1>', 'n.txt': '1' });
+  await publish(id);
+  await waitFor(() => host.text(id, 'n.txt') === '1');
+  // Two saves within one tick of a file system's clock (NTFS's, ext4's) leave the same size and time behind them. The
+  // time is put a minute ahead of the clock here, so it is not settled however slow this run is.
+  const file = join(rootOf(id), 'n.txt');
+  const tick = new Date(Date.now() + 60_000);
+  for (const text of ['2', '3']) {
+    writeFileSync(file, text);
+    utimesSync(file, tick, tick);
+    await waitFor(() => host.text(id, 'n.txt') === text);
   }
 });
 

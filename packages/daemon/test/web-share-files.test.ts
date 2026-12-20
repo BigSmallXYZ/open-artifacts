@@ -176,6 +176,9 @@ test('names the web cannot serve are left out and named: reserved folders, and t
 
 test('the sha256 cache: a file is hashed again only when its size or time changed; gone files leave it', () => {
   const root = folder({ 'a.txt': 'one', 'b.txt': 'two' });
+  // Written a minute ago: their times are settled, so the sha256s read now are kept.
+  const settled = new Date(Date.now() - 60_000);
+  for (const name of ['a.txt', 'b.txt']) utimesSync(join(root, name), settled, settled);
   const cache: HashCache = new Map();
   const first = listSharedFiles(root, cache);
   assert.equal(cache.size, 2);
@@ -192,6 +195,29 @@ test('the sha256 cache: a file is hashed again only when its size or time change
   rmSync(join(root, 'b.txt'));
   listSharedFiles(root, cache);
   assert.deepEqual([...cache.keys()], ['a.txt']);
+});
+
+test('the sha256 cache: a file saved again with the same size and time is hashed again until that time is settled', () => {
+  // Two saves within one tick of a file system's clock (NTFS's, ext4's) leave the same size and time behind them. The
+  // time is put a minute ahead of the clock here, so it is not settled however slow this run is.
+  const root = folder({ 'a.json': '1' });
+  const file = join(root, 'a.json');
+  const tick = new Date(Date.now() + 60_000);
+  utimesSync(file, tick, tick);
+  const cache: HashCache = new Map();
+  assert.equal(listSharedFiles(root, cache).files[0]!.sha256, sha('1'));
+  for (const text of ['2', '1', '3']) {
+    writeFileSync(file, text);
+    utimesSync(file, tick, tick);
+    assert.equal(listSharedFiles(root, cache).files[0]!.sha256, sha(text));
+  }
+  // Read once its time is settled, the sha256 is kept again: the listing after it does not read the file.
+  const settled = new Date(Date.now() - 60_000);
+  utimesSync(file, settled, settled);
+  listSharedFiles(root, cache);
+  const kept = cache.get('a.json');
+  listSharedFiles(root, cache);
+  assert.equal(cache.get('a.json'), kept);
 });
 
 test('the path rules and the viewer choice of the protocol', () => {

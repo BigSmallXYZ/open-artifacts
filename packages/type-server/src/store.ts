@@ -15,7 +15,7 @@ import { existsSync, type Dirent } from 'node:fs';
 import { lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { WorkspaceDirectory } from '@openartifactsai/protocol/workspace-files';
-import { BLOB_RECORD_MEDIA_TYPES, blobFileNames } from '@openartifactsai/protocol';
+import { BLOB_RECORD_MEDIA_TYPES, blobFileNames, keptHashHolds, type KeptFileHash } from '@openartifactsai/protocol';
 import type { ConflictPath, FileListing, PublishBatch } from '@openartifactsai/runtime/capabilities';
 import { HttpError, extensionOf, mimeOf } from './http.ts';
 
@@ -56,11 +56,9 @@ export function pagePathProblem(path: string): string | null {
   return null;
 }
 
-/** A cached hash, valid while size and mtime are unchanged. */
-interface HashEntry {
+/** A cached hash, valid while size and mtime are unchanged and the mtime was settled when it was read (`keptHashHolds`). */
+interface HashEntry extends KeptFileHash {
   sha256: string;
-  size: number;
-  mtimeMs: number;
 }
 
 /** An uploaded asset. */
@@ -158,9 +156,10 @@ export class ArtifactStore {
     }
     if (!info.isFile()) return null;
     const cached = this.hashes.get(path);
-    if (cached && cached.size === info.size && cached.mtimeMs === info.mtimeMs) return cached;
+    if (keptHashHolds(cached, info.size, info.mtimeMs)) return cached!;
+    const readAt = Date.now();
     const bytes = await readFile(this.resolve(path));
-    const entry = { sha256: sha256(bytes), size: bytes.length, mtimeMs: info.mtimeMs };
+    const entry = { sha256: sha256(bytes), size: bytes.length, mtimeMs: info.mtimeMs, readAt };
     this.hashes.set(path, entry);
     return entry;
   }
@@ -246,10 +245,11 @@ export class ArtifactStore {
         hashes[path] = null;
         continue;
       }
+      const readAt = Date.now();
       await writeAtomic(absolute, bytes);
       const info = await stat(absolute);
       const hash = sha256(bytes);
-      this.hashes.set(path, { sha256: hash, size: bytes.length, mtimeMs: info.mtimeMs });
+      this.hashes.set(path, { sha256: hash, size: bytes.length, mtimeMs: info.mtimeMs, readAt });
       hashes[path] = hash;
     }
     return hashes;

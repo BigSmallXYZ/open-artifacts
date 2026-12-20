@@ -11,13 +11,13 @@
  * Uploads (`_blobs/<id>.<ext>`, or a bare `_blobs/<id>` with its record `<id>.json`, as the type server finds them)
  * are listed at the address the page asks for them, `_blob/<id>`, with their folder path as `source` ({@link
  * sharedPathOf}); every other file of `_blobs/` at its own path. Each file's sha256 is cached by size and modification
- * time, as the Link sync caches its etags.
+ * time, as the Link sync caches its etags, and used again only once that time is settled (`keptHashHolds`).
  */
 
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
-import { ANNOTATION_DIR, BLOB_RECORD_MEDIA_TYPES, archiveIncludes, blobFileNames, mediaTypeOf, webSharePathKey, webSharePathProblem, type WebShareLeftOut, type WebShareManifestFile } from '@openartifactsai/protocol';
+import { ANNOTATION_DIR, BLOB_RECORD_MEDIA_TYPES, archiveIncludes, blobFileNames, keptHashHolds, mediaTypeOf, webSharePathKey, webSharePathProblem, type KeptFileHash, type WebShareLeftOut, type WebShareManifestFile } from '@openartifactsai/protocol';
 
 /** The most paths {@link WebShareLeftOut.unservable} names. */
 const UNSERVABLE_KEEP = 50;
@@ -37,8 +37,8 @@ export interface SharedListing {
   leftOut: WebShareLeftOut;
 }
 
-/** The sha256 cache of one folder: path in the folder -> size, modification time and sha256. */
-export type HashCache = Map<string, { size: number; mtimeMs: number; sha256: string }>;
+/** The sha256 cache of one folder: path in the folder -> size, modification time, when it was read, and sha256. */
+export type HashCache = Map<string, KeptFileHash & { sha256: string }>;
 
 /** The upload ids of an artifact's `_blobs/` folder and the file holding each (the type server's rule), or none. */
 export function blobFilesOf(root: string): Map<string, string> {
@@ -85,8 +85,8 @@ const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(byte
 
 /**
  * The files of one revision of the folder at `root`, sorted by path, and what was left out. `cache` keeps each file's
- * sha256 between calls (a file is hashed again only when its size or time changed); paths no longer there are dropped
- * from it.
+ * sha256 between calls (a file is hashed again when its size or time changed, or its time was not yet settled when it
+ * was read: `keptHashHolds`); paths no longer there are dropped from it.
  */
 export function listSharedFiles(root: string, cache: HashCache = new Map()): SharedListing {
   const leftOut: WebShareLeftOut = { history: 0, comments: false, agent: false, hidden: 0, unservable: [] };
@@ -156,8 +156,9 @@ export function listSharedFiles(root: string, cache: HashCache = new Map()): Sha
       }
       let sha256: string;
       const known = cache.get(path);
-      if (known && known.size === stat.size && known.mtimeMs === stat.mtimeMs) sha256 = known.sha256;
+      if (keptHashHolds(known, stat.size, stat.mtimeMs)) sha256 = known!.sha256;
       else {
+        const readAt = Date.now();
         let bytes: Buffer;
         try {
           bytes = readFileSync(full);
@@ -165,7 +166,7 @@ export function listSharedFiles(root: string, cache: HashCache = new Map()): Sha
           continue;
         }
         sha256 = sha256Of(bytes);
-        cache.set(path, { size: bytes.length, mtimeMs: stat.mtimeMs, sha256 });
+        cache.set(path, { size: bytes.length, mtimeMs: stat.mtimeMs, readAt, sha256 });
       }
       seen.add(key);
       found.push({
