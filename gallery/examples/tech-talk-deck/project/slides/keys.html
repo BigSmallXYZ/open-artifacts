@@ -1,0 +1,10 @@
+<section id="keys">
+<h2>What makes a good key</h2>
+<div class="cards">
+<div class="card"><p class="num">1</p><div class="said"><h3>Made by the client</h3><p class="body">A random ID, made once per operation, before the first try.</p></div></div>
+<div class="card"><p class="num">2</p><div class="said"><h3>Reused on retry</h3><p class="body">The same key and body on every retry, in a request header.</p></div></div>
+<div class="card"><p class="num">3</p><div class="said"><h3>Kept by the server</h3><p class="body">Stored with the response, for longer than any client retries.</p></div></div>
+</div>
+<div class="foot"><p>Retries without regret</p><div class="folio"></div></div>
+<aside><p><b>About 1 minute.</b></p><p>An idempotency key is just a name for one operation, and three rules make it work. The client makes it: a random ID, created once, before the first attempt. The client sends the same key, with the same body, on every retry; we use a header called Idempotency-Key. And the server keeps it, together with the response it gave, for longer than any client keeps retrying.</p><p>If the client makes a new key for every attempt, nothing works: the server sees two different operations. That's the bug we see most often in code review.</p></aside>
+</section>

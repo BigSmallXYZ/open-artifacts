@@ -1,0 +1,8 @@
+{
+  "from": "en",
+  "to": "zh-CN",
+  "terms": [
+    { "source": "segment", "target": "片段", "note": "页面里一段原文和它的译文；按段落、标题或整个列表划分" },
+    { "source": "glossary", "target": "术语表", "note": "" }
+  ]
+}

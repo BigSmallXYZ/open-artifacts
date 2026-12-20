@@ -1,0 +1,72 @@
+# Checks the official gallery (gallery/): every template in gallery/types/ passes the checks a shared type must pass
+# (`open-artifacts types check <dir> --for-share`), each example in gallery/examples/ passes its built-in type's own
+# check, and gallery/marketplace.lock.json matches the entries (`open-artifacts marketplace build gallery --check`).
+#
+# Runs on pull requests that touch the gallery or the code that reads it, and on every push to main. Only the command
+# line is built (`npm run build -- --only cli`, which also copies the built-in types' scripts the checks run).
+name: Gallery
+
+on:
+  pull_request:
+    paths:
+      - 'gallery/**'
+      - 'artifact-types/**'
+      - 'packages/daemon/**'
+      - 'packages/protocol/**'
+      - 'packages/server-sdk/**'
+      - 'packages/type-server/**'
+      - 'scripts/build.mjs'
+      - 'package-lock.json'
+      - '.github/workflows/gallery.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gallery-${{ github.ref }}
+  # A new push to a pull request replaces its older run; every commit on main is checked.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gallery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    name: Gallery
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build -- --only cli
+
+      # The checks read no settings of their own, but keep them away from the runner's home all the same.
+      - name: Use a fresh Open Artifacts home
+        run: echo "OPEN_ARTIFACTS_HOME=$RUNNER_TEMP/open-artifacts-home" >> "$GITHUB_ENV"
+
+      - name: Check every template as a shared type
+        run: |
+          status=0
+          for dir in gallery/types/*/; do
+            echo "::group::${dir%/}"
+            node packages/daemon/src/bin/open-artifacts.ts types check "${dir%/}" --for-share || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+      - name: Check the examples with their built-in types
+        run: |
+          node artifact-types/docs/scripts/cli.mjs check gallery/examples/translate/docs
+          node artifact-types/design/scripts/cli.mjs check gallery/examples/xhs-book-cards
+          node artifact-types/slides/scripts/cli.mjs check gallery/examples/tech-talk-deck
+          node artifact-types/docs/scripts/cli.mjs check gallery/examples/podcast-digest/docs
+
+      - name: Check marketplace.lock.json
+        run: node packages/daemon/src/bin/open-artifacts.ts marketplace build gallery --check

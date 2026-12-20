@@ -1,0 +1,13 @@
+{
+  "from": "en",
+  "to": "zh-CN",
+  "terms": [
+    { "source": "sourdough starter", "target": "酵种", "note": "也叫老面、鲁邦种；本文统一用“酵种”" },
+    { "source": "feeding", "target": "喂养", "note": "加入新面粉和水" },
+    { "source": "wild yeast", "target": "野生酵母", "note": "" },
+    { "source": "lactic acid bacteria", "target": "乳酸菌", "note": "" },
+    { "source": "discard", "target": "弃种", "note": "喂养前倒掉的那部分酵种" },
+    { "source": "hydration", "target": "含水量", "note": "烘焙百分比：水重 ÷ 面粉重" },
+    { "source": "rise", "target": "涨发", "note": "" }
+  ]
+}
