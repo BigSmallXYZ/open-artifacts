@@ -54,7 +54,7 @@ under way, `takeDown` for a share the service removes, keeping its live revision
 brings back: `pending` without its files, or with `{ kept: true }` `live` again on the same revision). It serves the copy links too
 (`/a/<id>/copy`, `/a/<id>/copy.json`), each live revision's files from a content origin of its own on `127.0.0.1`, and
 lists the requests made there (`contentRequests`). The daemon's unit tests, `shell-web-share.test.mjs`,
-`share-copy.test.mjs`, `share-restore.test.mjs` and `library-import-link.test.mjs` use it. Nothing calls the real service.
+`share-copy.test.mjs`, `share-flatten.test.mjs`, `share-restore.test.mjs` and `library-import-link.test.mjs` use it. Nothing calls the real service.
 A test can give it a discovery document to serve (`discovery`, as a site that says what it offers) and the
 `capabilities` its `/api/v1/me` sends (`setCapabilities` changes them later: a plan that changed); by default it has
 neither, as the share service today. With `accountLiveFeature` it sends their `live` only to a `/api/v1/me` whose
@@ -1072,6 +1072,15 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - `Artifact {action: "import", source}` over `/mcp` in the host's session: the result has `open: "now"`, the host is asked to show the copy at its `view_url`, and the session lists it.
 - In Chrome, the copy's page shows its slide.
 - Copies turned off (`share <id> --no-copy`): `copy_not_allowed` with a fix, no file read and nothing written. Sharing stopped (`share <id> --stop`): the command says nothing is shared at the link and exits 1.
+
+**A type's artifact shared as a page, and copied back** (`share-flatten.test.mjs`; the first and last cases in Chrome)
+
+- A real daemon from source in a temporary `OPEN_ARTIFACTS_HOME` and `HOME` on a free port, its `share.endpoint` the fake share service, which shows pages but not the user type `team-poll` (`fixtures/site-type/team-poll`: frame-host runs its `index.html`, which declares db rules, comments and the user and loads `artifact-type/style.css`). A host connects with `createHarness` and makes a poll with two votes and a question in its db (`ArtifactData`), and an `index.html` of its own in its folder.
+- In Chrome, the poll's Share panel: the fake's card opens on its confirmation, which says the poll goes as a page with its type's page, as the type is now, and can be shared; there is no template switch (it was not made with one).
+- `open-artifacts share <id>` with no terminal to ask at says the same (2 files of the type's) and shares nothing; `share <id> --yes`: the fake has a `page` with no release, whose files are the type's `index.html` (not the folder's own), `artifact-type/style.css`, the votes and question under `db/`, and `_artifact.json` (`type` `page`, the capabilities the type's page declares, `flattenedFrom` naming `team-poll`, its uid, `local` and `1.0.0`, no id). `share <id> --status` says it is shared as a page made with its type's page.
+- `open-artifacts import <copy link>` with `team-poll` here: a `team-poll` artifact again (its marker has the type's uid, no `flattenedFrom`), with the db files and none of the type's; `ArtifactData` reads a vote; its page answers.
+- `team-poll` moved out of the user types folder: `share <id> --update` fails naming it; `import <copy link>` makes a `page` with the type's `index.html` and `artifact-type/style.css` and the db files, its marker has `flattenedFrom` and the declared capabilities, and its one note says which type (and uid) it was and that this computer does not have it.
+- In Chrome, that page runs: the stylesheet loads from its own `artifact-type/` (frame-host used to look for `artifact-type/` of a page in the page type's folder), and it lists both votes and the question from its db.
 
 **A snapshot the share service took down and restored** (`share-restore.test.mjs`, no browser)
 
