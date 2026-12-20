@@ -58,6 +58,8 @@ export interface FrameSiteContext extends SiteContext {
   contentSecurityPolicy?: string | null;
   /** The same origin grant used to construct the restricted page's policy. */
   allowedNetworkOrigins?: readonly string[];
+  /** Page mode: the capabilities the page may have at most ({@link FrameEnv.capabilityLimit}). Absent: no limit. */
+  capabilityLimit?: readonly string[] | null;
   /**
    * The type's root is not trusted (installed, or a project not trusted yet): the inner shell frames the page with
    * `RESTRICTED_FRAME_SANDBOX` (no popups, no top navigation) and opens no link to another site for it. Absent: no
@@ -278,6 +280,7 @@ export interface LocalFrameOptions {
   contentSecurityPolicy: string | null;
   allowedNetworkOrigins?: readonly string[];
   restricted: boolean;
+  capabilityLimit?: readonly string[] | null;
 }
 
 /** A page's connector calls through the daemon's Type API, when there is a daemon to ask. */
@@ -414,6 +417,7 @@ export function localFrameEnv(root: string, ctx: SiteContext, options: LocalFram
     outsideLinks: !options.restricted,
     contentSecurityPolicy: options.contentSecurityPolicy,
     allowedNetworkOrigins: options.allowedNetworkOrigins,
+    ...(options.capabilityLimit ? { capabilityLimit: options.capabilityLimit } : {}),
     page,
     guard: LINK_GUARD,
     imports: ctx.workspace,
@@ -439,6 +443,7 @@ export async function mountFrameSite(root: string, ctx: FrameSiteContext): Promi
     typeDir, page, restricted: ctx.restricted === true,
     contentSecurityPolicy: ctx.contentSecurityPolicy || null,
     allowedNetworkOrigins: ctx.allowedNetworkOrigins,
+    ...(page && ctx.capabilityLimit ? { capabilityLimit: ctx.capabilityLimit } : {}),
   }, type);
   return new FrameSite(resolve(root), typeDir, declaration, env);
 }

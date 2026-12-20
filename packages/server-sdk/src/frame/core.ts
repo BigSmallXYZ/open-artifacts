@@ -297,9 +297,14 @@ export class FrameCore {
     if (this.pageMode) this.pageTitle();
   }
 
-  private applyDeclaration(declaration: Declaration): void {
+  private applyDeclaration(declared: Declaration): void {
+    // What changed is judged on the declaration as written; what the page gets is cut to the limit, when it has one.
+    if (this.pageMode) this.capsSeen = JSON.stringify(declared.capabilities ?? {});
+    const limit = this.env.capabilityLimit;
+    const declaration = limit
+      ? { ...declared, capabilities: Object.fromEntries(Object.entries(declared.capabilities ?? {}).filter(([name]) => limit.includes(name))) }
+      : declared;
     this.declaration = declaration;
-    if (this.pageMode) this.capsSeen = JSON.stringify(declaration.capabilities ?? {});
     const caps = declaration.capabilities ?? {};
     // `sample` is backed only where the environment serves it; elsewhere it answers as it did before it was.
     const served = (c: string): boolean => BACKED.has(c) && (c !== 'sample' || !!this.env.sample || this.env.sampleBy === 'shell') && (c !== 'mcp' || mcpServed(this.env.mcp, caps));

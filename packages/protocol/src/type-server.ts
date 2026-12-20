@@ -405,6 +405,12 @@ export interface TypeApiArtifact {
   read_only?: boolean;
   type_release?: string | null;
   type_version?: string | null;
+  /**
+   * A page artifact whose first files came from a template the person did not write (`ArtifactRecord.restricted`):
+   * its page runs as an installed type's would, reaching only `network`, with no capability beyond `capabilities`.
+   * Absent or null: not restricted (a daemon from before templates leaves it out).
+   */
+  restricted?: { network: string[]; capabilities: string[] } | null;
 }
 
 /** `POST /api/open-artifacts.type.wake`. */
