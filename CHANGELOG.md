@@ -8,6 +8,27 @@ the entries before 0.23.0 keep those names. Since 0.9.0 they all share one versi
 Each entry is written from the commits since the previous tag (`node scripts/changelog.mjs` lists them); see
 [Releasing](README.md#releasing).
 
+## [0.32.1] - 2026-12-19
+
+Docs gains themes, media cropping, writing and spelling tools, grouped menus and drag handles for charts, diagrams and tables of contents, plus a simpler Share panel with one Copy link and settings behind a gear.
+
+### Added
+
+- Docs: paragraph and theme controls, writing and spelling tools, media cropping, and a final-text preview that keeps edits as suggestions.
+- Docs: drag-and-action dots beside charts, diagrams, and tables of contents to move them whole or open their menus (with F6 keyboard access).
+
+### Changed
+
+- Docs: chart and diagram menus are organized in groups (Comment / Add a reaction, Edit data / Copy as image / Download as PNG, Set size / Full page width, Delete). View code and Refresh are removed, and the bar's Set size button moves into the menu.
+- Docs: tables of contents render as grouped, indented rows that highlight on hover and link edge to edge, instead of inline blue links; the top-right bar is removed.
+- Docs: copied charts are independent, linked data is protected, reviewed chart changes can be undone, and cropped images and chart sizes are preserved across exports.
+- Share panel: general access ends with a role picker and one Copy link button; link actions (turn off, reset, address, QR code, Tailscale link) move into the menu beside it, and viewer-export, ask-the-agent, and default design system switches move to Settings behind a gear.
+- Share panel: open site cards show only who has access, general access with its role, one Copy link, and a status/sync line; Update automatically, Allow copies, folder link behavior, account/Manage all shares/Sign out, and Stop sharing move behind the card's gear.
+
+### Fixed
+
+- Docs: closing a menu returns keyboard focus to the text only when nothing else holds it, so F6 focus on drag dots is preserved and dots stay beside their own block.
+
 ## [0.32.0] - 2026-12-19
 
 Major Slides upgrade with charts, code frames, animation timing, rulers, PDF/PPTX import, and edge-to-edge presentation, plus stale daemon lock recovery and Desktop release stability improvements.
@@ -1597,6 +1618,7 @@ One version for every package, with Docs and Sheets in every plugin.
 - Plugins for Claude Code, Codex, Cursor, Copilot, ChatGPT and DeepSeek Harness.
 - English and Chinese READMEs, under Apache-2.0.
 
+[0.32.1]: https://github.com/openartifactsai/open-artifacts/compare/v0.32.0...v0.32.1
 [0.32.0]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.4...v0.32.0
 [0.31.4]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.3...v0.31.4
 [0.31.3]: https://github.com/openartifactsai/open-artifacts/compare/v0.31.2...v0.31.3
