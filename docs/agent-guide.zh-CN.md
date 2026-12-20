@@ -116,7 +116,7 @@ skill 版本的最新运行时；一个都没有时，第一次运行会下载�
    - 需要视觉检查且环境支持看图时，可调用 `Artifact {action: "call", url, name: "snapshot"}`（Motion 支持 `stills`）。自由页面和所有页面型类型可以带 `args: {width, height, scheme, clicks}`（`scheme` 为 `light` 或 `dark`；`clicks` 是最多 10 个取自回答里 `clickable` 的选择器，依次点击，每点一次多拍一张），它们的截图只读，`problems` 里还会写出页面没加载出来的文件和 console 错误。保留版本历史的内置类型（Docs 和 Sheets 除外）可以带 `args: {width, height, at}`：带 `at`（`Artifact {action: "history", url}` 列出的版本号）时，截的是那一版留下的页面，不管之后改过什么。
 6. **向用户展示页面**
    - 在 Claude Desktop、Codex Desktop 和 GitHub Copilot 桌面应用里，若有 `ShowArtifact` 工具，创建或更新作品后**默认调用 `ShowArtifact {url}`** 展示只读卡片。在 OpenCode Desktop 中启用了预览时，调用 `open_artifacts_ShowArtifact {url}`。附上 `view_url` 供用户编辑和评论。
-   - 若创建结果已返回 `open: "after_first_write"`，写入后宿主会自动打开页面。
+   - 若创建结果已返回 `open: "after_first_write"`，写入后宿主会自动打开页面。用模板创建时，模板复制进来的初始内容不算写入：你改动内容后页面才打开。
    - 否则，在内容就绪后（对于 `motion` 粗剪或 `docs` 骨架等支持实时观看进度的类型，在第一批可播放或可预览内容写入后立即展示），只要应用提供内置浏览器，就**默认在内置浏览器中打开 `view_url`**。即使对话里已有卡片也要这样做。卡片不会打开浏览器标签页，而且在长任务中容易滚出视野。
    - 没有内置浏览器时，如果当前应用能在对话中显示 MCP Apps，就用 `ShowArtifact {url}`。若没有出现预览，调用一次 `Artifact {action: "open", url}`。
    - 人在 Open Artifacts Desktop 的设置里打开了 **agent 做的作品在这个 App 里打开**（默认关）时，`Artifact {action: "open"}` 原本打开浏览器的那一步改交给这个 App：在 App 里开一个标签页（App 没在运行时，用作品的 `open-artifacts://` 链接启动它；启动失败就回到浏览器）。这时结果里是 `opened_in: "desktop"`。自己显示页面的应用不受影响。这个设置只有人能改：在 agent 的会话里，daemon 会拒绝。

@@ -17,6 +17,7 @@ import { listSharedFiles, listingDigest, manifestFiles, readShared } from '../sr
 import {
   COPIED_PAGE_CAPABILITIES,
   copyPlan,
+  copyTypeFinder,
   flattenedFacts,
   flattensFor,
   keptOrigin,
@@ -202,6 +203,30 @@ test('copyPlan: flattened, without the type here it is a page: the type’s file
   assert.deepEqual(local.marker, { type: 'page', flattenedFrom: { type: 'pollster', uid: null, source: 'local', release: null } });
   // A page that says it was flattened only as a page: another type of share is copied as that type.
   assert.deepEqual(copyPlan({ type: 'slides' }, origin, () => ({ id: 'polls' })).marker, { type: 'slides' });
+});
+
+test('copyPlan and copyTypeFinder: a type that is here but turned off is a page, with how to turn it on', () => {
+  const origin: WebShareOrigin = {
+    type: 'page',
+    release: null,
+    capabilities: { db: {} },
+    flattenedFrom: { type: 'pollster', uid: UID, source: 'https://types.example.com/pollster.oatype', release: '2.0.0' },
+    template: TEMPLATE,
+  };
+  const plan = copyPlan({ type: 'page' }, origin, () => ({ id: 'polls', off: true }));
+  assert.equal(plan.restored, null);
+  assert.deepEqual(plan.marker, { type: 'page', capabilities: { db: {} }, flattenedFrom: origin.flattenedFrom, template: TEMPLATE });
+  assert.equal(plan.keep('index.html'), true);
+  assert.equal(plan.notes.length, 1, plan.notes.join('\n'));
+  assert.match(plan.notes[0]!, /the type pollster \(uid 5d1c2b3a-[^)]+\), which is turned off on this computer: the copy is a page/);
+  assert.match(plan.notes[0]!, /Turn the type on \(open-artifacts types enable polls, or Settings → Types\), then import the link again to have it as a pollster artifact\./);
+  // The finder: the type of the uid, answered off while settings turn it off.
+  const listed = (enabled: boolean) => [{ id: 'polls', uid: UID, enabled, scope: 'user', runtime: 'frame', openArtifacts: {} }, { id: 'pollster', uid: null, enabled: true, scope: 'user', runtime: 'frame', openArtifacts: {} }];
+  let on = false;
+  const find = copyTypeFinder({ list: () => listed(on) as never }, null);
+  assert.deepEqual(find(origin.flattenedFrom!), { id: 'polls', off: true });
+  on = true;
+  assert.deepEqual(find(origin.flattenedFrom!), { id: 'polls' });
 });
 
 test('readWebShareOrigin keeps only well-formed fields of someone else’s file', () => {

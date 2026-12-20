@@ -311,6 +311,38 @@ function hasContent(root: string, rel = '', depth = 0): boolean {
   return false;
 }
 
+/**
+ * The content files under the folder as `path size mtime` lines, looking as deep and as wide as {@link hasContent}:
+ * what was there before a first write (a template's starter), so that only a change to it counts as one.
+ */
+function contentPrint(root: string): string {
+  const lines: string[] = [];
+  const walk = (rel: string, depth: number): void => {
+    if (depth > 4 || lines.length >= 2000) return;
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(join(root, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries.slice(0, 500)) {
+      const path = rel ? `${rel}/${entry.name}` : entry.name;
+      if (!isContentPath(path)) continue;
+      if (entry.isDirectory()) walk(path, depth + 1);
+      else if (entry.isFile()) {
+        try {
+          const st = statSync(join(root, path));
+          lines.push(`${path} ${st.size} ${st.mtimeMs}`);
+        } catch {
+          // gone meanwhile
+        }
+      }
+    }
+  };
+  walk('', 0);
+  return lines.sort().join('\n');
+}
+
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.htm': 'text/html; charset=utf-8',
@@ -1522,18 +1554,21 @@ export class Daemon extends EventEmitter<{ exit: [] }> {
   /**
    * `open: "after_first_write"`: once a content file appears under the root
    * and has settled, shows the page in the caller's app. `false` when that
-   * app cannot show pages.
+   * app cannot show pages. What the folder already holds (a template's
+   * starter, copied before this is asked) is not a first write: then the page
+   * opens once that content changes.
    */
   private openAfterFirstWrite(record: ArtifactRecord, caller: SessionRef): boolean {
     if (!this.harnesses.canShow(caller)) return false;
     this.pendingOpens.get(record.id)?.();
     const id = record.id;
     const started = Date.now();
+    const before = contentPrint(record.root);
     let settle: ReturnType<typeof setTimeout> | undefined;
     const poll = setInterval(() => {
       const now = this.store.get(id);
       if (!now || this.closed || Date.now() - started > OPEN_GIVE_UP_MS) return stop();
-      if (settle || !hasContent(now.root)) return;
+      if (settle || !hasContent(now.root) || (before && contentPrint(now.root) === before)) return;
       settle = setTimeout(() => {
         stop();
         void this.openFor(id, caller);
@@ -2216,8 +2251,9 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
 
   /**
    * Starts an empty artifact blank: opening its page has its type server write the type's starting files (what the
-   * server's open does when the marker file is missing). One that is not empty is left as it is. Throws `unsupported`
-   * when the type wrote none (a type without a server, or whose server writes no starting files).
+   * server's open does when the marker file is missing). One that is not empty is left as it is (one made with a
+   * template whose starter was copied, too). Throws `unsupported` when the type wrote none (a type without a server, or
+   * whose server writes no starting files).
    */
   private async startBlank(record: ArtifactRecord, req?: IncomingMessage): Promise<ArtifactRecord> {
     if (!this.bootOf(record).empty) return record;
@@ -4262,6 +4298,12 @@ ${rows ? `<ul>\n${rows}\n</ul>` : '<p>No artifacts yet. Ask an agent to make one
         if (folderId && !this.folders.get(folderId)) throw new OpenArtifactsError('not_found', `No folder ${JSON.stringify(folderId)} to file it in.`);
         const caller: SessionRef = { harness: HOME_HARNESS, session: null, workspace: this.settings.homeWorkspace };
         const blank = body.blank === true;
+        // Blank is started by the person, with no agent: the start form's values are for an agent's first request.
+        if (blank && body.start !== undefined) {
+          throw new OpenArtifactsError('invalid_argument', 'blank and start do not go together: blank starts it with no agent, and start is the first request to one.', {
+            fix: 'Send blank: true to start it by hand, or start (with prompt) to hand it to an agent.',
+          });
+        }
         // Started from the type's form: its values are checked (and the request to the agent written) before anything is made.
         const startType = body.start !== undefined ? this.types.get(typeId, caller.workspace) : null;
         if (body.start !== undefined && !startType) throw new OpenArtifactsError('type_missing', `No type ${typeId} is installed.`);

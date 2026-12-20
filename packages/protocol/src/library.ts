@@ -571,7 +571,9 @@ export interface CreateArtifactRequest {
    * Start it blank: once made, its page is opened so its type server writes the type's starting files, and the answer
    * comes back not empty (owned by nobody, as without it). A type with marker files (`detect`) whose server writes none
    * is refused (`unsupported`, nothing kept); one without marker files (Page, most types people make) is never empty,
-   * and is made as without it.
+   * and is made as without it. With a template: an artifact of its base made with it, started from the template's
+   * starter (none for that base: from the base's own starting files); `prompt` is `null`, as for any blank start. Not
+   * with {@link start} (`invalid_argument`, nothing made).
    */
   blank?: boolean;
   /**

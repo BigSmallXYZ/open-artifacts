@@ -15,8 +15,11 @@ import {
   DeclarationError,
   FRAME_BACKED_CAPABILITIES,
   FRAME_STUBBED_CAPABILITIES,
+  GALLERY_CATEGORIES,
   OpenArtifactsError,
+  PREVIEW_EXTENSIONS,
   RESERVED_TYPE_IDS,
+  TEMPLATE_LIMITS,
   TYPE_ID,
   TYPE_PACKAGE_LIMITS,
   TYPE_TEMPLATES,
@@ -864,24 +867,111 @@ function oneLine(value: unknown, max: number): string {
 const ICON_TYPES = new Set(['.svg', '.png', '.webp', '.jpg', '.jpeg', '.gif', '.ico']);
 const ICON_MAX_BYTES = 512 * 1024;
 
-/** The icon `metadata.json` names (`icon.file`), when it keeps the rules: a file name in `folder`, a plain file. */
-function iconOf(folder: string, meta: Record<string, unknown> | null): { file: string; problem?: undefined } | { file?: undefined; problem: string } | null {
-  const icon = meta?.icon;
-  const file = icon && typeof icon === 'object' && !Array.isArray(icon) ? (icon as Record<string, unknown>).file : undefined;
-  if (file === undefined) return null;
+type Picked = { file: string; problem?: undefined } | { file?: undefined; problem: string };
+
+/**
+ * A picture `metadata.json` names, when it keeps the rules: a file name in `folder` (no path, no dot file), of one of
+ * `kinds`, a plain file (not a link) of at most `maxBytes`. `what` names it in the problem.
+ */
+function pictureOf(folder: string, file: unknown, what: string, kinds: readonly string[], maxBytes: number): Picked {
+  const an = `${/^[aeiou]/.test(what) ? 'an' : 'a'} ${what}`;
   if (typeof file !== 'string' || !file || file !== basename(file) || file.startsWith('.') || file.includes('\\') || file.includes('\0')) {
-    return { problem: `metadata.json names the icon ${JSON.stringify(file)}: an icon is a file name in the folder; not copied.` };
+    return { problem: `metadata.json names the ${what} ${JSON.stringify(file)}: ${an} is a file name in the folder; not copied.` };
   }
-  if (!ICON_TYPES.has(extname(file).toLowerCase())) return { problem: `The icon ${file} is not an image Open Artifacts shows (${[...ICON_TYPES].join(', ')}); not copied.` };
+  if (!kinds.includes(extname(file).toLowerCase())) return { problem: `The ${what} ${file} is not an image Open Artifacts shows as ${an} (${kinds.join(', ')}); not copied.` };
   let st;
   try {
     st = lstatSync(join(folder, file));
   } catch {
-    return { problem: `metadata.json names the icon ${file}, which is not in the folder; not copied.` };
+    return { problem: `metadata.json names the ${what} ${file}, which is not in the folder; not copied.` };
   }
-  if (!st.isFile()) return { problem: `The icon ${file} is a link or a folder, not a file; not copied.` };
-  if (st.size > ICON_MAX_BYTES) return { problem: `The icon ${file} is over ${ICON_MAX_BYTES / 1024} KB; not copied.` };
+  if (!st.isFile()) return { problem: `The ${what} ${file} is a link or a folder, not a file; not copied.` };
+  if (st.size > maxBytes) return { problem: `The ${what} ${file} is over ${maxBytes / 1024} KB; not copied.` };
   return { file };
+}
+
+/** The icon `metadata.json` names (`icon.file`), when it keeps the rules: a file name in `folder`, a plain file. */
+function iconOf(folder: string, meta: Record<string, unknown> | null): Picked | null {
+  const icon = meta?.icon;
+  const file = icon && typeof icon === 'object' && !Array.isArray(icon) ? (icon as Record<string, unknown>).file : undefined;
+  if (file === undefined) return null;
+  return pictureOf(folder, file, 'icon', [...ICON_TYPES], ICON_MAX_BYTES);
+}
+
+/**
+ * The card pictures `metadata.json` names (`preview.back.file`, the whole page, then `preview.front.file`, a part of
+ * it drawn over it), each kept to the rules for a card's pictures ({@link PREVIEW_EXTENSIONS}, `TEMPLATE_LIMITS.previewBytes`), and
+ * where the type keeps them: `preview/1.webp`, `preview/2.webp`, in that order (the first is the card's).
+ */
+function previewsOf(folder: string, meta: Record<string, unknown> | null): { copies: Array<{ from: string; to: string }>; problems: string[] } {
+  const preview = meta?.preview;
+  const out = { copies: [] as Array<{ from: string; to: string }>, problems: [] as string[] };
+  if (!preview || typeof preview !== 'object' || Array.isArray(preview)) return out;
+  for (const side of ['back', 'front'] as const) {
+    const named = (preview as Record<string, unknown>)[side];
+    const file = named && typeof named === 'object' && !Array.isArray(named) ? (named as Record<string, unknown>).file : undefined;
+    if (file === undefined) continue;
+    const picked = pictureOf(folder, file, 'preview', PREVIEW_EXTENSIONS, TEMPLATE_LIMITS.previewBytes);
+    if (picked.file === undefined) out.problems.push(picked.problem);
+    else if (!out.copies.some((c) => c.from === picked.file)) out.copies.push({ from: picked.file, to: `preview/${out.copies.length + 1}${extname(picked.file).toLowerCase()}` });
+  }
+  return out;
+}
+
+/**
+ * The categories Templates sorts by that other hosts' words stand for (lower case): what a saved page's
+ * `metadata.json` says is read as the {@link GALLERY_CATEGORY_IDS} id it maps to. A category that is one of the ids,
+ * or one's English or Chinese name, is that one.
+ */
+export const SAVED_PAGE_CATEGORIES: Readonly<Record<string, string>> = Object.freeze({
+  enterprise: 'professional',
+  'access to justice': 'professional',
+  legal: 'professional',
+  law: 'professional',
+  finance: 'professional',
+  consulting: 'professional',
+  sales: 'professional',
+  business: 'professional',
+  writing: 'writing',
+  translation: 'writing',
+  marketing: 'social',
+  'social media': 'social',
+  content: 'social',
+  presentation: 'presentations',
+  presentations: 'presentations',
+  slides: 'presentations',
+  reports: 'presentations',
+  video: 'video',
+  motion: 'video',
+  animation: 'video',
+  design: 'design',
+  brand: 'design',
+  data: 'data',
+  analytics: 'data',
+  education: 'learning',
+  learning: 'learning',
+  study: 'learning',
+  research: 'learning',
+  productivity: 'teams',
+  'project management': 'teams',
+  teams: 'teams',
+  engineering: 'engineering',
+  development: 'engineering',
+  developer: 'engineering',
+  'developer tools': 'engineering',
+  code: 'engineering',
+  personal: 'personal',
+  lifestyle: 'personal',
+  health: 'personal',
+  games: 'personal',
+});
+
+/** The category id (of the ones Templates sorts by) a saved page's category stands for ({@link SAVED_PAGE_CATEGORIES}), or `null`. */
+export function galleryCategoryOf(category: unknown): string | null {
+  const word = oneLine(category, 64).toLowerCase().replace(/\s*&\s*/g, ' and ');
+  if (!word) return null;
+  const named = GALLERY_CATEGORIES.find((c) => c.id === word || c.en.toLowerCase() === word || c.zh === word);
+  return named?.id ?? SAVED_PAGE_CATEGORIES[word] ?? null;
 }
 
 /** What `types from <path>` says about where the page comes from: in its notes, and in its docs. */
@@ -892,8 +982,9 @@ export const SAVED_PAGE_NOTE =
  * `types from <path>`: a new type made from a page saved from elsewhere (a claude.ai artifact template, say): `path`
  * is a folder with `index.html` (and optionally `metadata.json` and the icon it names) or an `.html` file. The inlined
  * frame runtime is stripped, the capabilities the page uses are declared when it declares none, `artifact-type.json`
- * takes what `metadata.json` says (as untrusted text: one line each, capped), and `SKILL.md` is the page's
- * `notes-for-claude`, or a stub.
+ * takes what `metadata.json` says (as untrusted text: one line each, capped), its card's pitch, summary, category and
+ * two pictures as `gallery` (the pictures copied into `preview/`), and `SKILL.md` is the page's `notes-for-claude`, or
+ * a stub.
  */
 export function typeFromSaved(path: string, args: { id: unknown; scope?: unknown; name?: unknown; project?: unknown }, o: Options): TypesFromResponse {
   const source = resolve(path);
@@ -940,16 +1031,30 @@ export function typeFromSaved(path: string, args: { id: unknown; scope?: unknown
   const description = oneLine(meta?.description, 1000) || `Made from the page "${title ?? name}". Say here what an artifact of this type is for.`;
   const icon = folder ? iconOf(folder, meta) : null;
   if (icon?.problem) notes.push(icon.problem);
+  // What a card in Templates shows: the one-line pitch (metadata's `title`, not the type's title), the summary, the
+  // category as one Templates sorts by, and the two pictures.
+  const previews = folder ? previewsOf(folder, meta) : { copies: [], problems: [] };
+  notes.push(...previews.problems);
+  const category = oneLine(meta?.category, 64);
+  const galleryCategory = category ? galleryCategoryOf(category) : null;
+  if (category && !galleryCategory) notes.push(`The category ${JSON.stringify(category)} stands for none of the categories Templates sorts by (${GALLERY_CATEGORIES.map((c) => c.id).join(', ')}): set gallery.category in artifact-type.json to the one that fits.`);
+  const gallery = {
+    ...(oneLine(meta?.title, TEMPLATE_LIMITS.title) ? { title: oneLine(meta?.title, TEMPLATE_LIMITS.title) } : {}),
+    ...(oneLine(meta?.summary, TEMPLATE_LIMITS.summary) ? { summary: oneLine(meta?.summary, TEMPLATE_LIMITS.summary) } : {}),
+    ...(galleryCategory ? { category: galleryCategory } : {}),
+    ...(previews.copies.length ? { preview: previews.copies.map((c) => c.to) } : {}),
+  };
   const manifest: ArtifactTypeManifest & Record<string, unknown> = {
     slug: id,
     uid: randomUUID(),
     name,
-    title: oneLine(meta?.title, 120) || name,
+    title: name,
     description,
     ...(oneLine(meta?.summary, 1000) ? { summary: oneLine(meta?.summary, 1000) } : {}),
     artifactTitle: oneLine(meta?.artifactTitle, 120) || `Untitled ${name.toLowerCase()}`,
-    ...(oneLine(meta?.category, 64) ? { category: oneLine(meta?.category, 64) } : {}),
+    ...(category ? { category } : {}),
     ...(icon?.file ? { icon: { file: icon.file } } : {}),
+    ...(Object.keys(gallery).length ? { gallery } : {}),
     version: '1.0.0',
     skill: 'SKILL.md',
     intents: [id],
@@ -981,10 +1086,16 @@ artifact of this type is a folder, \`<root>\`, whose files and data the page rea
       cpSync(join(folder!, icon.file), join(dir, icon.file));
       filesOut.push(icon.file);
     }
+    for (const copy of previews.copies) {
+      mkdirSync(join(dir, 'preview'), { recursive: true });
+      cpSync(join(folder!, copy.from), join(dir, ...copy.to.split('/')));
+      filesOut.push(copy.to);
+    }
+    const taken = new Set(['index.html', 'metadata.json', ...(icon?.file ? [icon.file] : []), ...previews.copies.map((c) => c.from)]);
     const skipped = folder
       ? readdirSync(folder, { withFileTypes: true })
           .map((e) => (e.isDirectory() ? `${e.name}/` : e.name))
-          .filter((n) => n !== 'index.html' && n !== 'metadata.json' && n !== icon?.file && !n.startsWith('.'))
+          .filter((n) => !taken.has(n) && !n.startsWith('.'))
           .sort()
       : [];
     const check = checkType(dir, { ...o, workspace: scope === 'project' ? project : o.workspace });

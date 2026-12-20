@@ -79,6 +79,13 @@ export interface PageRoom {
   onConnection(listener: (connected: boolean) => void): () => void;
   sendToAgentSession(data: Json, options?: { deliver?: 'send' | 'stage'; onStatus?: (status: PageSendStatus) => void }): Promise<{ to: string }>;
   canSendToAgentSession(): Promise<boolean>;
+  /**
+   * `sendToAgentSession` under the name pages written for `window.claude` call. It always goes to the session as a
+   * wake (an app that drafts wakes puts it in the chat's input), whatever `deliver` says; other options are ignored.
+   */
+  sendToClaudeSession(data: Json, options?: { deliver?: 'send' | 'stage'; attachPresence?: boolean; onStatus?: (status: PageSendStatus) => void }): Promise<{ to: string }>;
+  /** `canSendToAgentSession` under that name, answering with a word: `available` or `unavailable`. */
+  canSendToClaudeSession(): Promise<'available' | 'unavailable'>;
   join(name: string): PageRoom;
 }
 

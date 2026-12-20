@@ -5,6 +5,7 @@ import { request } from 'node:http';
 import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import {
+  GALLERY_CATEGORY_IDS,
   LIBRARY_ROUTES,
   readStaticDeclaration,
   type DaemonState,
@@ -18,7 +19,7 @@ import { api, readDaemon } from '../src/client.ts';
 import { BOOT_PLACEHOLDER, startDaemon, type Daemon } from '../src/daemon.ts';
 import { files } from '../src/paths.ts';
 import { loadSettings } from '../src/settings.ts';
-import { capabilitiesUsed, checkType, newType, pageNotes, SAVED_PAGE_NOTE, setProjectTrusted, setTypeEnabled, stripFrameRuntime, withDeclaration, withInferredCapabilities } from '../src/type-authoring.ts';
+import { capabilitiesUsed, checkType, galleryCategoryOf, newType, pageNotes, SAVED_PAGE_CATEGORIES, SAVED_PAGE_NOTE, setProjectTrusted, setTypeEnabled, stripFrameRuntime, withDeclaration, withInferredCapabilities } from '../src/type-authoring.ts';
 import { TypeRegistry } from '../src/types.ts';
 
 const userTypes = process.env.OPEN_ARTIFACTS_USER_TYPES!;
@@ -382,11 +383,12 @@ ${o.notes === false ? '' : '<script type="text/plain" id="notes-for-claude">\nKe
     assert.equal(manifest.version, '1.0.0');
     assert.match(manifest.uid, /^[0-9a-f-]{36}$/);
     assert.equal(manifest.name, 'Saved reader');
-    assert.equal(manifest.title, 'Saved reader, the long title');
+    assert.equal(manifest.title, 'Saved reader', "metadata's title is the card's pitch, not the type's title");
     assert.equal(manifest.description, 'Track readings. On two lines.', 'one line');
     assert.equal(manifest.summary, 'Readings');
     assert.equal(manifest.artifactTitle, 'Untitled readings');
     assert.equal(manifest.category, 'Study');
+    assert.deepEqual(manifest.gallery, { title: 'Saved reader, the long title', summary: 'Readings', category: 'learning' }, 'the card: its pitch, summary and gallery category');
     assert.deepEqual(manifest.icon, { file: 'icon.svg' });
     assert.equal(manifest.partner, undefined, 'only the named fields are taken');
     const skill = readFileSync(join(from.dir, 'SKILL.md'), 'utf8');
@@ -443,6 +445,72 @@ ${o.notes === false ? '' : '<script type="text/plain" id="notes-for-claude">\nKe
     assert.equal((await api<{ code: string }>(state, R.typesFrom, { path: broken, id: 'saved-broken' })).code, 'invalid_argument');
     assert.equal(existsSync(join(userTypes, 'saved-broken')), false);
     assert.equal((await api<{ code: string }>(state, R.typesFrom, { path: tempDir('open-artifacts-empty-'), id: 'saved-empty' })).code, 'not_found');
+  });
+
+  test("the card: metadata's pitch, summary and category go into gallery, its two pictures into preview/", async () => {
+    // A 1×1 WebP and the bytes of a PNG: the check reads their names and sizes, never their pixels.
+    const WEBP = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64');
+    const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
+    const dir = savedFolder({
+      meta: {
+        name: 'Matter list',
+        title: 'See every open matter, and what needs you first',
+        summary: 'Every open matter.',
+        category: 'Enterprise',
+        preview: { back: { file: 'preview-back.webp', width: 1160 }, front: { file: 'preview-front.png' }, frontTop: 101 },
+      },
+    });
+    writeFileSync(join(dir, 'preview-back.webp'), WEBP);
+    writeFileSync(join(dir, 'preview-front.png'), PNG);
+    writeFileSync(join(dir, 'artifact.json'), '{"prod":{"slug":"x"}}');
+    const from = await api<TypesFromResponse>(state, R.typesFrom, { path: dir, id: 'saved-matters' });
+    assert.equal(from.check.ok, true, JSON.stringify(from.check));
+    assert.equal(from.check.errors.length, 0);
+    assert.deepEqual(from.files, ['SKILL.md', 'artifact-type.json', 'index.html', 'preview/1.webp', 'preview/2.png']);
+    assert.deepEqual(from.skipped, ['artifact.json', 'preview.webp'], 'the pictures it took are not skipped');
+    assert.deepEqual(readFileSync(join(from.dir, 'preview', '1.webp')), WEBP, 'the back (the whole page) first: the card shows it');
+    assert.deepEqual(readFileSync(join(from.dir, 'preview', '2.png')), PNG);
+    const manifest = JSON.parse(readFileSync(join(from.dir, 'artifact-type.json'), 'utf8'));
+    assert.equal(manifest.title, 'Matter list');
+    assert.equal(manifest.category, 'Enterprise', 'its own word stays at the top level');
+    assert.deepEqual(manifest.gallery, {
+      title: 'See every open matter, and what needs you first',
+      summary: 'Every open matter.',
+      category: 'professional',
+      preview: ['preview/1.webp', 'preview/2.png'],
+    });
+    const listed = (await api<TypesResponse>(state, R.types)).types.find((t) => t.id === 'saved-matters');
+    assert.equal(listed?.gallery?.category, 'professional');
+    assert.deepEqual(listed?.gallery?.preview, ['preview/1.webp', 'preview/2.png']);
+
+    // Pictures that break the rules are left behind, and said so; a category the gallery has no place for is left to set.
+    const bad = savedFolder({ meta: { category: 'Gardening', preview: { back: { file: 'huge.webp' }, front: { file: '../up.webp' } } } });
+    writeFileSync(join(bad, 'huge.webp'), Buffer.alloc(1024 * 1024 + 1));
+    const left = await api<TypesFromResponse>(state, R.typesFrom, { path: bad, id: 'saved-bad-previews' });
+    assert.equal(left.check.ok, true, JSON.stringify(left.check));
+    assert.equal(existsSync(join(left.dir, 'preview')), false);
+    assert.ok(left.notes?.some((n) => /The preview huge\.webp is over 1024 KB; not copied\./.test(n)), JSON.stringify(left.notes));
+    assert.ok(left.notes?.some((n) => /a preview is a file name in the folder/.test(n)), JSON.stringify(left.notes));
+    assert.ok(left.notes?.some((n) => /The category "Gardening" stands for none of the categories Templates sorts by .*set gallery\.category/.test(n)), JSON.stringify(left.notes));
+    assert.equal(JSON.parse(readFileSync(join(left.dir, 'artifact-type.json'), 'utf8')).gallery, undefined);
+    const gif = savedFolder({ meta: { preview: { back: { file: 'card.gif' } } } });
+    writeFileSync(join(gif, 'card.gif'), 'GIF89a');
+    const notPicture = await api<TypesFromResponse>(state, R.typesFrom, { path: gif, id: 'saved-gif-preview' });
+    assert.ok(notPicture.notes?.some((n) => /The preview card\.gif is not an image Open Artifacts shows as a preview/.test(n)), JSON.stringify(notPicture.notes));
+  });
+
+  test('galleryCategoryOf: the ids and their names, and the words other galleries use', () => {
+    assert.equal(galleryCategoryOf('Enterprise'), 'professional');
+    assert.equal(galleryCategoryOf('Access to Justice'), 'professional');
+    assert.equal(galleryCategoryOf('  access   to justice '), 'professional');
+    assert.equal(galleryCategoryOf('data'), 'data');
+    assert.equal(galleryCategoryOf('Design & brand'), 'design');
+    assert.equal(galleryCategoryOf('写作与翻译'), 'writing');
+    assert.equal(galleryCategoryOf('Education'), 'learning');
+    assert.equal(galleryCategoryOf('Gardening'), null);
+    assert.equal(galleryCategoryOf(''), null);
+    assert.equal(galleryCategoryOf(42), null);
+    for (const id of Object.values(SAVED_PAGE_CATEGORIES)) assert.ok(GALLERY_CATEGORY_IDS.includes(id), `${id} is a gallery category`);
   });
 
   test('with a path, the route needs the token: the home page (same origin, no token) is refused', async () => {

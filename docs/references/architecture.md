@@ -874,7 +874,9 @@ when its controller is released, another replaces it or the page reloads.
   (`withBrief` in `packages/shell/src/shell/model.ts`), as `artifacts.create`'s `prompt` does. The type server's `open` writes its type's starting files when the marker is missing
   (`TYPES[type].scaffold` in `packages/type-server/src/server.ts`): `startBlank` opens the page (`openPage`) for that
   and refuses with `unsupported` when the artifact is still empty after it. `artifacts.create { blank: true }` uses it
-  (a refused one leaves no record, and no folder that holds only its marker), and so does `artifacts.blank { id }`, the
+  (a refused one leaves no record, and no folder that holds only its marker; with a template, the artifact of its base
+  made with it starts from the template's starter, and is started by its base only when the template has none for
+  it; `blank` with `start` is refused before anything is made), and so does `artifacts.blank { id }`, the
   Shell's **Start blank** on an empty artifact (its owner stays as it was). `artifacts.open`, `artifacts.preview` and
   `Artifact open` open the page without looking at `empty`, so they write the starting files too. `BUILTIN_START`
   (`packages/protocol/src/library.ts`) is the one list of which built-ins a home page's New starts blank
