@@ -28,6 +28,7 @@ import { newerProgress } from './folder-sharing.ts';
 import { createFailure, deleteFailure, folderHolds, folderIndex, folderLabel, moveFailure, NAME_PROBLEMS, placeOf, refusalOf, refusalWords, renameFailure, type MoveSubject } from './folders.ts';
 import type { Translate } from './i18n.ts';
 import { importFailure, sharedLinkIn } from './import-link.ts';
+import { needsStartForm } from './start-form.ts';
 import { errorCode, type ImportedArtifact, type OpenAnswer, type PageArtifact, type PageFolder, type TypeTile } from './library/routes.ts';
 import { sendMove } from './move.ts';
 
@@ -141,6 +142,8 @@ export interface PageState {
   artifacts: PageArtifact[];
   /** The types a new session can make one of. */
   types: TypeTile[];
+  /** The type whose start form is open (`begin`), or null. */
+  starting: TypeTile | null;
   error: string;
   /** The artifact being opened. */
   opening: string | null;
@@ -217,6 +220,13 @@ export interface PageActions {
    * type's start form was filled in with ({@link StartRequest}).
    */
   create(typeId?: string, start?: StartRequest): void;
+  /**
+   * What a type's tile or gallery card does: a type that asks for something at its start ({@link needsStartForm})
+   * opens its start form (`starting`); any other makes the artifact at once ({@link create}).
+   */
+  begin(typeId: string): void;
+  /** Closes the start form without making anything. */
+  endStart(): void;
   pin(artifact: PageArtifact, pinned: boolean): Promise<void>;
   /** Makes a design system the person's own default, or (`on: false`) stops it being theirs ({@link PageApi.designDefault}). */
   setDesignDefault(artifact: PageArtifact, on: boolean): Promise<void>;
@@ -593,6 +603,7 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
       types: [],
       error: '',
       opening: null,
+      starting: null,
       toast: null,
       filters: NO_FILTERS,
       query: '',
@@ -697,6 +708,14 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
       },
 
       share: (artifact) => get().open(artifact, 'share'),
+
+      begin(typeId) {
+        const tile = get().types.find((t) => t.id === typeId);
+        if (tile && needsStartForm(tile)) set({ starting: tile });
+        else get().create(typeId);
+      },
+
+      endStart: () => set({ starting: null }),
 
       create(typeId, start) {
         if (!host.canCreate()) return;

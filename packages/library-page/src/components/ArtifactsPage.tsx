@@ -50,6 +50,7 @@ import { deleteBlocked, folderItemActs, folderItemMark } from '../folder-sharing
 import { artifactActs, folderAccess, folderActs, folderStatus, sharingKnown, type ListedIn } from '../access.ts';
 import { folderCells, folderHolds, folderIndex, folderLabel, folderTimes, listing, popupOn, type Entry, type HeldPopup, type Listing, type MoveSubject } from '../folders.ts';
 import { ago, useNow } from '../time.ts';
+import { StartDialog } from './StartDialog.tsx';
 
 /** A type's name: the page's word for it, else the daemon's title. */
 function typeLabel(t: Translate, id: string, title?: string): string {
@@ -921,6 +922,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const status = usePage((s) => s.status);
   const artifacts = usePage((s) => s.artifacts);
   const types = usePage((s) => s.types);
+  const starting = usePage((s) => s.starting);
   const error = usePage((s) => s.error);
   const opening = usePage((s) => s.opening);
   const filters = usePage((s) => s.filters);
@@ -958,7 +960,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [inSettings, folderAt]);
   const {
-    reload, watchEvents, watchThumbnails, setFilters, setQuery, setLayout, openDialog, closeDialog, open, create, pin, rename, copyLink, share, remove,
+    reload, watchEvents, watchThumbnails, setFilters, setQuery, setLayout, openDialog, closeDialog, open, create, begin, endStart, pin, rename, copyLink, share, remove,
     openFolder, openFolderDialog, closeFolderDialog, createFolder, renameFolder, pinFolder, removeFolder, move, copyFolderLink, shareFolder, confirmMove, cancelMove,
     describeFolder, setFolderHome, setFolderFollow, setFolderDesignSystem, setDesignDefault, setExcluded, folderFromProject,
   } = usePage((s) => s);
@@ -1073,7 +1075,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   /** What a tile, and its card's button, do: start a session that makes one of its type. */
   const tileAct = (id: string) => {
     closePeek();
-    create(id);
+    begin(id);
   };
 
   const shown = useMemo(
@@ -1598,7 +1600,8 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           }}
           create={(type) => {
             setPopup(null);
-            create(type);
+            if (type === undefined) create();
+            else begin(type);
           }}
           importLink={() => {
             importAnchor.current = popup.anchor;
@@ -1794,6 +1797,16 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           returnFocus={dialogAnchor.current}
           onClose={cancelMove}
           onConfirm={(publish) => void confirmMove(publish)}
+        />
+      )}
+      {starting && (
+        <StartDialog
+          tile={starting}
+          onClose={endStart}
+          onStart={(start) => {
+            endStart();
+            create(starting.id, start);
+          }}
         />
       )}
       {hasFolders && <MoveSaid />}
