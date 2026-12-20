@@ -1354,7 +1354,12 @@ when its controller is released, another replaces it or the page reloads.
   else its `as=json` data URL. The store's `gallery` (`openGallery`/`closeGallery`) is the view's state; the daemon's
   page keeps it in `#templates[/<card>]` (`#gallery` read as an old form), and Desktop's
   `open-artifacts://install?entry=<slug>@<market>` opens a card at its install confirmation (`galleryInstall`). The
-  new tiles add installed templates by the last `PageArtifact.template` use (`tileRow`), then Browse templates….
+  new tiles add installed templates by the last `PageArtifact.template` use (`tileRow`), then Browse templates…
+  (left out while the home page's row of official templates shows: `gallery/HomeTemplates.tsx` reads the official
+  marketplace's `marketplaces.entries` and hides itself when it is missing, failed or empty). A card's Use
+  (`startTemplate`, `templateFlow`) starts an installed one (`begin`), installs an official one and starts it in one
+  dialog (`types.preview {entry}`, `types.install {sha256}`, then `startInstalled`), or shows a third party's
+  confirmation read from `types.preview` first (`gallery/TemplateUse.tsx`).
 
 - **Page artifacts**: `Artifact publish` takes `capabilities` for a `page` artifact only (omitted keeps, `{}` clears,
   an object is the whole set), kept in the record (`ArtifactRecord.capabilities`) and `.artifact.json`; frame-host in

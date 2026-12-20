@@ -42,6 +42,8 @@ import { ChangelogFooter, ChangelogView, closeChangelog, useChangelog, VersionBa
 import { UpdatePanel } from '../updates.tsx';
 import { SettingsView, type SettingsSectionEntry } from '../settings/SettingsView.tsx';
 import { GalleryView } from '../gallery/Gallery.tsx';
+import { HomeTemplates, useOfficialTemplates } from '../gallery/HomeTemplates.tsx';
+import { TemplateUseDialog } from '../gallery/TemplateUse.tsx';
 import { tileRow, tileTitle } from '../gallery/logic.ts';
 import { Dialog } from './Dialog.tsx';
 import { Menu, SubMenu } from './Menu.tsx';
@@ -936,6 +938,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const artifacts = usePage((s) => s.artifacts);
   const types = usePage((s) => s.types);
   const starting = usePage((s) => s.starting);
+  const startFill = usePage((s) => s.startFill);
   const templateDialogs = useTemplateDialogs();
   const error = usePage((s) => s.error);
   const opening = usePage((s) => s.opening);
@@ -1065,6 +1068,10 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const tilesBox = useRef<HTMLDivElement>(null);
   const [tileColumns, setTileColumns] = useState(6);
   const showTiles = !inFolder && canCreate && tiles.length > 0;
+  // Under the tiles, with the gallery: a row of the official marketplace's templates, when it is here and lists some.
+  // While it shows, its Browse all templates → stands for the Browse templates… tile.
+  const official = useOfficialTemplates(settingsRoutes, hasGallery && showTiles && !inView, t('time.locale'));
+  const homeCards = hasGallery && showTiles && !inView ? official.cards : null;
   useLayoutEffect(() => {
     const box = tilesBox.current;
     if (!hasGallery || !showTiles || !box) return;
@@ -1078,9 +1085,9 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   }, [hasGallery, showTiles, inView]);
   const rowTiles = useMemo(() => {
     if (!hasGallery) return tiles;
-    const row = tileRow(tiles, artifacts, tileColumns - 1);
+    const row = tileRow(tiles, artifacts, homeCards ? tileColumns : tileColumns - 1);
     return [...row.builtin, ...row.own];
-  }, [hasGallery, tiles, artifacts, tileColumns]);
+  }, [hasGallery, tiles, artifacts, tileColumns, homeCards]);
   // A type shows in the filter when it is installed or something listed is of it.
   const filterTypes = useMemo(
     () =>
@@ -1336,8 +1343,8 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
     );
   };
 
-  /** The last tile, with the gallery: Browse templates…. */
-  const browseTile = hasGallery ? (
+  /** The last tile, with the gallery: Browse templates… (not while the official templates' row is under the tiles). */
+  const browseTile = hasGallery && !homeCards ? (
     <li key="browse">
       <button type="button" className="oa-tile" data-browse="true" data-testid="tile-browse" title={t('tile.browseHint')} onClick={() => openGallery()}>
         <span className="oa-tile-art">
@@ -1590,6 +1597,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
                   )}
                 </div>
               )}
+              {homeCards && <HomeTemplates cards={homeCards} title={official.title} t={t} canCreate={canCreate} />}
               {status === 'loading' && artifacts.length === 0 ? (
                 <ul className="oa-grid oa-skeleton" aria-hidden="true">
                   {[0, 1, 2].map((i) => (
@@ -1888,9 +1896,12 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
         />
       )}
       {templateDialogs.element}
+      {hasGallery && <TemplateUseDialog canCreate={canCreate} />}
       {starting && (
         <StartDialog
+          key={starting.id}
           tile={starting}
+          initial={startFill}
           onClose={endStart}
           onStart={(start) => {
             endStart();

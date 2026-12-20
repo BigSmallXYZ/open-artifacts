@@ -70,7 +70,7 @@ const store = createPageStore({ api, host, t });
 | `cardActions` | none | The host's own items in each card's More menu, after Share: `{ id, label, icon?, run(artifact) }` (a desktop app's Show in Finder and Move To…). |
 | `pinToSidebar` | `false` | With `PageApi.folders`: a folder's pin is a place in the host's sidebar, so its menu says **Pin to sidebar** / **Unpin from sidebar** instead of **Pin** / **Unpin**. |
 | `settingsSections` | `DEFAULT_SETTINGS_SECTIONS` | The settings view's sections, in order: a shared one by id (`sharing`, `models`, `access`, `usage`, `types`, `about`), or a host's own, `{ id, label, icon?, description?, render() }`, drawn with the `Settings*` blocks. |
-| `gallery` | `false` | With `PageEnv.settings` reaching this computer's daemon (its marketplaces): the **Templates** tab between Artifacts and Settings (see [Templates](#templates)), and the new tiles' templates row and **Browse templates…**. The daemon's page, Desktop and DSH turn it on; a site's home page does not. |
+| `gallery` | `false` | With `PageEnv.settings` reaching this computer's daemon (its marketplaces): the **Templates** tab between Artifacts and Settings (see [Templates](#templates)), and the new tiles' templates row and **Browse templates…**, and the home page's row of official templates (**Start from an official template**). The daemon's page, Desktop and DSH turn it on; a site's home page does not. |
 
 The store's `focusSearch()` (in `PageActions`) asks the page to show its search box and put the keyboard in it; each
 call counts up `searchFocus` in `PageState`, so the page focuses it again even when the box is already showing.
@@ -201,17 +201,35 @@ install that entry: its details open at the install confirmation, which still wa
 
 At the top: a search, a tab for each source (All, Installed, each marketplace, each connected site) and the
 categories present. Each marketplace is read on its own (`marketplaces.entries`): one that is slow or cannot be read
-says so in its tab, with Retry, and the others show. A card shows its first picture, its name and summary in the
-page's language (else its own), `slug@marketplace` (an **Official** mark only for the official marketplace), the
-built-in type a template opens in (or **Own page**), how it stands here, and its publisher. Its details add the
-pictures one at a time, the description, the source (the marketplace's repository and commit, or the site), the
-version, what its page may use and which sites it may reach, and its SKILL.md in full (`types.preview`, read when they
-open). **Install** and **Update** go through the confirmation Settings → Types uses (an update's says what changes:
-capabilities, sites, its base, SKILL.md's changed lines); **Use this id** installs one whose id is taken here under
-another; **New from this** calls the store's `begin`. Under the cards: the marketplaces with **Refresh** and
+says so in its tab, with Retry, and the others show. A card (`gallery/TemplateCard.tsx`) shows its first picture,
+its name (an **Official** mark only for the official marketplace's) and summary in the page's language (else its own),
+the built-in type a template is based on (or **Own page**), where a third party's comes from, and **Installed** or
+**Update available**; the card opens its details and **Use** beside it calls the store's `startTemplate`. The details
+(`gallery/GalleryDetail.tsx`) add the pictures (large, with a strip of them), a line with the source, version, license
+and base, the description, the start form's fields (**You'll be asked**), whether it reaches any site and the
+capabilities it uses, and its SKILL.md behind **Show them** (`types.preview`, read when they open). **Use this
+template** is the card's Use; **Install only** installs an official one at once (`types.preview {entry}` then
+`types.install {sha256}`) and shows a third party's confirmation first; **Update** goes through the confirmation
+Settings → Types uses (it says what changes: capabilities, sites, its base, SKILL.md's changed lines); **Use this id**
+installs one whose id is taken here under another. Under the cards: the marketplaces with **Refresh** and
 **Remove** (the types installed from one stay), **Add marketplace…** (`owner/repo`, an address or a folder; its notes
 and errors shown) and **Make your own template** (New type, on a built-in type). The connected sites' types are tabs
 here, and Settings → Types links to Templates instead of listing them.
+
+**Use** (`startTemplate(card)`, `templateFlow` in `gallery/logic.ts`): one on this computer calls `begin`; an official
+entry not installed sets `templateUse` to the install-and-start dialog (`gallery/TemplateUse.tsx`), its form drawn
+from the listing (`entryTile`, `StartFields`), which installs and then calls `startInstalled(id, filled)`: the
+library is read again until it lists the type, and the artifact is made with what was filled in when the installed
+type asks the same (`sameStartForm`), else its own form opens with what still applies (`carryStartForm`,
+`startFill`). A third party's not installed sets `templateUse` to the confirmation (`TemplateConfirm`: everything
+from `types.preview`, `confirmFacts`), whose Install and use installs and then calls `startInstalled(id)`; a clash
+opens its details. `templatesChanged()` counts the installs these dialogs make, so the cards read how they stand again.
+
+With the gallery, the home page shows **Start from an official template** under the new tiles
+(`gallery/HomeTemplates.tsx`): it reads `marketplaces`, then the official one's `marketplaces.entries` (no
+`refresh`; the daemon reads it from GitHub the first time), and draws one row of its cards (`officialCards`,
+`rowColumns`) with **Browse all templates →**; it is left out when the official marketplace is not there, its read
+failed or it lists nothing, and while it shows the new tiles have no Browse templates… tile.
 
 Everything a publisher wrote is drawn as text, cut to a length, never as HTML. Pictures come only through the daemon:
 `SettingsApi.imageUrl(route)`, when the host gives it, makes a `marketplaces.image?…` route an `<img>` address (the

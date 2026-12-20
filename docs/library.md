@@ -46,6 +46,12 @@ artifact at once, with your files in its `sources/` folder, and what you filled 
 agent that builds it: hand it to an agent from the artifact's page, or copy the prompt there. See
 [Start one from the home page](custom-types.md#start-one-from-the-home-page).
 
+Under the **New** tiles, **Start from an official template** shows a row of the official marketplace's templates, with
+**Browse all templates →**. **Use** on one that is not installed yet opens a single dialog that says what installs
+first and asks its form; **Install and start** installs it and makes the artifact. A template from another marketplace
+or a connected site shows first what it would install, read from its files, before you install it. The row shows only
+while the official marketplace can be read; see [Templates on the home page](custom-types.md#templates-on-the-home-page).
+
 An artifact's card says, in **More actions**, which template it was made with. A page made with someone else's
 template runs restricted until you lift it there (**Lift restriction…**, which asks first). **Save as template…** keeps
 an artifact of a built-in type as a template of your own ([Make one](custom-types.md#make-one)).

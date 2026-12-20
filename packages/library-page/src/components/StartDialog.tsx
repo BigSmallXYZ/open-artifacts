@@ -4,24 +4,28 @@
  * (`create(typeId, start)`, {@link StartRequest}); the daemon writes the first request to the agent from the values.
  *
  * A tile or a gallery card whose type needs one (`needsStartForm`, start-form.ts) opens this through the store's
- * `begin` instead of making the artifact at once.
+ * `begin` instead of making the artifact at once. Its controls ({@link StartFields}, {@link useStartForm}) are also the
+ * form of an official template's install-and-start dialog (gallery/TemplateUse.tsx), drawn from the marketplace's
+ * listing before the template is installed.
  *
  * Every word the type's publisher wrote (names, labels, placeholders, help, choices) is shown as text, cut to its limit
  * (start-form.ts): React puts it in as text, never as HTML. A `source` input is one box: type or paste text or an
  * address, or drop files on it (or pick them); a `files` input takes files only. The files become part of the artifact.
  */
-import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type Dispatch, type DragEvent, type ReactNode, type SetStateAction } from 'react';
 import { START_FILE_LIMITS, TEMPLATE_LIMITS } from '@openartifactsai/protocol';
 import type { StartRequest } from '../store.ts';
 import type { TypeTile } from '../library/routes.ts';
 import { usePageEnv } from '../env.tsx';
 import { isKey, type Translate } from '../i18n.ts';
 import { Icon, ICON, TypeIcon, typeStyle } from '../look.tsx';
-import { fileSizeText, initialStartForm, startFormProblems, startFormView, startRequestOf, type StartField, type StartFormState } from '../start-form.ts';
+import { fileSizeText, initialStartForm, startFormProblems, startFormView, startRequestOf, type StartField, type StartFormState, type StartFormView, type StartProblem } from '../start-form.ts';
 import { Dialog } from './Dialog.tsx';
 
 export interface StartDialogProps {
   tile: TypeTile;
+  /** What the form opens with (something filled in already); the form's own defaults without it. */
+  initial?: StartFormState | null;
   /** Makes the artifact with what was filled in (the store's `create(tile.id, start)`). */
   onStart: (start: StartRequest) => void;
   onClose: () => void;
@@ -32,41 +36,112 @@ const typeName = (t: Translate, id: string): string => {
   return isKey(key) ? t(key) : id;
 };
 
-/** The form itself. */
-export function StartDialog({ tile, onStart, onClose }: StartDialogProps) {
-  const { t } = usePageEnv();
-  const lang = t('time.locale');
-  const view = useMemo(() => startFormView(tile, lang), [tile, lang]);
-  const [state, setState] = useState<StartFormState>(() => initialStartForm(view));
+/** A start form's state: what is filled in, what keeps it from being sent, and whether the person has tried to send it. */
+export interface StartFormHandle {
+  view: StartFormView;
+  state: StartFormState;
+  setState: Dispatch<SetStateAction<StartFormState>>;
+  problems: Record<string, StartProblem>;
+  tried: boolean;
+  /**
+   * The person sends it: the problems show from now on, and when there are some the keyboard goes to the first field
+   * that keeps it back (in `root`). Answers whether it may be sent.
+   */
+  send(root: HTMLElement | null): boolean;
+}
+
+/** The state of `view`'s form, opened with `initial` when given (else the form's own defaults). */
+export function useStartForm(view: StartFormView, initial?: StartFormState | null): StartFormHandle {
+  const [state, setState] = useState<StartFormState>(() => initial ?? initialStartForm(view));
   // Problems show once the person has tried to start: not while they are still filling the form in.
   const [tried, setTried] = useState(false);
   const problems = startFormProblems(view, state);
-  const blocked = Object.keys(problems).length > 0;
-  const form = useRef<HTMLFormElement>(null);
+  return {
+    view,
+    state,
+    setState,
+    problems,
+    tried,
+    send(root) {
+      setTried(true);
+      const first = view.fields.find((field) => problems[field.id]);
+      if (!first) return true;
+      root?.querySelector<HTMLElement>(`[data-input="${first.id}"]`)?.focus();
+      return false;
+    },
+  };
+}
 
+/** The form's controls: its start prompts, its base (several), and each of its inputs. */
+export function StartFields({ form, t }: { form: StartFormHandle; t: Translate }) {
+  const { view, state, setState, problems, tried } = form;
   const setValue = (id: string, value: string | boolean) => setState((s) => ({ ...s, values: { ...s.values, [id]: value } }));
   const addFiles = (id: string, list: FileList | readonly File[] | null) => {
     const added = [...(list ?? [])];
     if (added.length) setState((s) => ({ ...s, files: { ...s.files, [id]: [...(s.files[id] ?? []), ...added] } }));
   };
   const dropFile = (id: string, index: number) => setState((s) => ({ ...s, files: { ...s.files, [id]: (s.files[id] ?? []).filter((_, i) => i !== index) } }));
+  return (
+    <>
+      {view.prompts.length > 1 && (
+        <fieldset className="oa-start-choice" data-testid="start-prompts">
+          <legend className="oa-field-label">{t('start.prompt')}</legend>
+          {view.prompts.map((p) => (
+            <label key={p.id} className="oa-start-radio">
+              <input type="radio" name="oa-start-prompt" value={p.id} checked={state.prompt === p.id} onChange={() => setState((s) => ({ ...s, prompt: p.id }))} />
+              <span>{p.name}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {view.bases.length > 1 && (
+        <>
+          <label className="oa-field-label" htmlFor="oa-start-base">
+            {t('start.base')}
+          </label>
+          <select id="oa-start-base" className="oa-start-select" data-testid="start-base" value={state.base ?? ''} onChange={(event) => setState((s) => ({ ...s, base: event.target.value }))}>
+            {view.bases.map((base) => (
+              <option key={base} value={base}>
+                {typeName(t, base)}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {view.fields.map((field) => (
+        <Field
+          key={field.id}
+          field={field}
+          t={t}
+          value={state.values[field.id]}
+          files={state.files[field.id] ?? []}
+          problem={tried ? problems[field.id] : undefined}
+          onValue={(value) => setValue(field.id, value)}
+          onFiles={(list) => addFiles(field.id, list)}
+          onDropFile={(index) => dropFile(field.id, index)}
+        />
+      ))}
+    </>
+  );
+}
+
+/** The form itself. */
+export function StartDialog({ tile, initial, onStart, onClose }: StartDialogProps) {
+  const { t } = usePageEnv();
+  const lang = t('time.locale');
+  const view = useMemo(() => startFormView(tile, lang), [tile, lang]);
+  const form = useStartForm(view, initial);
+  const root = useRef<HTMLFormElement>(null);
 
   return (
     <Dialog label={t('start.title', { name: view.name })} onClose={onClose} wide testId="start-dialog">
       <form
-        ref={form}
+        ref={root}
         className="oa-start"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          setTried(true);
-          if (blocked) {
-            // The keyboard goes to the first field that keeps it from being sent.
-            const first = view.fields.find((field) => problems[field.id]);
-            form.current?.querySelector<HTMLElement>(`[data-input="${first?.id}"]`)?.focus();
-            return;
-          }
-          onStart(startRequestOf(view, state));
+          if (form.send(root.current)) onStart(startRequestOf(view, form.state));
         }}
       >
         <div className="oa-dialog-head">
@@ -77,44 +152,7 @@ export function StartDialog({ tile, onStart, onClose }: StartDialogProps) {
         </div>
         {view.about && <p className="oa-start-about">{view.about}</p>}
         <div className="oa-start-body">
-          {view.prompts.length > 1 && (
-            <fieldset className="oa-start-choice" data-testid="start-prompts">
-              <legend className="oa-field-label">{t('start.prompt')}</legend>
-              {view.prompts.map((p) => (
-                <label key={p.id} className="oa-start-radio">
-                  <input type="radio" name="oa-start-prompt" value={p.id} checked={state.prompt === p.id} onChange={() => setState((s) => ({ ...s, prompt: p.id }))} />
-                  <span>{p.name}</span>
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {view.bases.length > 1 && (
-            <>
-              <label className="oa-field-label" htmlFor="oa-start-base">
-                {t('start.base')}
-              </label>
-              <select id="oa-start-base" className="oa-start-select" data-testid="start-base" value={state.base ?? ''} onChange={(event) => setState((s) => ({ ...s, base: event.target.value }))}>
-                {view.bases.map((base) => (
-                  <option key={base} value={base}>
-                    {typeName(t, base)}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-          {view.fields.map((field) => (
-            <Field
-              key={field.id}
-              field={field}
-              t={t}
-              value={state.values[field.id]}
-              files={state.files[field.id] ?? []}
-              problem={tried ? problems[field.id] : undefined}
-              onValue={(value) => setValue(field.id, value)}
-              onFiles={(list) => addFiles(field.id, list)}
-              onDropFile={(index) => dropFile(field.id, index)}
-            />
-          ))}
+          <StartFields form={form} t={t} />
         </div>
         <p className="oa-start-note">{t('start.note')}</p>
         <div className="oa-dialog-actions">

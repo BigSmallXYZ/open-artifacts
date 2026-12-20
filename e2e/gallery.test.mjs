@@ -9,12 +9,15 @@
 //
 // The Templates tab (between Artifacts and Settings) opens `#templates`: the team's cards show at once while `broken`
 // says why it could not be read in its own tab, with Retry (which reads it once the folder is there). Search and the
-// categories narrow the cards; a card's details show its pictures, publisher, source and SKILL.md (read when they
-// open); Install goes through the confirmation and nothing is installed before it; an update (the entry changed, its
-// lock built again, the marketplace refreshed) says what changes (a site added, SKILL.md's new line) before it
-// installs. Add marketplace… reads a folder, says how many entries it has and shows its tab. The new tiles end with the
-// installed template and Browse templates…, which opens Templates. Settings → Types links there. A page in Chinese
-// shows the template's Chinese words. An address naming a card (`#templates/<slug>@<marketplace>`) opens it.
+// categories narrow the cards; a card says what it is based on and which marketplace it comes from (no Official mark:
+// not the official one's), and has Use beside it; its details show its pictures, publisher, source and SKILL.md (read
+// when they open); Install only shows first what a third party's template would install, read from its files, and
+// nothing is installed before it is confirmed; an update (the entry changed, its lock built again, the marketplace
+// refreshed) says what changes (a site added, SKILL.md's new line) before it installs. Add marketplace… reads a
+// folder, says how many entries it has and shows its tab. Without the official marketplace the home page has no row of
+// official templates, and the new tiles end with the installed template and Browse templates…, which opens Templates.
+// Settings → Types links there. A page in Chinese shows the template's Chinese words. An address naming a card
+// (`#templates/<slug>@<marketplace>`) opens it.
 //
 // - `OA_E2E_SHOTS=<folder>`: the cards, a card's details, an update's confirmation and the new tiles go there.
 //
@@ -204,23 +207,25 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
     const page = await ctx.browser.load(`${ctx.daemon.origin}/`, { ready: "!!document.querySelector('.oa-tile[data-type]')", ignore: IGNORE });
     try {
       assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.oa-tabs .oa-tab')].map(t => t.textContent)"), ['Artifacts', 'Templates', 'Settings']);
-      // The new tiles end with Browse templates… (nothing installed yet).
+      // The new tiles end with Browse templates… (nothing installed yet), and no row of official templates (no official marketplace here).
       assert.equal(await page.evaluate("document.querySelector('.oa-tiles li:last-child [data-testid=tile-browse]')?.textContent"), 'Browse templates…');
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=home-templates]')"), false);
       await clickOn(page, '[data-testid=tab-gallery]');
       assert.ok(await page.waitFor(GALLERY, 10000), 'Templates did not open');
       assert.equal(await address(page), '/#templates');
       assert.ok(await page.waitFor(`!!document.querySelector('${card('memo-deck@team')}') && !!document.querySelector('${card('poll@team')}')`, 20000), `no team cards: ${await page.evaluate('document.body.innerText.slice(0, 800)')}`);
-      // A card: its name, its marketplace, its line, the type it opens in, its publisher and how it stands.
+      // A card: its name, its line, the type it is based on, its marketplace, and Use beside it (not inside it).
       const deck = card('memo-deck@team');
       assert.equal(await text(page, `${deck} .oa-gcard-name`), 'Memo deck');
-      assert.equal(await text(page, `${deck} .oa-gcard-key`), 'memo-deck@team');
       assert.equal(await text(page, `${deck} .oa-gcard-line`), 'Five slides from a memo, in the team style.');
-      assert.match(await text(page, deck), /Opens in Slides/);
-      assert.equal(await text(page, `${deck} .oa-gcard-by`), 'By Team Kits');
+      assert.equal(await text(page, `${deck} [data-testid=template-card-base]`), 'Based on Slides');
+      assert.equal(await text(page, `${deck} [data-testid=template-card-from]`), 'Team kits');
       assert.equal(await page.evaluate(`document.querySelector('${deck}').dataset.standing`), 'new');
-      assert.equal(await text(page, `${deck} [data-testid=gallery-card-standing]`), 'Not installed');
-      assert.match(await text(page, card('poll@team')), /Own page/);
-      assert.equal(await page.evaluate(`document.querySelector('${deck} .oa-gcard-from .oa-set-tag')`), null, 'no Official mark on a marketplace that is not the official one');
+      assert.equal(await page.evaluate(`!!document.querySelector('${deck} [data-testid=gallery-card-standing]')`), false, 'nothing said while not installed');
+      assert.equal(await page.evaluate(`document.querySelector('${deck} [data-testid=template-use]')?.closest('.oa-gcard-open')`), null, 'Use is a button of its own');
+      assert.equal(await page.evaluate(`document.querySelector('${deck} [data-testid=template-use]').getAttribute('aria-label')`), 'Use Memo deck');
+      assert.equal(await text(page, `${card('poll@team')} [data-testid=template-card-base]`), 'Own page');
+      assert.equal(await page.evaluate(`document.querySelector('${deck} [data-testid=template-official]')`), null, 'no Official mark on a marketplace that is not the official one');
       // Its first picture comes through the daemon, never from the marketplace's own address.
       assert.ok(await page.waitFor(`document.querySelector('${deck} img')?.naturalWidth > 0`, 10000), 'the picture did not load');
       assert.equal(await page.evaluate(`document.querySelector('${deck} img').getAttribute('src')`), '/api/open-artifacts.marketplaces.image?name=team&slug=memo-deck&path=preview%2F1.png');
@@ -266,7 +271,7 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
     }
   });
 
-  it("a card's details: pictures, publisher, source, SKILL.md; Install goes through the confirmation", T, async () => {
+  it("a card's details: pictures, publisher, source, SKILL.md; Install only shows what it would install first", T, async () => {
     const page = await ctx.browser.load(`${ctx.daemon.origin}/#templates`, { ready: `!!document.querySelector('${card('memo-deck@team')}')`, ignore: IGNORE });
     try {
       await clickOn(page, card('memo-deck@team'));
@@ -275,26 +280,31 @@ describe("the daemon's home page: Templates", { skip: skip() }, () => {
       assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-skill]')", 20000), `no SKILL.md: ${await text(page, '[data-testid=gallery-detail]')}`);
       assert.equal(await text(page, '[data-testid=gallery-skill]'), fs.readFileSync(path.join(ctx.team, 'types', 'memo-deck', 'SKILL.md'), 'utf8'));
       assert.equal(await text(page, '[data-testid=gallery-detail-publisher]'), 'Team Kits');
-      assert.match(await text(page, '[data-testid=gallery-detail-source]'), /^memo-deck@team \(.*team-market\), at [0-9a-f]{12}$/);
+      assert.equal(await text(page, '[data-testid=gallery-detail-source]'), 'Team kits');
+      assert.match(await page.evaluate("document.querySelector('[data-testid=gallery-detail-source]').title"), /^memo-deck@team \(.*team-market\), at [0-9a-f]{12}$/);
       assert.equal(await text(page, '[data-testid=gallery-detail-version]'), '1.0.0');
+      assert.equal(await text(page, '[data-testid=gallery-detail-base]'), 'Based on Slides');
+      assert.match(await text(page, '[data-testid=template-detail-files]'), /^Not on this computer yet\. Before it installs, you’ll see what it brings/);
       // Two pictures, one at a time.
       assert.equal(await page.evaluate("document.querySelector('[data-testid=gallery-pictures]').dataset.at"), '0');
       await clickOn(page, '[data-testid=gallery-picture-next]');
       assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-pictures]').dataset.at === '1'", 5000));
       assert.ok(await page.waitFor("document.querySelector('.oa-gshow-img')?.naturalWidth > 0", 10000), 'the second picture did not load');
       await shots(page, 'templates-details.png');
-      // Install: the confirmation, and nothing installed before it.
+      // Install only: what it would install (a third party's), and nothing installed before it is confirmed.
       await clickOn(page, '[data-testid=gallery-install]');
-      assert.ok(await page.waitFor("!!document.querySelector('[data-step=confirm] [data-testid=type-preview-skill]')", 20000), `no confirmation: ${await text(page, '[data-testid=gallery-detail]')}`);
-      assert.match(await text(page, '[data-testid=type-preview-template]'), /slides/i);
+      assert.ok(await page.waitFor("!!document.querySelector('[data-step=confirm] [data-testid=template-confirm-skill]')", 20000), `no confirmation: ${await text(page, '[data-testid=gallery-detail]')}`);
+      assert.equal(await text(page, '[data-testid=template-confirm-makes]'), 'a slide deck (on the built-in Slides type)');
+      assert.equal(await text(page, '[data-testid=template-confirm-verified]'), 'They match the checksum its marketplace lists');
       assert.equal(installedVersion('memo-deck'), null, 'nothing is installed before the confirm');
-      await clickOn(page, '[data-testid=type-install-confirm]');
+      await clickOn(page, '[data-testid=template-confirm-install]');
       assert.ok(await page.waitFor(`document.querySelector('${card('memo-deck@team')}')?.dataset.standing === 'installed'`, 20000), 'the card did not turn to installed');
       assert.equal(installedVersion('memo-deck'), '1.0.0');
       assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-detail-standing]')?.textContent === 'Installed'", 10000));
       assert.equal(await page.evaluate("!!document.querySelector('[data-testid=gallery-install]')"), false, 'no Install on an installed one');
-      // New from this, once the library lists its tile.
-      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-start]')", 20000), 'no New from this');
+      // Use this template, once the library lists its tile.
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-start]')?.textContent === 'Use this template'", 20000), 'no Use this template');
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=template-detail-files]')"), false, 'no install note once installed');
       await clickOn(page, '[data-testid=gallery-detail-close]');
       assert.ok(await page.waitFor("!document.querySelector('[data-testid=gallery-detail]')", 5000));
       assert.equal(await address(page), '/#templates');

@@ -1,0 +1,328 @@
+// End-to-end test of a template's Use on the daemon's home page, in Chrome: a real daemon (in this process, from
+// source, in a temporary home) with two marketplaces, and nothing asked of the network.
+//
+// - `open-artifacts`, the official marketplace, on a stand-in for GitHub (lib/fake-github.mjs) at the official
+//   repository: two templates on Docs, one with a start form (the talk brief of e2e/fixtures/template-start, a picture
+//   added, no site to reach) and one without.
+// - `team`, a folder marketplace with its lock: a template on Slides with a start form, reaching one site.
+//
+// The home page shows "Start from an official template" under the new tiles, with the official templates' cards
+// (Official, Based on Docs) and Browse all templates → in place of the Browse templates… tile. A template's details
+// say what its start form will ask and, not installed yet, how big it is. Use on the official one opens one dialog:
+// what installs first, then its form as the marketplace lists it; Install and start installs it and makes the artifact
+// with what was filled in. Use on the team's shows first what it would install, read from its files (where it comes
+// from, the site it reaches, its files and their size, that they match the marketplace's checksum, its SKILL.md);
+// nothing is installed before Install and use, which then opens its start form.
+//
+// - `OA_E2E_SHOTS=<folder>`: the home page's row, the details, the install-and-start dialog and the confirmation go there.
+//
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { after, before, describe, it } from 'node:test';
+import { findChrome, launch, screenshots } from './lib/browser.mjs';
+import { fakeGitHub } from './lib/fake-github.mjs';
+import { until } from './lib/http.mjs';
+import { browserOff, removeTmp, repoRoot, tmpDir } from './lib/target.mjs';
+
+const T = { timeout: 120000 };
+const BIN = path.join(repoRoot, 'packages', 'daemon', 'src', 'bin', 'open-artifacts.ts');
+const FIXTURE = path.join(repoRoot, 'e2e', 'fixtures', 'template-start', 'talk-brief');
+const OFFICIAL_REPO = 'openartifactsai/open-artifacts-templates';
+/** A 2×2 PNG: the official template's picture. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR42mP8z8DAwMDAxMDAwMDAAAAOGAEFbB8mXgAAAABJRU5ErkJggg==', 'base64');
+const IGNORE = [/favicon\.ico/];
+const shots = screenshots();
+const card = (key) => `[data-gallery-card=${JSON.stringify(key)}]`;
+const HOME = "!!document.querySelector('[data-testid=home-templates] [data-testid=template-card]')";
+/** Sets a `<select>` (an expression) to `value`, as the person picking it does. */
+const pickIn = (select, value) =>
+  `(() => { const el = ${select}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('change', { bubbles: true })); })()`;
+
+function skip() {
+  if (browserOff || !findChrome()) return 'no browser (E2E_BROWSER=0 or no Chrome)';
+  if (!fs.existsSync(path.join(repoRoot, 'dist', 'daemon', 'home', 'library', 'index.html'))) return 'the home page is not built (npm run build)';
+  return false;
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+/** A template folder: its manifest (with `manifest`), its SKILL.md and its pictures. */
+function writeTemplate(dir, manifest, skill) {
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'artifact-type.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), skill);
+  for (const file of manifest.gallery?.preview ?? []) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), PNG);
+  }
+}
+
+function writeMarketplace(dir, { name, title, entries }) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'marketplace.json'), JSON.stringify({ schema: 1, name, title, description: `${title}, for the test.`, owner: { name: title }, entries: entries.map((e) => ({ source: `./types/${e}` })) }, null, 2));
+}
+
+describe("the daemon's home page: a template's Use", { skip: skip() }, () => {
+  const ctx = {};
+  const cli = async (args) => {
+    try {
+      const { stdout, stderr } = await promisify(execFile)(process.execPath, [BIN, ...args], { cwd: ctx.workspace, env: ctx.env, timeout: 60000 });
+      return { code: 0, stdout, stderr };
+    } catch (e) {
+      return { code: e.code, stdout: String(e.stdout ?? ''), stderr: String(e.stderr ?? '') };
+    }
+  };
+  const build = async (dir) => {
+    const run = await cli(['marketplace', 'build', dir]);
+    assert.equal(run.code, 0, run.stdout + run.stderr);
+  };
+  /** A real click in the middle of the element `selector`, once it has stopped moving. */
+  const clickOn = async (page, selector) => {
+    assert.ok(await page.waitFor(`!!document.querySelector(${JSON.stringify(selector)})`, 15000), `nothing matches ${selector}`);
+    const at = await page.evaluate(`(async () => {
+      const e = document.querySelector(${JSON.stringify(selector)});
+      e.scrollIntoView({ block: 'center' });
+      const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      let last = null;
+      for (let i = 0; i < 20; i++) {
+        await frame();
+        const r = e.getBoundingClientRect();
+        const now = [r.x + r.width / 2, r.y + r.height / 2];
+        if (last && last[0] === now[0] && last[1] === now[1]) return now;
+        last = now;
+      }
+      return last;
+    })()`);
+    await page.click(...at);
+  };
+  const text = (page, selector) => page.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`);
+  const texts = (page, selector) => page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(e => e.textContent)`);
+  const installedVersion = (id) => {
+    const file = path.join(ctx.installed, id, 'artifact-type.json');
+    return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).version : null;
+  };
+
+  before(async () => {
+    const tmp = tmpDir('template-use');
+    Object.assign(ctx, {
+      home: path.join(tmp, 'home'),
+      workspace: path.join(tmp, 'workspace'),
+      installed: path.join(tmp, 'installed-types'),
+      official: path.join(tmp, 'official-repo'),
+      team: path.join(tmp, 'team-market'),
+    });
+    for (const dir of [ctx.home, ctx.workspace]) fs.mkdirSync(dir, { recursive: true });
+    // The official marketplace: the talk brief on Docs (its start form, a picture, no site), and a template with no form.
+    const brief = JSON.parse(fs.readFileSync(path.join(FIXTURE, 'artifact-type.json'), 'utf8'));
+    delete brief.openArtifacts;
+    writeTemplate(
+      path.join(ctx.official, 'types', 'talk-brief'),
+      { ...brief, base: 'docs', license: 'MIT', author: { name: 'Open Artifacts' }, gallery: { category: 'writing', preview: ['preview/1.png'] } },
+      fs.readFileSync(path.join(FIXTURE, 'SKILL.md'), 'utf8'),
+    );
+    writeTemplate(
+      path.join(ctx.official, 'types', 'one-pager'),
+      { slug: 'one-pager', uid: randomUUID(), name: 'One-pager', title: 'One-pager', description: 'A one-page summary.', summary: 'One page, said plainly.', version: '1.0.0', skill: 'SKILL.md', base: 'docs', intents: ['one-pager'], when: 'The person asks for a one-pager.', engines: { openArtifacts: '>=1' } },
+      '---\nname: one-pager\ndescription: >-\n  A one-page summary.\n---\n\n# One-pager\n\nA template on docs.\n',
+    );
+    writeMarketplace(ctx.official, { name: 'open-artifacts', title: 'Open Artifacts', entries: ['talk-brief', 'one-pager'] });
+    // A third party's: a memo on Slides with a start form, reaching one site.
+    ctx.memoSkill = '---\nname: memo\ndescription: >-\n  A memo, as five slides.\n---\n\n# Memo\n\nA template on slides: five slides from a memo.\n';
+    writeTemplate(
+      path.join(ctx.team, 'types', 'memo'),
+      {
+        slug: 'memo',
+        uid: randomUUID(),
+        name: 'Memo',
+        title: 'Memo',
+        description: 'A memo, as five slides.',
+        summary: 'Five slides from a memo.',
+        version: '2.1.0',
+        skill: 'SKILL.md',
+        base: 'slides',
+        intents: ['memo'],
+        when: 'The person asks for a memo deck.',
+        engines: { openArtifacts: '>=1' },
+        openArtifacts: { network: ['https://api.example.com'] },
+        inputs: [{ id: 'topic', label: 'Topic', type: 'text', required: true }],
+      },
+      ctx.memoSkill,
+    );
+    writeMarketplace(ctx.team, { name: 'team', title: 'Team shelf', entries: ['memo'] });
+    fs.writeFileSync(
+      path.join(ctx.home, 'settings.json'),
+      JSON.stringify({
+        homeWorkspace: path.join(tmp, 'home-workspace'),
+        marketplaces: { 'open-artifacts': { source: { source: 'github', repo: OFFICIAL_REPO, ref: 'main' } }, team: { source: { source: 'directory', path: ctx.team } } },
+      }),
+    );
+    for (const name of ['OPEN_ARTIFACTS_EXTRA_TYPES', 'OPEN_ARTIFACTS_SHELL_DIR', 'OPEN_ARTIFACTS_HOME_DIR', 'OPEN_ARTIFACTS_REMOTE', 'OPEN_ARTIFACTS_REMOTE_TOKEN', 'OPEN_ARTIFACTS_HARNESS', 'OPEN_ARTIFACTS_SESSION', 'OPEN_ARTIFACTS_TRUST_PROJECTS', 'CLAUDECODE']) delete process.env[name];
+    ctx.github = fakeGitHub();
+    const github = await ctx.github.listen();
+    const port = await freePort();
+    Object.assign(process.env, {
+      OPEN_ARTIFACTS_HOME: ctx.home,
+      OPEN_ARTIFACTS_USER_TYPES: path.join(tmp, 'types'),
+      OPEN_ARTIFACTS_INSTALLED_TYPES: ctx.installed,
+      OPEN_ARTIFACTS_TYPE_SERVER_HOME: path.join(tmp, 'servers'),
+      OPEN_ARTIFACTS_PORT: String(port),
+      OPEN_ARTIFACTS_OFFICIAL_SITE_URL: `http://127.0.0.1:${await freePort()}`,
+      OPEN_ARTIFACTS_GITHUB_API: `${github}/api`,
+      OPEN_ARTIFACTS_GITHUB_RAW: `${github}/raw`,
+    });
+    ctx.env = { ...process.env };
+    for (const name of ['NODE_TEST_CONTEXT', 'NODE_OPTIONS']) delete ctx.env[name];
+    await build(ctx.official);
+    await build(ctx.team);
+    ctx.github.push(OFFICIAL_REPO, ctx.official);
+    const { startDaemon } = await import('../packages/daemon/src/daemon.ts');
+    ctx.daemon = await startDaemon({ port, idleMs: 0, quiet: true, browse: null, harnessCli: async () => [] });
+    ctx.browser = await launch({ width: 1280, height: 900 });
+  });
+
+  after(async () => {
+    await ctx.browser?.close();
+    await ctx.daemon?.close();
+    await ctx.github?.close();
+    removeTmp();
+  });
+
+  it('the home page shows the official templates under the new tiles, in place of Browse templates…', T, async () => {
+    const page = await ctx.browser.load(`${ctx.daemon.origin}/`, { ready: HOME, ignore: IGNORE, timeout: 40000 });
+    try {
+      assert.equal(await text(page, '#oa-home-templates-title'), 'Start from an official template');
+      assert.deepEqual(await texts(page, '[data-testid=home-templates] .oa-gcard-name'), ['Talk brief', 'One-pager']);
+      const brief = `[data-testid=home-templates] ${card('talk-brief@open-artifacts')}`;
+      assert.equal(await text(page, `${brief} [data-testid=template-official]`), 'Official');
+      assert.equal(await text(page, `${brief} [data-testid=template-card-base]`), 'Based on Docs');
+      assert.equal(await page.evaluate(`!!document.querySelector('${brief} [data-testid=template-card-from]')`), false, 'no source for the official marketplace’s');
+      assert.equal(await page.evaluate(`!!document.querySelector('${brief} [data-testid=gallery-card-standing]')`), false, 'nothing said while not installed');
+      assert.equal(await page.evaluate(`document.querySelector('${brief} [data-testid=template-use]').getAttribute('aria-label')`), 'Use Talk brief');
+      assert.ok(await page.waitFor(`document.querySelector('${brief} img')?.naturalWidth > 0`, 10000), 'its picture did not load');
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=tile-browse]')"), false, 'Browse all templates → stands for the tile');
+      assert.ok(ctx.github.requests.some((r) => r.path.startsWith(`/api/repos/${OFFICIAL_REPO}/`)), 'the official marketplace was read from (the stand-in for) GitHub');
+      await shots(page, 'template-use-home.png');
+      await clickOn(page, '[data-testid=home-templates-all]');
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery]')", 10000), 'Templates did not open');
+      assert.equal(await page.evaluate('location.hash'), '#templates');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('the details say what the start form asks, and how big it is while not installed', T, async () => {
+    const page = await ctx.browser.load(`${ctx.daemon.origin}/#templates/talk-brief%40open-artifacts`, { ready: "!!document.querySelector('[data-testid=gallery-detail] [data-step=info]')", ignore: IGNORE, timeout: 40000 });
+    try {
+      assert.deepEqual(await texts(page, '[data-testid=template-detail-inputs] li'), ['What the talk is about (required)', 'Time slot', 'Audience', 'More files']);
+      assert.equal(await text(page, '[data-testid=gallery-detail] [data-testid=template-official]'), 'Official');
+      assert.equal(await text(page, '[data-testid=gallery-detail-network]'), 'No network access, no extra capabilities');
+      assert.match(await text(page, '.oa-gdetail-meta'), /^Open Artifacts.*1\.0\.0.*MIT.*Based on Docs$/);
+      assert.match(await text(page, '[data-testid=template-detail-files]'), /^Not on this computer yet\. It installs when you press Install and start in its start form \([1-9]\d* files, [\d.]+ (KB|MB)\)\.$/);
+      assert.equal(await text(page, '[data-testid=gallery-start]'), 'Use this template');
+      assert.equal(await text(page, '[data-testid=gallery-install]'), 'Install only');
+      // Its SKILL.md, read when the details opened, behind Show them.
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=gallery-skill-toggle]')", 20000), 'its SKILL.md was not read');
+      assert.equal(await page.evaluate("document.querySelector('[data-testid=gallery-skill]').hidden"), true);
+      await clickOn(page, '[data-testid=gallery-skill-toggle]');
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=gallery-skill]').hidden === false", 5000));
+      assert.equal(await text(page, '[data-testid=gallery-skill]'), fs.readFileSync(path.join(FIXTURE, 'SKILL.md'), 'utf8'));
+      await shots(page, 'template-use-details.png');
+      assert.equal(installedVersion('talk-brief'), null, 'opening the details installs nothing');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('Use on an official template not installed: one dialog installs it and makes the artifact with what was filled in', T, async () => {
+    const page = await ctx.browser.load(`${ctx.daemon.origin}/`, { ready: HOME, ignore: IGNORE, timeout: 40000 });
+    try {
+      const before = ctx.daemon.store.list().length;
+      await clickOn(page, `[data-testid=home-templates] ${card('talk-brief@open-artifacts')} [data-testid=template-use]`);
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=template-start-install] form')", 10000), 'the dialog did not open');
+      assert.equal(await text(page, '[data-testid=template-start-install] h2'), 'Start with Talk brief');
+      assert.equal(await text(page, '.oa-gstart-line'), 'Official · Based on Docs · Makes a doc');
+      assert.match(await text(page, '[data-testid=template-start-banner]'), /^Starting installs Talk brief 1\.0\.0 first, from the official marketplace: no network access, no extra capabilities\. See details$/);
+      assert.deepEqual(await texts(page, '[data-testid=template-start-install] .oa-start-field .oa-field-label'), ['What the talk is about (required)', 'Time slot', 'Audience', 'More files']);
+      // Nothing filled in: it says so, and nothing is installed.
+      await clickOn(page, '[data-testid=template-start-submit]');
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=template-start-install] [data-field=material] .oa-field-error')", 5000), 'the empty required field is not said');
+      assert.equal(installedVersion('talk-brief'), null);
+      await clickOn(page, '[data-testid=template-start-install] [data-testid=start-prompts] input[value=outline]');
+      await page.evaluate(pickIn("document.querySelector('[data-testid=template-start-install] [data-input=length]')", '45'));
+      await clickOn(page, '[data-testid=template-start-install] textarea[data-input=material]');
+      await page.type('Moving our builds to a shared cache');
+      await clickOn(page, '[data-testid=template-start-install] input[data-input=audience]');
+      await page.type('platform engineers');
+      await shots(page, 'template-use-start.png');
+      assert.deepEqual(page.problems, []);
+      await clickOn(page, '[data-testid=template-start-submit]');
+      assert.ok(await page.waitFor("location.pathname.startsWith('/a/')", 30000), `not on the artifact's page: ${await page.evaluate("location.href + ' ' + (document.querySelector('[role=alert]')?.textContent ?? '')")}`);
+      assert.equal(installedVersion('talk-brief'), '1.0.0');
+      const id = await page.evaluate("location.pathname.split('/')[2]");
+      assert.equal(ctx.daemon.store.list().length, before + 1);
+      const record = ctx.daemon.store.require(id);
+      assert.equal(record.type, 'docs');
+      assert.equal(record.template.slug, 'talk-brief');
+      assert.ok(await until(() => ctx.daemon.inbox.peek('unowned').some((m) => m.artifactId === id), 10000), 'no first request waiting');
+      const request = ctx.daemon.inbox.peek('unowned').find((m) => m.artifactId === id).source.requests[0].text;
+      assert.match(request, /Write the outline of a 45-minute talk on Moving our builds to a shared cache, for platform engineers\./);
+      assert.match(request, /\n- Time slot \(length\): 45\n/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("Use on a third party's template not installed: what it would install first, then its start form", T, async () => {
+    const page = await ctx.browser.load(`${ctx.daemon.origin}/`, { ready: HOME, ignore: IGNORE, timeout: 40000 });
+    try {
+      // The official one installed by the last case says so on its card.
+      assert.ok(await page.waitFor(`document.querySelector('[data-testid=home-templates] ${card('talk-brief@open-artifacts')} [data-testid=gallery-card-standing]')?.textContent === 'Installed'`, 10000), 'the card does not say Installed');
+      await clickOn(page, '[data-testid=home-templates-all]');
+      assert.ok(await page.waitFor(`!!document.querySelector('${card('memo@team')}')`, 20000), 'no card for the team’s template');
+      assert.equal(await text(page, `${card('memo@team')} [data-testid=template-card-from]`), 'Team shelf');
+      assert.equal(await page.evaluate(`!!document.querySelector('${card('memo@team')} [data-testid=template-official]')`), false);
+      await clickOn(page, `${card('memo@team')} [data-testid=template-use]`);
+      assert.ok(await page.waitFor("document.querySelector('[data-testid=template-confirm]')?.dataset.state === 'ready'", 20000), `its files were not read: ${await text(page, '[data-testid=template-confirm-dialog]')}`);
+      assert.equal(await text(page, '[data-testid=template-confirm] h2'), 'Install Memo?');
+      assert.match(await text(page, '[data-testid=template-confirm-source]'), /^From the third-party marketplace Team shelf \(.*team-market, at [0-9a-f]{12}\) · 2\.1\.0$/);
+      assert.match(await text(page, '[data-testid=template-confirm-unreviewed]'), /^Open Artifacts hasn’t reviewed this template\./);
+      assert.equal(await text(page, '[data-testid=template-confirm-makes]'), 'a slide deck (on the built-in Slides type)');
+      assert.equal(await text(page, '[data-testid=template-confirm-network]'), 'https://api.example.com');
+      assert.equal(await text(page, '[data-testid=template-confirm-capabilities]'), 'None');
+      assert.match(await text(page, '[data-testid=template-confirm-files]'), /^[1-9]\d* files, [\d.]+ (KB|MB)They match the checksum its marketplace lists$/);
+      assert.equal(await text(page, '[data-testid=template-confirm-verified]'), 'They match the checksum its marketplace lists');
+      assert.equal(await text(page, '[data-testid=template-confirm-skill]'), ctx.memoSkill);
+      assert.equal(installedVersion('memo'), null, 'nothing is installed before it is confirmed');
+      await shots(page, 'template-use-confirm.png');
+      await clickOn(page, '[data-testid=template-confirm-use]');
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=start-dialog] form.oa-start')", 20000), `its start form did not open: ${await page.evaluate("document.querySelector('[role=alert]')?.textContent ?? ''")}`);
+      assert.equal(installedVersion('memo'), '2.1.0');
+      assert.equal(await text(page, '[data-testid=start-dialog] h2'), 'Memo');
+      assert.deepEqual(await texts(page, '[data-testid=start-dialog] .oa-start-field .oa-field-label'), ['Topic (required)']);
+      assert.equal(await page.evaluate("!!document.querySelector('[data-testid=template-confirm-dialog]')"), false, 'the confirmation closed');
+      await page.press('Escape');
+      assert.ok(await page.waitFor("!document.querySelector('[data-testid=start-dialog]')", 5000));
+      assert.ok(await page.waitFor(`document.querySelector('${card('memo@team')}')?.dataset.standing === 'installed'`, 20000), 'the card did not turn to installed');
+      assert.deepEqual(page.problems, []);
+    } finally {
+      await page.close();
+    }
+  });
+});

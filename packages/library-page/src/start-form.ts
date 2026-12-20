@@ -153,6 +153,40 @@ export function startRequestOf(view: StartFormView, state: StartFormState): Star
   };
 }
 
+/**
+ * Whether two forms ask the same (a template's form drawn from its marketplace's listing, and the one its installed
+ * type draws): the same fields (id, kind, required, choices), start prompts (ids) and bases, in the same order.
+ */
+export function sameStartForm(a: StartFormView, b: StartFormView): boolean {
+  const field = (f: StartField) => JSON.stringify([f.id, f.type, f.required === true, f.options ?? []]);
+  const same = (x: readonly string[], y: readonly string[]) => x.length === y.length && x.every((v, i) => v === y[i]);
+  return same(a.fields.map(field), b.fields.map(field)) && same(a.prompts.map((p) => p.id), b.prompts.map((p) => p.id)) && same(a.bases, b.bases);
+}
+
+/**
+ * The form of `to` as it opens with what was filled in on `from`: each value whose input `to` still has and that it
+ * takes (a choice it still offers; a tick for a box), the files of an input that still takes files, the start prompt
+ * and the base when `to` still offers them; anything else as `to` opens.
+ */
+export function carryStartForm(from: StartFormView, state: StartFormState, to: StartFormView): StartFormState {
+  const next = initialStartForm(to);
+  for (const field of to.fields) {
+    const before = from.fields.find((f) => f.id === field.id);
+    if (!before) continue;
+    const value = state.values[field.id];
+    if (field.type === 'boolean') {
+      if (before.type === 'boolean' && typeof value === 'boolean') next.values[field.id] = value;
+    } else if (typeof value === 'string' && before.type !== 'boolean') {
+      if (field.type !== 'select' || (field.options ?? []).includes(value) || (value === '' && !field.required)) next.values[field.id] = value;
+    }
+    const files = state.files[field.id] ?? [];
+    if (files.length && takesFiles(field) && takesFiles(before)) next.files[field.id] = [...files];
+  }
+  if (state.prompt !== null && to.prompts.some((p) => p.id === state.prompt)) next.prompt = state.prompt;
+  if (state.base !== null && to.bases.length > 1 && to.bases.includes(state.base)) next.base = state.base;
+  return next;
+}
+
 /** A size for a file's line: KB under a megabyte, else MB with one decimal. */
 export function fileSizeText(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;

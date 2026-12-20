@@ -35,10 +35,12 @@ import {
   type SiteTypeStanding,
   type TypeScope,
   type TypesSite,
+  type TypePackagePreview,
   type TypesSiteType,
   type TypeView,
 } from '@openartifactsai/protocol';
 import { errorCode, errorReason, type PageArtifact, type TypeTile } from '../library/routes.ts';
+import { startFormView, type StartFormView } from '../start-form.ts';
 
 /** How long each publisher-written field may be on a card or in the details (longer is cut, with an ellipsis). */
 export const GALLERY_TEXT_LIMITS = Object.freeze({ name: 80, summary: 200, description: 1000, tag: 40, tags: 12, author: 120, title: 120, note: 500 });
@@ -613,6 +615,160 @@ export function previewBody(card: Pick<GalleryCard, 'entry' | 'site'>, as?: stri
   if (card.entry) return { entry: card.entry.key, ...named };
   if (card.site) return { url: card.site.page, ...named };
   return null;
+}
+
+// ---- templates: the card, the home page's row, Use ------------------------------------------------------------------
+
+/** What a template card says besides its name and its line ({@link templateCardView}). */
+export interface TemplateCardView {
+  /** An entry of the official marketplace: the only one marked Official. */
+  official: boolean;
+  /** The built-in types it is built on ("Based on …"); null for a type with a page of its own. */
+  base: string[] | null;
+  /**
+   * Where a third party's comes from: its marketplace's title (else its name), or the connected site; null for the
+   * official marketplace's and for a type of this computer's.
+   */
+  from: string | null;
+  /**
+   * How it stands here, when the card says so: installed, an update waiting, its id another type's here, published from
+   * this computer; null when it is not installed (the card says nothing then).
+   */
+  state: 'installed' | 'update' | 'clash' | 'published-here' | null;
+}
+
+/** A card's {@link TemplateCardView}; `marketTitle` names a marketplace by its title (as last read), when it has one. */
+export function templateCardView(card: Pick<GalleryCard, 'source' | 'base' | 'standing' | 'local'>, marketTitle?: (name: string) => string | null | undefined): TemplateCardView {
+  const official = card.source.kind === 'marketplace' && card.source.official;
+  const from =
+    card.source.kind === 'marketplace'
+      ? official
+        ? null
+        : plainText(marketTitle?.(card.source.name), GALLERY_TEXT_LIMITS.title) || card.source.name
+      : card.source.kind === 'site'
+        ? card.source.remote
+        : null;
+  const state =
+    card.standing === 'update' || card.standing === 'clash' || card.standing === 'published-here' ? card.standing : isInstalledCard(card) ? 'installed' : null;
+  return { official, base: card.base, from, state };
+}
+
+/**
+ * What Use does with a card (its button, and the details' "Use this template"):
+ * - `begin`: it is on this computer (installed, with an update waiting or not, or published from here): its start form,
+ *   or the artifact at once (the store's `begin`);
+ * - `install-start`: an entry of the official marketplace not installed yet: one dialog that installs it and starts;
+ * - `confirm`: a third party's (another marketplace's entry, a connected site's type) not installed yet: what it would
+ *   install, read from its files, for the person to confirm first;
+ * - `details`: its id is another type's here: its details, where it installs under another id.
+ */
+export type TemplateFlow = 'begin' | 'install-start' | 'confirm' | 'details';
+
+/** {@link TemplateFlow} of a card. */
+export function templateFlow(card: Pick<GalleryCard, 'standing' | 'local' | 'source' | 'entry' | 'site'>): TemplateFlow {
+  if (card.standing === 'clash') return 'details';
+  if (isInstalledCard(card)) return 'begin';
+  if (card.entry && card.source.kind === 'marketplace' && card.source.official) return 'install-start';
+  if (card.entry || card.site) return 'confirm';
+  return 'details';
+}
+
+/**
+ * The cards of the home page's "Start from an official template": the official marketplace's entries as read, in its
+ * order; null when the section is not shown: no official marketplace here, its read failed, or it lists nothing.
+ */
+export function officialCards(
+  markets: readonly MarketplaceView[] | null,
+  read: { marketplace: MarketplaceView | null; entries: readonly GalleryEntry[] } | null,
+  lang = 'en',
+): GalleryCard[] | null {
+  const official = markets?.find((m) => m.official);
+  if (!official || !read) return null;
+  const view = read.marketplace ?? official;
+  if (view.name !== official.name || !view.official || view.error) return null;
+  const cards = read.entries.filter((e) => e.marketplace === official.name).map((e) => entryCard(e, view, lang));
+  return cards.length ? cards : null;
+}
+
+/**
+ * The form a card starts with: its installed type's (`tile`, the library's, in all its words) when it has one, else
+ * its entry's as its marketplace lists it, else what the card itself has (a site's type lists none).
+ */
+export function cardStartView(card: Pick<GalleryCard, 'id' | 'name' | 'summary' | 'description' | 'base' | 'inputs' | 'templates' | 'entry'>, tile: TypeTile | undefined, lang: string): StartFormView {
+  if (tile) return startFormView(tile, lang);
+  if (card.entry) return startFormView(entryTile(card.entry), lang);
+  return startFormView(
+    { id: card.id, title: card.name, description: card.description ?? '', ...(card.base ? { base: card.base } : {}), inputs: card.inputs, templates: card.templates, ...(card.summary ? { summary: card.summary } : {}) },
+    lang,
+  );
+}
+
+/** What a card's start form asks for, one chip each (the details' "You'll be asked"): its inputs' labels, in its order. */
+export const askedOf = (view: StartFormView): Array<{ id: string; label: string; required: boolean }> =>
+  view.fields.map((field) => ({ id: field.id, label: field.label, required: field.required === true }));
+
+/** How many cards at least `min` px wide, `gap` px apart, one row `width` px wide holds: at least one. */
+export function rowColumns(width: number, min = 240, gap = 20): number {
+  if (!Number.isFinite(width) || width <= 0) return 1;
+  return Math.max(1, Math.floor((width + gap) / (min + gap)));
+}
+
+/** A commit or digest, short: a full commit's first 7 characters, a long digest's first 12. */
+export function shortAt(at: string): string {
+  if (/^[0-9a-f]{40}$/i.test(at)) return at.slice(0, 7);
+  return at.length > 12 ? at.slice(0, 12) : at;
+}
+
+/** What the confirmation before a third party's install says ({@link confirmFacts}): all of it from its files, read now. */
+export interface ConfirmFacts {
+  name: string;
+  version: string;
+  /**
+   * Where it comes from: a marketplace (its title, else its name; its source; the commit it was read at, short), a
+   * connected site (its origin and its publisher there), else the package's address.
+   */
+  from:
+    | { kind: 'marketplace'; title: string; source: string; at: string; official: boolean }
+    | { kind: 'site'; origin: string; publisher: string | null }
+    | { kind: 'package'; source: string };
+  /** Its license as its marketplace lists it; null without one. */
+  license: string | null;
+  /** The built-in types it is built on (its package's, else its card's); null for a type with a page of its own. */
+  base: string[] | null;
+  network: string[];
+  capabilities: string[];
+  /** How many files it has and their size, as fetched. */
+  files: { count: number; bytes: number };
+  /** The files are the ones its marketplace lists (true), it lists none (false); null for one from no marketplace. */
+  verified: boolean | null;
+  /** Its SKILL.md in full; null when it has none. */
+  skill: string | null;
+  /** Things worth knowing that do not stop the install. */
+  warnings: string[];
+}
+
+/** {@link ConfirmFacts} of a `types.preview` answer, for `card` (its listed license) from a marketplace titled `marketTitle`. */
+export function confirmFacts(preview: TypePackagePreview, card?: Pick<GalleryCard, 'entry' | 'base'>, marketTitle?: string | null): ConfirmFacts {
+  const market = preview.marketplace;
+  const from: ConfirmFacts['from'] = market
+    ? { kind: 'marketplace', title: plainText(marketTitle, GALLERY_TEXT_LIMITS.title) || market.name, source: plainText(market.sourceText, 300), at: shortAt(plainText(market.at, 80)), official: market.official === true }
+    : preview.site
+      ? { kind: 'site', origin: plainText(preview.site.origin, 300), publisher: plainText(preview.site.publisher, GALLERY_TEXT_LIMITS.author) || null }
+      : { kind: 'package', source: plainText(preview.source, 300) };
+  const base = preview.template?.base.length ? preview.template.base : (card?.base ?? null);
+  return {
+    name: plainText(preview.name, GALLERY_TEXT_LIMITS.name) || preview.id,
+    version: plainText(preview.version, 60),
+    from,
+    license: card?.entry?.license ?? null,
+    base: base?.length ? base : null,
+    network: words(preview.network, 200, 50),
+    capabilities: words(preview.capabilities, 80, 50),
+    files: { count: Number.isSafeInteger(preview.files) && preview.files > 0 ? preview.files : 0, bytes: Number.isSafeInteger(preview.bytes) && preview.bytes > 0 ? preview.bytes : 0 },
+    verified: market ? market.verified === true : null,
+    skill: preview.skill?.text ?? null,
+    warnings: words(preview.warnings, GALLERY_TEXT_LIMITS.note, 10),
+  };
 }
 
 // ---- the new tiles --------------------------------------------------------------------------------------------------

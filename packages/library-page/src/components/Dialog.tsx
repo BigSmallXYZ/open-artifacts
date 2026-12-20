@@ -30,6 +30,7 @@ export function Dialog({
   testId,
   initialFocus = 'first',
   returnFocus,
+  className,
 }: {
   label: string;
   onClose(): void;
@@ -40,6 +41,8 @@ export function Dialog({
   initialFocus?: 'first' | 'panel';
   /** Where the keyboard goes on closing when what had it before is gone. */
   returnFocus?: HTMLElement | null;
+  /** A class of the panel's own besides `oa-dialog` (a panel laid out otherwise, as a template's details). */
+  className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   // Read while rendering, before this render's changes: a menu's item still has the keyboard then.
@@ -124,7 +127,7 @@ export function Dialog({
         }
       }}
     >
-      <div ref={panel} className="oa-dialog" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} data-testid={testId} {...(wide ? { 'data-wide': 'true' } : {})}>
+      <div ref={panel} className={className ? `oa-dialog ${className}` : 'oa-dialog'} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} data-testid={testId} {...(wide ? { 'data-wide': 'true' } : {})}>
         {children}
       </div>
     </div>

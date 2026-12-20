@@ -28,7 +28,8 @@ import { newerProgress } from './folder-sharing.ts';
 import { createFailure, deleteFailure, folderHolds, folderIndex, folderLabel, moveFailure, NAME_PROBLEMS, placeOf, refusalOf, refusalWords, renameFailure, type MoveSubject } from './folders.ts';
 import type { Translate } from './i18n.ts';
 import { importFailure, sharedLinkIn } from './import-link.ts';
-import { needsStartForm } from './start-form.ts';
+import { templateFlow, type GalleryCard } from './gallery/logic.ts';
+import { carryStartForm, needsStartForm, sameStartForm, startFormProblems, startFormView, startRequestOf, type StartFormState, type StartFormView } from './start-form.ts';
 import { errorCode, type ImportedArtifact, type OpenAnswer, type PageArtifact, type PageFolder, type TypeTile } from './library/routes.ts';
 import { sendMove } from './move.ts';
 
@@ -144,6 +145,18 @@ export interface PageState {
   types: TypeTile[];
   /** The type whose start form is open (`begin`), or null. */
   starting: TypeTile | null;
+  /**
+   * What the start form opens with, when something was filled in already (a template's form before its install, whose
+   * installed type asks otherwise: the values that still apply); null: the form's own defaults.
+   */
+  startFill: StartFormState | null;
+  /**
+   * A template's Use under way, while its dialog is open ({@link PageActions.startTemplate}): `start`, the dialog that
+   * installs an official template and starts it; `confirm`, what a third party's would install, to confirm first.
+   */
+  templateUse: TemplateUse | null;
+  /** Counts the installs the template dialogs made: the gallery and the home page's row read how their cards stand again. */
+  templateChanges: number;
   error: string;
   /** The artifact being opened. */
   opening: string | null;
@@ -230,11 +243,28 @@ export interface PageActions {
   create(typeId?: string, start?: StartRequest): void;
   /**
    * What a type's tile or gallery card does: a type that asks for something at its start ({@link needsStartForm})
-   * opens its start form (`starting`); any other makes the artifact at once ({@link create}).
+   * opens its start form (`starting`), with `fill` when something was filled in already; any other makes the artifact
+   * at once ({@link create}).
    */
-  begin(typeId: string): void;
+  begin(typeId: string, fill?: StartFormState): void;
   /** Closes the start form without making anything. */
   endStart(): void;
+  /**
+   * A template card's Use ({@link templateFlow}): one on this computer starts ({@link begin}); an official one not
+   * installed opens the dialog that installs it and starts; a third party's not installed opens what it would install,
+   * to confirm first; one whose id is another type's here opens its details. `marketTitle`: its marketplace's title.
+   */
+  startTemplate(card: GalleryCard, o?: { marketTitle?: string | null }): void;
+  /** Closes the template's dialog. */
+  endTemplate(): void;
+  /**
+   * After a template's install: the library is read again until it lists the type, then it starts. `filled`: what its
+   * form was filled in with before the install; when the installed type's form asks the same, the artifact is made
+   * with it at once, else its own form opens with the values that still apply. Without it, as {@link begin}.
+   */
+  startInstalled(id: string, filled?: { view: StartFormView; state: StartFormState }): Promise<void>;
+  /** A template dialog installed something: the cards read how they stand again. */
+  templatesChanged(): void;
   pin(artifact: PageArtifact, pinned: boolean): Promise<void>;
   /** Makes a design system the person's own default, or (`on: false`) stops it being theirs ({@link PageApi.designDefault}). */
   setDesignDefault(artifact: PageArtifact, on: boolean): Promise<void>;
@@ -338,6 +368,13 @@ export interface StartRequest {
   prompt?: string;
   values?: StartValues;
   files?: File[];
+}
+
+/** A template's Use under way ({@link PageState.templateUse}): the card, the dialog, and its marketplace's title. */
+export interface TemplateUse {
+  card: GalleryCard;
+  step: 'start' | 'confirm';
+  marketTitle: string | null;
 }
 
 /** What the store needs from the app. */
@@ -620,6 +657,9 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
       error: '',
       opening: null,
       starting: null,
+      startFill: null,
+      templateUse: null,
+      templateChanges: 0,
       toast: null,
       filters: NO_FILTERS,
       query: '',
@@ -727,13 +767,46 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
 
       share: (artifact) => get().open(artifact, 'share'),
 
-      begin(typeId) {
+      begin(typeId, fill) {
         const tile = get().types.find((t) => t.id === typeId);
-        if (tile && needsStartForm(tile)) set({ starting: tile });
+        if (tile && needsStartForm(tile)) set({ starting: tile, startFill: fill ?? null });
         else get().create(typeId);
       },
 
-      endStart: () => set({ starting: null }),
+      endStart: () => set({ starting: null, startFill: null }),
+
+      startTemplate(card, o) {
+        const flow = templateFlow(card);
+        if (flow === 'details') return get().openGallery(card.key);
+        if (flow === 'begin') {
+          const id = card.local!.id;
+          // Installed a moment ago, before the library listed it: it is read again first.
+          if (get().types.some((tile) => tile.id === id)) get().begin(id);
+          else void get().startInstalled(id);
+          return;
+        }
+        set({ templateUse: { card, step: flow === 'install-start' ? 'start' : 'confirm', marketTitle: o?.marketTitle ?? null }, menuFor: null });
+      },
+
+      endTemplate: () => set({ templateUse: null }),
+
+      templatesChanged: () => set({ templateChanges: get().templateChanges + 1 }),
+
+      async startInstalled(id, filled) {
+        // A read under way may have started before the install: the next one lists it.
+        let tile: TypeTile | undefined;
+        for (let tries = 0; tries < 3 && !tile; tries++) {
+          await get().reload();
+          tile = get().types.find((t) => t.id === id);
+        }
+        if (!tile) return filled ? get().create(id, startRequestOf(filled.view, filled.state)) : get().create(id);
+        if (!filled || !needsStartForm(tile)) return get().begin(id);
+        const view = startFormView(tile, t('time.locale'));
+        const state = carryStartForm(filled.view, filled.state, view);
+        // The form the person filled in is the installed type's: made with it now. Else its own form, as filled in as it can be.
+        if (sameStartForm(filled.view, view) && Object.keys(startFormProblems(view, state)).length === 0) return get().create(id, startRequestOf(view, state));
+        set({ starting: tile, startFill: state });
+      },
 
       create(typeId, start) {
         if (!host.canCreate()) return;
@@ -862,7 +935,7 @@ export function createPageStore({ api, host, t, eventDelayMs = 300 }: PageStoreO
 
       openSettings: (section) => set({ settings: section ?? '', gallery: null, galleryInstall: false, menuFor: null, dialog: null, importDialog: null }),
       closeSettings: () => set({ settings: null }),
-      openGallery: (entry, o) => set({ gallery: entry ?? '', galleryInstall: !!(entry && o?.install), settings: null, menuFor: null, dialog: null, importDialog: null }),
+      openGallery: (entry, o) => set({ gallery: entry ?? '', galleryInstall: !!(entry && o?.install), settings: null, menuFor: null, dialog: null, importDialog: null, templateUse: null }),
       closeGallery: () => set({ gallery: null, galleryInstall: false }),
 
       openImport(link) {

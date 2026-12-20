@@ -8,17 +8,17 @@
  * Retry, and the others show at once. What a publisher wrote is text; pictures come only through the daemon.
  */
 import type { MarketplaceView, TypesSite } from '@openartifactsai/protocol';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import type { Translate } from '../i18n.ts';
-import { Icon, ICON, TypeIcon, typeStyle, isKnownType } from '../look.tsx';
+import { Icon, ICON } from '../look.tsx';
 import { NewTypeDialog } from '../settings/TypeDialogs.tsx';
 import { SettingsButton, SettingsNote } from '../settings/primitives.tsx';
 import { errorText, Tag, useSettings, whenText } from '../settings/shared.tsx';
 import { usePage } from '../store.ts';
-import { builtinName, cardFrom, GalleryDetail, standingText } from './GalleryDetail.tsx';
-import { GalleryImage } from './GalleryImage.tsx';
-import { addAnswerOf, categoriesOf, categoryName, filterCards, galleryCards, removeAnswerOf, type GalleryCard, type GalleryTab } from './logic.ts';
+import { GalleryDetail } from './GalleryDetail.tsx';
+import { addAnswerOf, categoriesOf, categoryName, filterCards, galleryCards, removeAnswerOf, templateCardView, type GalleryTab } from './logic.ts';
+import { TemplateCard } from './TemplateCard.tsx';
 import { useGalleryData, type MarketState } from './useGallery.ts';
 
 /** A source still reading after this long says it is slow (its own read still runs to the daemon's limit). */
@@ -43,58 +43,6 @@ const hostOf = (address: string): string => {
     return address;
   }
 };
-
-/** A card's picture: its first preview, else the look of the type it opens in, else a generic one. */
-function CardArt({ card }: { card: GalleryCard }) {
-  const base = card.base?.[0];
-  const art = base && isKnownType(base) ? (
-    <span className="oa-gcard-art" style={typeStyle(base)}>
-      <TypeIcon type={base} size={34} />
-    </span>
-  ) : (
-    <span className="oa-gcard-art">
-      <Icon d={ICON.types} size={30} />
-    </span>
-  );
-  return card.images[0] ? <GalleryImage route={card.images[0]} alt="" className="oa-gcard-img" fallback={art} /> : art;
-}
-
-function Card({ card, t, onOpen }: { card: GalleryCard; t: Translate; onOpen(): void }) {
-  return (
-    <li>
-      <button type="button" className="oa-gcard" data-gallery-card={card.key} data-standing={card.standing} onClick={onOpen}>
-        <span className="oa-gcard-pic">
-          <CardArt card={card} />
-        </span>
-        <span className="oa-gcard-body">
-          <span className="oa-gcard-name" dir="auto">
-            {card.name}
-          </span>
-          <span className="oa-gcard-from">
-            <span className="oa-gcard-key">{cardFrom(card, t)}</span>
-            {card.source.kind === 'marketplace' && card.source.official && <Tag tone="accent">{t('gallery.official')}</Tag>}
-          </span>
-          {card.summary && (
-            <span className="oa-gcard-line" dir="auto">
-              {card.summary}
-            </span>
-          )}
-          <span className="oa-set-tags">
-            <Tag>{card.base ? t('gallery.opensIn', { types: card.base.map((id) => builtinName(t, id)).join(', ') }) : t('gallery.ownPage')}</Tag>
-            <span className="oa-set-tag" data-testid="gallery-card-standing" data-tone={card.standing === 'update' ? 'accent' : card.standing === 'clash' ? 'warning' : undefined}>
-              {standingText(card, t)}
-            </span>
-          </span>
-          {card.publisher && (
-            <span className="oa-gcard-by" dir="auto">
-              {t('gallery.by', { name: card.publisher })}
-            </span>
-          )}
-        </span>
-      </button>
-    </li>
-  );
-}
 
 /** A source tab's head: what the source is, and why it could not be read (with Retry), or that it is slow. */
 function SourceHead({ children, title, line, loading, error, onRetry, notes, t, ...rest }: {
@@ -263,13 +211,20 @@ function RemoveMarketDialog({ market, onClose, onRemoved }: { market: Marketplac
   );
 }
 
-/** The view. `canCreate`: the page can start a session (a card's New from this). */
+/** The view. `canCreate`: the page can start a session (a card's Use). */
 export function GalleryView({ canCreate }: { canCreate: boolean }) {
   const { t, lang } = useSettings();
   const at = usePage((s) => s.gallery);
   const install = usePage((s) => s.galleryInstall);
   const openGallery = usePage((s) => s.openGallery);
+  const startTemplate = usePage((s) => s.startTemplate);
+  const templateChanges = usePage((s) => s.templateChanges);
   const data = useGalleryData();
+  // A template dialog installed something: how the cards stand is read again.
+  const firstChanges = useRef(templateChanges);
+  useEffect(() => {
+    if (templateChanges !== firstChanges.current) data.standingChanged();
+  }, [templateChanges]);
   const [tab, setTab] = useState<GalleryTab>('all');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
@@ -303,6 +258,8 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
   const unread = markets.filter((m) => data.entries[m.name]?.status === 'error').length + sites.filter((s) => s.error).length;
   const loadingNames = markets.filter((m) => data.entries[m.name]?.status === 'loading').map((m) => m.name);
 
+  /** A marketplace's title as last read (else as listed). */
+  const marketTitle = (name: string): string | null => data.entries[name]?.view.title ?? markets.find((m) => m.name === name)?.title ?? null;
   const market = shownTab.startsWith('market:') ? markets.find((m) => m.name === shownTab.slice('market:'.length)) : undefined;
   const marketState: MarketState | undefined = market ? data.entries[market.name] : undefined;
   const site = shownTab.startsWith('site:') ? sites.find((s) => s.remote === shownTab.slice('site:'.length)) : undefined;
@@ -421,7 +378,15 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
       {shown.length ? (
         <ul className="oa-gallery-grid" data-testid="gallery-cards">
           {shown.map((card) => (
-            <Card key={card.key} card={card} t={t} onOpen={() => openGallery(card.key)} />
+            <TemplateCard
+              key={card.key}
+              card={card}
+              view={templateCardView(card, marketTitle)}
+              t={t}
+              canUse={canCreate}
+              onOpen={() => openGallery(card.key)}
+              onUse={() => startTemplate(card, { marketTitle: card.source.kind === 'marketplace' ? marketTitle(card.source.name) : null })}
+            />
           ))}
         </ul>
       ) : (
@@ -487,6 +452,7 @@ export function GalleryView({ canCreate }: { canCreate: boolean }) {
           key={open.key}
           card={open}
           market={open.source.kind === 'marketplace' ? data.entries[open.source.name] : undefined}
+          marketTitle={open.source.kind === 'marketplace' ? marketTitle(open.source.name) : null}
           canCreate={canCreate}
           install={install}
           onClose={() => openGallery('')}

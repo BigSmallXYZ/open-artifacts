@@ -6,9 +6,10 @@
 //
 // - Ada publishes team-poll to the site for everyone there (`types publish --visibility site`).
 // - Ben's home page, Templates (the site's own tab): its name and host, a card for team-poll; its details say who
-//   published it and link to its page on the site; Install opens the confirmation on its page address (the publisher
-//   and the site named, the SKILL.md in full), nothing is installed before the confirm, then the card says installed
-//   and the type is listed among Ben's own in Settings → Types (which links to Templates for the sites' types).
+//   published it and link to its page on the site; Install only opens what it would install, read from its page
+//   address (the site and the publisher named, the SKILL.md in full), nothing is installed before the confirm, then
+//   the card says installed and the type is listed among Ben's own in Settings → Types (which links to Templates for
+//   the sites' types).
 // - Ada's home page shows it as published from her computer, with no button.
 // - Ada publishes a new version: Ben's card offers Update, which goes through the confirmation, and turns to installed.
 // - Cara has another type (another uid) under the same id: its details offer installing it under another id; she
@@ -180,22 +181,23 @@ describe('the types on the connected sites, on the local home page in Chrome', {
       assert.ok(await home.waitFor(`!!document.querySelector('${CARD}')`, 20000), `no card for team-poll: ${await home.evaluate("document.body.innerText.slice(-600)")}`);
       assert.equal(await home.evaluate(`document.querySelector('${CARD}').dataset.standing`), 'new');
       assert.match(await home.evaluate("document.querySelector('[data-connected-site=cloud] h3').textContent"), new RegExp(`cloud.*localhost:${ctx.port}`));
-      assert.match(await home.evaluate(`document.querySelector('${CARD} .oa-gcard-by').textContent`), /ada@example\.com/);
+      assert.equal(await home.evaluate(`document.querySelector('${CARD} [data-testid=template-card-from]').textContent`), 'cloud');
       await details(home);
       assert.match(await home.evaluate("document.querySelector('[data-testid=gallery-detail-publisher]').textContent"), /ada@example\.com/);
       assert.equal(await home.evaluate("document.querySelector('[data-testid=gallery-detail] [data-testid=site-type-page]').getAttribute('href')"), pageUrl);
       assert.equal(await home.evaluate("document.querySelector('[data-testid=gallery-detail] [data-testid=site-type-page]').getAttribute('rel')"), 'noopener noreferrer');
       assert.equal(await home.evaluate("document.querySelector('[data-testid=gallery-detail] [data-testid=site-type-page]').getAttribute('target')"), '_blank');
 
-      // Install: the confirmation reads the page address; the publisher and the site named, the SKILL.md in full.
+      // Install only: what it would install, read from its page address; the site and the publisher named, the SKILL.md in full.
       await clickOn(home, '[data-testid=gallery-install]');
-      assert.ok(await home.waitFor("!!document.querySelector('[data-step=confirm] [data-testid=type-preview-skill]')", 20000), `no preview: ${await home.evaluate("document.querySelector('[role=alert]')?.textContent ?? document.body.innerText.slice(-400)")}`);
-      assert.equal(await home.evaluate("document.querySelector('[data-testid=type-preview-source]').textContent"), pageUrl);
-      assert.match(await home.evaluate("document.querySelector('[data-testid=type-preview-publisher]').textContent"), /ada@example\.com/);
-      assert.match(await home.evaluate("document.querySelector('[data-testid=type-preview-site]').textContent"), /cloud/);
-      assert.equal(await home.evaluate("document.querySelector('[data-testid=type-preview-skill]').textContent"), fs.readFileSync(path.join(FIXTURE, 'SKILL.md'), 'utf8'));
+      assert.ok(await home.waitFor("!!document.querySelector('[data-step=confirm] [data-testid=template-confirm-skill]')", 20000), `no preview: ${await home.evaluate("document.querySelector('[role=alert]')?.textContent ?? document.body.innerText.slice(-400)")}`);
+      const from = await home.evaluate("document.querySelector('[data-testid=template-confirm-source]').textContent");
+      assert.match(from, new RegExp(`^From the connected site .*localhost:${ctx.port}`));
+      assert.match(from, /published by .*ada@example\.com/);
+      assert.equal(await home.evaluate("!!document.querySelector('[data-testid=template-confirm-unreviewed]')"), true);
+      assert.equal(await home.evaluate("document.querySelector('[data-testid=template-confirm-skill]').textContent"), fs.readFileSync(path.join(FIXTURE, 'SKILL.md'), 'utf8'));
       assert.equal(fs.existsSync(path.join(ben.installed, 'team-poll')), false, 'nothing is installed before the confirm');
-      await clickOn(home, '[data-testid=type-install-confirm]');
+      await clickOn(home, '[data-testid=template-confirm-install]');
 
       // The card turns to installed (no Install or Update), and the type is Ben's now.
       assert.ok(await home.waitFor(`document.querySelector('${CARD}')?.dataset.standing === 'installed'`, 20000), `the card did not turn to installed: ${await home.evaluate(`document.querySelector('${CARD}')?.outerHTML.slice(0, 400)`)}`);

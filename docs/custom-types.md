@@ -404,8 +404,11 @@ is installed again.
 
 A marketplace is a list of types (templates among them) that someone keeps: a `marketplace.json` in a GitHub
 repository, at an `https://` address or in a folder, usually with its lock, `marketplace.lock.json`, beside it. The
-official one, `open-artifacts` (`openartifactsai/open-artifacts-templates#main`), is there by default. Nothing is read
-until you ask, and nothing installed changes by itself.
+official one, `open-artifacts` (`openartifactsai/open-artifacts-templates#main`), is there by default, and the home page
+reads it the first time it shows, for its row of [official templates](#templates-on-the-home-page). What was read is
+kept: a marketplace is read again only when you press **Refresh** (or run `marketplace update`), any other one only
+once you add it or open Templates, and nothing installed changes by itself. To keep a computer from reading even the
+official one, leave it out of `allowedMarketplaces` (below).
 
 ```bash
 open-artifacts marketplace add owner/repo                     # its marketplace.json at the top (or in .open-artifacts/)
@@ -461,17 +464,21 @@ marketplaces and the sites you are connected to offer, with the types you have i
 - **At the top**: a search (names, summaries, tags, ids); a tab for each source: **All**, **Installed**, each
   marketplace and each connected site; and the categories present (writing, social media, presentations, video,
   design, data, learning, teams, engineering, professional, personal, other).
-- **A card**: its first picture, its name and one line in the page's language when its publisher wrote them (otherwise
-  its own words), `slug@marketplace` (only the official marketplace's entries are marked **Official**), the built-in
-  type a template opens in (**Opens in Slides**) or **Own page** for a type with a page of its own, who published it,
-  and how it stands here: not installed, installed, an update, or its id taken here by another type.
-- **Its details**: the pictures one at a time, the description, the publisher and where it comes from (the
-  marketplace's repository or folder and the commit it was read at, or the site), its version, what its page may use
-  and which sites it may reach (the words the install question uses), and its `SKILL.md` in full, read when the
-  details open. **Install** and **Update** open the same question as any install, which names what an update changes
-  (capabilities, sites, its base, the lines of `SKILL.md`); nothing is installed until you confirm it there. **Use
-  this id** installs one whose id another type has here under an id you give. **New from this** starts an artifact of
-  an installed one.
+- **A card**: its first picture, its name (only the official marketplace's entries are marked **Official**) and two
+  lines in the page's language when its publisher wrote them (otherwise its own words); under them the built-in type a
+  template is based on (**Based on Slides**) or **Own page** for a type with a page of its own, where a third party's
+  comes from (its marketplace's title, or the connected site), and **Installed** or **Update available** once it is on
+  this computer. **Use** sits beside the card; the card itself opens the details.
+- **Its details**: the pictures, large, with the previous and next and a strip of them; its name, then one line with
+  where it comes from (the marketplace's repository or folder and the commit it was read at show when you point at it),
+  its version, its license and what it is based on; the description; **You'll be asked**, the fields of its start form
+  (the required ones marked); and a box that says whether it reaches any site, which extra capabilities it uses, and
+  its `SKILL.md` behind **Show them** (read when the details open, shown in full). **Use this template** does what the
+  card's **Use** does. **Install only** installs an official template at once and shows a third party's install
+  question first (below). **Update** opens the same question as any install, which names what an update changes
+  (capabilities, sites, its base, the lines of `SKILL.md`); nothing is updated until you confirm it there. **Use this
+  id** installs one whose id another type has here under an id you give. While it is not installed, a note says when
+  it would be, with its number of files and their size when its marketplace lists them.
 - **Under the cards**: the marketplaces with **Refresh** (read it again) and **Remove** (the types installed from it
   stay), **Add marketplace…** (`owner/repo`, an address or a folder; its notes and errors are shown) and **Make your
   own template**.
@@ -480,12 +487,36 @@ Each source is read on its own: a marketplace or site that cannot be read, or is
 **Retry**, and the others still show. The pictures come through this computer's Open Artifacts, never from the page
 straight from the marketplace. Publishers' names, summaries and descriptions are shown as plain text.
 
+**Use** on a card:
+
+- **On this computer** (installed, with an update waiting or not): its start form opens, or the artifact is made at
+  once when it asks nothing.
+- **An official template not installed yet**: one dialog, **Start with …**. It says what installs first (its name and
+  version, from the official marketplace, the sites it reaches and the capabilities it uses; **See details** opens its
+  details), then its start form as the marketplace lists it. **Install and start** installs it and makes the artifact
+  with what you filled in. When the installed template asks for something else, its own form opens with what you filled
+  in that still applies. If the install fails, the dialog says why and keeps what you typed.
+- **A third party's not installed yet** (another marketplace's entry, a connected site's type): first **Install …?**,
+  all of it read from its files, not from what its publisher wrote: where it comes from (the marketplace and its
+  source and commit, or the site and who published it there), its version and license, that Open Artifacts has not
+  reviewed it, what it makes, the sites it may reach, the extra capabilities it uses, its number of files and their
+  size (and whether they match the checksum its marketplace lists), and its `SKILL.md` in full. **Install only**
+  installs it; **Install and use** installs it and then starts as above. Nothing is installed until you choose one.
+- **Its id taken here by another type**: its details open, where it installs under another id.
+
+Installs, updates and marketplaces stay yours: these are the page's buttons, and an agent cannot press them.
+
+**Start from an official template.** Under the **New** tiles, the home page shows a row of the official marketplace's
+templates (as many as fit) with **Browse all templates →**, which opens Templates. It shows only while the official
+marketplace is in your settings, could be read and lists something; otherwise it is not there at all.
+
 The **New** tiles on the library put your installed templates after the built-in types (the ones you used last first,
-one row at most), then **Browse templates…**, which opens Templates.
+one row at most), then **Browse templates…**, which opens Templates (left out while the row of official templates
+shows, whose **Browse all templates →** does the same).
 
 In Open Artifacts Desktop, a link `open-artifacts://install?entry=<slug>@<marketplace>` (on a web page, or given to the
-app when it starts) opens Templates at that entry's install question. It installs nothing by itself: you read the
-question and confirm it, or cancel.
+app when it starts) opens Templates at what that entry would install (or, installed already, at its update question).
+It installs nothing by itself: you read the question and confirm it, or cancel.
 
 ### Make a marketplace
 

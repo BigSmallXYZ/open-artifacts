@@ -4,6 +4,7 @@
 // E2E_BROWSER=0 skip the Chrome checks
 // E2E_KEEP=1    keep the temporary folders (their paths are printed)
 // OPEN_ARTIFACTS_DOWNLOADS  set to `folder` here unless you set it: see below
+// OPEN_ARTIFACTS_GITHUB_API, OPEN_ARTIFACTS_GITHUB_RAW  set to a port nobody listens on unless you set them: see below
 //
 // Every type is copied out of the tree into a temporary folder before it runs, as someone who installs the skill
 // would have it: outside this repository, so nothing resolves from its node_modules. Each test file gets a server
@@ -29,6 +30,12 @@ export const keep = process.env.E2E_KEEP === '1';
 // Shell on such a machine takes its browser for one on another device and hands it the file as a download. A suite that
 // tests that case starts its daemon without the variable (shell-away-export.test.mjs).
 process.env.OPEN_ARTIFACTS_DOWNLOADS ??= 'folder';
+
+// The official marketplace is in a daemon's settings by default, and its home page reads it (from GitHub) to show its
+// templates under the new tiles: no test reaches the real GitHub. A suite that needs one starts its own stand-in
+// (lib/fake-github.mjs) and points these at it.
+process.env.OPEN_ARTIFACTS_GITHUB_API ??= 'http://127.0.0.1:9/api';
+process.env.OPEN_ARTIFACTS_GITHUB_RAW ??= 'http://127.0.0.1:9/raw';
 
 export const typePath = type => path.join(target, type);
 
