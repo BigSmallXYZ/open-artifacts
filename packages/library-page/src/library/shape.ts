@@ -60,8 +60,12 @@ export function pageView(a: Partial<ArtifactView>, harness: string): PageArtifac
     folderId: typeof a.folderId === 'string' && a.folderId ? a.folderId : null,
     ...(isRole(a.role) ? { role: a.role } : {}),
     ...(a.designDefault && (a.designDefault.you || a.designDefault.site) ? { designDefault: { ...(a.designDefault.you ? { you: true } : {}), ...(a.designDefault.site ? { site: true } : {}) } } : {}),
+    ...(a.template && typeof a.template.slug === 'string' ? { template: { name: typeof a.template.name === 'string' && a.template.name ? a.template.name : null, slug: a.template.slug, installed: a.template.installed === true } } : {}),
+    ...(a.restricted ? { restricted: { network: strings(a.restricted.network), capabilities: strings(a.restricted.capabilities) } } : {}),
   };
 }
+
+const strings = (list: unknown): string[] => (Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string' && item !== '') : []);
 
 const ROLES: readonly string[] = ['owner', 'editor', 'commenter', 'viewer'];
 const isRole = (role: unknown): role is ArtifactRole => typeof role === 'string' && ROLES.includes(role);

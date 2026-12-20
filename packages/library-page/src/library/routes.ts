@@ -100,6 +100,16 @@ export interface PageArtifact {
   role?: ArtifactRole;
   /** A design system that is a default: the person's own (`you`), the site's (`site`). Left out: neither. */
   designDefault?: ArtifactDesignDefault;
+  /**
+   * The template it was made with: its name (null when the daemon has no name for it) and whether it is installed here.
+   * Left out: made without one, or a host that cannot say.
+   */
+  template?: { name: string | null; slug: string; installed: boolean };
+  /**
+   * A page made with someone else's template runs restricted (the daemon's `restricted`): the sites it may reach
+   * besides its own files, and the capabilities it may use. Left out: it is not.
+   */
+  restricted?: { network: string[]; capabilities: string[] };
 }
 
 /** One library folder as the folders route answers with it: the daemon's `FolderView` as it is. */

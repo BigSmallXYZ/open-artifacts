@@ -51,6 +51,7 @@ import { artifactActs, folderAccess, folderActs, folderStatus, sharingKnown, typ
 import { folderCells, folderHolds, folderIndex, folderLabel, folderTimes, listing, popupOn, type Entry, type HeldPopup, type Listing, type MoveSubject } from '../folders.ts';
 import { ago, useNow } from '../time.ts';
 import { StartDialog } from './StartDialog.tsx';
+import { TemplateMenuItems, useTemplateDialogs } from './ArtifactTemplate.tsx';
 
 /** A type's name: the page's word for it, else the daemon's title. */
 function typeLabel(t: Translate, id: string, title?: string): string {
@@ -267,6 +268,7 @@ function ActionsMenu({
   move,
   inFolder,
   designDefault,
+  template,
 }: {
   anchor: HTMLElement;
   artifact: PageArtifact;
@@ -284,6 +286,8 @@ function ActionsMenu({
   inFolder?: { home: 'set' | 'unset' | null; onHome(): void; shares: Array<{ key: string; label: string; excluded: boolean; run(): void }> };
   /** A design system, where the host keeps a default of the person's own: Make my default, or Remove as my default. */
   designDefault?: { on: boolean; run(): void };
+  /** Its template, its restriction and Save as template (ArtifactTemplate.tsx), before the host's own items. */
+  template?: ReactNode;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   // What the person's role does not allow is left out, and so are its keys (a site's library; on this computer's own
@@ -343,6 +347,7 @@ function ActionsMenu({
           <span className="oa-menu-label">{t(designDefault.on ? 'designDefault.remove' : 'designDefault.make')}</span>
         </button>
       )}
+      {template}
       {extra.map((action) => (
         <button key={action.id} type="button" className="oa-menu-item" role="menuitem" data-action={action.id} onMouseEnter={() => setOpen(null)} onClick={() => onExtra?.(action)}>
           <Icon d={action.icon ?? ''} />
@@ -923,6 +928,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
   const artifacts = usePage((s) => s.artifacts);
   const types = usePage((s) => s.types);
   const starting = usePage((s) => s.starting);
+  const templateDialogs = useTemplateDialogs();
   const error = usePage((s) => s.error);
   const opening = usePage((s) => s.opening);
   const filters = usePage((s) => s.filters);
@@ -1617,6 +1623,20 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           t={t}
           onClose={closePopup}
           extra={cardActions}
+          template={
+            <TemplateMenuItems
+              artifact={actionsFor}
+              t={t}
+              onSave={() => {
+                setPopup(null);
+                templateDialogs.open('save', actionsFor, popup.anchor);
+              }}
+              onLift={() => {
+                setPopup(null);
+                templateDialogs.open('lift', actionsFor, popup.anchor);
+              }}
+            />
+          }
           {...(inFolderActs(actionsFor) ? { inFolder: inFolderActs(actionsFor)! } : {})}
           {...(api.designDefault && actionsFor.type === DESIGN_SYSTEM_TYPE
             ? {
@@ -1799,6 +1819,7 @@ export function ArtifactsPage({ canCreate, theme, platform, searchButton = true,
           onConfirm={(publish) => void confirmMove(publish)}
         />
       )}
+      {templateDialogs.element}
       {starting && (
         <StartDialog
           tile={starting}

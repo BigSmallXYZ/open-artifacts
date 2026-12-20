@@ -20,4 +20,5 @@ export {
 } from './changelog.ts';
 export { areaScript, captureRecipe, type CaptureRecipe } from './capture.ts';
 export { SETTINGS_ROUTES, settingsRouteOf, type SettingsRoute } from './settings-routes.ts';
+export { startedCreateBody, startFileRoute, startFileUploads, type StartedWith, type StartFileLike } from './start.ts';
 export { FOLDER_ROUTES, folderRouteOf, type FolderRoute } from './folder-routes.ts';
