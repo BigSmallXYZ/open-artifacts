@@ -250,6 +250,7 @@ describe('links of before the rename', () => {
     assert.equal(isLink('open-artifactz:whatever'), false);
     assert.deepEqual(opensOf(['open-artifact://artifact/a1', '--open', 'open-artifact://artifact/a2', 'open-artifact://type/x']), {
       refs: ['a1', 'a2'],
+      installs: [],
       refused: ['open-artifact://type/x'],
     });
     assert.equal(artifactIdOf('open-artifact://artifact/a3'), 'a3');

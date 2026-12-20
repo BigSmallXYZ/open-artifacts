@@ -1676,7 +1676,7 @@ describe('Move Files To…', () => {
 });
 
 describe('open-artifacts:// links', async () => {
-  const { linkedArtifact, opensOf, isLink } = await import('../src/links.ts');
+  const { linkedArtifact, linkedEntry, linkOf, opensOf, isLink } = await import('../src/links.ts');
   const ID = 'docs-7f3a9c';
 
   it('only open-artifacts://artifact/<id> is taken, with an id idArg accepts', () => {
@@ -1716,8 +1716,46 @@ describe('open-artifacts:// links', async () => {
     ]);
     assert.deepEqual(out.refs, [ID, 'b-1', 'c-2']);
     assert.deepEqual(out.refused, ['open-artifacts://nope', 'open-artifacts://artifact/d?x']);
-    assert.deepEqual(opensOf(undefined), { refs: [], refused: [] });
+    assert.deepEqual(opensOf(undefined), { refs: [], installs: [], refused: [] });
     assert.deepEqual(opensOf(['--open']).refs, []);
+  });
+
+  it('open-artifacts://install?entry=<slug>@<marketplace> names a gallery entry; any other form of it is refused', () => {
+    assert.equal(linkedEntry('open-artifacts://install?entry=translate@baoyu'), 'translate@baoyu');
+    assert.equal(linkedEntry('OPEN-ARTIFACTS://install/?entry=translate%40baoyu'), 'translate@baoyu');
+    assert.equal(linkedEntry('open-artifacts://install?entry=tech-talk-deck@open-artifacts'), 'tech-talk-deck@open-artifacts');
+    for (const refused of [
+      'open-artifacts://install',
+      'open-artifacts://install?entry=',
+      'open-artifacts://install?entry=translate',
+      'open-artifacts://install?entry=translate@',
+      'open-artifacts://install?entry=@baoyu',
+      'open-artifacts://install?entry=translate@Bad_Name',
+      'open-artifacts://install?entry=translate@baoyu&x=1',
+      'open-artifacts://install?entry=translate@baoyu#top',
+      'open-artifacts://install?entry=../x@baoyu',
+      'open-artifacts://install?entry=%E0%A4%A@baoyu',
+      'open-artifacts://install?url=https://example.com/x.zip',
+      'open-artifacts://install/x?entry=translate@baoyu',
+      // An install link came after the rename: the old scheme never had one.
+      'open-artifact://install?entry=translate@baoyu',
+      `open-artifacts://install?entry=${'x'.repeat(400)}@baoyu`,
+      null,
+      7,
+    ]) {
+      assert.equal(linkedEntry(refused), null, String(refused));
+    }
+    assert.deepEqual(linkOf('open-artifacts://install?entry=translate@baoyu'), { install: 'translate@baoyu' });
+    assert.deepEqual(linkOf(`open-artifacts://artifact/${ID}`), { open: ID });
+    assert.equal(linkOf('open-artifacts://type/docs'), null);
+  });
+
+  it("a start's install links are kept apart from what it opens", () => {
+    assert.deepEqual(opensOf(['open-artifacts://install?entry=translate@baoyu', '--open', ID, '--open=open-artifacts://install?entry=deck@team', 'open-artifacts://install?entry=nope']), {
+      refs: [ID],
+      installs: ['translate@baoyu', 'deck@team'],
+      refused: ['open-artifacts://install?entry=nope'],
+    });
   });
 
   it('the app never registers the scheme: no setAsDefaultProtocolClient, no lsregister in its source', () => {
