@@ -89,10 +89,10 @@ open-artifacts types from ./saved-page/index.html --id cite-check --scope projec
 - `artifact-type.json` takes its name, description and icon from `metadata.json`, one line each and cut to length;
   `--name` wins, and the type's title is its name. The icon is copied only when it is a plain image file beside the
   page (`.svg`, `.png`, `.webp`, `.jpg`, `.gif` or `.ico`, at most 512 KB). The version is `1.0.0`.
-- What the page's card said goes into `gallery`, what a gallery shows of the type: `metadata.json`'s `title` (the
-  card's one-line pitch) as `gallery.title`, its `summary` as `gallery.summary`, and its `category` as
-  `gallery.category`, read as one of the gallery's categories (an id, its English or Chinese name, or a word such as
-  `Enterprise` or `Access to Justice` that stands for `professional`). A category that stands for none stays as the
+- What the page's card said goes into `gallery`, what Templates on the home page shows of the type:
+  `metadata.json`'s `title` (the card's one-line pitch) as `gallery.title`, its `summary` as `gallery.summary`, and
+  its `category` as `gallery.category`, read as one of the categories Templates sorts by (an id, its English or
+  Chinese name, or a word such as `Enterprise` or `Access to Justice` that stands for `professional`). A category that stands for none stays as the
   type's own `category`, and `notes` asks you to set `gallery.category`. The card's two pictures
   (`preview.back.file`, the whole page, then `preview.front.file`) are copied into `preview/` as `preview/1` and
   `preview/2` (each with its own extension: `preview/1.webp`, say) when each is a plain `.webp`, `.png` or `.jpg`

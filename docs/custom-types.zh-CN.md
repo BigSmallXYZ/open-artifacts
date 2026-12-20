@@ -80,8 +80,8 @@ open-artifacts types from ./saved-page/index.html --id cite-check --scope projec
 - `artifact-type.json` 的名称、描述和图标取自 `metadata.json`，每项一行、超长截断；`--name` 优先，类型的标题就是
   它的名称。图标只有是页面旁边的普通图片文件（`.svg`、`.png`、`.webp`、`.jpg`、`.gif` 或 `.ico`，不超过 512 KB）
   时才复制。版本是 `1.0.0`。
-- 页面卡片上写的内容放进 `gallery`，也就是模板库展示这个类型时用的字段：`metadata.json` 的 `title`（卡片上那句
-  一行的介绍）成为 `gallery.title`，`summary` 成为 `gallery.summary`，`category` 按模板库的分类读成
+- 页面卡片上写的内容放进 `gallery`，也就是首页模板库展示这个类型时用的字段：`metadata.json` 的 `title`（卡片上
+  那句一行的介绍）成为 `gallery.title`，`summary` 成为 `gallery.summary`，`category` 按模板库的分类读成
   `gallery.category`（分类的 id、英文名或中文名，或者像 `Enterprise`、`Access to Justice` 这样代表 `professional`
   的词）。对不上任何分类的，只留作类型自己的 `category`，`notes` 会提醒你设置 `gallery.category`。卡片的两张图
   （`preview.back.file` 是整页，接着是 `preview.front.file`）是页面旁边的普通 `.webp`、`.png` 或 `.jpg` 文件、

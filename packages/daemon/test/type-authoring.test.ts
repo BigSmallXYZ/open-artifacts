@@ -491,7 +491,7 @@ ${o.notes === false ? '' : '<script type="text/plain" id="notes-for-claude">\nKe
     assert.equal(existsSync(join(left.dir, 'preview')), false);
     assert.ok(left.notes?.some((n) => /The preview huge\.webp is over 1024 KB; not copied\./.test(n)), JSON.stringify(left.notes));
     assert.ok(left.notes?.some((n) => /a preview is a file name in the folder/.test(n)), JSON.stringify(left.notes));
-    assert.ok(left.notes?.some((n) => /The category "Gardening" is none of the gallery's .*set gallery\.category/.test(n)), JSON.stringify(left.notes));
+    assert.ok(left.notes?.some((n) => /The category "Gardening" stands for none of the categories Templates sorts by .*set gallery\.category/.test(n)), JSON.stringify(left.notes));
     assert.equal(JSON.parse(readFileSync(join(left.dir, 'artifact-type.json'), 'utf8')).gallery, undefined);
     const gif = savedFolder({ meta: { preview: { back: { file: 'card.gif' } } } });
     writeFileSync(join(gif, 'card.gif'), 'GIF89a');

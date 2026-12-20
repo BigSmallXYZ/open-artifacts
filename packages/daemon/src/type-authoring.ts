@@ -900,7 +900,7 @@ function iconOf(folder: string, meta: Record<string, unknown> | null): Picked | 
 
 /**
  * The card pictures `metadata.json` names (`preview.back.file`, the whole page, then `preview.front.file`, a part of
- * it drawn over it), each kept to the gallery's rules ({@link PREVIEW_EXTENSIONS}, `TEMPLATE_LIMITS.previewBytes`), and
+ * it drawn over it), each kept to the rules for a card's pictures ({@link PREVIEW_EXTENSIONS}, `TEMPLATE_LIMITS.previewBytes`), and
  * where the type keeps them: `preview/1.webp`, `preview/2.webp`, in that order (the first is the card's).
  */
 function previewsOf(folder: string, meta: Record<string, unknown> | null): { copies: Array<{ from: string; to: string }>; problems: string[] } {
@@ -919,9 +919,9 @@ function previewsOf(folder: string, meta: Record<string, unknown> | null): { cop
 }
 
 /**
- * The gallery categories other galleries' words stand for (lower case): what a saved page's `metadata.json` says is
- * read as the {@link GALLERY_CATEGORY_IDS} id it maps to. A category that is one of the ids, or one's English or
- * Chinese name, is that one.
+ * The categories Templates sorts by that other hosts' words stand for (lower case): what a saved page's
+ * `metadata.json` says is read as the {@link GALLERY_CATEGORY_IDS} id it maps to. A category that is one of the ids,
+ * or one's English or Chinese name, is that one.
  */
 export const SAVED_PAGE_CATEGORIES: Readonly<Record<string, string>> = Object.freeze({
   enterprise: 'professional',
@@ -966,7 +966,7 @@ export const SAVED_PAGE_CATEGORIES: Readonly<Record<string, string>> = Object.fr
   games: 'personal',
 });
 
-/** The gallery category id a saved page's category stands for ({@link SAVED_PAGE_CATEGORIES}), or `null`. */
+/** The category id (of the ones Templates sorts by) a saved page's category stands for ({@link SAVED_PAGE_CATEGORIES}), or `null`. */
 export function galleryCategoryOf(category: unknown): string | null {
   const word = oneLine(category, 64).toLowerCase().replace(/\s*&\s*/g, ' and ');
   if (!word) return null;
@@ -1031,13 +1031,13 @@ export function typeFromSaved(path: string, args: { id: unknown; scope?: unknown
   const description = oneLine(meta?.description, 1000) || `Made from the page "${title ?? name}". Say here what an artifact of this type is for.`;
   const icon = folder ? iconOf(folder, meta) : null;
   if (icon?.problem) notes.push(icon.problem);
-  // What a gallery card shows: the one-line pitch (metadata's `title`, not the type's title), the summary, the
-  // category as a gallery category, and the two pictures.
+  // What a card in Templates shows: the one-line pitch (metadata's `title`, not the type's title), the summary, the
+  // category as one Templates sorts by, and the two pictures.
   const previews = folder ? previewsOf(folder, meta) : { copies: [], problems: [] };
   notes.push(...previews.problems);
   const category = oneLine(meta?.category, 64);
   const galleryCategory = category ? galleryCategoryOf(category) : null;
-  if (category && !galleryCategory) notes.push(`The category ${JSON.stringify(category)} is none of the gallery's (${GALLERY_CATEGORIES.map((c) => c.id).join(', ')}): set gallery.category in artifact-type.json to the one that fits.`);
+  if (category && !galleryCategory) notes.push(`The category ${JSON.stringify(category)} stands for none of the categories Templates sorts by (${GALLERY_CATEGORIES.map((c) => c.id).join(', ')}): set gallery.category in artifact-type.json to the one that fits.`);
   const gallery = {
     ...(oneLine(meta?.title, TEMPLATE_LIMITS.title) ? { title: oneLine(meta?.title, TEMPLATE_LIMITS.title) } : {}),
     ...(oneLine(meta?.summary, TEMPLATE_LIMITS.summary) ? { summary: oneLine(meta?.summary, TEMPLATE_LIMITS.summary) } : {}),
