@@ -223,6 +223,10 @@ open-artifacts types from-skill ~/.claude/skills/translate --base docs --id tran
   Markdown files. Scripts and other programs are not copied; the answer lists them as `skipped`, and the steps that ran
   them are the agent's to do or leave out.
 
+Or press **Make your own template** under the cards in the home page's **Templates** (or **New type** in **Settings →
+Types**, and choose **On a built-in type**): give an id, a name and the built-in type it is built on, and the dialog
+shows its folder and a prompt to give your agent, as for any new type.
+
 A template's `SKILL.md` says only what the template adds: the built-in type's instructions, given with it, already say
 how its files are written. `/open-artifacts new-type` (its part on templates) is the guide your agent follows.
 
@@ -404,11 +408,46 @@ Installing an entry fetches its files one by one, each checked against the size 
 differs refuses the install and leaves nothing), zips them under its slug and installs that as a package, with the
 same preview, question and rules as any other. `types.json` records its source as `<marketplace>:<slug>@<commit>` (for
 a GitHub marketplace; otherwise the first 12 hex of its digest), the marketplace and the content digest; `types list`
-names the `marketplace`. `types update <id>` reads that marketplace again, then the entry. `types search` and the
-gallery say how each entry stands here: `new`, `installed`, `update`, or a `clash` (another type of the same id).
+names the `marketplace`. `types update <id>` reads that marketplace again, then the entry. `types search` and
+[Templates](#templates-on-the-home-page) say how each entry stands here: `new`, `installed`, `update`, or a `clash` (another type of the same id).
 
 A computer's settings can limit what may be added: `allowedMarketplaces` lists the sources allowed (as `marketplace
 list` writes them; a GitHub one without `#ref` allows any branch). See [Settings](settings.md#your-file).
+
+### Templates on the home page
+
+The home page (the daemon's page in a browser, the home tab of Open Artifacts Desktop and the library in DeepSeek
+Harness) has a **Templates** tab between **Artifacts** and **Settings** (`/#templates` in a browser). It shows what the
+marketplaces and the sites you are connected to offer, with the types you have installed:
+
+- **At the top**: a search (names, summaries, tags, ids); a tab for each source: **All**, **Installed**, each
+  marketplace and each connected site; and the categories present (writing, social media, presentations, video,
+  design, data, learning, teams, engineering, professional, personal, other).
+- **A card**: its first picture, its name and one line in the page's language when its publisher wrote them (otherwise
+  its own words), `slug@marketplace` (only the official marketplace's entries are marked **Official**), the built-in
+  type a template opens in (**Opens in Slides**) or **Own page** for a type with a page of its own, who published it,
+  and how it stands here: not installed, installed, an update, or its id taken here by another type.
+- **Its details**: the pictures one at a time, the description, the publisher and where it comes from (the
+  marketplace's repository or folder and the commit it was read at, or the site), its version, what its page may use
+  and which sites it may reach (the words the install question uses), and its `SKILL.md` in full, read when the
+  details open. **Install** and **Update** open the same question as any install, which names what an update changes
+  (capabilities, sites, its base, the lines of `SKILL.md`); nothing is installed until you confirm it there. **Use
+  this id** installs one whose id another type has here under an id you give. **New from this** starts an artifact of
+  an installed one.
+- **Under the cards**: the marketplaces with **Refresh** (read it again) and **Remove** (the types installed from it
+  stay), **Add marketplace…** (`owner/repo`, an address or a folder; its notes and errors are shown) and **Make your
+  own template**.
+
+Each source is read on its own: a marketplace or site that cannot be read, or is too slow, says so in its own tab with
+**Retry**, and the others still show. The pictures come through this computer's Open Artifacts, never from the page
+straight from the marketplace. Publishers' names, summaries and descriptions are shown as plain text.
+
+The **New** tiles on the library put your installed templates after the built-in types (the ones you used last first,
+one row at most), then **Browse templates…**, which opens Templates.
+
+In Open Artifacts Desktop, a link `open-artifacts://install?entry=<slug>@<marketplace>` (on a web page, or given to the
+app when it starts) opens Templates at that entry's install question. It installs nothing by itself: you read the
+question and confirm it, or cancel.
 
 ### Make a marketplace
 
@@ -522,15 +561,16 @@ the install shows), its `SKILL.md` as plain text, the command that installs it, 
   `types update` reads it from there. A site that asks you to sign in says so and names the `remote add` command; a
   type the site does not have, or does not share with you, is one answer ("no such type, or it is not shared with
   you"). As any installed type, it runs with the limits above.
-- **The types on your sites, at home.** Under your own types, **Settings → Types** on the local home page has a section
-  for each site this computer is connected to (`open-artifacts remote add`), read each time the section opens: the types that site
-  lists for you, each with who published it, its version and a link to its page there, and how it stands here.
-  **Install** opens the same Install dialog on its page address (nothing is installed until you confirm it there);
-  **Update to <version>** is shown when your installed copy of it differs; **Install under another id** when a
-  different type already has its id here; **Installed** and **Published from this computer** need nothing. Each site
-  answers on its own: one that cannot be reached, is too slow, is signed out or does not support types yet says so on
-  its own line with **Retry**, and the others still show. Delisted types are not listed. With no site connected, the
-  section says where to connect one (**Publish to the web**, then **Connect a site…**, on an artifact).
+- **The types on your sites, at home.** The local home page's [Templates](#templates-on-the-home-page) has a tab for
+  each site this computer is connected to (`open-artifacts remote add`), read each time Templates opens: the types that
+  site lists for you, each with who published it, its version and a link to its page there, and how it stands here.
+  **Install** opens the same install question on its page address (nothing is installed until you confirm it there);
+  **Update to <version>** is shown when your installed copy of it differs; **Use this id** installs it under another
+  id when a different type already has its id here; **Installed** and **Published from this computer** need nothing.
+  Each site answers on its own: one that cannot be reached, is too slow, is signed out or does not support types yet
+  says so in its own tab with **Retry**, and the others still show. Delisted types are not listed. With no site
+  connected, Templates says where to connect one (**Add a site** in Settings → Sharing). **Settings → Types** links to Templates for
+  them.
 - **Agents on the site.** An agent connected to the site's MCP sees the published types it may list beside the
   built-in ones (marked `source: "site"`, with `published_by` and a `third_party_notice`) and makes artifacts of them;
   their `SKILL.md` comes after a notice that it is the publisher's text. A delisted type takes no new artifacts. No
